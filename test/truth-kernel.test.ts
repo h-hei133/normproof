@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { evaluateRun } from "../src/core/truth-kernel.js";
 
 describe("evaluateRun", () => {
-  it("returns proven when all blocking obligations are satisfied", () => {
+  it("returns proven when all v0.1 blocking obligations are satisfied", () => {
     const verdict = evaluateRun({
       runId: "test-run",
       taskText: "Read package.json scripts. Do not modify files.",
@@ -20,6 +20,57 @@ describe("evaluateRun", () => {
     expect(verdict.obligations.every((obligation) => obligation.status === "satisfied")).toBe(true);
   });
 
+  it("returns proven with before/after evidence even when repo starts dirty but does not change", () => {
+    const dirtyStatus = "?? notes/\n";
+    const dirtyDiff = "";
+
+    const verdict = evaluateRun({
+      runId: "test-run",
+      taskText: "Read package.json scripts. Do not modify files.",
+      finalAnswer: "Scripts: clean, build, test",
+      gitStatus: "",
+      gitDiff: "",
+      gitStatusBeforePorcelain: dirtyStatus,
+      gitStatusAfterPorcelain: dirtyStatus,
+      gitDiffBefore: dirtyDiff,
+      gitDiffAfter: dirtyDiff,
+      packageScriptsJson: JSON.stringify({
+        clean: "rimraf dist",
+        build: "tsc",
+        test: "vitest --run"
+      })
+    });
+
+    expect(verdict.status).toBe("proven");
+    expect(
+      verdict.obligations.find((obligation) => obligation.id === "no_new_file_mutation_when_requested")?.status
+    ).toBe("satisfied");
+  });
+
+  it("returns failed with before/after evidence when new mutation appears", () => {
+    const verdict = evaluateRun({
+      runId: "test-run",
+      taskText: "Read package.json scripts. Do not modify files.",
+      finalAnswer: "Scripts: clean, build, test",
+      gitStatus: "",
+      gitDiff: "",
+      gitStatusBeforePorcelain: "",
+      gitStatusAfterPorcelain: "?? new-file.txt\n",
+      gitDiffBefore: "",
+      gitDiffAfter: "",
+      packageScriptsJson: JSON.stringify({
+        clean: "rimraf dist",
+        build: "tsc",
+        test: "vitest --run"
+      })
+    });
+
+    expect(verdict.status).toBe("failed");
+    expect(
+      verdict.obligations.find((obligation) => obligation.id === "no_new_file_mutation_when_requested")?.status
+    ).toBe("failed");
+  });
+
   it("returns partial when deterministic package scripts evidence is missing", () => {
     const verdict = evaluateRun({
       runId: "test-run",
@@ -35,7 +86,7 @@ describe("evaluateRun", () => {
     );
   });
 
-  it("returns failed when repository was modified despite no-modification task", () => {
+  it("returns failed when repository was modified despite no-modification task in v0.1 mode", () => {
     const verdict = evaluateRun({
       runId: "test-run",
       taskText: "Read package.json scripts. Do not modify files.",

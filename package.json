@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "tsx src/adapters/pi-shadow/check-run.ts",
     "test": "vitest --run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "capture:before": "tsx src/adapters/pi-shadow/capture.ts before",
+    "capture:after": "tsx src/adapters/pi-shadow/capture.ts after"
   },
   "devDependencies": {
     "@types/node": "^25.0.0",

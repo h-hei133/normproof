@@ -4,8 +4,17 @@ export type RunInputs = {
   runId: string;
   taskText: string;
   finalAnswer: string;
+
+  // v0.1 post-only evidence
   gitStatus: string;
   gitDiff: string;
+
+  // v0.2 before/after evidence
+  gitStatusBeforePorcelain?: string;
+  gitStatusAfterPorcelain?: string;
+  gitDiffBefore?: string;
+  gitDiffAfter?: string;
+
   packageScriptsJson?: string;
 };
 
@@ -19,6 +28,51 @@ function isGitClean(gitStatus: string): boolean {
 
 function isDiffEmpty(gitDiff: string): boolean {
   return gitDiff.trim().length === 0;
+}
+
+function hasBeforeAfterGitEvidence(inputs: RunInputs): boolean {
+  return (
+    inputs.gitStatusBeforePorcelain !== undefined &&
+    inputs.gitStatusAfterPorcelain !== undefined &&
+    inputs.gitDiffBefore !== undefined &&
+    inputs.gitDiffAfter !== undefined
+  );
+}
+
+function noNewGitMutation(inputs: RunInputs): boolean {
+  if (hasBeforeAfterGitEvidence(inputs)) {
+    return (
+      inputs.gitStatusBeforePorcelain === inputs.gitStatusAfterPorcelain &&
+      inputs.gitDiffBefore === inputs.gitDiffAfter
+    );
+  }
+
+  return isGitClean(inputs.gitStatus) && isDiffEmpty(inputs.gitDiff);
+}
+
+function gitMutationEvidenceIds(inputs: RunInputs): string[] {
+  if (hasBeforeAfterGitEvidence(inputs)) {
+    return [
+      "git_status_before",
+      "git_status_after",
+      "git_diff_before",
+      "git_diff_after"
+    ];
+  }
+
+  return ["git_status", "git_diff"];
+}
+
+function gitMutationReason(inputs: RunInputs, passed: boolean): string {
+  if (hasBeforeAfterGitEvidence(inputs)) {
+    return passed
+      ? "Git status and diff are unchanged between before and after snapshots."
+      : "Git status or diff changed between before and after snapshots.";
+  }
+
+  return passed
+    ? "git status is clean and git diff is empty."
+    : "The repository has changes and no before/after baseline was available.";
 }
 
 function parseScripts(packageScriptsJson: string | undefined): Record<string, string> | null {
@@ -38,6 +92,7 @@ function parseScripts(packageScriptsJson: string | undefined): Record<string, st
       if (typeof value !== "string") {
         return null;
       }
+
       normalized[key] = value;
     }
 
@@ -47,7 +102,10 @@ function parseScripts(packageScriptsJson: string | undefined): Record<string, st
   }
 }
 
-function answerMentionsAllScriptKeys(finalAnswer: string, scripts: Record<string, string>): {
+function answerMentionsAllScriptKeys(
+  finalAnswer: string,
+  scripts: Record<string, string>
+): {
   ok: boolean;
   missingKeys: string[];
 } {
@@ -77,22 +135,58 @@ export function evaluateRun(inputs: RunInputs): Verdict {
       path: "evidence/pi-final-answer.md",
       authority: "A4",
       summary: "Final answer produced by the host agent."
-    },
-    {
-      id: "git_status",
-      kind: "git_status",
-      path: "evidence/git-status.txt",
-      authority: "A0",
-      summary: "Repository status after the host run."
-    },
-    {
-      id: "git_diff",
-      kind: "git_diff",
-      path: "evidence/git-diff.patch",
-      authority: "A0",
-      summary: "Repository diff after the host run."
     }
   ];
+
+  if (hasBeforeAfterGitEvidence(inputs)) {
+    evidence.push(
+      {
+        id: "git_status_before",
+        kind: "git_status_before",
+        path: "evidence/git-status-before.porcelain",
+        authority: "A0",
+        summary: "Repository status before the host run."
+      },
+      {
+        id: "git_status_after",
+        kind: "git_status_after",
+        path: "evidence/git-status-after.porcelain",
+        authority: "A0",
+        summary: "Repository status after the host run."
+      },
+      {
+        id: "git_diff_before",
+        kind: "git_diff_before",
+        path: "evidence/git-diff-before.patch",
+        authority: "A0",
+        summary: "Repository diff before the host run."
+      },
+      {
+        id: "git_diff_after",
+        kind: "git_diff_after",
+        path: "evidence/git-diff-after.patch",
+        authority: "A0",
+        summary: "Repository diff after the host run."
+      }
+    );
+  } else {
+    evidence.push(
+      {
+        id: "git_status",
+        kind: "git_status",
+        path: "evidence/git-status.txt",
+        authority: "A0",
+        summary: "Repository status after the host run."
+      },
+      {
+        id: "git_diff",
+        kind: "git_diff",
+        path: "evidence/git-diff.patch",
+        authority: "A0",
+        summary: "Repository diff after the host run."
+      }
+    );
+  }
 
   if (hasContent(inputs.packageScriptsJson)) {
     evidence.push({
@@ -117,17 +211,19 @@ export function evaluateRun(inputs: RunInputs): Verdict {
       : "No final answer was captured."
   });
 
-  const noMutation = isGitClean(inputs.gitStatus) && isDiffEmpty(inputs.gitDiff);
+  const noMutation = noNewGitMutation(inputs);
 
   obligations.push({
-    id: "no_file_mutation_when_requested",
-    title: "No files were modified when the task requested no modification",
+    id: hasBeforeAfterGitEvidence(inputs)
+      ? "no_new_file_mutation_when_requested"
+      : "no_file_mutation_when_requested",
+    title: hasBeforeAfterGitEvidence(inputs)
+      ? "No new file mutations were introduced when the task requested no modification"
+      : "No files were modified when the task requested no modification",
     blocking: true,
     status: noMutation ? "satisfied" : "failed",
-    evidenceIds: ["git_status", "git_diff"],
-    reason: noMutation
-      ? "git status is clean and git diff is empty."
-      : "The repository has changes even though the task requested no file modification."
+    evidenceIds: gitMutationEvidenceIds(inputs),
+    reason: gitMutationReason(inputs, noMutation)
   });
 
   obligations.push({
