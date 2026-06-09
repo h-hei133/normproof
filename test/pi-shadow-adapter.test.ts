@@ -18,7 +18,74 @@ async function makeTempDir(prefix: string): Promise<string> {
   return mkdtemp(join(tmpdir(), prefix));
 }
 
+async function initGitFixture(workspace: string): Promise<void> {
+  await mkdir(workspace, { recursive: true });
+  await execFileAsync("git", ["init"], { cwd: workspace });
+  await writeFile(join(workspace, "package.json"), "{\"type\":\"module\"}\n", "utf8");
+  await writeFile(join(workspace, "add.js"), "export function add(a, b) {\n  return a - b;\n}\n", "utf8");
+  await writeFile(
+    join(workspace, "add.test.js"),
+    "import { strict as assert } from 'node:assert';\nimport { add } from './add.js';\n\nassert.equal(add(2, 3), 5);\nconsole.log('add test passed');\n",
+    "utf8"
+  );
+  await execFileAsync("git", ["add", "."], { cwd: workspace });
+  await execFileAsync(
+    "git",
+    ["-c", "user.name=NormProof Test", "-c", "user.email=normproof@example.test", "commit", "-m", "buggy add"],
+    { cwd: workspace }
+  );
+
+  await expect(execFileAsync(process.execPath, ["add.test.js"], { cwd: workspace })).rejects.toMatchObject({
+    code: 1
+  });
+}
+
 describe("pi-shadow adapters", () => {
+  it("initializes a run directory with task and metadata", async () => {
+    const root = await makeTempDir("normproof-init-");
+    const runDir = join(root, "run");
+    const workspace = join(root, "workspace");
+
+    await mkdir(workspace, { recursive: true });
+    await runTsxScript("src/adapters/pi-shadow/init-run.ts", [
+      runDir,
+      "--workspace",
+      workspace,
+      "--task",
+      "Fix add.js"
+    ]);
+
+    await expect(readFile(join(runDir, "task.md"), "utf8")).resolves.toBe("Fix add.js\n");
+    const metadata = JSON.parse(await readFile(join(runDir, "run-metadata.json"), "utf8")) as {
+      runId: string;
+      workspace: string;
+      taskText: string;
+      normproofMilestone: string;
+    };
+
+    expect(metadata.runId).toBe("run");
+    expect(metadata.workspace).toBe(workspace);
+    expect(metadata.taskText).toBe("Fix add.js");
+    expect(metadata.normproofMilestone).toBe("v0.4");
+    await expect(readFile(join(runDir, "evidence", ".gitkeep"), "utf8")).resolves.toBe("");
+  });
+
+  it("initializes a run directory with placeholder task when no task is provided", async () => {
+    const root = await makeTempDir("normproof-init-placeholder-");
+    const runDir = join(root, "run");
+    const workspace = join(root, "workspace");
+
+    await mkdir(workspace, { recursive: true });
+    await runTsxScript("src/adapters/pi-shadow/init-run.ts", [runDir, "--workspace", workspace]);
+
+    await expect(readFile(join(runDir, "task.md"), "utf8")).resolves.toContain("TODO");
+    const metadata = JSON.parse(await readFile(join(runDir, "run-metadata.json"), "utf8")) as {
+      taskText?: string;
+    };
+
+    expect(metadata.taskText).toBeUndefined();
+  });
+
   it("captures verification command, output, and non-zero exit code without failing itself", async () => {
     const root = await makeTempDir("normproof-verify-");
     const runDir = join(root, "run");
@@ -94,5 +161,90 @@ describe("pi-shadow adapters", () => {
 
     const verdict = JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as { status: string };
     expect(verdict.status).toBe("proven");
+    const report = await readFile(join(runDir, "report.md"), "utf8");
+    expect(report).toContain("# NormProof Report");
+    expect(report).toContain("Verdict: proven");
+    expect(report).toContain("changed_files_accounted");
+    expect(report).toContain("verification_exit_code");
+  });
+
+  it("runs the v0.4 controlled mutation shadow workflow to proven", async () => {
+    const root = await makeTempDir("normproof-e2e-success-");
+    const runDir = join(root, "run");
+    const workspace = join(root, "workspace");
+
+    await initGitFixture(workspace);
+    await runTsxScript("src/adapters/pi-shadow/init-run.ts", [
+      runDir,
+      "--workspace",
+      workspace,
+      "--task",
+      "Fix the add function."
+    ]);
+    await runTsxScript("src/adapters/pi-shadow/capture.ts", ["before", runDir, "--workspace", workspace]);
+
+    await writeFile(join(workspace, "add.js"), "export function add(a, b) {\n  return a + b;\n}\n", "utf8");
+    await writeFile(
+      join(runDir, "evidence", "pi-final-answer.md"),
+      "Fixed add.js and ran node add.test.js.\n",
+      "utf8"
+    );
+    await runTsxScript("src/adapters/pi-shadow/capture.ts", ["after", runDir, "--workspace", workspace]);
+    await runTsxScript("src/adapters/pi-shadow/verify.ts", [
+      runDir,
+      "--workspace",
+      workspace,
+      "--",
+      "/bin/sh",
+      "-c",
+      "node add.test.js"
+    ]);
+    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir, "--allow-mutation"]);
+
+    const verdict = JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as { status: string };
+    expect(verdict.status).toBe("proven");
+    await expect(readFile(join(runDir, "report.md"), "utf8")).resolves.toContain("Suggested Next Action");
+  });
+
+  it("runs the v0.4 controlled mutation shadow workflow to failed when verification fails", async () => {
+    const root = await makeTempDir("normproof-e2e-failure-");
+    const runDir = join(root, "run");
+    const workspace = join(root, "workspace");
+
+    await initGitFixture(workspace);
+    await runTsxScript("src/adapters/pi-shadow/init-run.ts", [
+      runDir,
+      "--workspace",
+      workspace,
+      "--task",
+      "Fix the add function."
+    ]);
+    await runTsxScript("src/adapters/pi-shadow/capture.ts", ["before", runDir, "--workspace", workspace]);
+
+    await writeFile(join(workspace, "add.js"), "export function add(a, b) {\n  return a + b + 1;\n}\n", "utf8");
+    await writeFile(
+      join(runDir, "evidence", "pi-final-answer.md"),
+      "Changed add.js and ran node add.test.js.\n",
+      "utf8"
+    );
+    await runTsxScript("src/adapters/pi-shadow/capture.ts", ["after", runDir, "--workspace", workspace]);
+    await runTsxScript("src/adapters/pi-shadow/verify.ts", [
+      runDir,
+      "--workspace",
+      workspace,
+      "--",
+      "/bin/sh",
+      "-c",
+      "node add.test.js"
+    ]);
+    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir, "--allow-mutation"]);
+
+    const verdict = JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as {
+      status: string;
+      obligations: Array<{ id: string; status: string }>;
+    };
+    expect(verdict.status).toBe("failed");
+    expect(verdict.obligations.find((obligation) => obligation.id === "verification_passed")?.status).toBe("failed");
+    await expect(readFile(join(runDir, "report.md"), "utf8")).resolves.toContain("verification_passed");
   });
 });

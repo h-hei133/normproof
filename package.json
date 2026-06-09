@@ -7,6 +7,7 @@
     "dev": "tsx src/adapters/pi-shadow/check-run.ts",
     "test": "vitest --run",
     "typecheck": "tsc --noEmit",
+    "run:init": "tsx src/adapters/pi-shadow/init-run.ts",
     "capture:before": "tsx src/adapters/pi-shadow/capture.ts before",
     "capture:after": "tsx src/adapters/pi-shadow/capture.ts after",
     "verify": "tsx src/adapters/pi-shadow/verify.ts"

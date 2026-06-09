@@ -1,6 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { evaluateRun } from "../../core/truth-kernel.js";
+import { formatReport } from "./report.js";
 
 async function readText(path: string): Promise<string> {
   try {
@@ -51,6 +52,7 @@ async function main(): Promise<void> {
   const output = JSON.stringify(verdict, null, 2);
 
   await writeFile(join(runDir, "verdict.json"), `${output}\n`, "utf8");
+  await writeFile(join(runDir, "report.md"), formatReport(verdict), "utf8");
 
   console.log(output);
 }
