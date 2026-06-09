@@ -16,6 +16,13 @@ export type RunInputs = {
   gitDiffAfter?: string;
 
   packageScriptsJson?: string;
+
+  // v0.3 controlled mutation evidence
+  changedFilesText?: string;
+  verificationCommand?: string;
+  verificationOutput?: string;
+  verificationExitCode?: string;
+  taskAllowsMutation?: boolean;
 };
 
 function hasContent(value: string | undefined): boolean {
@@ -118,6 +125,23 @@ function answerMentionsAllScriptKeys(
   };
 }
 
+function hasPackageScriptsEvidence(inputs: RunInputs): boolean {
+  return inputs.packageScriptsJson !== undefined;
+}
+
+function finalAnswerMentionsVerification(inputs: RunInputs): boolean {
+  if (!hasContent(inputs.finalAnswer)) return false;
+
+  const finalAnswer = inputs.finalAnswer.toLowerCase();
+  const firstCommandWord = inputs.verificationCommand?.trim().split(/\s+/)[0]?.toLowerCase();
+  const verificationTerms = ["test", "typecheck", "build", "验证", "测试"];
+
+  return (
+    (firstCommandWord !== undefined && firstCommandWord.length > 0 && finalAnswer.includes(firstCommandWord)) ||
+    verificationTerms.some((term) => finalAnswer.includes(term))
+  );
+}
+
 export function evaluateRun(inputs: RunInputs): Verdict {
   const scripts = parseScripts(inputs.packageScriptsJson);
 
@@ -198,6 +222,46 @@ export function evaluateRun(inputs: RunInputs): Verdict {
     });
   }
 
+  if (inputs.changedFilesText !== undefined) {
+    evidence.push({
+      id: "changed_files",
+      kind: "changed_files",
+      path: "evidence/changed-files.txt",
+      authority: "A0",
+      summary: "Files changed by the host run."
+    });
+  }
+
+  if (inputs.verificationCommand !== undefined) {
+    evidence.push({
+      id: "verification_command",
+      kind: "verification_command",
+      path: "evidence/verification-command.txt",
+      authority: "A0",
+      summary: "Verification command captured by the harness."
+    });
+  }
+
+  if (inputs.verificationOutput !== undefined) {
+    evidence.push({
+      id: "verification_output",
+      kind: "verification_output",
+      path: "evidence/verification-output.txt",
+      authority: "A0",
+      summary: "Verification stdout and stderr captured by the harness."
+    });
+  }
+
+  if (inputs.verificationExitCode !== undefined) {
+    evidence.push({
+      id: "verification_exit_code",
+      kind: "verification_exit_code",
+      path: "evidence/verification-exit-code.txt",
+      authority: "A0",
+      summary: "Verification command exit code captured by the harness."
+    });
+  }
+
   const obligations: Obligation[] = [];
 
   obligations.push({
@@ -211,33 +275,97 @@ export function evaluateRun(inputs: RunInputs): Verdict {
       : "No final answer was captured."
   });
 
-  const noMutation = noNewGitMutation(inputs);
+  if (inputs.taskAllowsMutation) {
+    const verificationExitCode = inputs.verificationExitCode?.trim();
+    const hasVerificationExitCode = verificationExitCode !== undefined && verificationExitCode.length > 0;
+    const verificationPassed = verificationExitCode === "0";
 
-  obligations.push({
-    id: hasBeforeAfterGitEvidence(inputs)
-      ? "no_new_file_mutation_when_requested"
-      : "no_file_mutation_when_requested",
-    title: hasBeforeAfterGitEvidence(inputs)
-      ? "No new file mutations were introduced when the task requested no modification"
-      : "No files were modified when the task requested no modification",
-    blocking: true,
-    status: noMutation ? "satisfied" : "failed",
-    evidenceIds: gitMutationEvidenceIds(inputs),
-    reason: gitMutationReason(inputs, noMutation)
-  });
+    obligations.push({
+      id: "changed_files_accounted",
+      title: "Changed files were captured for an allowed mutation task",
+      blocking: true,
+      status: hasContent(inputs.changedFilesText) ? "satisfied" : "missing",
+      evidenceIds: inputs.changedFilesText !== undefined ? ["changed_files"] : [],
+      reason: hasContent(inputs.changedFilesText)
+        ? "changed-files.txt contains at least one changed path."
+        : "No changed files evidence was captured for an allowed mutation task."
+    });
 
-  obligations.push({
-    id: "package_scripts_evidence_available",
-    title: "package.json scripts were captured as deterministic evidence",
-    blocking: true,
-    status: scripts ? "satisfied" : "missing",
-    evidenceIds: scripts ? ["package_scripts"] : [],
-    reason: scripts
-      ? "package.json scripts were extracted into valid JSON evidence."
-      : "No valid package.json scripts evidence was available."
-  });
+    obligations.push({
+      id: "verification_command_captured",
+      title: "Verification command was captured",
+      blocking: true,
+      status: hasContent(inputs.verificationCommand) ? "satisfied" : "missing",
+      evidenceIds: inputs.verificationCommand !== undefined ? ["verification_command"] : [],
+      reason: hasContent(inputs.verificationCommand)
+        ? "A non-empty verification command was captured."
+        : "No verification command was captured."
+    });
 
-  if (scripts) {
+    obligations.push({
+      id: "verification_passed",
+      title: "Verification command passed",
+      blocking: true,
+      status: hasVerificationExitCode
+        ? verificationPassed
+          ? "satisfied"
+          : "failed"
+        : "missing",
+      evidenceIds: [
+        ...(inputs.verificationExitCode !== undefined ? ["verification_exit_code"] : []),
+        ...(inputs.verificationOutput !== undefined ? ["verification_output"] : [])
+      ],
+      reason: hasVerificationExitCode
+        ? verificationPassed
+          ? "The captured verification exit code is 0."
+          : `The captured verification exit code is ${verificationExitCode}.`
+        : "No verification exit code was captured."
+    });
+
+    obligations.push({
+      id: "final_answer_mentions_verification",
+      title: "Final answer mentions verification",
+      blocking: true,
+      status: finalAnswerMentionsVerification(inputs) ? "satisfied" : "missing",
+      evidenceIds: [
+        "final_answer",
+        ...(inputs.verificationCommand !== undefined ? ["verification_command"] : [])
+      ],
+      reason: finalAnswerMentionsVerification(inputs)
+        ? "The final answer mentions the captured command or a verification-related term."
+        : "The final answer does not mention the captured command or verification."
+    });
+  } else {
+    const noMutation = noNewGitMutation(inputs);
+
+    obligations.push({
+      id: hasBeforeAfterGitEvidence(inputs)
+        ? "no_new_file_mutation_when_requested"
+        : "no_file_mutation_when_requested",
+      title: hasBeforeAfterGitEvidence(inputs)
+        ? "No new file mutations were introduced when the task requested no modification"
+        : "No files were modified when the task requested no modification",
+      blocking: true,
+      status: noMutation ? "satisfied" : "failed",
+      evidenceIds: gitMutationEvidenceIds(inputs),
+      reason: gitMutationReason(inputs, noMutation)
+    });
+  }
+
+  if (hasPackageScriptsEvidence(inputs)) {
+    obligations.push({
+      id: "package_scripts_evidence_available",
+      title: "package.json scripts were captured as deterministic evidence",
+      blocking: true,
+      status: scripts ? "satisfied" : "missing",
+      evidenceIds: scripts ? ["package_scripts"] : [],
+      reason: scripts
+        ? "package.json scripts were extracted into valid JSON evidence."
+        : "No valid package.json scripts evidence was available."
+    });
+  }
+
+  if (scripts && hasPackageScriptsEvidence(inputs)) {
     const coverage = answerMentionsAllScriptKeys(inputs.finalAnswer, scripts);
 
     obligations.push({
@@ -249,15 +377,6 @@ export function evaluateRun(inputs: RunInputs): Verdict {
       reason: coverage.ok
         ? "Every script key from package.json appears in the final answer."
         : `The final answer is missing these script keys: ${coverage.missingKeys.join(", ")}`
-    });
-  } else {
-    obligations.push({
-      id: "final_answer_covers_package_scripts",
-      title: "Final answer covers all package.json script keys",
-      blocking: true,
-      status: "missing",
-      evidenceIds: ["final_answer"],
-      reason: "Coverage cannot be checked without deterministic package.json scripts evidence."
     });
   }
 

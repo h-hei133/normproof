@@ -19,7 +19,9 @@ async function readOptionalText(path: string): Promise<string | undefined> {
 }
 
 async function main(): Promise<void> {
-  const runDir = resolve(process.argv[2] ?? "../normproof-runs/pi-smoke-001");
+  const args = process.argv.slice(2);
+  const runDirArg = args.find((arg) => !arg.startsWith("--"));
+  const runDir = resolve(runDirArg ?? "../normproof-runs/pi-smoke-001");
   const runId = runDir.split("/").filter(Boolean).at(-1) ?? "unknown-run";
   const evidenceDir = join(runDir, "evidence");
 
@@ -36,7 +38,13 @@ async function main(): Promise<void> {
     gitDiffBefore: await readOptionalText(join(evidenceDir, "git-diff-before.patch")),
     gitDiffAfter: await readOptionalText(join(evidenceDir, "git-diff-after.patch")),
 
-    packageScriptsJson: await readText(join(evidenceDir, "package-scripts.json"))
+    packageScriptsJson: await readOptionalText(join(evidenceDir, "package-scripts.json")),
+
+    changedFilesText: await readOptionalText(join(evidenceDir, "changed-files.txt")),
+    verificationCommand: await readOptionalText(join(evidenceDir, "verification-command.txt")),
+    verificationOutput: await readOptionalText(join(evidenceDir, "verification-output.txt")),
+    verificationExitCode: await readOptionalText(join(evidenceDir, "verification-exit-code.txt")),
+    taskAllowsMutation: args.includes("--allow-mutation")
   };
 
   const verdict = evaluateRun(inputs);

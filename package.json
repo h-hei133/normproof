@@ -8,7 +8,8 @@
     "test": "vitest --run",
     "typecheck": "tsc --noEmit",
     "capture:before": "tsx src/adapters/pi-shadow/capture.ts before",
-    "capture:after": "tsx src/adapters/pi-shadow/capture.ts after"
+    "capture:after": "tsx src/adapters/pi-shadow/capture.ts after",
+    "verify": "tsx src/adapters/pi-shadow/verify.ts"
   },
   "devDependencies": {
     "@types/node": "^25.0.0",

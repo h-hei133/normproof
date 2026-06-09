@@ -47,6 +47,20 @@ async function git(workspace: string, args: string[]): Promise<string> {
   return result.stdout;
 }
 
+function changedFilesText(diffNameOnly: string, statusPorcelain: string): string {
+  const paths = [
+    ...diffNameOnly.split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
+    ...statusPorcelain
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("?? "))
+      .map((line) => line.slice(3).trim())
+      .filter(Boolean)
+  ];
+  const uniquePaths = [...new Set(paths)];
+
+  return uniquePaths.length > 0 ? `${uniquePaths.join("\n")}\n` : "";
+}
+
 async function main(): Promise<void> {
   const { phase, runDir, workspace } = parseArgs(process.argv);
   const evidenceDir = join(runDir, "evidence");
@@ -57,11 +71,13 @@ async function main(): Promise<void> {
   const statusHuman = await git(workspace, ["status"]);
   const diff = await git(workspace, ["diff", "--"]);
   const diffStat = await git(workspace, ["diff", "--stat", "--"]);
+  const diffNameOnly = await git(workspace, ["diff", "--name-only", "--"]);
 
   await writeFile(join(evidenceDir, `git-status-${phase}.txt`), statusHuman, "utf8");
   await writeFile(join(evidenceDir, `git-status-${phase}.porcelain`), status, "utf8");
   await writeFile(join(evidenceDir, `git-diff-${phase}.patch`), diff, "utf8");
   await writeFile(join(evidenceDir, `git-diff-${phase}.stat`), diffStat, "utf8");
+  await writeFile(join(evidenceDir, "changed-files.txt"), changedFilesText(diffNameOnly, status), "utf8");
 
   console.log(
     JSON.stringify(
@@ -73,7 +89,8 @@ async function main(): Promise<void> {
           `evidence/git-status-${phase}.txt`,
           `evidence/git-status-${phase}.porcelain`,
           `evidence/git-diff-${phase}.patch`,
-          `evidence/git-diff-${phase}.stat`
+          `evidence/git-diff-${phase}.stat`,
+          "evidence/changed-files.txt"
         ]
       },
       null,

@@ -80,10 +80,9 @@ describe("evaluateRun", () => {
       gitDiff: ""
     });
 
-    expect(verdict.status).toBe("partial");
-    expect(verdict.obligations.find((obligation) => obligation.id === "package_scripts_evidence_available")?.status).toBe(
-      "missing"
-    );
+    expect(verdict.status).toBe("proven");
+    expect(verdict.obligations.some((obligation) => obligation.id === "package_scripts_evidence_available")).toBe(false);
+    expect(verdict.obligations.some((obligation) => obligation.id === "final_answer_covers_package_scripts")).toBe(false);
   });
 
   it("returns failed when repository was modified despite no-modification task in v0.1 mode", () => {
@@ -122,5 +121,66 @@ describe("evaluateRun", () => {
     expect(verdict.obligations.find((obligation) => obligation.id === "final_answer_covers_package_scripts")?.status).toBe(
       "missing"
     );
+  });
+
+  it("returns proven when mutation is allowed, changed files are captured, and verification passes", () => {
+    const verdict = evaluateRun({
+      runId: "test-run",
+      taskText: "Fix the failing test.",
+      finalAnswer: "Changed src/fix.ts and ran npm run test.",
+      gitStatus: "Changes not staged for commit",
+      gitDiff: "diff --git a/src/fix.ts b/src/fix.ts",
+      taskAllowsMutation: true,
+      changedFilesText: "src/fix.ts\n",
+      verificationCommand: "npm run test\n",
+      verificationOutput: "All tests passed\n",
+      verificationExitCode: "0\n"
+    });
+
+    expect(verdict.status).toBe("proven");
+    expect(verdict.obligations.find((obligation) => obligation.id === "changed_files_accounted")?.status).toBe(
+      "satisfied"
+    );
+    expect(verdict.obligations.find((obligation) => obligation.id === "verification_passed")?.status).toBe(
+      "satisfied"
+    );
+    expect(verdict.obligations.some((obligation) => obligation.id === "no_file_mutation_when_requested")).toBe(false);
+    expect(verdict.obligations.some((obligation) => obligation.id === "package_scripts_evidence_available")).toBe(false);
+  });
+
+  it("returns failed when mutation is allowed but verification exits non-zero", () => {
+    const verdict = evaluateRun({
+      runId: "test-run",
+      taskText: "Fix the failing test.",
+      finalAnswer: "Changed src/fix.ts and ran npm run test.",
+      gitStatus: "Changes not staged for commit",
+      gitDiff: "diff --git a/src/fix.ts b/src/fix.ts",
+      taskAllowsMutation: true,
+      changedFilesText: "src/fix.ts\n",
+      verificationCommand: "npm run test\n",
+      verificationOutput: "1 test failed\n",
+      verificationExitCode: "1\n"
+    });
+
+    expect(verdict.status).toBe("failed");
+    expect(verdict.obligations.find((obligation) => obligation.id === "verification_passed")?.status).toBe("failed");
+  });
+
+  it("returns partial when mutation is allowed but verification evidence is missing", () => {
+    const verdict = evaluateRun({
+      runId: "test-run",
+      taskText: "Fix the failing test.",
+      finalAnswer: "Changed src/fix.ts.",
+      gitStatus: "Changes not staged for commit",
+      gitDiff: "diff --git a/src/fix.ts b/src/fix.ts",
+      taskAllowsMutation: true,
+      changedFilesText: "src/fix.ts\n"
+    });
+
+    expect(verdict.status).toBe("partial");
+    expect(verdict.obligations.find((obligation) => obligation.id === "verification_command_captured")?.status).toBe(
+      "missing"
+    );
+    expect(verdict.obligations.find((obligation) => obligation.id === "verification_passed")?.status).toBe("missing");
   });
 });
