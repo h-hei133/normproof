@@ -1,0 +1,508 @@
+import {
+  isNonEmptyString,
+  isObject,
+  isStringArray,
+  parseJsonArtifact,
+  validationResult,
+  type ArtifactValidationResult,
+  type ArtifactValidationStatus
+} from "./schema-validation.js";
+
+export const VALIDATION_CONTRACT_VERSION = "0.8.1";
+export const LEDGER_V0_8_SCHEMA_ID = "https://normproof.local/schemas/ledger-v0.8.schema.json";
+export const VERIFICATION_RUNS_SCHEMA_ID =
+  "https://normproof.local/schemas/verification-runs.schema.json";
+export const LEDGER_V0_8_SCHEMA_VERSION = "0.8";
+export const VERIFICATION_RUNS_SCHEMA_VERSION = "0.8";
+
+export type ArtifactSchemaContract = {
+  artifactPath: string;
+  schemaId: string;
+  schemaVersion: string;
+  validationStatus?: ArtifactValidationStatus;
+  errors?: string[];
+};
+
+export type ArtifactContractMetadata = {
+  version: typeof VALIDATION_CONTRACT_VERSION;
+  ledger: ArtifactSchemaContract;
+  verificationRuns?: ArtifactSchemaContract;
+  validationResults: ArtifactValidationResult[];
+};
+
+export type RunArtifactValidation = {
+  status: ArtifactValidationStatus;
+  results: ArtifactValidationResult[];
+};
+
+function artifactContract(
+  artifactPath: string,
+  schemaId: string,
+  schemaVersion: string,
+  validationResults: ArtifactValidationResult[]
+): ArtifactSchemaContract {
+  const validation = validationResults.find((result) => result.artifactPath === artifactPath);
+
+  return {
+    artifactPath,
+    schemaId,
+    schemaVersion,
+    ...(validation
+      ? {
+          validationStatus: validation.status,
+          errors: validation.errors
+        }
+      : {})
+  };
+}
+
+export function createArtifactContractMetadata(options: {
+  verificationRunsPresent: boolean;
+  validationResults?: ArtifactValidationResult[];
+}): ArtifactContractMetadata {
+  const validationResults = options.validationResults ?? [];
+
+  return {
+    version: VALIDATION_CONTRACT_VERSION,
+    ledger: artifactContract(
+      "ledger.json",
+      LEDGER_V0_8_SCHEMA_ID,
+      LEDGER_V0_8_SCHEMA_VERSION,
+      validationResults
+    ),
+    ...(options.verificationRunsPresent
+      ? {
+          verificationRuns: artifactContract(
+            "evidence/verification-runs.json",
+            VERIFICATION_RUNS_SCHEMA_ID,
+            VERIFICATION_RUNS_SCHEMA_VERSION,
+            validationResults
+          )
+        }
+      : {}),
+    validationResults
+  };
+}
+
+function requireObject(value: unknown, path: string, errors: string[]): value is Record<string, unknown> {
+  if (isObject(value)) return true;
+  errors.push(`${path} must be an object.`);
+  return false;
+}
+
+function requireString(value: unknown, path: string, errors: string[]): void {
+  if (!isNonEmptyString(value)) {
+    errors.push(`${path} must be a non-empty string.`);
+  }
+}
+
+function requireBoolean(value: unknown, path: string, errors: string[]): void {
+  if (typeof value !== "boolean") {
+    errors.push(`${path} must be a boolean.`);
+  }
+}
+
+function requireInteger(value: unknown, path: string, errors: string[]): void {
+  if (!Number.isInteger(value)) {
+    errors.push(`${path} must be an integer.`);
+  }
+}
+
+function requireStringArray(value: unknown, path: string, errors: string[]): void {
+  if (!isStringArray(value)) {
+    errors.push(`${path} must be a non-empty array of strings.`);
+  }
+}
+
+function requireArray(value: unknown, path: string, errors: string[]): value is unknown[] {
+  if (Array.isArray(value)) return true;
+  errors.push(`${path} must be an array.`);
+  return false;
+}
+
+function validateAuthority(value: unknown, path: string, errors: string[]): void {
+  if (value !== "A0" && value !== "A1" && value !== "A2" && value !== "A3" && value !== "A4") {
+    errors.push(`${path} must be an evidence authority.`);
+  }
+}
+
+function validateStatus(value: unknown, path: string, allowed: string[], errors: string[]): void {
+  if (typeof value !== "string" || !allowed.includes(value)) {
+    errors.push(`${path} must be one of: ${allowed.join(", ")}.`);
+  }
+}
+
+export function validateVerificationRunsArtifact(
+  artifact: unknown,
+  artifactPath = "evidence/verification-runs.json"
+): ArtifactValidationResult {
+  const errors: string[] = [];
+
+  if (!requireObject(artifact, "artifact", errors)) {
+    return validationResult(
+      artifactPath,
+      VERIFICATION_RUNS_SCHEMA_ID,
+      VERIFICATION_RUNS_SCHEMA_VERSION,
+      errors
+    );
+  }
+
+  if (artifact.version !== "0.8") {
+    errors.push("version must be 0.8.");
+  }
+
+  if (requireArray(artifact.runs, "runs", errors)) {
+    if (artifact.runs.length === 0) {
+      errors.push("runs must contain at least one verification run.");
+    }
+
+    artifact.runs.forEach((run, index) => {
+      if (!requireObject(run, `runs[${index}]`, errors)) return;
+
+      requireStringArray(run.command, `runs[${index}].command`, errors);
+      requireString(run.commandText, `runs[${index}].commandText`, errors);
+      if (typeof run.output !== "string") {
+        errors.push(`runs[${index}].output must be a string.`);
+      }
+      requireInteger(run.exitCode, `runs[${index}].exitCode`, errors);
+    });
+  }
+
+  return validationResult(
+    artifactPath,
+    VERIFICATION_RUNS_SCHEMA_ID,
+    VERIFICATION_RUNS_SCHEMA_VERSION,
+    errors
+  );
+}
+
+function validateEvidenceRegistry(ledger: Record<string, unknown>, errors: string[]): void {
+  if (!requireObject(ledger.evidenceRegistry, "evidenceRegistry", errors)) return;
+
+  if (ledger.evidenceRegistry.version !== "0.8") {
+    errors.push("evidenceRegistry.version must be 0.8.");
+  }
+
+  if (requireArray(ledger.evidenceRegistry.items, "evidenceRegistry.items", errors)) {
+    ledger.evidenceRegistry.items.forEach((item, index) => {
+      if (!requireObject(item, `evidenceRegistry.items[${index}]`, errors)) return;
+
+      requireString(item.id, `evidenceRegistry.items[${index}].id`, errors);
+      requireString(item.kind, `evidenceRegistry.items[${index}].kind`, errors);
+      requireString(item.path, `evidenceRegistry.items[${index}].path`, errors);
+      validateAuthority(item.authority, `evidenceRegistry.items[${index}].authority`, errors);
+      requireBoolean(item.present, `evidenceRegistry.items[${index}].present`, errors);
+      requireString(item.createdBy, `evidenceRegistry.items[${index}].createdBy`, errors);
+      requireString(item.summary, `evidenceRegistry.items[${index}].summary`, errors);
+    });
+  }
+
+  if (!requireObject(ledger.evidenceRegistry.summary, "evidenceRegistry.summary", errors)) return;
+  requireInteger(ledger.evidenceRegistry.summary.presentCount, "evidenceRegistry.summary.presentCount", errors);
+  requireInteger(ledger.evidenceRegistry.summary.missingCount, "evidenceRegistry.summary.missingCount", errors);
+  requireObject(ledger.evidenceRegistry.summary.byAuthority, "evidenceRegistry.summary.byAuthority", errors);
+}
+
+function validateSchemaContracts(ledger: Record<string, unknown>, errors: string[]): void {
+  if (!requireObject(ledger.schemaContracts, "schemaContracts", errors)) return;
+
+  if (ledger.schemaContracts.version !== VALIDATION_CONTRACT_VERSION) {
+    errors.push(`schemaContracts.version must be ${VALIDATION_CONTRACT_VERSION}.`);
+  }
+
+  validateArtifactContract(ledger.schemaContracts.ledger, "schemaContracts.ledger", errors);
+
+  if (ledger.schemaContracts.verificationRuns !== undefined) {
+    validateArtifactContract(
+      ledger.schemaContracts.verificationRuns,
+      "schemaContracts.verificationRuns",
+      errors
+    );
+  }
+
+  if (requireArray(ledger.schemaContracts.validationResults, "schemaContracts.validationResults", errors)) {
+    ledger.schemaContracts.validationResults.forEach((result, index) => {
+      validateValidationResult(result, `schemaContracts.validationResults[${index}]`, errors);
+    });
+  }
+}
+
+function validateArtifactContract(value: unknown, path: string, errors: string[]): void {
+  if (!requireObject(value, path, errors)) return;
+
+  requireString(value.artifactPath, `${path}.artifactPath`, errors);
+  requireString(value.schemaId, `${path}.schemaId`, errors);
+  requireString(value.schemaVersion, `${path}.schemaVersion`, errors);
+
+  if (value.validationStatus !== undefined) {
+    validateStatus(value.validationStatus, `${path}.validationStatus`, ["pass", "fail"], errors);
+  }
+
+  if (value.errors !== undefined) {
+    requireArray(value.errors, `${path}.errors`, errors);
+  }
+}
+
+function validateValidationResult(value: unknown, path: string, errors: string[]): void {
+  if (!requireObject(value, path, errors)) return;
+
+  requireString(value.artifactPath, `${path}.artifactPath`, errors);
+  requireString(value.schemaId, `${path}.schemaId`, errors);
+  requireString(value.schemaVersion, `${path}.schemaVersion`, errors);
+  validateStatus(value.status, `${path}.status`, ["pass", "fail"], errors);
+  if (requireArray(value.errors, `${path}.errors`, errors)) {
+    value.errors.forEach((error, index) => {
+      if (typeof error !== "string") {
+        errors.push(`${path}.errors[${index}] must be a string.`);
+      }
+    });
+  }
+}
+
+function validateLedgerObligations(ledger: Record<string, unknown>, errors: string[]): void {
+  if (requireArray(ledger.obligations, "obligations", errors)) {
+    ledger.obligations.forEach((obligation, index) => {
+      if (!requireObject(obligation, `obligations[${index}]`, errors)) return;
+
+      requireString(obligation.id, `obligations[${index}].id`, errors);
+      requireString(obligation.title, `obligations[${index}].title`, errors);
+      validateStatus(
+        obligation.status,
+        `obligations[${index}].status`,
+        ["open", "satisfied", "failed", "not_proven", "waived"],
+        errors
+      );
+      requireBoolean(obligation.blocking, `obligations[${index}].blocking`, errors);
+      validateAuthority(obligation.requiredAuthority, `obligations[${index}].requiredAuthority`, errors);
+      requireArray(obligation.providedAuthorities, `obligations[${index}].providedAuthorities`, errors);
+      requireArray(obligation.evidenceIds, `obligations[${index}].evidenceIds`, errors);
+      if (typeof obligation.reason !== "string") {
+        errors.push(`obligations[${index}].reason must be a string.`);
+      }
+    });
+  }
+}
+
+function validateEvidenceBindings(ledger: Record<string, unknown>, errors: string[]): void {
+  if (requireArray(ledger.evidenceBindings, "evidenceBindings", errors)) {
+    ledger.evidenceBindings.forEach((binding, index) => {
+      if (!requireObject(binding, `evidenceBindings[${index}]`, errors)) return;
+
+      requireString(binding.obligationId, `evidenceBindings[${index}].obligationId`, errors);
+      requireString(binding.requiredEvidenceKind, `evidenceBindings[${index}].requiredEvidenceKind`, errors);
+      validateStatus(
+        binding.bindingStatus,
+        `evidenceBindings[${index}].bindingStatus`,
+        ["bound", "missing", "mismatched", "failed", "untrusted", "not_required"],
+        errors
+      );
+      validateAuthority(binding.requiredAuthority, `evidenceBindings[${index}].requiredAuthority`, errors);
+      if (binding.authority !== undefined) {
+        validateAuthority(binding.authority, `evidenceBindings[${index}].authority`, errors);
+      }
+      if (typeof binding.reason !== "string") {
+        errors.push(`evidenceBindings[${index}].reason must be a string.`);
+      }
+    });
+  }
+}
+
+function validateProofGaps(ledger: Record<string, unknown>, errors: string[]): void {
+  if (requireArray(ledger.proofGaps, "proofGaps", errors)) {
+    ledger.proofGaps.forEach((gap, index) => {
+      if (!requireObject(gap, `proofGaps[${index}]`, errors)) return;
+
+      requireString(gap.obligationId, `proofGaps[${index}].obligationId`, errors);
+      requireString(gap.kind, `proofGaps[${index}].kind`, errors);
+      if (typeof gap.reason !== "string") {
+        errors.push(`proofGaps[${index}].reason must be a string.`);
+      }
+    });
+  }
+}
+
+function validateDerivation(ledger: Record<string, unknown>, errors: string[]): void {
+  if (!requireObject(ledger.derivation, "derivation", errors)) return;
+
+  validateStatus(ledger.derivation.verdictStatus, "derivation.verdictStatus", [
+    "proven",
+    "partial",
+    "not_proven",
+    "failed"
+  ], errors);
+  validateStatus(ledger.derivation.ledgerStatus, "derivation.ledgerStatus", [
+    "open",
+    "satisfied",
+    "failed",
+    "not_proven",
+    "waived"
+  ], errors);
+  validateStatus(ledger.derivation.inputVerdictStatus, "derivation.inputVerdictStatus", [
+    "proven",
+    "partial",
+    "not_proven",
+    "failed"
+  ], errors);
+  requireInteger(ledger.derivation.blockingProblemCount, "derivation.blockingProblemCount", errors);
+  requireInteger(
+    ledger.derivation.failedBlockingObligationCount,
+    "derivation.failedBlockingObligationCount",
+    errors
+  );
+  requireInteger(
+    ledger.derivation.missingBlockingObligationCount,
+    "derivation.missingBlockingObligationCount",
+    errors
+  );
+  requireInteger(ledger.derivation.blockingProofGapCount, "derivation.blockingProofGapCount", errors);
+  requireInteger(
+    ledger.derivation.failedBlockingProofGapCount,
+    "derivation.failedBlockingProofGapCount",
+    errors
+  );
+  if (typeof ledger.derivation.summary !== "string") {
+    errors.push("derivation.summary must be a string.");
+  }
+}
+
+function validateProfileRef(value: unknown, path: string, errors: string[]): void {
+  if (!requireObject(value, path, errors)) return;
+
+  requireString(value.id, `${path}.id`, errors);
+  requireString(value.version, `${path}.version`, errors);
+}
+
+function validateCompiledObligations(ledger: Record<string, unknown>, errors: string[]): void {
+  if (ledger.normProfile !== undefined) {
+    validateProfileRef(ledger.normProfile, "normProfile", errors);
+  }
+
+  if (ledger.compiledObligations === undefined) return;
+  if (!requireObject(ledger.compiledObligations, "compiledObligations", errors)) return;
+
+  validateProfileRef(ledger.compiledObligations.profile, "compiledObligations.profile", errors);
+
+  if (requireArray(ledger.compiledObligations.obligations, "compiledObligations.obligations", errors)) {
+    ledger.compiledObligations.obligations.forEach((obligation, index) => {
+      if (!requireObject(obligation, `compiledObligations.obligations[${index}]`, errors)) return;
+
+      requireString(obligation.id, `compiledObligations.obligations[${index}].id`, errors);
+      requireString(obligation.templateId, `compiledObligations.obligations[${index}].templateId`, errors);
+      requireString(obligation.title, `compiledObligations.obligations[${index}].title`, errors);
+      requireString(obligation.source, `compiledObligations.obligations[${index}].source`, errors);
+      requireString(obligation.type, `compiledObligations.obligations[${index}].type`, errors);
+      validateStatus(obligation.severity, `compiledObligations.obligations[${index}].severity`, [
+        "blocking"
+      ], errors);
+      validateStatus(obligation.status, `compiledObligations.obligations[${index}].status`, [
+        "satisfied",
+        "missing",
+        "failed"
+      ], errors);
+      requireString(obligation.requiredWhen, `compiledObligations.obligations[${index}].requiredWhen`, errors);
+      requireArray(
+        obligation.requiredEvidence,
+        `compiledObligations.obligations[${index}].requiredEvidence`,
+        errors
+      );
+      requireArray(obligation.evidenceRefs, `compiledObligations.obligations[${index}].evidenceRefs`, errors);
+      validateAuthority(
+        obligation.requiredAuthority,
+        `compiledObligations.obligations[${index}].requiredAuthority`,
+        errors
+      );
+      validateProfileRef(obligation.profile, `compiledObligations.obligations[${index}].profile`, errors);
+    });
+  }
+}
+
+export function validateLedgerArtifact(
+  artifact: unknown,
+  artifactPath = "ledger.json"
+): ArtifactValidationResult {
+  const errors: string[] = [];
+
+  if (!requireObject(artifact, "artifact", errors)) {
+    return validationResult(artifactPath, LEDGER_V0_8_SCHEMA_ID, LEDGER_V0_8_SCHEMA_VERSION, errors);
+  }
+
+  if (artifact.version !== "0.8") {
+    errors.push("version must be 0.8.");
+  }
+
+  requireString(artifact.runId, "runId", errors);
+  requireString(artifact.generatedAt, "generatedAt", errors);
+  validateSchemaContracts(artifact, errors);
+  validateEvidenceRegistry(artifact, errors);
+  validateLedgerObligations(artifact, errors);
+  validateEvidenceBindings(artifact, errors);
+  validateProofGaps(artifact, errors);
+
+  if (!requireObject(artifact.summary, "summary", errors)) {
+    // Keep collecting independent sections below.
+  } else {
+    requireObject(artifact.summary.statusCounts, "summary.statusCounts", errors);
+    requireInteger(artifact.summary.openCount, "summary.openCount", errors);
+    requireInteger(artifact.summary.failedCount, "summary.failedCount", errors);
+    requireInteger(artifact.summary.proofGapCount, "summary.proofGapCount", errors);
+  }
+
+  validateDerivation(artifact, errors);
+  validateCompiledObligations(artifact, errors);
+
+  return validationResult(artifactPath, LEDGER_V0_8_SCHEMA_ID, LEDGER_V0_8_SCHEMA_VERSION, errors);
+}
+
+export function validateVerificationRunsText(
+  text: string,
+  artifactPath = "evidence/verification-runs.json"
+): ArtifactValidationResult {
+  const parsed = parseJsonArtifact(
+    text,
+    artifactPath,
+    VERIFICATION_RUNS_SCHEMA_ID,
+    VERIFICATION_RUNS_SCHEMA_VERSION
+  );
+
+  return parsed.result ?? validateVerificationRunsArtifact(parsed.value, artifactPath);
+}
+
+export function validateLedgerText(text: string, artifactPath = "ledger.json"): ArtifactValidationResult {
+  const parsed = parseJsonArtifact(text, artifactPath, LEDGER_V0_8_SCHEMA_ID, LEDGER_V0_8_SCHEMA_VERSION);
+
+  return parsed.result ?? validateLedgerArtifact(parsed.value, artifactPath);
+}
+
+export function validateRunArtifactObjects(input: {
+  ledger: unknown;
+  verificationRuns?: unknown;
+}): RunArtifactValidation {
+  const results = [
+    ...(input.verificationRuns !== undefined
+      ? [validateVerificationRunsArtifact(input.verificationRuns)]
+      : []),
+    validateLedgerArtifact(input.ledger)
+  ];
+
+  return {
+    status: results.every((result) => result.status === "pass") ? "pass" : "fail",
+    results
+  };
+}
+
+export function validateRunArtifactTexts(input: {
+  ledgerText: string;
+  verificationRunsText?: string;
+}): RunArtifactValidation {
+  const results = [
+    ...(input.verificationRunsText !== undefined
+      ? [validateVerificationRunsText(input.verificationRunsText)]
+      : []),
+    validateLedgerText(input.ledgerText)
+  ];
+
+  return {
+    status: results.every((result) => result.status === "pass") ? "pass" : "fail",
+    results
+  };
+}

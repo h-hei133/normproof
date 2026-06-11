@@ -400,6 +400,11 @@ describe("pi-shadow adapters", () => {
       };
       evidenceRegistry: { items: Array<{ id: string; kind: string; present: boolean }> };
       derivation: { verdictStatus: string };
+      schemaContracts?: {
+        ledger: { schemaId: string; validationStatus?: string };
+        verificationRuns?: { schemaId: string; validationStatus?: string };
+        validationResults: Array<{ artifactPath: string; status: string }>;
+      };
     };
     expect(ledger.verificationCommandMatch?.allDeclaredCommandsPassed).toBe(true);
     expect(ledger.verificationCommandMatch?.commandBindings).toHaveLength(2);
@@ -415,11 +420,96 @@ describe("pi-shadow adapters", () => {
       })
     );
     expect(ledger.derivation.verdictStatus).toBe("proven");
+    expect(ledger.schemaContracts?.ledger).toMatchObject({
+      schemaId: "https://normproof.local/schemas/ledger-v0.8.schema.json",
+      validationStatus: "pass"
+    });
+    expect(ledger.schemaContracts?.verificationRuns).toMatchObject({
+      schemaId: "https://normproof.local/schemas/verification-runs.schema.json",
+      validationStatus: "pass"
+    });
+    expect(ledger.schemaContracts?.validationResults).toContainEqual(
+      expect.objectContaining({
+        artifactPath: "ledger.json",
+        status: "pass"
+      })
+    );
 
     const report = await readFile(join(runDir, "report.md"), "utf8");
     expect(report).toContain("## Evidence Registry Summary");
     expect(report).toContain("## Evidence Binding Summary");
+    expect(report).toContain("## Artifact Contract");
     expect(report).toContain("Command bindings:");
+  });
+
+  it("validates run artifacts with validate-artifacts", async () => {
+    const root = await makeTempDir("normproof-validate-artifacts-");
+    const runDir = join(root, "run");
+    const workspace = join(root, "workspace");
+    const evidenceDir = join(runDir, "evidence");
+
+    await mkdir(evidenceDir, { recursive: true });
+    await mkdir(workspace, { recursive: true });
+    await writeFile(join(runDir, "task.md"), "Fix a bug and run all verification.\n", "utf8");
+    await writeFile(
+      join(runDir, "task.json"),
+      JSON.stringify(
+        {
+          version: "0.5",
+          taskId: "run",
+          mode: "software-dev",
+          goal: "Fix a bug and run all verification.",
+          workspace,
+          allowsMutation: true,
+          verification: {
+            required: true,
+            commands: [
+              ["/bin/sh", "-c", "printf 'typecheck passed\\n'"],
+              ["/bin/sh", "-c", "printf 'tests passed\\n'"]
+            ]
+          }
+        },
+        null,
+        2
+      ),
+      "utf8"
+    );
+    await writeFile(
+      join(evidenceDir, "pi-final-answer.md"),
+      "Changed src/fix.ts and ran typecheck and tests.\n",
+      "utf8"
+    );
+    await writeFile(join(evidenceDir, "git-status.txt"), "Changes not staged for commit\n", "utf8");
+    await writeFile(join(evidenceDir, "git-diff.patch"), "diff --git a/src/fix.ts b/src/fix.ts\n", "utf8");
+    await writeFile(join(evidenceDir, "changed-files.txt"), "src/fix.ts\n", "utf8");
+
+    await runTsxScript("src/adapters/pi-shadow/verify-manifest.ts", [runDir]);
+    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir]);
+    const { stdout } = await runTsxScript("src/adapters/pi-shadow/validate-artifacts.ts", [runDir]);
+    const validation = JSON.parse(stdout) as {
+      runDir: string;
+      status: string;
+      results: Array<{ artifactPath: string; schemaId: string; status: string; errors: string[] }>;
+    };
+
+    expect(validation.runDir).toBe(runDir);
+    expect(validation.status).toBe("pass");
+    expect(validation.results).toContainEqual(
+      expect.objectContaining({
+        artifactPath: "evidence/verification-runs.json",
+        schemaId: "https://normproof.local/schemas/verification-runs.schema.json",
+        status: "pass",
+        errors: []
+      })
+    );
+    expect(validation.results).toContainEqual(
+      expect.objectContaining({
+        artifactPath: "ledger.json",
+        schemaId: "https://normproof.local/schemas/ledger-v0.8.schema.json",
+        status: "pass",
+        errors: []
+      })
+    );
   });
 
   it("runs the v0.4 controlled mutation shadow workflow to proven", async () => {

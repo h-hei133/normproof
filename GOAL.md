@@ -1,176 +1,111 @@
-# GOAL: v0.8 Evidence Binding and Verdict Aggregation
+# GOAL: v0.8.1 Schema Contracts for Evidence and Ledger
 
 ## Stage goal
 
-Upgrade NormProof from profile-compiled obligations into evidence-bound proof evaluation.
+Harden v0.8 by adding formal JSON schema contracts and validation for the new proof artifacts.
 
-The current v0.7.1 system compiles obligations from software-completion-v0 and strictly matches manifest verification commands. This stage must add a general evidence registry, evidence binding records, proof gap taxonomy, and verdict aggregation layer.
+v0.8 introduced evidence registry, evidence bindings, proof gaps, verdict derivation summary, and multi-command verification evidence. This stage must make those structures stable and machine-checkable before v0.9 repair planning depends on them.
 
 ## Scope
 
-Do only v0.8.
+Do only v0.8.1.
 
 Do not add host adapters.
-Do not add new domain norm packs.
+Do not add new norm packs.
 Do not add automatic repair.
 Do not add a GUI.
 Do not add LLM judging as a blocking proof source.
+Do not change existing artifact names unless unavoidable.
 Do not push.
 .serena files may be committed if changed.
 
-## Required architecture
+## Required schemas
 
-Add or update core modules as appropriate:
+Add schema files for:
 
-src/core/evidence-registry.ts
-src/core/evidence-binding.ts
-src/core/proof-gaps.ts
-src/core/verdict-aggregator.ts
+schemas/verification-runs.schema.json
+schemas/ledger-v0.8.schema.json
 
-Use nearby existing file names if the current layout suggests a better fit.
+Add more schema files only if needed to keep the structure clean.
 
-The adapter may collect evidence, but proof semantics must stay in core.
+The schemas must cover:
 
-## Evidence registry
-
-Create a typed evidence registry that records available evidence items with:
-
-id
-kind
-path
-authority
-present
-parsed value or summary when safe
-createdBy
-notes if needed
-
-The registry must include current evidence kinds:
-
-task manifest
-host final answer
-git status before
-git status after
-git diff before
-git diff after
-changed files
-verification command
-verification output
-verification exit code
-package scripts
-run metadata
-
-Preserve current evidence file layout.
-
-## Evidence binding
-
-Each compiled obligation must have binding records showing:
-
-obligation id
-required evidence kind
-bound evidence id if available
-binding status
-authority
-proof gap if missing, mismatched, failed, or untrusted
-short reason
-
-Binding statuses should include at least:
-
-bound
-missing
-mismatched
-failed
-untrusted
-not_required
-
-Do not let final answer, report text, artifact existence, or model opinion alone close a blocking obligation.
-
-## Proof gaps
-
-Create a stable proof gap taxonomy. Include at least:
-
-missing_evidence
-missing_verification_command
-missing_verification_output
-missing_verification_exit_code
-captured_command_mismatch
-declared_command_not_executed
-verification_failed
-untrusted_evidence
-mutation_not_accounted
-unexpected_mutation
-insufficient_final_answer_claim
-
-Reuse existing names when equivalent.
-
-## Verdict aggregation
-
-Move final verdict derivation into a dedicated aggregator.
-
-The aggregator must derive verdict from obligation states and proof gaps, preserving current compatible statuses:
-
-proven
-partial
-not_proven
-failed
-
-Rules:
-
-any failed blocking obligation yields failed
-no failed blocking obligation but missing blocking proof yields partial or current compatible not_proven behavior
-all blocking obligations satisfied yields proven
-legacy no-manifest behavior remains compatible
-
-ledger.json must include a verdict derivation summary.
-
-## Multi-command verification subgoal
-
-If task.json declares multiple verification commands, every declared command must have its own binding result.
-
-All declared commands must be executed and pass to close the manifest verification obligation.
-
-Support the current single-command evidence files for compatibility.
-
-Add a structured multi-command evidence format if needed, such as evidence/verification-runs.json.
-
-Do not break existing single-command runs.
-
-## Ledger and report
-
-ledger.json must include:
-
-evidence registry
-evidence bindings
-proof gaps
+verification-runs.json
+ledger.json v0.8 output
+evidence registry entries
+evidence binding entries
+proof gap entries
 verdict derivation summary
+compiled obligation metadata
 norm profile metadata
-compiled obligations
 
-report.md must include concise sections for:
+## Required validation code
 
-Evidence Registry Summary
-Evidence Binding Summary
-Proof Gaps
-Verdict Derivation
+Add core validation support.
+
+Suggested files:
+
+src/core/schema-validation.ts
+src/core/artifact-contracts.ts
+
+Use existing project conventions. Prefer lightweight local validation. Add a dependency only if the project already uses one or if it keeps the implementation clearly smaller.
+
+Validation must support:
+
+validate verification-runs.json
+validate ledger.json
+return structured validation results
+include artifact path
+include schema id
+include pass or fail
+include concise error messages
+
+## CLI or script behavior
+
+Add a validation command if the project has a natural command pattern.
+
+Suggested command:
+
+npm run validate:artifacts -- <runDir>
+
+If adding a script is awkward, expose validation through an existing testable function and use tests to validate fixtures.
+
+Do not make normal check-run fail on schema validation unless the current project flow already supports that safely.
+
+## Ledger and report metadata
+
+ledger.json must include schema contract metadata, including:
+
+ledger schema id
+ledger schema version
+verification runs schema id when verification-runs.json exists
+
+report.md must show a concise Artifact Contract section with schema ids and validation status when available.
 
 The report must remain an output projection, not an input to proof.
 
-## Tests and fixtures
+## Fixture validation
 
-Add tests or fixtures for:
+Update or add fixtures so that v0.8 ledger and verification-runs artifacts are validated in tests.
 
-evidence registry creation
-successful binding
-missing evidence binding
-untrusted evidence cannot close blocking obligation
-verdict aggregation proven
-verdict aggregation failed
-verdict aggregation partial or compatible not proven
-multi-command all pass
-multi-command one missing
-multi-command one failed
-single-command compatibility
+Add tests for:
 
-Keep all existing v0.1 through v0.7.1 tests passing.
+valid verification-runs.json
+invalid verification-runs.json missing command
+invalid verification-runs.json missing exit code
+valid ledger v0.8 output
+invalid ledger missing evidence registry
+invalid ledger missing verdict derivation summary
+manual run artifact validation
+
+Keep all existing v0.1 through v0.8 behavior passing.
+
+## Compatibility
+
+Do not break single-command verification evidence.
+Do not break no-manifest behavior.
+Do not break v0.8 multi-command behavior.
+Do not require old legacy runs to have v0.8 schema metadata unless they produce v0.8 ledger shape.
 
 ## Tools to use
 
@@ -186,7 +121,7 @@ npm run typecheck
 npm test
 git diff --check
 
-Also run one manual manifest workflow with multiple declared commands that all pass and one where one declared command is missing or fails.
+Also run one manual artifact validation workflow against a successful multi-command run.
 
 ## Git behavior
 
@@ -196,16 +131,18 @@ Do not push.
 
 ## Definition of Done
 
-v0.8 is done only if:
+v0.8.1 is done only if:
 
-evidence registry exists
-evidence bindings exist
-proof gap taxonomy exists
-verdict aggregator exists
-ledger records evidence registry, bindings, gaps, and derivation summary
-report shows evidence binding and derivation summaries
-multi-command verification is supported without breaking single-command compatibility
-no-manifest behavior remains compatible
+verification-runs schema exists
+ledger v0.8 schema exists
+artifact validation code exists
+valid fixtures pass schema validation
+invalid fixtures fail with clear errors
+ledger records schema contract metadata
+report shows artifact contract summary
+single-command compatibility remains intact
+multi-command compatibility remains intact
+no-manifest compatibility remains intact
 typecheck passes
 tests pass
 git diff --check passes

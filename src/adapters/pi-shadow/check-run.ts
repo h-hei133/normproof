@@ -3,6 +3,11 @@ import { join, resolve } from "node:path";
 import { compileNormProfile, evaluateCompiledRun } from "../../core/norm-engine.js";
 import { DEFAULT_NORM_PROFILE_ID, loadNormProfile } from "../../core/norm-profile.js";
 import { buildProofLedger } from "../../core/proof-ledger.js";
+import {
+  createArtifactContractMetadata,
+  validateLedgerArtifact,
+  validateVerificationRunsText
+} from "../../core/artifact-contracts.js";
 import { parseTaskManifest } from "../../core/task-manifest.js";
 import { evaluateRun } from "../../core/truth-kernel.js";
 import { formatReport } from "./report.js";
@@ -82,6 +87,16 @@ async function main(): Promise<void> {
     taskManifest: effectiveTaskManifest,
     inputs,
     compiledObligations: compiledRun?.compiledObligations
+  });
+  const validationResults = [
+    ...(inputs.verificationRunsJson !== undefined
+      ? [validateVerificationRunsText(inputs.verificationRunsJson)]
+      : []),
+    validateLedgerArtifact(ledger)
+  ];
+  ledger.schemaContracts = createArtifactContractMetadata({
+    verificationRunsPresent: inputs.verificationRunsJson !== undefined,
+    validationResults
   });
   const output = JSON.stringify(verdict, null, 2);
 

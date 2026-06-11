@@ -105,6 +105,20 @@ Blocking problems: ${ledger.derivation.blockingProblemCount}
 Blocking proof gaps: ${ledger.derivation.blockingProofGapCount}
 Summary: ${ledger.derivation.summary}
 `;
+  const contractText =
+    ledger.schemaContracts.validationResults.length > 0
+      ? `
+## Artifact Contract
+${ledger.schemaContracts.validationResults
+  .map(
+    (result) =>
+      `- ${result.artifactPath}: ${result.status} (${result.schemaId}@${result.schemaVersion})${
+        result.errors.length > 0 ? ` - ${result.errors.join("; ")}` : ""
+      }`
+  )
+  .join("\n")}
+`
+      : "";
   const normProfileText = ledger.normProfile
     ? `
 ## Norm Profile
@@ -145,6 +159,7 @@ ${registryText}
 ${bindingSummaryText}
 ${proofGapText}
 ${derivationText}
+${contractText}
 
 ### Open Obligations
 ${openText}

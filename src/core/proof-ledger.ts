@@ -3,6 +3,10 @@ import {
   type EvidenceBindingRecord
 } from "./evidence-binding.js";
 import {
+  createArtifactContractMetadata,
+  type ArtifactContractMetadata
+} from "./artifact-contracts.js";
+import {
   buildEvidenceRegistry,
   type EvidenceRegistry
 } from "./evidence-registry.js";
@@ -47,6 +51,7 @@ export type ProofObligationLedger = {
   verificationCommandMatch?: VerificationCommandMatch;
   compiledObligations?: CompiledObligationDocument;
   obligationSourceSummary?: Record<string, number>;
+  schemaContracts: ArtifactContractMetadata;
   evidenceRegistry: EvidenceRegistry;
   obligations: LedgerObligation[];
   evidenceBindings: LedgerEvidenceBinding[];
@@ -260,6 +265,9 @@ export function buildProofLedger(
   const evidenceRegistry = buildEvidenceRegistry(options.inputs ?? fallbackInputsFromVerdict(verdict), {
     taskManifest: options.taskManifest
   });
+  const verificationRunsPresent = evidenceRegistry.items.some(
+    (item) => item.id === "verification_runs" && item.present
+  );
   const proofGaps: ProofGap[] = [];
   const compiledProofGaps = compiledProofGapsByObligation(options.compiledObligations);
   const bindingResult = options.compiledObligations
@@ -362,6 +370,7 @@ export function buildProofLedger(
           obligationSourceSummary: options.compiledObligations.sourceSummary
         }
       : {}),
+    schemaContracts: createArtifactContractMetadata({ verificationRunsPresent }),
     evidenceRegistry,
     obligations,
     evidenceBindings,

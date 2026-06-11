@@ -1,0 +1,177 @@
+import { describe, expect, it } from "vitest";
+import {
+  LEDGER_V0_8_SCHEMA_ID,
+  VALIDATION_CONTRACT_VERSION,
+  VERIFICATION_RUNS_SCHEMA_ID,
+  validateLedgerArtifact,
+  validateVerificationRunsArtifact
+} from "../src/core/artifact-contracts.js";
+import { buildProofLedger } from "../src/core/proof-ledger.js";
+import type { RunInputs } from "../src/core/truth-kernel.js";
+import type { Verdict } from "../src/core/types.js";
+
+function validVerificationRuns() {
+  return {
+    version: "0.8",
+    runs: [
+      {
+        command: ["npm", "test"],
+        commandText: "npm test",
+        output: "tests passed\n",
+        exitCode: 0
+      }
+    ]
+  };
+}
+
+function runInputs(overrides: Partial<RunInputs> = {}): RunInputs {
+  return {
+    runId: "contract-run",
+    taskText: "Fix a bug.",
+    finalAnswer: "Changed src/fix.ts and ran npm test.",
+    gitStatus: " M src/fix.ts\n",
+    gitDiff: "diff --git a/src/fix.ts b/src/fix.ts\n",
+    changedFilesText: "src/fix.ts\n",
+    verificationCommand: "npm test\n",
+    verificationOutput: "tests passed\n",
+    verificationExitCode: "0\n",
+    verificationRunsJson: JSON.stringify(validVerificationRuns()),
+    taskAllowsMutation: true,
+    ...overrides
+  };
+}
+
+function verdict(): Verdict {
+  return {
+    runId: "contract-run",
+    status: "proven",
+    summary: "All blocking obligations are satisfied by available evidence.",
+    evidence: [
+      {
+        id: "final_answer",
+        kind: "host_final_answer",
+        path: "evidence/pi-final-answer.md",
+        authority: "A4",
+        summary: "Final answer produced by the host agent."
+      },
+      {
+        id: "verification_runs",
+        kind: "verification_runs",
+        path: "evidence/verification-runs.json",
+        authority: "A0",
+        summary: "Structured verification command runs captured by the harness."
+      }
+    ],
+    obligations: [
+      {
+        id: "final_answer_exists",
+        title: "Host produced a final answer",
+        blocking: true,
+        status: "satisfied",
+        evidenceIds: ["final_answer"],
+        reason: "A non-empty final answer was captured."
+      }
+    ]
+  };
+}
+
+describe("artifact contracts", () => {
+  it("passes a valid verification-runs artifact", () => {
+    const result = validateVerificationRunsArtifact(
+      validVerificationRuns(),
+      "evidence/verification-runs.json"
+    );
+
+    expect(result).toEqual({
+      artifactPath: "evidence/verification-runs.json",
+      schemaId: VERIFICATION_RUNS_SCHEMA_ID,
+      schemaVersion: "0.8",
+      status: "pass",
+      errors: []
+    });
+  });
+
+  it("fails verification-runs when a run is missing command", () => {
+    const result = validateVerificationRunsArtifact(
+      {
+        version: "0.8",
+        runs: [
+          {
+            commandText: "npm test",
+            output: "tests passed\n",
+            exitCode: 0
+          }
+        ]
+      },
+      "evidence/verification-runs.json"
+    );
+
+    expect(result.status).toBe("fail");
+    expect(result.errors).toContain("runs[0].command must be a non-empty array of strings.");
+  });
+
+  it("fails verification-runs when a run is missing exit code", () => {
+    const result = validateVerificationRunsArtifact(
+      {
+        version: "0.8",
+        runs: [
+          {
+            command: ["npm", "test"],
+            commandText: "npm test",
+            output: "tests passed\n"
+          }
+        ]
+      },
+      "evidence/verification-runs.json"
+    );
+
+    expect(result.status).toBe("fail");
+    expect(result.errors).toContain("runs[0].exitCode must be an integer.");
+  });
+
+  it("passes a valid ledger v0.8 artifact", () => {
+    const ledger = buildProofLedger(verdict(), {
+      inputs: runInputs(),
+      generatedAt: "2026-06-11T00:00:00.000Z"
+    });
+    const result = validateLedgerArtifact(ledger, "ledger.json");
+
+    expect(ledger.schemaContracts).toMatchObject({
+      version: VALIDATION_CONTRACT_VERSION,
+      ledger: {
+        schemaId: LEDGER_V0_8_SCHEMA_ID,
+        schemaVersion: "0.8"
+      },
+      verificationRuns: {
+        schemaId: VERIFICATION_RUNS_SCHEMA_ID,
+        schemaVersion: "0.8"
+      }
+    });
+    expect(result.status).toBe("pass");
+    expect(result.errors).toEqual([]);
+  });
+
+  it("fails ledger v0.8 when evidence registry is missing", () => {
+    const ledger = buildProofLedger(verdict(), {
+      inputs: runInputs(),
+      generatedAt: "2026-06-11T00:00:00.000Z"
+    });
+    const { evidenceRegistry: _evidenceRegistry, ...invalidLedger } = ledger;
+    const result = validateLedgerArtifact(invalidLedger, "ledger.json");
+
+    expect(result.status).toBe("fail");
+    expect(result.errors).toContain("evidenceRegistry must be an object.");
+  });
+
+  it("fails ledger v0.8 when verdict derivation is missing", () => {
+    const ledger = buildProofLedger(verdict(), {
+      inputs: runInputs(),
+      generatedAt: "2026-06-11T00:00:00.000Z"
+    });
+    const { derivation: _derivation, ...invalidLedger } = ledger;
+    const result = validateLedgerArtifact(invalidLedger, "ledger.json");
+
+    expect(result.status).toBe("fail");
+    expect(result.errors).toContain("derivation must be an object.");
+  });
+});
