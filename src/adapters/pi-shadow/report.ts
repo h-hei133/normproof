@@ -1,8 +1,10 @@
 import type { Obligation, Verdict } from "../../core/types.js";
+import type { ProofObligationLedger } from "../../core/proof-ledger.js";
 import type { TaskManifest } from "../../core/task-manifest.js";
 
 type ReportOptions = {
   taskManifest?: TaskManifest;
+  ledger?: ProofObligationLedger;
 };
 
 function suggestedNextAction(verdict: Verdict): string {
@@ -51,6 +53,56 @@ Forbidden paths: ${formatList(manifest.constraints?.forbiddenPaths)}
 `;
 }
 
+function formatLedgerSection(ledger: ProofObligationLedger | undefined): string {
+  if (!ledger) return "";
+
+  const openObligations = ledger.obligations.filter((obligation) => obligation.status === "open");
+  const failedObligations = ledger.obligations.filter((obligation) => obligation.status === "failed");
+  const openText =
+    openObligations.length > 0
+      ? openObligations.map((obligation) => `- ${obligation.id}: ${obligation.reason}`).join("\n")
+      : "- none";
+  const failedText =
+    failedObligations.length > 0
+      ? failedObligations.map((obligation) => `- ${obligation.id}: ${obligation.reason}`).join("\n")
+      : "- none";
+  const gapText =
+    ledger.proofGaps.length > 0
+      ? ledger.proofGaps.map((gap) => `- ${gap.obligationId}: ${gap.kind} (${gap.reason})`).join("\n")
+      : "- none";
+  const bindingText =
+    ledger.evidenceBindings.length > 0
+      ? ledger.evidenceBindings
+          .map(
+            (binding) =>
+              `- ${binding.obligationId} <- ${binding.evidenceId} (${binding.providedAuthority}, required ${binding.requiredAuthority})`
+          )
+          .join("\n")
+      : "- none";
+
+  return `
+## Proof Ledger
+Ledger status: ${ledger.derivation.ledgerStatus}
+Open obligations: ${ledger.summary.openCount}
+Failed obligations: ${ledger.summary.failedCount}
+Proof gaps: ${ledger.summary.proofGapCount}
+Evidence bindings: ${ledger.evidenceBindings.length}
+Derivation: ${ledger.derivation.summary}
+
+### Open Obligations
+${openText}
+
+### Failed Obligations
+${failedText}
+
+### Proof Gaps
+${gapText}
+
+### Evidence Bindings
+${bindingText}
+`;
+}
+
 export function formatReport(verdict: Verdict, options: ReportOptions = {}): string {
   const problemObligations = verdict.obligations.filter(
     (obligation) => obligation.blocking && obligation.status !== "satisfied"
@@ -66,6 +118,7 @@ Run ID: ${verdict.runId}
 Verdict: ${verdict.status}
 Summary: ${verdict.summary}
 ${formatManifestSection(options.taskManifest)}
+${formatLedgerSection(options.ledger)}
 
 ## Obligations
 ${verdict.obligations.map(formatObligation).join("\n")}

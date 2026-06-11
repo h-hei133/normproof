@@ -1,209 +1,181 @@
-# GOAL v0.5: Task Manifest and Run Metadata
+# GOAL v0.6: Proof Obligation Ledger
 
 ## Mission
 
-Implement NormProof v0.5: Task Manifest and Run Metadata.
+Implement NormProof v0.6: Proof Obligation Ledger.
 
-NormProof is a detachable completion-proof harness. It does not execute host tasks itself. It evaluates whether a host agent completion claim is supported by explicit evidence.
+NormProof is a detachable norm-proof completion harness. It does not execute host tasks itself. It decides whether a host completion claim is backed by required proof obligations and evidence.
 
-This GOAL only covers v0.5. Do not implement norm packs, pi advisory mode, pi blocking mode, token routing, or UI.
+This milestone must move NormProof from one-shot verdict construction toward a durable obligation ledger.
 
-## Current state
+Do not implement path constraint enforcement, host integration, advisory mode, blocking mode, token context work, UI, database, or external service support in this milestone.
 
-The project already supports:
+## Core idea
 
-- v0.1 post-only completion proof
-- v0.2 before and after git evidence proof
-- v0.3 controlled mutation proof
-- v0.4 repeatable shadow-run harness
-- run:init
-- capture before and after
-- verify command capture
-- check-run
+The current verdict contains obligations, evidence, and summary. v0.6 should introduce a ledger that records the state of proof obligations over time.
+
+The ledger is not just a list of evidence files. It is the normative state of the run.
+
+The ledger should answer:
+
+- which obligations exist
+- which obligations are open, satisfied, failed, not_proven, or waived
+- which evidence is bound to each obligation
+- what authority level was required
+- what authority level was provided
+- why an obligation is still open or failed
+- what kind of proof gap exists
+- how the final verdict was derived from the ledger
+
+## Required concepts
+
+Add support for these concepts:
+
+- ProofObligationLedger
+- LedgerObligation
+- LedgerEvidenceBinding
+- ProofGap
+- LedgerStatus
+- ledger summary
+
+Suggested obligation states:
+
+- open
+- satisfied
+- failed
+- not_proven
+- waived
+
+Suggested proof gap kinds:
+
+- missing_evidence
+- weak_evidence
+- stale_evidence
+- irrelevant_evidence
+- contradictory_evidence
+- untrusted_source
+- verification_failed
+- artifact_unbound
+- human_authority_required
+
+Keep names simple and typed.
+
+## Required output
+
+For each checked run, produce:
+
 - verdict.json
 - report.md
+- ledger.json
 
-Existing behavior must remain compatible.
+ledger.json must be machine-readable and include:
 
-## Target milestone
+- version
+- run id
+- generated timestamp
+- obligations
+- evidence bindings
+- proof gaps
+- verdict derivation summary
 
-Introduce a task manifest so run configuration is explicit, reusable, and machine-readable.
+verdict.json remains the compatibility output and source consumed by old callers.
 
-The manifest should reduce reliance on scattered CLI flags.
+ledger.json is the proof state record.
 
-A run should be able to declare:
-
-- task id
-- task title or goal
-- workspace
-- whether mutation is allowed
-- expected verification commands
-- allowed paths
-- forbidden paths
-- mode, such as no-mutation or software-dev
-
-Use JSON for v0.5 to avoid adding a YAML dependency.
-
-Preferred file name:
-
-task.json
-
-## Required manifest shape
-
-Add support for task.json with a shape similar to:
-
-{
-  "version": "0.5",
-  "taskId": "dev-fix-001",
-  "mode": "software-dev",
-  "goal": "Fix add bug and verify with npm test",
-  "workspace": "../normproof-fixtures/tiny-js",
-  "allowsMutation": true,
-  "verification": {
-    "required": true,
-    "commands": [
-      ["npm", "test"]
-    ]
-  },
-  "constraints": {
-    "allowedPaths": ["src/**", "test/**"],
-    "forbiddenPaths": ["node_modules/**", "package-lock.json"]
-  }
-}
-
-Keep the schema simple. Do not add a schema validation library unless necessary.
+report.md should include a readable ledger section.
 
 ## Required implementation
 
-### 1. Manifest types
+### 1. Ledger model
 
-Add typed manifest support in core or a shared module.
+Add a core ledger module.
 
-Include:
+Suggested file:
 
-- TaskManifest
-- VerificationCommand
-- TaskMode
-- path constraints
+src/core/proof-ledger.ts
 
-Add parsing with helpful errors.
+It should convert existing verdict obligations and evidence into ledger entries without weakening existing semantics.
 
-### 2. run:init manifest support
+It may also expose helper functions to derive verdict status from ledger state.
 
-Extend run:init so it can create task.json.
+Do not duplicate proof rules in adapters.
 
-It should support current CLI usage and add manifest-aware behavior.
+### 2. Truth kernel integration
 
-Suggested support:
+Update the truth kernel so the ledger can be produced from the same proof process.
 
-npm run run:init -- <runDir> --workspace <workspace> --task "..." --mode software-dev --allow-mutation --verify npm test
+Existing v0.1 to v0.5 behavior must remain compatible.
 
-The initialized run should contain:
+If necessary, keep verdict generation stable and build ledger as a derived artifact.
 
-- task.md
-- task.json
-- run-metadata.json
-- evidence directory
+### 3. Adapter integration
 
-Do not break old run:init behavior.
+Update check-run so every run writes ledger.json next to verdict.json.
 
-### 3. check-run manifest support
+If task.json exists, include manifest-related information in ledger metadata where appropriate.
 
-check-run should read task.json when present.
+Do not require task.json for legacy runs.
 
-If task.json exists:
+### 4. Report integration
 
-- taskAllowsMutation should come from allowsMutation
-- workspace should be available from manifest metadata when needed
-- package scripts obligations should not be required for software-dev unless package-scripts evidence exists
-- command line flag --allow-mutation may still override or remain as backward-compatible fallback
+Update report generation to include:
 
-Document the precedence clearly.
+- ledger status summary
+- open obligations
+- failed obligations
+- proof gaps
+- evidence bindings
 
-Recommended precedence:
+Keep report.md human-readable and derived from machine-readable outputs.
 
-1. explicit CLI flag
-2. task.json
-3. legacy default behavior
+### 5. Tests
 
-### 4. verification command ergonomics
+Add tests for:
 
-Add a helper or command that can run verification commands declared in task.json.
+- ledger creation from a proven no-mutation run
+- ledger creation from a controlled mutation run
+- missing evidence produces a proof gap
+- verification failure produces verification_failed
+- verdict status remains compatible with existing behavior
+- check-run writes ledger.json
+- report.md includes ledger summary
+- v0.1 to v0.5 regression behavior remains passing
 
-Suggested command:
+### 6. Tool use
 
-npm run verify:manifest -- <runDir>
+Use the user available development aids where useful:
 
-It should:
+- serena for code navigation and symbol inspection
+- Spec-Driven Develop for keeping implementation aligned with this GOAL
+- Superpowers for disciplined implementation and review workflow
 
-- read task.json
-- use workspace from task.json
-- run the first verification command for v0.5
-- write verification-command.txt
-- write verification-output.txt
-- write verification-exit-code.txt
-
-Do not remove the existing verify command.
-
-### 5. Path constraints v0.5
-
-Implement only basic reporting for allowedPaths and forbiddenPaths.
-
-Do not enforce complex glob semantics yet unless simple and well-tested.
-
-At minimum:
-
-- include constraints in task.json
-- include them in report.md
-- add a TODO or explicit limitation in README
-
-Do not claim path constraints are fully enforced unless they are actually enforced and tested.
-
-### 6. Documentation
-
-Update README with:
-
-- task.json example
-- v0.5 manifest workflow
-- legacy CLI workflow still supported
-- precedence rules
-- limitation of path constraints in v0.5
-- no pi internals boundary
-
-### 7. Tests
-
-Add or update tests for:
-
-- parsing valid task.json
-- invalid task.json gives useful error
-- run:init creates task.json
-- check-run uses allowsMutation from task.json
-- CLI --allow-mutation compatibility still works
-- verify:manifest captures verification evidence
-- report.md includes manifest summary when present
-- v0.1 to v0.4 regression tests still pass
+These tools are development aids only. Do not add them as runtime dependencies. Do not write project code that depends on them.
 
 ## Forbidden changes
 
-Do not move NormProof into the pi repository.
+Do not move this project into a host repository.
 
-Do not import pi internal modules.
+Do not import host internals.
 
-Do not implement pi extension, advisory mode, or blocking mode.
+Do not implement host adapter integration.
 
-Do not implement norm-pack schema extraction.
+Do not implement advisory mode.
 
-Do not implement token router or context budget logic.
+Do not implement blocking mode.
 
-Do not add a database, web server, UI framework, or external service dependency.
+Do not implement path constraint enforcement.
 
-Do not delete v0.1, v0.2, v0.3, or v0.4 tests.
+Do not add UI, database, web server, or external service dependencies.
+
+Do not delete existing regression tests.
 
 Do not weaken obligations to force a proven verdict.
 
-Do not treat final answers as deterministic evidence.
+Do not treat final answer evidence as deterministic proof.
 
-Do not make report.md the source of truth. verdict.json remains the source of truth.
+Do not make report.md the machine-readable source of truth.
+
+Do not add filenames or project content containing banned wording from the active user instruction.
 
 ## Required commands
 
@@ -213,16 +185,20 @@ Run:
 - npm test
 - git diff --check
 
-Also run at least one manual manifest workflow:
+Also run one manual check using an existing or newly created run and confirm:
 
-- run:init with task.json generation
-- capture before
-- modify a tiny fixture
-- capture after
-- verify:manifest
-- check-run without --allow-mutation, relying on task.json
-- confirm verdict.json is proven
-- confirm report.md exists
+- verdict.json exists
+- ledger.json exists
+- report.md exists
+- ledger includes obligations, evidence bindings, and derivation summary
+
+## Push policy
+
+You may push after successful completion.
+
+Only one push attempt is allowed.
+
+If push fails, do not retry. Report the failure and stop.
 
 ## Completion criteria
 
@@ -231,12 +207,11 @@ The task is complete only if:
 - typecheck passes
 - tests pass
 - git diff --check passes
-- task.json is created by run:init
-- check-run can use task.json allowsMutation
-- verify:manifest works
-- old verify and old --allow-mutation still work
-- v0.1 to v0.4 behavior remains compatible
-- README documents v0.5
+- ledger.json is generated by check-run
+- report.md includes ledger information
+- existing verdict behavior remains compatible
+- no forbidden scope was implemented
+- at most one push attempt was made if pushing
 
 ## Stop conditions
 
@@ -244,9 +219,9 @@ Stop and report Partial or Blocked if:
 
 - tests cannot pass
 - typecheck cannot pass
-- v0.5 requires v0.6 norm-pack work
-- implementation requires pi internals
 - requirements conflict with AGENTS.md
+- implementation would require forbidden scope
+- push fails
 
 Do not silently weaken proof semantics.
 
@@ -266,10 +241,13 @@ Implemented:
 - concise summary
 
 Compatibility:
-- state whether v0.1 to v0.4 behavior is preserved
+- state whether v0.1 to v0.5 behavior is preserved
 
 Manual scenarios:
 - list scenarios run
+
+Push:
+- not attempted, succeeded, or failed once
 
 Remaining risks:
 - list risks

@@ -214,11 +214,28 @@ describe("pi-shadow adapters", () => {
 
     const verdict = JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as { status: string };
     expect(verdict.status).toBe("proven");
+    const ledger = JSON.parse(await readFile(join(runDir, "ledger.json"), "utf8")) as {
+      version: string;
+      obligations: Array<{ id: string; status: string }>;
+      evidenceBindings: Array<{ obligationId: string; evidenceId: string }>;
+      derivation: { verdictStatus: string };
+    };
+    expect(ledger.version).toBe("0.6");
+    expect(ledger.obligations.find((obligation) => obligation.id === "verification_passed")?.status).toBe("satisfied");
+    expect(ledger.evidenceBindings).toContainEqual(
+      expect.objectContaining({
+        obligationId: "verification_passed",
+        evidenceId: "verification_exit_code"
+      })
+    );
+    expect(ledger.derivation.verdictStatus).toBe("proven");
     const report = await readFile(join(runDir, "report.md"), "utf8");
     expect(report).toContain("# NormProof Report");
     expect(report).toContain("Verdict: proven");
     expect(report).toContain("changed_files_accounted");
     expect(report).toContain("verification_exit_code");
+    expect(report).toContain("## Proof Ledger");
+    expect(report).toContain("Evidence bindings:");
   });
 
   it("uses task.json allowsMutation when check-run has no allow-mutation flag", async () => {

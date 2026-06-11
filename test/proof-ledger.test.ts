@@ -1,0 +1,164 @@
+import { describe, expect, it } from "vitest";
+import { buildProofLedger } from "../src/core/proof-ledger.js";
+import type { Verdict } from "../src/core/types.js";
+
+function baseVerdict(overrides: Partial<Verdict> = {}): Verdict {
+  return {
+    runId: "ledger-run",
+    status: "proven",
+    summary: "All blocking obligations are satisfied by available evidence.",
+    evidence: [
+      {
+        id: "final_answer",
+        kind: "host_final_answer",
+        path: "evidence/pi-final-answer.md",
+        authority: "A4",
+        summary: "Final answer produced by the host agent."
+      },
+      {
+        id: "git_status",
+        kind: "git_status",
+        path: "evidence/git-status.txt",
+        authority: "A0",
+        summary: "Repository status after the run."
+      }
+    ],
+    obligations: [
+      {
+        id: "final_answer_exists",
+        title: "Host produced a final answer",
+        blocking: true,
+        status: "satisfied",
+        evidenceIds: ["final_answer"],
+        reason: "A non-empty final answer was captured."
+      },
+      {
+        id: "no_file_mutation_when_requested",
+        title: "No files were modified when the task requested no modification",
+        blocking: true,
+        status: "satisfied",
+        evidenceIds: ["git_status"],
+        reason: "git status is clean and git diff is empty."
+      }
+    ],
+    ...overrides
+  };
+}
+
+describe("buildProofLedger", () => {
+  it("creates a satisfied ledger from a proven no-mutation run", () => {
+    const ledger = buildProofLedger(baseVerdict(), {
+      generatedAt: "2026-06-11T00:00:00.000Z"
+    });
+
+    expect(ledger.version).toBe("0.6");
+    expect(ledger.runId).toBe("ledger-run");
+    expect(ledger.summary.statusCounts.satisfied).toBe(2);
+    expect(ledger.summary.openCount).toBe(0);
+    expect(ledger.proofGaps).toEqual([]);
+    expect(ledger.evidenceBindings).toContainEqual({
+      obligationId: "no_file_mutation_when_requested",
+      evidenceId: "git_status",
+      requiredAuthority: "A0",
+      providedAuthority: "A0"
+    });
+    expect(ledger.derivation.verdictStatus).toBe("proven");
+  });
+
+  it("records controlled mutation verification evidence bindings", () => {
+    const ledger = buildProofLedger(
+      baseVerdict({
+        evidence: [
+          {
+            id: "verification_exit_code",
+            kind: "verification_exit_code",
+            path: "evidence/verification-exit-code.txt",
+            authority: "A0",
+            summary: "Verification command exit code captured by the harness."
+          }
+        ],
+        obligations: [
+          {
+            id: "verification_passed",
+            title: "Verification command passed",
+            blocking: true,
+            status: "satisfied",
+            evidenceIds: ["verification_exit_code"],
+            reason: "The captured verification exit code is 0."
+          }
+        ]
+      }),
+      {
+        generatedAt: "2026-06-11T00:00:00.000Z"
+      }
+    );
+
+    expect(ledger.obligations[0]).toMatchObject({
+      id: "verification_passed",
+      status: "satisfied",
+      requiredAuthority: "A0",
+      providedAuthorities: ["A0"]
+    });
+    expect(ledger.evidenceBindings[0]).toMatchObject({
+      obligationId: "verification_passed",
+      evidenceId: "verification_exit_code"
+    });
+  });
+
+  it("adds a missing evidence proof gap for an open obligation", () => {
+    const ledger = buildProofLedger(
+      baseVerdict({
+        status: "partial",
+        obligations: [
+          {
+            id: "verification_command_captured",
+            title: "Verification command was captured",
+            blocking: true,
+            status: "missing",
+            evidenceIds: [],
+            reason: "No verification command was captured."
+          }
+        ]
+      }),
+      {
+        generatedAt: "2026-06-11T00:00:00.000Z"
+      }
+    );
+
+    expect(ledger.obligations[0].status).toBe("open");
+    expect(ledger.proofGaps).toContainEqual({
+      obligationId: "verification_command_captured",
+      kind: "missing_evidence",
+      reason: "No verification command was captured."
+    });
+  });
+
+  it("adds a verification failed proof gap for failed verification", () => {
+    const ledger = buildProofLedger(
+      baseVerdict({
+        status: "failed",
+        obligations: [
+          {
+            id: "verification_passed",
+            title: "Verification command passed",
+            blocking: true,
+            status: "failed",
+            evidenceIds: ["verification_exit_code"],
+            reason: "The captured verification exit code is 1."
+          }
+        ]
+      }),
+      {
+        generatedAt: "2026-06-11T00:00:00.000Z"
+      }
+    );
+
+    expect(ledger.obligations[0].status).toBe("failed");
+    expect(ledger.proofGaps).toContainEqual({
+      obligationId: "verification_passed",
+      kind: "verification_failed",
+      reason: "The captured verification exit code is 1."
+    });
+    expect(ledger.derivation.verdictStatus).toBe("failed");
+  });
+});

@@ -1,5 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { buildProofLedger } from "../../core/proof-ledger.js";
 import { parseTaskManifest } from "../../core/task-manifest.js";
 import { evaluateRun } from "../../core/truth-kernel.js";
 import { formatReport } from "./report.js";
@@ -56,10 +57,12 @@ async function main(): Promise<void> {
   };
 
   const verdict = evaluateRun(inputs);
+  const ledger = buildProofLedger(verdict, { taskManifest });
   const output = JSON.stringify(verdict, null, 2);
 
   await writeFile(join(runDir, "verdict.json"), `${output}\n`, "utf8");
-  await writeFile(join(runDir, "report.md"), formatReport(verdict, { taskManifest }), "utf8");
+  await writeFile(join(runDir, "ledger.json"), `${JSON.stringify(ledger, null, 2)}\n`, "utf8");
+  await writeFile(join(runDir, "report.md"), formatReport(verdict, { taskManifest, ledger }), "utf8");
 
   console.log(output);
 }
