@@ -1,40 +1,24 @@
+import {
+  bindEvidenceToCompiledObligations,
+  type EvidenceBindingRecord
+} from "./evidence-binding.js";
+import {
+  buildEvidenceRegistry,
+  type EvidenceRegistry
+} from "./evidence-registry.js";
+import type { ProofGap, ProofGapKind } from "./proof-gaps.js";
+import type { RunInputs } from "./truth-kernel.js";
 import type { EvidenceAuthority, Verdict } from "./types.js";
 import type { TaskManifest, TaskMode } from "./task-manifest.js";
 import type {
   CompiledObligationDocument,
   VerificationCommandMatch
 } from "./compiled-obligations.js";
+import { deriveVerdict, type VerdictDerivationSummary } from "./verdict-aggregator.js";
 
 export type LedgerStatus = "open" | "satisfied" | "failed" | "not_proven" | "waived";
 
-export type ProofGapKind =
-  | "missing_evidence"
-  | "weak_evidence"
-  | "stale_evidence"
-  | "irrelevant_evidence"
-  | "contradictory_evidence"
-  | "untrusted_source"
-  | "verification_failed"
-  | "declared_command_not_executed"
-  | "captured_command_mismatch"
-  | "missing_verification_command"
-  | "missing_verification_output"
-  | "missing_verification_exit_code"
-  | "artifact_unbound"
-  | "human_authority_required";
-
-export type LedgerEvidenceBinding = {
-  obligationId: string;
-  evidenceId: string;
-  requiredAuthority: EvidenceAuthority;
-  providedAuthority: EvidenceAuthority;
-};
-
-export type ProofGap = {
-  obligationId: string;
-  kind: ProofGapKind;
-  reason: string;
-};
+export type LedgerEvidenceBinding = EvidenceBindingRecord;
 
 export type LedgerObligation = {
   id: string;
@@ -48,7 +32,7 @@ export type LedgerObligation = {
 };
 
 export type ProofObligationLedger = {
-  version: "0.6" | "0.7";
+  version: "0.8";
   runId: string;
   generatedAt: string;
   manifest?: {
@@ -63,6 +47,7 @@ export type ProofObligationLedger = {
   verificationCommandMatch?: VerificationCommandMatch;
   compiledObligations?: CompiledObligationDocument;
   obligationSourceSummary?: Record<string, number>;
+  evidenceRegistry: EvidenceRegistry;
   obligations: LedgerObligation[];
   evidenceBindings: LedgerEvidenceBinding[];
   proofGaps: ProofGap[];
@@ -72,17 +57,16 @@ export type ProofObligationLedger = {
     failedCount: number;
     proofGapCount: number;
   };
-  derivation: {
-    verdictStatus: Verdict["status"];
+  derivation: VerdictDerivationSummary & {
     ledgerStatus: LedgerStatus;
-    blockingProblemCount: number;
-    summary: string;
+    inputVerdictStatus: Verdict["status"];
   };
 };
 
 export type BuildProofLedgerOptions = {
   generatedAt?: string;
   taskManifest?: TaskManifest;
+  inputs?: RunInputs;
   compiledObligations?: CompiledObligationDocument;
 };
 
@@ -109,6 +93,10 @@ function ledgerStatusForVerdict(status: Verdict["status"]): LedgerStatus {
 
 function requiredAuthorityFor(obligationId: string): EvidenceAuthority {
   return obligationId === "final_answer_exists" ? "A4" : "A0";
+}
+
+function requiredAuthorityForEvidence(obligationId: string, evidenceId: string): EvidenceAuthority {
+  return evidenceId === "final_answer" ? "A4" : requiredAuthorityFor(obligationId);
 }
 
 function uniqueAuthorities(authorities: EvidenceAuthority[]): EvidenceAuthority[] {
@@ -156,63 +144,171 @@ function compiledProofGapsByObligation(
   return gaps;
 }
 
+function addProofGapOnce(proofGaps: ProofGap[], proofGap: ProofGap): void {
+  if (
+    proofGaps.some(
+      (candidate) =>
+        candidate.obligationId === proofGap.obligationId &&
+        candidate.kind === proofGap.kind &&
+        candidate.reason === proofGap.reason &&
+        candidate.evidenceId === proofGap.evidenceId &&
+        candidate.requiredEvidenceKind === proofGap.requiredEvidenceKind &&
+        candidate.declaredCommand === proofGap.declaredCommand
+    )
+  ) {
+    return;
+  }
+
+  proofGaps.push(proofGap);
+}
+
+function translateProofGapToLedgerId(proofGap: ProofGap): ProofGap {
+  return {
+    ...proofGap,
+    obligationId: ledgerObligationIdFor(proofGap.obligationId)
+  };
+}
+
+function translateBindingToLedgerId(binding: LedgerEvidenceBinding): LedgerEvidenceBinding {
+  return {
+    ...binding,
+    obligationId: ledgerObligationIdFor(binding.obligationId)
+  };
+}
+
+function fallbackInputsFromVerdict(verdict: Verdict): RunInputs {
+  const evidenceIds = new Set(verdict.evidence.map((evidence) => evidence.id));
+
+  return {
+    runId: verdict.runId,
+    taskText: evidenceIds.has("task") ? "captured" : "",
+    finalAnswer: evidenceIds.has("final_answer") ? "captured" : "",
+    gitStatus: "",
+    gitDiff: "",
+    gitStatusBeforePorcelain: evidenceIds.has("git_status_before") ? "" : undefined,
+    gitStatusAfterPorcelain: evidenceIds.has("git_status_after") ? "" : undefined,
+    gitDiffBefore: evidenceIds.has("git_diff_before") ? "" : undefined,
+    gitDiffAfter: evidenceIds.has("git_diff_after") ? "" : undefined,
+    packageScriptsJson: evidenceIds.has("package_scripts") ? "{}" : undefined,
+    changedFilesText: evidenceIds.has("changed_files") ? "captured\n" : undefined,
+    verificationCommand: evidenceIds.has("verification_command") ? "captured\n" : undefined,
+    verificationOutput: evidenceIds.has("verification_output") ? "captured\n" : undefined,
+    verificationExitCode: evidenceIds.has("verification_exit_code") ? "0\n" : undefined,
+    verificationRunsJson: evidenceIds.has("verification_runs") ? "{\"version\":\"0.8\",\"runs\":[]}\n" : undefined
+  };
+}
+
+function legacyEvidenceBindings(
+  verdict: Verdict,
+  evidenceById: Map<string, Verdict["evidence"][number]>,
+  proofGaps: ProofGap[]
+): LedgerEvidenceBinding[] {
+  const bindings: LedgerEvidenceBinding[] = [];
+
+  for (const obligation of verdict.obligations) {
+    for (const evidenceId of obligation.evidenceIds) {
+      const evidence = evidenceById.get(evidenceId);
+      const requiredAuthority = requiredAuthorityForEvidence(obligation.id, evidenceId);
+
+      if (!evidence) {
+        addProofGapOnce(proofGaps, {
+          obligationId: obligation.id,
+          kind: "artifact_unbound",
+          reason: `Evidence ${evidenceId} is referenced but not present in the verdict evidence list.`,
+          evidenceId
+        });
+        continue;
+      }
+
+      const trusted = AUTHORITY_RANK[evidence.authority] <= AUTHORITY_RANK[requiredAuthority];
+      const reason = trusted
+        ? `Bound ${evidence.kind} to ${evidence.id}.`
+        : `Required ${requiredAuthority} evidence but received ${evidence.authority}.`;
+      const proofGap = trusted
+        ? undefined
+        : {
+            obligationId: obligation.id,
+            kind: "untrusted_evidence" as ProofGapKind,
+            reason,
+            evidenceId: evidence.id,
+            requiredEvidenceKind: evidence.kind
+          };
+
+      if (proofGap) addProofGapOnce(proofGaps, proofGap);
+
+      bindings.push({
+        obligationId: obligation.id,
+        requiredEvidenceKind: evidence.kind,
+        evidenceId: evidence.id,
+        bindingStatus: trusted ? "bound" : "untrusted",
+        authority: evidence.authority,
+        requiredAuthority,
+        ...(proofGap ? { proofGap } : {}),
+        reason
+      });
+    }
+  }
+
+  return bindings;
+}
+
 export function buildProofLedger(
   verdict: Verdict,
   options: BuildProofLedgerOptions = {}
 ): ProofObligationLedger {
   const evidenceById = new Map(verdict.evidence.map((evidence) => [evidence.id, evidence]));
-  const evidenceBindings: LedgerEvidenceBinding[] = [];
+  const evidenceRegistry = buildEvidenceRegistry(options.inputs ?? fallbackInputsFromVerdict(verdict), {
+    taskManifest: options.taskManifest
+  });
   const proofGaps: ProofGap[] = [];
   const compiledProofGaps = compiledProofGapsByObligation(options.compiledObligations);
+  const bindingResult = options.compiledObligations
+    ? bindEvidenceToCompiledObligations(options.compiledObligations.obligations, evidenceRegistry, {
+        verificationCommandMatch: options.compiledObligations.verificationCommandMatch
+      })
+    : undefined;
+  const evidenceBindings = bindingResult
+    ? bindingResult.bindings.map(translateBindingToLedgerId)
+    : legacyEvidenceBindings(verdict, evidenceById, proofGaps);
+
+  if (bindingResult) {
+    for (const gap of bindingResult.proofGaps.map(translateProofGapToLedgerId)) {
+      addProofGapOnce(proofGaps, gap);
+    }
+  }
 
   const obligations = verdict.obligations.map((obligation): LedgerObligation => {
     const requiredAuthority = requiredAuthorityFor(obligation.id);
-    const boundEvidence = obligation.evidenceIds
-      .map((evidenceId) => evidenceById.get(evidenceId))
-      .filter((evidence) => evidence !== undefined);
-    const providedAuthorities = uniqueAuthorities(boundEvidence.map((evidence) => evidence.authority));
-
-    for (const evidence of boundEvidence) {
-      evidenceBindings.push({
-        obligationId: obligation.id,
-        evidenceId: evidence.id,
-        requiredAuthority,
-        providedAuthority: evidence.authority
-      });
-    }
-
-    for (const evidenceId of obligation.evidenceIds) {
-      if (!evidenceById.has(evidenceId)) {
-        proofGaps.push({
-          obligationId: obligation.id,
-          kind: "artifact_unbound",
-          reason: `Evidence ${evidenceId} is referenced but not present in the verdict evidence list.`
-        });
-      }
-    }
+    const providedAuthorities = uniqueAuthorities(
+      evidenceBindings
+        .filter((binding) => binding.obligationId === obligation.id && binding.authority !== undefined)
+        .map((binding) => binding.authority as EvidenceAuthority)
+    );
 
     const specificProofGaps = compiledProofGaps.get(obligation.id);
 
     if (obligation.status === "missing") {
-      proofGaps.push(
-        ...(specificProofGaps ?? [
-          {
-            obligationId: obligation.id,
-            kind: "missing_evidence" as const,
-            reason: obligation.reason
-          }
-        ])
-      );
+      for (const gap of specificProofGaps ?? [
+        {
+          obligationId: obligation.id,
+          kind: "missing_evidence" as const,
+          reason: obligation.reason
+        }
+      ]) {
+        addProofGapOnce(proofGaps, gap);
+      }
     }
 
     if (obligation.status === "failed") {
-      proofGaps.push(...(specificProofGaps ?? [gapForFailedObligation(obligation.id, obligation.reason)]));
+      for (const gap of specificProofGaps ?? [gapForFailedObligation(obligation.id, obligation.reason)]) {
+        addProofGapOnce(proofGaps, gap);
+      }
     }
 
     if (hasWeakEvidence(requiredAuthority, providedAuthorities)) {
-      proofGaps.push({
+      addProofGapOnce(proofGaps, {
         obligationId: obligation.id,
-        kind: "weak_evidence",
+        kind: "untrusted_evidence",
         reason: `Required ${requiredAuthority} evidence but received weaker authority.`
       });
     }
@@ -241,12 +337,10 @@ export function buildProofLedger(
     statusCounts[obligation.status] += 1;
   }
 
-  const blockingProblemCount = obligations.filter(
-    (obligation) => obligation.blocking && obligation.status !== "satisfied"
-  ).length;
+  const derivation = deriveVerdict(verdict.obligations, proofGaps);
 
   return {
-    version: options.compiledObligations ? "0.7" : "0.6",
+    version: "0.8",
     runId: verdict.runId,
     generatedAt: options.generatedAt ?? new Date().toISOString(),
     ...(options.taskManifest
@@ -268,6 +362,7 @@ export function buildProofLedger(
           obligationSourceSummary: options.compiledObligations.sourceSummary
         }
       : {}),
+    evidenceRegistry,
     obligations,
     evidenceBindings,
     proofGaps,
@@ -278,13 +373,9 @@ export function buildProofLedger(
       proofGapCount: proofGaps.length
     },
     derivation: {
-      verdictStatus: verdict.status,
-      ledgerStatus: ledgerStatusForVerdict(verdict.status),
-      blockingProblemCount,
-      summary:
-        blockingProblemCount === 0
-          ? "All blocking obligations are satisfied in the ledger."
-          : `${blockingProblemCount} blocking obligation(s) remain open or failed in the ledger.`
+      ...derivation,
+      ledgerStatus: ledgerStatusForVerdict(derivation.verdictStatus),
+      inputVerdictStatus: verdict.status
     }
   };
 }

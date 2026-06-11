@@ -61,6 +61,9 @@ async function main(): Promise<void> {
     verificationCommand: await readOptionalText(join(evidenceDir, "verification-command.txt")),
     verificationOutput: await readOptionalText(join(evidenceDir, "verification-output.txt")),
     verificationExitCode: await readOptionalText(join(evidenceDir, "verification-exit-code.txt")),
+    verificationRunsJson: await readOptionalText(join(evidenceDir, "verification-runs.json")),
+    taskManifestText: manifestText,
+    runMetadataJson: await readOptionalText(join(runDir, "run-metadata.json")),
     taskAllowsMutation
   };
 
@@ -77,6 +80,7 @@ async function main(): Promise<void> {
   const verdict = compiledRun?.verdict ?? evaluateRun(inputs);
   const ledger = buildProofLedger(verdict, {
     taskManifest: effectiveTaskManifest,
+    inputs,
     compiledObligations: compiledRun?.compiledObligations
   });
   const output = JSON.stringify(verdict, null, 2);

@@ -51,18 +51,29 @@ describe("buildProofLedger", () => {
       generatedAt: "2026-06-11T00:00:00.000Z"
     });
 
-    expect(ledger.version).toBe("0.6");
+    expect(ledger.version).toBe("0.8");
     expect(ledger.runId).toBe("ledger-run");
+    expect(ledger.evidenceRegistry.version).toBe("0.8");
+    expect(ledger.evidenceRegistry.items).toContainEqual(
+      expect.objectContaining({
+        id: "final_answer",
+        kind: "host_final_answer",
+        present: true
+      })
+    );
     expect(ledger.summary.statusCounts.satisfied).toBe(2);
     expect(ledger.summary.openCount).toBe(0);
     expect(ledger.proofGaps).toEqual([]);
-    expect(ledger.evidenceBindings).toContainEqual({
+    expect(ledger.evidenceBindings).toContainEqual(expect.objectContaining({
       obligationId: "no_file_mutation_when_requested",
       evidenceId: "git_status",
+      requiredEvidenceKind: "git_status",
+      bindingStatus: "bound",
       requiredAuthority: "A0",
-      providedAuthority: "A0"
-    });
+      authority: "A0"
+    }));
     expect(ledger.derivation.verdictStatus).toBe("proven");
+    expect(ledger.derivation.inputVerdictStatus).toBe("proven");
   });
 
   it("records controlled mutation verification evidence bindings", () => {

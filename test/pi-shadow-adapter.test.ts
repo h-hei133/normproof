@@ -224,15 +224,16 @@ describe("pi-shadow adapters", () => {
     const ledger = JSON.parse(await readFile(join(runDir, "ledger.json"), "utf8")) as {
       version: string;
       obligations: Array<{ id: string; status: string }>;
-      evidenceBindings: Array<{ obligationId: string; evidenceId: string }>;
+      evidenceBindings: Array<{ obligationId: string; evidenceId: string; bindingStatus: string }>;
       derivation: { verdictStatus: string };
     };
-    expect(ledger.version).toBe("0.6");
+    expect(ledger.version).toBe("0.8");
     expect(ledger.obligations.find((obligation) => obligation.id === "verification_passed")?.status).toBe("satisfied");
     expect(ledger.evidenceBindings).toContainEqual(
       expect.objectContaining({
         obligationId: "verification_passed",
-        evidenceId: "verification_exit_code"
+        evidenceId: "verification_exit_code",
+        bindingStatus: "bound"
       })
     );
     expect(ledger.derivation.verdictStatus).toBe("proven");
@@ -243,6 +244,9 @@ describe("pi-shadow adapters", () => {
     expect(report).toContain("verification_exit_code");
     expect(report).toContain("## Proof Ledger");
     expect(report).toContain("Evidence bindings:");
+    expect(report).toContain("## Evidence Registry Summary");
+    expect(report).toContain("## Evidence Binding Summary");
+    expect(report).toContain("## Verdict Derivation");
   });
 
   it("uses task.json allowsMutation when check-run has no allow-mutation flag", async () => {
@@ -334,6 +338,88 @@ describe("pi-shadow adapters", () => {
       "manifest proof"
     );
     await expect(readFile(join(runDir, "evidence", "verification-exit-code.txt"), "utf8")).resolves.toBe("0\n");
+  });
+
+  it("runs every manifest verification command and proves all-pass multi-command evidence", async () => {
+    const root = await makeTempDir("normproof-verify-manifest-multi-");
+    const runDir = join(root, "run");
+    const workspace = join(root, "workspace");
+    const evidenceDir = join(runDir, "evidence");
+
+    await mkdir(evidenceDir, { recursive: true });
+    await mkdir(workspace, { recursive: true });
+    await writeFile(join(runDir, "task.md"), "Fix a bug and run all verification.\n", "utf8");
+    await writeFile(
+      join(runDir, "task.json"),
+      JSON.stringify(
+        {
+          version: "0.5",
+          taskId: "run",
+          mode: "software-dev",
+          goal: "Fix a bug and run all verification.",
+          workspace,
+          allowsMutation: true,
+          verification: {
+            required: true,
+            commands: [
+              ["/bin/sh", "-c", "printf 'typecheck passed\\n'"],
+              ["/bin/sh", "-c", "printf 'tests passed\\n'"]
+            ]
+          }
+        },
+        null,
+        2
+      ),
+      "utf8"
+    );
+    await writeFile(
+      join(evidenceDir, "pi-final-answer.md"),
+      "Changed src/fix.ts and ran typecheck and tests.\n",
+      "utf8"
+    );
+    await writeFile(join(evidenceDir, "git-status.txt"), "Changes not staged for commit\n", "utf8");
+    await writeFile(join(evidenceDir, "git-diff.patch"), "diff --git a/src/fix.ts b/src/fix.ts\n", "utf8");
+    await writeFile(join(evidenceDir, "changed-files.txt"), "src/fix.ts\n", "utf8");
+
+    await runTsxScript("src/adapters/pi-shadow/verify-manifest.ts", [runDir]);
+    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir]);
+
+    const verificationRuns = JSON.parse(
+      await readFile(join(evidenceDir, "verification-runs.json"), "utf8")
+    ) as { runs: Array<{ commandText: string; exitCode: number }> };
+    expect(verificationRuns.runs).toHaveLength(2);
+    expect(verificationRuns.runs.map((run) => run.exitCode)).toEqual([0, 0]);
+
+    const verdict = JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as { status: string };
+    expect(verdict.status).toBe("proven");
+
+    const ledger = JSON.parse(await readFile(join(runDir, "ledger.json"), "utf8")) as {
+      verificationCommandMatch?: {
+        allDeclaredCommandsPassed?: boolean;
+        commandBindings?: Array<{ bindingStatus: string; declaredCommand: string }>;
+      };
+      evidenceRegistry: { items: Array<{ id: string; kind: string; present: boolean }> };
+      derivation: { verdictStatus: string };
+    };
+    expect(ledger.verificationCommandMatch?.allDeclaredCommandsPassed).toBe(true);
+    expect(ledger.verificationCommandMatch?.commandBindings).toHaveLength(2);
+    expect(ledger.verificationCommandMatch?.commandBindings).toEqual([
+      expect.objectContaining({ bindingStatus: "bound" }),
+      expect.objectContaining({ bindingStatus: "bound" })
+    ]);
+    expect(ledger.evidenceRegistry.items).toContainEqual(
+      expect.objectContaining({
+        id: "verification_runs",
+        kind: "verification_runs",
+        present: true
+      })
+    );
+    expect(ledger.derivation.verdictStatus).toBe("proven");
+
+    const report = await readFile(join(runDir, "report.md"), "utf8");
+    expect(report).toContain("## Evidence Registry Summary");
+    expect(report).toContain("## Evidence Binding Summary");
+    expect(report).toContain("Command bindings:");
   });
 
   it("runs the v0.4 controlled mutation shadow workflow to proven", async () => {
@@ -446,8 +532,15 @@ describe("pi-shadow adapters", () => {
         profile: { id: string; version: string };
         obligations: Array<{ id: string; source: string; profile: { id: string; version: string } }>;
       };
+      evidenceRegistry?: { version: string };
+      derivation?: { verdictStatus: string; inputVerdictStatus: string };
     };
-    expect(ledger.version).toBe("0.7");
+    expect(ledger.version).toBe("0.8");
+    expect(ledger.evidenceRegistry?.version).toBe("0.8");
+    expect(ledger.derivation).toMatchObject({
+      verdictStatus: "proven",
+      inputVerdictStatus: "proven"
+    });
     expect(ledger.normProfile).toEqual({ id: "software-completion-v0", version: "0" });
     expect(ledger.obligationSourceSummary?.["norm-profile"]).toBeGreaterThan(0);
     expect(ledger.verificationCommandMatch).toMatchObject({
@@ -473,6 +566,10 @@ describe("pi-shadow adapters", () => {
     expect(report).toContain("Declared commands: npm test");
     expect(report).toContain("Captured command: npm test");
     expect(report).toContain("Match: yes");
+    expect(report).toContain("## Evidence Registry Summary");
+    expect(report).toContain("## Evidence Binding Summary");
+    expect(report).toContain("## Proof Gaps");
+    expect(report).toContain("## Verdict Derivation");
   });
 
   it("keeps a v0.7 manifest fixture not proven when captured command differs from task.json", async () => {

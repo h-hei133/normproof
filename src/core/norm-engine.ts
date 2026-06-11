@@ -2,12 +2,16 @@ import type {
   CompiledObligation,
   CompiledObligationDocument,
   CompiledProofGap,
+  VerificationCommandBinding,
   VerificationCommandMatch
 } from "./compiled-obligations.js";
+import { parseVerificationRunsEvidence } from "./evidence-registry.js";
 import type { NormObligationTemplate, NormProfile } from "./norm-profile.js";
+import type { ProofGap } from "./proof-gaps.js";
 import type { TaskManifest, VerificationCommand } from "./task-manifest.js";
 import { evaluateRun, type RunInputs } from "./truth-kernel.js";
 import type { Evidence, Obligation, ObligationStatus, Verdict } from "./types.js";
+import { deriveVerdict } from "./verdict-aggregator.js";
 
 type EvaluatedObligation = {
   status: ObligationStatus;
@@ -93,97 +97,191 @@ function verificationEvidenceIds(inputs: RunInputs): string[] {
   return [
     ...(inputs.verificationCommand !== undefined ? ["verification_command"] : []),
     ...(inputs.verificationOutput !== undefined ? ["verification_output"] : []),
-    ...(inputs.verificationExitCode !== undefined ? ["verification_exit_code"] : [])
+    ...(inputs.verificationExitCode !== undefined ? ["verification_exit_code"] : []),
+    ...(inputs.verificationRunsJson !== undefined ? ["verification_runs"] : [])
   ];
+}
+
+function bindingProofGap(kind: CompiledProofGap["kind"], reason: string): CompiledProofGap {
+  return { kind, reason };
+}
+
+function bindingFromMatchedRun(
+  declaredCommand: string,
+  run: ReturnType<typeof parseVerificationRunsEvidence>[number]
+): VerificationCommandBinding {
+  const outputCaptured = hasContent(run.output);
+  const exitCode =
+    run.exitCode !== undefined ? String(run.exitCode) : undefined;
+
+  if (!outputCaptured) {
+    return {
+      declaredCommand,
+      evidenceId: run.evidenceId,
+      capturedCommand: run.commandText,
+      normalizedCapturedCommand: run.normalizedCommand,
+      matched: true,
+      bindingStatus: "missing",
+      outputCaptured,
+      ...(exitCode !== undefined ? { exitCode } : {}),
+      reason: `The declared verification command "${declaredCommand}" executed, but verification output was not captured.`,
+      proofGap: bindingProofGap(
+        "missing_verification_output",
+        `The declared verification command "${declaredCommand}" executed, but verification output was not captured.`
+      )
+    };
+  }
+
+  if (exitCode === undefined || exitCode.length === 0) {
+    return {
+      declaredCommand,
+      evidenceId: run.evidenceId,
+      capturedCommand: run.commandText,
+      normalizedCapturedCommand: run.normalizedCommand,
+      matched: true,
+      bindingStatus: "missing",
+      outputCaptured,
+      reason: `The declared verification command "${declaredCommand}" executed, but verification exit code was not captured.`,
+      proofGap: bindingProofGap(
+        "missing_verification_exit_code",
+        `The declared verification command "${declaredCommand}" executed, but verification exit code was not captured.`
+      )
+    };
+  }
+
+  if (exitCode !== "0") {
+    return {
+      declaredCommand,
+      evidenceId: run.evidenceId,
+      capturedCommand: run.commandText,
+      normalizedCapturedCommand: run.normalizedCommand,
+      matched: true,
+      bindingStatus: "failed",
+      exitCode,
+      outputCaptured,
+      reason: `The declared verification command "${declaredCommand}" exited with code ${exitCode}.`,
+      proofGap: bindingProofGap(
+        "verification_failed",
+        `The declared verification command "${declaredCommand}" exited with code ${exitCode}.`
+      )
+    };
+  }
+
+  return {
+    declaredCommand,
+    evidenceId: run.evidenceId,
+    capturedCommand: run.commandText,
+    normalizedCapturedCommand: run.normalizedCommand,
+    matched: true,
+    bindingStatus: "bound",
+    exitCode,
+    outputCaptured,
+    reason: `The declared verification command "${declaredCommand}" executed and exited with code 0.`
+  };
+}
+
+function bindingForMissingDeclaredCommand(
+  declaredCommand: string,
+  capturedCommand: string | undefined,
+  normalizedCapturedCommand: string | undefined,
+  declaredCommandCount: number
+): VerificationCommandBinding {
+  const hasCapturedCommand = normalizedCapturedCommand !== undefined;
+  const kind: CompiledProofGap["kind"] = hasCapturedCommand
+    ? declaredCommandCount === 1
+      ? "captured_command_mismatch"
+      : "declared_command_not_executed"
+    : "missing_verification_command";
+  const reason = hasCapturedCommand
+    ? declaredCommandCount === 1
+      ? `Captured verification command "${normalizedCapturedCommand}" does not match task.json declared command "${declaredCommand}".`
+      : `task.json declares verification command "${declaredCommand}", but no matching captured verification run executed.`
+    : "task.json declares verification commands, but no verification command was captured.";
+
+  return {
+    declaredCommand,
+    ...(capturedCommand !== undefined ? { capturedCommand } : {}),
+    ...(normalizedCapturedCommand !== undefined ? { normalizedCapturedCommand } : {}),
+    matched: false,
+    bindingStatus: kind === "captured_command_mismatch" ? "mismatched" : "missing",
+    outputCaptured: false,
+    reason,
+    proofGap: bindingProofGap(kind, reason)
+  };
 }
 
 function verificationCommandMatch(inputs: RunInputs, task: TaskManifest): VerificationCommandMatch | undefined {
   if (task.verification.commands.length === 0) return undefined;
 
   const declaredCommands = task.verification.commands.map(commandText);
+  const verificationRuns = parseVerificationRunsEvidence(inputs.verificationRunsJson);
+
+  if (verificationRuns.length > 0) {
+    const capturedCommand = verificationRuns.map((run) => run.commandText).join("; ");
+    const commandBindings = declaredCommands.map((declaredCommand) => {
+      const run = verificationRuns.find((candidate) => candidate.normalizedCommand === declaredCommand);
+
+      return run
+        ? bindingFromMatchedRun(declaredCommand, run)
+        : bindingForMissingDeclaredCommand(declaredCommand, capturedCommand, capturedCommand, declaredCommands.length);
+    });
+    const proofGap = commandBindings.find((binding) => binding.proofGap)?.proofGap;
+    const matched = commandBindings.every((binding) => binding.matched);
+    const allDeclaredCommandsPassed = commandBindings.every((binding) => binding.bindingStatus === "bound");
+
+    return {
+      declaredCommands,
+      capturedCommand,
+      normalizedCapturedCommand: capturedCommand,
+      matched,
+      allDeclaredCommandsPassed,
+      commandBindings,
+      ...(declaredCommands.length === 1 && commandBindings[0]?.matched
+        ? { matchedDeclaredCommand: declaredCommands[0] }
+        : {}),
+      ...(proofGap ? { proofGap } : {})
+    };
+  }
+
   const capturedCommand = capturedCommandText(inputs.verificationCommand);
   const normalizedCapturedCommand =
     capturedCommand !== undefined ? normalizeCommandText(capturedCommand) : undefined;
-  const matchedDeclaredCommand =
-    normalizedCapturedCommand !== undefined
-      ? declaredCommands.find((declaredCommand) => declaredCommand === normalizedCapturedCommand)
-      : undefined;
-  const matched = matchedDeclaredCommand !== undefined;
+  const commandBindings = declaredCommands.map((declaredCommand) => {
+    if (normalizedCapturedCommand !== declaredCommand) {
+      return bindingForMissingDeclaredCommand(
+        declaredCommand,
+        capturedCommand,
+        normalizedCapturedCommand,
+        declaredCommands.length
+      );
+    }
 
-  if (capturedCommand === undefined) {
-    return {
-      declaredCommands,
-      matched: false,
-      proofGap: {
-        kind: "missing_verification_command",
-        reason: "task.json declares verification commands, but no verification command was captured."
-      }
-    };
-  }
-
-  if (!matched) {
-    return {
-      declaredCommands,
-      capturedCommand,
-      normalizedCapturedCommand,
-      matched: false,
-      proofGap: {
-        kind: "captured_command_mismatch",
-        reason: `Captured verification command "${normalizedCapturedCommand}" does not match task.json declared commands: ${declaredCommands.join(", ")}.`
-      }
-    };
-  }
-
-  if (!hasContent(inputs.verificationOutput)) {
-    return {
-      declaredCommands,
-      capturedCommand,
-      normalizedCapturedCommand,
-      matched: true,
-      matchedDeclaredCommand,
-      proofGap: {
-        kind: "missing_verification_output",
-        reason: "The declared verification command matched, but verification output was not captured."
-      }
-    };
-  }
-
-  if (!hasContent(inputs.verificationExitCode)) {
-    return {
-      declaredCommands,
-      capturedCommand,
-      normalizedCapturedCommand,
-      matched: true,
-      matchedDeclaredCommand,
-      proofGap: {
-        kind: "missing_verification_exit_code",
-        reason: "The declared verification command matched, but verification exit code was not captured."
-      }
-    };
-  }
-
-  const verificationExitCode = inputs.verificationExitCode as string;
-
-  if (verificationExitCode.trim() !== "0") {
-    return {
-      declaredCommands,
-      capturedCommand,
-      normalizedCapturedCommand,
-      matched: true,
-      matchedDeclaredCommand,
-      proofGap: {
-        kind: "verification_failed",
-        reason: `The declared verification command matched, but exit code is ${verificationExitCode.trim()}.`
-      }
-    };
-  }
+    return bindingFromMatchedRun(declaredCommand, {
+      evidenceId: "verification_command",
+      index: 0,
+      command: capturedCommand?.split(/\s+/).filter(Boolean) ?? [],
+      commandText: capturedCommand ?? declaredCommand,
+      normalizedCommand: normalizedCapturedCommand,
+      ...(inputs.verificationOutput !== undefined ? { output: inputs.verificationOutput } : {}),
+      ...(hasContent(inputs.verificationExitCode)
+        ? { exitCode: Number.parseInt((inputs.verificationExitCode as string).trim(), 10) }
+        : {})
+    });
+  });
+  const proofGap = commandBindings.find((binding) => binding.proofGap)?.proofGap;
+  const matchedDeclaredCommand = commandBindings.find((binding) => binding.matched)?.declaredCommand;
+  const matched = commandBindings.every((binding) => binding.matched);
+  const allDeclaredCommandsPassed = commandBindings.every((binding) => binding.bindingStatus === "bound");
 
   return {
     declaredCommands,
-    capturedCommand,
-    normalizedCapturedCommand,
-    matched: true,
-    matchedDeclaredCommand
+    ...(capturedCommand !== undefined ? { capturedCommand } : {}),
+    ...(normalizedCapturedCommand !== undefined ? { normalizedCapturedCommand } : {}),
+    matched,
+    ...(matchedDeclaredCommand !== undefined ? { matchedDeclaredCommand } : {}),
+    allDeclaredCommandsPassed,
+    commandBindings,
+    ...(proofGap ? { proofGap } : {})
   };
 }
 
@@ -441,20 +539,24 @@ function evaluateCompiledObligation(
   }
 }
 
-function verdictStatusFor(obligations: Obligation[]): Verdict["status"] {
-  const blockingProblems = obligations.filter(
-    (obligation) => obligation.blocking && obligation.status !== "satisfied"
-  );
-  const anySatisfied = obligations.some((obligation) => obligation.status === "satisfied");
-  const anyFailed = obligations.some((obligation) => obligation.status === "failed");
+function obligationIdForVerdict(compiledObligationId: string): string {
+  return compiledObligationId === "verification_passed_if_required"
+    ? "verification_passed"
+    : compiledObligationId;
+}
 
-  return blockingProblems.length === 0
-    ? "proven"
-    : anyFailed
-      ? "failed"
-      : anySatisfied
-        ? "partial"
-        : "not_proven";
+function proofGapsForCompiledObligations(compiledObligations: CompiledObligation[]): ProofGap[] {
+  return compiledObligations.flatMap((compiled): ProofGap[] =>
+    compiled.proofGap
+      ? [
+          {
+            obligationId: obligationIdForVerdict(compiled.id),
+            kind: compiled.proofGap.kind,
+            reason: compiled.proofGap.reason
+          }
+        ]
+      : []
+  );
 }
 
 export function evaluateCompiledRun(
@@ -464,6 +566,7 @@ export function evaluateCompiledRun(
 ): EvaluatedCompiledRun {
   const legacyVerdict = evaluateRun(inputs);
   const legacyById = new Map(legacyVerdict.obligations.map((obligation) => [obligation.id, obligation]));
+  const commandMatch = verificationCommandMatch(inputs, task);
   const evaluatedCompiled = compiledDocument.obligations.map((compiled): CompiledObligation => {
     const evaluated = evaluateCompiledObligation(compiled, inputs, task, legacyById);
     const proofGap =
@@ -481,14 +584,15 @@ export function evaluateCompiledRun(
     };
   });
   const obligations: Obligation[] = evaluatedCompiled.map((compiled) => ({
-    id: compiled.id === "verification_passed_if_required" ? "verification_passed" : compiled.id,
+    id: obligationIdForVerdict(compiled.id),
     title: compiled.title,
     blocking: compiled.severity === "blocking",
     status: compiled.status,
     evidenceIds: compiled.evidenceRefs,
     reason: compiled.reason
   }));
-  const status = verdictStatusFor(obligations);
+  const derivation = deriveVerdict(obligations, proofGapsForCompiledObligations(evaluatedCompiled));
+  const status = derivation.verdictStatus;
   const evidence: Evidence[] = legacyVerdict.evidence;
 
   return {
@@ -500,7 +604,7 @@ export function evaluateCompiledRun(
       summary:
         status === "proven"
           ? "All blocking obligations are satisfied by compiled norm obligations."
-          : "Some compiled norm obligations are missing or failed."
+          : derivation.summary
     },
     compiledObligations: {
       ...compiledDocument,
@@ -508,9 +612,7 @@ export function evaluateCompiledRun(
       sourceSummary: {
         "norm-profile": evaluatedCompiled.length
       },
-      ...(verificationCommandMatch(inputs, task)
-        ? { verificationCommandMatch: verificationCommandMatch(inputs, task) }
-        : {})
+      ...(commandMatch ? { verificationCommandMatch: commandMatch } : {})
     }
   };
 }

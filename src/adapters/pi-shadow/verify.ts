@@ -52,7 +52,8 @@ async function main(): Promise<void> {
         files: [
           "evidence/verification-command.txt",
           "evidence/verification-output.txt",
-          "evidence/verification-exit-code.txt"
+          "evidence/verification-exit-code.txt",
+          "evidence/verification-runs.json"
         ]
       },
       null,

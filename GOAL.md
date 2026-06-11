@@ -1,92 +1,176 @@
-# GOAL: v0.7.1 Manifest Verification Command Matching
+# GOAL: v0.8 Evidence Binding and Verdict Aggregation
 
 ## Stage goal
 
-Harden v0.7 by requiring manifest-declared verification commands to match captured verification evidence before related proof obligations can be closed.
+Upgrade NormProof from profile-compiled obligations into evidence-bound proof evaluation.
 
-The current v0.7 system has a norm profile and compiled obligations. This stage must make verification evidence stricter: a passing verification result is not enough unless the captured command matches a command declared by task.json when the manifest declares verification commands.
+The current v0.7.1 system compiles obligations from software-completion-v0 and strictly matches manifest verification commands. This stage must add a general evidence registry, evidence binding records, proof gap taxonomy, and verdict aggregation layer.
 
 ## Scope
 
-Do only v0.7.1.
+Do only v0.8.
 
 Do not add host adapters.
 Do not add new domain norm packs.
 Do not add automatic repair.
 Do not add a GUI.
 Do not add LLM judging as a blocking proof source.
-Do not change the existing public workflow unless needed for matching.
 Do not push.
-.serena files may be committed if they are changed.
+.serena files may be committed if changed.
 
-## Required behavior
+## Required architecture
 
-When task.json declares verification commands, check-run must prove all required command obligations using captured verification evidence.
+Add or update core modules as appropriate:
 
-A manifest-declared verification command is proven only if:
+src/core/evidence-registry.ts
+src/core/evidence-binding.ts
+src/core/proof-gaps.ts
+src/core/verdict-aggregator.ts
 
-the command text is captured
-the captured command matches one declared command
-the verification output is captured when required by existing behavior
-the verification exit code is captured
-the exit code is zero
+Use nearby existing file names if the current layout suggests a better fit.
 
-If the captured command is missing, mark the obligation as not proven or the current compatible missing state.
+The adapter may collect evidence, but proof semantics must stay in core.
 
-If the captured command differs from the declared command, mark the obligation as not proven or the current compatible missing state.
+## Evidence registry
 
-If the exit code is nonzero, keep the existing failed behavior.
+Create a typed evidence registry that records available evidence items with:
 
-If task.json has no declared verification command, preserve existing v0.1 to v0.7 behavior.
+id
+kind
+path
+authority
+present
+parsed value or summary when safe
+createdBy
+notes if needed
 
-## Matching rules
+The registry must include current evidence kinds:
 
-Implement exact normalized command matching.
+task manifest
+host final answer
+git status before
+git status after
+git diff before
+git diff after
+changed files
+verification command
+verification output
+verification exit code
+package scripts
+run metadata
 
-Normalization may trim outer whitespace and collapse repeated internal whitespace.
+Preserve current evidence file layout.
 
-Do not implement fuzzy matching.
-Do not implement a shell parser.
-Do not allow a different command to satisfy a declared command.
-Do not allow final answer text to satisfy command matching.
+## Evidence binding
 
-## Required proof gaps
+Each compiled obligation must have binding records showing:
 
-Add or reuse clear proof gap identifiers for:
+obligation id
+required evidence kind
+bound evidence id if available
+binding status
+authority
+proof gap if missing, mismatched, failed, or untrusted
+short reason
 
-declared_command_not_executed
-captured_command_mismatch
+Binding statuses should include at least:
+
+bound
+missing
+mismatched
+failed
+untrusted
+not_required
+
+Do not let final answer, report text, artifact existence, or model opinion alone close a blocking obligation.
+
+## Proof gaps
+
+Create a stable proof gap taxonomy. Include at least:
+
+missing_evidence
 missing_verification_command
 missing_verification_output
 missing_verification_exit_code
+captured_command_mismatch
+declared_command_not_executed
 verification_failed
+untrusted_evidence
+mutation_not_accounted
+unexpected_mutation
+insufficient_final_answer_claim
 
-Use existing names when they already exist and are equivalent.
+Reuse existing names when equivalent.
+
+## Verdict aggregation
+
+Move final verdict derivation into a dedicated aggregator.
+
+The aggregator must derive verdict from obligation states and proof gaps, preserving current compatible statuses:
+
+proven
+partial
+not_proven
+failed
+
+Rules:
+
+any failed blocking obligation yields failed
+no failed blocking obligation but missing blocking proof yields partial or current compatible not_proven behavior
+all blocking obligations satisfied yields proven
+legacy no-manifest behavior remains compatible
+
+ledger.json must include a verdict derivation summary.
+
+## Multi-command verification subgoal
+
+If task.json declares multiple verification commands, every declared command must have its own binding result.
+
+All declared commands must be executed and pass to close the manifest verification obligation.
+
+Support the current single-command evidence files for compatibility.
+
+Add a structured multi-command evidence format if needed, such as evidence/verification-runs.json.
+
+Do not break existing single-command runs.
 
 ## Ledger and report
 
-ledger.json must show:
+ledger.json must include:
 
-declared verification command
-captured verification command
-whether command matching passed
-proof gap when matching fails
+evidence registry
+evidence bindings
+proof gaps
+verdict derivation summary
+norm profile metadata
+compiled obligations
 
-report.md must include a short verification command matching section when task.json declares verification commands.
+report.md must include concise sections for:
 
-The report must remain a projection of verdict and ledger, not an input to proof.
+Evidence Registry Summary
+Evidence Binding Summary
+Proof Gaps
+Verdict Derivation
+
+The report must remain an output projection, not an input to proof.
 
 ## Tests and fixtures
 
 Add tests or fixtures for:
 
-declared command matches captured command and exit code zero
-declared command differs from captured command
-declared command exists but captured command is missing
-declared command matches but exit code is nonzero
-no declared command keeps prior compatible behavior
+evidence registry creation
+successful binding
+missing evidence binding
+untrusted evidence cannot close blocking obligation
+verdict aggregation proven
+verdict aggregation failed
+verdict aggregation partial or compatible not proven
+multi-command all pass
+multi-command one missing
+multi-command one failed
+single-command compatibility
 
-Keep all existing v0.1 to v0.7 tests passing.
+Keep all existing v0.1 through v0.7.1 tests passing.
 
 ## Tools to use
 
@@ -102,7 +186,7 @@ npm run typecheck
 npm test
 git diff --check
 
-Also run one manual manifest workflow where the declared command matches and one where it does not.
+Also run one manual manifest workflow with multiple declared commands that all pass and one where one declared command is missing or fails.
 
 ## Git behavior
 
@@ -112,13 +196,15 @@ Do not push.
 
 ## Definition of Done
 
-v0.7.1 is done only if:
+v0.8 is done only if:
 
-declared verification commands cannot be closed by different captured commands
-matching result appears in ledger.json
-matching result appears in report.md when relevant
-missing and mismatched commands produce proof gaps
-failed exit code remains failed
+evidence registry exists
+evidence bindings exist
+proof gap taxonomy exists
+verdict aggregator exists
+ledger records evidence registry, bindings, gaps, and derivation summary
+report shows evidence binding and derivation summaries
+multi-command verification is supported without breaking single-command compatibility
 no-manifest behavior remains compatible
 typecheck passes
 tests pass

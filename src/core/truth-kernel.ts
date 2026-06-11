@@ -1,4 +1,5 @@
 import type { Evidence, Obligation, Verdict } from "./types.js";
+import { deriveVerdict } from "./verdict-aggregator.js";
 
 export type RunInputs = {
   runId: string;
@@ -22,6 +23,9 @@ export type RunInputs = {
   verificationCommand?: string;
   verificationOutput?: string;
   verificationExitCode?: string;
+  verificationRunsJson?: string;
+  taskManifestText?: string;
+  runMetadataJson?: string;
   taskAllowsMutation?: boolean;
 };
 
@@ -262,6 +266,16 @@ export function evaluateRun(inputs: RunInputs): Verdict {
     });
   }
 
+  if (inputs.verificationRunsJson !== undefined) {
+    evidence.push({
+      id: "verification_runs",
+      kind: "verification_runs",
+      path: "evidence/verification-runs.json",
+      authority: "A0",
+      summary: "Structured verification command runs captured by the harness."
+    });
+  }
+
   const obligations: Obligation[] = [];
 
   obligations.push({
@@ -380,21 +394,8 @@ export function evaluateRun(inputs: RunInputs): Verdict {
     });
   }
 
-  const blockingProblems = obligations.filter(
-    (obligation) => obligation.blocking && obligation.status !== "satisfied"
-  );
-
-  const anySatisfied = obligations.some((obligation) => obligation.status === "satisfied");
-  const anyFailed = obligations.some((obligation) => obligation.status === "failed");
-
-  const status: Verdict["status"] =
-    blockingProblems.length === 0
-      ? "proven"
-      : anyFailed
-        ? "failed"
-        : anySatisfied
-          ? "partial"
-          : "not_proven";
+  const derivation = deriveVerdict(obligations);
+  const status = derivation.verdictStatus;
 
   return {
     runId: inputs.runId,

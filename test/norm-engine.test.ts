@@ -297,4 +297,150 @@ describe("norm engine", () => {
     ).toBe(false);
     expect(run.compiledObligations.verificationCommandMatch).toBeUndefined();
   });
+
+  it("proves manifest verification only when every declared command executed and passed", async () => {
+    const run = await evaluateWithManifest(
+      manifestWithCommands([
+        ["npm", "run", "typecheck"],
+        ["npm", "test"]
+      ]),
+      runInputs({
+        verificationRunsJson: JSON.stringify({
+          version: "0.8",
+          runs: [
+            {
+              command: ["npm", "run", "typecheck"],
+              commandText: "npm run typecheck",
+              output: "typecheck passed\n",
+              exitCode: 0
+            },
+            {
+              command: ["npm", "test"],
+              commandText: "npm test",
+              output: "tests passed\n",
+              exitCode: 0
+            }
+          ]
+        })
+      })
+    );
+
+    expect(run.verdict.status).toBe("proven");
+    expect(run.compiledObligations.verificationCommandMatch).toMatchObject({
+      declaredCommands: ["npm run typecheck", "npm test"],
+      matched: true,
+      allDeclaredCommandsPassed: true,
+      commandBindings: [
+        expect.objectContaining({
+          declaredCommand: "npm run typecheck",
+          bindingStatus: "bound",
+          evidenceId: "verification_run_0"
+        }),
+        expect.objectContaining({
+          declaredCommand: "npm test",
+          bindingStatus: "bound",
+          evidenceId: "verification_run_1"
+        })
+      ]
+    });
+  });
+
+  it("does not prove manifest verification when one declared command is missing", async () => {
+    const run = await evaluateWithManifest(
+      manifestWithCommands([
+        ["npm", "run", "typecheck"],
+        ["npm", "test"]
+      ]),
+      runInputs({
+        verificationRunsJson: JSON.stringify({
+          version: "0.8",
+          runs: [
+            {
+              command: ["npm", "run", "typecheck"],
+              commandText: "npm run typecheck",
+              output: "typecheck passed\n",
+              exitCode: 0
+            }
+          ]
+        })
+      })
+    );
+
+    expect(run.verdict.status).toBe("partial");
+    expect(
+      run.verdict.obligations.find(
+        (obligation) => obligation.id === "manifest_verification_executed_when_manifest_declares_commands"
+      )?.status
+    ).toBe("missing");
+    expect(run.compiledObligations.verificationCommandMatch).toMatchObject({
+      matched: false,
+      allDeclaredCommandsPassed: false,
+      proofGap: {
+        kind: "declared_command_not_executed"
+      },
+      commandBindings: [
+        expect.objectContaining({
+          declaredCommand: "npm run typecheck",
+          bindingStatus: "bound"
+        }),
+        expect.objectContaining({
+          declaredCommand: "npm test",
+          bindingStatus: "missing",
+          proofGap: expect.objectContaining({
+            kind: "declared_command_not_executed"
+          })
+        })
+      ]
+    });
+  });
+
+  it("fails manifest verification when one declared command failed", async () => {
+    const run = await evaluateWithManifest(
+      manifestWithCommands([
+        ["npm", "run", "typecheck"],
+        ["npm", "test"]
+      ]),
+      runInputs({
+        verificationRunsJson: JSON.stringify({
+          version: "0.8",
+          runs: [
+            {
+              command: ["npm", "run", "typecheck"],
+              commandText: "npm run typecheck",
+              output: "typecheck passed\n",
+              exitCode: 0
+            },
+            {
+              command: ["npm", "test"],
+              commandText: "npm test",
+              output: "tests failed\n",
+              exitCode: 1
+            }
+          ]
+        })
+      })
+    );
+
+    expect(run.verdict.status).toBe("failed");
+    expect(run.compiledObligations.verificationCommandMatch).toMatchObject({
+      matched: true,
+      allDeclaredCommandsPassed: false,
+      proofGap: {
+        kind: "verification_failed"
+      },
+      commandBindings: [
+        expect.objectContaining({
+          declaredCommand: "npm run typecheck",
+          bindingStatus: "bound"
+        }),
+        expect.objectContaining({
+          declaredCommand: "npm test",
+          bindingStatus: "failed",
+          proofGap: expect.objectContaining({
+            kind: "verification_failed"
+          })
+        })
+      ]
+    });
+  });
 });

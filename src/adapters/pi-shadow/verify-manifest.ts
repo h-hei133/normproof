@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { parseTaskManifest } from "../../core/task-manifest.js";
-import { writeVerificationEvidence } from "./verification-capture.js";
+import { writeVerificationRunsEvidence } from "./verification-capture.js";
 
 function resolveWorkspace(runDir: string, workspace: string): string {
   return isAbsolute(workspace) ? workspace : resolve(runDir, workspace);
@@ -16,25 +16,26 @@ async function main(): Promise<void> {
 
   const runDir = resolve(runDirArg);
   const manifest = parseTaskManifest(await readFile(join(runDir, "task.json"), "utf8"), "task.json");
-  const command = manifest.verification.commands[0];
 
-  if (!command) {
+  if (manifest.verification.commands.length === 0) {
     throw new Error("task.json: verification.commands must contain at least one command for verify:manifest");
   }
 
   const workspace = resolveWorkspace(runDir, manifest.workspace);
-  const result = await writeVerificationEvidence(runDir, workspace, command);
+  const runs = await writeVerificationRunsEvidence(runDir, workspace, manifest.verification.commands);
+  const exitCode = runs.find((run) => run.exitCode !== 0)?.exitCode ?? 0;
 
   console.log(
     JSON.stringify(
       {
         runDir,
         workspace,
-        exitCode: result.exitCode,
+        exitCode,
         files: [
           "evidence/verification-command.txt",
           "evidence/verification-output.txt",
-          "evidence/verification-exit-code.txt"
+          "evidence/verification-exit-code.txt",
+          "evidence/verification-runs.json"
         ]
       },
       null,

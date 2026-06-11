@@ -1,4 +1,5 @@
 import type { EvidenceAuthority, ObligationStatus } from "./types.js";
+import type { ProofGapKind } from "./proof-gaps.js";
 
 export type RequiredWhen =
   | "always"
@@ -19,16 +20,21 @@ export type CompiledObligationProfileRef = {
 };
 
 export type CompiledProofGap = {
-  kind:
-    | "missing_evidence"
-    | "declared_command_not_executed"
-    | "captured_command_mismatch"
-    | "missing_verification_command"
-    | "missing_verification_output"
-    | "missing_verification_exit_code"
-    | "verification_failed"
-    | "contradictory_evidence";
+  kind: ProofGapKind;
   reason: string;
+};
+
+export type VerificationCommandBinding = {
+  declaredCommand: string;
+  evidenceId?: string;
+  capturedCommand?: string;
+  normalizedCapturedCommand?: string;
+  matched: boolean;
+  bindingStatus: "bound" | "missing" | "mismatched" | "failed";
+  exitCode?: string;
+  outputCaptured: boolean;
+  reason: string;
+  proofGap?: CompiledProofGap;
 };
 
 export type VerificationCommandMatch = {
@@ -37,6 +43,8 @@ export type VerificationCommandMatch = {
   normalizedCapturedCommand?: string;
   matched: boolean;
   matchedDeclaredCommand?: string;
+  allDeclaredCommandsPassed?: boolean;
+  commandBindings?: VerificationCommandBinding[];
   proofGap?: CompiledProofGap;
 };
 

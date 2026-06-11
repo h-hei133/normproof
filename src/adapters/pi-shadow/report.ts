@@ -75,10 +75,36 @@ function formatLedgerSection(ledger: ProofObligationLedger | undefined): string 
       ? ledger.evidenceBindings
           .map(
             (binding) =>
-              `- ${binding.obligationId} <- ${binding.evidenceId} (${binding.providedAuthority}, required ${binding.requiredAuthority})`
+              `- ${binding.obligationId} requires ${binding.requiredEvidenceKind}: ${binding.bindingStatus} (${binding.authority ?? "missing"}, required ${binding.requiredAuthority})${binding.evidenceId ? ` via ${binding.evidenceId}` : ""}${binding.declaredCommand ? ` for ${binding.declaredCommand}` : ""}`
           )
           .join("\n")
       : "- none";
+  const registryText = `
+## Evidence Registry Summary
+Present evidence: ${ledger.evidenceRegistry.summary.presentCount}
+Missing evidence: ${ledger.evidenceRegistry.summary.missingCount}
+Authorities: ${Object.entries(ledger.evidenceRegistry.summary.byAuthority)
+    .map(([authority, count]) => `${authority}=${count}`)
+    .join(", ") || "none"}
+`;
+  const bindingSummaryText = `
+## Evidence Binding Summary
+Bindings: ${ledger.evidenceBindings.length}
+${bindingText}
+`;
+  const proofGapText = `
+## Proof Gaps
+${gapText}
+`;
+  const derivationText = `
+## Verdict Derivation
+Input verdict: ${ledger.derivation.inputVerdictStatus}
+Derived verdict: ${ledger.derivation.verdictStatus}
+Ledger status: ${ledger.derivation.ledgerStatus}
+Blocking problems: ${ledger.derivation.blockingProblemCount}
+Blocking proof gaps: ${ledger.derivation.blockingProofGapCount}
+Summary: ${ledger.derivation.summary}
+`;
   const normProfileText = ledger.normProfile
     ? `
 ## Norm Profile
@@ -97,8 +123,12 @@ Declared commands: ${ledger.verificationCommandMatch.declaredCommands.join("; ")
 Captured command: ${ledger.verificationCommandMatch.capturedCommand ?? "missing"}
 Normalized captured command: ${ledger.verificationCommandMatch.normalizedCapturedCommand ?? "missing"}
 Match: ${ledger.verificationCommandMatch.matched ? "yes" : "no"}
+All declared commands passed: ${ledger.verificationCommandMatch.allDeclaredCommandsPassed ? "yes" : "no"}
 Matched declared command: ${ledger.verificationCommandMatch.matchedDeclaredCommand ?? "none"}
 Proof gap: ${ledger.verificationCommandMatch.proofGap?.kind ?? "none"}
+Command bindings: ${ledger.verificationCommandMatch.commandBindings
+        ?.map((binding) => `${binding.declaredCommand}=${binding.bindingStatus}`)
+        .join(", ") ?? "none"}
 `
     : "";
 
@@ -110,6 +140,11 @@ Failed obligations: ${ledger.summary.failedCount}
 Proof gaps: ${ledger.summary.proofGapCount}
 Evidence bindings: ${ledger.evidenceBindings.length}
 Derivation: ${ledger.derivation.summary}
+
+${registryText}
+${bindingSummaryText}
+${proofGapText}
+${derivationText}
 
 ### Open Obligations
 ${openText}
