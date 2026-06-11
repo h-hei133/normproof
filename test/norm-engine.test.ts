@@ -1,11 +1,54 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { compileNormProfile } from "../src/core/norm-engine.js";
+import { compileNormProfile, evaluateCompiledRun } from "../src/core/norm-engine.js";
 import { loadNormProfile } from "../src/core/norm-profile.js";
 import { parseTaskManifest } from "../src/core/task-manifest.js";
+import type { RunInputs } from "../src/core/truth-kernel.js";
+import type { TaskManifest, VerificationCommand } from "../src/core/task-manifest.js";
 
 const repoRoot = resolve(".");
+
+function manifestWithCommands(commands: VerificationCommand[]): TaskManifest {
+  return parseTaskManifest(
+    JSON.stringify({
+      version: "0.5",
+      taskId: "v0.7.1-command-match",
+      normProfile: "software-completion-v0",
+      mode: "controlled_mutation",
+      goal: "Fix a bug and verify with npm test",
+      workspace: ".",
+      allowsMutation: true,
+      verification: {
+        required: commands.length > 0,
+        commands
+      }
+    }),
+    "task.json"
+  );
+}
+
+function runInputs(overrides: Partial<RunInputs> = {}): RunInputs {
+  return {
+    runId: "v0.7.1-command-match",
+    taskText: "Fix a bug and verify with npm test.",
+    finalAnswer: "Changed src/fix.ts and ran npm test.",
+    gitStatus: "Changes not staged for commit\n",
+    gitDiff: "diff --git a/src/fix.ts b/src/fix.ts\n",
+    taskAllowsMutation: true,
+    changedFilesText: "src/fix.ts\n",
+    verificationCommand: "npm test\n",
+    verificationOutput: "All tests passed\n",
+    verificationExitCode: "0\n",
+    ...overrides
+  };
+}
+
+async function evaluateWithManifest(manifest: TaskManifest, inputs: RunInputs) {
+  const profile = await loadNormProfile("software-completion-v0", { rootDir: repoRoot });
+
+  return evaluateCompiledRun(inputs, compileNormProfile(profile, manifest), manifest);
+}
 
 describe("norm engine", () => {
   it("loads the software-completion-v0 profile", async () => {
@@ -108,5 +151,150 @@ describe("norm engine", () => {
     expect(compiled.obligations.map((obligation) => obligation.id)).toContain(
       "no_new_file_mutation_when_mutation_forbidden"
     );
+  });
+
+  it("proves a declared verification command when normalized captured command matches", async () => {
+    const run = await evaluateWithManifest(
+      manifestWithCommands([["npm", "test"]]),
+      runInputs({
+        verificationCommand: "  npm    test  \n"
+      })
+    );
+
+    expect(run.verdict.status).toBe("proven");
+    expect(
+      run.verdict.obligations.find(
+        (obligation) => obligation.id === "manifest_verification_executed_when_manifest_declares_commands"
+      )?.status
+    ).toBe("satisfied");
+    expect(run.compiledObligations.verificationCommandMatch).toMatchObject({
+      declaredCommands: ["npm test"],
+      capturedCommand: "npm    test",
+      matched: true,
+      matchedDeclaredCommand: "npm test"
+    });
+  });
+
+  it("does not prove a declared verification command when captured command differs", async () => {
+    const run = await evaluateWithManifest(
+      manifestWithCommands([["npm", "test"]]),
+      runInputs({
+        verificationCommand: "npm run test\n"
+      })
+    );
+
+    expect(run.verdict.status).toBe("partial");
+    expect(run.verdict.obligations.find((obligation) => obligation.id === "verification_passed")?.status).toBe(
+      "missing"
+    );
+    expect(
+      run.verdict.obligations.find(
+        (obligation) => obligation.id === "manifest_verification_executed_when_manifest_declares_commands"
+      )?.status
+    ).toBe("missing");
+    expect(run.compiledObligations.verificationCommandMatch).toMatchObject({
+      declaredCommands: ["npm test"],
+      capturedCommand: "npm run test",
+      matched: false,
+      proofGap: {
+        kind: "captured_command_mismatch"
+      }
+    });
+  });
+
+  it("does not prove a declared verification command when captured command is missing", async () => {
+    const run = await evaluateWithManifest(
+      manifestWithCommands([["npm", "test"]]),
+      runInputs({
+        verificationCommand: undefined
+      })
+    );
+
+    expect(run.verdict.status).toBe("partial");
+    expect(
+      run.verdict.obligations.find(
+        (obligation) => obligation.id === "manifest_verification_executed_when_manifest_declares_commands"
+      )?.status
+    ).toBe("missing");
+    expect(run.compiledObligations.verificationCommandMatch).toMatchObject({
+      declaredCommands: ["npm test"],
+      matched: false,
+      proofGap: {
+        kind: "missing_verification_command"
+      }
+    });
+  });
+
+  it("does not prove a declared verification command when verification output is missing", async () => {
+    const run = await evaluateWithManifest(
+      manifestWithCommands([["npm", "test"]]),
+      runInputs({
+        verificationOutput: undefined
+      })
+    );
+
+    expect(run.verdict.status).toBe("partial");
+    expect(run.compiledObligations.verificationCommandMatch).toMatchObject({
+      declaredCommands: ["npm test"],
+      matched: true,
+      proofGap: {
+        kind: "missing_verification_output"
+      }
+    });
+  });
+
+  it("does not prove a declared verification command when verification exit code is missing", async () => {
+    const run = await evaluateWithManifest(
+      manifestWithCommands([["npm", "test"]]),
+      runInputs({
+        verificationExitCode: undefined
+      })
+    );
+
+    expect(run.verdict.status).toBe("partial");
+    expect(run.compiledObligations.verificationCommandMatch).toMatchObject({
+      declaredCommands: ["npm test"],
+      matched: true,
+      proofGap: {
+        kind: "missing_verification_exit_code"
+      }
+    });
+  });
+
+  it("keeps failed behavior when declared command matches but exit code is nonzero", async () => {
+    const run = await evaluateWithManifest(
+      manifestWithCommands([["npm", "test"]]),
+      runInputs({
+        verificationExitCode: "1\n"
+      })
+    );
+
+    expect(run.verdict.status).toBe("failed");
+    expect(run.verdict.obligations.find((obligation) => obligation.id === "verification_passed")?.status).toBe(
+      "failed"
+    );
+    expect(run.compiledObligations.verificationCommandMatch).toMatchObject({
+      matched: true,
+      proofGap: {
+        kind: "verification_failed"
+      }
+    });
+  });
+
+  it("keeps prior behavior when task.json declares no verification command", async () => {
+    const run = await evaluateWithManifest(
+      manifestWithCommands([]),
+      runInputs({
+        verificationCommand: "npm run something-else\n"
+      })
+    );
+
+    expect(run.verdict.status).toBe("proven");
+    expect(
+      run.verdict.obligations.some(
+        (obligation) => obligation.id === "manifest_verification_executed_when_manifest_declares_commands"
+      )
+    ).toBe(false);
+    expect(run.compiledObligations.verificationCommandMatch).toBeUndefined();
   });
 });

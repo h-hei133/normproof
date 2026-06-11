@@ -90,6 +90,17 @@ ${Object.entries(ledger.obligationSourceSummary ?? {})
   .join("\n")}
 `
     : "";
+  const verificationCommandMatchText = ledger.verificationCommandMatch
+    ? `
+## Verification Command Matching
+Declared commands: ${ledger.verificationCommandMatch.declaredCommands.join("; ")}
+Captured command: ${ledger.verificationCommandMatch.capturedCommand ?? "missing"}
+Normalized captured command: ${ledger.verificationCommandMatch.normalizedCapturedCommand ?? "missing"}
+Match: ${ledger.verificationCommandMatch.matched ? "yes" : "no"}
+Matched declared command: ${ledger.verificationCommandMatch.matchedDeclaredCommand ?? "none"}
+Proof gap: ${ledger.verificationCommandMatch.proofGap?.kind ?? "none"}
+`
+    : "";
 
   return `
 ## Proof Ledger
@@ -112,6 +123,7 @@ ${gapText}
 ### Evidence Bindings
 ${bindingText}
 ${normProfileText}
+${verificationCommandMatchText}
 `;
 }
 

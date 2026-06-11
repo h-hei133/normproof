@@ -1,6 +1,9 @@
 import type { EvidenceAuthority, Verdict } from "./types.js";
 import type { TaskManifest, TaskMode } from "./task-manifest.js";
-import type { CompiledObligationDocument } from "./compiled-obligations.js";
+import type {
+  CompiledObligationDocument,
+  VerificationCommandMatch
+} from "./compiled-obligations.js";
 
 export type LedgerStatus = "open" | "satisfied" | "failed" | "not_proven" | "waived";
 
@@ -12,6 +15,11 @@ export type ProofGapKind =
   | "contradictory_evidence"
   | "untrusted_source"
   | "verification_failed"
+  | "declared_command_not_executed"
+  | "captured_command_mismatch"
+  | "missing_verification_command"
+  | "missing_verification_output"
+  | "missing_verification_exit_code"
   | "artifact_unbound"
   | "human_authority_required";
 
@@ -52,6 +60,7 @@ export type ProofObligationLedger = {
     id: string;
     version: string;
   };
+  verificationCommandMatch?: VerificationCommandMatch;
   compiledObligations?: CompiledObligationDocument;
   obligationSourceSummary?: Record<string, number>;
   obligations: LedgerObligation[];
@@ -120,6 +129,33 @@ function gapForFailedObligation(obligationId: string, reason: string): ProofGap 
   };
 }
 
+function ledgerObligationIdFor(compiledObligationId: string): string {
+  return compiledObligationId === "verification_passed_if_required"
+    ? "verification_passed"
+    : compiledObligationId;
+}
+
+function compiledProofGapsByObligation(
+  compiledObligations: CompiledObligationDocument | undefined
+): Map<string, ProofGap[]> {
+  const gaps = new Map<string, ProofGap[]>();
+
+  for (const obligation of compiledObligations?.obligations ?? []) {
+    if (!obligation.proofGap) continue;
+
+    const obligationId = ledgerObligationIdFor(obligation.id);
+    const existing = gaps.get(obligationId) ?? [];
+    existing.push({
+      obligationId,
+      kind: obligation.proofGap.kind,
+      reason: obligation.proofGap.reason
+    });
+    gaps.set(obligationId, existing);
+  }
+
+  return gaps;
+}
+
 export function buildProofLedger(
   verdict: Verdict,
   options: BuildProofLedgerOptions = {}
@@ -127,6 +163,7 @@ export function buildProofLedger(
   const evidenceById = new Map(verdict.evidence.map((evidence) => [evidence.id, evidence]));
   const evidenceBindings: LedgerEvidenceBinding[] = [];
   const proofGaps: ProofGap[] = [];
+  const compiledProofGaps = compiledProofGapsByObligation(options.compiledObligations);
 
   const obligations = verdict.obligations.map((obligation): LedgerObligation => {
     const requiredAuthority = requiredAuthorityFor(obligation.id);
@@ -154,16 +191,22 @@ export function buildProofLedger(
       }
     }
 
+    const specificProofGaps = compiledProofGaps.get(obligation.id);
+
     if (obligation.status === "missing") {
-      proofGaps.push({
-        obligationId: obligation.id,
-        kind: "missing_evidence",
-        reason: obligation.reason
-      });
+      proofGaps.push(
+        ...(specificProofGaps ?? [
+          {
+            obligationId: obligation.id,
+            kind: "missing_evidence" as const,
+            reason: obligation.reason
+          }
+        ])
+      );
     }
 
     if (obligation.status === "failed") {
-      proofGaps.push(gapForFailedObligation(obligation.id, obligation.reason));
+      proofGaps.push(...(specificProofGaps ?? [gapForFailedObligation(obligation.id, obligation.reason)]));
     }
 
     if (hasWeakEvidence(requiredAuthority, providedAuthorities)) {
@@ -218,6 +261,9 @@ export function buildProofLedger(
     ...(options.compiledObligations
       ? {
           normProfile: options.compiledObligations.profile,
+          ...(options.compiledObligations.verificationCommandMatch
+            ? { verificationCommandMatch: options.compiledObligations.verificationCommandMatch }
+            : {}),
           compiledObligations: options.compiledObligations,
           obligationSourceSummary: options.compiledObligations.sourceSummary
         }

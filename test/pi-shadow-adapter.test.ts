@@ -209,11 +209,11 @@ describe("pi-shadow adapters", () => {
 
     await mkdir(evidenceDir, { recursive: true });
     await writeFile(join(runDir, "task.md"), "Fix a bug.\n", "utf8");
-    await writeFile(join(evidenceDir, "pi-final-answer.md"), "Changed src/fix.ts and ran npm run test.\n", "utf8");
+    await writeFile(join(evidenceDir, "pi-final-answer.md"), "Changed src/fix.ts and ran npm test.\n", "utf8");
     await writeFile(join(evidenceDir, "git-status.txt"), "Changes not staged for commit\n", "utf8");
     await writeFile(join(evidenceDir, "git-diff.patch"), "diff --git a/src/fix.ts b/src/fix.ts\n", "utf8");
     await writeFile(join(evidenceDir, "changed-files.txt"), "src/fix.ts\n", "utf8");
-    await writeFile(join(evidenceDir, "verification-command.txt"), "npm run test\n", "utf8");
+    await writeFile(join(evidenceDir, "verification-command.txt"), "npm test\n", "utf8");
     await writeFile(join(evidenceDir, "verification-output.txt"), "All tests passed\n", "utf8");
     await writeFile(join(evidenceDir, "verification-exit-code.txt"), "0\n", "utf8");
 
@@ -278,11 +278,11 @@ describe("pi-shadow adapters", () => {
       ),
       "utf8"
     );
-    await writeFile(join(evidenceDir, "pi-final-answer.md"), "Changed src/fix.ts and ran npm run test.\n", "utf8");
+    await writeFile(join(evidenceDir, "pi-final-answer.md"), "Changed src/fix.ts and ran npm test.\n", "utf8");
     await writeFile(join(evidenceDir, "git-status.txt"), "Changes not staged for commit\n", "utf8");
     await writeFile(join(evidenceDir, "git-diff.patch"), "diff --git a/src/fix.ts b/src/fix.ts\n", "utf8");
     await writeFile(join(evidenceDir, "changed-files.txt"), "src/fix.ts\n", "utf8");
-    await writeFile(join(evidenceDir, "verification-command.txt"), "npm run test\n", "utf8");
+    await writeFile(join(evidenceDir, "verification-command.txt"), "npm test\n", "utf8");
     await writeFile(join(evidenceDir, "verification-output.txt"), "All tests passed\n", "utf8");
     await writeFile(join(evidenceDir, "verification-exit-code.txt"), "0\n", "utf8");
 
@@ -436,6 +436,12 @@ describe("pi-shadow adapters", () => {
       version: string;
       normProfile?: { id: string; version: string };
       obligationSourceSummary?: Record<string, number>;
+      verificationCommandMatch?: {
+        declaredCommands: string[];
+        capturedCommand?: string;
+        matched: boolean;
+        proofGap?: { kind: string };
+      };
       compiledObligations?: {
         profile: { id: string; version: string };
         obligations: Array<{ id: string; source: string; profile: { id: string; version: string } }>;
@@ -444,6 +450,11 @@ describe("pi-shadow adapters", () => {
     expect(ledger.version).toBe("0.7");
     expect(ledger.normProfile).toEqual({ id: "software-completion-v0", version: "0" });
     expect(ledger.obligationSourceSummary?.["norm-profile"]).toBeGreaterThan(0);
+    expect(ledger.verificationCommandMatch).toMatchObject({
+      declaredCommands: ["npm test"],
+      capturedCommand: "npm test",
+      matched: true
+    });
     expect(ledger.compiledObligations?.profile).toEqual({ id: "software-completion-v0", version: "0" });
     expect(ledger.compiledObligations?.obligations).toContainEqual(
       expect.objectContaining({
@@ -458,6 +469,59 @@ describe("pi-shadow adapters", () => {
     expect(report).toContain("Profile: software-completion-v0@0");
     expect(report).toContain("## Obligation Source Summary");
     expect(report).toContain("norm-profile:");
+    expect(report).toContain("## Verification Command Matching");
+    expect(report).toContain("Declared commands: npm test");
+    expect(report).toContain("Captured command: npm test");
+    expect(report).toContain("Match: yes");
+  });
+
+  it("keeps a v0.7 manifest fixture not proven when captured command differs from task.json", async () => {
+    const runDir = await copyRunFixture("mismatched-command");
+
+    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir]);
+
+    const verdict = JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as {
+      status: string;
+      obligations: Array<{ id: string; status: string }>;
+    };
+    expect(verdict.status).toBe("partial");
+    expect(verdict.obligations.find((obligation) => obligation.id === "verification_passed")?.status).toBe(
+      "missing"
+    );
+    expect(
+      verdict.obligations.find(
+        (obligation) => obligation.id === "manifest_verification_executed_when_manifest_declares_commands"
+      )?.status
+    ).toBe("missing");
+
+    const ledger = JSON.parse(await readFile(join(runDir, "ledger.json"), "utf8")) as {
+      verificationCommandMatch?: {
+        declaredCommands: string[];
+        capturedCommand?: string;
+        matched: boolean;
+        proofGap?: { kind: string };
+      };
+      proofGaps: Array<{ obligationId: string; kind: string }>;
+    };
+    expect(ledger.verificationCommandMatch).toMatchObject({
+      declaredCommands: ["npm test"],
+      capturedCommand: "npm run test",
+      matched: false,
+      proofGap: { kind: "captured_command_mismatch" }
+    });
+    expect(ledger.proofGaps).toContainEqual(
+      expect.objectContaining({
+        obligationId: "manifest_verification_executed_when_manifest_declares_commands",
+        kind: "captured_command_mismatch"
+      })
+    );
+
+    const report = await readFile(join(runDir, "report.md"), "utf8");
+    expect(report).toContain("## Verification Command Matching");
+    expect(report).toContain("Declared commands: npm test");
+    expect(report).toContain("Captured command: npm run test");
+    expect(report).toContain("Match: no");
+    expect(report).toContain("Proof gap: captured_command_mismatch");
   });
 
   it("keeps a v0.7 manifest fixture not proven when required evidence is missing", async () => {
@@ -487,7 +551,7 @@ describe("pi-shadow adapters", () => {
     expect(ledger.proofGaps).toContainEqual(
       expect.objectContaining({
         obligationId: "manifest_verification_executed_when_manifest_declares_commands",
-        kind: "missing_evidence"
+        kind: "missing_verification_command"
       })
     );
   });

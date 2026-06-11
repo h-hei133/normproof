@@ -19,8 +19,25 @@ export type CompiledObligationProfileRef = {
 };
 
 export type CompiledProofGap = {
-  kind: "missing_evidence" | "verification_failed" | "contradictory_evidence";
+  kind:
+    | "missing_evidence"
+    | "declared_command_not_executed"
+    | "captured_command_mismatch"
+    | "missing_verification_command"
+    | "missing_verification_output"
+    | "missing_verification_exit_code"
+    | "verification_failed"
+    | "contradictory_evidence";
   reason: string;
+};
+
+export type VerificationCommandMatch = {
+  declaredCommands: string[];
+  capturedCommand?: string;
+  normalizedCapturedCommand?: string;
+  matched: boolean;
+  matchedDeclaredCommand?: string;
+  proofGap?: CompiledProofGap;
 };
 
 export type CompiledObligation = {
@@ -44,4 +61,5 @@ export type CompiledObligationDocument = {
   profile: CompiledObligationProfileRef;
   obligations: CompiledObligation[];
   sourceSummary: Record<CompiledObligationSource, number>;
+  verificationCommandMatch?: VerificationCommandMatch;
 };

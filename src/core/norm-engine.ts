@@ -1,4 +1,9 @@
-import type { CompiledObligation, CompiledObligationDocument } from "./compiled-obligations.js";
+import type {
+  CompiledObligation,
+  CompiledObligationDocument,
+  CompiledProofGap,
+  VerificationCommandMatch
+} from "./compiled-obligations.js";
 import type { NormObligationTemplate, NormProfile } from "./norm-profile.js";
 import type { TaskManifest, VerificationCommand } from "./task-manifest.js";
 import { evaluateRun, type RunInputs } from "./truth-kernel.js";
@@ -8,6 +13,7 @@ type EvaluatedObligation = {
   status: ObligationStatus;
   evidenceIds: string[];
   reason: string;
+  proofGap?: CompiledProofGap;
 };
 
 export type EvaluatedCompiledRun = {
@@ -64,13 +70,121 @@ function parseScripts(packageScriptsJson: string | undefined): Record<string, st
 }
 
 function commandText(command: VerificationCommand): string {
-  return command.join(" ").trim();
+  return normalizeCommandText(command.join(" "));
+}
+
+function normalizeCommandText(command: string): string {
+  return command.trim().replace(/\s+/g, " ");
+}
+
+function capturedCommandText(command: string | undefined): string | undefined {
+  if (!hasContent(command)) return undefined;
+
+  return (command as string).trim();
 }
 
 function declaredCommandMatches(manifest: TaskManifest, capturedCommand: string): boolean {
-  const normalizedCaptured = capturedCommand.trim();
+  const normalizedCaptured = normalizeCommandText(capturedCommand);
 
   return manifest.verification.commands.some((command) => commandText(command) === normalizedCaptured);
+}
+
+function verificationEvidenceIds(inputs: RunInputs): string[] {
+  return [
+    ...(inputs.verificationCommand !== undefined ? ["verification_command"] : []),
+    ...(inputs.verificationOutput !== undefined ? ["verification_output"] : []),
+    ...(inputs.verificationExitCode !== undefined ? ["verification_exit_code"] : [])
+  ];
+}
+
+function verificationCommandMatch(inputs: RunInputs, task: TaskManifest): VerificationCommandMatch | undefined {
+  if (task.verification.commands.length === 0) return undefined;
+
+  const declaredCommands = task.verification.commands.map(commandText);
+  const capturedCommand = capturedCommandText(inputs.verificationCommand);
+  const normalizedCapturedCommand =
+    capturedCommand !== undefined ? normalizeCommandText(capturedCommand) : undefined;
+  const matchedDeclaredCommand =
+    normalizedCapturedCommand !== undefined
+      ? declaredCommands.find((declaredCommand) => declaredCommand === normalizedCapturedCommand)
+      : undefined;
+  const matched = matchedDeclaredCommand !== undefined;
+
+  if (capturedCommand === undefined) {
+    return {
+      declaredCommands,
+      matched: false,
+      proofGap: {
+        kind: "missing_verification_command",
+        reason: "task.json declares verification commands, but no verification command was captured."
+      }
+    };
+  }
+
+  if (!matched) {
+    return {
+      declaredCommands,
+      capturedCommand,
+      normalizedCapturedCommand,
+      matched: false,
+      proofGap: {
+        kind: "captured_command_mismatch",
+        reason: `Captured verification command "${normalizedCapturedCommand}" does not match task.json declared commands: ${declaredCommands.join(", ")}.`
+      }
+    };
+  }
+
+  if (!hasContent(inputs.verificationOutput)) {
+    return {
+      declaredCommands,
+      capturedCommand,
+      normalizedCapturedCommand,
+      matched: true,
+      matchedDeclaredCommand,
+      proofGap: {
+        kind: "missing_verification_output",
+        reason: "The declared verification command matched, but verification output was not captured."
+      }
+    };
+  }
+
+  if (!hasContent(inputs.verificationExitCode)) {
+    return {
+      declaredCommands,
+      capturedCommand,
+      normalizedCapturedCommand,
+      matched: true,
+      matchedDeclaredCommand,
+      proofGap: {
+        kind: "missing_verification_exit_code",
+        reason: "The declared verification command matched, but verification exit code was not captured."
+      }
+    };
+  }
+
+  const verificationExitCode = inputs.verificationExitCode as string;
+
+  if (verificationExitCode.trim() !== "0") {
+    return {
+      declaredCommands,
+      capturedCommand,
+      normalizedCapturedCommand,
+      matched: true,
+      matchedDeclaredCommand,
+      proofGap: {
+        kind: "verification_failed",
+        reason: `The declared verification command matched, but exit code is ${verificationExitCode.trim()}.`
+      }
+    };
+  }
+
+  return {
+    declaredCommands,
+    capturedCommand,
+    normalizedCapturedCommand,
+    matched: true,
+    matchedDeclaredCommand
+  };
 }
 
 function requiredWhenApplies(template: NormObligationTemplate, task: TaskManifest): boolean {
@@ -157,7 +271,18 @@ function fromLegacy(legacyById: Map<string, Obligation>, ...ids: string[]): Eval
   };
 }
 
-function evaluateVerificationPassed(inputs: RunInputs): EvaluatedObligation {
+function evaluateVerificationPassed(inputs: RunInputs, task: TaskManifest): EvaluatedObligation {
+  const match = verificationCommandMatch(inputs, task);
+
+  if (match?.proofGap) {
+    return {
+      status: match.proofGap.kind === "verification_failed" ? "failed" : "missing",
+      evidenceIds: verificationEvidenceIds(inputs),
+      reason: match.proofGap.reason,
+      proofGap: match.proofGap
+    };
+  }
+
   const verificationExitCode = inputs.verificationExitCode?.trim();
   const hasVerificationExitCode = verificationExitCode !== undefined && verificationExitCode.length > 0;
   const verificationPassed = verificationExitCode === "0";
@@ -172,7 +297,11 @@ function evaluateVerificationPassed(inputs: RunInputs): EvaluatedObligation {
       ? verificationPassed
         ? "The captured verification exit code is 0."
         : `The captured verification exit code is ${verificationExitCode}.`
-      : "No verification exit code was captured."
+      : "No verification exit code was captured.",
+    proofGap:
+      hasVerificationExitCode && !verificationPassed
+        ? { kind: "verification_failed", reason: `The captured verification exit code is ${verificationExitCode}.` }
+        : undefined
   };
 }
 
@@ -223,26 +352,27 @@ function evaluatePackageScriptsEvidence(inputs: RunInputs): EvaluatedObligation 
 }
 
 function evaluateManifestVerificationExecuted(inputs: RunInputs, task: TaskManifest): EvaluatedObligation {
-  const hasVerificationCommand = hasContent(inputs.verificationCommand);
-  const hasVerificationExitCode = hasContent(inputs.verificationExitCode);
-  const evidenceIds = [
-    ...(inputs.verificationCommand !== undefined ? ["verification_command"] : []),
-    ...(inputs.verificationExitCode !== undefined ? ["verification_exit_code"] : [])
-  ];
+  const match = verificationCommandMatch(inputs, task);
+  const evidenceIds = verificationEvidenceIds(inputs);
 
-  if (!hasVerificationCommand || !hasVerificationExitCode) {
+  if (!match) {
     return {
       status: "missing",
       evidenceIds,
-      reason: "The manifest declares verification commands, but verification command or exit code evidence is missing."
+      reason: "task.json does not declare verification commands for this obligation.",
+      proofGap: {
+        kind: "declared_command_not_executed",
+        reason: "task.json does not declare verification commands for this obligation."
+      }
     };
   }
 
-  if (inputs.verificationExitCode?.trim() !== "0") {
+  if (match.proofGap) {
     return {
-      status: "failed",
+      status: match.proofGap.kind === "verification_failed" ? "failed" : "missing",
       evidenceIds,
-      reason: `The manifest-declared verification exit code is ${inputs.verificationExitCode?.trim()}.`
+      reason: match.proofGap.reason,
+      proofGap: match.proofGap
     };
   }
 
@@ -287,7 +417,7 @@ function evaluateCompiledObligation(
     case "verification_command_captured":
       return fromLegacy(legacyById, "verification_command_captured");
     case "verification_passed_if_required":
-      return evaluateVerificationPassed(inputs);
+      return evaluateVerificationPassed(inputs, task);
     case "final_answer_mentions_verification_if_required":
       return evaluateFinalAnswerMentionsVerification(inputs);
     case "no_new_file_mutation_when_mutation_forbidden":
@@ -337,9 +467,10 @@ export function evaluateCompiledRun(
   const evaluatedCompiled = compiledDocument.obligations.map((compiled): CompiledObligation => {
     const evaluated = evaluateCompiledObligation(compiled, inputs, task, legacyById);
     const proofGap =
-      compiled.id === "verification_passed_if_required" && evaluated.status === "failed"
+      evaluated.proofGap ??
+      (compiled.id === "verification_passed_if_required" && evaluated.status === "failed"
         ? { kind: "verification_failed" as const, reason: evaluated.reason }
-        : proofGapFor(evaluated.status, evaluated.reason);
+        : proofGapFor(evaluated.status, evaluated.reason));
 
     return {
       ...compiled,
@@ -376,7 +507,10 @@ export function evaluateCompiledRun(
       obligations: evaluatedCompiled,
       sourceSummary: {
         "norm-profile": evaluatedCompiled.length
-      }
+      },
+      ...(verificationCommandMatch(inputs, task)
+        ? { verificationCommandMatch: verificationCommandMatch(inputs, task) }
+        : {})
     }
   };
 }
