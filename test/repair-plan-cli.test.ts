@@ -16,6 +16,7 @@ describe("repair-plan CLI", () => {
     });
 
     const verdictBefore = await readFile(join(runDir, "verdict.json"), "utf8");
+    const ledgerBefore = await readFile(join(runDir, "ledger.json"), "utf8");
     const { stdout } = await execFileAsync(
       process.execPath,
       ["--import", "tsx", "src/adapters/pi-shadow/repair-plan.ts", runDir],
@@ -31,6 +32,8 @@ describe("repair-plan CLI", () => {
 
     expect(stdout).toContain("\"repairPlanPath\"");
     expect(await readFile(join(runDir, "verdict.json"), "utf8")).toBe(verdictBefore);
+    expect(await readFile(join(runDir, "ledger.json"), "utf8")).toBe(ledgerBefore);
+    await expect(readFile(join(runDir, "report.md"), "utf8")).resolves.toContain("## Repair Plan");
     expect(repairPlan.sourceVerdict).toBe("failed");
     expect(repairPlan.summary?.itemCount).toBeGreaterThan(0);
     expect(repairPlan.items).toContainEqual(

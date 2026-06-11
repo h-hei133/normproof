@@ -1,10 +1,13 @@
 import type { Obligation, Verdict } from "../../core/types.js";
 import type { ProofObligationLedger } from "../../core/proof-ledger.js";
+import type { RepairPlan } from "../../core/repair-plan.js";
 import type { TaskManifest } from "../../core/task-manifest.js";
 
 type ReportOptions = {
   taskManifest?: TaskManifest;
   ledger?: ProofObligationLedger;
+  repairPlan?: RepairPlan;
+  repairPlanValidationErrors?: string[];
 };
 
 function suggestedNextAction(verdict: Verdict): string {
@@ -177,6 +180,59 @@ ${verificationCommandMatchText}
 `;
 }
 
+function formatProofGapCounts(repairPlan: RepairPlan): string {
+  const counts = new Map<string, number>();
+  const firstSeen = new Map<string, number>();
+
+  for (const [index, item] of repairPlan.items.entries()) {
+    if (!firstSeen.has(item.gapType)) firstSeen.set(item.gapType, index);
+    counts.set(item.gapType, (counts.get(item.gapType) ?? 0) + 1);
+  }
+
+  const topGaps = [...counts.entries()]
+    .sort((left, right) => right[1] - left[1] || (firstSeen.get(left[0]) ?? 0) - (firstSeen.get(right[0]) ?? 0))
+    .slice(0, 5)
+    .map(([gapType, count]) => `${gapType}=${count}`);
+
+  return topGaps.length > 0 ? topGaps.join(", ") : "none";
+}
+
+function formatRepairPlanSection(
+  repairPlan: RepairPlan | undefined,
+  validationErrors: string[] | undefined
+): string {
+  if (validationErrors && validationErrors.length > 0) {
+    return `
+## Repair Plan
+repair-plan.json is invalid; repair actions were not projected.
+Validation errors: ${validationErrors.join("; ")}
+`;
+  }
+
+  if (!repairPlan) return "";
+
+  const blockingItemCount = repairPlan.items.filter((item) => item.blocking).length;
+  const itemsText =
+    repairPlan.items.length > 0
+      ? repairPlan.items
+          .map(
+            (item) => `- ${item.obligationId}: ${item.gapType}, owner ${item.owner}, priority ${item.priority}
+  Next evidence needed: ${item.nextEvidenceNeeded}
+  Forbidden shortcuts: ${item.forbiddenShortcuts.join("; ")}`
+          )
+          .join("\n")
+      : "- No repair actions are needed.";
+
+  return `
+## Repair Plan
+Repair items: ${repairPlan.summary.itemCount}
+Blocking repair items: ${blockingItemCount}
+Source verdict: ${repairPlan.sourceVerdict}
+Top proof gaps: ${formatProofGapCounts(repairPlan)}
+${itemsText}
+`;
+}
+
 export function formatReport(verdict: Verdict, options: ReportOptions = {}): string {
   const problemObligations = verdict.obligations.filter(
     (obligation) => obligation.blocking && obligation.status !== "satisfied"
@@ -185,6 +241,11 @@ export function formatReport(verdict: Verdict, options: ReportOptions = {}): str
     problemObligations.length > 0
       ? problemObligations.map(formatObligation).join("\n")
       : "- none";
+  const repairPlanSection = formatRepairPlanSection(
+    options.repairPlan,
+    options.repairPlanValidationErrors
+  );
+  const projectionSections = `${formatLedgerSection(options.ledger)}${repairPlanSection || "\n"}`;
 
   return `# NormProof Report
 
@@ -192,8 +253,7 @@ Run ID: ${verdict.runId}
 Verdict: ${verdict.status}
 Summary: ${verdict.summary}
 ${formatManifestSection(options.taskManifest)}
-${formatLedgerSection(options.ledger)}
-
+${projectionSections}
 ## Obligations
 ${verdict.obligations.map(formatObligation).join("\n")}
 

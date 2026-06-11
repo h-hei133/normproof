@@ -3,7 +3,10 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { validateLedgerText, validateRepairPlanArtifact } from "../../core/artifact-contracts.js";
 import type { ProofObligationLedger } from "../../core/proof-ledger.js";
-import { generateRepairPlan } from "../../core/repair-plan.js";
+import { generateRepairPlan, type RepairPlan } from "../../core/repair-plan.js";
+import { parseTaskManifest, type TaskManifest } from "../../core/task-manifest.js";
+import type { Verdict } from "../../core/types.js";
+import { formatReport } from "./report.js";
 
 async function readLedger(runDir: string): Promise<ProofObligationLedger> {
   let ledgerText: string;
@@ -20,6 +23,43 @@ async function readLedger(runDir: string): Promise<ProofObligationLedger> {
   }
 
   return JSON.parse(ledgerText) as ProofObligationLedger;
+}
+
+async function readOptionalText(path: string): Promise<string | undefined> {
+  try {
+    return await readFile(path, "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
+async function readVerdict(runDir: string): Promise<Verdict> {
+  try {
+    return JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as Verdict;
+  } catch {
+    throw new Error(`${join(runDir, "verdict.json")}: verdict.json is missing or invalid.`);
+  }
+}
+
+async function readTaskManifest(runDir: string): Promise<TaskManifest | undefined> {
+  const manifestText = await readOptionalText(join(runDir, "task.json"));
+
+  return manifestText === undefined ? undefined : parseTaskManifest(manifestText, "task.json");
+}
+
+async function rebuildReport(runDir: string, ledger: ProofObligationLedger, repairPlan: RepairPlan): Promise<void> {
+  const verdict = await readVerdict(runDir);
+  const taskManifest = await readTaskManifest(runDir);
+
+  await writeFile(
+    join(runDir, "report.md"),
+    formatReport(verdict, {
+      taskManifest,
+      ledger,
+      repairPlan
+    }),
+    "utf8"
+  );
 }
 
 export async function writeRepairPlanArtifact(runDirInput: string): Promise<{
@@ -39,6 +79,7 @@ export async function writeRepairPlanArtifact(runDirInput: string): Promise<{
 
   const repairPlanPath = join(runDir, "repair-plan.json");
   await writeFile(repairPlanPath, `${JSON.stringify(repairPlan, null, 2)}\n`, "utf8");
+  await rebuildReport(runDir, ledger, repairPlan);
 
   return {
     repairPlanPath: "repair-plan.json",

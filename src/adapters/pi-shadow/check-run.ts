@@ -7,11 +7,13 @@ import { buildProofLedger } from "../../core/proof-ledger.js";
 import {
   createArtifactContractMetadata,
   validateLedgerArtifact,
+  validateRepairPlanText,
   validateVerificationRunsText
 } from "../../core/artifact-contracts.js";
 import { parseTaskManifest } from "../../core/task-manifest.js";
 import { evaluateRun } from "../../core/truth-kernel.js";
 import type { Verdict } from "../../core/types.js";
+import type { RepairPlan } from "../../core/repair-plan.js";
 import { formatReport } from "./report.js";
 
 async function readText(path: string): Promise<string> {
@@ -28,6 +30,19 @@ async function readOptionalText(path: string): Promise<string | undefined> {
   } catch {
     return undefined;
   }
+}
+
+function parseRepairPlanForReport(
+  text: string | undefined
+): { repairPlan?: RepairPlan; repairPlanValidationErrors?: string[] } {
+  if (text === undefined) return {};
+
+  const validation = validateRepairPlanText(text, "repair-plan.json");
+  if (validation.status !== "pass") {
+    return { repairPlanValidationErrors: validation.errors };
+  }
+
+  return { repairPlan: JSON.parse(text) as RepairPlan };
 }
 
 export type CheckRunOptions = {
@@ -48,6 +63,7 @@ export async function writeRunArtifacts(
   const runId = runDir.split("/").filter(Boolean).at(-1) ?? "unknown-run";
   const evidenceDir = join(runDir, "evidence");
   const manifestText = await readOptionalText(join(runDir, "task.json"));
+  const repairPlanText = await readOptionalText(join(runDir, "repair-plan.json"));
   const taskManifest =
     manifestText !== undefined ? parseTaskManifest(manifestText, "task.json") : undefined;
   const taskAllowsMutation = options.allowMutation
@@ -116,7 +132,15 @@ export async function writeRunArtifacts(
 
   await writeFile(join(runDir, "verdict.json"), `${output}\n`, "utf8");
   await writeFile(join(runDir, "ledger.json"), `${JSON.stringify(ledger, null, 2)}\n`, "utf8");
-  await writeFile(join(runDir, "report.md"), formatReport(verdict, { taskManifest: effectiveTaskManifest, ledger }), "utf8");
+  await writeFile(
+    join(runDir, "report.md"),
+    formatReport(verdict, {
+      taskManifest: effectiveTaskManifest,
+      ledger,
+      ...parseRepairPlanForReport(repairPlanText)
+    }),
+    "utf8"
+  );
 
   return { verdict, ledger };
 }
