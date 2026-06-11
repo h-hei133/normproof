@@ -16,6 +16,15 @@ Allowed paths: none declared
 Forbidden paths: none declared
 
 
+## Enforcement
+Mode: shadow
+Source verdict: failed
+Would block: yes
+Did block: no
+Reason: Shadow mode records that the proof verdict would block in blocking mode but does not block.
+Open blocking obligations: 2
+Repair plan available: no
+
 ## Proof Ledger
 Ledger status: failed
 Open obligations: 0

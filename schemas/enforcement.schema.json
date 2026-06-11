@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://normproof.local/schemas/enforcement.schema.json",
+  "title": "NormProof Enforcement Result v0.10",
+  "type": "object",
+  "required": [
+    "enforcementVersion",
+    "runId",
+    "mode",
+    "sourceVerdict",
+    "wouldBlock",
+    "didBlock",
+    "exitCode",
+    "reason",
+    "openBlockingObligationCount",
+    "openBlockingObligations",
+    "proofGapSummary",
+    "repairPlanAvailable",
+    "createdAt"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "enforcementVersion": {
+      "const": "0.10"
+    },
+    "runId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "mode": {
+      "enum": ["shadow", "advisory", "blocking"]
+    },
+    "sourceVerdict": {
+      "enum": ["proven", "partial", "failed", "not_proven"]
+    },
+    "wouldBlock": {
+      "type": "boolean"
+    },
+    "didBlock": {
+      "type": "boolean"
+    },
+    "exitCode": {
+      "type": "integer"
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1
+    },
+    "openBlockingObligationCount": {
+      "type": "integer"
+    },
+    "openBlockingObligations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/openBlockingObligation"
+      }
+    },
+    "proofGapSummary": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "repairPlanAvailable": {
+      "type": "boolean"
+    },
+    "createdAt": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "$defs": {
+    "openBlockingObligation": {
+      "type": "object",
+      "required": ["id", "title", "status", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": ["satisfied", "missing", "failed"]
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

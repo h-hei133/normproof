@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  ENFORCEMENT_SCHEMA_ID,
   LEDGER_V0_8_SCHEMA_ID,
   VALIDATION_CONTRACT_VERSION,
   VERIFICATION_RUNS_SCHEMA_ID,
+  validateEnforcementArtifact,
   validateLedgerArtifact,
+  validateRunArtifactTexts,
   validateVerificationRunsArtifact
 } from "../src/core/artifact-contracts.js";
+import type { EnforcementResult } from "../src/core/enforcement-result.js";
 import { buildProofLedger } from "../src/core/proof-ledger.js";
 import type { RunInputs } from "../src/core/truth-kernel.js";
 import type { Verdict } from "../src/core/types.js";
@@ -72,6 +76,32 @@ function verdict(): Verdict {
         reason: "A non-empty final answer was captured."
       }
     ]
+  };
+}
+
+function enforcementResult(overrides: Partial<EnforcementResult> = {}): EnforcementResult {
+  return {
+    enforcementVersion: "0.10",
+    runId: "contract-run",
+    mode: "blocking",
+    sourceVerdict: "failed",
+    wouldBlock: true,
+    didBlock: true,
+    exitCode: 1,
+    reason: "Blocking mode blocks failed proof verdicts.",
+    openBlockingObligationCount: 1,
+    openBlockingObligations: [
+      {
+        id: "verification_passed",
+        title: "Verification passed",
+        status: "failed",
+        reason: "The captured verification exit code is 1."
+      }
+    ],
+    proofGapSummary: ["verification_passed: failed - The captured verification exit code is 1."],
+    repairPlanAvailable: true,
+    createdAt: "2026-06-11T00:00:00.000Z",
+    ...overrides
   };
 }
 
@@ -173,5 +203,60 @@ describe("artifact contracts", () => {
 
     expect(result.status).toBe("fail");
     expect(result.errors).toContain("derivation must be an object.");
+  });
+
+  it("passes a valid enforcement artifact", () => {
+    const result = validateEnforcementArtifact(enforcementResult(), "enforcement.json");
+
+    expect(result).toEqual({
+      artifactPath: "enforcement.json",
+      schemaId: ENFORCEMENT_SCHEMA_ID,
+      schemaVersion: "0.10",
+      status: "pass",
+      errors: []
+    });
+  });
+
+  it("fails enforcement artifact with an invalid mode", () => {
+    const result = validateEnforcementArtifact(
+      {
+        ...enforcementResult(),
+        mode: "strict"
+      },
+      "enforcement.json"
+    );
+
+    expect(result.status).toBe("fail");
+    expect(result.errors).toContain("mode must be one of: shadow, advisory, blocking.");
+  });
+
+  it("validates enforcement when present but does not require it for old runs", () => {
+    const ledger = buildProofLedger(verdict(), {
+      inputs: runInputs(),
+      generatedAt: "2026-06-11T00:00:00.000Z"
+    });
+    const ledgerText = JSON.stringify(ledger);
+    const withEnforcement = validateRunArtifactTexts({
+      ledgerText,
+      enforcementText: JSON.stringify(enforcementResult())
+    });
+    const withoutEnforcement = validateRunArtifactTexts({
+      ledgerText
+    });
+
+    expect(withEnforcement.status).toBe("pass");
+    expect(withEnforcement.results).toContainEqual(
+      expect.objectContaining({
+        artifactPath: "enforcement.json",
+        schemaId: ENFORCEMENT_SCHEMA_ID,
+        status: "pass"
+      })
+    );
+    expect(withoutEnforcement.status).toBe("pass");
+    expect(withoutEnforcement.results).not.toContainEqual(
+      expect.objectContaining({
+        artifactPath: "enforcement.json"
+      })
+    );
   });
 });

@@ -1,7 +1,12 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { validateLedgerText, validateRepairPlanArtifact } from "../../core/artifact-contracts.js";
+import {
+  validateEnforcementText,
+  validateLedgerText,
+  validateRepairPlanArtifact
+} from "../../core/artifact-contracts.js";
+import type { EnforcementResult } from "../../core/enforcement-result.js";
 import type { ProofObligationLedger } from "../../core/proof-ledger.js";
 import { generateRepairPlan, type RepairPlan } from "../../core/repair-plan.js";
 import { parseTaskManifest, type TaskManifest } from "../../core/task-manifest.js";
@@ -47,15 +52,29 @@ async function readTaskManifest(runDir: string): Promise<TaskManifest | undefine
   return manifestText === undefined ? undefined : parseTaskManifest(manifestText, "task.json");
 }
 
+async function readEnforcement(runDir: string): Promise<EnforcementResult | undefined> {
+  const enforcementText = await readOptionalText(join(runDir, "enforcement.json"));
+  if (enforcementText === undefined) return undefined;
+
+  const validation = validateEnforcementText(enforcementText, "enforcement.json");
+  if (validation.status !== "pass") {
+    throw new Error(`enforcement.json is invalid: ${validation.errors.join("; ")}`);
+  }
+
+  return JSON.parse(enforcementText) as EnforcementResult;
+}
+
 async function rebuildReport(runDir: string, ledger: ProofObligationLedger, repairPlan: RepairPlan): Promise<void> {
   const verdict = await readVerdict(runDir);
   const taskManifest = await readTaskManifest(runDir);
+  const enforcement = await readEnforcement(runDir);
 
   await writeFile(
     join(runDir, "report.md"),
     formatReport(verdict, {
       taskManifest,
       ledger,
+      enforcement,
       repairPlan
     }),
     "utf8"

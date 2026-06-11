@@ -11,6 +11,7 @@ describe("task manifest", () => {
         goal: "Fix add bug and verify with npm test",
         workspace: "../fixture",
         allowsMutation: true,
+        enforcementMode: "advisory",
         verification: {
           required: true,
           commands: [["npm", "test"]]
@@ -25,9 +26,31 @@ describe("task manifest", () => {
 
     expect(manifest.taskId).toBe("dev-fix-001");
     expect(manifest.mode).toBe("software-dev");
+    expect(manifest.enforcementMode).toBe("advisory");
     expect(manifest.allowsMutation).toBe(true);
     expect(manifest.verification.commands).toEqual([["npm", "test"]]);
     expect(manifest.constraints?.forbiddenPaths).toContain("node_modules/**");
+  });
+
+  it("rejects invalid enforcement mode without overloading task mode", () => {
+    expect(() =>
+      parseTaskManifest(
+        JSON.stringify({
+          version: "0.5",
+          taskId: "bad-enforcement",
+          mode: "software-dev",
+          enforcementMode: "strict",
+          goal: "Invalid enforcement mode.",
+          workspace: "../fixture",
+          allowsMutation: true,
+          verification: {
+            required: true,
+            commands: [["npm", "test"]]
+          }
+        }),
+        "task.json"
+      )
+    ).toThrow(/task\.json: enforcementMode must be shadow, advisory, or blocking/);
   });
 
   it("rejects invalid task.json with a useful error", () => {

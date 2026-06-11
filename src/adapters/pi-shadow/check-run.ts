@@ -4,6 +4,8 @@ import { pathToFileURL } from "node:url";
 import { compileNormProfile, evaluateCompiledRun } from "../../core/norm-engine.js";
 import { DEFAULT_NORM_PROFILE_ID, loadNormProfile } from "../../core/norm-profile.js";
 import { buildProofLedger } from "../../core/proof-ledger.js";
+import { parseEnforcementMode, type EnforcementMode } from "../../core/enforcement-mode.js";
+import { evaluateEnforcement } from "../../core/enforcement-policy.js";
 import {
   createArtifactContractMetadata,
   validateLedgerArtifact,
@@ -14,6 +16,7 @@ import { parseTaskManifest } from "../../core/task-manifest.js";
 import { evaluateRun } from "../../core/truth-kernel.js";
 import type { Verdict } from "../../core/types.js";
 import type { RepairPlan } from "../../core/repair-plan.js";
+import type { EnforcementResult } from "../../core/enforcement-result.js";
 import { formatReport } from "./report.js";
 
 async function readText(path: string): Promise<string> {
@@ -47,13 +50,59 @@ function parseRepairPlanForReport(
 
 export type CheckRunOptions = {
   allowMutation?: boolean;
+  enforcementMode?: EnforcementMode;
   generatedAt?: string;
 };
 
 export type CheckRunArtifacts = {
   verdict: Verdict;
   ledger: ReturnType<typeof buildProofLedger>;
+  enforcement: EnforcementResult;
 };
+
+type CheckRunCliArgs = {
+  runDirInput?: string;
+  allowMutation: boolean;
+  enforcementMode?: EnforcementMode;
+};
+
+function parseCheckRunCliArgs(args: string[]): CheckRunCliArgs {
+  let runDirInput: string | undefined;
+  let enforcementMode: EnforcementMode | undefined;
+
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
+
+    if (arg === "--allow-mutation") {
+      continue;
+    }
+
+    if (arg === "--enforcement") {
+      const value = args[index + 1];
+      if (value === undefined || value.startsWith("--")) {
+        throw new Error("--enforcement requires a mode: shadow, advisory, or blocking.");
+      }
+      enforcementMode = parseEnforcementMode(value, "--enforcement");
+      index += 1;
+      continue;
+    }
+
+    if (arg.startsWith("--enforcement=")) {
+      enforcementMode = parseEnforcementMode(arg.slice("--enforcement=".length), "--enforcement");
+      continue;
+    }
+
+    if (!arg.startsWith("--") && runDirInput === undefined) {
+      runDirInput = arg;
+    }
+  }
+
+  return {
+    runDirInput,
+    allowMutation: args.includes("--allow-mutation"),
+    enforcementMode
+  };
+}
 
 export async function writeRunArtifacts(
   runDirInput = "../normproof-runs/pi-smoke-001",
@@ -66,6 +115,7 @@ export async function writeRunArtifacts(
   const repairPlanText = await readOptionalText(join(runDir, "repair-plan.json"));
   const taskManifest =
     manifestText !== undefined ? parseTaskManifest(manifestText, "task.json") : undefined;
+  const enforcementMode = options.enforcementMode ?? taskManifest?.enforcementMode ?? "shadow";
   const taskAllowsMutation = options.allowMutation
     ? true
     : taskManifest?.allowsMutation ?? false;
@@ -129,30 +179,40 @@ export async function writeRunArtifacts(
     validationResults
   });
   const output = JSON.stringify(verdict, null, 2);
+  const enforcement = evaluateEnforcement(verdict, {
+    mode: enforcementMode,
+    repairPlanAvailable: repairPlanText !== undefined,
+    createdAt: options.generatedAt
+  });
 
   await writeFile(join(runDir, "verdict.json"), `${output}\n`, "utf8");
   await writeFile(join(runDir, "ledger.json"), `${JSON.stringify(ledger, null, 2)}\n`, "utf8");
+  await writeFile(join(runDir, "enforcement.json"), `${JSON.stringify(enforcement, null, 2)}\n`, "utf8");
   await writeFile(
     join(runDir, "report.md"),
     formatReport(verdict, {
       taskManifest: effectiveTaskManifest,
       ledger,
+      enforcement,
       ...parseRepairPlanForReport(repairPlanText)
     }),
     "utf8"
   );
 
-  return { verdict, ledger };
+  return { verdict, ledger, enforcement };
 }
 
 async function main(): Promise<void> {
-  const args = process.argv.slice(2);
-  const runDirArg = args.find((arg) => !arg.startsWith("--"));
-  const artifacts = await writeRunArtifacts(runDirArg, {
-    allowMutation: args.includes("--allow-mutation")
+  const args = parseCheckRunCliArgs(process.argv.slice(2));
+  const artifacts = await writeRunArtifacts(args.runDirInput, {
+    allowMutation: args.allowMutation,
+    enforcementMode: args.enforcementMode
   });
 
   console.log(JSON.stringify(artifacts.verdict, null, 2));
+  if (artifacts.enforcement.exitCode !== 0) {
+    process.exitCode = artifacts.enforcement.exitCode;
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

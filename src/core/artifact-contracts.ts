@@ -13,9 +13,11 @@ export const LEDGER_V0_8_SCHEMA_ID = "https://normproof.local/schemas/ledger-v0.
 export const VERIFICATION_RUNS_SCHEMA_ID =
   "https://normproof.local/schemas/verification-runs.schema.json";
 export const REPAIR_PLAN_SCHEMA_ID = "https://normproof.local/schemas/repair-plan.schema.json";
+export const ENFORCEMENT_SCHEMA_ID = "https://normproof.local/schemas/enforcement.schema.json";
 export const LEDGER_V0_8_SCHEMA_VERSION = "0.8";
 export const VERIFICATION_RUNS_SCHEMA_VERSION = "0.8";
 export const REPAIR_PLAN_SCHEMA_VERSION = "0.9";
+export const ENFORCEMENT_SCHEMA_VERSION = "0.10";
 
 export type ArtifactSchemaContract = {
   artifactPath: string;
@@ -556,16 +558,95 @@ export function validateRepairPlanText(
   return parsed.result ?? validateRepairPlanArtifact(parsed.value, artifactPath);
 }
 
+function validateEnforcementOpenObligation(
+  obligation: unknown,
+  index: number,
+  errors: string[]
+): void {
+  const path = `openBlockingObligations[${index}]`;
+
+  if (!requireObject(obligation, path, errors)) return;
+
+  requireString(obligation.id, `${path}.id`, errors);
+  requireString(obligation.title, `${path}.title`, errors);
+  validateStatus(obligation.status, `${path}.status`, ["satisfied", "missing", "failed"], errors);
+  if (typeof obligation.reason !== "string") {
+    errors.push(`${path}.reason must be a string.`);
+  }
+}
+
+function validateStringArrayEntries(value: unknown, path: string, errors: string[]): void {
+  if (!requireArray(value, path, errors)) return;
+
+  value.forEach((entry, index) => {
+    if (typeof entry !== "string") {
+      errors.push(`${path}[${index}] must be a string.`);
+    }
+  });
+}
+
+export function validateEnforcementArtifact(
+  artifact: unknown,
+  artifactPath = "enforcement.json"
+): ArtifactValidationResult {
+  const errors: string[] = [];
+
+  if (!requireObject(artifact, "artifact", errors)) {
+    return validationResult(artifactPath, ENFORCEMENT_SCHEMA_ID, ENFORCEMENT_SCHEMA_VERSION, errors);
+  }
+
+  if (artifact.enforcementVersion !== "0.10") {
+    errors.push("enforcementVersion must be 0.10.");
+  }
+
+  requireString(artifact.runId, "runId", errors);
+  validateStatus(artifact.mode, "mode", ["shadow", "advisory", "blocking"], errors);
+  validateStatus(artifact.sourceVerdict, "sourceVerdict", [
+    "proven",
+    "partial",
+    "not_proven",
+    "failed"
+  ], errors);
+  requireBoolean(artifact.wouldBlock, "wouldBlock", errors);
+  requireBoolean(artifact.didBlock, "didBlock", errors);
+  requireInteger(artifact.exitCode, "exitCode", errors);
+  requireString(artifact.reason, "reason", errors);
+  requireInteger(artifact.openBlockingObligationCount, "openBlockingObligationCount", errors);
+
+  if (requireArray(artifact.openBlockingObligations, "openBlockingObligations", errors)) {
+    artifact.openBlockingObligations.forEach((obligation, index) => {
+      validateEnforcementOpenObligation(obligation, index, errors);
+    });
+  }
+
+  validateStringArrayEntries(artifact.proofGapSummary, "proofGapSummary", errors);
+  requireBoolean(artifact.repairPlanAvailable, "repairPlanAvailable", errors);
+  requireString(artifact.createdAt, "createdAt", errors);
+
+  return validationResult(artifactPath, ENFORCEMENT_SCHEMA_ID, ENFORCEMENT_SCHEMA_VERSION, errors);
+}
+
+export function validateEnforcementText(
+  text: string,
+  artifactPath = "enforcement.json"
+): ArtifactValidationResult {
+  const parsed = parseJsonArtifact(text, artifactPath, ENFORCEMENT_SCHEMA_ID, ENFORCEMENT_SCHEMA_VERSION);
+
+  return parsed.result ?? validateEnforcementArtifact(parsed.value, artifactPath);
+}
+
 export function validateRunArtifactObjects(input: {
   ledger: unknown;
   verificationRuns?: unknown;
   repairPlan?: unknown;
+  enforcement?: unknown;
 }): RunArtifactValidation {
   const results = [
     ...(input.verificationRuns !== undefined
       ? [validateVerificationRunsArtifact(input.verificationRuns)]
       : []),
     ...(input.repairPlan !== undefined ? [validateRepairPlanArtifact(input.repairPlan)] : []),
+    ...(input.enforcement !== undefined ? [validateEnforcementArtifact(input.enforcement)] : []),
     validateLedgerArtifact(input.ledger)
   ];
 
@@ -579,12 +660,14 @@ export function validateRunArtifactTexts(input: {
   ledgerText: string;
   verificationRunsText?: string;
   repairPlanText?: string;
+  enforcementText?: string;
 }): RunArtifactValidation {
   const results = [
     ...(input.verificationRunsText !== undefined
       ? [validateVerificationRunsText(input.verificationRunsText)]
       : []),
     ...(input.repairPlanText !== undefined ? [validateRepairPlanText(input.repairPlanText)] : []),
+    ...(input.enforcementText !== undefined ? [validateEnforcementText(input.enforcementText)] : []),
     validateLedgerText(input.ledgerText)
   ];
 

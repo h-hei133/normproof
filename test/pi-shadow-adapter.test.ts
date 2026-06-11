@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
+import { writeRunArtifacts } from "../src/adapters/pi-shadow/check-run.js";
 
 const execFileAsync = promisify(execFile);
 const repoRoot = resolve(".");
@@ -22,6 +23,58 @@ async function copyRunFixture(name: string): Promise<string> {
   const root = await makeTempDir(`normproof-${name}-`);
   const runDir = join(root, "run");
   await cp(join(repoRoot, "test", "fixtures", "v0.7", name), runDir, { recursive: true });
+  return runDir;
+}
+
+async function createControlledMutationRun(options: {
+  prefix: string;
+  verificationExitCode?: "0" | "1";
+  enforcementMode?: "shadow" | "advisory" | "blocking";
+}): Promise<string> {
+  const root = await makeTempDir(options.prefix);
+  const runDir = join(root, "run");
+  const workspace = join(root, "workspace");
+  const evidenceDir = join(runDir, "evidence");
+
+  await mkdir(evidenceDir, { recursive: true });
+  await mkdir(workspace, { recursive: true });
+  await writeFile(join(runDir, "task.md"), "Fix a bug and verify with npm test.\n", "utf8");
+  await writeFile(
+    join(runDir, "task.json"),
+    JSON.stringify(
+      {
+        version: "0.5",
+        taskId: "run",
+        mode: "software-dev",
+        ...(options.enforcementMode ? { enforcementMode: options.enforcementMode } : {}),
+        goal: "Fix a bug and verify with npm test.",
+        workspace,
+        allowsMutation: true,
+        verification: {
+          required: true,
+          commands: [["npm", "test"]]
+        }
+      },
+      null,
+      2
+    ),
+    "utf8"
+  );
+  await writeFile(join(evidenceDir, "pi-final-answer.md"), "Changed src/fix.ts and ran npm test.\n", "utf8");
+  await writeFile(join(evidenceDir, "git-status.txt"), "Changes not staged for commit\n", "utf8");
+  await writeFile(join(evidenceDir, "git-diff.patch"), "diff --git a/src/fix.ts b/src/fix.ts\n", "utf8");
+  await writeFile(join(evidenceDir, "changed-files.txt"), "src/fix.ts\n", "utf8");
+
+  if (options.verificationExitCode !== undefined) {
+    await writeFile(join(evidenceDir, "verification-command.txt"), "npm test\n", "utf8");
+    await writeFile(
+      join(evidenceDir, "verification-output.txt"),
+      options.verificationExitCode === "0" ? "All tests passed\n" : "Tests failed\n",
+      "utf8"
+    );
+    await writeFile(join(evidenceDir, "verification-exit-code.txt"), `${options.verificationExitCode}\n`, "utf8");
+  }
+
   return runDir;
 }
 
@@ -108,6 +161,8 @@ describe("pi-shadow adapters", () => {
       "--allow-mutation",
       "--verify",
       "node add.test.js",
+      "--enforcement",
+      "advisory",
       "--allow-path",
       "src/**",
       "--forbid-path",
@@ -116,11 +171,13 @@ describe("pi-shadow adapters", () => {
 
     const manifest = JSON.parse(await readFile(join(runDir, "task.json"), "utf8")) as {
       mode: string;
+      enforcementMode?: string;
       allowsMutation: boolean;
       verification: { required: boolean; commands: string[][] };
       constraints: { allowedPaths: string[]; forbiddenPaths: string[] };
     };
     expect(manifest.mode).toBe("software-dev");
+    expect(manifest.enforcementMode).toBe("advisory");
     expect(manifest.allowsMutation).toBe(true);
     expect(manifest.verification).toEqual({
       required: true,
@@ -299,6 +356,191 @@ describe("pi-shadow adapters", () => {
     expect(report).toContain("Task ID: run");
     expect(report).toContain("Allowed paths: src/**");
     expect(report).toContain("Forbidden paths: node_modules/**");
+  });
+
+  it("defaults to shadow enforcement and does not block a failed proof verdict", async () => {
+    const runDir = await createControlledMutationRun({
+      prefix: "normproof-enforcement-shadow-",
+      verificationExitCode: "1"
+    });
+
+    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir]);
+
+    const verdict = JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as { status: string };
+    const enforcement = JSON.parse(await readFile(join(runDir, "enforcement.json"), "utf8")) as {
+      mode: string;
+      sourceVerdict: string;
+      wouldBlock: boolean;
+      didBlock: boolean;
+      exitCode: number;
+      openBlockingObligationCount: number;
+    };
+
+    expect(verdict.status).toBe("failed");
+    expect(enforcement).toMatchObject({
+      mode: "shadow",
+      sourceVerdict: "failed",
+      wouldBlock: true,
+      didBlock: false,
+      exitCode: 0,
+      openBlockingObligationCount: 2
+    });
+  });
+
+  it("uses advisory enforcement from task.json and does not block a failed proof verdict", async () => {
+    const runDir = await createControlledMutationRun({
+      prefix: "normproof-enforcement-advisory-",
+      verificationExitCode: "1",
+      enforcementMode: "advisory"
+    });
+
+    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir]);
+
+    const enforcement = JSON.parse(await readFile(join(runDir, "enforcement.json"), "utf8")) as {
+      mode: string;
+      sourceVerdict: string;
+      didBlock: boolean;
+      exitCode: number;
+    };
+
+    expect(enforcement).toMatchObject({
+      mode: "advisory",
+      sourceVerdict: "failed",
+      didBlock: false,
+      exitCode: 0
+    });
+  });
+
+  it("lets explicit --enforcement override task.json enforcementMode", async () => {
+    const runDir = await createControlledMutationRun({
+      prefix: "normproof-enforcement-precedence-",
+      verificationExitCode: "1",
+      enforcementMode: "blocking"
+    });
+
+    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir, "--enforcement", "advisory"]);
+
+    const enforcement = JSON.parse(await readFile(join(runDir, "enforcement.json"), "utf8")) as {
+      mode: string;
+      sourceVerdict: string;
+      didBlock: boolean;
+    };
+    expect(enforcement).toMatchObject({
+      mode: "advisory",
+      sourceVerdict: "failed",
+      didBlock: false
+    });
+  });
+
+  it("does not let enforcement mode alter the proof verdict or ledger", async () => {
+    const runDir = await createControlledMutationRun({
+      prefix: "normproof-enforcement-proof-shadow-",
+      verificationExitCode: "1"
+    });
+
+    const shadowArtifacts = await writeRunArtifacts(runDir, {
+      enforcementMode: "shadow",
+      generatedAt: "2026-06-11T00:00:00.000Z"
+    });
+    const blockingArtifacts = await writeRunArtifacts(runDir, {
+      enforcementMode: "blocking",
+      generatedAt: "2026-06-11T00:00:00.000Z"
+    });
+
+    expect(blockingArtifacts.verdict).toEqual(shadowArtifacts.verdict);
+    expect(blockingArtifacts.ledger).toEqual(shadowArtifacts.ledger);
+    expect(shadowArtifacts.enforcement.didBlock).toBe(false);
+    expect(blockingArtifacts.enforcement.didBlock).toBe(true);
+  });
+
+  it("does not block a proven proof verdict in blocking enforcement mode", async () => {
+    const runDir = await createControlledMutationRun({
+      prefix: "normproof-enforcement-blocking-proven-",
+      verificationExitCode: "0"
+    });
+
+    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir, "--enforcement", "blocking"]);
+
+    const verdict = JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as { status: string };
+    const enforcement = JSON.parse(await readFile(join(runDir, "enforcement.json"), "utf8")) as {
+      mode: string;
+      sourceVerdict: string;
+      didBlock: boolean;
+      exitCode: number;
+    };
+    expect(verdict.status).toBe("proven");
+    expect(enforcement).toMatchObject({
+      mode: "blocking",
+      sourceVerdict: "proven",
+      didBlock: false,
+      exitCode: 0
+    });
+  });
+
+  it("blocks a failed proof verdict after writing artifacts in blocking enforcement mode", async () => {
+    const runDir = await createControlledMutationRun({
+      prefix: "normproof-enforcement-blocking-failed-",
+      verificationExitCode: "1"
+    });
+
+    await expect(
+      runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir, "--enforcement", "blocking"])
+    ).rejects.toMatchObject({ code: 1 });
+
+    const verdict = JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as { status: string };
+    const ledger = JSON.parse(await readFile(join(runDir, "ledger.json"), "utf8")) as {
+      derivation?: { verdictStatus?: string };
+    };
+    const enforcement = JSON.parse(await readFile(join(runDir, "enforcement.json"), "utf8")) as {
+      sourceVerdict: string;
+      didBlock: boolean;
+      exitCode: number;
+    };
+    const report = await readFile(join(runDir, "report.md"), "utf8");
+
+    expect(verdict.status).toBe("failed");
+    expect(ledger.derivation?.verdictStatus).toBe("failed");
+    expect(enforcement).toMatchObject({
+      sourceVerdict: "failed",
+      didBlock: true,
+      exitCode: 1
+    });
+    expect(report).toContain("## Enforcement");
+    expect(report).toContain("Did block: yes");
+  });
+
+  it("blocks a partial proof verdict in blocking enforcement mode", async () => {
+    const runDir = await createControlledMutationRun({
+      prefix: "normproof-enforcement-blocking-partial-"
+    });
+
+    await expect(
+      runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir, "--enforcement", "blocking"])
+    ).rejects.toMatchObject({ code: 1 });
+
+    const verdict = JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as { status: string };
+    const enforcement = JSON.parse(await readFile(join(runDir, "enforcement.json"), "utf8")) as {
+      sourceVerdict: string;
+      didBlock: boolean;
+    };
+
+    expect(["partial", "not_proven"]).toContain(verdict.status);
+    expect(enforcement.sourceVerdict).toBe(verdict.status);
+    expect(enforcement.didBlock).toBe(true);
+  });
+
+  it("rejects invalid enforcement mode before running proof evaluation", async () => {
+    const runDir = await createControlledMutationRun({
+      prefix: "normproof-enforcement-invalid-",
+      verificationExitCode: "0"
+    });
+
+    await expect(
+      runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir, "--enforcement", "strict"])
+    ).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining("Invalid enforcement mode")
+    });
   });
 
   it("captures verification evidence from task.json with verify:manifest", async () => {
@@ -506,6 +748,14 @@ describe("pi-shadow adapters", () => {
       expect.objectContaining({
         artifactPath: "ledger.json",
         schemaId: "https://normproof.local/schemas/ledger-v0.8.schema.json",
+        status: "pass",
+        errors: []
+      })
+    );
+    expect(validation.results).toContainEqual(
+      expect.objectContaining({
+        artifactPath: "enforcement.json",
+        schemaId: "https://normproof.local/schemas/enforcement.schema.json",
         status: "pass",
         errors: []
       })

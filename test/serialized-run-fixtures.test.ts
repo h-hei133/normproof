@@ -2,8 +2,10 @@ import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  ENFORCEMENT_SCHEMA_ID,
   LEDGER_V0_8_SCHEMA_ID,
   VERIFICATION_RUNS_SCHEMA_ID,
+  validateEnforcementArtifact,
   validateLedgerArtifact,
   validateVerificationRunsArtifact
 } from "../src/core/artifact-contracts.js";
@@ -60,6 +62,7 @@ function assertCommonLedgerSections(ledger: SerializedLedger): void {
 }
 
 function assertReportSections(report: string): void {
+  expect(report).toContain("## Enforcement");
   expect(report).toContain("## Artifact Contract");
   expect(report).toContain("## Evidence Registry Summary");
   expect(report).toContain("## Evidence Binding Summary");
@@ -84,6 +87,7 @@ describe("serialized v0.8.2 run fixtures", () => {
       "evidence/verification-runs.json",
       "verdict.json",
       "ledger.json",
+      "enforcement.json",
       "report.md"
     ]);
 
@@ -130,6 +134,12 @@ describe("serialized v0.8.2 run fixtures", () => {
       blockingProblemCount: 0
     });
 
+    expect(validateEnforcementArtifact(await readJson<unknown>(fixtureName, "enforcement.json"))).toMatchObject({
+      schemaId: ENFORCEMENT_SCHEMA_ID,
+      status: "pass",
+      errors: []
+    });
+
     assertReportSections(await readText(fixtureName, "report.md"));
   });
 
@@ -149,6 +159,7 @@ describe("serialized v0.8.2 run fixtures", () => {
       "evidence/verification-runs.json",
       "verdict.json",
       "ledger.json",
+      "enforcement.json",
       "report.md"
     ]);
 
@@ -193,6 +204,21 @@ describe("serialized v0.8.2 run fixtures", () => {
       })
     );
 
+    const enforcement = await readJson<{ mode: string; sourceVerdict: string; didBlock: boolean }>(
+      fixtureName,
+      "enforcement.json"
+    );
+    expect(validateEnforcementArtifact(enforcement)).toMatchObject({
+      schemaId: ENFORCEMENT_SCHEMA_ID,
+      status: "pass",
+      errors: []
+    });
+    expect(enforcement).toMatchObject({
+      mode: "shadow",
+      sourceVerdict: "failed",
+      didBlock: false
+    });
+
     assertReportSections(await readText(fixtureName, "report.md"));
   });
 
@@ -208,6 +234,7 @@ describe("serialized v0.8.2 run fixtures", () => {
       "evidence/changed-files.txt",
       "verdict.json",
       "ledger.json",
+      "enforcement.json",
       "report.md"
     ]);
 
@@ -234,8 +261,20 @@ describe("serialized v0.8.2 run fixtures", () => {
       })
     );
 
+    const enforcement = await readJson<{ mode: string; didBlock: boolean }>(fixtureName, "enforcement.json");
+    expect(validateEnforcementArtifact(enforcement)).toMatchObject({
+      schemaId: ENFORCEMENT_SCHEMA_ID,
+      status: "pass",
+      errors: []
+    });
+    expect(enforcement).toMatchObject({
+      mode: "shadow",
+      didBlock: false
+    });
+
     const report = await readText(fixtureName, "report.md");
     assertReportSections(report);
+    expect(report).toContain("## Enforcement");
     expect(report).toContain("missing");
   });
 });

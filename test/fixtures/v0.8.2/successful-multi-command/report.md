@@ -16,6 +16,15 @@ Allowed paths: none declared
 Forbidden paths: none declared
 
 
+## Enforcement
+Mode: shadow
+Source verdict: proven
+Would block: no
+Did block: no
+Reason: Proof verdict is proven; enforcement does not block.
+Open blocking obligations: 0
+Repair plan available: no
+
 ## Proof Ledger
 Ledger status: satisfied
 Open obligations: 0

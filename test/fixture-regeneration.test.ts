@@ -8,7 +8,9 @@ import {
   STABLE_FIXTURE_TIMESTAMP
 } from "../src/adapters/pi-shadow/regenerate-fixtures.js";
 import {
+  ENFORCEMENT_SCHEMA_ID,
   VERIFICATION_RUNS_SCHEMA_ID,
+  validateEnforcementArtifact,
   validateVerificationRunsArtifact
 } from "../src/core/artifact-contracts.js";
 
@@ -85,6 +87,24 @@ describe("v0.8.3 deterministic fixture regeneration", () => {
 
       expect(validateVerificationRunsArtifact(verificationRuns, "evidence/verification-runs.json")).toMatchObject({
         schemaId: VERIFICATION_RUNS_SCHEMA_ID,
+        status: "pass",
+        errors: []
+      });
+    }
+  });
+
+  it("keeps regenerated enforcement artifacts schema-valid", async () => {
+    const generatedRoot = await mkdtemp(join(tmpdir(), "normproof-fixtures-"));
+
+    await regenerateSerializedFixtures({ fixturesRoot: generatedRoot });
+
+    for (const fixtureName of SERIALIZED_FIXTURE_NAMES) {
+      const enforcement = JSON.parse(
+        await readFixtureText(generatedRoot, join(fixtureName, "enforcement.json"))
+      ) as unknown;
+
+      expect(validateEnforcementArtifact(enforcement, "enforcement.json")).toMatchObject({
+        schemaId: ENFORCEMENT_SCHEMA_ID,
         status: "pass",
         errors: []
       });

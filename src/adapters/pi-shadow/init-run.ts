@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
+import { parseEnforcementMode, type EnforcementMode } from "../../core/enforcement-mode.js";
 import type { TaskManifest, TaskMode, VerificationCommand } from "../../core/task-manifest.js";
 
 const PLACEHOLDER_TASK = "TODO: describe the task this run should prove.\n";
@@ -7,6 +8,7 @@ const INIT_FLAG_NAMES = new Set([
   "--workspace",
   "--task",
   "--mode",
+  "--enforcement",
   "--allow-mutation",
   "--verify",
   "--allow-path",
@@ -18,6 +20,7 @@ type InitRunArgs = {
   workspace: string;
   taskText?: string;
   mode: TaskMode;
+  enforcementMode?: EnforcementMode;
   allowsMutation: boolean;
   verificationCommands: VerificationCommand[];
   allowedPaths: string[];
@@ -107,12 +110,16 @@ function parseArgs(argv: string[]): InitRunArgs {
 
   const allowsMutation = argv.includes("--allow-mutation");
   const mode = parseMode(readFlagValue(argv, "--mode"), allowsMutation);
+  const enforcementValue = readFlagValue(argv, "--enforcement");
 
   return {
     runDir: resolve(runDir),
     workspace: resolve(workspace),
     taskText,
     mode,
+    ...(enforcementValue !== undefined
+      ? { enforcementMode: parseEnforcementMode(enforcementValue, "--enforcement") }
+      : {}),
     allowsMutation,
     verificationCommands: parseVerificationCommand(argv),
     allowedPaths: readRepeatedFlagValues(argv, "--allow-path"),
@@ -121,8 +128,17 @@ function parseArgs(argv: string[]): InitRunArgs {
 }
 
 async function main(): Promise<void> {
-  const { runDir, workspace, taskText, mode, allowsMutation, verificationCommands, allowedPaths, forbiddenPaths } =
-    parseArgs(process.argv);
+  const {
+    runDir,
+    workspace,
+    taskText,
+    mode,
+    enforcementMode,
+    allowsMutation,
+    verificationCommands,
+    allowedPaths,
+    forbiddenPaths
+  } = parseArgs(process.argv);
   const evidenceDir = join(runDir, "evidence");
   const runId = basename(runDir);
   const metadata: RunMetadata = {
@@ -136,6 +152,7 @@ async function main(): Promise<void> {
     version: "0.5",
     taskId: runId,
     mode,
+    ...(enforcementMode !== undefined ? { enforcementMode } : {}),
     goal: taskText ?? PLACEHOLDER_TASK.trim(),
     workspace,
     allowsMutation,

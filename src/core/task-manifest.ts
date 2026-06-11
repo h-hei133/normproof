@@ -1,3 +1,5 @@
+import type { EnforcementMode } from "./enforcement-mode.js";
+
 export type TaskMode = "no-mutation" | "software-dev" | "read_only" | "controlled_mutation";
 
 export type VerificationCommand = string[];
@@ -7,6 +9,7 @@ export type TaskManifest = {
   taskId: string;
   normProfile?: string;
   mode: TaskMode;
+  enforcementMode?: EnforcementMode;
   goal: string;
   workspace: string;
   allowsMutation: boolean;
@@ -52,6 +55,16 @@ function parseMode(value: unknown, path: string): TaskMode {
     value !== "controlled_mutation"
   ) {
     fail(path, "mode must be no-mutation, software-dev, read_only, or controlled_mutation");
+  }
+
+  return value;
+}
+
+function parseEnforcementMode(value: unknown, path: string): EnforcementMode | undefined {
+  if (value === undefined) return undefined;
+
+  if (value !== "shadow" && value !== "advisory" && value !== "blocking") {
+    fail(path, "enforcementMode must be shadow, advisory, or blocking");
   }
 
   return value;
@@ -133,6 +146,9 @@ export function parseTaskManifest(text: string, path = "task.json"): TaskManifes
       ? { normProfile: requiredString(parsed.normProfile, "normProfile", path) }
       : {}),
     mode: parseMode(parsed.mode, path),
+    ...(parsed.enforcementMode !== undefined
+      ? { enforcementMode: parseEnforcementMode(parsed.enforcementMode, path) }
+      : {}),
     goal: requiredString(parsed.goal, "goal", path),
     workspace: requiredString(parsed.workspace, "workspace", path),
     allowsMutation: requiredBoolean(parsed.allowsMutation, "allowsMutation", path),

@@ -1,6 +1,7 @@
 import type { Obligation, Verdict } from "../../core/types.js";
 import type { ProofObligationLedger } from "../../core/proof-ledger.js";
 import type { RepairPlan } from "../../core/repair-plan.js";
+import type { EnforcementResult } from "../../core/enforcement-result.js";
 import type { TaskManifest } from "../../core/task-manifest.js";
 
 type ReportOptions = {
@@ -8,6 +9,7 @@ type ReportOptions = {
   ledger?: ProofObligationLedger;
   repairPlan?: RepairPlan;
   repairPlanValidationErrors?: string[];
+  enforcement?: EnforcementResult;
 };
 
 function suggestedNextAction(verdict: Verdict): string {
@@ -233,6 +235,25 @@ ${itemsText}
 `;
 }
 
+function yesNo(value: boolean): string {
+  return value ? "yes" : "no";
+}
+
+function formatEnforcementSection(enforcement: EnforcementResult | undefined): string {
+  if (!enforcement) return "";
+
+  return `
+## Enforcement
+Mode: ${enforcement.mode}
+Source verdict: ${enforcement.sourceVerdict}
+Would block: ${yesNo(enforcement.wouldBlock)}
+Did block: ${yesNo(enforcement.didBlock)}
+Reason: ${enforcement.reason}
+Open blocking obligations: ${enforcement.openBlockingObligationCount}
+Repair plan available: ${yesNo(enforcement.repairPlanAvailable)}
+`;
+}
+
 export function formatReport(verdict: Verdict, options: ReportOptions = {}): string {
   const problemObligations = verdict.obligations.filter(
     (obligation) => obligation.blocking && obligation.status !== "satisfied"
@@ -245,7 +266,7 @@ export function formatReport(verdict: Verdict, options: ReportOptions = {}): str
     options.repairPlan,
     options.repairPlanValidationErrors
   );
-  const projectionSections = `${formatLedgerSection(options.ledger)}${repairPlanSection || "\n"}`;
+  const projectionSections = `${formatEnforcementSection(options.enforcement)}${formatLedgerSection(options.ledger)}${repairPlanSection || "\n"}`;
 
   return `# NormProof Report
 

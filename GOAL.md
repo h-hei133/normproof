@@ -1,93 +1,180 @@
-# GOAL: v0.9.1 Repair Plan Report Projection
+# GOAL: v0.10 Norm Modes and Enforcement Result
 
 ## Stage goal
 
-Improve human-readable reporting by projecting an existing repair-plan.json into report.md.
+Add mode-aware enforcement without changing proof semantics.
 
-v0.9 added repair-plan.json as an output-only artifact generated from ledger.json. This stage must make repair actions visible in Markdown reports without changing proof semantics or verdict derivation.
+NormProof already produces verdict.json, ledger.json, repair-plan.json, and report.md. This stage must add an enforcement layer that decides what the current run mode does with the existing verdict.
+
+The proof verdict must remain separate from enforcement behavior.
 
 ## Scope
 
-Do only v0.9.1.
+Do only v0.10.
 
 Do not add host adapters.
 Do not add new norm packs.
 Do not add automatic repair.
-Do not add advisory or blocking mode.
 Do not add a GUI.
 Do not add LLM judging as a blocking proof source.
 Do not change proof semantics.
-Do not let report.md affect verdict derivation.
-Do not let repair-plan.json affect verdict derivation.
+Do not make enforcement change verdict.json.
+Do not make enforcement change ledger.json.
 Do not push.
 .serena files may be committed if changed.
 
-## Required behavior
+## Required modes
 
-When repair-plan.json exists in a run directory, report.md must include a concise Repair Plan section.
+Support these enforcement modes:
 
-The section should include:
+shadow
+advisory
+blocking
 
-repair item count
-blocking item count
+Do not add strict mode in this stage.
+
+Mode meaning:
+
+shadow:
+write normal proof artifacts
+never block because of proof verdict
+record what would have happened
+
+advisory:
+write normal proof artifacts
+never block because of proof verdict
+highlight open blocking proof gaps and repair plan availability
+
+blocking:
+write normal proof artifacts
+block when the proof verdict is failed, partial, or not_proven
+do not block when the proof verdict is proven
+
+Command or artifact errors may still fail regardless of mode.
+
+## Required artifact
+
+Add enforcement.json.
+
+It should include:
+
+enforcementVersion
+runId
+mode
+sourceVerdict
+wouldBlock
+didBlock
+exitCode
+reason
+openBlockingObligationCount
+openBlockingObligations
+proofGapSummary
+repairPlanAvailable
+createdAt or normalized timestamp in fixtures
+
+enforcement.json must be derived from existing proof artifacts and mode selection.
+
+## Core model
+
+Add core enforcement support.
+
+Suggested files:
+
+src/core/enforcement-mode.ts
+src/core/enforcement-result.ts
+src/core/enforcement-policy.ts
+
+Use existing local style if a better fit exists.
+
+The enforcement policy must be deterministic.
+
+## Mode selection
+
+Support explicit mode selection through the existing CLI style if possible.
+
+Preferred flag:
+
+--enforcement shadow
+--enforcement advisory
+--enforcement blocking
+
+Also support manifest mode selection if the task manifest structure has a safe place for it.
+
+Suggested manifest field if needed:
+
+enforcementMode
+
+Precedence must be:
+
+explicit CLI flag
+task manifest enforcementMode
+default shadow
+
+Do not overload task mode values such as read_only or controlled_mutation.
+
+Invalid mode must produce a clear command error.
+
+## CLI behavior
+
+check-run must still write proof artifacts before applying blocking enforcement when possible.
+
+In shadow and advisory mode, proof failed or partial should not cause nonzero exit.
+
+In blocking mode, proof failed, partial, or not_proven should cause nonzero exit after artifacts are written.
+
+The enforcement result must record the intended exit code.
+
+## Report behavior
+
+report.md must include an Enforcement section when enforcement.json exists.
+
+The section should show:
+
+mode
 source verdict
-top proof gaps
-per-item obligation id
-per-item gap type
-per-item owner
-per-item priority
-per-item next evidence needed
-per-item forbidden shortcuts summary
+would block
+did block
+reason
+open blocking obligation count
+repair plan availability
 
-If repair-plan.json exists and has no action items, report.md should show that no repair actions are needed.
+The report must remain a projection only.
 
-If repair-plan.json is missing, existing report behavior must remain compatible.
+## Schema and validation
 
-If repair-plan.json is invalid, report generation should not crash. Show a concise warning section if current project style supports it.
+Add schema support if it fits current artifact contract style:
 
-## Boundaries
+schemas/enforcement.schema.json
 
-report.md is only a projection of existing proof artifacts.
+Include enforcement.json in validate:artifacts if this is small and consistent.
 
-report.md must not close obligations.
-report.md must not change verdict.json.
-report.md must not change ledger.json.
-report.md must not create repair-plan.json by itself.
+Do not require enforcement.json for old runs that do not have it.
 
-Repair plan generation remains the job of the existing repair plan command.
+## Fixtures and regeneration
 
-## Implementation guidance
+Update fixtures:regen if serialized fixtures now include enforcement.json.
 
-Reuse existing repair plan types and validation code where possible.
+Serialized fixtures must remain deterministic.
 
-Avoid duplicating repair action mapping logic in report code.
-
-Keep report rendering simple and deterministic.
-
-If report rendering already has section helpers, use them.
-
-If fixture regeneration is affected by report output, update fixtures:regen so serialized fixtures stay deterministic.
+Do not change existing expected proof verdicts.
 
 ## Tests
 
 Add tests for:
 
-report includes Repair Plan section when repair-plan.json exists with action items
-report shows no action needed when repair-plan.json has no items
-report remains compatible when repair-plan.json is missing
-report handles invalid repair-plan.json without crashing if supported by current report style
-report Repair Plan section does not affect verdict
-serialized fixtures remain deterministic if updated
+shadow mode with proven verdict
+shadow mode with failed verdict
+advisory mode with partial or failed verdict
+blocking mode with proven verdict
+blocking mode with failed verdict
+blocking mode with partial or not_proven verdict
+invalid mode error
+mode precedence
+enforcement result does not alter verdict
+report projects enforcement result
+artifact validation if schema is added
 
-Keep all existing v0.1 through v0.9 behavior passing.
-
-## Artifact validation
-
-Do not weaken repair-plan schema validation.
-
-If validate:artifacts already includes repair-plan.json, keep that behavior.
-
-Do not require repair-plan.json for runs that do not have one.
+Keep all existing v0.1 through v0.9.1 behavior passing.
 
 ## Tools to use
 
@@ -103,11 +190,12 @@ npm run typecheck
 npm test
 git diff --check
 
-Also run:
+Also run manual workflows for:
 
-npm run repair:plan -- <failed-or-partial-runDir>
-
-Then regenerate or rebuild report for that run if the current workflow requires a separate command.
+shadow failed or partial run
+advisory failed or partial run
+blocking failed or partial run
+blocking proven run
 
 If fixtures:regen is updated, run:
 
@@ -121,14 +209,16 @@ Do not push.
 
 ## Definition of Done
 
-v0.9.1 is done only if:
+v0.10 is done only if:
 
-report.md can show repair plan summary when repair-plan.json exists
-report.md shows no action needed for empty repair plans
-missing repair-plan.json keeps compatible report behavior
-repair plan projection does not affect verdict
-repair plan projection does not affect ledger
-tests cover report projection behavior
+shadow, advisory, and blocking modes exist
+enforcement.json is generated
+enforcement is derived from verdict and open blocking obligations
+enforcement does not change proof verdict
+blocking mode exits nonzero for failed, partial, or not_proven proof verdict
+shadow and advisory modes do not block on proof verdict
+report shows enforcement summary
+tests cover mode behavior and precedence
 typecheck passes
 tests pass
 git diff --check passes
