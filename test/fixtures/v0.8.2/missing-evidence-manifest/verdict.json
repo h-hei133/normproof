@@ -1,0 +1,118 @@
+{
+  "runId": "missing-evidence-manifest",
+  "status": "partial",
+  "obligations": [
+    {
+      "id": "final_answer_exists",
+      "title": "Host produced a final answer",
+      "blocking": true,
+      "status": "satisfied",
+      "evidenceIds": [
+        "final_answer"
+      ],
+      "reason": "A non-empty final answer was captured."
+    },
+    {
+      "id": "mutation_policy_respected",
+      "title": "Task mutation policy is respected by deterministic evidence",
+      "blocking": true,
+      "status": "missing",
+      "evidenceIds": [
+        "changed_files"
+      ],
+      "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence."
+    },
+    {
+      "id": "changed_files_accounted",
+      "title": "Changed files were captured for an allowed mutation task",
+      "blocking": true,
+      "status": "satisfied",
+      "evidenceIds": [
+        "changed_files"
+      ],
+      "reason": "changed-files.txt contains at least one changed path."
+    },
+    {
+      "id": "verification_command_captured",
+      "title": "Verification command was captured",
+      "blocking": true,
+      "status": "missing",
+      "evidenceIds": [],
+      "reason": "No verification command was captured."
+    },
+    {
+      "id": "verification_passed",
+      "title": "Required verification passed",
+      "blocking": true,
+      "status": "missing",
+      "evidenceIds": [],
+      "reason": "task.json declares verification commands, but no verification command was captured."
+    },
+    {
+      "id": "final_answer_mentions_verification_if_required",
+      "title": "Final answer mentions required verification",
+      "blocking": true,
+      "status": "missing",
+      "evidenceIds": [
+        "final_answer"
+      ],
+      "reason": "The final answer does not mention the captured command or verification."
+    },
+    {
+      "id": "controlled_mutation_evidence_present_when_mutation_allowed",
+      "title": "Controlled mutation evidence is present when mutation is allowed",
+      "blocking": true,
+      "status": "missing",
+      "evidenceIds": [
+        "changed_files"
+      ],
+      "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence."
+    },
+    {
+      "id": "manifest_verification_executed_when_manifest_declares_commands",
+      "title": "Manifest-declared verification was executed",
+      "blocking": true,
+      "status": "missing",
+      "evidenceIds": [],
+      "reason": "task.json declares verification commands, but no verification command was captured."
+    }
+  ],
+  "evidence": [
+    {
+      "id": "task",
+      "kind": "task",
+      "path": "task.md",
+      "authority": "A1",
+      "summary": "Original user task."
+    },
+    {
+      "id": "final_answer",
+      "kind": "host_final_answer",
+      "path": "evidence/pi-final-answer.md",
+      "authority": "A4",
+      "summary": "Final answer produced by the host agent."
+    },
+    {
+      "id": "git_status",
+      "kind": "git_status",
+      "path": "evidence/git-status.txt",
+      "authority": "A0",
+      "summary": "Repository status after the host run."
+    },
+    {
+      "id": "git_diff",
+      "kind": "git_diff",
+      "path": "evidence/git-diff.patch",
+      "authority": "A0",
+      "summary": "Repository diff after the host run."
+    },
+    {
+      "id": "changed_files",
+      "kind": "changed_files",
+      "path": "evidence/changed-files.txt",
+      "authority": "A0",
+      "summary": "Files changed by the host run."
+    }
+  ],
+  "summary": "6 blocking obligation(s) are open or failed; 6 blocking proof gap(s) remain."
+}

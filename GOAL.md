@@ -1,111 +1,102 @@
-# GOAL: v0.8.1 Schema Contracts for Evidence and Ledger
+# GOAL: v0.8.2 Serialized Run Artifact Fixtures
 
 ## Stage goal
 
-Harden v0.8 by adding formal JSON schema contracts and validation for the new proof artifacts.
+Harden v0.8.1 by adding serialized real run artifact fixtures that lock the full run directory shape.
 
-v0.8 introduced evidence registry, evidence bindings, proof gaps, verdict derivation summary, and multi-command verification evidence. This stage must make those structures stable and machine-checkable before v0.9 repair planning depends on them.
+v0.8 added evidence registry, evidence bindings, proof gaps, verdict aggregation, and multi-command verification. v0.8.1 added schema contracts and artifact validation. This stage must preserve complete run outputs as fixtures so future changes cannot silently drift ledger, verdict, report, verification-runs, or schema metadata.
 
 ## Scope
 
-Do only v0.8.1.
+Do only v0.8.2.
 
 Do not add host adapters.
 Do not add new norm packs.
 Do not add automatic repair.
+Do not add advisory or blocking mode.
 Do not add a GUI.
 Do not add LLM judging as a blocking proof source.
-Do not change existing artifact names unless unavoidable.
+Do not change proof semantics.
 Do not push.
 .serena files may be committed if changed.
 
-## Required schemas
+## Required fixture set
 
-Add schema files for:
+Add serialized run directory fixtures under the existing test fixture area.
 
-schemas/verification-runs.schema.json
-schemas/ledger-v0.8.schema.json
+Include at least:
 
-Add more schema files only if needed to keep the structure clean.
+successful multi-command manifest run
+failed multi-command manifest run
+missing-evidence manifest run
 
-The schemas must cover:
+Each serialized run fixture should include the relevant stable artifacts:
 
-verification-runs.json
-ledger.json v0.8 output
-evidence registry entries
-evidence binding entries
-proof gap entries
-verdict derivation summary
-compiled obligation metadata
-norm profile metadata
+task.json
+run-metadata.json when available
+evidence files needed for the run
+verification-runs.json when relevant
+verdict.json
+ledger.json
+report.md
 
-## Required validation code
+Do not include large or environment-specific files.
 
-Add core validation support.
+## Fixture generation
 
-Suggested files:
+If the project already has helper code for run setup, reuse it.
 
-src/core/schema-validation.ts
-src/core/artifact-contracts.ts
+If useful, add a small fixture materialization helper that can copy or generate run directories in a temp location for tests.
 
-Use existing project conventions. Prefer lightweight local validation. Add a dependency only if the project already uses one or if it keeps the implementation clearly smaller.
+The helper must avoid shell-specific assumptions when possible.
 
-Validation must support:
+Do not make tests depend on network access.
 
-validate verification-runs.json
-validate ledger.json
-return structured validation results
-include artifact path
-include schema id
-include pass or fail
-include concise error messages
+## Required assertions
 
-## CLI or script behavior
+Add tests that validate each serialized run fixture with existing artifact validation code.
 
-Add a validation command if the project has a natural command pattern.
+For successful multi-command fixture, assert:
 
-Suggested command:
+artifact validation passes
+verdict is proven
+ledger has schema contract metadata
+ledger has evidence registry
+ledger has evidence bindings
+ledger has verdict derivation summary
+report contains Artifact Contract
+report contains Evidence Registry Summary
+report contains Evidence Binding Summary
+report contains Verdict Derivation
 
-npm run validate:artifacts -- <runDir>
+For failed multi-command fixture, assert:
 
-If adding a script is awkward, expose validation through an existing testable function and use tests to validate fixtures.
+artifact validation passes
+verdict is failed
+ledger contains verification_failed or equivalent current proof gap
+bindings identify the failed command evidence
 
-Do not make normal check-run fail on schema validation unless the current project flow already supports that safely.
+For missing-evidence fixture, assert:
 
-## Ledger and report metadata
+artifact validation passes if the artifact shape is valid
+verdict is partial or current compatible not proven state
+ledger contains missing evidence proof gap
+report includes Proof Gaps
 
-ledger.json must include schema contract metadata, including:
+## Drift protection
 
-ledger schema id
-ledger schema version
-verification runs schema id when verification-runs.json exists
+Tests must fail if required stable sections disappear from ledger or report.
 
-report.md must show a concise Artifact Contract section with schema ids and validation status when available.
+Tests must fail if schema contract metadata disappears from v0.8 ledger shape.
 
-The report must remain an output projection, not an input to proof.
-
-## Fixture validation
-
-Update or add fixtures so that v0.8 ledger and verification-runs artifacts are validated in tests.
-
-Add tests for:
-
-valid verification-runs.json
-invalid verification-runs.json missing command
-invalid verification-runs.json missing exit code
-valid ledger v0.8 output
-invalid ledger missing evidence registry
-invalid ledger missing verdict derivation summary
-manual run artifact validation
-
-Keep all existing v0.1 through v0.8 behavior passing.
+Tests must fail if verification-runs.json no longer validates for the serialized multi-command fixture.
 
 ## Compatibility
 
-Do not break single-command verification evidence.
 Do not break no-manifest behavior.
-Do not break v0.8 multi-command behavior.
-Do not require old legacy runs to have v0.8 schema metadata unless they produce v0.8 ledger shape.
+Do not break single-command behavior.
+Do not break multi-command behavior.
+Do not require old legacy fixtures to have v0.8 schema metadata unless they emit v0.8 ledger shape.
 
 ## Tools to use
 
@@ -121,7 +112,7 @@ npm run typecheck
 npm test
 git diff --check
 
-Also run one manual artifact validation workflow against a successful multi-command run.
+Also run npm run validate:artifacts against at least one serialized successful multi-command fixture.
 
 ## Git behavior
 
@@ -131,18 +122,17 @@ Do not push.
 
 ## Definition of Done
 
-v0.8.1 is done only if:
+v0.8.2 is done only if:
 
-verification-runs schema exists
-ledger v0.8 schema exists
-artifact validation code exists
-valid fixtures pass schema validation
-invalid fixtures fail with clear errors
-ledger records schema contract metadata
-report shows artifact contract summary
-single-command compatibility remains intact
-multi-command compatibility remains intact
-no-manifest compatibility remains intact
+serialized successful multi-command run fixture exists
+serialized failed multi-command run fixture exists
+serialized missing-evidence run fixture exists
+fixtures include ledger, verdict, report, and relevant evidence artifacts
+fixtures pass artifact validation where shape is valid
+tests guard stable ledger sections
+tests guard stable report sections
+tests guard verification-runs validation
+no proof semantics are changed
 typecheck passes
 tests pass
 git diff --check passes

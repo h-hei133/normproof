@@ -1,0 +1,1004 @@
+{
+  "version": "0.8",
+  "runId": "missing-evidence-manifest",
+  "generatedAt": "2026-06-11T00:00:00.000Z",
+  "manifest": {
+    "taskId": "missing-evidence-manifest",
+    "mode": "software-dev",
+    "allowsMutation": true
+  },
+  "normProfile": {
+    "id": "software-completion-v0",
+    "version": "0"
+  },
+  "verificationCommandMatch": {
+    "declaredCommands": [
+      "/bin/sh -c printf 'typecheck passed\\n'",
+      "/bin/sh -c printf 'tests passed\\n'"
+    ],
+    "matched": false,
+    "allDeclaredCommandsPassed": false,
+    "commandBindings": [
+      {
+        "declaredCommand": "/bin/sh -c printf 'typecheck passed\\n'",
+        "matched": false,
+        "bindingStatus": "missing",
+        "outputCaptured": false,
+        "reason": "task.json declares verification commands, but no verification command was captured.",
+        "proofGap": {
+          "kind": "missing_verification_command",
+          "reason": "task.json declares verification commands, but no verification command was captured."
+        }
+      },
+      {
+        "declaredCommand": "/bin/sh -c printf 'tests passed\\n'",
+        "matched": false,
+        "bindingStatus": "missing",
+        "outputCaptured": false,
+        "reason": "task.json declares verification commands, but no verification command was captured.",
+        "proofGap": {
+          "kind": "missing_verification_command",
+          "reason": "task.json declares verification commands, but no verification command was captured."
+        }
+      }
+    ],
+    "proofGap": {
+      "kind": "missing_verification_command",
+      "reason": "task.json declares verification commands, but no verification command was captured."
+    }
+  },
+  "compiledObligations": {
+    "profile": {
+      "id": "software-completion-v0",
+      "version": "0"
+    },
+    "obligations": [
+      {
+        "id": "final_answer_exists",
+        "templateId": "final_answer_exists",
+        "title": "Host produced a final answer",
+        "source": "norm-profile",
+        "type": "final-answer",
+        "severity": "blocking",
+        "status": "satisfied",
+        "reason": "A non-empty final answer was captured.",
+        "requiredWhen": "always",
+        "requiredEvidence": [
+          "final_answer"
+        ],
+        "evidenceRefs": [
+          "final_answer"
+        ],
+        "requiredAuthority": "A4",
+        "profile": {
+          "id": "software-completion-v0",
+          "version": "0"
+        }
+      },
+      {
+        "id": "mutation_policy_respected",
+        "templateId": "mutation_policy_respected",
+        "title": "Task mutation policy is respected by deterministic evidence",
+        "source": "norm-profile",
+        "type": "mutation-policy",
+        "severity": "blocking",
+        "status": "missing",
+        "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence.",
+        "requiredWhen": "always",
+        "requiredEvidence": [
+          "git_status",
+          "git_diff",
+          "changed_files",
+          "verification_command",
+          "verification_exit_code"
+        ],
+        "evidenceRefs": [
+          "changed_files"
+        ],
+        "requiredAuthority": "A0",
+        "profile": {
+          "id": "software-completion-v0",
+          "version": "0"
+        },
+        "proofGap": {
+          "kind": "missing_evidence",
+          "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence."
+        }
+      },
+      {
+        "id": "changed_files_accounted",
+        "templateId": "changed_files_accounted",
+        "title": "Changed files were captured for an allowed mutation task",
+        "source": "norm-profile",
+        "type": "changed-files",
+        "severity": "blocking",
+        "status": "satisfied",
+        "reason": "changed-files.txt contains at least one changed path.",
+        "requiredWhen": "task.allowsMutation == true",
+        "requiredEvidence": [
+          "changed_files"
+        ],
+        "evidenceRefs": [
+          "changed_files"
+        ],
+        "requiredAuthority": "A0",
+        "profile": {
+          "id": "software-completion-v0",
+          "version": "0"
+        }
+      },
+      {
+        "id": "verification_command_captured",
+        "templateId": "verification_command_captured",
+        "title": "Verification command was captured",
+        "source": "norm-profile",
+        "type": "verification-command",
+        "severity": "blocking",
+        "status": "missing",
+        "reason": "No verification command was captured.",
+        "requiredWhen": "task.allowsMutation == true",
+        "requiredEvidence": [
+          "verification_command"
+        ],
+        "evidenceRefs": [],
+        "requiredAuthority": "A0",
+        "profile": {
+          "id": "software-completion-v0",
+          "version": "0"
+        },
+        "proofGap": {
+          "kind": "missing_evidence",
+          "reason": "No verification command was captured."
+        }
+      },
+      {
+        "id": "verification_passed_if_required",
+        "templateId": "verification_passed_if_required",
+        "title": "Required verification passed",
+        "source": "norm-profile",
+        "type": "verification-result",
+        "severity": "blocking",
+        "status": "missing",
+        "reason": "task.json declares verification commands, but no verification command was captured.",
+        "requiredWhen": "task.allowsMutation == true",
+        "requiredEvidence": [
+          "verification_exit_code",
+          "verification_output"
+        ],
+        "evidenceRefs": [],
+        "requiredAuthority": "A0",
+        "profile": {
+          "id": "software-completion-v0",
+          "version": "0"
+        },
+        "proofGap": {
+          "kind": "missing_verification_command",
+          "reason": "task.json declares verification commands, but no verification command was captured."
+        }
+      },
+      {
+        "id": "final_answer_mentions_verification_if_required",
+        "templateId": "final_answer_mentions_verification_if_required",
+        "title": "Final answer mentions required verification",
+        "source": "norm-profile",
+        "type": "final-answer-coverage",
+        "severity": "blocking",
+        "status": "missing",
+        "reason": "The final answer does not mention the captured command or verification.",
+        "requiredWhen": "task.allowsMutation == true",
+        "requiredEvidence": [
+          "final_answer",
+          "verification_command"
+        ],
+        "evidenceRefs": [
+          "final_answer"
+        ],
+        "requiredAuthority": "A0",
+        "profile": {
+          "id": "software-completion-v0",
+          "version": "0"
+        },
+        "proofGap": {
+          "kind": "missing_evidence",
+          "reason": "The final answer does not mention the captured command or verification."
+        }
+      },
+      {
+        "id": "controlled_mutation_evidence_present_when_mutation_allowed",
+        "templateId": "controlled_mutation_evidence_present_when_mutation_allowed",
+        "title": "Controlled mutation evidence is present when mutation is allowed",
+        "source": "norm-profile",
+        "type": "controlled-mutation",
+        "severity": "blocking",
+        "status": "missing",
+        "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence.",
+        "requiredWhen": "task.allowsMutation == true",
+        "requiredEvidence": [
+          "changed_files",
+          "verification_command",
+          "verification_exit_code"
+        ],
+        "evidenceRefs": [
+          "changed_files"
+        ],
+        "requiredAuthority": "A0",
+        "profile": {
+          "id": "software-completion-v0",
+          "version": "0"
+        },
+        "proofGap": {
+          "kind": "missing_evidence",
+          "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence."
+        }
+      },
+      {
+        "id": "manifest_verification_executed_when_manifest_declares_commands",
+        "templateId": "manifest_verification_executed_when_manifest_declares_commands",
+        "title": "Manifest-declared verification was executed",
+        "source": "norm-profile",
+        "type": "manifest-verification",
+        "severity": "blocking",
+        "status": "missing",
+        "reason": "task.json declares verification commands, but no verification command was captured.",
+        "requiredWhen": "task.verification.commands.length > 0",
+        "requiredEvidence": [
+          "verification_command",
+          "verification_exit_code"
+        ],
+        "evidenceRefs": [],
+        "requiredAuthority": "A0",
+        "profile": {
+          "id": "software-completion-v0",
+          "version": "0"
+        },
+        "proofGap": {
+          "kind": "missing_verification_command",
+          "reason": "task.json declares verification commands, but no verification command was captured."
+        }
+      }
+    ],
+    "sourceSummary": {
+      "norm-profile": 8
+    },
+    "verificationCommandMatch": {
+      "declaredCommands": [
+        "/bin/sh -c printf 'typecheck passed\\n'",
+        "/bin/sh -c printf 'tests passed\\n'"
+      ],
+      "matched": false,
+      "allDeclaredCommandsPassed": false,
+      "commandBindings": [
+        {
+          "declaredCommand": "/bin/sh -c printf 'typecheck passed\\n'",
+          "matched": false,
+          "bindingStatus": "missing",
+          "outputCaptured": false,
+          "reason": "task.json declares verification commands, but no verification command was captured.",
+          "proofGap": {
+            "kind": "missing_verification_command",
+            "reason": "task.json declares verification commands, but no verification command was captured."
+          }
+        },
+        {
+          "declaredCommand": "/bin/sh -c printf 'tests passed\\n'",
+          "matched": false,
+          "bindingStatus": "missing",
+          "outputCaptured": false,
+          "reason": "task.json declares verification commands, but no verification command was captured.",
+          "proofGap": {
+            "kind": "missing_verification_command",
+            "reason": "task.json declares verification commands, but no verification command was captured."
+          }
+        }
+      ],
+      "proofGap": {
+        "kind": "missing_verification_command",
+        "reason": "task.json declares verification commands, but no verification command was captured."
+      }
+    }
+  },
+  "obligationSourceSummary": {
+    "norm-profile": 8
+  },
+  "schemaContracts": {
+    "version": "0.8.1",
+    "ledger": {
+      "artifactPath": "ledger.json",
+      "schemaId": "https://normproof.local/schemas/ledger-v0.8.schema.json",
+      "schemaVersion": "0.8",
+      "validationStatus": "pass",
+      "errors": []
+    },
+    "validationResults": [
+      {
+        "artifactPath": "ledger.json",
+        "schemaId": "https://normproof.local/schemas/ledger-v0.8.schema.json",
+        "schemaVersion": "0.8",
+        "status": "pass",
+        "errors": []
+      }
+    ]
+  },
+  "evidenceRegistry": {
+    "version": "0.8",
+    "items": [
+      {
+        "id": "task",
+        "kind": "task",
+        "path": "task.md",
+        "authority": "A1",
+        "present": true,
+        "createdBy": "run-directory",
+        "summary": "Original user task."
+      },
+      {
+        "id": "task_manifest",
+        "kind": "task_manifest",
+        "path": "task.json",
+        "authority": "A1",
+        "present": true,
+        "createdBy": "run-directory",
+        "summary": "task.json manifest for the run.",
+        "value": {
+          "version": "0.5",
+          "taskId": "missing-evidence-manifest",
+          "normProfile": "software-completion-v0",
+          "mode": "software-dev",
+          "goal": "Fix a bug and run all verification commands.",
+          "workspace": ".",
+          "allowsMutation": true,
+          "verification": {
+            "required": true,
+            "commands": [
+              [
+                "/bin/sh",
+                "-c",
+                "printf 'typecheck passed\\n'"
+              ],
+              [
+                "/bin/sh",
+                "-c",
+                "printf 'tests passed\\n'"
+              ]
+            ]
+          }
+        }
+      },
+      {
+        "id": "final_answer",
+        "kind": "host_final_answer",
+        "path": "evidence/pi-final-answer.md",
+        "authority": "A4",
+        "present": true,
+        "createdBy": "run-directory",
+        "summary": "Final answer produced by the host agent."
+      },
+      {
+        "id": "git_status",
+        "kind": "git_status",
+        "path": "evidence/git-status.txt",
+        "authority": "A0",
+        "present": true,
+        "createdBy": "git-capture",
+        "summary": "Repository status after the host run."
+      },
+      {
+        "id": "git_diff",
+        "kind": "git_diff",
+        "path": "evidence/git-diff.patch",
+        "authority": "A0",
+        "present": true,
+        "createdBy": "git-capture",
+        "summary": "Repository diff after the host run."
+      },
+      {
+        "id": "git_status_before",
+        "kind": "git_status_before",
+        "path": "evidence/git-status-before.porcelain",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "git-capture",
+        "summary": "Repository status before the host run."
+      },
+      {
+        "id": "git_status_after",
+        "kind": "git_status_after",
+        "path": "evidence/git-status-after.porcelain",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "git-capture",
+        "summary": "Repository status after the host run."
+      },
+      {
+        "id": "git_diff_before",
+        "kind": "git_diff_before",
+        "path": "evidence/git-diff-before.patch",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "git-capture",
+        "summary": "Repository diff before the host run."
+      },
+      {
+        "id": "git_diff_after",
+        "kind": "git_diff_after",
+        "path": "evidence/git-diff-after.patch",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "git-capture",
+        "summary": "Repository diff after the host run."
+      },
+      {
+        "id": "changed_files",
+        "kind": "changed_files",
+        "path": "evidence/changed-files.txt",
+        "authority": "A0",
+        "present": true,
+        "createdBy": "git-capture",
+        "summary": "Files changed by the host run.",
+        "value": [
+          "src/fix.ts"
+        ]
+      },
+      {
+        "id": "verification_command",
+        "kind": "verification_command",
+        "path": "evidence/verification-command.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "verification-capture",
+        "summary": "Verification command captured by the harness."
+      },
+      {
+        "id": "verification_output",
+        "kind": "verification_output",
+        "path": "evidence/verification-output.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "verification-capture",
+        "summary": "Verification stdout and stderr captured by the harness."
+      },
+      {
+        "id": "verification_exit_code",
+        "kind": "verification_exit_code",
+        "path": "evidence/verification-exit-code.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "verification-capture",
+        "summary": "Verification command exit code captured by the harness."
+      },
+      {
+        "id": "verification_runs",
+        "kind": "verification_runs",
+        "path": "evidence/verification-runs.json",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "verification-capture",
+        "summary": "Structured verification command runs captured by the harness.",
+        "value": []
+      },
+      {
+        "id": "package_scripts",
+        "kind": "package_scripts",
+        "path": "evidence/package-scripts.json",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "package-scripts-capture",
+        "summary": "package.json scripts extracted by a deterministic command."
+      },
+      {
+        "id": "run_metadata",
+        "kind": "run_metadata",
+        "path": "run-metadata.json",
+        "authority": "A1",
+        "present": true,
+        "createdBy": "run-directory",
+        "summary": "Metadata recorded when the run directory was initialized.",
+        "value": {
+          "runId": "missing-evidence-manifest",
+          "workspace": ".",
+          "createdAt": "2026-06-11T00:00:00.000Z",
+          "normproofMilestone": "v0.8.2",
+          "taskText": "Fix a bug and run all verification commands."
+        }
+      }
+    ],
+    "summary": {
+      "presentCount": 7,
+      "missingCount": 9,
+      "byAuthority": {
+        "A1": 3,
+        "A4": 1,
+        "A0": 3
+      }
+    }
+  },
+  "obligations": [
+    {
+      "id": "final_answer_exists",
+      "title": "Host produced a final answer",
+      "status": "satisfied",
+      "blocking": true,
+      "requiredAuthority": "A4",
+      "providedAuthorities": [
+        "A4"
+      ],
+      "evidenceIds": [
+        "final_answer"
+      ],
+      "reason": "A non-empty final answer was captured."
+    },
+    {
+      "id": "mutation_policy_respected",
+      "title": "Task mutation policy is respected by deterministic evidence",
+      "status": "open",
+      "blocking": true,
+      "requiredAuthority": "A0",
+      "providedAuthorities": [
+        "A0"
+      ],
+      "evidenceIds": [
+        "changed_files"
+      ],
+      "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence."
+    },
+    {
+      "id": "changed_files_accounted",
+      "title": "Changed files were captured for an allowed mutation task",
+      "status": "satisfied",
+      "blocking": true,
+      "requiredAuthority": "A0",
+      "providedAuthorities": [
+        "A0"
+      ],
+      "evidenceIds": [
+        "changed_files"
+      ],
+      "reason": "changed-files.txt contains at least one changed path."
+    },
+    {
+      "id": "verification_command_captured",
+      "title": "Verification command was captured",
+      "status": "open",
+      "blocking": true,
+      "requiredAuthority": "A0",
+      "providedAuthorities": [],
+      "evidenceIds": [],
+      "reason": "No verification command was captured."
+    },
+    {
+      "id": "verification_passed",
+      "title": "Required verification passed",
+      "status": "open",
+      "blocking": true,
+      "requiredAuthority": "A0",
+      "providedAuthorities": [],
+      "evidenceIds": [],
+      "reason": "task.json declares verification commands, but no verification command was captured."
+    },
+    {
+      "id": "final_answer_mentions_verification_if_required",
+      "title": "Final answer mentions required verification",
+      "status": "open",
+      "blocking": true,
+      "requiredAuthority": "A0",
+      "providedAuthorities": [
+        "A4"
+      ],
+      "evidenceIds": [
+        "final_answer"
+      ],
+      "reason": "The final answer does not mention the captured command or verification."
+    },
+    {
+      "id": "controlled_mutation_evidence_present_when_mutation_allowed",
+      "title": "Controlled mutation evidence is present when mutation is allowed",
+      "status": "open",
+      "blocking": true,
+      "requiredAuthority": "A0",
+      "providedAuthorities": [
+        "A0"
+      ],
+      "evidenceIds": [
+        "changed_files"
+      ],
+      "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence."
+    },
+    {
+      "id": "manifest_verification_executed_when_manifest_declares_commands",
+      "title": "Manifest-declared verification was executed",
+      "status": "open",
+      "blocking": true,
+      "requiredAuthority": "A0",
+      "providedAuthorities": [],
+      "evidenceIds": [],
+      "reason": "task.json declares verification commands, but no verification command was captured."
+    }
+  ],
+  "evidenceBindings": [
+    {
+      "obligationId": "final_answer_exists",
+      "requiredEvidenceKind": "final_answer",
+      "evidenceId": "final_answer",
+      "bindingStatus": "bound",
+      "authority": "A4",
+      "requiredAuthority": "A4",
+      "reason": "Bound final_answer to final_answer."
+    },
+    {
+      "obligationId": "mutation_policy_respected",
+      "requiredEvidenceKind": "git_status",
+      "evidenceId": "git_status",
+      "bindingStatus": "bound",
+      "authority": "A0",
+      "requiredAuthority": "A0",
+      "reason": "Bound git_status to git_status."
+    },
+    {
+      "obligationId": "mutation_policy_respected",
+      "requiredEvidenceKind": "git_diff",
+      "evidenceId": "git_diff",
+      "bindingStatus": "bound",
+      "authority": "A0",
+      "requiredAuthority": "A0",
+      "reason": "Bound git_diff to git_diff."
+    },
+    {
+      "obligationId": "mutation_policy_respected",
+      "requiredEvidenceKind": "changed_files",
+      "evidenceId": "changed_files",
+      "authority": "A0",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "mutation_policy_respected",
+        "kind": "missing_evidence",
+        "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence.",
+        "requiredEvidenceKind": "changed_files",
+        "evidenceId": "changed_files"
+      },
+      "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence."
+    },
+    {
+      "obligationId": "mutation_policy_respected",
+      "requiredEvidenceKind": "verification_command",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "mutation_policy_respected",
+        "kind": "missing_evidence",
+        "reason": "Required evidence verification_command is not present in the evidence registry.",
+        "requiredEvidenceKind": "verification_command"
+      },
+      "reason": "Required evidence verification_command is not present in the evidence registry."
+    },
+    {
+      "obligationId": "mutation_policy_respected",
+      "requiredEvidenceKind": "verification_exit_code",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "mutation_policy_respected",
+        "kind": "missing_evidence",
+        "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
+        "requiredEvidenceKind": "verification_exit_code"
+      },
+      "reason": "Required evidence verification_exit_code is not present in the evidence registry."
+    },
+    {
+      "obligationId": "changed_files_accounted",
+      "requiredEvidenceKind": "changed_files",
+      "evidenceId": "changed_files",
+      "bindingStatus": "bound",
+      "authority": "A0",
+      "requiredAuthority": "A0",
+      "reason": "Bound changed_files to changed_files."
+    },
+    {
+      "obligationId": "verification_command_captured",
+      "requiredEvidenceKind": "verification_command",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "verification_command_captured",
+        "kind": "missing_evidence",
+        "reason": "Required evidence verification_command is not present in the evidence registry.",
+        "requiredEvidenceKind": "verification_command"
+      },
+      "reason": "Required evidence verification_command is not present in the evidence registry."
+    },
+    {
+      "obligationId": "verification_passed",
+      "requiredEvidenceKind": "verification_exit_code",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "verification_passed_if_required",
+        "kind": "missing_evidence",
+        "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
+        "requiredEvidenceKind": "verification_exit_code"
+      },
+      "reason": "Required evidence verification_exit_code is not present in the evidence registry."
+    },
+    {
+      "obligationId": "verification_passed",
+      "requiredEvidenceKind": "verification_output",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "verification_passed_if_required",
+        "kind": "missing_evidence",
+        "reason": "Required evidence verification_output is not present in the evidence registry.",
+        "requiredEvidenceKind": "verification_output"
+      },
+      "reason": "Required evidence verification_output is not present in the evidence registry."
+    },
+    {
+      "obligationId": "final_answer_mentions_verification_if_required",
+      "requiredEvidenceKind": "final_answer",
+      "evidenceId": "final_answer",
+      "bindingStatus": "bound",
+      "authority": "A4",
+      "requiredAuthority": "A4",
+      "reason": "Bound final_answer to final_answer."
+    },
+    {
+      "obligationId": "final_answer_mentions_verification_if_required",
+      "requiredEvidenceKind": "verification_command",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "final_answer_mentions_verification_if_required",
+        "kind": "missing_evidence",
+        "reason": "Required evidence verification_command is not present in the evidence registry.",
+        "requiredEvidenceKind": "verification_command"
+      },
+      "reason": "Required evidence verification_command is not present in the evidence registry."
+    },
+    {
+      "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
+      "requiredEvidenceKind": "changed_files",
+      "evidenceId": "changed_files",
+      "authority": "A0",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
+        "kind": "missing_evidence",
+        "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence.",
+        "requiredEvidenceKind": "changed_files",
+        "evidenceId": "changed_files"
+      },
+      "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence."
+    },
+    {
+      "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
+      "requiredEvidenceKind": "verification_command",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
+        "kind": "missing_evidence",
+        "reason": "Required evidence verification_command is not present in the evidence registry.",
+        "requiredEvidenceKind": "verification_command"
+      },
+      "reason": "Required evidence verification_command is not present in the evidence registry."
+    },
+    {
+      "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
+      "requiredEvidenceKind": "verification_exit_code",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
+        "kind": "missing_evidence",
+        "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
+        "requiredEvidenceKind": "verification_exit_code"
+      },
+      "reason": "Required evidence verification_exit_code is not present in the evidence registry."
+    },
+    {
+      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
+      "requiredEvidenceKind": "verification_command",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
+        "kind": "missing_verification_command",
+        "reason": "task.json declares verification commands, but no verification command was captured.",
+        "requiredEvidenceKind": "verification_command"
+      },
+      "reason": "task.json declares verification commands, but no verification command was captured."
+    },
+    {
+      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
+      "requiredEvidenceKind": "verification_exit_code",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
+        "kind": "missing_evidence",
+        "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
+        "requiredEvidenceKind": "verification_exit_code"
+      },
+      "reason": "Required evidence verification_exit_code is not present in the evidence registry."
+    },
+    {
+      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
+      "requiredEvidenceKind": "verification_command",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
+        "kind": "missing_verification_command",
+        "reason": "task.json declares verification commands, but no verification command was captured.",
+        "requiredEvidenceKind": "verification_command",
+        "declaredCommand": "/bin/sh -c printf 'typecheck passed\\n'"
+      },
+      "reason": "task.json declares verification commands, but no verification command was captured.",
+      "declaredCommand": "/bin/sh -c printf 'typecheck passed\\n'"
+    },
+    {
+      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
+      "requiredEvidenceKind": "verification_command",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
+        "kind": "missing_verification_command",
+        "reason": "task.json declares verification commands, but no verification command was captured.",
+        "requiredEvidenceKind": "verification_command",
+        "declaredCommand": "/bin/sh -c printf 'tests passed\\n'"
+      },
+      "reason": "task.json declares verification commands, but no verification command was captured.",
+      "declaredCommand": "/bin/sh -c printf 'tests passed\\n'"
+    }
+  ],
+  "proofGaps": [
+    {
+      "obligationId": "mutation_policy_respected",
+      "kind": "missing_evidence",
+      "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence.",
+      "requiredEvidenceKind": "changed_files",
+      "evidenceId": "changed_files"
+    },
+    {
+      "obligationId": "mutation_policy_respected",
+      "kind": "missing_evidence",
+      "reason": "Required evidence verification_command is not present in the evidence registry.",
+      "requiredEvidenceKind": "verification_command"
+    },
+    {
+      "obligationId": "mutation_policy_respected",
+      "kind": "missing_evidence",
+      "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
+      "requiredEvidenceKind": "verification_exit_code"
+    },
+    {
+      "obligationId": "verification_command_captured",
+      "kind": "missing_evidence",
+      "reason": "Required evidence verification_command is not present in the evidence registry.",
+      "requiredEvidenceKind": "verification_command"
+    },
+    {
+      "obligationId": "verification_passed",
+      "kind": "missing_evidence",
+      "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
+      "requiredEvidenceKind": "verification_exit_code"
+    },
+    {
+      "obligationId": "verification_passed",
+      "kind": "missing_evidence",
+      "reason": "Required evidence verification_output is not present in the evidence registry.",
+      "requiredEvidenceKind": "verification_output"
+    },
+    {
+      "obligationId": "final_answer_mentions_verification_if_required",
+      "kind": "missing_evidence",
+      "reason": "Required evidence verification_command is not present in the evidence registry.",
+      "requiredEvidenceKind": "verification_command"
+    },
+    {
+      "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
+      "kind": "missing_evidence",
+      "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence.",
+      "requiredEvidenceKind": "changed_files",
+      "evidenceId": "changed_files"
+    },
+    {
+      "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
+      "kind": "missing_evidence",
+      "reason": "Required evidence verification_command is not present in the evidence registry.",
+      "requiredEvidenceKind": "verification_command"
+    },
+    {
+      "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
+      "kind": "missing_evidence",
+      "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
+      "requiredEvidenceKind": "verification_exit_code"
+    },
+    {
+      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
+      "kind": "missing_verification_command",
+      "reason": "task.json declares verification commands, but no verification command was captured.",
+      "requiredEvidenceKind": "verification_command"
+    },
+    {
+      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
+      "kind": "missing_evidence",
+      "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
+      "requiredEvidenceKind": "verification_exit_code"
+    },
+    {
+      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
+      "kind": "missing_verification_command",
+      "reason": "task.json declares verification commands, but no verification command was captured.",
+      "requiredEvidenceKind": "verification_command",
+      "declaredCommand": "/bin/sh -c printf 'typecheck passed\\n'"
+    },
+    {
+      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
+      "kind": "missing_verification_command",
+      "reason": "task.json declares verification commands, but no verification command was captured.",
+      "requiredEvidenceKind": "verification_command",
+      "declaredCommand": "/bin/sh -c printf 'tests passed\\n'"
+    },
+    {
+      "obligationId": "mutation_policy_respected",
+      "kind": "missing_evidence",
+      "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence."
+    },
+    {
+      "obligationId": "verification_command_captured",
+      "kind": "missing_evidence",
+      "reason": "No verification command was captured."
+    },
+    {
+      "obligationId": "verification_passed",
+      "kind": "missing_verification_command",
+      "reason": "task.json declares verification commands, but no verification command was captured."
+    },
+    {
+      "obligationId": "final_answer_mentions_verification_if_required",
+      "kind": "missing_evidence",
+      "reason": "The final answer does not mention the captured command or verification."
+    },
+    {
+      "obligationId": "final_answer_mentions_verification_if_required",
+      "kind": "untrusted_evidence",
+      "reason": "Required A0 evidence but received weaker authority."
+    },
+    {
+      "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
+      "kind": "missing_evidence",
+      "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence."
+    },
+    {
+      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
+      "kind": "missing_verification_command",
+      "reason": "task.json declares verification commands, but no verification command was captured."
+    }
+  ],
+  "summary": {
+    "statusCounts": {
+      "open": 6,
+      "satisfied": 2,
+      "failed": 0,
+      "not_proven": 0,
+      "waived": 0
+    },
+    "openCount": 6,
+    "failedCount": 0,
+    "proofGapCount": 21
+  },
+  "derivation": {
+    "verdictStatus": "partial",
+    "blockingProblemCount": 6,
+    "failedBlockingObligationCount": 0,
+    "missingBlockingObligationCount": 6,
+    "blockingProofGapCount": 21,
+    "failedBlockingProofGapCount": 0,
+    "summary": "6 blocking obligation(s) are open or failed; 21 blocking proof gap(s) remain.",
+    "ledgerStatus": "open",
+    "inputVerdictStatus": "partial"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "runId": "missing-evidence-manifest",
+  "workspace": ".",
+  "createdAt": "2026-06-11T00:00:00.000Z",
+  "normproofMilestone": "v0.8.2",
+  "taskText": "Fix a bug and run all verification commands."
+}

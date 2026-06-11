@@ -1,0 +1,2 @@
+/bin/sh -c printf 'typecheck passed\n'
+/bin/sh -c printf 'tests passed\n'

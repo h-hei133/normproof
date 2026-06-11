@@ -1,0 +1,25 @@
+{
+  "version": "0.8",
+  "runs": [
+    {
+      "command": [
+        "/bin/sh",
+        "-c",
+        "printf 'typecheck passed\\n'"
+      ],
+      "commandText": "/bin/sh -c printf 'typecheck passed\\n'",
+      "output": "typecheck passed\n",
+      "exitCode": 0
+    },
+    {
+      "command": [
+        "/bin/sh",
+        "-c",
+        "printf 'tests failed\\n'; exit 1"
+      ],
+      "commandText": "/bin/sh -c printf 'tests failed\\n'; exit 1",
+      "output": "tests failed\n",
+      "exitCode": 1
+    }
+  ]
+}
