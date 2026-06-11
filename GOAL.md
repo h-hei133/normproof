@@ -1,256 +1,168 @@
-# GOAL v0.6: Proof Obligation Ledger
+# GOAL: v0.7 Norm Engine + Software Completion Norm v0
 
-## Mission
+## Stage goal
 
-Implement NormProof v0.6: Proof Obligation Ledger.
+Upgrade NormProof from a ledger-backed completion proof harness into a norm-driven completion proof harness.
 
-NormProof is a detachable norm-proof completion harness. It does not execute host tasks itself. It decides whether a host completion claim is backed by required proof obligations and evidence.
+The current v0.6 system already writes verdict.json, ledger.json, report.md, task.json, run-metadata.json, and evidence files. The missing v0.7 capability is that obligations are still mainly created by core logic. This stage must introduce a versioned norm profile and a compiler that turns the task manifest plus profile into active proof obligations.
 
-This milestone must move NormProof from one-shot verdict construction toward a durable obligation ledger.
+## Required outcome
 
-Do not implement path constraint enforcement, host integration, advisory mode, blocking mode, token context work, UI, database, or external service support in this milestone.
+After this change, check-run must follow this conceptual flow:
 
-## Core idea
+task.json
+to norm profile selection
+to norm engine compile
+to compiled obligations
+to existing evidence checks
+to verdict.json
+to ledger.json
+to report.md
 
-The current verdict contains obligations, evidence, and summary. v0.6 should introduce a ledger that records the state of proof obligations over time.
+The new profile must be software-completion-v0.
 
-The ledger is not just a list of evidence files. It is the normative state of the run.
+## Scope
 
-The ledger should answer:
+Do only v0.7.
 
-- which obligations exist
-- which obligations are open, satisfied, failed, not_proven, or waived
-- which evidence is bound to each obligation
-- what authority level was required
-- what authority level was provided
-- why an obligation is still open or failed
-- what kind of proof gap exists
-- how the final verdict was derived from the ledger
+Do not add host adapters.
+Do not add data-analysis or paper-writing norm packs.
+Do not add a GUI.
+Do not add LLM judging as a blocking proof source.
+Do not add automatic repair.
+Do not add long-term memory, vector storage, or prompt-heavy norm loading.
+Do not break v0.1 to v0.6 behavior.
 
-## Required concepts
+## Required files
 
-Add support for these concepts:
+Add or update these files as appropriate for the existing project layout:
 
-- ProofObligationLedger
-- LedgerObligation
-- LedgerEvidenceBinding
-- ProofGap
-- LedgerStatus
-- ledger summary
+norm-packs/software-completion-v0/profile.json
+src/core/norm-profile.ts
+src/core/norm-engine.ts
+src/core/compiled-obligations.ts
+schemas/norm-profile.schema.json if schema files already exist or are easy to add
+tests or fixtures for v0.7
 
-Suggested obligation states:
+Do not rename existing stable files unless necessary.
 
-- open
-- satisfied
-- failed
-- not_proven
-- waived
+## Software Completion Norm v0
 
-Suggested proof gap kinds:
+The profile must include obligation templates for the current software completion proof line. Include at least these active templates:
 
-- missing_evidence
-- weak_evidence
-- stale_evidence
-- irrelevant_evidence
-- contradictory_evidence
-- untrusted_source
-- verification_failed
-- artifact_unbound
-- human_authority_required
+final_answer_exists
+mutation_policy_respected
+changed_files_accounted
+verification_command_captured
+verification_passed_if_required
+final_answer_mentions_verification_if_required
+no_new_file_mutation_when_mutation_forbidden
+controlled_mutation_evidence_present_when_mutation_allowed
+package_scripts_evidence_available_when_reading_package_scripts
+manifest_verification_executed_when_manifest_declares_commands
 
-Keep names simple and typed.
+The first version may keep the rule set small and only activate templates that the current task manifest can support.
 
-## Required output
+## RequiredWhen support
 
-For each checked run, produce:
+Implement only these built-in requiredWhen conditions:
 
-- verdict.json
-- report.md
-- ledger.json
+always
+task.allowsMutation == true
+task.allowsMutation == false
+task.verification.commands.length > 0
+task.mode == read_only
+task.mode == controlled_mutation
+task.goal includes package.json scripts
 
-ledger.json must be machine-readable and include:
+Do not build a general expression language.
 
-- version
-- run id
-- generated timestamp
-- obligations
-- evidence bindings
-- proof gaps
-- verdict derivation summary
+## Compiled obligation shape
 
-verdict.json remains the compatibility output and source consumed by old callers.
+Each compiled obligation should include:
 
-ledger.json is the proof state record.
+id
+templateId
+source
+type
+severity
+status
+requiredWhen
+requiredEvidence
+evidenceRefs
+proofGap if present
+profile id and profile version metadata either on each obligation or in the compiled obligation document
 
-report.md should include a readable ledger section.
+The source should be norm-profile for profile-generated obligations.
 
-## Required implementation
+## check-run behavior
 
-### 1. Ledger model
+Update check-run so it can:
 
-Add a core ledger module.
+load task.json when present
+select normProfile from task.json or default to software-completion-v0
+compile obligations with the norm engine
+evaluate those obligations using existing evidence checks where possible
+write compiled-obligations.json or embed equivalent compiled metadata into ledger.json
+write norm profile metadata into ledger.json
+show Norm Profile and obligation source summary in report.md
 
-Suggested file:
+Preserve existing CLI flag precedence:
 
-src/core/proof-ledger.ts
+explicit CLI flags
+then task.json
+then default behavior
 
-It should convert existing verdict obligations and evidence into ledger entries without weakening existing semantics.
+If no task.json exists, legacy behavior must still work.
 
-It may also expose helper functions to derive verdict status from ledger state.
+## Evidence and verdict rules
 
-Do not duplicate proof rules in adapters.
+Do not let host final answer, report text, artifact existence, or model opinion alone close a blocking obligation.
 
-### 2. Truth kernel integration
+Missing required evidence must produce not_proven or an existing compatible missing state.
 
-Update the truth kernel so the ledger can be produced from the same proof process.
+Failed verification must remain failed.
 
-Existing v0.1 to v0.5 behavior must remain compatible.
+report.md must remain a human-readable projection of ledger and verdict, not an input to verdict.
 
-If necessary, keep verdict generation stable and build ledger as a derived artifact.
+## Tests and fixtures
 
-### 3. Adapter integration
+Add a v0.7 happy path fixture showing profile compiled obligations.
 
-Update check-run so every run writes ledger.json next to verdict.json.
+Add a v0.7 missing evidence fixture showing a profile obligation that cannot be closed.
 
-If task.json exists, include manifest-related information in ledger metadata where appropriate.
+Keep old fixtures and tests passing.
 
-Do not require task.json for legacy runs.
+Run and report:
 
-### 4. Report integration
+npm run typecheck
+npm test
+any existing fixture or e2e command already used by this project
 
-Update report generation to include:
+## Tools to use
 
-- ledger status summary
-- open obligations
-- failed obligations
-- proof gaps
-- evidence bindings
+Use serena for semantic code inspection and targeted edits.
+Use Spec-Driven Develop to maintain a short implementation plan and acceptance checklist.
+Use Superpowers for TDD, debugging discipline, and final code review flow.
 
-Keep report.md human-readable and derived from machine-readable outputs.
+## Git behavior
 
-### 5. Tests
+After implementation, run status and diff checks.
+Commit the completed v0.7 work with a clear message.
+Push at most once. If push fails, do not try again. Report the failure and stop.
 
-Add tests for:
+## Definition of Done
 
-- ledger creation from a proven no-mutation run
-- ledger creation from a controlled mutation run
-- missing evidence produces a proof gap
-- verification failure produces verification_failed
-- verdict status remains compatible with existing behavior
-- check-run writes ledger.json
-- report.md includes ledger summary
-- v0.1 to v0.5 regression behavior remains passing
+v0.7 is done only if:
 
-### 6. Tool use
-
-Use the user available development aids where useful:
-
-- serena for code navigation and symbol inspection
-- Spec-Driven Develop for keeping implementation aligned with this GOAL
-- Superpowers for disciplined implementation and review workflow
-
-These tools are development aids only. Do not add them as runtime dependencies. Do not write project code that depends on them.
-
-## Forbidden changes
-
-Do not move this project into a host repository.
-
-Do not import host internals.
-
-Do not implement host adapter integration.
-
-Do not implement advisory mode.
-
-Do not implement blocking mode.
-
-Do not implement path constraint enforcement.
-
-Do not add UI, database, web server, or external service dependencies.
-
-Do not delete existing regression tests.
-
-Do not weaken obligations to force a proven verdict.
-
-Do not treat final answer evidence as deterministic proof.
-
-Do not make report.md the machine-readable source of truth.
-
-Do not add filenames or project content containing banned wording from the active user instruction.
-
-## Required commands
-
-Run:
-
-- npm run typecheck
-- npm test
-- git diff --check
-
-Also run one manual check using an existing or newly created run and confirm:
-
-- verdict.json exists
-- ledger.json exists
-- report.md exists
-- ledger includes obligations, evidence bindings, and derivation summary
-
-## Push policy
-
-You may push after successful completion.
-
-Only one push attempt is allowed.
-
-If push fails, do not retry. Report the failure and stop.
-
-## Completion criteria
-
-The task is complete only if:
-
-- typecheck passes
-- tests pass
-- git diff --check passes
-- ledger.json is generated by check-run
-- report.md includes ledger information
-- existing verdict behavior remains compatible
-- no forbidden scope was implemented
-- at most one push attempt was made if pushing
-
-## Stop conditions
-
-Stop and report Partial or Blocked if:
-
-- tests cannot pass
-- typecheck cannot pass
-- requirements conflict with AGENTS.md
-- implementation would require forbidden scope
-- push fails
-
-Do not silently weaken proof semantics.
-
-## Final response format
-
-Return:
-
-Status: Done, Partial, or Blocked
-
-Modified files:
-- list files
-
-Commands run:
-- command and result
-
-Implemented:
-- concise summary
-
-Compatibility:
-- state whether v0.1 to v0.5 behavior is preserved
-
-Manual scenarios:
-- list scenarios run
-
-Push:
-- not attempted, succeeded, or failed once
-
-Remaining risks:
-- list risks
-
-Next recommended GOAL:
-- one short recommendation
+software-completion-v0 profile exists
+norm profile loader exists
+norm engine compiler exists
+compiled obligations include source, profile id, and profile version
+check-run uses compiled obligations when task.json is present
+ledger.json records norm profile metadata
+report.md shows norm profile and obligation summary
+v0.7 happy path fixture exists
+v0.7 missing evidence fixture exists
+v0.1 to v0.6 compatibility is preserved
+typecheck and tests pass

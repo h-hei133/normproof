@@ -79,6 +79,17 @@ function formatLedgerSection(ledger: ProofObligationLedger | undefined): string 
           )
           .join("\n")
       : "- none";
+  const normProfileText = ledger.normProfile
+    ? `
+## Norm Profile
+Profile: ${ledger.normProfile.id}@${ledger.normProfile.version}
+
+## Obligation Source Summary
+${Object.entries(ledger.obligationSourceSummary ?? {})
+  .map(([source, count]) => `- ${source}: ${count}`)
+  .join("\n")}
+`
+    : "";
 
   return `
 ## Proof Ledger
@@ -100,6 +111,7 @@ ${gapText}
 
 ### Evidence Bindings
 ${bindingText}
+${normProfileText}
 `;
 }
 

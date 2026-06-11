@@ -1,0 +1,88 @@
+{
+  "id": "software-completion-v0",
+  "version": "0",
+  "name": "Software Completion Norm v0",
+  "description": "NormProof v0.7 profile for software task completion evidence.",
+  "obligationTemplates": [
+    {
+      "id": "final_answer_exists",
+      "title": "Host produced a final answer",
+      "type": "final-answer",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": ["final_answer"]
+    },
+    {
+      "id": "mutation_policy_respected",
+      "title": "Task mutation policy is respected by deterministic evidence",
+      "type": "mutation-policy",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": ["git_status", "git_diff", "changed_files", "verification_command", "verification_exit_code"]
+    },
+    {
+      "id": "changed_files_accounted",
+      "title": "Changed files were captured for an allowed mutation task",
+      "type": "changed-files",
+      "severity": "blocking",
+      "requiredWhen": "task.allowsMutation == true",
+      "requiredEvidence": ["changed_files"]
+    },
+    {
+      "id": "verification_command_captured",
+      "title": "Verification command was captured",
+      "type": "verification-command",
+      "severity": "blocking",
+      "requiredWhen": "task.allowsMutation == true",
+      "requiredEvidence": ["verification_command"]
+    },
+    {
+      "id": "verification_passed_if_required",
+      "title": "Required verification passed",
+      "type": "verification-result",
+      "severity": "blocking",
+      "requiredWhen": "task.allowsMutation == true",
+      "requiredEvidence": ["verification_exit_code", "verification_output"]
+    },
+    {
+      "id": "final_answer_mentions_verification_if_required",
+      "title": "Final answer mentions required verification",
+      "type": "final-answer-coverage",
+      "severity": "blocking",
+      "requiredWhen": "task.allowsMutation == true",
+      "requiredEvidence": ["final_answer", "verification_command"]
+    },
+    {
+      "id": "no_new_file_mutation_when_mutation_forbidden",
+      "title": "No new file mutation occurred when mutation was forbidden",
+      "type": "mutation-policy",
+      "severity": "blocking",
+      "requiredWhen": "task.allowsMutation == false",
+      "requiredEvidence": ["git_status", "git_diff", "git_status_before", "git_status_after", "git_diff_before", "git_diff_after"]
+    },
+    {
+      "id": "controlled_mutation_evidence_present_when_mutation_allowed",
+      "title": "Controlled mutation evidence is present when mutation is allowed",
+      "type": "controlled-mutation",
+      "severity": "blocking",
+      "requiredWhen": "task.allowsMutation == true",
+      "requiredEvidence": ["changed_files", "verification_command", "verification_exit_code"]
+    },
+    {
+      "id": "package_scripts_evidence_available_when_reading_package_scripts",
+      "title": "package.json scripts evidence is available when reading scripts",
+      "type": "package-scripts",
+      "severity": "blocking",
+      "requiredWhen": "task.goal includes package.json scripts",
+      "requiredEvidence": ["package_scripts"]
+    },
+    {
+      "id": "manifest_verification_executed_when_manifest_declares_commands",
+      "title": "Manifest-declared verification was executed",
+      "type": "manifest-verification",
+      "severity": "blocking",
+      "requiredWhen": "task.verification.commands.length > 0",
+      "requiredEvidence": ["verification_command", "verification_exit_code"]
+    }
+  ]
+}

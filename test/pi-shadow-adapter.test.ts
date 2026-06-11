@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -16,6 +16,13 @@ function runTsxScript(script: string, args: string[]) {
 
 async function makeTempDir(prefix: string): Promise<string> {
   return mkdtemp(join(tmpdir(), prefix));
+}
+
+async function copyRunFixture(name: string): Promise<string> {
+  const root = await makeTempDir(`normproof-${name}-`);
+  const runDir = join(root, "run");
+  await cp(join(repoRoot, "test", "fixtures", "v0.7", name), runDir, { recursive: true });
+  return runDir;
 }
 
 async function initGitFixture(workspace: string): Promise<void> {
@@ -407,5 +414,81 @@ describe("pi-shadow adapters", () => {
     expect(verdict.status).toBe("failed");
     expect(verdict.obligations.find((obligation) => obligation.id === "verification_passed")?.status).toBe("failed");
     await expect(readFile(join(runDir, "report.md"), "utf8")).resolves.toContain("verification_passed");
+  });
+
+  it("runs a v0.7 manifest fixture through the norm profile without --allow-mutation", async () => {
+    const runDir = await copyRunFixture("happy-path");
+
+    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir]);
+
+    const verdict = JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as {
+      status: string;
+      obligations: Array<{ id: string; status: string }>;
+    };
+    expect(verdict.status).toBe("proven");
+    expect(
+      verdict.obligations.find(
+        (obligation) => obligation.id === "manifest_verification_executed_when_manifest_declares_commands"
+      )?.status
+    ).toBe("satisfied");
+
+    const ledger = JSON.parse(await readFile(join(runDir, "ledger.json"), "utf8")) as {
+      version: string;
+      normProfile?: { id: string; version: string };
+      obligationSourceSummary?: Record<string, number>;
+      compiledObligations?: {
+        profile: { id: string; version: string };
+        obligations: Array<{ id: string; source: string; profile: { id: string; version: string } }>;
+      };
+    };
+    expect(ledger.version).toBe("0.7");
+    expect(ledger.normProfile).toEqual({ id: "software-completion-v0", version: "0" });
+    expect(ledger.obligationSourceSummary?.["norm-profile"]).toBeGreaterThan(0);
+    expect(ledger.compiledObligations?.profile).toEqual({ id: "software-completion-v0", version: "0" });
+    expect(ledger.compiledObligations?.obligations).toContainEqual(
+      expect.objectContaining({
+        id: "verification_passed_if_required",
+        source: "norm-profile",
+        profile: { id: "software-completion-v0", version: "0" }
+      })
+    );
+
+    const report = await readFile(join(runDir, "report.md"), "utf8");
+    expect(report).toContain("## Norm Profile");
+    expect(report).toContain("Profile: software-completion-v0@0");
+    expect(report).toContain("## Obligation Source Summary");
+    expect(report).toContain("norm-profile:");
+  });
+
+  it("keeps a v0.7 manifest fixture not proven when required evidence is missing", async () => {
+    const runDir = await copyRunFixture("missing-evidence");
+
+    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir]);
+
+    const verdict = JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as {
+      status: string;
+      obligations: Array<{ id: string; status: string }>;
+    };
+    expect(verdict.status).toBe("partial");
+    expect(
+      verdict.obligations.find((obligation) => obligation.id === "verification_command_captured")?.status
+    ).toBe("missing");
+    expect(
+      verdict.obligations.find(
+        (obligation) => obligation.id === "manifest_verification_executed_when_manifest_declares_commands"
+      )?.status
+    ).toBe("missing");
+
+    const ledger = JSON.parse(await readFile(join(runDir, "ledger.json"), "utf8")) as {
+      normProfile?: { id: string; version: string };
+      proofGaps: Array<{ obligationId: string; kind: string }>;
+    };
+    expect(ledger.normProfile).toEqual({ id: "software-completion-v0", version: "0" });
+    expect(ledger.proofGaps).toContainEqual(
+      expect.objectContaining({
+        obligationId: "manifest_verification_executed_when_manifest_declares_commands",
+        kind: "missing_evidence"
+      })
+    );
   });
 });

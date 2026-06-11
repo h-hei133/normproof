@@ -161,4 +161,47 @@ describe("buildProofLedger", () => {
     });
     expect(ledger.derivation.verdictStatus).toBe("failed");
   });
+
+  it("does not create a weak evidence gap when sufficient A0 evidence is also bound", () => {
+    const ledger = buildProofLedger(
+      baseVerdict({
+        evidence: [
+          {
+            id: "final_answer",
+            kind: "host_final_answer",
+            path: "evidence/pi-final-answer.md",
+            authority: "A4",
+            summary: "Final answer produced by the host agent."
+          },
+          {
+            id: "verification_command",
+            kind: "verification_command",
+            path: "evidence/verification-command.txt",
+            authority: "A0",
+            summary: "Verification command captured by the harness."
+          }
+        ],
+        obligations: [
+          {
+            id: "final_answer_mentions_verification_if_required",
+            title: "Final answer mentions required verification",
+            blocking: true,
+            status: "satisfied",
+            evidenceIds: ["final_answer", "verification_command"],
+            reason: "The final answer mentions the captured command or a verification-related term."
+          }
+        ]
+      }),
+      {
+        generatedAt: "2026-06-11T00:00:00.000Z"
+      }
+    );
+
+    expect(ledger.proofGaps).not.toContainEqual(
+      expect.objectContaining({
+        obligationId: "final_answer_mentions_verification_if_required",
+        kind: "weak_evidence"
+      })
+    );
+  });
 });

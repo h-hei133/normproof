@@ -1,5 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { compileNormProfile, evaluateCompiledRun } from "../../core/norm-engine.js";
+import { DEFAULT_NORM_PROFILE_ID, loadNormProfile } from "../../core/norm-profile.js";
 import { buildProofLedger } from "../../core/proof-ledger.js";
 import { parseTaskManifest } from "../../core/task-manifest.js";
 import { evaluateRun } from "../../core/truth-kernel.js";
@@ -33,6 +35,12 @@ async function main(): Promise<void> {
   const taskAllowsMutation = args.includes("--allow-mutation")
     ? true
     : taskManifest?.allowsMutation ?? false;
+  const effectiveTaskManifest = taskManifest
+    ? {
+        ...taskManifest,
+        allowsMutation: taskAllowsMutation
+      }
+    : undefined;
 
   const inputs = {
     runId,
@@ -56,13 +64,26 @@ async function main(): Promise<void> {
     taskAllowsMutation
   };
 
-  const verdict = evaluateRun(inputs);
-  const ledger = buildProofLedger(verdict, { taskManifest });
+  const compiledRun = effectiveTaskManifest
+    ? evaluateCompiledRun(
+        inputs,
+        compileNormProfile(
+          await loadNormProfile(effectiveTaskManifest.normProfile ?? DEFAULT_NORM_PROFILE_ID),
+          effectiveTaskManifest
+        ),
+        effectiveTaskManifest
+      )
+    : undefined;
+  const verdict = compiledRun?.verdict ?? evaluateRun(inputs);
+  const ledger = buildProofLedger(verdict, {
+    taskManifest: effectiveTaskManifest,
+    compiledObligations: compiledRun?.compiledObligations
+  });
   const output = JSON.stringify(verdict, null, 2);
 
   await writeFile(join(runDir, "verdict.json"), `${output}\n`, "utf8");
   await writeFile(join(runDir, "ledger.json"), `${JSON.stringify(ledger, null, 2)}\n`, "utf8");
-  await writeFile(join(runDir, "report.md"), formatReport(verdict, { taskManifest, ledger }), "utf8");
+  await writeFile(join(runDir, "report.md"), formatReport(verdict, { taskManifest: effectiveTaskManifest, ledger }), "utf8");
 
   console.log(output);
 }

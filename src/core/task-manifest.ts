@@ -1,10 +1,11 @@
-export type TaskMode = "no-mutation" | "software-dev";
+export type TaskMode = "no-mutation" | "software-dev" | "read_only" | "controlled_mutation";
 
 export type VerificationCommand = string[];
 
 export type TaskManifest = {
   version: "0.5";
   taskId: string;
+  normProfile?: string;
   mode: TaskMode;
   goal: string;
   workspace: string;
@@ -44,8 +45,13 @@ function requiredBoolean(value: unknown, name: string, path: string): boolean {
 }
 
 function parseMode(value: unknown, path: string): TaskMode {
-  if (value !== "no-mutation" && value !== "software-dev") {
-    fail(path, "mode must be either no-mutation or software-dev");
+  if (
+    value !== "no-mutation" &&
+    value !== "software-dev" &&
+    value !== "read_only" &&
+    value !== "controlled_mutation"
+  ) {
+    fail(path, "mode must be no-mutation, software-dev, read_only, or controlled_mutation");
   }
 
   return value;
@@ -123,6 +129,9 @@ export function parseTaskManifest(text: string, path = "task.json"): TaskManifes
   return {
     version: "0.5",
     taskId: requiredString(parsed.taskId, "taskId", path),
+    ...(parsed.normProfile !== undefined
+      ? { normProfile: requiredString(parsed.normProfile, "normProfile", path) }
+      : {}),
     mode: parseMode(parsed.mode, path),
     goal: requiredString(parsed.goal, "goal", path),
     workspace: requiredString(parsed.workspace, "workspace", path),

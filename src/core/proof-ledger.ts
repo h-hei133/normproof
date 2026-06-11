@@ -1,5 +1,6 @@
 import type { EvidenceAuthority, Verdict } from "./types.js";
 import type { TaskManifest, TaskMode } from "./task-manifest.js";
+import type { CompiledObligationDocument } from "./compiled-obligations.js";
 
 export type LedgerStatus = "open" | "satisfied" | "failed" | "not_proven" | "waived";
 
@@ -39,7 +40,7 @@ export type LedgerObligation = {
 };
 
 export type ProofObligationLedger = {
-  version: "0.6";
+  version: "0.6" | "0.7";
   runId: string;
   generatedAt: string;
   manifest?: {
@@ -47,6 +48,12 @@ export type ProofObligationLedger = {
     mode: TaskMode;
     allowsMutation: boolean;
   };
+  normProfile?: {
+    id: string;
+    version: string;
+  };
+  compiledObligations?: CompiledObligationDocument;
+  obligationSourceSummary?: Record<string, number>;
   obligations: LedgerObligation[];
   evidenceBindings: LedgerEvidenceBinding[];
   proofGaps: ProofGap[];
@@ -67,6 +74,7 @@ export type ProofObligationLedger = {
 export type BuildProofLedgerOptions = {
   generatedAt?: string;
   taskManifest?: TaskManifest;
+  compiledObligations?: CompiledObligationDocument;
 };
 
 const AUTHORITY_RANK: Record<EvidenceAuthority, number> = {
@@ -99,7 +107,9 @@ function uniqueAuthorities(authorities: EvidenceAuthority[]): EvidenceAuthority[
 }
 
 function hasWeakEvidence(requiredAuthority: EvidenceAuthority, providedAuthorities: EvidenceAuthority[]): boolean {
-  return providedAuthorities.some((authority) => AUTHORITY_RANK[authority] > AUTHORITY_RANK[requiredAuthority]);
+  if (providedAuthorities.length === 0) return false;
+
+  return providedAuthorities.every((authority) => AUTHORITY_RANK[authority] > AUTHORITY_RANK[requiredAuthority]);
 }
 
 function gapForFailedObligation(obligationId: string, reason: string): ProofGap {
@@ -193,7 +203,7 @@ export function buildProofLedger(
   ).length;
 
   return {
-    version: "0.6",
+    version: options.compiledObligations ? "0.7" : "0.6",
     runId: verdict.runId,
     generatedAt: options.generatedAt ?? new Date().toISOString(),
     ...(options.taskManifest
@@ -203,6 +213,13 @@ export function buildProofLedger(
             mode: options.taskManifest.mode,
             allowsMutation: options.taskManifest.allowsMutation
           }
+        }
+      : {}),
+    ...(options.compiledObligations
+      ? {
+          normProfile: options.compiledObligations.profile,
+          compiledObligations: options.compiledObligations,
+          obligationSourceSummary: options.compiledObligations.sourceSummary
         }
       : {}),
     obligations,

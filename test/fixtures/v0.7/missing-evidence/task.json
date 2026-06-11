@@ -1,0 +1,13 @@
+{
+  "version": "0.5",
+  "taskId": "v0.7-missing-evidence",
+  "normProfile": "software-completion-v0",
+  "mode": "controlled_mutation",
+  "goal": "Fix a software bug and verify it with npm test",
+  "workspace": ".",
+  "allowsMutation": true,
+  "verification": {
+    "required": true,
+    "commands": [["npm", "test"]]
+  }
+}
