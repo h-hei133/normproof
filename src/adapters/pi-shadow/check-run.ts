@@ -1,5 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { compileNormProfile, evaluateCompiledRun } from "../../core/norm-engine.js";
 import { DEFAULT_NORM_PROFILE_ID, loadNormProfile } from "../../core/norm-profile.js";
 import { buildProofLedger } from "../../core/proof-ledger.js";
@@ -10,6 +11,7 @@ import {
 } from "../../core/artifact-contracts.js";
 import { parseTaskManifest } from "../../core/task-manifest.js";
 import { evaluateRun } from "../../core/truth-kernel.js";
+import type { Verdict } from "../../core/types.js";
 import { formatReport } from "./report.js";
 
 async function readText(path: string): Promise<string> {
@@ -28,16 +30,27 @@ async function readOptionalText(path: string): Promise<string | undefined> {
   }
 }
 
-async function main(): Promise<void> {
-  const args = process.argv.slice(2);
-  const runDirArg = args.find((arg) => !arg.startsWith("--"));
-  const runDir = resolve(runDirArg ?? "../normproof-runs/pi-smoke-001");
+export type CheckRunOptions = {
+  allowMutation?: boolean;
+  generatedAt?: string;
+};
+
+export type CheckRunArtifacts = {
+  verdict: Verdict;
+  ledger: ReturnType<typeof buildProofLedger>;
+};
+
+export async function writeRunArtifacts(
+  runDirInput = "../normproof-runs/pi-smoke-001",
+  options: CheckRunOptions = {}
+): Promise<CheckRunArtifacts> {
+  const runDir = resolve(runDirInput);
   const runId = runDir.split("/").filter(Boolean).at(-1) ?? "unknown-run";
   const evidenceDir = join(runDir, "evidence");
   const manifestText = await readOptionalText(join(runDir, "task.json"));
   const taskManifest =
     manifestText !== undefined ? parseTaskManifest(manifestText, "task.json") : undefined;
-  const taskAllowsMutation = args.includes("--allow-mutation")
+  const taskAllowsMutation = options.allowMutation
     ? true
     : taskManifest?.allowsMutation ?? false;
   const effectiveTaskManifest = taskManifest
@@ -84,6 +97,7 @@ async function main(): Promise<void> {
     : undefined;
   const verdict = compiledRun?.verdict ?? evaluateRun(inputs);
   const ledger = buildProofLedger(verdict, {
+    generatedAt: options.generatedAt,
     taskManifest: effectiveTaskManifest,
     inputs,
     compiledObligations: compiledRun?.compiledObligations
@@ -104,10 +118,22 @@ async function main(): Promise<void> {
   await writeFile(join(runDir, "ledger.json"), `${JSON.stringify(ledger, null, 2)}\n`, "utf8");
   await writeFile(join(runDir, "report.md"), formatReport(verdict, { taskManifest: effectiveTaskManifest, ledger }), "utf8");
 
-  console.log(output);
+  return { verdict, ledger };
 }
 
-main().catch((error: unknown) => {
-  console.error(error);
-  process.exit(1);
-});
+async function main(): Promise<void> {
+  const args = process.argv.slice(2);
+  const runDirArg = args.find((arg) => !arg.startsWith("--"));
+  const artifacts = await writeRunArtifacts(runDirArg, {
+    allowMutation: args.includes("--allow-mutation")
+  });
+
+  console.log(JSON.stringify(artifacts.verdict, null, 2));
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  main().catch((error: unknown) => {
+    console.error(error);
+    process.exit(1);
+  });
+}
