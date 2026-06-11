@@ -1,14 +1,14 @@
-# GOAL: v0.8.3 Deterministic Fixture Regeneration
+# GOAL: v0.9 Obligation-driven Repair Plan
 
 ## Stage goal
 
-Harden v0.8.2 by adding a deterministic fixture regeneration flow for serialized run artifacts.
+Upgrade NormProof from evidence-bound verdict explanation into structured proof-gap repair planning.
 
-v0.8.2 added serialized run directory fixtures that lock ledger, verdict, report, schema metadata, evidence registry, evidence bindings, proof gaps, and verification runs. This stage must make those fixtures easy and safe to regenerate without manual editing.
+v0.8 introduced evidence registry, evidence bindings, proof gaps, and verdict aggregation. v0.8.1 added schema contracts. v0.8.2 added serialized run fixtures. v0.8.3 added deterministic fixture regeneration. This stage must consume ledger.json and generate repair-plan.json that explains how open proof gaps can be resolved.
 
 ## Scope
 
-Do only v0.8.3.
+Do only v0.9.
 
 Do not add host adapters.
 Do not add new norm packs.
@@ -17,92 +17,154 @@ Do not add advisory or blocking mode.
 Do not add a GUI.
 Do not add LLM judging as a blocking proof source.
 Do not change proof semantics.
+Do not let repair-plan.json affect verdict derivation.
 Do not push.
 .serena files may be committed if changed.
 
-## Required command
+## Required artifact
 
-Add a deterministic regeneration command.
+Add repair-plan.json.
 
-Preferred script name:
+It must be generated from ledger.json and must not replace ledger.json, verdict.json, or report.md.
 
-npm run fixtures:regen
+The repair plan must be an output artifact only. It must not close obligations and must not make a failed or partial verdict become proven.
 
-The command must regenerate the existing v0.8.2 serialized fixtures:
+## Required core model
 
-test/fixtures/v0.8.2/successful-multi-command
-test/fixtures/v0.8.2/failed-multi-command
-test/fixtures/v0.8.2/missing-evidence-manifest
+Add core repair planning support.
 
-Use a different script name only if the project already has a stronger naming pattern.
+Suggested files:
 
-## Required behavior
+src/core/repair-plan.ts
+src/core/repair-actions.ts
 
-The regeneration command must:
+Use existing project style if there is a better local fit.
 
-write all stable files needed by each fixture
-normalize timestamps
-normalize temp paths
-normalize run ids where needed
-avoid machine-specific absolute paths
-avoid network access
-preserve fixture intent
-preserve artifact validation pass status where expected
-preserve verdict outcomes
+The repair plan should include:
 
-Expected verdicts:
+repairPlanVersion
+runId
+createdAt or normalized timestamp in fixtures
+sourceLedger path or id
+sourceVerdict
+summary
+items
 
-successful multi-command is proven
-failed multi-command is failed
-missing-evidence manifest is partial or the current compatible not proven state
+Each item should include:
 
-## Implementation guidance
+id
+obligationId
+obligationTitle
+gapType
+bindingId when available
+blocking
+priority
+owner
+nextEvidenceNeeded
+recommendedActions
+forbiddenShortcuts
+reason
 
-Reuse existing run setup, artifact validation, and fixture helper code where possible.
+Allowed owners should include:
 
-If helper code is needed, keep it small and local to tests or adapter tooling.
+host
+human
+verifier
 
-Do not duplicate large proof logic inside fixture generation.
+Allowed priority values should include:
 
-Proof semantics must remain in core.
+high
+medium
+low
 
-The regeneration flow may call existing run:init, capture, verify, verify:manifest, check-run, or validation commands if that is the safest project fit.
+## Gap to action mapping
 
-## Determinism checks
+Implement deterministic built-in mappings for current proof gaps.
 
-Add tests or a scripted check that ensures regenerated fixtures are stable.
+At minimum handle:
 
-At minimum, tests must assert:
+missing_evidence
+missing_verification_command
+missing_verification_output
+missing_verification_exit_code
+captured_command_mismatch
+declared_command_not_executed
+verification_failed
+untrusted_evidence
+mutation_not_accounted
+unexpected_mutation
+insufficient_final_answer_claim
 
-serialized fixtures still validate
-ledger required sections remain present
-report required sections remain present
-verification-runs.json remains valid for the multi-command fixtures
-regenerated artifact values do not contain temp directory paths
-regenerated artifact values do not contain volatile timestamps
+Each mapping must produce concrete nextEvidenceNeeded and forbiddenShortcuts.
 
-If practical, add a test helper that regenerates into a temp directory and compares normalized output to committed fixtures.
+Examples of forbidden shortcuts:
 
-## Fixture contents
+do not use final answer text as deterministic evidence
+do not mark verification passed without exit code zero
+do not satisfy a declared command with a different captured command
+do not ignore unexpected file changes
 
-Each regenerated fixture must keep the relevant stable files:
+## CLI behavior
 
-task.json
-run-metadata.json when available
-evidence files needed for the run
-verification-runs.json when relevant
-verdict.json
-ledger.json
-report.md
+Add a command if it fits current package style:
 
-Do not include large or machine-specific files.
+npm run repair:plan -- <runDir>
 
-## Compatibility
+The command should:
 
-Do not break no-manifest behavior.
-Do not break single-command behavior.
-Do not break multi-command behavior.
-Do not require old legacy fixtures to use this regeneration flow.
+read ledger.json
+generate repair-plan.json
+print a concise summary
+exit nonzero only for command or artifact errors, not because the task verdict is failed or partial
+
+If ledger.json is missing or invalid, return a clear error.
+
+## Ledger and report
+
+Do not make ledger depend on repair-plan.json.
+
+report.md may include a concise Repair Plan section after repair-plan.json exists.
+
+The report must remain a projection of proof artifacts, not an input to proof.
+
+## Schema and validation
+
+Add schema support if it fits current artifact contract pattern:
+
+schemas/repair-plan.schema.json
+
+Add validation for repair-plan.json to artifact validation if this is small and consistent with v0.8.1.
+
+Do not overbuild a full validation engine.
+
+## Fixtures and regeneration
+
+Update serialized fixtures only if needed.
+
+Update fixtures:regen so it can generate repair-plan.json for v0.8.2 fixture scenarios if that fits cleanly.
+
+At minimum add v0.9 fixtures or tests for:
+
+failed multi-command run produces repair plan
+missing-evidence run produces repair plan
+proven run produces empty or no-op repair plan
+
+Do not change existing expected verdicts.
+
+## Tests
+
+Add tests for:
+
+repair plan generated from missing evidence proof gap
+repair plan generated from verification failed proof gap
+repair plan generated from captured command mismatch proof gap
+repair plan generated from unexpected mutation proof gap
+proven ledger yields empty or no-op repair plan
+repair plan does not alter verdict
+repair-plan schema validation if schema is added
+repair command works on a run directory
+
+Keep all existing v0.1 through v0.8.3 behavior passing.
 
 ## Tools to use
 
@@ -114,13 +176,15 @@ Use Superpowers for TDD, debugging, and final review discipline.
 
 Run:
 
-npm run fixtures:regen
-npm run validate:artifacts -- test/fixtures/v0.8.2/successful-multi-command
 npm run typecheck
 npm test
 git diff --check
 
-After regeneration, inspect git diff and confirm only intended serialized fixture or tooling changes exist.
+Also run a manual workflow that generates repair-plan.json for a failed or partial run.
+
+If fixtures:regen is updated, run:
+
+npm run fixtures:regen
 
 ## Git behavior
 
@@ -130,14 +194,15 @@ Do not push.
 
 ## Definition of Done
 
-v0.8.3 is done only if:
+v0.9 is done only if:
 
-fixtures:regen or equivalent command exists
-all three v0.8.2 serialized fixtures can be regenerated
-regenerated fixtures are normalized and deterministic
-artifact validation passes for the successful multi-command fixture
-serialized fixture tests still pass
-no proof semantics are changed
+repair-plan.json can be generated from ledger.json
+repair items are tied to obligations and proof gaps
+repair plan includes next evidence and forbidden shortcuts
+proven run yields empty or no-op repair plan
+failed or partial run yields actionable repair items
+repair plan does not affect verdict
+tests cover core gap mappings
 typecheck passes
 tests pass
 git diff --check passes

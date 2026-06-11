@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://normproof.local/schemas/repair-plan.schema.json",
+  "title": "NormProof Repair Plan v0.9",
+  "type": "object",
+  "required": [
+    "repairPlanVersion",
+    "runId",
+    "createdAt",
+    "sourceLedger",
+    "sourceVerdict",
+    "summary",
+    "items"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "repairPlanVersion": {
+      "const": "0.9"
+    },
+    "runId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "createdAt": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sourceLedger": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sourceVerdict": {
+      "enum": ["proven", "partial", "failed", "not_proven"]
+    },
+    "summary": {
+      "type": "object",
+      "required": ["status", "itemCount", "highPriorityCount"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": ["actions_required", "no_action_needed"]
+        },
+        "itemCount": {
+          "type": "integer"
+        },
+        "highPriorityCount": {
+          "type": "integer"
+        }
+      }
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/repairPlanItem"
+      }
+    }
+  },
+  "$defs": {
+    "repairPlanItem": {
+      "type": "object",
+      "required": [
+        "id",
+        "obligationId",
+        "obligationTitle",
+        "gapType",
+        "blocking",
+        "priority",
+        "owner",
+        "nextEvidenceNeeded",
+        "recommendedActions",
+        "forbiddenShortcuts",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "obligationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "obligationTitle": {
+          "type": "string",
+          "minLength": 1
+        },
+        "gapType": {
+          "type": "string",
+          "minLength": 1
+        },
+        "bindingId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "blocking": {
+          "type": "boolean"
+        },
+        "priority": {
+          "enum": ["high", "medium", "low"]
+        },
+        "owner": {
+          "enum": ["host", "human", "verifier"]
+        },
+        "nextEvidenceNeeded": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recommendedActions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "forbiddenShortcuts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

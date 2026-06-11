@@ -13,6 +13,7 @@
     "verify": "tsx src/adapters/pi-shadow/verify.ts",
     "verify:manifest": "tsx src/adapters/pi-shadow/verify-manifest.ts",
     "fixtures:regen": "tsx src/adapters/pi-shadow/regenerate-fixtures.ts",
+    "repair:plan": "tsx src/adapters/pi-shadow/repair-plan.ts",
     "validate:artifacts": "tsx src/adapters/pi-shadow/validate-artifacts.ts"
   },
   "devDependencies": {
