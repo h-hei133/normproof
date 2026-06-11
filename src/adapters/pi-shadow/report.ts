@@ -1,4 +1,9 @@
 import type { Obligation, Verdict } from "../../core/types.js";
+import type { TaskManifest } from "../../core/task-manifest.js";
+
+type ReportOptions = {
+  taskManifest?: TaskManifest;
+};
 
 function suggestedNextAction(verdict: Verdict): string {
   if (verdict.status === "proven") {
@@ -16,7 +21,37 @@ function formatObligation(obligation: Obligation): string {
   return `- ${obligation.id}: ${obligation.status} (${obligation.reason})`;
 }
 
-export function formatReport(verdict: Verdict): string {
+function formatList(values: string[] | undefined): string {
+  return values && values.length > 0 ? values.join(", ") : "none declared";
+}
+
+function formatCommand(command: string[]): string {
+  return command.join(" ");
+}
+
+function formatManifestSection(manifest: TaskManifest | undefined): string {
+  if (!manifest) return "";
+
+  const verificationCommands =
+    manifest.verification.commands.length > 0
+      ? manifest.verification.commands.map(formatCommand).join("; ")
+      : "none declared";
+
+  return `
+## Task Manifest
+Task ID: ${manifest.taskId}
+Mode: ${manifest.mode}
+Goal: ${manifest.goal}
+Workspace: ${manifest.workspace}
+Allows mutation: ${manifest.allowsMutation ? "yes" : "no"}
+Verification required: ${manifest.verification.required ? "yes" : "no"}
+Verification commands: ${verificationCommands}
+Allowed paths: ${formatList(manifest.constraints?.allowedPaths)}
+Forbidden paths: ${formatList(manifest.constraints?.forbiddenPaths)}
+`;
+}
+
+export function formatReport(verdict: Verdict, options: ReportOptions = {}): string {
   const problemObligations = verdict.obligations.filter(
     (obligation) => obligation.blocking && obligation.status !== "satisfied"
   );
@@ -30,6 +65,7 @@ export function formatReport(verdict: Verdict): string {
 Run ID: ${verdict.runId}
 Verdict: ${verdict.status}
 Summary: ${verdict.summary}
+${formatManifestSection(options.taskManifest)}
 
 ## Obligations
 ${verdict.obligations.map(formatObligation).join("\n")}

@@ -1,6 +1,5 @@
-import { execFile } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
+import { writeVerificationEvidence } from "./verification-capture.js";
 
 type VerifyArgs = {
   runDir: string;
@@ -40,36 +39,9 @@ function parseArgs(argv: string[]): VerifyArgs {
   };
 }
 
-async function runVerification(workspace: string, command: string[]): Promise<{
-  output: string;
-  exitCode: number;
-}> {
-  return new Promise((resolveResult) => {
-    execFile(command[0] as string, command.slice(1), { cwd: workspace }, (error, stdout, stderr) => {
-      const errorCode = (error as NodeJS.ErrnoException | null)?.code;
-      const output = `${stdout}${stderr}${
-        error && typeof errorCode !== "number" ? `${error.message}\n` : ""
-      }`;
-
-      resolveResult({
-        output,
-        exitCode: error ? (typeof errorCode === "number" ? errorCode : 1) : 0
-      });
-    });
-  });
-}
-
 async function main(): Promise<void> {
   const { runDir, workspace, command } = parseArgs(process.argv);
-  const evidenceDir = join(runDir, "evidence");
-
-  await mkdir(evidenceDir, { recursive: true });
-  await writeFile(join(evidenceDir, "verification-command.txt"), `${command.join(" ")}\n`, "utf8");
-
-  const result = await runVerification(workspace, command);
-
-  await writeFile(join(evidenceDir, "verification-output.txt"), result.output, "utf8");
-  await writeFile(join(evidenceDir, "verification-exit-code.txt"), `${result.exitCode}\n`, "utf8");
+  const result = await writeVerificationEvidence(runDir, workspace, command);
 
   console.log(
     JSON.stringify(

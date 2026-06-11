@@ -1,66 +1,187 @@
-# GOAL v0.4: Repeatable Shadow Run Harness
+# GOAL v0.5: Task Manifest and Run Metadata
 
 ## Mission
 
-Implement NormProof v0.4 as a repeatable shadow-run harness.
+Implement NormProof v0.5: Task Manifest and Run Metadata.
 
-NormProof is a detachable completion-proof harness. It does not execute the user task itself. It evaluates whether a host agent completion claim is supported by explicit evidence.
+NormProof is a detachable completion-proof harness. It does not execute host tasks itself. It evaluates whether a host agent completion claim is supported by explicit evidence.
 
-This GOAL covers only v0.4. Do not implement v0.5 or later features.
+This GOAL only covers v0.5. Do not implement norm packs, pi advisory mode, pi blocking mode, token routing, or UI.
 
 ## Current state
 
-The project already has:
+The project already supports:
 
-- v0.1 post-only git evidence support
-- v0.2 before and after git evidence support
+- v0.1 post-only completion proof
+- v0.2 before and after git evidence proof
 - v0.3 controlled mutation proof
+- v0.4 repeatable shadow-run harness
+- run:init
 - capture before and after
-- verification command capture
-- allow mutation mode
-- core and adapter separation
+- verify command capture
+- check-run
+- verdict.json
+- report.md
 
-Expected existing files include:
-
-- src/core/types.ts
-- src/core/truth-kernel.ts
-- src/adapters/pi-shadow/check-run.ts
-- src/adapters/pi-shadow/capture.ts
-- src/adapters/pi-shadow/verify.ts
-- test/truth-kernel.test.ts
-- test/pi-shadow-adapter.test.ts
+Existing behavior must remain compatible.
 
 ## Target milestone
 
-v0.4 should make the current manual workflow repeatable.
+Introduce a task manifest so run configuration is explicit, reusable, and machine-readable.
 
-The intended workflow should be clear, documented, tested, and usable with a tiny fixture project.
+The manifest should reduce reliance on scattered CLI flags.
 
-A user should be able to:
+A run should be able to declare:
 
-1. initialize a run directory
-2. capture before state
-3. let a host agent or human modify the workspace
-4. save final answer evidence
-5. capture after state
-6. capture verification command output
-7. check the run
-8. read verdict.json and report.md
+- task id
+- task title or goal
+- workspace
+- whether mutation is allowed
+- expected verification commands
+- allowed paths
+- forbidden paths
+- mode, such as no-mutation or software-dev
 
-## Allowed changes
+Use JSON for v0.5 to avoid adding a YAML dependency.
 
-You may add or modify files in this normproof repository.
+Preferred file name:
 
-You may add:
+task.json
 
-- src/adapters/pi-shadow/init-run.ts
-- src/adapters/pi-shadow/report.ts
-- test fixtures under test or fixtures
-- e2e tests for shadow runs
-- README updates
-- package.json scripts
+## Required manifest shape
 
-You may refactor small internal helpers if tests stay compatible.
+Add support for task.json with a shape similar to:
+
+{
+  "version": "0.5",
+  "taskId": "dev-fix-001",
+  "mode": "software-dev",
+  "goal": "Fix add bug and verify with npm test",
+  "workspace": "../normproof-fixtures/tiny-js",
+  "allowsMutation": true,
+  "verification": {
+    "required": true,
+    "commands": [
+      ["npm", "test"]
+    ]
+  },
+  "constraints": {
+    "allowedPaths": ["src/**", "test/**"],
+    "forbiddenPaths": ["node_modules/**", "package-lock.json"]
+  }
+}
+
+Keep the schema simple. Do not add a schema validation library unless necessary.
+
+## Required implementation
+
+### 1. Manifest types
+
+Add typed manifest support in core or a shared module.
+
+Include:
+
+- TaskManifest
+- VerificationCommand
+- TaskMode
+- path constraints
+
+Add parsing with helpful errors.
+
+### 2. run:init manifest support
+
+Extend run:init so it can create task.json.
+
+It should support current CLI usage and add manifest-aware behavior.
+
+Suggested support:
+
+npm run run:init -- <runDir> --workspace <workspace> --task "..." --mode software-dev --allow-mutation --verify npm test
+
+The initialized run should contain:
+
+- task.md
+- task.json
+- run-metadata.json
+- evidence directory
+
+Do not break old run:init behavior.
+
+### 3. check-run manifest support
+
+check-run should read task.json when present.
+
+If task.json exists:
+
+- taskAllowsMutation should come from allowsMutation
+- workspace should be available from manifest metadata when needed
+- package scripts obligations should not be required for software-dev unless package-scripts evidence exists
+- command line flag --allow-mutation may still override or remain as backward-compatible fallback
+
+Document the precedence clearly.
+
+Recommended precedence:
+
+1. explicit CLI flag
+2. task.json
+3. legacy default behavior
+
+### 4. verification command ergonomics
+
+Add a helper or command that can run verification commands declared in task.json.
+
+Suggested command:
+
+npm run verify:manifest -- <runDir>
+
+It should:
+
+- read task.json
+- use workspace from task.json
+- run the first verification command for v0.5
+- write verification-command.txt
+- write verification-output.txt
+- write verification-exit-code.txt
+
+Do not remove the existing verify command.
+
+### 5. Path constraints v0.5
+
+Implement only basic reporting for allowedPaths and forbiddenPaths.
+
+Do not enforce complex glob semantics yet unless simple and well-tested.
+
+At minimum:
+
+- include constraints in task.json
+- include them in report.md
+- add a TODO or explicit limitation in README
+
+Do not claim path constraints are fully enforced unless they are actually enforced and tested.
+
+### 6. Documentation
+
+Update README with:
+
+- task.json example
+- v0.5 manifest workflow
+- legacy CLI workflow still supported
+- precedence rules
+- limitation of path constraints in v0.5
+- no pi internals boundary
+
+### 7. Tests
+
+Add or update tests for:
+
+- parsing valid task.json
+- invalid task.json gives useful error
+- run:init creates task.json
+- check-run uses allowsMutation from task.json
+- CLI --allow-mutation compatibility still works
+- verify:manifest captures verification evidence
+- report.md includes manifest summary when present
+- v0.1 to v0.4 regression tests still pass
 
 ## Forbidden changes
 
@@ -68,126 +189,40 @@ Do not move NormProof into the pi repository.
 
 Do not import pi internal modules.
 
-Do not implement a pi extension.
+Do not implement pi extension, advisory mode, or blocking mode.
 
-Do not implement blocking mode.
+Do not implement norm-pack schema extraction.
 
-Do not implement norm pack schema extraction.
+Do not implement token router or context budget logic.
 
-Do not implement context router or token budget logic.
+Do not add a database, web server, UI framework, or external service dependency.
 
-Do not add a database, web server, UI, or external service dependency.
+Do not delete v0.1, v0.2, v0.3, or v0.4 tests.
 
-Do not delete v0.1, v0.2, or v0.3 behavior.
+Do not weaken obligations to force a proven verdict.
 
-Do not delete regression tests.
+Do not treat final answers as deterministic evidence.
 
-Do not treat a host final answer as A0 or A1 evidence.
+Do not make report.md the source of truth. verdict.json remains the source of truth.
 
-Do not close a blocking obligation using only a final answer when deterministic or tool evidence is required.
+## Required commands
 
-## Required implementation
-
-### 1. Run initialization
-
-Add a CLI entry that initializes a run directory.
-
-Suggested script:
-
-npm run run:init -- <runDir> --workspace <workspace> --task <task text>
-
-It should create:
-
-- task.md
-- evidence directory
-- run.json or run-metadata.json
-
-The metadata should include:
-
-- run id
-- workspace path
-- created timestamp
-- task text if provided
-- NormProof version or milestone string
-
-If task text is not provided, create a placeholder task.md and do not fail.
-
-### 2. Report generation
-
-After check-run writes verdict.json, also generate report.md.
-
-report.md should be human readable and include:
-
-- run id
-- verdict status
-- summary
-- obligations with status and reasons
-- evidence list with authority level
-- missing or failed obligations
-- suggested next action
-
-The JSON verdict remains the machine-readable source of truth.
-
-### 3. Preserve check behavior
-
-check-run must still support:
-
-- v0.1 post-only evidence
-- v0.2 before and after evidence
-- v0.3 allow mutation mode
-
-Existing commands must keep working.
-
-### 4. Fixture e2e
-
-Add a tiny JavaScript fixture or generated temp fixture for e2e tests.
-
-The fixture should cover:
-
-- a buggy add function
-- a test command that initially fails
-- a fixed implementation that passes
-
-Test the success path:
-
-- capture before
-- modify fixture
-- capture after
-- verify with passing command
-- check with allow mutation
-- expect proven
-
-Test the failure path:
-
-- verification command exits nonzero
-- expect not proven, preferably failed
-
-### 5. Documentation
-
-Update README with:
-
-- concept summary
-- v0.4 workflow
-- no mutation example
-- controlled mutation example
-- explanation of evidence authority
-- statement that NormProof is host agnostic
-
-## Required tests
-
-Run and keep passing:
+Run:
 
 - npm run typecheck
 - npm test
 - git diff --check
 
-Add tests for:
+Also run at least one manual manifest workflow:
 
-- run initialization creates required files
-- report.md is generated from verdict
-- v0.4 controlled mutation e2e success
-- v0.4 controlled mutation e2e verification failure
-- v0.1 and v0.2 regressions still pass
+- run:init with task.json generation
+- capture before
+- modify a tiny fixture
+- capture after
+- verify:manifest
+- check-run without --allow-mutation, relying on task.json
+- confirm verdict.json is proven
+- confirm report.md exists
 
 ## Completion criteria
 
@@ -196,21 +231,24 @@ The task is complete only if:
 - typecheck passes
 - tests pass
 - git diff --check passes
-- v0.1, v0.2, and v0.3 behavior remains compatible
-- v0.4 can produce both verdict.json and report.md
-- no forbidden changes were made
+- task.json is created by run:init
+- check-run can use task.json allowsMutation
+- verify:manifest works
+- old verify and old --allow-mutation still work
+- v0.1 to v0.4 behavior remains compatible
+- README documents v0.5
 
 ## Stop conditions
 
-Stop and report partial status if:
+Stop and report Partial or Blocked if:
 
-- typecheck cannot pass
 - tests cannot pass
-- requirements conflict with existing code
-- implementing the goal requires pi internals
-- implementing the goal requires v0.5 or later features
+- typecheck cannot pass
+- v0.5 requires v0.6 norm-pack work
+- implementation requires pi internals
+- requirements conflict with AGENTS.md
 
-Do not silently weaken obligations to make tests pass.
+Do not silently weaken proof semantics.
 
 ## Final response format
 
@@ -222,13 +260,16 @@ Modified files:
 - list files
 
 Commands run:
-- list commands and result
+- command and result
 
 Implemented:
 - concise summary
 
+Compatibility:
+- state whether v0.1 to v0.4 behavior is preserved
+
 Manual scenarios:
-- list covered scenarios
+- list scenarios run
 
 Remaining risks:
 - list risks

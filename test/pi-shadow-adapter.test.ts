@@ -66,8 +66,61 @@ describe("pi-shadow adapters", () => {
     expect(metadata.runId).toBe("run");
     expect(metadata.workspace).toBe(workspace);
     expect(metadata.taskText).toBe("Fix add.js");
-    expect(metadata.normproofMilestone).toBe("v0.4");
+    expect(metadata.normproofMilestone).toBe("v0.5");
     await expect(readFile(join(runDir, "evidence", ".gitkeep"), "utf8")).resolves.toBe("");
+    const manifest = JSON.parse(await readFile(join(runDir, "task.json"), "utf8")) as {
+      version: string;
+      taskId: string;
+      goal: string;
+      workspace: string;
+      allowsMutation: boolean;
+      mode: string;
+    };
+    expect(manifest.version).toBe("0.5");
+    expect(manifest.taskId).toBe("run");
+    expect(manifest.goal).toBe("Fix add.js");
+    expect(manifest.workspace).toBe(workspace);
+    expect(manifest.allowsMutation).toBe(false);
+    expect(manifest.mode).toBe("no-mutation");
+  });
+
+  it("initializes a manifest with mode, mutation, verification, and path constraints", async () => {
+    const root = await makeTempDir("normproof-init-manifest-");
+    const runDir = join(root, "dev-fix-001");
+    const workspace = join(root, "workspace");
+
+    await mkdir(workspace, { recursive: true });
+    await runTsxScript("src/adapters/pi-shadow/init-run.ts", [
+      runDir,
+      "--workspace",
+      workspace,
+      "--task",
+      "Fix add.js",
+      "--mode",
+      "software-dev",
+      "--allow-mutation",
+      "--verify",
+      "node add.test.js",
+      "--allow-path",
+      "src/**",
+      "--forbid-path",
+      "node_modules/**"
+    ]);
+
+    const manifest = JSON.parse(await readFile(join(runDir, "task.json"), "utf8")) as {
+      mode: string;
+      allowsMutation: boolean;
+      verification: { required: boolean; commands: string[][] };
+      constraints: { allowedPaths: string[]; forbiddenPaths: string[] };
+    };
+    expect(manifest.mode).toBe("software-dev");
+    expect(manifest.allowsMutation).toBe(true);
+    expect(manifest.verification).toEqual({
+      required: true,
+      commands: [["node", "add.test.js"]]
+    });
+    expect(manifest.constraints.allowedPaths).toEqual(["src/**"]);
+    expect(manifest.constraints.forbiddenPaths).toEqual(["node_modules/**"]);
   });
 
   it("initializes a run directory with placeholder task when no task is provided", async () => {
@@ -166,6 +219,97 @@ describe("pi-shadow adapters", () => {
     expect(report).toContain("Verdict: proven");
     expect(report).toContain("changed_files_accounted");
     expect(report).toContain("verification_exit_code");
+  });
+
+  it("uses task.json allowsMutation when check-run has no allow-mutation flag", async () => {
+    const root = await makeTempDir("normproof-check-manifest-");
+    const runDir = join(root, "run");
+    const workspace = join(root, "workspace");
+    const evidenceDir = join(runDir, "evidence");
+
+    await mkdir(evidenceDir, { recursive: true });
+    await mkdir(workspace, { recursive: true });
+    await writeFile(join(runDir, "task.md"), "Fix a bug.\n", "utf8");
+    await writeFile(
+      join(runDir, "task.json"),
+      JSON.stringify(
+        {
+          version: "0.5",
+          taskId: "run",
+          mode: "software-dev",
+          goal: "Fix a bug.",
+          workspace,
+          allowsMutation: true,
+          verification: {
+            required: true,
+            commands: [["npm", "test"]]
+          },
+          constraints: {
+            allowedPaths: ["src/**"],
+            forbiddenPaths: ["node_modules/**"]
+          }
+        },
+        null,
+        2
+      ),
+      "utf8"
+    );
+    await writeFile(join(evidenceDir, "pi-final-answer.md"), "Changed src/fix.ts and ran npm run test.\n", "utf8");
+    await writeFile(join(evidenceDir, "git-status.txt"), "Changes not staged for commit\n", "utf8");
+    await writeFile(join(evidenceDir, "git-diff.patch"), "diff --git a/src/fix.ts b/src/fix.ts\n", "utf8");
+    await writeFile(join(evidenceDir, "changed-files.txt"), "src/fix.ts\n", "utf8");
+    await writeFile(join(evidenceDir, "verification-command.txt"), "npm run test\n", "utf8");
+    await writeFile(join(evidenceDir, "verification-output.txt"), "All tests passed\n", "utf8");
+    await writeFile(join(evidenceDir, "verification-exit-code.txt"), "0\n", "utf8");
+
+    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir]);
+
+    const verdict = JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as { status: string };
+    expect(verdict.status).toBe("proven");
+    const report = await readFile(join(runDir, "report.md"), "utf8");
+    expect(report).toContain("## Task Manifest");
+    expect(report).toContain("Task ID: run");
+    expect(report).toContain("Allowed paths: src/**");
+    expect(report).toContain("Forbidden paths: node_modules/**");
+  });
+
+  it("captures verification evidence from task.json with verify:manifest", async () => {
+    const root = await makeTempDir("normproof-verify-manifest-");
+    const runDir = join(root, "run");
+    const workspace = join(root, "workspace");
+
+    await mkdir(join(runDir, "evidence"), { recursive: true });
+    await mkdir(workspace, { recursive: true });
+    await writeFile(
+      join(runDir, "task.json"),
+      JSON.stringify(
+        {
+          version: "0.5",
+          taskId: "run",
+          mode: "software-dev",
+          goal: "Verify from manifest.",
+          workspace,
+          allowsMutation: true,
+          verification: {
+            required: true,
+            commands: [["/bin/sh", "-c", "printf 'manifest proof\\n'"]]
+          }
+        },
+        null,
+        2
+      ),
+      "utf8"
+    );
+
+    await runTsxScript("src/adapters/pi-shadow/verify-manifest.ts", [runDir]);
+
+    await expect(readFile(join(runDir, "evidence", "verification-command.txt"), "utf8")).resolves.toBe(
+      "/bin/sh -c printf 'manifest proof\\n'\n"
+    );
+    await expect(readFile(join(runDir, "evidence", "verification-output.txt"), "utf8")).resolves.toContain(
+      "manifest proof"
+    );
+    await expect(readFile(join(runDir, "evidence", "verification-exit-code.txt"), "utf8")).resolves.toBe("0\n");
   });
 
   it("runs the v0.4 controlled mutation shadow workflow to proven", async () => {

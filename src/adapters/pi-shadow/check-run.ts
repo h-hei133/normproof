@@ -1,5 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { parseTaskManifest } from "../../core/task-manifest.js";
 import { evaluateRun } from "../../core/truth-kernel.js";
 import { formatReport } from "./report.js";
 
@@ -25,6 +26,12 @@ async function main(): Promise<void> {
   const runDir = resolve(runDirArg ?? "../normproof-runs/pi-smoke-001");
   const runId = runDir.split("/").filter(Boolean).at(-1) ?? "unknown-run";
   const evidenceDir = join(runDir, "evidence");
+  const manifestText = await readOptionalText(join(runDir, "task.json"));
+  const taskManifest =
+    manifestText !== undefined ? parseTaskManifest(manifestText, "task.json") : undefined;
+  const taskAllowsMutation = args.includes("--allow-mutation")
+    ? true
+    : taskManifest?.allowsMutation ?? false;
 
   const inputs = {
     runId,
@@ -45,14 +52,14 @@ async function main(): Promise<void> {
     verificationCommand: await readOptionalText(join(evidenceDir, "verification-command.txt")),
     verificationOutput: await readOptionalText(join(evidenceDir, "verification-output.txt")),
     verificationExitCode: await readOptionalText(join(evidenceDir, "verification-exit-code.txt")),
-    taskAllowsMutation: args.includes("--allow-mutation")
+    taskAllowsMutation
   };
 
   const verdict = evaluateRun(inputs);
   const output = JSON.stringify(verdict, null, 2);
 
   await writeFile(join(runDir, "verdict.json"), `${output}\n`, "utf8");
-  await writeFile(join(runDir, "report.md"), formatReport(verdict), "utf8");
+  await writeFile(join(runDir, "report.md"), formatReport(verdict, { taskManifest }), "utf8");
 
   console.log(output);
 }

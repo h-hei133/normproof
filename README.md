@@ -19,7 +19,86 @@ Host final answers are evidence, but they are not enough to close blocking oblig
 
 Blocking obligations that require deterministic or tool evidence must be backed by `A0` or `A1` evidence. A final answer alone is not enough.
 
-## v0.4 Workflow
+## task.json Manifest
+
+v0.5 adds a machine-readable task manifest at `task.json`. The manifest keeps run configuration in the run directory instead of relying only on CLI flags.
+
+Example:
+
+```json
+{
+  "version": "0.5",
+  "taskId": "dev-fix-001",
+  "mode": "software-dev",
+  "goal": "Fix add bug and verify with npm test",
+  "workspace": "/path/to/workspace",
+  "allowsMutation": true,
+  "verification": {
+    "required": true,
+    "commands": [["npm", "test"]]
+  },
+  "constraints": {
+    "allowedPaths": ["src/**", "test/**"],
+    "forbiddenPaths": ["node_modules/**", "package-lock.json"]
+  }
+}
+```
+
+Supported modes are `no-mutation` and `software-dev`.
+
+Precedence for mutation mode:
+
+1. `npm run dev -- <runDir> --allow-mutation`
+2. `task.json` field `allowsMutation`
+3. legacy default, which treats mutation as disallowed
+
+Path constraints are reported in `report.md` in v0.5, but they are not enforced as glob rules yet.
+
+## v0.5 Manifest Workflow
+
+Initialize a manifest-backed run directory:
+
+```bash
+npm run run:init -- ../normproof-runs/dev-fix-001 --workspace /path/to/workspace --task "Fix add.js" --mode software-dev --allow-mutation --verify "npm test" --allow-path "src/**" --forbid-path "node_modules/**"
+```
+
+Capture the starting git state:
+
+```bash
+npm run capture:before -- ../normproof-runs/dev-fix-001 --workspace /path/to/workspace
+```
+
+Let a host agent or human perform the task in `/path/to/workspace`, then save the host final answer:
+
+```bash
+mkdir -p ../normproof-runs/dev-fix-001/evidence
+printf "Fixed add.js and ran npm test.\n" > ../normproof-runs/dev-fix-001/evidence/pi-final-answer.md
+```
+
+Capture the ending git state and changed files:
+
+```bash
+npm run capture:after -- ../normproof-runs/dev-fix-001 --workspace /path/to/workspace
+```
+
+Capture the first verification command declared in `task.json`:
+
+```bash
+npm run verify:manifest -- ../normproof-runs/dev-fix-001
+```
+
+Check the run. If `task.json` has `"allowsMutation": true`, `--allow-mutation` is not required:
+
+```bash
+npm run dev -- ../normproof-runs/dev-fix-001
+```
+
+Read:
+
+- `../normproof-runs/dev-fix-001/verdict.json`
+- `../normproof-runs/dev-fix-001/report.md`
+
+## Legacy CLI Workflow
 
 Initialize a run directory:
 
@@ -63,6 +142,8 @@ Read:
 - `../normproof-runs/dev-fix-001/verdict.json`
 - `../normproof-runs/dev-fix-001/report.md`
 
+The legacy workflow remains supported. Existing `npm run verify -- <runDir> --workspace <workspace> -- <command...>` and `npm run dev -- <runDir> --allow-mutation` commands still work.
+
 ## No-Mutation Example
 
 For tasks that should not modify files, omit `--allow-mutation`:
@@ -95,10 +176,11 @@ In controlled mutation mode, NormProof expects changed files to be captured and 
 
 ## Scripts
 
-- `npm run run:init -- <runDir> --workspace <workspace> [--task <task text>]`
+- `npm run run:init -- <runDir> --workspace <workspace> [--task <task text>] [--mode no-mutation|software-dev] [--allow-mutation] [--verify "<command>"] [--allow-path <glob>] [--forbid-path <glob>]`
 - `npm run capture:before -- <runDir> --workspace <workspace>`
 - `npm run capture:after -- <runDir> --workspace <workspace>`
 - `npm run verify -- <runDir> --workspace <workspace> -- <command...>`
+- `npm run verify:manifest -- <runDir>`
 - `npm run dev -- <runDir> [--allow-mutation]`
 - `npm run typecheck`
 - `npm test`
