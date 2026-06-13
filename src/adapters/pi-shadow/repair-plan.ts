@@ -11,6 +11,7 @@ import type { ProofObligationLedger } from "../../core/proof-ledger.js";
 import { generateRepairPlan, type RepairPlan } from "../../core/repair-plan.js";
 import { parseTaskManifest, type TaskManifest } from "../../core/task-manifest.js";
 import type { Verdict } from "../../core/types.js";
+import { generateOpenObligationsSummary } from "../../core/open-obligations-summary.js";
 import { formatReport } from "./report.js";
 
 async function readLedger(runDir: string): Promise<ProofObligationLedger> {
@@ -69,12 +70,26 @@ async function rebuildReport(runDir: string, ledger: ProofObligationLedger, repa
   const taskManifest = await readTaskManifest(runDir);
   const enforcement = await readEnforcement(runDir);
 
+  const summary = generateOpenObligationsSummary({
+    verdict,
+    ledger,
+    enforcement,
+    repairPlan
+  });
+
+  await writeFile(
+    join(runDir, "open-obligations-summary.json"),
+    `${JSON.stringify(summary, null, 2)}\n`,
+    "utf8"
+  );
+
   await writeFile(
     join(runDir, "report.md"),
     formatReport(verdict, {
       taskManifest,
       ledger,
       enforcement,
+      openObligationsSummary: summary,
       repairPlan
     }),
     "utf8"

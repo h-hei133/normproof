@@ -1,0 +1,192 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://normproof.local/schemas/open-obligations-summary.schema.json",
+  "title": "NormProof Open Obligations Summary v0.10.1",
+  "type": "object",
+  "required": [
+    "summaryVersion",
+    "runId",
+    "sourceVerdict",
+    "enforcementMode",
+    "wouldBlock",
+    "didBlock",
+    "openBlockingObligationCount",
+    "openBlockingObligations",
+    "topProofGaps",
+    "nextEvidenceNeeded",
+    "repairItemSummaries",
+    "artifactPaths",
+    "scopeHints",
+    "tokenBudgetHint",
+    "createdAt"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "summaryVersion": {
+      "const": "0.10.1"
+    },
+    "runId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sourceVerdict": {
+      "enum": ["proven", "partial", "failed", "not_proven"]
+    },
+    "enforcementMode": {
+      "enum": ["shadow", "advisory", "blocking"]
+    },
+    "wouldBlock": {
+      "type": "boolean"
+    },
+    "didBlock": {
+      "type": "boolean"
+    },
+    "openBlockingObligationCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "openBlockingObligations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/openBlockingObligationSummary"
+      }
+    },
+    "topProofGaps": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/proofGap"
+      }
+    },
+    "nextEvidenceNeeded": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "repairItemSummaries": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/repairItemSummary"
+      }
+    },
+    "artifactPaths": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "verdict": { "type": "string" },
+        "ledger": { "type": "string" },
+        "repairPlan": { "type": "string" },
+        "enforcement": { "type": "string" },
+        "report": { "type": "string" }
+      }
+    },
+    "scopeHints": {
+      "type": "object",
+      "required": [
+        "capacityStatus",
+        "totalGapsCount",
+        "totalObligationsCount",
+        "totalRepairItemsCount",
+        "isTruncated",
+        "message"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "capacityStatus": {
+          "enum": ["healthy", "warning", "exceeded"]
+        },
+        "totalGapsCount": { "type": "integer", "minimum": 0 },
+        "totalObligationsCount": { "type": "integer", "minimum": 0 },
+        "totalRepairItemsCount": { "type": "integer", "minimum": 0 },
+        "isTruncated": { "type": "boolean" },
+        "message": { "type": "string" }
+      }
+    },
+    "tokenBudgetHint": {
+      "type": "object",
+      "required": [
+        "estimatedCategory",
+        "recommendedLimit",
+        "contextSizeRecommendation"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "estimatedCategory": {
+          "enum": ["low", "medium", "high"]
+        },
+        "recommendedLimit": { "type": "integer", "minimum": 0 },
+        "contextSizeRecommendation": { "type": "string" }
+      }
+    },
+    "createdAt": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "$defs": {
+    "openBlockingObligationSummary": {
+      "type": "object",
+      "required": [
+        "obligationId",
+        "title",
+        "status",
+        "blocking",
+        "topGapTypes",
+        "neededEvidence",
+        "repairItemIds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "obligationId": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "status": { "enum": ["missing", "failed"] },
+        "blocking": { "const": true },
+        "topGapTypes": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "neededEvidence": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "repairItemIds": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "proofGap": {
+      "type": "object",
+      "required": ["obligationId", "kind", "reason"],
+      "properties": {
+        "obligationId": { "type": "string", "minLength": 1 },
+        "kind": { "type": "string", "minLength": 1 },
+        "reason": { "type": "string" },
+        "evidenceId": { "type": "string" },
+        "requiredEvidenceKind": { "type": "string" },
+        "declaredCommand": { "type": "string" }
+      }
+    },
+    "repairItemSummary": {
+      "type": "object",
+      "required": [
+        "id",
+        "obligationId",
+        "gapType",
+        "owner",
+        "priority",
+        "nextEvidenceNeeded"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "obligationId": { "type": "string", "minLength": 1 },
+        "gapType": { "type": "string", "minLength": 1 },
+        "owner": { "type": "string", "minLength": 1 },
+        "priority": { "enum": ["high", "medium", "low"] },
+        "nextEvidenceNeeded": { "type": "string" }
+      }
+    }
+  }
+}

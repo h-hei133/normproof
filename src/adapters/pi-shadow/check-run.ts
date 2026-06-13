@@ -17,6 +17,10 @@ import { evaluateRun } from "../../core/truth-kernel.js";
 import type { Verdict } from "../../core/types.js";
 import type { RepairPlan } from "../../core/repair-plan.js";
 import type { EnforcementResult } from "../../core/enforcement-result.js";
+import {
+  generateOpenObligationsSummary,
+  type OpenObligationsSummary
+} from "../../core/open-obligations-summary.js";
 import { formatReport } from "./report.js";
 
 async function readText(path: string): Promise<string> {
@@ -58,6 +62,7 @@ export type CheckRunArtifacts = {
   verdict: Verdict;
   ledger: ReturnType<typeof buildProofLedger>;
   enforcement: EnforcementResult;
+  openObligationsSummary?: OpenObligationsSummary;
 };
 
 type CheckRunCliArgs = {
@@ -184,22 +189,34 @@ export async function writeRunArtifacts(
     repairPlanAvailable: repairPlanText !== undefined,
     createdAt: options.generatedAt
   });
+  const summary = generateOpenObligationsSummary({
+    verdict,
+    ledger,
+    enforcement,
+    repairPlan: parseRepairPlanForReport(repairPlanText).repairPlan
+  });
 
   await writeFile(join(runDir, "verdict.json"), `${output}\n`, "utf8");
   await writeFile(join(runDir, "ledger.json"), `${JSON.stringify(ledger, null, 2)}\n`, "utf8");
   await writeFile(join(runDir, "enforcement.json"), `${JSON.stringify(enforcement, null, 2)}\n`, "utf8");
+  await writeFile(
+    join(runDir, "open-obligations-summary.json"),
+    `${JSON.stringify(summary, null, 2)}\n`,
+    "utf8"
+  );
   await writeFile(
     join(runDir, "report.md"),
     formatReport(verdict, {
       taskManifest: effectiveTaskManifest,
       ledger,
       enforcement,
+      openObligationsSummary: summary,
       ...parseRepairPlanForReport(repairPlanText)
     }),
     "utf8"
   );
 
-  return { verdict, ledger, enforcement };
+  return { verdict, ledger, enforcement, openObligationsSummary: summary };
 }
 
 async function main(): Promise<void> {

@@ -1,0 +1,104 @@
+{
+  "summaryVersion": "0.10.1",
+  "runId": "failed-multi-command",
+  "sourceVerdict": "failed",
+  "enforcementMode": "shadow",
+  "wouldBlock": true,
+  "didBlock": false,
+  "openBlockingObligationCount": 2,
+  "openBlockingObligations": [
+    {
+      "obligationId": "verification_passed",
+      "title": "Required verification passed",
+      "status": "failed",
+      "blocking": true,
+      "topGapTypes": [
+        "verification_failed"
+      ],
+      "neededEvidence": [
+        "verification_exit_code",
+        "verification_output"
+      ],
+      "repairItemIds": []
+    },
+    {
+      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
+      "title": "Manifest-declared verification was executed",
+      "status": "failed",
+      "blocking": true,
+      "topGapTypes": [
+        "contradictory_evidence",
+        "verification_failed"
+      ],
+      "neededEvidence": [
+        "verification_command",
+        "verification_exit_code"
+      ],
+      "repairItemIds": []
+    }
+  ],
+  "topProofGaps": [
+    {
+      "obligationId": "verification_passed",
+      "kind": "verification_failed",
+      "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1.",
+      "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code"
+    },
+    {
+      "obligationId": "verification_passed",
+      "kind": "verification_failed",
+      "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1.",
+      "requiredEvidenceKind": "verification_output",
+      "evidenceId": "verification_output"
+    },
+    {
+      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
+      "kind": "contradictory_evidence",
+      "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1.",
+      "requiredEvidenceKind": "verification_command",
+      "evidenceId": "verification_command"
+    },
+    {
+      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
+      "kind": "verification_failed",
+      "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1.",
+      "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code"
+    },
+    {
+      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
+      "kind": "verification_failed",
+      "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1.",
+      "requiredEvidenceKind": "verification_command",
+      "evidenceId": "verification_run_1",
+      "declaredCommand": "/bin/sh -c printf 'tests failed\\n'; exit 1"
+    }
+  ],
+  "nextEvidenceNeeded": [
+    "verification_exit_code",
+    "verification_output",
+    "verification_command"
+  ],
+  "repairItemSummaries": [],
+  "artifactPaths": {
+    "verdict": "verdict.json",
+    "ledger": "ledger.json",
+    "enforcement": "enforcement.json",
+    "report": "report.md"
+  },
+  "scopeHints": {
+    "capacityStatus": "warning",
+    "totalGapsCount": 7,
+    "totalObligationsCount": 2,
+    "totalRepairItemsCount": 0,
+    "isTruncated": true,
+    "message": "Some items have been truncated to fit safety limits."
+  },
+  "tokenBudgetHint": {
+    "estimatedCategory": "high",
+    "recommendedLimit": 8000,
+    "contextSizeRecommendation": "Requires full context analysis."
+  },
+  "createdAt": "2026-06-11T00:00:00.000Z"
+}

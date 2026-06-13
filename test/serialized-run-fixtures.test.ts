@@ -5,9 +5,11 @@ import {
   ENFORCEMENT_SCHEMA_ID,
   LEDGER_V0_8_SCHEMA_ID,
   VERIFICATION_RUNS_SCHEMA_ID,
+  OPEN_OBLIGATIONS_SUMMARY_SCHEMA_ID,
   validateEnforcementArtifact,
   validateLedgerArtifact,
-  validateVerificationRunsArtifact
+  validateVerificationRunsArtifact,
+  validateOpenObligationsSummaryArtifact
 } from "../src/core/artifact-contracts.js";
 
 const fixturesRoot = resolve("test", "fixtures", "v0.8.2");
@@ -88,6 +90,7 @@ describe("serialized v0.8.2 run fixtures", () => {
       "verdict.json",
       "ledger.json",
       "enforcement.json",
+      "open-obligations-summary.json",
       "report.md"
     ]);
 
@@ -140,6 +143,12 @@ describe("serialized v0.8.2 run fixtures", () => {
       errors: []
     });
 
+    const summary = await readJson<unknown>(fixtureName, "open-obligations-summary.json");
+    expect(validateOpenObligationsSummaryArtifact(summary)).toMatchObject({
+      schemaId: OPEN_OBLIGATIONS_SUMMARY_SCHEMA_ID,
+      status: "pass",
+      errors: []
+    });
     assertReportSections(await readText(fixtureName, "report.md"));
   });
 
@@ -160,6 +169,7 @@ describe("serialized v0.8.2 run fixtures", () => {
       "verdict.json",
       "ledger.json",
       "enforcement.json",
+      "open-obligations-summary.json",
       "report.md"
     ]);
 
@@ -219,6 +229,12 @@ describe("serialized v0.8.2 run fixtures", () => {
       didBlock: false
     });
 
+    const summary = await readJson<unknown>(fixtureName, "open-obligations-summary.json");
+    expect(validateOpenObligationsSummaryArtifact(summary)).toMatchObject({
+      schemaId: OPEN_OBLIGATIONS_SUMMARY_SCHEMA_ID,
+      status: "pass",
+      errors: []
+    });
     assertReportSections(await readText(fixtureName, "report.md"));
   });
 
@@ -235,6 +251,7 @@ describe("serialized v0.8.2 run fixtures", () => {
       "verdict.json",
       "ledger.json",
       "enforcement.json",
+      "open-obligations-summary.json",
       "report.md"
     ]);
 
@@ -272,6 +289,12 @@ describe("serialized v0.8.2 run fixtures", () => {
       didBlock: false
     });
 
+    const summary = await readJson<unknown>(fixtureName, "open-obligations-summary.json");
+    expect(validateOpenObligationsSummaryArtifact(summary)).toMatchObject({
+      schemaId: OPEN_OBLIGATIONS_SUMMARY_SCHEMA_ID,
+      status: "pass",
+      errors: []
+    });
     const report = await readText(fixtureName, "report.md");
     assertReportSections(report);
     expect(report).toContain("## Enforcement");

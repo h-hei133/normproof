@@ -25,6 +25,30 @@ Reason: Shadow mode records that the proof verdict would block in blocking mode 
 Open blocking obligations: 2
 Repair plan available: no
 
+## Open Obligations Summary
+Capacity status: **warning**
+Total open blocking: 2
+Estimated token budget: **high** (Requires full context analysis.)
+
+### Open Blocking Obligations
+- **verification_passed** (failed): Required verification passed (Gaps: verification_failed; Needed: verification_exit_code, verification_output)
+- **manifest_verification_executed_when_manifest_declares_commands** (failed): Manifest-declared verification was executed (Gaps: contradictory_evidence, verification_failed; Needed: verification_command, verification_exit_code)
+
+### Top Proof Gaps
+- verification_passed: verification_failed (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
+- verification_passed: verification_failed (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
+- manifest_verification_executed_when_manifest_declares_commands: contradictory_evidence (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
+- manifest_verification_executed_when_manifest_declares_commands: verification_failed (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
+- manifest_verification_executed_when_manifest_declares_commands: verification_failed (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
+
+### Next Evidence Needed
+- verification_exit_code
+- verification_output
+- verification_command
+
+### Repair Item Summaries
+- none
+
 ## Proof Ledger
 Ledger status: failed
 Open obligations: 0

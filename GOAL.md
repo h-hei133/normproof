@@ -1,142 +1,138 @@
-# GOAL: v0.10 Norm Modes and Enforcement Result
+# GOAL: v0.10.1 Open Obligations Summary and Scope Control
 
 ## Stage goal
 
-Add mode-aware enforcement without changing proof semantics.
+Add a compact open obligations summary artifact for low-context consumption.
 
-NormProof already produces verdict.json, ledger.json, repair-plan.json, and report.md. This stage must add an enforcement layer that decides what the current run mode does with the existing verdict.
-
-The proof verdict must remain separate from enforcement behavior.
+v0.10 added enforcement modes and enforcement.json. This stage must add open-obligations-summary.json derived from existing proof artifacts. The summary must expose only the small set of information needed to understand open blocking proof work, next evidence needs, and enforcement status.
 
 ## Scope
 
-Do only v0.10.
+Do only v0.10.1.
 
 Do not add host adapters.
 Do not add new norm packs.
 Do not add automatic repair.
+Do not add advisory or blocking behavior beyond existing enforcement modes.
 Do not add a GUI.
 Do not add LLM judging as a blocking proof source.
 Do not change proof semantics.
-Do not make enforcement change verdict.json.
-Do not make enforcement change ledger.json.
+Do not make the summary affect verdict.json.
+Do not make the summary affect ledger.json.
+Do not make the summary affect enforcement.json.
 Do not push.
 .serena files may be committed if changed.
 
-## Required modes
-
-Support these enforcement modes:
-
-shadow
-advisory
-blocking
-
-Do not add strict mode in this stage.
-
-Mode meaning:
-
-shadow:
-write normal proof artifacts
-never block because of proof verdict
-record what would have happened
-
-advisory:
-write normal proof artifacts
-never block because of proof verdict
-highlight open blocking proof gaps and repair plan availability
-
-blocking:
-write normal proof artifacts
-block when the proof verdict is failed, partial, or not_proven
-do not block when the proof verdict is proven
-
-Command or artifact errors may still fail regardless of mode.
-
 ## Required artifact
 
-Add enforcement.json.
+Add open-obligations-summary.json.
 
-It should include:
+It must be generated from existing artifacts when available:
 
-enforcementVersion
+verdict.json
+ledger.json
+repair-plan.json
+enforcement.json
+
+The summary must be output-only. It must not close obligations, modify repair items, or change enforcement.
+
+## Required fields
+
+The summary should include:
+
+summaryVersion
 runId
-mode
 sourceVerdict
+enforcementMode
 wouldBlock
 didBlock
-exitCode
-reason
 openBlockingObligationCount
 openBlockingObligations
-proofGapSummary
-repairPlanAvailable
+topProofGaps
+nextEvidenceNeeded
+repairItemSummaries
+artifactPaths
+scopeHints
+tokenBudgetHint
 createdAt or normalized timestamp in fixtures
 
-enforcement.json must be derived from existing proof artifacts and mode selection.
+Open obligation entries should include:
+
+obligationId
+title
+status
+blocking
+topGapTypes
+neededEvidence
+repairItemIds
+
+Repair item summaries should include:
+
+id
+obligationId
+gapType
+owner
+priority
+nextEvidenceNeeded
+
+artifactPaths should include paths for available proof artifacts:
+
+verdict
+ledger
+repairPlan
+enforcement
+report
+
+## Scope control rules
+
+The summary must be compact and deterministic.
+
+Do not include full ledger contents.
+Do not include full verification output.
+Do not include full report text.
+Do not include long evidence bodies.
+Do not include machine-specific absolute temp paths.
+
+Use bounded arrays where helpful. Suggested default maximums:
+
+openBlockingObligations: 10
+topProofGaps: 10
+repairItemSummaries: 10
+nextEvidenceNeeded: 10
+
+If values are omitted because of limits, include a concise truncation count or note.
 
 ## Core model
 
-Add core enforcement support.
+Add core summary support.
 
 Suggested files:
 
-src/core/enforcement-mode.ts
-src/core/enforcement-result.ts
-src/core/enforcement-policy.ts
+src/core/open-obligations-summary.ts
+src/core/scope-control.ts
 
 Use existing local style if a better fit exists.
 
-The enforcement policy must be deterministic.
-
-## Mode selection
-
-Support explicit mode selection through the existing CLI style if possible.
-
-Preferred flag:
-
---enforcement shadow
---enforcement advisory
---enforcement blocking
-
-Also support manifest mode selection if the task manifest structure has a safe place for it.
-
-Suggested manifest field if needed:
-
-enforcementMode
-
-Precedence must be:
-
-explicit CLI flag
-task manifest enforcementMode
-default shadow
-
-Do not overload task mode values such as read_only or controlled_mutation.
-
-Invalid mode must produce a clear command error.
+The implementation must be deterministic and must not duplicate proof evaluation logic.
 
 ## CLI behavior
 
-check-run must still write proof artifacts before applying blocking enforcement when possible.
+Add a command if it fits current package style:
 
-In shadow and advisory mode, proof failed or partial should not cause nonzero exit.
+npm run summary:open -- <runDir>
 
-In blocking mode, proof failed, partial, or not_proven should cause nonzero exit after artifacts are written.
+The command should:
 
-The enforcement result must record the intended exit code.
+read existing proof artifacts
+generate open-obligations-summary.json
+print a concise summary
+exit nonzero only for command or artifact errors
+
+If optional artifacts such as repair-plan.json or enforcement.json are missing, generate the best summary from available verdict and ledger artifacts.
 
 ## Report behavior
 
-report.md must include an Enforcement section when enforcement.json exists.
-
-The section should show:
-
-mode
-source verdict
-would block
-did block
-reason
-open blocking obligation count
-repair plan availability
+report.md may include a concise Open Obligations Summary section when open-obligations-summary.json exists.
 
 The report must remain a projection only.
 
@@ -144,15 +140,15 @@ The report must remain a projection only.
 
 Add schema support if it fits current artifact contract style:
 
-schemas/enforcement.schema.json
+schemas/open-obligations-summary.schema.json
 
-Include enforcement.json in validate:artifacts if this is small and consistent.
+Include open-obligations-summary.json in validate:artifacts if small and consistent.
 
-Do not require enforcement.json for old runs that do not have it.
+Do not require this artifact for old runs that do not have it.
 
 ## Fixtures and regeneration
 
-Update fixtures:regen if serialized fixtures now include enforcement.json.
+Update fixtures:regen if serialized fixtures should include open-obligations-summary.json.
 
 Serialized fixtures must remain deterministic.
 
@@ -162,19 +158,20 @@ Do not change existing expected proof verdicts.
 
 Add tests for:
 
-shadow mode with proven verdict
-shadow mode with failed verdict
-advisory mode with partial or failed verdict
-blocking mode with proven verdict
-blocking mode with failed verdict
-blocking mode with partial or not_proven verdict
-invalid mode error
-mode precedence
-enforcement result does not alter verdict
-report projects enforcement result
-artifact validation if schema is added
+summary generated for proven run
+summary generated for failed run with open blocking obligations
+summary generated for partial or not proven run
+summary generated when repair-plan.json is missing
+summary generated when enforcement.json is missing
+bounded summary does not include full ledger or full verification output
+summary does not alter verdict
+summary does not alter ledger
+summary does not alter enforcement
+schema validation if schema is added
+command works on a run directory
+report projection if added
 
-Keep all existing v0.1 through v0.9.1 behavior passing.
+Keep all existing v0.1 through v0.10 behavior passing.
 
 ## Tools to use
 
@@ -190,12 +187,7 @@ npm run typecheck
 npm test
 git diff --check
 
-Also run manual workflows for:
-
-shadow failed or partial run
-advisory failed or partial run
-blocking failed or partial run
-blocking proven run
+Also run a manual workflow that generates open-obligations-summary.json for a failed or partial run.
 
 If fixtures:regen is updated, run:
 
@@ -209,16 +201,15 @@ Do not push.
 
 ## Definition of Done
 
-v0.10 is done only if:
+v0.10.1 is done only if:
 
-shadow, advisory, and blocking modes exist
-enforcement.json is generated
-enforcement is derived from verdict and open blocking obligations
-enforcement does not change proof verdict
-blocking mode exits nonzero for failed, partial, or not_proven proof verdict
-shadow and advisory modes do not block on proof verdict
-report shows enforcement summary
-tests cover mode behavior and precedence
+open-obligations-summary.json can be generated
+summary is derived only from existing proof artifacts
+summary is compact and bounded
+summary exposes open blocking obligations and next evidence needs
+summary includes artifact paths instead of full artifact bodies
+summary does not affect verdict, ledger, repair plan, or enforcement
+tests cover missing optional artifacts
 typecheck passes
 tests pass
 git diff --check passes

@@ -14,7 +14,8 @@
     "verify:manifest": "tsx src/adapters/pi-shadow/verify-manifest.ts",
     "fixtures:regen": "tsx src/adapters/pi-shadow/regenerate-fixtures.ts",
     "repair:plan": "tsx src/adapters/pi-shadow/repair-plan.ts",
-    "validate:artifacts": "tsx src/adapters/pi-shadow/validate-artifacts.ts"
+    "validate:artifacts": "tsx src/adapters/pi-shadow/validate-artifacts.ts",
+    "summary:open": "tsx src/adapters/pi-shadow/open-obligations-summary-cli.ts"
   },
   "devDependencies": {
     "@types/node": "^25.0.0",

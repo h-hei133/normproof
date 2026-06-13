@@ -6,7 +6,8 @@ import {
   validateLedgerText,
   validateEnforcementText,
   validateRepairPlanText,
-  validateVerificationRunsText
+  validateVerificationRunsText,
+  validateOpenObligationsSummaryText
 } from "../../core/artifact-contracts.js";
 import { validationResult, type ArtifactValidationResult } from "../../core/schema-validation.js";
 
@@ -31,10 +32,12 @@ async function main(): Promise<void> {
   const verificationRunsText = await readOptionalText(join(evidenceDir, "verification-runs.json"));
   const repairPlanText = await readOptionalText(join(runDir, "repair-plan.json"));
   const enforcementText = await readOptionalText(join(runDir, "enforcement.json"));
+  const summaryText = await readOptionalText(join(runDir, "open-obligations-summary.json"));
   const results: ArtifactValidationResult[] = [
     ...(verificationRunsText !== undefined ? [validateVerificationRunsText(verificationRunsText)] : []),
     ...(repairPlanText !== undefined ? [validateRepairPlanText(repairPlanText)] : []),
     ...(enforcementText !== undefined ? [validateEnforcementText(enforcementText)] : []),
+    ...(summaryText !== undefined ? [validateOpenObligationsSummaryText(summaryText)] : []),
     ledgerText !== undefined
       ? validateLedgerText(ledgerText)
       : validationResult("ledger.json", LEDGER_V0_8_SCHEMA_ID, LEDGER_V0_8_SCHEMA_VERSION, [

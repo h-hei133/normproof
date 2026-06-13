@@ -25,6 +25,34 @@ Reason: Shadow mode records that the proof verdict would block in blocking mode 
 Open blocking obligations: 6
 Repair plan available: no
 
+## Open Obligations Summary
+Capacity status: **exceeded**
+Total open blocking: 6
+Estimated token budget: **high** (Requires full context analysis.)
+
+### Open Blocking Obligations
+- **mutation_policy_respected** (missing): Task mutation policy is respected by deterministic evidence (Gaps: missing_evidence; Needed: changed_files, verification_command, verification_exit_code)
+- **verification_command_captured** (missing): Verification command was captured (Gaps: missing_evidence; Needed: verification_command)
+- **verification_passed** (missing): Required verification passed (Gaps: missing_evidence, missing_verification_command; Needed: verification_exit_code, verification_output)
+- **final_answer_mentions_verification_if_required** (missing): Final answer mentions required verification (Gaps: missing_evidence, untrusted_evidence; Needed: verification_command)
+- **controlled_mutation_evidence_present_when_mutation_allowed** (missing): Controlled mutation evidence is present when mutation is allowed (Gaps: missing_evidence; Needed: changed_files, verification_command, verification_exit_code)
+
+### Top Proof Gaps
+- mutation_policy_respected: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
+- mutation_policy_respected: missing_evidence (Required evidence verification_command is not present in the evidence registry.)
+- mutation_policy_respected: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
+- verification_command_captured: missing_evidence (Required evidence verification_command is not present in the evidence registry.)
+- verification_passed: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
+
+### Next Evidence Needed
+- changed_files
+- verification_command
+- verification_exit_code
+- verification_output
+
+### Repair Item Summaries
+- none
+
 ## Proof Ledger
 Ledger status: open
 Open obligations: 6

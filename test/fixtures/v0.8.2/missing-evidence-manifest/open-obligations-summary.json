@@ -1,0 +1,143 @@
+{
+  "summaryVersion": "0.10.1",
+  "runId": "missing-evidence-manifest",
+  "sourceVerdict": "partial",
+  "enforcementMode": "shadow",
+  "wouldBlock": true,
+  "didBlock": false,
+  "openBlockingObligationCount": 6,
+  "openBlockingObligations": [
+    {
+      "obligationId": "mutation_policy_respected",
+      "title": "Task mutation policy is respected by deterministic evidence",
+      "status": "missing",
+      "blocking": true,
+      "topGapTypes": [
+        "missing_evidence"
+      ],
+      "neededEvidence": [
+        "changed_files",
+        "verification_command",
+        "verification_exit_code"
+      ],
+      "repairItemIds": []
+    },
+    {
+      "obligationId": "verification_command_captured",
+      "title": "Verification command was captured",
+      "status": "missing",
+      "blocking": true,
+      "topGapTypes": [
+        "missing_evidence"
+      ],
+      "neededEvidence": [
+        "verification_command"
+      ],
+      "repairItemIds": []
+    },
+    {
+      "obligationId": "verification_passed",
+      "title": "Required verification passed",
+      "status": "missing",
+      "blocking": true,
+      "topGapTypes": [
+        "missing_evidence",
+        "missing_verification_command"
+      ],
+      "neededEvidence": [
+        "verification_exit_code",
+        "verification_output"
+      ],
+      "repairItemIds": []
+    },
+    {
+      "obligationId": "final_answer_mentions_verification_if_required",
+      "title": "Final answer mentions required verification",
+      "status": "missing",
+      "blocking": true,
+      "topGapTypes": [
+        "missing_evidence",
+        "untrusted_evidence"
+      ],
+      "neededEvidence": [
+        "verification_command"
+      ],
+      "repairItemIds": []
+    },
+    {
+      "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
+      "title": "Controlled mutation evidence is present when mutation is allowed",
+      "status": "missing",
+      "blocking": true,
+      "topGapTypes": [
+        "missing_evidence"
+      ],
+      "neededEvidence": [
+        "changed_files",
+        "verification_command",
+        "verification_exit_code"
+      ],
+      "repairItemIds": []
+    }
+  ],
+  "topProofGaps": [
+    {
+      "obligationId": "mutation_policy_respected",
+      "kind": "missing_evidence",
+      "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence.",
+      "requiredEvidenceKind": "changed_files",
+      "evidenceId": "changed_files"
+    },
+    {
+      "obligationId": "mutation_policy_respected",
+      "kind": "missing_evidence",
+      "reason": "Required evidence verification_command is not present in the evidence registry.",
+      "requiredEvidenceKind": "verification_command"
+    },
+    {
+      "obligationId": "mutation_policy_respected",
+      "kind": "missing_evidence",
+      "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
+      "requiredEvidenceKind": "verification_exit_code"
+    },
+    {
+      "obligationId": "verification_command_captured",
+      "kind": "missing_evidence",
+      "reason": "Required evidence verification_command is not present in the evidence registry.",
+      "requiredEvidenceKind": "verification_command"
+    },
+    {
+      "obligationId": "verification_passed",
+      "kind": "missing_evidence",
+      "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
+      "requiredEvidenceKind": "verification_exit_code"
+    }
+  ],
+  "nextEvidenceNeeded": [
+    "changed_files",
+    "verification_command",
+    "verification_exit_code",
+    "verification_output"
+  ],
+  "repairItemSummaries": [],
+  "artifactPaths": {
+    "verdict": "verdict.json",
+    "ledger": "ledger.json",
+    "enforcement": "enforcement.json",
+    "report": "report.md"
+  },
+  "scopeHints": {
+    "capacityStatus": "exceeded",
+    "totalGapsCount": 21,
+    "totalObligationsCount": 6,
+    "totalRepairItemsCount": 0,
+    "isTruncated": true,
+    "message": "High volume of open obligations/gaps. Immediate repair required."
+  },
+  "tokenBudgetHint": {
+    "estimatedCategory": "high",
+    "recommendedLimit": 8000,
+    "contextSizeRecommendation": "Requires full context analysis."
+  },
+  "createdAt": "2026-06-11T00:00:00.000Z"
+}

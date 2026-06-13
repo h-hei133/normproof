@@ -25,6 +25,23 @@ Reason: Proof verdict is proven; enforcement does not block.
 Open blocking obligations: 0
 Repair plan available: no
 
+## Open Obligations Summary
+Capacity status: **healthy**
+Total open blocking: 0
+Estimated token budget: **low** (Suitable for low-context analysis.)
+
+### Open Blocking Obligations
+- none
+
+### Top Proof Gaps
+- none
+
+### Next Evidence Needed
+- none
+
+### Repair Item Summaries
+- none
+
 ## Proof Ledger
 Ledger status: satisfied
 Open obligations: 0

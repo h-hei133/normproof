@@ -2,6 +2,7 @@ import type { Obligation, Verdict } from "../../core/types.js";
 import type { ProofObligationLedger } from "../../core/proof-ledger.js";
 import type { RepairPlan } from "../../core/repair-plan.js";
 import type { EnforcementResult } from "../../core/enforcement-result.js";
+import type { OpenObligationsSummary } from "../../core/open-obligations-summary.js";
 import type { TaskManifest } from "../../core/task-manifest.js";
 
 type ReportOptions = {
@@ -10,6 +11,7 @@ type ReportOptions = {
   repairPlan?: RepairPlan;
   repairPlanValidationErrors?: string[];
   enforcement?: EnforcementResult;
+  openObligationsSummary?: OpenObligationsSummary;
 };
 
 function suggestedNextAction(verdict: Verdict): string {
@@ -254,6 +256,41 @@ Repair plan available: ${yesNo(enforcement.repairPlanAvailable)}
 `;
 }
 
+function formatOpenObligationsSummarySection(summary: OpenObligationsSummary | undefined): string {
+  if (!summary) return "";
+
+  const obLines = summary.openBlockingObligations.map(
+    (ob) => `- **${ob.obligationId}** (${ob.status}): ${ob.title} (Gaps: ${ob.topGapTypes.join(", ")}; Needed: ${ob.neededEvidence.join(", ")})`
+  ).join("\n");
+
+  const repairLines = summary.repairItemSummaries.map(
+    (item) => `- [${item.priority.toUpperCase()}] ${item.obligationId}: ${item.gapType} (${item.owner}) -> Need: ${item.nextEvidenceNeeded}`
+  ).join("\n");
+
+  const gapsLines = summary.topProofGaps.map(
+    (gap) => `- ${gap.obligationId}: ${gap.kind} (${gap.reason})`
+  ).join("\n");
+
+  return `
+## Open Obligations Summary
+Capacity status: **${summary.scopeHints.capacityStatus}**
+Total open blocking: ${summary.openBlockingObligationCount}
+Estimated token budget: **${summary.tokenBudgetHint.estimatedCategory}** (${summary.tokenBudgetHint.contextSizeRecommendation})
+
+### Open Blocking Obligations
+${obLines || "- none"}
+
+### Top Proof Gaps
+${gapsLines || "- none"}
+
+### Next Evidence Needed
+${summary.nextEvidenceNeeded.map((ev) => `- ${ev}`).join("\n") || "- none"}
+
+### Repair Item Summaries
+${repairLines || "- none"}
+`;
+}
+
 export function formatReport(verdict: Verdict, options: ReportOptions = {}): string {
   const problemObligations = verdict.obligations.filter(
     (obligation) => obligation.blocking && obligation.status !== "satisfied"
@@ -266,7 +303,8 @@ export function formatReport(verdict: Verdict, options: ReportOptions = {}): str
     options.repairPlan,
     options.repairPlanValidationErrors
   );
-  const projectionSections = `${formatEnforcementSection(options.enforcement)}${formatLedgerSection(options.ledger)}${repairPlanSection || "\n"}`;
+  const summarySection = formatOpenObligationsSummarySection(options.openObligationsSummary);
+  const projectionSections = `${formatEnforcementSection(options.enforcement)}${summarySection}${formatLedgerSection(options.ledger)}${repairPlanSection || "\n"}`;
 
   return `# NormProof Report
 

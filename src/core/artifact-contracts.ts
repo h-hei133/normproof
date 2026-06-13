@@ -18,6 +18,9 @@ export const LEDGER_V0_8_SCHEMA_VERSION = "0.8";
 export const VERIFICATION_RUNS_SCHEMA_VERSION = "0.8";
 export const REPAIR_PLAN_SCHEMA_VERSION = "0.9";
 export const ENFORCEMENT_SCHEMA_VERSION = "0.10";
+export const OPEN_OBLIGATIONS_SUMMARY_SCHEMA_ID =
+  "https://normproof.local/schemas/open-obligations-summary.schema.json";
+export const OPEN_OBLIGATIONS_SUMMARY_SCHEMA_VERSION = "0.10.1";
 
 export type ArtifactSchemaContract = {
   artifactPath: string;
@@ -635,11 +638,201 @@ export function validateEnforcementText(
   return parsed.result ?? validateEnforcementArtifact(parsed.value, artifactPath);
 }
 
+function validateOpenObligationSummaryEntry(
+  ob: unknown,
+  index: number,
+  errors: string[]
+): void {
+  const path = `openBlockingObligations[${index}]`;
+
+  if (!requireObject(ob, path, errors)) return;
+
+  requireString(ob.obligationId, `${path}.obligationId`, errors);
+  requireString(ob.title, `${path}.title`, errors);
+  validateStatus(ob.status, `${path}.status`, ["missing", "failed"], errors);
+  requireBoolean(ob.blocking, `${path}.blocking`, errors);
+  if (ob.blocking !== true) {
+    errors.push(`${path}.blocking must be true.`);
+  }
+
+  validateStringArrayEntries(ob.topGapTypes, `${path}.topGapTypes`, errors);
+  validateStringArrayEntries(ob.neededEvidence, `${path}.neededEvidence`, errors);
+  validateStringArrayEntries(ob.repairItemIds, `${path}.repairItemIds`, errors);
+}
+
+function validateSummaryProofGap(
+  gap: unknown,
+  index: number,
+  errors: string[]
+): void {
+  const path = `topProofGaps[${index}]`;
+
+  if (!requireObject(gap, path, errors)) return;
+
+  requireString(gap.obligationId, `${path}.obligationId`, errors);
+  requireString(gap.kind, `${path}.kind`, errors);
+  if (typeof gap.reason !== "string") {
+    errors.push(`${path}.reason must be a string.`);
+  }
+  if (gap.evidenceId !== undefined && typeof gap.evidenceId !== "string") {
+    errors.push(`${path}.evidenceId must be a string.`);
+  }
+  if (gap.requiredEvidenceKind !== undefined && typeof gap.requiredEvidenceKind !== "string") {
+    errors.push(`${path}.requiredEvidenceKind must be a string.`);
+  }
+  if (gap.declaredCommand !== undefined && typeof gap.declaredCommand !== "string") {
+    errors.push(`${path}.declaredCommand must be a string.`);
+  }
+}
+
+function validateSummaryRepairItem(
+  item: unknown,
+  index: number,
+  errors: string[]
+): void {
+  const path = `repairItemSummaries[${index}]`;
+
+  if (!requireObject(item, path, errors)) return;
+
+  requireString(item.id, `${path}.id`, errors);
+  requireString(item.obligationId, `${path}.obligationId`, errors);
+  requireString(item.gapType, `${path}.gapType`, errors);
+  requireString(item.owner, `${path}.owner`, errors);
+  validateStatus(item.priority, `${path}.priority`, ["high", "medium", "low"], errors);
+  if (typeof item.nextEvidenceNeeded !== "string") {
+    errors.push(`${path}.nextEvidenceNeeded must be a string.`);
+  }
+}
+
+export function validateOpenObligationsSummaryArtifact(
+  artifact: unknown,
+  artifactPath = "open-obligations-summary.json"
+): ArtifactValidationResult {
+  const errors: string[] = [];
+
+  if (!requireObject(artifact, "artifact", errors)) {
+    return validationResult(
+      artifactPath,
+      OPEN_OBLIGATIONS_SUMMARY_SCHEMA_ID,
+      OPEN_OBLIGATIONS_SUMMARY_SCHEMA_VERSION,
+      errors
+    );
+  }
+
+  if (artifact.summaryVersion !== "0.10.1") {
+    errors.push("summaryVersion must be 0.10.1.");
+  }
+
+  requireString(artifact.runId, "runId", errors);
+  validateStatus(
+    artifact.sourceVerdict,
+    "sourceVerdict",
+    ["proven", "partial", "failed", "not_proven"],
+    errors
+  );
+  validateStatus(
+    artifact.enforcementMode,
+    "enforcementMode",
+    ["shadow", "advisory", "blocking"],
+    errors
+  );
+  requireBoolean(artifact.wouldBlock, "wouldBlock", errors);
+  requireBoolean(artifact.didBlock, "didBlock", errors);
+  requireInteger(artifact.openBlockingObligationCount, "openBlockingObligationCount", errors);
+
+  if (requireArray(artifact.openBlockingObligations, "openBlockingObligations", errors)) {
+    artifact.openBlockingObligations.forEach((ob, index) => {
+      validateOpenObligationSummaryEntry(ob, index, errors);
+    });
+  }
+
+  if (requireArray(artifact.topProofGaps, "topProofGaps", errors)) {
+    artifact.topProofGaps.forEach((gap, index) => {
+      validateSummaryProofGap(gap, index, errors);
+    });
+  }
+
+  validateStringArrayEntries(artifact.nextEvidenceNeeded, "nextEvidenceNeeded", errors);
+
+  if (requireArray(artifact.repairItemSummaries, "repairItemSummaries", errors)) {
+    artifact.repairItemSummaries.forEach((item, index) => {
+      validateSummaryRepairItem(item, index, errors);
+    });
+  }
+
+  if (requireObject(artifact.artifactPaths, "artifactPaths", errors)) {
+    const paths = artifact.artifactPaths;
+    const allowedKeys = ["verdict", "ledger", "repairPlan", "enforcement", "report"];
+    Object.keys(paths).forEach((key) => {
+      if (!allowedKeys.includes(key)) {
+        errors.push(`artifactPaths contains invalid key "${key}".`);
+      } else if (typeof paths[key] !== "string") {
+        errors.push(`artifactPaths.${key} must be a string.`);
+      }
+    });
+  }
+
+  if (requireObject(artifact.scopeHints, "scopeHints", errors)) {
+    const hints = artifact.scopeHints;
+    validateStatus(
+      hints.capacityStatus,
+      "scopeHints.capacityStatus",
+      ["healthy", "warning", "exceeded"],
+      errors
+    );
+    requireInteger(hints.totalGapsCount, "scopeHints.totalGapsCount", errors);
+    requireInteger(hints.totalObligationsCount, "scopeHints.totalObligationsCount", errors);
+    requireInteger(hints.totalRepairItemsCount, "scopeHints.totalRepairItemsCount", errors);
+    requireBoolean(hints.isTruncated, "scopeHints.isTruncated", errors);
+    if (typeof hints.message !== "string") {
+      errors.push("scopeHints.message must be a string.");
+    }
+  }
+
+  if (requireObject(artifact.tokenBudgetHint, "tokenBudgetHint", errors)) {
+    const hint = artifact.tokenBudgetHint;
+    validateStatus(
+      hint.estimatedCategory,
+      "tokenBudgetHint.estimatedCategory",
+      ["low", "medium", "high"],
+      errors
+    );
+    requireInteger(hint.recommendedLimit, "tokenBudgetHint.recommendedLimit", errors);
+    if (typeof hint.contextSizeRecommendation !== "string") {
+      errors.push("tokenBudgetHint.contextSizeRecommendation must be a string.");
+    }
+  }
+
+  requireString(artifact.createdAt, "createdAt", errors);
+
+  return validationResult(
+    artifactPath,
+    OPEN_OBLIGATIONS_SUMMARY_SCHEMA_ID,
+    OPEN_OBLIGATIONS_SUMMARY_SCHEMA_VERSION,
+    errors
+  );
+}
+
+export function validateOpenObligationsSummaryText(
+  text: string,
+  artifactPath = "open-obligations-summary.json"
+): ArtifactValidationResult {
+  const parsed = parseJsonArtifact(
+    text,
+    artifactPath,
+    OPEN_OBLIGATIONS_SUMMARY_SCHEMA_ID,
+    OPEN_OBLIGATIONS_SUMMARY_SCHEMA_VERSION
+  );
+
+  return parsed.result ?? validateOpenObligationsSummaryArtifact(parsed.value, artifactPath);
+}
+
 export function validateRunArtifactObjects(input: {
   ledger: unknown;
   verificationRuns?: unknown;
   repairPlan?: unknown;
   enforcement?: unknown;
+  openObligationsSummary?: unknown;
 }): RunArtifactValidation {
   const results = [
     ...(input.verificationRuns !== undefined
@@ -647,6 +840,9 @@ export function validateRunArtifactObjects(input: {
       : []),
     ...(input.repairPlan !== undefined ? [validateRepairPlanArtifact(input.repairPlan)] : []),
     ...(input.enforcement !== undefined ? [validateEnforcementArtifact(input.enforcement)] : []),
+    ...(input.openObligationsSummary !== undefined
+      ? [validateOpenObligationsSummaryArtifact(input.openObligationsSummary)]
+      : []),
     validateLedgerArtifact(input.ledger)
   ];
 
@@ -661,6 +857,7 @@ export function validateRunArtifactTexts(input: {
   verificationRunsText?: string;
   repairPlanText?: string;
   enforcementText?: string;
+  openObligationsSummaryText?: string;
 }): RunArtifactValidation {
   const results = [
     ...(input.verificationRunsText !== undefined
@@ -668,6 +865,9 @@ export function validateRunArtifactTexts(input: {
       : []),
     ...(input.repairPlanText !== undefined ? [validateRepairPlanText(input.repairPlanText)] : []),
     ...(input.enforcementText !== undefined ? [validateEnforcementText(input.enforcementText)] : []),
+    ...(input.openObligationsSummaryText !== undefined
+      ? [validateOpenObligationsSummaryText(input.openObligationsSummaryText)]
+      : []),
     validateLedgerText(input.ledgerText)
   ];
 
