@@ -1,6 +1,8 @@
 import type { CompiledObligation, CompiledProofGap, VerificationCommandMatch } from "./compiled-obligations.js";
 import type { EvidenceKind, EvidenceRegistry, EvidenceRegistryItem } from "./evidence-registry.js";
 import type { ProofGap } from "./proof-gaps.js";
+import type { TaskManifest } from "./task-manifest.js";
+import { isPathAllowed } from "./wildcard-matcher.js";
 import type { EvidenceAuthority } from "./types.js";
 
 export type EvidenceBindingStatus =
@@ -31,6 +33,7 @@ export type EvidenceBindingResult = {
 
 export type EvidenceBindingOptions = {
   verificationCommandMatch?: VerificationCommandMatch;
+  taskManifest?: TaskManifest;
 };
 
 const AUTHORITY_RANK: Record<EvidenceAuthority, number> = {
@@ -103,7 +106,9 @@ function proofGapForCompiled(
   }
 
   if (
-    (proofGap.kind === "mutation_not_accounted" || proofGap.kind === "missing_evidence") &&
+    (proofGap.kind === "mutation_not_accounted" ||
+      proofGap.kind === "missing_evidence" ||
+      proofGap.kind === "unauthorized_mutation") &&
     requiredEvidenceKind === "changed_files"
   ) {
     return proofGap;
@@ -122,7 +127,12 @@ function proofGapForCompiled(
 
 function bindingStatusForProofGap(proofGap: CompiledProofGap): EvidenceBindingStatus {
   if (proofGap.kind === "captured_command_mismatch") return "mismatched";
-  if (proofGap.kind === "verification_failed" || proofGap.kind === "unexpected_mutation") return "failed";
+  if (
+    proofGap.kind === "verification_failed" ||
+    proofGap.kind === "unexpected_mutation" ||
+    proofGap.kind === "unauthorized_mutation"
+  )
+    return "failed";
   return "missing";
 }
 
@@ -329,6 +339,7 @@ export function bindEvidenceToCompiledObligations(
   }
 
   addCommandBindings(bindings, proofGaps, registry, options.verificationCommandMatch);
+
 
   return {
     bindings,

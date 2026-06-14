@@ -18,6 +18,7 @@ export type TokenBudgetHint = {
 const FAILED_PROOF_GAP_KINDS: Record<string, boolean> = {
   verification_failed: true,
   unexpected_mutation: true,
+  unauthorized_mutation: true,
   contradictory_evidence: true
 };
 

@@ -14,6 +14,7 @@ export type VerdictDerivationSummary = {
 const FAILED_PROOF_GAP_KINDS = new Set<ProofGap["kind"]>([
   "verification_failed",
   "unexpected_mutation",
+  "unauthorized_mutation",
   "contradictory_evidence"
 ]);
 

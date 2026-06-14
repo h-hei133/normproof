@@ -1,0 +1,265 @@
+import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import {
+  validateInitInput,
+  validateInitOutput,
+  validateCaptureBeforeInput,
+  validateCaptureBeforeOutput,
+  validateCaptureAfterInput,
+  validateCaptureAfterOutput,
+  validateVerifyInput,
+  validateVerifyOutput,
+  validateCheckInput,
+  validateCheckOutput,
+  type InitInput,
+  type CaptureBeforeInput,
+  type CaptureAfterInput,
+  type VerifyInput,
+  type CheckInput,
+  type CheckOutput
+} from "../../core/interface-contracts.js";
+import { parseTaskManifest } from "../../core/task-manifest.js";
+import { evaluateCompiledRun, compileNormProfile } from "../../core/norm-engine.js";
+import { loadNormProfile, DEFAULT_NORM_PROFILE_ID } from "../../core/norm-profile.js";
+import { buildProofLedger } from "../../core/proof-ledger.js";
+import { evaluateEnforcement } from "../../core/enforcement-policy.js";
+import { generateOpenObligationsSummary } from "../../core/open-obligations-summary.js";
+import { formatReport } from "../pi-shadow/report.js";
+import type { TaskMode } from "../../core/task-manifest.js";
+import type { RunInputs } from "../../core/truth-kernel.js";
+
+type ScenarioData = {
+  taskId: string;
+  workspace: string;
+  goal: string;
+  allowsMutation: boolean;
+  mode?: TaskMode;
+  enforcementMode?: string;
+  verificationCommands?: string[][];
+  includePatterns?: string[];
+  excludePatterns?: string[];
+  gitStatusBefore?: string;
+  gitDiffBefore?: string;
+  gitStatusAfter?: string;
+  gitDiffAfter?: string;
+  mutatedFiles?: string[];
+  verificationRuns?: Array<{
+    command: string[];
+    exitCode: number;
+    output: string;
+  }>;
+};
+
+export async function runVirtualHost(scenarioDirInput: string): Promise<void> {
+  const scenarioDir = resolve(scenarioDirInput);
+  await mkdir(scenarioDir, { recursive: true });
+
+  const scenarioPath = join(scenarioDir, "scenario.json");
+  let scenarioText: string;
+  try {
+    scenarioText = await readFile(scenarioPath, "utf8");
+  } catch (error) {
+    throw new Error(`Failed to read scenario.json at ${scenarioPath}: ${(error as Error).message}`);
+  }
+
+  const scenario = JSON.parse(scenarioText) as ScenarioData;
+
+  // 1. Init Phase
+  const initInputRaw: InitInput = {
+    taskId: scenario.taskId,
+    workspace: scenario.workspace,
+    goal: scenario.goal,
+    allowsMutation: scenario.allowsMutation,
+    mode: scenario.mode,
+    enforcementMode: scenario.enforcementMode,
+    verificationCommands: scenario.verificationCommands,
+    includePatterns: scenario.includePatterns,
+    excludePatterns: scenario.excludePatterns
+  };
+
+  const initInput = validateInitInput(initInputRaw);
+
+  const manifest = parseTaskManifest(
+    JSON.stringify({
+      version: "0.5",
+      taskId: initInput.taskId,
+      workspace: initInput.workspace,
+      goal: initInput.goal,
+      allowsMutation: initInput.allowsMutation,
+      mode: initInput.mode ?? "software-dev",
+      enforcementMode: initInput.enforcementMode ?? "shadow",
+      verification: {
+        required: !!(initInput.verificationCommands && initInput.verificationCommands.length > 0),
+        commands: initInput.verificationCommands ?? []
+      },
+      constraints: {
+        includePatterns: initInput.includePatterns,
+        excludePatterns: initInput.excludePatterns
+      }
+    }),
+    "task.json"
+  );
+
+  const initOutput = validateInitOutput({ manifest });
+  await writeFile(join(scenarioDir, "task.json"), JSON.stringify(initOutput.manifest, null, 2) + "\n", "utf8");
+
+  // 2. Capture Before Phase
+  const beforeInputRaw: CaptureBeforeInput = {
+    workspace: initInput.workspace
+  };
+  const beforeInput = validateCaptureBeforeInput(beforeInputRaw);
+
+  const beforeOutput = validateCaptureBeforeOutput({
+    gitStatusBefore: scenario.gitStatusBefore ?? "nothing to commit, working tree clean\n",
+    gitDiffBefore: scenario.gitDiffBefore ?? ""
+  });
+
+  const evidenceDir = join(scenarioDir, "evidence");
+  await mkdir(evidenceDir, { recursive: true });
+  await writeFile(join(evidenceDir, "git-status-before.porcelain"), beforeOutput.gitStatusBefore, "utf8");
+  await writeFile(join(evidenceDir, "git-diff-before.patch"), beforeOutput.gitDiffBefore, "utf8");
+
+  // 3. Capture After Phase
+  const afterInputRaw: CaptureAfterInput = {
+    workspace: beforeInput.workspace
+  };
+  const _afterInput = validateCaptureAfterInput(afterInputRaw);
+
+  const afterOutput = validateCaptureAfterOutput({
+    gitStatusAfter: scenario.gitStatusAfter ?? "nothing to commit, working tree clean\n",
+    gitDiffAfter: scenario.gitDiffAfter ?? "",
+    changedFiles: scenario.mutatedFiles ?? []
+  });
+
+  await writeFile(join(evidenceDir, "git-status-after.porcelain"), afterOutput.gitStatusAfter, "utf8");
+  await writeFile(join(evidenceDir, "git-diff-after.patch"), afterOutput.gitDiffAfter, "utf8");
+  await writeFile(join(evidenceDir, "changed-files.txt"), afterOutput.changedFiles.join("\n") + "\n", "utf8");
+
+  // 4. Verify Phase
+  const runs = [];
+  if (scenario.verificationRuns) {
+    for (const rawRun of scenario.verificationRuns) {
+      const verifyInputRaw: VerifyInput = {
+        command: rawRun.command
+      };
+      const verifyInput = validateVerifyInput(verifyInputRaw);
+
+      const verifyOutput = validateVerifyOutput({
+        command: verifyInput.command,
+        exitCode: rawRun.exitCode,
+        output: rawRun.output
+      });
+
+      runs.push({
+        command: verifyOutput.command,
+        commandText: verifyOutput.command.join(" "),
+        exitCode: verifyOutput.exitCode,
+        output: verifyOutput.output
+      });
+    }
+  }
+
+  if (runs.length > 0) {
+    const runsArtifact = {
+      version: "0.8",
+      runs
+    };
+    await writeFile(join(evidenceDir, "verification-runs.json"), JSON.stringify(runsArtifact, null, 2) + "\n", "utf8");
+  }
+
+  // 5. Check Phase
+  const firstRun = runs[0];
+  const runInputs: RunInputs = {
+    runId: initInput.taskId,
+    taskText: initInput.goal,
+    finalAnswer: "Simulated final answer. Ran npm test.\n",
+    gitStatus: scenario.gitStatusAfter ?? "nothing to commit, working tree clean\n",
+    gitDiff: scenario.gitDiffAfter ?? "",
+    gitStatusBeforePorcelain: beforeOutput.gitStatusBefore,
+    gitDiffBefore: beforeOutput.gitDiffBefore,
+    gitStatusAfterPorcelain: afterOutput.gitStatusAfter,
+    gitDiffAfter: afterOutput.gitDiffAfter,
+    changedFilesText: afterOutput.changedFiles.join("\n") + "\n",
+    verificationCommand: firstRun ? firstRun.commandText : undefined,
+    verificationOutput: firstRun ? firstRun.output : undefined,
+    verificationExitCode: firstRun ? String(firstRun.exitCode) : undefined,
+    verificationRunsJson: runs.length > 0 ? JSON.stringify({ version: "0.8", runs }) : undefined,
+    taskAllowsMutation: initInput.allowsMutation
+  };
+
+  const checkInputRaw: CheckInput = {
+    inputs: runInputs,
+    taskManifest: initOutput.manifest,
+    enforcementMode: initOutput.manifest.enforcementMode
+  };
+
+  const checkInput = validateCheckInput(checkInputRaw);
+
+  const profile = await loadNormProfile(checkInput.taskManifest?.normProfile ?? DEFAULT_NORM_PROFILE_ID);
+  const compiledRun = evaluateCompiledRun(
+    checkInput.inputs,
+    compileNormProfile(profile, checkInput.taskManifest!),
+    checkInput.taskManifest!
+  );
+
+  const ledger = buildProofLedger(compiledRun.verdict, {
+    taskManifest: checkInput.taskManifest,
+    inputs: checkInput.inputs,
+    compiledObligations: compiledRun.compiledObligations
+  });
+
+  const enforcement = evaluateEnforcement(compiledRun.verdict, {
+    mode: checkInput.taskManifest?.enforcementMode ?? "shadow",
+    repairPlanAvailable: false
+  });
+
+  const summary = generateOpenObligationsSummary({
+    verdict: compiledRun.verdict,
+    ledger,
+    enforcement
+  });
+
+  const report = formatReport(compiledRun.verdict, {
+    taskManifest: checkInput.taskManifest,
+    ledger,
+    enforcement,
+    openObligationsSummary: summary
+  });
+
+  const checkOutputRaw: CheckOutput = {
+    verdict: compiledRun.verdict,
+    ledger,
+    enforcement,
+    summary,
+    report
+  };
+
+  const checkOutput = validateCheckOutput(checkOutputRaw);
+
+  // Write outputs
+  await writeFile(join(scenarioDir, "verdict.json"), JSON.stringify(checkOutput.verdict, null, 2) + "\n", "utf8");
+  await writeFile(join(scenarioDir, "ledger.json"), JSON.stringify(checkOutput.ledger, null, 2) + "\n", "utf8");
+  await writeFile(join(scenarioDir, "enforcement.json"), JSON.stringify(checkOutput.enforcement, null, 2) + "\n", "utf8");
+  await writeFile(join(scenarioDir, "open-obligations-summary.json"), JSON.stringify(checkOutput.summary, null, 2) + "\n", "utf8");
+  await writeFile(join(scenarioDir, "report.md"), checkOutput.report, "utf8");
+
+  console.log(`Simulation completed successfully for scenario: ${scenario.taskId}`);
+  console.log(`Verdict: ${checkOutput.verdict.status}`);
+}
+
+async function main(): Promise<void> {
+  const scenarioDirArg = process.argv[2];
+  if (!scenarioDirArg) {
+    throw new Error("Usage: npm run virtual-host:run -- <scenarioDir>");
+  }
+
+  await runVirtualHost(scenarioDirArg);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  main().catch((error: unknown) => {
+    console.error(`Simulation failed: ${(error as Error).message}`);
+    process.exit(1);
+  });
+}

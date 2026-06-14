@@ -20,6 +20,8 @@ export type TaskManifest = {
   constraints?: {
     allowedPaths?: string[];
     forbiddenPaths?: string[];
+    includePatterns?: string[];
+    excludePatterns?: string[];
   };
 };
 
@@ -118,7 +120,9 @@ function parseConstraints(value: unknown, path: string): TaskManifest["constrain
 
   return {
     allowedPaths: parseStringArray(value.allowedPaths, "constraints.allowedPaths", path),
-    forbiddenPaths: parseStringArray(value.forbiddenPaths, "constraints.forbiddenPaths", path)
+    forbiddenPaths: parseStringArray(value.forbiddenPaths, "constraints.forbiddenPaths", path),
+    includePatterns: parseStringArray(value.includePatterns, "constraints.includePatterns", path),
+    excludePatterns: parseStringArray(value.excludePatterns, "constraints.excludePatterns", path)
   };
 }
 

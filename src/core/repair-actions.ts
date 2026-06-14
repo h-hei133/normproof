@@ -158,6 +158,18 @@ export function repairActionForProofGap(gap: ProofGap, context: RepairActionCont
         forbiddenShortcuts: [MUTATION_SHORTCUT]
       };
 
+    case "unauthorized_mutation":
+      return {
+        owner: "host",
+        priority: "high",
+        nextEvidenceNeeded: "A clean git diff matching constraints, or removal of all excluded file mutations.",
+        recommendedActions: [
+          "Revert file changes that violate task constraints (includePatterns/excludePatterns).",
+          "Ensure only allowed files are modified in the workspace."
+        ],
+        forbiddenShortcuts: [MUTATION_SHORTCUT]
+      };
+
     case "insufficient_final_answer_claim":
       return {
         owner: "host",

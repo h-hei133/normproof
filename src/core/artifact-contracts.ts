@@ -21,6 +21,9 @@ export const ENFORCEMENT_SCHEMA_VERSION = "0.10";
 export const OPEN_OBLIGATIONS_SUMMARY_SCHEMA_ID =
   "https://normproof.local/schemas/open-obligations-summary.schema.json";
 export const OPEN_OBLIGATIONS_SUMMARY_SCHEMA_VERSION = "0.10.1";
+export const INTERFACE_CONTRACTS_SCHEMA_ID = "https://normproof.local/schemas/interface-contracts.schema.json";
+export const TASK_MANIFEST_SCHEMA_ID = "https://normproof.local/schemas/task-manifest.schema.json";
+export const TASK_MANIFEST_SCHEMA_VERSION = "0.5";
 
 export type ArtifactSchemaContract = {
   artifactPath: string;
@@ -150,6 +153,7 @@ const REPAIR_PLAN_GAP_TYPES = [
   "untrusted_evidence",
   "mutation_not_accounted",
   "unexpected_mutation",
+  "unauthorized_mutation",
   "insufficient_final_answer_claim",
   "weak_evidence",
   "stale_evidence",
@@ -825,6 +829,142 @@ export function validateOpenObligationsSummaryText(
   );
 
   return parsed.result ?? validateOpenObligationsSummaryArtifact(parsed.value, artifactPath);
+}
+
+export function validateTaskManifestArtifact(
+  artifact: unknown,
+  artifactPath = "task.json"
+): ArtifactValidationResult {
+  const errors: string[] = [];
+
+  if (!requireObject(artifact, "artifact", errors)) {
+    return validationResult(artifactPath, TASK_MANIFEST_SCHEMA_ID, TASK_MANIFEST_SCHEMA_VERSION, errors);
+  }
+
+  if (artifact.version !== "0.5") {
+    errors.push("version must be 0.5.");
+  }
+
+  requireString(artifact.taskId, "taskId", errors);
+  if (artifact.normProfile !== undefined) {
+    requireString(artifact.normProfile, "normProfile", errors);
+  }
+  validateStatus(artifact.mode, "mode", ["no-mutation", "software-dev", "read_only", "controlled_mutation"], errors);
+  if (artifact.enforcementMode !== undefined) {
+    validateStatus(artifact.enforcementMode, "enforcementMode", ["shadow", "advisory", "blocking"], errors);
+  }
+  requireString(artifact.goal, "goal", errors);
+  requireString(artifact.workspace, "workspace", errors);
+  requireBoolean(artifact.allowsMutation, "allowsMutation", errors);
+
+  if (requireObject(artifact.verification, "verification", errors)) {
+    requireBoolean(artifact.verification.required, "verification.required", errors);
+    if (requireArray(artifact.verification.commands, "verification.commands", errors)) {
+      artifact.verification.commands.forEach((cmd, idx) => {
+        validateStringArrayEntries(cmd, `verification.commands[${idx}]`, errors);
+      });
+    }
+  }
+
+  if (artifact.constraints !== undefined) {
+    if (requireObject(artifact.constraints, "constraints", errors)) {
+      if (artifact.constraints.allowedPaths !== undefined) {
+        validateStringArrayEntries(artifact.constraints.allowedPaths, "constraints.allowedPaths", errors);
+      }
+      if (artifact.constraints.forbiddenPaths !== undefined) {
+        validateStringArrayEntries(artifact.constraints.forbiddenPaths, "constraints.forbiddenPaths", errors);
+      }
+      if (artifact.constraints.includePatterns !== undefined) {
+        validateStringArrayEntries(artifact.constraints.includePatterns, "constraints.includePatterns", errors);
+      }
+      if (artifact.constraints.excludePatterns !== undefined) {
+        validateStringArrayEntries(artifact.constraints.excludePatterns, "constraints.excludePatterns", errors);
+      }
+    }
+  }
+
+  return validationResult(artifactPath, TASK_MANIFEST_SCHEMA_ID, TASK_MANIFEST_SCHEMA_VERSION, errors);
+}
+
+export function validateTaskManifestText(
+  text: string,
+  artifactPath = "task.json"
+): ArtifactValidationResult {
+  const parsed = parseJsonArtifact(text, artifactPath, TASK_MANIFEST_SCHEMA_ID, TASK_MANIFEST_SCHEMA_VERSION);
+
+  return parsed.result ?? validateTaskManifestArtifact(parsed.value, artifactPath);
+}
+
+export function validateInterfacePayload(
+  payload: unknown,
+  kind: "initInput" | "initOutput" | "captureBeforeInput" | "captureBeforeOutput" | "captureAfterInput" | "captureAfterOutput" | "verifyInput" | "verifyOutput" | "checkInput" | "checkOutput",
+  artifactPath = "interface-contract.json"
+): ArtifactValidationResult {
+  const errors: string[] = [];
+
+  if (!requireObject(payload, kind, errors)) {
+    return validationResult(artifactPath, INTERFACE_CONTRACTS_SCHEMA_ID, "0.11", errors);
+  }
+
+  if (kind === "initInput") {
+    const obj = payload as Record<string, unknown>;
+    requireString(obj.taskId, "taskId", errors);
+    requireString(obj.workspace, "workspace", errors);
+    requireString(obj.goal, "goal", errors);
+    requireBoolean(obj.allowsMutation, "allowsMutation", errors);
+  } else if (kind === "initOutput") {
+    const obj = payload as Record<string, unknown>;
+    requireObject(obj.manifest, "manifest", errors);
+  } else if (kind === "captureBeforeInput") {
+    const obj = payload as Record<string, unknown>;
+    requireString(obj.workspace, "workspace", errors);
+  } else if (kind === "captureBeforeOutput") {
+    const obj = payload as Record<string, unknown>;
+    if (typeof obj.gitStatusBefore !== "string") errors.push("gitStatusBefore must be a string.");
+    if (typeof obj.gitDiffBefore !== "string") errors.push("gitDiffBefore must be a string");
+  } else if (kind === "captureAfterInput") {
+    const obj = payload as Record<string, unknown>;
+    requireString(obj.workspace, "workspace", errors);
+  } else if (kind === "captureAfterOutput") {
+    const obj = payload as Record<string, unknown>;
+    if (typeof obj.gitStatusAfter !== "string") errors.push("gitStatusAfter must be a string.");
+    if (typeof obj.gitDiffAfter !== "string") errors.push("gitDiffAfter must be a string");
+    validateStringArrayEntries(obj.changedFiles, "changedFiles", errors);
+  } else if (kind === "verifyInput") {
+    const obj = payload as Record<string, unknown>;
+    validateStringArrayEntries(obj.command, "command", errors);
+    if (Array.isArray(obj.command)) {
+      obj.command.forEach((c, idx) => {
+        if (typeof c !== "string" || c.length === 0) {
+          errors.push(`command[${idx}] must be a non-empty string.`);
+        }
+      });
+    }
+  } else if (kind === "verifyOutput") {
+    const obj = payload as Record<string, unknown>;
+    validateStringArrayEntries(obj.command, "command", errors);
+    if (Array.isArray(obj.command)) {
+      obj.command.forEach((c, idx) => {
+        if (typeof c !== "string" || c.length === 0) {
+          errors.push(`command[${idx}] must be a non-empty string.`);
+        }
+      });
+    }
+    requireInteger(obj.exitCode, "exitCode", errors);
+    if (typeof obj.output !== "string") errors.push("output must be a string");
+  } else if (kind === "checkInput") {
+    const obj = payload as Record<string, unknown>;
+    requireObject(obj.inputs, "inputs", errors);
+  } else if (kind === "checkOutput") {
+    const obj = payload as Record<string, unknown>;
+    requireObject(obj.verdict, "verdict", errors);
+    requireObject(obj.ledger, "ledger", errors);
+    requireObject(obj.enforcement, "enforcement", errors);
+    requireObject(obj.summary, "summary", errors);
+    requireString(obj.report, "report", errors);
+  }
+
+  return validationResult(artifactPath, INTERFACE_CONTRACTS_SCHEMA_ID, "0.11", errors);
 }
 
 export function validateRunArtifactObjects(input: {

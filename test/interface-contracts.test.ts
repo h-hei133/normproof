@@ -1,0 +1,159 @@
+import { describe, expect, it } from "vitest";
+import {
+  validateInitInput,
+  validateInitOutput,
+  validateCaptureBeforeInput,
+  validateCaptureBeforeOutput,
+  validateCaptureAfterInput,
+  validateCaptureAfterOutput,
+  validateVerifyInput,
+  validateVerifyOutput,
+  validateCheckInput,
+  validateCheckOutput
+} from "../src/core/interface-contracts.js";
+import { validateInterfacePayload } from "../src/core/artifact-contracts.js";
+
+describe("interface contracts validators", () => {
+  it("validates init payloads correctly", () => {
+    const validInitInput = {
+      taskId: "test-task",
+      workspace: "/path/to/workspace",
+      goal: "Test goal",
+      allowsMutation: true,
+      includePatterns: ["src/**/*.ts"],
+      excludePatterns: ["test/**/*.ts"]
+    };
+
+    const parsedInput = validateInitInput(validInitInput);
+    expect(parsedInput.taskId).toBe("test-task");
+    expect(parsedInput.includePatterns).toEqual(["src/**/*.ts"]);
+
+    const validInitOutput = {
+      manifest: {
+        version: "0.5" as const,
+        taskId: "test-task",
+        mode: "software-dev" as const,
+        goal: "Test goal",
+        workspace: "/path/to/workspace",
+        allowsMutation: true,
+        verification: { required: false, commands: [] }
+      }
+    };
+    expect(validateInitOutput(validInitOutput).manifest.taskId).toBe("test-task");
+
+    expect(() => validateInitInput({ taskId: "" })).toThrow();
+
+    // Schema validator check
+    const validation = validateInterfacePayload(validInitInput, "initInput");
+    expect(validation.status).toBe("pass");
+    expect(validation.errors).toEqual([]);
+  });
+
+  it("validates captureBefore payloads correctly", () => {
+    const validBeforeInput = { workspace: "/path/to/workspace" };
+    expect(validateCaptureBeforeInput(validBeforeInput).workspace).toBe("/path/to/workspace");
+
+    const validBeforeOutput = {
+      gitStatusBefore: "nothing to commit",
+      gitDiffBefore: "some diff"
+    };
+    expect(validateCaptureBeforeOutput(validBeforeOutput).gitStatusBefore).toBe("nothing to commit");
+  });
+
+  it("validates captureAfter payloads correctly", () => {
+    const validAfterInput = { workspace: "/path/to/workspace" };
+    expect(validateCaptureAfterInput(validAfterInput).workspace).toBe("/path/to/workspace");
+
+    const validAfterOutput = {
+      gitStatusAfter: "modified files",
+      gitDiffAfter: "some diff after",
+      changedFiles: ["src/fix.ts"]
+    };
+    expect(validateCaptureAfterOutput(validAfterOutput).changedFiles).toEqual(["src/fix.ts"]);
+  });
+
+  it("validates verify payloads correctly", () => {
+    const validVerifyInput = { command: ["npm", "test"] };
+    expect(validateVerifyInput(validVerifyInput).command).toEqual(["npm", "test"]);
+
+    const validVerifyOutput = {
+      command: ["npm", "test"],
+      exitCode: 0,
+      output: "All ok"
+    };
+    expect(validateVerifyOutput(validVerifyOutput).exitCode).toBe(0);
+  });
+
+  it("validates check payloads correctly", () => {
+    const validCheckInput = {
+      inputs: {
+        runId: "run-1",
+        taskText: "goal",
+        finalAnswer: "done",
+        gitStatus: "clean",
+        gitDiff: ""
+      }
+    };
+    expect(validateCheckInput(validCheckInput).inputs.runId).toBe("run-1");
+
+    const validCheckOutput = {
+      verdict: {
+        runId: "run-1",
+        status: "proven" as const,
+        obligations: [],
+        evidence: [],
+        summary: "all ok"
+      },
+      ledger: {
+        version: "0.8" as const,
+        runId: "run-1",
+        generatedAt: "2026-06-11",
+        schemaContracts: {
+          version: "0.8.1",
+          ledger: { artifactPath: "ledger.json", schemaId: "id", schemaVersion: "0.8", validationStatus: "pass" },
+          validationResults: []
+        },
+        evidenceRegistry: { version: "0.8" as const, items: [], summary: { presentCount: 0, missingCount: 0, byAuthority: {} } },
+        obligations: [],
+        evidenceBindings: [],
+        proofGaps: [],
+        summary: { statusCounts: { satisfied: 0, open: 0, failed: 0, not_proven: 0, waived: 0 }, openCount: 0, failedCount: 0, proofGapCount: 0 },
+        derivation: { verdictStatus: "proven" as const, blockingProblemCount: 0, failedBlockingObligationCount: 0, missingBlockingObligationCount: 0, blockingProofGapCount: 0, failedBlockingProofGapCount: 0, summary: "ok", ledgerStatus: "satisfied" as const, inputVerdictStatus: "proven" as const }
+      },
+      enforcement: {
+        enforcementVersion: "0.10" as const,
+        runId: "run-1",
+        mode: "shadow" as const,
+        sourceVerdict: "proven" as const,
+        wouldBlock: false,
+        didBlock: false,
+        exitCode: 0,
+        reason: "ok",
+        openBlockingObligationCount: 0,
+        openBlockingObligations: [],
+        proofGapSummary: [],
+        repairPlanAvailable: false,
+        createdAt: "2026-06-11"
+      },
+      summary: {
+        summaryVersion: "0.10.1" as const,
+        runId: "run-1",
+        sourceVerdict: "proven" as const,
+        enforcementMode: "shadow" as const,
+        wouldBlock: false,
+        didBlock: false,
+        openBlockingObligationCount: 0,
+        openBlockingObligations: [],
+        topProofGaps: [],
+        nextEvidenceNeeded: [],
+        repairItemSummaries: [],
+        artifactPaths: {},
+        scopeHints: { capacityStatus: "healthy" as const, totalGapsCount: 0, totalObligationsCount: 0, totalRepairItemsCount: 0, isTruncated: false, message: "ok" },
+        tokenBudgetHint: { estimatedCategory: "low" as const, recommendedLimit: 2000, contextSizeRecommendation: "ok" },
+        createdAt: "2026-06-11"
+      },
+      report: "report body"
+    };
+    expect(validateCheckOutput(validCheckOutput).report).toBe("report body");
+  });
+});

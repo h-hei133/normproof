@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://normproof.local/schemas/interface-contracts.schema.json",
+  "title": "NormProof Interface Contracts",
+  "type": "object",
+  "properties": {
+    "initInput": { "$ref": "#/$defs/initInput" },
+    "initOutput": { "$ref": "#/$defs/initOutput" },
+    "captureBeforeInput": { "$ref": "#/$defs/captureBeforeInput" },
+    "captureBeforeOutput": { "$ref": "#/$defs/captureBeforeOutput" },
+    "captureAfterInput": { "$ref": "#/$defs/captureAfterInput" },
+    "captureAfterOutput": { "$ref": "#/$defs/captureAfterOutput" },
+    "verifyInput": { "$ref": "#/$defs/verifyInput" },
+    "verifyOutput": { "$ref": "#/$defs/verifyOutput" },
+    "checkInput": { "$ref": "#/$defs/checkInput" },
+    "checkOutput": { "$ref": "#/$defs/checkOutput" }
+  },
+  "$defs": {
+    "initInput": {
+      "type": "object",
+      "required": ["taskId", "workspace", "goal", "allowsMutation"],
+      "additionalProperties": false,
+      "properties": {
+        "taskId": { "type": "string", "minLength": 1 },
+        "workspace": { "type": "string", "minLength": 1 },
+        "goal": { "type": "string", "minLength": 1 },
+        "allowsMutation": { "type": "boolean" },
+        "mode": { "type": "string" },
+        "enforcementMode": { "type": "string" },
+        "verificationCommands": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        },
+        "includePatterns": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "excludePatterns": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "initOutput": {
+      "type": "object",
+      "required": ["manifest"],
+      "additionalProperties": false,
+      "properties": {
+        "manifest": { "type": "object" }
+      }
+    },
+    "captureBeforeInput": {
+      "type": "object",
+      "required": ["workspace"],
+      "additionalProperties": false,
+      "properties": {
+        "workspace": { "type": "string", "minLength": 1 }
+      }
+    },
+    "captureBeforeOutput": {
+      "type": "object",
+      "required": ["gitStatusBefore", "gitDiffBefore"],
+      "additionalProperties": false,
+      "properties": {
+        "gitStatusBefore": { "type": "string" },
+        "gitDiffBefore": { "type": "string" }
+      }
+    },
+    "captureAfterInput": {
+      "type": "object",
+      "required": ["workspace"],
+      "additionalProperties": false,
+      "properties": {
+        "workspace": { "type": "string", "minLength": 1 }
+      }
+    },
+    "captureAfterOutput": {
+      "type": "object",
+      "required": ["gitStatusAfter", "gitDiffAfter", "changedFiles"],
+      "additionalProperties": false,
+      "properties": {
+        "gitStatusAfter": { "type": "string" },
+        "gitDiffAfter": { "type": "string" },
+        "changedFiles": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "verifyInput": {
+      "type": "object",
+      "required": ["command"],
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "verifyOutput": {
+      "type": "object",
+      "required": ["command", "exitCode", "output"],
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "exitCode": { "type": "integer" },
+        "output": { "type": "string" }
+      }
+    },
+    "checkInput": {
+      "type": "object",
+      "required": ["inputs"],
+      "additionalProperties": false,
+      "properties": {
+        "inputs": { "type": "object" },
+        "taskManifest": { "type": "object" },
+        "repairPlanText": { "type": "string" },
+        "enforcementMode": { "type": "string" }
+      }
+    },
+    "checkOutput": {
+      "type": "object",
+      "required": ["verdict", "ledger", "enforcement", "summary", "report"],
+      "additionalProperties": false,
+      "properties": {
+        "verdict": { "type": "object" },
+        "ledger": { "type": "object" },
+        "enforcement": { "type": "object" },
+        "summary": { "type": "object" },
+        "report": { "type": "string" }
+      }
+    }
+  }
+}

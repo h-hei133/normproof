@@ -99,10 +99,17 @@ Authorities: ${Object.entries(ledger.evidenceRegistry.summary.byAuthority)
 Bindings: ${ledger.evidenceBindings.length}
 ${bindingText}
 `;
+  const wildcardViolations = ledger.proofGaps.filter((gap) => gap.kind === "unauthorized_mutation");
+  const wildcardText =
+    wildcardViolations.length > 0
+      ? `\n### Wildcard Path Restriction Violations\n${wildcardViolations
+          .map((gap) => `- **Violation**: ${gap.reason}`)
+          .join("\n")}\n`
+      : "";
   const proofGapText = `
 ## Proof Gaps
 ${gapText}
-`;
+${wildcardText}`;
   const derivationText = `
 ## Verdict Derivation
 Input verdict: ${ledger.derivation.inputVerdictStatus}

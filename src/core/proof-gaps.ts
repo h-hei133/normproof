@@ -9,6 +9,7 @@ export type ProofGapKind =
   | "untrusted_evidence"
   | "mutation_not_accounted"
   | "unexpected_mutation"
+  | "unauthorized_mutation"
   | "insufficient_final_answer_claim"
   | "weak_evidence"
   | "stale_evidence"

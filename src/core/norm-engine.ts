@@ -12,6 +12,7 @@ import type { TaskManifest, VerificationCommand } from "./task-manifest.js";
 import { evaluateRun, type RunInputs } from "./truth-kernel.js";
 import type { Evidence, Obligation, ObligationStatus, Verdict } from "./types.js";
 import { deriveVerdict } from "./verdict-aggregator.js";
+import { isPathAllowed } from "./wildcard-matcher.js";
 
 type EvaluatedObligation = {
   status: ObligationStatus;
@@ -488,6 +489,29 @@ function evaluateMutationPolicy(
   task: TaskManifest,
   legacyById: Map<string, Obligation>
 ): EvaluatedObligation {
+  const includePatterns = task.constraints?.includePatterns;
+  const excludePatterns = task.constraints?.excludePatterns;
+  const hasWildcards = (includePatterns && includePatterns.length > 0) ||
+                       (excludePatterns && excludePatterns.length > 0);
+
+  if (hasWildcards && inputs.changedFilesText !== undefined) {
+    const changedFiles = inputs.changedFilesText.split("\n").map(l => l.trim()).filter(l => l.length > 0);
+    const violations = changedFiles.filter(f => !isPathAllowed(f, includePatterns, excludePatterns));
+    if (violations.length > 0) {
+      const violationList = violations.map((v) => `"${v}"`).join(", ");
+      const msg = `File mutation(s) ${violationList} violate wildcard path patterns constraints.`;
+      return {
+        status: "failed",
+        evidenceIds: ["changed_files"],
+        reason: msg,
+        proofGap: {
+          kind: "unauthorized_mutation",
+          reason: msg
+        }
+      };
+    }
+  }
+
   if (task.allowsMutation) {
     return evaluateControlledMutationEvidence(inputs);
   }

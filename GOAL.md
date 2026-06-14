@@ -1,215 +1,109 @@
-# GOAL: v0.10.1 Open Obligations Summary and Scope Control
+# GOAL: v0.11 Independent Interface Contracts and Wildcard Path Constraints
 
 ## Stage goal
+Establish a strictly decoupled JSON IO boundary for the verification harness, integrate wildcard path validation, and address the integration gaps identified in v0.10.1.
 
-Add a compact open obligations summary artifact for low-context consumption.
-
-v0.10 added enforcement modes and enforcement.json. This stage must add open-obligations-summary.json derived from existing proof artifacts. The summary must expose only the small set of information needed to understand open blocking proof work, next evidence needs, and enforcement status.
+v0.10.1 successfully introduced read-only scope control and compact obligation summaries, but the system lacked a standardized protocol to transmit these bounded outputs to external environments. This stage must introduce standardized interface payloads (init, capture before, capture after, verify, check) to make the harness completely host-agnostic. It must provide a Virtual Host adapter to prove complete runtime detachment. Additionally, it must expand the manifest parsing engine to support wildcard pattern matching for explicit file boundary control.
 
 ## Scope
-
-Do only v0.10.1.
-
-Do not add host adapters.
-Do not add new norm packs.
-Do not add automatic repair.
-Do not add advisory or blocking behavior beyond existing enforcement modes.
-Do not add a GUI.
-Do not add LLM judging as a blocking proof source.
-Do not change proof semantics.
-Do not make the summary affect verdict.json.
-Do not make the summary affect ledger.json.
-Do not make the summary affect enforcement.json.
+Do only v0.11.
+Do not integrate live external agents.
+Do not add new domain norm packs.
+Do not modify the multi-value state reduction paths.
+Ensure all data exchanges respect the array truncation limits and pure-function guarantees introduced in v0.10.1.
 Do not push.
 .serena files may be committed if changed.
 
 ## Required artifact
+Add standard payload schema definitions for the independent interface contract.
+Add src/adapters/virtual-host/ as the decoupled runtime bridge.
+Add src/core/wildcard-matcher.ts for pure-function pattern evaluations.
 
-Add open-obligations-summary.json.
-
-It must be generated from existing artifacts when available:
-
-verdict.json
-ledger.json
-repair-plan.json
-enforcement.json
-
-The summary must be output-only. It must not close obligations, modify repair items, or change enforcement.
+The interface contract must standardize inputs and outputs across all lifecycle actions without binding to specific OS or process execution states.
 
 ## Required fields
+Task manifest path validation must support:
+includePatterns
+excludePatterns
 
-The summary should include:
-
-summaryVersion
-runId
-sourceVerdict
-enforcementMode
-wouldBlock
-didBlock
-openBlockingObligationCount
-openBlockingObligations
-topProofGaps
-nextEvidenceNeeded
-repairItemSummaries
-artifactPaths
-scopeHints
-tokenBudgetHint
-createdAt or normalized timestamp in fixtures
-
-Open obligation entries should include:
-
-obligationId
-title
-status
-blocking
-topGapTypes
-neededEvidence
-repairItemIds
-
-Repair item summaries should include:
-
-id
-obligationId
-gapType
-owner
-priority
-nextEvidenceNeeded
-
-artifactPaths should include paths for available proof artifacts:
-
-verdict
-ledger
-repairPlan
-enforcement
-report
+Standard interface payloads must include structured contexts for:
+init
+captureBefore
+captureAfter
+verify
+check
 
 ## Scope control rules
-
-The summary must be compact and deterministic.
-
-Do not include full ledger contents.
-Do not include full verification output.
-Do not include full report text.
-Do not include long evidence bodies.
-Do not include machine-specific absolute temp paths.
-
-Use bounded arrays where helpful. Suggested default maximums:
-
-openBlockingObligations: 10
-topProofGaps: 10
-repairItemSummaries: 10
-nextEvidenceNeeded: 10
-
-If values are omitted because of limits, include a concise truncation count or note.
+The core harness must remain completely isolated from the virtual host execution environment.
+Wildcard matching must be deterministic and execute strictly within the core evidence binding process.
+If a file mutation falls outside includePatterns or inside excludePatterns, it must forcefully trigger an unauthorized mutation proof gap.
+The interface must securely transmit the v0.10.1 compact summary without exposing full deep ledger objects.
 
 ## Core model
+Add core wildcard support and standalone interface contracts.
 
-Add core summary support.
-
-Suggested files:
-
-src/core/open-obligations-summary.ts
-src/core/scope-control.ts
-
-Use existing local style if a better fit exists.
+Suggested architectural files:
+src/core/wildcard-matcher.ts
+src/core/interface-contracts.ts
+src/adapters/virtual-host/virtual-runner.ts
 
 The implementation must be deterministic and must not duplicate proof evaluation logic.
 
 ## CLI behavior
+Add a command to drive the virtual host simulation:
+npm run virtual-host:run -- <scenarioDir>
 
-Add a command if it fits current package style:
-
-npm run summary:open -- <runDir>
-
-The command should:
-
-read existing proof artifacts
-generate open-obligations-summary.json
-print a concise summary
-exit nonzero only for command or artifact errors
-
-If optional artifacts such as repair-plan.json or enforcement.json are missing, generate the best summary from available verdict and ledger artifacts.
+The command should read synthetic tool actions, pipe standard payloads to the standalone truth core, output the standard artifacts, and cleanly terminate.
 
 ## Report behavior
-
-report.md may include a concise Open Obligations Summary section when open-obligations-summary.json exists.
-
-The report must remain a projection only.
+The generated projection document must include path restriction violation details when wildcard patterns trigger an unauthorized mutation gap. The report remains a projection only and must not alter core state.
 
 ## Schema and validation
+Add schema support for the new interface payloads and wildcard arrays:
+schemas/interface-contracts.schema.json
+Update schemas/task-manifest.schema.json
 
-Add schema support if it fits current artifact contract style:
-
-schemas/open-obligations-summary.schema.json
-
-Include open-obligations-summary.json in validate:artifacts if small and consistent.
-
-Do not require this artifact for old runs that do not have it.
+Incorporate new schemas into the centralized artifact validation system.
 
 ## Fixtures and regeneration
-
-Update fixtures:regen if serialized fixtures should include open-obligations-summary.json.
-
+Update fixtures:regen to integrate the new path pattern arrays or contract payloads where applicable.
 Serialized fixtures must remain deterministic.
-
-Do not change existing expected proof verdicts.
+Do not change existing expected proof verdicts for v0.1 through v0.10.1.
 
 ## Tests
-
 Add tests for:
-
-summary generated for proven run
-summary generated for failed run with open blocking obligations
-summary generated for partial or not proven run
-summary generated when repair-plan.json is missing
-summary generated when enforcement.json is missing
-bounded summary does not include full ledger or full verification output
-summary does not alter verdict
-summary does not alter ledger
-summary does not alter enforcement
-schema validation if schema is added
-command works on a run directory
-report projection if added
-
-Keep all existing v0.1 through v0.10 behavior passing.
+wildcard matcher successfully resolving allowed paths
+wildcard matcher successfully blocking excluded paths
+interface payload schema validation
+virtual host successfully driving the init, capture, verify, and check pipeline
+unauthorized mutation gap generated by wildcard violation
+zero drift to historical verification outcomes (115+ existing tests must pass)
 
 ## Tools to use
-
-Use serena for semantic code inspection and focused edits.
+Use serena for deep codebase inspection and structural module edits.
 Use Spec-Driven Develop for the implementation plan and acceptance checklist.
-Use Superpowers for TDD, debugging, and final review discipline.
+Use Superpowers for continuous testing, execution tracing, and rigorous validation.
 
 ## Validation
-
 Run:
-
 npm run typecheck
 npm test
 git diff --check
 
-Also run a manual workflow that generates open-obligations-summary.json for a failed or partial run.
-
 If fixtures:regen is updated, run:
-
 npm run fixtures:regen
 
 ## Git behavior
-
-Commit locally when complete with a clear message.
-
+Commit locally when complete with a clear and descriptive message.
 Do not push.
 
 ## Definition of Done
-
-v0.10.1 is done only if:
-
-open-obligations-summary.json can be generated
-summary is derived only from existing proof artifacts
-summary is compact and bounded
-summary exposes open blocking obligations and next evidence needs
-summary includes artifact paths instead of full artifact bodies
-summary does not affect verdict, ledger, repair plan, or enforcement
-tests cover missing optional artifacts
+v0.11 is done only if:
+standard contract interactions are fully data-driven via clean JSON exchange
+virtual host adapter successfully demonstrates runtime decoupling without side-effects
+wildcard patterns effectively intercept unauthorized workspace modifications
+interface explicitly enforces v0.10.1 bounds and safety measures
+core dependency graph remains a directed acyclic graph
 typecheck passes
-tests pass
+all tests pass
 git diff --check passes
