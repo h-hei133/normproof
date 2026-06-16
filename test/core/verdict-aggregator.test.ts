@@ -25,16 +25,16 @@ function gap(overrides: Partial<ProofGap> = {}): ProofGap {
 }
 
 describe("verdict aggregator", () => {
-  it("derives proven when all blocking obligations are satisfied and no blocking proof gaps remain", () => {
-    const derivation = deriveVerdict([obligation()]);
+  it("derives proven when all blocking obligations are satisfied and no blocking proof gaps remain", async () => {
+    const derivation = await deriveVerdict([obligation()]);
 
     expect(derivation.verdictStatus).toBe("proven");
     expect(derivation.blockingProblemCount).toBe(0);
     expect(derivation.blockingProofGapCount).toBe(0);
   });
 
-  it("derives failed when any blocking obligation failed", () => {
-    const derivation = deriveVerdict([
+  it("derives failed when any blocking obligation failed", async () => {
+    const derivation = await deriveVerdict([
       obligation({
         status: "failed",
         reason: "The captured verification exit code is 1."
@@ -45,8 +45,8 @@ describe("verdict aggregator", () => {
     expect(derivation.failedBlockingObligationCount).toBe(1);
   });
 
-  it("derives partial when blocking proof is missing but some evidence is satisfied", () => {
-    const derivation = deriveVerdict([
+  it("derives partial when blocking proof is missing but some evidence is satisfied", async () => {
+    const derivation = await deriveVerdict([
       obligation(),
       obligation({
         id: "verification_command_captured",
@@ -60,8 +60,8 @@ describe("verdict aggregator", () => {
     expect(derivation.missingBlockingObligationCount).toBe(1);
   });
 
-  it("derives not_proven when no blocking obligation is satisfied", () => {
-    const derivation = deriveVerdict([
+  it("derives not_proven when no blocking obligation is satisfied", async () => {
+    const derivation = await deriveVerdict([
       obligation({
         status: "missing",
         evidenceIds: [],
@@ -72,8 +72,8 @@ describe("verdict aggregator", () => {
     expect(derivation.verdictStatus).toBe("not_proven");
   });
 
-  it("does not derive proven when a satisfied blocking obligation still has an untrusted proof gap", () => {
-    const derivation = deriveVerdict(
+  it("does not derive proven when a satisfied blocking obligation still has an untrusted proof gap", async () => {
+    const derivation = await deriveVerdict(
       [obligation()],
       [
         gap({

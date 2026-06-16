@@ -78,7 +78,7 @@ describe("enforcement policy", () => {
     }
   );
 
-  it("blocks failed proof in blocking mode", () => {
+  it("blocks failed proof in blocking mode", async () => {
     const result = evaluateEnforcement(verdict("failed"), {
       mode: "blocking",
       repairPlanAvailable: false,
@@ -111,7 +111,7 @@ describe("enforcement policy", () => {
     }
   );
 
-  it("does not block proven proof in blocking mode", () => {
+  it("does not block proven proof in blocking mode", async () => {
     const result = evaluateEnforcement(verdict("proven"), {
       mode: "blocking",
       repairPlanAvailable: false,

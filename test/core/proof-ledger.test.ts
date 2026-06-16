@@ -46,8 +46,8 @@ function baseVerdict(overrides: Partial<Verdict> = {}): Verdict {
 }
 
 describe("buildProofLedger", () => {
-  it("creates a satisfied ledger from a proven no-mutation run", () => {
-    const ledger = buildProofLedger(baseVerdict(), {
+  it("creates a satisfied ledger from a proven no-mutation run", async () => {
+    const ledger = await buildProofLedger(baseVerdict(), {
       generatedAt: "2026-06-11T00:00:00.000Z"
     });
 
@@ -76,8 +76,8 @@ describe("buildProofLedger", () => {
     expect(ledger.derivation.inputVerdictStatus).toBe("proven");
   });
 
-  it("records controlled mutation verification evidence bindings", () => {
-    const ledger = buildProofLedger(
+  it("records controlled mutation verification evidence bindings", async () => {
+    const ledger = await buildProofLedger(
       baseVerdict({
         evidence: [
           {
@@ -116,8 +116,8 @@ describe("buildProofLedger", () => {
     });
   });
 
-  it("adds a missing evidence proof gap for an open obligation", () => {
-    const ledger = buildProofLedger(
+  it("adds a missing evidence proof gap for an open obligation", async () => {
+    const ledger = await buildProofLedger(
       baseVerdict({
         status: "partial",
         obligations: [
@@ -144,8 +144,8 @@ describe("buildProofLedger", () => {
     });
   });
 
-  it("adds a verification failed proof gap for failed verification", () => {
-    const ledger = buildProofLedger(
+  it("adds a verification failed proof gap for failed verification", async () => {
+    const ledger = await buildProofLedger(
       baseVerdict({
         status: "failed",
         obligations: [
@@ -173,8 +173,8 @@ describe("buildProofLedger", () => {
     expect(ledger.derivation.verdictStatus).toBe("failed");
   });
 
-  it("does not create a weak evidence gap when sufficient A0 evidence is also bound", () => {
-    const ledger = buildProofLedger(
+  it("does not create a weak evidence gap when sufficient A0 evidence is also bound", async () => {
+    const ledger = await buildProofLedger(
       baseVerdict({
         evidence: [
           {

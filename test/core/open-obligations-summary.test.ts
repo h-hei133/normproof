@@ -164,25 +164,25 @@ function createMockRepairPlan(): RepairPlan {
 }
 
 describe("scope-control core logic", () => {
-  it("evaluates scope health correctly under threshold", () => {
+  it("evaluates scope health correctly under threshold", async () => {
     const health = evaluateScopeHealth(2, 3, 1, 5);
     expect(health.capacityStatus).toBe("healthy");
     expect(health.isTruncated).toBe(false);
   });
 
-  it("evaluates scope health correctly over threshold", () => {
+  it("evaluates scope health correctly over threshold", async () => {
     const health = evaluateScopeHealth(6, 3, 1, 5);
     expect(health.capacityStatus).toBe("warning");
     expect(health.isTruncated).toBe(true);
   });
 
-  it("evaluates scope health correctly when highly exceeded", () => {
+  it("evaluates scope health correctly when highly exceeded", async () => {
     const health = evaluateScopeHealth(16, 2, 2, 5);
     expect(health.capacityStatus).toBe("exceeded");
     expect(health.isTruncated).toBe(true);
   });
 
-  it("truncates items correctly keeping priority", () => {
+  it("truncates items correctly keeping priority", async () => {
     const items = [
       { id: "1", priority: "low" as const },
       { id: "2", priority: "high" as const },
@@ -197,7 +197,7 @@ describe("scope-control core logic", () => {
     expect(result.truncatedCount).toBe(1);
   });
 
-  it("estimates token budget correctly", () => {
+  it("estimates token budget correctly", async () => {
     const lowBudget = estimateTokenBudget(1, 1);
     expect(lowBudget.estimatedCategory).toBe("low");
     expect(lowBudget.recommendedLimit).toBe(2000);
@@ -209,7 +209,7 @@ describe("scope-control core logic", () => {
 });
 
 describe("open obligations summary generation and schema validation", () => {
-  it("generates summary for proven run", () => {
+  it("generates summary for proven run", async () => {
     const verdict = createMockVerdict("proven", [
       { id: "final_answer_exists", title: "Final answer exists", blocking: true, status: "satisfied", evidenceIds: ["final_answer"], reason: "Answer captured" }
     ]);
@@ -225,7 +225,7 @@ describe("open obligations summary generation and schema validation", () => {
     expect(validation.status).toBe("pass");
   });
 
-  it("generates summary for failed run with open obligations", () => {
+  it("generates summary for failed run with open obligations", async () => {
     const verdict = createMockVerdict("failed", [
       { id: "verification_passed", title: "Verification passed", blocking: true, status: "failed", evidenceIds: [], reason: "Verification exited with code 1" }
     ]);
@@ -251,7 +251,7 @@ describe("open obligations summary generation and schema validation", () => {
     expect(validation.status).toBe("pass");
   });
 
-  it("generates summary for partial/not_proven run", () => {
+  it("generates summary for partial/not_proven run", async () => {
     const verdict = createMockVerdict("partial", [
       { id: "final_answer_exists", title: "Final answer exists", blocking: true, status: "satisfied", evidenceIds: ["final_answer"], reason: "Answer captured" },
       { id: "verification_passed", title: "Verification passed", blocking: true, status: "missing", evidenceIds: [], reason: "No verification run captured" }
@@ -267,7 +267,7 @@ describe("open obligations summary generation and schema validation", () => {
     expect(validation.status).toBe("pass");
   });
 
-  it("gracefully falls back when repair-plan.json is missing", () => {
+  it("gracefully falls back when repair-plan.json is missing", async () => {
     const verdict = createMockVerdict("partial", [
       { id: "verification_passed", title: "Verification passed", blocking: true, status: "missing", evidenceIds: [], reason: "No verification run captured" }
     ]);
@@ -282,7 +282,7 @@ describe("open obligations summary generation and schema validation", () => {
     expect(validation.status).toBe("pass");
   });
 
-  it("gracefully falls back when enforcement.json is missing", () => {
+  it("gracefully falls back when enforcement.json is missing", async () => {
     const verdict = createMockVerdict("partial", [
       { id: "verification_passed", title: "Verification passed", blocking: true, status: "missing", evidenceIds: [], reason: "No verification run captured" }
     ]);
@@ -298,7 +298,7 @@ describe("open obligations summary generation and schema validation", () => {
     expect(validation.status).toBe("pass");
   });
 
-  it("bounded summary does not include full ledger or full verification output", () => {
+  it("bounded summary does not include full ledger or full verification output", async () => {
     const verdict = createMockVerdict("failed", [
       { id: "ob-1", title: "Ob 1", blocking: true, status: "failed", evidenceIds: [], reason: "failed" }
     ]);
@@ -317,7 +317,7 @@ describe("open obligations summary generation and schema validation", () => {
     expect(JSON.stringify(summary).length).toBeLessThan(JSON.stringify(ledger).length);
   });
 
-  it("ensures source assets are not mutated (purity test)", () => {
+  it("ensures source assets are not mutated (purity test)", async () => {
     const verdict = createMockVerdict("failed", [
       { id: "ob-1", title: "Ob 1", blocking: true, status: "failed", evidenceIds: [], reason: "failed" }
     ]);
@@ -336,7 +336,7 @@ describe("open obligations summary generation and schema validation", () => {
 });
 
 describe("report projection and CLI command integration", () => {
-  it("includes summary section in report when summary exists", () => {
+  it("includes summary section in report when summary exists", async () => {
     const verdict = createMockVerdict("partial");
     const summary = generateOpenObligationsSummary({ verdict });
     const reportText = formatReport(verdict, { openObligationsSummary: summary });

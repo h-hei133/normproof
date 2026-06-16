@@ -67,6 +67,45 @@ export type CheckOutput = {
   report: string;
 };
 
+export type AsyncVerifyInput = {
+  taskId: string;
+  command: string[];
+  runDir: string;
+};
+
+export type AsyncVerifyOutput = {
+  taskId: string;
+  command: string[];
+  status: "pending" | "running" | "completed" | "failed";
+  exitCode?: number;
+  output?: string;
+};
+
+export type AsyncCheckInput = {
+  inputs: RunInputs;
+  taskManifest?: TaskManifest;
+  repairPlanText?: string;
+  enforcementMode?: string;
+};
+
+export type AsyncCheckOutput = {
+  runId: string;
+  status: "pending" | "running" | "completed" | "failed";
+  verdict?: Verdict;
+  ledger?: ProofObligationLedger;
+  enforcement?: EnforcementResult;
+  summary?: OpenObligationsSummary;
+  report?: string;
+};
+
+export type EventStreamMessage = {
+  timestamp: string;
+  level: "info" | "warn" | "error";
+  source: string;
+  message: string;
+  metadata?: Record<string, unknown>;
+};
+
 // Simple validators for data schema integrity
 
 function requireString(value: unknown, name: string): string {
@@ -252,5 +291,95 @@ export function validateCheckOutput(data: unknown): CheckOutput {
     enforcement: obj.enforcement as EnforcementResult,
     summary: obj.summary as OpenObligationsSummary,
     report: requireString(obj.report, "report")
+  };
+}
+
+export function validateAsyncVerifyInput(data: unknown): AsyncVerifyInput {
+  if (typeof data !== "object" || data === null) {
+    throw new Error("AsyncVerifyInput must be an object");
+  }
+  const obj = data as Record<string, unknown>;
+  if (!Array.isArray(obj.command) || !isStringArray(obj.command)) {
+    throw new Error("AsyncVerifyInput must contain command string array");
+  }
+  return {
+    taskId: requireString(obj.taskId, "taskId"),
+    command: obj.command,
+    runDir: requireString(obj.runDir, "runDir")
+  };
+}
+
+export function validateAsyncVerifyOutput(data: unknown): AsyncVerifyOutput {
+  if (typeof data !== "object" || data === null) {
+    throw new Error("AsyncVerifyOutput must be an object");
+  }
+  const obj = data as Record<string, unknown>;
+  if (!Array.isArray(obj.command) || !isStringArray(obj.command)) {
+    throw new Error("AsyncVerifyOutput must contain command string array");
+  }
+  const status = requireString(obj.status, "status");
+  if (!["pending", "running", "completed", "failed"].includes(status)) {
+    throw new Error("AsyncVerifyOutput status must be pending, running, completed, or failed");
+  }
+  return {
+    taskId: requireString(obj.taskId, "taskId"),
+    command: obj.command,
+    status: status as AsyncVerifyOutput["status"],
+    exitCode: typeof obj.exitCode === "number" ? obj.exitCode : undefined,
+    output: typeof obj.output === "string" ? obj.output : undefined
+  };
+}
+
+export function validateAsyncCheckInput(data: unknown): AsyncCheckInput {
+  if (typeof data !== "object" || data === null) {
+    throw new Error("AsyncCheckInput must be an object");
+  }
+  const obj = data as Record<string, unknown>;
+  if (!obj.inputs || typeof obj.inputs !== "object") {
+    throw new Error("AsyncCheckInput must contain inputs object");
+  }
+  return {
+    inputs: obj.inputs as RunInputs,
+    taskManifest: obj.taskManifest ? (obj.taskManifest as TaskManifest) : undefined,
+    repairPlanText: typeof obj.repairPlanText === "string" ? obj.repairPlanText : undefined,
+    enforcementMode: typeof obj.enforcementMode === "string" ? obj.enforcementMode : undefined
+  };
+}
+
+export function validateAsyncCheckOutput(data: unknown): AsyncCheckOutput {
+  if (typeof data !== "object" || data === null) {
+    throw new Error("AsyncCheckOutput must be an object");
+  }
+  const obj = data as Record<string, unknown>;
+  const status = requireString(obj.status, "status");
+  if (!["pending", "running", "completed", "failed"].includes(status)) {
+    throw new Error("AsyncCheckOutput status must be pending, running, completed, or failed");
+  }
+  return {
+    runId: requireString(obj.runId, "runId"),
+    status: status as AsyncCheckOutput["status"],
+    verdict: obj.verdict ? (obj.verdict as Verdict) : undefined,
+    ledger: obj.ledger ? (obj.ledger as ProofObligationLedger) : undefined,
+    enforcement: obj.enforcement ? (obj.enforcement as EnforcementResult) : undefined,
+    summary: obj.summary ? (obj.summary as OpenObligationsSummary) : undefined,
+    report: typeof obj.report === "string" ? obj.report : undefined
+  };
+}
+
+export function validateEventStreamMessage(data: unknown): EventStreamMessage {
+  if (typeof data !== "object" || data === null) {
+    throw new Error("EventStreamMessage must be an object");
+  }
+  const obj = data as Record<string, unknown>;
+  const level = requireString(obj.level, "level");
+  if (!["info", "warn", "error"].includes(level)) {
+    throw new Error("EventStreamMessage level must be info, warn, or error");
+  }
+  return {
+    timestamp: requireString(obj.timestamp, "timestamp"),
+    level: level as EventStreamMessage["level"],
+    source: requireString(obj.source, "source"),
+    message: requireString(obj.message, "message"),
+    metadata: typeof obj.metadata === "object" && obj.metadata !== null ? (obj.metadata as Record<string, unknown>) : undefined
   };
 }

@@ -1,15 +1,13 @@
-Project Milestone: v0.11.2 - Purging Core Residue and Technical Debt
+Project Milestone: v0.12 - Asynchronous Verification Loops and Structured Event Logging
 
 Goal:
-Eradicate architectural residue from the src/core directory. The Truth Kernel must remain absolutely pure, handling only quaternary verdict states and proof gaps. This involves relocating misaligned modules, decoupling policy actions, mitigating dual-engine redundancy, and mirroring the test directory structure. Zero core algorithms or business logic should be modified. The test suite must remain 100 percent green.
+Upgrade the harness from a synchronous execution model to an asynchronous event-driven architecture. Implement structured event logging to capture traces of all lifecycle events, evidence bindings, and gate evaluations without blocking the external host execution loop.
 
 Execution Steps:
-1. Intent Isolation: Move norm-profile.ts to src/manifest. Move schema-validation.ts to src/utils.
-2. Policy Decoupling: Create a new src/policy directory. Move repair-plan.ts, repair-actions.ts, enforcement-policy.ts, enforcement-mode.ts, and enforcement-result.ts into src/policy. This separates truth derivation from intervention actions.
-3. Engine Artifacts: Move compiled-obligations.ts to src/engine.
-4. Dual-Engine Debt: Isolate the legacy truth-kernel.ts by moving it to a new src/legacy directory. Ensure no active src/core files depend on it.
-5. Test Alignment: Restructure the flat test directory to strictly mirror the src directory layout (e.g., move test files into test/contracts, test/utils, test/policy, test/engine, etc.).
-6. Barrel Files: Update index.ts exports in all affected directories to maintain clear boundaries.
-7. Safety Net: Use Superpowers Plugin to run npm run typecheck and npm test iteratively after each file move.
-8. Tooling: Utilize the serena MCP tool to safely perform all file system operations and monitor directory states.
-9. Commit: Once all files are correctly mapped, type safety is absolute, and vitest reports a 100 percent pass rate, locally commit the changes with a clear structural refactoring message.
+1. Async Contracts: Update src/contracts/interface-contracts.ts to define asynchronous payload structures (e.g., AsyncVerifyRequest, AsyncCheckResponse) and event stream definitions.
+2. Event Logger: Create src/utils/event-logger.ts to output structured traces capturing timestamps, active profiles, gate results, and evidence bounds.
+3. Async Core Upgrades: Modify the core truth kernel and evidence registry functions in src/core/ to operate asynchronously (returning Promises) to handle IO-bound verification tasks without freezing the host.
+4. Adapter Event Stream: Upgrade the pi-shadow check-run.ts adapter to consume and emit asynchronous event streams instead of strictly synchronous file reads.
+5. Tooling and Validation: Utilize the serena MCP tool to inspect directory states. Use Superpowers Plugin to iteratively run npm run typecheck and npm test after each asynchronous function refactor.
+6. Ensure the test suite is updated to support async matchers. Wait for 100 percent pass rates before moving forward.
+7. Commit locally upon zero errors and full backward compatibility with v0.11 manifests.

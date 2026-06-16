@@ -65,7 +65,7 @@ function repairPlan(overrides: Partial<RepairPlan> = {}): RepairPlan {
 }
 
 describe("Repair Plan report projection", () => {
-  it("includes repair plan summary and item details when repair-plan.json exists", () => {
+  it("includes repair plan summary and item details when repair-plan.json exists", async () => {
     const report = formatReport(verdict, { repairPlan: repairPlan() });
 
     expect(report).toContain("## Repair Plan");
@@ -78,7 +78,7 @@ describe("Repair Plan report projection", () => {
     expect(report).toContain("Forbidden shortcuts: do not mark verification passed without exit code zero");
   });
 
-  it("shows no action needed for an empty repair plan", () => {
+  it("shows no action needed for an empty repair plan", async () => {
     const report = formatReport(verdict, {
       repairPlan: repairPlan({
         sourceVerdict: "proven",
@@ -96,14 +96,14 @@ describe("Repair Plan report projection", () => {
     expect(report).toContain("No repair actions are needed.");
   });
 
-  it("keeps existing report shape when repair-plan.json is missing", () => {
+  it("keeps existing report shape when repair-plan.json is missing", async () => {
     const report = formatReport(verdict);
 
     expect(report).toContain("# NormProof Report");
     expect(report).not.toContain("## Repair Plan");
   });
 
-  it("shows a warning for invalid repair-plan.json without crashing", () => {
+  it("shows a warning for invalid repair-plan.json without crashing", async () => {
     const report = formatReport(verdict, {
       repairPlanValidationErrors: ["items must be an array."]
     });

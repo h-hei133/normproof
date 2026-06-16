@@ -146,7 +146,7 @@ function finalAnswerMentionsVerification(inputs: RunInputs): boolean {
   );
 }
 
-export function evaluateRun(inputs: RunInputs): Verdict {
+export async function evaluateRun(inputs: RunInputs): Promise<Verdict> {
   const scripts = parseScripts(inputs.packageScriptsJson);
 
   const evidence: Evidence[] = [
@@ -394,7 +394,7 @@ export function evaluateRun(inputs: RunInputs): Verdict {
     });
   }
 
-  const derivation = deriveVerdict(obligations);
+  const derivation = await deriveVerdict(obligations);
   const status = derivation.verdictStatus;
 
   return {

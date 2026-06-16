@@ -1,9 +1,10 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { logger } from "../../utils/event-logger.js";
 import { compileNormProfile, evaluateCompiledRun } from "../../engine/norm-engine.js";
 import { DEFAULT_NORM_PROFILE_ID, loadNormProfile } from "../../manifest/norm-profile.js";
-import { buildProofLedger } from "../../core/proof-ledger.js";
+import { buildProofLedger, type ProofObligationLedger } from "../../core/proof-ledger.js";
 import { parseEnforcementMode, type EnforcementMode } from "../../policy/enforcement-mode.js";
 import { evaluateEnforcement } from "../../policy/enforcement-policy.js";
 import {
@@ -60,7 +61,7 @@ export type CheckRunOptions = {
 
 export type CheckRunArtifacts = {
   verdict: Verdict;
-  ledger: ReturnType<typeof buildProofLedger>;
+  ledger: ProofObligationLedger;
   enforcement: EnforcementResult;
   openObligationsSummary?: OpenObligationsSummary;
 };
@@ -109,6 +110,27 @@ function parseCheckRunCliArgs(args: string[]): CheckRunCliArgs {
   };
 }
 
+async function pollVerificationStatus(
+  evidenceDir: string,
+  intervalMs = 10,
+  maxWaitMs = 100
+): Promise<boolean> {
+  const start = Date.now();
+  while (Date.now() - start < maxWaitMs) {
+    try {
+      const exitCodeText = await readOptionalText(join(evidenceDir, "verification-exit-code.txt"));
+      if (exitCodeText !== undefined && exitCodeText.trim().length > 0) {
+        logger.info("pi-shadow", `Async verification exit code detected after ${Date.now() - start}ms: ${exitCodeText.trim()}`);
+        return true;
+      }
+    } catch {
+      // ignore
+    }
+    await new Promise(resolve => setTimeout(resolve, intervalMs));
+  }
+  return false;
+}
+
 export async function writeRunArtifacts(
   runDirInput = "../normproof-runs/pi-smoke-001",
   options: CheckRunOptions = {}
@@ -116,6 +138,8 @@ export async function writeRunArtifacts(
   const runDir = resolve(runDirInput);
   const runId = runDir.split("/").filter(Boolean).at(-1) ?? "unknown-run";
   const evidenceDir = join(runDir, "evidence");
+  logger.info("check-run", `Starting check-run evaluation for run: ${runId}`);
+  await pollVerificationStatus(evidenceDir);
   const manifestText = await readOptionalText(join(runDir, "task.json"));
   const repairPlanText = await readOptionalText(join(runDir, "repair-plan.json"));
   const taskManifest =
@@ -157,7 +181,7 @@ export async function writeRunArtifacts(
   };
 
   const compiledRun = effectiveTaskManifest
-    ? evaluateCompiledRun(
+    ? await evaluateCompiledRun(
         inputs,
         compileNormProfile(
           await loadNormProfile(effectiveTaskManifest.normProfile ?? DEFAULT_NORM_PROFILE_ID),
@@ -166,8 +190,8 @@ export async function writeRunArtifacts(
         effectiveTaskManifest
       )
     : undefined;
-  const verdict = compiledRun?.verdict ?? evaluateRun(inputs);
-  const ledger = buildProofLedger(verdict, {
+  const verdict = compiledRun?.verdict ?? await evaluateRun(inputs);
+  const ledger = await buildProofLedger(verdict, {
     generatedAt: options.generatedAt,
     taskManifest: effectiveTaskManifest,
     inputs,
@@ -216,6 +240,7 @@ export async function writeRunArtifacts(
     "utf8"
   );
 
+  logger.info("check-run", `Check-run evaluation completed with status: ${verdict.status}`);
   return { verdict, ledger, enforcement, openObligationsSummary: summary };
 }
 

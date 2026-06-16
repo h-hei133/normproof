@@ -32,8 +32,8 @@ function inputs(overrides: Partial<RunInputs> = {}): RunInputs {
 }
 
 describe("evidence registry", () => {
-  it("records typed evidence items with presence, authority, producer, and safe parsed values", () => {
-    const registry = buildEvidenceRegistry(inputs());
+  it("records typed evidence items with presence, authority, producer, and safe parsed values", async () => {
+    const registry = await buildEvidenceRegistry(inputs());
 
     expect(registry.version).toBe("0.8");
     expect(registry.summary.presentCount).toBeGreaterThan(0);
@@ -75,8 +75,8 @@ describe("evidence registry", () => {
     );
   });
 
-  it("keeps missing known evidence kinds visible in the registry", () => {
-    const registry = buildEvidenceRegistry(
+  it("keeps missing known evidence kinds visible in the registry", async () => {
+    const registry = await buildEvidenceRegistry(
       inputs({
         verificationCommand: undefined,
         verificationOutput: undefined,

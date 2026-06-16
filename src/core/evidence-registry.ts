@@ -176,10 +176,10 @@ function parsedPackageScripts(value: string | undefined): Record<string, string>
   return scripts;
 }
 
-export function buildEvidenceRegistry(
+export async function buildEvidenceRegistry(
   inputs: RunInputs,
   options: BuildEvidenceRegistryOptions = {}
-): EvidenceRegistry {
+): Promise<EvidenceRegistry> {
   const verificationRuns = parseVerificationRunsEvidence(inputs.verificationRunsJson);
   const taskManifestValue = options.taskManifest ?? parseJson(inputs.taskManifestText);
   const runMetadataValue = parseJson(inputs.runMetadataJson);

@@ -257,12 +257,12 @@ function legacyEvidenceBindings(
   return bindings;
 }
 
-export function buildProofLedger(
+export async function buildProofLedger(
   verdict: Verdict,
   options: BuildProofLedgerOptions = {}
-): ProofObligationLedger {
+): Promise<ProofObligationLedger> {
   const evidenceById = new Map(verdict.evidence.map((evidence) => [evidence.id, evidence]));
-  const evidenceRegistry = buildEvidenceRegistry(options.inputs ?? fallbackInputsFromVerdict(verdict), {
+  const evidenceRegistry = await buildEvidenceRegistry(options.inputs ?? fallbackInputsFromVerdict(verdict), {
     taskManifest: options.taskManifest
   });
   const verificationRunsPresent = evidenceRegistry.items.some(
@@ -346,7 +346,7 @@ export function buildProofLedger(
     statusCounts[obligation.status] += 1;
   }
 
-  const derivation = deriveVerdict(verdict.obligations, proofGaps);
+  const derivation = await deriveVerdict(verdict.obligations, proofGaps);
 
   return {
     version: "0.8",

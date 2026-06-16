@@ -197,13 +197,13 @@ export async function runVirtualHost(scenarioDirInput: string): Promise<void> {
   const checkInput = validateCheckInput(checkInputRaw);
 
   const profile = await loadNormProfile(checkInput.taskManifest?.normProfile ?? DEFAULT_NORM_PROFILE_ID);
-  const compiledRun = evaluateCompiledRun(
+  const compiledRun = await evaluateCompiledRun(
     checkInput.inputs,
     compileNormProfile(profile, checkInput.taskManifest!),
     checkInput.taskManifest!
   );
 
-  const ledger = buildProofLedger(compiledRun.verdict, {
+  const ledger = await buildProofLedger(compiledRun.verdict, {
     taskManifest: checkInput.taskManifest,
     inputs: checkInput.inputs,
     compiledObligations: compiledRun.compiledObligations

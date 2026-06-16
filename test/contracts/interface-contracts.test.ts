@@ -9,12 +9,17 @@ import {
   validateVerifyInput,
   validateVerifyOutput,
   validateCheckInput,
-  validateCheckOutput
+  validateCheckOutput,
+  validateAsyncVerifyInput,
+  validateAsyncVerifyOutput,
+  validateAsyncCheckInput,
+  validateAsyncCheckOutput,
+  validateEventStreamMessage
 } from "../../src/contracts/interface-contracts.js";
 import { validateInterfacePayload } from "../../src/contracts/artifact-contracts.js";
 
 describe("interface contracts validators", () => {
-  it("validates init payloads correctly", () => {
+  it("validates init payloads correctly", async () => {
     const validInitInput = {
       taskId: "test-task",
       workspace: "/path/to/workspace",
@@ -49,7 +54,7 @@ describe("interface contracts validators", () => {
     expect(validation.errors).toEqual([]);
   });
 
-  it("validates captureBefore payloads correctly", () => {
+  it("validates captureBefore payloads correctly", async () => {
     const validBeforeInput = { workspace: "/path/to/workspace" };
     expect(validateCaptureBeforeInput(validBeforeInput).workspace).toBe("/path/to/workspace");
 
@@ -60,7 +65,7 @@ describe("interface contracts validators", () => {
     expect(validateCaptureBeforeOutput(validBeforeOutput).gitStatusBefore).toBe("nothing to commit");
   });
 
-  it("validates captureAfter payloads correctly", () => {
+  it("validates captureAfter payloads correctly", async () => {
     const validAfterInput = { workspace: "/path/to/workspace" };
     expect(validateCaptureAfterInput(validAfterInput).workspace).toBe("/path/to/workspace");
 
@@ -72,7 +77,7 @@ describe("interface contracts validators", () => {
     expect(validateCaptureAfterOutput(validAfterOutput).changedFiles).toEqual(["src/fix.ts"]);
   });
 
-  it("validates verify payloads correctly", () => {
+  it("validates verify payloads correctly", async () => {
     const validVerifyInput = { command: ["npm", "test"] };
     expect(validateVerifyInput(validVerifyInput).command).toEqual(["npm", "test"]);
 
@@ -84,7 +89,7 @@ describe("interface contracts validators", () => {
     expect(validateVerifyOutput(validVerifyOutput).exitCode).toBe(0);
   });
 
-  it("validates check payloads correctly", () => {
+  it("validates check payloads correctly", async () => {
     const validCheckInput = {
       inputs: {
         runId: "run-1",
@@ -155,5 +160,49 @@ describe("interface contracts validators", () => {
       report: "report body"
     };
     expect(validateCheckOutput(validCheckOutput).report).toBe("report body");
+  });
+
+  it("validates async verify, check, and event stream payloads correctly", async () => {
+    const validAsyncVerifyInput = {
+      taskId: "task-123",
+      command: ["npm", "run", "test"],
+      runDir: "/runs/1"
+    };
+    expect(validateAsyncVerifyInput(validAsyncVerifyInput).taskId).toBe("task-123");
+
+    const validAsyncVerifyOutput = {
+      taskId: "task-123",
+      command: ["npm", "run", "test"],
+      status: "completed" as const,
+      exitCode: 0,
+      output: "ok"
+    };
+    expect(validateAsyncVerifyOutput(validAsyncVerifyOutput).status).toBe("completed");
+
+    const validAsyncCheckInput = {
+      inputs: {
+        runId: "run-1",
+        taskText: "goal",
+        finalAnswer: "done",
+        gitStatus: "clean",
+        gitDiff: ""
+      }
+    };
+    expect(validateAsyncCheckInput(validAsyncCheckInput).inputs.runId).toBe("run-1");
+
+    const validAsyncCheckOutput = {
+      runId: "run-1",
+      status: "completed" as const,
+      report: "ok"
+    };
+    expect(validateAsyncCheckOutput(validAsyncCheckOutput).status).toBe("completed");
+
+    const validEvent = {
+      timestamp: "2026-06-11T00:00:00.000Z",
+      level: "info" as const,
+      source: "check-run",
+      message: "hello"
+    };
+    expect(validateEventStreamMessage(validEvent).source).toBe("check-run");
   });
 });

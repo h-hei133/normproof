@@ -18,10 +18,10 @@ const FAILED_PROOF_GAP_KINDS = new Set<ProofGap["kind"]>([
   "contradictory_evidence"
 ]);
 
-export function deriveVerdict(
+export async function deriveVerdict(
   obligations: Obligation[],
   proofGaps: ProofGap[] = []
-): VerdictDerivationSummary {
+): Promise<VerdictDerivationSummary> {
   const blockingObligations = obligations.filter((obligation) => obligation.blocking);
   const blockingIds = new Set(blockingObligations.map((obligation) => obligation.id));
   const failedBlockingObligations = blockingObligations.filter(

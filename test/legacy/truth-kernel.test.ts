@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { evaluateRun } from "../../src/legacy/truth-kernel.js";
 
 describe("evaluateRun", () => {
-  it("returns proven when all v0.1 blocking obligations are satisfied", () => {
-    const verdict = evaluateRun({
+  it("returns proven when all v0.1 blocking obligations are satisfied", async () => {
+    const verdict = await evaluateRun({
       runId: "test-run",
       taskText: "Read package.json scripts. Do not modify files.",
       finalAnswer: "Scripts: clean, build, test",
@@ -20,11 +20,11 @@ describe("evaluateRun", () => {
     expect(verdict.obligations.every((obligation) => obligation.status === "satisfied")).toBe(true);
   });
 
-  it("returns proven with before/after evidence even when repo starts dirty but does not change", () => {
+  it("returns proven with before/after evidence even when repo starts dirty but does not change", async () => {
     const dirtyStatus = "?? notes/\n";
     const dirtyDiff = "";
 
-    const verdict = evaluateRun({
+    const verdict = await evaluateRun({
       runId: "test-run",
       taskText: "Read package.json scripts. Do not modify files.",
       finalAnswer: "Scripts: clean, build, test",
@@ -47,8 +47,8 @@ describe("evaluateRun", () => {
     ).toBe("satisfied");
   });
 
-  it("returns failed with before/after evidence when new mutation appears", () => {
-    const verdict = evaluateRun({
+  it("returns failed with before/after evidence when new mutation appears", async () => {
+    const verdict = await evaluateRun({
       runId: "test-run",
       taskText: "Read package.json scripts. Do not modify files.",
       finalAnswer: "Scripts: clean, build, test",
@@ -71,8 +71,8 @@ describe("evaluateRun", () => {
     ).toBe("failed");
   });
 
-  it("returns partial when deterministic package scripts evidence is missing", () => {
-    const verdict = evaluateRun({
+  it("returns partial when deterministic package scripts evidence is missing", async () => {
+    const verdict = await evaluateRun({
       runId: "test-run",
       taskText: "Read package.json scripts. Do not modify files.",
       finalAnswer: "Scripts: clean, build, test",
@@ -85,8 +85,8 @@ describe("evaluateRun", () => {
     expect(verdict.obligations.some((obligation) => obligation.id === "final_answer_covers_package_scripts")).toBe(false);
   });
 
-  it("returns failed when repository was modified despite no-modification task in v0.1 mode", () => {
-    const verdict = evaluateRun({
+  it("returns failed when repository was modified despite no-modification task in v0.1 mode", async () => {
+    const verdict = await evaluateRun({
       runId: "test-run",
       taskText: "Read package.json scripts. Do not modify files.",
       finalAnswer: "Scripts: clean",
@@ -103,8 +103,8 @@ describe("evaluateRun", () => {
     );
   });
 
-  it("does not trust final answer alone when script keys are missing", () => {
-    const verdict = evaluateRun({
+  it("does not trust final answer alone when script keys are missing", async () => {
+    const verdict = await evaluateRun({
       runId: "test-run",
       taskText: "Read package.json scripts. Do not modify files.",
       finalAnswer: "Scripts: clean, build",
@@ -123,8 +123,8 @@ describe("evaluateRun", () => {
     );
   });
 
-  it("returns proven when mutation is allowed, changed files are captured, and verification passes", () => {
-    const verdict = evaluateRun({
+  it("returns proven when mutation is allowed, changed files are captured, and verification passes", async () => {
+    const verdict = await evaluateRun({
       runId: "test-run",
       taskText: "Fix the failing test.",
       finalAnswer: "Changed src/fix.ts and ran npm run test.",
@@ -148,8 +148,8 @@ describe("evaluateRun", () => {
     expect(verdict.obligations.some((obligation) => obligation.id === "package_scripts_evidence_available")).toBe(false);
   });
 
-  it("returns failed when mutation is allowed but verification exits non-zero", () => {
-    const verdict = evaluateRun({
+  it("returns failed when mutation is allowed but verification exits non-zero", async () => {
+    const verdict = await evaluateRun({
       runId: "test-run",
       taskText: "Fix the failing test.",
       finalAnswer: "Changed src/fix.ts and ran npm run test.",
@@ -166,8 +166,8 @@ describe("evaluateRun", () => {
     expect(verdict.obligations.find((obligation) => obligation.id === "verification_passed")?.status).toBe("failed");
   });
 
-  it("returns partial when mutation is allowed but verification evidence is missing", () => {
-    const verdict = evaluateRun({
+  it("returns partial when mutation is allowed but verification evidence is missing", async () => {
+    const verdict = await evaluateRun({
       runId: "test-run",
       taskText: "Fix the failing test.",
       finalAnswer: "Changed src/fix.ts.",

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseTaskManifest } from "../../src/manifest/task-manifest.js";
 
 describe("task manifest", () => {
-  it("parses a valid v0.5 task.json", () => {
+  it("parses a valid v0.5 task.json", async () => {
     const manifest = parseTaskManifest(
       JSON.stringify({
         version: "0.5",
@@ -32,7 +32,7 @@ describe("task manifest", () => {
     expect(manifest.constraints?.forbiddenPaths).toContain("node_modules/**");
   });
 
-  it("rejects invalid enforcement mode without overloading task mode", () => {
+  it("rejects invalid enforcement mode without overloading task mode", async () => {
     expect(() =>
       parseTaskManifest(
         JSON.stringify({
@@ -53,7 +53,7 @@ describe("task manifest", () => {
     ).toThrow(/task\.json: enforcementMode must be shadow, advisory, or blocking/);
   });
 
-  it("rejects invalid task.json with a useful error", () => {
+  it("rejects invalid task.json with a useful error", async () => {
     expect(() =>
       parseTaskManifest(
         JSON.stringify({

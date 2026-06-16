@@ -106,7 +106,7 @@ function enforcementResult(overrides: Partial<EnforcementResult> = {}): Enforcem
 }
 
 describe("artifact contracts", () => {
-  it("passes a valid verification-runs artifact", () => {
+  it("passes a valid verification-runs artifact", async () => {
     const result = validateVerificationRunsArtifact(
       validVerificationRuns(),
       "evidence/verification-runs.json"
@@ -121,7 +121,7 @@ describe("artifact contracts", () => {
     });
   });
 
-  it("fails verification-runs when a run is missing command", () => {
+  it("fails verification-runs when a run is missing command", async () => {
     const result = validateVerificationRunsArtifact(
       {
         version: "0.8",
@@ -140,7 +140,7 @@ describe("artifact contracts", () => {
     expect(result.errors).toContain("runs[0].command must be a non-empty array of strings.");
   });
 
-  it("fails verification-runs when a run is missing exit code", () => {
+  it("fails verification-runs when a run is missing exit code", async () => {
     const result = validateVerificationRunsArtifact(
       {
         version: "0.8",
@@ -159,8 +159,8 @@ describe("artifact contracts", () => {
     expect(result.errors).toContain("runs[0].exitCode must be an integer.");
   });
 
-  it("passes a valid ledger v0.8 artifact", () => {
-    const ledger = buildProofLedger(verdict(), {
+  it("passes a valid ledger v0.8 artifact", async () => {
+    const ledger = await buildProofLedger(verdict(), {
       inputs: runInputs(),
       generatedAt: "2026-06-11T00:00:00.000Z"
     });
@@ -181,8 +181,8 @@ describe("artifact contracts", () => {
     expect(result.errors).toEqual([]);
   });
 
-  it("fails ledger v0.8 when evidence registry is missing", () => {
-    const ledger = buildProofLedger(verdict(), {
+  it("fails ledger v0.8 when evidence registry is missing", async () => {
+    const ledger = await buildProofLedger(verdict(), {
       inputs: runInputs(),
       generatedAt: "2026-06-11T00:00:00.000Z"
     });
@@ -193,8 +193,8 @@ describe("artifact contracts", () => {
     expect(result.errors).toContain("evidenceRegistry must be an object.");
   });
 
-  it("fails ledger v0.8 when verdict derivation is missing", () => {
-    const ledger = buildProofLedger(verdict(), {
+  it("fails ledger v0.8 when verdict derivation is missing", async () => {
+    const ledger = await buildProofLedger(verdict(), {
       inputs: runInputs(),
       generatedAt: "2026-06-11T00:00:00.000Z"
     });
@@ -205,7 +205,7 @@ describe("artifact contracts", () => {
     expect(result.errors).toContain("derivation must be an object.");
   });
 
-  it("passes a valid enforcement artifact", () => {
+  it("passes a valid enforcement artifact", async () => {
     const result = validateEnforcementArtifact(enforcementResult(), "enforcement.json");
 
     expect(result).toEqual({
@@ -217,7 +217,7 @@ describe("artifact contracts", () => {
     });
   });
 
-  it("fails enforcement artifact with an invalid mode", () => {
+  it("fails enforcement artifact with an invalid mode", async () => {
     const result = validateEnforcementArtifact(
       {
         ...enforcementResult(),
@@ -230,8 +230,8 @@ describe("artifact contracts", () => {
     expect(result.errors).toContain("mode must be one of: shadow, advisory, blocking.");
   });
 
-  it("validates enforcement when present but does not require it for old runs", () => {
-    const ledger = buildProofLedger(verdict(), {
+  it("validates enforcement when present but does not require it for old runs", async () => {
+    const ledger = await buildProofLedger(verdict(), {
       inputs: runInputs(),
       generatedAt: "2026-06-11T00:00:00.000Z"
     });

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { wildcardToRegex, isPathMatched, isPathAllowed } from "../../src/utils/wildcard-matcher.js";
 
 describe("wildcard-matcher", () => {
-  it("converts standard wildcards to regex correctly", () => {
+  it("converts standard wildcards to regex correctly", async () => {
     const regex1 = wildcardToRegex("src/**/*.ts");
     expect(regex1.test("src/core/wildcard-matcher.ts")).toBe(true);
     expect(regex1.test("src/foo.ts")).toBe(true);
@@ -17,13 +17,13 @@ describe("wildcard-matcher", () => {
     expect(regex3.test("src/foo.js")).toBe(false);
   });
 
-  it("checks path matching correctly", () => {
+  it("checks path matching correctly", async () => {
     expect(isPathMatched("src/foo.ts", ["src/**/*.ts", "test/**/*.ts"])).toBe(true);
     expect(isPathMatched("test/foo.ts", ["src/**/*.ts", "test/**/*.ts"])).toBe(true);
     expect(isPathMatched("dist/foo.ts", ["src/**/*.ts", "test/**/*.ts"])).toBe(false);
   });
 
-  it("checks allowed paths correctly with includes and excludes", () => {
+  it("checks allowed paths correctly with includes and excludes", async () => {
     const include = ["src/**/*.ts"];
     const exclude = ["src/forbidden/**/*.ts"];
 

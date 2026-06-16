@@ -44,7 +44,7 @@ const enforcement: EnforcementResult = {
 };
 
 describe("Enforcement report projection", () => {
-  it("includes enforcement summary when enforcement.json exists", () => {
+  it("includes enforcement summary when enforcement.json exists", async () => {
     const report = formatReport(verdict, { enforcement });
 
     expect(report).toContain("## Enforcement");
@@ -57,7 +57,7 @@ describe("Enforcement report projection", () => {
     expect(report).toContain("Repair plan available: yes");
   });
 
-  it("keeps existing report shape when enforcement.json is missing", () => {
+  it("keeps existing report shape when enforcement.json is missing", async () => {
     const report = formatReport(verdict);
 
     expect(report).toContain("# NormProof Report");

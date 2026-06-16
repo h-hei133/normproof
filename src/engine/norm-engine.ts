@@ -583,12 +583,12 @@ function proofGapsForCompiledObligations(compiledObligations: CompiledObligation
   );
 }
 
-export function evaluateCompiledRun(
+export async function evaluateCompiledRun(
   inputs: RunInputs,
   compiledDocument: CompiledObligationDocument,
   task: TaskManifest
-): EvaluatedCompiledRun {
-  const legacyVerdict = evaluateRun(inputs);
+): Promise<EvaluatedCompiledRun> {
+  const legacyVerdict = await evaluateRun(inputs);
   const legacyById = new Map(legacyVerdict.obligations.map((obligation) => [obligation.id, obligation]));
   const commandMatch = verificationCommandMatch(inputs, task);
   const evaluatedCompiled = compiledDocument.obligations.map((compiled): CompiledObligation => {
@@ -615,7 +615,7 @@ export function evaluateCompiledRun(
     evidenceIds: compiled.evidenceRefs,
     reason: compiled.reason
   }));
-  const derivation = deriveVerdict(obligations, proofGapsForCompiledObligations(evaluatedCompiled));
+  const derivation = await deriveVerdict(obligations, proofGapsForCompiledObligations(evaluatedCompiled));
   const status = derivation.verdictStatus;
   const evidence: Evidence[] = legacyVerdict.evidence;
 

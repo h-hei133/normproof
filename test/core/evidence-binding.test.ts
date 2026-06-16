@@ -40,8 +40,8 @@ function inputs(overrides: Partial<RunInputs> = {}): RunInputs {
 }
 
 describe("evidence binding", () => {
-  it("binds required evidence with sufficient authority", () => {
-    const registry = buildEvidenceRegistry(inputs());
+  it("binds required evidence with sufficient authority", async () => {
+    const registry = await buildEvidenceRegistry(inputs());
     const result = bindEvidenceToCompiledObligations([compiled()], registry);
 
     expect(result.bindings).toContainEqual(
@@ -57,8 +57,8 @@ describe("evidence binding", () => {
     expect(result.proofGaps).toEqual([]);
   });
 
-  it("records a missing binding and proof gap when required evidence is absent", () => {
-    const registry = buildEvidenceRegistry(inputs({ verificationExitCode: undefined }));
+  it("records a missing binding and proof gap when required evidence is absent", async () => {
+    const registry = await buildEvidenceRegistry(inputs({ verificationExitCode: undefined }));
     const result = bindEvidenceToCompiledObligations([compiled()], registry);
 
     expect(result.bindings).toContainEqual(
@@ -80,8 +80,8 @@ describe("evidence binding", () => {
     );
   });
 
-  it("records untrusted evidence and does not treat it as a valid blocking proof", () => {
-    const registry = buildEvidenceRegistry(inputs());
+  it("records untrusted evidence and does not treat it as a valid blocking proof", async () => {
+    const registry = await buildEvidenceRegistry(inputs());
     const verificationExitCode = registry.items.find((item) => item.id === "verification_exit_code");
 
     if (!verificationExitCode) {

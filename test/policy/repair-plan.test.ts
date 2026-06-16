@@ -95,7 +95,7 @@ function gap(kind: ProofGapKind, reason: string, context: Partial<ProofGap> = {}
 }
 
 describe("generateRepairPlan", () => {
-  it("creates an actionable plan for missing evidence proof gaps", () => {
+  it("creates an actionable plan for missing evidence proof gaps", async () => {
     const plan = generateRepairPlan(
       ledgerWithGap(
         gap("missing_evidence", "No verification command was captured.", {
@@ -134,7 +134,7 @@ describe("generateRepairPlan", () => {
     });
   });
 
-  it("creates an actionable plan for verification failed proof gaps", () => {
+  it("creates an actionable plan for verification failed proof gaps", async () => {
     const plan = generateRepairPlan(
       ledgerWithGap(
         gap("verification_failed", "The declared verification command exited with code 1.", {
@@ -163,7 +163,7 @@ describe("generateRepairPlan", () => {
     });
   });
 
-  it("creates an actionable plan for captured command mismatch proof gaps", () => {
+  it("creates an actionable plan for captured command mismatch proof gaps", async () => {
     const plan = generateRepairPlan(
       ledgerWithGap(
         gap("captured_command_mismatch", "Captured command does not match task.json.", {
@@ -200,7 +200,7 @@ describe("generateRepairPlan", () => {
     });
   });
 
-  it("creates an actionable plan for unexpected mutation proof gaps", () => {
+  it("creates an actionable plan for unexpected mutation proof gaps", async () => {
     const plan = generateRepairPlan(
       ledgerWithGap(
         gap("unexpected_mutation", "git diff contains file changes for a read-only task.", {
@@ -227,7 +227,7 @@ describe("generateRepairPlan", () => {
     });
   });
 
-  it("returns an empty no-op plan for a proven ledger", () => {
+  it("returns an empty no-op plan for a proven ledger", async () => {
     const ledger = ledgerWithGap(gap("missing_evidence", "unused"));
     ledger.proofGaps = [];
     ledger.obligations[0] = {
@@ -269,7 +269,7 @@ describe("generateRepairPlan", () => {
     expect(plan.items).toEqual([]);
   });
 
-  it("does not alter ledger verdict derivation", () => {
+  it("does not alter ledger verdict derivation", async () => {
     const ledger = ledgerWithGap(
       gap("verification_failed", "The declared verification command exited with code 1.", {
         obligationId: "verification_passed"
@@ -288,7 +288,7 @@ describe("generateRepairPlan", () => {
 });
 
 describe("repair-plan artifact contract", () => {
-  it("passes a valid repair plan artifact", () => {
+  it("passes a valid repair plan artifact", async () => {
     const plan = generateRepairPlan(
       ledgerWithGap(gap("missing_verification_command", "No verification command was captured.")),
       { createdAt: stableTimestamp }
@@ -304,7 +304,7 @@ describe("repair-plan artifact contract", () => {
     });
   });
 
-  it("fails repair plans with invalid items", () => {
+  it("fails repair plans with invalid items", async () => {
     const result = validateRepairPlanArtifact(
       {
         repairPlanVersion: "0.9",
