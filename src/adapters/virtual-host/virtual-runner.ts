@@ -21,13 +21,13 @@ import {
 } from "../../contracts/interface-contracts.js";
 import { parseTaskManifest } from "../../manifest/task-manifest.js";
 import { evaluateCompiledRun, compileNormProfile } from "../../engine/norm-engine.js";
-import { loadNormProfile, DEFAULT_NORM_PROFILE_ID } from "../../core/norm-profile.js";
+import { loadNormProfile, DEFAULT_NORM_PROFILE_ID } from "../../manifest/norm-profile.js";
 import { buildProofLedger } from "../../core/proof-ledger.js";
-import { evaluateEnforcement } from "../../core/enforcement-policy.js";
+import { evaluateEnforcement } from "../../policy/enforcement-policy.js";
 import { generateOpenObligationsSummary } from "../../core/open-obligations-summary.js";
 import { formatReport } from "../pi-shadow/report.js";
 import type { TaskMode } from "../../manifest/task-manifest.js";
-import type { RunInputs } from "../../core/truth-kernel.js";
+import type { RunInputs } from "../../legacy/truth-kernel.js";
 
 type ScenarioData = {
   taskId: string;

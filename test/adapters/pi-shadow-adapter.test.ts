@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
-import { writeRunArtifacts } from "../src/adapters/pi-shadow/check-run.js";
+import { writeRunArtifacts } from "../../src/adapters/pi-shadow/check-run.js";
 
 const execFileAsync = promisify(execFile);
 const repoRoot = resolve(".");

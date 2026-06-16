@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluateRun } from "../src/core/truth-kernel.js";
+import { evaluateRun } from "../../src/legacy/truth-kernel.js";
 
 describe("evaluateRun", () => {
   it("returns proven when all v0.1 blocking obligations are satisfied", () => {

@@ -1,6 +1,6 @@
 import { repairActionForProofGap, type RepairOwner, type RepairPriority } from "./repair-actions.js";
-import type { ProofGap, ProofGapKind } from "./proof-gaps.js";
-import type { LedgerEvidenceBinding, LedgerObligation, ProofObligationLedger } from "./proof-ledger.js";
+import type { ProofGap, ProofGapKind } from "../core/proof-gaps.js";
+import type { LedgerEvidenceBinding, LedgerObligation, ProofObligationLedger } from "../core/proof-ledger.js";
 import type { Verdict } from "../contracts/types.js";
 
 export type RepairPlanItem = {

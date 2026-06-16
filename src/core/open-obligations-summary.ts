@@ -1,8 +1,8 @@
 import type { Verdict, VerdictStatus } from "../contracts/types.js";
 import type { ProofObligationLedger, LedgerEvidenceBinding } from "./proof-ledger.js";
-import type { RepairPlan, RepairPlanItem } from "./repair-plan.js";
-import type { EnforcementResult } from "./enforcement-result.js";
-import type { EnforcementMode } from "./enforcement-mode.js";
+import type { RepairPlan, RepairPlanItem } from "../policy/repair-plan.js";
+import type { EnforcementResult } from "../policy/enforcement-result.js";
+import type { EnforcementMode } from "../policy/enforcement-mode.js";
 import type { ProofGap, ProofGapKind } from "./proof-gaps.js";
 import {
   evaluateScopeHealth,

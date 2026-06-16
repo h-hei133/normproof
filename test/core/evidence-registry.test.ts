@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildEvidenceRegistry } from "../src/core/evidence-registry.js";
-import type { RunInputs } from "../src/core/truth-kernel.js";
+import { buildEvidenceRegistry } from "../../src/core/evidence-registry.js";
+import type { RunInputs } from "../../src/legacy/truth-kernel.js";
 
 function inputs(overrides: Partial<RunInputs> = {}): RunInputs {
   return {

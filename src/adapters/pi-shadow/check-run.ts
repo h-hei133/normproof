@@ -2,10 +2,10 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { compileNormProfile, evaluateCompiledRun } from "../../engine/norm-engine.js";
-import { DEFAULT_NORM_PROFILE_ID, loadNormProfile } from "../../core/norm-profile.js";
+import { DEFAULT_NORM_PROFILE_ID, loadNormProfile } from "../../manifest/norm-profile.js";
 import { buildProofLedger } from "../../core/proof-ledger.js";
-import { parseEnforcementMode, type EnforcementMode } from "../../core/enforcement-mode.js";
-import { evaluateEnforcement } from "../../core/enforcement-policy.js";
+import { parseEnforcementMode, type EnforcementMode } from "../../policy/enforcement-mode.js";
+import { evaluateEnforcement } from "../../policy/enforcement-policy.js";
 import {
   createArtifactContractMetadata,
   validateLedgerArtifact,
@@ -13,10 +13,10 @@ import {
   validateVerificationRunsText
 } from "../../contracts/artifact-contracts.js";
 import { parseTaskManifest } from "../../manifest/task-manifest.js";
-import { evaluateRun } from "../../core/truth-kernel.js";
+import { evaluateRun } from "../../legacy/truth-kernel.js";
 import type { Verdict } from "../../contracts/types.js";
-import type { RepairPlan } from "../../core/repair-plan.js";
-import type { EnforcementResult } from "../../core/enforcement-result.js";
+import type { RepairPlan } from "../../policy/repair-plan.js";
+import type { EnforcementResult } from "../../policy/enforcement-result.js";
 import {
   generateOpenObligationsSummary,
   type OpenObligationsSummary

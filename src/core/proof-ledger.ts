@@ -11,13 +11,13 @@ import {
   type EvidenceRegistry
 } from "./evidence-registry.js";
 import type { ProofGap, ProofGapKind } from "./proof-gaps.js";
-import type { RunInputs } from "./truth-kernel.js";
+import type { RunInputs } from "../legacy/truth-kernel.js";
 import type { EvidenceAuthority, Verdict } from "../contracts/types.js";
 import type { TaskManifest, TaskMode } from "../manifest/task-manifest.js";
 import type {
   CompiledObligationDocument,
   VerificationCommandMatch
-} from "./compiled-obligations.js";
+} from "../engine/compiled-obligations.js";
 import { deriveVerdict, type VerdictDerivationSummary } from "./verdict-aggregator.js";
 
 export type LedgerStatus = "open" | "satisfied" | "failed" | "not_proven" | "waived";

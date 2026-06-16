@@ -4,12 +4,12 @@ import type {
   CompiledProofGap,
   VerificationCommandBinding,
   VerificationCommandMatch
-} from "../core/compiled-obligations.js";
+} from "./compiled-obligations.js";
 import { parseVerificationRunsEvidence } from "../core/evidence-registry.js";
-import type { NormObligationTemplate, NormProfile } from "../core/norm-profile.js";
+import type { NormObligationTemplate, NormProfile } from "../manifest/norm-profile.js";
 import type { ProofGap } from "../core/proof-gaps.js";
 import type { TaskManifest, VerificationCommand } from "../manifest/task-manifest.js";
-import { evaluateRun, type RunInputs } from "../core/truth-kernel.js";
+import { evaluateRun, type RunInputs } from "../legacy/truth-kernel.js";
 import type { Evidence, Obligation, ObligationStatus, Verdict } from "../contracts/types.js";
 import { deriveVerdict } from "../core/verdict-aggregator.js";
 import { isPathAllowed } from "../utils/wildcard-matcher.js";

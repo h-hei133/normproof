@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { RequiredWhen } from "./compiled-obligations.js";
+import type { RequiredWhen } from "../engine/compiled-obligations.js";
 
 export const DEFAULT_NORM_PROFILE_ID = "software-completion-v0";
 

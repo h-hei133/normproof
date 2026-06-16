@@ -1,4 +1,4 @@
-import type { CompiledObligation, CompiledProofGap, VerificationCommandMatch } from "./compiled-obligations.js";
+import type { CompiledObligation, CompiledProofGap, VerificationCommandMatch } from "../engine/compiled-obligations.js";
 import type { EvidenceKind, EvidenceRegistry, EvidenceRegistryItem } from "./evidence-registry.js";
 import type { ProofGap } from "./proof-gaps.js";
 import type { TaskManifest } from "../manifest/task-manifest.js";

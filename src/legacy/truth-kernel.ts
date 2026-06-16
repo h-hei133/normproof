@@ -1,5 +1,5 @@
 import type { Evidence, Obligation, Verdict } from "../contracts/types.js";
-import { deriveVerdict } from "./verdict-aggregator.js";
+import { deriveVerdict } from "../core/verdict-aggregator.js";
 
 export type RunInputs = {
   runId: string;

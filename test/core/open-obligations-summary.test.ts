@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { generateOpenObligationsSummary } from "../src/core/open-obligations-summary.js";
-import { validateOpenObligationsSummaryArtifact } from "../src/contracts/artifact-contracts.js";
-import { evaluateScopeHealth, estimateTokenBudget, truncateItems } from "../src/utils/scope-control.js";
-import type { Verdict, VerdictStatus, Obligation } from "../src/contracts/types.js";
-import type { ProofObligationLedger } from "../src/core/proof-ledger.js";
-import type { EnforcementResult } from "../src/core/enforcement-result.js";
-import type { RepairPlan } from "../src/core/repair-plan.js";
-import { formatReport } from "../src/adapters/pi-shadow/report.js";
-import { runSummaryOpenCli } from "../src/adapters/pi-shadow/open-obligations-summary-cli.js";
+import { generateOpenObligationsSummary } from "../../src/core/open-obligations-summary.js";
+import { validateOpenObligationsSummaryArtifact } from "../../src/contracts/artifact-contracts.js";
+import { evaluateScopeHealth, estimateTokenBudget, truncateItems } from "../../src/utils/scope-control.js";
+import type { Verdict, VerdictStatus, Obligation } from "../../src/contracts/types.js";
+import type { ProofObligationLedger } from "../../src/core/proof-ledger.js";
+import type { EnforcementResult } from "../../src/policy/enforcement-result.js";
+import type { RepairPlan } from "../../src/policy/repair-plan.js";
+import { formatReport } from "../../src/adapters/pi-shadow/report.js";
+import { runSummaryOpenCli } from "../../src/adapters/pi-shadow/open-obligations-summary-cli.js";
 import { join } from "node:path";
 import { mkdir, writeFile, readFile, rm } from "node:fs/promises";
 

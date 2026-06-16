@@ -6,9 +6,9 @@ import {
   validateLedgerText,
   validateRepairPlanArtifact
 } from "../../contracts/artifact-contracts.js";
-import type { EnforcementResult } from "../../core/enforcement-result.js";
+import type { EnforcementResult } from "../../policy/enforcement-result.js";
 import type { ProofObligationLedger } from "../../core/proof-ledger.js";
-import { generateRepairPlan, type RepairPlan } from "../../core/repair-plan.js";
+import { generateRepairPlan, type RepairPlan } from "../../policy/repair-plan.js";
 import { parseTaskManifest, type TaskManifest } from "../../manifest/task-manifest.js";
 import type { Verdict } from "../../contracts/types.js";
 import { generateOpenObligationsSummary } from "../../core/open-obligations-summary.js";

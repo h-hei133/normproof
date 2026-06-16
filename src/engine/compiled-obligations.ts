@@ -1,5 +1,5 @@
 import type { EvidenceAuthority, ObligationStatus } from "../contracts/types.js";
-import type { ProofGapKind } from "./proof-gaps.js";
+import type { ProofGapKind } from "../core/proof-gaps.js";
 
 export type RequiredWhen =
   | "always"

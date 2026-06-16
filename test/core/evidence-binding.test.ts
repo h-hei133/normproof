@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { bindEvidenceToCompiledObligations } from "../src/core/evidence-binding.js";
-import { buildEvidenceRegistry } from "../src/core/evidence-registry.js";
-import type { CompiledObligation } from "../src/core/compiled-obligations.js";
-import type { RunInputs } from "../src/core/truth-kernel.js";
+import { bindEvidenceToCompiledObligations } from "../../src/core/evidence-binding.js";
+import { buildEvidenceRegistry } from "../../src/core/evidence-registry.js";
+import type { CompiledObligation } from "../../src/engine/compiled-obligations.js";
+import type { RunInputs } from "../../src/legacy/truth-kernel.js";
 
 function compiled(overrides: Partial<CompiledObligation> = {}): CompiledObligation {
   return {

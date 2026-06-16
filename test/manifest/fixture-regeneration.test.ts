@@ -6,13 +6,13 @@ import {
   regenerateSerializedFixtures,
   SERIALIZED_FIXTURE_NAMES,
   STABLE_FIXTURE_TIMESTAMP
-} from "../src/adapters/pi-shadow/regenerate-fixtures.js";
+} from "../../src/adapters/pi-shadow/regenerate-fixtures.js";
 import {
   ENFORCEMENT_SCHEMA_ID,
   VERIFICATION_RUNS_SCHEMA_ID,
   validateEnforcementArtifact,
   validateVerificationRunsArtifact
-} from "../src/contracts/artifact-contracts.js";
+} from "../../src/contracts/artifact-contracts.js";
 
 const committedFixturesRoot = resolve("test", "fixtures", "v0.8.2");
 

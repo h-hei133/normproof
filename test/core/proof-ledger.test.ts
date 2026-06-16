@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildProofLedger } from "../src/core/proof-ledger.js";
-import type { Verdict } from "../src/contracts/types.js";
+import { buildProofLedger } from "../../src/core/proof-ledger.js";
+import type { Verdict } from "../../src/contracts/types.js";
 
 function baseVerdict(overrides: Partial<Verdict> = {}): Verdict {
   return {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { runVirtualHost } from "../src/adapters/virtual-host/virtual-runner.js";
+import { runVirtualHost } from "../../src/adapters/virtual-host/virtual-runner.js";
 import { join } from "node:path";
 import { mkdir, writeFile, readFile, rm } from "node:fs/promises";
 

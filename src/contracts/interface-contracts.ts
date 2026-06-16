@@ -1,8 +1,8 @@
 import type { TaskManifest, TaskMode } from "../manifest/task-manifest.js";
-import type { RunInputs } from "../core/truth-kernel.js";
+import type { RunInputs } from "../legacy/truth-kernel.js";
 import type { Verdict } from "./types.js";
 import type { ProofObligationLedger } from "../core/proof-ledger.js";
-import type { EnforcementResult } from "../core/enforcement-result.js";
+import type { EnforcementResult } from "../policy/enforcement-result.js";
 import type { OpenObligationsSummary } from "../core/open-obligations-summary.js";
 
 // Payload types for the 5 lifecycle phases

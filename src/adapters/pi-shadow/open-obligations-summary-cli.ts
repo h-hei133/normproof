@@ -5,8 +5,8 @@ import { generateOpenObligationsSummary } from "../../core/open-obligations-summ
 import { validateOpenObligationsSummaryArtifact } from "../../contracts/artifact-contracts.js";
 import type { Verdict } from "../../contracts/types.js";
 import type { ProofObligationLedger } from "../../core/proof-ledger.js";
-import type { RepairPlan } from "../../core/repair-plan.js";
-import type { EnforcementResult } from "../../core/enforcement-result.js";
+import type { RepairPlan } from "../../policy/repair-plan.js";
+import type { EnforcementResult } from "../../policy/enforcement-result.js";
 
 export async function runSummaryOpenCli(runDirInput: string): Promise<void> {
   const runDir = resolve(runDirInput);

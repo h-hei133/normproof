@@ -1,7 +1,7 @@
 import type { Obligation, Verdict } from "../../contracts/types.js";
 import type { ProofObligationLedger } from "../../core/proof-ledger.js";
-import type { RepairPlan } from "../../core/repair-plan.js";
-import type { EnforcementResult } from "../../core/enforcement-result.js";
+import type { RepairPlan } from "../../policy/repair-plan.js";
+import type { EnforcementResult } from "../../policy/enforcement-result.js";
 import type { OpenObligationsSummary } from "../../core/open-obligations-summary.js";
 import type { TaskManifest } from "../../manifest/task-manifest.js";
 

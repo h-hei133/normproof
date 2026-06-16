@@ -1,5 +1,5 @@
-import type { ProofGap } from "./proof-gaps.js";
-import type { LedgerEvidenceBinding, LedgerObligation } from "./proof-ledger.js";
+import type { ProofGap } from "../core/proof-gaps.js";
+import type { LedgerEvidenceBinding, LedgerObligation } from "../core/proof-ledger.js";
 
 export type RepairOwner = "host" | "human" | "verifier";
 export type RepairPriority = "high" | "medium" | "low";
