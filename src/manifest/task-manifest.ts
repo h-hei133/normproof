@@ -1,4 +1,4 @@
-import type { EnforcementMode } from "./enforcement-mode.js";
+import type { EnforcementMode } from "../core/enforcement-mode.js";
 
 export type TaskMode = "no-mutation" | "software-dev" | "read_only" | "controlled_mutation";
 

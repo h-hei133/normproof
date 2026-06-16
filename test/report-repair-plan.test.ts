@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RepairPlan } from "../src/core/repair-plan.js";
-import type { Verdict } from "../src/core/types.js";
+import type { Verdict } from "../src/contracts/types.js";
 import { formatReport } from "../src/adapters/pi-shadow/report.js";
 
 const verdict: Verdict = {

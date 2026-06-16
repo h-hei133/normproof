@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { generateOpenObligationsSummary } from "../src/core/open-obligations-summary.js";
-import { validateOpenObligationsSummaryArtifact } from "../src/core/artifact-contracts.js";
-import { evaluateScopeHealth, estimateTokenBudget, truncateItems } from "../src/core/scope-control.js";
-import type { Verdict, VerdictStatus, Obligation } from "../src/core/types.js";
+import { validateOpenObligationsSummaryArtifact } from "../src/contracts/artifact-contracts.js";
+import { evaluateScopeHealth, estimateTokenBudget, truncateItems } from "../src/utils/scope-control.js";
+import type { Verdict, VerdictStatus, Obligation } from "../src/contracts/types.js";
 import type { ProofObligationLedger } from "../src/core/proof-ledger.js";
 import type { EnforcementResult } from "../src/core/enforcement-result.js";
 import type { RepairPlan } from "../src/core/repair-plan.js";

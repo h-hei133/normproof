@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { compileNormProfile, evaluateCompiledRun } from "../../core/norm-engine.js";
+import { compileNormProfile, evaluateCompiledRun } from "../../engine/norm-engine.js";
 import { DEFAULT_NORM_PROFILE_ID, loadNormProfile } from "../../core/norm-profile.js";
 import { buildProofLedger } from "../../core/proof-ledger.js";
 import { parseEnforcementMode, type EnforcementMode } from "../../core/enforcement-mode.js";
@@ -11,10 +11,10 @@ import {
   validateLedgerArtifact,
   validateRepairPlanText,
   validateVerificationRunsText
-} from "../../core/artifact-contracts.js";
-import { parseTaskManifest } from "../../core/task-manifest.js";
+} from "../../contracts/artifact-contracts.js";
+import { parseTaskManifest } from "../../manifest/task-manifest.js";
 import { evaluateRun } from "../../core/truth-kernel.js";
-import type { Verdict } from "../../core/types.js";
+import type { Verdict } from "../../contracts/types.js";
 import type { RepairPlan } from "../../core/repair-plan.js";
 import type { EnforcementResult } from "../../core/enforcement-result.js";
 import {

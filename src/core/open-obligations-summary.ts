@@ -1,4 +1,4 @@
-import type { Verdict, VerdictStatus } from "./types.js";
+import type { Verdict, VerdictStatus } from "../contracts/types.js";
 import type { ProofObligationLedger, LedgerEvidenceBinding } from "./proof-ledger.js";
 import type { RepairPlan, RepairPlanItem } from "./repair-plan.js";
 import type { EnforcementResult } from "./enforcement-result.js";
@@ -13,7 +13,7 @@ import {
   prioritizeRepairItems,
   type ScopeHints,
   type TokenBudgetHint
-} from "./scope-control.js";
+} from "../utils/scope-control.js";
 
 export type OpenBlockingObligationSummary = {
   obligationId: string;

@@ -4,15 +4,15 @@ import type {
   CompiledProofGap,
   VerificationCommandBinding,
   VerificationCommandMatch
-} from "./compiled-obligations.js";
-import { parseVerificationRunsEvidence } from "./evidence-registry.js";
-import type { NormObligationTemplate, NormProfile } from "./norm-profile.js";
-import type { ProofGap } from "./proof-gaps.js";
-import type { TaskManifest, VerificationCommand } from "./task-manifest.js";
-import { evaluateRun, type RunInputs } from "./truth-kernel.js";
-import type { Evidence, Obligation, ObligationStatus, Verdict } from "./types.js";
-import { deriveVerdict } from "./verdict-aggregator.js";
-import { isPathAllowed } from "./wildcard-matcher.js";
+} from "../core/compiled-obligations.js";
+import { parseVerificationRunsEvidence } from "../core/evidence-registry.js";
+import type { NormObligationTemplate, NormProfile } from "../core/norm-profile.js";
+import type { ProofGap } from "../core/proof-gaps.js";
+import type { TaskManifest, VerificationCommand } from "../manifest/task-manifest.js";
+import { evaluateRun, type RunInputs } from "../core/truth-kernel.js";
+import type { Evidence, Obligation, ObligationStatus, Verdict } from "../contracts/types.js";
+import { deriveVerdict } from "../core/verdict-aggregator.js";
+import { isPathAllowed } from "../utils/wildcard-matcher.js";
 
 type EvaluatedObligation = {
   status: ObligationStatus;

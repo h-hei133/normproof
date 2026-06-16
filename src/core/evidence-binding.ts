@@ -1,9 +1,9 @@
 import type { CompiledObligation, CompiledProofGap, VerificationCommandMatch } from "./compiled-obligations.js";
 import type { EvidenceKind, EvidenceRegistry, EvidenceRegistryItem } from "./evidence-registry.js";
 import type { ProofGap } from "./proof-gaps.js";
-import type { TaskManifest } from "./task-manifest.js";
-import { isPathAllowed } from "./wildcard-matcher.js";
-import type { EvidenceAuthority } from "./types.js";
+import type { TaskManifest } from "../manifest/task-manifest.js";
+import { isPathAllowed } from "../utils/wildcard-matcher.js";
+import type { EvidenceAuthority } from "../contracts/types.js";
 
 export type EvidenceBindingStatus =
   | "bound"

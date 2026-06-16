@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   REPAIR_PLAN_SCHEMA_ID,
   validateRepairPlanArtifact
-} from "../src/core/artifact-contracts.js";
+} from "../src/contracts/artifact-contracts.js";
 import { generateRepairPlan } from "../src/core/repair-plan.js";
 import type { ProofObligationLedger } from "../src/core/proof-ledger.js";
 import type { ProofGap, ProofGapKind } from "../src/core/proof-gaps.js";

@@ -10,8 +10,8 @@ import {
   validateVerifyOutput,
   validateCheckInput,
   validateCheckOutput
-} from "../src/core/interface-contracts.js";
-import { validateInterfacePayload } from "../src/core/artifact-contracts.js";
+} from "../src/contracts/interface-contracts.js";
+import { validateInterfacePayload } from "../src/contracts/artifact-contracts.js";
 
 describe("interface contracts validators", () => {
   it("validates init payloads correctly", () => {

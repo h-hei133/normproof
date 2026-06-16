@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { wildcardToRegex, isPathMatched, isPathAllowed } from "../src/core/wildcard-matcher.js";
+import { wildcardToRegex, isPathMatched, isPathAllowed } from "../src/utils/wildcard-matcher.js";
 
 describe("wildcard-matcher", () => {
   it("converts standard wildcards to regex correctly", () => {

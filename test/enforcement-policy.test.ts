@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { evaluateEnforcement } from "../src/core/enforcement-policy.js";
 import type { EnforcementMode } from "../src/core/enforcement-mode.js";
-import type { Verdict, VerdictStatus } from "../src/core/types.js";
+import type { Verdict, VerdictStatus } from "../src/contracts/types.js";
 
 function verdict(status: VerdictStatus): Verdict {
   return {

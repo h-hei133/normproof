@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
-import { parseTaskManifest } from "../../core/task-manifest.js";
+import { parseTaskManifest } from "../../manifest/task-manifest.js";
 import { writeVerificationRunsEvidence } from "./verification-capture.js";
 
 function resolveWorkspace(runDir: string, workspace: string): string {

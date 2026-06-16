@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { parseEnforcementMode, type EnforcementMode } from "../../core/enforcement-mode.js";
-import type { TaskManifest, TaskMode, VerificationCommand } from "../../core/task-manifest.js";
+import type { TaskManifest, TaskMode, VerificationCommand } from "../../manifest/task-manifest.js";
 
 const PLACEHOLDER_TASK = "TODO: describe the task this run should prove.\n";
 const INIT_FLAG_NAMES = new Set([

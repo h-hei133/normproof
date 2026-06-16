@@ -8,11 +8,11 @@ import {
   validateLedgerArtifact,
   validateRunArtifactTexts,
   validateVerificationRunsArtifact
-} from "../src/core/artifact-contracts.js";
+} from "../src/contracts/artifact-contracts.js";
 import type { EnforcementResult } from "../src/core/enforcement-result.js";
 import { buildProofLedger } from "../src/core/proof-ledger.js";
 import type { RunInputs } from "../src/core/truth-kernel.js";
-import type { Verdict } from "../src/core/types.js";
+import type { Verdict } from "../src/contracts/types.js";
 
 function validVerificationRuns() {
   return {

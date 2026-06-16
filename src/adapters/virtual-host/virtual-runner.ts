@@ -18,15 +18,15 @@ import {
   type VerifyInput,
   type CheckInput,
   type CheckOutput
-} from "../../core/interface-contracts.js";
-import { parseTaskManifest } from "../../core/task-manifest.js";
-import { evaluateCompiledRun, compileNormProfile } from "../../core/norm-engine.js";
+} from "../../contracts/interface-contracts.js";
+import { parseTaskManifest } from "../../manifest/task-manifest.js";
+import { evaluateCompiledRun, compileNormProfile } from "../../engine/norm-engine.js";
 import { loadNormProfile, DEFAULT_NORM_PROFILE_ID } from "../../core/norm-profile.js";
 import { buildProofLedger } from "../../core/proof-ledger.js";
 import { evaluateEnforcement } from "../../core/enforcement-policy.js";
 import { generateOpenObligationsSummary } from "../../core/open-obligations-summary.js";
 import { formatReport } from "../pi-shadow/report.js";
-import type { TaskMode } from "../../core/task-manifest.js";
+import type { TaskMode } from "../../manifest/task-manifest.js";
 import type { RunInputs } from "../../core/truth-kernel.js";
 
 type ScenarioData = {

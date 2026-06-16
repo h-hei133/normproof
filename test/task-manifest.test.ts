@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseTaskManifest } from "../src/core/task-manifest.js";
+import { parseTaskManifest } from "../src/manifest/task-manifest.js";
 
 describe("task manifest", () => {
   it("parses a valid v0.5 task.json", () => {

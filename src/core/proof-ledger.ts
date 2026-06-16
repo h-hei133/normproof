@@ -5,15 +5,15 @@ import {
 import {
   createArtifactContractMetadata,
   type ArtifactContractMetadata
-} from "./artifact-contracts.js";
+} from "../contracts/artifact-contracts.js";
 import {
   buildEvidenceRegistry,
   type EvidenceRegistry
 } from "./evidence-registry.js";
 import type { ProofGap, ProofGapKind } from "./proof-gaps.js";
 import type { RunInputs } from "./truth-kernel.js";
-import type { EvidenceAuthority, Verdict } from "./types.js";
-import type { TaskManifest, TaskMode } from "./task-manifest.js";
+import type { EvidenceAuthority, Verdict } from "../contracts/types.js";
+import type { TaskManifest, TaskMode } from "../manifest/task-manifest.js";
 import type {
   CompiledObligationDocument,
   VerificationCommandMatch

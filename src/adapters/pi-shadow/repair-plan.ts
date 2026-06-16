@@ -5,12 +5,12 @@ import {
   validateEnforcementText,
   validateLedgerText,
   validateRepairPlanArtifact
-} from "../../core/artifact-contracts.js";
+} from "../../contracts/artifact-contracts.js";
 import type { EnforcementResult } from "../../core/enforcement-result.js";
 import type { ProofObligationLedger } from "../../core/proof-ledger.js";
 import { generateRepairPlan, type RepairPlan } from "../../core/repair-plan.js";
-import { parseTaskManifest, type TaskManifest } from "../../core/task-manifest.js";
-import type { Verdict } from "../../core/types.js";
+import { parseTaskManifest, type TaskManifest } from "../../manifest/task-manifest.js";
+import type { Verdict } from "../../contracts/types.js";
 import { generateOpenObligationsSummary } from "../../core/open-obligations-summary.js";
 import { formatReport } from "./report.js";
 

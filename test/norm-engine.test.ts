@@ -1,11 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { compileNormProfile, evaluateCompiledRun } from "../src/core/norm-engine.js";
+import { compileNormProfile, evaluateCompiledRun } from "../src/engine/norm-engine.js";
 import { loadNormProfile } from "../src/core/norm-profile.js";
-import { parseTaskManifest } from "../src/core/task-manifest.js";
+import { parseTaskManifest } from "../src/manifest/task-manifest.js";
 import type { RunInputs } from "../src/core/truth-kernel.js";
-import type { TaskManifest, VerificationCommand } from "../src/core/task-manifest.js";
+import type { TaskManifest, VerificationCommand } from "../src/manifest/task-manifest.js";
 
 const repoRoot = resolve(".");
 
