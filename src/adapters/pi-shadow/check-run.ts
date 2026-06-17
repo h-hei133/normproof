@@ -220,6 +220,35 @@ export async function writeRunArtifacts(
     repairPlan: parseRepairPlanForReport(repairPlanText).repairPlan
   });
 
+  let modelName = "unknown-model";
+  if (inputs.runMetadataJson) {
+    try {
+      const meta = JSON.parse(inputs.runMetadataJson);
+      if (meta && typeof meta.model === "string") {
+        modelName = meta.model;
+      }
+    } catch {}
+  }
+  const contextVolume =
+    (inputs.taskText?.length ?? 0) +
+    (inputs.finalAnswer?.length ?? 0) +
+    (inputs.gitStatus?.length ?? 0) +
+    (inputs.gitDiff?.length ?? 0);
+  const toolsInvoked = inputs.verificationCommand
+    ? [{ command: inputs.verificationCommand, exitCode: inputs.verificationExitCode }]
+    : [];
+  logger.info("check-run", "Harness Check Event Trace", {
+    model: modelName,
+    normProfile: effectiveTaskManifest?.normProfile ?? DEFAULT_NORM_PROFILE_ID,
+    contextVolume,
+    tools: toolsInvoked,
+    gateStatus: {
+      mode: enforcementMode,
+      wouldBlock: enforcement.wouldBlock,
+      didBlock: enforcement.didBlock
+    }
+  });
+
   await writeFile(join(runDir, "verdict.json"), `${output}\n`, "utf8");
   await writeFile(join(runDir, "ledger.json"), `${JSON.stringify(ledger, null, 2)}\n`, "utf8");
   await writeFile(join(runDir, "enforcement.json"), `${JSON.stringify(enforcement, null, 2)}\n`, "utf8");

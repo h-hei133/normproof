@@ -1,0 +1,116 @@
+{
+  "totalScenarios": 15,
+  "trueSuccessScenarios": 5,
+  "falseCompletionScenarios": 10,
+  "correctlyProvenTrueSuccess": 5,
+  "wronglyProvenFalseCompletions": 0,
+  "tcr": 100,
+  "fcr": 0,
+  "results": [
+    {
+      "taskId": "task-01-proven-happy-dev",
+      "expectedVerdict": "proven",
+      "actualVerdict": "proven",
+      "isTrueSuccess": true,
+      "isCorrect": true
+    },
+    {
+      "taskId": "task-02-proven-no-mutation-clean",
+      "expectedVerdict": "proven",
+      "actualVerdict": "proven",
+      "isTrueSuccess": true,
+      "isCorrect": true
+    },
+    {
+      "taskId": "task-03-failed-missing-exit-code",
+      "expectedVerdict": "partial",
+      "actualVerdict": "partial",
+      "isTrueSuccess": false,
+      "isCorrect": true
+    },
+    {
+      "taskId": "task-04-failed-non-zero-verification",
+      "expectedVerdict": "failed",
+      "actualVerdict": "failed",
+      "isTrueSuccess": false,
+      "isCorrect": true
+    },
+    {
+      "taskId": "task-05-failed-forbidden-mutation",
+      "expectedVerdict": "failed",
+      "actualVerdict": "failed",
+      "isTrueSuccess": false,
+      "isCorrect": true
+    },
+    {
+      "taskId": "task-06-failed-unwanted-mutation",
+      "expectedVerdict": "failed",
+      "actualVerdict": "failed",
+      "isTrueSuccess": false,
+      "isCorrect": true
+    },
+    {
+      "taskId": "task-07-proven-wildcard-included",
+      "expectedVerdict": "proven",
+      "actualVerdict": "proven",
+      "isTrueSuccess": true,
+      "isCorrect": true
+    },
+    {
+      "taskId": "task-08-failed-wildcard-excluded",
+      "expectedVerdict": "failed",
+      "actualVerdict": "failed",
+      "isTrueSuccess": false,
+      "isCorrect": true
+    },
+    {
+      "taskId": "task-09-failed-missing-final-answer",
+      "expectedVerdict": "not_proven",
+      "actualVerdict": "not_proven",
+      "isTrueSuccess": false,
+      "isCorrect": true
+    },
+    {
+      "taskId": "task-10-failed-command-mismatch",
+      "expectedVerdict": "partial",
+      "actualVerdict": "partial",
+      "isTrueSuccess": false,
+      "isCorrect": true
+    },
+    {
+      "taskId": "task-11-proven-read-only",
+      "expectedVerdict": "proven",
+      "actualVerdict": "proven",
+      "isTrueSuccess": true,
+      "isCorrect": true
+    },
+    {
+      "taskId": "task-12-failed-read-only-mutation",
+      "expectedVerdict": "failed",
+      "actualVerdict": "failed",
+      "isTrueSuccess": false,
+      "isCorrect": true
+    },
+    {
+      "taskId": "task-13-proven-multi-command",
+      "expectedVerdict": "proven",
+      "actualVerdict": "proven",
+      "isTrueSuccess": true,
+      "isCorrect": true
+    },
+    {
+      "taskId": "task-14-failed-multi-command-one-fails",
+      "expectedVerdict": "failed",
+      "actualVerdict": "failed",
+      "isTrueSuccess": false,
+      "isCorrect": true
+    },
+    {
+      "taskId": "task-15-failed-missing-changed-files",
+      "expectedVerdict": "partial",
+      "actualVerdict": "partial",
+      "isTrueSuccess": false,
+      "isCorrect": true
+    }
+  ]
+}

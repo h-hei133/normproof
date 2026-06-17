@@ -1,6 +1,7 @@
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { logger } from "../../utils/event-logger.js";
 import {
   validateInitInput,
   validateInitOutput,
@@ -218,6 +219,26 @@ export async function runVirtualHost(scenarioDirInput: string): Promise<void> {
     verdict: compiledRun.verdict,
     ledger,
     enforcement
+  });
+
+  const contextVolume =
+    (runInputs.taskText?.length ?? 0) +
+    (runInputs.finalAnswer?.length ?? 0) +
+    (runInputs.gitStatus?.length ?? 0) +
+    (runInputs.gitDiff?.length ?? 0);
+  const toolsInvoked = runInputs.verificationCommand
+    ? [{ command: runInputs.verificationCommand, exitCode: runInputs.verificationExitCode }]
+    : [];
+  logger.info("virtual-runner", "Harness Check Event Trace", {
+    model: "virtual-host-model",
+    normProfile: initOutput.manifest.normProfile ?? DEFAULT_NORM_PROFILE_ID,
+    contextVolume,
+    tools: toolsInvoked,
+    gateStatus: {
+      mode: initOutput.manifest.enforcementMode ?? "shadow",
+      wouldBlock: enforcement.wouldBlock,
+      didBlock: enforcement.didBlock
+    }
   });
 
   const report = formatReport(compiledRun.verdict, {
