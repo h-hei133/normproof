@@ -1,0 +1,10 @@
+{
+  "version": "0.5",
+  "taskId": "happy-path-paper-writing",
+  "normProfile": "paper-writing/v0",
+  "mode": "software-dev",
+  "goal": "Write draft. Run verification command.",
+  "workspace": "workspace-paper",
+  "allowsMutation": true,
+  "verification": { "required": true, "commands": [["python", "verify.py"]] }
+}

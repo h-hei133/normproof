@@ -53,7 +53,7 @@ Derivation: All blocking obligations are satisfied and no blocking proof gaps re
 
 ## Evidence Registry Summary
 Present evidence: 13
-Missing evidence: 6
+Missing evidence: 7
 Authorities: A1=3, A4=1, A0=9
 
 

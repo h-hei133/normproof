@@ -1,0 +1,11 @@
+{
+  "version": "0.1",
+  "runId": "happy-path-paper-writing",
+  "claims": [
+    {
+      "claimId": "claim-001",
+      "text": "Deep learning models scale quadratically in computational cost.",
+      "citation": "Vaswani et al., 2017"
+    }
+  ]
+}

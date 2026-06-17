@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "causal-logic-violation",
-  "generatedAt": "2026-06-17T07:12:41.098Z",
+  "generatedAt": "2026-06-17T07:31:58.061Z",
   "manifest": {
     "taskId": "causal-violation-data-analysis",
     "mode": "software-dev",
@@ -387,6 +387,15 @@
         "value": "{\n  \"version\": \"0.1\",\n  \"runId\": \"causal-logic-violation\",\n  \"assertions\": [\n    {\n      \"claim\": \"User age causes screen time increase.\",\n      \"type\": \"causality\",\n      \"statisticalSupport\": {\n        \"metric\": \"p-value\",\n        \"value\": 0.08,\n        \"pValue\": 0.08,\n        \"significant\": false\n      }\n    }\n  ]\n}\n"
       },
       {
+        "id": "claim_map",
+        "kind": "claim_map",
+        "path": "evidence/claim-map.json",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "claim-map-capture",
+        "summary": "Structured claim map mapping academic claims to citations."
+      },
+      {
         "id": "run_metadata",
         "kind": "run_metadata",
         "path": "run-metadata.json",
@@ -404,7 +413,7 @@
     ],
     "summary": {
       "presentCount": 12,
-      "missingCount": 5,
+      "missingCount": 6,
       "byAuthority": {
         "A1": 3,
         "A4": 1,

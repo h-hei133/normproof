@@ -20,7 +20,8 @@ export type EvidenceKind =
   | "verification_run"
   | "package_scripts"
   | "run_metadata"
-  | "data_analysis_assertions";
+  | "data_analysis_assertions"
+  | "claim_map";
 
 export type ParsedVerificationRun = {
   evidenceId: string;
@@ -313,6 +314,17 @@ export async function buildEvidenceRegistry(
       "data-analysis-capture",
       "Data analysis assertions map/graph captured by the harness.",
       inputs.dataAnalysisAssertionsJson
+    ),
+
+    item(
+      "claim_map",
+      "claim_map",
+      "evidence/claim-map.json",
+      "A0",
+      inputs.claimMapJson !== undefined,
+      "claim-map-capture",
+      "Structured claim map mapping academic claims to citations.",
+      inputs.claimMapJson
     ),
 
     item(

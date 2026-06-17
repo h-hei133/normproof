@@ -1,0 +1,11 @@
+{
+  "version": "0.1",
+  "runId": "claim-gap-paper-writing",
+  "claims": [
+    {
+      "claimId": "claim-002",
+      "text": "Large language models are conscious.",
+      "citation": ""
+    }
+  ]
+}

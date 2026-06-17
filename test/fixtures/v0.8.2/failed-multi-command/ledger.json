@@ -551,6 +551,15 @@
         "summary": "Data analysis assertions map/graph captured by the harness."
       },
       {
+        "id": "claim_map",
+        "kind": "claim_map",
+        "path": "evidence/claim-map.json",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "claim-map-capture",
+        "summary": "Structured claim map mapping academic claims to citations."
+      },
+      {
         "id": "run_metadata",
         "kind": "run_metadata",
         "path": "run-metadata.json",
@@ -613,7 +622,7 @@
     ],
     "summary": {
       "presentCount": 13,
-      "missingCount": 6,
+      "missingCount": 7,
       "byAuthority": {
         "A1": 3,
         "A4": 1,

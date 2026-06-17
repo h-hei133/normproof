@@ -1,0 +1,40 @@
+{
+  "id": "paper-writing/v0",
+  "version": "0",
+  "name": "Scientific and Thesis Writing Norm Pack v0",
+  "description": "NormProof v0.14 profile for academic paper writing completion evidence.",
+  "obligationTemplates": [
+    {
+      "id": "final_answer_exists",
+      "title": "Host produced a final answer",
+      "type": "final-answer",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": ["final_answer"]
+    },
+    {
+      "id": "claim_evidence_traceable",
+      "title": "Every core academic claim is backed by a valid citation or data source",
+      "type": "claim-traceability",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": ["host_final_answer", "claim_map", "verification_exit_code", "verification_output"]
+    },
+    {
+      "id": "ethics_compliance_satisfied",
+      "title": "Ethics, compliance, and conflict of interest declarations are satisfied",
+      "type": "ethics-compliance",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": ["host_final_answer", "verification_exit_code", "verification_output"]
+    },
+    {
+      "id": "figure_source_tracked",
+      "title": "All figures have clear data source linkages and provenance",
+      "type": "figure-provenance",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": ["host_final_answer", "verification_exit_code", "verification_output"]
+    }
+  ]
+}

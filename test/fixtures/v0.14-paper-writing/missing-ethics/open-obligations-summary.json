@@ -1,0 +1,127 @@
+{
+  "summaryVersion": "0.10.1",
+  "runId": "missing-ethics",
+  "sourceVerdict": "failed",
+  "enforcementMode": "shadow",
+  "wouldBlock": true,
+  "didBlock": false,
+  "openBlockingObligationCount": 3,
+  "openBlockingObligations": [
+    {
+      "obligationId": "claim_evidence_traceable",
+      "title": "Every core academic claim is backed by a valid citation or data source",
+      "status": "failed",
+      "blocking": true,
+      "topGapTypes": [
+        "missing_evidence",
+        "contradictory_evidence",
+        "verification_failed"
+      ],
+      "neededEvidence": [
+        "host_final_answer",
+        "claim_map",
+        "verification_exit_code",
+        "verification_output"
+      ],
+      "repairItemIds": []
+    },
+    {
+      "obligationId": "ethics_compliance_satisfied",
+      "title": "Ethics, compliance, and conflict of interest declarations are satisfied",
+      "status": "failed",
+      "blocking": true,
+      "topGapTypes": [
+        "missing_evidence",
+        "verification_failed",
+        "contradictory_evidence"
+      ],
+      "neededEvidence": [
+        "host_final_answer",
+        "verification_exit_code",
+        "verification_output"
+      ],
+      "repairItemIds": []
+    },
+    {
+      "obligationId": "figure_source_tracked",
+      "title": "All figures have clear data source linkages and provenance",
+      "status": "failed",
+      "blocking": true,
+      "topGapTypes": [
+        "missing_evidence",
+        "verification_failed",
+        "contradictory_evidence"
+      ],
+      "neededEvidence": [
+        "host_final_answer",
+        "verification_exit_code",
+        "verification_output"
+      ],
+      "repairItemIds": []
+    }
+  ],
+  "topProofGaps": [
+    {
+      "obligationId": "claim_evidence_traceable",
+      "kind": "contradictory_evidence",
+      "reason": "Verification failed with exit code 1\n.",
+      "requiredEvidenceKind": "claim_map",
+      "evidenceId": "claim_map"
+    },
+    {
+      "obligationId": "claim_evidence_traceable",
+      "kind": "verification_failed",
+      "reason": "Verification failed with exit code 1\n.",
+      "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code"
+    },
+    {
+      "obligationId": "claim_evidence_traceable",
+      "kind": "contradictory_evidence",
+      "reason": "Verification failed with exit code 1\n.",
+      "requiredEvidenceKind": "verification_output",
+      "evidenceId": "verification_output"
+    },
+    {
+      "obligationId": "ethics_compliance_satisfied",
+      "kind": "verification_failed",
+      "reason": "Verification failed with exit code 1\n.",
+      "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code"
+    },
+    {
+      "obligationId": "ethics_compliance_satisfied",
+      "kind": "contradictory_evidence",
+      "reason": "Verification failed with exit code 1\n.",
+      "requiredEvidenceKind": "verification_output",
+      "evidenceId": "verification_output"
+    }
+  ],
+  "nextEvidenceNeeded": [
+    "host_final_answer",
+    "claim_map",
+    "verification_exit_code",
+    "verification_output"
+  ],
+  "repairItemSummaries": [],
+  "artifactPaths": {
+    "verdict": "verdict.json",
+    "ledger": "ledger.json",
+    "enforcement": "enforcement.json",
+    "report": "report.md"
+  },
+  "scopeHints": {
+    "capacityStatus": "warning",
+    "totalGapsCount": 14,
+    "totalObligationsCount": 3,
+    "totalRepairItemsCount": 0,
+    "isTruncated": true,
+    "message": "Some items have been truncated to fit safety limits."
+  },
+  "tokenBudgetHint": {
+    "estimatedCategory": "high",
+    "recommendedLimit": 8000,
+    "contextSizeRecommendation": "Requires full context analysis."
+  },
+  "createdAt": "2026-06-17T07:31:58.079Z"
+}

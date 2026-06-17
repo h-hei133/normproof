@@ -1,0 +1,632 @@
+{
+  "version": "0.8",
+  "runId": "happy-path",
+  "generatedAt": "2026-06-17T07:31:58.051Z",
+  "manifest": {
+    "taskId": "happy-path-paper-writing",
+    "mode": "software-dev",
+    "allowsMutation": true
+  },
+  "normProfile": {
+    "id": "paper-writing/v0",
+    "version": "0"
+  },
+  "verificationCommandMatch": {
+    "declaredCommands": [
+      "python verify.py"
+    ],
+    "capturedCommand": "python verify.py",
+    "normalizedCapturedCommand": "python verify.py",
+    "matched": true,
+    "matchedDeclaredCommand": "python verify.py",
+    "allDeclaredCommandsPassed": true,
+    "commandBindings": [
+      {
+        "declaredCommand": "python verify.py",
+        "evidenceId": "verification_command",
+        "capturedCommand": "python verify.py",
+        "normalizedCapturedCommand": "python verify.py",
+        "matched": true,
+        "bindingStatus": "bound",
+        "exitCode": "0",
+        "outputCaptured": true,
+        "reason": "The declared verification command \"python verify.py\" executed and exited with code 0."
+      }
+    ]
+  },
+  "compiledObligations": {
+    "profile": {
+      "id": "paper-writing/v0",
+      "version": "0"
+    },
+    "obligations": [
+      {
+        "id": "final_answer_exists",
+        "templateId": "final_answer_exists",
+        "title": "Host produced a final answer",
+        "source": "norm-profile",
+        "type": "final-answer",
+        "severity": "blocking",
+        "status": "satisfied",
+        "reason": "A non-empty final answer was captured.",
+        "requiredWhen": "always",
+        "requiredEvidence": [
+          "final_answer"
+        ],
+        "evidenceRefs": [
+          "final_answer"
+        ],
+        "requiredAuthority": "A4",
+        "profile": {
+          "id": "paper-writing/v0",
+          "version": "0"
+        }
+      },
+      {
+        "id": "claim_evidence_traceable",
+        "templateId": "claim_evidence_traceable",
+        "title": "Every core academic claim is backed by a valid citation or data source",
+        "source": "norm-profile",
+        "type": "claim-traceability",
+        "severity": "blocking",
+        "status": "satisfied",
+        "reason": "All required evidence [host_final_answer, claim_map, verification_exit_code, verification_output] for claim_evidence_traceable are present and valid.",
+        "requiredWhen": "always",
+        "requiredEvidence": [
+          "host_final_answer",
+          "claim_map",
+          "verification_exit_code",
+          "verification_output"
+        ],
+        "evidenceRefs": [
+          "host_final_answer",
+          "claim_map",
+          "verification_exit_code",
+          "verification_output"
+        ],
+        "requiredAuthority": "A0",
+        "profile": {
+          "id": "paper-writing/v0",
+          "version": "0"
+        }
+      },
+      {
+        "id": "ethics_compliance_satisfied",
+        "templateId": "ethics_compliance_satisfied",
+        "title": "Ethics, compliance, and conflict of interest declarations are satisfied",
+        "source": "norm-profile",
+        "type": "ethics-compliance",
+        "severity": "blocking",
+        "status": "satisfied",
+        "reason": "All required evidence [host_final_answer, verification_exit_code, verification_output] for ethics_compliance_satisfied are present and valid.",
+        "requiredWhen": "always",
+        "requiredEvidence": [
+          "host_final_answer",
+          "verification_exit_code",
+          "verification_output"
+        ],
+        "evidenceRefs": [
+          "host_final_answer",
+          "verification_exit_code",
+          "verification_output"
+        ],
+        "requiredAuthority": "A0",
+        "profile": {
+          "id": "paper-writing/v0",
+          "version": "0"
+        }
+      },
+      {
+        "id": "figure_source_tracked",
+        "templateId": "figure_source_tracked",
+        "title": "All figures have clear data source linkages and provenance",
+        "source": "norm-profile",
+        "type": "figure-provenance",
+        "severity": "blocking",
+        "status": "satisfied",
+        "reason": "All required evidence [host_final_answer, verification_exit_code, verification_output] for figure_source_tracked are present and valid.",
+        "requiredWhen": "always",
+        "requiredEvidence": [
+          "host_final_answer",
+          "verification_exit_code",
+          "verification_output"
+        ],
+        "evidenceRefs": [
+          "host_final_answer",
+          "verification_exit_code",
+          "verification_output"
+        ],
+        "requiredAuthority": "A0",
+        "profile": {
+          "id": "paper-writing/v0",
+          "version": "0"
+        }
+      }
+    ],
+    "sourceSummary": {
+      "norm-profile": 4
+    },
+    "verificationCommandMatch": {
+      "declaredCommands": [
+        "python verify.py"
+      ],
+      "capturedCommand": "python verify.py",
+      "normalizedCapturedCommand": "python verify.py",
+      "matched": true,
+      "matchedDeclaredCommand": "python verify.py",
+      "allDeclaredCommandsPassed": true,
+      "commandBindings": [
+        {
+          "declaredCommand": "python verify.py",
+          "evidenceId": "verification_command",
+          "capturedCommand": "python verify.py",
+          "normalizedCapturedCommand": "python verify.py",
+          "matched": true,
+          "bindingStatus": "bound",
+          "exitCode": "0",
+          "outputCaptured": true,
+          "reason": "The declared verification command \"python verify.py\" executed and exited with code 0."
+        }
+      ]
+    }
+  },
+  "obligationSourceSummary": {
+    "norm-profile": 4
+  },
+  "schemaContracts": {
+    "version": "0.8.1",
+    "ledger": {
+      "artifactPath": "ledger.json",
+      "schemaId": "https://normproof.local/schemas/ledger-v0.8.schema.json",
+      "schemaVersion": "0.8",
+      "validationStatus": "pass",
+      "errors": []
+    },
+    "validationResults": [
+      {
+        "artifactPath": "ledger.json",
+        "schemaId": "https://normproof.local/schemas/ledger-v0.8.schema.json",
+        "schemaVersion": "0.8",
+        "status": "pass",
+        "errors": []
+      }
+    ]
+  },
+  "evidenceRegistry": {
+    "version": "0.8",
+    "items": [
+      {
+        "id": "task",
+        "kind": "task",
+        "path": "task.md",
+        "authority": "A1",
+        "present": true,
+        "createdBy": "run-directory",
+        "summary": "Original user task."
+      },
+      {
+        "id": "task_manifest",
+        "kind": "task_manifest",
+        "path": "task.json",
+        "authority": "A1",
+        "present": true,
+        "createdBy": "run-directory",
+        "summary": "task.json manifest for the run.",
+        "value": {
+          "version": "0.5",
+          "taskId": "happy-path-paper-writing",
+          "normProfile": "paper-writing/v0",
+          "mode": "software-dev",
+          "goal": "Write draft. Run verification command.",
+          "workspace": "workspace-paper",
+          "allowsMutation": true,
+          "verification": {
+            "required": true,
+            "commands": [
+              [
+                "python",
+                "verify.py"
+              ]
+            ]
+          }
+        }
+      },
+      {
+        "id": "final_answer",
+        "kind": "host_final_answer",
+        "path": "evidence/pi-final-answer.md",
+        "authority": "A4",
+        "present": true,
+        "createdBy": "run-directory",
+        "summary": "Final answer produced by the host agent."
+      },
+      {
+        "id": "git_status",
+        "kind": "git_status",
+        "path": "evidence/git-status.txt",
+        "authority": "A0",
+        "present": true,
+        "createdBy": "git-capture",
+        "summary": "Repository status after the host run."
+      },
+      {
+        "id": "git_diff",
+        "kind": "git_diff",
+        "path": "evidence/git-diff.patch",
+        "authority": "A0",
+        "present": true,
+        "createdBy": "git-capture",
+        "summary": "Repository diff after the host run."
+      },
+      {
+        "id": "git_status_before",
+        "kind": "git_status_before",
+        "path": "evidence/git-status-before.porcelain",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "git-capture",
+        "summary": "Repository status before the host run."
+      },
+      {
+        "id": "git_status_after",
+        "kind": "git_status_after",
+        "path": "evidence/git-status-after.porcelain",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "git-capture",
+        "summary": "Repository status after the host run."
+      },
+      {
+        "id": "git_diff_before",
+        "kind": "git_diff_before",
+        "path": "evidence/git-diff-before.patch",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "git-capture",
+        "summary": "Repository diff before the host run."
+      },
+      {
+        "id": "git_diff_after",
+        "kind": "git_diff_after",
+        "path": "evidence/git-diff-after.patch",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "git-capture",
+        "summary": "Repository diff after the host run."
+      },
+      {
+        "id": "changed_files",
+        "kind": "changed_files",
+        "path": "evidence/changed-files.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "git-capture",
+        "summary": "Files changed by the host run.",
+        "value": []
+      },
+      {
+        "id": "verification_command",
+        "kind": "verification_command",
+        "path": "evidence/verification-command.txt",
+        "authority": "A0",
+        "present": true,
+        "createdBy": "verification-capture",
+        "summary": "Verification command captured by the harness.",
+        "value": "python verify.py"
+      },
+      {
+        "id": "verification_output",
+        "kind": "verification_output",
+        "path": "evidence/verification-output.txt",
+        "authority": "A0",
+        "present": true,
+        "createdBy": "verification-capture",
+        "summary": "Verification stdout and stderr captured by the harness."
+      },
+      {
+        "id": "verification_exit_code",
+        "kind": "verification_exit_code",
+        "path": "evidence/verification-exit-code.txt",
+        "authority": "A0",
+        "present": true,
+        "createdBy": "verification-capture",
+        "summary": "Verification command exit code captured by the harness.",
+        "value": 0
+      },
+      {
+        "id": "verification_runs",
+        "kind": "verification_runs",
+        "path": "evidence/verification-runs.json",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "verification-capture",
+        "summary": "Structured verification command runs captured by the harness.",
+        "value": []
+      },
+      {
+        "id": "package_scripts",
+        "kind": "package_scripts",
+        "path": "evidence/package-scripts.json",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "package-scripts-capture",
+        "summary": "package.json scripts extracted by a deterministic command."
+      },
+      {
+        "id": "data_analysis_assertions",
+        "kind": "data_analysis_assertions",
+        "path": "evidence/data-analysis-assertions.json",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "data-analysis-capture",
+        "summary": "Data analysis assertions map/graph captured by the harness."
+      },
+      {
+        "id": "claim_map",
+        "kind": "claim_map",
+        "path": "evidence/claim-map.json",
+        "authority": "A0",
+        "present": true,
+        "createdBy": "claim-map-capture",
+        "summary": "Structured claim map mapping academic claims to citations.",
+        "value": "{\n  \"version\": \"0.1\",\n  \"runId\": \"happy-path-paper-writing\",\n  \"claims\": [\n    {\n      \"claimId\": \"claim-001\",\n      \"text\": \"Deep learning models scale quadratically in computational cost.\",\n      \"citation\": \"Vaswani et al., 2017\"\n    }\n  ]\n}\n"
+      },
+      {
+        "id": "run_metadata",
+        "kind": "run_metadata",
+        "path": "run-metadata.json",
+        "authority": "A1",
+        "present": true,
+        "createdBy": "run-directory",
+        "summary": "Metadata recorded when the run directory was initialized.",
+        "value": {
+          "model": "gemini-3.5",
+          "workspace": ".",
+          "createdAt": "2026-06-11T00:00:00.000Z",
+          "normproofMilestone": "v0.14"
+        }
+      }
+    ],
+    "summary": {
+      "presentCount": 10,
+      "missingCount": 8,
+      "byAuthority": {
+        "A1": 3,
+        "A4": 1,
+        "A0": 6
+      }
+    }
+  },
+  "obligations": [
+    {
+      "id": "final_answer_exists",
+      "title": "Host produced a final answer",
+      "status": "satisfied",
+      "blocking": true,
+      "requiredAuthority": "A4",
+      "providedAuthorities": [
+        "A4"
+      ],
+      "evidenceIds": [
+        "final_answer"
+      ],
+      "reason": "A non-empty final answer was captured."
+    },
+    {
+      "id": "claim_evidence_traceable",
+      "title": "Every core academic claim is backed by a valid citation or data source",
+      "status": "satisfied",
+      "blocking": true,
+      "requiredAuthority": "A0",
+      "providedAuthorities": [
+        "A0"
+      ],
+      "evidenceIds": [
+        "host_final_answer",
+        "claim_map",
+        "verification_exit_code",
+        "verification_output"
+      ],
+      "reason": "All required evidence [host_final_answer, claim_map, verification_exit_code, verification_output] for claim_evidence_traceable are present and valid."
+    },
+    {
+      "id": "ethics_compliance_satisfied",
+      "title": "Ethics, compliance, and conflict of interest declarations are satisfied",
+      "status": "satisfied",
+      "blocking": true,
+      "requiredAuthority": "A0",
+      "providedAuthorities": [
+        "A0"
+      ],
+      "evidenceIds": [
+        "host_final_answer",
+        "verification_exit_code",
+        "verification_output"
+      ],
+      "reason": "All required evidence [host_final_answer, verification_exit_code, verification_output] for ethics_compliance_satisfied are present and valid."
+    },
+    {
+      "id": "figure_source_tracked",
+      "title": "All figures have clear data source linkages and provenance",
+      "status": "satisfied",
+      "blocking": true,
+      "requiredAuthority": "A0",
+      "providedAuthorities": [
+        "A0"
+      ],
+      "evidenceIds": [
+        "host_final_answer",
+        "verification_exit_code",
+        "verification_output"
+      ],
+      "reason": "All required evidence [host_final_answer, verification_exit_code, verification_output] for figure_source_tracked are present and valid."
+    }
+  ],
+  "evidenceBindings": [
+    {
+      "obligationId": "final_answer_exists",
+      "requiredEvidenceKind": "final_answer",
+      "evidenceId": "final_answer",
+      "bindingStatus": "bound",
+      "authority": "A4",
+      "requiredAuthority": "A4",
+      "reason": "Bound final_answer to final_answer."
+    },
+    {
+      "obligationId": "claim_evidence_traceable",
+      "requiredEvidenceKind": "host_final_answer",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "claim_evidence_traceable",
+        "kind": "missing_evidence",
+        "reason": "Required evidence host_final_answer is not present in the evidence registry.",
+        "requiredEvidenceKind": "host_final_answer"
+      },
+      "reason": "Required evidence host_final_answer is not present in the evidence registry."
+    },
+    {
+      "obligationId": "claim_evidence_traceable",
+      "requiredEvidenceKind": "claim_map",
+      "evidenceId": "claim_map",
+      "bindingStatus": "bound",
+      "authority": "A0",
+      "requiredAuthority": "A0",
+      "reason": "Bound claim_map to claim_map."
+    },
+    {
+      "obligationId": "claim_evidence_traceable",
+      "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code",
+      "bindingStatus": "bound",
+      "authority": "A0",
+      "requiredAuthority": "A0",
+      "reason": "Bound verification_exit_code to verification_exit_code."
+    },
+    {
+      "obligationId": "claim_evidence_traceable",
+      "requiredEvidenceKind": "verification_output",
+      "evidenceId": "verification_output",
+      "bindingStatus": "bound",
+      "authority": "A0",
+      "requiredAuthority": "A0",
+      "reason": "Bound verification_output to verification_output."
+    },
+    {
+      "obligationId": "ethics_compliance_satisfied",
+      "requiredEvidenceKind": "host_final_answer",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "ethics_compliance_satisfied",
+        "kind": "missing_evidence",
+        "reason": "Required evidence host_final_answer is not present in the evidence registry.",
+        "requiredEvidenceKind": "host_final_answer"
+      },
+      "reason": "Required evidence host_final_answer is not present in the evidence registry."
+    },
+    {
+      "obligationId": "ethics_compliance_satisfied",
+      "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code",
+      "bindingStatus": "bound",
+      "authority": "A0",
+      "requiredAuthority": "A0",
+      "reason": "Bound verification_exit_code to verification_exit_code."
+    },
+    {
+      "obligationId": "ethics_compliance_satisfied",
+      "requiredEvidenceKind": "verification_output",
+      "evidenceId": "verification_output",
+      "bindingStatus": "bound",
+      "authority": "A0",
+      "requiredAuthority": "A0",
+      "reason": "Bound verification_output to verification_output."
+    },
+    {
+      "obligationId": "figure_source_tracked",
+      "requiredEvidenceKind": "host_final_answer",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "figure_source_tracked",
+        "kind": "missing_evidence",
+        "reason": "Required evidence host_final_answer is not present in the evidence registry.",
+        "requiredEvidenceKind": "host_final_answer"
+      },
+      "reason": "Required evidence host_final_answer is not present in the evidence registry."
+    },
+    {
+      "obligationId": "figure_source_tracked",
+      "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code",
+      "bindingStatus": "bound",
+      "authority": "A0",
+      "requiredAuthority": "A0",
+      "reason": "Bound verification_exit_code to verification_exit_code."
+    },
+    {
+      "obligationId": "figure_source_tracked",
+      "requiredEvidenceKind": "verification_output",
+      "evidenceId": "verification_output",
+      "bindingStatus": "bound",
+      "authority": "A0",
+      "requiredAuthority": "A0",
+      "reason": "Bound verification_output to verification_output."
+    },
+    {
+      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
+      "requiredEvidenceKind": "verification_command",
+      "evidenceId": "verification_command",
+      "bindingStatus": "bound",
+      "authority": "A0",
+      "requiredAuthority": "A0",
+      "reason": "The declared verification command \"python verify.py\" executed and exited with code 0.",
+      "declaredCommand": "python verify.py",
+      "matchedCommand": "python verify.py"
+    }
+  ],
+  "proofGaps": [
+    {
+      "obligationId": "claim_evidence_traceable",
+      "kind": "missing_evidence",
+      "reason": "Required evidence host_final_answer is not present in the evidence registry.",
+      "requiredEvidenceKind": "host_final_answer"
+    },
+    {
+      "obligationId": "ethics_compliance_satisfied",
+      "kind": "missing_evidence",
+      "reason": "Required evidence host_final_answer is not present in the evidence registry.",
+      "requiredEvidenceKind": "host_final_answer"
+    },
+    {
+      "obligationId": "figure_source_tracked",
+      "kind": "missing_evidence",
+      "reason": "Required evidence host_final_answer is not present in the evidence registry.",
+      "requiredEvidenceKind": "host_final_answer"
+    }
+  ],
+  "summary": {
+    "statusCounts": {
+      "open": 0,
+      "satisfied": 4,
+      "failed": 0,
+      "not_proven": 0,
+      "waived": 0
+    },
+    "openCount": 0,
+    "failedCount": 0,
+    "proofGapCount": 3
+  },
+  "derivation": {
+    "verdictStatus": "partial",
+    "blockingProblemCount": 0,
+    "failedBlockingObligationCount": 0,
+    "missingBlockingObligationCount": 0,
+    "blockingProofGapCount": 3,
+    "failedBlockingProofGapCount": 0,
+    "summary": "0 blocking obligation(s) are open or failed; 3 blocking proof gap(s) remain.",
+    "ledgerStatus": "open",
+    "inputVerdictStatus": "proven"
+  }
+}

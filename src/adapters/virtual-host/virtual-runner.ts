@@ -51,6 +51,7 @@ type ScenarioData = {
     output: string;
   }>;
   dataAnalysisAssertionsJson?: string;
+  claimMapJson?: string;
 };
 
 export async function runVirtualHost(scenarioDirInput: string): Promise<void> {
@@ -140,6 +141,9 @@ export async function runVirtualHost(scenarioDirInput: string): Promise<void> {
   if (scenario.dataAnalysisAssertionsJson !== undefined) {
     await writeFile(join(evidenceDir, "data-analysis-assertions.json"), scenario.dataAnalysisAssertionsJson, "utf8");
   }
+  if (scenario.claimMapJson !== undefined) {
+    await writeFile(join(evidenceDir, "claim-map.json"), scenario.claimMapJson, "utf8");
+  }
 
   // 4. Verify Phase
   const runs = [];
@@ -191,7 +195,8 @@ export async function runVirtualHost(scenarioDirInput: string): Promise<void> {
     verificationExitCode: firstRun ? String(firstRun.exitCode) : undefined,
     verificationRunsJson: runs.length > 0 ? JSON.stringify({ version: "0.8", runs }) : undefined,
     taskAllowsMutation: initInput.allowsMutation,
-    dataAnalysisAssertionsJson: scenario.dataAnalysisAssertionsJson
+    dataAnalysisAssertionsJson: scenario.dataAnalysisAssertionsJson,
+    claimMapJson: scenario.claimMapJson
   };
 
   const checkInputRaw: CheckInput = {

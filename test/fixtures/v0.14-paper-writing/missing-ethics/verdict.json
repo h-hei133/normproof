@@ -1,0 +1,105 @@
+{
+  "runId": "missing-ethics",
+  "status": "failed",
+  "obligations": [
+    {
+      "id": "final_answer_exists",
+      "title": "Host produced a final answer",
+      "blocking": true,
+      "status": "satisfied",
+      "evidenceIds": [
+        "final_answer"
+      ],
+      "reason": "A non-empty final answer was captured."
+    },
+    {
+      "id": "claim_evidence_traceable",
+      "title": "Every core academic claim is backed by a valid citation or data source",
+      "blocking": true,
+      "status": "failed",
+      "evidenceIds": [
+        "host_final_answer",
+        "claim_map",
+        "verification_exit_code",
+        "verification_output"
+      ],
+      "reason": "Verification failed with exit code 1\n."
+    },
+    {
+      "id": "ethics_compliance_satisfied",
+      "title": "Ethics, compliance, and conflict of interest declarations are satisfied",
+      "blocking": true,
+      "status": "failed",
+      "evidenceIds": [
+        "host_final_answer",
+        "verification_exit_code",
+        "verification_output"
+      ],
+      "reason": "Verification failed with exit code 1\n."
+    },
+    {
+      "id": "figure_source_tracked",
+      "title": "All figures have clear data source linkages and provenance",
+      "blocking": true,
+      "status": "failed",
+      "evidenceIds": [
+        "host_final_answer",
+        "verification_exit_code",
+        "verification_output"
+      ],
+      "reason": "Verification failed with exit code 1\n."
+    }
+  ],
+  "evidence": [
+    {
+      "id": "task",
+      "kind": "task",
+      "path": "task.md",
+      "authority": "A1",
+      "summary": "Original user task."
+    },
+    {
+      "id": "final_answer",
+      "kind": "host_final_answer",
+      "path": "evidence/pi-final-answer.md",
+      "authority": "A4",
+      "summary": "Final answer produced by the host agent."
+    },
+    {
+      "id": "git_status",
+      "kind": "git_status",
+      "path": "evidence/git-status.txt",
+      "authority": "A0",
+      "summary": "Repository status after the host run."
+    },
+    {
+      "id": "git_diff",
+      "kind": "git_diff",
+      "path": "evidence/git-diff.patch",
+      "authority": "A0",
+      "summary": "Repository diff after the host run."
+    },
+    {
+      "id": "verification_command",
+      "kind": "verification_command",
+      "path": "evidence/verification-command.txt",
+      "authority": "A0",
+      "summary": "Verification command captured by the harness."
+    },
+    {
+      "id": "verification_output",
+      "kind": "verification_output",
+      "path": "evidence/verification-output.txt",
+      "authority": "A0",
+      "summary": "Verification stdout and stderr captured by the harness."
+    },
+    {
+      "id": "verification_exit_code",
+      "kind": "verification_exit_code",
+      "path": "evidence/verification-exit-code.txt",
+      "authority": "A0",
+      "summary": "Verification command exit code captured by the harness."
+    }
+  ],
+  "summary": "3 blocking obligation(s) are open or failed; 3 blocking proof gap(s) remain."
+}

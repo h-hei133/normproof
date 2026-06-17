@@ -28,6 +28,7 @@ export type RunInputs = {
   runMetadataJson?: string;
   taskAllowsMutation?: boolean;
   dataAnalysisAssertionsJson?: string;
+  claimMapJson?: string;
 };
 
 function hasContent(value: string | undefined): boolean {

@@ -549,6 +549,8 @@ function isEvidencePresent(inputs: RunInputs, evId: string): boolean {
       return hasContent(inputs.runMetadataJson);
     case "data_analysis_assertions":
       return hasContent(inputs.dataAnalysisAssertionsJson);
+    case "claim_map":
+      return hasContent(inputs.claimMapJson);
     default:
       return false;
   }

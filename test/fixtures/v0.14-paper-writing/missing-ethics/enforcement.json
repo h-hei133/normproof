@@ -1,0 +1,38 @@
+{
+  "enforcementVersion": "0.10",
+  "runId": "missing-ethics",
+  "mode": "shadow",
+  "sourceVerdict": "failed",
+  "wouldBlock": true,
+  "didBlock": false,
+  "exitCode": 0,
+  "reason": "Shadow mode records that the proof verdict would block in blocking mode but does not block.",
+  "openBlockingObligationCount": 3,
+  "openBlockingObligations": [
+    {
+      "id": "claim_evidence_traceable",
+      "title": "Every core academic claim is backed by a valid citation or data source",
+      "status": "failed",
+      "reason": "Verification failed with exit code 1\n."
+    },
+    {
+      "id": "ethics_compliance_satisfied",
+      "title": "Ethics, compliance, and conflict of interest declarations are satisfied",
+      "status": "failed",
+      "reason": "Verification failed with exit code 1\n."
+    },
+    {
+      "id": "figure_source_tracked",
+      "title": "All figures have clear data source linkages and provenance",
+      "status": "failed",
+      "reason": "Verification failed with exit code 1\n."
+    }
+  ],
+  "proofGapSummary": [
+    "claim_evidence_traceable: failed - Verification failed with exit code 1\n.",
+    "ethics_compliance_satisfied: failed - Verification failed with exit code 1\n.",
+    "figure_source_tracked: failed - Verification failed with exit code 1\n."
+  ],
+  "repairPlanAvailable": false,
+  "createdAt": "2026-06-17T07:31:58.079Z"
+}

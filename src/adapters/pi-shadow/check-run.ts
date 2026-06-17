@@ -180,7 +180,8 @@ export async function writeRunArtifacts(
     taskManifestText: manifestText,
     runMetadataJson: await readOptionalText(join(runDir, "run-metadata.json")),
     taskAllowsMutation,
-    dataAnalysisAssertionsJson: await readOptionalText(join(evidenceDir, "data-analysis-assertions.json"))
+    dataAnalysisAssertionsJson: await readOptionalText(join(evidenceDir, "data-analysis-assertions.json")),
+    claimMapJson: await readOptionalText(join(evidenceDir, "claim-map.json"))
   };
 
   const compiledRun = effectiveTaskManifest

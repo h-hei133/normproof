@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { writeRunArtifacts } from "../../src/adapters/pi-shadow/check-run.js";
+import { validateOpenObligationsSummaryArtifact } from "../../src/contracts/artifact-contracts.js";
+import { readFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+
+describe("Paper Writing Norm Pack v0 e2e checks", () => {
+  it("evaluates happy-path academic draft as proven", async () => {
+    const runDir = resolve("test/fixtures/v0.14-paper-writing/happy-path");
+    const result = await writeRunArtifacts(runDir);
+
+    expect(result.verdict.status).toBe("proven");
+    expect(result.verdict.obligations.every((o) => o.status === "satisfied")).toBe(true);
+
+    // Verify run-trace.jsonl was physically written
+    const traceText = await readFile(join(runDir, "evidence/run-trace.jsonl"), "utf8");
+    expect(traceText.trim().length).toBeGreaterThan(0);
+
+    // Verify open obligations summary is valid
+    expect(result.openObligationsSummary).toBeDefined();
+    const summaryValidation = validateOpenObligationsSummaryArtifact(result.openObligationsSummary);
+    expect(summaryValidation.status).toBe("pass");
+  });
+
+  it("blocks citation/claim gaps under paper writing norms", async () => {
+    const runDir = resolve("test/fixtures/v0.14-paper-writing/claim-gap");
+    const result = await writeRunArtifacts(runDir);
+
+    expect(result.verdict.status).toBe("failed");
+    const claimOb = result.verdict.obligations.find((o) => o.id === "claim_evidence_traceable");
+    expect(claimOb).toBeDefined();
+    expect(claimOb?.status).toBe("failed");
+    expect(claimOb?.reason).toContain("Verification failed with exit code 1");
+
+    // Verify proof gaps contain verification_failed
+    expect(result.ledger.proofGaps).toContainEqual(
+      expect.objectContaining({
+        kind: "verification_failed",
+        reason: expect.stringContaining("Verification failed with exit code 1")
+      })
+    );
+  });
+
+  it("blocks ethical checklist omissions under paper writing norms", async () => {
+    const runDir = resolve("test/fixtures/v0.14-paper-writing/missing-ethics");
+    const result = await writeRunArtifacts(runDir);
+
+    expect(result.verdict.status).toBe("failed");
+    const ethicsOb = result.verdict.obligations.find((o) => o.id === "ethics_compliance_satisfied");
+    expect(ethicsOb).toBeDefined();
+    expect(ethicsOb?.status).toBe("failed");
+    expect(ethicsOb?.reason).toContain("Verification failed with exit code 1");
+  });
+});

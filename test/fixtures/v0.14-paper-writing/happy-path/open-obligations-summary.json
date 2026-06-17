@@ -1,0 +1,52 @@
+{
+  "summaryVersion": "0.10.1",
+  "runId": "happy-path",
+  "sourceVerdict": "proven",
+  "enforcementMode": "shadow",
+  "wouldBlock": false,
+  "didBlock": false,
+  "openBlockingObligationCount": 0,
+  "openBlockingObligations": [],
+  "topProofGaps": [
+    {
+      "obligationId": "claim_evidence_traceable",
+      "kind": "missing_evidence",
+      "reason": "Required evidence host_final_answer is not present in the evidence registry.",
+      "requiredEvidenceKind": "host_final_answer"
+    },
+    {
+      "obligationId": "ethics_compliance_satisfied",
+      "kind": "missing_evidence",
+      "reason": "Required evidence host_final_answer is not present in the evidence registry.",
+      "requiredEvidenceKind": "host_final_answer"
+    },
+    {
+      "obligationId": "figure_source_tracked",
+      "kind": "missing_evidence",
+      "reason": "Required evidence host_final_answer is not present in the evidence registry.",
+      "requiredEvidenceKind": "host_final_answer"
+    }
+  ],
+  "nextEvidenceNeeded": [],
+  "repairItemSummaries": [],
+  "artifactPaths": {
+    "verdict": "verdict.json",
+    "ledger": "ledger.json",
+    "enforcement": "enforcement.json",
+    "report": "report.md"
+  },
+  "scopeHints": {
+    "capacityStatus": "healthy",
+    "totalGapsCount": 3,
+    "totalObligationsCount": 0,
+    "totalRepairItemsCount": 0,
+    "isTruncated": false,
+    "message": "Capacity usage is within safe limits."
+  },
+  "tokenBudgetHint": {
+    "estimatedCategory": "medium",
+    "recommendedLimit": 4000,
+    "contextSizeRecommendation": "Suitable for medium-context analysis."
+  },
+  "createdAt": "2026-06-17T07:31:58.053Z"
+}
