@@ -1,0 +1,7 @@
+{
+  "name": "data-schema",
+  "fields": {
+    "age": "integer",
+    "screen_time": "float"
+  }
+}

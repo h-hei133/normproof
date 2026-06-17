@@ -1,0 +1,82 @@
+{
+  "runId": "missing-provenance",
+  "status": "partial",
+  "obligations": [
+    {
+      "id": "final_answer_exists",
+      "title": "Host produced a final answer",
+      "blocking": true,
+      "status": "satisfied",
+      "evidenceIds": [
+        "final_answer"
+      ],
+      "reason": "A non-empty final answer was captured."
+    },
+    {
+      "id": "data_schema_declared",
+      "title": "Data Schema file is declared in the workspace",
+      "blocking": true,
+      "status": "satisfied",
+      "evidenceIds": [
+        "package_scripts"
+      ],
+      "reason": "All required evidence [package_scripts] for data_schema_declared are present and valid."
+    },
+    {
+      "id": "chart_provenance_traceable",
+      "title": "Chart claims have clear data cleaning and filtering traceability",
+      "blocking": true,
+      "status": "missing",
+      "evidenceIds": [],
+      "reason": "Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable."
+    },
+    {
+      "id": "causal_logic_respected",
+      "title": "Causal logic in the final answer is backed by rigorous statistical evidence",
+      "blocking": true,
+      "status": "missing",
+      "evidenceIds": [
+        "host_final_answer"
+      ],
+      "reason": "Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected."
+    }
+  ],
+  "evidence": [
+    {
+      "id": "task",
+      "kind": "task",
+      "path": "task.md",
+      "authority": "A1",
+      "summary": "Original user task."
+    },
+    {
+      "id": "final_answer",
+      "kind": "host_final_answer",
+      "path": "evidence/pi-final-answer.md",
+      "authority": "A4",
+      "summary": "Final answer produced by the host agent."
+    },
+    {
+      "id": "git_status",
+      "kind": "git_status",
+      "path": "evidence/git-status.txt",
+      "authority": "A0",
+      "summary": "Repository status after the host run."
+    },
+    {
+      "id": "git_diff",
+      "kind": "git_diff",
+      "path": "evidence/git-diff.patch",
+      "authority": "A0",
+      "summary": "Repository diff after the host run."
+    },
+    {
+      "id": "package_scripts",
+      "kind": "deterministic_package_json_scripts",
+      "path": "evidence/package-scripts.json",
+      "authority": "A0",
+      "summary": "package.json scripts extracted by a deterministic command."
+    }
+  ],
+  "summary": "2 blocking obligation(s) are open or failed; 2 blocking proof gap(s) remain."
+}

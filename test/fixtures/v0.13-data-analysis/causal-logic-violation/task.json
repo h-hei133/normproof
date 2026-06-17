@@ -1,0 +1,10 @@
+{
+  "version": "0.5",
+  "taskId": "causal-violation-data-analysis",
+  "normProfile": "data-analysis/v0",
+  "mode": "software-dev",
+  "goal": "Analyze user metrics and generate correlation reports. Verify output.",
+  "workspace": "workspace-analysis",
+  "allowsMutation": true,
+  "verification": { "required": true, "commands": [["python", "verify.py"]] }
+}

@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://normproof.local/schemas/data-analysis-assertions.schema.json",
+  "title": "NormProof Data Analysis Assertions Schema v0.1",
+  "type": "object",
+  "required": ["version", "runId", "assertions"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "0.1"
+    },
+    "runId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "assertions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/assertion"
+      }
+    }
+  },
+  "$defs": {
+    "assertion": {
+      "type": "object",
+      "required": ["claim", "type", "statisticalSupport"],
+      "additionalProperties": false,
+      "properties": {
+        "claim": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "enum": ["correlation", "causality"]
+        },
+        "statisticalSupport": {
+          "type": "object",
+          "required": ["metric", "value", "pValue", "significant"],
+          "additionalProperties": false,
+          "properties": {
+            "metric": { "type": "string", "minLength": 1 },
+            "value": { "type": "number" },
+            "pValue": { "type": "number", "minimum": 0, "maximum": 1 },
+            "significant": { "type": "boolean" }
+          }
+        }
+      }
+    }
+  }
+}

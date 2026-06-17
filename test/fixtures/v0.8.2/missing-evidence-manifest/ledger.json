@@ -486,6 +486,15 @@
         "summary": "package.json scripts extracted by a deterministic command."
       },
       {
+        "id": "data_analysis_assertions",
+        "kind": "data_analysis_assertions",
+        "path": "evidence/data-analysis-assertions.json",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "data-analysis-capture",
+        "summary": "Data analysis assertions map/graph captured by the harness."
+      },
+      {
         "id": "run_metadata",
         "kind": "run_metadata",
         "path": "run-metadata.json",
@@ -504,7 +513,7 @@
     ],
     "summary": {
       "presentCount": 7,
-      "missingCount": 9,
+      "missingCount": 10,
       "byAuthority": {
         "A1": 3,
         "A4": 1,

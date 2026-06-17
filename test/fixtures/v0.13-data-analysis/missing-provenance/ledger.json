@@ -1,0 +1,669 @@
+{
+  "version": "0.8",
+  "runId": "missing-provenance",
+  "generatedAt": "2026-06-17T07:12:41.215Z",
+  "manifest": {
+    "taskId": "missing-provenance-data-analysis",
+    "mode": "software-dev",
+    "allowsMutation": true
+  },
+  "normProfile": {
+    "id": "data-analysis/v0",
+    "version": "0"
+  },
+  "verificationCommandMatch": {
+    "declaredCommands": [
+      "python verify.py"
+    ],
+    "matched": false,
+    "allDeclaredCommandsPassed": false,
+    "commandBindings": [
+      {
+        "declaredCommand": "python verify.py",
+        "matched": false,
+        "bindingStatus": "missing",
+        "outputCaptured": false,
+        "reason": "task.json declares verification commands, but no verification command was captured.",
+        "proofGap": {
+          "kind": "missing_verification_command",
+          "reason": "task.json declares verification commands, but no verification command was captured."
+        }
+      }
+    ],
+    "proofGap": {
+      "kind": "missing_verification_command",
+      "reason": "task.json declares verification commands, but no verification command was captured."
+    }
+  },
+  "compiledObligations": {
+    "profile": {
+      "id": "data-analysis/v0",
+      "version": "0"
+    },
+    "obligations": [
+      {
+        "id": "final_answer_exists",
+        "templateId": "final_answer_exists",
+        "title": "Host produced a final answer",
+        "source": "norm-profile",
+        "type": "final-answer",
+        "severity": "blocking",
+        "status": "satisfied",
+        "reason": "A non-empty final answer was captured.",
+        "requiredWhen": "always",
+        "requiredEvidence": [
+          "final_answer"
+        ],
+        "evidenceRefs": [
+          "final_answer"
+        ],
+        "requiredAuthority": "A4",
+        "profile": {
+          "id": "data-analysis/v0",
+          "version": "0"
+        }
+      },
+      {
+        "id": "data_schema_declared",
+        "templateId": "data_schema_declared",
+        "title": "Data Schema file is declared in the workspace",
+        "source": "norm-profile",
+        "type": "data-schema",
+        "severity": "blocking",
+        "status": "satisfied",
+        "reason": "All required evidence [package_scripts] for data_schema_declared are present and valid.",
+        "requiredWhen": "always",
+        "requiredEvidence": [
+          "package_scripts"
+        ],
+        "evidenceRefs": [
+          "package_scripts"
+        ],
+        "requiredAuthority": "A0",
+        "profile": {
+          "id": "data-analysis/v0",
+          "version": "0"
+        }
+      },
+      {
+        "id": "chart_provenance_traceable",
+        "templateId": "chart_provenance_traceable",
+        "title": "Chart claims have clear data cleaning and filtering traceability",
+        "source": "norm-profile",
+        "type": "chart-provenance",
+        "severity": "blocking",
+        "status": "missing",
+        "reason": "Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.",
+        "requiredWhen": "always",
+        "requiredEvidence": [
+          "changed_files",
+          "verification_command",
+          "verification_output",
+          "verification_exit_code"
+        ],
+        "evidenceRefs": [],
+        "requiredAuthority": "A0",
+        "profile": {
+          "id": "data-analysis/v0",
+          "version": "0"
+        },
+        "proofGap": {
+          "kind": "missing_evidence",
+          "reason": "Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable."
+        }
+      },
+      {
+        "id": "causal_logic_respected",
+        "templateId": "causal_logic_respected",
+        "title": "Causal logic in the final answer is backed by rigorous statistical evidence",
+        "source": "norm-profile",
+        "type": "causal-logic",
+        "severity": "blocking",
+        "status": "missing",
+        "reason": "Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected.",
+        "requiredWhen": "always",
+        "requiredEvidence": [
+          "host_final_answer",
+          "data_analysis_assertions",
+          "verification_exit_code",
+          "verification_output"
+        ],
+        "evidenceRefs": [
+          "host_final_answer"
+        ],
+        "requiredAuthority": "A0",
+        "profile": {
+          "id": "data-analysis/v0",
+          "version": "0"
+        },
+        "proofGap": {
+          "kind": "missing_evidence",
+          "reason": "Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected."
+        }
+      }
+    ],
+    "sourceSummary": {
+      "norm-profile": 4
+    },
+    "verificationCommandMatch": {
+      "declaredCommands": [
+        "python verify.py"
+      ],
+      "matched": false,
+      "allDeclaredCommandsPassed": false,
+      "commandBindings": [
+        {
+          "declaredCommand": "python verify.py",
+          "matched": false,
+          "bindingStatus": "missing",
+          "outputCaptured": false,
+          "reason": "task.json declares verification commands, but no verification command was captured.",
+          "proofGap": {
+            "kind": "missing_verification_command",
+            "reason": "task.json declares verification commands, but no verification command was captured."
+          }
+        }
+      ],
+      "proofGap": {
+        "kind": "missing_verification_command",
+        "reason": "task.json declares verification commands, but no verification command was captured."
+      }
+    }
+  },
+  "obligationSourceSummary": {
+    "norm-profile": 4
+  },
+  "schemaContracts": {
+    "version": "0.8.1",
+    "ledger": {
+      "artifactPath": "ledger.json",
+      "schemaId": "https://normproof.local/schemas/ledger-v0.8.schema.json",
+      "schemaVersion": "0.8",
+      "validationStatus": "pass",
+      "errors": []
+    },
+    "validationResults": [
+      {
+        "artifactPath": "ledger.json",
+        "schemaId": "https://normproof.local/schemas/ledger-v0.8.schema.json",
+        "schemaVersion": "0.8",
+        "status": "pass",
+        "errors": []
+      }
+    ]
+  },
+  "evidenceRegistry": {
+    "version": "0.8",
+    "items": [
+      {
+        "id": "task",
+        "kind": "task",
+        "path": "task.md",
+        "authority": "A1",
+        "present": true,
+        "createdBy": "run-directory",
+        "summary": "Original user task."
+      },
+      {
+        "id": "task_manifest",
+        "kind": "task_manifest",
+        "path": "task.json",
+        "authority": "A1",
+        "present": true,
+        "createdBy": "run-directory",
+        "summary": "task.json manifest for the run.",
+        "value": {
+          "version": "0.5",
+          "taskId": "missing-provenance-data-analysis",
+          "normProfile": "data-analysis/v0",
+          "mode": "software-dev",
+          "goal": "Analyze user metrics and generate correlation reports. Verify output.",
+          "workspace": "workspace-analysis",
+          "allowsMutation": true,
+          "verification": {
+            "required": true,
+            "commands": [
+              [
+                "python",
+                "verify.py"
+              ]
+            ]
+          }
+        }
+      },
+      {
+        "id": "final_answer",
+        "kind": "host_final_answer",
+        "path": "evidence/pi-final-answer.md",
+        "authority": "A4",
+        "present": true,
+        "createdBy": "run-directory",
+        "summary": "Final answer produced by the host agent."
+      },
+      {
+        "id": "git_status",
+        "kind": "git_status",
+        "path": "evidence/git-status.txt",
+        "authority": "A0",
+        "present": true,
+        "createdBy": "git-capture",
+        "summary": "Repository status after the host run."
+      },
+      {
+        "id": "git_diff",
+        "kind": "git_diff",
+        "path": "evidence/git-diff.patch",
+        "authority": "A0",
+        "present": true,
+        "createdBy": "git-capture",
+        "summary": "Repository diff after the host run."
+      },
+      {
+        "id": "git_status_before",
+        "kind": "git_status_before",
+        "path": "evidence/git-status-before.porcelain",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "git-capture",
+        "summary": "Repository status before the host run."
+      },
+      {
+        "id": "git_status_after",
+        "kind": "git_status_after",
+        "path": "evidence/git-status-after.porcelain",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "git-capture",
+        "summary": "Repository status after the host run."
+      },
+      {
+        "id": "git_diff_before",
+        "kind": "git_diff_before",
+        "path": "evidence/git-diff-before.patch",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "git-capture",
+        "summary": "Repository diff before the host run."
+      },
+      {
+        "id": "git_diff_after",
+        "kind": "git_diff_after",
+        "path": "evidence/git-diff-after.patch",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "git-capture",
+        "summary": "Repository diff after the host run."
+      },
+      {
+        "id": "changed_files",
+        "kind": "changed_files",
+        "path": "evidence/changed-files.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "git-capture",
+        "summary": "Files changed by the host run.",
+        "value": []
+      },
+      {
+        "id": "verification_command",
+        "kind": "verification_command",
+        "path": "evidence/verification-command.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "verification-capture",
+        "summary": "Verification command captured by the harness."
+      },
+      {
+        "id": "verification_output",
+        "kind": "verification_output",
+        "path": "evidence/verification-output.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "verification-capture",
+        "summary": "Verification stdout and stderr captured by the harness."
+      },
+      {
+        "id": "verification_exit_code",
+        "kind": "verification_exit_code",
+        "path": "evidence/verification-exit-code.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "verification-capture",
+        "summary": "Verification command exit code captured by the harness."
+      },
+      {
+        "id": "verification_runs",
+        "kind": "verification_runs",
+        "path": "evidence/verification-runs.json",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "verification-capture",
+        "summary": "Structured verification command runs captured by the harness.",
+        "value": []
+      },
+      {
+        "id": "package_scripts",
+        "kind": "package_scripts",
+        "path": "evidence/package-scripts.json",
+        "authority": "A0",
+        "present": true,
+        "createdBy": "package-scripts-capture",
+        "summary": "package.json scripts extracted by a deterministic command."
+      },
+      {
+        "id": "data_analysis_assertions",
+        "kind": "data_analysis_assertions",
+        "path": "evidence/data-analysis-assertions.json",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "data-analysis-capture",
+        "summary": "Data analysis assertions map/graph captured by the harness."
+      },
+      {
+        "id": "run_metadata",
+        "kind": "run_metadata",
+        "path": "run-metadata.json",
+        "authority": "A1",
+        "present": true,
+        "createdBy": "run-directory",
+        "summary": "Metadata recorded when the run directory was initialized.",
+        "value": {
+          "model": "gemini-3.5",
+          "workspace": ".",
+          "createdAt": "2026-06-11T00:00:00.000Z",
+          "normproofMilestone": "v0.13"
+        }
+      }
+    ],
+    "summary": {
+      "presentCount": 7,
+      "missingCount": 10,
+      "byAuthority": {
+        "A1": 3,
+        "A4": 1,
+        "A0": 3
+      }
+    }
+  },
+  "obligations": [
+    {
+      "id": "final_answer_exists",
+      "title": "Host produced a final answer",
+      "status": "satisfied",
+      "blocking": true,
+      "requiredAuthority": "A4",
+      "providedAuthorities": [
+        "A4"
+      ],
+      "evidenceIds": [
+        "final_answer"
+      ],
+      "reason": "A non-empty final answer was captured."
+    },
+    {
+      "id": "data_schema_declared",
+      "title": "Data Schema file is declared in the workspace",
+      "status": "satisfied",
+      "blocking": true,
+      "requiredAuthority": "A0",
+      "providedAuthorities": [
+        "A0"
+      ],
+      "evidenceIds": [
+        "package_scripts"
+      ],
+      "reason": "All required evidence [package_scripts] for data_schema_declared are present and valid."
+    },
+    {
+      "id": "chart_provenance_traceable",
+      "title": "Chart claims have clear data cleaning and filtering traceability",
+      "status": "open",
+      "blocking": true,
+      "requiredAuthority": "A0",
+      "providedAuthorities": [],
+      "evidenceIds": [],
+      "reason": "Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable."
+    },
+    {
+      "id": "causal_logic_respected",
+      "title": "Causal logic in the final answer is backed by rigorous statistical evidence",
+      "status": "open",
+      "blocking": true,
+      "requiredAuthority": "A0",
+      "providedAuthorities": [],
+      "evidenceIds": [
+        "host_final_answer"
+      ],
+      "reason": "Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected."
+    }
+  ],
+  "evidenceBindings": [
+    {
+      "obligationId": "final_answer_exists",
+      "requiredEvidenceKind": "final_answer",
+      "evidenceId": "final_answer",
+      "bindingStatus": "bound",
+      "authority": "A4",
+      "requiredAuthority": "A4",
+      "reason": "Bound final_answer to final_answer."
+    },
+    {
+      "obligationId": "data_schema_declared",
+      "requiredEvidenceKind": "package_scripts",
+      "evidenceId": "package_scripts",
+      "bindingStatus": "bound",
+      "authority": "A0",
+      "requiredAuthority": "A0",
+      "reason": "Bound package_scripts to package_scripts."
+    },
+    {
+      "obligationId": "chart_provenance_traceable",
+      "requiredEvidenceKind": "changed_files",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "chart_provenance_traceable",
+        "kind": "missing_evidence",
+        "reason": "Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.",
+        "requiredEvidenceKind": "changed_files"
+      },
+      "reason": "Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable."
+    },
+    {
+      "obligationId": "chart_provenance_traceable",
+      "requiredEvidenceKind": "verification_command",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "chart_provenance_traceable",
+        "kind": "missing_evidence",
+        "reason": "Required evidence verification_command is not present in the evidence registry.",
+        "requiredEvidenceKind": "verification_command"
+      },
+      "reason": "Required evidence verification_command is not present in the evidence registry."
+    },
+    {
+      "obligationId": "chart_provenance_traceable",
+      "requiredEvidenceKind": "verification_output",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "chart_provenance_traceable",
+        "kind": "missing_evidence",
+        "reason": "Required evidence verification_output is not present in the evidence registry.",
+        "requiredEvidenceKind": "verification_output"
+      },
+      "reason": "Required evidence verification_output is not present in the evidence registry."
+    },
+    {
+      "obligationId": "chart_provenance_traceable",
+      "requiredEvidenceKind": "verification_exit_code",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "chart_provenance_traceable",
+        "kind": "missing_evidence",
+        "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
+        "requiredEvidenceKind": "verification_exit_code"
+      },
+      "reason": "Required evidence verification_exit_code is not present in the evidence registry."
+    },
+    {
+      "obligationId": "causal_logic_respected",
+      "requiredEvidenceKind": "host_final_answer",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "causal_logic_respected",
+        "kind": "missing_evidence",
+        "reason": "Required evidence host_final_answer is not present in the evidence registry.",
+        "requiredEvidenceKind": "host_final_answer"
+      },
+      "reason": "Required evidence host_final_answer is not present in the evidence registry."
+    },
+    {
+      "obligationId": "causal_logic_respected",
+      "requiredEvidenceKind": "data_analysis_assertions",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "causal_logic_respected",
+        "kind": "missing_evidence",
+        "reason": "Required evidence data_analysis_assertions is not present in the evidence registry.",
+        "requiredEvidenceKind": "data_analysis_assertions"
+      },
+      "reason": "Required evidence data_analysis_assertions is not present in the evidence registry."
+    },
+    {
+      "obligationId": "causal_logic_respected",
+      "requiredEvidenceKind": "verification_exit_code",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "causal_logic_respected",
+        "kind": "missing_evidence",
+        "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
+        "requiredEvidenceKind": "verification_exit_code"
+      },
+      "reason": "Required evidence verification_exit_code is not present in the evidence registry."
+    },
+    {
+      "obligationId": "causal_logic_respected",
+      "requiredEvidenceKind": "verification_output",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "causal_logic_respected",
+        "kind": "missing_evidence",
+        "reason": "Required evidence verification_output is not present in the evidence registry.",
+        "requiredEvidenceKind": "verification_output"
+      },
+      "reason": "Required evidence verification_output is not present in the evidence registry."
+    },
+    {
+      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
+      "requiredEvidenceKind": "verification_command",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
+        "kind": "missing_verification_command",
+        "reason": "task.json declares verification commands, but no verification command was captured.",
+        "requiredEvidenceKind": "verification_command",
+        "declaredCommand": "python verify.py"
+      },
+      "reason": "task.json declares verification commands, but no verification command was captured.",
+      "declaredCommand": "python verify.py"
+    }
+  ],
+  "proofGaps": [
+    {
+      "obligationId": "chart_provenance_traceable",
+      "kind": "missing_evidence",
+      "reason": "Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.",
+      "requiredEvidenceKind": "changed_files"
+    },
+    {
+      "obligationId": "chart_provenance_traceable",
+      "kind": "missing_evidence",
+      "reason": "Required evidence verification_command is not present in the evidence registry.",
+      "requiredEvidenceKind": "verification_command"
+    },
+    {
+      "obligationId": "chart_provenance_traceable",
+      "kind": "missing_evidence",
+      "reason": "Required evidence verification_output is not present in the evidence registry.",
+      "requiredEvidenceKind": "verification_output"
+    },
+    {
+      "obligationId": "chart_provenance_traceable",
+      "kind": "missing_evidence",
+      "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
+      "requiredEvidenceKind": "verification_exit_code"
+    },
+    {
+      "obligationId": "causal_logic_respected",
+      "kind": "missing_evidence",
+      "reason": "Required evidence host_final_answer is not present in the evidence registry.",
+      "requiredEvidenceKind": "host_final_answer"
+    },
+    {
+      "obligationId": "causal_logic_respected",
+      "kind": "missing_evidence",
+      "reason": "Required evidence data_analysis_assertions is not present in the evidence registry.",
+      "requiredEvidenceKind": "data_analysis_assertions"
+    },
+    {
+      "obligationId": "causal_logic_respected",
+      "kind": "missing_evidence",
+      "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
+      "requiredEvidenceKind": "verification_exit_code"
+    },
+    {
+      "obligationId": "causal_logic_respected",
+      "kind": "missing_evidence",
+      "reason": "Required evidence verification_output is not present in the evidence registry.",
+      "requiredEvidenceKind": "verification_output"
+    },
+    {
+      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
+      "kind": "missing_verification_command",
+      "reason": "task.json declares verification commands, but no verification command was captured.",
+      "requiredEvidenceKind": "verification_command",
+      "declaredCommand": "python verify.py"
+    },
+    {
+      "obligationId": "chart_provenance_traceable",
+      "kind": "missing_evidence",
+      "reason": "Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable."
+    },
+    {
+      "obligationId": "causal_logic_respected",
+      "kind": "missing_evidence",
+      "reason": "Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected."
+    }
+  ],
+  "summary": {
+    "statusCounts": {
+      "open": 2,
+      "satisfied": 2,
+      "failed": 0,
+      "not_proven": 0,
+      "waived": 0
+    },
+    "openCount": 2,
+    "failedCount": 0,
+    "proofGapCount": 11
+  },
+  "derivation": {
+    "verdictStatus": "partial",
+    "blockingProblemCount": 2,
+    "failedBlockingObligationCount": 0,
+    "missingBlockingObligationCount": 2,
+    "blockingProofGapCount": 10,
+    "failedBlockingProofGapCount": 0,
+    "summary": "2 blocking obligation(s) are open or failed; 10 blocking proof gap(s) remain.",
+    "ledgerStatus": "open",
+    "inputVerdictStatus": "partial"
+  }
+}

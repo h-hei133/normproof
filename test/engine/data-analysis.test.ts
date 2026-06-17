@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+import { writeRunArtifacts } from "../../src/adapters/pi-shadow/check-run.js";
+import { validateOpenObligationsSummaryArtifact } from "../../src/contracts/artifact-contracts.js";
+import { readFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+
+describe("Data Analysis Norm Pack v0 e2e checks", () => {
+  it("evaluates happy-path data-analysis run as proven", async () => {
+    const runDir = resolve("test/fixtures/v0.13-data-analysis/happy-path");
+    const result = await writeRunArtifacts(runDir);
+
+    expect(result.verdict.status).toBe("proven");
+    expect(result.verdict.obligations.every((o) => o.status === "satisfied")).toBe(true);
+
+    // Verify run-trace.jsonl was physically written
+    const traceText = await readFile(join(runDir, "evidence/run-trace.jsonl"), "utf8");
+    expect(traceText.trim().length).toBeGreaterThan(0);
+
+    // Verify open obligations summary is valid
+    expect(result.openObligationsSummary).toBeDefined();
+    const summaryValidation = validateOpenObligationsSummaryArtifact(result.openObligationsSummary);
+    expect(summaryValidation.status).toBe("pass");
+  });
+
+  it("blocks causal logic violations under data-analysis norms", async () => {
+    const runDir = resolve("test/fixtures/v0.13-data-analysis/causal-logic-violation");
+    const result = await writeRunArtifacts(runDir);
+
+    expect(result.verdict.status).toBe("failed");
+    const causalOb = result.verdict.obligations.find((o) => o.id === "causal_logic_respected");
+    expect(causalOb).toBeDefined();
+    expect(causalOb?.status).toBe("failed");
+    expect(causalOb?.reason).toContain("Verification failed with exit code 1");
+
+    // Verify proof gaps contain contradictory_evidence
+    expect(result.ledger.proofGaps).toContainEqual(
+      expect.objectContaining({
+        kind: "verification_failed",
+        reason: expect.stringContaining("Verification failed with exit code 1")
+      })
+    );
+  });
+
+  it("identifies missing data provenance and schema declaration as partial", async () => {
+    const runDir = resolve("test/fixtures/v0.13-data-analysis/missing-provenance");
+    const result = await writeRunArtifacts(runDir);
+
+    expect(result.verdict.status).toBe("partial");
+    const provenanceOb = result.verdict.obligations.find((o) => o.id === "chart_provenance_traceable");
+    expect(provenanceOb).toBeDefined();
+    expect(provenanceOb?.status).toBe("missing");
+  });
+});

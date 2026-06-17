@@ -1,0 +1,6 @@
+{
+  "model": "gemini-3.5",
+  "workspace": ".",
+  "createdAt": "2026-06-11T00:00:00.000Z",
+  "normproofMilestone": "v0.13"
+}

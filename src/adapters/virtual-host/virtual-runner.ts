@@ -50,6 +50,7 @@ type ScenarioData = {
     exitCode: number;
     output: string;
   }>;
+  dataAnalysisAssertionsJson?: string;
 };
 
 export async function runVirtualHost(scenarioDirInput: string): Promise<void> {
@@ -136,6 +137,9 @@ export async function runVirtualHost(scenarioDirInput: string): Promise<void> {
   await writeFile(join(evidenceDir, "git-status-after.porcelain"), afterOutput.gitStatusAfter, "utf8");
   await writeFile(join(evidenceDir, "git-diff-after.patch"), afterOutput.gitDiffAfter, "utf8");
   await writeFile(join(evidenceDir, "changed-files.txt"), afterOutput.changedFiles.join("\n") + "\n", "utf8");
+  if (scenario.dataAnalysisAssertionsJson !== undefined) {
+    await writeFile(join(evidenceDir, "data-analysis-assertions.json"), scenario.dataAnalysisAssertionsJson, "utf8");
+  }
 
   // 4. Verify Phase
   const runs = [];
@@ -186,7 +190,8 @@ export async function runVirtualHost(scenarioDirInput: string): Promise<void> {
     verificationOutput: firstRun ? firstRun.output : undefined,
     verificationExitCode: firstRun ? String(firstRun.exitCode) : undefined,
     verificationRunsJson: runs.length > 0 ? JSON.stringify({ version: "0.8", runs }) : undefined,
-    taskAllowsMutation: initInput.allowsMutation
+    taskAllowsMutation: initInput.allowsMutation,
+    dataAnalysisAssertionsJson: scenario.dataAnalysisAssertionsJson
   };
 
   const checkInputRaw: CheckInput = {

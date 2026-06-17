@@ -19,7 +19,8 @@ export type EvidenceKind =
   | "verification_runs"
   | "verification_run"
   | "package_scripts"
-  | "run_metadata";
+  | "run_metadata"
+  | "data_analysis_assertions";
 
 export type ParsedVerificationRun = {
   evidenceId: string;
@@ -303,6 +304,17 @@ export async function buildEvidenceRegistry(
       "package.json scripts extracted by a deterministic command.",
       parsedPackageScripts(inputs.packageScriptsJson)
     ),
+    item(
+      "data_analysis_assertions",
+      "data_analysis_assertions",
+      "evidence/data-analysis-assertions.json",
+      "A0",
+      inputs.dataAnalysisAssertionsJson !== undefined,
+      "data-analysis-capture",
+      "Data analysis assertions map/graph captured by the harness.",
+      inputs.dataAnalysisAssertionsJson
+    ),
+
     item(
       "run_metadata",
       "run_metadata",

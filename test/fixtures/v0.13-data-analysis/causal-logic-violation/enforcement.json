@@ -1,0 +1,31 @@
+{
+  "enforcementVersion": "0.10",
+  "runId": "causal-logic-violation",
+  "mode": "shadow",
+  "sourceVerdict": "failed",
+  "wouldBlock": true,
+  "didBlock": false,
+  "exitCode": 0,
+  "reason": "Shadow mode records that the proof verdict would block in blocking mode but does not block.",
+  "openBlockingObligationCount": 2,
+  "openBlockingObligations": [
+    {
+      "id": "chart_provenance_traceable",
+      "title": "Chart claims have clear data cleaning and filtering traceability",
+      "status": "failed",
+      "reason": "Verification failed with exit code 1\n."
+    },
+    {
+      "id": "causal_logic_respected",
+      "title": "Causal logic in the final answer is backed by rigorous statistical evidence",
+      "status": "failed",
+      "reason": "Verification failed with exit code 1\n."
+    }
+  ],
+  "proofGapSummary": [
+    "chart_provenance_traceable: failed - Verification failed with exit code 1\n.",
+    "causal_logic_respected: failed - Verification failed with exit code 1\n."
+  ],
+  "repairPlanAvailable": false,
+  "createdAt": "2026-06-17T07:12:41.098Z"
+}

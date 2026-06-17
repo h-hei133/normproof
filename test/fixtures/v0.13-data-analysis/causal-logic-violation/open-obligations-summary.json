@@ -1,0 +1,111 @@
+{
+  "summaryVersion": "0.10.1",
+  "runId": "causal-logic-violation",
+  "sourceVerdict": "failed",
+  "enforcementMode": "shadow",
+  "wouldBlock": true,
+  "didBlock": false,
+  "openBlockingObligationCount": 2,
+  "openBlockingObligations": [
+    {
+      "obligationId": "chart_provenance_traceable",
+      "title": "Chart claims have clear data cleaning and filtering traceability",
+      "status": "failed",
+      "blocking": true,
+      "topGapTypes": [
+        "contradictory_evidence",
+        "verification_failed"
+      ],
+      "neededEvidence": [
+        "changed_files",
+        "verification_command",
+        "verification_output",
+        "verification_exit_code"
+      ],
+      "repairItemIds": []
+    },
+    {
+      "obligationId": "causal_logic_respected",
+      "title": "Causal logic in the final answer is backed by rigorous statistical evidence",
+      "status": "failed",
+      "blocking": true,
+      "topGapTypes": [
+        "missing_evidence",
+        "contradictory_evidence",
+        "verification_failed"
+      ],
+      "neededEvidence": [
+        "host_final_answer",
+        "data_analysis_assertions",
+        "verification_exit_code",
+        "verification_output"
+      ],
+      "repairItemIds": []
+    }
+  ],
+  "topProofGaps": [
+    {
+      "obligationId": "chart_provenance_traceable",
+      "kind": "contradictory_evidence",
+      "reason": "Verification failed with exit code 1\n.",
+      "requiredEvidenceKind": "changed_files",
+      "evidenceId": "changed_files"
+    },
+    {
+      "obligationId": "chart_provenance_traceable",
+      "kind": "contradictory_evidence",
+      "reason": "Verification failed with exit code 1\n.",
+      "requiredEvidenceKind": "verification_command",
+      "evidenceId": "verification_command"
+    },
+    {
+      "obligationId": "chart_provenance_traceable",
+      "kind": "contradictory_evidence",
+      "reason": "Verification failed with exit code 1\n.",
+      "requiredEvidenceKind": "verification_output",
+      "evidenceId": "verification_output"
+    },
+    {
+      "obligationId": "chart_provenance_traceable",
+      "kind": "verification_failed",
+      "reason": "Verification failed with exit code 1\n.",
+      "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code"
+    },
+    {
+      "obligationId": "causal_logic_respected",
+      "kind": "contradictory_evidence",
+      "reason": "Verification failed with exit code 1\n.",
+      "requiredEvidenceKind": "data_analysis_assertions",
+      "evidenceId": "data_analysis_assertions"
+    }
+  ],
+  "nextEvidenceNeeded": [
+    "changed_files",
+    "verification_command",
+    "verification_output",
+    "verification_exit_code",
+    "host_final_answer"
+  ],
+  "repairItemSummaries": [],
+  "artifactPaths": {
+    "verdict": "verdict.json",
+    "ledger": "ledger.json",
+    "enforcement": "enforcement.json",
+    "report": "report.md"
+  },
+  "scopeHints": {
+    "capacityStatus": "warning",
+    "totalGapsCount": 11,
+    "totalObligationsCount": 2,
+    "totalRepairItemsCount": 0,
+    "isTruncated": true,
+    "message": "Some items have been truncated to fit safety limits."
+  },
+  "tokenBudgetHint": {
+    "estimatedCategory": "high",
+    "recommendedLimit": 8000,
+    "contextSizeRecommendation": "Requires full context analysis."
+  },
+  "createdAt": "2026-06-17T07:12:41.098Z"
+}

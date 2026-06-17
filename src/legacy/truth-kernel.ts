@@ -27,6 +27,7 @@ export type RunInputs = {
   taskManifestText?: string;
   runMetadataJson?: string;
   taskAllowsMutation?: boolean;
+  dataAnalysisAssertionsJson?: string;
 };
 
 function hasContent(value: string | undefined): boolean {

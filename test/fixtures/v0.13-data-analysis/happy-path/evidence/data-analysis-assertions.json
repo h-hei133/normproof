@@ -1,0 +1,16 @@
+{
+  "version": "0.1",
+  "runId": "happy-path-data-analysis",
+  "assertions": [
+    {
+      "claim": "User age causes screen time increase.",
+      "type": "causality",
+      "statisticalSupport": {
+        "metric": "p-value",
+        "value": 0.01,
+        "pValue": 0.01,
+        "significant": true
+      }
+    }
+  ]
+}

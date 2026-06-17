@@ -1,0 +1,103 @@
+{
+  "summaryVersion": "0.10.1",
+  "runId": "missing-provenance",
+  "sourceVerdict": "partial",
+  "enforcementMode": "shadow",
+  "wouldBlock": true,
+  "didBlock": false,
+  "openBlockingObligationCount": 2,
+  "openBlockingObligations": [
+    {
+      "obligationId": "chart_provenance_traceable",
+      "title": "Chart claims have clear data cleaning and filtering traceability",
+      "status": "missing",
+      "blocking": true,
+      "topGapTypes": [
+        "missing_evidence"
+      ],
+      "neededEvidence": [
+        "changed_files",
+        "verification_command",
+        "verification_output",
+        "verification_exit_code"
+      ],
+      "repairItemIds": []
+    },
+    {
+      "obligationId": "causal_logic_respected",
+      "title": "Causal logic in the final answer is backed by rigorous statistical evidence",
+      "status": "missing",
+      "blocking": true,
+      "topGapTypes": [
+        "missing_evidence"
+      ],
+      "neededEvidence": [
+        "host_final_answer",
+        "data_analysis_assertions",
+        "verification_exit_code",
+        "verification_output"
+      ],
+      "repairItemIds": []
+    }
+  ],
+  "topProofGaps": [
+    {
+      "obligationId": "chart_provenance_traceable",
+      "kind": "missing_evidence",
+      "reason": "Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.",
+      "requiredEvidenceKind": "changed_files"
+    },
+    {
+      "obligationId": "chart_provenance_traceable",
+      "kind": "missing_evidence",
+      "reason": "Required evidence verification_command is not present in the evidence registry.",
+      "requiredEvidenceKind": "verification_command"
+    },
+    {
+      "obligationId": "chart_provenance_traceable",
+      "kind": "missing_evidence",
+      "reason": "Required evidence verification_output is not present in the evidence registry.",
+      "requiredEvidenceKind": "verification_output"
+    },
+    {
+      "obligationId": "chart_provenance_traceable",
+      "kind": "missing_evidence",
+      "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
+      "requiredEvidenceKind": "verification_exit_code"
+    },
+    {
+      "obligationId": "causal_logic_respected",
+      "kind": "missing_evidence",
+      "reason": "Required evidence host_final_answer is not present in the evidence registry.",
+      "requiredEvidenceKind": "host_final_answer"
+    }
+  ],
+  "nextEvidenceNeeded": [
+    "changed_files",
+    "verification_command",
+    "verification_output",
+    "verification_exit_code",
+    "host_final_answer"
+  ],
+  "repairItemSummaries": [],
+  "artifactPaths": {
+    "verdict": "verdict.json",
+    "ledger": "ledger.json",
+    "enforcement": "enforcement.json",
+    "report": "report.md"
+  },
+  "scopeHints": {
+    "capacityStatus": "warning",
+    "totalGapsCount": 11,
+    "totalObligationsCount": 2,
+    "totalRepairItemsCount": 0,
+    "isTruncated": true,
+    "message": "Some items have been truncated to fit safety limits."
+  },
+  "tokenBudgetHint": {
+    "estimatedCategory": "high",
+    "recommendedLimit": 8000,
+    "contextSizeRecommendation": "Requires full context analysis."
+  },
+  "createdAt": "2026-06-17T07:12:41.215Z"
+}

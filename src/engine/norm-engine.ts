@@ -13,7 +13,6 @@ import { evaluateRun, type RunInputs } from "../legacy/truth-kernel.js";
 import type { Evidence, Obligation, ObligationStatus, Verdict } from "../contracts/types.js";
 import { deriveVerdict } from "../core/verdict-aggregator.js";
 import { isPathAllowed } from "../utils/wildcard-matcher.js";
-
 type EvaluatedObligation = {
   status: ObligationStatus;
   evidenceIds: string[];
@@ -523,6 +522,38 @@ function evaluateMutationPolicy(
   );
 }
 
+function isEvidencePresent(inputs: RunInputs, evId: string): boolean {
+  switch (evId) {
+    case "final_answer":
+    case "host_final_answer":
+      return hasContent(inputs.finalAnswer);
+    case "git_status":
+    case "git_status_before":
+    case "git_status_after":
+      return inputs.gitStatus !== undefined && inputs.gitStatus.trim().length > 0;
+    case "git_diff":
+    case "git_diff_before":
+    case "git_diff_after":
+      return inputs.gitDiff !== undefined;
+    case "changed_files":
+      return inputs.changedFilesText !== undefined && inputs.changedFilesText.trim().length > 0;
+    case "verification_command":
+      return hasContent(inputs.verificationCommand);
+    case "verification_output":
+      return hasContent(inputs.verificationOutput);
+    case "verification_exit_code":
+      return inputs.verificationExitCode !== undefined && inputs.verificationExitCode.trim().length > 0;
+    case "package_scripts":
+      return hasContent(inputs.packageScriptsJson);
+    case "run_metadata":
+      return hasContent(inputs.runMetadataJson);
+    case "data_analysis_assertions":
+      return hasContent(inputs.dataAnalysisAssertionsJson);
+    default:
+      return false;
+  }
+}
+
 function evaluateCompiledObligation(
   compiled: CompiledObligation,
   inputs: RunInputs,
@@ -554,12 +585,47 @@ function evaluateCompiledObligation(
       return evaluatePackageScriptsEvidence(inputs);
     case "manifest_verification_executed_when_manifest_declares_commands":
       return evaluateManifestVerificationExecuted(inputs, task);
-    default:
+    default: {
+      const evidenceIds = compiled.requiredEvidence;
+      const missingEvidence: string[] = [];
+      const presentEvidence: string[] = [];
+
+      for (const evId of evidenceIds) {
+        const isPresent = isEvidencePresent(inputs, evId);
+        if (isPresent) {
+          presentEvidence.push(evId);
+        } else {
+          missingEvidence.push(evId);
+        }
+      }
+
+      if (missingEvidence.length > 0) {
+        return {
+          status: "missing",
+          evidenceIds: presentEvidence,
+          reason: `Required evidence [${missingEvidence.join(", ")}] is missing for obligation ${compiled.id}.`
+        };
+      }
+
+      if (evidenceIds.includes("verification_exit_code") && inputs.verificationExitCode?.trim() !== "0") {
+        const exitCode = inputs.verificationExitCode ?? "unknown";
+        return {
+          status: "failed",
+          evidenceIds: presentEvidence,
+          reason: `Verification failed with exit code ${exitCode}.`,
+          proofGap: {
+            kind: "verification_failed",
+            reason: `Verification failed with exit code ${exitCode}.`
+          }
+        };
+      }
+
       return {
-        status: "missing",
-        evidenceIds: [],
-        reason: `No evaluator is registered for compiled obligation ${compiled.id}.`
+        status: "satisfied",
+        evidenceIds: presentEvidence,
+        reason: `All required evidence [${evidenceIds.join(", ")}] for ${compiled.id} are present and valid.`
       };
+    }
   }
 }
 
