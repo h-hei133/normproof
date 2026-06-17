@@ -4,21 +4,15 @@ import { deriveVerdict } from "../core/verdict-aggregator.js";
 export type RunInputs = {
   runId: string;
   taskText: string;
-  finalAnswer: string;
-
-  // v0.1 post-only evidence
-  gitStatus: string;
-  gitDiff: string;
-
-  // v0.2 before/after evidence
+  evidences?: Record<string, string>;
+  finalAnswer?: string;
+  gitStatus?: string;
+  gitDiff?: string;
   gitStatusBeforePorcelain?: string;
   gitStatusAfterPorcelain?: string;
   gitDiffBefore?: string;
   gitDiffAfter?: string;
-
   packageScriptsJson?: string;
-
-  // v0.3 controlled mutation evidence
   changedFilesText?: string;
   verificationCommand?: string;
   verificationOutput?: string;
@@ -31,16 +25,49 @@ export type RunInputs = {
   claimMapJson?: string;
 };
 
-function hasContent(value: string | undefined): boolean {
+export function normalizeRunInputs(inputs: RunInputs): RunInputs {
+  const evidences = inputs.evidences ?? {};
+  const get = (key: string): string | undefined => {
+    const keyHyphen = key.replace(/_/g, "-");
+    const keyUnderscore = key.replace(/-/g, "_");
+    return evidences[key] ?? evidences[keyHyphen] ?? evidences[keyUnderscore];
+  };
+
+  return {
+    runId: inputs.runId,
+    taskText: inputs.taskText,
+    taskAllowsMutation: inputs.taskAllowsMutation,
+    evidences: inputs.evidences,
+    finalAnswer: inputs.finalAnswer ?? get("pi-final-answer") ?? get("host-final-answer") ?? get("final-answer") ?? "",
+    gitStatus: inputs.gitStatus ?? get("git-status") ?? "",
+    gitDiff: inputs.gitDiff ?? get("git-diff") ?? "",
+    gitStatusBeforePorcelain: inputs.gitStatusBeforePorcelain ?? get("git-status-before"),
+    gitStatusAfterPorcelain: inputs.gitStatusAfterPorcelain ?? get("git-status-after"),
+    gitDiffBefore: inputs.gitDiffBefore ?? get("git-diff-before"),
+    gitDiffAfter: inputs.gitDiffAfter ?? get("git-diff-after"),
+    changedFilesText: inputs.changedFilesText ?? get("changed-files"),
+    verificationCommand: inputs.verificationCommand ?? get("verification-command"),
+    verificationOutput: inputs.verificationOutput ?? get("verification-output"),
+    verificationExitCode: inputs.verificationExitCode ?? get("verification-exit-code"),
+    verificationRunsJson: inputs.verificationRunsJson ?? get("verification-runs"),
+    packageScriptsJson: inputs.packageScriptsJson ?? get("package-scripts"),
+    taskManifestText: inputs.taskManifestText ?? get("task-manifest"),
+    runMetadataJson: inputs.runMetadataJson ?? get("run-metadata"),
+    dataAnalysisAssertionsJson: inputs.dataAnalysisAssertionsJson ?? get("data-analysis-assertions"),
+    claimMapJson: inputs.claimMapJson ?? get("claim-map")
+  };
+}
+
+function hasContent(value: string | undefined): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
-function isGitClean(gitStatus: string): boolean {
-  return gitStatus.includes("nothing to commit, working tree clean");
+function isGitClean(gitStatus: string | undefined): boolean {
+  return typeof gitStatus === "string" && gitStatus.includes("nothing to commit, working tree clean");
 }
 
-function isDiffEmpty(gitDiff: string): boolean {
-  return gitDiff.trim().length === 0;
+function isDiffEmpty(gitDiff: string | undefined): boolean {
+  return typeof gitDiff === "string" && gitDiff.trim().length === 0;
 }
 
 function hasBeforeAfterGitEvidence(inputs: RunInputs): boolean {
@@ -116,12 +143,15 @@ function parseScripts(packageScriptsJson: string | undefined): Record<string, st
 }
 
 function answerMentionsAllScriptKeys(
-  finalAnswer: string,
+  finalAnswer: string | undefined,
   scripts: Record<string, string>
 ): {
   ok: boolean;
   missingKeys: string[];
 } {
+  if (finalAnswer === undefined) {
+    return { ok: false, missingKeys: Object.keys(scripts) };
+  }
   const keys = Object.keys(scripts);
   const missingKeys = keys.filter((key) => !finalAnswer.includes(key));
 
@@ -149,6 +179,11 @@ function finalAnswerMentionsVerification(inputs: RunInputs): boolean {
 }
 
 export async function evaluateRun(inputs: RunInputs): Promise<Verdict> {
+  const normalized = normalizeRunInputs(inputs);
+  return evaluateRunInternal(normalized);
+}
+
+async function evaluateRunInternal(inputs: RunInputs): Promise<Verdict> {
   const scripts = parseScripts(inputs.packageScriptsJson);
 
   const evidence: Evidence[] = [

@@ -1,5 +1,5 @@
-import { readFile, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { readFile, writeFile, readdir, stat } from "node:fs/promises";
+import { join, resolve, basename, extname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { logger } from "../../utils/event-logger.js";
 import { compileNormProfile, evaluateCompiledRun } from "../../engine/norm-engine.js";
@@ -14,7 +14,7 @@ import {
   validateVerificationRunsText
 } from "../../contracts/artifact-contracts.js";
 import { parseTaskManifest } from "../../manifest/task-manifest.js";
-import { evaluateRun } from "../../legacy/truth-kernel.js";
+import { evaluateRun, normalizeRunInputs } from "../../legacy/truth-kernel.js";
 import type { Verdict } from "../../contracts/types.js";
 import type { RepairPlan } from "../../policy/repair-plan.js";
 import type { EnforcementResult } from "../../policy/enforcement-result.js";
@@ -23,6 +23,29 @@ import {
   type OpenObligationsSummary
 } from "../../core/open-obligations-summary.js";
 import { formatReport } from "./report.js";
+
+async function readEvidences(evidenceDir: string): Promise<Record<string, string>> {
+  const evidences: Record<string, string> = {};
+  try {
+    const files = await readdir(evidenceDir);
+    for (const file of files) {
+      const filePath = join(evidenceDir, file);
+      try {
+        const fileStat = await stat(filePath);
+        if (fileStat.isFile()) {
+          const content = await readFile(filePath, "utf8");
+          const name = basename(file, extname(file));
+          evidences[name] = content;
+        }
+      } catch {
+        // ignore
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return evidences;
+}
 
 async function readText(path: string): Promise<string> {
   try {
@@ -157,36 +180,20 @@ export async function writeRunArtifacts(
       }
     : undefined;
 
+  const evidences = await readEvidences(evidenceDir);
   const inputs = {
     runId,
     taskText: await readText(join(runDir, "task.md")),
-    finalAnswer: await readText(join(evidenceDir, "pi-final-answer.md")),
-
-    gitStatus: await readText(join(evidenceDir, "git-status.txt")),
-    gitDiff: await readText(join(evidenceDir, "git-diff.patch")),
-
-    gitStatusBeforePorcelain: await readOptionalText(join(evidenceDir, "git-status-before.porcelain")),
-    gitStatusAfterPorcelain: await readOptionalText(join(evidenceDir, "git-status-after.porcelain")),
-    gitDiffBefore: await readOptionalText(join(evidenceDir, "git-diff-before.patch")),
-    gitDiffAfter: await readOptionalText(join(evidenceDir, "git-diff-after.patch")),
-
-    packageScriptsJson: await readOptionalText(join(evidenceDir, "package-scripts.json")),
-
-    changedFilesText: await readOptionalText(join(evidenceDir, "changed-files.txt")),
-    verificationCommand: await readOptionalText(join(evidenceDir, "verification-command.txt")),
-    verificationOutput: await readOptionalText(join(evidenceDir, "verification-output.txt")),
-    verificationExitCode: await readOptionalText(join(evidenceDir, "verification-exit-code.txt")),
-    verificationRunsJson: await readOptionalText(join(evidenceDir, "verification-runs.json")),
-    taskManifestText: manifestText,
-    runMetadataJson: await readOptionalText(join(runDir, "run-metadata.json")),
     taskAllowsMutation,
-    dataAnalysisAssertionsJson: await readOptionalText(join(evidenceDir, "data-analysis-assertions.json")),
-    claimMapJson: await readOptionalText(join(evidenceDir, "claim-map.json"))
+    evidences,
+    taskManifestText: manifestText,
+    runMetadataJson: await readOptionalText(join(runDir, "run-metadata.json"))
   };
+  const normalizedInputs = normalizeRunInputs(inputs);
 
   const compiledRun = effectiveTaskManifest
     ? await evaluateCompiledRun(
-        inputs,
+        normalizedInputs,
         compileNormProfile(
           await loadNormProfile(effectiveTaskManifest.normProfile ?? DEFAULT_NORM_PROFILE_ID),
           effectiveTaskManifest
@@ -194,21 +201,21 @@ export async function writeRunArtifacts(
         effectiveTaskManifest
       )
     : undefined;
-  const verdict = compiledRun?.verdict ?? await evaluateRun(inputs);
+  const verdict = compiledRun?.verdict ?? await evaluateRun(normalizedInputs);
   const ledger = await buildProofLedger(verdict, {
     generatedAt: options.generatedAt,
     taskManifest: effectiveTaskManifest,
-    inputs,
+    inputs: normalizedInputs,
     compiledObligations: compiledRun?.compiledObligations
   });
   const validationResults = [
-    ...(inputs.verificationRunsJson !== undefined
-      ? [validateVerificationRunsText(inputs.verificationRunsJson)]
+    ...(normalizedInputs.verificationRunsJson !== undefined
+      ? [validateVerificationRunsText(normalizedInputs.verificationRunsJson)]
       : []),
     validateLedgerArtifact(ledger)
   ];
   ledger.schemaContracts = createArtifactContractMetadata({
-    verificationRunsPresent: inputs.verificationRunsJson !== undefined,
+    verificationRunsPresent: normalizedInputs.verificationRunsJson !== undefined,
     validationResults
   });
   const output = JSON.stringify(verdict, null, 2);
@@ -223,23 +230,22 @@ export async function writeRunArtifacts(
     enforcement,
     repairPlan: parseRepairPlanForReport(repairPlanText).repairPlan
   });
-
   let modelName = "unknown-model";
-  if (inputs.runMetadataJson) {
+  if (normalizedInputs.runMetadataJson) {
     try {
-      const meta = JSON.parse(inputs.runMetadataJson);
+      const meta = JSON.parse(normalizedInputs.runMetadataJson);
       if (meta && typeof meta.model === "string") {
         modelName = meta.model;
       }
     } catch {}
   }
   const contextVolume =
-    (inputs.taskText?.length ?? 0) +
-    (inputs.finalAnswer?.length ?? 0) +
-    (inputs.gitStatus?.length ?? 0) +
-    (inputs.gitDiff?.length ?? 0);
-  const toolsInvoked = inputs.verificationCommand
-    ? [{ command: inputs.verificationCommand, exitCode: inputs.verificationExitCode }]
+    (normalizedInputs.taskText?.length ?? 0) +
+    (normalizedInputs.finalAnswer?.length ?? 0) +
+    (normalizedInputs.gitStatus?.length ?? 0) +
+    (normalizedInputs.gitDiff?.length ?? 0);
+  const toolsInvoked = normalizedInputs.verificationCommand
+    ? [{ command: normalizedInputs.verificationCommand, exitCode: normalizedInputs.verificationExitCode }]
     : [];
   logger.info("check-run", "Harness Check Event Trace", {
     model: modelName,

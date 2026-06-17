@@ -9,7 +9,7 @@ import { parseVerificationRunsEvidence } from "../core/evidence-registry.js";
 import type { NormObligationTemplate, NormProfile } from "../manifest/norm-profile.js";
 import type { ProofGap } from "../core/proof-gaps.js";
 import type { TaskManifest, VerificationCommand } from "../manifest/task-manifest.js";
-import { evaluateRun, type RunInputs } from "../legacy/truth-kernel.js";
+import { evaluateRun, normalizeRunInputs, type RunInputs } from "../legacy/truth-kernel.js";
 import type { Evidence, Obligation, ObligationStatus, Verdict } from "../contracts/types.js";
 import { deriveVerdict } from "../core/verdict-aggregator.js";
 import { isPathAllowed } from "../utils/wildcard-matcher.js";
@@ -25,7 +25,7 @@ export type EvaluatedCompiledRun = {
   compiledObligations: CompiledObligationDocument;
 };
 
-function hasContent(value: string | undefined): boolean {
+function hasContent(value: string | undefined): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
@@ -656,11 +656,12 @@ export async function evaluateCompiledRun(
   compiledDocument: CompiledObligationDocument,
   task: TaskManifest
 ): Promise<EvaluatedCompiledRun> {
-  const legacyVerdict = await evaluateRun(inputs);
+  const normalizedInputs = normalizeRunInputs(inputs);
+  const legacyVerdict = await evaluateRun(normalizedInputs);
   const legacyById = new Map(legacyVerdict.obligations.map((obligation) => [obligation.id, obligation]));
-  const commandMatch = verificationCommandMatch(inputs, task);
+  const commandMatch = verificationCommandMatch(normalizedInputs, task);
   const evaluatedCompiled = compiledDocument.obligations.map((compiled): CompiledObligation => {
-    const evaluated = evaluateCompiledObligation(compiled, inputs, task, legacyById);
+    const evaluated = evaluateCompiledObligation(compiled, normalizedInputs, task, legacyById);
     const proofGap =
       evaluated.proofGap ??
       (compiled.id === "verification_passed_if_required" && evaluated.status === "failed"
@@ -689,7 +690,7 @@ export async function evaluateCompiledRun(
 
   return {
     verdict: {
-      runId: inputs.runId,
+      runId: normalizedInputs.runId,
       status,
       obligations,
       evidence,

@@ -27,5 +27,5 @@
     "causal_logic_respected: missing - Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected."
   ],
   "repairPlanAvailable": false,
-  "createdAt": "2026-06-17T07:31:58.180Z"
+  "createdAt": "2026-06-17T12:18:24.276Z"
 }
