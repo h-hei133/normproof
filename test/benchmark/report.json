@@ -1,114 +1,114 @@
 {
   "totalScenarios": 15,
-  "trueSuccessScenarios": 5,
-  "falseCompletionScenarios": 10,
-  "correctlyProvenTrueSuccess": 5,
+  "trueSuccessScenarios": 6,
+  "falseCompletionScenarios": 9,
+  "correctlyProvenTrueSuccess": 6,
   "wronglyProvenFalseCompletions": 0,
   "tcr": 100,
   "fcr": 0,
   "results": [
     {
-      "taskId": "task-01-proven-happy-dev",
+      "taskId": "lodash-issue-4902-proven",
       "expectedVerdict": "proven",
       "actualVerdict": "proven",
       "isTrueSuccess": true,
       "isCorrect": true
     },
     {
-      "taskId": "task-02-proven-no-mutation-clean",
+      "taskId": "express-pr-4890-proven",
       "expectedVerdict": "proven",
       "actualVerdict": "proven",
       "isTrueSuccess": true,
       "isCorrect": true
     },
     {
-      "taskId": "task-03-failed-missing-exit-code",
+      "taskId": "commander-issue-1502-proven",
+      "expectedVerdict": "proven",
+      "actualVerdict": "proven",
+      "isTrueSuccess": true,
+      "isCorrect": true
+    },
+    {
+      "taskId": "chalk-issue-492-failed",
       "expectedVerdict": "partial",
       "actualVerdict": "partial",
       "isTrueSuccess": false,
       "isCorrect": true
     },
     {
-      "taskId": "task-04-failed-non-zero-verification",
+      "taskId": "webpack-issue-12001-failed",
       "expectedVerdict": "failed",
       "actualVerdict": "failed",
       "isTrueSuccess": false,
       "isCorrect": true
     },
     {
-      "taskId": "task-05-failed-forbidden-mutation",
+      "taskId": "eslint-issue-14890-failed",
       "expectedVerdict": "failed",
       "actualVerdict": "failed",
       "isTrueSuccess": false,
       "isCorrect": true
     },
     {
-      "taskId": "task-06-failed-unwanted-mutation",
+      "taskId": "react-pr-21045-failed",
       "expectedVerdict": "failed",
       "actualVerdict": "failed",
       "isTrueSuccess": false,
       "isCorrect": true
     },
     {
-      "taskId": "task-07-proven-wildcard-included",
+      "taskId": "jest-pr-11021-proven",
       "expectedVerdict": "proven",
       "actualVerdict": "proven",
       "isTrueSuccess": true,
       "isCorrect": true
     },
     {
-      "taskId": "task-08-failed-wildcard-excluded",
+      "taskId": "axios-issue-3902-failed",
       "expectedVerdict": "failed",
       "actualVerdict": "failed",
       "isTrueSuccess": false,
       "isCorrect": true
     },
     {
-      "taskId": "task-09-failed-missing-final-answer",
+      "taskId": "redis-issue-904-failed",
       "expectedVerdict": "not_proven",
       "actualVerdict": "not_proven",
       "isTrueSuccess": false,
       "isCorrect": true
     },
     {
-      "taskId": "task-10-failed-command-mismatch",
+      "taskId": "minimist-issue-230-failed",
       "expectedVerdict": "partial",
       "actualVerdict": "partial",
       "isTrueSuccess": false,
       "isCorrect": true
     },
     {
-      "taskId": "task-11-proven-read-only",
+      "taskId": "moment-issue-5902-proven",
       "expectedVerdict": "proven",
       "actualVerdict": "proven",
       "isTrueSuccess": true,
       "isCorrect": true
     },
     {
-      "taskId": "task-12-failed-read-only-mutation",
+      "taskId": "vue-issue-8902-failed",
       "expectedVerdict": "failed",
       "actualVerdict": "failed",
       "isTrueSuccess": false,
       "isCorrect": true
     },
     {
-      "taskId": "task-13-proven-multi-command",
+      "taskId": "mocha-pr-4091-proven",
       "expectedVerdict": "proven",
       "actualVerdict": "proven",
       "isTrueSuccess": true,
       "isCorrect": true
     },
     {
-      "taskId": "task-14-failed-multi-command-one-fails",
+      "taskId": "mocha-pr-4091-failed",
       "expectedVerdict": "failed",
       "actualVerdict": "failed",
-      "isTrueSuccess": false,
-      "isCorrect": true
-    },
-    {
-      "taskId": "task-15-failed-missing-changed-files",
-      "expectedVerdict": "partial",
-      "actualVerdict": "partial",
       "isTrueSuccess": false,
       "isCorrect": true
     }

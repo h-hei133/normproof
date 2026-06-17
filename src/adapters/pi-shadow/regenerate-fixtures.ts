@@ -129,12 +129,32 @@ async function regenerateFixture(fixturesRoot: string, spec: FixtureSpec): Promi
 export async function regenerateSerializedFixtures(
   options: RegenerateSerializedFixturesOptions = {}
 ): Promise<void> {
-  const fixturesRoot = resolve(options.fixturesRoot ?? DEFAULT_FIXTURES_ROOT);
+  const RealDate = globalThis.Date;
+  class MockDate extends RealDate {
+    constructor(...args: unknown[]) {
+      if (args.length === 0) {
+        super(STABLE_FIXTURE_TIMESTAMP);
+      } else {
+        // @ts-ignore
+        super(...args);
+      }
+    }
+    static now() {
+      return new RealDate(STABLE_FIXTURE_TIMESTAMP).getTime();
+    }
+  }
+  globalThis.Date = MockDate as unknown as typeof Date;
 
-  await mkdir(fixturesRoot, { recursive: true });
+  try {
+    const fixturesRoot = resolve(options.fixturesRoot ?? DEFAULT_FIXTURES_ROOT);
 
-  for (const spec of fixtureSpecs) {
-    await regenerateFixture(fixturesRoot, spec);
+    await mkdir(fixturesRoot, { recursive: true });
+
+    for (const spec of fixtureSpecs) {
+      await regenerateFixture(fixturesRoot, spec);
+    }
+  } finally {
+    globalThis.Date = RealDate;
   }
 }
 

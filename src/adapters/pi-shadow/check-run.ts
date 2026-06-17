@@ -115,17 +115,19 @@ async function pollVerificationStatus(
   intervalMs = 10,
   maxWaitMs = 100
 ): Promise<boolean> {
-  const start = Date.now();
-  while (Date.now() - start < maxWaitMs) {
+  let attempts = 0;
+  const maxAttempts = Math.ceil(maxWaitMs / intervalMs);
+  while (attempts < maxAttempts) {
     try {
       const exitCodeText = await readOptionalText(join(evidenceDir, "verification-exit-code.txt"));
       if (exitCodeText !== undefined && exitCodeText.trim().length > 0) {
-        logger.info("pi-shadow", `Async verification exit code detected after ${Date.now() - start}ms: ${exitCodeText.trim()}`);
+        logger.info("pi-shadow", `Async verification exit code detected after ${attempts * intervalMs}ms: ${exitCodeText.trim()}`);
         return true;
       }
     } catch {
       // ignore
     }
+    attempts++;
     await new Promise(resolve => setTimeout(resolve, intervalMs));
   }
   return false;
@@ -269,6 +271,7 @@ export async function writeRunArtifacts(
     "utf8"
   );
 
+  await logger.writeTraceFile(join(runDir, "evidence/run-trace.jsonl"));
   logger.info("check-run", `Check-run evaluation completed with status: ${verdict.status}`);
   return { verdict, ledger, enforcement, openObligationsSummary: summary };
 }

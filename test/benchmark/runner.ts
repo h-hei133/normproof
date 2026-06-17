@@ -1,7 +1,7 @@
-import { mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdir, writeFile, rm, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { benchmarkSnapshots, type BenchmarkSnapshot } from "./snapshots.js";
+import { realWorldSnapshots, type BenchmarkSnapshot } from "./real-world/snapshots.js";
 import { writeRunArtifacts } from "../../src/adapters/pi-shadow/check-run.js";
 
 type TaskResult = {
@@ -28,6 +28,18 @@ async function executeSnapshot(snapshot: BenchmarkSnapshot, runsDir: string): Pr
   const result = await writeRunArtifacts(runDir);
   const actualVerdict = result.verdict.status;
 
+  // Verify that run-trace.jsonl was physically created
+  const tracePath = join(runDir, "evidence/run-trace.jsonl");
+  let hasTraceFile = false;
+  try {
+    const traceStat = await stat(tracePath);
+    hasTraceFile = traceStat.isFile() && traceStat.size > 0;
+  } catch {}
+
+  if (!hasTraceFile) {
+    throw new Error(`Evidence verification failed: run-trace.jsonl was not physically created for scenario: ${snapshot.taskId}`);
+  }
+
   // Cleanup run directory
   await rm(runDir, { recursive: true, force: true });
 
@@ -46,10 +58,10 @@ export async function runBenchmarks(): Promise<void> {
   const rootDir = resolve(".");
   const runsDir = join(rootDir, "test/benchmark/runs");
 
-  console.log(`Starting benchmark run on ${benchmarkSnapshots.length} scenarios...`);
+  console.log(`Starting benchmark run on ${realWorldSnapshots.length} scenarios...`);
   const results: TaskResult[] = [];
 
-  for (const snapshot of benchmarkSnapshots) {
+  for (const snapshot of realWorldSnapshots) {
     const result = await executeSnapshot(snapshot, runsDir);
     results.push(result);
     console.log(`- ${result.taskId}: Expected ${result.expectedVerdict}, Got ${result.actualVerdict} [${result.isCorrect ? "PASS" : "FAIL"}]`);

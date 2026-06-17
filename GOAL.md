@@ -1,33 +1,26 @@
-Project Milestone: v0.12.1 - Trace Instrumentation and Benchmark Execution
+Project Milestone: v0.12.2 - Trace Persistence and Real-World Benchmark Integration
 
-1. Version Completion Requirements (版本完成要求)
-- Trace Depth Enhancement: The event logging mechanism must capture exactly five business dimensions during every check-run: The Model utilized, the Norm Profile loaded, the Context volume injected, the Tools invoked (commands and arguments), and the Gate Enforcement status (wouldBlock/didBlock).
-- Benchmark Sandbox Execution: A dedicated asynchronous benchmark runner must be established to process 15 to 30 unseen software development tasks.
-- Metric Reporting: The benchmark must output a structured evaluation report tracking the Task Completion Rate (TCR) and the False Completion Rate (FCR). The ultimate requirement is demonstrating that the Truth Kernel actively intercepts tasks that claim success but lack terminal evidence.
+1. Version Completion Requirements
+- Trace Persistence: The EventLogger must serialize all captured events and write them to a physical evidence/run-trace.jsonl file at the conclusion of every execution cycle.
+- Real-World Sandbox: Replace or augment the synthetic benchmark fixtures with 15 to 30 authentic historical task snapshots derived from external real-world open-source projects.
+- Metric Validation: Rerun the benchmark runner to output the final evaluation report, ensuring the False Completion Rate (FCR) remains strictly zero against these chaotic, authentic data streams.
 
-2. Development Constraints (开发约束)
-- Architectural Purity: Zero modifications to existing quaternary verdict algorithms (proven, partial, not_proven, failed). The logic inside src/core must remain mathematically pure.
-- Asynchronous Purity: All new IO-bound operations (such as loading the 15-30 benchmark manifests and writing evaluation reports) must use Promises and async/await to prevent freezing the execution pipeline.
-- Immutable Telemetry: Trace instrumentation must be strictly output-only. It must never mutate the ProofObligationLedger, Verdict, or any state artifacts.
+2. Development Constraints
+- Architectural Purity: Maintain the strict output-only nature of the logging system. Zero modifications to the Truth Kernel quaternary verdict algorithms.
+- Asynchronous Safety: All file system writes for the JSONL trace must utilize non-blocking async operations to prevent host execution loops from freezing.
 
-3. Project Structure Constraints (项目结构约束)
-- Adhere strictly to the established 5-layer physical isolation (contracts, manifest, utils, engine, core, policy, legacy).
-- src/utils/event-logger.ts must be the sole owner of trace formatting and log emission.
-- test/benchmark/ must be created to house all benchmark scripts and task snapshots. Do not pollute standard unit test directories.
-- Dependency DAG Enforcement: test imports adapters; adapters import policy and engine; engine and policy import core; core imports utils and contracts. You must never reverse this flow or create circular dependencies.
+3. Project Structure Constraints
+- The JSONL trace file must be placed strictly within the evidence/ directory of the respective run folder.
+- Real-world fixtures must be organized cleanly within test/benchmark/real-world/.
+- Do not introduce any circular dependencies between the utils, core, and adapters layers.
 
-4. Execution Methodology (如何完成该版本)
-- Step 1: Instrument existing adapter lifecycles to extract the five business dimensions into metadata payloads. Pass these payloads to the EventLogger purely as telemetry.
-- Step 2: Set up the benchmark sandbox test/benchmark/runner.ts capable of parsing multiple task manifests and feeding them into the asynchronous check-run pipeline concurrently or sequentially.
-- Step 3: Implement the TCR and FCR aggregation logic within the runner. FCR is calculated by identifying tasks where the mock host claims success, but the Truth Kernel correctly assigns a not_proven or failed verdict due to proof gaps.
-- Step 4: Execute the benchmark suite to generate the metric report.
+4. Execution Methodology
+- Step 1: Upgrade the EventLogger to support async JSONL serialization and file system writing.
+- Step 2: Inject the flush-to-disk invocation at the end of the check-run and virtual-runner pipelines.
+- Step 3: Import authentic open-source task artifacts (actual patch diffs, actual terminal logs) into the benchmark suite.
+- Step 4: Execute the upgraded benchmark runner and verify the metrics.
 
-5. End/Exit Limitations (结束限制)
-- Type Safety: npm run typecheck must report absolutely 0 errors across the entire workspace.
-- Regression Safety: All previously established unit and integration tests (115+ tests) must maintain a 100 percent pass rate. No existing behavior from v0.1 through v0.11 may be altered.
-- Output Generation: The benchmark script must successfully write a structured JSON or Markdown report containing the final TCR and FCR calculations.
-
-6. Risk Mitigation (如何杜绝潜在的风险)
-- Hallucination Prevention: Ensure the benchmark runner relies strictly on the structured Verdict output generated by the Truth Kernel. It must ignore any natural language claims of success from the mock host or test fixtures.
-- Scope Creep: Do not build an interactive UI or complex dashboard for the benchmark. Output the results to a static file only.
-- Data Leaks & Token Explosion: Ensure the EventLogger scrubs or strictly bounds raw context payload strings to prevent token explosion in the trace logs. Never log massive code diffs entirely in the metadata.
+5. End/Exit Limitations
+- Type Safety: npm run typecheck must report 0 errors.
+- Regression Safety: All tests must pass cleanly.
+- Evidence Verification: Automated checks must confirm that run-trace.jsonl physically exists after a run.

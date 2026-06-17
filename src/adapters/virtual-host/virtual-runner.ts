@@ -264,6 +264,7 @@ export async function runVirtualHost(scenarioDirInput: string): Promise<void> {
   await writeFile(join(scenarioDir, "enforcement.json"), JSON.stringify(checkOutput.enforcement, null, 2) + "\n", "utf8");
   await writeFile(join(scenarioDir, "open-obligations-summary.json"), JSON.stringify(checkOutput.summary, null, 2) + "\n", "utf8");
   await writeFile(join(scenarioDir, "report.md"), checkOutput.report, "utf8");
+  await logger.writeTraceFile(join(scenarioDir, "evidence/run-trace.jsonl"));
 
   console.log(`Simulation completed successfully for scenario: ${scenario.taskId}`);
   console.log(`Verdict: ${checkOutput.verdict.status}`);

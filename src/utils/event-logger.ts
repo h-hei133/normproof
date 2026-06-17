@@ -1,3 +1,5 @@
+import { writeFile, mkdir } from "node:fs/promises";
+import { dirname } from "node:path";
 import type { EventStreamMessage } from "../contracts/interface-contracts.js";
 
 function scrubMetadata(metadata?: Record<string, unknown>): Record<string, unknown> | undefined {
@@ -65,6 +67,12 @@ export class EventLogger {
 
   getEvents(): EventStreamMessage[] {
     return [...this.events];
+  }
+
+  async writeTraceFile(filePath: string): Promise<void> {
+    const jsonlContent = this.events.map((e) => JSON.stringify(e)).join("\n") + "\n";
+    await mkdir(dirname(filePath), { recursive: true });
+    await writeFile(filePath, jsonlContent, "utf8");
   }
 
   clear(): void {
