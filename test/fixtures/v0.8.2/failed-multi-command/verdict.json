@@ -55,7 +55,7 @@
         "verification_exit_code",
         "verification_runs"
       ],
-      "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1."
+      "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1."
     },
     {
       "id": "final_answer_mentions_verification_if_required",
@@ -87,11 +87,10 @@
       "status": "failed",
       "evidenceIds": [
         "verification_command",
-        "verification_output",
         "verification_exit_code",
-        "verification_runs"
+        "verification_output"
       ],
-      "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1."
+      "reason": "Verification command failed with proof gap: Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.."
     }
   ],
   "evidence": [

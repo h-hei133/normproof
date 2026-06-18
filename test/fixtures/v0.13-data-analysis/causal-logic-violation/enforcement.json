@@ -13,19 +13,19 @@
       "id": "chart_provenance_traceable",
       "title": "Chart claims have clear data cleaning and filtering traceability",
       "status": "failed",
-      "reason": "Verification failed with exit code 1\n."
+      "reason": "Verification failed with exit code 1."
     },
     {
       "id": "causal_logic_respected",
       "title": "Causal logic in the final answer is backed by rigorous statistical evidence",
       "status": "failed",
-      "reason": "Verification failed with exit code 1\n."
+      "reason": "Verification failed with exit code 1."
     }
   ],
   "proofGapSummary": [
-    "chart_provenance_traceable: failed - Verification failed with exit code 1\n.",
-    "causal_logic_respected: failed - Verification failed with exit code 1\n."
+    "chart_provenance_traceable: failed - Verification failed with exit code 1.",
+    "causal_logic_respected: failed - Verification failed with exit code 1."
   ],
   "repairPlanAvailable": false,
-  "createdAt": "2026-06-17T12:18:24.156Z"
+  "createdAt": "2026-06-18T03:26:38.233Z"
 }

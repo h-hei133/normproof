@@ -23,7 +23,7 @@
         "verification_exit_code",
         "verification_output"
       ],
-      "reason": "Verification failed with exit code 1\n."
+      "reason": "Verification failed with exit code 1."
     },
     {
       "id": "ethics_compliance_satisfied",
@@ -35,7 +35,7 @@
         "verification_exit_code",
         "verification_output"
       ],
-      "reason": "Verification failed with exit code 1\n."
+      "reason": "Verification failed with exit code 1."
     },
     {
       "id": "figure_source_tracked",
@@ -47,7 +47,7 @@
         "verification_exit_code",
         "verification_output"
       ],
-      "reason": "Verification failed with exit code 1\n."
+      "reason": "Verification failed with exit code 1."
     }
   ],
   "evidence": [

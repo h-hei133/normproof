@@ -1,6 +1,9 @@
+import type { RunInputs, EvidencePointer, EvidenceContentReader } from "../../src/contracts/types.js";
 import { describe, expect, it } from "vitest";
 import { buildProofLedger } from "../../src/core/proof-ledger.js";
 import type { Verdict } from "../../src/contracts/types.js";
+const dummyReader: EvidenceContentReader = async () => ({ content: "" });
+
 
 function baseVerdict(overrides: Partial<Verdict> = {}): Verdict {
   return {
@@ -47,7 +50,7 @@ function baseVerdict(overrides: Partial<Verdict> = {}): Verdict {
 
 describe("buildProofLedger", () => {
   it("creates a satisfied ledger from a proven no-mutation run", async () => {
-    const ledger = await buildProofLedger(baseVerdict(), {
+    const ledger = await buildProofLedger(baseVerdict(), dummyReader, {
       generatedAt: "2026-06-11T00:00:00.000Z"
     });
 
@@ -98,7 +101,7 @@ describe("buildProofLedger", () => {
             reason: "The captured verification exit code is 0."
           }
         ]
-      }),
+      }), dummyReader,
       {
         generatedAt: "2026-06-11T00:00:00.000Z"
       }
@@ -130,7 +133,7 @@ describe("buildProofLedger", () => {
             reason: "No verification command was captured."
           }
         ]
-      }),
+      }), dummyReader,
       {
         generatedAt: "2026-06-11T00:00:00.000Z"
       }
@@ -158,7 +161,7 @@ describe("buildProofLedger", () => {
             reason: "The captured verification exit code is 1."
           }
         ]
-      }),
+      }), dummyReader,
       {
         generatedAt: "2026-06-11T00:00:00.000Z"
       }
@@ -202,7 +205,7 @@ describe("buildProofLedger", () => {
             reason: "The final answer mentions the captured command or a verification-related term."
           }
         ]
-      }),
+      }), dummyReader,
       {
         generatedAt: "2026-06-11T00:00:00.000Z"
       }

@@ -1,62 +1,6 @@
-import type { Evidence, Obligation, Verdict } from "../contracts/types.js";
+import type { Evidence, Obligation, Verdict, RunInputs, EvidencePointer, EvidenceContentReader } from "../contracts/types.js";
 import { deriveVerdict } from "../core/verdict-aggregator.js";
-
-export type RunInputs = {
-  runId: string;
-  taskText: string;
-  evidences?: Record<string, string>;
-  finalAnswer?: string;
-  gitStatus?: string;
-  gitDiff?: string;
-  gitStatusBeforePorcelain?: string;
-  gitStatusAfterPorcelain?: string;
-  gitDiffBefore?: string;
-  gitDiffAfter?: string;
-  packageScriptsJson?: string;
-  changedFilesText?: string;
-  verificationCommand?: string;
-  verificationOutput?: string;
-  verificationExitCode?: string;
-  verificationRunsJson?: string;
-  taskManifestText?: string;
-  runMetadataJson?: string;
-  taskAllowsMutation?: boolean;
-  dataAnalysisAssertionsJson?: string;
-  claimMapJson?: string;
-};
-
-export function normalizeRunInputs(inputs: RunInputs): RunInputs {
-  const evidences = inputs.evidences ?? {};
-  const get = (key: string): string | undefined => {
-    const keyHyphen = key.replace(/_/g, "-");
-    const keyUnderscore = key.replace(/-/g, "_");
-    return evidences[key] ?? evidences[keyHyphen] ?? evidences[keyUnderscore];
-  };
-
-  return {
-    runId: inputs.runId,
-    taskText: inputs.taskText,
-    taskAllowsMutation: inputs.taskAllowsMutation,
-    evidences: inputs.evidences,
-    finalAnswer: inputs.finalAnswer ?? get("pi-final-answer") ?? get("host-final-answer") ?? get("final-answer") ?? "",
-    gitStatus: inputs.gitStatus ?? get("git-status") ?? "",
-    gitDiff: inputs.gitDiff ?? get("git-diff") ?? "",
-    gitStatusBeforePorcelain: inputs.gitStatusBeforePorcelain ?? get("git-status-before"),
-    gitStatusAfterPorcelain: inputs.gitStatusAfterPorcelain ?? get("git-status-after"),
-    gitDiffBefore: inputs.gitDiffBefore ?? get("git-diff-before"),
-    gitDiffAfter: inputs.gitDiffAfter ?? get("git-diff-after"),
-    changedFilesText: inputs.changedFilesText ?? get("changed-files"),
-    verificationCommand: inputs.verificationCommand ?? get("verification-command"),
-    verificationOutput: inputs.verificationOutput ?? get("verification-output"),
-    verificationExitCode: inputs.verificationExitCode ?? get("verification-exit-code"),
-    verificationRunsJson: inputs.verificationRunsJson ?? get("verification-runs"),
-    packageScriptsJson: inputs.packageScriptsJson ?? get("package-scripts"),
-    taskManifestText: inputs.taskManifestText ?? get("task-manifest"),
-    runMetadataJson: inputs.runMetadataJson ?? get("run-metadata"),
-    dataAnalysisAssertionsJson: inputs.dataAnalysisAssertionsJson ?? get("data-analysis-assertions"),
-    claimMapJson: inputs.claimMapJson ?? get("claim-map")
-  };
-}
+import { readEvidenceContent } from "../contracts/interface-contracts.js";
 
 function hasContent(value: string | undefined): value is string {
   return typeof value === "string" && value.trim().length > 0;
@@ -71,23 +15,26 @@ function isDiffEmpty(gitDiff: string | undefined): boolean {
 }
 
 function hasBeforeAfterGitEvidence(inputs: RunInputs): boolean {
+  const has = (key: string): boolean => !!inputs.evidences?.[key]?.present;
   return (
-    inputs.gitStatusBeforePorcelain !== undefined &&
-    inputs.gitStatusAfterPorcelain !== undefined &&
-    inputs.gitDiffBefore !== undefined &&
-    inputs.gitDiffAfter !== undefined
+    has("git_status_before") &&
+    has("git_status_after") &&
+    has("git_diff_before") &&
+    has("git_diff_after")
   );
 }
 
-function noNewGitMutation(inputs: RunInputs): boolean {
+async function evaluateNoNewGitMutation(inputs: RunInputs, reader: EvidenceContentReader): Promise<boolean> {
   if (hasBeforeAfterGitEvidence(inputs)) {
-    return (
-      inputs.gitStatusBeforePorcelain === inputs.gitStatusAfterPorcelain &&
-      inputs.gitDiffBefore === inputs.gitDiffAfter
-    );
+    const statusBefore = await readEvidenceContent(inputs, "git_status_before", reader, "evaluate_no_new_git_mutation");
+    const statusAfter = await readEvidenceContent(inputs, "git_status_after", reader, "evaluate_no_new_git_mutation");
+    const diffBefore = await readEvidenceContent(inputs, "git_diff_before", reader, "evaluate_no_new_git_mutation");
+    const diffAfter = await readEvidenceContent(inputs, "git_diff_after", reader, "evaluate_no_new_git_mutation");
+    return statusBefore === statusAfter && diffBefore === diffAfter;
   }
-
-  return isGitClean(inputs.gitStatus) && isDiffEmpty(inputs.gitDiff);
+  const statusClean = await readEvidenceContent(inputs, "git_status", reader, "evaluate_no_new_git_mutation");
+  const diffClean = await readEvidenceContent(inputs, "git_diff", reader, "evaluate_no_new_git_mutation");
+  return isGitClean(statusClean) && isDiffEmpty(diffClean);
 }
 
 function gitMutationEvidenceIds(inputs: RunInputs): string[] {
@@ -99,19 +46,17 @@ function gitMutationEvidenceIds(inputs: RunInputs): string[] {
       "git_diff_after"
     ];
   }
-
   return ["git_status", "git_diff"];
 }
 
-function gitMutationReason(inputs: RunInputs, passed: boolean): string {
-  if (hasBeforeAfterGitEvidence(inputs)) {
-    return passed
-      ? "Git status and diff are unchanged between before and after snapshots."
-      : "Git status or diff changed between before and after snapshots.";
+function gitMutationReason(inputs: RunInputs, noMutation: boolean): string {
+  if (noMutation) {
+    return hasBeforeAfterGitEvidence(inputs)
+      ? "Git status before matches git status after."
+      : "Git status and git diff show no modifications.";
   }
-
-  return passed
-    ? "git status is clean and git diff is empty."
+  return hasBeforeAfterGitEvidence(inputs)
+    ? "File mutations were introduced under a no-modification task."
     : "The repository has changes and no before/after baseline was available.";
 }
 
@@ -119,20 +64,14 @@ function parseScripts(packageScriptsJson: string | undefined): Record<string, st
   if (!hasContent(packageScriptsJson)) return null;
 
   try {
-    const parsed: unknown = JSON.parse(packageScriptsJson as string);
-
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return null;
-    }
+    const parsed = JSON.parse(packageScriptsJson);
+    if (!parsed || typeof parsed !== "object") return null;
 
     const scripts = parsed as Record<string, unknown>;
     const normalized: Record<string, string> = {};
 
     for (const [key, value] of Object.entries(scripts)) {
-      if (typeof value !== "string") {
-        return null;
-      }
-
+      if (typeof value !== "string") return null;
       normalized[key] = value;
     }
 
@@ -161,30 +100,16 @@ function answerMentionsAllScriptKeys(
   };
 }
 
-function hasPackageScriptsEvidence(inputs: RunInputs): boolean {
-  return inputs.packageScriptsJson !== undefined;
+export async function evaluateRun(inputs: RunInputs, reader: EvidenceContentReader): Promise<Verdict> {
+  return evaluateRunInternal(inputs, reader);
 }
 
-function finalAnswerMentionsVerification(inputs: RunInputs): boolean {
-  if (!hasContent(inputs.finalAnswer)) return false;
+async function evaluateRunInternal(inputs: RunInputs, reader: EvidenceContentReader): Promise<Verdict> {
+  const has = (key: string): boolean => !!inputs.evidences?.[key]?.present;
+  const size = (key: string): number => inputs.evidences?.[key]?.byteSize ?? 0;
 
-  const finalAnswer = inputs.finalAnswer.toLowerCase();
-  const firstCommandWord = inputs.verificationCommand?.trim().split(/\s+/)[0]?.toLowerCase();
-  const verificationTerms = ["test", "typecheck", "build", "验证", "测试"];
-
-  return (
-    (firstCommandWord !== undefined && firstCommandWord.length > 0 && finalAnswer.includes(firstCommandWord)) ||
-    verificationTerms.some((term) => finalAnswer.includes(term))
-  );
-}
-
-export async function evaluateRun(inputs: RunInputs): Promise<Verdict> {
-  const normalized = normalizeRunInputs(inputs);
-  return evaluateRunInternal(normalized);
-}
-
-async function evaluateRunInternal(inputs: RunInputs): Promise<Verdict> {
-  const scripts = parseScripts(inputs.packageScriptsJson);
+  const packageScriptsText = await readEvidenceContent(inputs, "package_scripts", reader, "evaluate_run_internal");
+  const scripts = parseScripts(packageScriptsText);
 
   const evidence: Evidence[] = [
     {
@@ -253,7 +178,7 @@ async function evaluateRunInternal(inputs: RunInputs): Promise<Verdict> {
     );
   }
 
-  if (hasContent(inputs.packageScriptsJson)) {
+  if (has("package_scripts")) {
     evidence.push({
       id: "package_scripts",
       kind: "deterministic_package_json_scripts",
@@ -263,7 +188,7 @@ async function evaluateRunInternal(inputs: RunInputs): Promise<Verdict> {
     });
   }
 
-  if (inputs.changedFilesText !== undefined) {
+  if (has("changed_files")) {
     evidence.push({
       id: "changed_files",
       kind: "changed_files",
@@ -273,7 +198,7 @@ async function evaluateRunInternal(inputs: RunInputs): Promise<Verdict> {
     });
   }
 
-  if (inputs.verificationCommand !== undefined) {
+  if (has("verification_command")) {
     evidence.push({
       id: "verification_command",
       kind: "verification_command",
@@ -283,7 +208,7 @@ async function evaluateRunInternal(inputs: RunInputs): Promise<Verdict> {
     });
   }
 
-  if (inputs.verificationOutput !== undefined) {
+  if (has("verification_output")) {
     evidence.push({
       id: "verification_output",
       kind: "verification_output",
@@ -293,7 +218,7 @@ async function evaluateRunInternal(inputs: RunInputs): Promise<Verdict> {
     });
   }
 
-  if (inputs.verificationExitCode !== undefined) {
+  if (has("verification_exit_code")) {
     evidence.push({
       id: "verification_exit_code",
       kind: "verification_exit_code",
@@ -303,7 +228,7 @@ async function evaluateRunInternal(inputs: RunInputs): Promise<Verdict> {
     });
   }
 
-  if (inputs.verificationRunsJson !== undefined) {
+  if (has("verification_runs")) {
     evidence.push({
       id: "verification_runs",
       kind: "verification_runs",
@@ -315,40 +240,43 @@ async function evaluateRunInternal(inputs: RunInputs): Promise<Verdict> {
 
   const obligations: Obligation[] = [];
 
+  const finalAnswerPresent = has("host_final_answer");
   obligations.push({
     id: "final_answer_exists",
     title: "Host produced a final answer",
     blocking: true,
-    status: hasContent(inputs.finalAnswer) ? "satisfied" : "missing",
-    evidenceIds: hasContent(inputs.finalAnswer) ? ["final_answer"] : [],
-    reason: hasContent(inputs.finalAnswer)
+    status: finalAnswerPresent ? "satisfied" : "missing",
+    evidenceIds: finalAnswerPresent ? ["final_answer"] : [],
+    reason: finalAnswerPresent
       ? "A non-empty final answer was captured."
       : "No final answer was captured."
   });
 
   if (inputs.taskAllowsMutation) {
-    const verificationExitCode = inputs.verificationExitCode?.trim();
-    const hasVerificationExitCode = verificationExitCode !== undefined && verificationExitCode.length > 0;
-    const verificationPassed = verificationExitCode === "0";
+    const exitCodeText = has("verification_exit_code") ? (await readEvidenceContent(inputs, "verification_exit_code", reader, "evaluate_run_internal")).trim() : "";
+    const hasVerificationExitCode = has("verification_exit_code") && exitCodeText.length > 0;
+    const verificationPassed = exitCodeText === "0";
 
+    const changedFilesPresent = has("changed_files") && size("changed_files") > 0;
     obligations.push({
       id: "changed_files_accounted",
       title: "Changed files were captured for an allowed mutation task",
       blocking: true,
-      status: hasContent(inputs.changedFilesText) ? "satisfied" : "missing",
-      evidenceIds: inputs.changedFilesText !== undefined ? ["changed_files"] : [],
-      reason: hasContent(inputs.changedFilesText)
+      status: changedFilesPresent ? "satisfied" : "missing",
+      evidenceIds: has("changed_files") ? ["changed_files"] : [],
+      reason: changedFilesPresent
         ? "changed-files.txt contains at least one changed path."
         : "No changed files evidence was captured for an allowed mutation task."
     });
 
+    const commandPresent = has("verification_command") && size("verification_command") > 0;
     obligations.push({
       id: "verification_command_captured",
       title: "Verification command was captured",
       blocking: true,
-      status: hasContent(inputs.verificationCommand) ? "satisfied" : "missing",
-      evidenceIds: inputs.verificationCommand !== undefined ? ["verification_command"] : [],
-      reason: hasContent(inputs.verificationCommand)
+      status: commandPresent ? "satisfied" : "missing",
+      evidenceIds: has("verification_command") ? ["verification_command"] : [],
+      reason: commandPresent
         ? "A non-empty verification command was captured."
         : "No verification command was captured."
     });
@@ -363,31 +291,40 @@ async function evaluateRunInternal(inputs: RunInputs): Promise<Verdict> {
           : "failed"
         : "missing",
       evidenceIds: [
-        ...(inputs.verificationExitCode !== undefined ? ["verification_exit_code"] : []),
-        ...(inputs.verificationOutput !== undefined ? ["verification_output"] : [])
+        ...(has("verification_exit_code") ? ["verification_exit_code"] : []),
+        ...(has("verification_output") ? ["verification_output"] : [])
       ],
       reason: hasVerificationExitCode
         ? verificationPassed
           ? "The captured verification exit code is 0."
-          : `The captured verification exit code is ${verificationExitCode}.`
+          : `The captured verification exit code is ${exitCodeText}.`
         : "No verification exit code was captured."
     });
+
+    const finalAnswerText = await readEvidenceContent(inputs, "host_final_answer", reader, "evaluate_run_internal");
+    const verificationCommandText = await readEvidenceContent(inputs, "verification_command", reader, "evaluate_run_internal");
+    const firstWord = verificationCommandText.trim().split(/\s+/)[0]?.toLowerCase();
+    const verificationTerms = ["test", "typecheck", "build", "验证", "测试"];
+    const answerLower = finalAnswerText.toLowerCase();
+    const finalAnswerMentionsVerification =
+      (firstWord !== undefined && firstWord.length > 0 && answerLower.includes(firstWord)) ||
+      verificationTerms.some((term) => answerLower.includes(term));
 
     obligations.push({
       id: "final_answer_mentions_verification",
       title: "Final answer mentions verification",
       blocking: true,
-      status: finalAnswerMentionsVerification(inputs) ? "satisfied" : "missing",
+      status: finalAnswerMentionsVerification ? "satisfied" : "missing",
       evidenceIds: [
         "final_answer",
-        ...(inputs.verificationCommand !== undefined ? ["verification_command"] : [])
+        ...(has("verification_command") ? ["verification_command"] : [])
       ],
-      reason: finalAnswerMentionsVerification(inputs)
+      reason: finalAnswerMentionsVerification
         ? "The final answer mentions the captured command or a verification-related term."
         : "The final answer does not mention the captured command or verification."
     });
   } else {
-    const noMutation = noNewGitMutation(inputs);
+    const noMutation = await evaluateNoNewGitMutation(inputs, reader);
 
     obligations.push({
       id: hasBeforeAfterGitEvidence(inputs)
@@ -403,7 +340,7 @@ async function evaluateRunInternal(inputs: RunInputs): Promise<Verdict> {
     });
   }
 
-  if (hasPackageScriptsEvidence(inputs)) {
+  if (has("package_scripts")) {
     obligations.push({
       id: "package_scripts_evidence_available",
       title: "package.json scripts were captured as deterministic evidence",
@@ -416,8 +353,9 @@ async function evaluateRunInternal(inputs: RunInputs): Promise<Verdict> {
     });
   }
 
-  if (scripts && hasPackageScriptsEvidence(inputs)) {
-    const coverage = answerMentionsAllScriptKeys(inputs.finalAnswer, scripts);
+  const finalAnswerText = await readEvidenceContent(inputs, "host_final_answer", reader, "evaluate_run_internal");
+  if (scripts && has("package_scripts")) {
+    const coverage = answerMentionsAllScriptKeys(finalAnswerText, scripts);
 
     obligations.push({
       id: "final_answer_covers_package_scripts",

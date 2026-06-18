@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "missing-provenance",
-  "generatedAt": "2026-06-17T12:18:24.276Z",
+  "generatedAt": "2026-06-18T03:26:38.354Z",
   "manifest": {
     "taskId": "missing-provenance-data-analysis",
     "mode": "software-dev",
@@ -20,19 +20,19 @@
     "commandBindings": [
       {
         "declaredCommand": "python verify.py",
-        "matched": false,
         "bindingStatus": "missing",
-        "outputCaptured": false,
-        "reason": "task.json declares verification commands, but no verification command was captured.",
+        "matched": false,
         "proofGap": {
           "kind": "missing_verification_command",
-          "reason": "task.json declares verification commands, but no verification command was captured."
-        }
+          "reason": "Verification command \"python verify.py\" declared in task.json was not captured."
+        },
+        "outputCaptured": false,
+        "reason": "Verification command \"python verify.py\" declared in task.json was not captured."
       }
     ],
     "proofGap": {
       "kind": "missing_verification_command",
-      "reason": "task.json declares verification commands, but no verification command was captured."
+      "reason": "Verification command \"python verify.py\" declared in task.json was not captured."
     }
   },
   "compiledObligations": {
@@ -154,19 +154,19 @@
       "commandBindings": [
         {
           "declaredCommand": "python verify.py",
-          "matched": false,
           "bindingStatus": "missing",
-          "outputCaptured": false,
-          "reason": "task.json declares verification commands, but no verification command was captured.",
+          "matched": false,
           "proofGap": {
             "kind": "missing_verification_command",
-            "reason": "task.json declares verification commands, but no verification command was captured."
-          }
+            "reason": "Verification command \"python verify.py\" declared in task.json was not captured."
+          },
+          "outputCaptured": false,
+          "reason": "Verification command \"python verify.py\" declared in task.json was not captured."
         }
       ],
       "proofGap": {
         "kind": "missing_verification_command",
-        "reason": "task.json declares verification commands, but no verification command was captured."
+        "reason": "Verification command \"python verify.py\" declared in task.json was not captured."
       }
     }
   },
@@ -200,7 +200,7 @@
         "kind": "task",
         "path": "task.md",
         "authority": "A1",
-        "present": true,
+        "present": false,
         "createdBy": "run-directory",
         "summary": "Original user task."
       },
@@ -232,114 +232,13 @@
         }
       },
       {
-        "id": "final_answer",
-        "kind": "host_final_answer",
-        "path": "evidence/pi-final-answer.md",
-        "authority": "A4",
-        "present": true,
+        "id": "run_metadata",
+        "kind": "run_metadata",
+        "path": "run-metadata.json",
+        "authority": "A1",
+        "present": false,
         "createdBy": "run-directory",
-        "summary": "Final answer produced by the host agent."
-      },
-      {
-        "id": "git_status",
-        "kind": "git_status",
-        "path": "evidence/git-status.txt",
-        "authority": "A0",
-        "present": true,
-        "createdBy": "git-capture",
-        "summary": "Repository status after the host run."
-      },
-      {
-        "id": "git_diff",
-        "kind": "git_diff",
-        "path": "evidence/git-diff.patch",
-        "authority": "A0",
-        "present": true,
-        "createdBy": "git-capture",
-        "summary": "Repository diff after the host run."
-      },
-      {
-        "id": "git_status_before",
-        "kind": "git_status_before",
-        "path": "evidence/git-status-before.porcelain",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "git-capture",
-        "summary": "Repository status before the host run."
-      },
-      {
-        "id": "git_status_after",
-        "kind": "git_status_after",
-        "path": "evidence/git-status-after.porcelain",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "git-capture",
-        "summary": "Repository status after the host run."
-      },
-      {
-        "id": "git_diff_before",
-        "kind": "git_diff_before",
-        "path": "evidence/git-diff-before.patch",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "git-capture",
-        "summary": "Repository diff before the host run."
-      },
-      {
-        "id": "git_diff_after",
-        "kind": "git_diff_after",
-        "path": "evidence/git-diff-after.patch",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "git-capture",
-        "summary": "Repository diff after the host run."
-      },
-      {
-        "id": "changed_files",
-        "kind": "changed_files",
-        "path": "evidence/changed-files.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "git-capture",
-        "summary": "Files changed by the host run.",
-        "value": []
-      },
-      {
-        "id": "verification_command",
-        "kind": "verification_command",
-        "path": "evidence/verification-command.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "verification-capture",
-        "summary": "Verification command captured by the harness."
-      },
-      {
-        "id": "verification_output",
-        "kind": "verification_output",
-        "path": "evidence/verification-output.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "verification-capture",
-        "summary": "Verification stdout and stderr captured by the harness."
-      },
-      {
-        "id": "verification_exit_code",
-        "kind": "verification_exit_code",
-        "path": "evidence/verification-exit-code.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "verification-capture",
-        "summary": "Verification command exit code captured by the harness."
-      },
-      {
-        "id": "verification_runs",
-        "kind": "verification_runs",
-        "path": "evidence/verification-runs.json",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "verification-capture",
-        "summary": "Structured verification command runs captured by the harness.",
-        "value": []
+        "summary": "Metadata recorded when the run directory was initialized."
       },
       {
         "id": "package_scripts",
@@ -347,50 +246,152 @@
         "path": "evidence/package-scripts.json",
         "authority": "A0",
         "present": true,
-        "createdBy": "package-scripts-capture",
-        "summary": "package.json scripts extracted by a deterministic command."
+        "createdBy": "verification-capture",
+        "summary": "Dynamically registered package_scripts evidence."
+      },
+      {
+        "id": "host_final_answer",
+        "kind": "host_final_answer",
+        "path": "evidence/pi-final-answer.md",
+        "authority": "A4",
+        "present": true,
+        "createdBy": "host",
+        "summary": "Dynamically registered host_final_answer evidence."
+      },
+      {
+        "id": "final_answer",
+        "kind": "final_answer",
+        "path": "evidence/final-answer.txt",
+        "authority": "A4",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing final_answer evidence."
+      },
+      {
+        "id": "git_status",
+        "kind": "git_status",
+        "path": "evidence/git-status.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing git_status evidence."
+      },
+      {
+        "id": "git_diff",
+        "kind": "git_diff",
+        "path": "evidence/git-diff.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing git_diff evidence."
+      },
+      {
+        "id": "git_status_before",
+        "kind": "git_status_before",
+        "path": "evidence/git-status-before.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing git_status_before evidence."
+      },
+      {
+        "id": "git_status_after",
+        "kind": "git_status_after",
+        "path": "evidence/git-status-after.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing git_status_after evidence."
+      },
+      {
+        "id": "git_diff_before",
+        "kind": "git_diff_before",
+        "path": "evidence/git-diff-before.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing git_diff_before evidence."
+      },
+      {
+        "id": "git_diff_after",
+        "kind": "git_diff_after",
+        "path": "evidence/git-diff-after.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing git_diff_after evidence."
+      },
+      {
+        "id": "changed_files",
+        "kind": "changed_files",
+        "path": "evidence/changed-files.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing changed_files evidence."
+      },
+      {
+        "id": "verification_command",
+        "kind": "verification_command",
+        "path": "evidence/verification-command.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing verification_command evidence."
+      },
+      {
+        "id": "verification_output",
+        "kind": "verification_output",
+        "path": "evidence/verification-output.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing verification_output evidence."
+      },
+      {
+        "id": "verification_exit_code",
+        "kind": "verification_exit_code",
+        "path": "evidence/verification-exit-code.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing verification_exit_code evidence."
+      },
+      {
+        "id": "verification_runs",
+        "kind": "verification_runs",
+        "path": "evidence/verification-runs.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing verification_runs evidence."
       },
       {
         "id": "data_analysis_assertions",
         "kind": "data_analysis_assertions",
-        "path": "evidence/data-analysis-assertions.json",
+        "path": "evidence/data-analysis-assertions.txt",
         "authority": "A0",
         "present": false,
-        "createdBy": "data-analysis-capture",
-        "summary": "Data analysis assertions map/graph captured by the harness."
+        "createdBy": "harness",
+        "summary": "Missing data_analysis_assertions evidence."
       },
       {
         "id": "claim_map",
         "kind": "claim_map",
-        "path": "evidence/claim-map.json",
+        "path": "evidence/claim-map.txt",
         "authority": "A0",
         "present": false,
-        "createdBy": "claim-map-capture",
-        "summary": "Structured claim map mapping academic claims to citations."
-      },
-      {
-        "id": "run_metadata",
-        "kind": "run_metadata",
-        "path": "run-metadata.json",
-        "authority": "A1",
-        "present": true,
-        "createdBy": "run-directory",
-        "summary": "Metadata recorded when the run directory was initialized.",
-        "value": {
-          "model": "gemini-3.5",
-          "workspace": ".",
-          "createdAt": "2026-06-11T00:00:00.000Z",
-          "normproofMilestone": "v0.13"
-        }
+        "createdBy": "harness",
+        "summary": "Missing claim_map evidence."
       }
     ],
     "summary": {
-      "presentCount": 7,
-      "missingCount": 11,
+      "presentCount": 3,
+      "missingCount": 16,
       "byAuthority": {
-        "A1": 3,
-        "A4": 1,
-        "A0": 3
+        "A1": 1,
+        "A0": 1,
+        "A4": 1
       }
     }
   },
@@ -439,7 +440,9 @@
       "status": "open",
       "blocking": true,
       "requiredAuthority": "A0",
-      "providedAuthorities": [],
+      "providedAuthorities": [
+        "A4"
+      ],
       "evidenceIds": [
         "host_final_answer"
       ],
@@ -450,11 +453,11 @@
     {
       "obligationId": "final_answer_exists",
       "requiredEvidenceKind": "final_answer",
-      "evidenceId": "final_answer",
+      "evidenceId": "host_final_answer",
       "bindingStatus": "bound",
       "authority": "A4",
       "requiredAuthority": "A4",
-      "reason": "Bound final_answer to final_answer."
+      "reason": "Bound final_answer to host_final_answer."
     },
     {
       "obligationId": "data_schema_declared",
@@ -520,15 +523,18 @@
     {
       "obligationId": "causal_logic_respected",
       "requiredEvidenceKind": "host_final_answer",
-      "bindingStatus": "missing",
+      "evidenceId": "host_final_answer",
+      "bindingStatus": "untrusted",
+      "authority": "A4",
       "requiredAuthority": "A0",
       "proofGap": {
         "obligationId": "causal_logic_respected",
-        "kind": "missing_evidence",
-        "reason": "Required evidence host_final_answer is not present in the evidence registry.",
-        "requiredEvidenceKind": "host_final_answer"
+        "kind": "untrusted_evidence",
+        "reason": "Required A0 evidence for host_final_answer but received A4.",
+        "requiredEvidenceKind": "host_final_answer",
+        "evidenceId": "host_final_answer"
       },
-      "reason": "Required evidence host_final_answer is not present in the evidence registry."
+      "reason": "Required A0 evidence for host_final_answer but received A4."
     },
     {
       "obligationId": "causal_logic_respected",
@@ -577,11 +583,11 @@
       "proofGap": {
         "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
         "kind": "missing_verification_command",
-        "reason": "task.json declares verification commands, but no verification command was captured.",
+        "reason": "Verification command \"python verify.py\" declared in task.json was not captured.",
         "requiredEvidenceKind": "verification_command",
         "declaredCommand": "python verify.py"
       },
-      "reason": "task.json declares verification commands, but no verification command was captured.",
+      "reason": "Verification command \"python verify.py\" declared in task.json was not captured.",
       "declaredCommand": "python verify.py"
     }
   ],
@@ -612,9 +618,10 @@
     },
     {
       "obligationId": "causal_logic_respected",
-      "kind": "missing_evidence",
-      "reason": "Required evidence host_final_answer is not present in the evidence registry.",
-      "requiredEvidenceKind": "host_final_answer"
+      "kind": "untrusted_evidence",
+      "reason": "Required A0 evidence for host_final_answer but received A4.",
+      "requiredEvidenceKind": "host_final_answer",
+      "evidenceId": "host_final_answer"
     },
     {
       "obligationId": "causal_logic_respected",
@@ -637,7 +644,7 @@
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "kind": "missing_verification_command",
-      "reason": "task.json declares verification commands, but no verification command was captured.",
+      "reason": "Verification command \"python verify.py\" declared in task.json was not captured.",
       "requiredEvidenceKind": "verification_command",
       "declaredCommand": "python verify.py"
     },
@@ -650,6 +657,11 @@
       "obligationId": "causal_logic_respected",
       "kind": "missing_evidence",
       "reason": "Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected."
+    },
+    {
+      "obligationId": "causal_logic_respected",
+      "kind": "untrusted_evidence",
+      "reason": "Required A0 evidence but received weaker authority."
     }
   ],
   "summary": {
@@ -662,16 +674,16 @@
     },
     "openCount": 2,
     "failedCount": 0,
-    "proofGapCount": 11
+    "proofGapCount": 12
   },
   "derivation": {
     "verdictStatus": "partial",
     "blockingProblemCount": 2,
     "failedBlockingObligationCount": 0,
     "missingBlockingObligationCount": 2,
-    "blockingProofGapCount": 10,
+    "blockingProofGapCount": 11,
     "failedBlockingProofGapCount": 0,
-    "summary": "2 blocking obligation(s) are open or failed; 10 blocking proof gap(s) remain.",
+    "summary": "2 blocking obligation(s) are open or failed; 11 blocking proof gap(s) remain.",
     "ledgerStatus": "open",
     "inputVerdictStatus": "partial"
   }

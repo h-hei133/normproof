@@ -1,6 +1,5 @@
 import type { TaskManifest, TaskMode } from "../manifest/task-manifest.js";
-import type { RunInputs } from "../legacy/truth-kernel.js";
-import type { Verdict } from "./types.js";
+import type { RunInputs, EvidenceContentReader, EvidencePointer, Verdict } from "./types.js";
 import type { ProofObligationLedger } from "../core/proof-ledger.js";
 import type { EnforcementResult } from "../policy/enforcement-result.js";
 import type { OpenObligationsSummary } from "../core/open-obligations-summary.js";
@@ -382,4 +381,44 @@ export function validateEventStreamMessage(data: unknown): EventStreamMessage {
     message: requireString(obj.message, "message"),
     metadata: typeof obj.metadata === "object" && obj.metadata !== null ? (obj.metadata as Record<string, unknown>) : undefined
   };
+}
+
+
+export async function readEvidenceContent(
+  inputs: RunInputs,
+  evidenceId: string,
+  reader: EvidenceContentReader,
+  ruleName: string
+): Promise<string> {
+  if (!inputs.evidences) return "";
+
+  const keyHyphen = evidenceId.replace(/_/g, "-");
+  const keyUnderscore = evidenceId.replace(/-/g, "_");
+
+  let meta: EvidencePointer | undefined =
+    inputs.evidences[evidenceId] ??
+    inputs.evidences[keyHyphen] ??
+    inputs.evidences[keyUnderscore];
+
+  if (!meta) {
+    for (const ptr of Object.values(inputs.evidences)) {
+      const ptrId = ptr.id;
+      const ptrUnderscore = ptrId.replace(/-/g, "_");
+      if (ptrId === evidenceId || ptrId === keyHyphen || ptrId === keyUnderscore ||
+          ptrUnderscore === evidenceId || ptrUnderscore === keyUnderscore) {
+        meta = ptr;
+        break;
+      }
+    }
+  }
+
+  if (!meta || !meta.present) {
+    return "";
+  }
+
+  const result = await reader(meta);
+  if (result.content === null) {
+    return "";
+  }
+  return result.content;
 }

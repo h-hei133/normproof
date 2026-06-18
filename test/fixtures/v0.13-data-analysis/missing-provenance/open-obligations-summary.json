@@ -29,6 +29,7 @@
       "status": "missing",
       "blocking": true,
       "topGapTypes": [
+        "untrusted_evidence",
         "missing_evidence"
       ],
       "neededEvidence": [
@@ -67,9 +68,10 @@
     },
     {
       "obligationId": "causal_logic_respected",
-      "kind": "missing_evidence",
-      "reason": "Required evidence host_final_answer is not present in the evidence registry.",
-      "requiredEvidenceKind": "host_final_answer"
+      "kind": "untrusted_evidence",
+      "reason": "Required A0 evidence for host_final_answer but received A4.",
+      "requiredEvidenceKind": "host_final_answer",
+      "evidenceId": "host_final_answer"
     }
   ],
   "nextEvidenceNeeded": [
@@ -88,7 +90,7 @@
   },
   "scopeHints": {
     "capacityStatus": "warning",
-    "totalGapsCount": 11,
+    "totalGapsCount": 12,
     "totalObligationsCount": 2,
     "totalRepairItemsCount": 0,
     "isTruncated": true,
@@ -99,5 +101,5 @@
     "recommendedLimit": 8000,
     "contextSizeRecommendation": "Requires full context analysis."
   },
-  "createdAt": "2026-06-17T12:18:24.276Z"
+  "createdAt": "2026-06-18T03:26:38.355Z"
 }

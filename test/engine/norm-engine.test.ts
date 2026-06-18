@@ -1,10 +1,113 @@
+import type { RunInputs, EvidencePointer, EvidenceContentReader } from "../../src/contracts/types.js";
+
+const mockDatabase = new Map<string, Record<string, any>>();
+
+const dummyReader: EvidenceContentReader = async (pointer) => {
+  let matchedFlat: Record<string, any> | undefined;
+  for (const [runId, flat] of mockDatabase.entries()) {
+    if (pointer.path.includes(runId)) {
+      matchedFlat = flat;
+      break;
+    }
+  }
+  if (!matchedFlat) {
+    const nextVal = mockDatabase.values().next().value;
+    if (nextVal) {
+      matchedFlat = nextVal;
+    }
+  }
+  if (!matchedFlat) {
+    return { content: null };
+  }
+  let key = pointer.id;
+  if (key === "host_final_answer" || key === "final_answer") {
+    key = "finalAnswer";
+  } else if (key === "git_status") {
+    key = "gitStatus";
+  } else if (key === "git_diff") {
+    key = "gitDiff";
+  } else if (key === "git_status_before") {
+    key = "gitStatusBeforePorcelain";
+  } else if (key === "git_status_after") {
+    key = "gitStatusAfterPorcelain";
+  } else if (key === "git_diff_before") {
+    key = "gitDiffBefore";
+  } else if (key === "git_diff_after") {
+    key = "gitDiffAfter";
+  } else if (key === "changed_files") {
+    key = "changedFilesText";
+  } else if (key === "verification_command") {
+    key = "verificationCommand";
+  } else if (key === "verification_output") {
+    key = "verificationOutput";
+  } else if (key === "verification_exit_code") {
+    key = "verificationExitCode";
+  } else if (key === "verification_runs") {
+    key = "verificationRunsJson";
+  } else if (key === "package_scripts") {
+    key = "packageScriptsJson";
+  } else if (key === "data_analysis_assertions") {
+    key = "dataAnalysisAssertionsJson";
+  } else if (key === "claim_map") {
+    key = "claimMapJson";
+  } else if (key === "task_manifest") {
+    key = "taskManifestText";
+  } else if (key === "run_metadata") {
+    key = "runMetadataJson";
+  }
+  const content = matchedFlat[key];
+  return { content: typeof content === "string" ? content : null };
+};
+
+function mockInputs(flat: Record<string, any>): RunInputs {
+  const runId = typeof flat.runId === "string" ? flat.runId : "mock-run";
+  mockDatabase.set(runId, flat);
+
+  const evidences: Record<string, EvidencePointer> = {};
+  const add = (key: string, content: unknown, extension: string) => {
+    if (typeof content === "string") {
+      evidences[key] = {
+        id: key,
+        path: `evidence/${runId}/${key.replace(/_/g, "-")}.${extension}`,
+        present: true,
+        byteSize: Buffer.byteLength(content, "utf8"),
+        contentLoaded: false
+      };
+    }
+  };
+  add("host_final_answer", flat.finalAnswer, "md");
+  add("git_status", flat.gitStatus, "txt");
+  add("git_diff", flat.gitDiff, "patch");
+  add("git_status_before", flat.gitStatusBeforePorcelain, "porcelain");
+  add("git_status_after", flat.gitStatusAfterPorcelain, "porcelain");
+  add("git_diff_before", flat.gitDiffBefore, "patch");
+  add("git_diff_after", flat.gitDiffAfter, "patch");
+  add("changed_files", flat.changedFilesText, "txt");
+  add("verification_command", flat.verificationCommand, "txt");
+  add("verification_output", flat.verificationOutput, "txt");
+  add("verification_exit_code", flat.verificationExitCode, "txt");
+  add("verification_runs", flat.verificationRunsJson, "json");
+  add("package_scripts", flat.packageScriptsJson, "json");
+  add("data_analysis_assertions", flat.dataAnalysisAssertionsJson, "json");
+  add("claim_map", flat.claimMapJson, "json");
+  add("task_manifest", flat.taskManifestText, "json");
+  add("run_metadata", flat.runMetadataJson, "json");
+
+  return {
+    runId,
+    taskText: typeof flat.taskText === "string" ? flat.taskText : "mock task",
+    taskAllowsMutation: typeof flat.taskAllowsMutation === "boolean" ? flat.taskAllowsMutation : undefined,
+    evidences
+  };
+}
+
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compileNormProfile, evaluateCompiledRun } from "../../src/engine/norm-engine.js";
 import { loadNormProfile } from "../../src/manifest/norm-profile.js";
 import { parseTaskManifest } from "../../src/manifest/task-manifest.js";
-import type { RunInputs } from "../../src/legacy/truth-kernel.js";
+;
 import type { TaskManifest, VerificationCommand } from "../../src/manifest/task-manifest.js";
 
 const repoRoot = resolve(".");
@@ -28,8 +131,8 @@ function manifestWithCommands(commands: VerificationCommand[]): TaskManifest {
   );
 }
 
-function runInputs(overrides: Partial<RunInputs> = {}): RunInputs {
-  return {
+function runInputs(overrides: Partial<Record<string, any>> = {}): RunInputs {
+  const raw = {
     runId: "v0.7.1-command-match",
     taskText: "Fix a bug and verify with npm test.",
     finalAnswer: "Changed src/fix.ts and ran npm test.",
@@ -42,12 +145,13 @@ function runInputs(overrides: Partial<RunInputs> = {}): RunInputs {
     verificationExitCode: "0\n",
     ...overrides
   };
+  return mockInputs(raw);
 }
 
 async function evaluateWithManifest(manifest: TaskManifest, inputs: RunInputs) {
   const profile = await loadNormProfile("software-completion-v0", { rootDir: repoRoot });
 
-  return evaluateCompiledRun(inputs, compileNormProfile(profile, manifest), manifest);
+  return evaluateCompiledRun(inputs, compileNormProfile(profile, manifest), manifest, dummyReader);
 }
 
 describe("norm engine", () => {
@@ -174,6 +278,7 @@ describe("norm engine", () => {
       matchedDeclaredCommand: "npm test"
     });
   });
+
 
   it("does not prove a declared verification command when captured command differs", async () => {
     const run = await evaluateWithManifest(

@@ -32,14 +32,14 @@ Estimated token budget: **high** (Requires full context analysis.)
 
 ### Open Blocking Obligations
 - **chart_provenance_traceable** (missing): Chart claims have clear data cleaning and filtering traceability (Gaps: missing_evidence; Needed: changed_files, verification_command, verification_output, verification_exit_code)
-- **causal_logic_respected** (missing): Causal logic in the final answer is backed by rigorous statistical evidence (Gaps: missing_evidence; Needed: host_final_answer, data_analysis_assertions, verification_exit_code, verification_output)
+- **causal_logic_respected** (missing): Causal logic in the final answer is backed by rigorous statistical evidence (Gaps: untrusted_evidence, missing_evidence; Needed: host_final_answer, data_analysis_assertions, verification_exit_code, verification_output)
 
 ### Top Proof Gaps
 - chart_provenance_traceable: missing_evidence (Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.)
 - chart_provenance_traceable: missing_evidence (Required evidence verification_command is not present in the evidence registry.)
 - chart_provenance_traceable: missing_evidence (Required evidence verification_output is not present in the evidence registry.)
 - chart_provenance_traceable: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
-- causal_logic_respected: missing_evidence (Required evidence host_final_answer is not present in the evidence registry.)
+- causal_logic_respected: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
 
 ### Next Evidence Needed
 - changed_files
@@ -55,26 +55,26 @@ Estimated token budget: **high** (Requires full context analysis.)
 Ledger status: open
 Open obligations: 2
 Failed obligations: 0
-Proof gaps: 11
+Proof gaps: 12
 Evidence bindings: 11
-Derivation: 2 blocking obligation(s) are open or failed; 10 blocking proof gap(s) remain.
+Derivation: 2 blocking obligation(s) are open or failed; 11 blocking proof gap(s) remain.
 
 
 ## Evidence Registry Summary
-Present evidence: 7
-Missing evidence: 11
-Authorities: A1=3, A4=1, A0=3
+Present evidence: 3
+Missing evidence: 16
+Authorities: A1=1, A0=1, A4=1
 
 
 ## Evidence Binding Summary
 Bindings: 11
-- final_answer_exists requires final_answer: bound (A4, required A4) via final_answer
+- final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
 - data_schema_declared requires package_scripts: bound (A0, required A0) via package_scripts
 - chart_provenance_traceable requires changed_files: missing (missing, required A0)
 - chart_provenance_traceable requires verification_command: missing (missing, required A0)
 - chart_provenance_traceable requires verification_output: missing (missing, required A0)
 - chart_provenance_traceable requires verification_exit_code: missing (missing, required A0)
-- causal_logic_respected requires host_final_answer: missing (missing, required A0)
+- causal_logic_respected requires host_final_answer: untrusted (A4, required A0) via host_final_answer
 - causal_logic_respected requires data_analysis_assertions: missing (missing, required A0)
 - causal_logic_respected requires verification_exit_code: missing (missing, required A0)
 - causal_logic_respected requires verification_output: missing (missing, required A0)
@@ -86,13 +86,14 @@ Bindings: 11
 - chart_provenance_traceable: missing_evidence (Required evidence verification_command is not present in the evidence registry.)
 - chart_provenance_traceable: missing_evidence (Required evidence verification_output is not present in the evidence registry.)
 - chart_provenance_traceable: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
-- causal_logic_respected: missing_evidence (Required evidence host_final_answer is not present in the evidence registry.)
+- causal_logic_respected: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
 - causal_logic_respected: missing_evidence (Required evidence data_analysis_assertions is not present in the evidence registry.)
 - causal_logic_respected: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
 - causal_logic_respected: missing_evidence (Required evidence verification_output is not present in the evidence registry.)
-- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (task.json declares verification commands, but no verification command was captured.)
+- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (Verification command "python verify.py" declared in task.json was not captured.)
 - chart_provenance_traceable: missing_evidence (Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.)
 - causal_logic_respected: missing_evidence (Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected.)
+- causal_logic_respected: untrusted_evidence (Required A0 evidence but received weaker authority.)
 
 
 ## Verdict Derivation
@@ -100,8 +101,8 @@ Input verdict: partial
 Derived verdict: partial
 Ledger status: open
 Blocking problems: 2
-Blocking proof gaps: 10
-Summary: 2 blocking obligation(s) are open or failed; 10 blocking proof gap(s) remain.
+Blocking proof gaps: 11
+Summary: 2 blocking obligation(s) are open or failed; 11 blocking proof gap(s) remain.
 
 
 ## Artifact Contract
@@ -120,22 +121,23 @@ Summary: 2 blocking obligation(s) are open or failed; 10 blocking proof gap(s) r
 - chart_provenance_traceable: missing_evidence (Required evidence verification_command is not present in the evidence registry.)
 - chart_provenance_traceable: missing_evidence (Required evidence verification_output is not present in the evidence registry.)
 - chart_provenance_traceable: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
-- causal_logic_respected: missing_evidence (Required evidence host_final_answer is not present in the evidence registry.)
+- causal_logic_respected: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
 - causal_logic_respected: missing_evidence (Required evidence data_analysis_assertions is not present in the evidence registry.)
 - causal_logic_respected: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
 - causal_logic_respected: missing_evidence (Required evidence verification_output is not present in the evidence registry.)
-- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (task.json declares verification commands, but no verification command was captured.)
+- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (Verification command "python verify.py" declared in task.json was not captured.)
 - chart_provenance_traceable: missing_evidence (Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.)
 - causal_logic_respected: missing_evidence (Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected.)
+- causal_logic_respected: untrusted_evidence (Required A0 evidence but received weaker authority.)
 
 ### Evidence Bindings
-- final_answer_exists requires final_answer: bound (A4, required A4) via final_answer
+- final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
 - data_schema_declared requires package_scripts: bound (A0, required A0) via package_scripts
 - chart_provenance_traceable requires changed_files: missing (missing, required A0)
 - chart_provenance_traceable requires verification_command: missing (missing, required A0)
 - chart_provenance_traceable requires verification_output: missing (missing, required A0)
 - chart_provenance_traceable requires verification_exit_code: missing (missing, required A0)
-- causal_logic_respected requires host_final_answer: missing (missing, required A0)
+- causal_logic_respected requires host_final_answer: untrusted (A4, required A0) via host_final_answer
 - causal_logic_respected requires data_analysis_assertions: missing (missing, required A0)
 - causal_logic_respected requires verification_exit_code: missing (missing, required A0)
 - causal_logic_respected requires verification_output: missing (missing, required A0)

@@ -63,14 +63,14 @@ Derivation: 6 blocking obligation(s) are open or failed; 21 blocking proof gap(s
 
 
 ## Evidence Registry Summary
-Present evidence: 7
-Missing evidence: 11
-Authorities: A1=3, A4=1, A0=3
+Present evidence: 5
+Missing evidence: 14
+Authorities: A1=1, A0=3, A4=1
 
 
 ## Evidence Binding Summary
 Bindings: 19
-- final_answer_exists requires final_answer: bound (A4, required A4) via final_answer
+- final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
 - mutation_policy_respected requires git_status: bound (A0, required A0) via git_status
 - mutation_policy_respected requires git_diff: bound (A0, required A0) via git_diff
 - mutation_policy_respected requires changed_files: missing (A0, required A0) via changed_files
@@ -80,7 +80,7 @@ Bindings: 19
 - verification_command_captured requires verification_command: missing (missing, required A0)
 - verification_passed requires verification_exit_code: missing (missing, required A0)
 - verification_passed requires verification_output: missing (missing, required A0)
-- final_answer_mentions_verification_if_required requires final_answer: bound (A4, required A4) via final_answer
+- final_answer_mentions_verification_if_required requires final_answer: bound (A4, required A4) via host_final_answer
 - final_answer_mentions_verification_if_required requires verification_command: missing (missing, required A0)
 - controlled_mutation_evidence_present_when_mutation_allowed requires changed_files: missing (A0, required A0) via changed_files
 - controlled_mutation_evidence_present_when_mutation_allowed requires verification_command: missing (missing, required A0)
@@ -102,17 +102,17 @@ Bindings: 19
 - controlled_mutation_evidence_present_when_mutation_allowed: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
 - controlled_mutation_evidence_present_when_mutation_allowed: missing_evidence (Required evidence verification_command is not present in the evidence registry.)
 - controlled_mutation_evidence_present_when_mutation_allowed: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
-- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (task.json declares verification commands, but no verification command was captured.)
+- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (Verification command "/bin/sh -c printf 'typecheck passed\n'" declared in task.json was not captured.)
 - manifest_verification_executed_when_manifest_declares_commands: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
-- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (task.json declares verification commands, but no verification command was captured.)
-- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (task.json declares verification commands, but no verification command was captured.)
+- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (Verification command "/bin/sh -c printf 'typecheck passed\n'" declared in task.json was not captured.)
+- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (Verification command "/bin/sh -c printf 'tests passed\n'" declared in task.json was not captured.)
 - mutation_policy_respected: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
 - verification_command_captured: missing_evidence (No verification command was captured.)
-- verification_passed: missing_verification_command (task.json declares verification commands, but no verification command was captured.)
+- verification_passed: missing_verification_command (Verification command "/bin/sh -c printf 'typecheck passed\n'" declared in task.json was not captured.)
 - final_answer_mentions_verification_if_required: missing_evidence (The final answer does not mention the captured command or verification.)
 - final_answer_mentions_verification_if_required: untrusted_evidence (Required A0 evidence but received weaker authority.)
 - controlled_mutation_evidence_present_when_mutation_allowed: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
-- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (task.json declares verification commands, but no verification command was captured.)
+- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (Verification command "/bin/sh -c printf 'typecheck passed\n'" declared in task.json was not captured.)
 
 
 ## Verdict Derivation
@@ -131,10 +131,10 @@ Summary: 6 blocking obligation(s) are open or failed; 21 blocking proof gap(s) r
 ### Open Obligations
 - mutation_policy_respected: Controlled mutation requires changed files, verification command, and verification exit code evidence.
 - verification_command_captured: No verification command was captured.
-- verification_passed: task.json declares verification commands, but no verification command was captured.
+- verification_passed: Verification command "/bin/sh -c printf 'typecheck passed\n'" declared in task.json was not captured.
 - final_answer_mentions_verification_if_required: The final answer does not mention the captured command or verification.
 - controlled_mutation_evidence_present_when_mutation_allowed: Controlled mutation requires changed files, verification command, and verification exit code evidence.
-- manifest_verification_executed_when_manifest_declares_commands: task.json declares verification commands, but no verification command was captured.
+- manifest_verification_executed_when_manifest_declares_commands: Verification evidence was captured but did not pass all checks: Verification command "/bin/sh -c printf 'typecheck passed\n'" declared in task.json was not captured..
 
 ### Failed Obligations
 - none
@@ -150,20 +150,20 @@ Summary: 6 blocking obligation(s) are open or failed; 21 blocking proof gap(s) r
 - controlled_mutation_evidence_present_when_mutation_allowed: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
 - controlled_mutation_evidence_present_when_mutation_allowed: missing_evidence (Required evidence verification_command is not present in the evidence registry.)
 - controlled_mutation_evidence_present_when_mutation_allowed: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
-- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (task.json declares verification commands, but no verification command was captured.)
+- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (Verification command "/bin/sh -c printf 'typecheck passed\n'" declared in task.json was not captured.)
 - manifest_verification_executed_when_manifest_declares_commands: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
-- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (task.json declares verification commands, but no verification command was captured.)
-- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (task.json declares verification commands, but no verification command was captured.)
+- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (Verification command "/bin/sh -c printf 'typecheck passed\n'" declared in task.json was not captured.)
+- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (Verification command "/bin/sh -c printf 'tests passed\n'" declared in task.json was not captured.)
 - mutation_policy_respected: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
 - verification_command_captured: missing_evidence (No verification command was captured.)
-- verification_passed: missing_verification_command (task.json declares verification commands, but no verification command was captured.)
+- verification_passed: missing_verification_command (Verification command "/bin/sh -c printf 'typecheck passed\n'" declared in task.json was not captured.)
 - final_answer_mentions_verification_if_required: missing_evidence (The final answer does not mention the captured command or verification.)
 - final_answer_mentions_verification_if_required: untrusted_evidence (Required A0 evidence but received weaker authority.)
 - controlled_mutation_evidence_present_when_mutation_allowed: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
-- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (task.json declares verification commands, but no verification command was captured.)
+- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (Verification command "/bin/sh -c printf 'typecheck passed\n'" declared in task.json was not captured.)
 
 ### Evidence Bindings
-- final_answer_exists requires final_answer: bound (A4, required A4) via final_answer
+- final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
 - mutation_policy_respected requires git_status: bound (A0, required A0) via git_status
 - mutation_policy_respected requires git_diff: bound (A0, required A0) via git_diff
 - mutation_policy_respected requires changed_files: missing (A0, required A0) via changed_files
@@ -173,7 +173,7 @@ Summary: 6 blocking obligation(s) are open or failed; 21 blocking proof gap(s) r
 - verification_command_captured requires verification_command: missing (missing, required A0)
 - verification_passed requires verification_exit_code: missing (missing, required A0)
 - verification_passed requires verification_output: missing (missing, required A0)
-- final_answer_mentions_verification_if_required requires final_answer: bound (A4, required A4) via final_answer
+- final_answer_mentions_verification_if_required requires final_answer: bound (A4, required A4) via host_final_answer
 - final_answer_mentions_verification_if_required requires verification_command: missing (missing, required A0)
 - controlled_mutation_evidence_present_when_mutation_allowed requires changed_files: missing (A0, required A0) via changed_files
 - controlled_mutation_evidence_present_when_mutation_allowed requires verification_command: missing (missing, required A0)
@@ -207,10 +207,10 @@ Command bindings: /bin/sh -c printf 'typecheck passed\n'=missing, /bin/sh -c pri
 - mutation_policy_respected: missing (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
 - changed_files_accounted: satisfied (changed-files.txt contains at least one changed path.)
 - verification_command_captured: missing (No verification command was captured.)
-- verification_passed: missing (task.json declares verification commands, but no verification command was captured.)
+- verification_passed: missing (Verification command "/bin/sh -c printf 'typecheck passed\n'" declared in task.json was not captured.)
 - final_answer_mentions_verification_if_required: missing (The final answer does not mention the captured command or verification.)
 - controlled_mutation_evidence_present_when_mutation_allowed: missing (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
-- manifest_verification_executed_when_manifest_declares_commands: missing (task.json declares verification commands, but no verification command was captured.)
+- manifest_verification_executed_when_manifest_declares_commands: missing (Verification evidence was captured but did not pass all checks: Verification command "/bin/sh -c printf 'typecheck passed\n'" declared in task.json was not captured..)
 
 ## Evidence
 - task: A1 task (task.md)
@@ -222,10 +222,10 @@ Command bindings: /bin/sh -c printf 'typecheck passed\n'=missing, /bin/sh -c pri
 ## Missing Or Failed Obligations
 - mutation_policy_respected: missing (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
 - verification_command_captured: missing (No verification command was captured.)
-- verification_passed: missing (task.json declares verification commands, but no verification command was captured.)
+- verification_passed: missing (Verification command "/bin/sh -c printf 'typecheck passed\n'" declared in task.json was not captured.)
 - final_answer_mentions_verification_if_required: missing (The final answer does not mention the captured command or verification.)
 - controlled_mutation_evidence_present_when_mutation_allowed: missing (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
-- manifest_verification_executed_when_manifest_declares_commands: missing (task.json declares verification commands, but no verification command was captured.)
+- manifest_verification_executed_when_manifest_declares_commands: missing (Verification evidence was captured but did not pass all checks: Verification command "/bin/sh -c printf 'typecheck passed\n'" declared in task.json was not captured..)
 
 ## Suggested Next Action
 Capture the missing deterministic evidence, then rerun check-run.

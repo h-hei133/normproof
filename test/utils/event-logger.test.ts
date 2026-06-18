@@ -35,4 +35,97 @@ describe("EventLogger", () => {
     logger.clear();
     expect(logger.getEvents()).toEqual([]);
   });
+
+  it("strips banned evidence content keys from metadata", () => {
+    const logger = new EventLogger();
+    logger.info("test", "Event with evidence content", {
+      evidenceId: "verification_exit_code",
+      path: "evidence/verification-exit-code.txt",
+      present: true,
+      byteSize: 2,
+      content: "0\n",
+      text: "some long string",
+      value: { nested: "data" },
+      output: "verification output text",
+      finalAnswer: "simulated final answer",
+      ok: "allowed"
+    });
+
+    const events = logger.getEvents();
+    expect(events).toHaveLength(1);
+    const metadata = events[0].metadata!;
+    expect(metadata).not.toHaveProperty("content");
+    expect(metadata).not.toHaveProperty("text");
+    expect(metadata).not.toHaveProperty("value");
+    expect(metadata).not.toHaveProperty("output");
+    expect(metadata).not.toHaveProperty("finalAnswer");
+    expect(metadata).toHaveProperty("evidenceId");
+    expect(metadata).toHaveProperty("path");
+    expect(metadata).toHaveProperty("present");
+    expect(metadata).toHaveProperty("byteSize");
+    expect(metadata).toHaveProperty("ok");
+  });
+
+  it("truncates long string values in metadata to 200 characters", () => {
+    const logger = new EventLogger();
+    const longData = "x".repeat(500);
+    logger.info("test", "Event with long data", { data: longData });
+
+    const events = logger.getEvents();
+    expect(events).toHaveLength(1);
+    const dataField = events[0].metadata!.data as string;
+    expect(dataField.length).toBeLessThanOrEqual(215); // 200 + "... (truncated)"
+    expect(dataField).toContain("(truncated)");
+    expect(dataField).not.toBe(longData);
+  });
+
+  it("writes JSONL trace without banned content keys", async () => {
+    const { mkdtemp, rm } = await import("node:fs/promises");
+    const { join } = await import("node:path");
+    const { tmpdir } = await import("node:os");
+
+    const logger = new EventLogger();
+    logger.info("test", "Trace event", {
+      evidenceId: "large_file",
+      path: "evidence/large.txt",
+      present: true,
+      byteSize: 10000,
+      content: "x".repeat(5000),
+      finalAnswer: "simulated answer"
+    });
+
+    const tmpDir = await mkdtemp(join(tmpdir(), "normproof-trace-test-"));
+    const traceFile = join(tmpDir, "run-trace.jsonl");
+    try {
+      await logger.writeTraceFile(traceFile);
+      const { readFile } = await import("node:fs/promises");
+      const traceContent = await readFile(traceFile, "utf8");
+
+      expect(traceContent).not.toContain("x".repeat(5000));
+      expect(traceContent).not.toContain("simulated answer");
+      expect(traceContent).not.toContain('"content"');
+      expect(traceContent).not.toContain('"finalAnswer"');
+      expect(traceContent).toContain('"evidenceId"');
+      expect(traceContent).toContain('"large_file"');
+      expect(traceContent).toContain('"byteSize"');
+    } finally {
+      await rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("does not inflate trace output for large evidence", () => {
+    const logger = new EventLogger();
+    const largeEvidence = "y".repeat(20000);
+    logger.info("test", "Large evidence metadata", {
+      evidenceSize: largeEvidence.length,
+      path: "evidence/large.txt",
+      present: true,
+      content: largeEvidence
+    });
+
+    const jsonlLine = JSON.stringify(logger.getEvents()[0]);
+    // Trace line should be small regardless of input size
+    expect(jsonlLine.length).toBeLessThan(500);
+    expect(jsonlLine).not.toContain(largeEvidence);
+  });
 });

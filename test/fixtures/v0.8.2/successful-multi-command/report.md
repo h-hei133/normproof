@@ -52,14 +52,14 @@ Derivation: All blocking obligations are satisfied and no blocking proof gaps re
 
 
 ## Evidence Registry Summary
-Present evidence: 13
-Missing evidence: 7
-Authorities: A1=3, A4=1, A0=9
+Present evidence: 11
+Missing evidence: 10
+Authorities: A1=1, A0=9, A4=1
 
 
 ## Evidence Binding Summary
 Bindings: 19
-- final_answer_exists requires final_answer: bound (A4, required A4) via final_answer
+- final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
 - mutation_policy_respected requires git_status: bound (A0, required A0) via git_status
 - mutation_policy_respected requires git_diff: bound (A0, required A0) via git_diff
 - mutation_policy_respected requires changed_files: bound (A0, required A0) via changed_files
@@ -69,7 +69,7 @@ Bindings: 19
 - verification_command_captured requires verification_command: bound (A0, required A0) via verification_command
 - verification_passed requires verification_exit_code: bound (A0, required A0) via verification_exit_code
 - verification_passed requires verification_output: bound (A0, required A0) via verification_output
-- final_answer_mentions_verification_if_required requires final_answer: bound (A4, required A4) via final_answer
+- final_answer_mentions_verification_if_required requires final_answer: bound (A4, required A4) via host_final_answer
 - final_answer_mentions_verification_if_required requires verification_command: bound (A0, required A0) via verification_command
 - controlled_mutation_evidence_present_when_mutation_allowed requires changed_files: bound (A0, required A0) via changed_files
 - controlled_mutation_evidence_present_when_mutation_allowed requires verification_command: bound (A0, required A0) via verification_command
@@ -108,7 +108,7 @@ Summary: All blocking obligations are satisfied and no blocking proof gaps remai
 - none
 
 ### Evidence Bindings
-- final_answer_exists requires final_answer: bound (A4, required A4) via final_answer
+- final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
 - mutation_policy_respected requires git_status: bound (A0, required A0) via git_status
 - mutation_policy_respected requires git_diff: bound (A0, required A0) via git_diff
 - mutation_policy_respected requires changed_files: bound (A0, required A0) via changed_files
@@ -118,7 +118,7 @@ Summary: All blocking obligations are satisfied and no blocking proof gaps remai
 - verification_command_captured requires verification_command: bound (A0, required A0) via verification_command
 - verification_passed requires verification_exit_code: bound (A0, required A0) via verification_exit_code
 - verification_passed requires verification_output: bound (A0, required A0) via verification_output
-- final_answer_mentions_verification_if_required requires final_answer: bound (A4, required A4) via final_answer
+- final_answer_mentions_verification_if_required requires final_answer: bound (A4, required A4) via host_final_answer
 - final_answer_mentions_verification_if_required requires verification_command: bound (A0, required A0) via verification_command
 - controlled_mutation_evidence_present_when_mutation_allowed requires changed_files: bound (A0, required A0) via changed_files
 - controlled_mutation_evidence_present_when_mutation_allowed requires verification_command: bound (A0, required A0) via verification_command
@@ -155,7 +155,7 @@ Command bindings: /bin/sh -c printf 'typecheck passed\n'=bound, /bin/sh -c print
 - verification_passed: satisfied (The captured verification exit code is 0.)
 - final_answer_mentions_verification_if_required: satisfied (The final answer mentions the captured command or a verification-related term.)
 - controlled_mutation_evidence_present_when_mutation_allowed: satisfied (Changed files, verification command, and verification exit code were captured.)
-- manifest_verification_executed_when_manifest_declares_commands: satisfied (Verification evidence was captured and exited with code 0.)
+- manifest_verification_executed_when_manifest_declares_commands: satisfied (The captured verification command matches task.json and exited with code 0.)
 
 ## Evidence
 - task: A1 task (task.md)

@@ -46,7 +46,7 @@
       "blocking": true,
       "status": "missing",
       "evidenceIds": [],
-      "reason": "task.json declares verification commands, but no verification command was captured."
+      "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured."
     },
     {
       "id": "final_answer_mentions_verification_if_required",
@@ -74,7 +74,7 @@
       "blocking": true,
       "status": "missing",
       "evidenceIds": [],
-      "reason": "task.json declares verification commands, but no verification command was captured."
+      "reason": "Verification evidence was captured but did not pass all checks: Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured.."
     }
   ],
   "evidence": [

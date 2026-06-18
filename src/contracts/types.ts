@@ -28,3 +28,29 @@ export type Verdict = {
   evidence: Evidence[];
   summary: string;
 };
+
+export type EvidencePointer = {
+  id: string;
+  path: string;
+  present: boolean;
+  byteSize: number;
+  contentLoaded: boolean;
+  hash?: string;
+  modifiedTime?: number;
+};
+
+export type EvidenceMap = Record<string, EvidencePointer>;
+
+export type EvidenceContentResult = {
+  content: string | null;
+  error?: string;
+};
+
+export type EvidenceContentReader = (pointer: EvidencePointer) => Promise<EvidenceContentResult>;
+
+export type RunInputs = {
+  runId: string;
+  taskText: string;
+  taskAllowsMutation?: boolean;
+  evidences?: EvidenceMap;
+};

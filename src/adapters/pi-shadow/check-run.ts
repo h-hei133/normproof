@@ -14,8 +14,8 @@ import {
   validateVerificationRunsText
 } from "../../contracts/artifact-contracts.js";
 import { parseTaskManifest } from "../../manifest/task-manifest.js";
-import { evaluateRun, normalizeRunInputs } from "../../legacy/truth-kernel.js";
-import type { Verdict } from "../../contracts/types.js";
+import { evaluateRun } from "../../legacy/truth-kernel.js";
+import type { Verdict, EvidencePointer, EvidenceContentReader, EvidenceContentResult } from "../../contracts/types.js";
 import type { RepairPlan } from "../../policy/repair-plan.js";
 import type { EnforcementResult } from "../../policy/enforcement-result.js";
 import {
@@ -23,19 +23,32 @@ import {
   type OpenObligationsSummary
 } from "../../core/open-obligations-summary.js";
 import { formatReport } from "./report.js";
+import { readEvidenceContent } from "../../contracts/interface-contracts.js";
 
-async function readEvidences(evidenceDir: string): Promise<Record<string, string>> {
-  const evidences: Record<string, string> = {};
+async function readEvidences(evidenceDir: string): Promise<Record<string, EvidencePointer>> {
+  const evidences: Record<string, EvidencePointer> = {};
   try {
     const files = await readdir(evidenceDir);
     for (const file of files) {
+      if (file === "run-trace.jsonl") {
+        continue;
+      }
       const filePath = join(evidenceDir, file);
       try {
         const fileStat = await stat(filePath);
         if (fileStat.isFile()) {
-          const content = await readFile(filePath, "utf8");
-          const name = basename(file, extname(file));
-          evidences[name] = content;
+          const rawName = basename(file, extname(file));
+          let name = rawName.replace(/-/g, "_");
+          if (name === "pi_final_answer") {
+            name = "host_final_answer";
+          }
+          evidences[name] = {
+            id: name,
+            path: join("evidence", file),
+            present: true,
+            byteSize: fileStat.size,
+            contentLoaded: false
+          };
         }
       } catch {
         // ignore
@@ -46,6 +59,17 @@ async function readEvidences(evidenceDir: string): Promise<Record<string, string
   }
   return evidences;
 }
+
+const fsEvidenceReader = (runDir: string): EvidenceContentReader => async (pointer): Promise<EvidenceContentResult> => {
+  try {
+    const absolutePath = resolve(runDir, pointer.path);
+    const content = await readFile(absolutePath, "utf8");
+    return { content };
+  } catch (error) {
+    return { content: null, error: (error as Error).message };
+  }
+};
+
 
 async function readText(path: string): Promise<string> {
   try {
@@ -189,7 +213,7 @@ export async function writeRunArtifacts(
     taskManifestText: manifestText,
     runMetadataJson: await readOptionalText(join(runDir, "run-metadata.json"))
   };
-  const normalizedInputs = normalizeRunInputs(inputs);
+  const normalizedInputs = inputs;
 
   const compiledRun = effectiveTaskManifest
     ? await evaluateCompiledRun(
@@ -198,24 +222,30 @@ export async function writeRunArtifacts(
           await loadNormProfile(effectiveTaskManifest.normProfile ?? DEFAULT_NORM_PROFILE_ID),
           effectiveTaskManifest
         ),
-        effectiveTaskManifest
+        effectiveTaskManifest,
+        fsEvidenceReader(runDir)
       )
     : undefined;
-  const verdict = compiledRun?.verdict ?? await evaluateRun(normalizedInputs);
-  const ledger = await buildProofLedger(verdict, {
+  const verdict = compiledRun?.verdict ?? await evaluateRun(normalizedInputs, fsEvidenceReader(runDir));
+  const ledger = await buildProofLedger(verdict, fsEvidenceReader(runDir), {
     generatedAt: options.generatedAt,
     taskManifest: effectiveTaskManifest,
     inputs: normalizedInputs,
     compiledObligations: compiledRun?.compiledObligations
   });
+
+  const verificationRunsJson = normalizedInputs.evidences?.["verification_runs"]?.present
+    ? await readEvidenceContent(normalizedInputs, "verification_runs", fsEvidenceReader(runDir), "check_run")
+    : undefined;
+
   const validationResults = [
-    ...(normalizedInputs.verificationRunsJson !== undefined
-      ? [validateVerificationRunsText(normalizedInputs.verificationRunsJson)]
+    ...(verificationRunsJson !== undefined
+      ? [validateVerificationRunsText(verificationRunsJson)]
       : []),
     validateLedgerArtifact(ledger)
   ];
   ledger.schemaContracts = createArtifactContractMetadata({
-    verificationRunsPresent: normalizedInputs.verificationRunsJson !== undefined,
+    verificationRunsPresent: verificationRunsJson !== undefined,
     validationResults
   });
   const output = JSON.stringify(verdict, null, 2);
@@ -239,13 +269,33 @@ export async function writeRunArtifacts(
       }
     } catch {}
   }
+  const finalAnswer = normalizedInputs.evidences?.["host_final_answer"]?.present
+    ? await readEvidenceContent(normalizedInputs, "host_final_answer", fsEvidenceReader(runDir), "check_run")
+    : undefined;
+
+  const gitStatus = normalizedInputs.evidences?.["git_status"]?.present
+    ? await readEvidenceContent(normalizedInputs, "git_status", fsEvidenceReader(runDir), "check_run")
+    : undefined;
+
+  const gitDiff = normalizedInputs.evidences?.["git_diff"]?.present
+    ? await readEvidenceContent(normalizedInputs, "git_diff", fsEvidenceReader(runDir), "check_run")
+    : undefined;
+
+  const verificationCommand = normalizedInputs.evidences?.["verification_command"]?.present
+    ? await readEvidenceContent(normalizedInputs, "verification_command", fsEvidenceReader(runDir), "check_run")
+    : undefined;
+
+  const verificationExitCode = normalizedInputs.evidences?.["verification_exit_code"]?.present
+    ? (await readEvidenceContent(normalizedInputs, "verification_exit_code", fsEvidenceReader(runDir), "check_run")).trim()
+    : undefined;
+
   const contextVolume =
     (normalizedInputs.taskText?.length ?? 0) +
-    (normalizedInputs.finalAnswer?.length ?? 0) +
-    (normalizedInputs.gitStatus?.length ?? 0) +
-    (normalizedInputs.gitDiff?.length ?? 0);
-  const toolsInvoked = normalizedInputs.verificationCommand
-    ? [{ command: normalizedInputs.verificationCommand, exitCode: normalizedInputs.verificationExitCode }]
+    (finalAnswer?.length ?? 0) +
+    (gitStatus?.length ?? 0) +
+    (gitDiff?.length ?? 0);
+  const toolsInvoked = verificationCommand
+    ? [{ command: verificationCommand, exitCode: verificationExitCode }]
     : [];
   logger.info("check-run", "Harness Check Event Trace", {
     model: modelName,

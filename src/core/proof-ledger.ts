@@ -11,8 +11,7 @@ import {
   type EvidenceRegistry
 } from "./evidence-registry.js";
 import type { ProofGap, ProofGapKind } from "./proof-gaps.js";
-import type { RunInputs } from "../legacy/truth-kernel.js";
-import type { EvidenceAuthority, Verdict } from "../contracts/types.js";
+import type { RunInputs, EvidenceAuthority, Verdict, EvidenceContentReader, EvidencePointer } from "../contracts/types.js";
 import type { TaskManifest, TaskMode } from "../manifest/task-manifest.js";
 import type {
   CompiledObligationDocument,
@@ -182,24 +181,24 @@ function translateBindingToLedgerId(binding: LedgerEvidenceBinding): LedgerEvide
 }
 
 function fallbackInputsFromVerdict(verdict: Verdict): RunInputs {
-  const evidenceIds = new Set(verdict.evidence.map((evidence) => evidence.id));
+  const evidences: Record<string, EvidencePointer> = {};
+
+  for (const ev of verdict.evidence) {
+    evidences[ev.id] = {
+      id: ev.id,
+      path: ev.path,
+      present: true,
+      byteSize: 100,
+      contentLoaded: false
+    };
+  }
+
+  const hasTask = verdict.evidence.some((e) => e.id === "task");
 
   return {
     runId: verdict.runId,
-    taskText: evidenceIds.has("task") ? "captured" : "",
-    finalAnswer: evidenceIds.has("final_answer") ? "captured" : "",
-    gitStatus: "",
-    gitDiff: "",
-    gitStatusBeforePorcelain: evidenceIds.has("git_status_before") ? "" : undefined,
-    gitStatusAfterPorcelain: evidenceIds.has("git_status_after") ? "" : undefined,
-    gitDiffBefore: evidenceIds.has("git_diff_before") ? "" : undefined,
-    gitDiffAfter: evidenceIds.has("git_diff_after") ? "" : undefined,
-    packageScriptsJson: evidenceIds.has("package_scripts") ? "{}" : undefined,
-    changedFilesText: evidenceIds.has("changed_files") ? "captured\n" : undefined,
-    verificationCommand: evidenceIds.has("verification_command") ? "captured\n" : undefined,
-    verificationOutput: evidenceIds.has("verification_output") ? "captured\n" : undefined,
-    verificationExitCode: evidenceIds.has("verification_exit_code") ? "0\n" : undefined,
-    verificationRunsJson: evidenceIds.has("verification_runs") ? "{\"version\":\"0.8\",\"runs\":[]}\n" : undefined
+    taskText: hasTask ? "captured" : "",
+    evidences
   };
 }
 
@@ -259,10 +258,11 @@ function legacyEvidenceBindings(
 
 export async function buildProofLedger(
   verdict: Verdict,
+  reader: EvidenceContentReader,
   options: BuildProofLedgerOptions = {}
 ): Promise<ProofObligationLedger> {
   const evidenceById = new Map(verdict.evidence.map((evidence) => [evidence.id, evidence]));
-  const evidenceRegistry = await buildEvidenceRegistry(options.inputs ?? fallbackInputsFromVerdict(verdict), {
+  const evidenceRegistry = await buildEvidenceRegistry(options.inputs ?? fallbackInputsFromVerdict(verdict), reader, {
     taskManifest: options.taskManifest
   });
   const verificationRunsPresent = evidenceRegistry.items.some(

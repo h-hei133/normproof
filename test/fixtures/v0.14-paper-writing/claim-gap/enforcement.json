@@ -13,26 +13,26 @@
       "id": "claim_evidence_traceable",
       "title": "Every core academic claim is backed by a valid citation or data source",
       "status": "failed",
-      "reason": "Verification failed with exit code 1\n."
+      "reason": "Verification failed with exit code 1."
     },
     {
       "id": "ethics_compliance_satisfied",
       "title": "Ethics, compliance, and conflict of interest declarations are satisfied",
       "status": "failed",
-      "reason": "Verification failed with exit code 1\n."
+      "reason": "Verification failed with exit code 1."
     },
     {
       "id": "figure_source_tracked",
       "title": "All figures have clear data source linkages and provenance",
       "status": "failed",
-      "reason": "Verification failed with exit code 1\n."
+      "reason": "Verification failed with exit code 1."
     }
   ],
   "proofGapSummary": [
-    "claim_evidence_traceable: failed - Verification failed with exit code 1\n.",
-    "ethics_compliance_satisfied: failed - Verification failed with exit code 1\n.",
-    "figure_source_tracked: failed - Verification failed with exit code 1\n."
+    "claim_evidence_traceable: failed - Verification failed with exit code 1.",
+    "ethics_compliance_satisfied: failed - Verification failed with exit code 1.",
+    "figure_source_tracked: failed - Verification failed with exit code 1."
   ],
   "repairPlanAvailable": false,
-  "createdAt": "2026-06-17T12:18:24.154Z"
+  "createdAt": "2026-06-18T03:26:38.230Z"
 }

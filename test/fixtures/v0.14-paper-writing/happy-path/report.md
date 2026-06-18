@@ -34,9 +34,9 @@ Estimated token budget: **medium** (Suitable for medium-context analysis.)
 - none
 
 ### Top Proof Gaps
-- claim_evidence_traceable: missing_evidence (Required evidence host_final_answer is not present in the evidence registry.)
-- ethics_compliance_satisfied: missing_evidence (Required evidence host_final_answer is not present in the evidence registry.)
-- figure_source_tracked: missing_evidence (Required evidence host_final_answer is not present in the evidence registry.)
+- claim_evidence_traceable: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
+- ethics_compliance_satisfied: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
+- figure_source_tracked: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
 
 ### Next Evidence Needed
 - none
@@ -54,31 +54,31 @@ Derivation: 0 blocking obligation(s) are open or failed; 3 blocking proof gap(s)
 
 
 ## Evidence Registry Summary
-Present evidence: 10
-Missing evidence: 8
-Authorities: A1=3, A4=1, A0=6
+Present evidence: 6
+Missing evidence: 13
+Authorities: A1=1, A0=4, A4=1
 
 
 ## Evidence Binding Summary
 Bindings: 12
-- final_answer_exists requires final_answer: bound (A4, required A4) via final_answer
-- claim_evidence_traceable requires host_final_answer: missing (missing, required A0)
+- final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
+- claim_evidence_traceable requires host_final_answer: untrusted (A4, required A0) via host_final_answer
 - claim_evidence_traceable requires claim_map: bound (A0, required A0) via claim_map
 - claim_evidence_traceable requires verification_exit_code: bound (A0, required A0) via verification_exit_code
 - claim_evidence_traceable requires verification_output: bound (A0, required A0) via verification_output
-- ethics_compliance_satisfied requires host_final_answer: missing (missing, required A0)
+- ethics_compliance_satisfied requires host_final_answer: untrusted (A4, required A0) via host_final_answer
 - ethics_compliance_satisfied requires verification_exit_code: bound (A0, required A0) via verification_exit_code
 - ethics_compliance_satisfied requires verification_output: bound (A0, required A0) via verification_output
-- figure_source_tracked requires host_final_answer: missing (missing, required A0)
+- figure_source_tracked requires host_final_answer: untrusted (A4, required A0) via host_final_answer
 - figure_source_tracked requires verification_exit_code: bound (A0, required A0) via verification_exit_code
 - figure_source_tracked requires verification_output: bound (A0, required A0) via verification_output
 - manifest_verification_executed_when_manifest_declares_commands requires verification_command: bound (A0, required A0) via verification_command for python verify.py
 
 
 ## Proof Gaps
-- claim_evidence_traceable: missing_evidence (Required evidence host_final_answer is not present in the evidence registry.)
-- ethics_compliance_satisfied: missing_evidence (Required evidence host_final_answer is not present in the evidence registry.)
-- figure_source_tracked: missing_evidence (Required evidence host_final_answer is not present in the evidence registry.)
+- claim_evidence_traceable: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
+- ethics_compliance_satisfied: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
+- figure_source_tracked: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
 
 
 ## Verdict Derivation
@@ -101,20 +101,20 @@ Summary: 0 blocking obligation(s) are open or failed; 3 blocking proof gap(s) re
 - none
 
 ### Proof Gaps
-- claim_evidence_traceable: missing_evidence (Required evidence host_final_answer is not present in the evidence registry.)
-- ethics_compliance_satisfied: missing_evidence (Required evidence host_final_answer is not present in the evidence registry.)
-- figure_source_tracked: missing_evidence (Required evidence host_final_answer is not present in the evidence registry.)
+- claim_evidence_traceable: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
+- ethics_compliance_satisfied: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
+- figure_source_tracked: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
 
 ### Evidence Bindings
-- final_answer_exists requires final_answer: bound (A4, required A4) via final_answer
-- claim_evidence_traceable requires host_final_answer: missing (missing, required A0)
+- final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
+- claim_evidence_traceable requires host_final_answer: untrusted (A4, required A0) via host_final_answer
 - claim_evidence_traceable requires claim_map: bound (A0, required A0) via claim_map
 - claim_evidence_traceable requires verification_exit_code: bound (A0, required A0) via verification_exit_code
 - claim_evidence_traceable requires verification_output: bound (A0, required A0) via verification_output
-- ethics_compliance_satisfied requires host_final_answer: missing (missing, required A0)
+- ethics_compliance_satisfied requires host_final_answer: untrusted (A4, required A0) via host_final_answer
 - ethics_compliance_satisfied requires verification_exit_code: bound (A0, required A0) via verification_exit_code
 - ethics_compliance_satisfied requires verification_output: bound (A0, required A0) via verification_output
-- figure_source_tracked requires host_final_answer: missing (missing, required A0)
+- figure_source_tracked requires host_final_answer: untrusted (A4, required A0) via host_final_answer
 - figure_source_tracked requires verification_exit_code: bound (A0, required A0) via verification_exit_code
 - figure_source_tracked requires verification_output: bound (A0, required A0) via verification_output
 - manifest_verification_executed_when_manifest_declares_commands requires verification_command: bound (A0, required A0) via verification_command for python verify.py

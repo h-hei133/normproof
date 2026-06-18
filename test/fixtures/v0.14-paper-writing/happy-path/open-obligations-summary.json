@@ -10,21 +10,24 @@
   "topProofGaps": [
     {
       "obligationId": "claim_evidence_traceable",
-      "kind": "missing_evidence",
-      "reason": "Required evidence host_final_answer is not present in the evidence registry.",
-      "requiredEvidenceKind": "host_final_answer"
+      "kind": "untrusted_evidence",
+      "reason": "Required A0 evidence for host_final_answer but received A4.",
+      "requiredEvidenceKind": "host_final_answer",
+      "evidenceId": "host_final_answer"
     },
     {
       "obligationId": "ethics_compliance_satisfied",
-      "kind": "missing_evidence",
-      "reason": "Required evidence host_final_answer is not present in the evidence registry.",
-      "requiredEvidenceKind": "host_final_answer"
+      "kind": "untrusted_evidence",
+      "reason": "Required A0 evidence for host_final_answer but received A4.",
+      "requiredEvidenceKind": "host_final_answer",
+      "evidenceId": "host_final_answer"
     },
     {
       "obligationId": "figure_source_tracked",
-      "kind": "missing_evidence",
-      "reason": "Required evidence host_final_answer is not present in the evidence registry.",
-      "requiredEvidenceKind": "host_final_answer"
+      "kind": "untrusted_evidence",
+      "reason": "Required A0 evidence for host_final_answer but received A4.",
+      "requiredEvidenceKind": "host_final_answer",
+      "evidenceId": "host_final_answer"
     }
   ],
   "nextEvidenceNeeded": [],
@@ -48,5 +51,5 @@
     "recommendedLimit": 4000,
     "contextSizeRecommendation": "Suitable for medium-context analysis."
   },
-  "createdAt": "2026-06-17T12:18:24.143Z"
+  "createdAt": "2026-06-18T03:26:38.216Z"
 }

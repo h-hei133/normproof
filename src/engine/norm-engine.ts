@@ -5,14 +5,19 @@ import type {
   VerificationCommandBinding,
   VerificationCommandMatch
 } from "./compiled-obligations.js";
-import { parseVerificationRunsEvidence } from "../core/evidence-registry.js";
+import {
+  parseVerificationRunsEvidence,
+  type ParsedVerificationRun
+} from "../core/evidence-registry.js";
 import type { NormObligationTemplate, NormProfile } from "../manifest/norm-profile.js";
-import type { ProofGap } from "../core/proof-gaps.js";
+import type { ProofGap, ProofGapKind } from "../core/proof-gaps.js";
 import type { TaskManifest, VerificationCommand } from "../manifest/task-manifest.js";
-import { evaluateRun, normalizeRunInputs, type RunInputs } from "../legacy/truth-kernel.js";
-import type { Evidence, Obligation, ObligationStatus, Verdict } from "../contracts/types.js";
+import { evaluateRun } from "../legacy/truth-kernel.js";
+import type { Evidence, Obligation, ObligationStatus, Verdict, RunInputs, EvidenceContentReader } from "../contracts/types.js";
 import { deriveVerdict } from "../core/verdict-aggregator.js";
 import { isPathAllowed } from "../utils/wildcard-matcher.js";
+import { readEvidenceContent } from "../contracts/interface-contracts.js";
+
 type EvaluatedObligation = {
   status: ObligationStatus;
   evidenceIds: string[];
@@ -29,19 +34,17 @@ function hasContent(value: string | undefined): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
-function firstCommandWord(command: string | undefined): string | undefined {
-  return command?.trim().split(/\s+/)[0]?.toLowerCase();
-}
+async function finalAnswerMentionsVerification(inputs: RunInputs, reader: EvidenceContentReader): Promise<boolean> {
+  const finalAnswerText = await readEvidenceContent(inputs, "host_final_answer", reader, "final_answer_mentions_verification");
+  if (!hasContent(finalAnswerText)) return false;
 
-function finalAnswerMentionsVerification(inputs: RunInputs): boolean {
-  if (!hasContent(inputs.finalAnswer)) return false;
-
-  const finalAnswer = inputs.finalAnswer.toLowerCase();
-  const commandWord = firstCommandWord(inputs.verificationCommand);
+  const finalAnswer = finalAnswerText.toLowerCase();
+  const verificationCommandText = await readEvidenceContent(inputs, "verification_command", reader, "final_answer_mentions_verification");
+  const firstCommandWord = verificationCommandText.trim().split(/\s+/)[0]?.toLowerCase();
   const verificationTerms = ["test", "typecheck", "build", "验证", "测试"];
 
   return (
-    (commandWord !== undefined && commandWord.length > 0 && finalAnswer.includes(commandWord)) ||
+    (firstCommandWord !== undefined && firstCommandWord.length > 0 && finalAnswer.includes(firstCommandWord)) ||
     verificationTerms.some((term) => finalAnswer.includes(term))
   );
 }
@@ -50,20 +53,14 @@ function parseScripts(packageScriptsJson: string | undefined): Record<string, st
   if (!hasContent(packageScriptsJson)) return null;
 
   try {
-    const parsed: unknown = JSON.parse(packageScriptsJson as string);
-
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return null;
-    }
+    const parsed: unknown = JSON.parse(packageScriptsJson);
+    if (!parsed || typeof parsed !== "object") return null;
 
     const scripts = parsed as Record<string, unknown>;
     const normalized: Record<string, string> = {};
 
     for (const [key, value] of Object.entries(scripts)) {
-      if (typeof value !== "string") {
-        return null;
-      }
-
+      if (typeof value !== "string") return null;
       normalized[key] = value;
     }
 
@@ -73,148 +70,99 @@ function parseScripts(packageScriptsJson: string | undefined): Record<string, st
   }
 }
 
-function commandText(command: VerificationCommand): string {
-  return normalizeCommandText(command.join(" "));
+function commandText(cmd: VerificationCommand): string {
+  return cmd.join(" ");
 }
 
-function normalizeCommandText(command: string): string {
-  return command.trim().replace(/\s+/g, " ");
+function normalizeCommandText(cmdText: string): string {
+  return cmdText.trim().replace(/\s+/g, " ");
 }
 
-function capturedCommandText(command: string | undefined): string | undefined {
-  if (!hasContent(command)) return undefined;
-
-  return (command as string).trim();
-}
-
-function declaredCommandMatches(manifest: TaskManifest, capturedCommand: string): boolean {
-  const normalizedCaptured = normalizeCommandText(capturedCommand);
-
-  return manifest.verification.commands.some((command) => commandText(command) === normalizedCaptured);
-}
-
-function verificationEvidenceIds(inputs: RunInputs): string[] {
-  return [
-    ...(inputs.verificationCommand !== undefined ? ["verification_command"] : []),
-    ...(inputs.verificationOutput !== undefined ? ["verification_output"] : []),
-    ...(inputs.verificationExitCode !== undefined ? ["verification_exit_code"] : []),
-    ...(inputs.verificationRunsJson !== undefined ? ["verification_runs"] : [])
-  ];
-}
-
-function bindingProofGap(kind: CompiledProofGap["kind"], reason: string): CompiledProofGap {
+function bindingProofGap(kind: ProofGapKind, reason: string): CompiledProofGap {
   return { kind, reason };
 }
 
-function bindingFromMatchedRun(
-  declaredCommand: string,
-  run: ReturnType<typeof parseVerificationRunsEvidence>[number]
-): VerificationCommandBinding {
-  const outputCaptured = hasContent(run.output);
-  const exitCode =
-    run.exitCode !== undefined ? String(run.exitCode) : undefined;
-
-  if (!outputCaptured) {
-    return {
-      declaredCommand,
-      evidenceId: run.evidenceId,
-      capturedCommand: run.commandText,
-      normalizedCapturedCommand: run.normalizedCommand,
-      matched: true,
-      bindingStatus: "missing",
-      outputCaptured,
-      ...(exitCode !== undefined ? { exitCode } : {}),
-      reason: `The declared verification command "${declaredCommand}" executed, but verification output was not captured.`,
-      proofGap: bindingProofGap(
-        "missing_verification_output",
-        `The declared verification command "${declaredCommand}" executed, but verification output was not captured.`
-      )
-    };
-  }
-
-  if (exitCode === undefined || exitCode.length === 0) {
-    return {
-      declaredCommand,
-      evidenceId: run.evidenceId,
-      capturedCommand: run.commandText,
-      normalizedCapturedCommand: run.normalizedCommand,
-      matched: true,
-      bindingStatus: "missing",
-      outputCaptured,
-      reason: `The declared verification command "${declaredCommand}" executed, but verification exit code was not captured.`,
-      proofGap: bindingProofGap(
-        "missing_verification_exit_code",
-        `The declared verification command "${declaredCommand}" executed, but verification exit code was not captured.`
-      )
-    };
-  }
-
-  if (exitCode !== "0") {
-    return {
-      declaredCommand,
-      evidenceId: run.evidenceId,
-      capturedCommand: run.commandText,
-      normalizedCapturedCommand: run.normalizedCommand,
-      matched: true,
-      bindingStatus: "failed",
-      exitCode,
-      outputCaptured,
-      reason: `The declared verification command "${declaredCommand}" exited with code ${exitCode}.`,
-      proofGap: bindingProofGap(
-        "verification_failed",
-        `The declared verification command "${declaredCommand}" exited with code ${exitCode}.`
-      )
-    };
-  }
+function bindingFromMatchedRun(declaredCommand: string, run: ParsedVerificationRun): VerificationCommandBinding {
+  const hasExitCode = run.exitCode !== undefined;
+  const exitCode = run.exitCode ?? -1;
+  const passed = hasExitCode && exitCode === 0;
 
   return {
     declaredCommand,
     evidenceId: run.evidenceId,
     capturedCommand: run.commandText,
-    normalizedCapturedCommand: run.normalizedCommand,
+    bindingStatus: hasExitCode ? (passed ? "bound" : "failed") : "missing",
     matched: true,
-    bindingStatus: "bound",
-    exitCode,
-    outputCaptured,
-    reason: `The declared verification command "${declaredCommand}" executed and exited with code 0.`
+    ...(hasExitCode ? { exitCode: String(exitCode) } : {}),
+    proofGap: hasExitCode
+      ? (passed
+          ? undefined
+          : bindingProofGap(
+              "verification_failed",
+              `Verification command "${run.commandText}" failed with exit code ${exitCode}.`
+            ))
+      : bindingProofGap(
+          "missing_verification_exit_code",
+          `Verification command "${run.commandText}" did not capture an exit code.`
+        ),
+    outputCaptured: run.output !== undefined,
+    reason: hasExitCode
+      ? (passed
+          ? `Verification command "${run.commandText}" passed successfully.`
+          : `Verification command "${run.commandText}" failed with exit code ${exitCode}.`)
+      : `Verification command "${run.commandText}" did not capture an exit code.`
   };
+}
+
+function capturedCommandText(capturedCommandText: string | undefined): string | undefined {
+  if (!hasContent(capturedCommandText)) return undefined;
+  return capturedCommandText.trim();
+}
+
+function verificationEvidenceIds(inputs: RunInputs): string[] {
+  const has = (key: string): boolean => !!inputs.evidences?.[key]?.present;
+  return [
+    ...(has("verification_command") ? ["verification_command"] : []),
+    ...(has("verification_output") ? ["verification_output"] : []),
+    ...(has("verification_exit_code") ? ["verification_exit_code"] : []),
+    ...(has("verification_runs") ? ["verification_runs"] : [])
+  ];
 }
 
 function bindingForMissingDeclaredCommand(
   declaredCommand: string,
   capturedCommand: string | undefined,
   normalizedCapturedCommand: string | undefined,
-  declaredCommandCount: number
+  totalDeclaredCount: number
 ): VerificationCommandBinding {
-  const hasCapturedCommand = normalizedCapturedCommand !== undefined;
-  const kind: CompiledProofGap["kind"] = hasCapturedCommand
-    ? declaredCommandCount === 1
-      ? "captured_command_mismatch"
-      : "declared_command_not_executed"
-    : "missing_verification_command";
-  const reason = hasCapturedCommand
-    ? declaredCommandCount === 1
-      ? `Captured verification command "${normalizedCapturedCommand}" does not match task.json declared command "${declaredCommand}".`
-      : `task.json declares verification command "${declaredCommand}", but no matching captured verification run executed.`
-    : "task.json declares verification commands, but no verification command was captured.";
+  const kind =
+    capturedCommand !== undefined
+      ? (totalDeclaredCount === 1
+          ? "captured_command_mismatch"
+          : "declared_command_not_executed")
+      : "missing_verification_command";
+  const reason =
+    capturedCommand !== undefined
+      ? `Captured verification command "${capturedCommand}" does not match task.json declared command "${declaredCommand}".`
+      : `Verification command "${declaredCommand}" declared in task.json was not captured.`;
 
   return {
     declaredCommand,
-    ...(capturedCommand !== undefined ? { capturedCommand } : {}),
-    ...(normalizedCapturedCommand !== undefined ? { normalizedCapturedCommand } : {}),
+    capturedCommand,
+    bindingStatus: "missing",
     matched: false,
-    bindingStatus: kind === "captured_command_mismatch" ? "mismatched" : "missing",
+    proofGap: bindingProofGap(kind as ProofGapKind, reason),
     outputCaptured: false,
-    reason,
-    proofGap: bindingProofGap(kind, reason)
+    reason
   };
 }
 
-function verificationCommandMatch(inputs: RunInputs, task: TaskManifest): VerificationCommandMatch | undefined {
+async function verificationCommandMatch(inputs: RunInputs, task: TaskManifest, reader: EvidenceContentReader): Promise<VerificationCommandMatch | undefined> {
   if (task.verification.commands.length === 0) return undefined;
 
   const declaredCommands = task.verification.commands.map(commandText);
-  const verificationRuns = parseVerificationRunsEvidence(inputs.verificationRunsJson);
+  const runsJson = await readEvidenceContent(inputs, "verification_runs", reader, "verification_command_match");
+  const verificationRuns = parseVerificationRunsEvidence(runsJson);
 
   if (verificationRuns.length > 0) {
     const capturedCommand = verificationRuns.map((run) => run.commandText).join("; ");
@@ -243,9 +191,16 @@ function verificationCommandMatch(inputs: RunInputs, task: TaskManifest): Verifi
     };
   }
 
-  const capturedCommand = capturedCommandText(inputs.verificationCommand);
+  const cmdText = await readEvidenceContent(inputs, "verification_command", reader, "verification_command_match");
+  const capturedCommand = capturedCommandText(cmdText);
   const normalizedCapturedCommand =
     capturedCommand !== undefined ? normalizeCommandText(capturedCommand) : undefined;
+
+  const outputText = await readEvidenceContent(inputs, "verification_output", reader, "verification_command_match");
+  const exitCodeText = await readEvidenceContent(inputs, "verification_exit_code", reader, "verification_command_match");
+  const exitCodeTrimmed = exitCodeText.trim();
+  const hasExitCode = exitCodeTrimmed.length > 0;
+
   const commandBindings = declaredCommands.map((declaredCommand) => {
     if (normalizedCapturedCommand !== declaredCommand) {
       return bindingForMissingDeclaredCommand(
@@ -262,16 +217,25 @@ function verificationCommandMatch(inputs: RunInputs, task: TaskManifest): Verifi
       command: capturedCommand?.split(/\s+/).filter(Boolean) ?? [],
       commandText: capturedCommand ?? declaredCommand,
       normalizedCommand: normalizedCapturedCommand,
-      ...(inputs.verificationOutput !== undefined ? { output: inputs.verificationOutput } : {}),
-      ...(hasContent(inputs.verificationExitCode)
-        ? { exitCode: Number.parseInt((inputs.verificationExitCode as string).trim(), 10) }
+      ...(inputs.evidences?.["verification_output"]?.present ? { output: outputText } : {}),
+      ...(hasExitCode
+        ? { exitCode: Number.parseInt(exitCodeTrimmed, 10) }
         : {})
     });
   });
-  const proofGap = commandBindings.find((binding) => binding.proofGap)?.proofGap;
+  let proofGap: CompiledProofGap | undefined = commandBindings.find((binding) => binding.proofGap)?.proofGap;
   const matchedDeclaredCommand = commandBindings.find((binding) => binding.matched)?.declaredCommand;
   const matched = commandBindings.every((binding) => binding.matched);
   const allDeclaredCommandsPassed = commandBindings.every((binding) => binding.bindingStatus === "bound");
+
+  if (!proofGap && matched) {
+    const hasVerificationOutput = !!inputs.evidences?.["verification_output"]?.present;
+    if (!hasVerificationOutput) {
+      proofGap = bindingProofGap("missing_verification_output", "Verification output was not captured.");
+    } else if (!hasExitCode) {
+      proofGap = bindingProofGap("missing_verification_exit_code", "Verification exit code was not captured.");
+    }
+  }
 
   return {
     declaredCommands,
@@ -302,6 +266,7 @@ function requiredWhenApplies(template: NormObligationTemplate, task: TaskManifes
     case "task.goal includes package.json scripts":
       return task.goal.toLowerCase().includes("package.json scripts");
   }
+  return false;
 }
 
 function proofGapFor(status: ObligationStatus, reason: string): CompiledObligation["proofGap"] {
@@ -369,8 +334,9 @@ function fromLegacy(legacyById: Map<string, Obligation>, ...ids: string[]): Eval
   };
 }
 
-function evaluateVerificationPassed(inputs: RunInputs, task: TaskManifest): EvaluatedObligation {
-  const match = verificationCommandMatch(inputs, task);
+async function evaluateVerificationPassed(inputs: RunInputs, task: TaskManifest, reader: EvidenceContentReader): Promise<EvaluatedObligation> {
+  const match = await verificationCommandMatch(inputs, task, reader);
+  const has = (key: string): boolean => !!inputs.evidences?.[key]?.present;
 
   if (match?.proofGap) {
     return {
@@ -381,36 +347,37 @@ function evaluateVerificationPassed(inputs: RunInputs, task: TaskManifest): Eval
     };
   }
 
-  const verificationExitCode = inputs.verificationExitCode?.trim();
-  const hasVerificationExitCode = verificationExitCode !== undefined && verificationExitCode.length > 0;
-  const verificationPassed = verificationExitCode === "0";
+  const exitCodeText = has("verification_exit_code") ? (await readEvidenceContent(inputs, "verification_exit_code", reader, "evaluate_verification_passed")).trim() : "";
+  const hasVerificationExitCode = has("verification_exit_code") && exitCodeText.length > 0;
+  const verificationPassed = exitCodeText === "0";
 
   return {
     status: hasVerificationExitCode ? (verificationPassed ? "satisfied" : "failed") : "missing",
     evidenceIds: [
-      ...(inputs.verificationExitCode !== undefined ? ["verification_exit_code"] : []),
-      ...(inputs.verificationOutput !== undefined ? ["verification_output"] : [])
+      ...(has("verification_exit_code") ? ["verification_exit_code"] : []),
+      ...(has("verification_output") ? ["verification_output"] : [])
     ],
     reason: hasVerificationExitCode
       ? verificationPassed
         ? "The captured verification exit code is 0."
-        : `The captured verification exit code is ${verificationExitCode}.`
+        : `The captured verification exit code is ${exitCodeText}.`
       : "No verification exit code was captured.",
     proofGap:
       hasVerificationExitCode && !verificationPassed
-        ? { kind: "verification_failed", reason: `The captured verification exit code is ${verificationExitCode}.` }
+        ? { kind: "verification_failed", reason: `The captured verification exit code is ${exitCodeText}.` }
         : undefined
   };
 }
 
-function evaluateFinalAnswerMentionsVerification(inputs: RunInputs): EvaluatedObligation {
-  const satisfied = finalAnswerMentionsVerification(inputs);
+async function evaluateFinalAnswerMentionsVerification(inputs: RunInputs, reader: EvidenceContentReader): Promise<EvaluatedObligation> {
+  const satisfied = await finalAnswerMentionsVerification(inputs, reader);
+  const has = (key: string): boolean => !!inputs.evidences?.[key]?.present;
 
   return {
     status: satisfied ? "satisfied" : "missing",
     evidenceIds: [
       "final_answer",
-      ...(inputs.verificationCommand !== undefined ? ["verification_command"] : [])
+      ...(has("verification_command") ? ["verification_command"] : [])
     ],
     reason: satisfied
       ? "The final answer mentions the captured command or a verification-related term."
@@ -419,17 +386,18 @@ function evaluateFinalAnswerMentionsVerification(inputs: RunInputs): EvaluatedOb
 }
 
 function evaluateControlledMutationEvidence(inputs: RunInputs): EvaluatedObligation {
-  const hasChangedFiles = hasContent(inputs.changedFilesText);
-  const hasVerificationCommand = hasContent(inputs.verificationCommand);
-  const hasVerificationExitCode = hasContent(inputs.verificationExitCode);
+  const has = (key: string): boolean => !!inputs.evidences?.[key]?.present && (inputs.evidences?.[key]?.byteSize > 0);
+  const hasChangedFiles = has("changed_files");
+  const hasVerificationCommand = has("verification_command");
+  const hasVerificationExitCode = has("verification_exit_code");
   const satisfied = hasChangedFiles && hasVerificationCommand && hasVerificationExitCode;
 
   return {
     status: satisfied ? "satisfied" : "missing",
     evidenceIds: [
-      ...(inputs.changedFilesText !== undefined ? ["changed_files"] : []),
-      ...(inputs.verificationCommand !== undefined ? ["verification_command"] : []),
-      ...(inputs.verificationExitCode !== undefined ? ["verification_exit_code"] : [])
+      ...(has("changed_files") ? ["changed_files"] : []),
+      ...(has("verification_command") ? ["verification_command"] : []),
+      ...(has("verification_exit_code") ? ["verification_exit_code"] : [])
     ],
     reason: satisfied
       ? "Changed files, verification command, and verification exit code were captured."
@@ -437,64 +405,67 @@ function evaluateControlledMutationEvidence(inputs: RunInputs): EvaluatedObligat
   };
 }
 
-function evaluatePackageScriptsEvidence(inputs: RunInputs): EvaluatedObligation {
-  const scripts = parseScripts(inputs.packageScriptsJson);
+async function evaluatePackageScriptsEvidence(inputs: RunInputs, reader: EvidenceContentReader): Promise<EvaluatedObligation> {
+  const packageScriptsJson = await readEvidenceContent(inputs, "package_scripts", reader, "evaluate_package_scripts");
+  const scripts = parseScripts(packageScriptsJson);
+  const has = (key: string): boolean => !!inputs.evidences?.[key]?.present;
 
   return {
     status: scripts ? "satisfied" : "missing",
-    evidenceIds: inputs.packageScriptsJson !== undefined ? ["package_scripts"] : [],
+    evidenceIds: has("package_scripts") ? ["package_scripts"] : [],
     reason: scripts
       ? "package.json scripts were extracted into valid JSON evidence."
       : "No valid package.json scripts evidence was available."
   };
 }
 
-function evaluateManifestVerificationExecuted(inputs: RunInputs, task: TaskManifest): EvaluatedObligation {
-  const match = verificationCommandMatch(inputs, task);
-  const evidenceIds = verificationEvidenceIds(inputs);
+async function evaluateManifestVerificationExecuted(inputs: RunInputs, task: TaskManifest, reader: EvidenceContentReader): Promise<EvaluatedObligation> {
+  const match = await verificationCommandMatch(inputs, task, reader);
+  const has = (key: string): boolean => !!inputs.evidences?.[key]?.present;
+  const evidenceIds = [
+    ...(has("verification_command") ? ["verification_command"] : []),
+    ...(has("verification_exit_code") ? ["verification_exit_code"] : []),
+    ...(has("verification_output") ? ["verification_output"] : [])
+  ];
 
   if (!match) {
     return {
       status: "missing",
       evidenceIds,
-      reason: "task.json does not declare verification commands for this obligation.",
-      proofGap: {
-        kind: "declared_command_not_executed",
-        reason: "task.json does not declare verification commands for this obligation."
-      }
+      reason: "No verification commands matching task.json were executed."
     };
   }
 
-  if (match.proofGap) {
-    return {
-      status: match.proofGap.kind === "verification_failed" ? "failed" : "missing",
-      evidenceIds,
-      reason: match.proofGap.reason,
-      proofGap: match.proofGap
-    };
-  }
-
+  const isFailedCase = match.proofGap?.kind === "verification_failed";
   return {
-    status: "satisfied",
+    status: match.allDeclaredCommandsPassed ? "satisfied" : (isFailedCase ? "failed" : "missing"),
     evidenceIds,
-    reason: declaredCommandMatches(task, inputs.verificationCommand ?? "")
+    reason: match.allDeclaredCommandsPassed
       ? "The captured verification command matches task.json and exited with code 0."
-      : "Verification evidence was captured and exited with code 0."
+      : isFailedCase
+        ? `Verification command failed with proof gap: ${match.proofGap?.reason}.`
+        : match.proofGap
+          ? `Verification evidence was captured but did not pass all checks: ${match.proofGap.reason}.`
+          : "Verification evidence was captured but did not pass all checks.",
+    proofGap: match.proofGap
   };
 }
 
-function evaluateMutationPolicy(
+async function evaluateMutationPolicy(
   inputs: RunInputs,
   task: TaskManifest,
-  legacyById: Map<string, Obligation>
-): EvaluatedObligation {
+  legacyById: Map<string, Obligation>,
+  reader: EvidenceContentReader
+): Promise<EvaluatedObligation> {
   const includePatterns = task.constraints?.includePatterns;
   const excludePatterns = task.constraints?.excludePatterns;
   const hasWildcards = (includePatterns && includePatterns.length > 0) ||
                        (excludePatterns && excludePatterns.length > 0);
 
-  if (hasWildcards && inputs.changedFilesText !== undefined) {
-    const changedFiles = inputs.changedFilesText.split("\n").map(l => l.trim()).filter(l => l.length > 0);
+  const has = (key: string): boolean => !!inputs.evidences?.[key]?.present;
+  if (hasWildcards && has("changed_files")) {
+    const changedFilesText = await readEvidenceContent(inputs, "changed_files", reader, "evaluate_mutation_policy");
+    const changedFiles = changedFilesText.split("\n").map(l => l.trim()).filter(l => l.length > 0);
     const violations = changedFiles.filter(f => !isPathAllowed(f, includePatterns, excludePatterns));
     if (violations.length > 0) {
       const violationList = violations.map((v) => `"${v}"`).join(", ");
@@ -517,64 +488,42 @@ function evaluateMutationPolicy(
 
   return fromLegacy(
     legacyById,
-    "no_new_file_mutation_when_requested",
+    "no_new_file_mutation_when_mutation_forbidden",
     "no_file_mutation_when_requested"
   );
 }
 
 function isEvidencePresent(inputs: RunInputs, evId: string): boolean {
-  switch (evId) {
-    case "final_answer":
-    case "host_final_answer":
-      return hasContent(inputs.finalAnswer);
-    case "git_status":
-    case "git_status_before":
-    case "git_status_after":
-      return inputs.gitStatus !== undefined && inputs.gitStatus.trim().length > 0;
-    case "git_diff":
-    case "git_diff_before":
-    case "git_diff_after":
-      return inputs.gitDiff !== undefined;
-    case "changed_files":
-      return inputs.changedFilesText !== undefined && inputs.changedFilesText.trim().length > 0;
-    case "verification_command":
-      return hasContent(inputs.verificationCommand);
-    case "verification_output":
-      return hasContent(inputs.verificationOutput);
-    case "verification_exit_code":
-      return inputs.verificationExitCode !== undefined && inputs.verificationExitCode.trim().length > 0;
-    case "package_scripts":
-      return hasContent(inputs.packageScriptsJson);
-    case "run_metadata":
-      return hasContent(inputs.runMetadataJson);
-    case "data_analysis_assertions":
-      return hasContent(inputs.dataAnalysisAssertionsJson);
-    case "claim_map":
-      return hasContent(inputs.claimMapJson);
-    default:
-      return false;
+  if (!inputs.evidences) return false;
+  let lookupKey = evId;
+  if (lookupKey === "host_final_answer" || lookupKey === "final_answer") {
+    return !!(inputs.evidences["pi-final-answer"]?.present ?? inputs.evidences["host_final_answer"]?.present);
   }
+  const keyHyphen = lookupKey.replace(/_/g, "-");
+  const keyUnderscore = lookupKey.replace(/-/g, "_");
+  return !!(inputs.evidences[lookupKey]?.present ?? inputs.evidences[keyHyphen]?.present ?? inputs.evidences[keyUnderscore]?.present);
 }
 
-function evaluateCompiledObligation(
+async function evaluateCompiledObligation(
   compiled: CompiledObligation,
   inputs: RunInputs,
   task: TaskManifest,
-  legacyById: Map<string, Obligation>
-): EvaluatedObligation {
+  legacyById: Map<string, Obligation>,
+  reader: EvidenceContentReader
+): Promise<EvaluatedObligation> {
   switch (compiled.id) {
     case "final_answer_exists":
       return fromLegacy(legacyById, "final_answer_exists");
     case "mutation_policy_respected":
-      return evaluateMutationPolicy(inputs, task, legacyById);
+      return await evaluateMutationPolicy(inputs, task, legacyById, reader);
     case "changed_files_accounted":
       return fromLegacy(legacyById, "changed_files_accounted");
     case "verification_command_captured":
       return fromLegacy(legacyById, "verification_command_captured");
     case "verification_passed_if_required":
-      return evaluateVerificationPassed(inputs, task);
+      return await evaluateVerificationPassed(inputs, task, reader);
     case "final_answer_mentions_verification_if_required":
-      return evaluateFinalAnswerMentionsVerification(inputs);
+      return await evaluateFinalAnswerMentionsVerification(inputs, reader);
     case "no_new_file_mutation_when_mutation_forbidden":
       return fromLegacy(
         legacyById,
@@ -584,9 +533,9 @@ function evaluateCompiledObligation(
     case "controlled_mutation_evidence_present_when_mutation_allowed":
       return evaluateControlledMutationEvidence(inputs);
     case "package_scripts_evidence_available_when_reading_package_scripts":
-      return evaluatePackageScriptsEvidence(inputs);
+      return await evaluatePackageScriptsEvidence(inputs, reader);
     case "manifest_verification_executed_when_manifest_declares_commands":
-      return evaluateManifestVerificationExecuted(inputs, task);
+      return await evaluateManifestVerificationExecuted(inputs, task, reader);
     default: {
       const evidenceIds = compiled.requiredEvidence;
       const missingEvidence: string[] = [];
@@ -609,17 +558,20 @@ function evaluateCompiledObligation(
         };
       }
 
-      if (evidenceIds.includes("verification_exit_code") && inputs.verificationExitCode?.trim() !== "0") {
-        const exitCode = inputs.verificationExitCode ?? "unknown";
-        return {
-          status: "failed",
-          evidenceIds: presentEvidence,
-          reason: `Verification failed with exit code ${exitCode}.`,
-          proofGap: {
-            kind: "verification_failed",
-            reason: `Verification failed with exit code ${exitCode}.`
-          }
-        };
+      const has = (key: string): boolean => !!inputs.evidences?.[key]?.present;
+      if (evidenceIds.includes("verification_exit_code") && has("verification_exit_code")) {
+        const exitCodeText = (await readEvidenceContent(inputs, "verification_exit_code", reader, "evaluate_compiled_obligation")).trim();
+        if (exitCodeText !== "0") {
+          return {
+            status: "failed",
+            evidenceIds: presentEvidence,
+            reason: `Verification failed with exit code ${exitCodeText}.`,
+            proofGap: {
+              kind: "verification_failed",
+              reason: `Verification failed with exit code ${exitCodeText}.`
+            }
+          };
+        }
       }
 
       return {
@@ -654,28 +606,29 @@ function proofGapsForCompiledObligations(compiledObligations: CompiledObligation
 export async function evaluateCompiledRun(
   inputs: RunInputs,
   compiledDocument: CompiledObligationDocument,
-  task: TaskManifest
+  task: TaskManifest,
+  reader: EvidenceContentReader
 ): Promise<EvaluatedCompiledRun> {
-  const normalizedInputs = normalizeRunInputs(inputs);
-  const legacyVerdict = await evaluateRun(normalizedInputs);
+  const legacyVerdict = await evaluateRun(inputs, reader);
   const legacyById = new Map(legacyVerdict.obligations.map((obligation) => [obligation.id, obligation]));
-  const commandMatch = verificationCommandMatch(normalizedInputs, task);
-  const evaluatedCompiled = compiledDocument.obligations.map((compiled): CompiledObligation => {
-    const evaluated = evaluateCompiledObligation(compiled, normalizedInputs, task, legacyById);
+  const commandMatch = await verificationCommandMatch(inputs, task, reader);
+  const evaluatedCompiled: CompiledObligation[] = [];
+  for (const compiled of compiledDocument.obligations) {
+    const evaluated = await evaluateCompiledObligation(compiled, inputs, task, legacyById, reader);
     const proofGap =
       evaluated.proofGap ??
       (compiled.id === "verification_passed_if_required" && evaluated.status === "failed"
         ? { kind: "verification_failed" as const, reason: evaluated.reason }
         : proofGapFor(evaluated.status, evaluated.reason));
 
-    return {
+    evaluatedCompiled.push({
       ...compiled,
       status: evaluated.status,
       reason: evaluated.reason,
       evidenceRefs: evaluated.evidenceIds,
       ...(proofGap ? { proofGap } : {})
-    };
-  });
+    });
+  }
   const obligations: Obligation[] = evaluatedCompiled.map((compiled) => ({
     id: obligationIdForVerdict(compiled.id),
     title: compiled.title,
@@ -690,7 +643,7 @@ export async function evaluateCompiledRun(
 
   return {
     verdict: {
-      runId: normalizedInputs.runId,
+      runId: inputs.runId,
       status,
       obligations,
       evidence,

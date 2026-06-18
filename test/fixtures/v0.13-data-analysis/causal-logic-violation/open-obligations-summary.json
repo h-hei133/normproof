@@ -30,7 +30,7 @@
       "status": "failed",
       "blocking": true,
       "topGapTypes": [
-        "missing_evidence",
+        "untrusted_evidence",
         "contradictory_evidence",
         "verification_failed"
       ],
@@ -47,35 +47,35 @@
     {
       "obligationId": "chart_provenance_traceable",
       "kind": "contradictory_evidence",
-      "reason": "Verification failed with exit code 1\n.",
+      "reason": "Verification failed with exit code 1.",
       "requiredEvidenceKind": "changed_files",
       "evidenceId": "changed_files"
     },
     {
       "obligationId": "chart_provenance_traceable",
       "kind": "contradictory_evidence",
-      "reason": "Verification failed with exit code 1\n.",
+      "reason": "Verification failed with exit code 1.",
       "requiredEvidenceKind": "verification_command",
       "evidenceId": "verification_command"
     },
     {
       "obligationId": "chart_provenance_traceable",
       "kind": "contradictory_evidence",
-      "reason": "Verification failed with exit code 1\n.",
+      "reason": "Verification failed with exit code 1.",
       "requiredEvidenceKind": "verification_output",
       "evidenceId": "verification_output"
     },
     {
       "obligationId": "chart_provenance_traceable",
       "kind": "verification_failed",
-      "reason": "Verification failed with exit code 1\n.",
+      "reason": "Verification failed with exit code 1.",
       "requiredEvidenceKind": "verification_exit_code",
       "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "causal_logic_respected",
       "kind": "contradictory_evidence",
-      "reason": "Verification failed with exit code 1\n.",
+      "reason": "Verification failed with exit code 1.",
       "requiredEvidenceKind": "data_analysis_assertions",
       "evidenceId": "data_analysis_assertions"
     }
@@ -107,5 +107,5 @@
     "recommendedLimit": 8000,
     "contextSizeRecommendation": "Requires full context analysis."
   },
-  "createdAt": "2026-06-17T12:18:24.156Z"
+  "createdAt": "2026-06-18T03:26:38.233Z"
 }

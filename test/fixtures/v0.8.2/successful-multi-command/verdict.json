@@ -85,11 +85,10 @@
       "status": "satisfied",
       "evidenceIds": [
         "verification_command",
-        "verification_output",
         "verification_exit_code",
-        "verification_runs"
+        "verification_output"
       ],
-      "reason": "Verification evidence was captured and exited with code 0."
+      "reason": "The captured verification command matches task.json and exited with code 0."
     }
   ],
   "evidence": [

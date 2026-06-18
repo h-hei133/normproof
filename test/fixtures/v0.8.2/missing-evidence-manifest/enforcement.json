@@ -25,7 +25,7 @@
       "id": "verification_passed",
       "title": "Required verification passed",
       "status": "missing",
-      "reason": "task.json declares verification commands, but no verification command was captured."
+      "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured."
     },
     {
       "id": "final_answer_mentions_verification_if_required",
@@ -43,16 +43,16 @@
       "id": "manifest_verification_executed_when_manifest_declares_commands",
       "title": "Manifest-declared verification was executed",
       "status": "missing",
-      "reason": "task.json declares verification commands, but no verification command was captured."
+      "reason": "Verification evidence was captured but did not pass all checks: Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured.."
     }
   ],
   "proofGapSummary": [
     "mutation_policy_respected: missing - Controlled mutation requires changed files, verification command, and verification exit code evidence.",
     "verification_command_captured: missing - No verification command was captured.",
-    "verification_passed: missing - task.json declares verification commands, but no verification command was captured.",
+    "verification_passed: missing - Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured.",
     "final_answer_mentions_verification_if_required: missing - The final answer does not mention the captured command or verification.",
     "controlled_mutation_evidence_present_when_mutation_allowed: missing - Controlled mutation requires changed files, verification command, and verification exit code evidence.",
-    "manifest_verification_executed_when_manifest_declares_commands: missing - task.json declares verification commands, but no verification command was captured."
+    "manifest_verification_executed_when_manifest_declares_commands: missing - Verification evidence was captured but did not pass all checks: Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured.."
   ],
   "repairPlanAvailable": false,
   "createdAt": "2026-06-11T00:00:00.000Z"

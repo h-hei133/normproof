@@ -33,7 +33,7 @@
         "verification_output",
         "verification_exit_code"
       ],
-      "reason": "Verification failed with exit code 1\n."
+      "reason": "Verification failed with exit code 1."
     },
     {
       "id": "causal_logic_respected",
@@ -46,7 +46,7 @@
         "verification_exit_code",
         "verification_output"
       ],
-      "reason": "Verification failed with exit code 1\n."
+      "reason": "Verification failed with exit code 1."
     }
   ],
   "evidence": [

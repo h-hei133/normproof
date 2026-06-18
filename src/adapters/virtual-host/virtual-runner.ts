@@ -20,6 +20,7 @@ import {
   type CheckInput,
   type CheckOutput
 } from "../../contracts/interface-contracts.js";
+import { readEvidenceContent } from "../../contracts/interface-contracts.js";
 import { parseTaskManifest } from "../../manifest/task-manifest.js";
 import { evaluateCompiledRun, compileNormProfile } from "../../engine/norm-engine.js";
 import { loadNormProfile, DEFAULT_NORM_PROFILE_ID } from "../../manifest/norm-profile.js";
@@ -28,7 +29,7 @@ import { evaluateEnforcement } from "../../policy/enforcement-policy.js";
 import { generateOpenObligationsSummary } from "../../core/open-obligations-summary.js";
 import { formatReport } from "../pi-shadow/report.js";
 import type { TaskMode } from "../../manifest/task-manifest.js";
-import type { RunInputs } from "../../legacy/truth-kernel.js";
+import type { RunInputs, EvidencePointer, EvidenceContentReader, EvidenceContentResult } from "../../contracts/types.js";
 
 type ScenarioData = {
   taskId: string;
@@ -55,6 +56,15 @@ type ScenarioData = {
 };
 
 export async function runVirtualHost(scenarioDirInput: string): Promise<void> {
+  const fsEvidenceReader: EvidenceContentReader = async (pointer): Promise<EvidenceContentResult> => {
+    try {
+      const absolutePath = resolve(pointer.path);
+      const content = await readFile(absolutePath, "utf8");
+      return { content };
+    } catch (error) {
+      return { content: null, error: (error as Error).message };
+    }
+  };
   const scenarioDir = resolve(scenarioDirInput);
   await mkdir(scenarioDir, { recursive: true });
 
@@ -176,27 +186,51 @@ export async function runVirtualHost(scenarioDirInput: string): Promise<void> {
     };
     await writeFile(join(evidenceDir, "verification-runs.json"), JSON.stringify(runsArtifact, null, 2) + "\n", "utf8");
   }
-
   // 5. Check Phase
   const firstRun = runs[0];
+
+  // Write standard evidence files that fsEvidenceReader expects on disk
+  await writeFile(join(evidenceDir, "host-final-answer.md"), "Simulated final answer. Ran npm test.\n", "utf8");
+  await writeFile(join(evidenceDir, "git-status.txt"), afterOutput.gitStatusAfter, "utf8");
+  await writeFile(join(evidenceDir, "git-diff.txt"), afterOutput.gitDiffAfter, "utf8");
+  if (firstRun) {
+    await writeFile(join(evidenceDir, "verification-command.txt"), firstRun.commandText, "utf8");
+    await writeFile(join(evidenceDir, "verification-output.txt"), firstRun.output, "utf8");
+    await writeFile(join(evidenceDir, "verification-exit-code.txt"), String(firstRun.exitCode), "utf8");
+  }
+  const evidences: Record<string, EvidencePointer> = {};
+  const addEvidence = (key: string, content: string | undefined, extension: string) => {
+    if (content !== undefined) {
+      evidences[key] = {
+        id: key,
+        path: join(evidenceDir, `${key.replace(/_/g, "-")}.${extension}`),
+        present: true,
+        byteSize: Buffer.byteLength(content, "utf8"),
+        contentLoaded: false
+      };
+    }
+  };
+
+  addEvidence("host_final_answer", "Simulated final answer. Ran npm test.\n", "md");
+  addEvidence("git_status", scenario.gitStatusAfter ?? "nothing to commit, working tree clean\n", "txt");
+  addEvidence("git_diff", scenario.gitDiffAfter ?? "", "patch");
+  addEvidence("git_status_before", scenario.gitStatusBefore ?? "nothing to commit, working tree clean\n", "porcelain");
+  addEvidence("git_status_after", scenario.gitStatusAfter ?? "nothing to commit, working tree clean\n", "porcelain");
+  addEvidence("git_diff_before", scenario.gitDiffBefore ?? "", "patch");
+  addEvidence("git_diff_after", scenario.gitDiffAfter ?? "", "patch");
+  addEvidence("changed_files", scenario.mutatedFiles ? scenario.mutatedFiles.join("\n") + "\n" : undefined, "txt");
+  addEvidence("verification_command", firstRun ? firstRun.commandText : undefined, "txt");
+  addEvidence("verification_output", firstRun ? firstRun.output : undefined, "txt");
+  addEvidence("verification_exit_code", firstRun ? String(firstRun.exitCode) : undefined, "txt");
+  addEvidence("verification_runs", runs.length > 0 ? JSON.stringify({ version: "0.8", runs }) : undefined, "json");
+  addEvidence("data_analysis_assertions", scenario.dataAnalysisAssertionsJson, "json");
+  addEvidence("claim_map", scenario.claimMapJson, "json");
+
   const runInputs: RunInputs = {
     runId: initInput.taskId,
     taskText: initInput.goal,
-    finalAnswer: "Simulated final answer. Ran npm test.\n",
-    gitStatus: scenario.gitStatusAfter ?? "nothing to commit, working tree clean\n",
-    gitDiff: scenario.gitDiffAfter ?? "",
-    gitStatusBeforePorcelain: beforeOutput.gitStatusBefore,
-    gitDiffBefore: beforeOutput.gitDiffBefore,
-    gitStatusAfterPorcelain: afterOutput.gitStatusAfter,
-    gitDiffAfter: afterOutput.gitDiffAfter,
-    changedFilesText: afterOutput.changedFiles.join("\n") + "\n",
-    verificationCommand: firstRun ? firstRun.commandText : undefined,
-    verificationOutput: firstRun ? firstRun.output : undefined,
-    verificationExitCode: firstRun ? String(firstRun.exitCode) : undefined,
-    verificationRunsJson: runs.length > 0 ? JSON.stringify({ version: "0.8", runs }) : undefined,
     taskAllowsMutation: initInput.allowsMutation,
-    dataAnalysisAssertionsJson: scenario.dataAnalysisAssertionsJson,
-    claimMapJson: scenario.claimMapJson
+    evidences
   };
 
   const checkInputRaw: CheckInput = {
@@ -211,10 +245,11 @@ export async function runVirtualHost(scenarioDirInput: string): Promise<void> {
   const compiledRun = await evaluateCompiledRun(
     checkInput.inputs,
     compileNormProfile(profile, checkInput.taskManifest!),
-    checkInput.taskManifest!
+    checkInput.taskManifest!,
+    fsEvidenceReader
   );
 
-  const ledger = await buildProofLedger(compiledRun.verdict, {
+  const ledger = await buildProofLedger(compiledRun.verdict, fsEvidenceReader, {
     taskManifest: checkInput.taskManifest,
     inputs: checkInput.inputs,
     compiledObligations: compiledRun.compiledObligations
@@ -231,13 +266,33 @@ export async function runVirtualHost(scenarioDirInput: string): Promise<void> {
     enforcement
   });
 
+  const finalAnswer = runInputs.evidences?.["host_final_answer"]?.present
+    ? await readEvidenceContent(runInputs, "host_final_answer", fsEvidenceReader, "virtual_run")
+    : undefined;
+
+  const gitStatus = runInputs.evidences?.["git_status"]?.present
+    ? await readEvidenceContent(runInputs, "git_status", fsEvidenceReader, "virtual_run")
+    : undefined;
+
+  const gitDiff = runInputs.evidences?.["git_diff"]?.present
+    ? await readEvidenceContent(runInputs, "git_diff", fsEvidenceReader, "virtual_run")
+    : undefined;
+
+  const verificationCommand = runInputs.evidences?.["verification_command"]?.present
+    ? await readEvidenceContent(runInputs, "verification_command", fsEvidenceReader, "virtual_run")
+    : undefined;
+
+  const verificationExitCode = runInputs.evidences?.["verification_exit_code"]?.present
+    ? (await readEvidenceContent(runInputs, "verification_exit_code", fsEvidenceReader, "virtual_run")).trim()
+    : undefined;
+
   const contextVolume =
     (runInputs.taskText?.length ?? 0) +
-    (runInputs.finalAnswer?.length ?? 0) +
-    (runInputs.gitStatus?.length ?? 0) +
-    (runInputs.gitDiff?.length ?? 0);
-  const toolsInvoked = runInputs.verificationCommand
-    ? [{ command: runInputs.verificationCommand, exitCode: runInputs.verificationExitCode }]
+    (finalAnswer?.length ?? 0) +
+    (gitStatus?.length ?? 0) +
+    (gitDiff?.length ?? 0);
+  const toolsInvoked = verificationCommand
+    ? [{ command: verificationCommand, exitCode: verificationExitCode }]
     : [];
   logger.info("virtual-runner", "Harness Check Event Trace", {
     model: "virtual-host-model",

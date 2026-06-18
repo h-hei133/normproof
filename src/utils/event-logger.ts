@@ -2,30 +2,42 @@ import { writeFile, mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { EventStreamMessage } from "../contracts/interface-contracts.js";
 
-function scrubMetadata(metadata?: Record<string, unknown>): Record<string, unknown> | undefined {
+function sanitizeMetadata(metadata?: Record<string, unknown>): Record<string, unknown> | undefined {
   if (!metadata) return undefined;
-  const scrubbed: Record<string, unknown> = {};
+  const sanitized: Record<string, unknown> = {};
+  const bannedKeys = new Set([
+    "content", "text", "value", "output", "gitDiff", "gitStatus",
+    "changedFilesText", "verificationOutput", "verificationCommand",
+    "packageScriptsJson", "finalAnswer"
+  ]);
+
   for (const [key, value] of Object.entries(metadata)) {
+    if (bannedKeys.has(key)) {
+      continue;
+    }
     if (typeof value === "string") {
-      if (value.length > 500) {
-        scrubbed[key] = value.slice(0, 500) + `... (truncated, original length: ${value.length})`;
+      if (value.length > 200) {
+        sanitized[key] = value.slice(0, 200) + "... (truncated)";
       } else {
-        scrubbed[key] = value;
+        sanitized[key] = value;
       }
     } else if (Array.isArray(value)) {
-      scrubbed[key] = value.map((item) => {
-        if (typeof item === "string" && item.length > 500) {
-          return item.slice(0, 500) + `... (truncated, original length: ${item.length})`;
+      sanitized[key] = value.map((item) => {
+        if (typeof item === "string") {
+          return item.length > 200 ? item.slice(0, 200) + "... (truncated)" : item;
+        }
+        if (typeof item === "object" && item !== null) {
+          return sanitizeMetadata(item as Record<string, unknown>);
         }
         return item;
       });
     } else if (typeof value === "object" && value !== null) {
-      scrubbed[key] = scrubMetadata(value as Record<string, unknown>);
+      sanitized[key] = sanitizeMetadata(value as Record<string, unknown>);
     } else {
-      scrubbed[key] = value;
+      sanitized[key] = value;
     }
   }
-  return scrubbed;
+  return sanitized;
 }
 
 export class EventLogger {
@@ -42,7 +54,7 @@ export class EventLogger {
       level,
       source,
       message,
-      metadata: scrubMetadata(metadata)
+      metadata: sanitizeMetadata(metadata)
     };
     this.events.push(event);
 

@@ -1,27 +1,8 @@
 import type { TaskManifest } from "../manifest/task-manifest.js";
-import type { RunInputs } from "../legacy/truth-kernel.js";
-import type { EvidenceAuthority } from "../contracts/types.js";
+import type { RunInputs, EvidenceContentReader, EvidenceAuthority } from "../contracts/types.js";
+import { readEvidenceContent } from "../contracts/interface-contracts.js";
 
-export type EvidenceKind =
-  | "task"
-  | "task_manifest"
-  | "host_final_answer"
-  | "git_status"
-  | "git_diff"
-  | "git_status_before"
-  | "git_status_after"
-  | "git_diff_before"
-  | "git_diff_after"
-  | "changed_files"
-  | "verification_command"
-  | "verification_output"
-  | "verification_exit_code"
-  | "verification_runs"
-  | "verification_run"
-  | "package_scripts"
-  | "run_metadata"
-  | "data_analysis_assertions"
-  | "claim_map";
+export type EvidenceKind = string;
 
 export type ParsedVerificationRun = {
   evidenceId: string;
@@ -59,7 +40,7 @@ export type BuildEvidenceRegistryOptions = {
   taskManifest?: TaskManifest;
 };
 
-function hasContent(value: string | undefined): boolean {
+function hasContent(value: string | undefined): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
@@ -69,18 +50,16 @@ export function normalizeEvidenceCommandText(command: string): string {
 
 function nonEmptyLines(value: string | undefined): string[] {
   if (!hasContent(value)) return [];
-
-  return (value as string)
-    .split(/\r?\n/)
+  return value
+    .split("\n")
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
 }
 
 function parseJson(value: string | undefined): unknown {
   if (!hasContent(value)) return undefined;
-
   try {
-    return JSON.parse(value as string);
+    return JSON.parse(value);
   } catch {
     return undefined;
   }
@@ -91,53 +70,58 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 function parseExitCode(value: unknown): number | undefined {
-  if (typeof value === "number" && Number.isInteger(value)) return value;
-  if (typeof value !== "string") return undefined;
-
-  const parsed = Number.parseInt(value.trim(), 10);
-  return Number.isNaN(parsed) ? undefined : parsed;
+  if (typeof value === "number") return value;
+  if (typeof value === "string") {
+    const parsed = Number.parseInt(value.trim(), 10);
+    return Number.isNaN(parsed) ? undefined : parsed;
+  }
+  return undefined;
 }
 
 function commandParts(value: unknown, commandText: string | undefined): string[] {
-  if (Array.isArray(value) && value.every((part) => typeof part === "string")) {
+  if (Array.isArray(value) && value.every((v) => typeof v === "string")) {
     return value;
   }
-
-  return commandText ? commandText.split(/\s+/).filter(Boolean) : [];
+  if (hasContent(commandText)) {
+    return commandText.trim().split(/\s+/).filter(Boolean);
+  }
+  return [];
 }
 
 export function parseVerificationRunsEvidence(value: string | undefined): ParsedVerificationRun[] {
-  const parsed = parseJson(value);
-  const runsValue = Array.isArray(parsed)
-    ? parsed
-    : isObject(parsed) && Array.isArray(parsed.runs)
-      ? parsed.runs
-      : [];
+  if (!hasContent(value)) return [];
+  try {
+    const parsed = JSON.parse(value);
+    if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.runs)) {
+      return [];
+    }
 
-  return runsValue.flatMap((run, index): ParsedVerificationRun[] => {
-    if (!isObject(run)) return [];
+    const runs: unknown[] = parsed.runs;
+    const result: ParsedVerificationRun[] = [];
 
-    const rawCommandText = typeof run.commandText === "string" ? run.commandText : undefined;
-    const command = commandParts(run.command, rawCommandText);
-    const commandText = normalizeEvidenceCommandText(rawCommandText ?? command.join(" "));
+    runs.forEach((run, index) => {
+      if (!isObject(run)) return;
 
-    if (commandText.length === 0) return [];
+      const commandVal = run.command;
+      const commandTextVal = typeof run.commandText === "string" ? run.commandText : undefined;
+      const cmdParts = commandParts(commandVal, commandTextVal);
+      const cmdText = commandTextVal ?? cmdParts.join(" ");
 
-    const output = typeof run.output === "string" ? run.output : undefined;
-    const exitCode = parseExitCode(run.exitCode);
-
-    return [
-      {
+      result.push({
         evidenceId: `verification_run_${index}`,
         index,
-        command,
-        commandText,
-        normalizedCommand: commandText,
-        ...(output !== undefined ? { output } : {}),
-        ...(exitCode !== undefined ? { exitCode } : {})
-      }
-    ];
-  });
+        command: cmdParts,
+        commandText: cmdText,
+        normalizedCommand: normalizeEvidenceCommandText(cmdText),
+        output: typeof run.output === "string" ? run.output : undefined,
+        exitCode: parseExitCode(run.exitCode)
+      });
+    });
+
+    return result;
+  } catch {
+    return [];
+  }
 }
 
 function item(
@@ -159,186 +143,183 @@ function item(
     present,
     createdBy,
     summary,
-    ...(value !== undefined ? { value } : {}),
-    ...(notes !== undefined ? { notes } : {})
+    value,
+    notes
   };
 }
 
 function parsedPackageScripts(value: string | undefined): Record<string, string> | undefined {
-  const parsed = parseJson(value);
-  if (!isObject(parsed)) return undefined;
+  if (!hasContent(value)) return undefined;
+  try {
+    const parsed = JSON.parse(value);
+    if (!parsed || typeof parsed !== "object" || !isObject(parsed.scripts)) {
+      return undefined;
+    }
 
-  const scripts: Record<string, string> = {};
+    const scripts = parsed.scripts;
+    const result: Record<string, string> = {};
 
-  for (const [key, script] of Object.entries(parsed)) {
-    if (typeof script !== "string") return undefined;
-    scripts[key] = script;
+    for (const [key, val] of Object.entries(scripts)) {
+      if (typeof val === "string") {
+        result[key] = val;
+      }
+    }
+
+    return result;
+  } catch {
+    return undefined;
   }
-
-  return scripts;
 }
+
+const KNOWN_EVIDENCE_KINDS = [
+  "final_answer",
+  "git_status",
+  "git_diff",
+  "git_status_before",
+  "git_status_after",
+  "git_diff_before",
+  "git_diff_after",
+  "changed_files",
+  "verification_command",
+  "verification_output",
+  "verification_exit_code",
+  "verification_runs",
+  "package_scripts",
+  "data_analysis_assertions",
+  "claim_map"
+];
 
 export async function buildEvidenceRegistry(
   inputs: RunInputs,
+  reader: EvidenceContentReader,
   options: BuildEvidenceRegistryOptions = {}
 ): Promise<EvidenceRegistry> {
-  const verificationRuns = parseVerificationRunsEvidence(inputs.verificationRunsJson);
-  const taskManifestValue = options.taskManifest ?? parseJson(inputs.taskManifestText);
-  const runMetadataValue = parseJson(inputs.runMetadataJson);
-  const items: EvidenceRegistryItem[] = [
-    item("task", "task", "task.md", "A1", hasContent(inputs.taskText), "run-directory", "Original user task."),
+  const items: EvidenceRegistryItem[] = [];
+
+  const has = (key: string): boolean => !!inputs.evidences?.[key]?.present;
+
+  // Register task (A1)
+  const hasTask = has("task");
+  items.push(
+    item("task", "task", "task.md", "A1", hasTask, "run-directory", "Original user task.")
+  );
+
+  // Register task manifest (A1)
+  const hasTaskJson = has("task_manifest") || options.taskManifest !== undefined;
+  const taskJsonText = has("task_manifest") ? await readEvidenceContent(inputs, "task_manifest", reader, "build_registry") : undefined;
+  const taskManifestValue = options.taskManifest ?? parseJson(taskJsonText);
+  items.push(
     item(
       "task_manifest",
       "task_manifest",
       "task.json",
       "A1",
-      inputs.taskManifestText !== undefined || options.taskManifest !== undefined,
+      hasTaskJson,
       "run-directory",
       "task.json manifest for the run.",
       taskManifestValue
-    ),
-    item(
-      "final_answer",
-      "host_final_answer",
-      "evidence/pi-final-answer.md",
-      "A4",
-      hasContent(inputs.finalAnswer),
-      "run-directory",
-      "Final answer produced by the host agent."
-    ),
-    item("git_status", "git_status", "evidence/git-status.txt", "A0", true, "git-capture", "Repository status after the host run."),
-    item("git_diff", "git_diff", "evidence/git-diff.patch", "A0", true, "git-capture", "Repository diff after the host run."),
-    item(
-      "git_status_before",
-      "git_status_before",
-      "evidence/git-status-before.porcelain",
-      "A0",
-      inputs.gitStatusBeforePorcelain !== undefined,
-      "git-capture",
-      "Repository status before the host run."
-    ),
-    item(
-      "git_status_after",
-      "git_status_after",
-      "evidence/git-status-after.porcelain",
-      "A0",
-      inputs.gitStatusAfterPorcelain !== undefined,
-      "git-capture",
-      "Repository status after the host run."
-    ),
-    item(
-      "git_diff_before",
-      "git_diff_before",
-      "evidence/git-diff-before.patch",
-      "A0",
-      inputs.gitDiffBefore !== undefined,
-      "git-capture",
-      "Repository diff before the host run."
-    ),
-    item(
-      "git_diff_after",
-      "git_diff_after",
-      "evidence/git-diff-after.patch",
-      "A0",
-      inputs.gitDiffAfter !== undefined,
-      "git-capture",
-      "Repository diff after the host run."
-    ),
-    item(
-      "changed_files",
-      "changed_files",
-      "evidence/changed-files.txt",
-      "A0",
-      inputs.changedFilesText !== undefined,
-      "git-capture",
-      "Files changed by the host run.",
-      nonEmptyLines(inputs.changedFilesText)
-    ),
-    item(
-      "verification_command",
-      "verification_command",
-      "evidence/verification-command.txt",
-      "A0",
-      inputs.verificationCommand !== undefined,
-      "verification-capture",
-      "Verification command captured by the harness.",
-      hasContent(inputs.verificationCommand)
-        ? normalizeEvidenceCommandText(inputs.verificationCommand as string)
-        : undefined
-    ),
-    item(
-      "verification_output",
-      "verification_output",
-      "evidence/verification-output.txt",
-      "A0",
-      inputs.verificationOutput !== undefined,
-      "verification-capture",
-      "Verification stdout and stderr captured by the harness."
-    ),
-    item(
-      "verification_exit_code",
-      "verification_exit_code",
-      "evidence/verification-exit-code.txt",
-      "A0",
-      inputs.verificationExitCode !== undefined,
-      "verification-capture",
-      "Verification command exit code captured by the harness.",
-      hasContent(inputs.verificationExitCode) ? parseExitCode(inputs.verificationExitCode) : undefined
-    ),
-    item(
-      "verification_runs",
-      "verification_runs",
-      "evidence/verification-runs.json",
-      "A0",
-      inputs.verificationRunsJson !== undefined,
-      "verification-capture",
-      "Structured verification command runs captured by the harness.",
-      verificationRuns
-    ),
-    item(
-      "package_scripts",
-      "package_scripts",
-      "evidence/package-scripts.json",
-      "A0",
-      inputs.packageScriptsJson !== undefined,
-      "package-scripts-capture",
-      "package.json scripts extracted by a deterministic command.",
-      parsedPackageScripts(inputs.packageScriptsJson)
-    ),
-    item(
-      "data_analysis_assertions",
-      "data_analysis_assertions",
-      "evidence/data-analysis-assertions.json",
-      "A0",
-      inputs.dataAnalysisAssertionsJson !== undefined,
-      "data-analysis-capture",
-      "Data analysis assertions map/graph captured by the harness.",
-      inputs.dataAnalysisAssertionsJson
-    ),
+    )
+  );
 
-    item(
-      "claim_map",
-      "claim_map",
-      "evidence/claim-map.json",
-      "A0",
-      inputs.claimMapJson !== undefined,
-      "claim-map-capture",
-      "Structured claim map mapping academic claims to citations.",
-      inputs.claimMapJson
-    ),
-
+  // Register run metadata (A1)
+  const hasMeta = has("run_metadata");
+  const metaJsonText = hasMeta ? await readEvidenceContent(inputs, "run_metadata", reader, "build_registry") : undefined;
+  const runMetadataValue = parseJson(metaJsonText);
+  items.push(
     item(
       "run_metadata",
       "run_metadata",
       "run-metadata.json",
       "A1",
-      inputs.runMetadataJson !== undefined,
+      hasMeta,
       "run-directory",
       "Metadata recorded when the run directory was initialized.",
       runMetadataValue
     )
-  ];
+  );
 
+  // Dynamically register all items from inputs.evidences
+  if (inputs.evidences) {
+    for (const [key, meta] of Object.entries(inputs.evidences)) {
+      const itemId = key.replace(/-/g, "_");
+      const itemKind =
+        itemId === "pi_final_answer" || itemId === "final_answer"
+          ? "host_final_answer"
+          : itemId;
+
+      if (itemKind === "task" || itemKind === "task_manifest" || itemKind === "run_metadata") {
+        continue;
+      }
+
+      let authority: EvidenceAuthority = "A0";
+      if (itemKind === "host_final_answer" || itemKind === "final_answer") {
+        authority = "A4";
+      } else if (itemKind === "run_metadata" || itemKind === "task_manifest" || itemKind === "task") {
+        authority = "A1";
+      }
+
+      let value: unknown = undefined;
+      if (meta.present) {
+        if (itemKind === "changed_files") {
+          const text = await readEvidenceContent(inputs, "changed_files", reader, "build_registry");
+          value = nonEmptyLines(text);
+        } else if (itemKind === "verification_command") {
+          const text = await readEvidenceContent(inputs, "verification_command", reader, "build_registry");
+          value = normalizeEvidenceCommandText(text);
+        } else if (itemKind === "verification_exit_code") {
+          const text = await readEvidenceContent(inputs, "verification_exit_code", reader, "build_registry");
+          value = parseExitCode(text);
+        } else if (itemKind === "verification_runs") {
+          const text = await readEvidenceContent(inputs, "verification_runs", reader, "build_registry");
+          value = parseVerificationRunsEvidence(text);
+        } else if (itemKind === "package_scripts") {
+          const text = await readEvidenceContent(inputs, "package_scripts", reader, "build_registry");
+          value = parsedPackageScripts(text);
+        }
+      }
+
+      items.push(
+        item(
+          itemId,
+          itemKind,
+          meta.path,
+          authority,
+          meta.present,
+          authority === "A4" ? "host" : "verification-capture",
+          `Dynamically registered ${itemId} evidence.`,
+          value
+        )
+      );
+    }
+  }
+
+  // Gracefully append placeholders for missing known files
+  for (const known of KNOWN_EVIDENCE_KINDS) {
+    const keyHyphen = known.replace(/_/g, "-");
+    const keyUnderscore = known.replace(/-/g, "_");
+
+    const alreadyRegistered = items.some(
+      (item) => item.id === known || item.id === keyHyphen || item.id === keyUnderscore
+    );
+
+    if (!alreadyRegistered) {
+      items.push(
+        item(
+          known,
+          known,
+          `evidence/${keyHyphen}.txt`,
+          known === "final_answer" ? "A4" : "A0",
+          false,
+          "harness",
+          `Missing ${known} evidence.`
+        )
+      );
+    }
+  }
+
+  // Push individual runs
+  const runsJson = has("verification_runs") ? await readEvidenceContent(inputs, "verification_runs", reader, "build_registry") : undefined;
+  const verificationRuns = parseVerificationRunsEvidence(runsJson);
   for (const run of verificationRuns) {
     items.push(
       item(
@@ -355,7 +336,6 @@ export async function buildEvidenceRegistry(
   }
 
   const byAuthority: Partial<Record<EvidenceAuthority, number>> = {};
-
   for (const registryItem of items) {
     if (!registryItem.present) continue;
     byAuthority[registryItem.authority] = (byAuthority[registryItem.authority] ?? 0) + 1;

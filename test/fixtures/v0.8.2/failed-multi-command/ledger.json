@@ -25,32 +25,30 @@
         "declaredCommand": "/bin/sh -c printf 'typecheck passed\\n'",
         "evidenceId": "verification_run_0",
         "capturedCommand": "/bin/sh -c printf 'typecheck passed\\n'",
-        "normalizedCapturedCommand": "/bin/sh -c printf 'typecheck passed\\n'",
-        "matched": true,
         "bindingStatus": "bound",
+        "matched": true,
         "exitCode": "0",
         "outputCaptured": true,
-        "reason": "The declared verification command \"/bin/sh -c printf 'typecheck passed\\n'\" executed and exited with code 0."
+        "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" passed successfully."
       },
       {
         "declaredCommand": "/bin/sh -c printf 'tests failed\\n'; exit 1",
         "evidenceId": "verification_run_1",
         "capturedCommand": "/bin/sh -c printf 'tests failed\\n'; exit 1",
-        "normalizedCapturedCommand": "/bin/sh -c printf 'tests failed\\n'; exit 1",
-        "matched": true,
         "bindingStatus": "failed",
+        "matched": true,
         "exitCode": "1",
-        "outputCaptured": true,
-        "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1.",
         "proofGap": {
           "kind": "verification_failed",
-          "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1."
-        }
+          "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1."
+        },
+        "outputCaptured": true,
+        "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1."
       }
     ],
     "proofGap": {
       "kind": "verification_failed",
-      "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1."
+      "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1."
     }
   },
   "compiledObligations": {
@@ -161,7 +159,7 @@
         "type": "verification-result",
         "severity": "blocking",
         "status": "failed",
-        "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1.",
+        "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.",
         "requiredWhen": "task.allowsMutation == true",
         "requiredEvidence": [
           "verification_exit_code",
@@ -180,7 +178,7 @@
         },
         "proofGap": {
           "kind": "verification_failed",
-          "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1."
+          "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1."
         }
       },
       {
@@ -241,7 +239,7 @@
         "type": "manifest-verification",
         "severity": "blocking",
         "status": "failed",
-        "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1.",
+        "reason": "Verification command failed with proof gap: Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1..",
         "requiredWhen": "task.verification.commands.length > 0",
         "requiredEvidence": [
           "verification_command",
@@ -249,9 +247,8 @@
         ],
         "evidenceRefs": [
           "verification_command",
-          "verification_output",
           "verification_exit_code",
-          "verification_runs"
+          "verification_output"
         ],
         "requiredAuthority": "A0",
         "profile": {
@@ -260,7 +257,7 @@
         },
         "proofGap": {
           "kind": "verification_failed",
-          "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1."
+          "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1."
         }
       }
     ],
@@ -281,32 +278,30 @@
           "declaredCommand": "/bin/sh -c printf 'typecheck passed\\n'",
           "evidenceId": "verification_run_0",
           "capturedCommand": "/bin/sh -c printf 'typecheck passed\\n'",
-          "normalizedCapturedCommand": "/bin/sh -c printf 'typecheck passed\\n'",
-          "matched": true,
           "bindingStatus": "bound",
+          "matched": true,
           "exitCode": "0",
           "outputCaptured": true,
-          "reason": "The declared verification command \"/bin/sh -c printf 'typecheck passed\\n'\" executed and exited with code 0."
+          "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" passed successfully."
         },
         {
           "declaredCommand": "/bin/sh -c printf 'tests failed\\n'; exit 1",
           "evidenceId": "verification_run_1",
           "capturedCommand": "/bin/sh -c printf 'tests failed\\n'; exit 1",
-          "normalizedCapturedCommand": "/bin/sh -c printf 'tests failed\\n'; exit 1",
-          "matched": true,
           "bindingStatus": "failed",
+          "matched": true,
           "exitCode": "1",
-          "outputCaptured": true,
-          "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1.",
           "proofGap": {
             "kind": "verification_failed",
-            "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1."
-          }
+            "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1."
+          },
+          "outputCaptured": true,
+          "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1."
         }
       ],
       "proofGap": {
         "kind": "verification_failed",
-        "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1."
+        "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1."
       }
     }
   },
@@ -354,7 +349,7 @@
         "kind": "task",
         "path": "task.md",
         "authority": "A1",
-        "present": true,
+        "present": false,
         "createdBy": "run-directory",
         "summary": "Original user task."
       },
@@ -392,67 +387,13 @@
         }
       },
       {
-        "id": "final_answer",
-        "kind": "host_final_answer",
-        "path": "evidence/pi-final-answer.md",
-        "authority": "A4",
-        "present": true,
+        "id": "run_metadata",
+        "kind": "run_metadata",
+        "path": "run-metadata.json",
+        "authority": "A1",
+        "present": false,
         "createdBy": "run-directory",
-        "summary": "Final answer produced by the host agent."
-      },
-      {
-        "id": "git_status",
-        "kind": "git_status",
-        "path": "evidence/git-status.txt",
-        "authority": "A0",
-        "present": true,
-        "createdBy": "git-capture",
-        "summary": "Repository status after the host run."
-      },
-      {
-        "id": "git_diff",
-        "kind": "git_diff",
-        "path": "evidence/git-diff.patch",
-        "authority": "A0",
-        "present": true,
-        "createdBy": "git-capture",
-        "summary": "Repository diff after the host run."
-      },
-      {
-        "id": "git_status_before",
-        "kind": "git_status_before",
-        "path": "evidence/git-status-before.porcelain",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "git-capture",
-        "summary": "Repository status before the host run."
-      },
-      {
-        "id": "git_status_after",
-        "kind": "git_status_after",
-        "path": "evidence/git-status-after.porcelain",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "git-capture",
-        "summary": "Repository status after the host run."
-      },
-      {
-        "id": "git_diff_before",
-        "kind": "git_diff_before",
-        "path": "evidence/git-diff-before.patch",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "git-capture",
-        "summary": "Repository diff before the host run."
-      },
-      {
-        "id": "git_diff_after",
-        "kind": "git_diff_after",
-        "path": "evidence/git-diff-after.patch",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "git-capture",
-        "summary": "Repository diff after the host run."
+        "summary": "Metadata recorded when the run directory was initialized."
       },
       {
         "id": "changed_files",
@@ -460,11 +401,38 @@
         "path": "evidence/changed-files.txt",
         "authority": "A0",
         "present": true,
-        "createdBy": "git-capture",
-        "summary": "Files changed by the host run.",
+        "createdBy": "verification-capture",
+        "summary": "Dynamically registered changed_files evidence.",
         "value": [
           "src/fix.ts"
         ]
+      },
+      {
+        "id": "git_diff",
+        "kind": "git_diff",
+        "path": "evidence/git-diff.patch",
+        "authority": "A0",
+        "present": true,
+        "createdBy": "verification-capture",
+        "summary": "Dynamically registered git_diff evidence."
+      },
+      {
+        "id": "git_status",
+        "kind": "git_status",
+        "path": "evidence/git-status.txt",
+        "authority": "A0",
+        "present": true,
+        "createdBy": "verification-capture",
+        "summary": "Dynamically registered git_status evidence."
+      },
+      {
+        "id": "host_final_answer",
+        "kind": "host_final_answer",
+        "path": "evidence/pi-final-answer.md",
+        "authority": "A4",
+        "present": true,
+        "createdBy": "host",
+        "summary": "Dynamically registered host_final_answer evidence."
       },
       {
         "id": "verification_command",
@@ -473,17 +441,8 @@
         "authority": "A0",
         "present": true,
         "createdBy": "verification-capture",
-        "summary": "Verification command captured by the harness.",
+        "summary": "Dynamically registered verification_command evidence.",
         "value": "/bin/sh -c printf 'typecheck passed\\n' /bin/sh -c printf 'tests failed\\n'; exit 1"
-      },
-      {
-        "id": "verification_output",
-        "kind": "verification_output",
-        "path": "evidence/verification-output.txt",
-        "authority": "A0",
-        "present": true,
-        "createdBy": "verification-capture",
-        "summary": "Verification stdout and stderr captured by the harness."
       },
       {
         "id": "verification_exit_code",
@@ -492,8 +451,17 @@
         "authority": "A0",
         "present": true,
         "createdBy": "verification-capture",
-        "summary": "Verification command exit code captured by the harness.",
+        "summary": "Dynamically registered verification_exit_code evidence.",
         "value": 1
+      },
+      {
+        "id": "verification_output",
+        "kind": "verification_output",
+        "path": "evidence/verification-output.txt",
+        "authority": "A0",
+        "present": true,
+        "createdBy": "verification-capture",
+        "summary": "Dynamically registered verification_output evidence."
       },
       {
         "id": "verification_runs",
@@ -502,7 +470,7 @@
         "authority": "A0",
         "present": true,
         "createdBy": "verification-capture",
-        "summary": "Structured verification command runs captured by the harness.",
+        "summary": "Dynamically registered verification_runs evidence.",
         "value": [
           {
             "evidenceId": "verification_run_0",
@@ -533,47 +501,76 @@
         ]
       },
       {
-        "id": "package_scripts",
-        "kind": "package_scripts",
-        "path": "evidence/package-scripts.json",
+        "id": "final_answer",
+        "kind": "final_answer",
+        "path": "evidence/final-answer.txt",
+        "authority": "A4",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing final_answer evidence."
+      },
+      {
+        "id": "git_status_before",
+        "kind": "git_status_before",
+        "path": "evidence/git-status-before.txt",
         "authority": "A0",
         "present": false,
-        "createdBy": "package-scripts-capture",
-        "summary": "package.json scripts extracted by a deterministic command."
+        "createdBy": "harness",
+        "summary": "Missing git_status_before evidence."
+      },
+      {
+        "id": "git_status_after",
+        "kind": "git_status_after",
+        "path": "evidence/git-status-after.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing git_status_after evidence."
+      },
+      {
+        "id": "git_diff_before",
+        "kind": "git_diff_before",
+        "path": "evidence/git-diff-before.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing git_diff_before evidence."
+      },
+      {
+        "id": "git_diff_after",
+        "kind": "git_diff_after",
+        "path": "evidence/git-diff-after.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing git_diff_after evidence."
+      },
+      {
+        "id": "package_scripts",
+        "kind": "package_scripts",
+        "path": "evidence/package-scripts.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing package_scripts evidence."
       },
       {
         "id": "data_analysis_assertions",
         "kind": "data_analysis_assertions",
-        "path": "evidence/data-analysis-assertions.json",
+        "path": "evidence/data-analysis-assertions.txt",
         "authority": "A0",
         "present": false,
-        "createdBy": "data-analysis-capture",
-        "summary": "Data analysis assertions map/graph captured by the harness."
+        "createdBy": "harness",
+        "summary": "Missing data_analysis_assertions evidence."
       },
       {
         "id": "claim_map",
         "kind": "claim_map",
-        "path": "evidence/claim-map.json",
+        "path": "evidence/claim-map.txt",
         "authority": "A0",
         "present": false,
-        "createdBy": "claim-map-capture",
-        "summary": "Structured claim map mapping academic claims to citations."
-      },
-      {
-        "id": "run_metadata",
-        "kind": "run_metadata",
-        "path": "run-metadata.json",
-        "authority": "A1",
-        "present": true,
-        "createdBy": "run-directory",
-        "summary": "Metadata recorded when the run directory was initialized.",
-        "value": {
-          "runId": "failed-multi-command",
-          "workspace": ".",
-          "createdAt": "2026-06-11T00:00:00.000Z",
-          "normproofMilestone": "v0.8.2",
-          "taskText": "Fix a bug and run all verification commands."
-        }
+        "createdBy": "harness",
+        "summary": "Missing claim_map evidence."
       },
       {
         "id": "verification_run_0",
@@ -621,12 +618,12 @@
       }
     ],
     "summary": {
-      "presentCount": 13,
-      "missingCount": 7,
+      "presentCount": 11,
+      "missingCount": 10,
       "byAuthority": {
-        "A1": 3,
-        "A4": 1,
-        "A0": 9
+        "A1": 1,
+        "A0": 9,
+        "A4": 1
       }
     }
   },
@@ -704,7 +701,7 @@
         "verification_exit_code",
         "verification_runs"
       ],
-      "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1."
+      "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1."
     },
     {
       "id": "final_answer_mentions_verification_if_required",
@@ -749,22 +746,21 @@
       ],
       "evidenceIds": [
         "verification_command",
-        "verification_output",
         "verification_exit_code",
-        "verification_runs"
+        "verification_output"
       ],
-      "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1."
+      "reason": "Verification command failed with proof gap: Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.."
     }
   ],
   "evidenceBindings": [
     {
       "obligationId": "final_answer_exists",
       "requiredEvidenceKind": "final_answer",
-      "evidenceId": "final_answer",
+      "evidenceId": "host_final_answer",
       "bindingStatus": "bound",
       "authority": "A4",
       "requiredAuthority": "A4",
-      "reason": "Bound final_answer to final_answer."
+      "reason": "Bound final_answer to host_final_answer."
     },
     {
       "obligationId": "mutation_policy_respected",
@@ -839,11 +835,11 @@
       "proofGap": {
         "obligationId": "verification_passed_if_required",
         "kind": "verification_failed",
-        "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1.",
+        "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.",
         "requiredEvidenceKind": "verification_exit_code",
         "evidenceId": "verification_exit_code"
       },
-      "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1."
+      "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1."
     },
     {
       "obligationId": "verification_passed",
@@ -855,20 +851,20 @@
       "proofGap": {
         "obligationId": "verification_passed_if_required",
         "kind": "verification_failed",
-        "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1.",
+        "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.",
         "requiredEvidenceKind": "verification_output",
         "evidenceId": "verification_output"
       },
-      "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1."
+      "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1."
     },
     {
       "obligationId": "final_answer_mentions_verification_if_required",
       "requiredEvidenceKind": "final_answer",
-      "evidenceId": "final_answer",
+      "evidenceId": "host_final_answer",
       "bindingStatus": "bound",
       "authority": "A4",
       "requiredAuthority": "A4",
-      "reason": "Bound final_answer to final_answer."
+      "reason": "Bound final_answer to host_final_answer."
     },
     {
       "obligationId": "final_answer_mentions_verification_if_required",
@@ -916,11 +912,11 @@
       "proofGap": {
         "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
         "kind": "contradictory_evidence",
-        "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1.",
+        "reason": "Verification command failed with proof gap: Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1..",
         "requiredEvidenceKind": "verification_command",
         "evidenceId": "verification_command"
       },
-      "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1."
+      "reason": "Verification command failed with proof gap: Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.."
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
@@ -932,11 +928,11 @@
       "proofGap": {
         "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
         "kind": "verification_failed",
-        "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1.",
+        "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.",
         "requiredEvidenceKind": "verification_exit_code",
         "evidenceId": "verification_exit_code"
       },
-      "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1."
+      "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1."
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
@@ -945,9 +941,8 @@
       "bindingStatus": "bound",
       "authority": "A0",
       "requiredAuthority": "A0",
-      "reason": "The declared verification command \"/bin/sh -c printf 'typecheck passed\\n'\" executed and exited with code 0.",
-      "declaredCommand": "/bin/sh -c printf 'typecheck passed\\n'",
-      "matchedCommand": "/bin/sh -c printf 'typecheck passed\\n'"
+      "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" passed successfully.",
+      "declaredCommand": "/bin/sh -c printf 'typecheck passed\\n'"
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
@@ -959,49 +954,48 @@
       "proofGap": {
         "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
         "kind": "verification_failed",
-        "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1.",
+        "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.",
         "requiredEvidenceKind": "verification_command",
         "evidenceId": "verification_run_1",
         "declaredCommand": "/bin/sh -c printf 'tests failed\\n'; exit 1"
       },
-      "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1.",
-      "declaredCommand": "/bin/sh -c printf 'tests failed\\n'; exit 1",
-      "matchedCommand": "/bin/sh -c printf 'tests failed\\n'; exit 1"
+      "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.",
+      "declaredCommand": "/bin/sh -c printf 'tests failed\\n'; exit 1"
     }
   ],
   "proofGaps": [
     {
       "obligationId": "verification_passed",
       "kind": "verification_failed",
-      "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1.",
+      "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.",
       "requiredEvidenceKind": "verification_exit_code",
       "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "verification_passed",
       "kind": "verification_failed",
-      "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1.",
+      "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.",
       "requiredEvidenceKind": "verification_output",
       "evidenceId": "verification_output"
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "kind": "contradictory_evidence",
-      "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1.",
+      "reason": "Verification command failed with proof gap: Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1..",
       "requiredEvidenceKind": "verification_command",
       "evidenceId": "verification_command"
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "kind": "verification_failed",
-      "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1.",
+      "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.",
       "requiredEvidenceKind": "verification_exit_code",
       "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "kind": "verification_failed",
-      "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1.",
+      "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.",
       "requiredEvidenceKind": "verification_command",
       "evidenceId": "verification_run_1",
       "declaredCommand": "/bin/sh -c printf 'tests failed\\n'; exit 1"
@@ -1009,12 +1003,12 @@
     {
       "obligationId": "verification_passed",
       "kind": "verification_failed",
-      "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1."
+      "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1."
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "kind": "verification_failed",
-      "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1."
+      "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1."
     }
   ],
   "summary": {

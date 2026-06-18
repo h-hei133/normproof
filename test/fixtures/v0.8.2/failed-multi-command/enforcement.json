@@ -13,18 +13,18 @@
       "id": "verification_passed",
       "title": "Required verification passed",
       "status": "failed",
-      "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1."
+      "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1."
     },
     {
       "id": "manifest_verification_executed_when_manifest_declares_commands",
       "title": "Manifest-declared verification was executed",
       "status": "failed",
-      "reason": "The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1."
+      "reason": "Verification command failed with proof gap: Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.."
     }
   ],
   "proofGapSummary": [
-    "verification_passed: failed - The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1.",
-    "manifest_verification_executed_when_manifest_declares_commands: failed - The declared verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" exited with code 1."
+    "verification_passed: failed - Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.",
+    "manifest_verification_executed_when_manifest_declares_commands: failed - Verification command failed with proof gap: Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.."
   ],
   "repairPlanAvailable": false,
   "createdAt": "2026-06-11T00:00:00.000Z"

@@ -35,11 +35,11 @@ Estimated token budget: **high** (Requires full context analysis.)
 - **manifest_verification_executed_when_manifest_declares_commands** (failed): Manifest-declared verification was executed (Gaps: contradictory_evidence, verification_failed; Needed: verification_command, verification_exit_code)
 
 ### Top Proof Gaps
-- verification_passed: verification_failed (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
-- verification_passed: verification_failed (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
-- manifest_verification_executed_when_manifest_declares_commands: contradictory_evidence (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
-- manifest_verification_executed_when_manifest_declares_commands: verification_failed (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
-- manifest_verification_executed_when_manifest_declares_commands: verification_failed (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
+- verification_passed: verification_failed (Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.)
+- verification_passed: verification_failed (Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.)
+- manifest_verification_executed_when_manifest_declares_commands: contradictory_evidence (Verification command failed with proof gap: Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1..)
+- manifest_verification_executed_when_manifest_declares_commands: verification_failed (Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.)
+- manifest_verification_executed_when_manifest_declares_commands: verification_failed (Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.)
 
 ### Next Evidence Needed
 - verification_exit_code
@@ -59,14 +59,14 @@ Derivation: 2 blocking obligation(s) are open or failed; 7 blocking proof gap(s)
 
 
 ## Evidence Registry Summary
-Present evidence: 13
-Missing evidence: 7
-Authorities: A1=3, A4=1, A0=9
+Present evidence: 11
+Missing evidence: 10
+Authorities: A1=1, A0=9, A4=1
 
 
 ## Evidence Binding Summary
 Bindings: 19
-- final_answer_exists requires final_answer: bound (A4, required A4) via final_answer
+- final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
 - mutation_policy_respected requires git_status: bound (A0, required A0) via git_status
 - mutation_policy_respected requires git_diff: bound (A0, required A0) via git_diff
 - mutation_policy_respected requires changed_files: bound (A0, required A0) via changed_files
@@ -76,7 +76,7 @@ Bindings: 19
 - verification_command_captured requires verification_command: bound (A0, required A0) via verification_command
 - verification_passed requires verification_exit_code: failed (A0, required A0) via verification_exit_code
 - verification_passed requires verification_output: failed (A0, required A0) via verification_output
-- final_answer_mentions_verification_if_required requires final_answer: bound (A4, required A4) via final_answer
+- final_answer_mentions_verification_if_required requires final_answer: bound (A4, required A4) via host_final_answer
 - final_answer_mentions_verification_if_required requires verification_command: bound (A0, required A0) via verification_command
 - controlled_mutation_evidence_present_when_mutation_allowed requires changed_files: bound (A0, required A0) via changed_files
 - controlled_mutation_evidence_present_when_mutation_allowed requires verification_command: bound (A0, required A0) via verification_command
@@ -88,13 +88,13 @@ Bindings: 19
 
 
 ## Proof Gaps
-- verification_passed: verification_failed (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
-- verification_passed: verification_failed (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
-- manifest_verification_executed_when_manifest_declares_commands: contradictory_evidence (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
-- manifest_verification_executed_when_manifest_declares_commands: verification_failed (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
-- manifest_verification_executed_when_manifest_declares_commands: verification_failed (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
-- verification_passed: verification_failed (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
-- manifest_verification_executed_when_manifest_declares_commands: verification_failed (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
+- verification_passed: verification_failed (Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.)
+- verification_passed: verification_failed (Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.)
+- manifest_verification_executed_when_manifest_declares_commands: contradictory_evidence (Verification command failed with proof gap: Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1..)
+- manifest_verification_executed_when_manifest_declares_commands: verification_failed (Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.)
+- manifest_verification_executed_when_manifest_declares_commands: verification_failed (Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.)
+- verification_passed: verification_failed (Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.)
+- manifest_verification_executed_when_manifest_declares_commands: verification_failed (Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.)
 
 
 ## Verdict Derivation
@@ -115,20 +115,20 @@ Summary: 2 blocking obligation(s) are open or failed; 7 blocking proof gap(s) re
 - none
 
 ### Failed Obligations
-- verification_passed: The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.
-- manifest_verification_executed_when_manifest_declares_commands: The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.
+- verification_passed: Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.
+- manifest_verification_executed_when_manifest_declares_commands: Verification command failed with proof gap: Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1..
 
 ### Proof Gaps
-- verification_passed: verification_failed (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
-- verification_passed: verification_failed (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
-- manifest_verification_executed_when_manifest_declares_commands: contradictory_evidence (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
-- manifest_verification_executed_when_manifest_declares_commands: verification_failed (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
-- manifest_verification_executed_when_manifest_declares_commands: verification_failed (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
-- verification_passed: verification_failed (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
-- manifest_verification_executed_when_manifest_declares_commands: verification_failed (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
+- verification_passed: verification_failed (Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.)
+- verification_passed: verification_failed (Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.)
+- manifest_verification_executed_when_manifest_declares_commands: contradictory_evidence (Verification command failed with proof gap: Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1..)
+- manifest_verification_executed_when_manifest_declares_commands: verification_failed (Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.)
+- manifest_verification_executed_when_manifest_declares_commands: verification_failed (Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.)
+- verification_passed: verification_failed (Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.)
+- manifest_verification_executed_when_manifest_declares_commands: verification_failed (Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.)
 
 ### Evidence Bindings
-- final_answer_exists requires final_answer: bound (A4, required A4) via final_answer
+- final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
 - mutation_policy_respected requires git_status: bound (A0, required A0) via git_status
 - mutation_policy_respected requires git_diff: bound (A0, required A0) via git_diff
 - mutation_policy_respected requires changed_files: bound (A0, required A0) via changed_files
@@ -138,7 +138,7 @@ Summary: 2 blocking obligation(s) are open or failed; 7 blocking proof gap(s) re
 - verification_command_captured requires verification_command: bound (A0, required A0) via verification_command
 - verification_passed requires verification_exit_code: failed (A0, required A0) via verification_exit_code
 - verification_passed requires verification_output: failed (A0, required A0) via verification_output
-- final_answer_mentions_verification_if_required requires final_answer: bound (A4, required A4) via final_answer
+- final_answer_mentions_verification_if_required requires final_answer: bound (A4, required A4) via host_final_answer
 - final_answer_mentions_verification_if_required requires verification_command: bound (A0, required A0) via verification_command
 - controlled_mutation_evidence_present_when_mutation_allowed requires changed_files: bound (A0, required A0) via changed_files
 - controlled_mutation_evidence_present_when_mutation_allowed requires verification_command: bound (A0, required A0) via verification_command
@@ -172,10 +172,10 @@ Command bindings: /bin/sh -c printf 'typecheck passed\n'=bound, /bin/sh -c print
 - mutation_policy_respected: satisfied (Changed files, verification command, and verification exit code were captured.)
 - changed_files_accounted: satisfied (changed-files.txt contains at least one changed path.)
 - verification_command_captured: satisfied (A non-empty verification command was captured.)
-- verification_passed: failed (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
+- verification_passed: failed (Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.)
 - final_answer_mentions_verification_if_required: satisfied (The final answer mentions the captured command or a verification-related term.)
 - controlled_mutation_evidence_present_when_mutation_allowed: satisfied (Changed files, verification command, and verification exit code were captured.)
-- manifest_verification_executed_when_manifest_declares_commands: failed (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
+- manifest_verification_executed_when_manifest_declares_commands: failed (Verification command failed with proof gap: Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1..)
 
 ## Evidence
 - task: A1 task (task.md)
@@ -189,8 +189,8 @@ Command bindings: /bin/sh -c printf 'typecheck passed\n'=bound, /bin/sh -c print
 - verification_runs: A0 verification_runs (evidence/verification-runs.json)
 
 ## Missing Or Failed Obligations
-- verification_passed: failed (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
-- manifest_verification_executed_when_manifest_declares_commands: failed (The declared verification command "/bin/sh -c printf 'tests failed\n'; exit 1" exited with code 1.)
+- verification_passed: failed (Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.)
+- manifest_verification_executed_when_manifest_declares_commands: failed (Verification command failed with proof gap: Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1..)
 
 ## Suggested Next Action
 Fix the failed obligations, recapture deterministic evidence, and rerun check-run.

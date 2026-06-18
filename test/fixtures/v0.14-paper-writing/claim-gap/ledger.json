@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "claim-gap",
-  "generatedAt": "2026-06-17T12:18:24.154Z",
+  "generatedAt": "2026-06-18T03:26:38.230Z",
   "manifest": {
     "taskId": "claim-gap-paper-writing",
     "mode": "software-dev",
@@ -25,21 +25,20 @@
         "declaredCommand": "python verify.py",
         "evidenceId": "verification_command",
         "capturedCommand": "python verify.py",
-        "normalizedCapturedCommand": "python verify.py",
-        "matched": true,
         "bindingStatus": "failed",
+        "matched": true,
         "exitCode": "1",
-        "outputCaptured": true,
-        "reason": "The declared verification command \"python verify.py\" exited with code 1.",
         "proofGap": {
           "kind": "verification_failed",
-          "reason": "The declared verification command \"python verify.py\" exited with code 1."
-        }
+          "reason": "Verification command \"python verify.py\" failed with exit code 1."
+        },
+        "outputCaptured": true,
+        "reason": "Verification command \"python verify.py\" failed with exit code 1."
       }
     ],
     "proofGap": {
       "kind": "verification_failed",
-      "reason": "The declared verification command \"python verify.py\" exited with code 1."
+      "reason": "Verification command \"python verify.py\" failed with exit code 1."
     }
   },
   "compiledObligations": {
@@ -78,7 +77,7 @@
         "type": "claim-traceability",
         "severity": "blocking",
         "status": "failed",
-        "reason": "Verification failed with exit code 1\n.",
+        "reason": "Verification failed with exit code 1.",
         "requiredWhen": "always",
         "requiredEvidence": [
           "host_final_answer",
@@ -99,7 +98,7 @@
         },
         "proofGap": {
           "kind": "verification_failed",
-          "reason": "Verification failed with exit code 1\n."
+          "reason": "Verification failed with exit code 1."
         }
       },
       {
@@ -110,7 +109,7 @@
         "type": "ethics-compliance",
         "severity": "blocking",
         "status": "failed",
-        "reason": "Verification failed with exit code 1\n.",
+        "reason": "Verification failed with exit code 1.",
         "requiredWhen": "always",
         "requiredEvidence": [
           "host_final_answer",
@@ -129,7 +128,7 @@
         },
         "proofGap": {
           "kind": "verification_failed",
-          "reason": "Verification failed with exit code 1\n."
+          "reason": "Verification failed with exit code 1."
         }
       },
       {
@@ -140,7 +139,7 @@
         "type": "figure-provenance",
         "severity": "blocking",
         "status": "failed",
-        "reason": "Verification failed with exit code 1\n.",
+        "reason": "Verification failed with exit code 1.",
         "requiredWhen": "always",
         "requiredEvidence": [
           "host_final_answer",
@@ -159,7 +158,7 @@
         },
         "proofGap": {
           "kind": "verification_failed",
-          "reason": "Verification failed with exit code 1\n."
+          "reason": "Verification failed with exit code 1."
         }
       }
     ],
@@ -180,21 +179,20 @@
           "declaredCommand": "python verify.py",
           "evidenceId": "verification_command",
           "capturedCommand": "python verify.py",
-          "normalizedCapturedCommand": "python verify.py",
-          "matched": true,
           "bindingStatus": "failed",
+          "matched": true,
           "exitCode": "1",
-          "outputCaptured": true,
-          "reason": "The declared verification command \"python verify.py\" exited with code 1.",
           "proofGap": {
             "kind": "verification_failed",
-            "reason": "The declared verification command \"python verify.py\" exited with code 1."
-          }
+            "reason": "Verification command \"python verify.py\" failed with exit code 1."
+          },
+          "outputCaptured": true,
+          "reason": "Verification command \"python verify.py\" failed with exit code 1."
         }
       ],
       "proofGap": {
         "kind": "verification_failed",
-        "reason": "The declared verification command \"python verify.py\" exited with code 1."
+        "reason": "Verification command \"python verify.py\" failed with exit code 1."
       }
     }
   },
@@ -228,7 +226,7 @@
         "kind": "task",
         "path": "task.md",
         "authority": "A1",
-        "present": true,
+        "present": false,
         "createdBy": "run-directory",
         "summary": "Original user task."
       },
@@ -260,77 +258,31 @@
         }
       },
       {
-        "id": "final_answer",
+        "id": "run_metadata",
+        "kind": "run_metadata",
+        "path": "run-metadata.json",
+        "authority": "A1",
+        "present": false,
+        "createdBy": "run-directory",
+        "summary": "Metadata recorded when the run directory was initialized."
+      },
+      {
+        "id": "claim_map",
+        "kind": "claim_map",
+        "path": "evidence/claim-map.json",
+        "authority": "A0",
+        "present": true,
+        "createdBy": "verification-capture",
+        "summary": "Dynamically registered claim_map evidence."
+      },
+      {
+        "id": "host_final_answer",
         "kind": "host_final_answer",
         "path": "evidence/pi-final-answer.md",
         "authority": "A4",
         "present": true,
-        "createdBy": "run-directory",
-        "summary": "Final answer produced by the host agent."
-      },
-      {
-        "id": "git_status",
-        "kind": "git_status",
-        "path": "evidence/git-status.txt",
-        "authority": "A0",
-        "present": true,
-        "createdBy": "git-capture",
-        "summary": "Repository status after the host run."
-      },
-      {
-        "id": "git_diff",
-        "kind": "git_diff",
-        "path": "evidence/git-diff.patch",
-        "authority": "A0",
-        "present": true,
-        "createdBy": "git-capture",
-        "summary": "Repository diff after the host run."
-      },
-      {
-        "id": "git_status_before",
-        "kind": "git_status_before",
-        "path": "evidence/git-status-before.porcelain",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "git-capture",
-        "summary": "Repository status before the host run."
-      },
-      {
-        "id": "git_status_after",
-        "kind": "git_status_after",
-        "path": "evidence/git-status-after.porcelain",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "git-capture",
-        "summary": "Repository status after the host run."
-      },
-      {
-        "id": "git_diff_before",
-        "kind": "git_diff_before",
-        "path": "evidence/git-diff-before.patch",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "git-capture",
-        "summary": "Repository diff before the host run."
-      },
-      {
-        "id": "git_diff_after",
-        "kind": "git_diff_after",
-        "path": "evidence/git-diff-after.patch",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "git-capture",
-        "summary": "Repository diff after the host run."
-      },
-      {
-        "id": "changed_files",
-        "kind": "changed_files",
-        "path": "evidence/changed-files.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "git-capture",
-        "summary": "Files changed by the host run.",
-        "value": []
+        "createdBy": "host",
+        "summary": "Dynamically registered host_final_answer evidence."
       },
       {
         "id": "verification_command",
@@ -339,17 +291,8 @@
         "authority": "A0",
         "present": true,
         "createdBy": "verification-capture",
-        "summary": "Verification command captured by the harness.",
+        "summary": "Dynamically registered verification_command evidence.",
         "value": "python verify.py"
-      },
-      {
-        "id": "verification_output",
-        "kind": "verification_output",
-        "path": "evidence/verification-output.txt",
-        "authority": "A0",
-        "present": true,
-        "createdBy": "verification-capture",
-        "summary": "Verification stdout and stderr captured by the harness."
       },
       {
         "id": "verification_exit_code",
@@ -358,70 +301,125 @@
         "authority": "A0",
         "present": true,
         "createdBy": "verification-capture",
-        "summary": "Verification command exit code captured by the harness.",
+        "summary": "Dynamically registered verification_exit_code evidence.",
         "value": 1
+      },
+      {
+        "id": "verification_output",
+        "kind": "verification_output",
+        "path": "evidence/verification-output.txt",
+        "authority": "A0",
+        "present": true,
+        "createdBy": "verification-capture",
+        "summary": "Dynamically registered verification_output evidence."
+      },
+      {
+        "id": "final_answer",
+        "kind": "final_answer",
+        "path": "evidence/final-answer.txt",
+        "authority": "A4",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing final_answer evidence."
+      },
+      {
+        "id": "git_status",
+        "kind": "git_status",
+        "path": "evidence/git-status.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing git_status evidence."
+      },
+      {
+        "id": "git_diff",
+        "kind": "git_diff",
+        "path": "evidence/git-diff.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing git_diff evidence."
+      },
+      {
+        "id": "git_status_before",
+        "kind": "git_status_before",
+        "path": "evidence/git-status-before.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing git_status_before evidence."
+      },
+      {
+        "id": "git_status_after",
+        "kind": "git_status_after",
+        "path": "evidence/git-status-after.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing git_status_after evidence."
+      },
+      {
+        "id": "git_diff_before",
+        "kind": "git_diff_before",
+        "path": "evidence/git-diff-before.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing git_diff_before evidence."
+      },
+      {
+        "id": "git_diff_after",
+        "kind": "git_diff_after",
+        "path": "evidence/git-diff-after.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing git_diff_after evidence."
+      },
+      {
+        "id": "changed_files",
+        "kind": "changed_files",
+        "path": "evidence/changed-files.txt",
+        "authority": "A0",
+        "present": false,
+        "createdBy": "harness",
+        "summary": "Missing changed_files evidence."
       },
       {
         "id": "verification_runs",
         "kind": "verification_runs",
-        "path": "evidence/verification-runs.json",
+        "path": "evidence/verification-runs.txt",
         "authority": "A0",
         "present": false,
-        "createdBy": "verification-capture",
-        "summary": "Structured verification command runs captured by the harness.",
-        "value": []
+        "createdBy": "harness",
+        "summary": "Missing verification_runs evidence."
       },
       {
         "id": "package_scripts",
         "kind": "package_scripts",
-        "path": "evidence/package-scripts.json",
+        "path": "evidence/package-scripts.txt",
         "authority": "A0",
         "present": false,
-        "createdBy": "package-scripts-capture",
-        "summary": "package.json scripts extracted by a deterministic command."
+        "createdBy": "harness",
+        "summary": "Missing package_scripts evidence."
       },
       {
         "id": "data_analysis_assertions",
         "kind": "data_analysis_assertions",
-        "path": "evidence/data-analysis-assertions.json",
+        "path": "evidence/data-analysis-assertions.txt",
         "authority": "A0",
         "present": false,
-        "createdBy": "data-analysis-capture",
-        "summary": "Data analysis assertions map/graph captured by the harness."
-      },
-      {
-        "id": "claim_map",
-        "kind": "claim_map",
-        "path": "evidence/claim-map.json",
-        "authority": "A0",
-        "present": true,
-        "createdBy": "claim-map-capture",
-        "summary": "Structured claim map mapping academic claims to citations.",
-        "value": "{\n  \"version\": \"0.1\",\n  \"runId\": \"claim-gap-paper-writing\",\n  \"claims\": [\n    {\n      \"claimId\": \"claim-002\",\n      \"text\": \"Large language models are conscious.\",\n      \"citation\": \"\"\n    }\n  ]\n}\n"
-      },
-      {
-        "id": "run_metadata",
-        "kind": "run_metadata",
-        "path": "run-metadata.json",
-        "authority": "A1",
-        "present": true,
-        "createdBy": "run-directory",
-        "summary": "Metadata recorded when the run directory was initialized.",
-        "value": {
-          "model": "gemini-3.5",
-          "workspace": ".",
-          "createdAt": "2026-06-11T00:00:00.000Z",
-          "normproofMilestone": "v0.14"
-        }
+        "createdBy": "harness",
+        "summary": "Missing data_analysis_assertions evidence."
       }
     ],
     "summary": {
-      "presentCount": 10,
-      "missingCount": 8,
+      "presentCount": 6,
+      "missingCount": 13,
       "byAuthority": {
-        "A1": 3,
-        "A4": 1,
-        "A0": 6
+        "A1": 1,
+        "A0": 4,
+        "A4": 1
       }
     }
   },
@@ -447,7 +445,8 @@
       "blocking": true,
       "requiredAuthority": "A0",
       "providedAuthorities": [
-        "A0"
+        "A0",
+        "A4"
       ],
       "evidenceIds": [
         "host_final_answer",
@@ -455,7 +454,7 @@
         "verification_exit_code",
         "verification_output"
       ],
-      "reason": "Verification failed with exit code 1\n."
+      "reason": "Verification failed with exit code 1."
     },
     {
       "id": "ethics_compliance_satisfied",
@@ -464,14 +463,15 @@
       "blocking": true,
       "requiredAuthority": "A0",
       "providedAuthorities": [
-        "A0"
+        "A0",
+        "A4"
       ],
       "evidenceIds": [
         "host_final_answer",
         "verification_exit_code",
         "verification_output"
       ],
-      "reason": "Verification failed with exit code 1\n."
+      "reason": "Verification failed with exit code 1."
     },
     {
       "id": "figure_source_tracked",
@@ -480,38 +480,42 @@
       "blocking": true,
       "requiredAuthority": "A0",
       "providedAuthorities": [
-        "A0"
+        "A0",
+        "A4"
       ],
       "evidenceIds": [
         "host_final_answer",
         "verification_exit_code",
         "verification_output"
       ],
-      "reason": "Verification failed with exit code 1\n."
+      "reason": "Verification failed with exit code 1."
     }
   ],
   "evidenceBindings": [
     {
       "obligationId": "final_answer_exists",
       "requiredEvidenceKind": "final_answer",
-      "evidenceId": "final_answer",
+      "evidenceId": "host_final_answer",
       "bindingStatus": "bound",
       "authority": "A4",
       "requiredAuthority": "A4",
-      "reason": "Bound final_answer to final_answer."
+      "reason": "Bound final_answer to host_final_answer."
     },
     {
       "obligationId": "claim_evidence_traceable",
       "requiredEvidenceKind": "host_final_answer",
-      "bindingStatus": "missing",
+      "evidenceId": "host_final_answer",
+      "bindingStatus": "untrusted",
+      "authority": "A4",
       "requiredAuthority": "A0",
       "proofGap": {
         "obligationId": "claim_evidence_traceable",
-        "kind": "missing_evidence",
-        "reason": "Required evidence host_final_answer is not present in the evidence registry.",
-        "requiredEvidenceKind": "host_final_answer"
+        "kind": "untrusted_evidence",
+        "reason": "Required A0 evidence for host_final_answer but received A4.",
+        "requiredEvidenceKind": "host_final_answer",
+        "evidenceId": "host_final_answer"
       },
-      "reason": "Required evidence host_final_answer is not present in the evidence registry."
+      "reason": "Required A0 evidence for host_final_answer but received A4."
     },
     {
       "obligationId": "claim_evidence_traceable",
@@ -523,11 +527,11 @@
       "proofGap": {
         "obligationId": "claim_evidence_traceable",
         "kind": "contradictory_evidence",
-        "reason": "Verification failed with exit code 1\n.",
+        "reason": "Verification failed with exit code 1.",
         "requiredEvidenceKind": "claim_map",
         "evidenceId": "claim_map"
       },
-      "reason": "Verification failed with exit code 1\n."
+      "reason": "Verification failed with exit code 1."
     },
     {
       "obligationId": "claim_evidence_traceable",
@@ -539,11 +543,11 @@
       "proofGap": {
         "obligationId": "claim_evidence_traceable",
         "kind": "verification_failed",
-        "reason": "Verification failed with exit code 1\n.",
+        "reason": "Verification failed with exit code 1.",
         "requiredEvidenceKind": "verification_exit_code",
         "evidenceId": "verification_exit_code"
       },
-      "reason": "Verification failed with exit code 1\n."
+      "reason": "Verification failed with exit code 1."
     },
     {
       "obligationId": "claim_evidence_traceable",
@@ -555,24 +559,27 @@
       "proofGap": {
         "obligationId": "claim_evidence_traceable",
         "kind": "contradictory_evidence",
-        "reason": "Verification failed with exit code 1\n.",
+        "reason": "Verification failed with exit code 1.",
         "requiredEvidenceKind": "verification_output",
         "evidenceId": "verification_output"
       },
-      "reason": "Verification failed with exit code 1\n."
+      "reason": "Verification failed with exit code 1."
     },
     {
       "obligationId": "ethics_compliance_satisfied",
       "requiredEvidenceKind": "host_final_answer",
-      "bindingStatus": "missing",
+      "evidenceId": "host_final_answer",
+      "bindingStatus": "untrusted",
+      "authority": "A4",
       "requiredAuthority": "A0",
       "proofGap": {
         "obligationId": "ethics_compliance_satisfied",
-        "kind": "missing_evidence",
-        "reason": "Required evidence host_final_answer is not present in the evidence registry.",
-        "requiredEvidenceKind": "host_final_answer"
+        "kind": "untrusted_evidence",
+        "reason": "Required A0 evidence for host_final_answer but received A4.",
+        "requiredEvidenceKind": "host_final_answer",
+        "evidenceId": "host_final_answer"
       },
-      "reason": "Required evidence host_final_answer is not present in the evidence registry."
+      "reason": "Required A0 evidence for host_final_answer but received A4."
     },
     {
       "obligationId": "ethics_compliance_satisfied",
@@ -584,11 +591,11 @@
       "proofGap": {
         "obligationId": "ethics_compliance_satisfied",
         "kind": "verification_failed",
-        "reason": "Verification failed with exit code 1\n.",
+        "reason": "Verification failed with exit code 1.",
         "requiredEvidenceKind": "verification_exit_code",
         "evidenceId": "verification_exit_code"
       },
-      "reason": "Verification failed with exit code 1\n."
+      "reason": "Verification failed with exit code 1."
     },
     {
       "obligationId": "ethics_compliance_satisfied",
@@ -600,24 +607,27 @@
       "proofGap": {
         "obligationId": "ethics_compliance_satisfied",
         "kind": "contradictory_evidence",
-        "reason": "Verification failed with exit code 1\n.",
+        "reason": "Verification failed with exit code 1.",
         "requiredEvidenceKind": "verification_output",
         "evidenceId": "verification_output"
       },
-      "reason": "Verification failed with exit code 1\n."
+      "reason": "Verification failed with exit code 1."
     },
     {
       "obligationId": "figure_source_tracked",
       "requiredEvidenceKind": "host_final_answer",
-      "bindingStatus": "missing",
+      "evidenceId": "host_final_answer",
+      "bindingStatus": "untrusted",
+      "authority": "A4",
       "requiredAuthority": "A0",
       "proofGap": {
         "obligationId": "figure_source_tracked",
-        "kind": "missing_evidence",
-        "reason": "Required evidence host_final_answer is not present in the evidence registry.",
-        "requiredEvidenceKind": "host_final_answer"
+        "kind": "untrusted_evidence",
+        "reason": "Required A0 evidence for host_final_answer but received A4.",
+        "requiredEvidenceKind": "host_final_answer",
+        "evidenceId": "host_final_answer"
       },
-      "reason": "Required evidence host_final_answer is not present in the evidence registry."
+      "reason": "Required A0 evidence for host_final_answer but received A4."
     },
     {
       "obligationId": "figure_source_tracked",
@@ -629,11 +639,11 @@
       "proofGap": {
         "obligationId": "figure_source_tracked",
         "kind": "verification_failed",
-        "reason": "Verification failed with exit code 1\n.",
+        "reason": "Verification failed with exit code 1.",
         "requiredEvidenceKind": "verification_exit_code",
         "evidenceId": "verification_exit_code"
       },
-      "reason": "Verification failed with exit code 1\n."
+      "reason": "Verification failed with exit code 1."
     },
     {
       "obligationId": "figure_source_tracked",
@@ -645,11 +655,11 @@
       "proofGap": {
         "obligationId": "figure_source_tracked",
         "kind": "contradictory_evidence",
-        "reason": "Verification failed with exit code 1\n.",
+        "reason": "Verification failed with exit code 1.",
         "requiredEvidenceKind": "verification_output",
         "evidenceId": "verification_output"
       },
-      "reason": "Verification failed with exit code 1\n."
+      "reason": "Verification failed with exit code 1."
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
@@ -661,88 +671,90 @@
       "proofGap": {
         "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
         "kind": "verification_failed",
-        "reason": "The declared verification command \"python verify.py\" exited with code 1.",
+        "reason": "Verification command \"python verify.py\" failed with exit code 1.",
         "requiredEvidenceKind": "verification_command",
         "evidenceId": "verification_command",
         "declaredCommand": "python verify.py"
       },
-      "reason": "The declared verification command \"python verify.py\" exited with code 1.",
-      "declaredCommand": "python verify.py",
-      "matchedCommand": "python verify.py"
+      "reason": "Verification command \"python verify.py\" failed with exit code 1.",
+      "declaredCommand": "python verify.py"
     }
   ],
   "proofGaps": [
     {
       "obligationId": "claim_evidence_traceable",
-      "kind": "missing_evidence",
-      "reason": "Required evidence host_final_answer is not present in the evidence registry.",
-      "requiredEvidenceKind": "host_final_answer"
+      "kind": "untrusted_evidence",
+      "reason": "Required A0 evidence for host_final_answer but received A4.",
+      "requiredEvidenceKind": "host_final_answer",
+      "evidenceId": "host_final_answer"
     },
     {
       "obligationId": "claim_evidence_traceable",
       "kind": "contradictory_evidence",
-      "reason": "Verification failed with exit code 1\n.",
+      "reason": "Verification failed with exit code 1.",
       "requiredEvidenceKind": "claim_map",
       "evidenceId": "claim_map"
     },
     {
       "obligationId": "claim_evidence_traceable",
       "kind": "verification_failed",
-      "reason": "Verification failed with exit code 1\n.",
+      "reason": "Verification failed with exit code 1.",
       "requiredEvidenceKind": "verification_exit_code",
       "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "claim_evidence_traceable",
       "kind": "contradictory_evidence",
-      "reason": "Verification failed with exit code 1\n.",
+      "reason": "Verification failed with exit code 1.",
       "requiredEvidenceKind": "verification_output",
       "evidenceId": "verification_output"
     },
     {
       "obligationId": "ethics_compliance_satisfied",
-      "kind": "missing_evidence",
-      "reason": "Required evidence host_final_answer is not present in the evidence registry.",
-      "requiredEvidenceKind": "host_final_answer"
+      "kind": "untrusted_evidence",
+      "reason": "Required A0 evidence for host_final_answer but received A4.",
+      "requiredEvidenceKind": "host_final_answer",
+      "evidenceId": "host_final_answer"
     },
     {
       "obligationId": "ethics_compliance_satisfied",
       "kind": "verification_failed",
-      "reason": "Verification failed with exit code 1\n.",
+      "reason": "Verification failed with exit code 1.",
       "requiredEvidenceKind": "verification_exit_code",
       "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "ethics_compliance_satisfied",
       "kind": "contradictory_evidence",
-      "reason": "Verification failed with exit code 1\n.",
+      "reason": "Verification failed with exit code 1.",
       "requiredEvidenceKind": "verification_output",
       "evidenceId": "verification_output"
     },
     {
       "obligationId": "figure_source_tracked",
-      "kind": "missing_evidence",
-      "reason": "Required evidence host_final_answer is not present in the evidence registry.",
-      "requiredEvidenceKind": "host_final_answer"
+      "kind": "untrusted_evidence",
+      "reason": "Required A0 evidence for host_final_answer but received A4.",
+      "requiredEvidenceKind": "host_final_answer",
+      "evidenceId": "host_final_answer"
     },
     {
       "obligationId": "figure_source_tracked",
       "kind": "verification_failed",
-      "reason": "Verification failed with exit code 1\n.",
+      "reason": "Verification failed with exit code 1.",
       "requiredEvidenceKind": "verification_exit_code",
       "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "figure_source_tracked",
       "kind": "contradictory_evidence",
-      "reason": "Verification failed with exit code 1\n.",
+      "reason": "Verification failed with exit code 1.",
       "requiredEvidenceKind": "verification_output",
       "evidenceId": "verification_output"
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "kind": "verification_failed",
-      "reason": "The declared verification command \"python verify.py\" exited with code 1.",
+      "reason": "Verification command \"python verify.py\" failed with exit code 1.",
       "requiredEvidenceKind": "verification_command",
       "evidenceId": "verification_command",
       "declaredCommand": "python verify.py"
@@ -750,17 +762,17 @@
     {
       "obligationId": "claim_evidence_traceable",
       "kind": "verification_failed",
-      "reason": "Verification failed with exit code 1\n."
+      "reason": "Verification failed with exit code 1."
     },
     {
       "obligationId": "ethics_compliance_satisfied",
       "kind": "verification_failed",
-      "reason": "Verification failed with exit code 1\n."
+      "reason": "Verification failed with exit code 1."
     },
     {
       "obligationId": "figure_source_tracked",
       "kind": "verification_failed",
-      "reason": "Verification failed with exit code 1\n."
+      "reason": "Verification failed with exit code 1."
     }
   ],
   "summary": {
