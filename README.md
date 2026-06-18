@@ -174,6 +174,16 @@ npm run dev -- ../normproof-runs/dev-fix-001 --allow-mutation
 
 In controlled mutation mode, NormProof expects changed files to be captured and the verification command to exit `0`. A nonzero verification exit code fails the run.
 
+## Lazy Evidence Pipeline & Security (v0.14.2)
+
+Milestone v0.14.2 introduces architecture hardening to decouple the core evaluation engine from direct filesystem access and ensure secure handling of evidence text.
+
+- **Dynamic Evidence Map**: Core functions accept a lightweight `inputs.evidences` pointer map (`Record<string, EvidencePointer>`) holding only metadata (id, path, present status, byte size).
+- **Filesystem Decoupling**: Pure core operates without direct imports of Node's `fs` module. Reading file content is delegated to an injected async `EvidenceContentReader` callback function.
+- **Lazy Content Loading**: Full text file content is loaded into memory only when specific obligation validation rules explicitly require it. Content is never cached in long-lived state.
+- **Metadata-Only Discovery Scan**: Adapters scan the evidence directory using only lightweight metadata operations (`fs.stat`) without reading files.
+- **Trace Security Hardening**: The `EventLogger` has been hardened to strip potentially sensitive fields (like `content`, `text`, `output`, `gitDiff`, etc.) and truncate string values to 200 characters. Event traces (`run-trace.jsonl`) never contain full evidence payloads or large file contents.
+
 ## Scripts
 
 - `npm run run:init -- <runDir> --workspace <workspace> [--task <task text>] [--mode no-mutation|software-dev] [--allow-mutation] [--verify "<command>"] [--allow-path <glob>] [--forbid-path <glob>]`
