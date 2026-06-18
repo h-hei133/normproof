@@ -1,6 +1,6 @@
 import type { CompiledObligation, CompiledProofGap, VerificationCommandMatch } from "../engine/compiled-obligations.js";
 import type { EvidenceKind, EvidenceRegistry, EvidenceRegistryItem } from "./evidence-registry.js";
-import type { ProofGap } from "./proof-gaps.js";
+import type { ProofGap, ProofGapKind } from "./proof-gaps.js";
 import type { TaskManifest } from "../manifest/task-manifest.js";
 import { isPathAllowed } from "../utils/wildcard-matcher.js";
 import type { EvidenceAuthority } from "../contracts/types.js";
@@ -180,6 +180,42 @@ function bindRequiredEvidence(
   const registryItem = registryItemFor(registry, requiredEvidenceKind);
   const compiledProofGap = proofGapForCompiled(obligation, requiredEvidenceKind);
   const requiredAuthority = requiredAuthorityForEvidence(obligation, requiredEvidenceKind);
+
+  if (registryItem?.error) {
+    const err = registryItem.error;
+    let kind: ProofGapKind = "missing_evidence";
+    let reason = `Required evidence ${requiredEvidenceKind} failed: ${err}`;
+
+    if (err === "missing") {
+      kind = "missing_file";
+      reason = `Required evidence file ${requiredEvidenceKind} is missing.`;
+    } else if (err === "oversized") {
+      kind = "oversized_file";
+      reason = `Required evidence file ${requiredEvidenceKind} is oversized.`;
+    } else if (err.includes("Access denied")) {
+      kind = "unreadable_file";
+      reason = `Access denied to evidence file ${requiredEvidenceKind}: ${err}`;
+    } else if (err.includes("invalid") || err === "invalid") {
+      kind = "invalid_content";
+      reason = `Required evidence file ${requiredEvidenceKind} contains invalid content.`;
+    } else {
+      kind = "unreadable_file";
+      reason = `Failed to read evidence file ${requiredEvidenceKind}: ${err}`;
+    }
+
+    const gap = toProofGap(obligation.id, requiredEvidenceKind, reason, kind, registryItem.id);
+    addProofGapOnce(proofGaps, gap);
+
+    return {
+      obligationId: obligation.id,
+      requiredEvidenceKind,
+      evidenceId: registryItem.id,
+      bindingStatus: "missing",
+      requiredAuthority,
+      proofGap: gap,
+      reason
+    };
+  }
 
   if (compiledProofGap) {
     const status = bindingStatusForProofGap(compiledProofGap);

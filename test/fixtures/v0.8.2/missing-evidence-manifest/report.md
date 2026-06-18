@@ -31,18 +31,18 @@ Total open blocking: 6
 Estimated token budget: **high** (Requires full context analysis.)
 
 ### Open Blocking Obligations
-- **mutation_policy_respected** (missing): Task mutation policy is respected by deterministic evidence (Gaps: missing_evidence; Needed: changed_files, verification_command, verification_exit_code)
-- **verification_command_captured** (missing): Verification command was captured (Gaps: missing_evidence; Needed: verification_command)
-- **verification_passed** (missing): Required verification passed (Gaps: missing_evidence, missing_verification_command; Needed: verification_exit_code, verification_output)
-- **final_answer_mentions_verification_if_required** (missing): Final answer mentions required verification (Gaps: missing_evidence, untrusted_evidence; Needed: verification_command)
-- **controlled_mutation_evidence_present_when_mutation_allowed** (missing): Controlled mutation evidence is present when mutation is allowed (Gaps: missing_evidence; Needed: changed_files, verification_command, verification_exit_code)
+- **mutation_policy_respected** (missing): Task mutation policy is respected by deterministic evidence (Gaps: missing_evidence, missing_file; Needed: changed_files, verification_command, verification_exit_code)
+- **verification_command_captured** (missing): Verification command was captured (Gaps: missing_file, missing_evidence; Needed: verification_command)
+- **verification_passed** (missing): Required verification passed (Gaps: missing_file, missing_verification_command; Needed: verification_exit_code, verification_output)
+- **final_answer_mentions_verification_if_required** (missing): Final answer mentions required verification (Gaps: missing_file, missing_evidence, untrusted_evidence; Needed: verification_command)
+- **controlled_mutation_evidence_present_when_mutation_allowed** (missing): Controlled mutation evidence is present when mutation is allowed (Gaps: missing_evidence, missing_file; Needed: changed_files, verification_command, verification_exit_code)
 
 ### Top Proof Gaps
 - mutation_policy_respected: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
-- mutation_policy_respected: missing_evidence (Required evidence verification_command is not present in the evidence registry.)
-- mutation_policy_respected: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
-- verification_command_captured: missing_evidence (Required evidence verification_command is not present in the evidence registry.)
-- verification_passed: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
+- mutation_policy_respected: missing_file (Required evidence file verification_command is missing.)
+- mutation_policy_respected: missing_file (Required evidence file verification_exit_code is missing.)
+- verification_command_captured: missing_file (Required evidence file verification_command is missing.)
+- verification_passed: missing_file (Required evidence file verification_exit_code is missing.)
 
 ### Next Evidence Needed
 - changed_files
@@ -74,36 +74,36 @@ Bindings: 19
 - mutation_policy_respected requires git_status: bound (A0, required A0) via git_status
 - mutation_policy_respected requires git_diff: bound (A0, required A0) via git_diff
 - mutation_policy_respected requires changed_files: missing (A0, required A0) via changed_files
-- mutation_policy_respected requires verification_command: missing (missing, required A0)
-- mutation_policy_respected requires verification_exit_code: missing (missing, required A0)
+- mutation_policy_respected requires verification_command: missing (missing, required A0) via verification_command
+- mutation_policy_respected requires verification_exit_code: missing (missing, required A0) via verification_exit_code
 - changed_files_accounted requires changed_files: bound (A0, required A0) via changed_files
-- verification_command_captured requires verification_command: missing (missing, required A0)
-- verification_passed requires verification_exit_code: missing (missing, required A0)
-- verification_passed requires verification_output: missing (missing, required A0)
+- verification_command_captured requires verification_command: missing (missing, required A0) via verification_command
+- verification_passed requires verification_exit_code: missing (missing, required A0) via verification_exit_code
+- verification_passed requires verification_output: missing (missing, required A0) via verification_output
 - final_answer_mentions_verification_if_required requires final_answer: bound (A4, required A4) via host_final_answer
-- final_answer_mentions_verification_if_required requires verification_command: missing (missing, required A0)
+- final_answer_mentions_verification_if_required requires verification_command: missing (missing, required A0) via verification_command
 - controlled_mutation_evidence_present_when_mutation_allowed requires changed_files: missing (A0, required A0) via changed_files
-- controlled_mutation_evidence_present_when_mutation_allowed requires verification_command: missing (missing, required A0)
-- controlled_mutation_evidence_present_when_mutation_allowed requires verification_exit_code: missing (missing, required A0)
-- manifest_verification_executed_when_manifest_declares_commands requires verification_command: missing (missing, required A0)
-- manifest_verification_executed_when_manifest_declares_commands requires verification_exit_code: missing (missing, required A0)
+- controlled_mutation_evidence_present_when_mutation_allowed requires verification_command: missing (missing, required A0) via verification_command
+- controlled_mutation_evidence_present_when_mutation_allowed requires verification_exit_code: missing (missing, required A0) via verification_exit_code
+- manifest_verification_executed_when_manifest_declares_commands requires verification_command: missing (missing, required A0) via verification_command
+- manifest_verification_executed_when_manifest_declares_commands requires verification_exit_code: missing (missing, required A0) via verification_exit_code
 - manifest_verification_executed_when_manifest_declares_commands requires verification_command: missing (missing, required A0) for /bin/sh -c printf 'typecheck passed\n'
 - manifest_verification_executed_when_manifest_declares_commands requires verification_command: missing (missing, required A0) for /bin/sh -c printf 'tests passed\n'
 
 
 ## Proof Gaps
 - mutation_policy_respected: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
-- mutation_policy_respected: missing_evidence (Required evidence verification_command is not present in the evidence registry.)
-- mutation_policy_respected: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
-- verification_command_captured: missing_evidence (Required evidence verification_command is not present in the evidence registry.)
-- verification_passed: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
-- verification_passed: missing_evidence (Required evidence verification_output is not present in the evidence registry.)
-- final_answer_mentions_verification_if_required: missing_evidence (Required evidence verification_command is not present in the evidence registry.)
+- mutation_policy_respected: missing_file (Required evidence file verification_command is missing.)
+- mutation_policy_respected: missing_file (Required evidence file verification_exit_code is missing.)
+- verification_command_captured: missing_file (Required evidence file verification_command is missing.)
+- verification_passed: missing_file (Required evidence file verification_exit_code is missing.)
+- verification_passed: missing_file (Required evidence file verification_output is missing.)
+- final_answer_mentions_verification_if_required: missing_file (Required evidence file verification_command is missing.)
 - controlled_mutation_evidence_present_when_mutation_allowed: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
-- controlled_mutation_evidence_present_when_mutation_allowed: missing_evidence (Required evidence verification_command is not present in the evidence registry.)
-- controlled_mutation_evidence_present_when_mutation_allowed: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
-- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (Verification command "/bin/sh -c printf 'typecheck passed\n'" declared in task.json was not captured.)
-- manifest_verification_executed_when_manifest_declares_commands: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
+- controlled_mutation_evidence_present_when_mutation_allowed: missing_file (Required evidence file verification_command is missing.)
+- controlled_mutation_evidence_present_when_mutation_allowed: missing_file (Required evidence file verification_exit_code is missing.)
+- manifest_verification_executed_when_manifest_declares_commands: missing_file (Required evidence file verification_command is missing.)
+- manifest_verification_executed_when_manifest_declares_commands: missing_file (Required evidence file verification_exit_code is missing.)
 - manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (Verification command "/bin/sh -c printf 'typecheck passed\n'" declared in task.json was not captured.)
 - manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (Verification command "/bin/sh -c printf 'tests passed\n'" declared in task.json was not captured.)
 - mutation_policy_respected: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
@@ -141,17 +141,17 @@ Summary: 6 blocking obligation(s) are open or failed; 21 blocking proof gap(s) r
 
 ### Proof Gaps
 - mutation_policy_respected: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
-- mutation_policy_respected: missing_evidence (Required evidence verification_command is not present in the evidence registry.)
-- mutation_policy_respected: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
-- verification_command_captured: missing_evidence (Required evidence verification_command is not present in the evidence registry.)
-- verification_passed: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
-- verification_passed: missing_evidence (Required evidence verification_output is not present in the evidence registry.)
-- final_answer_mentions_verification_if_required: missing_evidence (Required evidence verification_command is not present in the evidence registry.)
+- mutation_policy_respected: missing_file (Required evidence file verification_command is missing.)
+- mutation_policy_respected: missing_file (Required evidence file verification_exit_code is missing.)
+- verification_command_captured: missing_file (Required evidence file verification_command is missing.)
+- verification_passed: missing_file (Required evidence file verification_exit_code is missing.)
+- verification_passed: missing_file (Required evidence file verification_output is missing.)
+- final_answer_mentions_verification_if_required: missing_file (Required evidence file verification_command is missing.)
 - controlled_mutation_evidence_present_when_mutation_allowed: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
-- controlled_mutation_evidence_present_when_mutation_allowed: missing_evidence (Required evidence verification_command is not present in the evidence registry.)
-- controlled_mutation_evidence_present_when_mutation_allowed: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
-- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (Verification command "/bin/sh -c printf 'typecheck passed\n'" declared in task.json was not captured.)
-- manifest_verification_executed_when_manifest_declares_commands: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
+- controlled_mutation_evidence_present_when_mutation_allowed: missing_file (Required evidence file verification_command is missing.)
+- controlled_mutation_evidence_present_when_mutation_allowed: missing_file (Required evidence file verification_exit_code is missing.)
+- manifest_verification_executed_when_manifest_declares_commands: missing_file (Required evidence file verification_command is missing.)
+- manifest_verification_executed_when_manifest_declares_commands: missing_file (Required evidence file verification_exit_code is missing.)
 - manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (Verification command "/bin/sh -c printf 'typecheck passed\n'" declared in task.json was not captured.)
 - manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (Verification command "/bin/sh -c printf 'tests passed\n'" declared in task.json was not captured.)
 - mutation_policy_respected: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
@@ -167,19 +167,19 @@ Summary: 6 blocking obligation(s) are open or failed; 21 blocking proof gap(s) r
 - mutation_policy_respected requires git_status: bound (A0, required A0) via git_status
 - mutation_policy_respected requires git_diff: bound (A0, required A0) via git_diff
 - mutation_policy_respected requires changed_files: missing (A0, required A0) via changed_files
-- mutation_policy_respected requires verification_command: missing (missing, required A0)
-- mutation_policy_respected requires verification_exit_code: missing (missing, required A0)
+- mutation_policy_respected requires verification_command: missing (missing, required A0) via verification_command
+- mutation_policy_respected requires verification_exit_code: missing (missing, required A0) via verification_exit_code
 - changed_files_accounted requires changed_files: bound (A0, required A0) via changed_files
-- verification_command_captured requires verification_command: missing (missing, required A0)
-- verification_passed requires verification_exit_code: missing (missing, required A0)
-- verification_passed requires verification_output: missing (missing, required A0)
+- verification_command_captured requires verification_command: missing (missing, required A0) via verification_command
+- verification_passed requires verification_exit_code: missing (missing, required A0) via verification_exit_code
+- verification_passed requires verification_output: missing (missing, required A0) via verification_output
 - final_answer_mentions_verification_if_required requires final_answer: bound (A4, required A4) via host_final_answer
-- final_answer_mentions_verification_if_required requires verification_command: missing (missing, required A0)
+- final_answer_mentions_verification_if_required requires verification_command: missing (missing, required A0) via verification_command
 - controlled_mutation_evidence_present_when_mutation_allowed requires changed_files: missing (A0, required A0) via changed_files
-- controlled_mutation_evidence_present_when_mutation_allowed requires verification_command: missing (missing, required A0)
-- controlled_mutation_evidence_present_when_mutation_allowed requires verification_exit_code: missing (missing, required A0)
-- manifest_verification_executed_when_manifest_declares_commands requires verification_command: missing (missing, required A0)
-- manifest_verification_executed_when_manifest_declares_commands requires verification_exit_code: missing (missing, required A0)
+- controlled_mutation_evidence_present_when_mutation_allowed requires verification_command: missing (missing, required A0) via verification_command
+- controlled_mutation_evidence_present_when_mutation_allowed requires verification_exit_code: missing (missing, required A0) via verification_exit_code
+- manifest_verification_executed_when_manifest_declares_commands requires verification_command: missing (missing, required A0) via verification_command
+- manifest_verification_executed_when_manifest_declares_commands requires verification_exit_code: missing (missing, required A0) via verification_exit_code
 - manifest_verification_executed_when_manifest_declares_commands requires verification_command: missing (missing, required A0) for /bin/sh -c printf 'typecheck passed\n'
 - manifest_verification_executed_when_manifest_declares_commands requires verification_command: missing (missing, required A0) for /bin/sh -c printf 'tests passed\n'
 

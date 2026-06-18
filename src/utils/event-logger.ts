@@ -18,15 +18,27 @@ function sanitizeMetadata(metadata?: Record<string, unknown>): Record<string, un
       continue;
     }
     if (typeof value === "string") {
-      if (value.length > 200) {
-        sanitized[key] = value.slice(0, 200) + "... (truncated)";
+      const isProseKey = key === "reason" || key === "summary" || key === "message" || key === "title";
+      const maxLen = isProseKey ? 100 : 200;
+      let cleanValue = value;
+      if (isProseKey) {
+        cleanValue = value.replace(/\r?\n|\r/g, " ").trim();
+      }
+      if (cleanValue.length > maxLen) {
+        sanitized[key] = cleanValue.slice(0, maxLen) + "... (truncated)";
       } else {
-        sanitized[key] = value;
+        sanitized[key] = cleanValue;
       }
     } else if (Array.isArray(value)) {
       sanitized[key] = value.map((item) => {
         if (typeof item === "string") {
-          return item.length > 200 ? item.slice(0, 200) + "... (truncated)" : item;
+          const isProseKey = key === "reason" || key === "summary" || key === "message" || key === "title";
+          const maxLen = isProseKey ? 100 : 200;
+          let cleanValue = item;
+          if (isProseKey) {
+            cleanValue = item.replace(/\r?\n|\r/g, " ").trim();
+          }
+          return cleanValue.length > maxLen ? cleanValue.slice(0, maxLen) + "... (truncated)" : cleanValue;
         }
         if (typeof item === "object" && item !== null) {
           return sanitizeMetadata(item as Record<string, unknown>);

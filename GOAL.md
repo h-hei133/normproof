@@ -1,191 +1,194 @@
-Project Milestone: v0.14.2 - Architecture Hardening, Lazy Evidence Access, and Legacy Eradication
+Project Milestone: v0.14.3 - Contract Freeze, Boundary Closure, and v0.14 Hardening Completion
 
-1. Version Completion Requirements
+1. Version Purpose
 
-- Legacy Input Eradication:
-  Completely remove legacy flat evidence fields from the core execution contract. The core must not know field names such as verificationExitCode, verificationOutput, packageScriptsJson, dataAnalysisAssertionsJson, or claimMapJson.
-  The old normalizeRunInputs function must be deleted from src/legacy/truth-kernel.ts. Any backward compatibility conversion must live only at the outer boundary, such as test setup or adapter input normalization.
+v0.14.3 is not a new capability milestone.
 
-- Evidence Pointer Model:
-  Replace eager evidence text injection with a pointer based evidence map.
-  The central evidence structure must be shaped around:
-  Record<string, EvidencePointer>
-  where EvidencePointer contains only lightweight file state:
-  id, path, present, byteSize, contentLoaded, and optional hash or modified time.
-  Full file text must never be stored in the normal run input object.
+Its purpose is to complete the v0.14 hardening series by closing the remaining boundary gaps left after v0.14.2.
 
-- Lazy Evidence Content Access:
-  Introduce an async evidence content reader interface and implementation.
-  The contract layer may define the type, but filesystem access must stay outside the pure core.
-  Core logic may receive a reader capability only when a closure rule explicitly requires text parsing.
-  Content loading must be opt in, obligation scoped, and auditable.
+The system must leave this milestone with a frozen core input contract, strict evidence pointer discipline, precise evidence error reporting, safe trace output, and clear separation between adapter state and core state.
 
-- Trace Payload Protection:
-  Event logging must never serialize full evidence file contents.
-  The run trace must include only lightweight evidence facts such as evidence id, path, present flag, byte size, hash, and obligation binding status.
-  Any full text payload inside run-trace.jsonl is a release blocker.
+2. Version Completion Requirements
 
-- Domain Neutral Core:
-  The truth kernel, verdict aggregation, obligation evaluation, and evidence binding logic must operate on generic evidence keys and evidence pointers.
-  Domain meaning belongs to norm packs, closure rules, verifiers, adapters, and test fixtures, not to the core state machine.
+- RunInput Contract Freeze:
+  Every object passed into the core as RunInputs must be explicitly typed as RunInputs.
+  It must contain only runId, taskText, taskAllowsMutation, and evidences.
+  It must not carry taskManifestText, runMetadataJson, verification output text, final answer text, git diff text, package script text, or any old flat evidence field.
 
-2. Development Constraints
+- Adapter State Separation:
+  task manifest text, run metadata text, repair plan text, and validation-only text may exist inside adapters as local variables.
+  They may be parsed before calling core or passed through explicit options.
+  They must not be hidden inside RunInputs.
 
-- Initial Scan Must Be Metadata Only:
-  The adapter initial evidence scan must use directory listing and file stat operations.
-  It must not call readFile or otherwise load full content during initial evidence discovery.
-  Missing or empty evidence directories must produce an empty evidence map without crashing.
+- Strict Path Containment:
+  Filesystem backed evidence readers must reject any pointer whose resolved file target is outside the allowed run directory or scenario directory.
+  The containment check must not rely only on string prefix comparison.
+  It must use a robust relative path check and reject upward traversal and absolute escape cases.
 
-- Content Loading Must Be Explicit:
-  readEvidenceContent may be called only from code paths that genuinely need text inspection.
-  Examples include checking whether a final answer is non empty, checking whether a final answer mentions a verifier outcome, or parsing a small structured evidence file.
-  Presence checks, size checks, and simple existence obligations must not load content.
+- Explicit Legacy Fallback:
+  Evidence registry placeholder generation must not use a default hardcoded legacy evidence list unless a caller explicitly opts into legacy fallback behavior.
+  The preferred sources of placeholder kinds are compiled obligations and explicit knownKinds options.
+  Legacy fallback must be visible at the call site.
 
-- Boundary Ownership:
-  Adapters own filesystem discovery.
-  Contracts own shared types.
-  Core owns obligation state, evidence binding, proof gaps, and verdict aggregation.
-  Verifiers own semantic parsing and command result interpretation.
-  Event logging owns safe serialization.
-  No layer may silently promote host text, report text, or model text into terminal proof.
+- Evidence Error to Proof Gap:
+  EvidencePointer.error must be treated as a first class signal.
+  Missing, unreadable, oversized, denied, invalid, and read_error states must be mapped into clear proof gap reasons where relevant.
+  A blank string returned from content loading must not erase the underlying error cause.
 
-- Backward Compatibility Location:
-  If old tests or old fixtures still provide legacy flat inputs, conversion must happen in test helpers or adapter level compatibility wrappers.
-  The core and truth kernel must receive only the new evidence pointer map.
+- Trace Strict Mode:
+  run-trace.jsonl must remain machine safe by default.
+  Trace metadata should prioritize ids, statuses, sizes, kinds, authorities, and linkage fields.
+  Human text fields such as reason, summary, and message must be either removed from metadata or aggressively reduced to safe bounded diagnostic labels.
+  Full evidence payloads, model generated explanations, host answers, reports, and command output must never appear in trace logs.
 
-- Asynchronous Safety:
-  Lazy content reading must be asynchronous.
-  If a file disappears between scan time and read time, the reader must return a safe missing state instead of throwing an unhandled error.
-  Permission errors, oversized files, invalid encoding, and deleted files must degrade into explicit proof gaps.
+- v0.14 Documentation Alignment:
+  GOAL.md may be updated by this milestone.
+  README or docs may be updated only if needed to describe the frozen v0.14 contract.
+  Documentation must describe the v0.14 architecture as evidence pointer first, lazy content only, adapter owned IO, and domain neutral core.
 
-3. Project Structure Constraints
+3. Development Constraints
 
-- Shared Types:
-  Define EvidencePointer, EvidenceMap, EvidenceContentReader, and EvidenceContentResult in the shared contracts area.
+- No New Domain Work:
+  Do not add new domain packs.
+  Do not add new semantic obligations unless required to test the hardening behavior.
+  Do not expand product scope beyond closing v0.14 gaps.
 
-- Filesystem Implementation:
-  Put the filesystem backed reader implementation outside the pure core.
-  The implementation may live in an adapter or evidence IO module.
-  The pure core must not import fs, path scanning utilities, or adapter files.
+- No Broad Rewrite:
+  Prefer small typed edits.
+  Preserve existing behavior unless the current behavior violates the v0.14 contract.
+  Keep changes easy to inspect.
 
-- Legacy Area:
-  src/legacy may remain as an entry point compatibility shell, but it must not contain domain specific evidence mappings.
-  It must not recreate normalizeRunInputs under a different name.
+- Pure Core:
+  Core modules must not import filesystem APIs.
+  Core modules must not import adapter modules.
+  Core modules must not depend on fixed domain evidence keys except where an existing software norm closure rule explicitly requires them.
 
-- No Circular Dependency:
-  The engine, adapters, contracts, event logger, and lazy reader must have one way dependency flow.
-  Contracts must not import implementation modules.
-  Core must not import adapters.
-  Adapters may call core, not the reverse.
+- Adapter Owned IO:
+  Directory scanning, stat calls, file reading, and containment checks belong to adapter or IO boundary code.
+  Core receives pointers and reader capability, not direct filesystem access.
+
+- Error Preservation:
+  If content loading fails, the error must stay attached to the evidence pointer or be returned through a typed result.
+  The next layer must be able to explain whether proof is missing because the file is absent, unreadable, oversized, denied, or invalid.
+
+- Safe Trace:
+  The trace logger must be safe even if callers accidentally pass a large or sensitive metadata object.
+  Unknown metadata keys must be dropped.
+  Large strings must not survive into run-trace.jsonl.
 
 4. Execution Methodology
 
 - Step 1:
-  Define the new evidence pointer types in the shared contract layer.
-  Replace the old run input shape with an evidenceMap based shape.
+  Audit all RunInputs construction sites.
+  Add explicit RunInputs annotations where useful.
+  Remove any extra runtime properties from RunInputs objects.
 
 - Step 2:
-  Delete normalizeRunInputs from src/legacy/truth-kernel.ts.
-  Remove all legacy flat field reads from the core path.
-  Update truth kernel logic to query evidenceMap entries and their pointer state.
+  Move manifest text, run metadata text, repair plan text, and validation-only text into adapter local variables or explicit options.
+  Do not attach them to RunInputs.
 
 - Step 3:
-  Refactor evidence registry and evidence binding to consume EvidencePointer entries.
-  Evidence presence and size must be derived from the pointer map, not from loaded text.
+  Replace prefix based path containment checks with robust relative path containment.
+  Add tests for sibling directory escape, upward traversal, absolute escape, and normal allowed reads.
 
 - Step 4:
-  Implement the async content reader contract and filesystem backed implementation.
-  Apply it only to closure checks that explicitly require content.
-  Every call site must state which obligation or closure rule requested the content.
+  Change evidence registry legacy fallback into an explicit option.
+  Ensure normal registry construction prefers compiledObligations.requiredEvidence and knownKinds.
+  Add tests proving the registry does not invent domain specific placeholders unless the caller opts in.
 
 - Step 5:
-  Refactor adapter evidence discovery to scan the evidence directory with metadata operations only.
-  Populate evidenceMap with id, path, present, byteSize, contentLoaded false, and optional hash or modified time.
+  Add a small evidence error helper if needed.
+  Use it in final answer, verification, package script, and mutation related closure checks where content read failure changes the proof gap explanation.
 
 - Step 6:
-  Harden EventLogger serialization.
-  Ensure trace events record only evidence identifiers and lightweight pointer facts.
-  Add a guard or sanitizer that rejects or strips content fields before writing run-trace.jsonl.
+  Tighten EventLogger safe metadata filtering.
+  Prefer machine fields over prose fields.
+  Ensure reason, summary, and message cannot carry long user text or evidence snippets into trace metadata.
 
 - Step 7:
-  Update all unit and integration fixtures to construct the new evidenceMap shape.
-  If compatibility helpers are needed, keep them outside the core.
-  Do not weaken assertions to make tests pass.
+  Add or strengthen tests:
+  RunInputs rejects or avoids extra old fields at construction sites.
+  Adapter local text does not leak into RunInputs.
+  Path containment rejects escape attempts.
+  Registry fallback is explicit.
+  Oversized evidence becomes a specific proof gap.
+  Unreadable evidence becomes a specific proof gap.
+  Blank final answer remains missing.
+  Trace logs drop unknown large text fields.
 
 - Step 8:
-  Add focused negative tests:
-  core cannot read legacy flat fields;
-  initial scan does not read full file contents;
-  missing evidence file during lazy read becomes a proof gap;
-  trace output contains no full evidence payload;
-  large evidence files do not inflate run input memory or trace size.
+  Run npm run typecheck.
+  Run npm test.
+  Inspect trace output behavior through tests or a generated fixture.
 
 5. End and Exit Criteria
 
 - Type Strictness:
   npm run typecheck must pass with zero errors.
-  The new EvidencePointer and EvidenceMap types must be used consistently.
 
 - Test Integrity:
-  npm test must pass with all existing tests.
-  All 133 unit and integration tests must remain green or be updated honestly to the new input contract.
-  New negative tests for lazy loading and trace protection must pass.
+  npm test must pass completely.
+  The expected passing count must include all new hardening tests.
 
-- Core Purity:
-  The core path must not contain legacy flat evidence property reads.
-  The truth kernel must not contain domain specific evidence field mappings.
-  The core must not import filesystem APIs or adapter implementations.
+- RunInputs Purity:
+  No core-bound RunInputs object may contain hidden old flat fields or full text evidence fields.
 
-- Metadata Footprint:
-  Initial evidence scan must store only metadata.
-  contentLoaded must remain false after scan.
-  Full content may appear only inside explicit lazy read results and must not be stored back into the long lived run input state.
+- Filesystem Boundary:
+  Evidence content readers must safely reject path escape attempts.
+  The pure core must remain free of filesystem imports.
 
-- Trace Purity:
-  Manual or automated inspection must confirm run-trace.jsonl does not contain full evidence text.
-  Trace entries may include id, path, present, byteSize, hash, authority, status, and obligation linkage only.
+- Registry Neutrality:
+  Placeholder evidence kinds must come from compiled obligations or explicit caller options.
+  Legacy fallback must be opt in.
 
-- Not Proven Discipline:
-  If lazy content is missing, unreadable, too large, or invalid, the affected obligation must become not_proven or failed with an explicit proof gap.
-  The system must not substitute final answer text, report text, or host claims for missing terminal evidence.
+- Precise Proof Gaps:
+  Evidence read errors must become useful proof gap reasons rather than generic missing text.
+
+- Trace Safety:
+  run-trace.jsonl must remain free of full evidence payloads, host final answers, reports, large command outputs, and arbitrary large strings.
 
 - Commit Permission:
-  After typecheck passes, tests pass, and trace purity is verified, a local commit is authorized.
-  Use a concise commit message that states the v0.14.2 architecture hardening result.
+  After typecheck passes, tests pass, and trace safety is verified, a commit is authorized.
+  Use a concise commit message for v0.14.3 contract hardening.
 
 6. Structural Clarity Rules
 
-- Separate metadata from content.
-  Metadata is allowed in run state, trace state, ledger state, and event summaries.
-  Content is transient and loaded only for a specific semantic check.
+- The core contract is now frozen for the v0.14 line.
+  Future domains must not add fields to RunInputs.
 
-- Separate discovery from judgment.
-  Adapter discovery only tells the system what evidence pointers exist.
-  Core judgment decides whether obligations are satisfied, failed, or not proven.
+- The evidence map is the only normal evidence input surface.
+  Content is transient and loaded only for a specific check.
 
-- Separate compatibility from purity.
-  Old input shapes may be converted at the outer boundary, but the core must only see the new shape.
+- The registry records evidence pointer state.
+  Verifiers and closure rules perform content interpretation.
 
-- Separate evidence existence from evidence proof.
-  A present file does not automatically prove an obligation.
-  It only supplies a pointer that a closure rule may inspect or bind.
+- Adapters translate messy external state into clean evidence pointers.
+  They do not decide terminal truth.
+
+- Trace is for safe machine diagnosis.
+  It is not a place to store evidence content or human narrative.
 
 7. Risk Mitigation
 
-- Token and Memory Protection:
-  Pointer based evidence state prevents large evidence files from entering prompts, traces, run inputs, or long lived memory by default.
+- Prevent Hidden Regression:
+  Explicit RunInputs construction prevents old fields from quietly returning.
 
-- Sensitive Data Protection:
-  Trace logs must never contain raw file payloads.
-  This reduces accidental leakage through diagnostics and black box logs.
+- Prevent Path Escape:
+  Relative path containment protects filesystem backed readers from unsafe pointer paths.
 
-- Race Safety:
-  If the host deletes or changes evidence between scan and lazy read, the system must produce a safe proof gap instead of crashing.
+- Prevent Domain Drift:
+  Explicit registry fallback prevents core from becoming a hidden domain key catalog.
 
-- Expansion Safety:
-  Adding a new domain must not require adding new fields to RunInputs or new branches in truth-kernel.ts.
-  A new domain should add norm pack definitions, verifier logic, evidence files, and fixtures without changing the core evidence input contract.
+- Prevent Weak Proof Gaps:
+  Propagating evidence errors makes not proven outcomes explainable and repairable.
 
-- Regression Safety:
-  Do not use broad rewrites that obscure behavior changes.
-  Keep the migration mechanical, typed, and fixture backed.
+- Prevent Trace Leakage:
+  Strict metadata filtering keeps traces small, safe, and stable.
+
+8. Non Goals
+
+- No new domain pack.
+- No new adapter family.
+- No user interface work.
+- No automatic repair execution.
+- No large refactor outside the v0.14 hardening boundary.

@@ -66,17 +66,36 @@ describe("EventLogger", () => {
     expect(metadata).toHaveProperty("blocking");
   });
 
-  it("truncates long string values in metadata to 200 characters", () => {
+  it("truncates long string values in metadata", () => {
     const logger = new EventLogger();
     const longReason = "x".repeat(500);
-    logger.info("test", "Event with long data", { reason: longReason });
+    const longPath = "y".repeat(500);
+    logger.info("test", "Event with long data", { reason: longReason, path: longPath });
+
+    const events = logger.getEvents();
+    expect(events).toHaveLength(1);
+
+    // Prose key (reason) should be truncated to 100 chars
+    const reasonField = events[0].metadata!.reason as string;
+    expect(reasonField.length).toBeLessThanOrEqual(115); // 100 + "... (truncated)"
+    expect(reasonField).toContain("(truncated)");
+
+    // Allowed non-prose key (path) should be truncated to 200 chars
+    const pathField = events[0].metadata!.path as string;
+    expect(pathField.length).toBeLessThanOrEqual(215); // 200 + "... (truncated)"
+    expect(pathField).toContain("(truncated)");
+  });
+
+  it("strips newlines from prose keys in metadata", () => {
+    const logger = new EventLogger();
+    logger.info("test", "Event with newlines", {
+      reason: "Line1\nLine2\rLine3\r\nLine4"
+    });
 
     const events = logger.getEvents();
     expect(events).toHaveLength(1);
     const reasonField = events[0].metadata!.reason as string;
-    expect(reasonField.length).toBeLessThanOrEqual(215); // 200 + "... (truncated)"
-    expect(reasonField).toContain("(truncated)");
-    expect(reasonField).not.toBe(longReason);
+    expect(reasonField).toBe("Line1 Line2 Line3 Line4");
   });
 
   it("writes JSONL trace without banned content keys", async () => {

@@ -1,5 +1,5 @@
 import { readFile, writeFile, mkdir } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join, resolve, relative, isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
 import { logger } from "../../utils/event-logger.js";
 import {
@@ -62,7 +62,10 @@ export async function runVirtualHost(scenarioDirInput: string): Promise<void> {
       const absolutePath = resolve(absoluteScenarioDir, pointer.path);
 
       // Containment check
-      if (!absolutePath.startsWith(absoluteScenarioDir)) {
+      const relativePath = relative(absoluteScenarioDir, absolutePath);
+      const isContained = !relativePath.startsWith("..") && !isAbsolute(relativePath);
+
+      if (!isContained) {
         return { content: null, error: "Access denied: Path is outside the scenario directory." };
       }
 

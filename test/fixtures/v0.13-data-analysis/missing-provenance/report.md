@@ -31,14 +31,14 @@ Total open blocking: 2
 Estimated token budget: **high** (Requires full context analysis.)
 
 ### Open Blocking Obligations
-- **chart_provenance_traceable** (missing): Chart claims have clear data cleaning and filtering traceability (Gaps: missing_evidence; Needed: changed_files, verification_command, verification_output, verification_exit_code)
-- **causal_logic_respected** (missing): Causal logic in the final answer is backed by rigorous statistical evidence (Gaps: untrusted_evidence, missing_evidence; Needed: host_final_answer, data_analysis_assertions, verification_exit_code, verification_output)
+- **chart_provenance_traceable** (missing): Chart claims have clear data cleaning and filtering traceability (Gaps: missing_file, missing_evidence; Needed: changed_files, verification_command, verification_output, verification_exit_code)
+- **causal_logic_respected** (missing): Causal logic in the final answer is backed by rigorous statistical evidence (Gaps: untrusted_evidence, missing_file, missing_evidence; Needed: host_final_answer, data_analysis_assertions, verification_exit_code, verification_output)
 
 ### Top Proof Gaps
-- chart_provenance_traceable: missing_evidence (Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.)
-- chart_provenance_traceable: missing_evidence (Required evidence verification_command is not present in the evidence registry.)
-- chart_provenance_traceable: missing_evidence (Required evidence verification_output is not present in the evidence registry.)
-- chart_provenance_traceable: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
+- chart_provenance_traceable: missing_file (Required evidence file changed_files is missing.)
+- chart_provenance_traceable: missing_file (Required evidence file verification_command is missing.)
+- chart_provenance_traceable: missing_file (Required evidence file verification_output is missing.)
+- chart_provenance_traceable: missing_file (Required evidence file verification_exit_code is missing.)
 - causal_logic_respected: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
 
 ### Next Evidence Needed
@@ -70,26 +70,26 @@ Authorities: A1=1, A0=1, A4=1
 Bindings: 11
 - final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
 - data_schema_declared requires package_scripts: bound (A0, required A0) via package_scripts
-- chart_provenance_traceable requires changed_files: missing (missing, required A0)
-- chart_provenance_traceable requires verification_command: missing (missing, required A0)
-- chart_provenance_traceable requires verification_output: missing (missing, required A0)
-- chart_provenance_traceable requires verification_exit_code: missing (missing, required A0)
+- chart_provenance_traceable requires changed_files: missing (missing, required A0) via changed_files
+- chart_provenance_traceable requires verification_command: missing (missing, required A0) via verification_command
+- chart_provenance_traceable requires verification_output: missing (missing, required A0) via verification_output
+- chart_provenance_traceable requires verification_exit_code: missing (missing, required A0) via verification_exit_code
 - causal_logic_respected requires host_final_answer: untrusted (A4, required A0) via host_final_answer
-- causal_logic_respected requires data_analysis_assertions: missing (missing, required A0)
-- causal_logic_respected requires verification_exit_code: missing (missing, required A0)
-- causal_logic_respected requires verification_output: missing (missing, required A0)
+- causal_logic_respected requires data_analysis_assertions: missing (missing, required A0) via data_analysis_assertions
+- causal_logic_respected requires verification_exit_code: missing (missing, required A0) via verification_exit_code
+- causal_logic_respected requires verification_output: missing (missing, required A0) via verification_output
 - manifest_verification_executed_when_manifest_declares_commands requires verification_command: missing (missing, required A0) for python verify.py
 
 
 ## Proof Gaps
-- chart_provenance_traceable: missing_evidence (Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.)
-- chart_provenance_traceable: missing_evidence (Required evidence verification_command is not present in the evidence registry.)
-- chart_provenance_traceable: missing_evidence (Required evidence verification_output is not present in the evidence registry.)
-- chart_provenance_traceable: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
+- chart_provenance_traceable: missing_file (Required evidence file changed_files is missing.)
+- chart_provenance_traceable: missing_file (Required evidence file verification_command is missing.)
+- chart_provenance_traceable: missing_file (Required evidence file verification_output is missing.)
+- chart_provenance_traceable: missing_file (Required evidence file verification_exit_code is missing.)
 - causal_logic_respected: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
-- causal_logic_respected: missing_evidence (Required evidence data_analysis_assertions is not present in the evidence registry.)
-- causal_logic_respected: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
-- causal_logic_respected: missing_evidence (Required evidence verification_output is not present in the evidence registry.)
+- causal_logic_respected: missing_file (Required evidence file data_analysis_assertions is missing.)
+- causal_logic_respected: missing_file (Required evidence file verification_exit_code is missing.)
+- causal_logic_respected: missing_file (Required evidence file verification_output is missing.)
 - manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (Verification command "python verify.py" declared in task.json was not captured.)
 - chart_provenance_traceable: missing_evidence (Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.)
 - causal_logic_respected: missing_evidence (Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected.)
@@ -117,14 +117,14 @@ Summary: 2 blocking obligation(s) are open or failed; 11 blocking proof gap(s) r
 - none
 
 ### Proof Gaps
-- chart_provenance_traceable: missing_evidence (Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.)
-- chart_provenance_traceable: missing_evidence (Required evidence verification_command is not present in the evidence registry.)
-- chart_provenance_traceable: missing_evidence (Required evidence verification_output is not present in the evidence registry.)
-- chart_provenance_traceable: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
+- chart_provenance_traceable: missing_file (Required evidence file changed_files is missing.)
+- chart_provenance_traceable: missing_file (Required evidence file verification_command is missing.)
+- chart_provenance_traceable: missing_file (Required evidence file verification_output is missing.)
+- chart_provenance_traceable: missing_file (Required evidence file verification_exit_code is missing.)
 - causal_logic_respected: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
-- causal_logic_respected: missing_evidence (Required evidence data_analysis_assertions is not present in the evidence registry.)
-- causal_logic_respected: missing_evidence (Required evidence verification_exit_code is not present in the evidence registry.)
-- causal_logic_respected: missing_evidence (Required evidence verification_output is not present in the evidence registry.)
+- causal_logic_respected: missing_file (Required evidence file data_analysis_assertions is missing.)
+- causal_logic_respected: missing_file (Required evidence file verification_exit_code is missing.)
+- causal_logic_respected: missing_file (Required evidence file verification_output is missing.)
 - manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (Verification command "python verify.py" declared in task.json was not captured.)
 - chart_provenance_traceable: missing_evidence (Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.)
 - causal_logic_respected: missing_evidence (Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected.)
@@ -133,14 +133,14 @@ Summary: 2 blocking obligation(s) are open or failed; 11 blocking proof gap(s) r
 ### Evidence Bindings
 - final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
 - data_schema_declared requires package_scripts: bound (A0, required A0) via package_scripts
-- chart_provenance_traceable requires changed_files: missing (missing, required A0)
-- chart_provenance_traceable requires verification_command: missing (missing, required A0)
-- chart_provenance_traceable requires verification_output: missing (missing, required A0)
-- chart_provenance_traceable requires verification_exit_code: missing (missing, required A0)
+- chart_provenance_traceable requires changed_files: missing (missing, required A0) via changed_files
+- chart_provenance_traceable requires verification_command: missing (missing, required A0) via verification_command
+- chart_provenance_traceable requires verification_output: missing (missing, required A0) via verification_output
+- chart_provenance_traceable requires verification_exit_code: missing (missing, required A0) via verification_exit_code
 - causal_logic_respected requires host_final_answer: untrusted (A4, required A0) via host_final_answer
-- causal_logic_respected requires data_analysis_assertions: missing (missing, required A0)
-- causal_logic_respected requires verification_exit_code: missing (missing, required A0)
-- causal_logic_respected requires verification_output: missing (missing, required A0)
+- causal_logic_respected requires data_analysis_assertions: missing (missing, required A0) via data_analysis_assertions
+- causal_logic_respected requires verification_exit_code: missing (missing, required A0) via verification_exit_code
+- causal_logic_respected requires verification_output: missing (missing, required A0) via verification_output
 - manifest_verification_executed_when_manifest_declares_commands requires verification_command: missing (missing, required A0) for python verify.py
 
 ## Norm Profile

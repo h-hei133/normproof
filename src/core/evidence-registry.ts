@@ -24,6 +24,7 @@ export type EvidenceRegistryItem = {
   summary: string;
   value?: unknown;
   notes?: string;
+  error?: string;
 };
 
 export type EvidenceRegistry = {
@@ -43,6 +44,7 @@ export type BuildEvidenceRegistryOptions = {
   compiledObligations?: CompiledObligationDocument;
   knownKinds?: string[];
   runMetadata?: unknown;
+  enableLegacyFallback?: boolean;
 };
 
 function hasContent(value: string | undefined): value is string {
@@ -138,7 +140,8 @@ function item(
   createdBy: string,
   summary: string,
   value?: unknown,
-  notes?: string
+  notes?: string,
+  error?: string
 ): EvidenceRegistryItem {
   return {
     id,
@@ -149,7 +152,8 @@ function item(
     createdBy,
     summary,
     value,
-    notes
+    notes,
+    error
   };
 }
 
@@ -187,12 +191,14 @@ export async function buildEvidenceRegistry(
   const has = (key: string): boolean => !!inputs.evidences?.[key]?.present;
 
   // Register task (A1)
+  const taskMeta = inputs.evidences?.["task"];
   const hasTask = has("task");
   items.push(
-    item("task", "task", "task.md", "A1", hasTask, "run-directory", "Original user task.")
+    item("task", "task", "task.md", "A1", hasTask, "run-directory", "Original user task.", undefined, undefined, taskMeta?.error)
   );
 
   // Register task manifest (A1)
+  const taskManifestMeta = inputs.evidences?.["task_manifest"] ?? inputs.evidences?.["task-manifest"];
   const hasTaskJson = has("task_manifest") || options.taskManifest !== undefined;
   items.push(
     item(
@@ -203,11 +209,14 @@ export async function buildEvidenceRegistry(
       hasTaskJson,
       "run-directory",
       "task.json manifest for the run.",
-      options.taskManifest
+      options.taskManifest,
+      undefined,
+      taskManifestMeta?.error
     )
   );
 
   // Register run metadata (A1)
+  const runMetadataMeta = inputs.evidences?.["run_metadata"] ?? inputs.evidences?.["run-metadata"];
   const hasMeta = has("run_metadata");
   items.push(
     item(
@@ -218,7 +227,9 @@ export async function buildEvidenceRegistry(
       hasMeta,
       "run-directory",
       "Metadata recorded when the run directory was initialized.",
-      hasMeta ? options.runMetadata : undefined
+      hasMeta ? options.runMetadata : undefined,
+      undefined,
+      runMetadataMeta?.error
     )
   );
 
@@ -249,7 +260,9 @@ export async function buildEvidenceRegistry(
           meta.present,
           authority === "A4" ? "host" : "verification-capture",
           `Dynamically registered ${itemId} evidence.`,
-          undefined // Pure metadata registry: no content parsing
+          undefined,
+          undefined,
+          meta.error
         )
       );
     }
@@ -269,8 +282,7 @@ export async function buildEvidenceRegistry(
       knownKinds.add(k);
     }
   }
-  if (knownKinds.size === 0) {
-    // Legacy fallback list
+  if (knownKinds.size === 0 && options.enableLegacyFallback) {
     const legacyFallback = [
       "final_answer",
       "git_status",
@@ -298,6 +310,9 @@ export async function buildEvidenceRegistry(
     );
 
     if (!alreadyRegistered) {
+      const meta = inputs.evidences?.[known] ??
+                   inputs.evidences?.[keyHyphen] ??
+                   inputs.evidences?.[keyUnderscore];
       items.push(
         item(
           known,
@@ -306,7 +321,10 @@ export async function buildEvidenceRegistry(
           known === "final_answer" || known === "host_final_answer" ? "A4" : "A0",
           false,
           "harness",
-          `Missing ${known} evidence.`
+          `Missing ${known} evidence.`,
+          undefined,
+          undefined,
+          meta?.error ?? "missing"
         )
       );
     }

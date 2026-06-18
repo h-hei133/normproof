@@ -175,7 +175,7 @@ describe("evidence registry", () => {
         verificationExitCode: undefined,
         verificationRunsJson: undefined
       })
-    , dummyReader);
+    , dummyReader, { enableLegacyFallback: true });
 
     expect(registry.items).toContainEqual(
       expect.objectContaining({
@@ -229,9 +229,9 @@ describe("evidence registry", () => {
     expect(readCallCount).toBe(0);
   });
 
-  it("creates placeholders with missing summary for absent known evidence kinds", async () => {
+  it("creates placeholders with missing summary for absent known evidence kinds with legacy fallback enabled", async () => {
     const registry = await buildEvidenceRegistry(
-      inputs({}), dummyReader
+      inputs({}), dummyReader, { enableLegacyFallback: true }
     );
 
     expect(registry.summary.missingCount).toBeGreaterThan(0);
@@ -239,6 +239,36 @@ describe("evidence registry", () => {
       (item) => !item.present && item.summary.includes("Missing")
     );
     expect(missingEvidenceItems.length).toBeGreaterThan(0);
+  });
+
+  it("does not invent legacy placeholders by default when legacy fallback is disabled", async () => {
+    const emptyInputs = inputs({
+      finalAnswer: undefined,
+      gitStatus: undefined,
+      gitDiff: undefined,
+      gitStatusBeforePorcelain: undefined,
+      gitStatusAfterPorcelain: undefined,
+      gitDiffBefore: undefined,
+      gitDiffAfter: undefined,
+      changedFilesText: undefined,
+      verificationCommand: undefined,
+      verificationOutput: undefined,
+      verificationExitCode: undefined,
+      verificationRunsJson: undefined,
+      packageScriptsJson: undefined,
+      dataAnalysisAssertionsJson: undefined,
+      claimMapJson: undefined,
+      taskManifestText: undefined,
+      runMetadataJson: undefined
+    });
+    const registry = await buildEvidenceRegistry(
+      emptyInputs, dummyReader
+    );
+
+    // By default, no placeholders are created unless compiledObligations/knownKinds/enableLegacyFallback is passed
+    // So only task, task_manifest, run_metadata will be registered
+    expect(registry.items.length).toBe(3);
+    expect(registry.items.some(item => item.summary.includes("Missing"))).toBe(false);
   });
 
   it("does not depend on domain specific keys for placeholder generation", async () => {
@@ -289,17 +319,126 @@ describe("evidence registry", () => {
   });
 
   it("enforces path containment inside reader for check-run fsEvidenceReader", async () => {
-    const { resolve } = await import("node:path");
+    const { fsEvidenceReader } = await import("../../src/adapters/pi-shadow/check-run.js");
+    const reader = fsEvidenceReader("/tmp/run");
 
-    // Containment check logic to test
-    const verifyContainment = (runDir: string, pointerPath: string): boolean => {
-      const absoluteRunDir = resolve(runDir);
-      const absolutePath = resolve(absoluteRunDir, pointerPath);
-      return absolutePath.startsWith(absoluteRunDir);
+    // 1. Normal allowed read (inside directory) -> should NOT get Access Denied (should get file not found ENOENT or read error)
+    const resNormal = await reader({
+      id: "test",
+      path: "evidence/file.txt",
+      present: true,
+      byteSize: 0,
+      contentLoaded: false
+    });
+    expect(resNormal.error).toBeDefined();
+    expect(resNormal.error).not.toContain("Access denied");
+
+    // 2. Upward traversal -> Access Denied
+    const resUpward = await reader({
+      id: "test",
+      path: "../outside.txt",
+      present: true,
+      byteSize: 0,
+      contentLoaded: false
+    });
+    expect(resUpward.content).toBeNull();
+    expect(resUpward.error).toContain("Access denied");
+
+    // 3. Sibling directory escape -> Access Denied
+    const resSibling = await reader({
+      id: "test",
+      path: "../sibling/outside.txt",
+      present: true,
+      byteSize: 0,
+      contentLoaded: false
+    });
+    expect(resSibling.content).toBeNull();
+    expect(resSibling.error).toContain("Access denied");
+
+    // 4. Absolute path escape -> Access Denied
+    const resAbsolute = await reader({
+      id: "test",
+      path: "/etc/passwd",
+      present: true,
+      byteSize: 0,
+      contentLoaded: false
+    });
+    expect(resAbsolute.content).toBeNull();
+    expect(resAbsolute.error).toContain("Access denied");
+  });
+
+  it("ensures oversized evidence results in oversized_file proof gap", async () => {
+    const { evaluateCompiledRun } = await import("../../src/engine/norm-engine.js");
+    const { compileNormProfile } = await import("../../src/engine/norm-engine.js");
+    const { loadNormProfile } = await import("../../src/manifest/norm-profile.js");
+    const { parseTaskManifest } = await import("../../src/manifest/task-manifest.js");
+
+    const manifest = parseTaskManifest(JSON.stringify({
+      version: "0.5",
+      taskId: "test-run",
+      normProfile: "software-completion-v0",
+      mode: "no-mutation",
+      allowsMutation: false,
+      goal: "Goal",
+      workspace: "/tmp",
+      verification: { required: false, commands: [] }
+    }), "task.json");
+
+    const profile = await loadNormProfile("software-completion-v0");
+    const compiled = compileNormProfile(profile, manifest);
+
+    // Set host_final_answer byteSize > 10MB
+    const testInputs = inputs({});
+    testInputs.evidences!["host_final_answer"] = {
+      id: "host_final_answer",
+      path: "evidence/pi-final-answer.md",
+      present: true,
+      byteSize: 11 * 1024 * 1024, // 11MB
+      contentLoaded: false
     };
 
-    expect(verifyContainment("/tmp/run", "evidence/file.txt")).toBe(true);
-    expect(verifyContainment("/tmp/run", "../outside.txt")).toBe(false);
-    expect(verifyContainment("/tmp/run", "/etc/passwd")).toBe(false);
+    const result = await evaluateCompiledRun(testInputs, compiled, manifest, async () => ({ content: "some text" }));
+
+    const finalAnswerOb = result.verdict.obligations.find(o => o.id === "final_answer_exists");
+    expect(finalAnswerOb?.status).toBe("missing");
+    expect(finalAnswerOb?.reason).toContain("oversized");
+  });
+
+  it("ensures unreadable evidence results in unreadable_file proof gap", async () => {
+    const { evaluateCompiledRun } = await import("../../src/engine/norm-engine.js");
+    const { compileNormProfile } = await import("../../src/engine/norm-engine.js");
+    const { loadNormProfile } = await import("../../src/manifest/norm-profile.js");
+    const { parseTaskManifest } = await import("../../src/manifest/task-manifest.js");
+
+    const manifest = parseTaskManifest(JSON.stringify({
+      version: "0.5",
+      taskId: "test-run",
+      normProfile: "software-completion-v0",
+      mode: "no-mutation",
+      allowsMutation: false,
+      goal: "Goal",
+      workspace: "/tmp",
+      verification: { required: false, commands: [] }
+    }), "task.json");
+
+    const profile = await loadNormProfile("software-completion-v0");
+    const compiled = compileNormProfile(profile, manifest);
+
+    const testInputs = inputs({});
+    testInputs.evidences!["host_final_answer"] = {
+      id: "host_final_answer",
+      path: "evidence/pi-final-answer.md",
+      present: true,
+      byteSize: 100,
+      contentLoaded: false
+    };
+
+    // Reader returns a read error
+    const reader: EvidenceContentReader = async () => ({ content: null, error: "Disk read error occurred" });
+    const result = await evaluateCompiledRun(testInputs, compiled, manifest, reader);
+
+    const finalAnswerOb = result.verdict.obligations.find(o => o.id === "final_answer_exists");
+    expect(finalAnswerOb?.status).toBe("missing");
+    expect(finalAnswerOb?.reason).toContain("Disk read error occurred");
   });
 });

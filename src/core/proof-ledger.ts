@@ -73,6 +73,7 @@ export type BuildProofLedgerOptions = {
   inputs?: RunInputs;
   compiledObligations?: CompiledObligationDocument;
   runMetadata?: unknown;
+  enableLegacyFallback?: boolean;
 };
 
 const AUTHORITY_RANK: Record<EvidenceAuthority, number> = {
@@ -266,7 +267,8 @@ export async function buildProofLedger(
   const evidenceRegistry = await buildEvidenceRegistry(options.inputs ?? fallbackInputsFromVerdict(verdict), reader, {
     taskManifest: options.taskManifest,
     compiledObligations: options.compiledObligations,
-    runMetadata: options.runMetadata
+    runMetadata: options.runMetadata,
+    enableLegacyFallback: options.enableLegacyFallback
   });
   const verificationRunsPresent = evidenceRegistry.items.some(
     (item) => item.id === "verification_runs" && item.present

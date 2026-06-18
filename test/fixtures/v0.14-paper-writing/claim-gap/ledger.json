@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "claim-gap",
-  "generatedAt": "2026-06-18T04:19:07.353Z",
+  "generatedAt": "2026-06-18T05:11:03.940Z",
   "manifest": {
     "taskId": "claim-gap-paper-writing",
     "mode": "software-dev",
@@ -318,7 +318,8 @@
         "authority": "A4",
         "present": false,
         "createdBy": "harness",
-        "summary": "Missing final_answer evidence."
+        "summary": "Missing final_answer evidence.",
+        "error": "missing"
       }
     ],
     "summary": {

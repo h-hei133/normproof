@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "happy-path",
-  "generatedAt": "2026-06-18T04:19:07.322Z",
+  "generatedAt": "2026-06-18T05:11:03.925Z",
   "manifest": {
     "taskId": "happy-path-paper-writing",
     "mode": "software-dev",
@@ -290,7 +290,8 @@
         "authority": "A4",
         "present": false,
         "createdBy": "harness",
-        "summary": "Missing final_answer evidence."
+        "summary": "Missing final_answer evidence.",
+        "error": "missing"
       }
     ],
     "summary": {

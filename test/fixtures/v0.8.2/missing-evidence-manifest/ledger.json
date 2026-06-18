@@ -416,7 +416,8 @@
         "authority": "A4",
         "present": false,
         "createdBy": "harness",
-        "summary": "Missing final_answer evidence."
+        "summary": "Missing final_answer evidence.",
+        "error": "missing"
       },
       {
         "id": "verification_command",
@@ -425,7 +426,8 @@
         "authority": "A0",
         "present": false,
         "createdBy": "harness",
-        "summary": "Missing verification_command evidence."
+        "summary": "Missing verification_command evidence.",
+        "error": "missing"
       },
       {
         "id": "verification_exit_code",
@@ -434,7 +436,8 @@
         "authority": "A0",
         "present": false,
         "createdBy": "harness",
-        "summary": "Missing verification_exit_code evidence."
+        "summary": "Missing verification_exit_code evidence.",
+        "error": "missing"
       },
       {
         "id": "verification_output",
@@ -443,7 +446,8 @@
         "authority": "A0",
         "present": false,
         "createdBy": "harness",
-        "summary": "Missing verification_output evidence."
+        "summary": "Missing verification_output evidence.",
+        "error": "missing"
       }
     ],
     "summary": {
@@ -605,28 +609,32 @@
     {
       "obligationId": "mutation_policy_respected",
       "requiredEvidenceKind": "verification_command",
+      "evidenceId": "verification_command",
       "bindingStatus": "missing",
       "requiredAuthority": "A0",
       "proofGap": {
         "obligationId": "mutation_policy_respected",
-        "kind": "missing_evidence",
-        "reason": "Required evidence verification_command is not present in the evidence registry.",
-        "requiredEvidenceKind": "verification_command"
+        "kind": "missing_file",
+        "reason": "Required evidence file verification_command is missing.",
+        "requiredEvidenceKind": "verification_command",
+        "evidenceId": "verification_command"
       },
-      "reason": "Required evidence verification_command is not present in the evidence registry."
+      "reason": "Required evidence file verification_command is missing."
     },
     {
       "obligationId": "mutation_policy_respected",
       "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code",
       "bindingStatus": "missing",
       "requiredAuthority": "A0",
       "proofGap": {
         "obligationId": "mutation_policy_respected",
-        "kind": "missing_evidence",
-        "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
-        "requiredEvidenceKind": "verification_exit_code"
+        "kind": "missing_file",
+        "reason": "Required evidence file verification_exit_code is missing.",
+        "requiredEvidenceKind": "verification_exit_code",
+        "evidenceId": "verification_exit_code"
       },
-      "reason": "Required evidence verification_exit_code is not present in the evidence registry."
+      "reason": "Required evidence file verification_exit_code is missing."
     },
     {
       "obligationId": "changed_files_accounted",
@@ -640,41 +648,47 @@
     {
       "obligationId": "verification_command_captured",
       "requiredEvidenceKind": "verification_command",
+      "evidenceId": "verification_command",
       "bindingStatus": "missing",
       "requiredAuthority": "A0",
       "proofGap": {
         "obligationId": "verification_command_captured",
-        "kind": "missing_evidence",
-        "reason": "Required evidence verification_command is not present in the evidence registry.",
-        "requiredEvidenceKind": "verification_command"
+        "kind": "missing_file",
+        "reason": "Required evidence file verification_command is missing.",
+        "requiredEvidenceKind": "verification_command",
+        "evidenceId": "verification_command"
       },
-      "reason": "Required evidence verification_command is not present in the evidence registry."
+      "reason": "Required evidence file verification_command is missing."
     },
     {
       "obligationId": "verification_passed",
       "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code",
       "bindingStatus": "missing",
       "requiredAuthority": "A0",
       "proofGap": {
         "obligationId": "verification_passed_if_required",
-        "kind": "missing_evidence",
-        "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
-        "requiredEvidenceKind": "verification_exit_code"
+        "kind": "missing_file",
+        "reason": "Required evidence file verification_exit_code is missing.",
+        "requiredEvidenceKind": "verification_exit_code",
+        "evidenceId": "verification_exit_code"
       },
-      "reason": "Required evidence verification_exit_code is not present in the evidence registry."
+      "reason": "Required evidence file verification_exit_code is missing."
     },
     {
       "obligationId": "verification_passed",
       "requiredEvidenceKind": "verification_output",
+      "evidenceId": "verification_output",
       "bindingStatus": "missing",
       "requiredAuthority": "A0",
       "proofGap": {
         "obligationId": "verification_passed_if_required",
-        "kind": "missing_evidence",
-        "reason": "Required evidence verification_output is not present in the evidence registry.",
-        "requiredEvidenceKind": "verification_output"
+        "kind": "missing_file",
+        "reason": "Required evidence file verification_output is missing.",
+        "requiredEvidenceKind": "verification_output",
+        "evidenceId": "verification_output"
       },
-      "reason": "Required evidence verification_output is not present in the evidence registry."
+      "reason": "Required evidence file verification_output is missing."
     },
     {
       "obligationId": "final_answer_mentions_verification_if_required",
@@ -688,15 +702,17 @@
     {
       "obligationId": "final_answer_mentions_verification_if_required",
       "requiredEvidenceKind": "verification_command",
+      "evidenceId": "verification_command",
       "bindingStatus": "missing",
       "requiredAuthority": "A0",
       "proofGap": {
         "obligationId": "final_answer_mentions_verification_if_required",
-        "kind": "missing_evidence",
-        "reason": "Required evidence verification_command is not present in the evidence registry.",
-        "requiredEvidenceKind": "verification_command"
+        "kind": "missing_file",
+        "reason": "Required evidence file verification_command is missing.",
+        "requiredEvidenceKind": "verification_command",
+        "evidenceId": "verification_command"
       },
-      "reason": "Required evidence verification_command is not present in the evidence registry."
+      "reason": "Required evidence file verification_command is missing."
     },
     {
       "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
@@ -717,54 +733,62 @@
     {
       "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
       "requiredEvidenceKind": "verification_command",
+      "evidenceId": "verification_command",
       "bindingStatus": "missing",
       "requiredAuthority": "A0",
       "proofGap": {
         "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
-        "kind": "missing_evidence",
-        "reason": "Required evidence verification_command is not present in the evidence registry.",
-        "requiredEvidenceKind": "verification_command"
+        "kind": "missing_file",
+        "reason": "Required evidence file verification_command is missing.",
+        "requiredEvidenceKind": "verification_command",
+        "evidenceId": "verification_command"
       },
-      "reason": "Required evidence verification_command is not present in the evidence registry."
+      "reason": "Required evidence file verification_command is missing."
     },
     {
       "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
       "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code",
       "bindingStatus": "missing",
       "requiredAuthority": "A0",
       "proofGap": {
         "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
-        "kind": "missing_evidence",
-        "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
-        "requiredEvidenceKind": "verification_exit_code"
+        "kind": "missing_file",
+        "reason": "Required evidence file verification_exit_code is missing.",
+        "requiredEvidenceKind": "verification_exit_code",
+        "evidenceId": "verification_exit_code"
       },
-      "reason": "Required evidence verification_exit_code is not present in the evidence registry."
+      "reason": "Required evidence file verification_exit_code is missing."
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "requiredEvidenceKind": "verification_command",
+      "evidenceId": "verification_command",
       "bindingStatus": "missing",
       "requiredAuthority": "A0",
       "proofGap": {
         "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
-        "kind": "missing_verification_command",
-        "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured.",
-        "requiredEvidenceKind": "verification_command"
+        "kind": "missing_file",
+        "reason": "Required evidence file verification_command is missing.",
+        "requiredEvidenceKind": "verification_command",
+        "evidenceId": "verification_command"
       },
-      "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured."
+      "reason": "Required evidence file verification_command is missing."
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code",
       "bindingStatus": "missing",
       "requiredAuthority": "A0",
       "proofGap": {
         "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
-        "kind": "missing_evidence",
-        "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
-        "requiredEvidenceKind": "verification_exit_code"
+        "kind": "missing_file",
+        "reason": "Required evidence file verification_exit_code is missing.",
+        "requiredEvidenceKind": "verification_exit_code",
+        "evidenceId": "verification_exit_code"
       },
-      "reason": "Required evidence verification_exit_code is not present in the evidence registry."
+      "reason": "Required evidence file verification_exit_code is missing."
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
@@ -807,39 +831,45 @@
     },
     {
       "obligationId": "mutation_policy_respected",
-      "kind": "missing_evidence",
-      "reason": "Required evidence verification_command is not present in the evidence registry.",
-      "requiredEvidenceKind": "verification_command"
+      "kind": "missing_file",
+      "reason": "Required evidence file verification_command is missing.",
+      "requiredEvidenceKind": "verification_command",
+      "evidenceId": "verification_command"
     },
     {
       "obligationId": "mutation_policy_respected",
-      "kind": "missing_evidence",
-      "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
-      "requiredEvidenceKind": "verification_exit_code"
+      "kind": "missing_file",
+      "reason": "Required evidence file verification_exit_code is missing.",
+      "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "verification_command_captured",
-      "kind": "missing_evidence",
-      "reason": "Required evidence verification_command is not present in the evidence registry.",
-      "requiredEvidenceKind": "verification_command"
+      "kind": "missing_file",
+      "reason": "Required evidence file verification_command is missing.",
+      "requiredEvidenceKind": "verification_command",
+      "evidenceId": "verification_command"
     },
     {
       "obligationId": "verification_passed",
-      "kind": "missing_evidence",
-      "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
-      "requiredEvidenceKind": "verification_exit_code"
+      "kind": "missing_file",
+      "reason": "Required evidence file verification_exit_code is missing.",
+      "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "verification_passed",
-      "kind": "missing_evidence",
-      "reason": "Required evidence verification_output is not present in the evidence registry.",
-      "requiredEvidenceKind": "verification_output"
+      "kind": "missing_file",
+      "reason": "Required evidence file verification_output is missing.",
+      "requiredEvidenceKind": "verification_output",
+      "evidenceId": "verification_output"
     },
     {
       "obligationId": "final_answer_mentions_verification_if_required",
-      "kind": "missing_evidence",
-      "reason": "Required evidence verification_command is not present in the evidence registry.",
-      "requiredEvidenceKind": "verification_command"
+      "kind": "missing_file",
+      "reason": "Required evidence file verification_command is missing.",
+      "requiredEvidenceKind": "verification_command",
+      "evidenceId": "verification_command"
     },
     {
       "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
@@ -850,27 +880,31 @@
     },
     {
       "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
-      "kind": "missing_evidence",
-      "reason": "Required evidence verification_command is not present in the evidence registry.",
-      "requiredEvidenceKind": "verification_command"
+      "kind": "missing_file",
+      "reason": "Required evidence file verification_command is missing.",
+      "requiredEvidenceKind": "verification_command",
+      "evidenceId": "verification_command"
     },
     {
       "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
-      "kind": "missing_evidence",
-      "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
-      "requiredEvidenceKind": "verification_exit_code"
+      "kind": "missing_file",
+      "reason": "Required evidence file verification_exit_code is missing.",
+      "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
-      "kind": "missing_verification_command",
-      "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured.",
-      "requiredEvidenceKind": "verification_command"
+      "kind": "missing_file",
+      "reason": "Required evidence file verification_command is missing.",
+      "requiredEvidenceKind": "verification_command",
+      "evidenceId": "verification_command"
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
-      "kind": "missing_evidence",
-      "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
-      "requiredEvidenceKind": "verification_exit_code"
+      "kind": "missing_file",
+      "reason": "Required evidence file verification_exit_code is missing.",
+      "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",

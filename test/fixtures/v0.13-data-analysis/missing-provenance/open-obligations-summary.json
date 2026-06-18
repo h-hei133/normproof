@@ -13,6 +13,7 @@
       "status": "missing",
       "blocking": true,
       "topGapTypes": [
+        "missing_file",
         "missing_evidence"
       ],
       "neededEvidence": [
@@ -30,6 +31,7 @@
       "blocking": true,
       "topGapTypes": [
         "untrusted_evidence",
+        "missing_file",
         "missing_evidence"
       ],
       "neededEvidence": [
@@ -44,27 +46,31 @@
   "topProofGaps": [
     {
       "obligationId": "chart_provenance_traceable",
-      "kind": "missing_evidence",
-      "reason": "Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.",
-      "requiredEvidenceKind": "changed_files"
+      "kind": "missing_file",
+      "reason": "Required evidence file changed_files is missing.",
+      "requiredEvidenceKind": "changed_files",
+      "evidenceId": "changed_files"
     },
     {
       "obligationId": "chart_provenance_traceable",
-      "kind": "missing_evidence",
-      "reason": "Required evidence verification_command is not present in the evidence registry.",
-      "requiredEvidenceKind": "verification_command"
+      "kind": "missing_file",
+      "reason": "Required evidence file verification_command is missing.",
+      "requiredEvidenceKind": "verification_command",
+      "evidenceId": "verification_command"
     },
     {
       "obligationId": "chart_provenance_traceable",
-      "kind": "missing_evidence",
-      "reason": "Required evidence verification_output is not present in the evidence registry.",
-      "requiredEvidenceKind": "verification_output"
+      "kind": "missing_file",
+      "reason": "Required evidence file verification_output is missing.",
+      "requiredEvidenceKind": "verification_output",
+      "evidenceId": "verification_output"
     },
     {
       "obligationId": "chart_provenance_traceable",
-      "kind": "missing_evidence",
-      "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
-      "requiredEvidenceKind": "verification_exit_code"
+      "kind": "missing_file",
+      "reason": "Required evidence file verification_exit_code is missing.",
+      "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "causal_logic_respected",
@@ -101,5 +107,5 @@
     "recommendedLimit": 8000,
     "contextSizeRecommendation": "Requires full context analysis."
   },
-  "createdAt": "2026-06-18T04:19:07.471Z"
+  "createdAt": "2026-06-18T05:11:04.084Z"
 }

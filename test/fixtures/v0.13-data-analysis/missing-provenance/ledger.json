@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "missing-provenance",
-  "generatedAt": "2026-06-18T04:19:07.471Z",
+  "generatedAt": "2026-06-18T05:11:04.084Z",
   "manifest": {
     "taskId": "missing-provenance-data-analysis",
     "mode": "software-dev",
@@ -265,7 +265,8 @@
         "authority": "A4",
         "present": false,
         "createdBy": "harness",
-        "summary": "Missing final_answer evidence."
+        "summary": "Missing final_answer evidence.",
+        "error": "missing"
       },
       {
         "id": "changed_files",
@@ -274,7 +275,8 @@
         "authority": "A0",
         "present": false,
         "createdBy": "harness",
-        "summary": "Missing changed_files evidence."
+        "summary": "Missing changed_files evidence.",
+        "error": "missing"
       },
       {
         "id": "verification_command",
@@ -283,7 +285,8 @@
         "authority": "A0",
         "present": false,
         "createdBy": "harness",
-        "summary": "Missing verification_command evidence."
+        "summary": "Missing verification_command evidence.",
+        "error": "missing"
       },
       {
         "id": "verification_output",
@@ -292,7 +295,8 @@
         "authority": "A0",
         "present": false,
         "createdBy": "harness",
-        "summary": "Missing verification_output evidence."
+        "summary": "Missing verification_output evidence.",
+        "error": "missing"
       },
       {
         "id": "verification_exit_code",
@@ -301,7 +305,8 @@
         "authority": "A0",
         "present": false,
         "createdBy": "harness",
-        "summary": "Missing verification_exit_code evidence."
+        "summary": "Missing verification_exit_code evidence.",
+        "error": "missing"
       },
       {
         "id": "data_analysis_assertions",
@@ -310,7 +315,8 @@
         "authority": "A0",
         "present": false,
         "createdBy": "harness",
-        "summary": "Missing data_analysis_assertions evidence."
+        "summary": "Missing data_analysis_assertions evidence.",
+        "error": "missing"
       }
     ],
     "summary": {
@@ -399,54 +405,62 @@
     {
       "obligationId": "chart_provenance_traceable",
       "requiredEvidenceKind": "changed_files",
+      "evidenceId": "changed_files",
       "bindingStatus": "missing",
       "requiredAuthority": "A0",
       "proofGap": {
         "obligationId": "chart_provenance_traceable",
-        "kind": "missing_evidence",
-        "reason": "Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.",
-        "requiredEvidenceKind": "changed_files"
+        "kind": "missing_file",
+        "reason": "Required evidence file changed_files is missing.",
+        "requiredEvidenceKind": "changed_files",
+        "evidenceId": "changed_files"
       },
-      "reason": "Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable."
+      "reason": "Required evidence file changed_files is missing."
     },
     {
       "obligationId": "chart_provenance_traceable",
       "requiredEvidenceKind": "verification_command",
+      "evidenceId": "verification_command",
       "bindingStatus": "missing",
       "requiredAuthority": "A0",
       "proofGap": {
         "obligationId": "chart_provenance_traceable",
-        "kind": "missing_evidence",
-        "reason": "Required evidence verification_command is not present in the evidence registry.",
-        "requiredEvidenceKind": "verification_command"
+        "kind": "missing_file",
+        "reason": "Required evidence file verification_command is missing.",
+        "requiredEvidenceKind": "verification_command",
+        "evidenceId": "verification_command"
       },
-      "reason": "Required evidence verification_command is not present in the evidence registry."
+      "reason": "Required evidence file verification_command is missing."
     },
     {
       "obligationId": "chart_provenance_traceable",
       "requiredEvidenceKind": "verification_output",
+      "evidenceId": "verification_output",
       "bindingStatus": "missing",
       "requiredAuthority": "A0",
       "proofGap": {
         "obligationId": "chart_provenance_traceable",
-        "kind": "missing_evidence",
-        "reason": "Required evidence verification_output is not present in the evidence registry.",
-        "requiredEvidenceKind": "verification_output"
+        "kind": "missing_file",
+        "reason": "Required evidence file verification_output is missing.",
+        "requiredEvidenceKind": "verification_output",
+        "evidenceId": "verification_output"
       },
-      "reason": "Required evidence verification_output is not present in the evidence registry."
+      "reason": "Required evidence file verification_output is missing."
     },
     {
       "obligationId": "chart_provenance_traceable",
       "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code",
       "bindingStatus": "missing",
       "requiredAuthority": "A0",
       "proofGap": {
         "obligationId": "chart_provenance_traceable",
-        "kind": "missing_evidence",
-        "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
-        "requiredEvidenceKind": "verification_exit_code"
+        "kind": "missing_file",
+        "reason": "Required evidence file verification_exit_code is missing.",
+        "requiredEvidenceKind": "verification_exit_code",
+        "evidenceId": "verification_exit_code"
       },
-      "reason": "Required evidence verification_exit_code is not present in the evidence registry."
+      "reason": "Required evidence file verification_exit_code is missing."
     },
     {
       "obligationId": "causal_logic_respected",
@@ -467,41 +481,47 @@
     {
       "obligationId": "causal_logic_respected",
       "requiredEvidenceKind": "data_analysis_assertions",
+      "evidenceId": "data_analysis_assertions",
       "bindingStatus": "missing",
       "requiredAuthority": "A0",
       "proofGap": {
         "obligationId": "causal_logic_respected",
-        "kind": "missing_evidence",
-        "reason": "Required evidence data_analysis_assertions is not present in the evidence registry.",
-        "requiredEvidenceKind": "data_analysis_assertions"
+        "kind": "missing_file",
+        "reason": "Required evidence file data_analysis_assertions is missing.",
+        "requiredEvidenceKind": "data_analysis_assertions",
+        "evidenceId": "data_analysis_assertions"
       },
-      "reason": "Required evidence data_analysis_assertions is not present in the evidence registry."
+      "reason": "Required evidence file data_analysis_assertions is missing."
     },
     {
       "obligationId": "causal_logic_respected",
       "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code",
       "bindingStatus": "missing",
       "requiredAuthority": "A0",
       "proofGap": {
         "obligationId": "causal_logic_respected",
-        "kind": "missing_evidence",
-        "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
-        "requiredEvidenceKind": "verification_exit_code"
+        "kind": "missing_file",
+        "reason": "Required evidence file verification_exit_code is missing.",
+        "requiredEvidenceKind": "verification_exit_code",
+        "evidenceId": "verification_exit_code"
       },
-      "reason": "Required evidence verification_exit_code is not present in the evidence registry."
+      "reason": "Required evidence file verification_exit_code is missing."
     },
     {
       "obligationId": "causal_logic_respected",
       "requiredEvidenceKind": "verification_output",
+      "evidenceId": "verification_output",
       "bindingStatus": "missing",
       "requiredAuthority": "A0",
       "proofGap": {
         "obligationId": "causal_logic_respected",
-        "kind": "missing_evidence",
-        "reason": "Required evidence verification_output is not present in the evidence registry.",
-        "requiredEvidenceKind": "verification_output"
+        "kind": "missing_file",
+        "reason": "Required evidence file verification_output is missing.",
+        "requiredEvidenceKind": "verification_output",
+        "evidenceId": "verification_output"
       },
-      "reason": "Required evidence verification_output is not present in the evidence registry."
+      "reason": "Required evidence file verification_output is missing."
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
@@ -522,27 +542,31 @@
   "proofGaps": [
     {
       "obligationId": "chart_provenance_traceable",
-      "kind": "missing_evidence",
-      "reason": "Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.",
-      "requiredEvidenceKind": "changed_files"
+      "kind": "missing_file",
+      "reason": "Required evidence file changed_files is missing.",
+      "requiredEvidenceKind": "changed_files",
+      "evidenceId": "changed_files"
     },
     {
       "obligationId": "chart_provenance_traceable",
-      "kind": "missing_evidence",
-      "reason": "Required evidence verification_command is not present in the evidence registry.",
-      "requiredEvidenceKind": "verification_command"
+      "kind": "missing_file",
+      "reason": "Required evidence file verification_command is missing.",
+      "requiredEvidenceKind": "verification_command",
+      "evidenceId": "verification_command"
     },
     {
       "obligationId": "chart_provenance_traceable",
-      "kind": "missing_evidence",
-      "reason": "Required evidence verification_output is not present in the evidence registry.",
-      "requiredEvidenceKind": "verification_output"
+      "kind": "missing_file",
+      "reason": "Required evidence file verification_output is missing.",
+      "requiredEvidenceKind": "verification_output",
+      "evidenceId": "verification_output"
     },
     {
       "obligationId": "chart_provenance_traceable",
-      "kind": "missing_evidence",
-      "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
-      "requiredEvidenceKind": "verification_exit_code"
+      "kind": "missing_file",
+      "reason": "Required evidence file verification_exit_code is missing.",
+      "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "causal_logic_respected",
@@ -553,21 +577,24 @@
     },
     {
       "obligationId": "causal_logic_respected",
-      "kind": "missing_evidence",
-      "reason": "Required evidence data_analysis_assertions is not present in the evidence registry.",
-      "requiredEvidenceKind": "data_analysis_assertions"
+      "kind": "missing_file",
+      "reason": "Required evidence file data_analysis_assertions is missing.",
+      "requiredEvidenceKind": "data_analysis_assertions",
+      "evidenceId": "data_analysis_assertions"
     },
     {
       "obligationId": "causal_logic_respected",
-      "kind": "missing_evidence",
-      "reason": "Required evidence verification_exit_code is not present in the evidence registry.",
-      "requiredEvidenceKind": "verification_exit_code"
+      "kind": "missing_file",
+      "reason": "Required evidence file verification_exit_code is missing.",
+      "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "causal_logic_respected",
-      "kind": "missing_evidence",
-      "reason": "Required evidence verification_output is not present in the evidence registry.",
-      "requiredEvidenceKind": "verification_output"
+      "kind": "missing_file",
+      "reason": "Required evidence file verification_output is missing.",
+      "requiredEvidenceKind": "verification_output",
+      "evidenceId": "verification_output"
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",

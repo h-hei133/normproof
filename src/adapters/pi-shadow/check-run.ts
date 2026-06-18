@@ -1,5 +1,5 @@
 import { readFile, writeFile, readdir, stat } from "node:fs/promises";
-import { join, resolve, basename, extname } from "node:path";
+import { join, resolve, basename, extname, relative, isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
 import { logger } from "../../utils/event-logger.js";
 import { compileNormProfile, evaluateCompiledRun } from "../../engine/norm-engine.js";
@@ -15,7 +15,7 @@ import {
 } from "../../contracts/artifact-contracts.js";
 import { parseTaskManifest } from "../../manifest/task-manifest.js";
 import { evaluateRun } from "../../legacy/truth-kernel.js";
-import type { Verdict, EvidencePointer, EvidenceContentReader, EvidenceContentResult } from "../../contracts/types.js";
+import type { Verdict, EvidencePointer, EvidenceContentReader, EvidenceContentResult, RunInputs } from "../../contracts/types.js";
 import type { RepairPlan } from "../../policy/repair-plan.js";
 import type { EnforcementResult } from "../../policy/enforcement-result.js";
 import {
@@ -60,13 +60,16 @@ async function readEvidences(evidenceDir: string): Promise<Record<string, Eviden
   return evidences;
 }
 
-const fsEvidenceReader = (runDir: string): EvidenceContentReader => async (pointer): Promise<EvidenceContentResult> => {
+export const fsEvidenceReader = (runDir: string): EvidenceContentReader => async (pointer): Promise<EvidenceContentResult> => {
   try {
     const absoluteRunDir = resolve(runDir);
     const absolutePath = resolve(absoluteRunDir, pointer.path);
 
     // Path containment check
-    if (!absolutePath.startsWith(absoluteRunDir)) {
+    const relativePath = relative(absoluteRunDir, absolutePath);
+    const isContained = !relativePath.startsWith("..") && !isAbsolute(relativePath);
+
+    if (!isContained) {
       return { content: null, error: "Access denied: Path is outside the run directory." };
     }
 
@@ -211,14 +214,13 @@ export async function writeRunArtifacts(
       }
     : undefined;
 
+  const runMetadataJson = await readOptionalText(join(runDir, "run-metadata.json"));
   const evidences = await readEvidences(evidenceDir);
-  const inputs = {
+  const inputs: RunInputs = {
     runId,
     taskText: await readText(join(runDir, "task.md")),
     taskAllowsMutation,
-    evidences,
-    taskManifestText: manifestText,
-    runMetadataJson: await readOptionalText(join(runDir, "run-metadata.json"))
+    evidences
   };
   const normalizedInputs = inputs;
 
@@ -234,9 +236,9 @@ export async function writeRunArtifacts(
       )
     : undefined;
   let parsedRunMetadata: unknown = undefined;
-  if (normalizedInputs.runMetadataJson) {
+  if (runMetadataJson) {
     try {
-      parsedRunMetadata = JSON.parse(normalizedInputs.runMetadataJson);
+      parsedRunMetadata = JSON.parse(runMetadataJson);
     } catch {}
   }
   const verdict = compiledRun?.verdict ?? await evaluateRun(normalizedInputs, fsEvidenceReader(runDir));
@@ -245,7 +247,8 @@ export async function writeRunArtifacts(
     taskManifest: effectiveTaskManifest,
     inputs: normalizedInputs,
     compiledObligations: compiledRun?.compiledObligations,
-    runMetadata: parsedRunMetadata
+    runMetadata: parsedRunMetadata,
+    enableLegacyFallback: !effectiveTaskManifest
   });
 
   const verificationRunsJson = normalizedInputs.evidences?.["verification_runs"]?.present
@@ -275,9 +278,9 @@ export async function writeRunArtifacts(
     repairPlan: parseRepairPlanForReport(repairPlanText).repairPlan
   });
   let modelName = "unknown-model";
-  if (normalizedInputs.runMetadataJson) {
+  if (runMetadataJson) {
     try {
-      const meta = JSON.parse(normalizedInputs.runMetadataJson);
+      const meta = JSON.parse(runMetadataJson);
       if (meta && typeof meta.model === "string") {
         modelName = meta.model;
       }

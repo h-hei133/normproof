@@ -497,14 +497,83 @@ function isEvidencePresent(inputs: RunInputs, evId: string): boolean {
   if (!inputs.evidences) return false;
   let lookupKey = evId;
   if (lookupKey === "host_final_answer" || lookupKey === "final_answer") {
-    return !!(inputs.evidences["pi-final-answer"]?.present ?? inputs.evidences["host_final_answer"]?.present);
+    const ptr = inputs.evidences["pi-final-answer"] ?? inputs.evidences["host_final_answer"];
+    return !!(ptr?.present && ptr.byteSize > 0);
   }
   const keyHyphen = lookupKey.replace(/_/g, "-");
   const keyUnderscore = lookupKey.replace(/-/g, "_");
   return !!(inputs.evidences[lookupKey]?.present ?? inputs.evidences[keyHyphen]?.present ?? inputs.evidences[keyUnderscore]?.present);
 }
 
+function getEvidenceErrorGap(
+  inputs: RunInputs,
+  evidenceIds: string[],
+  obligationId: string
+): { status: ObligationStatus; reason: string; proofGap: CompiledProofGap } | undefined {
+  if (!inputs.evidences) return undefined;
+  for (const rawEvId of evidenceIds) {
+    const normalizedEvId = rawEvId === "final_answer" ? "host_final_answer" : rawEvId;
+    const keyHyphen = normalizedEvId.replace(/_/g, "-");
+    const keyUnderscore = normalizedEvId.replace(/-/g, "_");
+    const meta = inputs.evidences[normalizedEvId] ??
+                 inputs.evidences[keyHyphen] ??
+                 inputs.evidences[keyUnderscore] ??
+                 (normalizedEvId === "host_final_answer" ? (inputs.evidences["pi-final-answer"] ?? inputs.evidences["pi_final_answer"] ?? inputs.evidences["final_answer"]) : undefined);
+    if (meta && meta.error) {
+      const err = meta.error;
+      let kind: ProofGapKind = "missing_evidence";
+      let reason = `Required evidence ${rawEvId} failed: ${err}`;
+
+      if (err === "missing") {
+        kind = "missing_file";
+        reason = `Required evidence file ${rawEvId} is missing.`;
+      } else if (err === "oversized") {
+        kind = "oversized_file";
+        reason = `Required evidence file ${rawEvId} is oversized.`;
+      } else if (err.includes("Access denied")) {
+        kind = "unreadable_file";
+        reason = `Access denied to evidence file ${rawEvId}: ${err}`;
+      } else if (err.includes("invalid") || err === "invalid") {
+        kind = "invalid_content";
+        reason = `Required evidence file ${rawEvId} contains invalid content.`;
+      } else {
+        kind = "unreadable_file";
+        reason = `Failed to read evidence file ${rawEvId}: ${err}`;
+      }
+
+      return {
+        status: "missing",
+        reason,
+        proofGap: { kind, reason }
+      };
+    }
+  }
+  return undefined;
+}
+
 async function evaluateCompiledObligation(
+  compiled: CompiledObligation,
+  inputs: RunInputs,
+  task: TaskManifest,
+  legacyById: Map<string, Obligation>,
+  reader: EvidenceContentReader
+): Promise<EvaluatedObligation> {
+  const result = await evaluateCompiledObligationInternal(compiled, inputs, task, legacyById, reader);
+  if (result.status !== "satisfied") {
+    const errorGap = getEvidenceErrorGap(inputs, compiled.requiredEvidence, compiled.id);
+    if (errorGap) {
+      return {
+        ...result,
+        status: errorGap.status,
+        reason: errorGap.reason,
+        proofGap: errorGap.proofGap
+      };
+    }
+  }
+  return result;
+}
+
+async function evaluateCompiledObligationInternal(
   compiled: CompiledObligation,
   inputs: RunInputs,
   task: TaskManifest,

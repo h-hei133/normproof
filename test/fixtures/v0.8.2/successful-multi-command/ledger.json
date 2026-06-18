@@ -448,7 +448,8 @@
         "authority": "A4",
         "present": false,
         "createdBy": "harness",
-        "summary": "Missing final_answer evidence."
+        "summary": "Missing final_answer evidence.",
+        "error": "missing"
       }
     ],
     "summary": {
