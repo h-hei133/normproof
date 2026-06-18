@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "missing-provenance",
-  "generatedAt": "2026-06-18T03:26:38.354Z",
+  "generatedAt": "2026-06-18T04:19:07.471Z",
   "manifest": {
     "taskId": "missing-provenance-data-analysis",
     "mode": "software-dev",
@@ -268,60 +268,6 @@
         "summary": "Missing final_answer evidence."
       },
       {
-        "id": "git_status",
-        "kind": "git_status",
-        "path": "evidence/git-status.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing git_status evidence."
-      },
-      {
-        "id": "git_diff",
-        "kind": "git_diff",
-        "path": "evidence/git-diff.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing git_diff evidence."
-      },
-      {
-        "id": "git_status_before",
-        "kind": "git_status_before",
-        "path": "evidence/git-status-before.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing git_status_before evidence."
-      },
-      {
-        "id": "git_status_after",
-        "kind": "git_status_after",
-        "path": "evidence/git-status-after.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing git_status_after evidence."
-      },
-      {
-        "id": "git_diff_before",
-        "kind": "git_diff_before",
-        "path": "evidence/git-diff-before.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing git_diff_before evidence."
-      },
-      {
-        "id": "git_diff_after",
-        "kind": "git_diff_after",
-        "path": "evidence/git-diff-after.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing git_diff_after evidence."
-      },
-      {
         "id": "changed_files",
         "kind": "changed_files",
         "path": "evidence/changed-files.txt",
@@ -358,15 +304,6 @@
         "summary": "Missing verification_exit_code evidence."
       },
       {
-        "id": "verification_runs",
-        "kind": "verification_runs",
-        "path": "evidence/verification-runs.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing verification_runs evidence."
-      },
-      {
         "id": "data_analysis_assertions",
         "kind": "data_analysis_assertions",
         "path": "evidence/data-analysis-assertions.txt",
@@ -374,20 +311,11 @@
         "present": false,
         "createdBy": "harness",
         "summary": "Missing data_analysis_assertions evidence."
-      },
-      {
-        "id": "claim_map",
-        "kind": "claim_map",
-        "path": "evidence/claim-map.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing claim_map evidence."
       }
     ],
     "summary": {
       "presentCount": 3,
-      "missingCount": 16,
+      "missingCount": 8,
       "byAuthority": {
         "A1": 1,
         "A0": 1,

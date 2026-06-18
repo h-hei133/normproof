@@ -380,10 +380,7 @@
         "authority": "A0",
         "present": true,
         "createdBy": "verification-capture",
-        "summary": "Dynamically registered changed_files evidence.",
-        "value": [
-          "src/fix.ts"
-        ]
+        "summary": "Dynamically registered changed_files evidence."
       },
       {
         "id": "git_diff",
@@ -422,42 +419,6 @@
         "summary": "Missing final_answer evidence."
       },
       {
-        "id": "git_status_before",
-        "kind": "git_status_before",
-        "path": "evidence/git-status-before.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing git_status_before evidence."
-      },
-      {
-        "id": "git_status_after",
-        "kind": "git_status_after",
-        "path": "evidence/git-status-after.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing git_status_after evidence."
-      },
-      {
-        "id": "git_diff_before",
-        "kind": "git_diff_before",
-        "path": "evidence/git-diff-before.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing git_diff_before evidence."
-      },
-      {
-        "id": "git_diff_after",
-        "kind": "git_diff_after",
-        "path": "evidence/git-diff-after.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing git_diff_after evidence."
-      },
-      {
         "id": "verification_command",
         "kind": "verification_command",
         "path": "evidence/verification-command.txt",
@@ -465,15 +426,6 @@
         "present": false,
         "createdBy": "harness",
         "summary": "Missing verification_command evidence."
-      },
-      {
-        "id": "verification_output",
-        "kind": "verification_output",
-        "path": "evidence/verification-output.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing verification_output evidence."
       },
       {
         "id": "verification_exit_code",
@@ -485,45 +437,18 @@
         "summary": "Missing verification_exit_code evidence."
       },
       {
-        "id": "verification_runs",
-        "kind": "verification_runs",
-        "path": "evidence/verification-runs.txt",
+        "id": "verification_output",
+        "kind": "verification_output",
+        "path": "evidence/verification-output.txt",
         "authority": "A0",
         "present": false,
         "createdBy": "harness",
-        "summary": "Missing verification_runs evidence."
-      },
-      {
-        "id": "package_scripts",
-        "kind": "package_scripts",
-        "path": "evidence/package-scripts.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing package_scripts evidence."
-      },
-      {
-        "id": "data_analysis_assertions",
-        "kind": "data_analysis_assertions",
-        "path": "evidence/data-analysis-assertions.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing data_analysis_assertions evidence."
-      },
-      {
-        "id": "claim_map",
-        "kind": "claim_map",
-        "path": "evidence/claim-map.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing claim_map evidence."
+        "summary": "Missing verification_output evidence."
       }
     ],
     "summary": {
       "presentCount": 5,
-      "missingCount": 14,
+      "missingCount": 6,
       "byAuthority": {
         "A1": 1,
         "A0": 3,

@@ -412,13 +412,29 @@ export async function readEvidenceContent(
     }
   }
 
-  if (!meta || !meta.present) {
+  if (!meta) {
+    return "";
+  }
+  if (!meta.present) {
+    meta.error = "missing";
     return "";
   }
 
-  const result = await reader(meta);
-  if (result.content === null) {
+  if (meta.byteSize > 10 * 1024 * 1024) {
+    meta.error = "oversized";
     return "";
   }
-  return result.content;
+
+  try {
+    const result = await reader(meta);
+    meta.contentLoaded = true;
+    if (result.content === null) {
+      meta.error = result.error ?? "read_error";
+      return "";
+    }
+    return result.content;
+  } catch (err) {
+    meta.error = (err as Error).message ?? "read_error";
+    return "";
+  }
 }

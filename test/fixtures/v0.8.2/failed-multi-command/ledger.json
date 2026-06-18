@@ -402,10 +402,7 @@
         "authority": "A0",
         "present": true,
         "createdBy": "verification-capture",
-        "summary": "Dynamically registered changed_files evidence.",
-        "value": [
-          "src/fix.ts"
-        ]
+        "summary": "Dynamically registered changed_files evidence."
       },
       {
         "id": "git_diff",
@@ -441,8 +438,7 @@
         "authority": "A0",
         "present": true,
         "createdBy": "verification-capture",
-        "summary": "Dynamically registered verification_command evidence.",
-        "value": "/bin/sh -c printf 'typecheck passed\\n' /bin/sh -c printf 'tests failed\\n'; exit 1"
+        "summary": "Dynamically registered verification_command evidence."
       },
       {
         "id": "verification_exit_code",
@@ -451,8 +447,7 @@
         "authority": "A0",
         "present": true,
         "createdBy": "verification-capture",
-        "summary": "Dynamically registered verification_exit_code evidence.",
-        "value": 1
+        "summary": "Dynamically registered verification_exit_code evidence."
       },
       {
         "id": "verification_output",
@@ -470,35 +465,7 @@
         "authority": "A0",
         "present": true,
         "createdBy": "verification-capture",
-        "summary": "Dynamically registered verification_runs evidence.",
-        "value": [
-          {
-            "evidenceId": "verification_run_0",
-            "index": 0,
-            "command": [
-              "/bin/sh",
-              "-c",
-              "printf 'typecheck passed\\n'"
-            ],
-            "commandText": "/bin/sh -c printf 'typecheck passed\\n'",
-            "normalizedCommand": "/bin/sh -c printf 'typecheck passed\\n'",
-            "output": "typecheck passed\n",
-            "exitCode": 0
-          },
-          {
-            "evidenceId": "verification_run_1",
-            "index": 1,
-            "command": [
-              "/bin/sh",
-              "-c",
-              "printf 'tests failed\\n'; exit 1"
-            ],
-            "commandText": "/bin/sh -c printf 'tests failed\\n'; exit 1",
-            "normalizedCommand": "/bin/sh -c printf 'tests failed\\n'; exit 1",
-            "output": "tests failed\n",
-            "exitCode": 1
-          }
-        ]
+        "summary": "Dynamically registered verification_runs evidence."
       },
       {
         "id": "final_answer",
@@ -508,121 +475,14 @@
         "present": false,
         "createdBy": "harness",
         "summary": "Missing final_answer evidence."
-      },
-      {
-        "id": "git_status_before",
-        "kind": "git_status_before",
-        "path": "evidence/git-status-before.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing git_status_before evidence."
-      },
-      {
-        "id": "git_status_after",
-        "kind": "git_status_after",
-        "path": "evidence/git-status-after.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing git_status_after evidence."
-      },
-      {
-        "id": "git_diff_before",
-        "kind": "git_diff_before",
-        "path": "evidence/git-diff-before.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing git_diff_before evidence."
-      },
-      {
-        "id": "git_diff_after",
-        "kind": "git_diff_after",
-        "path": "evidence/git-diff-after.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing git_diff_after evidence."
-      },
-      {
-        "id": "package_scripts",
-        "kind": "package_scripts",
-        "path": "evidence/package-scripts.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing package_scripts evidence."
-      },
-      {
-        "id": "data_analysis_assertions",
-        "kind": "data_analysis_assertions",
-        "path": "evidence/data-analysis-assertions.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing data_analysis_assertions evidence."
-      },
-      {
-        "id": "claim_map",
-        "kind": "claim_map",
-        "path": "evidence/claim-map.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing claim_map evidence."
-      },
-      {
-        "id": "verification_run_0",
-        "kind": "verification_run",
-        "path": "evidence/verification-runs.json#/0",
-        "authority": "A0",
-        "present": true,
-        "createdBy": "verification-capture",
-        "summary": "Structured verification run for /bin/sh -c printf 'typecheck passed\\n'.",
-        "value": {
-          "evidenceId": "verification_run_0",
-          "index": 0,
-          "command": [
-            "/bin/sh",
-            "-c",
-            "printf 'typecheck passed\\n'"
-          ],
-          "commandText": "/bin/sh -c printf 'typecheck passed\\n'",
-          "normalizedCommand": "/bin/sh -c printf 'typecheck passed\\n'",
-          "output": "typecheck passed\n",
-          "exitCode": 0
-        }
-      },
-      {
-        "id": "verification_run_1",
-        "kind": "verification_run",
-        "path": "evidence/verification-runs.json#/1",
-        "authority": "A0",
-        "present": true,
-        "createdBy": "verification-capture",
-        "summary": "Structured verification run for /bin/sh -c printf 'tests failed\\n'; exit 1.",
-        "value": {
-          "evidenceId": "verification_run_1",
-          "index": 1,
-          "command": [
-            "/bin/sh",
-            "-c",
-            "printf 'tests failed\\n'; exit 1"
-          ],
-          "commandText": "/bin/sh -c printf 'tests failed\\n'; exit 1",
-          "normalizedCommand": "/bin/sh -c printf 'tests failed\\n'; exit 1",
-          "output": "tests failed\n",
-          "exitCode": 1
-        }
       }
     ],
     "summary": {
-      "presentCount": 11,
-      "missingCount": 10,
+      "presentCount": 9,
+      "missingCount": 3,
       "byAuthority": {
         "A1": 1,
-        "A0": 9,
+        "A0": 7,
         "A4": 1
       }
     }

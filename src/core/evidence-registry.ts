@@ -36,8 +36,13 @@ export type EvidenceRegistry = {
   };
 };
 
+import type { CompiledObligationDocument } from "../engine/compiled-obligations.js";
+
 export type BuildEvidenceRegistryOptions = {
   taskManifest?: TaskManifest;
+  compiledObligations?: CompiledObligationDocument;
+  knownKinds?: string[];
+  runMetadata?: unknown;
 };
 
 function hasContent(value: string | undefined): value is string {
@@ -171,23 +176,6 @@ function parsedPackageScripts(value: string | undefined): Record<string, string>
   }
 }
 
-const KNOWN_EVIDENCE_KINDS = [
-  "final_answer",
-  "git_status",
-  "git_diff",
-  "git_status_before",
-  "git_status_after",
-  "git_diff_before",
-  "git_diff_after",
-  "changed_files",
-  "verification_command",
-  "verification_output",
-  "verification_exit_code",
-  "verification_runs",
-  "package_scripts",
-  "data_analysis_assertions",
-  "claim_map"
-];
 
 export async function buildEvidenceRegistry(
   inputs: RunInputs,
@@ -206,8 +194,6 @@ export async function buildEvidenceRegistry(
 
   // Register task manifest (A1)
   const hasTaskJson = has("task_manifest") || options.taskManifest !== undefined;
-  const taskJsonText = has("task_manifest") ? await readEvidenceContent(inputs, "task_manifest", reader, "build_registry") : undefined;
-  const taskManifestValue = options.taskManifest ?? parseJson(taskJsonText);
   items.push(
     item(
       "task_manifest",
@@ -217,14 +203,12 @@ export async function buildEvidenceRegistry(
       hasTaskJson,
       "run-directory",
       "task.json manifest for the run.",
-      taskManifestValue
+      options.taskManifest
     )
   );
 
   // Register run metadata (A1)
   const hasMeta = has("run_metadata");
-  const metaJsonText = hasMeta ? await readEvidenceContent(inputs, "run_metadata", reader, "build_registry") : undefined;
-  const runMetadataValue = parseJson(metaJsonText);
   items.push(
     item(
       "run_metadata",
@@ -234,7 +218,7 @@ export async function buildEvidenceRegistry(
       hasMeta,
       "run-directory",
       "Metadata recorded when the run directory was initialized.",
-      runMetadataValue
+      hasMeta ? options.runMetadata : undefined
     )
   );
 
@@ -254,28 +238,6 @@ export async function buildEvidenceRegistry(
       let authority: EvidenceAuthority = "A0";
       if (itemKind === "host_final_answer" || itemKind === "final_answer") {
         authority = "A4";
-      } else if (itemKind === "run_metadata" || itemKind === "task_manifest" || itemKind === "task") {
-        authority = "A1";
-      }
-
-      let value: unknown = undefined;
-      if (meta.present) {
-        if (itemKind === "changed_files") {
-          const text = await readEvidenceContent(inputs, "changed_files", reader, "build_registry");
-          value = nonEmptyLines(text);
-        } else if (itemKind === "verification_command") {
-          const text = await readEvidenceContent(inputs, "verification_command", reader, "build_registry");
-          value = normalizeEvidenceCommandText(text);
-        } else if (itemKind === "verification_exit_code") {
-          const text = await readEvidenceContent(inputs, "verification_exit_code", reader, "build_registry");
-          value = parseExitCode(text);
-        } else if (itemKind === "verification_runs") {
-          const text = await readEvidenceContent(inputs, "verification_runs", reader, "build_registry");
-          value = parseVerificationRunsEvidence(text);
-        } else if (itemKind === "package_scripts") {
-          const text = await readEvidenceContent(inputs, "package_scripts", reader, "build_registry");
-          value = parsedPackageScripts(text);
-        }
       }
 
       items.push(
@@ -287,14 +249,47 @@ export async function buildEvidenceRegistry(
           meta.present,
           authority === "A4" ? "host" : "verification-capture",
           `Dynamically registered ${itemId} evidence.`,
-          value
+          undefined // Pure metadata registry: no content parsing
         )
       );
     }
   }
 
-  // Gracefully append placeholders for missing known files
-  for (const known of KNOWN_EVIDENCE_KINDS) {
+  // Gracefully append placeholders for missing known files dynamically
+  const knownKinds = new Set<string>();
+  if (options.compiledObligations) {
+    for (const ob of options.compiledObligations.obligations) {
+      for (const req of ob.requiredEvidence) {
+        knownKinds.add(req);
+      }
+    }
+  }
+  if (options.knownKinds) {
+    for (const k of options.knownKinds) {
+      knownKinds.add(k);
+    }
+  }
+  if (knownKinds.size === 0) {
+    // Legacy fallback list
+    const legacyFallback = [
+      "final_answer",
+      "git_status",
+      "git_diff",
+      "git_status_before",
+      "git_status_after",
+      "git_diff_before",
+      "git_diff_after",
+      "changed_files",
+      "verification_command",
+      "verification_output",
+      "verification_exit_code"
+    ];
+    for (const k of legacyFallback) {
+      knownKinds.add(k);
+    }
+  }
+
+  for (const known of knownKinds) {
     const keyHyphen = known.replace(/_/g, "-");
     const keyUnderscore = known.replace(/-/g, "_");
 
@@ -308,31 +303,13 @@ export async function buildEvidenceRegistry(
           known,
           known,
           `evidence/${keyHyphen}.txt`,
-          known === "final_answer" ? "A4" : "A0",
+          known === "final_answer" || known === "host_final_answer" ? "A4" : "A0",
           false,
           "harness",
           `Missing ${known} evidence.`
         )
       );
     }
-  }
-
-  // Push individual runs
-  const runsJson = has("verification_runs") ? await readEvidenceContent(inputs, "verification_runs", reader, "build_registry") : undefined;
-  const verificationRuns = parseVerificationRunsEvidence(runsJson);
-  for (const run of verificationRuns) {
-    items.push(
-      item(
-        run.evidenceId,
-        "verification_run",
-        `evidence/verification-runs.json#/${run.index}`,
-        "A0",
-        true,
-        "verification-capture",
-        `Structured verification run for ${run.normalizedCommand}.`,
-        run
-      )
-    );
   }
 
   const byAuthority: Partial<Record<EvidenceAuthority, number>> = {};

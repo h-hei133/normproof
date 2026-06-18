@@ -37,6 +37,7 @@ export type EvidencePointer = {
   contentLoaded: boolean;
   hash?: string;
   modifiedTime?: number;
+  error?: string;
 };
 
 export type EvidenceMap = Record<string, EvidencePointer>;

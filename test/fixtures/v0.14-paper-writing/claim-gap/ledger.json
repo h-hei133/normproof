@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "claim-gap",
-  "generatedAt": "2026-06-18T03:26:38.230Z",
+  "generatedAt": "2026-06-18T04:19:07.353Z",
   "manifest": {
     "taskId": "claim-gap-paper-writing",
     "mode": "software-dev",
@@ -291,8 +291,7 @@
         "authority": "A0",
         "present": true,
         "createdBy": "verification-capture",
-        "summary": "Dynamically registered verification_command evidence.",
-        "value": "python verify.py"
+        "summary": "Dynamically registered verification_command evidence."
       },
       {
         "id": "verification_exit_code",
@@ -301,8 +300,7 @@
         "authority": "A0",
         "present": true,
         "createdBy": "verification-capture",
-        "summary": "Dynamically registered verification_exit_code evidence.",
-        "value": 1
+        "summary": "Dynamically registered verification_exit_code evidence."
       },
       {
         "id": "verification_output",
@@ -321,101 +319,11 @@
         "present": false,
         "createdBy": "harness",
         "summary": "Missing final_answer evidence."
-      },
-      {
-        "id": "git_status",
-        "kind": "git_status",
-        "path": "evidence/git-status.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing git_status evidence."
-      },
-      {
-        "id": "git_diff",
-        "kind": "git_diff",
-        "path": "evidence/git-diff.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing git_diff evidence."
-      },
-      {
-        "id": "git_status_before",
-        "kind": "git_status_before",
-        "path": "evidence/git-status-before.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing git_status_before evidence."
-      },
-      {
-        "id": "git_status_after",
-        "kind": "git_status_after",
-        "path": "evidence/git-status-after.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing git_status_after evidence."
-      },
-      {
-        "id": "git_diff_before",
-        "kind": "git_diff_before",
-        "path": "evidence/git-diff-before.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing git_diff_before evidence."
-      },
-      {
-        "id": "git_diff_after",
-        "kind": "git_diff_after",
-        "path": "evidence/git-diff-after.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing git_diff_after evidence."
-      },
-      {
-        "id": "changed_files",
-        "kind": "changed_files",
-        "path": "evidence/changed-files.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing changed_files evidence."
-      },
-      {
-        "id": "verification_runs",
-        "kind": "verification_runs",
-        "path": "evidence/verification-runs.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing verification_runs evidence."
-      },
-      {
-        "id": "package_scripts",
-        "kind": "package_scripts",
-        "path": "evidence/package-scripts.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing package_scripts evidence."
-      },
-      {
-        "id": "data_analysis_assertions",
-        "kind": "data_analysis_assertions",
-        "path": "evidence/data-analysis-assertions.txt",
-        "authority": "A0",
-        "present": false,
-        "createdBy": "harness",
-        "summary": "Missing data_analysis_assertions evidence."
       }
     ],
     "summary": {
       "presentCount": 6,
-      "missingCount": 13,
+      "missingCount": 3,
       "byAuthority": {
         "A1": 1,
         "A0": 4,

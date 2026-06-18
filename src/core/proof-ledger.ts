@@ -72,6 +72,7 @@ export type BuildProofLedgerOptions = {
   taskManifest?: TaskManifest;
   inputs?: RunInputs;
   compiledObligations?: CompiledObligationDocument;
+  runMetadata?: unknown;
 };
 
 const AUTHORITY_RANK: Record<EvidenceAuthority, number> = {
@@ -263,7 +264,9 @@ export async function buildProofLedger(
 ): Promise<ProofObligationLedger> {
   const evidenceById = new Map(verdict.evidence.map((evidence) => [evidence.id, evidence]));
   const evidenceRegistry = await buildEvidenceRegistry(options.inputs ?? fallbackInputsFromVerdict(verdict), reader, {
-    taskManifest: options.taskManifest
+    taskManifest: options.taskManifest,
+    compiledObligations: options.compiledObligations,
+    runMetadata: options.runMetadata
   });
   const verificationRunsPresent = evidenceRegistry.items.some(
     (item) => item.id === "verification_runs" && item.present

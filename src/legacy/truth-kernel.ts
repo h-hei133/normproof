@@ -240,7 +240,14 @@ async function evaluateRunInternal(inputs: RunInputs, reader: EvidenceContentRea
 
   const obligations: Obligation[] = [];
 
-  const finalAnswerPresent = has("host_final_answer");
+  let finalAnswerPresent = has("host_final_answer") && size("host_final_answer") > 0;
+  if (finalAnswerPresent) {
+    const text = await readEvidenceContent(inputs, "host_final_answer", reader, "evaluate_run_internal");
+    if (text.trim().length === 0) {
+      finalAnswerPresent = false;
+    }
+  }
+
   obligations.push({
     id: "final_answer_exists",
     title: "Host produced a final answer",

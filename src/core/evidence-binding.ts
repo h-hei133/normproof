@@ -292,6 +292,10 @@ function addCommandBindings(
       commandBinding.evidenceId !== undefined
         ? registry.items.find((item) => item.id === commandBinding.evidenceId)
         : undefined;
+    const verificationRunsItem = registry.items.find((item) => item.id === "verification_runs");
+    const authority = registryItem?.authority ??
+      (verificationRunsItem?.present ? "A0" : undefined) ??
+      (commandBinding.evidenceId?.startsWith("verification_run_") ? "A0" : undefined);
     const proofGap = commandBinding.proofGap
       ? toProofGap(
           "manifest_verification_executed_when_manifest_declares_commands",
@@ -312,7 +316,7 @@ function addCommandBindings(
       requiredEvidenceKind: "verification_command",
       ...(commandBinding.evidenceId !== undefined ? { evidenceId: commandBinding.evidenceId } : {}),
       bindingStatus: commandBinding.bindingStatus,
-      ...(registryItem ? { authority: registryItem.authority } : {}),
+      ...(authority ? { authority } : {}),
       requiredAuthority: "A0",
       ...(proofGap ? { proofGap } : {}),
       reason: commandBinding.reason,

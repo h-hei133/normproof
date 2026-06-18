@@ -6,7 +6,7 @@ describe("EventLogger", () => {
     const logger = new EventLogger();
     expect(logger.getEvents()).toEqual([]);
 
-    logger.info("core", "Testing info log", { test: true });
+    logger.info("core", "Testing info log", { present: true });
     logger.warn("binding", "Testing warn log");
     logger.error("check-run", "Testing error log");
 
@@ -17,7 +17,7 @@ describe("EventLogger", () => {
       level: "info",
       source: "core",
       message: "Testing info log",
-      metadata: { test: true }
+      metadata: { present: true }
     });
 
     expect(events[1]).toMatchObject({
@@ -48,7 +48,7 @@ describe("EventLogger", () => {
       value: { nested: "data" },
       output: "verification output text",
       finalAnswer: "simulated final answer",
-      ok: "allowed"
+      blocking: true
     });
 
     const events = logger.getEvents();
@@ -63,20 +63,20 @@ describe("EventLogger", () => {
     expect(metadata).toHaveProperty("path");
     expect(metadata).toHaveProperty("present");
     expect(metadata).toHaveProperty("byteSize");
-    expect(metadata).toHaveProperty("ok");
+    expect(metadata).toHaveProperty("blocking");
   });
 
   it("truncates long string values in metadata to 200 characters", () => {
     const logger = new EventLogger();
-    const longData = "x".repeat(500);
-    logger.info("test", "Event with long data", { data: longData });
+    const longReason = "x".repeat(500);
+    logger.info("test", "Event with long data", { reason: longReason });
 
     const events = logger.getEvents();
     expect(events).toHaveLength(1);
-    const dataField = events[0].metadata!.data as string;
-    expect(dataField.length).toBeLessThanOrEqual(215); // 200 + "... (truncated)"
-    expect(dataField).toContain("(truncated)");
-    expect(dataField).not.toBe(longData);
+    const reasonField = events[0].metadata!.reason as string;
+    expect(reasonField.length).toBeLessThanOrEqual(215); // 200 + "... (truncated)"
+    expect(reasonField).toContain("(truncated)");
+    expect(reasonField).not.toBe(longReason);
   });
 
   it("writes JSONL trace without banned content keys", async () => {
@@ -117,7 +117,7 @@ describe("EventLogger", () => {
     const logger = new EventLogger();
     const largeEvidence = "y".repeat(20000);
     logger.info("test", "Large evidence metadata", {
-      evidenceSize: largeEvidence.length,
+      byteSize: largeEvidence.length,
       path: "evidence/large.txt",
       present: true,
       content: largeEvidence

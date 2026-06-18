@@ -5,14 +5,16 @@ import type { EventStreamMessage } from "../contracts/interface-contracts.js";
 function sanitizeMetadata(metadata?: Record<string, unknown>): Record<string, unknown> | undefined {
   if (!metadata) return undefined;
   const sanitized: Record<string, unknown> = {};
-  const bannedKeys = new Set([
-    "content", "text", "value", "output", "gitDiff", "gitStatus",
-    "changedFilesText", "verificationOutput", "verificationCommand",
-    "packageScriptsJson", "finalAnswer"
+  const allowedKeys = new Set([
+    "evidenceId", "path", "present", "byteSize", "hash", "authority", "status",
+    "obligationId", "proofGap", "kind", "id", "message", "source", "level", "timestamp",
+    "model", "normProfile", "contextVolume", "tools", "gateStatus", "mode", "exitCode",
+    "openObligationsCount", "didBlock", "wouldBlock", "command", "runId", "title",
+    "blocking", "evidenceIds", "reason", "summary", "createdBy", "actual", "required"
   ]);
 
   for (const [key, value] of Object.entries(metadata)) {
-    if (bannedKeys.has(key)) {
+    if (!allowedKeys.has(key)) {
       continue;
     }
     if (typeof value === "string") {

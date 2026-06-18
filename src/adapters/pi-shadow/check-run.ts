@@ -62,7 +62,14 @@ async function readEvidences(evidenceDir: string): Promise<Record<string, Eviden
 
 const fsEvidenceReader = (runDir: string): EvidenceContentReader => async (pointer): Promise<EvidenceContentResult> => {
   try {
-    const absolutePath = resolve(runDir, pointer.path);
+    const absoluteRunDir = resolve(runDir);
+    const absolutePath = resolve(absoluteRunDir, pointer.path);
+
+    // Path containment check
+    if (!absolutePath.startsWith(absoluteRunDir)) {
+      return { content: null, error: "Access denied: Path is outside the run directory." };
+    }
+
     const content = await readFile(absolutePath, "utf8");
     return { content };
   } catch (error) {
@@ -226,12 +233,19 @@ export async function writeRunArtifacts(
         fsEvidenceReader(runDir)
       )
     : undefined;
+  let parsedRunMetadata: unknown = undefined;
+  if (normalizedInputs.runMetadataJson) {
+    try {
+      parsedRunMetadata = JSON.parse(normalizedInputs.runMetadataJson);
+    } catch {}
+  }
   const verdict = compiledRun?.verdict ?? await evaluateRun(normalizedInputs, fsEvidenceReader(runDir));
   const ledger = await buildProofLedger(verdict, fsEvidenceReader(runDir), {
     generatedAt: options.generatedAt,
     taskManifest: effectiveTaskManifest,
     inputs: normalizedInputs,
-    compiledObligations: compiledRun?.compiledObligations
+    compiledObligations: compiledRun?.compiledObligations,
+    runMetadata: parsedRunMetadata
   });
 
   const verificationRunsJson = normalizedInputs.evidences?.["verification_runs"]?.present
@@ -269,17 +283,17 @@ export async function writeRunArtifacts(
       }
     } catch {}
   }
-  const finalAnswer = normalizedInputs.evidences?.["host_final_answer"]?.present
-    ? await readEvidenceContent(normalizedInputs, "host_final_answer", fsEvidenceReader(runDir), "check_run")
-    : undefined;
+  const finalAnswerSize = normalizedInputs.evidences?.["host_final_answer"]?.present
+    ? normalizedInputs.evidences["host_final_answer"].byteSize
+    : 0;
 
-  const gitStatus = normalizedInputs.evidences?.["git_status"]?.present
-    ? await readEvidenceContent(normalizedInputs, "git_status", fsEvidenceReader(runDir), "check_run")
-    : undefined;
+  const gitStatusSize = normalizedInputs.evidences?.["git_status"]?.present
+    ? normalizedInputs.evidences["git_status"].byteSize
+    : 0;
 
-  const gitDiff = normalizedInputs.evidences?.["git_diff"]?.present
-    ? await readEvidenceContent(normalizedInputs, "git_diff", fsEvidenceReader(runDir), "check_run")
-    : undefined;
+  const gitDiffSize = normalizedInputs.evidences?.["git_diff"]?.present
+    ? normalizedInputs.evidences["git_diff"].byteSize
+    : 0;
 
   const verificationCommand = normalizedInputs.evidences?.["verification_command"]?.present
     ? await readEvidenceContent(normalizedInputs, "verification_command", fsEvidenceReader(runDir), "check_run")
@@ -291,9 +305,9 @@ export async function writeRunArtifacts(
 
   const contextVolume =
     (normalizedInputs.taskText?.length ?? 0) +
-    (finalAnswer?.length ?? 0) +
-    (gitStatus?.length ?? 0) +
-    (gitDiff?.length ?? 0);
+    finalAnswerSize +
+    gitStatusSize +
+    gitDiffSize;
   const toolsInvoked = verificationCommand
     ? [{ command: verificationCommand, exitCode: verificationExitCode }]
     : [];

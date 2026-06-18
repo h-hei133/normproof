@@ -58,7 +58,14 @@ type ScenarioData = {
 export async function runVirtualHost(scenarioDirInput: string): Promise<void> {
   const fsEvidenceReader: EvidenceContentReader = async (pointer): Promise<EvidenceContentResult> => {
     try {
-      const absolutePath = resolve(pointer.path);
+      const absoluteScenarioDir = resolve(scenarioDirInput);
+      const absolutePath = resolve(absoluteScenarioDir, pointer.path);
+
+      // Containment check
+      if (!absolutePath.startsWith(absoluteScenarioDir)) {
+        return { content: null, error: "Access denied: Path is outside the scenario directory." };
+      }
+
       const content = await readFile(absolutePath, "utf8");
       return { content };
     } catch (error) {
@@ -266,17 +273,17 @@ export async function runVirtualHost(scenarioDirInput: string): Promise<void> {
     enforcement
   });
 
-  const finalAnswer = runInputs.evidences?.["host_final_answer"]?.present
-    ? await readEvidenceContent(runInputs, "host_final_answer", fsEvidenceReader, "virtual_run")
-    : undefined;
+  const finalAnswerSize = runInputs.evidences?.["host_final_answer"]?.present
+    ? runInputs.evidences["host_final_answer"].byteSize
+    : 0;
 
-  const gitStatus = runInputs.evidences?.["git_status"]?.present
-    ? await readEvidenceContent(runInputs, "git_status", fsEvidenceReader, "virtual_run")
-    : undefined;
+  const gitStatusSize = runInputs.evidences?.["git_status"]?.present
+    ? runInputs.evidences["git_status"].byteSize
+    : 0;
 
-  const gitDiff = runInputs.evidences?.["git_diff"]?.present
-    ? await readEvidenceContent(runInputs, "git_diff", fsEvidenceReader, "virtual_run")
-    : undefined;
+  const gitDiffSize = runInputs.evidences?.["git_diff"]?.present
+    ? runInputs.evidences["git_diff"].byteSize
+    : 0;
 
   const verificationCommand = runInputs.evidences?.["verification_command"]?.present
     ? await readEvidenceContent(runInputs, "verification_command", fsEvidenceReader, "virtual_run")
@@ -288,9 +295,9 @@ export async function runVirtualHost(scenarioDirInput: string): Promise<void> {
 
   const contextVolume =
     (runInputs.taskText?.length ?? 0) +
-    (finalAnswer?.length ?? 0) +
-    (gitStatus?.length ?? 0) +
-    (gitDiff?.length ?? 0);
+    finalAnswerSize +
+    gitStatusSize +
+    gitDiffSize;
   const toolsInvoked = verificationCommand
     ? [{ command: verificationCommand, exitCode: verificationExitCode }]
     : [];

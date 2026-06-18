@@ -59,9 +59,9 @@ Derivation: 2 blocking obligation(s) are open or failed; 7 blocking proof gap(s)
 
 
 ## Evidence Registry Summary
-Present evidence: 11
-Missing evidence: 10
-Authorities: A1=1, A0=9, A4=1
+Present evidence: 9
+Missing evidence: 3
+Authorities: A1=1, A0=7, A4=1
 
 
 ## Evidence Binding Summary

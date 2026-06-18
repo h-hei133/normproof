@@ -17,7 +17,11 @@ export type ProofGapKind =
   | "contradictory_evidence"
   | "untrusted_source"
   | "artifact_unbound"
-  | "human_authority_required";
+  | "human_authority_required"
+  | "missing_file"
+  | "unreadable_file"
+  | "oversized_file"
+  | "invalid_content";
 
 export type ProofGap = {
   obligationId: string;
