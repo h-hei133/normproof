@@ -44,7 +44,7 @@ Example:
 }
 ```
 
-Supported modes are `no-mutation` and `software-dev`.
+Supported modes are `no-mutation`, `software-dev`, `read_only`, and `controlled_mutation`.
 
 Precedence for mutation mode:
 
@@ -52,7 +52,7 @@ Precedence for mutation mode:
 2. `task.json` field `allowsMutation`
 3. legacy default, which treats mutation as disallowed
 
-Path constraints are reported in `report.md`, but they are not enforced as glob rules yet.
+Path constraints (`includePatterns` and `excludePatterns`) are enforced by the mutation policy when `changed_files` evidence is available.
 
 ## Manifest Workflow
 
