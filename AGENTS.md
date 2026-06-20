@@ -1,176 +1,266 @@
 # AGENTS.md
 
-## Project
+## Project Identity
 
 This repository is NormProof.
 
-NormProof is a detachable completion-proof harness for agentic development workflows. It does not execute user tasks itself. It evaluates whether a host agent's completion claim is supported by explicit evidence.
+NormProof is a detachable completion-proof harness. It does not perform the host task. It evaluates whether a host completion claim is proven by explicit evidence.
 
-The long-term goal is to turn agent completion from a self-claim into a proof-backed verdict.
+The central principle is simple:
 
-## Core principle
+Host claimed complete is not the same as proven complete.
 
-Host agents may claim completion, but NormProof must decide whether the claim is proven.
+NormProof must turn completion into a proof-backed verdict.
 
-A blocking obligation must not be closed by the host final answer alone when deterministic, tool, or runtime evidence is required.
+## Operating Mindset
 
-Evidence authority levels:
+Use the available code navigation, planning, review, and verification tools before making changes.
 
-* A0: deterministic verifier output, such as git diff, test exit code, typecheck result, schema validation
-* A1: authenticated host or tool result
-* A2: human approval or explicit override
-* A3: LLM analysis or explanation
-* A4: host final answer or self-claim
+Prefer symbol-level inspection over broad edits.
 
-A3 and A4 evidence may explain, summarize, or suggest repairs. They must not replace required A0 or A1 evidence.
+Prefer small coherent changes over wide rewrites.
 
-## Current architecture
+Prefer explicit contracts over implicit behavior.
 
-Keep these layers separate:
+Prefer deterministic evidence over narrative claims.
 
-* src/core: host-agnostic proof logic, types, obligations, verdict generation
-* src/adapters: host-specific collection and normalization logic
-* src/adapters/pi-shadow: shadow-mode adapter for pi or pi-like host runs
-* test: unit and e2e tests
-* norm-packs: future location for configurable norm packs
+## Source of Direction
 
-Core code must not import pi internals.
+AGENTS.md defines long-term project invariants.
 
-Adapters may know about host file formats, run directories, CLI flags, and evidence paths. Adapters must not redefine proof semantics that belong in core.
+GOAL.md defines the active milestone or task.
 
-## Current milestones
+If GOAL.md conflicts with AGENTS.md, stop and report the conflict.
 
-Existing behavior must remain compatible:
+Do not silently reinterpret project boundaries to make a task easier.
 
-* v0.1: post-only completion proof
-* v0.2: before and after git evidence proof
-* v0.3: controlled mutation proof
-* v0.4: repeatable shadow-run harness
+## Evidence Authority
 
-Do not remove or weaken earlier behavior to make a later task pass.
+Evidence authority levels are:
 
-## Development rules
+- A0: deterministic local, tool, runtime, filesystem, verifier, or schema evidence
+- A1: original task, manifest, or trusted run configuration evidence
+- A2: explicit human approval, policy override, or governance decision
+- A3: model analysis, summaries, explanations, or repair suggestions
+- A4: host final answer, host self-claim, or completion narrative
 
-Follow the current GOAL.md for the active task.
+A3 and A4 may explain or summarize.
 
-If GOAL.md conflicts with this AGENTS.md, stop and report the conflict instead of guessing.
+A3 and A4 must not replace A0 or A1 when a blocking obligation requires deterministic or task-source evidence.
 
-Make the smallest coherent change that satisfies the goal.
+A final answer can be evidence that the host answered. It is not proof that the task is complete.
 
-Prefer explicit types and simple deterministic logic.
+## Architectural Ownership
 
-Do not introduce hidden magic, global state, network dependencies, databases, web servers, UI frameworks, or pi internal dependencies unless a future GOAL explicitly allows them.
+Keep layer ownership clear.
 
-Do not turn NormProof into a new agent runtime.
+src/contracts owns shared data contracts and boundary validators.
 
-NormProof is a harness, not the host agent.
+src/core owns proof state, evidence binding, verdict derivation, proof gaps, ledgers, and host-agnostic logic.
 
-## Forbidden changes
+src/adapters owns filesystem access, process execution, run directory layout, host-specific normalization, and evidence readers.
 
-Do not move NormProof into the pi repository.
+src/engine owns compiled obligation evaluation and norm profile execution.
 
-Do not import pi internal modules.
+src/manifest owns task manifest and profile loading.
 
-Do not implement pi extension, advisory mode, or blocking mode unless the active GOAL explicitly asks for that version.
+src/policy owns enforcement and repair policy decisions.
 
-Do not implement norm-pack schema extraction unless the active GOAL explicitly asks for it.
+src/utils owns narrow reusable helpers with no product semantics.
 
-Do not implement token router or context budget logic unless the active GOAL explicitly asks for it.
+norm-packs owns domain-specific obligation declarations and required evidence declarations.
 
-Do not delete regression tests for v0.1, v0.2, v0.3, or v0.4.
+test owns executable contracts and regression protection.
 
-Do not weaken obligations to force a proven verdict.
+A layer may depend inward on contracts and shared utilities. Core must not depend on adapters.
 
-Do not treat final answers as deterministic evidence.
+## Frozen RunInputs Contract
 
-Do not store secrets, API keys, auth tokens, or local credentials in the repository.
+RunInputs is a frozen core boundary.
 
-## Evidence and verdict rules
+It may contain only:
 
-Every verdict should be explainable from evidence.
+- runId
+- taskText
+- taskAllowsMutation
+- evidences
 
-Every blocking obligation should include:
+Do not attach full evidence text to RunInputs.
 
-* id
-* title
-* status
-* blocking flag
-* evidence ids
-* reason
+Do not attach adapter-local state to RunInputs.
 
-When adding a new obligation, add tests for:
+Do not attach manifest text, metadata text, report text, command output, final answer text, or verifier output text to RunInputs.
 
-* satisfied path
-* missing evidence path
-* failed evidence path if applicable
-* compatibility with previous modes if applicable
+New domains must use evidence pointers, norm packs, closure rules, and verifier logic. They must not add fields to RunInputs.
 
-When adding a new evidence file, document:
+## Evidence Pointer Rules
 
-* file path
-* producer command
-* authority level
-* which obligations it can close
+The evidence map is the normal evidence input surface.
 
-## CLI and file conventions
+Evidence pointers describe lightweight state:
 
-Prefer stable run directories with this shape:
+- id
+- path
+- present
+- byteSize
+- contentLoaded
+- hash when available
+- modifiedTime when available
+- error when applicable
 
-* task.md
-* run metadata file
-* evidence directory
-* verdict.json
-* report.md
+Evidence pointers must not carry raw evidence content.
 
-Machine-readable output should stay in JSON.
+Evidence ids should be stable, normalized, and meaningful.
 
-Human-readable output should stay in Markdown.
+If an evidence map key and pointer id disagree, treat it as a contract concern, not a convenience.
 
-Do not make report.md the source of truth. verdict.json is the source of truth.
+## Lazy Content Rules
 
-## Test requirements
+Content is transient.
+
+Load evidence content only when a specific closure rule or verifier needs text inspection.
+
+Content loading must be explicit, scoped, asynchronous, and error-preserving.
+
+If content is missing, unreadable, denied, oversized, invalid, or stale, preserve that cause and surface it as a proof gap when relevant.
+
+Do not turn a failed content read into an empty string that hides the reason.
+
+## Registry Rules
+
+The evidence registry records pointer metadata.
+
+It must not become a parser.
+
+It must not become a verifier.
+
+It must not become a hidden catalog of domain evidence keys.
+
+Missing placeholders should come from compiled obligations or explicit caller options.
+
+Legacy fallback must be explicit at the call site.
+
+## Norm Pack Rules
+
+Norm packs declare obligations, applicability, severity, and required evidence.
+
+Norm packs should not perform filesystem reads or command execution.
+
+Domain meaning belongs in norm packs, closure rules, and verifiers, not in generic core state.
+
+Adding or changing an obligation requires tests for satisfied, missing, and failed or unsafe cases when applicable.
+
+## Adapter Rules
+
+Adapters own messy external state.
+
+Adapters may scan directories, read files, run commands, normalize host output, and build evidence pointers.
+
+Adapters must not decide terminal truth.
+
+Adapters must not redefine proof semantics owned by core, engine, policy, or norm packs.
+
+Filesystem-backed readers must enforce containment before reading.
+
+Path escape must be treated as unreadable or denied evidence, not as a recoverable convenience.
+
+## Verdict, Ledger, Report, and Trace
+
+verdict.json is the machine verdict.
+
+ledger.json is the proof accounting artifact.
+
+report.md is a human projection of the verdict and ledger.
+
+run-trace.jsonl is bounded machine diagnostics.
+
+Do not make report.md or trace output the source of truth.
+
+Trace output must never contain raw evidence content, host final answers, command output, report bodies, secrets, tokens, or large arbitrary strings.
+
+Trace fields should stay small, structured, and safe.
+
+## Legacy Compatibility
+
+Legacy code exists for compatibility.
+
+Do not add new product semantics to legacy modules.
+
+New semantics should enter through contracts, norm packs, compiled obligations, closure rules, verifiers, policies, or adapters.
+
+Compatibility must not weaken proof requirements.
+
+Earlier supported behavior should remain protected by tests unless an explicit contract change replaces it.
+
+## Testing Requirements
 
 Before claiming completion, run:
 
-* npm run typecheck
-* npm test
-* git diff --check
+- npm run typecheck
+- npm test
+- git diff --check
 
-If a command fails, do not claim completion. Report the failure and the most relevant output.
+If a required command fails, do not claim completion.
 
-When possible, add or update tests before changing proof semantics.
+Every proof behavior needs tests for success and proof failure.
 
-For adapter changes, include e2e-style tests using temporary fixtures rather than depending on the real pi repository.
+Every boundary rule needs a negative test.
 
-## Final response requirements
+Do not delete or weaken regression tests to make new behavior pass.
 
-At the end of a task, respond with:
+Do not weaken obligations to force a proven verdict.
+
+## Documentation Discipline
+
+When changing public behavior, update the relevant docs.
+
+When changing architecture boundaries, update AGENTS.md, README.md, and tests as needed.
+
+Docs must describe the current contract, not an aspirational design.
+
+Avoid writing version-specific task instructions into AGENTS.md.
+
+## File and Content Discipline
+
+Keep names clear and local to this project.
+
+Do not add unrelated product names, unrelated repository names, or external project assumptions.
+
+Do not introduce secrets, credentials, tokens, private paths, or local machine details.
+
+Avoid generated noise unless it is required by tests or artifact contracts.
+
+## Change Discipline
+
+Make the smallest change that preserves the architecture.
+
+Do not introduce hidden global state.
+
+Do not add network services, databases, UI frameworks, background daemons, or agent runtimes unless the project contract explicitly grows to include them.
+
+Do not convert NormProof into the host agent.
+
+NormProof judges completion. It does not become the worker that performs the task.
+
+## Completion Response
+
+At the end of a task, report:
 
 Status: Done, Partial, or Blocked
 
 Modified files:
-
-* list files
+- concise list
 
 Commands run:
-
-* command and result
+- command and result
 
 Implemented:
-
-* concise summary
+- concise summary
 
 Compatibility:
-
-* mention whether v0.1, v0.2, v0.3, and v0.4 behavior is preserved
+- preserved behavior and changed contracts
 
 Remaining risks:
+- known gaps or follow-up risks
 
-* list known risks or gaps
-
-Next recommended GOAL:
-
-* one short recommendation
-
-Do not say Done unless required tests passed.
-
+Do not say Done unless required checks passed.
