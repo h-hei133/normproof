@@ -129,7 +129,7 @@ async function evaluateCompiledObligationInternal(
   task: TaskManifest,
   reader: EvidenceContentReader
 ): Promise<EvaluatedObligation> {
-  const closureId = compiled.closureId ?? "generic_evidence_rules";
+  const closureId = compiled.closureId;
   const evaluator = CLOSURE_EVALUATORS[closureId];
   if (!evaluator) {
     const reason = `Unknown closure id: ${closureId}`;

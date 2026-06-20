@@ -23,7 +23,7 @@
         "verification_exit_code",
         "verification_output"
       ],
-      "reason": "All required evidence [host_final_answer, claim_map, verification_exit_code, verification_output] for claim_evidence_traceable are present and valid."
+      "reason": "Required evidence [host_final_answer, claim_map, verification_exit_code, verification_output] for claim_evidence_traceable is present."
     },
     {
       "id": "ethics_compliance_satisfied",
@@ -35,7 +35,7 @@
         "verification_exit_code",
         "verification_output"
       ],
-      "reason": "All required evidence [host_final_answer, verification_exit_code, verification_output] for ethics_compliance_satisfied are present and valid."
+      "reason": "Required evidence [host_final_answer, verification_exit_code, verification_output] for ethics_compliance_satisfied is present."
     },
     {
       "id": "figure_source_tracked",
@@ -47,7 +47,7 @@
         "verification_exit_code",
         "verification_output"
       ],
-      "reason": "All required evidence [host_final_answer, verification_exit_code, verification_output] for figure_source_tracked are present and valid."
+      "reason": "Required evidence [host_final_answer, verification_exit_code, verification_output] for figure_source_tracked is present."
     }
   ],
   "evidence": [

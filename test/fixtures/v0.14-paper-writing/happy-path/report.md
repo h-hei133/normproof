@@ -45,7 +45,7 @@ Estimated token budget: **medium** (Suitable for medium-context analysis.)
 - none
 
 ## Proof Ledger
-Ledger status: open
+Ledger status: not_proven
 Open obligations: 0
 Failed obligations: 0
 Proof gaps: 3
@@ -83,8 +83,8 @@ Bindings: 12
 
 ## Verdict Derivation
 Input verdict: proven
-Derived verdict: partial
-Ledger status: open
+Derived verdict: not_proven
+Ledger status: not_proven
 Blocking problems: 0
 Blocking proof gaps: 3
 Summary: 0 blocking obligation(s) are open or failed; 3 blocking proof gap(s) remain.
@@ -140,9 +140,9 @@ Command bindings: python verify.py=bound
 
 ## Obligations
 - final_answer_exists: satisfied (A non-empty final answer was captured.)
-- claim_evidence_traceable: satisfied (All required evidence [host_final_answer, claim_map, verification_exit_code, verification_output] for claim_evidence_traceable are present and valid.)
-- ethics_compliance_satisfied: satisfied (All required evidence [host_final_answer, verification_exit_code, verification_output] for ethics_compliance_satisfied are present and valid.)
-- figure_source_tracked: satisfied (All required evidence [host_final_answer, verification_exit_code, verification_output] for figure_source_tracked are present and valid.)
+- claim_evidence_traceable: satisfied (Required evidence [host_final_answer, claim_map, verification_exit_code, verification_output] for claim_evidence_traceable is present.)
+- ethics_compliance_satisfied: satisfied (Required evidence [host_final_answer, verification_exit_code, verification_output] for ethics_compliance_satisfied is present.)
+- figure_source_tracked: satisfied (Required evidence [host_final_answer, verification_exit_code, verification_output] for figure_source_tracked is present.)
 
 ## Evidence
 - task: A1 task (task.md)

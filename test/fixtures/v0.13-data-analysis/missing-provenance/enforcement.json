@@ -2,7 +2,7 @@
   "enforcementVersion": "0.10",
   "runId": "missing-provenance",
   "mode": "shadow",
-  "sourceVerdict": "partial",
+  "sourceVerdict": "not_proven",
   "wouldBlock": true,
   "didBlock": false,
   "exitCode": 0,
@@ -27,5 +27,5 @@
     "causal_logic_respected: missing - Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected."
   ],
   "repairPlanAvailable": false,
-  "createdAt": "2026-06-20T09:48:08.689Z"
+  "createdAt": "2026-06-20T10:13:09.721Z"
 }

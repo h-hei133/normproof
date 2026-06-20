@@ -977,14 +977,14 @@
     "proofGapCount": 21
   },
   "derivation": {
-    "verdictStatus": "partial",
+    "verdictStatus": "not_proven",
     "blockingProblemCount": 6,
     "failedBlockingObligationCount": 0,
     "missingBlockingObligationCount": 6,
     "blockingProofGapCount": 21,
     "failedBlockingProofGapCount": 0,
     "summary": "6 blocking obligation(s) are open or failed; 21 blocking proof gap(s) remain.",
-    "ledgerStatus": "open",
-    "inputVerdictStatus": "partial"
+    "ledgerStatus": "not_proven",
+    "inputVerdictStatus": "not_proven"
   }
 }

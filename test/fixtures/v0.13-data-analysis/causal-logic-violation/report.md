@@ -162,7 +162,7 @@ Command bindings: python verify.py=failed
 
 ## Obligations
 - final_answer_exists: satisfied (A non-empty final answer was captured.)
-- data_schema_declared: satisfied (All required evidence [package_scripts] for data_schema_declared are present and valid.)
+- data_schema_declared: satisfied (Required evidence [package_scripts] for data_schema_declared is present.)
 - chart_provenance_traceable: failed (Verification failed with exit code 1.)
 - causal_logic_respected: failed (Verification failed with exit code 1.)
 

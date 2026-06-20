@@ -43,7 +43,7 @@ Estimated token budget: **low** (Suitable for low-context analysis.)
 - none
 
 ## Proof Ledger
-Ledger status: open
+Ledger status: not_proven
 Open obligations: 0
 Failed obligations: 0
 Proof gaps: 1
@@ -78,8 +78,8 @@ Bindings: 11
 
 ## Verdict Derivation
 Input verdict: proven
-Derived verdict: partial
-Ledger status: open
+Derived verdict: not_proven
+Ledger status: not_proven
 Blocking problems: 0
 Blocking proof gaps: 1
 Summary: 0 blocking obligation(s) are open or failed; 1 blocking proof gap(s) remain.
@@ -132,9 +132,9 @@ Command bindings: python verify.py=bound
 
 ## Obligations
 - final_answer_exists: satisfied (A non-empty final answer was captured.)
-- data_schema_declared: satisfied (All required evidence [package_scripts] for data_schema_declared are present and valid.)
-- chart_provenance_traceable: satisfied (All required evidence [changed_files, verification_command, verification_output, verification_exit_code] for chart_provenance_traceable are present and valid.)
-- causal_logic_respected: satisfied (All required evidence [host_final_answer, data_analysis_assertions, verification_exit_code, verification_output] for causal_logic_respected are present and valid.)
+- data_schema_declared: satisfied (Required evidence [package_scripts] for data_schema_declared is present.)
+- chart_provenance_traceable: satisfied (Required evidence [changed_files, verification_command, verification_output, verification_exit_code] for chart_provenance_traceable is present.)
+- causal_logic_respected: satisfied (Required evidence [host_final_answer, data_analysis_assertions, verification_exit_code, verification_output] for causal_logic_respected is present.)
 
 ## Evidence
 - task: A1 task (task.md)

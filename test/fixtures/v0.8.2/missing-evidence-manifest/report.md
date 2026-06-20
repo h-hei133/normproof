@@ -1,7 +1,7 @@
 # NormProof Report
 
 Run ID: missing-evidence-manifest
-Verdict: partial
+Verdict: not_proven
 Summary: 6 blocking obligation(s) are open or failed; 6 blocking proof gap(s) remain.
 
 ## Task Manifest
@@ -18,7 +18,7 @@ Forbidden paths: none declared
 
 ## Enforcement
 Mode: shadow
-Source verdict: partial
+Source verdict: not_proven
 Would block: yes
 Did block: no
 Reason: Shadow mode records that the proof verdict would block in blocking mode but does not block.
@@ -54,7 +54,7 @@ Estimated token budget: **high** (Requires full context analysis.)
 - none
 
 ## Proof Ledger
-Ledger status: open
+Ledger status: not_proven
 Open obligations: 6
 Failed obligations: 0
 Proof gaps: 21
@@ -116,9 +116,9 @@ Bindings: 19
 
 
 ## Verdict Derivation
-Input verdict: partial
-Derived verdict: partial
-Ledger status: open
+Input verdict: not_proven
+Derived verdict: not_proven
+Ledger status: not_proven
 Blocking problems: 6
 Blocking proof gaps: 21
 Summary: 6 blocking obligation(s) are open or failed; 21 blocking proof gap(s) remain.

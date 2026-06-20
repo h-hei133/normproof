@@ -122,6 +122,7 @@ function compiled(overrides: Partial<CompiledObligation> = {}): CompiledObligati
     evidenceRefs: ["verification_exit_code", "verification_output"],
     requiredAuthority: "A0",
     profile: { id: "software-completion-v0", version: "0" },
+    closureId: "verification_passed",
     ...overrides
   };
 }

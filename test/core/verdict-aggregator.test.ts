@@ -45,7 +45,7 @@ describe("verdict aggregator", () => {
     expect(derivation.failedBlockingObligationCount).toBe(1);
   });
 
-  it("derives partial when blocking proof is missing but some evidence is satisfied", async () => {
+  it("derives not_proven when blocking proof is missing but some evidence is satisfied", async () => {
     const derivation = await deriveVerdict([
       obligation(),
       obligation({
@@ -56,7 +56,7 @@ describe("verdict aggregator", () => {
       })
     ]);
 
-    expect(derivation.verdictStatus).toBe("partial");
+    expect(derivation.verdictStatus).toBe("not_proven");
     expect(derivation.missingBlockingObligationCount).toBe(1);
   });
 
@@ -83,7 +83,21 @@ describe("verdict aggregator", () => {
       ]
     );
 
-    expect(derivation.verdictStatus).toBe("partial");
+    expect(derivation.verdictStatus).toBe("not_proven");
     expect(derivation.blockingProofGapCount).toBe(1);
+  });
+
+  it("derives partial when all blocking obligations are satisfied but a non-blocking obligation is missing", async () => {
+    const derivation = await deriveVerdict([
+      obligation(),
+      obligation({
+        id: "optional_style_check",
+        blocking: false,
+        status: "missing",
+        reason: "Optional check was not executed."
+      })
+    ]);
+
+    expect(derivation.verdictStatus).toBe("partial");
   });
 });

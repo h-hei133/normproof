@@ -1,7 +1,7 @@
 import type { RunInputs, EvidenceContentReader } from "../contracts/types.js";
 import type { TaskManifest, VerificationCommand } from "../manifest/task-manifest.js";
 import { isPathAllowed } from "../utils/wildcard-matcher.js";
-import { readEvidenceContent } from "../contracts/interface-contracts.js";
+import { readEvidenceContent, readEvidenceContentTyped } from "../contracts/interface-contracts.js";
 import type { CompiledObligation, CompiledProofGap, EvaluatedObligation, VerificationCommandBinding, VerificationCommandMatch } from "./compiled-obligations.js";
 import type { ProofGapKind } from "../core/proof-gaps.js";
 import { isEvidencePresent } from "../core/evidence-helpers.js";
@@ -397,19 +397,30 @@ export async function evaluateFinalAnswerExists(
   _task: TaskManifest,
   reader: EvidenceContentReader
 ): Promise<EvaluatedObligation> {
-  let satisfied = isEvidencePresent(inputs, "host_final_answer");
-  if (satisfied) {
-    const text = await readEvidenceContent(inputs, "host_final_answer", reader, "final_answer_exists");
-    if (text.trim().length === 0) {
-      satisfied = false;
-    }
+  const readResult = await readEvidenceContentTyped(inputs, "host_final_answer", reader, "final_answer_exists");
+
+  if (readResult.status === "loaded" && readResult.content) {
+    const satisfied = readResult.content.trim().length > 0;
+    return {
+      status: satisfied ? "satisfied" : "missing",
+      evidenceIds: ["final_answer"],
+      reason: satisfied ? "A non-empty final answer was captured." : "No final answer was captured."
+    };
   }
+
+  // Handle errors
+  const err = readResult.error ?? "missing";
+  let reason = "No final answer was captured.";
+  if (readResult.status === "oversized") {
+    reason = "Final answer evidence is oversized.";
+  } else if (readResult.status === "unreadable") {
+    reason = `Failed to read final answer evidence: ${err}`;
+  }
+
   return {
-    status: satisfied ? "satisfied" : "missing",
-    evidenceIds: satisfied ? ["final_answer"] : [],
-    reason: satisfied
-      ? "A non-empty final answer was captured."
-      : "No final answer was captured."
+    status: "missing",
+    evidenceIds: [],
+    reason
   };
 }
 
@@ -500,25 +511,43 @@ export async function evaluateVerificationPassed(
     };
   }
 
-  const exitCodeText = has("verification_exit_code") ? (await readEvidenceContent(inputs, "verification_exit_code", reader, "evaluate_verification_passed")).trim() : "";
-  const hasVerificationExitCode = has("verification_exit_code") && exitCodeText.length > 0;
-  const verificationPassed = exitCodeText === "0";
+  const readResult = await readEvidenceContentTyped(inputs, "verification_exit_code", reader, "evaluate_verification_passed");
+
+  if (readResult.status === "loaded" && readResult.content) {
+    const exitCodeText = readResult.content.trim();
+    const verificationPassed = exitCodeText === "0";
+    return {
+      status: verificationPassed ? "satisfied" : "failed",
+      evidenceIds: [
+        "verification_exit_code",
+        ...(has("verification_output") ? ["verification_output"] : [])
+      ],
+      reason: verificationPassed
+        ? "The captured verification exit code is 0."
+        : `The captured verification exit code is ${exitCodeText}.`,
+      proofGap: verificationPassed
+        ? undefined
+        : { kind: "verification_failed", reason: `The captured verification exit code is ${exitCodeText}.` }
+    };
+  }
+
+  // Handle errors
+  const err = readResult.error ?? "missing";
+  let reason = "No verification exit code was captured.";
+  let kind: ProofGapKind = "missing_verification_exit_code";
+  if (readResult.status === "oversized") {
+    reason = "Verification exit code evidence is oversized.";
+    kind = "oversized_file";
+  } else if (readResult.status === "unreadable") {
+    reason = `Failed to read verification exit code evidence: ${err}`;
+    kind = "unreadable_file";
+  }
 
   return {
-    status: hasVerificationExitCode ? (verificationPassed ? "satisfied" : "failed") : "missing",
-    evidenceIds: [
-      ...(has("verification_exit_code") ? ["verification_exit_code"] : []),
-      ...(has("verification_output") ? ["verification_output"] : [])
-    ],
-    reason: hasVerificationExitCode
-      ? verificationPassed
-        ? "The captured verification exit code is 0."
-        : `The captured verification exit code is ${exitCodeText}.`
-      : "No verification exit code was captured.",
-    proofGap:
-      hasVerificationExitCode && !verificationPassed
-        ? { kind: "verification_failed", reason: `The captured verification exit code is ${exitCodeText}.` }
-        : undefined
+    status: "missing",
+    evidenceIds: [],
+    reason,
+    proofGap: { kind, reason }
   };
 }
 
@@ -609,16 +638,37 @@ export async function evaluatePackageScriptsEvidence(
   _task: TaskManifest,
   reader: EvidenceContentReader
 ): Promise<EvaluatedObligation> {
-  const packageScriptsJson = await readEvidenceContent(inputs, "package_scripts", reader, "evaluate_package_scripts");
-  const scripts = parseScripts(packageScriptsJson);
+  const readResult = await readEvidenceContentTyped(inputs, "package_scripts", reader, "evaluate_package_scripts");
   const has = (key: string): boolean => !!inputs.evidences?.[key]?.present;
 
+  if (readResult.status === "loaded" && readResult.content) {
+    const scripts = parseScripts(readResult.content);
+    return {
+      status: scripts ? "satisfied" : "missing",
+      evidenceIds: has("package_scripts") ? ["package_scripts"] : [],
+      reason: scripts
+        ? "package.json scripts were extracted into valid JSON evidence."
+        : "No valid package.json scripts evidence was available."
+    };
+  }
+
+  // Handle errors
+  const err = readResult.error ?? "missing";
+  let reason = "No valid package.json scripts evidence was available.";
+  let kind: ProofGapKind = "missing_evidence";
+  if (readResult.status === "oversized") {
+    reason = "Package scripts evidence is oversized.";
+    kind = "oversized_file";
+  } else if (readResult.status === "unreadable") {
+    reason = `Failed to read package scripts evidence: ${err}`;
+    kind = "unreadable_file";
+  }
+
   return {
-    status: scripts ? "satisfied" : "missing",
-    evidenceIds: has("package_scripts") ? ["package_scripts"] : [],
-    reason: scripts
-      ? "package.json scripts were extracted into valid JSON evidence."
-      : "No valid package.json scripts evidence was available."
+    status: "missing",
+    evidenceIds: [],
+    reason,
+    proofGap: { kind, reason }
   };
 }
 
@@ -659,7 +709,7 @@ export async function evaluateManifestVerificationExecuted(
   };
 }
 
-export async function evaluateGenericEvidenceRules(
+export async function evaluateEvidencePresenceOnly(
   compiled: CompiledObligation,
   inputs: RunInputs,
   _task: TaskManifest,
@@ -709,8 +759,17 @@ export async function evaluateGenericEvidenceRules(
   return {
     status: "satisfied",
     evidenceIds: presentEvidence,
-    reason: `All required evidence [${evidenceIds.join(", ")}] for ${compiled.id} are present and valid.`
+    reason: `Required evidence [${evidenceIds.join(", ")}] for ${compiled.id} is present.`
   };
+}
+
+export async function evaluateGenericEvidenceRules(
+  compiled: CompiledObligation,
+  inputs: RunInputs,
+  task: TaskManifest,
+  reader: EvidenceContentReader
+): Promise<EvaluatedObligation> {
+  return evaluateEvidencePresenceOnly(compiled, inputs, task, reader);
 }
 
 export const CLOSURE_EVALUATORS: Record<string, ClosureEvaluator> = {
@@ -724,5 +783,6 @@ export const CLOSURE_EVALUATORS: Record<string, ClosureEvaluator> = {
   controlled_mutation_evidence_present: evaluateControlledMutationEvidence,
   package_scripts_evidence_available: evaluatePackageScriptsEvidence,
   manifest_verification_executed: evaluateManifestVerificationExecuted,
-  generic_evidence_rules: evaluateGenericEvidenceRules
+  generic_evidence_rules: evaluateGenericEvidenceRules,
+  evidence_presence_only: evaluateEvidencePresenceOnly
 };

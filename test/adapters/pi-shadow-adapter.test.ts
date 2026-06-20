@@ -921,7 +921,7 @@ describe("pi-shadow adapters", () => {
       status: string;
       obligations: Array<{ id: string; status: string }>;
     };
-    expect(verdict.status).toBe("partial");
+    expect(verdict.status).toBe("not_proven");
     expect(verdict.obligations.find((obligation) => obligation.id === "verification_passed")?.status).toBe(
       "missing"
     );
@@ -970,7 +970,7 @@ describe("pi-shadow adapters", () => {
       status: string;
       obligations: Array<{ id: string; status: string }>;
     };
-    expect(verdict.status).toBe("partial");
+    expect(verdict.status).toBe("not_proven");
     expect(
       verdict.obligations.find((obligation) => obligation.id === "verification_command_captured")?.status
     ).toBe("missing");

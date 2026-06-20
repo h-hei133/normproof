@@ -2,7 +2,7 @@
   "enforcementVersion": "0.10",
   "runId": "missing-evidence-manifest",
   "mode": "shadow",
-  "sourceVerdict": "partial",
+  "sourceVerdict": "not_proven",
   "wouldBlock": true,
   "didBlock": false,
   "exitCode": 0,

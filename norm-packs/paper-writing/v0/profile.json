@@ -20,7 +20,7 @@
       "severity": "blocking",
       "requiredWhen": "always",
       "requiredEvidence": ["host_final_answer", "claim_map", "verification_exit_code", "verification_output"],
-      "closureId": "generic_evidence_rules"
+      "closureId": "evidence_presence_only"
     },
     {
       "id": "ethics_compliance_satisfied",
@@ -29,7 +29,7 @@
       "severity": "blocking",
       "requiredWhen": "always",
       "requiredEvidence": ["host_final_answer", "verification_exit_code", "verification_output"],
-      "closureId": "generic_evidence_rules"
+      "closureId": "evidence_presence_only"
     },
     {
       "id": "figure_source_tracked",
@@ -38,7 +38,7 @@
       "severity": "blocking",
       "requiredWhen": "always",
       "requiredEvidence": ["host_final_answer", "verification_exit_code", "verification_output"],
-      "closureId": "generic_evidence_rules"
+      "closureId": "evidence_presence_only"
     }
   ]
 }

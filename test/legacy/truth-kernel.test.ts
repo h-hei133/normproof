@@ -220,7 +220,7 @@ describe("evaluateRun", () => {
       })
     }), dummyReader);
 
-    expect(verdict.status).toBe("partial");
+    expect(verdict.status).toBe("not_proven");
     expect(verdict.obligations.find((obligation) => obligation.id === "final_answer_covers_package_scripts")?.status).toBe(
       "missing"
     );
@@ -280,7 +280,7 @@ describe("evaluateRun", () => {
       changedFilesText: "src/fix.ts\n"
     }), dummyReader);
 
-    expect(verdict.status).toBe("partial");
+    expect(verdict.status).toBe("not_proven");
     expect(verdict.obligations.find((obligation) => obligation.id === "verification_command_captured")?.status).toBe(
       "missing"
     );

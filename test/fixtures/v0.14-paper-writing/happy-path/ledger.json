@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "happy-path",
-  "generatedAt": "2026-06-20T09:48:08.528Z",
+  "generatedAt": "2026-06-20T10:13:09.592Z",
   "manifest": {
     "taskId": "happy-path-paper-writing",
     "mode": "software-dev",
@@ -70,7 +70,7 @@
         "type": "claim-traceability",
         "severity": "blocking",
         "status": "satisfied",
-        "reason": "All required evidence [host_final_answer, claim_map, verification_exit_code, verification_output] for claim_evidence_traceable are present and valid.",
+        "reason": "Required evidence [host_final_answer, claim_map, verification_exit_code, verification_output] for claim_evidence_traceable is present.",
         "requiredWhen": "always",
         "requiredEvidence": [
           "host_final_answer",
@@ -89,7 +89,7 @@
           "id": "paper-writing/v0",
           "version": "0"
         },
-        "closureId": "generic_evidence_rules"
+        "closureId": "evidence_presence_only"
       },
       {
         "id": "ethics_compliance_satisfied",
@@ -99,7 +99,7 @@
         "type": "ethics-compliance",
         "severity": "blocking",
         "status": "satisfied",
-        "reason": "All required evidence [host_final_answer, verification_exit_code, verification_output] for ethics_compliance_satisfied are present and valid.",
+        "reason": "Required evidence [host_final_answer, verification_exit_code, verification_output] for ethics_compliance_satisfied is present.",
         "requiredWhen": "always",
         "requiredEvidence": [
           "host_final_answer",
@@ -116,7 +116,7 @@
           "id": "paper-writing/v0",
           "version": "0"
         },
-        "closureId": "generic_evidence_rules"
+        "closureId": "evidence_presence_only"
       },
       {
         "id": "figure_source_tracked",
@@ -126,7 +126,7 @@
         "type": "figure-provenance",
         "severity": "blocking",
         "status": "satisfied",
-        "reason": "All required evidence [host_final_answer, verification_exit_code, verification_output] for figure_source_tracked are present and valid.",
+        "reason": "Required evidence [host_final_answer, verification_exit_code, verification_output] for figure_source_tracked is present.",
         "requiredWhen": "always",
         "requiredEvidence": [
           "host_final_answer",
@@ -143,7 +143,7 @@
           "id": "paper-writing/v0",
           "version": "0"
         },
-        "closureId": "generic_evidence_rules"
+        "closureId": "evidence_presence_only"
       }
     ],
     "sourceSummary": {
@@ -339,7 +339,7 @@
         "verification_exit_code",
         "verification_output"
       ],
-      "reason": "All required evidence [host_final_answer, claim_map, verification_exit_code, verification_output] for claim_evidence_traceable are present and valid."
+      "reason": "Required evidence [host_final_answer, claim_map, verification_exit_code, verification_output] for claim_evidence_traceable is present."
     },
     {
       "id": "ethics_compliance_satisfied",
@@ -356,7 +356,7 @@
         "verification_exit_code",
         "verification_output"
       ],
-      "reason": "All required evidence [host_final_answer, verification_exit_code, verification_output] for ethics_compliance_satisfied are present and valid."
+      "reason": "Required evidence [host_final_answer, verification_exit_code, verification_output] for ethics_compliance_satisfied is present."
     },
     {
       "id": "figure_source_tracked",
@@ -373,7 +373,7 @@
         "verification_exit_code",
         "verification_output"
       ],
-      "reason": "All required evidence [host_final_answer, verification_exit_code, verification_output] for figure_source_tracked are present and valid."
+      "reason": "Required evidence [host_final_answer, verification_exit_code, verification_output] for figure_source_tracked is present."
     }
   ],
   "evidenceBindings": [
@@ -544,14 +544,14 @@
     "proofGapCount": 3
   },
   "derivation": {
-    "verdictStatus": "partial",
+    "verdictStatus": "not_proven",
     "blockingProblemCount": 0,
     "failedBlockingObligationCount": 0,
     "missingBlockingObligationCount": 0,
     "blockingProofGapCount": 3,
     "failedBlockingProofGapCount": 0,
     "summary": "0 blocking obligation(s) are open or failed; 3 blocking proof gap(s) remain.",
-    "ledgerStatus": "open",
+    "ledgerStatus": "not_proven",
     "inputVerdictStatus": "proven"
   }
 }

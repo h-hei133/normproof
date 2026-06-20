@@ -288,7 +288,7 @@ describe("norm engine", () => {
       })
     );
 
-    expect(run.verdict.status).toBe("partial");
+    expect(run.verdict.status).toBe("not_proven");
     expect(run.verdict.obligations.find((obligation) => obligation.id === "verification_passed")?.status).toBe(
       "missing"
     );
@@ -315,7 +315,7 @@ describe("norm engine", () => {
       })
     );
 
-    expect(run.verdict.status).toBe("partial");
+    expect(run.verdict.status).toBe("not_proven");
     expect(
       run.verdict.obligations.find(
         (obligation) => obligation.id === "manifest_verification_executed_when_manifest_declares_commands"
@@ -338,7 +338,7 @@ describe("norm engine", () => {
       })
     );
 
-    expect(run.verdict.status).toBe("partial");
+    expect(run.verdict.status).toBe("not_proven");
     expect(run.compiledObligations.verificationCommandMatch).toMatchObject({
       declaredCommands: ["npm test"],
       matched: true,
@@ -356,7 +356,7 @@ describe("norm engine", () => {
       })
     );
 
-    expect(run.verdict.status).toBe("partial");
+    expect(run.verdict.status).toBe("not_proven");
     expect(run.compiledObligations.verificationCommandMatch).toMatchObject({
       declaredCommands: ["npm test"],
       matched: true,
@@ -471,7 +471,7 @@ describe("norm engine", () => {
       })
     );
 
-    expect(run.verdict.status).toBe("partial");
+    expect(run.verdict.status).toBe("not_proven");
     expect(
       run.verdict.obligations.find(
         (obligation) => obligation.id === "manifest_verification_executed_when_manifest_declares_commands"

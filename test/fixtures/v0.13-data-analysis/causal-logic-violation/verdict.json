@@ -20,7 +20,7 @@
       "evidenceIds": [
         "package_scripts"
       ],
-      "reason": "All required evidence [package_scripts] for data_schema_declared are present and valid."
+      "reason": "Required evidence [package_scripts] for data_schema_declared is present."
     },
     {
       "id": "chart_provenance_traceable",

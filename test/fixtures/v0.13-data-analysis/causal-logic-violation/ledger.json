@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "causal-logic-violation",
-  "generatedAt": "2026-06-20T09:48:08.560Z",
+  "generatedAt": "2026-06-20T10:13:09.604Z",
   "manifest": {
     "taskId": "causal-violation-data-analysis",
     "mode": "software-dev",
@@ -78,7 +78,7 @@
         "type": "data-schema",
         "severity": "blocking",
         "status": "satisfied",
-        "reason": "All required evidence [package_scripts] for data_schema_declared are present and valid.",
+        "reason": "Required evidence [package_scripts] for data_schema_declared is present.",
         "requiredWhen": "always",
         "requiredEvidence": [
           "package_scripts"
@@ -91,7 +91,7 @@
           "id": "data-analysis/v0",
           "version": "0"
         },
-        "closureId": "generic_evidence_rules"
+        "closureId": "evidence_presence_only"
       },
       {
         "id": "chart_provenance_traceable",
@@ -120,7 +120,7 @@
           "id": "data-analysis/v0",
           "version": "0"
         },
-        "closureId": "generic_evidence_rules",
+        "closureId": "evidence_presence_only",
         "proofGap": {
           "kind": "verification_failed",
           "reason": "Verification failed with exit code 1."
@@ -153,7 +153,7 @@
           "id": "data-analysis/v0",
           "version": "0"
         },
-        "closureId": "generic_evidence_rules",
+        "closureId": "evidence_presence_only",
         "proofGap": {
           "kind": "verification_failed",
           "reason": "Verification failed with exit code 1."
@@ -375,7 +375,7 @@
       "evidenceIds": [
         "package_scripts"
       ],
-      "reason": "All required evidence [package_scripts] for data_schema_declared are present and valid."
+      "reason": "Required evidence [package_scripts] for data_schema_declared is present."
     },
     {
       "id": "chart_provenance_traceable",

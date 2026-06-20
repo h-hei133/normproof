@@ -1,7 +1,7 @@
 {
   "summaryVersion": "0.10.1",
   "runId": "missing-evidence-manifest",
-  "sourceVerdict": "partial",
+  "sourceVerdict": "not_proven",
   "enforcementMode": "shadow",
   "wouldBlock": true,
   "didBlock": false,

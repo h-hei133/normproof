@@ -26,7 +26,7 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "title", "type", "severity", "requiredWhen", "requiredEvidence"],
+        "required": ["id", "title", "type", "severity", "requiredWhen", "requiredEvidence", "closureId"],
         "additionalProperties": false,
         "properties": {
           "id": {

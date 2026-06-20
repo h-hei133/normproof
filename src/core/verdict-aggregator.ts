@@ -33,15 +33,21 @@ export async function deriveVerdict(
   const blockingProofGaps = proofGaps.filter((gap) => blockingIds.has(gap.obligationId));
   const failedBlockingProofGaps = blockingProofGaps.filter((gap) => FAILED_PROOF_GAP_KINDS.has(gap.kind));
   const blockingProblemCount = missingBlockingObligations.length + failedBlockingObligations.length;
-  const anySatisfied = obligations.some((obligation) => obligation.status === "satisfied");
-  const verdictStatus: Verdict["status"] =
-    failedBlockingObligations.length > 0 || failedBlockingProofGaps.length > 0
-      ? "failed"
-      : blockingProblemCount === 0 && blockingProofGaps.length === 0
-        ? "proven"
-        : anySatisfied
-          ? "partial"
-          : "not_proven";
+
+  let verdictStatus: Verdict["status"];
+  if (failedBlockingObligations.length > 0 || failedBlockingProofGaps.length > 0) {
+    verdictStatus = "failed";
+  } else if (missingBlockingObligations.length > 0 || blockingProofGaps.length > 0) {
+    verdictStatus = "not_proven";
+  } else {
+    const nonBlockingObligations = obligations.filter((o) => !o.blocking);
+    const hasUnsatisfiedNonBlocking = nonBlockingObligations.some((o) => o.status !== "satisfied");
+    if (hasUnsatisfiedNonBlocking) {
+      verdictStatus = "partial";
+    } else {
+      verdictStatus = "proven";
+    }
+  }
 
   return {
     verdictStatus,

@@ -1,6 +1,6 @@
 {
   "runId": "missing-evidence-manifest",
-  "status": "partial",
+  "status": "not_proven",
   "obligations": [
     {
       "id": "final_answer_exists",

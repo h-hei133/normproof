@@ -119,6 +119,27 @@ describe("engine guardrails", () => {
           type: "type",
           severity: "blocking",
           requiredWhen: "unknown_condition_expression_xyz",
+          requiredEvidence: ["final_answer"],
+          closureId: "generic_evidence_rules"
+        }
+      ]
+    };
+    expect(() => parseNormProfile(JSON.stringify(rawProfile))).toThrow();
+  });
+
+  it("compilation fails clearly when closureId is missing", () => {
+    const rawProfile = {
+      id: "test-profile-missing-closure",
+      version: "1",
+      name: "Test Profile",
+      description: "Desc",
+      obligationTemplates: [
+        {
+          id: "ob-1",
+          title: "Title",
+          type: "type",
+          severity: "blocking",
+          requiredWhen: "always",
           requiredEvidence: ["final_answer"]
         }
       ]
@@ -147,13 +168,13 @@ describe("engine guardrails", () => {
     });
 
     const result = await evaluateCompiledRun(testInputs, compiled, manifest, dummyReader);
-    expect(result.verdict.status).toBe("partial"); // missing verification proof -> not_proven/partial
+    expect(result.verdict.status).toBe("not_proven"); // missing verification proof -> not_proven
 
     const verificationOb = result.verdict.obligations.find(o => o.id === "verification_passed");
     expect(verificationOb?.status).toBe("missing");
   });
 
-  it("missing deterministic evidence becomes not_proven (partial) with a concrete proof gap", async () => {
+  it("missing deterministic evidence becomes not_proven with a concrete proof gap", async () => {
     const manifest = parseTaskManifest(JSON.stringify({
       version: "0.5",
       taskId: "test-run",
@@ -174,7 +195,7 @@ describe("engine guardrails", () => {
     });
 
     const result = await evaluateCompiledRun(testInputs, compiled, manifest, dummyReader);
-    expect(result.verdict.status).toBe("partial"); // not_proven/partial
+    expect(result.verdict.status).toBe("not_proven"); // not_proven
 
     const gap = result.verdict.obligations.find(o => o.id === "verification_passed");
     expect(gap?.status).toBe("missing");
@@ -205,11 +226,185 @@ describe("engine guardrails", () => {
     const failedResult = await evaluateCompiledRun(failedInputs, compiled, manifest, dummyReader);
     expect(failedResult.verdict.status).toBe("failed");
 
-    // Case 2: Missing verification -> partial
+    // Case 2: Missing verification -> not_proven
     const missingInputs = runInputs({
       finalAnswer: "Verified."
     });
     const missingResult = await evaluateCompiledRun(missingInputs, compiled, manifest, dummyReader);
-    expect(missingResult.verdict.status).toBe("partial");
+    expect(missingResult.verdict.status).toBe("not_proven");
+  });
+
+  it("ensures unknown closureId cannot compile silently and becomes not_proven with clear reason", async () => {
+    const rawProfile = {
+      id: "test-profile-unknown-closure",
+      version: "1",
+      name: "Test Profile",
+      description: "Desc",
+      obligationTemplates: [
+        {
+          id: "ob-1",
+          title: "Title",
+          type: "type",
+          severity: "blocking",
+          requiredWhen: "always",
+          requiredEvidence: ["final_answer"],
+          closureId: "nonexistent_closure_id_123"
+        }
+      ]
+    };
+    const parsed = parseNormProfile(JSON.stringify(rawProfile));
+    const manifest = parseTaskManifest(JSON.stringify({
+      version: "0.5",
+      taskId: "test-run",
+      normProfile: "test-profile-unknown-closure",
+      mode: "no-mutation",
+      allowsMutation: false,
+      goal: "Goal",
+      workspace: "/tmp",
+      verification: { required: false, commands: [] }
+    }), "task.json");
+
+    const compiled = compileNormProfile(parsed, manifest);
+    const inputs = runInputs({ finalAnswer: "Verified." });
+    const result = await evaluateCompiledRun(inputs, compiled, manifest, dummyReader);
+    expect(result.verdict.status).toBe("not_proven");
+    const ob = result.verdict.obligations.find(o => o.id === "ob-1");
+    expect(ob?.status).toBe("missing");
+    expect(ob?.reason).toContain("Unknown closure id");
+  });
+
+  it("ensures generic presence closure only evaluates presence without claiming deep validation", async () => {
+    const rawProfile = {
+      id: "test-profile-presence",
+      version: "1",
+      name: "Test Profile",
+      description: "Desc",
+      obligationTemplates: [
+        {
+          id: "ob-presence",
+          title: "Title",
+          type: "type",
+          severity: "blocking",
+          requiredWhen: "always",
+          requiredEvidence: ["final_answer"],
+          closureId: "evidence_presence_only"
+        }
+      ]
+    };
+    const parsed = parseNormProfile(JSON.stringify(rawProfile));
+    const manifest = parseTaskManifest(JSON.stringify({
+      version: "0.5",
+      taskId: "test-run",
+      normProfile: "test-profile-presence",
+      mode: "no-mutation",
+      allowsMutation: false,
+      goal: "Goal",
+      workspace: "/tmp",
+      verification: { required: false, commands: [] }
+    }), "task.json");
+
+    const compiled = compileNormProfile(parsed, manifest);
+    const inputs = runInputs({ finalAnswer: "Verified." });
+    const result = await evaluateCompiledRun(inputs, compiled, manifest, dummyReader);
+    expect(result.verdict.status).toBe("proven");
+    const ob = result.verdict.obligations.find(o => o.id === "ob-presence");
+    expect(ob?.reason).toContain("is present");
+    expect(ob?.reason).not.toContain("valid");
+  });
+
+  it("derives proven when all blocking obligations are satisfied", async () => {
+    const manifest = parseTaskManifest(JSON.stringify({
+      version: "0.5",
+      taskId: "test-run",
+      normProfile: "software-completion-v0",
+      mode: "no-mutation",
+      allowsMutation: false,
+      goal: "Goal",
+      workspace: "/tmp",
+      verification: { required: false, commands: [] }
+    }), "task.json");
+
+    const profile = await loadNormProfile("software-completion-v0");
+    const compiled = compileNormProfile(profile, manifest);
+    const inputs = runInputs({
+      finalAnswer: "Verified.",
+      gitStatus: "nothing to commit, working tree clean\n",
+      gitDiff: "\n"
+    });
+    const result = await evaluateCompiledRun(inputs, compiled, manifest, dummyReader);
+    expect(result.verdict.status).toBe("proven");
+  });
+
+  it("ensures typed read errors are preserved and visible in proof gaps", async () => {
+    const manifest = parseTaskManifest(JSON.stringify({
+      version: "0.5",
+      taskId: "test-run",
+      normProfile: "software-completion-v0",
+      mode: "no-mutation",
+      allowsMutation: true,
+      goal: "Goal",
+      workspace: "/tmp",
+      verification: { required: true, commands: [["npm", "test"]] }
+    }), "task.json");
+
+    const profile = await loadNormProfile("software-completion-v0");
+    const compiled = compileNormProfile(profile, manifest);
+
+    // Case 1: Oversized error
+    const oversizedInputs = runInputs({
+      finalAnswer: "Verified."
+    });
+    oversizedInputs.evidences!["verification_exit_code"] = {
+      id: "verification_exit_code",
+      path: "evidence/exit-code.txt",
+      present: true,
+      byteSize: 11 * 1024 * 1024, // 11MB
+      contentLoaded: false
+    };
+    const oversizedResult = await evaluateCompiledRun(oversizedInputs, compiled, manifest, dummyReader);
+    const overOb = oversizedResult.compiledObligations.obligations.find(o => o.id === "verification_passed_if_required");
+    expect(overOb?.proofGap?.kind).toBe("oversized_file");
+
+    // Case 2: Unreadable/Access Denied error
+    const unreadableInputs = runInputs({
+      finalAnswer: "Verified."
+    });
+    unreadableInputs.evidences!["verification_exit_code"] = {
+      id: "verification_exit_code",
+      path: "evidence/exit-code.txt",
+      present: true,
+      byteSize: 10,
+      contentLoaded: false
+    };
+    const unreadableReader: EvidenceContentReader = async () => ({ content: null, error: "Access denied: Path escape" });
+    const unreadableResult = await evaluateCompiledRun(unreadableInputs, compiled, manifest, unreadableReader);
+    const unreadOb = unreadableResult.compiledObligations.obligations.find(o => o.id === "verification_passed_if_required");
+    expect(unreadOb?.proofGap?.kind).toBe("unreadable_file");
+  });
+
+  it("ensures old legacy compatibility behavior remains protected", async () => {
+    const manifest = parseTaskManifest(JSON.stringify({
+      version: "0.5",
+      taskId: "test-run",
+      normProfile: "software-completion-v0",
+      mode: "no-mutation",
+      allowsMutation: false,
+      goal: "Goal",
+      workspace: "/tmp",
+      verification: { required: false, commands: [] }
+    }), "task.json");
+
+    const profile = await loadNormProfile("software-completion-v0");
+    const compiled = compileNormProfile(profile, manifest);
+    const inputs = runInputs({
+      finalAnswer: "Verified.",
+      gitStatus: "nothing to commit, working tree clean\n",
+      gitDiff: "\n"
+    });
+
+    const result = await evaluateCompiledRun(inputs, compiled, manifest, dummyReader, {
+      enableLegacyCompatibility: true
+    });
+    expect(result.verdict.status).toBe("proven");
   });
 });

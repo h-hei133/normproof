@@ -1,7 +1,7 @@
 # NormProof Report
 
 Run ID: missing-provenance
-Verdict: partial
+Verdict: not_proven
 Summary: 2 blocking obligation(s) are open or failed; 2 blocking proof gap(s) remain.
 
 ## Task Manifest
@@ -18,7 +18,7 @@ Forbidden paths: none declared
 
 ## Enforcement
 Mode: shadow
-Source verdict: partial
+Source verdict: not_proven
 Would block: yes
 Did block: no
 Reason: Shadow mode records that the proof verdict would block in blocking mode but does not block.
@@ -52,7 +52,7 @@ Estimated token budget: **high** (Requires full context analysis.)
 - none
 
 ## Proof Ledger
-Ledger status: open
+Ledger status: not_proven
 Open obligations: 2
 Failed obligations: 0
 Proof gaps: 12
@@ -97,9 +97,9 @@ Bindings: 11
 
 
 ## Verdict Derivation
-Input verdict: partial
-Derived verdict: partial
-Ledger status: open
+Input verdict: not_proven
+Derived verdict: not_proven
+Ledger status: not_proven
 Blocking problems: 2
 Blocking proof gaps: 11
 Summary: 2 blocking obligation(s) are open or failed; 11 blocking proof gap(s) remain.
@@ -164,7 +164,7 @@ Command bindings: python verify.py=missing
 
 ## Obligations
 - final_answer_exists: satisfied (A non-empty final answer was captured.)
-- data_schema_declared: satisfied (All required evidence [package_scripts] for data_schema_declared are present and valid.)
+- data_schema_declared: satisfied (Required evidence [package_scripts] for data_schema_declared is present.)
 - chart_provenance_traceable: missing (Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.)
 - causal_logic_respected: missing (Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected.)
 

@@ -41,11 +41,11 @@ describe("Data Analysis Norm Pack v0 e2e checks", () => {
     );
   });
 
-  it("identifies missing data provenance and schema declaration as partial", async () => {
+  it("identifies missing data provenance and schema declaration as not_proven", async () => {
     const runDir = resolve("test/fixtures/v0.13-data-analysis/missing-provenance");
     const result = await writeRunArtifacts(runDir);
 
-    expect(result.verdict.status).toBe("partial");
+    expect(result.verdict.status).toBe("not_proven");
     const provenanceOb = result.verdict.obligations.find((o) => o.id === "chart_provenance_traceable");
     expect(provenanceOb).toBeDefined();
     expect(provenanceOb?.status).toBe("missing");

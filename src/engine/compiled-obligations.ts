@@ -70,7 +70,7 @@ export type CompiledObligation = {
   requiredAuthority: EvidenceAuthority;
   proofGap?: CompiledProofGap;
   profile: CompiledObligationProfileRef;
-  closureId?: string;
+  closureId: string;
 };
 
 export type CompiledObligationDocument = {
