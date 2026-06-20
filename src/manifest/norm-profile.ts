@@ -11,6 +11,7 @@ export type NormObligationTemplate = {
   severity: "blocking";
   requiredWhen: RequiredWhen;
   requiredEvidence: string[];
+  closureId?: string;
 };
 
 export type NormProfile = {
@@ -84,7 +85,8 @@ function parseTemplate(value: unknown, path: string, index: number): NormObligat
     type: requiredString(value.type, `obligationTemplates[${index}].type`, path),
     severity,
     requiredWhen: parseRequiredWhen(value.requiredWhen, path, index),
-    requiredEvidence: parseRequiredEvidence(value.requiredEvidence, path, index)
+    requiredEvidence: parseRequiredEvidence(value.requiredEvidence, path, index),
+    closureId: value.closureId !== undefined ? requiredString(value.closureId, `obligationTemplates[${index}].closureId`, path) : undefined
   };
 }
 

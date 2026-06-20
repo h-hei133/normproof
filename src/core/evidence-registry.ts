@@ -1,18 +1,7 @@
 import type { TaskManifest } from "../manifest/task-manifest.js";
-import type { RunInputs, EvidenceContentReader, EvidenceAuthority } from "../contracts/types.js";
-import { readEvidenceContent } from "../contracts/interface-contracts.js";
+import type { RunInputs, EvidenceAuthority } from "../contracts/types.js";
 
 export type EvidenceKind = string;
-
-export type ParsedVerificationRun = {
-  evidenceId: string;
-  index: number;
-  command: string[];
-  commandText: string;
-  normalizedCommand: string;
-  output?: string;
-  exitCode?: number;
-};
 
 export type EvidenceRegistryItem = {
   id: string;
@@ -47,88 +36,8 @@ export type BuildEvidenceRegistryOptions = {
   enableLegacyFallback?: boolean;
 };
 
-function hasContent(value: string | undefined): value is string {
-  return typeof value === "string" && value.trim().length > 0;
-}
-
 export function normalizeEvidenceCommandText(command: string): string {
   return command.trim().replace(/\s+/g, " ");
-}
-
-function nonEmptyLines(value: string | undefined): string[] {
-  if (!hasContent(value)) return [];
-  return value
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
-}
-
-function parseJson(value: string | undefined): unknown {
-  if (!hasContent(value)) return undefined;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return undefined;
-  }
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function parseExitCode(value: unknown): number | undefined {
-  if (typeof value === "number") return value;
-  if (typeof value === "string") {
-    const parsed = Number.parseInt(value.trim(), 10);
-    return Number.isNaN(parsed) ? undefined : parsed;
-  }
-  return undefined;
-}
-
-function commandParts(value: unknown, commandText: string | undefined): string[] {
-  if (Array.isArray(value) && value.every((v) => typeof v === "string")) {
-    return value;
-  }
-  if (hasContent(commandText)) {
-    return commandText.trim().split(/\s+/).filter(Boolean);
-  }
-  return [];
-}
-
-export function parseVerificationRunsEvidence(value: string | undefined): ParsedVerificationRun[] {
-  if (!hasContent(value)) return [];
-  try {
-    const parsed = JSON.parse(value);
-    if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.runs)) {
-      return [];
-    }
-
-    const runs: unknown[] = parsed.runs;
-    const result: ParsedVerificationRun[] = [];
-
-    runs.forEach((run, index) => {
-      if (!isObject(run)) return;
-
-      const commandVal = run.command;
-      const commandTextVal = typeof run.commandText === "string" ? run.commandText : undefined;
-      const cmdParts = commandParts(commandVal, commandTextVal);
-      const cmdText = commandTextVal ?? cmdParts.join(" ");
-
-      result.push({
-        evidenceId: `verification_run_${index}`,
-        index,
-        command: cmdParts,
-        commandText: cmdText,
-        normalizedCommand: normalizeEvidenceCommandText(cmdText),
-        output: typeof run.output === "string" ? run.output : undefined,
-        exitCode: parseExitCode(run.exitCode)
-      });
-    });
-
-    return result;
-  } catch {
-    return [];
-  }
 }
 
 function item(
@@ -157,33 +66,8 @@ function item(
   };
 }
 
-function parsedPackageScripts(value: string | undefined): Record<string, string> | undefined {
-  if (!hasContent(value)) return undefined;
-  try {
-    const parsed = JSON.parse(value);
-    if (!parsed || typeof parsed !== "object" || !isObject(parsed.scripts)) {
-      return undefined;
-    }
-
-    const scripts = parsed.scripts;
-    const result: Record<string, string> = {};
-
-    for (const [key, val] of Object.entries(scripts)) {
-      if (typeof val === "string") {
-        result[key] = val;
-      }
-    }
-
-    return result;
-  } catch {
-    return undefined;
-  }
-}
-
-
 export async function buildEvidenceRegistry(
   inputs: RunInputs,
-  reader: EvidenceContentReader,
   options: BuildEvidenceRegistryOptions = {}
 ): Promise<EvidenceRegistry> {
   const items: EvidenceRegistryItem[] = [];

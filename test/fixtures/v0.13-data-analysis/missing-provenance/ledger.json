@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "missing-provenance",
-  "generatedAt": "2026-06-20T05:28:42.732Z",
+  "generatedAt": "2026-06-20T09:48:08.689Z",
   "manifest": {
     "taskId": "missing-provenance-data-analysis",
     "mode": "software-dev",
@@ -20,19 +20,19 @@
     "commandBindings": [
       {
         "declaredCommand": "python verify.py",
-        "bindingStatus": "missing",
         "matched": false,
+        "bindingStatus": "missing",
         "proofGap": {
           "kind": "missing_verification_command",
-          "reason": "Verification command \"python verify.py\" declared in task.json was not captured."
+          "reason": "No verification evidence was captured to bind to declared command \"python verify.py\"."
         },
         "outputCaptured": false,
-        "reason": "Verification command \"python verify.py\" declared in task.json was not captured."
+        "reason": "No verification evidence was captured to bind to declared command \"python verify.py\"."
       }
     ],
     "proofGap": {
       "kind": "missing_verification_command",
-      "reason": "Verification command \"python verify.py\" declared in task.json was not captured."
+      "reason": "No verification evidence was captured to bind to declared command \"python verify.py\"."
     }
   },
   "compiledObligations": {
@@ -61,7 +61,8 @@
         "profile": {
           "id": "data-analysis/v0",
           "version": "0"
-        }
+        },
+        "closureId": "final_answer_exists"
       },
       {
         "id": "data_schema_declared",
@@ -83,7 +84,8 @@
         "profile": {
           "id": "data-analysis/v0",
           "version": "0"
-        }
+        },
+        "closureId": "generic_evidence_rules"
       },
       {
         "id": "chart_provenance_traceable",
@@ -107,6 +109,7 @@
           "id": "data-analysis/v0",
           "version": "0"
         },
+        "closureId": "generic_evidence_rules",
         "proofGap": {
           "kind": "missing_evidence",
           "reason": "Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable."
@@ -136,6 +139,7 @@
           "id": "data-analysis/v0",
           "version": "0"
         },
+        "closureId": "generic_evidence_rules",
         "proofGap": {
           "kind": "missing_evidence",
           "reason": "Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected."
@@ -154,19 +158,19 @@
       "commandBindings": [
         {
           "declaredCommand": "python verify.py",
-          "bindingStatus": "missing",
           "matched": false,
+          "bindingStatus": "missing",
           "proofGap": {
             "kind": "missing_verification_command",
-            "reason": "Verification command \"python verify.py\" declared in task.json was not captured."
+            "reason": "No verification evidence was captured to bind to declared command \"python verify.py\"."
           },
           "outputCaptured": false,
-          "reason": "Verification command \"python verify.py\" declared in task.json was not captured."
+          "reason": "No verification evidence was captured to bind to declared command \"python verify.py\"."
         }
       ],
       "proofGap": {
         "kind": "missing_verification_command",
-        "reason": "Verification command \"python verify.py\" declared in task.json was not captured."
+        "reason": "No verification evidence was captured to bind to declared command \"python verify.py\"."
       }
     }
   },
@@ -531,11 +535,11 @@
       "proofGap": {
         "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
         "kind": "missing_verification_command",
-        "reason": "Verification command \"python verify.py\" declared in task.json was not captured.",
+        "reason": "No verification evidence was captured to bind to declared command \"python verify.py\".",
         "requiredEvidenceKind": "verification_command",
         "declaredCommand": "python verify.py"
       },
-      "reason": "Verification command \"python verify.py\" declared in task.json was not captured.",
+      "reason": "No verification evidence was captured to bind to declared command \"python verify.py\".",
       "declaredCommand": "python verify.py"
     }
   ],
@@ -599,7 +603,7 @@
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "kind": "missing_verification_command",
-      "reason": "Verification command \"python verify.py\" declared in task.json was not captured.",
+      "reason": "No verification evidence was captured to bind to declared command \"python verify.py\".",
       "requiredEvidenceKind": "verification_command",
       "declaredCommand": "python verify.py"
     },

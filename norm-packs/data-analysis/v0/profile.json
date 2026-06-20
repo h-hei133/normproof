@@ -10,7 +10,8 @@
       "type": "final-answer",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["final_answer"]
+      "requiredEvidence": ["final_answer"],
+      "closureId": "final_answer_exists"
     },
     {
       "id": "data_schema_declared",
@@ -18,7 +19,8 @@
       "type": "data-schema",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["package_scripts"]
+      "requiredEvidence": ["package_scripts"],
+      "closureId": "generic_evidence_rules"
     },
     {
       "id": "chart_provenance_traceable",
@@ -26,7 +28,8 @@
       "type": "chart-provenance",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["changed_files", "verification_command", "verification_output", "verification_exit_code"]
+      "requiredEvidence": ["changed_files", "verification_command", "verification_output", "verification_exit_code"],
+      "closureId": "generic_evidence_rules"
     },
     {
       "id": "causal_logic_respected",
@@ -34,7 +37,8 @@
       "type": "causal-logic",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["host_final_answer", "data_analysis_assertions", "verification_exit_code", "verification_output"]
+      "requiredEvidence": ["host_final_answer", "data_analysis_assertions", "verification_exit_code", "verification_output"],
+      "closureId": "generic_evidence_rules"
     }
   ]
 }

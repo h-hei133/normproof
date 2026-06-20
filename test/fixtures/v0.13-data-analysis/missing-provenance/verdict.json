@@ -50,32 +50,18 @@
       "summary": "Original user task."
     },
     {
-      "id": "final_answer",
+      "id": "package_scripts",
+      "kind": "package_scripts",
+      "path": "evidence/package-scripts.json",
+      "authority": "A0",
+      "summary": "Registered package_scripts evidence."
+    },
+    {
+      "id": "host_final_answer",
       "kind": "host_final_answer",
       "path": "evidence/pi-final-answer.md",
       "authority": "A4",
-      "summary": "Final answer produced by the host agent."
-    },
-    {
-      "id": "git_status",
-      "kind": "git_status",
-      "path": "evidence/git-status.txt",
-      "authority": "A0",
-      "summary": "Repository status after the host run."
-    },
-    {
-      "id": "git_diff",
-      "kind": "git_diff",
-      "path": "evidence/git-diff.patch",
-      "authority": "A0",
-      "summary": "Repository diff after the host run."
-    },
-    {
-      "id": "package_scripts",
-      "kind": "deterministic_package_json_scripts",
-      "path": "evidence/package-scripts.json",
-      "authority": "A0",
-      "summary": "package.json scripts extracted by a deterministic command."
+      "summary": "Registered host_final_answer evidence."
     }
   ],
   "summary": "2 blocking obligation(s) are open or failed; 2 blocking proof gap(s) remain."

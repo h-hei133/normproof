@@ -1,194 +1,249 @@
-Project Milestone: v0.14.3 - Contract Freeze, Boundary Closure, and v0.14 Hardening Completion
+Project Milestone: v0.15 - Compiled Proof Engine Independence and Closure Boundary
 
 1. Version Purpose
 
-v0.14.3 is not a new capability milestone.
+v0.15 exists to make the compiled proof path the main proof path.
 
-Its purpose is to complete the v0.14 hardening series by closing the remaining boundary gaps left after v0.14.2.
+The system must move from legacy-assisted proof toward a clean profile-driven proof engine:
 
-The system must leave this milestone with a frozen core input contract, strict evidence pointer discipline, precise evidence error reporting, safe trace output, and clear separation between adapter state and core state.
+Norm Profile
+  -> Compiled Obligations
+  -> Closure Rules
+  -> Evidence Binding
+  -> Verdict Aggregation
+  -> Ledger, Verdict, Report
 
-2. Version Completion Requirements
+This milestone must not expand into new domains, new host integrations, or automatic repair execution.
 
-- RunInput Contract Freeze:
-  Every object passed into the core as RunInputs must be explicitly typed as RunInputs.
-  It must contain only runId, taskText, taskAllowsMutation, and evidences.
-  It must not carry taskManifestText, runMetadataJson, verification output text, final answer text, git diff text, package script text, or any old flat evidence field.
+The main goal is structural clarity.
 
-- Adapter State Separation:
-  task manifest text, run metadata text, repair plan text, and validation-only text may exist inside adapters as local variables.
-  They may be parsed before calling core or passed through explicit options.
-  They must not be hidden inside RunInputs.
+2. Core Outcome
 
-- Strict Path Containment:
-  Filesystem backed evidence readers must reject any pointer whose resolved file target is outside the allowed run directory or scenario directory.
-  The containment check must not rely only on string prefix comparison.
-  It must use a robust relative path check and reject upward traversal and absolute escape cases.
+At the end of this milestone:
 
-- Explicit Legacy Fallback:
-  Evidence registry placeholder generation must not use a default hardcoded legacy evidence list unless a caller explicitly opts into legacy fallback behavior.
-  The preferred sources of placeholder kinds are compiled obligations and explicit knownKinds options.
-  Legacy fallback must be visible at the call site.
+- Compiled run evaluation must not call the legacy truth kernel by default.
+- Legacy behavior must remain available only through an explicit compatibility option or legacy entry path.
+- Norm Engine must compile and coordinate obligations, not own all closure logic.
+- Software-specific closure logic must live behind a closure rule boundary.
+- Evidence registry must remain metadata-only.
+- Evidence binding must not become a hidden software evidence dictionary.
+- Evidence errors must map to proof gaps through one shared helper.
+- Unknown requiredWhen or closure identifiers must fail clearly instead of disappearing silently.
+- Missing proof must remain not_proven.
+- Host final answer must not close deterministic blocking obligations.
 
-- Evidence Error to Proof Gap:
-  EvidencePointer.error must be treated as a first class signal.
-  Missing, unreadable, oversized, denied, invalid, and read_error states must be mapped into clear proof gap reasons where relevant.
-  A blank string returned from content loading must not erase the underlying error cause.
+3. Required Architectural Shape
 
-- Trace Strict Mode:
-  run-trace.jsonl must remain machine safe by default.
-  Trace metadata should prioritize ids, statuses, sizes, kinds, authorities, and linkage fields.
-  Human text fields such as reason, summary, and message must be either removed from metadata or aggressively reduced to safe bounded diagnostic labels.
-  Full evidence payloads, model generated explanations, host answers, reports, and command output must never appear in trace logs.
+Keep the following ownership boundaries:
 
-- v0.14 Documentation Alignment:
-  GOAL.md may be updated by this milestone.
-  README or docs may be updated only if needed to describe the frozen v0.14 contract.
-  Documentation must describe the v0.14 architecture as evidence pointer first, lazy content only, adapter owned IO, and domain neutral core.
+- src/contracts owns shared contracts and boundary validation.
+- src/core owns proof state, evidence binding, proof gaps, verdict aggregation, ledgers, and host-neutral proof utilities.
+- src/engine owns profile compilation, requiredWhen evaluation, closure rule dispatch, and compiled run coordination.
+- src/adapters owns filesystem access, process execution, run directory layout, and evidence readers.
+- norm-packs owns obligation declarations and required evidence declarations.
+- verifier or closure files own content parsing and semantic checks.
 
-3. Development Constraints
+Core must not import adapter modules.
 
-- No New Domain Work:
-  Do not add new domain packs.
-  Do not add new semantic obligations unless required to test the hardening behavior.
-  Do not expand product scope beyond closing v0.14 gaps.
+Adapters must not decide terminal truth.
 
-- No Broad Rewrite:
-  Prefer small typed edits.
-  Preserve existing behavior unless the current behavior violates the v0.14 contract.
-  Keep changes easy to inspect.
+The evidence registry must not parse evidence content.
 
-- Pure Core:
-  Core modules must not import filesystem APIs.
-  Core modules must not import adapter modules.
-  Core modules must not depend on fixed domain evidence keys except where an existing software norm closure rule explicitly requires them.
+4. Development Method
 
-- Adapter Owned IO:
-  Directory scanning, stat calls, file reading, and containment checks belong to adapter or IO boundary code.
-  Core receives pointers and reader capability, not direct filesystem access.
+Use Serena MCP for symbol inspection, dependency tracing, rename-safe edits, and targeted code navigation.
 
-- Error Preservation:
-  If content loading fails, the error must stay attached to the evidence pointer or be returned through a typed result.
-  The next layer must be able to explain whether proof is missing because the file is absent, unreadable, oversized, denied, or invalid.
+Use Superpowers Plugin for planning, review discipline, test strategy, and implementation checkpoints.
 
-- Safe Trace:
-  The trace logger must be safe even if callers accidentally pass a large or sensitive metadata object.
-  Unknown metadata keys must be dropped.
-  Large strings must not survive into run-trace.jsonl.
+Prefer small coherent edits.
 
-4. Execution Methodology
+Do not perform a broad project rewrite.
 
-- Step 1:
-  Audit all RunInputs construction sites.
-  Add explicit RunInputs annotations where useful.
-  Remove any extra runtime properties from RunInputs objects.
+Do not add new product scope.
 
-- Step 2:
-  Move manifest text, run metadata text, repair plan text, and validation-only text into adapter local variables or explicit options.
-  Do not attach them to RunInputs.
+Do not add new host integrations.
 
-- Step 3:
-  Replace prefix based path containment checks with robust relative path containment.
-  Add tests for sibling directory escape, upward traversal, absolute escape, and normal allowed reads.
+Do not add new domain packs.
 
-- Step 4:
-  Change evidence registry legacy fallback into an explicit option.
-  Ensure normal registry construction prefers compiledObligations.requiredEvidence and knownKinds.
-  Add tests proving the registry does not invent domain specific placeholders unless the caller opts in.
+Do not introduce a complex expression language.
 
-- Step 5:
-  Add a small evidence error helper if needed.
-  Use it in final answer, verification, package script, and mutation related closure checks where content read failure changes the proof gap explanation.
+Do not introduce network services, databases, UI frameworks, or long running daemons.
 
-- Step 6:
-  Tighten EventLogger safe metadata filtering.
-  Prefer machine fields over prose fields.
-  Ensure reason, summary, and message cannot carry long user text or evidence snippets into trace metadata.
+During development, file names and file contents must avoid the banned terms specified by the user and must avoid unrelated project names.
 
-- Step 7:
-  Add or strengthen tests:
-  RunInputs rejects or avoids extra old fields at construction sites.
-  Adapter local text does not leak into RunInputs.
-  Path containment rejects escape attempts.
-  Registry fallback is explicit.
-  Oversized evidence becomes a specific proof gap.
-  Unreadable evidence becomes a specific proof gap.
-  Blank final answer remains missing.
-  Trace logs drop unknown large text fields.
+5. Phase 0: Repository Hygiene
 
-- Step 8:
-  Run npm run typecheck.
-  Run npm test.
-  Inspect trace output behavior through tests or a generated fixture.
+Remove stray platform metadata files under docs or elsewhere if present.
 
-5. End and Exit Criteria
+Add ignore coverage so those files do not return.
 
-- Type Strictness:
-  npm run typecheck must pass with zero errors.
+Do not delete real architecture documents.
 
-- Test Integrity:
-  npm test must pass completely.
-  The expected passing count must include all new hardening tests.
+Run tests after cleanup if any tracked files are removed.
 
-- RunInputs Purity:
-  No core-bound RunInputs object may contain hidden old flat fields or full text evidence fields.
+6. Phase 1: Guardrail Tests First
 
-- Filesystem Boundary:
-  Evidence content readers must safely reject path escape attempts.
-  The pure core must remain free of filesystem imports.
+Before major movement, add or strengthen tests that prove:
 
-- Registry Neutrality:
-  Placeholder evidence kinds must come from compiled obligations or explicit caller options.
-  Legacy fallback must be opt in.
+- compiled run evaluation can operate without the legacy truth kernel by default
+- legacy compatibility must be explicit
+- unknown requiredWhen fails clearly
+- unknown closure id fails clearly or produces a clear not_proven contract failure
+- final answer cannot close verification or mutation proof obligations
+- missing deterministic evidence produces not_proven with a concrete proof gap
+- failed verification is distinct from missing verification
+- evidence registry construction does not read evidence content
+- evidence error mapping is shared and stable
+- existing compatibility fixtures remain green
 
-- Precise Proof Gaps:
-  Evidence read errors must become useful proof gap reasons rather than generic missing text.
+7. Phase 2: RequiredWhen Evaluator
 
-- Trace Safety:
-  run-trace.jsonl must remain free of full evidence payloads, host final answers, reports, large command outputs, and arbitrary large strings.
+Create a small requiredWhen evaluator in the engine layer.
 
-- Commit Permission:
-  After typecheck passes, tests pass, and trace safety is verified, a commit is authorized.
-  Use a concise commit message for v0.14.3 contract hardening.
+It should support only the existing simple conditions already used by current profiles.
 
-6. Structural Clarity Rules
+It must not silently return false for an unknown condition.
 
-- The core contract is now frozen for the v0.14 line.
-  Future domains must not add fields to RunInputs.
+Unknown conditions must become a clear compile error or validation error.
 
-- The evidence map is the only normal evidence input surface.
-  Content is transient and loaded only for a specific check.
+Keep this evaluator deterministic and dependency-light.
 
-- The registry records evidence pointer state.
-  Verifiers and closure rules perform content interpretation.
+8. Phase 3: Closure Identifier Support
 
-- Adapters translate messy external state into clean evidence pointers.
-  They do not decide terminal truth.
+Extend norm profile types so each obligation template can declare a closure id.
 
-- Trace is for safe machine diagnosis.
-  It is not a place to store evidence content or human narrative.
+Update the software completion profile to include closure ids for existing obligations.
 
-7. Risk Mitigation
+Do not invent many new obligations.
 
-- Prevent Hidden Regression:
-  Explicit RunInputs construction prevents old fields from quietly returning.
+Do not change the meaning of existing obligations unless required to preserve proof discipline.
 
-- Prevent Path Escape:
-  Relative path containment protects filesystem backed readers from unsafe pointer paths.
+Closure ids should be stable, plain, and local to this project.
 
-- Prevent Domain Drift:
-  Explicit registry fallback prevents core from becoming a hidden domain key catalog.
+9. Phase 4: Closure Rule Boundary
 
-- Prevent Weak Proof Gaps:
-  Propagating evidence errors makes not proven outcomes explainable and repairable.
+Introduce a closure rule boundary.
 
-- Prevent Trace Leakage:
-  Strict metadata filtering keeps traces small, safe, and stable.
+The compiled engine should dispatch each active obligation to a closure evaluator by closure id.
 
-8. Non Goals
+Move software-specific closure checks out of the large engine switch into closure rule files.
 
-- No new domain pack.
-- No new adapter family.
-- No user interface work.
-- No automatic repair execution.
-- No large refactor outside the v0.14 hardening boundary.
+Closure evaluators may inspect required evidence through the evidence map and reader capability.
+
+Closure evaluators must return structured status, evidence ids, reason, and proof gap when applicable.
+
+Unknown closure id must not pass silently.
+
+10. Phase 5: Legacy Independence
+
+Change compiled run evaluation so it does not call the legacy truth kernel by default.
+
+The compiled path should derive obligation states from closure rules and derive terminal verdict through the verdict aggregator.
+
+If legacy behavior is needed, it must be passed through an explicit option or isolated legacy entry path.
+
+Keep old behavior covered by tests.
+
+Do not remove legacy code unless it is unreachable and tests prove compatibility is preserved.
+
+11. Phase 6: Registry Purity
+
+Make evidence registry metadata-only.
+
+Move verification run parsing, package script parsing, and content-specific parsing out of evidence registry.
+
+The registry may normalize ids, record authority, record presence, record byte size, record path, and record pointer error.
+
+It must not load content.
+
+It must not parse verifier output.
+
+It must not decide closure.
+
+12. Phase 7: Shared Evidence Helpers
+
+Add or consolidate helpers for:
+
+- canonical evidence id handling
+- alias matching for existing final answer compatibility
+- evidence pointer lookup
+- evidence error to proof gap mapping
+
+Engine and binding code must use the same evidence error mapping helper.
+
+Avoid duplicate missing, oversized, unreadable, denied, invalid, and read_error mapping logic.
+
+13. Phase 8: Evidence Binding Cleanup
+
+Evidence binding should bind required evidence to registry items using canonical ids and explicit metadata.
+
+Do not keep a growing hardcoded table of software evidence kinds in core binding logic.
+
+Binding should answer:
+
+- which obligation required this evidence
+- which registry item was found
+- whether authority was sufficient
+- whether the evidence was missing, untrusted, failed, or bound
+- which proof gap explains the result
+
+Binding must not decide terminal truth by itself.
+
+14. Phase 9: Typed Evidence Read Result
+
+Add a typed content read helper if needed.
+
+New closure code should avoid relying only on empty string results.
+
+A read result should preserve:
+
+- loaded status
+- missing status
+- unreadable status
+- oversized status
+- invalid status when applicable
+- pointer error
+- optional content
+
+The old string helper may remain for compatibility, but new closure logic should prefer the typed helper.
+
+15. Runtime Artifacts
+
+After this milestone, ledger, verdict, and report should continue to show:
+
+- norm profile id and version
+- active obligations
+- closure rule identity where useful
+- evidence bindings
+- proof gaps
+- verdict derivation
+- compatibility mode when legacy behavior is explicitly used
+
+Report must remain a human projection.
+
+Verdict and ledger remain the machine truth.
+
+16. Acceptance Criteria
+
+This milestone is complete only if:
+
+- npm run typecheck passes
+- npm test passes
+- git diff --check passes
+- platform metadata files are removed and ignored
+- compiled proof path works without default legacy truth kernel calls
+- legacy behavior is still available through explicit compatibility behavior
+- unknown requiredWhen is not silent
+- unknown closure id is not silent
+- evidence registry is metadata-only
+- duplicated evidence error mapping is removed
+- evidence binding no longer depends on a growing software evidence kind table
+- final answer cannot close deterministic blocking proof obligations
+- missing proof remains not_proven
+- old compatibility behavior remains protected by tests
+
+17. Commit Permission
+
+If all required checks pass, a commit is allowed.
+
+Use a concise commit message for v0.15 compiled proof engine independence and closure boundary.

@@ -5,3 +5,5 @@ dist/
 omp*
 .rtk/
 .serena/
+*:Zone.Identifier
+*Zone.Identifier

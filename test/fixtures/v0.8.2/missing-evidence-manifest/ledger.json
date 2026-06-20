@@ -21,30 +21,30 @@
     "commandBindings": [
       {
         "declaredCommand": "/bin/sh -c printf 'typecheck passed\\n'",
-        "bindingStatus": "missing",
         "matched": false,
+        "bindingStatus": "missing",
         "proofGap": {
           "kind": "missing_verification_command",
-          "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured."
+          "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"."
         },
         "outputCaptured": false,
-        "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured."
+        "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"."
       },
       {
         "declaredCommand": "/bin/sh -c printf 'tests passed\\n'",
-        "bindingStatus": "missing",
         "matched": false,
+        "bindingStatus": "missing",
         "proofGap": {
           "kind": "missing_verification_command",
-          "reason": "Verification command \"/bin/sh -c printf 'tests passed\\n'\" declared in task.json was not captured."
+          "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'tests passed\\n'\"."
         },
         "outputCaptured": false,
-        "reason": "Verification command \"/bin/sh -c printf 'tests passed\\n'\" declared in task.json was not captured."
+        "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'tests passed\\n'\"."
       }
     ],
     "proofGap": {
       "kind": "missing_verification_command",
-      "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured."
+      "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"."
     }
   },
   "compiledObligations": {
@@ -73,7 +73,8 @@
         "profile": {
           "id": "software-completion-v0",
           "version": "0"
-        }
+        },
+        "closureId": "final_answer_exists"
       },
       {
         "id": "mutation_policy_respected",
@@ -100,6 +101,7 @@
           "id": "software-completion-v0",
           "version": "0"
         },
+        "closureId": "mutation_policy_respected",
         "proofGap": {
           "kind": "missing_evidence",
           "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence."
@@ -125,7 +127,8 @@
         "profile": {
           "id": "software-completion-v0",
           "version": "0"
-        }
+        },
+        "closureId": "changed_files_accounted"
       },
       {
         "id": "verification_command_captured",
@@ -146,6 +149,7 @@
           "id": "software-completion-v0",
           "version": "0"
         },
+        "closureId": "verification_command_captured",
         "proofGap": {
           "kind": "missing_evidence",
           "reason": "No verification command was captured."
@@ -159,7 +163,7 @@
         "type": "verification-result",
         "severity": "blocking",
         "status": "missing",
-        "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured.",
+        "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\".",
         "requiredWhen": "task.allowsMutation == true",
         "requiredEvidence": [
           "verification_exit_code",
@@ -171,9 +175,10 @@
           "id": "software-completion-v0",
           "version": "0"
         },
+        "closureId": "verification_passed",
         "proofGap": {
           "kind": "missing_verification_command",
-          "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured."
+          "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"."
         }
       },
       {
@@ -198,6 +203,7 @@
           "id": "software-completion-v0",
           "version": "0"
         },
+        "closureId": "final_answer_mentions_verification",
         "proofGap": {
           "kind": "missing_evidence",
           "reason": "The final answer does not mention the captured command or verification."
@@ -226,6 +232,7 @@
           "id": "software-completion-v0",
           "version": "0"
         },
+        "closureId": "controlled_mutation_evidence_present",
         "proofGap": {
           "kind": "missing_evidence",
           "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence."
@@ -239,7 +246,7 @@
         "type": "manifest-verification",
         "severity": "blocking",
         "status": "missing",
-        "reason": "Verification evidence was captured but did not pass all checks: Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured..",
+        "reason": "Verification evidence was captured but did not pass all checks: No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"..",
         "requiredWhen": "task.verification.commands.length > 0",
         "requiredEvidence": [
           "verification_command",
@@ -251,9 +258,10 @@
           "id": "software-completion-v0",
           "version": "0"
         },
+        "closureId": "manifest_verification_executed",
         "proofGap": {
           "kind": "missing_verification_command",
-          "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured."
+          "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"."
         }
       }
     ],
@@ -270,30 +278,30 @@
       "commandBindings": [
         {
           "declaredCommand": "/bin/sh -c printf 'typecheck passed\\n'",
-          "bindingStatus": "missing",
           "matched": false,
+          "bindingStatus": "missing",
           "proofGap": {
             "kind": "missing_verification_command",
-            "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured."
+            "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"."
           },
           "outputCaptured": false,
-          "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured."
+          "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"."
         },
         {
           "declaredCommand": "/bin/sh -c printf 'tests passed\\n'",
-          "bindingStatus": "missing",
           "matched": false,
+          "bindingStatus": "missing",
           "proofGap": {
             "kind": "missing_verification_command",
-            "reason": "Verification command \"/bin/sh -c printf 'tests passed\\n'\" declared in task.json was not captured."
+            "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'tests passed\\n'\"."
           },
           "outputCaptured": false,
-          "reason": "Verification command \"/bin/sh -c printf 'tests passed\\n'\" declared in task.json was not captured."
+          "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'tests passed\\n'\"."
         }
       ],
       "proofGap": {
         "kind": "missing_verification_command",
-        "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured."
+        "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"."
       }
     }
   },
@@ -521,7 +529,7 @@
       "requiredAuthority": "A0",
       "providedAuthorities": [],
       "evidenceIds": [],
-      "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured."
+      "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"."
     },
     {
       "id": "final_answer_mentions_verification_if_required",
@@ -559,7 +567,7 @@
       "requiredAuthority": "A0",
       "providedAuthorities": [],
       "evidenceIds": [],
-      "reason": "Verification evidence was captured but did not pass all checks: Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured.."
+      "reason": "Verification evidence was captured but did not pass all checks: No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\".."
     }
   ],
   "evidenceBindings": [
@@ -798,11 +806,11 @@
       "proofGap": {
         "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
         "kind": "missing_verification_command",
-        "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured.",
+        "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\".",
         "requiredEvidenceKind": "verification_command",
         "declaredCommand": "/bin/sh -c printf 'typecheck passed\\n'"
       },
-      "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured.",
+      "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\".",
       "declaredCommand": "/bin/sh -c printf 'typecheck passed\\n'"
     },
     {
@@ -813,11 +821,11 @@
       "proofGap": {
         "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
         "kind": "missing_verification_command",
-        "reason": "Verification command \"/bin/sh -c printf 'tests passed\\n'\" declared in task.json was not captured.",
+        "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'tests passed\\n'\".",
         "requiredEvidenceKind": "verification_command",
         "declaredCommand": "/bin/sh -c printf 'tests passed\\n'"
       },
-      "reason": "Verification command \"/bin/sh -c printf 'tests passed\\n'\" declared in task.json was not captured.",
+      "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'tests passed\\n'\".",
       "declaredCommand": "/bin/sh -c printf 'tests passed\\n'"
     }
   ],
@@ -909,14 +917,14 @@
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "kind": "missing_verification_command",
-      "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured.",
+      "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\".",
       "requiredEvidenceKind": "verification_command",
       "declaredCommand": "/bin/sh -c printf 'typecheck passed\\n'"
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "kind": "missing_verification_command",
-      "reason": "Verification command \"/bin/sh -c printf 'tests passed\\n'\" declared in task.json was not captured.",
+      "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'tests passed\\n'\".",
       "requiredEvidenceKind": "verification_command",
       "declaredCommand": "/bin/sh -c printf 'tests passed\\n'"
     },
@@ -933,7 +941,7 @@
     {
       "obligationId": "verification_passed",
       "kind": "missing_verification_command",
-      "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured."
+      "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"."
     },
     {
       "obligationId": "final_answer_mentions_verification_if_required",
@@ -953,7 +961,7 @@
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "kind": "missing_verification_command",
-      "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured."
+      "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"."
     }
   ],
   "summary": {

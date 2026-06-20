@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "missing-ethics",
-  "generatedAt": "2026-06-20T05:28:42.630Z",
+  "generatedAt": "2026-06-20T09:48:08.579Z",
   "manifest": {
     "taskId": "missing-ethics-paper-writing",
     "mode": "software-dev",
@@ -67,7 +67,8 @@
         "profile": {
           "id": "paper-writing/v0",
           "version": "0"
-        }
+        },
+        "closureId": "final_answer_exists"
       },
       {
         "id": "claim_evidence_traceable",
@@ -96,6 +97,7 @@
           "id": "paper-writing/v0",
           "version": "0"
         },
+        "closureId": "generic_evidence_rules",
         "proofGap": {
           "kind": "verification_failed",
           "reason": "Verification failed with exit code 1."
@@ -126,6 +128,7 @@
           "id": "paper-writing/v0",
           "version": "0"
         },
+        "closureId": "generic_evidence_rules",
         "proofGap": {
           "kind": "verification_failed",
           "reason": "Verification failed with exit code 1."
@@ -156,6 +159,7 @@
           "id": "paper-writing/v0",
           "version": "0"
         },
+        "closureId": "generic_evidence_rules",
         "proofGap": {
           "kind": "verification_failed",
           "reason": "Verification failed with exit code 1."

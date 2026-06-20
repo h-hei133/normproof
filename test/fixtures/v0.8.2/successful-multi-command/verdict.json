@@ -42,7 +42,7 @@
       "evidenceIds": [
         "verification_command"
       ],
-      "reason": "A non-empty verification command was captured."
+      "reason": "A verification command was captured."
     },
     {
       "id": "verification_passed",
@@ -100,60 +100,60 @@
       "summary": "Original user task."
     },
     {
-      "id": "final_answer",
-      "kind": "host_final_answer",
-      "path": "evidence/pi-final-answer.md",
-      "authority": "A4",
-      "summary": "Final answer produced by the host agent."
-    },
-    {
-      "id": "git_status",
-      "kind": "git_status",
-      "path": "evidence/git-status.txt",
+      "id": "changed_files",
+      "kind": "changed_files",
+      "path": "evidence/changed-files.txt",
       "authority": "A0",
-      "summary": "Repository status after the host run."
+      "summary": "Registered changed_files evidence."
     },
     {
       "id": "git_diff",
       "kind": "git_diff",
       "path": "evidence/git-diff.patch",
       "authority": "A0",
-      "summary": "Repository diff after the host run."
+      "summary": "Registered git_diff evidence."
     },
     {
-      "id": "changed_files",
-      "kind": "changed_files",
-      "path": "evidence/changed-files.txt",
+      "id": "git_status",
+      "kind": "git_status",
+      "path": "evidence/git-status.txt",
       "authority": "A0",
-      "summary": "Files changed by the host run."
+      "summary": "Registered git_status evidence."
+    },
+    {
+      "id": "host_final_answer",
+      "kind": "host_final_answer",
+      "path": "evidence/pi-final-answer.md",
+      "authority": "A4",
+      "summary": "Registered host_final_answer evidence."
     },
     {
       "id": "verification_command",
       "kind": "verification_command",
       "path": "evidence/verification-command.txt",
       "authority": "A0",
-      "summary": "Verification command captured by the harness."
-    },
-    {
-      "id": "verification_output",
-      "kind": "verification_output",
-      "path": "evidence/verification-output.txt",
-      "authority": "A0",
-      "summary": "Verification stdout and stderr captured by the harness."
+      "summary": "Registered verification_command evidence."
     },
     {
       "id": "verification_exit_code",
       "kind": "verification_exit_code",
       "path": "evidence/verification-exit-code.txt",
       "authority": "A0",
-      "summary": "Verification command exit code captured by the harness."
+      "summary": "Registered verification_exit_code evidence."
+    },
+    {
+      "id": "verification_output",
+      "kind": "verification_output",
+      "path": "evidence/verification-output.txt",
+      "authority": "A0",
+      "summary": "Registered verification_output evidence."
     },
     {
       "id": "verification_runs",
       "kind": "verification_runs",
       "path": "evidence/verification-runs.json",
       "authority": "A0",
-      "summary": "Structured verification command runs captured by the harness."
+      "summary": "Registered verification_runs evidence."
     }
   ],
   "summary": "All blocking obligations are satisfied by compiled norm obligations."

@@ -19,6 +19,13 @@ export type CompiledObligationProfileRef = {
   version: string;
 };
 
+export type EvaluatedObligation = {
+  status: ObligationStatus;
+  evidenceIds: string[];
+  reason: string;
+  proofGap?: CompiledProofGap;
+};
+
 export type CompiledProofGap = {
   kind: ProofGapKind;
   reason: string;
@@ -63,6 +70,7 @@ export type CompiledObligation = {
   requiredAuthority: EvidenceAuthority;
   proofGap?: CompiledProofGap;
   profile: CompiledObligationProfileRef;
+  closureId?: string;
 };
 
 export type CompiledObligationDocument = {

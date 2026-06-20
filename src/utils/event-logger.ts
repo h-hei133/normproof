@@ -10,7 +10,7 @@ function sanitizeMetadata(metadata?: Record<string, unknown>): Record<string, un
     "obligationId", "proofGap", "kind", "id", "message", "source", "level", "timestamp",
     "model", "normProfile", "contextVolume", "tools", "gateStatus", "mode", "exitCode",
     "openObligationsCount", "didBlock", "wouldBlock", "command", "runId", "title",
-    "blocking", "evidenceIds", "reason", "summary", "createdBy", "actual", "required"
+    "blocking", "evidenceIds", "reason", "summary", "createdBy", "actual", "required", "closureId"
   ]);
 
   for (const [key, value] of Object.entries(metadata)) {

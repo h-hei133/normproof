@@ -77,7 +77,8 @@
         "profile": {
           "id": "software-completion-v0",
           "version": "0"
-        }
+        },
+        "closureId": "final_answer_exists"
       },
       {
         "id": "mutation_policy_respected",
@@ -105,7 +106,8 @@
         "profile": {
           "id": "software-completion-v0",
           "version": "0"
-        }
+        },
+        "closureId": "mutation_policy_respected"
       },
       {
         "id": "changed_files_accounted",
@@ -127,7 +129,8 @@
         "profile": {
           "id": "software-completion-v0",
           "version": "0"
-        }
+        },
+        "closureId": "changed_files_accounted"
       },
       {
         "id": "verification_command_captured",
@@ -137,7 +140,7 @@
         "type": "verification-command",
         "severity": "blocking",
         "status": "satisfied",
-        "reason": "A non-empty verification command was captured.",
+        "reason": "A verification command was captured.",
         "requiredWhen": "task.allowsMutation == true",
         "requiredEvidence": [
           "verification_command"
@@ -149,7 +152,8 @@
         "profile": {
           "id": "software-completion-v0",
           "version": "0"
-        }
+        },
+        "closureId": "verification_command_captured"
       },
       {
         "id": "verification_passed_if_required",
@@ -167,15 +171,15 @@
         ],
         "evidenceRefs": [
           "verification_command",
-          "verification_output",
           "verification_exit_code",
-          "verification_runs"
+          "verification_output"
         ],
         "requiredAuthority": "A0",
         "profile": {
           "id": "software-completion-v0",
           "version": "0"
         },
+        "closureId": "verification_passed",
         "proofGap": {
           "kind": "verification_failed",
           "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1."
@@ -203,7 +207,8 @@
         "profile": {
           "id": "software-completion-v0",
           "version": "0"
-        }
+        },
+        "closureId": "final_answer_mentions_verification"
       },
       {
         "id": "controlled_mutation_evidence_present_when_mutation_allowed",
@@ -229,7 +234,8 @@
         "profile": {
           "id": "software-completion-v0",
           "version": "0"
-        }
+        },
+        "closureId": "controlled_mutation_evidence_present"
       },
       {
         "id": "manifest_verification_executed_when_manifest_declares_commands",
@@ -255,6 +261,7 @@
           "id": "software-completion-v0",
           "version": "0"
         },
+        "closureId": "manifest_verification_executed",
         "proofGap": {
           "kind": "verification_failed",
           "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1."
@@ -545,7 +552,7 @@
       "evidenceIds": [
         "verification_command"
       ],
-      "reason": "A non-empty verification command was captured."
+      "reason": "A verification command was captured."
     },
     {
       "id": "verification_passed",
@@ -558,9 +565,8 @@
       ],
       "evidenceIds": [
         "verification_command",
-        "verification_output",
         "verification_exit_code",
-        "verification_runs"
+        "verification_output"
       ],
       "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1."
     },

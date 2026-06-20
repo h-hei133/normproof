@@ -47,6 +47,12 @@ export type EvidenceContentResult = {
   error?: string;
 };
 
+export type TypedEvidenceReadResult = {
+  status: "loaded" | "missing" | "unreadable" | "oversized" | "invalid";
+  content?: string;
+  error?: string;
+};
+
 export type EvidenceContentReader = (pointer: EvidencePointer) => Promise<EvidenceContentResult>;
 
 export type RunInputs = {

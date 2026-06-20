@@ -10,7 +10,8 @@
       "type": "final-answer",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["final_answer"]
+      "requiredEvidence": ["final_answer"],
+      "closureId": "final_answer_exists"
     },
     {
       "id": "mutation_policy_respected",
@@ -18,7 +19,8 @@
       "type": "mutation-policy",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["git_status", "git_diff", "changed_files", "verification_command", "verification_exit_code"]
+      "requiredEvidence": ["git_status", "git_diff", "changed_files", "verification_command", "verification_exit_code"],
+      "closureId": "mutation_policy_respected"
     },
     {
       "id": "changed_files_accounted",
@@ -26,7 +28,8 @@
       "type": "changed-files",
       "severity": "blocking",
       "requiredWhen": "task.allowsMutation == true",
-      "requiredEvidence": ["changed_files"]
+      "requiredEvidence": ["changed_files"],
+      "closureId": "changed_files_accounted"
     },
     {
       "id": "verification_command_captured",
@@ -34,7 +37,8 @@
       "type": "verification-command",
       "severity": "blocking",
       "requiredWhen": "task.allowsMutation == true",
-      "requiredEvidence": ["verification_command"]
+      "requiredEvidence": ["verification_command"],
+      "closureId": "verification_command_captured"
     },
     {
       "id": "verification_passed_if_required",
@@ -42,7 +46,8 @@
       "type": "verification-result",
       "severity": "blocking",
       "requiredWhen": "task.allowsMutation == true",
-      "requiredEvidence": ["verification_exit_code", "verification_output"]
+      "requiredEvidence": ["verification_exit_code", "verification_output"],
+      "closureId": "verification_passed"
     },
     {
       "id": "final_answer_mentions_verification_if_required",
@@ -50,7 +55,8 @@
       "type": "final-answer-coverage",
       "severity": "blocking",
       "requiredWhen": "task.allowsMutation == true",
-      "requiredEvidence": ["final_answer", "verification_command"]
+      "requiredEvidence": ["final_answer", "verification_command"],
+      "closureId": "final_answer_mentions_verification"
     },
     {
       "id": "no_new_file_mutation_when_mutation_forbidden",
@@ -58,7 +64,8 @@
       "type": "mutation-policy",
       "severity": "blocking",
       "requiredWhen": "task.allowsMutation == false",
-      "requiredEvidence": ["git_status", "git_diff", "git_status_before", "git_status_after", "git_diff_before", "git_diff_after"]
+      "requiredEvidence": ["git_status", "git_diff", "git_status_before", "git_status_after", "git_diff_before", "git_diff_after"],
+      "closureId": "no_new_file_mutation_when_mutation_forbidden"
     },
     {
       "id": "controlled_mutation_evidence_present_when_mutation_allowed",
@@ -66,7 +73,8 @@
       "type": "controlled-mutation",
       "severity": "blocking",
       "requiredWhen": "task.allowsMutation == true",
-      "requiredEvidence": ["changed_files", "verification_command", "verification_exit_code"]
+      "requiredEvidence": ["changed_files", "verification_command", "verification_exit_code"],
+      "closureId": "controlled_mutation_evidence_present"
     },
     {
       "id": "package_scripts_evidence_available_when_reading_package_scripts",
@@ -74,7 +82,8 @@
       "type": "package-scripts",
       "severity": "blocking",
       "requiredWhen": "task.goal includes package.json scripts",
-      "requiredEvidence": ["package_scripts"]
+      "requiredEvidence": ["package_scripts"],
+      "closureId": "package_scripts_evidence_available"
     },
     {
       "id": "manifest_verification_executed_when_manifest_declares_commands",
@@ -82,7 +91,8 @@
       "type": "manifest-verification",
       "severity": "blocking",
       "requiredWhen": "task.verification.commands.length > 0",
-      "requiredEvidence": ["verification_command", "verification_exit_code"]
+      "requiredEvidence": ["verification_command", "verification_exit_code"],
+      "closureId": "manifest_verification_executed"
     }
   ]
 }

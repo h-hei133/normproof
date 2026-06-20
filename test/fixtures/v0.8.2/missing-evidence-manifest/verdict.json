@@ -46,7 +46,7 @@
       "blocking": true,
       "status": "missing",
       "evidenceIds": [],
-      "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured."
+      "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"."
     },
     {
       "id": "final_answer_mentions_verification_if_required",
@@ -74,7 +74,7 @@
       "blocking": true,
       "status": "missing",
       "evidenceIds": [],
-      "reason": "Verification evidence was captured but did not pass all checks: Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured.."
+      "reason": "Verification evidence was captured but did not pass all checks: No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\".."
     }
   ],
   "evidence": [
@@ -86,32 +86,32 @@
       "summary": "Original user task."
     },
     {
-      "id": "final_answer",
-      "kind": "host_final_answer",
-      "path": "evidence/pi-final-answer.md",
-      "authority": "A4",
-      "summary": "Final answer produced by the host agent."
-    },
-    {
-      "id": "git_status",
-      "kind": "git_status",
-      "path": "evidence/git-status.txt",
+      "id": "changed_files",
+      "kind": "changed_files",
+      "path": "evidence/changed-files.txt",
       "authority": "A0",
-      "summary": "Repository status after the host run."
+      "summary": "Registered changed_files evidence."
     },
     {
       "id": "git_diff",
       "kind": "git_diff",
       "path": "evidence/git-diff.patch",
       "authority": "A0",
-      "summary": "Repository diff after the host run."
+      "summary": "Registered git_diff evidence."
     },
     {
-      "id": "changed_files",
-      "kind": "changed_files",
-      "path": "evidence/changed-files.txt",
+      "id": "git_status",
+      "kind": "git_status",
+      "path": "evidence/git-status.txt",
       "authority": "A0",
-      "summary": "Files changed by the host run."
+      "summary": "Registered git_status evidence."
+    },
+    {
+      "id": "host_final_answer",
+      "kind": "host_final_answer",
+      "path": "evidence/pi-final-answer.md",
+      "authority": "A4",
+      "summary": "Registered host_final_answer evidence."
     }
   ],
   "summary": "6 blocking obligation(s) are open or failed; 6 blocking proof gap(s) remain."

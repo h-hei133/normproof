@@ -105,7 +105,7 @@ import { describe, expect, it } from "vitest";
 import { buildEvidenceRegistry } from "../../src/core/evidence-registry.js";
 ;
 
-function inputs(overrides: Partial<Record<string, any>> = {}): RunInputs {
+function inputs(overrides: Partial<Record<string, unknown>> = {}): RunInputs {
   const raw = {
     runId: "registry-run",
     taskText: "Fix a bug.",
@@ -137,7 +137,7 @@ function inputs(overrides: Partial<Record<string, any>> = {}): RunInputs {
 
 describe("evidence registry", () => {
   it("records typed evidence items with presence, authority, producer, and safe parsed values", async () => {
-    const registry = await buildEvidenceRegistry(inputs(), dummyReader);
+    const registry = await buildEvidenceRegistry(inputs());
 
     expect(registry.version).toBe("0.8");
     expect(registry.summary.presentCount).toBeGreaterThan(0);
@@ -174,8 +174,9 @@ describe("evidence registry", () => {
         verificationOutput: undefined,
         verificationExitCode: undefined,
         verificationRunsJson: undefined
-      })
-    , dummyReader, { enableLegacyFallback: true });
+      }),
+      { enableLegacyFallback: true }
+    );
 
     expect(registry.items).toContainEqual(
       expect.objectContaining({
@@ -194,11 +195,10 @@ describe("evidence registry", () => {
   });
 
   it("gracefully handles missing evidence content in lazy reader", async () => {
-    const reader: EvidenceContentReader = async () => ({ content: null });
     const registry = await buildEvidenceRegistry(
       inputs({
         verificationCommand: "npm test\n"
-      }), reader
+      })
     );
 
     const cmdItem = registry.items.find((item) => item.id === "verification_command");
@@ -209,29 +209,22 @@ describe("evidence registry", () => {
   });
 
   it("registers evidence as present from metadata without requiring content loading", async () => {
-    let readCallCount = 0;
-    const reader: EvidenceContentReader = async (_pointer) => {
-      readCallCount++;
-      return { content: "test answer\n" };
-    };
-
     const registry = await buildEvidenceRegistry(
       inputs({
         finalAnswer: "test answer\n",
         gitStatus: "clean\n"
-      }), reader
+      })
     );
 
     const finalAnswerItem = registry.items.find((item) => item.id === "host_final_answer");
     expect(finalAnswerItem).toBeDefined();
     expect(finalAnswerItem!.present).toBe(true);
     // Metadata-only scan: reader is never called during registry build
-    expect(readCallCount).toBe(0);
   });
 
   it("creates placeholders with missing summary for absent known evidence kinds with legacy fallback enabled", async () => {
     const registry = await buildEvidenceRegistry(
-      inputs({}), dummyReader, { enableLegacyFallback: true }
+      inputs({}), { enableLegacyFallback: true }
     );
 
     expect(registry.summary.missingCount).toBeGreaterThan(0);
@@ -262,7 +255,7 @@ describe("evidence registry", () => {
       runMetadataJson: undefined
     });
     const registry = await buildEvidenceRegistry(
-      emptyInputs, dummyReader
+      emptyInputs
     );
 
     // By default, no placeholders are created unless compiledObligations/knownKinds/enableLegacyFallback is passed
@@ -275,7 +268,6 @@ describe("evidence registry", () => {
     const customKnown = ["arbitrary_domain_evidence_key_123", "custom_verify_key"];
     const registry = await buildEvidenceRegistry(
       inputs({}),
-      dummyReader,
       { knownKinds: customKnown }
     );
 

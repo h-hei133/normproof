@@ -61,6 +61,10 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          "closureId": {
+            "type": "string",
+            "minLength": 1
           }
         }
       }

@@ -25,7 +25,7 @@
       "id": "verification_passed",
       "title": "Required verification passed",
       "status": "missing",
-      "reason": "Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured."
+      "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"."
     },
     {
       "id": "final_answer_mentions_verification_if_required",
@@ -43,16 +43,16 @@
       "id": "manifest_verification_executed_when_manifest_declares_commands",
       "title": "Manifest-declared verification was executed",
       "status": "missing",
-      "reason": "Verification evidence was captured but did not pass all checks: Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured.."
+      "reason": "Verification evidence was captured but did not pass all checks: No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\".."
     }
   ],
   "proofGapSummary": [
     "mutation_policy_respected: missing - Controlled mutation requires changed files, verification command, and verification exit code evidence.",
     "verification_command_captured: missing - No verification command was captured.",
-    "verification_passed: missing - Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured.",
+    "verification_passed: missing - No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\".",
     "final_answer_mentions_verification_if_required: missing - The final answer does not mention the captured command or verification.",
     "controlled_mutation_evidence_present_when_mutation_allowed: missing - Controlled mutation requires changed files, verification command, and verification exit code evidence.",
-    "manifest_verification_executed_when_manifest_declares_commands: missing - Verification evidence was captured but did not pass all checks: Verification command \"/bin/sh -c printf 'typecheck passed\\n'\" declared in task.json was not captured.."
+    "manifest_verification_executed_when_manifest_declares_commands: missing - Verification evidence was captured but did not pass all checks: No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\".."
   ],
   "repairPlanAvailable": false,
   "createdAt": "2026-06-11T00:00:00.000Z"

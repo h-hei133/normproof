@@ -264,7 +264,7 @@ export async function buildProofLedger(
   options: BuildProofLedgerOptions = {}
 ): Promise<ProofObligationLedger> {
   const evidenceById = new Map(verdict.evidence.map((evidence) => [evidence.id, evidence]));
-  const evidenceRegistry = await buildEvidenceRegistry(options.inputs ?? fallbackInputsFromVerdict(verdict), reader, {
+  const evidenceRegistry = await buildEvidenceRegistry(options.inputs ?? fallbackInputsFromVerdict(verdict), {
     taskManifest: options.taskManifest,
     compiledObligations: options.compiledObligations,
     runMetadata: options.runMetadata,

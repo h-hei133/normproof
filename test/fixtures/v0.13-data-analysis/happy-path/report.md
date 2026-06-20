@@ -138,14 +138,13 @@ Command bindings: python verify.py=bound
 
 ## Evidence
 - task: A1 task (task.md)
-- final_answer: A4 host_final_answer (evidence/pi-final-answer.md)
-- git_status: A0 git_status (evidence/git-status.txt)
-- git_diff: A0 git_diff (evidence/git-diff.patch)
-- package_scripts: A0 deterministic_package_json_scripts (evidence/package-scripts.json)
 - changed_files: A0 changed_files (evidence/changed-files.txt)
+- data_analysis_assertions: A0 data_analysis_assertions (evidence/data-analysis-assertions.json)
+- package_scripts: A0 package_scripts (evidence/package-scripts.json)
+- host_final_answer: A4 host_final_answer (evidence/pi-final-answer.md)
 - verification_command: A0 verification_command (evidence/verification-command.txt)
-- verification_output: A0 verification_output (evidence/verification-output.txt)
 - verification_exit_code: A0 verification_exit_code (evidence/verification-exit-code.txt)
+- verification_output: A0 verification_output (evidence/verification-output.txt)
 
 ## Missing Or Failed Obligations
 - none

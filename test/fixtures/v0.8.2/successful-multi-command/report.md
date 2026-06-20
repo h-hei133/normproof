@@ -151,7 +151,7 @@ Command bindings: /bin/sh -c printf 'typecheck passed\n'=bound, /bin/sh -c print
 - final_answer_exists: satisfied (A non-empty final answer was captured.)
 - mutation_policy_respected: satisfied (Changed files, verification command, and verification exit code were captured.)
 - changed_files_accounted: satisfied (changed-files.txt contains at least one changed path.)
-- verification_command_captured: satisfied (A non-empty verification command was captured.)
+- verification_command_captured: satisfied (A verification command was captured.)
 - verification_passed: satisfied (The captured verification exit code is 0.)
 - final_answer_mentions_verification_if_required: satisfied (The final answer mentions the captured command or a verification-related term.)
 - controlled_mutation_evidence_present_when_mutation_allowed: satisfied (Changed files, verification command, and verification exit code were captured.)
@@ -159,13 +159,13 @@ Command bindings: /bin/sh -c printf 'typecheck passed\n'=bound, /bin/sh -c print
 
 ## Evidence
 - task: A1 task (task.md)
-- final_answer: A4 host_final_answer (evidence/pi-final-answer.md)
-- git_status: A0 git_status (evidence/git-status.txt)
-- git_diff: A0 git_diff (evidence/git-diff.patch)
 - changed_files: A0 changed_files (evidence/changed-files.txt)
+- git_diff: A0 git_diff (evidence/git-diff.patch)
+- git_status: A0 git_status (evidence/git-status.txt)
+- host_final_answer: A4 host_final_answer (evidence/pi-final-answer.md)
 - verification_command: A0 verification_command (evidence/verification-command.txt)
-- verification_output: A0 verification_output (evidence/verification-output.txt)
 - verification_exit_code: A0 verification_exit_code (evidence/verification-exit-code.txt)
+- verification_output: A0 verification_output (evidence/verification-output.txt)
 - verification_runs: A0 verification_runs (evidence/verification-runs.json)
 
 ## Missing Or Failed Obligations

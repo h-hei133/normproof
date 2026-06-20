@@ -10,7 +10,8 @@
       "type": "final-answer",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["final_answer"]
+      "requiredEvidence": ["final_answer"],
+      "closureId": "final_answer_exists"
     },
     {
       "id": "claim_evidence_traceable",
@@ -18,7 +19,8 @@
       "type": "claim-traceability",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["host_final_answer", "claim_map", "verification_exit_code", "verification_output"]
+      "requiredEvidence": ["host_final_answer", "claim_map", "verification_exit_code", "verification_output"],
+      "closureId": "generic_evidence_rules"
     },
     {
       "id": "ethics_compliance_satisfied",
@@ -26,7 +28,8 @@
       "type": "ethics-compliance",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["host_final_answer", "verification_exit_code", "verification_output"]
+      "requiredEvidence": ["host_final_answer", "verification_exit_code", "verification_output"],
+      "closureId": "generic_evidence_rules"
     },
     {
       "id": "figure_source_tracked",
@@ -34,7 +37,8 @@
       "type": "figure-provenance",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["host_final_answer", "verification_exit_code", "verification_output"]
+      "requiredEvidence": ["host_final_answer", "verification_exit_code", "verification_output"],
+      "closureId": "generic_evidence_rules"
     }
   ]
 }

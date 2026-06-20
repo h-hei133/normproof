@@ -90,7 +90,7 @@ Bindings: 11
 - causal_logic_respected: missing_file (Required evidence file data_analysis_assertions is missing.)
 - causal_logic_respected: missing_file (Required evidence file verification_exit_code is missing.)
 - causal_logic_respected: missing_file (Required evidence file verification_output is missing.)
-- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (Verification command "python verify.py" declared in task.json was not captured.)
+- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (No verification evidence was captured to bind to declared command "python verify.py".)
 - chart_provenance_traceable: missing_evidence (Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.)
 - causal_logic_respected: missing_evidence (Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected.)
 - causal_logic_respected: untrusted_evidence (Required A0 evidence but received weaker authority.)
@@ -125,7 +125,7 @@ Summary: 2 blocking obligation(s) are open or failed; 11 blocking proof gap(s) r
 - causal_logic_respected: missing_file (Required evidence file data_analysis_assertions is missing.)
 - causal_logic_respected: missing_file (Required evidence file verification_exit_code is missing.)
 - causal_logic_respected: missing_file (Required evidence file verification_output is missing.)
-- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (Verification command "python verify.py" declared in task.json was not captured.)
+- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (No verification evidence was captured to bind to declared command "python verify.py".)
 - chart_provenance_traceable: missing_evidence (Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.)
 - causal_logic_respected: missing_evidence (Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected.)
 - causal_logic_respected: untrusted_evidence (Required A0 evidence but received weaker authority.)
@@ -170,10 +170,8 @@ Command bindings: python verify.py=missing
 
 ## Evidence
 - task: A1 task (task.md)
-- final_answer: A4 host_final_answer (evidence/pi-final-answer.md)
-- git_status: A0 git_status (evidence/git-status.txt)
-- git_diff: A0 git_diff (evidence/git-diff.patch)
-- package_scripts: A0 deterministic_package_json_scripts (evidence/package-scripts.json)
+- package_scripts: A0 package_scripts (evidence/package-scripts.json)
+- host_final_answer: A4 host_final_answer (evidence/pi-final-answer.md)
 
 ## Missing Or Failed Obligations
 - chart_provenance_traceable: missing (Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.)

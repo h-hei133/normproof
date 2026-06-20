@@ -1,6 +1,7 @@
 import type { CompiledObligation, CompiledProofGap, VerificationCommandMatch } from "../engine/compiled-obligations.js";
-import type { EvidenceKind, EvidenceRegistry, EvidenceRegistryItem } from "./evidence-registry.js";
+import type { EvidenceRegistry, EvidenceRegistryItem } from "./evidence-registry.js";
 import type { ProofGap, ProofGapKind } from "./proof-gaps.js";
+import { matchesEvidenceId, mapEvidenceErrorToGap } from "./evidence-helpers.js";
 import type { TaskManifest } from "../manifest/task-manifest.js";
 import { isPathAllowed } from "../utils/wildcard-matcher.js";
 import type { EvidenceAuthority } from "../contracts/types.js";
@@ -44,26 +45,9 @@ const AUTHORITY_RANK: Record<EvidenceAuthority, number> = {
   A4: 4
 };
 
-const REQUIRED_KIND_TO_REGISTRY_KIND: Record<string, EvidenceKind> = {
-  final_answer: "host_final_answer",
-  package_scripts: "package_scripts",
-  verification_command: "verification_command",
-  verification_output: "verification_output",
-  verification_exit_code: "verification_exit_code",
-  changed_files: "changed_files",
-  git_status: "git_status",
-  git_diff: "git_diff",
-  git_status_before: "git_status_before",
-  git_status_after: "git_status_after",
-  git_diff_before: "git_diff_before",
-  git_diff_after: "git_diff_after"
-};
-
 function registryItemFor(registry: EvidenceRegistry, requiredEvidenceKind: string): EvidenceRegistryItem | undefined {
-  const registryKind = REQUIRED_KIND_TO_REGISTRY_KIND[requiredEvidenceKind];
-
   return registry.items.find(
-    (item) => item.id === requiredEvidenceKind || (registryKind !== undefined && item.kind === registryKind)
+    (item) => matchesEvidenceId(item.id, requiredEvidenceKind)
   );
 }
 
@@ -182,28 +166,8 @@ function bindRequiredEvidence(
   const requiredAuthority = requiredAuthorityForEvidence(obligation, requiredEvidenceKind);
 
   if (registryItem?.error) {
-    const err = registryItem.error;
-    let kind: ProofGapKind = "missing_evidence";
-    let reason = `Required evidence ${requiredEvidenceKind} failed: ${err}`;
-
-    if (err === "missing") {
-      kind = "missing_file";
-      reason = `Required evidence file ${requiredEvidenceKind} is missing.`;
-    } else if (err === "oversized") {
-      kind = "oversized_file";
-      reason = `Required evidence file ${requiredEvidenceKind} is oversized.`;
-    } else if (err.includes("Access denied")) {
-      kind = "unreadable_file";
-      reason = `Access denied to evidence file ${requiredEvidenceKind}: ${err}`;
-    } else if (err.includes("invalid") || err === "invalid") {
-      kind = "invalid_content";
-      reason = `Required evidence file ${requiredEvidenceKind} contains invalid content.`;
-    } else {
-      kind = "unreadable_file";
-      reason = `Failed to read evidence file ${requiredEvidenceKind}: ${err}`;
-    }
-
-    const gap = toProofGap(obligation.id, requiredEvidenceKind, reason, kind, registryItem.id);
+    const mapped = mapEvidenceErrorToGap(requiredEvidenceKind, registryItem.error);
+    const gap = toProofGap(obligation.id, requiredEvidenceKind, mapped.reason, mapped.kind, registryItem.id);
     addProofGapOnce(proofGaps, gap);
 
     return {
@@ -213,7 +177,7 @@ function bindRequiredEvidence(
       bindingStatus: "missing",
       requiredAuthority,
       proofGap: gap,
-      reason
+      reason: mapped.reason
     };
   }
 

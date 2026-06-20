@@ -1,5 +1,6 @@
 import type { TaskManifest, TaskMode } from "../manifest/task-manifest.js";
-import type { RunInputs, EvidenceContentReader, EvidencePointer, EvidenceMap, Verdict } from "./types.js";
+import type { RunInputs, EvidenceContentReader, EvidencePointer, EvidenceMap, Verdict, TypedEvidenceReadResult } from "./types.js";
+import { lookupEvidencePointer } from "../core/evidence-helpers.js";
 import type { ProofObligationLedger } from "../core/proof-ledger.js";
 import type { EnforcementResult } from "../policy/enforcement-result.js";
 import type { OpenObligationsSummary } from "../core/open-obligations-summary.js";
@@ -522,5 +523,55 @@ export async function readEvidenceContent(
   } catch (err) {
     meta.error = (err as Error).message ?? "read_error";
     return "";
+  }
+}
+
+export async function readEvidenceContentTyped(
+  inputs: RunInputs,
+  evidenceId: string,
+  reader: EvidenceContentReader,
+  _ruleName: string
+): Promise<TypedEvidenceReadResult> {
+  if (!inputs.evidences) {
+    return { status: "missing", error: "RunInputs evidences is not defined." };
+  }
+
+  const meta = lookupEvidencePointer(inputs, evidenceId);
+
+  if (!meta) {
+    return { status: "missing", error: `Evidence ${evidenceId} not found in evidences map.` };
+  }
+  if (!meta.present) {
+    meta.error = "missing";
+    return { status: "missing", error: "Evidence file is missing." };
+  }
+
+  if (meta.byteSize > 10 * 1024 * 1024) {
+    meta.error = "oversized";
+    return { status: "oversized", error: "Evidence file is oversized." };
+  }
+
+  try {
+    const result = await reader(meta);
+    meta.contentLoaded = true;
+    if (result.content === null) {
+      const errStr = result.error ?? "read_error";
+      meta.error = errStr;
+      return {
+        status: "unreadable",
+        error: errStr
+      };
+    }
+    return {
+      status: "loaded",
+      content: result.content
+    };
+  } catch (err) {
+    const errMsg = (err as Error).message ?? "read_error";
+    meta.error = errMsg;
+    return {
+      status: "unreadable",
+      error: errMsg
+    };
   }
 }
