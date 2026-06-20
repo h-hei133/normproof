@@ -21,7 +21,7 @@ Blocking obligations that require deterministic or tool evidence must be backed 
 
 ## task.json Manifest
 
-v0.5 adds a machine-readable task manifest at `task.json`. The manifest keeps run configuration in the run directory instead of relying only on CLI flags.
+A machine-readable task manifest at `task.json` keeps run configuration in the run directory instead of relying only on CLI flags.
 
 Example:
 
@@ -52,9 +52,9 @@ Precedence for mutation mode:
 2. `task.json` field `allowsMutation`
 3. legacy default, which treats mutation as disallowed
 
-Path constraints are reported in `report.md` in v0.5, but they are not enforced as glob rules yet.
+Path constraints are reported in `report.md`, but they are not enforced as glob rules yet.
 
-## v0.5 Manifest Workflow
+## Manifest Workflow
 
 Initialize a manifest-backed run directory:
 
@@ -156,7 +156,7 @@ npm run capture:after -- ../normproof-runs/read-scripts-001 --workspace /path/to
 npm run dev -- ../normproof-runs/read-scripts-001
 ```
 
-NormProof checks that the repository did not gain new mutations. Existing v0.1 post-only and v0.2 before/after evidence modes remain supported.
+NormProof checks that the repository did not gain new mutations. Existing post-only and before/after evidence modes remain supported.
 
 ## Controlled Mutation Example
 
@@ -174,9 +174,9 @@ npm run dev -- ../normproof-runs/dev-fix-001 --allow-mutation
 
 In controlled mutation mode, NormProof expects changed files to be captured and the verification command to exit `0`. A nonzero verification exit code fails the run.
 
-## Core Architecture & Hardening (v0.14.3)
+## Core Architecture & Hardening
 
-NormProof v0.14.3 enforces a frozen, decoupled validation architecture:
+NormProof enforces a frozen, decoupled validation architecture:
 
 - **Evidence Pointer First & Frozen RunInputs Contract**: The core evaluation engine receives a frozen `RunInputs` structure containing only `runId`, `taskText`, `taskAllowsMutation`, and `evidences`. Extra fields and flat legacy fields are strictly validated and rejected at the boundary.
 - **Lazy Content Only**: The core never caches or attaches full text content to the inputs. Text is lazily and asynchronously requested via an explicit callback reader only when specific validation rules require content checks.
@@ -184,6 +184,7 @@ NormProof v0.14.3 enforces a frozen, decoupled validation architecture:
 - **Domain-Neutral Core**: Core validation routines contain no hardcoded domain specific schemas or hardcoded evidence identifiers. Placeholders are dynamically generated from compiled obligations and defined required evidence kinds.
 - **Explicit Legacy Fallback**: Legacy placeholder generation is strictly opt-in via options (`enableLegacyFallback: true`), ensuring the registry does not invent missing placeholders unless requested.
 - **Safe Trace**: The `EventLogger` strictly limits top-level messages and metadata values to safe bounded diagnostic labels. It strips sensitive fields and truncates prose keys, ensuring trace logs (`run-trace.jsonl`) never contain full evidence payloads or large file contents.
+
 ## Scripts
 
 - `npm run run:init -- <runDir> --workspace <workspace> [--task <task text>] [--mode no-mutation|software-dev] [--allow-mutation] [--verify "<command>"] [--allow-path <glob>] [--forbid-path <glob>]`
