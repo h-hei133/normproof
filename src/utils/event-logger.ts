@@ -63,19 +63,22 @@ export class EventLogger {
     message: string,
     metadata?: Record<string, unknown>
   ): void {
+    const cleanMessage = message.replace(/\r?\n|\r/g, " ").trim();
+    const sanitizedMessage = cleanMessage.length > 200 ? cleanMessage.slice(0, 200) + "... (truncated)" : cleanMessage;
+
     const event: EventStreamMessage = {
       timestamp: new Date().toISOString(),
       level,
       source,
-      message,
+      message: sanitizedMessage,
       metadata: sanitizeMetadata(metadata)
     };
     this.events.push(event);
 
     if (level === "error") {
-      console.error(`[${event.timestamp}] [${source}] [${level.toUpperCase()}] ${message}`);
+      console.error(`[${event.timestamp}] [${source}] [${level.toUpperCase()}] ${event.message}`);
     } else {
-      console.log(`[${event.timestamp}] [${source}] [${level.toUpperCase()}] ${message}`);
+      console.log(`[${event.timestamp}] [${source}] [${level.toUpperCase()}] ${event.message}`);
     }
   }
 

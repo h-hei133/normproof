@@ -147,4 +147,22 @@ describe("EventLogger", () => {
     expect(jsonlLine.length).toBeLessThan(500);
     expect(jsonlLine).not.toContain(largeEvidence);
   });
+
+  it("sanitizes top-level messages by removing newlines and truncating long texts", () => {
+    const logger = new EventLogger();
+    const longMessage = "a".repeat(500);
+    logger.info("test", "Line1\nLine2\rLine3\r\n" + longMessage);
+
+    const events = logger.getEvents();
+    expect(events).toHaveLength(1);
+    const msg = events[0].message;
+
+    // Check length limit (200 + "... (truncated)" = 215)
+    expect(msg.length).toBeLessThanOrEqual(215);
+    expect(msg).toContain("(truncated)");
+    // Check newlines are replaced by spaces
+    expect(msg).toContain("Line1 Line2 Line3");
+    expect(msg).not.toContain("\n");
+    expect(msg).not.toContain("\r");
+  });
 });

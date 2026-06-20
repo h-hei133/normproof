@@ -94,9 +94,8 @@ describe("interface contracts validators", () => {
       inputs: {
         runId: "run-1",
         taskText: "goal",
-        finalAnswer: "done",
-        gitStatus: "clean",
-        gitDiff: ""
+        taskAllowsMutation: true,
+        evidences: {}
       }
     };
     expect(validateCheckInput(validCheckInput).inputs.runId).toBe("run-1");
@@ -183,12 +182,22 @@ describe("interface contracts validators", () => {
       inputs: {
         runId: "run-1",
         taskText: "goal",
-        finalAnswer: "done",
-        gitStatus: "clean",
-        gitDiff: ""
+        taskAllowsMutation: true,
+        evidences: {}
       }
     };
     expect(validateAsyncCheckInput(validAsyncCheckInput).inputs.runId).toBe("run-1");
+
+    // Negative tests for forbidden fields in inputs
+    const invalidCheckInput = {
+      inputs: {
+        runId: "run-1",
+        taskText: "goal",
+        finalAnswer: "done"
+      }
+    };
+    expect(() => validateCheckInput(invalidCheckInput)).toThrow("forbidden field");
+    expect(() => validateAsyncCheckInput(invalidCheckInput)).toThrow("forbidden field");
 
     const validAsyncCheckOutput = {
       runId: "run-1",

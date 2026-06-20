@@ -1,7 +1,7 @@
-{"timestamp":"2026-06-18T05:11:03.909Z","level":"info","source":"check-run","message":"Starting check-run evaluation for run: happy-path"}
-{"timestamp":"2026-06-18T05:11:03.912Z","level":"info","source":"pi-shadow","message":"Async verification exit code detected after 0ms: 0"}
-{"timestamp":"2026-06-18T05:11:03.927Z","level":"info","source":"check-run","message":"Harness Check Event Trace","metadata":{"model":"gemini-3.5","normProfile":"paper-writing/v0","contextVolume":182,"tools":[{"command":"python verify.py\n","exitCode":"0"}],"gateStatus":{"mode":"shadow","wouldBlock":false,"didBlock":false}}}
-{"timestamp":"2026-06-18T05:11:03.931Z","level":"info","source":"check-run","message":"Check-run evaluation completed with status: proven"}
-{"timestamp":"2026-06-18T05:11:03.934Z","level":"info","source":"check-run","message":"Starting check-run evaluation for run: claim-gap"}
-{"timestamp":"2026-06-18T05:11:03.935Z","level":"info","source":"pi-shadow","message":"Async verification exit code detected after 0ms: 1"}
-{"timestamp":"2026-06-18T05:11:03.941Z","level":"info","source":"check-run","message":"Harness Check Event Trace","metadata":{"model":"gemini-3.5","normProfile":"paper-writing/v0","contextVolume":95,"tools":[{"command":"python verify.py\n","exitCode":"1"}],"gateStatus":{"mode":"shadow","wouldBlock":true,"didBlock":false}}}
+{"timestamp":"2026-06-20T04:48:19.597Z","level":"info","source":"check-run","message":"Starting check-run evaluation for run: happy-path"}
+{"timestamp":"2026-06-20T04:48:19.600Z","level":"info","source":"pi-shadow","message":"Async verification exit code detected after 0ms: 0"}
+{"timestamp":"2026-06-20T04:48:19.611Z","level":"info","source":"check-run","message":"Harness Check Event Trace","metadata":{"model":"gemini-3.5","normProfile":"paper-writing/v0","contextVolume":182,"tools":[{"command":"python verify.py\n","exitCode":"0"}],"gateStatus":{"mode":"shadow","wouldBlock":false,"didBlock":false}}}
+{"timestamp":"2026-06-20T04:48:19.615Z","level":"info","source":"check-run","message":"Check-run evaluation completed with status: proven"}
+{"timestamp":"2026-06-20T04:48:19.617Z","level":"info","source":"check-run","message":"Starting check-run evaluation for run: claim-gap"}
+{"timestamp":"2026-06-20T04:48:19.618Z","level":"info","source":"pi-shadow","message":"Async verification exit code detected after 0ms: 1"}
+{"timestamp":"2026-06-20T04:48:19.622Z","level":"info","source":"check-run","message":"Harness Check Event Trace","metadata":{"model":"gemini-3.5","normProfile":"paper-writing/v0","contextVolume":95,"tools":[{"command":"python verify.py\n","exitCode":"1"}],"gateStatus":{"mode":"shadow","wouldBlock":true,"didBlock":false}}}

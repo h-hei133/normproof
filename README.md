@@ -174,16 +174,16 @@ npm run dev -- ../normproof-runs/dev-fix-001 --allow-mutation
 
 In controlled mutation mode, NormProof expects changed files to be captured and the verification command to exit `0`. A nonzero verification exit code fails the run.
 
-## Lazy Evidence Pipeline & Security (v0.14.2)
+## Core Architecture & Hardening (v0.14.3)
 
-Milestone v0.14.2 introduces architecture hardening to decouple the core evaluation engine from direct filesystem access and ensure secure handling of evidence text.
+NormProof v0.14.3 enforces a frozen, decoupled validation architecture:
 
-- **Dynamic Evidence Map**: Core functions accept a lightweight `inputs.evidences` pointer map (`Record<string, EvidencePointer>`) holding only metadata (id, path, present status, byte size).
-- **Filesystem Decoupling**: Pure core operates without direct imports of Node's `fs` module. Reading file content is delegated to an injected async `EvidenceContentReader` callback function.
-- **Lazy Content Loading**: Full text file content is loaded into memory only when specific obligation validation rules explicitly require it. Content is never cached in long-lived state.
-- **Metadata-Only Discovery Scan**: Adapters scan the evidence directory using only lightweight metadata operations (`fs.stat`) without reading files.
-- **Trace Security Hardening**: The `EventLogger` has been hardened to strip potentially sensitive fields (like `content`, `text`, `output`, `gitDiff`, etc.) and truncate string values to 200 characters. Event traces (`run-trace.jsonl`) never contain full evidence payloads or large file contents.
-
+- **Evidence Pointer First & Frozen RunInputs Contract**: The core evaluation engine receives a frozen `RunInputs` structure containing only `runId`, `taskText`, `taskAllowsMutation`, and `evidences`. Extra fields and flat legacy fields are strictly validated and rejected at the boundary.
+- **Lazy Content Only**: The core never caches or attaches full text content to the inputs. Text is lazily and asynchronously requested via an explicit callback reader only when specific validation rules require content checks.
+- **Adapter-Owned I/O**: The pure core does not import filesystem modules. Physical read operations, relative path containment checks, and sandboxing are owned entirely by host-specific adapters.
+- **Domain-Neutral Core**: Core validation routines contain no hardcoded domain specific schemas or hardcoded evidence identifiers. Placeholders are dynamically generated from compiled obligations and defined required evidence kinds.
+- **Explicit Legacy Fallback**: Legacy placeholder generation is strictly opt-in via options (`enableLegacyFallback: true`), ensuring the registry does not invent missing placeholders unless requested.
+- **Safe Trace**: The `EventLogger` strictly limits top-level messages and metadata values to safe bounded diagnostic labels. It strips sensitive fields and truncates prose keys, ensuring trace logs (`run-trace.jsonl`) never contain full evidence payloads or large file contents.
 ## Scripts
 
 - `npm run run:init -- <runDir> --workspace <workspace> [--task <task text>] [--mode no-mutation|software-dev] [--allow-mutation] [--verify "<command>"] [--allow-path <glob>] [--forbid-path <glob>]`

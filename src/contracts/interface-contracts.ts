@@ -1,5 +1,5 @@
 import type { TaskManifest, TaskMode } from "../manifest/task-manifest.js";
-import type { RunInputs, EvidenceContentReader, EvidencePointer, Verdict } from "./types.js";
+import type { RunInputs, EvidenceContentReader, EvidencePointer, EvidenceMap, Verdict } from "./types.js";
 import type { ProofObligationLedger } from "../core/proof-ledger.js";
 import type { EnforcementResult } from "../policy/enforcement-result.js";
 import type { OpenObligationsSummary } from "../core/open-obligations-summary.js";
@@ -251,6 +251,92 @@ export function validateVerifyOutput(data: unknown): VerifyOutput {
   };
 }
 
+function validateEvidencePointer(data: unknown): EvidencePointer {
+  if (typeof data !== "object" || data === null) {
+    throw new Error("EvidencePointer must be an object");
+  }
+  const obj = data as Record<string, unknown>;
+  const allowedKeys = new Set(["id", "path", "present", "byteSize", "contentLoaded", "hash", "modifiedTime", "error"]);
+  for (const key of Object.keys(obj)) {
+    if (!allowedKeys.has(key)) {
+      throw new Error(`EvidencePointer contains forbidden field: ${key}`);
+    }
+  }
+  if (typeof obj.id !== "string") {
+    throw new Error("EvidencePointer id must be a string");
+  }
+  if (typeof obj.path !== "string") {
+    throw new Error("EvidencePointer path must be a string");
+  }
+  if (typeof obj.present !== "boolean") {
+    throw new Error("EvidencePointer present must be a boolean");
+  }
+  if (typeof obj.byteSize !== "number") {
+    throw new Error("EvidencePointer byteSize must be a number");
+  }
+  if (typeof obj.contentLoaded !== "boolean") {
+    throw new Error("EvidencePointer contentLoaded must be a boolean");
+  }
+  if (obj.hash !== undefined && typeof obj.hash !== "string") {
+    throw new Error("EvidencePointer hash must be a string or undefined");
+  }
+  if (obj.modifiedTime !== undefined && typeof obj.modifiedTime !== "number") {
+    throw new Error("EvidencePointer modifiedTime must be a number or undefined");
+  }
+  if (obj.error !== undefined && typeof obj.error !== "string") {
+    throw new Error("EvidencePointer error must be a string or undefined");
+  }
+  return {
+    id: obj.id,
+    path: obj.path,
+    present: obj.present,
+    byteSize: obj.byteSize,
+    contentLoaded: obj.contentLoaded,
+    hash: obj.hash,
+    modifiedTime: obj.modifiedTime,
+    error: obj.error
+  } as EvidencePointer;
+}
+
+export function validateRunInputs(data: unknown): RunInputs {
+  if (typeof data !== "object" || data === null) {
+    throw new Error("RunInputs must be an object");
+  }
+  const obj = data as Record<string, unknown>;
+  const allowedKeys = new Set(["runId", "taskText", "taskAllowsMutation", "evidences"]);
+  for (const key of Object.keys(obj)) {
+    if (!allowedKeys.has(key)) {
+      throw new Error(`RunInputs contains forbidden field: ${key}`);
+    }
+  }
+  if (typeof obj.runId !== "string") {
+    throw new Error("RunInputs runId must be a string");
+  }
+  if (typeof obj.taskText !== "string") {
+    throw new Error("RunInputs taskText must be a string");
+  }
+  if (obj.taskAllowsMutation !== undefined && typeof obj.taskAllowsMutation !== "boolean") {
+    throw new Error("RunInputs taskAllowsMutation must be a boolean or undefined");
+  }
+  let evidences: EvidenceMap | undefined = undefined;
+  if (obj.evidences !== undefined) {
+    if (typeof obj.evidences !== "object" || obj.evidences === null) {
+      throw new Error("RunInputs evidences must be an object");
+    }
+    const evidencesObj = obj.evidences as Record<string, unknown>;
+    evidences = {};
+    for (const [key, val] of Object.entries(evidencesObj)) {
+      evidences[key] = validateEvidencePointer(val);
+    }
+  }
+  return {
+    runId: obj.runId,
+    taskText: obj.taskText,
+    taskAllowsMutation: obj.taskAllowsMutation as boolean | undefined,
+    evidences
+  };
+}
+
 export function validateCheckInput(data: unknown): CheckInput {
   if (typeof data !== "object" || data === null) {
     throw new Error("CheckInput must be an object");
@@ -260,7 +346,7 @@ export function validateCheckInput(data: unknown): CheckInput {
     throw new Error("CheckInput must contain inputs object");
   }
   return {
-    inputs: obj.inputs as RunInputs,
+    inputs: validateRunInputs(obj.inputs),
     taskManifest: obj.taskManifest ? (obj.taskManifest as TaskManifest) : undefined,
     repairPlanText: typeof obj.repairPlanText === "string" ? obj.repairPlanText : undefined,
     enforcementMode: typeof obj.enforcementMode === "string" ? obj.enforcementMode : undefined
@@ -338,7 +424,7 @@ export function validateAsyncCheckInput(data: unknown): AsyncCheckInput {
     throw new Error("AsyncCheckInput must contain inputs object");
   }
   return {
-    inputs: obj.inputs as RunInputs,
+    inputs: validateRunInputs(obj.inputs),
     taskManifest: obj.taskManifest ? (obj.taskManifest as TaskManifest) : undefined,
     repairPlanText: typeof obj.repairPlanText === "string" ? obj.repairPlanText : undefined,
     enforcementMode: typeof obj.enforcementMode === "string" ? obj.enforcementMode : undefined
