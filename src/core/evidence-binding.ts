@@ -70,13 +70,11 @@ function proofGapForCompiled(
   if (!proofGap) return undefined;
 
   if (proofGap.requiredEvidenceId !== undefined) {
-    if (proofGap.requiredEvidenceId === requiredEvidenceKind) {
-      return proofGap;
-    }
-    if (proofGap.requiredEvidenceId.startsWith("git_") && requiredEvidenceKind.startsWith("git_")) {
-      return proofGap;
-    }
-    return undefined;
+    return proofGap.requiredEvidenceId === requiredEvidenceKind ? proofGap : undefined;
+  }
+
+  if (proofGap.requiredEvidenceIds !== undefined) {
+    return proofGap.requiredEvidenceIds.includes(requiredEvidenceKind) ? proofGap : undefined;
   }
 
   return undefined;
@@ -219,9 +217,11 @@ function bindRequiredEvidence(
 
   if (obligation.status === "failed") {
     const targetEvId = obligation.proofGap?.requiredEvidenceId;
-    const matches = targetEvId === undefined ||
-                    targetEvId === requiredEvidenceKind ||
-                    (targetEvId.startsWith("git_") && requiredEvidenceKind.startsWith("git_"));
+    const targetEvIds = obligation.proofGap?.requiredEvidenceIds;
+
+    const matches = (targetEvId === undefined && targetEvIds === undefined) ||
+                    (targetEvId !== undefined && targetEvId === requiredEvidenceKind) ||
+                    (targetEvIds !== undefined && targetEvIds.includes(requiredEvidenceKind));
 
     if (matches) {
       const reason = obligation.reason;
@@ -263,9 +263,12 @@ function addCommandBindings(
   proofGaps: ProofGap[],
   registry: EvidenceRegistry,
   verificationCommandMatch: VerificationCommandMatch | undefined,
-  obligationId: string
+  obligation: CompiledObligation
 ): void {
   if (!verificationCommandMatch?.commandBindings) return;
+
+  const obligationId = obligation.id;
+  const requiredAuthority = obligation.requiredAuthority;
 
   for (const commandBinding of verificationCommandMatch.commandBindings) {
     const registryItem =
@@ -297,7 +300,7 @@ function addCommandBindings(
       ...(commandBinding.evidenceId !== undefined ? { evidenceId: commandBinding.evidenceId } : {}),
       bindingStatus: commandBinding.bindingStatus,
       ...(authority ? { authority } : {}),
-      requiredAuthority: "A0",
+      requiredAuthority,
       ...(proofGap ? { proofGap } : {}),
       reason: commandBinding.reason,
       declaredCommand: commandBinding.declaredCommand,
@@ -324,7 +327,7 @@ export function bindEvidenceToCompiledObligations(
 
   const manifestVerifOb = obligations.find((o) => o.closureId === "manifest_verification_executed");
   if (manifestVerifOb) {
-    addCommandBindings(bindings, proofGaps, registry, options.verificationCommandMatch, manifestVerifOb.id);
+    addCommandBindings(bindings, proofGaps, registry, options.verificationCommandMatch, manifestVerifOb);
   }
 
   return {

@@ -104,7 +104,7 @@ function mockInputs(flat: Record<string, any>): RunInputs {
 import { describe, expect, it } from "vitest";
 import { bindEvidenceToCompiledObligations } from "../../src/core/evidence-binding.js";
 import { buildEvidenceRegistry } from "../../src/core/evidence-registry.js";
-import type { CompiledObligation } from "../../src/engine/compiled-obligations.js";
+import type { CompiledObligation, VerificationCommandMatch } from "../../src/engine/compiled-obligations.js";
 ;
 
 function compiled(overrides: Partial<CompiledObligation> = {}): CompiledObligation {
@@ -215,5 +215,113 @@ describe("evidence binding", () => {
         kind: "untrusted_evidence"
       })
     );
+  });
+
+  it("command binding requiredAuthority comes from the compiled manifest verification obligation", async () => {
+    const registry = await buildEvidenceRegistry(inputs());
+    const manifestVerifOb = compiled({
+      id: "manifest_verification_executed_when_manifest_declares_commands",
+      templateId: "manifest_verification_executed_when_manifest_declares_commands",
+      closureId: "manifest_verification_executed",
+      requiredAuthority: "A2",
+      requiredEvidence: ["verification_command", "verification_exit_code"]
+    });
+
+    const mockMatch: VerificationCommandMatch = {
+      declaredCommands: ["npm test"],
+      matched: true,
+      allDeclaredCommandsPassed: true,
+      commandBindings: [
+        {
+          declaredCommand: "npm test",
+          evidenceId: "verification_command",
+          matched: true,
+          bindingStatus: "bound",
+          reason: "Matched command successfully",
+          outputCaptured: false
+        }
+      ]
+    };
+
+    const result = bindEvidenceToCompiledObligations([manifestVerifOb], registry, {
+      verificationCommandMatch: mockMatch
+    });
+
+    const record = result.bindings.find((b) => b.obligationId === "manifest_verification_executed_when_manifest_declares_commands");
+    expect(record).toBeDefined();
+    expect(record!.requiredAuthority).toBe("A2");
+  });
+
+  it("evidence binding does not match git_status proof gaps to git_diff through prefix logic", async () => {
+    const registry = await buildEvidenceRegistry(inputs());
+
+    const ob = compiled({
+      id: "mutation_policy_respected",
+      requiredEvidence: ["git_status", "git_diff"],
+      requiredAuthority: "A0",
+      proofGap: {
+        kind: "unexpected_mutation",
+        reason: "Git status has modifications",
+        requiredEvidenceId: "git_status"
+      }
+    });
+
+    const result = bindEvidenceToCompiledObligations([ob], registry);
+
+    const gitStatusBinding = result.bindings.find((b) => b.requiredEvidenceKind === "git_status");
+    const gitDiffBinding = result.bindings.find((b) => b.requiredEvidenceKind === "git_diff");
+
+    expect(gitStatusBinding?.proofGap).toBeDefined();
+    expect(gitDiffBinding?.proofGap).toBeUndefined();
+  });
+
+  it("a proof gap that applies to several evidence ids uses explicit requiredEvidenceIds", async () => {
+    const registry = await buildEvidenceRegistry(inputs());
+
+    const ob = compiled({
+      id: "mutation_policy_respected",
+      requiredEvidence: ["git_status", "git_diff"],
+      requiredAuthority: "A0",
+      proofGap: {
+        kind: "unexpected_mutation",
+        reason: "Git modifications detected",
+        requiredEvidenceIds: ["git_status", "git_diff"]
+      }
+    });
+
+    const result = bindEvidenceToCompiledObligations([ob], registry);
+
+    const gitStatusBinding = result.bindings.find((b) => b.requiredEvidenceKind === "git_status");
+    const gitDiffBinding = result.bindings.find((b) => b.requiredEvidenceKind === "git_diff");
+
+    expect(gitStatusBinding?.proofGap).toBeDefined();
+    expect(gitDiffBinding?.proofGap).toBeDefined();
+  });
+
+  it("evidence binding emits no binding record for obligation ids absent from compiled obligations", async () => {
+    const registry = await buildEvidenceRegistry(inputs());
+
+    const mockMatch: VerificationCommandMatch = {
+      declaredCommands: ["npm test"],
+      matched: true,
+      allDeclaredCommandsPassed: true,
+      commandBindings: [
+        {
+          declaredCommand: "npm test",
+          evidenceId: "verification_command",
+          matched: true,
+          bindingStatus: "bound",
+          reason: "Matched command successfully",
+          outputCaptured: false
+        }
+      ]
+    };
+
+    const result = bindEvidenceToCompiledObligations([], registry, {
+      verificationCommandMatch: mockMatch
+    });
+
+    expect(result.bindings.length).toBe(0);
+    expect(result.proofGaps.length).toBe(0);
   });
 });

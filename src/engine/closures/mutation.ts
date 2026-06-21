@@ -151,7 +151,7 @@ export async function evaluateNoNewFileMutationWhenMutationForbidden(
       proofGap: {
         kind: "missing_evidence",
         reason: "No git status or git diff evidence was captured.",
-        requiredEvidenceId: "git_status"
+        requiredEvidenceIds: ["git_status", "git_diff", "git_status_before", "git_status_after", "git_diff_before", "git_diff_after"]
       }
     };
   }
@@ -166,7 +166,9 @@ export async function evaluateNoNewFileMutationWhenMutationForbidden(
     proofGap: noMutation ? undefined : {
       kind: beforeAfter ? "unexpected_mutation" : "mutation_not_accounted",
       reason: gitMutationReason(inputs, noMutation),
-      requiredEvidenceId: "git_status"
+      requiredEvidenceIds: beforeAfter
+        ? ["git_status_before", "git_status_after", "git_diff_before", "git_diff_after"]
+        : ["git_status", "git_diff"]
     }
   };
 }

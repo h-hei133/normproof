@@ -1,4 +1,4 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
@@ -11,6 +11,36 @@ async function getFilesRecursively(dir: string): Promise<string[]> {
     })
   );
   return files.flat().filter((f) => f.endsWith(".ts"));
+}
+
+function extractImports(content: string): string[] {
+  const imports: string[] = [];
+
+  // Remove comments to avoid false matches
+  const cleanContent = content
+    .replace(/\/\/.*/g, "")
+    .replace(/\/\*[\s\S]*?\*\//g, "");
+
+  // Match static imports: import ... from '...'
+  const staticImportRegex = /import\s+[\s\S]*?from\s+["']([^"']+)["']/g;
+  let match;
+  while ((match = staticImportRegex.exec(cleanContent)) !== null) {
+    imports.push(match[1]);
+  }
+
+  // Match static module imports: import '...'
+  const staticModuleImportRegex = /import\s+["']([^"']+)["']/g;
+  while ((match = staticModuleImportRegex.exec(cleanContent)) !== null) {
+    imports.push(match[1]);
+  }
+
+  // Match dynamic imports: import('...')
+  const dynamicImportRegex = /import\s*\(\s*["']([^"']+)["']\s*\)/g;
+  while ((match = dynamicImportRegex.exec(cleanContent)) !== null) {
+    imports.push(match[1]);
+  }
+
+  return imports;
 }
 
 describe("architecture boundary tests", () => {
@@ -26,50 +56,69 @@ describe("architecture boundary tests", () => {
 
     const checkForbiddenImport = async (file: string, forbiddenRegex: RegExp, message: string) => {
       const content = await readFile(file, "utf8");
-      const imports = content.split("\n").filter(line => line.startsWith("import "));
-      for (const imp of imports) {
-        if (forbiddenRegex.test(imp)) {
-          throw new Error(`${file} violates import boundary: ${message} (found: ${imp})`);
+      const importedPaths = extractImports(content);
+      for (const path of importedPaths) {
+        if (forbiddenRegex.test(path)) {
+          throw new Error(`${file} violates import boundary: ${message} (found: ${path})`);
         }
       }
     };
 
     // Core must not import adapters
     for (const f of coreFiles) {
-      await checkForbiddenImport(f, /from\s+["']\.\.\/adapters\b/g, "Core must not import adapters");
+      await checkForbiddenImport(f, /\badapters\b/g, "Core must not import adapters");
     }
 
     // Contracts must not import adapters
     for (const f of contractsFiles) {
-      await checkForbiddenImport(f, /from\s+["']\.\.\/adapters\b/g, "Contracts must not import adapters");
+      await checkForbiddenImport(f, /\badapters\b/g, "Contracts must not import adapters");
     }
 
     // Manifest must not import adapters
     for (const f of manifestFiles) {
-      await checkForbiddenImport(f, /from\s+["']\.\.\/adapters\b/g, "Manifest must not import adapters");
+      await checkForbiddenImport(f, /\badapters\b/g, "Manifest must not import adapters");
     }
 
     // Engine must not import adapters
     for (const f of engineFiles) {
-      await checkForbiddenImport(f, /from\s+["']\.\.\/adapters\b/g, "Engine must not import adapters");
+      await checkForbiddenImport(f, /\badapters\b/g, "Engine must not import adapters");
     }
 
     // norm-engine.ts must not import individual closure modules directly
     const normEnginePath = join(srcRoot, "engine", "norm-engine.ts");
     await checkForbiddenImport(
       normEnginePath,
-      /import\s+.*from\s+["']\.\/closures\/(presence|final-answer|verification|mutation|package-scripts)\.js["']/g,
+      /\.\/closures\/(presence|final-answer|verification|mutation|package-scripts)\.js/g,
       "norm-engine.ts must not import individual closure implementation modules directly"
     );
 
     // Utils must not import product-semantic modules (core, engine, manifest, adapters, policy)
     for (const f of utilsFiles) {
-      await checkForbiddenImport(f, /from\s+["']\.\.\/(core|engine|manifest|adapters|policy)\b/g, "Utils must not import product-semantic modules");
+      await checkForbiddenImport(f, /\b(core|engine|manifest|adapters|policy)\b/g, "Utils must not import product-semantic modules");
     }
 
     // Adapters must not import internal proof helper files when a public runtime or core API exists
     for (const f of adaptersFiles) {
-      await checkForbiddenImport(f, /from\s+["']\.\.\/\.\.\/(core|contracts)\/.*_internal\b/g, "Adapters must not import internal proof helpers");
+      await checkForbiddenImport(f, /_internal\b/g, "Adapters must not import internal proof helpers");
     }
+  });
+
+  it("extracts multiline imports correctly", () => {
+    const code = `
+      import {
+        foo,
+        bar
+      } from "../adapters/foo.js";
+    `;
+    const imports = extractImports(code);
+    expect(imports).toContain("../adapters/foo.js");
+  });
+
+  it("extracts dynamic import calls correctly", () => {
+    const code = `
+      const x = await import("../adapters/bar.js");
+    `;
+    const imports = extractImports(code);
+    expect(imports).toContain("../adapters/bar.js");
   });
 });

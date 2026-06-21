@@ -30,6 +30,7 @@ export type CompiledProofGap = {
   kind: ProofGapKind;
   reason: string;
   requiredEvidenceId?: string;
+  requiredEvidenceIds?: string[];
   capturedEvidenceId?: string;
 };
 
