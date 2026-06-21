@@ -111,7 +111,7 @@
   },
   "scopeHints": {
     "capacityStatus": "warning",
-    "totalGapsCount": 15,
+    "totalGapsCount": 14,
     "totalObligationsCount": 3,
     "totalRepairItemsCount": 0,
     "isTruncated": true,
@@ -122,5 +122,5 @@
     "recommendedLimit": 8000,
     "contextSizeRecommendation": "Requires full context analysis."
   },
-  "createdAt": "2026-06-21T09:13:39.085Z"
+  "createdAt": "2026-06-21T10:09:00.405Z"
 }

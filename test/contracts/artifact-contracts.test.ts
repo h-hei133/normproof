@@ -363,4 +363,75 @@ describe("artifact contracts", () => {
       })
     );
   });
+
+  it("ledger validation rejects compiled obligations missing closureId", async () => {
+    const ledger = await buildProofLedger(verdict(), dummyReader, {
+      inputs: runInputs(),
+      generatedAt: "2026-06-11T00:00:00.000Z"
+    });
+
+    // Inject invalid compiled obligation missing closureId
+    const compiledObligationsWithMissingClosureId = {
+      profile: { id: "software-completion-v0", version: "0" },
+      obligations: [
+        {
+          id: "final_answer_exists",
+          templateId: "final_answer_exists",
+          title: "Host produced a final answer",
+          source: "norm-profile" as const,
+          type: "final-answer",
+          severity: "blocking" as const,
+          status: "satisfied" as const,
+          reason: "A non-empty final answer was captured.",
+          requiredWhen: "always" as any,
+          requiredEvidence: ["final_answer"],
+          evidenceRefs: ["final_answer"],
+          requiredAuthority: "A4" as any,
+          profile: { id: "software-completion-v0", version: "0" }
+          // missing closureId
+        }
+      ],
+      sourceSummary: { "norm-profile": 1 }
+    };
+
+    const ledgerWithInvalidOb = {
+      ...ledger,
+      compiledObligations: compiledObligationsWithMissingClosureId
+    };
+
+    const result = validateLedgerArtifact(ledgerWithInvalidOb, "ledger.json");
+    expect(result.status).toBe("fail");
+    expect(result.errors).toContain("compiledObligations.obligations[0].closureId must be a non-empty string.");
+  });
+
+  it("ledger validation rejects registry items with unexpected value field", async () => {
+    const ledger = await buildProofLedger(verdict(), dummyReader, {
+      inputs: runInputs(),
+      generatedAt: "2026-06-11T00:00:00.000Z"
+    });
+
+    // Inject unexpected value field on registry item
+    const ledgerWithInvalidItem = {
+      ...ledger,
+      evidenceRegistry: {
+        ...ledger.evidenceRegistry,
+        items: [
+          {
+            id: "final_answer",
+            kind: "host_final_answer",
+            path: "evidence/pi-final-answer.md",
+            authority: "A4",
+            present: true,
+            createdBy: "host",
+            summary: "summary",
+            value: "some parsed content" // unexpected field
+          }
+        ]
+      }
+    };
+
+    const result = validateLedgerArtifact(ledgerWithInvalidItem, "ledger.json");
+    expect(result.status).toBe("fail");
+    expect(result.errors).toContain("evidenceRegistry.items[0] contains unexpected property: value");
+  });
 });

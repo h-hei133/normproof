@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "happy-path",
-  "generatedAt": "2026-06-21T09:13:38.933Z",
+  "generatedAt": "2026-06-21T10:09:00.278Z",
   "manifest": {
     "taskId": "happy-path-data-analysis",
     "mode": "software-dev",
@@ -236,25 +236,7 @@
         "authority": "A1",
         "present": true,
         "createdBy": "run-directory",
-        "summary": "task.json manifest for the run.",
-        "value": {
-          "version": "0.5",
-          "taskId": "happy-path-data-analysis",
-          "normProfile": "data-analysis/v0",
-          "mode": "software-dev",
-          "goal": "Analyze user metrics and generate correlation reports. Verify output.",
-          "workspace": "workspace-analysis",
-          "allowsMutation": true,
-          "verification": {
-            "required": true,
-            "commands": [
-              [
-                "python",
-                "verify.py"
-              ]
-            ]
-          }
-        }
+        "summary": "task.json manifest for the run."
       },
       {
         "id": "run_metadata",
@@ -544,16 +526,6 @@
       "authority": "A0",
       "requiredAuthority": "A0",
       "reason": "Bound verification_output to verification_output."
-    },
-    {
-      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
-      "requiredEvidenceKind": "verification_command",
-      "evidenceId": "verification_command",
-      "bindingStatus": "bound",
-      "authority": "A0",
-      "requiredAuthority": "A0",
-      "reason": "Verification command \"python verify.py\" passed successfully.",
-      "declaredCommand": "python verify.py"
     }
   ],
   "proofGaps": [

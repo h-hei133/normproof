@@ -16,8 +16,7 @@
         "verification_failed"
       ],
       "neededEvidence": [
-        "verification_exit_code",
-        "verification_output"
+        "verification_exit_code"
       ],
       "repairItemIds": []
     },
@@ -27,12 +26,11 @@
       "status": "failed",
       "blocking": true,
       "topGapTypes": [
-        "contradictory_evidence",
         "verification_failed"
       ],
       "neededEvidence": [
-        "verification_command",
-        "verification_exit_code"
+        "verification_exit_code",
+        "verification_command"
       ],
       "repairItemIds": []
     }
@@ -44,20 +42,6 @@
       "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.",
       "requiredEvidenceKind": "verification_exit_code",
       "evidenceId": "verification_exit_code"
-    },
-    {
-      "obligationId": "verification_passed",
-      "kind": "verification_failed",
-      "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.",
-      "requiredEvidenceKind": "verification_output",
-      "evidenceId": "verification_output"
-    },
-    {
-      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
-      "kind": "contradictory_evidence",
-      "reason": "Verification command failed with proof gap: Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1..",
-      "requiredEvidenceKind": "verification_command",
-      "evidenceId": "verification_command"
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
@@ -73,11 +57,20 @@
       "requiredEvidenceKind": "verification_command",
       "evidenceId": "verification_run_1",
       "declaredCommand": "/bin/sh -c printf 'tests failed\\n'; exit 1"
+    },
+    {
+      "obligationId": "verification_passed",
+      "kind": "verification_failed",
+      "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1."
+    },
+    {
+      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
+      "kind": "verification_failed",
+      "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1."
     }
   ],
   "nextEvidenceNeeded": [
     "verification_exit_code",
-    "verification_output",
     "verification_command"
   ],
   "repairItemSummaries": [],
@@ -88,12 +81,12 @@
     "report": "report.md"
   },
   "scopeHints": {
-    "capacityStatus": "warning",
-    "totalGapsCount": 7,
+    "capacityStatus": "healthy",
+    "totalGapsCount": 5,
     "totalObligationsCount": 2,
     "totalRepairItemsCount": 0,
-    "isTruncated": true,
-    "message": "Some items have been truncated to fit safety limits."
+    "isTruncated": false,
+    "message": "Capacity usage is within safe limits."
   },
   "tokenBudgetHint": {
     "estimatedCategory": "high",

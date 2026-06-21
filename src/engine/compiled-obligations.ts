@@ -29,6 +29,8 @@ export type EvaluatedObligation = {
 export type CompiledProofGap = {
   kind: ProofGapKind;
   reason: string;
+  requiredEvidenceId?: string;
+  capturedEvidenceId?: string;
 };
 
 export type VerificationCommandBinding = {

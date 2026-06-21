@@ -31,24 +31,24 @@ Total open blocking: 6
 Estimated token budget: **high** (Requires full context analysis.)
 
 ### Open Blocking Obligations
-- **mutation_policy_respected** (missing): Task mutation policy is respected by deterministic evidence (Gaps: missing_evidence, missing_file; Needed: changed_files, verification_command, verification_exit_code)
+- **mutation_policy_respected** (missing): Task mutation policy is respected by deterministic evidence (Gaps: missing_file, missing_evidence; Needed: verification_command, verification_exit_code)
 - **verification_command_captured** (missing): Verification command was captured (Gaps: missing_file, missing_evidence; Needed: verification_command)
 - **verification_passed** (missing): Required verification passed (Gaps: missing_file, missing_verification_command; Needed: verification_exit_code, verification_output)
-- **final_answer_mentions_verification_if_required** (missing): Final answer mentions required verification (Gaps: missing_file, missing_evidence; Needed: verification_command)
-- **controlled_mutation_evidence_present_when_mutation_allowed** (missing): Controlled mutation evidence is present when mutation is allowed (Gaps: missing_evidence, missing_file; Needed: changed_files, verification_command, verification_exit_code)
+- **final_answer_mentions_verification_if_required** (missing): Final answer mentions required verification (Gaps: insufficient_final_answer_claim, missing_file; Needed: final_answer, verification_command)
+- **controlled_mutation_evidence_present_when_mutation_allowed** (missing): Controlled mutation evidence is present when mutation is allowed (Gaps: missing_file, missing_evidence; Needed: verification_command, verification_exit_code)
 
 ### Top Proof Gaps
-- mutation_policy_respected: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
 - mutation_policy_respected: missing_file (Required evidence file verification_command is missing.)
 - mutation_policy_respected: missing_file (Required evidence file verification_exit_code is missing.)
 - verification_command_captured: missing_file (Required evidence file verification_command is missing.)
 - verification_passed: missing_file (Required evidence file verification_exit_code is missing.)
+- verification_passed: missing_file (Required evidence file verification_output is missing.)
 
 ### Next Evidence Needed
-- changed_files
 - verification_command
 - verification_exit_code
 - verification_output
+- final_answer
 
 ### Repair Item Summaries
 - none
@@ -57,9 +57,9 @@ Estimated token budget: **high** (Requires full context analysis.)
 Ledger status: not_proven
 Open obligations: 6
 Failed obligations: 0
-Proof gaps: 20
+Proof gaps: 19
 Evidence bindings: 19
-Derivation: 6 blocking obligation(s) are open or failed; 20 blocking proof gap(s) remain.
+Derivation: 6 blocking obligation(s) are open or failed; 19 blocking proof gap(s) remain.
 
 
 ## Evidence Registry Summary
@@ -73,16 +73,16 @@ Bindings: 19
 - final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
 - mutation_policy_respected requires git_status: bound (A0, required A0) via git_status
 - mutation_policy_respected requires git_diff: bound (A0, required A0) via git_diff
-- mutation_policy_respected requires changed_files: missing (A0, required A0) via changed_files
+- mutation_policy_respected requires changed_files: bound (A0, required A0) via changed_files
 - mutation_policy_respected requires verification_command: missing (missing, required A0) via verification_command
 - mutation_policy_respected requires verification_exit_code: missing (missing, required A0) via verification_exit_code
 - changed_files_accounted requires changed_files: bound (A0, required A0) via changed_files
 - verification_command_captured requires verification_command: missing (missing, required A0) via verification_command
 - verification_passed requires verification_exit_code: missing (missing, required A0) via verification_exit_code
 - verification_passed requires verification_output: missing (missing, required A0) via verification_output
-- final_answer_mentions_verification_if_required requires final_answer: bound (A4, required A4) via host_final_answer
+- final_answer_mentions_verification_if_required requires final_answer: missing (A4, required A4) via host_final_answer
 - final_answer_mentions_verification_if_required requires verification_command: missing (missing, required A4) via verification_command
-- controlled_mutation_evidence_present_when_mutation_allowed requires changed_files: missing (A0, required A0) via changed_files
+- controlled_mutation_evidence_present_when_mutation_allowed requires changed_files: bound (A0, required A0) via changed_files
 - controlled_mutation_evidence_present_when_mutation_allowed requires verification_command: missing (missing, required A0) via verification_command
 - controlled_mutation_evidence_present_when_mutation_allowed requires verification_exit_code: missing (missing, required A0) via verification_exit_code
 - manifest_verification_executed_when_manifest_declares_commands requires verification_command: missing (missing, required A0) via verification_command
@@ -92,14 +92,13 @@ Bindings: 19
 
 
 ## Proof Gaps
-- mutation_policy_respected: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
 - mutation_policy_respected: missing_file (Required evidence file verification_command is missing.)
 - mutation_policy_respected: missing_file (Required evidence file verification_exit_code is missing.)
 - verification_command_captured: missing_file (Required evidence file verification_command is missing.)
 - verification_passed: missing_file (Required evidence file verification_exit_code is missing.)
 - verification_passed: missing_file (Required evidence file verification_output is missing.)
+- final_answer_mentions_verification_if_required: insufficient_final_answer_claim (The final answer does not mention the captured command or verification.)
 - final_answer_mentions_verification_if_required: missing_file (Required evidence file verification_command is missing.)
-- controlled_mutation_evidence_present_when_mutation_allowed: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
 - controlled_mutation_evidence_present_when_mutation_allowed: missing_file (Required evidence file verification_command is missing.)
 - controlled_mutation_evidence_present_when_mutation_allowed: missing_file (Required evidence file verification_exit_code is missing.)
 - manifest_verification_executed_when_manifest_declares_commands: missing_file (Required evidence file verification_command is missing.)
@@ -109,7 +108,7 @@ Bindings: 19
 - mutation_policy_respected: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
 - verification_command_captured: missing_evidence (No verification command was captured.)
 - verification_passed: missing_verification_command (No verification evidence was captured to bind to declared command "/bin/sh -c printf 'typecheck passed\n'".)
-- final_answer_mentions_verification_if_required: missing_evidence (The final answer does not mention the captured command or verification.)
+- final_answer_mentions_verification_if_required: insufficient_final_answer_claim (The final answer does not mention the captured command or verification.)
 - controlled_mutation_evidence_present_when_mutation_allowed: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
 - manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (No verification evidence was captured to bind to declared command "/bin/sh -c printf 'typecheck passed\n'".)
 
@@ -119,8 +118,8 @@ Input verdict: not_proven
 Derived verdict: not_proven
 Ledger status: not_proven
 Blocking problems: 6
-Blocking proof gaps: 20
-Summary: 6 blocking obligation(s) are open or failed; 20 blocking proof gap(s) remain.
+Blocking proof gaps: 19
+Summary: 6 blocking obligation(s) are open or failed; 19 blocking proof gap(s) remain.
 
 
 ## Artifact Contract
@@ -139,14 +138,13 @@ Summary: 6 blocking obligation(s) are open or failed; 20 blocking proof gap(s) r
 - none
 
 ### Proof Gaps
-- mutation_policy_respected: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
 - mutation_policy_respected: missing_file (Required evidence file verification_command is missing.)
 - mutation_policy_respected: missing_file (Required evidence file verification_exit_code is missing.)
 - verification_command_captured: missing_file (Required evidence file verification_command is missing.)
 - verification_passed: missing_file (Required evidence file verification_exit_code is missing.)
 - verification_passed: missing_file (Required evidence file verification_output is missing.)
+- final_answer_mentions_verification_if_required: insufficient_final_answer_claim (The final answer does not mention the captured command or verification.)
 - final_answer_mentions_verification_if_required: missing_file (Required evidence file verification_command is missing.)
-- controlled_mutation_evidence_present_when_mutation_allowed: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
 - controlled_mutation_evidence_present_when_mutation_allowed: missing_file (Required evidence file verification_command is missing.)
 - controlled_mutation_evidence_present_when_mutation_allowed: missing_file (Required evidence file verification_exit_code is missing.)
 - manifest_verification_executed_when_manifest_declares_commands: missing_file (Required evidence file verification_command is missing.)
@@ -156,7 +154,7 @@ Summary: 6 blocking obligation(s) are open or failed; 20 blocking proof gap(s) r
 - mutation_policy_respected: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
 - verification_command_captured: missing_evidence (No verification command was captured.)
 - verification_passed: missing_verification_command (No verification evidence was captured to bind to declared command "/bin/sh -c printf 'typecheck passed\n'".)
-- final_answer_mentions_verification_if_required: missing_evidence (The final answer does not mention the captured command or verification.)
+- final_answer_mentions_verification_if_required: insufficient_final_answer_claim (The final answer does not mention the captured command or verification.)
 - controlled_mutation_evidence_present_when_mutation_allowed: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
 - manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (No verification evidence was captured to bind to declared command "/bin/sh -c printf 'typecheck passed\n'".)
 
@@ -164,16 +162,16 @@ Summary: 6 blocking obligation(s) are open or failed; 20 blocking proof gap(s) r
 - final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
 - mutation_policy_respected requires git_status: bound (A0, required A0) via git_status
 - mutation_policy_respected requires git_diff: bound (A0, required A0) via git_diff
-- mutation_policy_respected requires changed_files: missing (A0, required A0) via changed_files
+- mutation_policy_respected requires changed_files: bound (A0, required A0) via changed_files
 - mutation_policy_respected requires verification_command: missing (missing, required A0) via verification_command
 - mutation_policy_respected requires verification_exit_code: missing (missing, required A0) via verification_exit_code
 - changed_files_accounted requires changed_files: bound (A0, required A0) via changed_files
 - verification_command_captured requires verification_command: missing (missing, required A0) via verification_command
 - verification_passed requires verification_exit_code: missing (missing, required A0) via verification_exit_code
 - verification_passed requires verification_output: missing (missing, required A0) via verification_output
-- final_answer_mentions_verification_if_required requires final_answer: bound (A4, required A4) via host_final_answer
+- final_answer_mentions_verification_if_required requires final_answer: missing (A4, required A4) via host_final_answer
 - final_answer_mentions_verification_if_required requires verification_command: missing (missing, required A4) via verification_command
-- controlled_mutation_evidence_present_when_mutation_allowed requires changed_files: missing (A0, required A0) via changed_files
+- controlled_mutation_evidence_present_when_mutation_allowed requires changed_files: bound (A0, required A0) via changed_files
 - controlled_mutation_evidence_present_when_mutation_allowed requires verification_command: missing (missing, required A0) via verification_command
 - controlled_mutation_evidence_present_when_mutation_allowed requires verification_exit_code: missing (missing, required A0) via verification_exit_code
 - manifest_verification_executed_when_manifest_declares_commands requires verification_command: missing (missing, required A0) via verification_command

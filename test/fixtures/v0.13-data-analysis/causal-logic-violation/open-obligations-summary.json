@@ -16,8 +16,7 @@
         "verification_failed"
       ],
       "neededEvidence": [
-        "verification_exit_code",
-        "verification_output"
+        "verification_exit_code"
       ],
       "repairItemIds": []
     }
@@ -40,27 +39,11 @@
     {
       "obligationId": "verification_passed",
       "kind": "verification_failed",
-      "reason": "Verification command \"python verify.py\" failed with exit code 1.",
-      "requiredEvidenceKind": "verification_output",
-      "evidenceId": "verification_output"
-    },
-    {
-      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
-      "kind": "verification_failed",
-      "reason": "Verification command \"python verify.py\" failed with exit code 1.",
-      "requiredEvidenceKind": "verification_command",
-      "evidenceId": "verification_command",
-      "declaredCommand": "python verify.py"
-    },
-    {
-      "obligationId": "verification_passed",
-      "kind": "verification_failed",
       "reason": "Verification command \"python verify.py\" failed with exit code 1."
     }
   ],
   "nextEvidenceNeeded": [
-    "verification_exit_code",
-    "verification_output"
+    "verification_exit_code"
   ],
   "repairItemSummaries": [],
   "artifactPaths": {
@@ -71,16 +54,16 @@
   },
   "scopeHints": {
     "capacityStatus": "healthy",
-    "totalGapsCount": 5,
+    "totalGapsCount": 3,
     "totalObligationsCount": 1,
     "totalRepairItemsCount": 0,
     "isTruncated": false,
     "message": "Capacity usage is within safe limits."
   },
   "tokenBudgetHint": {
-    "estimatedCategory": "high",
-    "recommendedLimit": 8000,
-    "contextSizeRecommendation": "Requires full context analysis."
+    "estimatedCategory": "medium",
+    "recommendedLimit": 4000,
+    "contextSizeRecommendation": "Suitable for medium-context analysis."
   },
-  "createdAt": "2026-06-21T09:13:38.953Z"
+  "createdAt": "2026-06-21T10:09:00.289Z"
 }

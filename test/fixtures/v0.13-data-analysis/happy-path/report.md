@@ -47,7 +47,7 @@ Ledger status: not_proven
 Open obligations: 0
 Failed obligations: 0
 Proof gaps: 1
-Evidence bindings: 13
+Evidence bindings: 12
 Derivation: 0 blocking obligation(s) are open or failed; 1 blocking proof gap(s) remain.
 
 
@@ -58,7 +58,7 @@ Authorities: A1=1, A0=6, A4=1
 
 
 ## Evidence Binding Summary
-Bindings: 13
+Bindings: 12
 - final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
 - data_schema_declared requires package_scripts: bound (A0, required A0) via package_scripts
 - chart_provenance_traceable requires changed_files: bound (A0, required A0) via changed_files
@@ -71,7 +71,6 @@ Bindings: 13
 - causal_logic_respected requires verification_output: bound (A0, required A0) via verification_output
 - verification_passed requires verification_exit_code: bound (A0, required A0) via verification_exit_code
 - verification_passed requires verification_output: bound (A0, required A0) via verification_output
-- manifest_verification_executed_when_manifest_declares_commands requires verification_command: bound (A0, required A0) via verification_command for python verify.py
 
 
 ## Proof Gaps
@@ -113,7 +112,6 @@ Summary: 0 blocking obligation(s) are open or failed; 1 blocking proof gap(s) re
 - causal_logic_respected requires verification_output: bound (A0, required A0) via verification_output
 - verification_passed requires verification_exit_code: bound (A0, required A0) via verification_exit_code
 - verification_passed requires verification_output: bound (A0, required A0) via verification_output
-- manifest_verification_executed_when_manifest_declares_commands requires verification_command: bound (A0, required A0) via verification_command for python verify.py
 
 ## Norm Profile
 Profile: data-analysis/v0@0

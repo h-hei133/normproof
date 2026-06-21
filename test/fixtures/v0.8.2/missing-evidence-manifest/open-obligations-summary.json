@@ -13,11 +13,10 @@
       "status": "missing",
       "blocking": true,
       "topGapTypes": [
-        "missing_evidence",
-        "missing_file"
+        "missing_file",
+        "missing_evidence"
       ],
       "neededEvidence": [
-        "changed_files",
         "verification_command",
         "verification_exit_code"
       ],
@@ -58,10 +57,11 @@
       "status": "missing",
       "blocking": true,
       "topGapTypes": [
-        "missing_file",
-        "missing_evidence"
+        "insufficient_final_answer_claim",
+        "missing_file"
       ],
       "neededEvidence": [
+        "final_answer",
         "verification_command"
       ],
       "repairItemIds": []
@@ -72,11 +72,10 @@
       "status": "missing",
       "blocking": true,
       "topGapTypes": [
-        "missing_evidence",
-        "missing_file"
+        "missing_file",
+        "missing_evidence"
       ],
       "neededEvidence": [
-        "changed_files",
         "verification_command",
         "verification_exit_code"
       ],
@@ -84,13 +83,6 @@
     }
   ],
   "topProofGaps": [
-    {
-      "obligationId": "mutation_policy_respected",
-      "kind": "missing_evidence",
-      "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence.",
-      "requiredEvidenceKind": "changed_files",
-      "evidenceId": "changed_files"
-    },
     {
       "obligationId": "mutation_policy_respected",
       "kind": "missing_file",
@@ -118,13 +110,20 @@
       "reason": "Required evidence file verification_exit_code is missing.",
       "requiredEvidenceKind": "verification_exit_code",
       "evidenceId": "verification_exit_code"
+    },
+    {
+      "obligationId": "verification_passed",
+      "kind": "missing_file",
+      "reason": "Required evidence file verification_output is missing.",
+      "requiredEvidenceKind": "verification_output",
+      "evidenceId": "verification_output"
     }
   ],
   "nextEvidenceNeeded": [
-    "changed_files",
     "verification_command",
     "verification_exit_code",
-    "verification_output"
+    "verification_output",
+    "final_answer"
   ],
   "repairItemSummaries": [],
   "artifactPaths": {
@@ -135,7 +134,7 @@
   },
   "scopeHints": {
     "capacityStatus": "exceeded",
-    "totalGapsCount": 20,
+    "totalGapsCount": 19,
     "totalObligationsCount": 6,
     "totalRepairItemsCount": 0,
     "isTruncated": true,

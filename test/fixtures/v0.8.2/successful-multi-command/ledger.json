@@ -342,31 +342,7 @@
         "authority": "A1",
         "present": true,
         "createdBy": "run-directory",
-        "summary": "task.json manifest for the run.",
-        "value": {
-          "version": "0.5",
-          "taskId": "successful-multi-command",
-          "normProfile": "software-completion-v0",
-          "mode": "software-dev",
-          "goal": "Fix a bug and run all verification commands.",
-          "workspace": ".",
-          "allowsMutation": true,
-          "verification": {
-            "required": true,
-            "commands": [
-              [
-                "/bin/sh",
-                "-c",
-                "printf 'typecheck passed\\n'"
-              ],
-              [
-                "/bin/sh",
-                "-c",
-                "printf 'tests passed\\n'"
-              ]
-            ]
-          }
-        }
+        "summary": "task.json manifest for the run."
       },
       {
         "id": "run_metadata",

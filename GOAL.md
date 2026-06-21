@@ -1,106 +1,208 @@
-Project Milestone: v0.16.1 - Strict Compiled Authority and Registry Coverage
+Project Milestone: v0.17 - Runtime Contract and Evidence Binding Cleanup
 
 1. Purpose
 
-v0.16 split closure modules and moved requiredAuthority into norm profiles.
+v0.16.1 made compiled authority strict.
 
-v0.16.1 is a mandatory tightening pass.
+v0.17 is a mandatory structure cleanup milestone.
 
-The goal is to remove the last soft fallback in compiled authority handling and make closure registry coverage tests complete.
+The goal is to make the project tree cleaner, make runtime artifacts stricter, and remove remaining hidden proof semantics from evidence binding and evidence registry.
 
-This milestone is not optional polish.
+This is not optional polish.
+
+This milestone must make the implementation match the project contract:
+
+- core owns proof state and host-neutral proof logic
+- engine owns compiled obligation evaluation
+- closures own proof capability checks
+- adapters own filesystem and host-specific normalization
+- registry records evidence pointer metadata only
+- binding binds compiled required evidence to registry items without inventing domain semantics
+- runtime artifacts must carry the norm contract clearly
 
 2. Required Outcomes
 
 This milestone is complete only when all of the following are true:
 
-- compiled proof ledger authority comes only from compiled obligations
-- proof-ledger does not guess authority by obligation id when compiled obligations are provided
-- legacy authority guessing is isolated to legacy-only fallback behavior
-- compiled ledger authority mismatch fails clearly
-- closure registry coverage test checks every closure id declared by current norm profiles
-- the registry coverage test does not check only a handpicked subset
-- existing v0.16 behavior remains unchanged
+- evidence binding no longer hardcodes specific obligation ids
+- evidence binding no longer contains a proof gap attribution matrix based on domain-specific evidence names
+- closure evaluation results or compiled obligations provide any binding hints needed by the ledger
+- evidence registry item shape no longer includes value
+- evidence registry does not store task manifest objects or run metadata objects
+- evidence map key and pointer id mismatch is treated as a contract error
+- compiled obligation artifact validation requires closureId
+- artifact contract validation covers the current compiled obligation shape
+- architecture boundary tests exist and protect layer ownership
+- norm profile contract tests exist and protect current profile requirements
+- runtime artifact contract tests protect ledger shape and evidence registry shape
+- check-run behavior remains compatible
+- terminal verdict semantics do not change
 - all required checks pass
 
-3. Proof Ledger Authority Rule
+3. Evidence Binding Cleanup
 
-When compiled obligations are provided to buildProofLedger, requiredAuthority must come from the matching compiled obligation.
+Evidence binding must become a simple host-neutral binding layer.
 
-The ledger must not initialize requiredAuthority through id-based guessing and then overwrite it.
+It may:
 
-The compiled path must use this flow:
+- bind each compiled required evidence id to a matching evidence registry item
+- check presence
+- check requiredAuthority against actual evidence authority
+- preserve proof gaps already produced by compiled obligations
+- surface evidence pointer errors as proof gaps
+- emit evidence binding records for ledger accounting
 
-- receive verdict obligation
-- find matching compiled obligation
-- read requiredAuthority from compiled obligation
-- use that authority in the ledger obligation
+It must not:
 
-If no matching compiled obligation exists while compiled obligations were provided, fail fast with a clear contract error.
+- hardcode specific obligation ids
+- hardcode manifest verification obligation names
+- decide which proof gap belongs to which evidence through a large local matrix
+- create new obligation ids not present in compiled obligations
+- invent requiredAuthority values
+- treat final answer as deterministic proof
+- duplicate closure-specific proof logic
 
-Do not silently fall back.
+If command-level verification binding needs extra records, those records must be derived from compiled obligation data or explicit binding hints produced by the verification closure.
 
-Do not guess A4 for final_answer_exists.
+Do not keep a hidden special case for manifest verification obligation binding.
 
-Do not guess A0 for all other obligations.
+4. Binding Hint Contract
 
-4. Legacy Authority Rule
+Add a small explicit binding hint contract if needed.
 
-Legacy fallback may keep a small authority helper only when compiled obligations are absent.
+The contract must be narrow and machine-readable.
 
-Rename the helper so its name clearly shows legacy-only behavior.
+Allowed meaning:
 
-The helper must not be called in the compiled path.
+- this compiled obligation produced this proof gap
+- this proof gap applies to this required evidence id
+- this proof gap applies to this captured evidence id
+- this declared command was matched or missing
 
-The compiled path and legacy path must be visibly separated in code.
+Do not add raw evidence content to binding hints.
 
-5. Evidence Binding Rule
+Do not add host-specific state to binding hints.
 
-Evidence binding must continue to use compiled obligation requiredAuthority.
+Do not add a broad domain rule system.
 
-Do not reintroduce evidence id based authority guessing.
+5. Evidence Registry Cleanup
 
-Do not weaken authority checks.
+Evidence registry must be metadata-only.
 
-Final answer evidence must not close A0 deterministic obligations.
+Remove value from EvidenceRegistryItem.
 
-A0 evidence must remain required for deterministic proof obligations.
+Do not store task manifest objects in evidence registry items.
 
-6. Closure Registry Coverage
+Do not store run metadata objects in evidence registry items.
 
-Replace the current partial registry coverage test.
+Registry items may contain:
 
-The test must load all current norm profiles:
+- id
+- kind
+- path
+- authority
+- present
+- createdBy
+- summary
+- notes
+- error
 
-- software-completion-v0
-- data-analysis/v0
-- paper-writing/v0
+The registry must not read evidence content.
 
-It must collect every declared closureId from every obligation template.
+The registry must not parse task manifest content.
 
-It must assert that CLOSURE_EVALUATORS contains an evaluator for every declared closureId.
+The registry must not parse run metadata content.
 
-It must also assert that removed closure ids are not accepted as active successful closure ids.
+The registry must not become a hidden catalog of domain evidence keys.
 
-Do not keep a test that checks only three selected closure ids while claiming full coverage.
+Missing placeholders must come from compiled obligations or explicit caller options only.
 
-7. Tests Required
+6. Evidence Pointer Contract
 
-Add or update tests proving:
+When building the registry from RunInputs.evidences, the evidence map key and pointer id must agree after the supported normalization.
 
-- buildProofLedger uses compiled requiredAuthority when compiled obligations are present
-- buildProofLedger throws a clear contract error if compiled obligations are provided but a verdict obligation has no compiled match
-- legacy authority helper is used only when compiled obligations are absent
-- final_answer_exists is not guessed as A4 in the compiled ledger path
-- non-final obligations are not guessed as A0 in the compiled ledger path
-- evidence binding still uses compiled requiredAuthority
-- every closureId declared by all current norm profiles exists in CLOSURE_EVALUATORS
-- removed closure ids do not become successful active closure ids
-- existing verdict semantics remain unchanged
+If they do not agree, treat it as a contract error.
 
-These tests are required.
+Do not silently choose the map key.
 
-8. Scope Limits
+Do not silently choose the pointer id.
+
+Add a proof gap or throw a clear contract error according to the existing error style.
+
+The behavior must be covered by a negative test.
+
+7. Artifact Contract Tightening
+
+Update artifact validation so compiled obligations require closureId.
+
+The ledger artifact validator must reject a compiled obligation without closureId.
+
+The ledger artifact validator must continue to require requiredAuthority.
+
+The evidence registry artifact validator must reject registry items with unexpected fields such as value.
+
+The artifact validation contract must reflect the current runtime artifact shape.
+
+8. Architecture Boundary Tests
+
+Add tests that scan source imports and protect layer ownership.
+
+Required checks:
+
+- src/core must not import src/adapters
+- src/contracts must not import src/adapters
+- src/manifest must not import src/adapters
+- src/engine must not import src/adapters
+- src/engine/norm-engine.ts must not import individual closure implementation modules
+- src/engine/norm-engine.ts may import only the closure registry or narrow closure public surface
+- src/adapters must not import internal proof helper files when a public runtime or core API exists
+- src/utils must not import product-semantic modules
+
+These tests must fail if the boundary is violated.
+
+9. Norm Profile Contract Tests
+
+Add or strengthen tests for all current norm profiles.
+
+Required checks:
+
+- every obligation has closureId
+- every obligation has requiredAuthority
+- every closureId exists in the closure registry
+- every requiredAuthority is A0, A1, A2, A3, or A4
+- evidence_presence_only obligation titles do not claim deep semantic proof
+- blocking deterministic obligations do not use A4 unless the obligation is explicitly about final answer text
+- no profile uses removed closure ids
+- every required evidence id uses stable normalized naming
+
+10. Runtime Artifact Policy
+
+Keep the current artifact set unless a change is absolutely required.
+
+Current artifact set remains acceptable:
+
+- verdict.json
+- ledger.json
+- enforcement.json
+- open-obligations-summary.json
+- report.md
+- evidence/run-trace.jsonl
+
+ledger.json remains the proof accounting artifact.
+
+It must include or validate:
+
+- norm profile identity
+- compiled obligations
+- evidence registry
+- evidence bindings
+- proof gaps
+- derivation
+- schema contracts
+
+Do not add extra artifact files in this milestone unless they are necessary for contract clarity.
+
+11. Scope Limits
 
 Do not add new domains.
 
@@ -118,13 +220,35 @@ Do not weaken not_proven behavior.
 
 Do not weaken evidence pointer rules.
 
-Do not change norm profile authority meaning.
+Do not weaken authority checks.
 
 Do not add per-evidence authority maps.
 
+Do not add a broad domain rule system.
+
 Do not add files or content containing the user specified banned terms.
 
-9. Verification
+12. Required Tests
+
+Add or update tests proving:
+
+- evidence binding does not emit bindings for obligation ids absent from compiled obligations
+- evidence binding does not hardcode manifest verification obligation id
+- evidence binding preserves compiled proof gap binding hints
+- evidence binding uses compiled requiredAuthority only
+- registry item shape has no value field
+- registry does not store task manifest object or run metadata object
+- registry detects evidence key and pointer id mismatch
+- ledger validation rejects compiled obligations missing closureId
+- ledger validation rejects registry items with unexpected value field
+- architecture boundary tests catch forbidden imports
+- norm profile contract tests cover all current profiles
+- current check-run fixture tests still pass
+- existing verdict semantics remain unchanged
+
+These tests are required.
+
+13. Verification
 
 Before claiming completion, run:
 
@@ -136,8 +260,8 @@ All three must pass.
 
 If any command fails, the milestone is not complete.
 
-10. Commit Permission
+14. Commit Permission
 
 If and only if all required outcomes are implemented and all required checks pass, commit the work.
 
-Use a concise commit message for v0.16.1 strict compiled authority and registry coverage.
+Use a concise commit message for v0.17 runtime contract and evidence binding cleanup.

@@ -29,7 +29,8 @@ export async function evaluateEvidencePresenceOnly(
       reason: `Required evidence [${missingEvidence.join(", ")}] is missing for obligation ${compiled.id}.`,
       proofGap: {
         kind: "missing_evidence",
-        reason: `Required evidence [${missingEvidence.join(", ")}] is missing for obligation ${compiled.id}.`
+        reason: `Required evidence [${missingEvidence.join(", ")}] is missing for obligation ${compiled.id}.`,
+        requiredEvidenceId: missingEvidence[0]
       }
     };
   }

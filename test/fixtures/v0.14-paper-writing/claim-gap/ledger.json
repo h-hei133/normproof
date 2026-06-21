@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "claim-gap",
-  "generatedAt": "2026-06-21T09:13:38.947Z",
+  "generatedAt": "2026-06-21T10:09:00.292Z",
   "manifest": {
     "taskId": "claim-gap-paper-writing",
     "mode": "software-dev",
@@ -30,7 +30,8 @@
         "exitCode": "1",
         "proofGap": {
           "kind": "verification_failed",
-          "reason": "Verification command \"python verify.py\" failed with exit code 1."
+          "reason": "Verification command \"python verify.py\" failed with exit code 1.",
+          "requiredEvidenceId": "verification_exit_code"
         },
         "outputCaptured": true,
         "reason": "Verification command \"python verify.py\" failed with exit code 1."
@@ -38,7 +39,8 @@
     ],
     "proofGap": {
       "kind": "verification_failed",
-      "reason": "Verification command \"python verify.py\" failed with exit code 1."
+      "reason": "Verification command \"python verify.py\" failed with exit code 1.",
+      "requiredEvidenceId": "verification_exit_code"
     }
   },
   "compiledObligations": {
@@ -180,7 +182,8 @@
         "closureId": "verification_passed",
         "proofGap": {
           "kind": "verification_failed",
-          "reason": "Verification command \"python verify.py\" failed with exit code 1."
+          "reason": "Verification command \"python verify.py\" failed with exit code 1.",
+          "requiredEvidenceId": "verification_exit_code"
         }
       }
     ],
@@ -206,7 +209,8 @@
           "exitCode": "1",
           "proofGap": {
             "kind": "verification_failed",
-            "reason": "Verification command \"python verify.py\" failed with exit code 1."
+            "reason": "Verification command \"python verify.py\" failed with exit code 1.",
+            "requiredEvidenceId": "verification_exit_code"
           },
           "outputCaptured": true,
           "reason": "Verification command \"python verify.py\" failed with exit code 1."
@@ -214,7 +218,8 @@
       ],
       "proofGap": {
         "kind": "verification_failed",
-        "reason": "Verification command \"python verify.py\" failed with exit code 1."
+        "reason": "Verification command \"python verify.py\" failed with exit code 1.",
+        "requiredEvidenceId": "verification_exit_code"
       }
     }
   },
@@ -259,25 +264,7 @@
         "authority": "A1",
         "present": true,
         "createdBy": "run-directory",
-        "summary": "task.json manifest for the run.",
-        "value": {
-          "version": "0.5",
-          "taskId": "claim-gap-paper-writing",
-          "normProfile": "paper-writing/v0",
-          "mode": "software-dev",
-          "goal": "Write draft. Run verification command.",
-          "workspace": "workspace-paper",
-          "allowsMutation": true,
-          "verification": {
-            "required": true,
-            "commands": [
-              [
-                "python",
-                "verify.py"
-              ]
-            ]
-          }
-        }
+        "summary": "task.json manifest for the run."
       },
       {
         "id": "run_metadata",
@@ -579,35 +566,10 @@
       "obligationId": "verification_passed",
       "requiredEvidenceKind": "verification_output",
       "evidenceId": "verification_output",
-      "bindingStatus": "failed",
+      "bindingStatus": "bound",
       "authority": "A0",
       "requiredAuthority": "A0",
-      "proofGap": {
-        "obligationId": "verification_passed_if_required",
-        "kind": "verification_failed",
-        "reason": "Verification command \"python verify.py\" failed with exit code 1.",
-        "requiredEvidenceKind": "verification_output",
-        "evidenceId": "verification_output"
-      },
-      "reason": "Verification command \"python verify.py\" failed with exit code 1."
-    },
-    {
-      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
-      "requiredEvidenceKind": "verification_command",
-      "evidenceId": "verification_command",
-      "bindingStatus": "failed",
-      "authority": "A0",
-      "requiredAuthority": "A0",
-      "proofGap": {
-        "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
-        "kind": "verification_failed",
-        "reason": "Verification command \"python verify.py\" failed with exit code 1.",
-        "requiredEvidenceKind": "verification_command",
-        "evidenceId": "verification_command",
-        "declaredCommand": "python verify.py"
-      },
-      "reason": "Verification command \"python verify.py\" failed with exit code 1.",
-      "declaredCommand": "python verify.py"
+      "reason": "Bound verification_output to verification_output."
     }
   ],
   "proofGaps": [
@@ -642,21 +604,6 @@
     {
       "obligationId": "verification_passed",
       "kind": "verification_failed",
-      "reason": "Verification command \"python verify.py\" failed with exit code 1.",
-      "requiredEvidenceKind": "verification_output",
-      "evidenceId": "verification_output"
-    },
-    {
-      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
-      "kind": "verification_failed",
-      "reason": "Verification command \"python verify.py\" failed with exit code 1.",
-      "requiredEvidenceKind": "verification_command",
-      "evidenceId": "verification_command",
-      "declaredCommand": "python verify.py"
-    },
-    {
-      "obligationId": "verification_passed",
-      "kind": "verification_failed",
       "reason": "Verification command \"python verify.py\" failed with exit code 1."
     }
   ],
@@ -670,16 +617,16 @@
     },
     "openCount": 0,
     "failedCount": 1,
-    "proofGapCount": 7
+    "proofGapCount": 5
   },
   "derivation": {
     "verdictStatus": "failed",
     "blockingProblemCount": 1,
     "failedBlockingObligationCount": 1,
     "missingBlockingObligationCount": 0,
-    "blockingProofGapCount": 6,
-    "failedBlockingProofGapCount": 3,
-    "summary": "1 blocking obligation(s) are open or failed; 6 blocking proof gap(s) remain.",
+    "blockingProofGapCount": 5,
+    "failedBlockingProofGapCount": 2,
+    "summary": "1 blocking obligation(s) are open or failed; 5 blocking proof gap(s) remain.",
     "ledgerStatus": "failed",
     "inputVerdictStatus": "failed"
   }

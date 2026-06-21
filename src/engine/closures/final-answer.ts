@@ -54,7 +54,12 @@ export async function evaluateFinalAnswerExists(
   return {
     status: "missing",
     evidenceIds: [],
-    reason
+    reason,
+    proofGap: {
+      kind: readResult.status === "oversized" ? "oversized_file" : (readResult.status === "unreadable" ? "unreadable_file" : "missing_evidence"),
+      reason,
+      requiredEvidenceId: "final_answer"
+    }
   };
 }
 
@@ -75,6 +80,11 @@ export async function evaluateFinalAnswerMentionsVerification(
     ],
     reason: satisfied
       ? "The final answer mentions the captured command or a verification-related term."
-      : "The final answer does not mention the captured command or verification."
+      : "The final answer does not mention the captured command or verification.",
+    proofGap: satisfied ? undefined : {
+      kind: "insufficient_final_answer_claim",
+      reason: "The final answer does not mention the captured command or verification.",
+      requiredEvidenceId: "final_answer"
+    }
   };
 }

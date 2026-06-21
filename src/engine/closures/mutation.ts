@@ -87,7 +87,8 @@ export async function evaluateMutationPolicy(
         reason: msg,
         proofGap: {
           kind: "unauthorized_mutation",
-          reason: msg
+          reason: msg,
+          requiredEvidenceId: "changed_files"
         }
       };
     }
@@ -149,7 +150,8 @@ export async function evaluateNoNewFileMutationWhenMutationForbidden(
       reason: "No git status or git diff evidence was captured.",
       proofGap: {
         kind: "missing_evidence",
-        reason: "No git status or git diff evidence was captured."
+        reason: "No git status or git diff evidence was captured.",
+        requiredEvidenceId: "git_status"
       }
     };
   }
@@ -163,7 +165,8 @@ export async function evaluateNoNewFileMutationWhenMutationForbidden(
     reason: gitMutationReason(inputs, noMutation),
     proofGap: noMutation ? undefined : {
       kind: beforeAfter ? "unexpected_mutation" : "mutation_not_accounted",
-      reason: gitMutationReason(inputs, noMutation)
+      reason: gitMutationReason(inputs, noMutation),
+      requiredEvidenceId: "git_status"
     }
   };
 }

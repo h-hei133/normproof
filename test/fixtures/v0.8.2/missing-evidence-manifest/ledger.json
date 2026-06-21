@@ -25,7 +25,8 @@
         "bindingStatus": "missing",
         "proofGap": {
           "kind": "missing_verification_command",
-          "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"."
+          "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\".",
+          "requiredEvidenceId": "verification_command"
         },
         "outputCaptured": false,
         "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"."
@@ -36,7 +37,8 @@
         "bindingStatus": "missing",
         "proofGap": {
           "kind": "missing_verification_command",
-          "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'tests passed\\n'\"."
+          "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'tests passed\\n'\".",
+          "requiredEvidenceId": "verification_command"
         },
         "outputCaptured": false,
         "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'tests passed\\n'\"."
@@ -44,7 +46,8 @@
     ],
     "proofGap": {
       "kind": "missing_verification_command",
-      "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"."
+      "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\".",
+      "requiredEvidenceId": "verification_command"
     }
   },
   "compiledObligations": {
@@ -178,7 +181,8 @@
         "closureId": "verification_passed",
         "proofGap": {
           "kind": "missing_verification_command",
-          "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"."
+          "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\".",
+          "requiredEvidenceId": "verification_command"
         }
       },
       {
@@ -205,8 +209,9 @@
         },
         "closureId": "final_answer_mentions_verification",
         "proofGap": {
-          "kind": "missing_evidence",
-          "reason": "The final answer does not mention the captured command or verification."
+          "kind": "insufficient_final_answer_claim",
+          "reason": "The final answer does not mention the captured command or verification.",
+          "requiredEvidenceId": "final_answer"
         }
       },
       {
@@ -261,7 +266,8 @@
         "closureId": "manifest_verification_executed",
         "proofGap": {
           "kind": "missing_verification_command",
-          "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"."
+          "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\".",
+          "requiredEvidenceId": "verification_command"
         }
       }
     ],
@@ -282,7 +288,8 @@
           "bindingStatus": "missing",
           "proofGap": {
             "kind": "missing_verification_command",
-            "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"."
+            "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\".",
+            "requiredEvidenceId": "verification_command"
           },
           "outputCaptured": false,
           "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"."
@@ -293,7 +300,8 @@
           "bindingStatus": "missing",
           "proofGap": {
             "kind": "missing_verification_command",
-            "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'tests passed\\n'\"."
+            "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'tests passed\\n'\".",
+            "requiredEvidenceId": "verification_command"
           },
           "outputCaptured": false,
           "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'tests passed\\n'\"."
@@ -301,7 +309,8 @@
       ],
       "proofGap": {
         "kind": "missing_verification_command",
-        "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"."
+        "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\".",
+        "requiredEvidenceId": "verification_command"
       }
     }
   },
@@ -346,31 +355,7 @@
         "authority": "A1",
         "present": true,
         "createdBy": "run-directory",
-        "summary": "task.json manifest for the run.",
-        "value": {
-          "version": "0.5",
-          "taskId": "missing-evidence-manifest",
-          "normProfile": "software-completion-v0",
-          "mode": "software-dev",
-          "goal": "Fix a bug and run all verification commands.",
-          "workspace": ".",
-          "allowsMutation": true,
-          "verification": {
-            "required": true,
-            "commands": [
-              [
-                "/bin/sh",
-                "-c",
-                "printf 'typecheck passed\\n'"
-              ],
-              [
-                "/bin/sh",
-                "-c",
-                "printf 'tests passed\\n'"
-              ]
-            ]
-          }
-        }
+        "summary": "task.json manifest for the run."
       },
       {
         "id": "run_metadata",
@@ -602,17 +587,10 @@
       "obligationId": "mutation_policy_respected",
       "requiredEvidenceKind": "changed_files",
       "evidenceId": "changed_files",
+      "bindingStatus": "bound",
       "authority": "A0",
-      "bindingStatus": "missing",
       "requiredAuthority": "A0",
-      "proofGap": {
-        "obligationId": "mutation_policy_respected",
-        "kind": "missing_evidence",
-        "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence.",
-        "requiredEvidenceKind": "changed_files",
-        "evidenceId": "changed_files"
-      },
-      "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence."
+      "reason": "Bound changed_files to changed_files."
     },
     {
       "obligationId": "mutation_policy_respected",
@@ -702,10 +680,17 @@
       "obligationId": "final_answer_mentions_verification_if_required",
       "requiredEvidenceKind": "final_answer",
       "evidenceId": "host_final_answer",
-      "bindingStatus": "bound",
       "authority": "A4",
+      "bindingStatus": "missing",
       "requiredAuthority": "A4",
-      "reason": "Bound final_answer to host_final_answer."
+      "proofGap": {
+        "obligationId": "final_answer_mentions_verification_if_required",
+        "kind": "insufficient_final_answer_claim",
+        "reason": "The final answer does not mention the captured command or verification.",
+        "requiredEvidenceKind": "final_answer",
+        "evidenceId": "host_final_answer"
+      },
+      "reason": "The final answer does not mention the captured command or verification."
     },
     {
       "obligationId": "final_answer_mentions_verification_if_required",
@@ -726,17 +711,10 @@
       "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
       "requiredEvidenceKind": "changed_files",
       "evidenceId": "changed_files",
+      "bindingStatus": "bound",
       "authority": "A0",
-      "bindingStatus": "missing",
       "requiredAuthority": "A0",
-      "proofGap": {
-        "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
-        "kind": "missing_evidence",
-        "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence.",
-        "requiredEvidenceKind": "changed_files",
-        "evidenceId": "changed_files"
-      },
-      "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence."
+      "reason": "Bound changed_files to changed_files."
     },
     {
       "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
@@ -832,13 +810,6 @@
   "proofGaps": [
     {
       "obligationId": "mutation_policy_respected",
-      "kind": "missing_evidence",
-      "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence.",
-      "requiredEvidenceKind": "changed_files",
-      "evidenceId": "changed_files"
-    },
-    {
-      "obligationId": "mutation_policy_respected",
       "kind": "missing_file",
       "reason": "Required evidence file verification_command is missing.",
       "requiredEvidenceKind": "verification_command",
@@ -874,17 +845,17 @@
     },
     {
       "obligationId": "final_answer_mentions_verification_if_required",
+      "kind": "insufficient_final_answer_claim",
+      "reason": "The final answer does not mention the captured command or verification.",
+      "requiredEvidenceKind": "final_answer",
+      "evidenceId": "host_final_answer"
+    },
+    {
+      "obligationId": "final_answer_mentions_verification_if_required",
       "kind": "missing_file",
       "reason": "Required evidence file verification_command is missing.",
       "requiredEvidenceKind": "verification_command",
       "evidenceId": "verification_command"
-    },
-    {
-      "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
-      "kind": "missing_evidence",
-      "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence.",
-      "requiredEvidenceKind": "changed_files",
-      "evidenceId": "changed_files"
     },
     {
       "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
@@ -945,7 +916,7 @@
     },
     {
       "obligationId": "final_answer_mentions_verification_if_required",
-      "kind": "missing_evidence",
+      "kind": "insufficient_final_answer_claim",
       "reason": "The final answer does not mention the captured command or verification."
     },
     {
@@ -969,16 +940,16 @@
     },
     "openCount": 6,
     "failedCount": 0,
-    "proofGapCount": 20
+    "proofGapCount": 19
   },
   "derivation": {
     "verdictStatus": "not_proven",
     "blockingProblemCount": 6,
     "failedBlockingObligationCount": 0,
     "missingBlockingObligationCount": 6,
-    "blockingProofGapCount": 20,
+    "blockingProofGapCount": 19,
     "failedBlockingProofGapCount": 0,
-    "summary": "6 blocking obligation(s) are open or failed; 20 blocking proof gap(s) remain.",
+    "summary": "6 blocking obligation(s) are open or failed; 19 blocking proof gap(s) remain.",
     "ledgerStatus": "not_proven",
     "inputVerdictStatus": "not_proven"
   }

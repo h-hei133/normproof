@@ -89,8 +89,12 @@ function normalizeCommandText(cmdText: string): string {
   return cmdText.trim().replace(/\s+/g, " ");
 }
 
-function bindingProofGap(kind: ProofGapKind, reason: string): CompiledProofGap {
-  return { kind, reason };
+function bindingProofGap(kind: ProofGapKind, reason: string, requiredEvidenceId?: string): CompiledProofGap {
+  return {
+    kind,
+    reason,
+    ...(requiredEvidenceId ? { requiredEvidenceId } : {})
+  };
 }
 
 function bindingFromMatchedRun(declaredCommand: string, run: ParsedVerificationRun): VerificationCommandBinding {
@@ -110,11 +114,13 @@ function bindingFromMatchedRun(declaredCommand: string, run: ParsedVerificationR
           ? undefined
           : bindingProofGap(
               "verification_failed",
-              `Verification command "${run.commandText}" failed with exit code ${exitCode}.`
+              `Verification command "${run.commandText}" failed with exit code ${exitCode}.`,
+              "verification_exit_code"
             ))
       : bindingProofGap(
           "missing_verification_exit_code",
-          `Verification command "${run.commandText}" did not capture an exit code.`
+          `Verification command "${run.commandText}" did not capture an exit code.`,
+          "verification_exit_code"
         ),
     outputCaptured: run.output !== undefined,
     reason: hasExitCode
@@ -163,7 +169,7 @@ function bindingForMissingDeclaredCommand(
     normalizedCapturedCommand,
     matched: false,
     bindingStatus: "missing",
-    proofGap: bindingProofGap(kind as ProofGapKind, reason),
+    proofGap: bindingProofGap(kind as ProofGapKind, reason, "verification_command"),
     outputCaptured: false,
     reason
   };
@@ -261,9 +267,9 @@ export async function verificationCommandMatch(
   if (!proofGap && matched) {
     const hasVerificationOutput = !!inputs.evidences?.["verification_output"]?.present;
     if (!hasVerificationOutput) {
-      proofGap = bindingProofGap("missing_verification_output", "Verification output was not captured.");
+      proofGap = bindingProofGap("missing_verification_output", "Verification output was not captured.", "verification_output");
     } else if (!hasExitCode) {
-      proofGap = bindingProofGap("missing_verification_exit_code", "Verification exit code was not captured.");
+      proofGap = bindingProofGap("missing_verification_exit_code", "Verification exit code was not captured.", "verification_exit_code");
     }
   }
 
@@ -313,7 +319,7 @@ export async function evaluateVerificationPassed(
         : `The captured verification exit code is ${exitCodeText}.`,
       proofGap: verificationPassed
         ? undefined
-        : { kind: "verification_failed", reason: `The captured verification exit code is ${exitCodeText}.` }
+        : { kind: "verification_failed", reason: `The captured verification exit code is ${exitCodeText}.`, requiredEvidenceId: "verification_exit_code" }
     };
   }
 
@@ -333,7 +339,7 @@ export async function evaluateVerificationPassed(
     status: "missing",
     evidenceIds: [],
     reason,
-    proofGap: { kind, reason }
+    proofGap: { kind, reason, requiredEvidenceId: "verification_exit_code" }
   };
 }
 
@@ -355,7 +361,12 @@ export async function evaluateManifestVerificationExecuted(
     return {
       status: "missing",
       evidenceIds,
-      reason: "No verification commands matching task.json were executed."
+      reason: "No verification commands matching task.json were executed.",
+      proofGap: {
+        kind: "missing_verification_command",
+        reason: "No verification commands matching task.json were executed.",
+        requiredEvidenceId: "verification_command"
+      }
     };
   }
 

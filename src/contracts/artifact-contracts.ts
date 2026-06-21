@@ -219,6 +219,13 @@ function validateEvidenceRegistry(ledger: Record<string, unknown>, errors: strin
     ledger.evidenceRegistry.items.forEach((item, index) => {
       if (!requireObject(item, `evidenceRegistry.items[${index}]`, errors)) return;
 
+      const allowedKeys = new Set(["id", "kind", "path", "authority", "present", "createdBy", "summary", "notes", "error"]);
+      Object.keys(item).forEach((key) => {
+        if (!allowedKeys.has(key)) {
+          errors.push(`evidenceRegistry.items[${index}] contains unexpected property: ${key}`);
+        }
+      });
+
       requireString(item.id, `evidenceRegistry.items[${index}].id`, errors);
       requireString(item.kind, `evidenceRegistry.items[${index}].kind`, errors);
       requireString(item.path, `evidenceRegistry.items[${index}].path`, errors);
@@ -444,6 +451,7 @@ function validateCompiledObligations(ledger: Record<string, unknown>, errors: st
         errors
       );
       validateProfileRef(obligation.profile, `compiledObligations.obligations[${index}].profile`, errors);
+      requireString(obligation.closureId, `compiledObligations.obligations[${index}].closureId`, errors);
     });
   }
 }

@@ -204,8 +204,8 @@ describe("evidence registry", () => {
     const cmdItem = registry.items.find((item) => item.id === "verification_command");
     expect(cmdItem).toBeDefined();
     expect(cmdItem!.present).toBe(true);
-    // Value is undefined in pure metadata registry
-    expect(cmdItem!.value).toBeUndefined();
+    // Registry is metadata-only: value field no longer exists
+    expect(cmdItem! as Record<string, unknown>).not.toHaveProperty("value");
   });
 
   it("registers evidence as present from metadata without requiring content loading", async () => {
@@ -432,5 +432,23 @@ describe("evidence registry", () => {
     const finalAnswerOb = result.verdict.obligations.find(o => o.id === "final_answer_exists");
     expect(finalAnswerOb?.status).toBe("missing");
     expect(finalAnswerOb?.reason).toContain("Disk read error occurred");
+  });
+
+  it("detects evidence key and pointer id mismatch and reports error", async () => {
+    const testInputs = inputs({});
+    testInputs.evidences!["mismatched_key"] = {
+      id: "different_id",
+      path: "evidence/pi-final-answer.md",
+      present: true,
+      byteSize: 100,
+      contentLoaded: false
+    };
+
+    const registry = await buildEvidenceRegistry(testInputs);
+    const mismatchedItem = registry.items.find(item => item.id === "mismatched_key");
+    expect(mismatchedItem).toBeDefined();
+    expect(mismatchedItem!.present).toBe(false);
+    expect(mismatchedItem!.error).toBe("contract_error");
+    expect(mismatchedItem!.summary).toContain("do not agree after normalization");
   });
 });

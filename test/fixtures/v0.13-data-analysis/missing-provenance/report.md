@@ -56,8 +56,8 @@ Estimated token budget: **high** (Requires full context analysis.)
 Ledger status: not_proven
 Open obligations: 3
 Failed obligations: 0
-Proof gaps: 15
-Evidence bindings: 13
+Proof gaps: 14
+Evidence bindings: 12
 Derivation: 3 blocking obligation(s) are open or failed; 14 blocking proof gap(s) remain.
 
 
@@ -68,7 +68,7 @@ Authorities: A1=1, A0=1, A4=1
 
 
 ## Evidence Binding Summary
-Bindings: 13
+Bindings: 12
 - final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
 - data_schema_declared requires package_scripts: bound (A0, required A0) via package_scripts
 - chart_provenance_traceable requires changed_files: missing (missing, required A0) via changed_files
@@ -81,7 +81,6 @@ Bindings: 13
 - causal_logic_respected requires verification_output: missing (missing, required A0) via verification_output
 - verification_passed requires verification_exit_code: missing (missing, required A0) via verification_exit_code
 - verification_passed requires verification_output: missing (missing, required A0) via verification_output
-- manifest_verification_executed_when_manifest_declares_commands requires verification_command: missing (missing, required A0) for python verify.py
 
 
 ## Proof Gaps
@@ -95,7 +94,6 @@ Bindings: 13
 - causal_logic_respected: missing_file (Required evidence file verification_output is missing.)
 - verification_passed: missing_file (Required evidence file verification_exit_code is missing.)
 - verification_passed: missing_file (Required evidence file verification_output is missing.)
-- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (No verification evidence was captured to bind to declared command "python verify.py".)
 - chart_provenance_traceable: missing_evidence (Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.)
 - causal_logic_respected: missing_evidence (Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected.)
 - causal_logic_respected: untrusted_evidence (Required A0 evidence but received weaker authority.)
@@ -134,7 +132,6 @@ Summary: 3 blocking obligation(s) are open or failed; 14 blocking proof gap(s) r
 - causal_logic_respected: missing_file (Required evidence file verification_output is missing.)
 - verification_passed: missing_file (Required evidence file verification_exit_code is missing.)
 - verification_passed: missing_file (Required evidence file verification_output is missing.)
-- manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (No verification evidence was captured to bind to declared command "python verify.py".)
 - chart_provenance_traceable: missing_evidence (Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.)
 - causal_logic_respected: missing_evidence (Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected.)
 - causal_logic_respected: untrusted_evidence (Required A0 evidence but received weaker authority.)
@@ -153,7 +150,6 @@ Summary: 3 blocking obligation(s) are open or failed; 14 blocking proof gap(s) r
 - causal_logic_respected requires verification_output: missing (missing, required A0) via verification_output
 - verification_passed requires verification_exit_code: missing (missing, required A0) via verification_exit_code
 - verification_passed requires verification_output: missing (missing, required A0) via verification_output
-- manifest_verification_executed_when_manifest_declares_commands requires verification_command: missing (missing, required A0) for python verify.py
 
 ## Norm Profile
 Profile: data-analysis/v0@0

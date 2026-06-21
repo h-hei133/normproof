@@ -69,41 +69,14 @@ function proofGapForCompiled(
   const proofGap = obligation.proofGap;
   if (!proofGap) return undefined;
 
-  if (
-    (proofGap.kind === "missing_verification_command" ||
-      proofGap.kind === "declared_command_not_executed" ||
-      proofGap.kind === "captured_command_mismatch") &&
-    requiredEvidenceKind === "verification_command"
-  ) {
-    return proofGap;
-  }
-
-  if (proofGap.kind === "missing_verification_output" && requiredEvidenceKind === "verification_output") {
-    return proofGap;
-  }
-
-  if (
-    (proofGap.kind === "missing_verification_exit_code" || proofGap.kind === "verification_failed") &&
-    requiredEvidenceKind === "verification_exit_code"
-  ) {
-    return proofGap;
-  }
-
-  if (
-    (proofGap.kind === "mutation_not_accounted" ||
-      proofGap.kind === "missing_evidence" ||
-      proofGap.kind === "unauthorized_mutation") &&
-    requiredEvidenceKind === "changed_files"
-  ) {
-    return proofGap;
-  }
-
-  if (proofGap.kind === "insufficient_final_answer_claim" && requiredEvidenceKind === "final_answer") {
-    return proofGap;
-  }
-
-  if (proofGap.kind === "unexpected_mutation" && requiredEvidenceKind.startsWith("git_")) {
-    return proofGap;
+  if (proofGap.requiredEvidenceId !== undefined) {
+    if (proofGap.requiredEvidenceId === requiredEvidenceKind) {
+      return proofGap;
+    }
+    if (proofGap.requiredEvidenceId.startsWith("git_") && requiredEvidenceKind.startsWith("git_")) {
+      return proofGap;
+    }
+    return undefined;
   }
 
   return undefined;
@@ -245,27 +218,33 @@ function bindRequiredEvidence(
   }
 
   if (obligation.status === "failed") {
-    const reason = obligation.reason;
-    const gap = toProofGap(
-      obligation.id,
-      requiredEvidenceKind,
-      reason,
-      obligation.id === "verification_passed_if_required" ? "verification_failed" : "contradictory_evidence",
-      registryItem.id
-    );
+    const targetEvId = obligation.proofGap?.requiredEvidenceId;
+    const matches = targetEvId === undefined ||
+                    targetEvId === requiredEvidenceKind ||
+                    (targetEvId.startsWith("git_") && requiredEvidenceKind.startsWith("git_"));
 
-    addProofGapOnce(proofGaps, gap);
+    if (matches) {
+      const reason = obligation.reason;
+      const gap = toProofGap(
+        obligation.id,
+        requiredEvidenceKind,
+        reason,
+        obligation.proofGap?.kind ?? "contradictory_evidence",
+        registryItem.id
+      );
+      addProofGapOnce(proofGaps, gap);
 
-    return {
-      obligationId: obligation.id,
-      requiredEvidenceKind,
-      evidenceId: registryItem.id,
-      bindingStatus: "failed",
-      authority: registryItem.authority,
-      requiredAuthority,
-      proofGap: gap,
-      reason
-    };
+      return {
+        obligationId: obligation.id,
+        requiredEvidenceKind,
+        evidenceId: registryItem.id,
+        bindingStatus: "failed",
+        authority: registryItem.authority,
+        requiredAuthority,
+        proofGap: gap,
+        reason
+      };
+    }
   }
 
   return {
@@ -283,7 +262,8 @@ function addCommandBindings(
   bindings: EvidenceBindingRecord[],
   proofGaps: ProofGap[],
   registry: EvidenceRegistry,
-  verificationCommandMatch: VerificationCommandMatch | undefined
+  verificationCommandMatch: VerificationCommandMatch | undefined,
+  obligationId: string
 ): void {
   if (!verificationCommandMatch?.commandBindings) return;
 
@@ -298,7 +278,7 @@ function addCommandBindings(
       (commandBinding.evidenceId?.startsWith("verification_run_") ? "A0" : undefined);
     const proofGap = commandBinding.proofGap
       ? toProofGap(
-          "manifest_verification_executed_when_manifest_declares_commands",
+          obligationId,
           "verification_command",
           commandBinding.proofGap.reason,
           commandBinding.proofGap.kind,
@@ -312,7 +292,7 @@ function addCommandBindings(
     }
 
     bindings.push({
-      obligationId: "manifest_verification_executed_when_manifest_declares_commands",
+      obligationId,
       requiredEvidenceKind: "verification_command",
       ...(commandBinding.evidenceId !== undefined ? { evidenceId: commandBinding.evidenceId } : {}),
       bindingStatus: commandBinding.bindingStatus,
@@ -342,8 +322,10 @@ export function bindEvidenceToCompiledObligations(
     }
   }
 
-  addCommandBindings(bindings, proofGaps, registry, options.verificationCommandMatch);
-
+  const manifestVerifOb = obligations.find((o) => o.closureId === "manifest_verification_executed");
+  if (manifestVerifOb) {
+    addCommandBindings(bindings, proofGaps, registry, options.verificationCommandMatch, manifestVerifOb.id);
+  }
 
   return {
     bindings,

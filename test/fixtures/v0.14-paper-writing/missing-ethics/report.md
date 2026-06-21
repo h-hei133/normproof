@@ -26,23 +26,22 @@ Open blocking obligations: 1
 Repair plan available: no
 
 ## Open Obligations Summary
-Capacity status: **warning**
+Capacity status: **healthy**
 Total open blocking: 1
 Estimated token budget: **high** (Requires full context analysis.)
 
 ### Open Blocking Obligations
-- **verification_passed** (failed): Required verification passed (Gaps: verification_failed; Needed: verification_exit_code, verification_output)
+- **verification_passed** (failed): Required verification passed (Gaps: verification_failed; Needed: verification_exit_code)
 
 ### Top Proof Gaps
-- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
-- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
-- manifest_verification_executed_when_manifest_declares_commands: verification_failed (Verification command "python verify.py" failed with exit code 1.)
-- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
 - claim_evidence_traceable: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
+- ethics_compliance_satisfied: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
+- figure_source_tracked: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
+- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
+- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
 
 ### Next Evidence Needed
 - verification_exit_code
-- verification_output
 
 ### Repair Item Summaries
 - none
@@ -51,9 +50,9 @@ Estimated token budget: **high** (Requires full context analysis.)
 Ledger status: failed
 Open obligations: 0
 Failed obligations: 1
-Proof gaps: 7
-Evidence bindings: 14
-Derivation: 1 blocking obligation(s) are open or failed; 6 blocking proof gap(s) remain.
+Proof gaps: 5
+Evidence bindings: 13
+Derivation: 1 blocking obligation(s) are open or failed; 5 blocking proof gap(s) remain.
 
 
 ## Evidence Registry Summary
@@ -63,7 +62,7 @@ Authorities: A1=1, A0=4, A4=1
 
 
 ## Evidence Binding Summary
-Bindings: 14
+Bindings: 13
 - final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
 - claim_evidence_traceable requires host_final_answer: untrusted (A4, required A0) via host_final_answer
 - claim_evidence_traceable requires claim_map: bound (A0, required A0) via claim_map
@@ -76,8 +75,7 @@ Bindings: 14
 - figure_source_tracked requires verification_exit_code: bound (A0, required A0) via verification_exit_code
 - figure_source_tracked requires verification_output: bound (A0, required A0) via verification_output
 - verification_passed requires verification_exit_code: failed (A0, required A0) via verification_exit_code
-- verification_passed requires verification_output: failed (A0, required A0) via verification_output
-- manifest_verification_executed_when_manifest_declares_commands requires verification_command: failed (A0, required A0) via verification_command for python verify.py
+- verification_passed requires verification_output: bound (A0, required A0) via verification_output
 
 
 ## Proof Gaps
@@ -86,8 +84,6 @@ Bindings: 14
 - figure_source_tracked: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
 - verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
 - verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
-- manifest_verification_executed_when_manifest_declares_commands: verification_failed (Verification command "python verify.py" failed with exit code 1.)
-- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
 
 
 ## Verdict Derivation
@@ -95,8 +91,8 @@ Input verdict: failed
 Derived verdict: failed
 Ledger status: failed
 Blocking problems: 1
-Blocking proof gaps: 6
-Summary: 1 blocking obligation(s) are open or failed; 6 blocking proof gap(s) remain.
+Blocking proof gaps: 5
+Summary: 1 blocking obligation(s) are open or failed; 5 blocking proof gap(s) remain.
 
 
 ## Artifact Contract
@@ -115,8 +111,6 @@ Summary: 1 blocking obligation(s) are open or failed; 6 blocking proof gap(s) re
 - figure_source_tracked: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
 - verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
 - verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
-- manifest_verification_executed_when_manifest_declares_commands: verification_failed (Verification command "python verify.py" failed with exit code 1.)
-- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
 
 ### Evidence Bindings
 - final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
@@ -131,8 +125,7 @@ Summary: 1 blocking obligation(s) are open or failed; 6 blocking proof gap(s) re
 - figure_source_tracked requires verification_exit_code: bound (A0, required A0) via verification_exit_code
 - figure_source_tracked requires verification_output: bound (A0, required A0) via verification_output
 - verification_passed requires verification_exit_code: failed (A0, required A0) via verification_exit_code
-- verification_passed requires verification_output: failed (A0, required A0) via verification_output
-- manifest_verification_executed_when_manifest_declares_commands requires verification_command: failed (A0, required A0) via verification_command for python verify.py
+- verification_passed requires verification_output: bound (A0, required A0) via verification_output
 
 ## Norm Profile
 Profile: paper-writing/v0@0

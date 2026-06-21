@@ -71,6 +71,6 @@ export async function evaluatePackageScriptsEvidence(
     status: "missing",
     evidenceIds: [],
     reason,
-    proofGap: { kind, reason }
+    proofGap: { kind, reason, requiredEvidenceId: "package_scripts" }
   };
 }

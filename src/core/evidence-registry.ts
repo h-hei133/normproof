@@ -11,7 +11,6 @@ export type EvidenceRegistryItem = {
   present: boolean;
   createdBy: string;
   summary: string;
-  value?: unknown;
   notes?: string;
   error?: string;
 };
@@ -48,7 +47,6 @@ function item(
   present: boolean,
   createdBy: string,
   summary: string,
-  value?: unknown,
   notes?: string,
   error?: string
 ): EvidenceRegistryItem {
@@ -60,7 +58,6 @@ function item(
     present,
     createdBy,
     summary,
-    value,
     notes,
     error
   };
@@ -78,7 +75,7 @@ export async function buildEvidenceRegistry(
   const taskMeta = inputs.evidences?.["task"];
   const hasTask = has("task");
   items.push(
-    item("task", "task", "task.md", "A1", hasTask, "run-directory", "Original user task.", undefined, undefined, taskMeta?.error)
+    item("task", "task", "task.md", "A1", hasTask, "run-directory", "Original user task.", undefined, taskMeta?.error)
   );
 
   // Register task manifest (A1)
@@ -93,7 +90,6 @@ export async function buildEvidenceRegistry(
       hasTaskJson,
       "run-directory",
       "task.json manifest for the run.",
-      options.taskManifest,
       undefined,
       taskManifestMeta?.error
     )
@@ -111,7 +107,6 @@ export async function buildEvidenceRegistry(
       hasMeta,
       "run-directory",
       "Metadata recorded when the run directory was initialized.",
-      hasMeta ? options.runMetadata : undefined,
       undefined,
       runMetadataMeta?.error
     )
@@ -130,6 +125,24 @@ export async function buildEvidenceRegistry(
         continue;
       }
 
+      // Contract check: evidence map key and pointer id must agree after normalization
+      if (meta.id !== key && meta.id.replace(/-/g, "_") !== itemId) {
+        items.push(
+          item(
+            itemId,
+            itemKind,
+            meta.path,
+            "A0",
+            false,
+            "harness",
+            `Evidence key '${key}' and pointer id '${meta.id}' do not agree after normalization.`,
+            undefined,
+            "contract_error"
+          )
+        );
+        continue;
+      }
+
       let authority: EvidenceAuthority = "A0";
       if (itemKind === "host_final_answer" || itemKind === "final_answer") {
         authority = "A4";
@@ -144,7 +157,6 @@ export async function buildEvidenceRegistry(
           meta.present,
           authority === "A4" ? "host" : "verification-capture",
           `Dynamically registered ${itemId} evidence.`,
-          undefined,
           undefined,
           meta.error
         )
@@ -206,7 +218,6 @@ export async function buildEvidenceRegistry(
           false,
           "harness",
           `Missing ${known} evidence.`,
-          undefined,
           undefined,
           meta?.error ?? "missing"
         )

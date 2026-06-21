@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "missing-provenance",
-  "generatedAt": "2026-06-21T09:13:39.085Z",
+  "generatedAt": "2026-06-21T10:09:00.405Z",
   "manifest": {
     "taskId": "missing-provenance-data-analysis",
     "mode": "software-dev",
@@ -24,7 +24,8 @@
         "bindingStatus": "missing",
         "proofGap": {
           "kind": "missing_verification_command",
-          "reason": "No verification evidence was captured to bind to declared command \"python verify.py\"."
+          "reason": "No verification evidence was captured to bind to declared command \"python verify.py\".",
+          "requiredEvidenceId": "verification_command"
         },
         "outputCaptured": false,
         "reason": "No verification evidence was captured to bind to declared command \"python verify.py\"."
@@ -32,7 +33,8 @@
     ],
     "proofGap": {
       "kind": "missing_verification_command",
-      "reason": "No verification evidence was captured to bind to declared command \"python verify.py\"."
+      "reason": "No verification evidence was captured to bind to declared command \"python verify.py\".",
+      "requiredEvidenceId": "verification_command"
     }
   },
   "compiledObligations": {
@@ -112,7 +114,8 @@
         "closureId": "evidence_presence_only",
         "proofGap": {
           "kind": "missing_evidence",
-          "reason": "Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable."
+          "reason": "Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.",
+          "requiredEvidenceId": "changed_files"
         }
       },
       {
@@ -142,7 +145,8 @@
         "closureId": "evidence_presence_only",
         "proofGap": {
           "kind": "missing_evidence",
-          "reason": "Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected."
+          "reason": "Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected.",
+          "requiredEvidenceId": "data_analysis_assertions"
         }
       },
       {
@@ -168,7 +172,8 @@
         "closureId": "verification_passed",
         "proofGap": {
           "kind": "missing_verification_command",
-          "reason": "No verification evidence was captured to bind to declared command \"python verify.py\"."
+          "reason": "No verification evidence was captured to bind to declared command \"python verify.py\".",
+          "requiredEvidenceId": "verification_command"
         }
       }
     ],
@@ -188,7 +193,8 @@
           "bindingStatus": "missing",
           "proofGap": {
             "kind": "missing_verification_command",
-            "reason": "No verification evidence was captured to bind to declared command \"python verify.py\"."
+            "reason": "No verification evidence was captured to bind to declared command \"python verify.py\".",
+            "requiredEvidenceId": "verification_command"
           },
           "outputCaptured": false,
           "reason": "No verification evidence was captured to bind to declared command \"python verify.py\"."
@@ -196,7 +202,8 @@
       ],
       "proofGap": {
         "kind": "missing_verification_command",
-        "reason": "No verification evidence was captured to bind to declared command \"python verify.py\"."
+        "reason": "No verification evidence was captured to bind to declared command \"python verify.py\".",
+        "requiredEvidenceId": "verification_command"
       }
     }
   },
@@ -241,25 +248,7 @@
         "authority": "A1",
         "present": true,
         "createdBy": "run-directory",
-        "summary": "task.json manifest for the run.",
-        "value": {
-          "version": "0.5",
-          "taskId": "missing-provenance-data-analysis",
-          "normProfile": "data-analysis/v0",
-          "mode": "software-dev",
-          "goal": "Analyze user metrics and generate correlation reports. Verify output.",
-          "workspace": "workspace-analysis",
-          "allowsMutation": true,
-          "verification": {
-            "required": true,
-            "commands": [
-              [
-                "python",
-                "verify.py"
-              ]
-            ]
-          }
-        }
+        "summary": "task.json manifest for the run."
       },
       {
         "id": "run_metadata",
@@ -592,21 +581,6 @@
         "evidenceId": "verification_output"
       },
       "reason": "Required evidence file verification_output is missing."
-    },
-    {
-      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
-      "requiredEvidenceKind": "verification_command",
-      "bindingStatus": "missing",
-      "requiredAuthority": "A0",
-      "proofGap": {
-        "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
-        "kind": "missing_verification_command",
-        "reason": "No verification evidence was captured to bind to declared command \"python verify.py\".",
-        "requiredEvidenceKind": "verification_command",
-        "declaredCommand": "python verify.py"
-      },
-      "reason": "No verification evidence was captured to bind to declared command \"python verify.py\".",
-      "declaredCommand": "python verify.py"
     }
   ],
   "proofGaps": [
@@ -681,13 +655,6 @@
       "evidenceId": "verification_output"
     },
     {
-      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
-      "kind": "missing_verification_command",
-      "reason": "No verification evidence was captured to bind to declared command \"python verify.py\".",
-      "requiredEvidenceKind": "verification_command",
-      "declaredCommand": "python verify.py"
-    },
-    {
       "obligationId": "chart_provenance_traceable",
       "kind": "missing_evidence",
       "reason": "Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable."
@@ -718,7 +685,7 @@
     },
     "openCount": 3,
     "failedCount": 0,
-    "proofGapCount": 15
+    "proofGapCount": 14
   },
   "derivation": {
     "verdictStatus": "not_proven",

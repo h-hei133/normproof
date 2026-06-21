@@ -18,3 +18,5 @@ export const CLOSURE_EVALUATORS: Record<string, ClosureEvaluator> = {
   manifest_verification_executed: evaluateManifestVerificationExecuted,
   evidence_presence_only: evaluateEvidencePresenceOnly
 };
+
+export { verificationCommandMatch } from "./verification.js";
