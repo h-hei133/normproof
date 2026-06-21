@@ -277,8 +277,7 @@ export async function buildProofLedger(
   const compiledProofGaps = compiledProofGapsByObligation(options.compiledObligations);
   const bindingResult = options.compiledObligations
     ? bindEvidenceToCompiledObligations(options.compiledObligations.obligations, evidenceRegistry, {
-        verificationCommandMatch: options.compiledObligations.verificationCommandMatch,
-        taskManifest: options.taskManifest
+        verificationCommandMatch: options.compiledObligations.verificationCommandMatch
       })
     : undefined;
   const evidenceBindings = bindingResult

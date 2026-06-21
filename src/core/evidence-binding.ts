@@ -2,8 +2,7 @@ import type { CompiledObligation, CompiledProofGap, VerificationCommandMatch } f
 import type { EvidenceRegistry, EvidenceRegistryItem } from "./evidence-registry.js";
 import type { ProofGap, ProofGapKind } from "./proof-gaps.js";
 import { matchesEvidenceId, mapEvidenceErrorToGap } from "./evidence-helpers.js";
-import type { TaskManifest } from "../manifest/task-manifest.js";
-import { isPathAllowed } from "../utils/wildcard-matcher.js";
+
 import type { EvidenceAuthority } from "../contracts/types.js";
 
 export type EvidenceBindingStatus =
@@ -34,7 +33,6 @@ export type EvidenceBindingResult = {
 
 export type EvidenceBindingOptions = {
   verificationCommandMatch?: VerificationCommandMatch;
-  taskManifest?: TaskManifest;
 };
 
 const AUTHORITY_RANK: Record<EvidenceAuthority, number> = {
@@ -219,8 +217,7 @@ function bindRequiredEvidence(
     const targetEvId = obligation.proofGap?.requiredEvidenceId;
     const targetEvIds = obligation.proofGap?.requiredEvidenceIds;
 
-    const matches = (targetEvId === undefined && targetEvIds === undefined) ||
-                    (targetEvId !== undefined && targetEvId === requiredEvidenceKind) ||
+    const matches = (targetEvId !== undefined && targetEvId === requiredEvidenceKind) ||
                     (targetEvIds !== undefined && targetEvIds.includes(requiredEvidenceKind));
 
     if (matches) {
@@ -276,9 +273,12 @@ function addCommandBindings(
         ? registry.items.find((item) => item.id === commandBinding.evidenceId)
         : undefined;
     const verificationRunsItem = registry.items.find((item) => item.id === "verification_runs");
-    const authority = registryItem?.authority ??
-      (verificationRunsItem?.present ? "A0" : undefined) ??
-      (commandBinding.evidenceId?.startsWith("verification_run_") ? "A0" : undefined);
+    let authority: EvidenceAuthority | undefined = undefined;
+    if (registryItem && registryItem.present) {
+      authority = registryItem.authority;
+    } else if (verificationRunsItem && verificationRunsItem.present) {
+      authority = verificationRunsItem.authority;
+    }
     const proofGap = commandBinding.proofGap
       ? toProofGap(
           obligationId,

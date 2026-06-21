@@ -1,11 +1,11 @@
-{"timestamp":"2026-06-21T15:24:49.918Z","level":"info","source":"check-run","message":"Starting check-run evaluation for run: happy-path"}
-{"timestamp":"2026-06-21T15:24:49.921Z","level":"info","source":"pi-shadow","message":"Async verification exit code detected after 0ms: 0"}
-{"timestamp":"2026-06-21T15:24:49.936Z","level":"info","source":"check-run","message":"Harness Check Event Trace","metadata":{"model":"gemini-3.5","normProfile":"paper-writing/v0","contextVolume":182,"tools":[{"command":"python verify.py\n","exitCode":"0"}],"gateStatus":{"mode":"shadow","wouldBlock":false,"didBlock":false}}}
-{"timestamp":"2026-06-21T15:24:49.941Z","level":"info","source":"check-run","message":"Check-run evaluation completed with status: proven"}
-{"timestamp":"2026-06-21T15:24:49.943Z","level":"info","source":"check-run","message":"Starting check-run evaluation for run: claim-gap"}
-{"timestamp":"2026-06-21T15:24:49.943Z","level":"info","source":"pi-shadow","message":"Async verification exit code detected after 0ms: 1"}
-{"timestamp":"2026-06-21T15:24:49.948Z","level":"info","source":"check-run","message":"Harness Check Event Trace","metadata":{"model":"gemini-3.5","normProfile":"paper-writing/v0","contextVolume":95,"tools":[{"command":"python verify.py\n","exitCode":"1"}],"gateStatus":{"mode":"shadow","wouldBlock":true,"didBlock":false}}}
-{"timestamp":"2026-06-21T15:24:49.953Z","level":"info","source":"check-run","message":"Check-run evaluation completed with status: failed"}
-{"timestamp":"2026-06-21T15:24:49.955Z","level":"info","source":"check-run","message":"Starting check-run evaluation for run: missing-ethics"}
-{"timestamp":"2026-06-21T15:24:49.955Z","level":"info","source":"pi-shadow","message":"Async verification exit code detected after 0ms: 1"}
-{"timestamp":"2026-06-21T15:24:49.959Z","level":"info","source":"check-run","message":"Harness Check Event Trace","metadata":{"model":"gemini-3.5","normProfile":"paper-writing/v0","contextVolume":145,"tools":[{"command":"python verify.py\n","exitCode":"1"}],"gateStatus":{"mode":"shadow","wouldBlock":true,"didBlock":false}}}
+{"timestamp":"2026-06-21T15:40:52.273Z","level":"info","source":"check-run","message":"Starting check-run evaluation for run: happy-path"}
+{"timestamp":"2026-06-21T15:40:52.276Z","level":"info","source":"pi-shadow","message":"Async verification exit code detected after 0ms: 0"}
+{"timestamp":"2026-06-21T15:40:52.291Z","level":"info","source":"check-run","message":"Harness Check Event Trace","metadata":{"model":"gemini-3.5","normProfile":"paper-writing/v0","contextVolume":182,"tools":[{"command":"python verify.py\n","exitCode":"0"}],"gateStatus":{"mode":"shadow","wouldBlock":false,"didBlock":false}}}
+{"timestamp":"2026-06-21T15:40:52.297Z","level":"info","source":"check-run","message":"Check-run evaluation completed with status: proven"}
+{"timestamp":"2026-06-21T15:40:52.301Z","level":"info","source":"check-run","message":"Starting check-run evaluation for run: claim-gap"}
+{"timestamp":"2026-06-21T15:40:52.301Z","level":"info","source":"pi-shadow","message":"Async verification exit code detected after 0ms: 1"}
+{"timestamp":"2026-06-21T15:40:52.308Z","level":"info","source":"check-run","message":"Harness Check Event Trace","metadata":{"model":"gemini-3.5","normProfile":"paper-writing/v0","contextVolume":95,"tools":[{"command":"python verify.py\n","exitCode":"1"}],"gateStatus":{"mode":"shadow","wouldBlock":true,"didBlock":false}}}
+{"timestamp":"2026-06-21T15:40:52.311Z","level":"info","source":"check-run","message":"Check-run evaluation completed with status: failed"}
+{"timestamp":"2026-06-21T15:40:52.314Z","level":"info","source":"check-run","message":"Starting check-run evaluation for run: missing-ethics"}
+{"timestamp":"2026-06-21T15:40:52.315Z","level":"info","source":"pi-shadow","message":"Async verification exit code detected after 0ms: 1"}
+{"timestamp":"2026-06-21T15:40:52.323Z","level":"info","source":"check-run","message":"Harness Check Event Trace","metadata":{"model":"gemini-3.5","normProfile":"paper-writing/v0","contextVolume":145,"tools":[{"command":"python verify.py\n","exitCode":"1"}],"gateStatus":{"mode":"shadow","wouldBlock":true,"didBlock":false}}}

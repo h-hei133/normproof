@@ -1,16 +1,16 @@
-Project Milestone: v0.17.1 - Binding Hint and Authority Strictness
+Project Milestone: v0.17.2 - Explicit Binding Hint Only and Authority Source Cleanup
 
 1. Purpose
 
-v0.17 cleaned up runtime contracts and evidence binding.
+v0.17.1 removed command binding requiredAuthority hardcoding and removed prefix-based proof gap matching.
 
-v0.17.1 is a mandatory tightening pass.
+v0.17.2 is a mandatory tightening pass.
 
-The goal is to remove the last hidden binding semantics:
+The goal is to remove the final soft inference left in evidence binding:
 
-- command binding must use compiled obligation requiredAuthority
-- evidence binding must not rely on evidence name prefixes
-- architecture boundary tests must reliably detect forbidden imports
+- failed proof gaps must bind to evidence only through explicit binding hints
+- command binding actual authority must come from registry evidence, not from invented fallback values
+- evidence binding must keep no unused imports or dead semantic hooks
 
 This is not optional polish.
 
@@ -18,79 +18,78 @@ This is not optional polish.
 
 This milestone is complete only when all of the following are true:
 
-- addCommandBindings does not hardcode requiredAuthority as A0
-- command binding records use the requiredAuthority from the matching compiled obligation
-- evidence binding does not use git prefix matching
-- proof gap binding uses explicit binding hints only
-- binding hints can express more than one required evidence id when needed
-- no binding record is emitted for an obligation id absent from compiled obligations
-- architecture boundary tests detect multiline imports
-- architecture boundary tests detect import calls
-- existing v0.17 behavior remains unchanged
+- failed obligations without explicit binding hints do not create evidence-level proof gap bindings
+- proof gap binding uses only requiredEvidenceId or requiredEvidenceIds
+- command binding requiredAuthority continues to come from the compiled obligation
+- command binding actual authority comes only from a matching registry item or verification_runs registry item
+- command binding does not invent A0 authority when no registry item supports it
+- evidence binding has no unused TaskManifest import
+- evidence binding has no unused path constraint import
+- no terminal verdict semantics change
 - all required checks pass
 
-3. Command Binding Authority Rule
+3. Explicit Binding Hint Only Rule
 
-Command binding must receive the matching compiled obligation or its requiredAuthority explicitly.
-
-It must not invent authority.
-
-It must not assume manifest verification is always A0.
-
-Use this rule:
-
-- find the compiled obligation whose closureId is manifest_verification_executed
-- pass that compiled obligation into command binding creation
-- use compiled obligation id for binding obligationId
-- use compiled obligation requiredAuthority for binding requiredAuthority
-
-Do not write requiredAuthority as a literal A0 inside command binding logic.
-
-4. Explicit Binding Hint Rule
-
-Evidence binding must match compiled proof gaps to required evidence only through explicit hints.
-
-Allowed hint fields:
+Evidence binding must not bind a compiled proof gap to evidence unless the proof gap declares one of these hints:
 
 - requiredEvidenceId
 - requiredEvidenceIds
-- capturedEvidenceId
 
-If requiredEvidenceIds is added, it must be a narrow string array and must not carry raw evidence content.
+If a failed obligation has a proof gap without either hint, evidence binding must not attach that proof gap to each required evidence item.
 
-Binding must not infer grouped evidence through string prefixes.
+Allowed behavior:
 
-Remove this behavior:
+- keep the obligation status as failed
+- keep obligation-level proof gap in compiled obligations
+- do not create evidence-level proof gap records for specific evidence ids without explicit hints
 
-- if proofGap.requiredEvidenceId starts with git and requiredEvidenceKind starts with git, treat as match
+Forbidden behavior:
 
-Instead, closure logic must explicitly say which required evidence id or ids the proof gap applies to.
+- treat missing hints as matching every required evidence item
+- infer evidence ownership from proof gap kind
+- infer evidence ownership from evidence id prefix
+- infer evidence ownership from obligation id
 
-5. Closure Updates
+4. Command Binding Actual Authority Rule
 
-Update closure proof gaps so each proof gap includes precise binding hints.
+Command binding records must keep requiredAuthority from the compiled manifest verification obligation.
 
-For a gap that applies to exactly one required evidence id, use requiredEvidenceId.
+Command binding actual authority must come from evidence registry data.
 
-For a gap that applies to several required evidence ids, use requiredEvidenceIds.
+Allowed sources:
 
-Do not make evidence binding guess.
+- the registry item for commandBinding.evidenceId
+- the verification_runs registry item when it is present
 
-Do not add broad rule expressions.
+Forbidden behavior:
 
-Do not add domain-specific binding logic to core.
+- use literal A0 as a fallback actual authority
+- infer actual authority from evidence id prefix
+- mark authority as A0 when no registry item supports it
 
-6. Evidence Binding Rules
+If no registry item supports the command binding, omit actual authority from that binding record.
 
-Evidence binding may:
+5. Evidence Binding Cleanup
+
+Clean evidence-binding.ts.
+
+Remove unused imports.
+
+Remove unused options fields if they no longer serve a current purpose.
+
+Do not keep dead hooks for task manifest or path checks inside evidence binding.
+
+Evidence binding must remain a host-neutral layer.
+
+It may:
 
 - bind compiled required evidence to registry items
 - check presence
 - check authority
-- preserve compiled proof gaps through explicit hints
+- preserve proof gaps through explicit hints
 - surface pointer errors as proof gaps
 
-Evidence binding must not:
+It must not:
 
 - hardcode authority
 - hardcode obligation ids
@@ -99,43 +98,25 @@ Evidence binding must not:
 - decide domain meaning
 - duplicate closure proof logic
 
-7. Architecture Boundary Test Upgrade
-
-Strengthen architecture boundary tests.
-
-The tests must detect:
-
-- single-line imports
-- multiline imports
-- import calls
-- direct imports from individual closure implementation modules in norm-engine
-- core importing adapters
-- contracts importing adapters
-- manifest importing adapters
-- engine importing adapters
-- utils importing core, engine, manifest, adapters, or policy
-
-Do not rely only on lines that start with import.
-
-Use a small import scanner helper inside the test if needed.
-
-8. Tests Required
+6. Tests Required
 
 Add or update tests proving:
 
-- command binding requiredAuthority comes from the compiled manifest verification obligation
-- command binding does not use literal A0 when the compiled obligation uses another authority
-- evidence binding does not match git_status proof gaps to git_diff through prefix logic
-- a proof gap that applies to several evidence ids uses explicit requiredEvidenceIds
-- evidence binding emits no binding record for obligation ids absent from compiled obligations
-- architecture boundary tests catch multiline forbidden imports
-- architecture boundary tests catch import calls
-- all existing v0.17 fixture tests still pass
+- a failed obligation proof gap without requiredEvidenceId or requiredEvidenceIds does not attach proof gaps to each required evidence binding
+- a failed obligation proof gap with requiredEvidenceId attaches only to that evidence id
+- a failed obligation proof gap with requiredEvidenceIds attaches only to listed evidence ids
+- command binding actual authority comes from the command evidence registry item when present
+- command binding actual authority comes from verification_runs registry item when command evidence item is absent but verification_runs is present
+- command binding actual authority is omitted when no registry evidence supports it
+- command binding does not use literal A0 fallback
+- evidence binding has no unused TaskManifest import
+- evidence binding has no unused path constraint import
+- all existing v0.17.1 fixture tests still pass
 - terminal verdict semantics remain unchanged
 
 These tests are required.
 
-9. Scope Limits
+7. Scope Limits
 
 Do not add new domains.
 
@@ -163,7 +144,7 @@ Do not add broad domain rule systems.
 
 Do not add files or content containing the user specified banned terms.
 
-10. Verification
+8. Verification
 
 Before claiming completion, run:
 
@@ -175,8 +156,8 @@ All three must pass.
 
 If any command fails, the milestone is not complete.
 
-11. Commit Permission
+9. Commit Permission
 
 If and only if all required outcomes are implemented and all required checks pass, commit the work.
 
-Use a concise commit message for v0.17.1 binding hint and authority strictness.
+Use a concise commit message for v0.17.2 explicit binding hint and authority source cleanup.

@@ -247,7 +247,7 @@ describe("evidence binding", () => {
       verificationCommandMatch: mockMatch
     });
 
-    const record = result.bindings.find((b) => b.obligationId === "manifest_verification_executed_when_manifest_declares_commands");
+    const record = result.bindings.find((b) => b.obligationId === "manifest_verification_executed_when_manifest_declares_commands" && b.declaredCommand !== undefined);
     expect(record).toBeDefined();
     expect(record!.requiredAuthority).toBe("A2");
   });
@@ -323,5 +323,151 @@ describe("evidence binding", () => {
 
     expect(result.bindings.length).toBe(0);
     expect(result.proofGaps.length).toBe(0);
+  });
+
+  it("a failed obligation proof gap without requiredEvidenceId or requiredEvidenceIds does not attach proof gaps to each required evidence binding", async () => {
+    const registry = await buildEvidenceRegistry(inputs());
+
+    const ob = compiled({
+      id: "mutation_policy_respected",
+      status: "failed",
+      requiredEvidence: ["git_status", "git_diff"],
+      requiredAuthority: "A0",
+      proofGap: {
+        kind: "unexpected_mutation",
+        reason: "Failed without hint"
+      }
+    });
+
+    const result = bindEvidenceToCompiledObligations([ob], registry);
+
+    const gitStatusBinding = result.bindings.find((b) => b.requiredEvidenceKind === "git_status");
+    const gitDiffBinding = result.bindings.find((b) => b.requiredEvidenceKind === "git_diff");
+
+    expect(gitStatusBinding?.proofGap).toBeUndefined();
+    expect(gitDiffBinding?.proofGap).toBeUndefined();
+  });
+
+  it("command binding actual authority comes from the command evidence registry item when present", async () => {
+    const registry = await buildEvidenceRegistry(inputs());
+    const verificationCommand = registry.items.find((item) => item.id === "verification_command");
+    if (verificationCommand) {
+      verificationCommand.authority = "A2";
+    }
+
+    const manifestVerifOb = compiled({
+      id: "manifest_verification_executed_when_manifest_declares_commands",
+      templateId: "manifest_verification_executed_when_manifest_declares_commands",
+      closureId: "manifest_verification_executed",
+      requiredAuthority: "A0",
+      requiredEvidence: ["verification_command", "verification_exit_code"]
+    });
+
+    const mockMatch: VerificationCommandMatch = {
+      declaredCommands: ["npm test"],
+      matched: true,
+      allDeclaredCommandsPassed: true,
+      commandBindings: [
+        {
+          declaredCommand: "npm test",
+          evidenceId: "verification_command",
+          matched: true,
+          bindingStatus: "bound",
+          reason: "Matched",
+          outputCaptured: false
+        }
+      ]
+    };
+
+    const result = bindEvidenceToCompiledObligations([manifestVerifOb], registry, {
+      verificationCommandMatch: mockMatch
+    });
+
+    const record = result.bindings.find((b) => b.obligationId === "manifest_verification_executed_when_manifest_declares_commands" && b.declaredCommand !== undefined);
+    expect(record).toBeDefined();
+    expect(record!.authority).toBe("A2");
+  });
+
+  it("command binding actual authority comes from verification_runs registry item when command evidence item is absent but verification_runs is present", async () => {
+    const customInputs = inputs({
+      verificationCommand: undefined,
+      verificationRunsJson: "{}"
+    });
+    const registry = await buildEvidenceRegistry(customInputs);
+    const verificationRunsItem = registry.items.find((item) => item.id === "verification_runs");
+    if (verificationRunsItem) {
+      verificationRunsItem.present = true;
+      verificationRunsItem.authority = "A3";
+    }
+
+    const manifestVerifOb = compiled({
+      id: "manifest_verification_executed_when_manifest_declares_commands",
+      templateId: "manifest_verification_executed_when_manifest_declares_commands",
+      closureId: "manifest_verification_executed",
+      requiredAuthority: "A0",
+      requiredEvidence: ["verification_command", "verification_exit_code"]
+    });
+
+    const mockMatch: VerificationCommandMatch = {
+      declaredCommands: ["npm test"],
+      matched: true,
+      allDeclaredCommandsPassed: true,
+      commandBindings: [
+        {
+          declaredCommand: "npm test",
+          matched: true,
+          bindingStatus: "bound",
+          reason: "Matched",
+          outputCaptured: false
+        }
+      ]
+    };
+
+    const result = bindEvidenceToCompiledObligations([manifestVerifOb], registry, {
+      verificationCommandMatch: mockMatch
+    });
+
+    const record = result.bindings.find((b) => b.obligationId === "manifest_verification_executed_when_manifest_declares_commands" && b.declaredCommand !== undefined);
+    expect(record).toBeDefined();
+    expect(record!.authority).toBe("A3");
+  });
+
+  it("command binding actual authority is omitted when no registry evidence supports it", async () => {
+    const customInputs = inputs({
+      verificationCommand: undefined,
+      verificationRunsJson: undefined
+    });
+    const registry = await buildEvidenceRegistry(customInputs);
+
+    const manifestVerifOb = compiled({
+      id: "manifest_verification_executed_when_manifest_declares_commands",
+      templateId: "manifest_verification_executed_when_manifest_declares_commands",
+      closureId: "manifest_verification_executed",
+      requiredAuthority: "A0",
+      requiredEvidence: ["verification_command", "verification_exit_code"]
+    });
+
+    const mockMatch: VerificationCommandMatch = {
+      declaredCommands: ["npm test"],
+      matched: true,
+      allDeclaredCommandsPassed: true,
+      commandBindings: [
+        {
+          declaredCommand: "npm test",
+          matched: true,
+          bindingStatus: "bound",
+          reason: "Matched",
+          outputCaptured: false
+        }
+      ]
+    };
+
+    const result = bindEvidenceToCompiledObligations([manifestVerifOb], registry, {
+      verificationCommandMatch: mockMatch
+    });
+
+    const record = result.bindings.find((b) => b.obligationId === "manifest_verification_executed_when_manifest_declares_commands" && b.declaredCommand !== undefined);
+    expect(record).toBeDefined();
+    expect(record!.authority).toBeUndefined();
   });
 });

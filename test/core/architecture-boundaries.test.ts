@@ -101,6 +101,14 @@ describe("architecture boundary tests", () => {
     for (const f of adaptersFiles) {
       await checkForbiddenImport(f, /_internal\b/g, "Adapters must not import internal proof helpers");
     }
+
+    // evidence-binding.ts must not import TaskManifest or wildcard-matcher
+    const evidenceBindingPath = join(srcRoot, "core", "evidence-binding.ts");
+    await checkForbiddenImport(
+      evidenceBindingPath,
+      /task-manifest|wildcard-matcher/g,
+      "evidence-binding.ts must not import TaskManifest or wildcard-matcher"
+    );
   });
 
   it("extracts multiline imports correctly", () => {
