@@ -7,25 +7,32 @@
   "didBlock": false,
   "exitCode": 0,
   "reason": "Shadow mode records that the proof verdict would block in blocking mode but does not block.",
-  "openBlockingObligationCount": 2,
+  "openBlockingObligationCount": 3,
   "openBlockingObligations": [
     {
       "id": "chart_provenance_traceable",
-      "title": "Chart claims have clear data cleaning and filtering traceability",
+      "title": "Provenance review inputs are present",
       "status": "missing",
       "reason": "Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable."
     },
     {
       "id": "causal_logic_respected",
-      "title": "Causal logic in the final answer is backed by rigorous statistical evidence",
+      "title": "Causal logic review inputs are present",
       "status": "missing",
       "reason": "Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected."
+    },
+    {
+      "id": "verification_passed",
+      "title": "Required verification passed",
+      "status": "missing",
+      "reason": "No verification evidence was captured to bind to declared command \"python verify.py\"."
     }
   ],
   "proofGapSummary": [
     "chart_provenance_traceable: missing - Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.",
-    "causal_logic_respected: missing - Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected."
+    "causal_logic_respected: missing - Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected.",
+    "verification_passed: missing - No verification evidence was captured to bind to declared command \"python verify.py\"."
   ],
   "repairPlanAvailable": false,
-  "createdAt": "2026-06-20T10:13:09.721Z"
+  "createdAt": "2026-06-21T04:05:29.113Z"
 }

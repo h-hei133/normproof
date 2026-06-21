@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "missing-ethics",
-  "generatedAt": "2026-06-20T10:13:09.615Z",
+  "generatedAt": "2026-06-21T04:05:29.016Z",
   "manifest": {
     "taskId": "missing-ethics-paper-writing",
     "mode": "software-dev",
@@ -73,12 +73,12 @@
       {
         "id": "claim_evidence_traceable",
         "templateId": "claim_evidence_traceable",
-        "title": "Every core academic claim is backed by a valid citation or data source",
+        "title": "Claim review evidence is present",
         "source": "norm-profile",
         "type": "claim-traceability",
         "severity": "blocking",
-        "status": "failed",
-        "reason": "Verification failed with exit code 1.",
+        "status": "satisfied",
+        "reason": "Required evidence [host_final_answer, claim_map, verification_exit_code, verification_output] for claim_evidence_traceable is present.",
         "requiredWhen": "always",
         "requiredEvidence": [
           "host_final_answer",
@@ -97,21 +97,17 @@
           "id": "paper-writing/v0",
           "version": "0"
         },
-        "closureId": "evidence_presence_only",
-        "proofGap": {
-          "kind": "verification_failed",
-          "reason": "Verification failed with exit code 1."
-        }
+        "closureId": "evidence_presence_only"
       },
       {
         "id": "ethics_compliance_satisfied",
         "templateId": "ethics_compliance_satisfied",
-        "title": "Ethics, compliance, and conflict of interest declarations are satisfied",
+        "title": "Ethics review evidence is present",
         "source": "norm-profile",
         "type": "ethics-compliance",
         "severity": "blocking",
-        "status": "failed",
-        "reason": "Verification failed with exit code 1.",
+        "status": "satisfied",
+        "reason": "Required evidence [host_final_answer, verification_exit_code, verification_output] for ethics_compliance_satisfied is present.",
         "requiredWhen": "always",
         "requiredEvidence": [
           "host_final_answer",
@@ -128,21 +124,17 @@
           "id": "paper-writing/v0",
           "version": "0"
         },
-        "closureId": "evidence_presence_only",
-        "proofGap": {
-          "kind": "verification_failed",
-          "reason": "Verification failed with exit code 1."
-        }
+        "closureId": "evidence_presence_only"
       },
       {
         "id": "figure_source_tracked",
         "templateId": "figure_source_tracked",
-        "title": "All figures have clear data source linkages and provenance",
+        "title": "Figure source review evidence is present",
         "source": "norm-profile",
         "type": "figure-provenance",
         "severity": "blocking",
-        "status": "failed",
-        "reason": "Verification failed with exit code 1.",
+        "status": "satisfied",
+        "reason": "Required evidence [host_final_answer, verification_exit_code, verification_output] for figure_source_tracked is present.",
         "requiredWhen": "always",
         "requiredEvidence": [
           "host_final_answer",
@@ -159,15 +151,41 @@
           "id": "paper-writing/v0",
           "version": "0"
         },
-        "closureId": "evidence_presence_only",
+        "closureId": "evidence_presence_only"
+      },
+      {
+        "id": "verification_passed_if_required",
+        "templateId": "verification_passed_if_required",
+        "title": "Required verification passed",
+        "source": "norm-profile",
+        "type": "verification-result",
+        "severity": "blocking",
+        "status": "failed",
+        "reason": "Verification command \"python verify.py\" failed with exit code 1.",
+        "requiredWhen": "task.verification.commands.length > 0",
+        "requiredEvidence": [
+          "verification_exit_code",
+          "verification_output"
+        ],
+        "evidenceRefs": [
+          "verification_command",
+          "verification_exit_code",
+          "verification_output"
+        ],
+        "requiredAuthority": "A0",
+        "profile": {
+          "id": "paper-writing/v0",
+          "version": "0"
+        },
+        "closureId": "verification_passed",
         "proofGap": {
           "kind": "verification_failed",
-          "reason": "Verification failed with exit code 1."
+          "reason": "Verification command \"python verify.py\" failed with exit code 1."
         }
       }
     ],
     "sourceSummary": {
-      "norm-profile": 4
+      "norm-profile": 5
     },
     "verificationCommandMatch": {
       "declaredCommands": [
@@ -201,7 +219,7 @@
     }
   },
   "obligationSourceSummary": {
-    "norm-profile": 4
+    "norm-profile": 5
   },
   "schemaContracts": {
     "version": "0.8.1",
@@ -353,8 +371,8 @@
     },
     {
       "id": "claim_evidence_traceable",
-      "title": "Every core academic claim is backed by a valid citation or data source",
-      "status": "failed",
+      "title": "Claim review evidence is present",
+      "status": "satisfied",
       "blocking": true,
       "requiredAuthority": "A0",
       "providedAuthorities": [
@@ -367,12 +385,12 @@
         "verification_exit_code",
         "verification_output"
       ],
-      "reason": "Verification failed with exit code 1."
+      "reason": "Required evidence [host_final_answer, claim_map, verification_exit_code, verification_output] for claim_evidence_traceable is present."
     },
     {
       "id": "ethics_compliance_satisfied",
-      "title": "Ethics, compliance, and conflict of interest declarations are satisfied",
-      "status": "failed",
+      "title": "Ethics review evidence is present",
+      "status": "satisfied",
       "blocking": true,
       "requiredAuthority": "A0",
       "providedAuthorities": [
@@ -384,12 +402,12 @@
         "verification_exit_code",
         "verification_output"
       ],
-      "reason": "Verification failed with exit code 1."
+      "reason": "Required evidence [host_final_answer, verification_exit_code, verification_output] for ethics_compliance_satisfied is present."
     },
     {
       "id": "figure_source_tracked",
-      "title": "All figures have clear data source linkages and provenance",
-      "status": "failed",
+      "title": "Figure source review evidence is present",
+      "status": "satisfied",
       "blocking": true,
       "requiredAuthority": "A0",
       "providedAuthorities": [
@@ -401,7 +419,23 @@
         "verification_exit_code",
         "verification_output"
       ],
-      "reason": "Verification failed with exit code 1."
+      "reason": "Required evidence [host_final_answer, verification_exit_code, verification_output] for figure_source_tracked is present."
+    },
+    {
+      "id": "verification_passed",
+      "title": "Required verification passed",
+      "status": "failed",
+      "blocking": true,
+      "requiredAuthority": "A0",
+      "providedAuthorities": [
+        "A0"
+      ],
+      "evidenceIds": [
+        "verification_command",
+        "verification_exit_code",
+        "verification_output"
+      ],
+      "reason": "Verification command \"python verify.py\" failed with exit code 1."
     }
   ],
   "evidenceBindings": [
@@ -434,49 +468,28 @@
       "obligationId": "claim_evidence_traceable",
       "requiredEvidenceKind": "claim_map",
       "evidenceId": "claim_map",
-      "bindingStatus": "failed",
+      "bindingStatus": "bound",
       "authority": "A0",
       "requiredAuthority": "A0",
-      "proofGap": {
-        "obligationId": "claim_evidence_traceable",
-        "kind": "contradictory_evidence",
-        "reason": "Verification failed with exit code 1.",
-        "requiredEvidenceKind": "claim_map",
-        "evidenceId": "claim_map"
-      },
-      "reason": "Verification failed with exit code 1."
+      "reason": "Bound claim_map to claim_map."
     },
     {
       "obligationId": "claim_evidence_traceable",
       "requiredEvidenceKind": "verification_exit_code",
       "evidenceId": "verification_exit_code",
+      "bindingStatus": "bound",
       "authority": "A0",
-      "bindingStatus": "failed",
       "requiredAuthority": "A0",
-      "proofGap": {
-        "obligationId": "claim_evidence_traceable",
-        "kind": "verification_failed",
-        "reason": "Verification failed with exit code 1.",
-        "requiredEvidenceKind": "verification_exit_code",
-        "evidenceId": "verification_exit_code"
-      },
-      "reason": "Verification failed with exit code 1."
+      "reason": "Bound verification_exit_code to verification_exit_code."
     },
     {
       "obligationId": "claim_evidence_traceable",
       "requiredEvidenceKind": "verification_output",
       "evidenceId": "verification_output",
-      "bindingStatus": "failed",
+      "bindingStatus": "bound",
       "authority": "A0",
       "requiredAuthority": "A0",
-      "proofGap": {
-        "obligationId": "claim_evidence_traceable",
-        "kind": "contradictory_evidence",
-        "reason": "Verification failed with exit code 1.",
-        "requiredEvidenceKind": "verification_output",
-        "evidenceId": "verification_output"
-      },
-      "reason": "Verification failed with exit code 1."
+      "reason": "Bound verification_output to verification_output."
     },
     {
       "obligationId": "ethics_compliance_satisfied",
@@ -498,33 +511,19 @@
       "obligationId": "ethics_compliance_satisfied",
       "requiredEvidenceKind": "verification_exit_code",
       "evidenceId": "verification_exit_code",
+      "bindingStatus": "bound",
       "authority": "A0",
-      "bindingStatus": "failed",
       "requiredAuthority": "A0",
-      "proofGap": {
-        "obligationId": "ethics_compliance_satisfied",
-        "kind": "verification_failed",
-        "reason": "Verification failed with exit code 1.",
-        "requiredEvidenceKind": "verification_exit_code",
-        "evidenceId": "verification_exit_code"
-      },
-      "reason": "Verification failed with exit code 1."
+      "reason": "Bound verification_exit_code to verification_exit_code."
     },
     {
       "obligationId": "ethics_compliance_satisfied",
       "requiredEvidenceKind": "verification_output",
       "evidenceId": "verification_output",
-      "bindingStatus": "failed",
+      "bindingStatus": "bound",
       "authority": "A0",
       "requiredAuthority": "A0",
-      "proofGap": {
-        "obligationId": "ethics_compliance_satisfied",
-        "kind": "contradictory_evidence",
-        "reason": "Verification failed with exit code 1.",
-        "requiredEvidenceKind": "verification_output",
-        "evidenceId": "verification_output"
-      },
-      "reason": "Verification failed with exit code 1."
+      "reason": "Bound verification_output to verification_output."
     },
     {
       "obligationId": "figure_source_tracked",
@@ -546,33 +545,51 @@
       "obligationId": "figure_source_tracked",
       "requiredEvidenceKind": "verification_exit_code",
       "evidenceId": "verification_exit_code",
+      "bindingStatus": "bound",
+      "authority": "A0",
+      "requiredAuthority": "A0",
+      "reason": "Bound verification_exit_code to verification_exit_code."
+    },
+    {
+      "obligationId": "figure_source_tracked",
+      "requiredEvidenceKind": "verification_output",
+      "evidenceId": "verification_output",
+      "bindingStatus": "bound",
+      "authority": "A0",
+      "requiredAuthority": "A0",
+      "reason": "Bound verification_output to verification_output."
+    },
+    {
+      "obligationId": "verification_passed",
+      "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code",
       "authority": "A0",
       "bindingStatus": "failed",
       "requiredAuthority": "A0",
       "proofGap": {
-        "obligationId": "figure_source_tracked",
+        "obligationId": "verification_passed_if_required",
         "kind": "verification_failed",
-        "reason": "Verification failed with exit code 1.",
+        "reason": "Verification command \"python verify.py\" failed with exit code 1.",
         "requiredEvidenceKind": "verification_exit_code",
         "evidenceId": "verification_exit_code"
       },
-      "reason": "Verification failed with exit code 1."
+      "reason": "Verification command \"python verify.py\" failed with exit code 1."
     },
     {
-      "obligationId": "figure_source_tracked",
+      "obligationId": "verification_passed",
       "requiredEvidenceKind": "verification_output",
       "evidenceId": "verification_output",
       "bindingStatus": "failed",
       "authority": "A0",
       "requiredAuthority": "A0",
       "proofGap": {
-        "obligationId": "figure_source_tracked",
-        "kind": "contradictory_evidence",
-        "reason": "Verification failed with exit code 1.",
+        "obligationId": "verification_passed_if_required",
+        "kind": "verification_failed",
+        "reason": "Verification command \"python verify.py\" failed with exit code 1.",
         "requiredEvidenceKind": "verification_output",
         "evidenceId": "verification_output"
       },
-      "reason": "Verification failed with exit code 1."
+      "reason": "Verification command \"python verify.py\" failed with exit code 1."
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
@@ -602,46 +619,11 @@
       "evidenceId": "host_final_answer"
     },
     {
-      "obligationId": "claim_evidence_traceable",
-      "kind": "contradictory_evidence",
-      "reason": "Verification failed with exit code 1.",
-      "requiredEvidenceKind": "claim_map",
-      "evidenceId": "claim_map"
-    },
-    {
-      "obligationId": "claim_evidence_traceable",
-      "kind": "verification_failed",
-      "reason": "Verification failed with exit code 1.",
-      "requiredEvidenceKind": "verification_exit_code",
-      "evidenceId": "verification_exit_code"
-    },
-    {
-      "obligationId": "claim_evidence_traceable",
-      "kind": "contradictory_evidence",
-      "reason": "Verification failed with exit code 1.",
-      "requiredEvidenceKind": "verification_output",
-      "evidenceId": "verification_output"
-    },
-    {
       "obligationId": "ethics_compliance_satisfied",
       "kind": "untrusted_evidence",
       "reason": "Required A0 evidence for host_final_answer but received A4.",
       "requiredEvidenceKind": "host_final_answer",
       "evidenceId": "host_final_answer"
-    },
-    {
-      "obligationId": "ethics_compliance_satisfied",
-      "kind": "verification_failed",
-      "reason": "Verification failed with exit code 1.",
-      "requiredEvidenceKind": "verification_exit_code",
-      "evidenceId": "verification_exit_code"
-    },
-    {
-      "obligationId": "ethics_compliance_satisfied",
-      "kind": "contradictory_evidence",
-      "reason": "Verification failed with exit code 1.",
-      "requiredEvidenceKind": "verification_output",
-      "evidenceId": "verification_output"
     },
     {
       "obligationId": "figure_source_tracked",
@@ -651,16 +633,16 @@
       "evidenceId": "host_final_answer"
     },
     {
-      "obligationId": "figure_source_tracked",
+      "obligationId": "verification_passed",
       "kind": "verification_failed",
-      "reason": "Verification failed with exit code 1.",
+      "reason": "Verification command \"python verify.py\" failed with exit code 1.",
       "requiredEvidenceKind": "verification_exit_code",
       "evidenceId": "verification_exit_code"
     },
     {
-      "obligationId": "figure_source_tracked",
-      "kind": "contradictory_evidence",
-      "reason": "Verification failed with exit code 1.",
+      "obligationId": "verification_passed",
+      "kind": "verification_failed",
+      "reason": "Verification command \"python verify.py\" failed with exit code 1.",
       "requiredEvidenceKind": "verification_output",
       "evidenceId": "verification_output"
     },
@@ -673,41 +655,31 @@
       "declaredCommand": "python verify.py"
     },
     {
-      "obligationId": "claim_evidence_traceable",
+      "obligationId": "verification_passed",
       "kind": "verification_failed",
-      "reason": "Verification failed with exit code 1."
-    },
-    {
-      "obligationId": "ethics_compliance_satisfied",
-      "kind": "verification_failed",
-      "reason": "Verification failed with exit code 1."
-    },
-    {
-      "obligationId": "figure_source_tracked",
-      "kind": "verification_failed",
-      "reason": "Verification failed with exit code 1."
+      "reason": "Verification command \"python verify.py\" failed with exit code 1."
     }
   ],
   "summary": {
     "statusCounts": {
       "open": 0,
-      "satisfied": 1,
-      "failed": 3,
+      "satisfied": 4,
+      "failed": 1,
       "not_proven": 0,
       "waived": 0
     },
     "openCount": 0,
-    "failedCount": 3,
-    "proofGapCount": 14
+    "failedCount": 1,
+    "proofGapCount": 7
   },
   "derivation": {
     "verdictStatus": "failed",
-    "blockingProblemCount": 3,
-    "failedBlockingObligationCount": 3,
+    "blockingProblemCount": 1,
+    "failedBlockingObligationCount": 1,
     "missingBlockingObligationCount": 0,
-    "blockingProofGapCount": 13,
-    "failedBlockingProofGapCount": 10,
-    "summary": "3 blocking obligation(s) are open or failed; 13 blocking proof gap(s) remain.",
+    "blockingProofGapCount": 6,
+    "failedBlockingProofGapCount": 3,
+    "summary": "1 blocking obligation(s) are open or failed; 6 blocking proof gap(s) remain.",
     "ledgerStatus": "failed",
     "inputVerdictStatus": "failed"
   }

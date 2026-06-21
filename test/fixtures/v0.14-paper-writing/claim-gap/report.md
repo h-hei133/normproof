@@ -2,7 +2,7 @@
 
 Run ID: claim-gap
 Verdict: failed
-Summary: 3 blocking obligation(s) are open or failed; 3 blocking proof gap(s) remain.
+Summary: 1 blocking obligation(s) are open or failed; 1 blocking proof gap(s) remain.
 
 ## Task Manifest
 Task ID: claim-gap-paper-writing
@@ -22,29 +22,25 @@ Source verdict: failed
 Would block: yes
 Did block: no
 Reason: Shadow mode records that the proof verdict would block in blocking mode but does not block.
-Open blocking obligations: 3
+Open blocking obligations: 1
 Repair plan available: no
 
 ## Open Obligations Summary
 Capacity status: **warning**
-Total open blocking: 3
+Total open blocking: 1
 Estimated token budget: **high** (Requires full context analysis.)
 
 ### Open Blocking Obligations
-- **claim_evidence_traceable** (failed): Every core academic claim is backed by a valid citation or data source (Gaps: untrusted_evidence, contradictory_evidence, verification_failed; Needed: host_final_answer, claim_map, verification_exit_code, verification_output)
-- **ethics_compliance_satisfied** (failed): Ethics, compliance, and conflict of interest declarations are satisfied (Gaps: untrusted_evidence, verification_failed, contradictory_evidence; Needed: host_final_answer, verification_exit_code, verification_output)
-- **figure_source_tracked** (failed): All figures have clear data source linkages and provenance (Gaps: untrusted_evidence, verification_failed, contradictory_evidence; Needed: host_final_answer, verification_exit_code, verification_output)
+- **verification_passed** (failed): Required verification passed (Gaps: verification_failed; Needed: verification_exit_code, verification_output)
 
 ### Top Proof Gaps
-- claim_evidence_traceable: contradictory_evidence (Verification failed with exit code 1.)
-- claim_evidence_traceable: verification_failed (Verification failed with exit code 1.)
-- claim_evidence_traceable: contradictory_evidence (Verification failed with exit code 1.)
-- ethics_compliance_satisfied: verification_failed (Verification failed with exit code 1.)
-- ethics_compliance_satisfied: contradictory_evidence (Verification failed with exit code 1.)
+- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
+- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
+- manifest_verification_executed_when_manifest_declares_commands: verification_failed (Verification command "python verify.py" failed with exit code 1.)
+- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
+- claim_evidence_traceable: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
 
 ### Next Evidence Needed
-- host_final_answer
-- claim_map
 - verification_exit_code
 - verification_output
 
@@ -54,10 +50,10 @@ Estimated token budget: **high** (Requires full context analysis.)
 ## Proof Ledger
 Ledger status: failed
 Open obligations: 0
-Failed obligations: 3
-Proof gaps: 14
-Evidence bindings: 12
-Derivation: 3 blocking obligation(s) are open or failed; 13 blocking proof gap(s) remain.
+Failed obligations: 1
+Proof gaps: 7
+Evidence bindings: 14
+Derivation: 1 blocking obligation(s) are open or failed; 6 blocking proof gap(s) remain.
 
 
 ## Evidence Registry Summary
@@ -67,45 +63,40 @@ Authorities: A1=1, A0=4, A4=1
 
 
 ## Evidence Binding Summary
-Bindings: 12
+Bindings: 14
 - final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
 - claim_evidence_traceable requires host_final_answer: untrusted (A4, required A0) via host_final_answer
-- claim_evidence_traceable requires claim_map: failed (A0, required A0) via claim_map
-- claim_evidence_traceable requires verification_exit_code: failed (A0, required A0) via verification_exit_code
-- claim_evidence_traceable requires verification_output: failed (A0, required A0) via verification_output
+- claim_evidence_traceable requires claim_map: bound (A0, required A0) via claim_map
+- claim_evidence_traceable requires verification_exit_code: bound (A0, required A0) via verification_exit_code
+- claim_evidence_traceable requires verification_output: bound (A0, required A0) via verification_output
 - ethics_compliance_satisfied requires host_final_answer: untrusted (A4, required A0) via host_final_answer
-- ethics_compliance_satisfied requires verification_exit_code: failed (A0, required A0) via verification_exit_code
-- ethics_compliance_satisfied requires verification_output: failed (A0, required A0) via verification_output
+- ethics_compliance_satisfied requires verification_exit_code: bound (A0, required A0) via verification_exit_code
+- ethics_compliance_satisfied requires verification_output: bound (A0, required A0) via verification_output
 - figure_source_tracked requires host_final_answer: untrusted (A4, required A0) via host_final_answer
-- figure_source_tracked requires verification_exit_code: failed (A0, required A0) via verification_exit_code
-- figure_source_tracked requires verification_output: failed (A0, required A0) via verification_output
+- figure_source_tracked requires verification_exit_code: bound (A0, required A0) via verification_exit_code
+- figure_source_tracked requires verification_output: bound (A0, required A0) via verification_output
+- verification_passed requires verification_exit_code: failed (A0, required A0) via verification_exit_code
+- verification_passed requires verification_output: failed (A0, required A0) via verification_output
 - manifest_verification_executed_when_manifest_declares_commands requires verification_command: failed (A0, required A0) via verification_command for python verify.py
 
 
 ## Proof Gaps
 - claim_evidence_traceable: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
-- claim_evidence_traceable: contradictory_evidence (Verification failed with exit code 1.)
-- claim_evidence_traceable: verification_failed (Verification failed with exit code 1.)
-- claim_evidence_traceable: contradictory_evidence (Verification failed with exit code 1.)
 - ethics_compliance_satisfied: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
-- ethics_compliance_satisfied: verification_failed (Verification failed with exit code 1.)
-- ethics_compliance_satisfied: contradictory_evidence (Verification failed with exit code 1.)
 - figure_source_tracked: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
-- figure_source_tracked: verification_failed (Verification failed with exit code 1.)
-- figure_source_tracked: contradictory_evidence (Verification failed with exit code 1.)
+- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
+- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
 - manifest_verification_executed_when_manifest_declares_commands: verification_failed (Verification command "python verify.py" failed with exit code 1.)
-- claim_evidence_traceable: verification_failed (Verification failed with exit code 1.)
-- ethics_compliance_satisfied: verification_failed (Verification failed with exit code 1.)
-- figure_source_tracked: verification_failed (Verification failed with exit code 1.)
+- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
 
 
 ## Verdict Derivation
 Input verdict: failed
 Derived verdict: failed
 Ledger status: failed
-Blocking problems: 3
-Blocking proof gaps: 13
-Summary: 3 blocking obligation(s) are open or failed; 13 blocking proof gap(s) remain.
+Blocking problems: 1
+Blocking proof gaps: 6
+Summary: 1 blocking obligation(s) are open or failed; 6 blocking proof gap(s) remain.
 
 
 ## Artifact Contract
@@ -116,45 +107,38 @@ Summary: 3 blocking obligation(s) are open or failed; 13 blocking proof gap(s) r
 - none
 
 ### Failed Obligations
-- claim_evidence_traceable: Verification failed with exit code 1.
-- ethics_compliance_satisfied: Verification failed with exit code 1.
-- figure_source_tracked: Verification failed with exit code 1.
+- verification_passed: Verification command "python verify.py" failed with exit code 1.
 
 ### Proof Gaps
 - claim_evidence_traceable: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
-- claim_evidence_traceable: contradictory_evidence (Verification failed with exit code 1.)
-- claim_evidence_traceable: verification_failed (Verification failed with exit code 1.)
-- claim_evidence_traceable: contradictory_evidence (Verification failed with exit code 1.)
 - ethics_compliance_satisfied: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
-- ethics_compliance_satisfied: verification_failed (Verification failed with exit code 1.)
-- ethics_compliance_satisfied: contradictory_evidence (Verification failed with exit code 1.)
 - figure_source_tracked: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
-- figure_source_tracked: verification_failed (Verification failed with exit code 1.)
-- figure_source_tracked: contradictory_evidence (Verification failed with exit code 1.)
+- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
+- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
 - manifest_verification_executed_when_manifest_declares_commands: verification_failed (Verification command "python verify.py" failed with exit code 1.)
-- claim_evidence_traceable: verification_failed (Verification failed with exit code 1.)
-- ethics_compliance_satisfied: verification_failed (Verification failed with exit code 1.)
-- figure_source_tracked: verification_failed (Verification failed with exit code 1.)
+- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
 
 ### Evidence Bindings
 - final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
 - claim_evidence_traceable requires host_final_answer: untrusted (A4, required A0) via host_final_answer
-- claim_evidence_traceable requires claim_map: failed (A0, required A0) via claim_map
-- claim_evidence_traceable requires verification_exit_code: failed (A0, required A0) via verification_exit_code
-- claim_evidence_traceable requires verification_output: failed (A0, required A0) via verification_output
+- claim_evidence_traceable requires claim_map: bound (A0, required A0) via claim_map
+- claim_evidence_traceable requires verification_exit_code: bound (A0, required A0) via verification_exit_code
+- claim_evidence_traceable requires verification_output: bound (A0, required A0) via verification_output
 - ethics_compliance_satisfied requires host_final_answer: untrusted (A4, required A0) via host_final_answer
-- ethics_compliance_satisfied requires verification_exit_code: failed (A0, required A0) via verification_exit_code
-- ethics_compliance_satisfied requires verification_output: failed (A0, required A0) via verification_output
+- ethics_compliance_satisfied requires verification_exit_code: bound (A0, required A0) via verification_exit_code
+- ethics_compliance_satisfied requires verification_output: bound (A0, required A0) via verification_output
 - figure_source_tracked requires host_final_answer: untrusted (A4, required A0) via host_final_answer
-- figure_source_tracked requires verification_exit_code: failed (A0, required A0) via verification_exit_code
-- figure_source_tracked requires verification_output: failed (A0, required A0) via verification_output
+- figure_source_tracked requires verification_exit_code: bound (A0, required A0) via verification_exit_code
+- figure_source_tracked requires verification_output: bound (A0, required A0) via verification_output
+- verification_passed requires verification_exit_code: failed (A0, required A0) via verification_exit_code
+- verification_passed requires verification_output: failed (A0, required A0) via verification_output
 - manifest_verification_executed_when_manifest_declares_commands requires verification_command: failed (A0, required A0) via verification_command for python verify.py
 
 ## Norm Profile
 Profile: paper-writing/v0@0
 
 ## Obligation Source Summary
-- norm-profile: 4
+- norm-profile: 5
 
 
 ## Verification Command Matching
@@ -171,9 +155,10 @@ Command bindings: python verify.py=failed
 
 ## Obligations
 - final_answer_exists: satisfied (A non-empty final answer was captured.)
-- claim_evidence_traceable: failed (Verification failed with exit code 1.)
-- ethics_compliance_satisfied: failed (Verification failed with exit code 1.)
-- figure_source_tracked: failed (Verification failed with exit code 1.)
+- claim_evidence_traceable: satisfied (Required evidence [host_final_answer, claim_map, verification_exit_code, verification_output] for claim_evidence_traceable is present.)
+- ethics_compliance_satisfied: satisfied (Required evidence [host_final_answer, verification_exit_code, verification_output] for ethics_compliance_satisfied is present.)
+- figure_source_tracked: satisfied (Required evidence [host_final_answer, verification_exit_code, verification_output] for figure_source_tracked is present.)
+- verification_passed: failed (Verification command "python verify.py" failed with exit code 1.)
 
 ## Evidence
 - task: A1 task (task.md)
@@ -184,9 +169,7 @@ Command bindings: python verify.py=failed
 - verification_output: A0 verification_output (evidence/verification-output.txt)
 
 ## Missing Or Failed Obligations
-- claim_evidence_traceable: failed (Verification failed with exit code 1.)
-- ethics_compliance_satisfied: failed (Verification failed with exit code 1.)
-- figure_source_tracked: failed (Verification failed with exit code 1.)
+- verification_passed: failed (Verification command "python verify.py" failed with exit code 1.)
 
 ## Suggested Next Action
 Fix the failed obligations, recapture deterministic evidence, and rerun check-run.

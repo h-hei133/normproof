@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "happy-path",
-  "generatedAt": "2026-06-20T10:13:09.592Z",
+  "generatedAt": "2026-06-21T04:05:28.985Z",
   "manifest": {
     "taskId": "happy-path-paper-writing",
     "mode": "software-dev",
@@ -65,7 +65,7 @@
       {
         "id": "claim_evidence_traceable",
         "templateId": "claim_evidence_traceable",
-        "title": "Every core academic claim is backed by a valid citation or data source",
+        "title": "Claim review evidence is present",
         "source": "norm-profile",
         "type": "claim-traceability",
         "severity": "blocking",
@@ -94,7 +94,7 @@
       {
         "id": "ethics_compliance_satisfied",
         "templateId": "ethics_compliance_satisfied",
-        "title": "Ethics, compliance, and conflict of interest declarations are satisfied",
+        "title": "Ethics review evidence is present",
         "source": "norm-profile",
         "type": "ethics-compliance",
         "severity": "blocking",
@@ -121,7 +121,7 @@
       {
         "id": "figure_source_tracked",
         "templateId": "figure_source_tracked",
-        "title": "All figures have clear data source linkages and provenance",
+        "title": "Figure source review evidence is present",
         "source": "norm-profile",
         "type": "figure-provenance",
         "severity": "blocking",
@@ -144,10 +144,35 @@
           "version": "0"
         },
         "closureId": "evidence_presence_only"
+      },
+      {
+        "id": "verification_passed_if_required",
+        "templateId": "verification_passed_if_required",
+        "title": "Required verification passed",
+        "source": "norm-profile",
+        "type": "verification-result",
+        "severity": "blocking",
+        "status": "satisfied",
+        "reason": "The captured verification exit code is 0.",
+        "requiredWhen": "task.verification.commands.length > 0",
+        "requiredEvidence": [
+          "verification_exit_code",
+          "verification_output"
+        ],
+        "evidenceRefs": [
+          "verification_exit_code",
+          "verification_output"
+        ],
+        "requiredAuthority": "A0",
+        "profile": {
+          "id": "paper-writing/v0",
+          "version": "0"
+        },
+        "closureId": "verification_passed"
       }
     ],
     "sourceSummary": {
-      "norm-profile": 4
+      "norm-profile": 5
     },
     "verificationCommandMatch": {
       "declaredCommands": [
@@ -173,7 +198,7 @@
     }
   },
   "obligationSourceSummary": {
-    "norm-profile": 4
+    "norm-profile": 5
   },
   "schemaContracts": {
     "version": "0.8.1",
@@ -325,7 +350,7 @@
     },
     {
       "id": "claim_evidence_traceable",
-      "title": "Every core academic claim is backed by a valid citation or data source",
+      "title": "Claim review evidence is present",
       "status": "satisfied",
       "blocking": true,
       "requiredAuthority": "A0",
@@ -343,7 +368,7 @@
     },
     {
       "id": "ethics_compliance_satisfied",
-      "title": "Ethics, compliance, and conflict of interest declarations are satisfied",
+      "title": "Ethics review evidence is present",
       "status": "satisfied",
       "blocking": true,
       "requiredAuthority": "A0",
@@ -360,7 +385,7 @@
     },
     {
       "id": "figure_source_tracked",
-      "title": "All figures have clear data source linkages and provenance",
+      "title": "Figure source review evidence is present",
       "status": "satisfied",
       "blocking": true,
       "requiredAuthority": "A0",
@@ -374,6 +399,21 @@
         "verification_output"
       ],
       "reason": "Required evidence [host_final_answer, verification_exit_code, verification_output] for figure_source_tracked is present."
+    },
+    {
+      "id": "verification_passed",
+      "title": "Required verification passed",
+      "status": "satisfied",
+      "blocking": true,
+      "requiredAuthority": "A0",
+      "providedAuthorities": [
+        "A0"
+      ],
+      "evidenceIds": [
+        "verification_exit_code",
+        "verification_output"
+      ],
+      "reason": "The captured verification exit code is 0."
     }
   ],
   "evidenceBindings": [
@@ -498,6 +538,24 @@
       "reason": "Bound verification_output to verification_output."
     },
     {
+      "obligationId": "verification_passed",
+      "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code",
+      "bindingStatus": "bound",
+      "authority": "A0",
+      "requiredAuthority": "A0",
+      "reason": "Bound verification_exit_code to verification_exit_code."
+    },
+    {
+      "obligationId": "verification_passed",
+      "requiredEvidenceKind": "verification_output",
+      "evidenceId": "verification_output",
+      "bindingStatus": "bound",
+      "authority": "A0",
+      "requiredAuthority": "A0",
+      "reason": "Bound verification_output to verification_output."
+    },
+    {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "requiredEvidenceKind": "verification_command",
       "evidenceId": "verification_command",
@@ -534,7 +592,7 @@
   "summary": {
     "statusCounts": {
       "open": 0,
-      "satisfied": 4,
+      "satisfied": 5,
       "failed": 0,
       "not_proven": 0,
       "waived": 0

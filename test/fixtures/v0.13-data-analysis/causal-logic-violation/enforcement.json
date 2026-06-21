@@ -7,25 +7,18 @@
   "didBlock": false,
   "exitCode": 0,
   "reason": "Shadow mode records that the proof verdict would block in blocking mode but does not block.",
-  "openBlockingObligationCount": 2,
+  "openBlockingObligationCount": 1,
   "openBlockingObligations": [
     {
-      "id": "chart_provenance_traceable",
-      "title": "Chart claims have clear data cleaning and filtering traceability",
+      "id": "verification_passed",
+      "title": "Required verification passed",
       "status": "failed",
-      "reason": "Verification failed with exit code 1."
-    },
-    {
-      "id": "causal_logic_respected",
-      "title": "Causal logic in the final answer is backed by rigorous statistical evidence",
-      "status": "failed",
-      "reason": "Verification failed with exit code 1."
+      "reason": "Verification command \"python verify.py\" failed with exit code 1."
     }
   ],
   "proofGapSummary": [
-    "chart_provenance_traceable: failed - Verification failed with exit code 1.",
-    "causal_logic_respected: failed - Verification failed with exit code 1."
+    "verification_passed: failed - Verification command \"python verify.py\" failed with exit code 1."
   ],
   "repairPlanAvailable": false,
-  "createdAt": "2026-06-20T10:13:09.604Z"
+  "createdAt": "2026-06-21T04:05:28.998Z"
 }

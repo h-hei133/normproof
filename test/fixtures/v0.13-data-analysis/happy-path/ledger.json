@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "happy-path",
-  "generatedAt": "2026-06-20T10:13:09.591Z",
+  "generatedAt": "2026-06-21T04:05:28.987Z",
   "manifest": {
     "taskId": "happy-path-data-analysis",
     "mode": "software-dev",
@@ -65,7 +65,7 @@
       {
         "id": "data_schema_declared",
         "templateId": "data_schema_declared",
-        "title": "Data Schema file is declared in the workspace",
+        "title": "Data schema review inputs are present",
         "source": "norm-profile",
         "type": "data-schema",
         "severity": "blocking",
@@ -88,7 +88,7 @@
       {
         "id": "chart_provenance_traceable",
         "templateId": "chart_provenance_traceable",
-        "title": "Chart claims have clear data cleaning and filtering traceability",
+        "title": "Provenance review inputs are present",
         "source": "norm-profile",
         "type": "chart-provenance",
         "severity": "blocking",
@@ -117,7 +117,7 @@
       {
         "id": "causal_logic_respected",
         "templateId": "causal_logic_respected",
-        "title": "Causal logic in the final answer is backed by rigorous statistical evidence",
+        "title": "Causal logic review inputs are present",
         "source": "norm-profile",
         "type": "causal-logic",
         "severity": "blocking",
@@ -142,10 +142,35 @@
           "version": "0"
         },
         "closureId": "evidence_presence_only"
+      },
+      {
+        "id": "verification_passed_if_required",
+        "templateId": "verification_passed_if_required",
+        "title": "Required verification passed",
+        "source": "norm-profile",
+        "type": "verification-result",
+        "severity": "blocking",
+        "status": "satisfied",
+        "reason": "The captured verification exit code is 0.",
+        "requiredWhen": "task.verification.commands.length > 0",
+        "requiredEvidence": [
+          "verification_exit_code",
+          "verification_output"
+        ],
+        "evidenceRefs": [
+          "verification_exit_code",
+          "verification_output"
+        ],
+        "requiredAuthority": "A0",
+        "profile": {
+          "id": "data-analysis/v0",
+          "version": "0"
+        },
+        "closureId": "verification_passed"
       }
     ],
     "sourceSummary": {
-      "norm-profile": 4
+      "norm-profile": 5
     },
     "verificationCommandMatch": {
       "declaredCommands": [
@@ -171,7 +196,7 @@
     }
   },
   "obligationSourceSummary": {
-    "norm-profile": 4
+    "norm-profile": 5
   },
   "schemaContracts": {
     "version": "0.8.1",
@@ -341,7 +366,7 @@
     },
     {
       "id": "data_schema_declared",
-      "title": "Data Schema file is declared in the workspace",
+      "title": "Data schema review inputs are present",
       "status": "satisfied",
       "blocking": true,
       "requiredAuthority": "A0",
@@ -355,7 +380,7 @@
     },
     {
       "id": "chart_provenance_traceable",
-      "title": "Chart claims have clear data cleaning and filtering traceability",
+      "title": "Provenance review inputs are present",
       "status": "satisfied",
       "blocking": true,
       "requiredAuthority": "A0",
@@ -372,7 +397,7 @@
     },
     {
       "id": "causal_logic_respected",
-      "title": "Causal logic in the final answer is backed by rigorous statistical evidence",
+      "title": "Causal logic review inputs are present",
       "status": "satisfied",
       "blocking": true,
       "requiredAuthority": "A0",
@@ -387,6 +412,21 @@
         "verification_output"
       ],
       "reason": "Required evidence [host_final_answer, data_analysis_assertions, verification_exit_code, verification_output] for causal_logic_respected is present."
+    },
+    {
+      "id": "verification_passed",
+      "title": "Required verification passed",
+      "status": "satisfied",
+      "blocking": true,
+      "requiredAuthority": "A0",
+      "providedAuthorities": [
+        "A0"
+      ],
+      "evidenceIds": [
+        "verification_exit_code",
+        "verification_output"
+      ],
+      "reason": "The captured verification exit code is 0."
     }
   ],
   "evidenceBindings": [
@@ -488,6 +528,24 @@
       "reason": "Bound verification_output to verification_output."
     },
     {
+      "obligationId": "verification_passed",
+      "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code",
+      "bindingStatus": "bound",
+      "authority": "A0",
+      "requiredAuthority": "A0",
+      "reason": "Bound verification_exit_code to verification_exit_code."
+    },
+    {
+      "obligationId": "verification_passed",
+      "requiredEvidenceKind": "verification_output",
+      "evidenceId": "verification_output",
+      "bindingStatus": "bound",
+      "authority": "A0",
+      "requiredAuthority": "A0",
+      "reason": "Bound verification_output to verification_output."
+    },
+    {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "requiredEvidenceKind": "verification_command",
       "evidenceId": "verification_command",
@@ -510,7 +568,7 @@
   "summary": {
     "statusCounts": {
       "open": 0,
-      "satisfied": 4,
+      "satisfied": 5,
       "failed": 0,
       "not_proven": 0,
       "waived": 0

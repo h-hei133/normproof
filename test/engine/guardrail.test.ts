@@ -407,4 +407,146 @@ describe("engine guardrails", () => {
     });
     expect(result.verdict.status).toBe("proven");
   });
+
+  it("evidence_presence_only satisfies presence obligation even if verification_exit_code is nonzero and doesn't read it", async () => {
+    const rawProfile = {
+      id: "presence-only-nonzero-exit",
+      version: "1",
+      name: "Presence Only Nonzero Exit",
+      description: "Desc",
+      obligationTemplates: [
+        {
+          id: "ob-presence",
+          title: "Title",
+          type: "type",
+          severity: "blocking",
+          requiredWhen: "always",
+          requiredEvidence: ["verification_exit_code"],
+          closureId: "evidence_presence_only"
+        }
+      ]
+    };
+    const parsed = parseNormProfile(JSON.stringify(rawProfile));
+    const manifest = parseTaskManifest(JSON.stringify({
+      version: "0.5",
+      taskId: "test-run",
+      normProfile: "presence-only-nonzero-exit",
+      mode: "no-mutation",
+      allowsMutation: false,
+      goal: "Goal",
+      workspace: "/tmp",
+      verification: { required: false, commands: [] }
+    }), "task.json");
+
+    const compiled = compileNormProfile(parsed, manifest);
+
+    const inputs = runInputs({
+      verificationExitCode: "1" // nonzero exit code!
+    });
+
+    let readerCalled = false;
+    const spyReader: EvidenceContentReader = async () => {
+      readerCalled = true;
+      return { content: "1" };
+    };
+
+    const result = await evaluateCompiledRun(inputs, compiled, manifest, spyReader);
+    expect(result.verdict.status).toBe("proven"); // satisfied since required evidence is present!
+    expect(readerCalled).toBe(false); // does not read exit code content!
+  });
+
+  it("generic_evidence_rules is not accepted as a successful active closure id", async () => {
+    const rawProfile = {
+      id: "profile-with-generic-rules",
+      version: "1",
+      name: "Test Profile",
+      description: "Desc",
+      obligationTemplates: [
+        {
+          id: "ob-1",
+          title: "Title",
+          type: "type",
+          severity: "blocking",
+          requiredWhen: "always",
+          requiredEvidence: ["final_answer"],
+          closureId: "generic_evidence_rules"
+        }
+      ]
+    };
+    const parsed = parseNormProfile(JSON.stringify(rawProfile));
+    const manifest = parseTaskManifest(JSON.stringify({
+      version: "0.5",
+      taskId: "test-run",
+      normProfile: "profile-with-generic-rules",
+      mode: "no-mutation",
+      allowsMutation: false,
+      goal: "Goal",
+      workspace: "/tmp",
+      verification: { required: false, commands: [] }
+    }), "task.json");
+
+    const compiled = compileNormProfile(parsed, manifest);
+    const inputs = runInputs({ finalAnswer: "Verified." });
+    const result = await evaluateCompiledRun(inputs, compiled, manifest, dummyReader);
+    expect(result.verdict.status).toBe("not_proven");
+    const ob = result.verdict.obligations.find(o => o.id === "ob-1");
+    expect(ob?.status).toBe("missing");
+    expect(ob?.reason).toContain("Unknown closure id: generic_evidence_rules");
+  });
+
+  it("data-analysis and paper-writing profiles use evidence_presence_only and do not use generic_evidence_rules", async () => {
+    const dataAnalysisProfile = await loadNormProfile("data-analysis/v0");
+    for (const template of dataAnalysisProfile.obligationTemplates) {
+      expect(template.closureId).not.toBe("generic_evidence_rules");
+      if (template.id !== "final_answer_exists" && template.id !== "verification_passed_if_required") {
+        expect(template.closureId).toBe("evidence_presence_only");
+      }
+    }
+
+    const paperWritingProfile = await loadNormProfile("paper-writing/v0");
+    for (const template of paperWritingProfile.obligationTemplates) {
+      expect(template.closureId).not.toBe("generic_evidence_rules");
+      if (template.id !== "final_answer_exists" && template.id !== "verification_passed_if_required") {
+        expect(template.closureId).toBe("evidence_presence_only");
+      }
+    }
+  });
+
+  it("missing required evidence under evidence_presence_only returns not_proven through the terminal verdict", async () => {
+    const rawProfile = {
+      id: "presence-missing-evidence",
+      version: "1",
+      name: "Presence Missing Evidence",
+      description: "Desc",
+      obligationTemplates: [
+        {
+          id: "ob-presence",
+          title: "Title",
+          type: "type",
+          severity: "blocking",
+          requiredWhen: "always",
+          requiredEvidence: ["verification_exit_code"],
+          closureId: "evidence_presence_only"
+        }
+      ]
+    };
+    const parsed = parseNormProfile(JSON.stringify(rawProfile));
+    const manifest = parseTaskManifest(JSON.stringify({
+      version: "0.5",
+      taskId: "test-run",
+      normProfile: "presence-missing-evidence",
+      mode: "no-mutation",
+      allowsMutation: false,
+      goal: "Goal",
+      workspace: "/tmp",
+      verification: { required: false, commands: [] }
+    }), "task.json");
+
+    const compiled = compileNormProfile(parsed, manifest);
+    // verification_exit_code is missing!
+    const inputs = runInputs({});
+
+    const result = await evaluateCompiledRun(inputs, compiled, manifest, dummyReader);
+    expect(result.verdict.status).toBe("not_proven");
+  });
 });

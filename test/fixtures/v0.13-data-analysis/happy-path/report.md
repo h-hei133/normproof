@@ -47,7 +47,7 @@ Ledger status: not_proven
 Open obligations: 0
 Failed obligations: 0
 Proof gaps: 1
-Evidence bindings: 11
+Evidence bindings: 13
 Derivation: 0 blocking obligation(s) are open or failed; 1 blocking proof gap(s) remain.
 
 
@@ -58,7 +58,7 @@ Authorities: A1=1, A0=6, A4=1
 
 
 ## Evidence Binding Summary
-Bindings: 11
+Bindings: 13
 - final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
 - data_schema_declared requires package_scripts: bound (A0, required A0) via package_scripts
 - chart_provenance_traceable requires changed_files: bound (A0, required A0) via changed_files
@@ -69,6 +69,8 @@ Bindings: 11
 - causal_logic_respected requires data_analysis_assertions: bound (A0, required A0) via data_analysis_assertions
 - causal_logic_respected requires verification_exit_code: bound (A0, required A0) via verification_exit_code
 - causal_logic_respected requires verification_output: bound (A0, required A0) via verification_output
+- verification_passed requires verification_exit_code: bound (A0, required A0) via verification_exit_code
+- verification_passed requires verification_output: bound (A0, required A0) via verification_output
 - manifest_verification_executed_when_manifest_declares_commands requires verification_command: bound (A0, required A0) via verification_command for python verify.py
 
 
@@ -109,13 +111,15 @@ Summary: 0 blocking obligation(s) are open or failed; 1 blocking proof gap(s) re
 - causal_logic_respected requires data_analysis_assertions: bound (A0, required A0) via data_analysis_assertions
 - causal_logic_respected requires verification_exit_code: bound (A0, required A0) via verification_exit_code
 - causal_logic_respected requires verification_output: bound (A0, required A0) via verification_output
+- verification_passed requires verification_exit_code: bound (A0, required A0) via verification_exit_code
+- verification_passed requires verification_output: bound (A0, required A0) via verification_output
 - manifest_verification_executed_when_manifest_declares_commands requires verification_command: bound (A0, required A0) via verification_command for python verify.py
 
 ## Norm Profile
 Profile: data-analysis/v0@0
 
 ## Obligation Source Summary
-- norm-profile: 4
+- norm-profile: 5
 
 
 ## Verification Command Matching
@@ -135,6 +139,7 @@ Command bindings: python verify.py=bound
 - data_schema_declared: satisfied (Required evidence [package_scripts] for data_schema_declared is present.)
 - chart_provenance_traceable: satisfied (Required evidence [changed_files, verification_command, verification_output, verification_exit_code] for chart_provenance_traceable is present.)
 - causal_logic_respected: satisfied (Required evidence [host_final_answer, data_analysis_assertions, verification_exit_code, verification_output] for causal_logic_respected is present.)
+- verification_passed: satisfied (The captured verification exit code is 0.)
 
 ## Evidence
 - task: A1 task (task.md)

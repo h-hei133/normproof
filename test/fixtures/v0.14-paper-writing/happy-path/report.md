@@ -49,7 +49,7 @@ Ledger status: not_proven
 Open obligations: 0
 Failed obligations: 0
 Proof gaps: 3
-Evidence bindings: 12
+Evidence bindings: 14
 Derivation: 0 blocking obligation(s) are open or failed; 3 blocking proof gap(s) remain.
 
 
@@ -60,7 +60,7 @@ Authorities: A1=1, A0=4, A4=1
 
 
 ## Evidence Binding Summary
-Bindings: 12
+Bindings: 14
 - final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
 - claim_evidence_traceable requires host_final_answer: untrusted (A4, required A0) via host_final_answer
 - claim_evidence_traceable requires claim_map: bound (A0, required A0) via claim_map
@@ -72,6 +72,8 @@ Bindings: 12
 - figure_source_tracked requires host_final_answer: untrusted (A4, required A0) via host_final_answer
 - figure_source_tracked requires verification_exit_code: bound (A0, required A0) via verification_exit_code
 - figure_source_tracked requires verification_output: bound (A0, required A0) via verification_output
+- verification_passed requires verification_exit_code: bound (A0, required A0) via verification_exit_code
+- verification_passed requires verification_output: bound (A0, required A0) via verification_output
 - manifest_verification_executed_when_manifest_declares_commands requires verification_command: bound (A0, required A0) via verification_command for python verify.py
 
 
@@ -117,13 +119,15 @@ Summary: 0 blocking obligation(s) are open or failed; 3 blocking proof gap(s) re
 - figure_source_tracked requires host_final_answer: untrusted (A4, required A0) via host_final_answer
 - figure_source_tracked requires verification_exit_code: bound (A0, required A0) via verification_exit_code
 - figure_source_tracked requires verification_output: bound (A0, required A0) via verification_output
+- verification_passed requires verification_exit_code: bound (A0, required A0) via verification_exit_code
+- verification_passed requires verification_output: bound (A0, required A0) via verification_output
 - manifest_verification_executed_when_manifest_declares_commands requires verification_command: bound (A0, required A0) via verification_command for python verify.py
 
 ## Norm Profile
 Profile: paper-writing/v0@0
 
 ## Obligation Source Summary
-- norm-profile: 4
+- norm-profile: 5
 
 
 ## Verification Command Matching
@@ -143,6 +147,7 @@ Command bindings: python verify.py=bound
 - claim_evidence_traceable: satisfied (Required evidence [host_final_answer, claim_map, verification_exit_code, verification_output] for claim_evidence_traceable is present.)
 - ethics_compliance_satisfied: satisfied (Required evidence [host_final_answer, verification_exit_code, verification_output] for ethics_compliance_satisfied is present.)
 - figure_source_tracked: satisfied (Required evidence [host_final_answer, verification_exit_code, verification_output] for figure_source_tracked is present.)
+- verification_passed: satisfied (The captured verification exit code is 0.)
 
 ## Evidence
 - task: A1 task (task.md)

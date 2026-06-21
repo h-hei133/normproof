@@ -5,11 +5,11 @@
   "enforcementMode": "shadow",
   "wouldBlock": true,
   "didBlock": false,
-  "openBlockingObligationCount": 2,
+  "openBlockingObligationCount": 3,
   "openBlockingObligations": [
     {
       "obligationId": "chart_provenance_traceable",
-      "title": "Chart claims have clear data cleaning and filtering traceability",
+      "title": "Provenance review inputs are present",
       "status": "missing",
       "blocking": true,
       "topGapTypes": [
@@ -26,7 +26,7 @@
     },
     {
       "obligationId": "causal_logic_respected",
-      "title": "Causal logic in the final answer is backed by rigorous statistical evidence",
+      "title": "Causal logic review inputs are present",
       "status": "missing",
       "blocking": true,
       "topGapTypes": [
@@ -37,6 +37,21 @@
       "neededEvidence": [
         "host_final_answer",
         "data_analysis_assertions",
+        "verification_exit_code",
+        "verification_output"
+      ],
+      "repairItemIds": []
+    },
+    {
+      "obligationId": "verification_passed",
+      "title": "Required verification passed",
+      "status": "missing",
+      "blocking": true,
+      "topGapTypes": [
+        "missing_file",
+        "missing_verification_command"
+      ],
+      "neededEvidence": [
         "verification_exit_code",
         "verification_output"
       ],
@@ -96,8 +111,8 @@
   },
   "scopeHints": {
     "capacityStatus": "warning",
-    "totalGapsCount": 12,
-    "totalObligationsCount": 2,
+    "totalGapsCount": 15,
+    "totalObligationsCount": 3,
     "totalRepairItemsCount": 0,
     "isTruncated": true,
     "message": "Some items have been truncated to fit safety limits."
@@ -107,5 +122,5 @@
     "recommendedLimit": 8000,
     "contextSizeRecommendation": "Requires full context analysis."
   },
-  "createdAt": "2026-06-20T10:13:09.721Z"
+  "createdAt": "2026-06-21T04:05:29.113Z"
 }

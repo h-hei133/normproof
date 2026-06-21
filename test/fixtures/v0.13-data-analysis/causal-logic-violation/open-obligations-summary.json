@@ -5,38 +5,17 @@
   "enforcementMode": "shadow",
   "wouldBlock": true,
   "didBlock": false,
-  "openBlockingObligationCount": 2,
+  "openBlockingObligationCount": 1,
   "openBlockingObligations": [
     {
-      "obligationId": "chart_provenance_traceable",
-      "title": "Chart claims have clear data cleaning and filtering traceability",
+      "obligationId": "verification_passed",
+      "title": "Required verification passed",
       "status": "failed",
       "blocking": true,
       "topGapTypes": [
-        "contradictory_evidence",
         "verification_failed"
       ],
       "neededEvidence": [
-        "changed_files",
-        "verification_command",
-        "verification_output",
-        "verification_exit_code"
-      ],
-      "repairItemIds": []
-    },
-    {
-      "obligationId": "causal_logic_respected",
-      "title": "Causal logic in the final answer is backed by rigorous statistical evidence",
-      "status": "failed",
-      "blocking": true,
-      "topGapTypes": [
-        "untrusted_evidence",
-        "contradictory_evidence",
-        "verification_failed"
-      ],
-      "neededEvidence": [
-        "host_final_answer",
-        "data_analysis_assertions",
         "verification_exit_code",
         "verification_output"
       ],
@@ -45,47 +24,43 @@
   ],
   "topProofGaps": [
     {
-      "obligationId": "chart_provenance_traceable",
-      "kind": "contradictory_evidence",
-      "reason": "Verification failed with exit code 1.",
-      "requiredEvidenceKind": "changed_files",
-      "evidenceId": "changed_files"
+      "obligationId": "causal_logic_respected",
+      "kind": "untrusted_evidence",
+      "reason": "Required A0 evidence for host_final_answer but received A4.",
+      "requiredEvidenceKind": "host_final_answer",
+      "evidenceId": "host_final_answer"
     },
     {
-      "obligationId": "chart_provenance_traceable",
-      "kind": "contradictory_evidence",
-      "reason": "Verification failed with exit code 1.",
-      "requiredEvidenceKind": "verification_command",
-      "evidenceId": "verification_command"
-    },
-    {
-      "obligationId": "chart_provenance_traceable",
-      "kind": "contradictory_evidence",
-      "reason": "Verification failed with exit code 1.",
-      "requiredEvidenceKind": "verification_output",
-      "evidenceId": "verification_output"
-    },
-    {
-      "obligationId": "chart_provenance_traceable",
+      "obligationId": "verification_passed",
       "kind": "verification_failed",
-      "reason": "Verification failed with exit code 1.",
+      "reason": "Verification command \"python verify.py\" failed with exit code 1.",
       "requiredEvidenceKind": "verification_exit_code",
       "evidenceId": "verification_exit_code"
     },
     {
-      "obligationId": "causal_logic_respected",
-      "kind": "contradictory_evidence",
-      "reason": "Verification failed with exit code 1.",
-      "requiredEvidenceKind": "data_analysis_assertions",
-      "evidenceId": "data_analysis_assertions"
+      "obligationId": "verification_passed",
+      "kind": "verification_failed",
+      "reason": "Verification command \"python verify.py\" failed with exit code 1.",
+      "requiredEvidenceKind": "verification_output",
+      "evidenceId": "verification_output"
+    },
+    {
+      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
+      "kind": "verification_failed",
+      "reason": "Verification command \"python verify.py\" failed with exit code 1.",
+      "requiredEvidenceKind": "verification_command",
+      "evidenceId": "verification_command",
+      "declaredCommand": "python verify.py"
+    },
+    {
+      "obligationId": "verification_passed",
+      "kind": "verification_failed",
+      "reason": "Verification command \"python verify.py\" failed with exit code 1."
     }
   ],
   "nextEvidenceNeeded": [
-    "changed_files",
-    "verification_command",
-    "verification_output",
     "verification_exit_code",
-    "host_final_answer"
+    "verification_output"
   ],
   "repairItemSummaries": [],
   "artifactPaths": {
@@ -95,17 +70,17 @@
     "report": "report.md"
   },
   "scopeHints": {
-    "capacityStatus": "warning",
-    "totalGapsCount": 11,
-    "totalObligationsCount": 2,
+    "capacityStatus": "healthy",
+    "totalGapsCount": 5,
+    "totalObligationsCount": 1,
     "totalRepairItemsCount": 0,
-    "isTruncated": true,
-    "message": "Some items have been truncated to fit safety limits."
+    "isTruncated": false,
+    "message": "Capacity usage is within safe limits."
   },
   "tokenBudgetHint": {
     "estimatedCategory": "high",
     "recommendedLimit": 8000,
     "contextSizeRecommendation": "Requires full context analysis."
   },
-  "createdAt": "2026-06-20T10:13:09.604Z"
+  "createdAt": "2026-06-21T04:05:28.998Z"
 }

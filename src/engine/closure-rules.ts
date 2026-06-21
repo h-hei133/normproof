@@ -713,7 +713,7 @@ export async function evaluateEvidencePresenceOnly(
   compiled: CompiledObligation,
   inputs: RunInputs,
   _task: TaskManifest,
-  reader: EvidenceContentReader
+  _reader: EvidenceContentReader
 ): Promise<EvaluatedObligation> {
   const evidenceIds = compiled.requiredEvidence;
   const missingEvidence: string[] = [];
@@ -740,36 +740,11 @@ export async function evaluateEvidencePresenceOnly(
     };
   }
 
-  const has = (key: string): boolean => !!inputs.evidences?.[key]?.present;
-  if (evidenceIds.includes("verification_exit_code") && has("verification_exit_code")) {
-    const exitCodeText = (await readEvidenceContent(inputs, "verification_exit_code", reader, "evaluate_compiled_obligation")).trim();
-    if (exitCodeText !== "0") {
-      return {
-        status: "failed",
-        evidenceIds: presentEvidence,
-        reason: `Verification failed with exit code ${exitCodeText}.`,
-        proofGap: {
-          kind: "verification_failed",
-          reason: `Verification failed with exit code ${exitCodeText}.`
-        }
-      };
-    }
-  }
-
   return {
     status: "satisfied",
     evidenceIds: presentEvidence,
     reason: `Required evidence [${evidenceIds.join(", ")}] for ${compiled.id} is present.`
   };
-}
-
-export async function evaluateGenericEvidenceRules(
-  compiled: CompiledObligation,
-  inputs: RunInputs,
-  task: TaskManifest,
-  reader: EvidenceContentReader
-): Promise<EvaluatedObligation> {
-  return evaluateEvidencePresenceOnly(compiled, inputs, task, reader);
 }
 
 export const CLOSURE_EVALUATORS: Record<string, ClosureEvaluator> = {
@@ -783,6 +758,5 @@ export const CLOSURE_EVALUATORS: Record<string, ClosureEvaluator> = {
   controlled_mutation_evidence_present: evaluateControlledMutationEvidence,
   package_scripts_evidence_available: evaluatePackageScriptsEvidence,
   manifest_verification_executed: evaluateManifestVerificationExecuted,
-  generic_evidence_rules: evaluateGenericEvidenceRules,
   evidence_presence_only: evaluateEvidencePresenceOnly
 };

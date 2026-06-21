@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "missing-provenance",
-  "generatedAt": "2026-06-20T10:13:09.720Z",
+  "generatedAt": "2026-06-21T04:05:29.113Z",
   "manifest": {
     "taskId": "missing-provenance-data-analysis",
     "mode": "software-dev",
@@ -67,7 +67,7 @@
       {
         "id": "data_schema_declared",
         "templateId": "data_schema_declared",
-        "title": "Data Schema file is declared in the workspace",
+        "title": "Data schema review inputs are present",
         "source": "norm-profile",
         "type": "data-schema",
         "severity": "blocking",
@@ -90,7 +90,7 @@
       {
         "id": "chart_provenance_traceable",
         "templateId": "chart_provenance_traceable",
-        "title": "Chart claims have clear data cleaning and filtering traceability",
+        "title": "Provenance review inputs are present",
         "source": "norm-profile",
         "type": "chart-provenance",
         "severity": "blocking",
@@ -118,7 +118,7 @@
       {
         "id": "causal_logic_respected",
         "templateId": "causal_logic_respected",
-        "title": "Causal logic in the final answer is backed by rigorous statistical evidence",
+        "title": "Causal logic review inputs are present",
         "source": "norm-profile",
         "type": "causal-logic",
         "severity": "blocking",
@@ -144,10 +144,36 @@
           "kind": "missing_evidence",
           "reason": "Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected."
         }
+      },
+      {
+        "id": "verification_passed_if_required",
+        "templateId": "verification_passed_if_required",
+        "title": "Required verification passed",
+        "source": "norm-profile",
+        "type": "verification-result",
+        "severity": "blocking",
+        "status": "missing",
+        "reason": "No verification evidence was captured to bind to declared command \"python verify.py\".",
+        "requiredWhen": "task.verification.commands.length > 0",
+        "requiredEvidence": [
+          "verification_exit_code",
+          "verification_output"
+        ],
+        "evidenceRefs": [],
+        "requiredAuthority": "A0",
+        "profile": {
+          "id": "data-analysis/v0",
+          "version": "0"
+        },
+        "closureId": "verification_passed",
+        "proofGap": {
+          "kind": "missing_verification_command",
+          "reason": "No verification evidence was captured to bind to declared command \"python verify.py\"."
+        }
       }
     ],
     "sourceSummary": {
-      "norm-profile": 4
+      "norm-profile": 5
     },
     "verificationCommandMatch": {
       "declaredCommands": [
@@ -175,7 +201,7 @@
     }
   },
   "obligationSourceSummary": {
-    "norm-profile": 4
+    "norm-profile": 5
   },
   "schemaContracts": {
     "version": "0.8.1",
@@ -350,7 +376,7 @@
     },
     {
       "id": "data_schema_declared",
-      "title": "Data Schema file is declared in the workspace",
+      "title": "Data schema review inputs are present",
       "status": "satisfied",
       "blocking": true,
       "requiredAuthority": "A0",
@@ -364,7 +390,7 @@
     },
     {
       "id": "chart_provenance_traceable",
-      "title": "Chart claims have clear data cleaning and filtering traceability",
+      "title": "Provenance review inputs are present",
       "status": "open",
       "blocking": true,
       "requiredAuthority": "A0",
@@ -374,7 +400,7 @@
     },
     {
       "id": "causal_logic_respected",
-      "title": "Causal logic in the final answer is backed by rigorous statistical evidence",
+      "title": "Causal logic review inputs are present",
       "status": "open",
       "blocking": true,
       "requiredAuthority": "A0",
@@ -385,6 +411,16 @@
         "host_final_answer"
       ],
       "reason": "Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected."
+    },
+    {
+      "id": "verification_passed",
+      "title": "Required verification passed",
+      "status": "open",
+      "blocking": true,
+      "requiredAuthority": "A0",
+      "providedAuthorities": [],
+      "evidenceIds": [],
+      "reason": "No verification evidence was captured to bind to declared command \"python verify.py\"."
     }
   ],
   "evidenceBindings": [
@@ -528,6 +564,36 @@
       "reason": "Required evidence file verification_output is missing."
     },
     {
+      "obligationId": "verification_passed",
+      "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "verification_passed_if_required",
+        "kind": "missing_file",
+        "reason": "Required evidence file verification_exit_code is missing.",
+        "requiredEvidenceKind": "verification_exit_code",
+        "evidenceId": "verification_exit_code"
+      },
+      "reason": "Required evidence file verification_exit_code is missing."
+    },
+    {
+      "obligationId": "verification_passed",
+      "requiredEvidenceKind": "verification_output",
+      "evidenceId": "verification_output",
+      "bindingStatus": "missing",
+      "requiredAuthority": "A0",
+      "proofGap": {
+        "obligationId": "verification_passed_if_required",
+        "kind": "missing_file",
+        "reason": "Required evidence file verification_output is missing.",
+        "requiredEvidenceKind": "verification_output",
+        "evidenceId": "verification_output"
+      },
+      "reason": "Required evidence file verification_output is missing."
+    },
+    {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "requiredEvidenceKind": "verification_command",
       "bindingStatus": "missing",
@@ -601,6 +667,20 @@
       "evidenceId": "verification_output"
     },
     {
+      "obligationId": "verification_passed",
+      "kind": "missing_file",
+      "reason": "Required evidence file verification_exit_code is missing.",
+      "requiredEvidenceKind": "verification_exit_code",
+      "evidenceId": "verification_exit_code"
+    },
+    {
+      "obligationId": "verification_passed",
+      "kind": "missing_file",
+      "reason": "Required evidence file verification_output is missing.",
+      "requiredEvidenceKind": "verification_output",
+      "evidenceId": "verification_output"
+    },
+    {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "kind": "missing_verification_command",
       "reason": "No verification evidence was captured to bind to declared command \"python verify.py\".",
@@ -621,28 +701,33 @@
       "obligationId": "causal_logic_respected",
       "kind": "untrusted_evidence",
       "reason": "Required A0 evidence but received weaker authority."
+    },
+    {
+      "obligationId": "verification_passed",
+      "kind": "missing_verification_command",
+      "reason": "No verification evidence was captured to bind to declared command \"python verify.py\"."
     }
   ],
   "summary": {
     "statusCounts": {
-      "open": 2,
+      "open": 3,
       "satisfied": 2,
       "failed": 0,
       "not_proven": 0,
       "waived": 0
     },
-    "openCount": 2,
+    "openCount": 3,
     "failedCount": 0,
-    "proofGapCount": 12
+    "proofGapCount": 15
   },
   "derivation": {
     "verdictStatus": "not_proven",
-    "blockingProblemCount": 2,
+    "blockingProblemCount": 3,
     "failedBlockingObligationCount": 0,
-    "missingBlockingObligationCount": 2,
-    "blockingProofGapCount": 11,
+    "missingBlockingObligationCount": 3,
+    "blockingProofGapCount": 14,
     "failedBlockingProofGapCount": 0,
-    "summary": "2 blocking obligation(s) are open or failed; 11 blocking proof gap(s) remain.",
+    "summary": "3 blocking obligation(s) are open or failed; 14 blocking proof gap(s) remain.",
     "ledgerStatus": "not_proven",
     "inputVerdictStatus": "not_proven"
   }

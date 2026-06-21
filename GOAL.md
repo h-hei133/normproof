@@ -1,139 +1,136 @@
-Project Milestone: v0.15.1 - Tighten Closure Contracts and Not-Proven Semantics
+Project Milestone: v0.15.2 - Pure Presence Closure and Semantic Wording Cleanup
 
 1. Purpose
 
-v0.15 created the compiled proof path and closure boundary.
+v0.15.2 is a mandatory cleanup.
 
-v0.15.1 is a small hardening pass.
+v0.15.1 tightened closure contracts, but one contract is still not strict enough.
 
-The goal is to tighten the new boundary before any new capability work.
+The closure id evidence_presence_only must mean evidence presence only.
 
-This milestone must not add new domains, new host integrations, broad rewrites, or automatic repair execution.
+It must not perform verification exit code semantics.
 
-2. Main Outcomes
+It must not imply that complex domain claims are semantically proven.
 
-At the end of this milestone:
+This milestone is not optional hardening. It is required before moving to any new capability.
 
-- Every norm profile obligation template must declare a closureId.
-- Compiled evaluation must not silently fall back to a generic closure when closureId is missing.
-- Unknown closureId must produce a clear not_proven result or validation error, never proven.
-- Missing active blocking proof must produce terminal not_proven, not partial.
-- Partial must be reserved for non-blocking or future continuation cases.
-- Generic evidence closure must be explicitly presence-only.
-- New closure code should prefer typed evidence read results for key text checks.
-- Guardrail tests must prove these semantics.
+2. Required Outcomes
 
-3. Closure Contract
+This milestone is complete only when all of the following are true:
 
-Make closureId required in:
+- evidence_presence_only checks only required evidence presence
+- evidence_presence_only does not read verification exit code content
+- evidence_presence_only does not fail because verification exit code is nonzero
+- verification exit code semantics live only in explicit verification closure logic
+- generic_evidence_rules is removed from the active closure evaluator map
+- no current norm profile uses generic_evidence_rules
+- data-analysis and paper-writing presence-only obligations use wording that says inputs or evidence are present
+- data-analysis and paper-writing presence-only obligations do not claim deep semantic proof
+- tests prove the separation between presence-only closure and verification closure
+- all required checks pass
 
-- norm profile TypeScript types
-- norm profile parser
-- norm profile schema
-- existing norm pack profiles
-- tests that build raw profiles
+3. Evidence Presence Closure Contract
 
-Remove the implicit default closure fallback from compiled evaluation.
+The evidence_presence_only closure must do exactly this:
 
-If a profile wants generic evidence presence behavior, it must explicitly declare a generic presence closure id.
+- inspect each required evidence id
+- confirm that a matching evidence pointer is present
+- collect present evidence ids
+- report missing evidence ids
+- return satisfied only when all required evidence pointers are present
+- return missing when any required evidence pointer is absent
 
-Unknown closureId behavior must be clear and safe.
+It must not:
 
-Acceptable behavior:
+- parse file content
+- read verification exit code content
+- decide whether tests passed
+- decide whether claims are true
+- decide whether charts are traceable
+- decide whether causal logic is rigorous
+- decide whether citations are valid
+- decide whether ethics declarations are sufficient
+- use final answer text as semantic proof
 
-- profile validation rejects unknown closureId, or
-- compiled evaluation marks the obligation missing with a proof gap
+If required evidence includes verification_exit_code, evidence_presence_only may confirm that the pointer exists, but it must not inspect whether the value is zero.
 
-Unacceptable behavior:
+4. Verification Closure Contract
 
-- unknown closureId becomes satisfied
-- missing closureId becomes satisfied
-- missing closureId silently uses a default closure
+Verification pass or fail semantics belong only in explicit verification closure logic.
 
-4. Generic Presence Closure
+The verification closure may read verification exit code content.
 
-Clarify the generic closure.
+The verification closure may return failed when exit code is nonzero.
 
-It should mean only:
+The verification closure may return missing when exit code is missing, unreadable, oversized, or invalid.
 
-Required evidence pointers are present and have enough metadata to be considered captured.
+This behavior must not be shared with evidence_presence_only.
 
-It must not claim deep semantic validation.
+5. Remove Generic Alias
 
-Rename or adjust the generic closure id if useful so its name communicates evidence presence only.
+generic_evidence_rules must not remain as an active accepted closure id.
 
-Update data-analysis and paper-writing profiles if needed so their closure ids stay explicit.
+Remove it from the evaluator map.
 
-Reports and ledger reasons should not imply that complex domain semantics were proven by generic presence alone.
+Remove the wrapper function if it exists only for alias compatibility.
 
-5. Terminal Verdict Semantics
+Add tests that a profile using generic_evidence_rules does not become proven.
 
-Tighten verdict aggregation.
+The acceptable behavior is a clear not_proven result with an unknown closure reason, or a validation failure if closure validation is centralized.
 
-If any active blocking obligation is missing, terminal verdict should be not_proven unless a blocking failed condition makes it failed.
+Do not keep compatibility for this alias.
 
-A failed blocking obligation still produces failed.
+6. Profile Wording Cleanup
 
-A fully satisfied blocking set produces proven.
+Update data-analysis and paper-writing profiles so presence-only obligations do not overclaim.
 
-Partial should not be used merely because some obligations are satisfied while another active blocking obligation is missing.
+Use wording that makes the obligation clearly about captured inputs or review evidence being present.
 
-Update fixtures and tests that currently expect partial for missing blocking proof.
+Examples of acceptable meaning:
 
-6. Typed Evidence Reads
+- analysis input evidence is present
+- provenance review inputs are present
+- claim review evidence is present
+- ethics review evidence is present
+- figure source review evidence is present
 
-Use typed evidence read results in the most important closure checks:
+Do not claim that causal logic, claim truth, ethics compliance, or figure provenance is fully proven by evidence presence alone.
 
-- final answer exists and non-empty
-- verification exit code check
-- package scripts JSON check
+7. Tests Required
 
-Do not rely only on empty string behavior for these checks.
+Add or update tests proving:
 
-Preserve pointer error causes.
+- evidence_presence_only returns satisfied when required evidence pointers are present even if verification_exit_code content is nonzero
+- evidence_presence_only does not call the evidence reader for verification_exit_code content
+- explicit verification closure returns failed when verification_exit_code content is nonzero
+- generic_evidence_rules is not accepted as a successful active closure id
+- data-analysis and paper-writing profiles use evidence_presence_only and do not use the removed alias
+- missing required evidence under evidence_presence_only returns not_proven through the terminal verdict
+- all existing compatibility tests still pass
 
-Missing, unreadable, oversized, invalid, and read_error states must remain visible in proof gaps when relevant.
+These tests are required. Do not skip them.
 
-7. File Structure Cleanup
+8. Scope Limits
+
+Do not add new domains.
+
+Do not add new host integrations.
+
+Do not add new runtime services.
 
 Do not perform a broad rewrite.
 
-It is acceptable to split src/engine/closure-rules.ts only if the split is small and improves clarity.
+Do not change RunInputs.
 
-If splitting, keep names local and simple.
+Do not relax not_proven behavior.
 
-No new product scope.
+Do not weaken obligations to make tests pass.
 
-No new service layer.
+Do not reintroduce implicit closure fallback.
 
-No new host integration.
+Do not add files or content containing the user specified banned terms.
 
-8. Guardrail Tests
-
-Add or update tests for:
-
-- closureId is required in profile parsing
-- missing closureId cannot compile silently
-- unknown closureId cannot become proven
-- generic presence closure does not claim complex semantic proof
-- missing blocking proof returns not_proven
-- failed blocking proof returns failed
-- all blocking obligations satisfied returns proven
-- final answer alone cannot close verification or mutation obligations
-- typed read errors remain visible through proof gaps
-- old compatibility behavior remains protected
-
-9. Documentation and Fixtures
-
-Update fixtures only where the verdict semantics intentionally changed from partial to not_proven.
-
-Keep fixture updates focused.
-
-Update README only if public semantics changed and the current text would become misleading.
-
-Do not write short-term process instructions into AGENTS.md.
-
-10. Verification
+9. Verification
 
 Before claiming completion, run:
 
@@ -141,10 +138,12 @@ Before claiming completion, run:
 - npm test
 - git diff --check
 
-If any command fails, the milestone is not done.
+All three must pass.
 
-11. Commit Permission
+If any command fails, the milestone is not complete.
 
-If all required checks pass, commit the completed v0.15.1 hardening work.
+10. Commit Permission
 
-Use a concise commit message.
+If and only if all required outcomes are implemented and all required checks pass, commit the work.
+
+Use a concise commit message for v0.15.2 pure presence closure cleanup.

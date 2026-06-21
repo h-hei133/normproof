@@ -14,7 +14,7 @@
     },
     {
       "id": "data_schema_declared",
-      "title": "Data Schema file is declared in the workspace",
+      "title": "Data schema review inputs are present",
       "blocking": true,
       "status": "satisfied",
       "evidenceIds": [
@@ -24,7 +24,7 @@
     },
     {
       "id": "chart_provenance_traceable",
-      "title": "Chart claims have clear data cleaning and filtering traceability",
+      "title": "Provenance review inputs are present",
       "blocking": true,
       "status": "satisfied",
       "evidenceIds": [
@@ -37,7 +37,7 @@
     },
     {
       "id": "causal_logic_respected",
-      "title": "Causal logic in the final answer is backed by rigorous statistical evidence",
+      "title": "Causal logic review inputs are present",
       "blocking": true,
       "status": "satisfied",
       "evidenceIds": [
@@ -47,6 +47,17 @@
         "verification_output"
       ],
       "reason": "Required evidence [host_final_answer, data_analysis_assertions, verification_exit_code, verification_output] for causal_logic_respected is present."
+    },
+    {
+      "id": "verification_passed",
+      "title": "Required verification passed",
+      "blocking": true,
+      "status": "satisfied",
+      "evidenceIds": [
+        "verification_exit_code",
+        "verification_output"
+      ],
+      "reason": "The captured verification exit code is 0."
     }
   ],
   "evidence": [

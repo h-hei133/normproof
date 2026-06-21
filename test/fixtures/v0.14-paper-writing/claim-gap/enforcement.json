@@ -7,32 +7,18 @@
   "didBlock": false,
   "exitCode": 0,
   "reason": "Shadow mode records that the proof verdict would block in blocking mode but does not block.",
-  "openBlockingObligationCount": 3,
+  "openBlockingObligationCount": 1,
   "openBlockingObligations": [
     {
-      "id": "claim_evidence_traceable",
-      "title": "Every core academic claim is backed by a valid citation or data source",
+      "id": "verification_passed",
+      "title": "Required verification passed",
       "status": "failed",
-      "reason": "Verification failed with exit code 1."
-    },
-    {
-      "id": "ethics_compliance_satisfied",
-      "title": "Ethics, compliance, and conflict of interest declarations are satisfied",
-      "status": "failed",
-      "reason": "Verification failed with exit code 1."
-    },
-    {
-      "id": "figure_source_tracked",
-      "title": "All figures have clear data source linkages and provenance",
-      "status": "failed",
-      "reason": "Verification failed with exit code 1."
+      "reason": "Verification command \"python verify.py\" failed with exit code 1."
     }
   ],
   "proofGapSummary": [
-    "claim_evidence_traceable: failed - Verification failed with exit code 1.",
-    "ethics_compliance_satisfied: failed - Verification failed with exit code 1.",
-    "figure_source_tracked: failed - Verification failed with exit code 1."
+    "verification_passed: failed - Verification command \"python verify.py\" failed with exit code 1."
   ],
   "repairPlanAvailable": false,
-  "createdAt": "2026-06-20T10:13:09.604Z"
+  "createdAt": "2026-06-21T04:05:28.999Z"
 }

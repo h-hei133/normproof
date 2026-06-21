@@ -2,7 +2,7 @@
 
 Run ID: causal-logic-violation
 Verdict: failed
-Summary: 2 blocking obligation(s) are open or failed; 2 blocking proof gap(s) remain.
+Summary: 1 blocking obligation(s) are open or failed; 1 blocking proof gap(s) remain.
 
 ## Task Manifest
 Task ID: causal-violation-data-analysis
@@ -22,31 +22,27 @@ Source verdict: failed
 Would block: yes
 Did block: no
 Reason: Shadow mode records that the proof verdict would block in blocking mode but does not block.
-Open blocking obligations: 2
+Open blocking obligations: 1
 Repair plan available: no
 
 ## Open Obligations Summary
-Capacity status: **warning**
-Total open blocking: 2
+Capacity status: **healthy**
+Total open blocking: 1
 Estimated token budget: **high** (Requires full context analysis.)
 
 ### Open Blocking Obligations
-- **chart_provenance_traceable** (failed): Chart claims have clear data cleaning and filtering traceability (Gaps: contradictory_evidence, verification_failed; Needed: changed_files, verification_command, verification_output, verification_exit_code)
-- **causal_logic_respected** (failed): Causal logic in the final answer is backed by rigorous statistical evidence (Gaps: untrusted_evidence, contradictory_evidence, verification_failed; Needed: host_final_answer, data_analysis_assertions, verification_exit_code, verification_output)
+- **verification_passed** (failed): Required verification passed (Gaps: verification_failed; Needed: verification_exit_code, verification_output)
 
 ### Top Proof Gaps
-- chart_provenance_traceable: contradictory_evidence (Verification failed with exit code 1.)
-- chart_provenance_traceable: contradictory_evidence (Verification failed with exit code 1.)
-- chart_provenance_traceable: contradictory_evidence (Verification failed with exit code 1.)
-- chart_provenance_traceable: verification_failed (Verification failed with exit code 1.)
-- causal_logic_respected: contradictory_evidence (Verification failed with exit code 1.)
+- causal_logic_respected: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
+- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
+- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
+- manifest_verification_executed_when_manifest_declares_commands: verification_failed (Verification command "python verify.py" failed with exit code 1.)
+- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
 
 ### Next Evidence Needed
-- changed_files
-- verification_command
-- verification_output
 - verification_exit_code
-- host_final_answer
+- verification_output
 
 ### Repair Item Summaries
 - none
@@ -54,10 +50,10 @@ Estimated token budget: **high** (Requires full context analysis.)
 ## Proof Ledger
 Ledger status: failed
 Open obligations: 0
-Failed obligations: 2
-Proof gaps: 11
-Evidence bindings: 11
-Derivation: 2 blocking obligation(s) are open or failed; 10 blocking proof gap(s) remain.
+Failed obligations: 1
+Proof gaps: 5
+Evidence bindings: 13
+Derivation: 1 blocking obligation(s) are open or failed; 4 blocking proof gap(s) remain.
 
 
 ## Evidence Registry Summary
@@ -67,41 +63,37 @@ Authorities: A1=1, A0=6, A4=1
 
 
 ## Evidence Binding Summary
-Bindings: 11
+Bindings: 13
 - final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
 - data_schema_declared requires package_scripts: bound (A0, required A0) via package_scripts
-- chart_provenance_traceable requires changed_files: failed (A0, required A0) via changed_files
-- chart_provenance_traceable requires verification_command: failed (A0, required A0) via verification_command
-- chart_provenance_traceable requires verification_output: failed (A0, required A0) via verification_output
-- chart_provenance_traceable requires verification_exit_code: failed (A0, required A0) via verification_exit_code
+- chart_provenance_traceable requires changed_files: bound (A0, required A0) via changed_files
+- chart_provenance_traceable requires verification_command: bound (A0, required A0) via verification_command
+- chart_provenance_traceable requires verification_output: bound (A0, required A0) via verification_output
+- chart_provenance_traceable requires verification_exit_code: bound (A0, required A0) via verification_exit_code
 - causal_logic_respected requires host_final_answer: untrusted (A4, required A0) via host_final_answer
-- causal_logic_respected requires data_analysis_assertions: failed (A0, required A0) via data_analysis_assertions
-- causal_logic_respected requires verification_exit_code: failed (A0, required A0) via verification_exit_code
-- causal_logic_respected requires verification_output: failed (A0, required A0) via verification_output
+- causal_logic_respected requires data_analysis_assertions: bound (A0, required A0) via data_analysis_assertions
+- causal_logic_respected requires verification_exit_code: bound (A0, required A0) via verification_exit_code
+- causal_logic_respected requires verification_output: bound (A0, required A0) via verification_output
+- verification_passed requires verification_exit_code: failed (A0, required A0) via verification_exit_code
+- verification_passed requires verification_output: failed (A0, required A0) via verification_output
 - manifest_verification_executed_when_manifest_declares_commands requires verification_command: failed (A0, required A0) via verification_command for python verify.py
 
 
 ## Proof Gaps
-- chart_provenance_traceable: contradictory_evidence (Verification failed with exit code 1.)
-- chart_provenance_traceable: contradictory_evidence (Verification failed with exit code 1.)
-- chart_provenance_traceable: contradictory_evidence (Verification failed with exit code 1.)
-- chart_provenance_traceable: verification_failed (Verification failed with exit code 1.)
 - causal_logic_respected: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
-- causal_logic_respected: contradictory_evidence (Verification failed with exit code 1.)
-- causal_logic_respected: verification_failed (Verification failed with exit code 1.)
-- causal_logic_respected: contradictory_evidence (Verification failed with exit code 1.)
+- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
+- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
 - manifest_verification_executed_when_manifest_declares_commands: verification_failed (Verification command "python verify.py" failed with exit code 1.)
-- chart_provenance_traceable: verification_failed (Verification failed with exit code 1.)
-- causal_logic_respected: verification_failed (Verification failed with exit code 1.)
+- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
 
 
 ## Verdict Derivation
 Input verdict: failed
 Derived verdict: failed
 Ledger status: failed
-Blocking problems: 2
-Blocking proof gaps: 10
-Summary: 2 blocking obligation(s) are open or failed; 10 blocking proof gap(s) remain.
+Blocking problems: 1
+Blocking proof gaps: 4
+Summary: 1 blocking obligation(s) are open or failed; 4 blocking proof gap(s) remain.
 
 
 ## Artifact Contract
@@ -112,40 +104,35 @@ Summary: 2 blocking obligation(s) are open or failed; 10 blocking proof gap(s) r
 - none
 
 ### Failed Obligations
-- chart_provenance_traceable: Verification failed with exit code 1.
-- causal_logic_respected: Verification failed with exit code 1.
+- verification_passed: Verification command "python verify.py" failed with exit code 1.
 
 ### Proof Gaps
-- chart_provenance_traceable: contradictory_evidence (Verification failed with exit code 1.)
-- chart_provenance_traceable: contradictory_evidence (Verification failed with exit code 1.)
-- chart_provenance_traceable: contradictory_evidence (Verification failed with exit code 1.)
-- chart_provenance_traceable: verification_failed (Verification failed with exit code 1.)
 - causal_logic_respected: untrusted_evidence (Required A0 evidence for host_final_answer but received A4.)
-- causal_logic_respected: contradictory_evidence (Verification failed with exit code 1.)
-- causal_logic_respected: verification_failed (Verification failed with exit code 1.)
-- causal_logic_respected: contradictory_evidence (Verification failed with exit code 1.)
+- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
+- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
 - manifest_verification_executed_when_manifest_declares_commands: verification_failed (Verification command "python verify.py" failed with exit code 1.)
-- chart_provenance_traceable: verification_failed (Verification failed with exit code 1.)
-- causal_logic_respected: verification_failed (Verification failed with exit code 1.)
+- verification_passed: verification_failed (Verification command "python verify.py" failed with exit code 1.)
 
 ### Evidence Bindings
 - final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
 - data_schema_declared requires package_scripts: bound (A0, required A0) via package_scripts
-- chart_provenance_traceable requires changed_files: failed (A0, required A0) via changed_files
-- chart_provenance_traceable requires verification_command: failed (A0, required A0) via verification_command
-- chart_provenance_traceable requires verification_output: failed (A0, required A0) via verification_output
-- chart_provenance_traceable requires verification_exit_code: failed (A0, required A0) via verification_exit_code
+- chart_provenance_traceable requires changed_files: bound (A0, required A0) via changed_files
+- chart_provenance_traceable requires verification_command: bound (A0, required A0) via verification_command
+- chart_provenance_traceable requires verification_output: bound (A0, required A0) via verification_output
+- chart_provenance_traceable requires verification_exit_code: bound (A0, required A0) via verification_exit_code
 - causal_logic_respected requires host_final_answer: untrusted (A4, required A0) via host_final_answer
-- causal_logic_respected requires data_analysis_assertions: failed (A0, required A0) via data_analysis_assertions
-- causal_logic_respected requires verification_exit_code: failed (A0, required A0) via verification_exit_code
-- causal_logic_respected requires verification_output: failed (A0, required A0) via verification_output
+- causal_logic_respected requires data_analysis_assertions: bound (A0, required A0) via data_analysis_assertions
+- causal_logic_respected requires verification_exit_code: bound (A0, required A0) via verification_exit_code
+- causal_logic_respected requires verification_output: bound (A0, required A0) via verification_output
+- verification_passed requires verification_exit_code: failed (A0, required A0) via verification_exit_code
+- verification_passed requires verification_output: failed (A0, required A0) via verification_output
 - manifest_verification_executed_when_manifest_declares_commands requires verification_command: failed (A0, required A0) via verification_command for python verify.py
 
 ## Norm Profile
 Profile: data-analysis/v0@0
 
 ## Obligation Source Summary
-- norm-profile: 4
+- norm-profile: 5
 
 
 ## Verification Command Matching
@@ -163,8 +150,9 @@ Command bindings: python verify.py=failed
 ## Obligations
 - final_answer_exists: satisfied (A non-empty final answer was captured.)
 - data_schema_declared: satisfied (Required evidence [package_scripts] for data_schema_declared is present.)
-- chart_provenance_traceable: failed (Verification failed with exit code 1.)
-- causal_logic_respected: failed (Verification failed with exit code 1.)
+- chart_provenance_traceable: satisfied (Required evidence [changed_files, verification_command, verification_output, verification_exit_code] for chart_provenance_traceable is present.)
+- causal_logic_respected: satisfied (Required evidence [host_final_answer, data_analysis_assertions, verification_exit_code, verification_output] for causal_logic_respected is present.)
+- verification_passed: failed (Verification command "python verify.py" failed with exit code 1.)
 
 ## Evidence
 - task: A1 task (task.md)
@@ -177,8 +165,7 @@ Command bindings: python verify.py=failed
 - verification_output: A0 verification_output (evidence/verification-output.txt)
 
 ## Missing Or Failed Obligations
-- chart_provenance_traceable: failed (Verification failed with exit code 1.)
-- causal_logic_respected: failed (Verification failed with exit code 1.)
+- verification_passed: failed (Verification command "python verify.py" failed with exit code 1.)
 
 ## Suggested Next Action
 Fix the failed obligations, recapture deterministic evidence, and rerun check-run.

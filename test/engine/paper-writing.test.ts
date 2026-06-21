@@ -27,16 +27,23 @@ describe("Paper Writing Norm Pack v0 e2e checks", () => {
     const result = await writeRunArtifacts(runDir);
 
     expect(result.verdict.status).toBe("failed");
+
+    // Under v0.15.2, claim_evidence_traceable is presence-only and is satisfied
     const claimOb = result.verdict.obligations.find((o) => o.id === "claim_evidence_traceable");
     expect(claimOb).toBeDefined();
-    expect(claimOb?.status).toBe("failed");
-    expect(claimOb?.reason).toContain("Verification failed with exit code 1");
+    expect(claimOb?.status).toBe("satisfied");
+
+    // Verification obligation failed
+    const verifOb = result.verdict.obligations.find((o) => o.id === "verification_passed");
+    expect(verifOb).toBeDefined();
+    expect(verifOb?.status).toBe("failed");
+    expect(verifOb?.reason).toContain("exit code 1");
 
     // Verify proof gaps contain verification_failed
     expect(result.ledger.proofGaps).toContainEqual(
       expect.objectContaining({
         kind: "verification_failed",
-        reason: expect.stringContaining("Verification failed with exit code 1")
+        reason: expect.stringContaining("exit code 1")
       })
     );
   });
@@ -46,9 +53,14 @@ describe("Paper Writing Norm Pack v0 e2e checks", () => {
     const result = await writeRunArtifacts(runDir);
 
     expect(result.verdict.status).toBe("failed");
+
     const ethicsOb = result.verdict.obligations.find((o) => o.id === "ethics_compliance_satisfied");
     expect(ethicsOb).toBeDefined();
-    expect(ethicsOb?.status).toBe("failed");
-    expect(ethicsOb?.reason).toContain("Verification failed with exit code 1");
+    expect(ethicsOb?.status).toBe("satisfied");
+
+    const verifOb = result.verdict.obligations.find((o) => o.id === "verification_passed");
+    expect(verifOb).toBeDefined();
+    expect(verifOb?.status).toBe("failed");
+    expect(verifOb?.reason).toContain("exit code 1");
   });
 });

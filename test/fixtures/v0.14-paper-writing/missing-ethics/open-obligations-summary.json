@@ -5,55 +5,17 @@
   "enforcementMode": "shadow",
   "wouldBlock": true,
   "didBlock": false,
-  "openBlockingObligationCount": 3,
+  "openBlockingObligationCount": 1,
   "openBlockingObligations": [
     {
-      "obligationId": "claim_evidence_traceable",
-      "title": "Every core academic claim is backed by a valid citation or data source",
+      "obligationId": "verification_passed",
+      "title": "Required verification passed",
       "status": "failed",
       "blocking": true,
       "topGapTypes": [
-        "untrusted_evidence",
-        "contradictory_evidence",
         "verification_failed"
       ],
       "neededEvidence": [
-        "host_final_answer",
-        "claim_map",
-        "verification_exit_code",
-        "verification_output"
-      ],
-      "repairItemIds": []
-    },
-    {
-      "obligationId": "ethics_compliance_satisfied",
-      "title": "Ethics, compliance, and conflict of interest declarations are satisfied",
-      "status": "failed",
-      "blocking": true,
-      "topGapTypes": [
-        "untrusted_evidence",
-        "verification_failed",
-        "contradictory_evidence"
-      ],
-      "neededEvidence": [
-        "host_final_answer",
-        "verification_exit_code",
-        "verification_output"
-      ],
-      "repairItemIds": []
-    },
-    {
-      "obligationId": "figure_source_tracked",
-      "title": "All figures have clear data source linkages and provenance",
-      "status": "failed",
-      "blocking": true,
-      "topGapTypes": [
-        "untrusted_evidence",
-        "verification_failed",
-        "contradictory_evidence"
-      ],
-      "neededEvidence": [
-        "host_final_answer",
         "verification_exit_code",
         "verification_output"
       ],
@@ -62,44 +24,41 @@
   ],
   "topProofGaps": [
     {
-      "obligationId": "claim_evidence_traceable",
-      "kind": "contradictory_evidence",
-      "reason": "Verification failed with exit code 1.",
-      "requiredEvidenceKind": "claim_map",
-      "evidenceId": "claim_map"
-    },
-    {
-      "obligationId": "claim_evidence_traceable",
+      "obligationId": "verification_passed",
       "kind": "verification_failed",
-      "reason": "Verification failed with exit code 1.",
+      "reason": "Verification command \"python verify.py\" failed with exit code 1.",
       "requiredEvidenceKind": "verification_exit_code",
       "evidenceId": "verification_exit_code"
     },
     {
-      "obligationId": "claim_evidence_traceable",
-      "kind": "contradictory_evidence",
-      "reason": "Verification failed with exit code 1.",
-      "requiredEvidenceKind": "verification_output",
-      "evidenceId": "verification_output"
-    },
-    {
-      "obligationId": "ethics_compliance_satisfied",
+      "obligationId": "verification_passed",
       "kind": "verification_failed",
-      "reason": "Verification failed with exit code 1.",
-      "requiredEvidenceKind": "verification_exit_code",
-      "evidenceId": "verification_exit_code"
-    },
-    {
-      "obligationId": "ethics_compliance_satisfied",
-      "kind": "contradictory_evidence",
-      "reason": "Verification failed with exit code 1.",
+      "reason": "Verification command \"python verify.py\" failed with exit code 1.",
       "requiredEvidenceKind": "verification_output",
       "evidenceId": "verification_output"
+    },
+    {
+      "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
+      "kind": "verification_failed",
+      "reason": "Verification command \"python verify.py\" failed with exit code 1.",
+      "requiredEvidenceKind": "verification_command",
+      "evidenceId": "verification_command",
+      "declaredCommand": "python verify.py"
+    },
+    {
+      "obligationId": "verification_passed",
+      "kind": "verification_failed",
+      "reason": "Verification command \"python verify.py\" failed with exit code 1."
+    },
+    {
+      "obligationId": "claim_evidence_traceable",
+      "kind": "untrusted_evidence",
+      "reason": "Required A0 evidence for host_final_answer but received A4.",
+      "requiredEvidenceKind": "host_final_answer",
+      "evidenceId": "host_final_answer"
     }
   ],
   "nextEvidenceNeeded": [
-    "host_final_answer",
-    "claim_map",
     "verification_exit_code",
     "verification_output"
   ],
@@ -112,8 +71,8 @@
   },
   "scopeHints": {
     "capacityStatus": "warning",
-    "totalGapsCount": 14,
-    "totalObligationsCount": 3,
+    "totalGapsCount": 7,
+    "totalObligationsCount": 1,
     "totalRepairItemsCount": 0,
     "isTruncated": true,
     "message": "Some items have been truncated to fit safety limits."
@@ -123,5 +82,5 @@
     "recommendedLimit": 8000,
     "contextSizeRecommendation": "Requires full context analysis."
   },
-  "createdAt": "2026-06-20T10:13:09.615Z"
+  "createdAt": "2026-06-21T04:05:29.017Z"
 }

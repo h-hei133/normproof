@@ -15,7 +15,7 @@
     },
     {
       "id": "claim_evidence_traceable",
-      "title": "Every core academic claim is backed by a valid citation or data source",
+      "title": "Claim review evidence is present",
       "type": "claim-traceability",
       "severity": "blocking",
       "requiredWhen": "always",
@@ -24,7 +24,7 @@
     },
     {
       "id": "ethics_compliance_satisfied",
-      "title": "Ethics, compliance, and conflict of interest declarations are satisfied",
+      "title": "Ethics review evidence is present",
       "type": "ethics-compliance",
       "severity": "blocking",
       "requiredWhen": "always",
@@ -33,12 +33,21 @@
     },
     {
       "id": "figure_source_tracked",
-      "title": "All figures have clear data source linkages and provenance",
+      "title": "Figure source review evidence is present",
       "type": "figure-provenance",
       "severity": "blocking",
       "requiredWhen": "always",
       "requiredEvidence": ["host_final_answer", "verification_exit_code", "verification_output"],
       "closureId": "evidence_presence_only"
+    },
+    {
+      "id": "verification_passed_if_required",
+      "title": "Required verification passed",
+      "type": "verification-result",
+      "severity": "blocking",
+      "requiredWhen": "task.verification.commands.length > 0",
+      "requiredEvidence": ["verification_exit_code", "verification_output"],
+      "closureId": "verification_passed"
     }
   ]
 }

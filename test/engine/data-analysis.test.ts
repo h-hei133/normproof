@@ -27,16 +27,23 @@ describe("Data Analysis Norm Pack v0 e2e checks", () => {
     const result = await writeRunArtifacts(runDir);
 
     expect(result.verdict.status).toBe("failed");
+
+    // Under v0.15.2, causal_logic_respected is a presence-only check and is satisfied
     const causalOb = result.verdict.obligations.find((o) => o.id === "causal_logic_respected");
     expect(causalOb).toBeDefined();
-    expect(causalOb?.status).toBe("failed");
-    expect(causalOb?.reason).toContain("Verification failed with exit code 1");
+    expect(causalOb?.status).toBe("satisfied");
 
-    // Verify proof gaps contain contradictory_evidence
+    // The run fails because the explicit verification_passed obligation failed
+    const verifOb = result.verdict.obligations.find((o) => o.id === "verification_passed");
+    expect(verifOb).toBeDefined();
+    expect(verifOb?.status).toBe("failed");
+    expect(verifOb?.reason).toContain("exit code 1");
+
+    // Verify proof gaps contain verification_failed
     expect(result.ledger.proofGaps).toContainEqual(
       expect.objectContaining({
         kind: "verification_failed",
-        reason: expect.stringContaining("Verification failed with exit code 1")
+        reason: expect.stringContaining("exit code 1")
       })
     );
   });
