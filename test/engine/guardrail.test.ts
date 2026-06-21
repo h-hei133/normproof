@@ -669,8 +669,140 @@ describe("engine guardrails", () => {
 
   it("closure registry still dispatches every current closure id", async () => {
     const { CLOSURE_EVALUATORS } = await import("../../src/engine/closures/registry.js");
-    expect(CLOSURE_EVALUATORS.final_answer_exists).toBeDefined();
-    expect(CLOSURE_EVALUATORS.verification_passed).toBeDefined();
-    expect(CLOSURE_EVALUATORS.evidence_presence_only).toBeDefined();
+
+    // Load the three current norm profiles
+    const softwareCompletion = await loadNormProfile("software-completion-v0");
+    const dataAnalysis = await loadNormProfile("data-analysis/v0");
+    const paperWriting = await loadNormProfile("paper-writing/v0");
+
+    // Collect all declared closureIds
+    const closureIds = new Set<string>();
+    for (const t of softwareCompletion.obligationTemplates) {
+      closureIds.add(t.closureId);
+    }
+    for (const t of dataAnalysis.obligationTemplates) {
+      closureIds.add(t.closureId);
+    }
+    for (const t of paperWriting.obligationTemplates) {
+      closureIds.add(t.closureId);
+    }
+
+    // Assert every declared closureId has a registered evaluator
+    expect(closureIds.size).toBeGreaterThan(0);
+    for (const cid of closureIds) {
+      expect(CLOSURE_EVALUATORS[cid]).toBeDefined();
+    }
+
+    // Assert removed closure ids are not accepted
+    expect(CLOSURE_EVALUATORS.generic_evidence_rules).toBeUndefined();
+  });
+
+  it("buildProofLedger throws a contract error if a verdict obligation has no compiled match", async () => {
+    const { buildProofLedger } = await import("../../src/core/proof-ledger.js");
+
+    const verdict = {
+      runId: "ledger-run",
+      status: "proven" as const,
+      obligations: [
+        {
+          id: "ob_no_match",
+          title: "Ob Title",
+          blocking: true,
+          status: "satisfied" as const,
+          evidenceIds: ["final_answer"],
+          reason: "reason"
+        }
+      ],
+      evidence: [],
+      summary: "summary"
+    };
+
+    const compiledDocs = {
+      profile: { id: "p", version: "1" },
+      obligations: [],
+      sourceSummary: { "norm-profile": 0 }
+    };
+
+    await expect(buildProofLedger(verdict, dummyReader, {
+      compiledObligations: compiledDocs
+    })).rejects.toThrow(/Contract error: No matching compiled obligation found/);
+  });
+
+  it("buildProofLedger preserves requiredAuthority from compiled obligations without guessing by ID", async () => {
+    const { buildProofLedger } = await import("../../src/core/proof-ledger.js");
+
+    const verdict = {
+      runId: "ledger-run",
+      status: "proven" as const,
+      obligations: [
+        {
+          id: "final_answer_exists",
+          title: "Final Answer Exists",
+          blocking: true,
+          status: "satisfied" as const,
+          evidenceIds: [],
+          reason: "reason"
+        },
+        {
+          id: "verification_passed",
+          title: "Verification Passed",
+          blocking: true,
+          status: "satisfied" as const,
+          evidenceIds: [],
+          reason: "reason"
+        }
+      ],
+      evidence: [],
+      summary: "summary"
+    };
+
+    const compiledDocs = {
+      profile: { id: "p", version: "1" },
+      obligations: [
+        {
+          id: "final_answer_exists",
+          templateId: "final_answer_exists",
+          title: "Title",
+          source: "norm-profile" as const,
+          type: "type",
+          severity: "blocking" as const,
+          status: "satisfied" as const,
+          reason: "reason",
+          requiredWhen: "always" as any,
+          requiredEvidence: [],
+          evidenceRefs: [],
+          requiredAuthority: "A2" as any,
+          profile: { id: "p", version: "1" },
+          closureId: "final_answer_exists"
+        },
+        {
+          id: "verification_passed_if_required",
+          templateId: "verification_passed_if_required",
+          title: "Title",
+          source: "norm-profile" as const,
+          type: "type",
+          severity: "blocking" as const,
+          status: "satisfied" as const,
+          reason: "reason",
+          requiredWhen: "always" as any,
+          requiredEvidence: [],
+          evidenceRefs: [],
+          requiredAuthority: "A3" as any,
+          profile: { id: "p", version: "1" },
+          closureId: "verification_passed"
+        }
+      ],
+      sourceSummary: { "norm-profile": 2 }
+    };
+
+    const ledger = await buildProofLedger(verdict, dummyReader, {
+      compiledObligations: compiledDocs
+    });
+
+    const fa = ledger.obligations.find(o => o.id === "final_answer_exists");
+    expect(fa?.requiredAuthority).toBe("A2");
+
+    const vp = ledger.obligations.find(o => o.id === "verification_passed");
+    expect(vp?.requiredAuthority).toBe("A3");
   });
 });

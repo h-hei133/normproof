@@ -97,12 +97,12 @@ function ledgerStatusForVerdict(status: Verdict["status"]): LedgerStatus {
   return "open";
 }
 
-function requiredAuthorityFor(obligationId: string): EvidenceAuthority {
+function legacyRequiredAuthorityFor(obligationId: string): EvidenceAuthority {
   return obligationId === "final_answer_exists" ? "A4" : "A0";
 }
 
-function requiredAuthorityForEvidence(obligationId: string, evidenceId: string): EvidenceAuthority {
-  return evidenceId === "final_answer" ? "A4" : requiredAuthorityFor(obligationId);
+function legacyRequiredAuthorityForEvidence(obligationId: string, evidenceId: string): EvidenceAuthority {
+  return evidenceId === "final_answer" ? "A4" : legacyRequiredAuthorityFor(obligationId);
 }
 
 function uniqueAuthorities(authorities: EvidenceAuthority[]): EvidenceAuthority[] {
@@ -214,7 +214,7 @@ function legacyEvidenceBindings(
   for (const obligation of verdict.obligations) {
     for (const evidenceId of obligation.evidenceIds) {
       const evidence = evidenceById.get(evidenceId);
-      const requiredAuthority = requiredAuthorityForEvidence(obligation.id, evidenceId);
+      const requiredAuthority = legacyRequiredAuthorityForEvidence(obligation.id, evidenceId);
 
       if (!evidence) {
         addProofGapOnce(proofGaps, {
@@ -292,14 +292,17 @@ export async function buildProofLedger(
   }
 
   const obligations = verdict.obligations.map((obligation): LedgerObligation => {
-    let requiredAuthority = requiredAuthorityFor(obligation.id);
+    let requiredAuthority: EvidenceAuthority;
     if (options.compiledObligations) {
       const compiledOb = options.compiledObligations.obligations.find(
         (co) => co.id === obligation.id || (co.id === "verification_passed_if_required" && obligation.id === "verification_passed")
       );
-      if (compiledOb) {
-        requiredAuthority = compiledOb.requiredAuthority;
+      if (!compiledOb) {
+        throw new Error(`Contract error: No matching compiled obligation found for verdict obligation ID: ${obligation.id}`);
       }
+      requiredAuthority = compiledOb.requiredAuthority;
+    } else {
+      requiredAuthority = legacyRequiredAuthorityFor(obligation.id);
     }
     const providedAuthorities = uniqueAuthorities(
       evidenceBindings
