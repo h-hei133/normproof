@@ -120,7 +120,8 @@ describe("engine guardrails", () => {
           severity: "blocking",
           requiredWhen: "unknown_condition_expression_xyz",
           requiredEvidence: ["final_answer"],
-          closureId: "generic_evidence_rules"
+          closureId: "generic_evidence_rules",
+          requiredAuthority: "A0"
         }
       ]
     };
@@ -140,7 +141,8 @@ describe("engine guardrails", () => {
           type: "type",
           severity: "blocking",
           requiredWhen: "always",
-          requiredEvidence: ["final_answer"]
+          requiredEvidence: ["final_answer"],
+          requiredAuthority: "A0"
         }
       ]
     };
@@ -248,7 +250,8 @@ describe("engine guardrails", () => {
           severity: "blocking",
           requiredWhen: "always",
           requiredEvidence: ["final_answer"],
-          closureId: "nonexistent_closure_id_123"
+          closureId: "nonexistent_closure_id_123",
+          requiredAuthority: "A0"
         }
       ]
     };
@@ -287,7 +290,8 @@ describe("engine guardrails", () => {
           severity: "blocking",
           requiredWhen: "always",
           requiredEvidence: ["final_answer"],
-          closureId: "evidence_presence_only"
+          closureId: "evidence_presence_only",
+          requiredAuthority: "A0"
         }
       ]
     };
@@ -422,7 +426,8 @@ describe("engine guardrails", () => {
           severity: "blocking",
           requiredWhen: "always",
           requiredEvidence: ["verification_exit_code"],
-          closureId: "evidence_presence_only"
+          closureId: "evidence_presence_only",
+          requiredAuthority: "A0"
         }
       ]
     };
@@ -469,7 +474,8 @@ describe("engine guardrails", () => {
           severity: "blocking",
           requiredWhen: "always",
           requiredEvidence: ["final_answer"],
-          closureId: "generic_evidence_rules"
+          closureId: "generic_evidence_rules",
+          requiredAuthority: "A4"
         }
       ]
     };
@@ -526,7 +532,8 @@ describe("engine guardrails", () => {
           severity: "blocking",
           requiredWhen: "always",
           requiredEvidence: ["verification_exit_code"],
-          closureId: "evidence_presence_only"
+          closureId: "evidence_presence_only",
+          requiredAuthority: "A0"
         }
       ]
     };
@@ -548,5 +555,122 @@ describe("engine guardrails", () => {
 
     const result = await evaluateCompiledRun(inputs, compiled, manifest, dummyReader);
     expect(result.verdict.status).toBe("not_proven");
+  });
+
+  it("norm profile parsing rejects missing requiredAuthority", () => {
+    const rawProfile = {
+      id: "test-profile-missing-auth",
+      version: "1",
+      name: "Test Profile",
+      description: "Desc",
+      obligationTemplates: [
+        {
+          id: "ob-1",
+          title: "Title",
+          type: "type",
+          severity: "blocking",
+          requiredWhen: "always",
+          requiredEvidence: ["final_answer"],
+          closureId: "evidence_presence_only"
+        }
+      ]
+    };
+    expect(() => parseNormProfile(JSON.stringify(rawProfile))).toThrow(/requiredAuthority/);
+  });
+
+  it("norm profile parsing rejects invalid requiredAuthority", () => {
+    const rawProfile = {
+      id: "test-profile-invalid-auth",
+      version: "1",
+      name: "Test Profile",
+      description: "Desc",
+      obligationTemplates: [
+        {
+          id: "ob-1",
+          title: "Title",
+          type: "type",
+          severity: "blocking",
+          requiredWhen: "always",
+          requiredEvidence: ["final_answer"],
+          closureId: "evidence_presence_only",
+          requiredAuthority: "A9"
+        }
+      ]
+    };
+    expect(() => parseNormProfile(JSON.stringify(rawProfile))).toThrow(/requiredAuthority/);
+  });
+
+  it("all current norm packs declare requiredAuthority", async () => {
+    const dataAnalysis = await loadNormProfile("data-analysis/v0");
+    for (const t of dataAnalysis.obligationTemplates) {
+      expect(["A0", "A1", "A2", "A3", "A4"]).toContain(t.requiredAuthority);
+    }
+    const paperWriting = await loadNormProfile("paper-writing/v0");
+    for (const t of paperWriting.obligationTemplates) {
+      expect(["A0", "A1", "A2", "A3", "A4"]).toContain(t.requiredAuthority);
+    }
+  });
+
+  it("compileNormProfile preserves requiredAuthority from profile templates and does not hardcode final_answer_exists authority logic", async () => {
+    const rawProfile = {
+      id: "custom-profile",
+      version: "1",
+      name: "Custom",
+      description: "Custom description",
+      obligationTemplates: [
+        {
+          id: "final_answer_exists", // obligation id matches final answer but let's test if it uses profile authority
+          title: "Title",
+          type: "final-answer",
+          severity: "blocking" as const,
+          requiredWhen: "always" as any,
+          requiredEvidence: ["final_answer"],
+          closureId: "final_answer_exists",
+          requiredAuthority: "A2" as any // explicitly set to A2
+        }
+      ]
+    };
+    const parsed = parseNormProfile(JSON.stringify(rawProfile));
+    const manifest = parseTaskManifest(JSON.stringify({
+      version: "0.5",
+      taskId: "test-run",
+      normProfile: "custom-profile",
+      mode: "no-mutation",
+      allowsMutation: false,
+      goal: "Goal",
+      workspace: "/tmp",
+      verification: { required: false, commands: [] }
+    }), "task.json");
+    const compiled = compileNormProfile(parsed, manifest);
+    expect(compiled.obligations[0].requiredAuthority).toBe("A2"); // must copy A2, not force A4
+  });
+
+  it("final answer cannot close A0 deterministic obligations", async () => {
+    const manifest = parseTaskManifest(JSON.stringify({
+      version: "0.5",
+      taskId: "test-run",
+      normProfile: "software-completion-v0",
+      mode: "no-mutation",
+      allowsMutation: true,
+      goal: "Goal",
+      workspace: "/tmp",
+      verification: { required: true, commands: [["npm", "test"]] }
+    }), "task.json");
+    const inputs = runInputs({
+      finalAnswer: "Everything is fixed and verified" // A4 is present
+      // A0 exit code is missing!
+    });
+    const profile = await loadNormProfile("software-completion-v0");
+    const compiled = compileNormProfile(profile, manifest);
+
+    const result = await evaluateCompiledRun(inputs, compiled, manifest, dummyReader);
+    expect(result.verdict.status).toBe("not_proven"); // A4 cannot close A0 verification passed obligation
+  });
+
+  it("closure registry still dispatches every current closure id", async () => {
+    const { CLOSURE_EVALUATORS } = await import("../../src/engine/closures/registry.js");
+    expect(CLOSURE_EVALUATORS.final_answer_exists).toBeDefined();
+    expect(CLOSURE_EVALUATORS.verification_passed).toBeDefined();
+    expect(CLOSURE_EVALUATORS.evidence_presence_only).toBeDefined();
   });
 });

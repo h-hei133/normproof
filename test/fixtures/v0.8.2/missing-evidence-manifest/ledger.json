@@ -198,7 +198,7 @@
         "evidenceRefs": [
           "final_answer"
         ],
-        "requiredAuthority": "A0",
+        "requiredAuthority": "A4",
         "profile": {
           "id": "software-completion-v0",
           "version": "0"
@@ -536,7 +536,7 @@
       "title": "Final answer mentions required verification",
       "status": "open",
       "blocking": true,
-      "requiredAuthority": "A0",
+      "requiredAuthority": "A4",
       "providedAuthorities": [
         "A4"
       ],
@@ -712,7 +712,7 @@
       "requiredEvidenceKind": "verification_command",
       "evidenceId": "verification_command",
       "bindingStatus": "missing",
-      "requiredAuthority": "A0",
+      "requiredAuthority": "A4",
       "proofGap": {
         "obligationId": "final_answer_mentions_verification_if_required",
         "kind": "missing_file",
@@ -949,11 +949,6 @@
       "reason": "The final answer does not mention the captured command or verification."
     },
     {
-      "obligationId": "final_answer_mentions_verification_if_required",
-      "kind": "untrusted_evidence",
-      "reason": "Required A0 evidence but received weaker authority."
-    },
-    {
       "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
       "kind": "missing_evidence",
       "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence."
@@ -974,16 +969,16 @@
     },
     "openCount": 6,
     "failedCount": 0,
-    "proofGapCount": 21
+    "proofGapCount": 20
   },
   "derivation": {
     "verdictStatus": "not_proven",
     "blockingProblemCount": 6,
     "failedBlockingObligationCount": 0,
     "missingBlockingObligationCount": 6,
-    "blockingProofGapCount": 21,
+    "blockingProofGapCount": 20,
     "failedBlockingProofGapCount": 0,
-    "summary": "6 blocking obligation(s) are open or failed; 21 blocking proof gap(s) remain.",
+    "summary": "6 blocking obligation(s) are open or failed; 20 blocking proof gap(s) remain.",
     "ledgerStatus": "not_proven",
     "inputVerdictStatus": "not_proven"
   }

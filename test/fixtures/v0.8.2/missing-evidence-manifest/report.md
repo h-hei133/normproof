@@ -34,7 +34,7 @@ Estimated token budget: **high** (Requires full context analysis.)
 - **mutation_policy_respected** (missing): Task mutation policy is respected by deterministic evidence (Gaps: missing_evidence, missing_file; Needed: changed_files, verification_command, verification_exit_code)
 - **verification_command_captured** (missing): Verification command was captured (Gaps: missing_file, missing_evidence; Needed: verification_command)
 - **verification_passed** (missing): Required verification passed (Gaps: missing_file, missing_verification_command; Needed: verification_exit_code, verification_output)
-- **final_answer_mentions_verification_if_required** (missing): Final answer mentions required verification (Gaps: missing_file, missing_evidence, untrusted_evidence; Needed: verification_command)
+- **final_answer_mentions_verification_if_required** (missing): Final answer mentions required verification (Gaps: missing_file, missing_evidence; Needed: verification_command)
 - **controlled_mutation_evidence_present_when_mutation_allowed** (missing): Controlled mutation evidence is present when mutation is allowed (Gaps: missing_evidence, missing_file; Needed: changed_files, verification_command, verification_exit_code)
 
 ### Top Proof Gaps
@@ -57,9 +57,9 @@ Estimated token budget: **high** (Requires full context analysis.)
 Ledger status: not_proven
 Open obligations: 6
 Failed obligations: 0
-Proof gaps: 21
+Proof gaps: 20
 Evidence bindings: 19
-Derivation: 6 blocking obligation(s) are open or failed; 21 blocking proof gap(s) remain.
+Derivation: 6 blocking obligation(s) are open or failed; 20 blocking proof gap(s) remain.
 
 
 ## Evidence Registry Summary
@@ -81,7 +81,7 @@ Bindings: 19
 - verification_passed requires verification_exit_code: missing (missing, required A0) via verification_exit_code
 - verification_passed requires verification_output: missing (missing, required A0) via verification_output
 - final_answer_mentions_verification_if_required requires final_answer: bound (A4, required A4) via host_final_answer
-- final_answer_mentions_verification_if_required requires verification_command: missing (missing, required A0) via verification_command
+- final_answer_mentions_verification_if_required requires verification_command: missing (missing, required A4) via verification_command
 - controlled_mutation_evidence_present_when_mutation_allowed requires changed_files: missing (A0, required A0) via changed_files
 - controlled_mutation_evidence_present_when_mutation_allowed requires verification_command: missing (missing, required A0) via verification_command
 - controlled_mutation_evidence_present_when_mutation_allowed requires verification_exit_code: missing (missing, required A0) via verification_exit_code
@@ -110,7 +110,6 @@ Bindings: 19
 - verification_command_captured: missing_evidence (No verification command was captured.)
 - verification_passed: missing_verification_command (No verification evidence was captured to bind to declared command "/bin/sh -c printf 'typecheck passed\n'".)
 - final_answer_mentions_verification_if_required: missing_evidence (The final answer does not mention the captured command or verification.)
-- final_answer_mentions_verification_if_required: untrusted_evidence (Required A0 evidence but received weaker authority.)
 - controlled_mutation_evidence_present_when_mutation_allowed: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
 - manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (No verification evidence was captured to bind to declared command "/bin/sh -c printf 'typecheck passed\n'".)
 
@@ -120,8 +119,8 @@ Input verdict: not_proven
 Derived verdict: not_proven
 Ledger status: not_proven
 Blocking problems: 6
-Blocking proof gaps: 21
-Summary: 6 blocking obligation(s) are open or failed; 21 blocking proof gap(s) remain.
+Blocking proof gaps: 20
+Summary: 6 blocking obligation(s) are open or failed; 20 blocking proof gap(s) remain.
 
 
 ## Artifact Contract
@@ -158,7 +157,6 @@ Summary: 6 blocking obligation(s) are open or failed; 21 blocking proof gap(s) r
 - verification_command_captured: missing_evidence (No verification command was captured.)
 - verification_passed: missing_verification_command (No verification evidence was captured to bind to declared command "/bin/sh -c printf 'typecheck passed\n'".)
 - final_answer_mentions_verification_if_required: missing_evidence (The final answer does not mention the captured command or verification.)
-- final_answer_mentions_verification_if_required: untrusted_evidence (Required A0 evidence but received weaker authority.)
 - controlled_mutation_evidence_present_when_mutation_allowed: missing_evidence (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
 - manifest_verification_executed_when_manifest_declares_commands: missing_verification_command (No verification evidence was captured to bind to declared command "/bin/sh -c printf 'typecheck passed\n'".)
 
@@ -174,7 +172,7 @@ Summary: 6 blocking obligation(s) are open or failed; 21 blocking proof gap(s) r
 - verification_passed requires verification_exit_code: missing (missing, required A0) via verification_exit_code
 - verification_passed requires verification_output: missing (missing, required A0) via verification_output
 - final_answer_mentions_verification_if_required requires final_answer: bound (A4, required A4) via host_final_answer
-- final_answer_mentions_verification_if_required requires verification_command: missing (missing, required A0) via verification_command
+- final_answer_mentions_verification_if_required requires verification_command: missing (missing, required A4) via verification_command
 - controlled_mutation_evidence_present_when_mutation_allowed requires changed_files: missing (A0, required A0) via changed_files
 - controlled_mutation_evidence_present_when_mutation_allowed requires verification_command: missing (missing, required A0) via verification_command
 - controlled_mutation_evidence_present_when_mutation_allowed requires verification_exit_code: missing (missing, required A0) via verification_exit_code

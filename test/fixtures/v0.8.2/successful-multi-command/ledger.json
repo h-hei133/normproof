@@ -190,7 +190,7 @@
           "final_answer",
           "verification_command"
         ],
-        "requiredAuthority": "A0",
+        "requiredAuthority": "A4",
         "profile": {
           "id": "software-completion-v0",
           "version": "0"
@@ -549,7 +549,7 @@
       "title": "Final answer mentions required verification",
       "status": "satisfied",
       "blocking": true,
-      "requiredAuthority": "A0",
+      "requiredAuthority": "A4",
       "providedAuthorities": [
         "A0",
         "A4"
@@ -699,7 +699,7 @@
       "evidenceId": "verification_command",
       "bindingStatus": "bound",
       "authority": "A0",
-      "requiredAuthority": "A0",
+      "requiredAuthority": "A4",
       "reason": "Bound verification_command to verification_command."
     },
     {

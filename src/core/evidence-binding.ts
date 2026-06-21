@@ -57,9 +57,9 @@ function hasSufficientAuthority(required: EvidenceAuthority, actual: EvidenceAut
 
 function requiredAuthorityForEvidence(
   obligation: CompiledObligation,
-  requiredEvidenceKind: string
+  _requiredEvidenceKind: string
 ): EvidenceAuthority {
-  return requiredEvidenceKind === "final_answer" ? "A4" : obligation.requiredAuthority;
+  return obligation.requiredAuthority;
 }
 
 function proofGapForCompiled(

@@ -1,136 +1,191 @@
-Project Milestone: v0.15.2 - Pure Presence Closure and Semantic Wording Cleanup
+Project Milestone: v0.16 - Enforce Closure Module Boundaries and Profile-Owned Authority
 
 1. Purpose
 
-v0.15.2 is a mandatory cleanup.
+v0.15.2 completed the required proof semantics cleanup.
 
-v0.15.1 tightened closure contracts, but one contract is still not strict enough.
+v0.16 is a structure cleanup milestone.
 
-The closure id evidence_presence_only must mean evidence presence only.
+The goal is to make the project easier to maintain by enforcing two boundaries:
 
-It must not perform verification exit code semantics.
+- closure implementations must be split into focused modules
+- required authority must be declared by norm profiles, not guessed by engine or ledger code
 
-It must not imply that complex domain claims are semantically proven.
-
-This milestone is not optional hardening. It is required before moving to any new capability.
+This milestone must not add new product capability.
 
 2. Required Outcomes
 
 This milestone is complete only when all of the following are true:
 
-- evidence_presence_only checks only required evidence presence
-- evidence_presence_only does not read verification exit code content
-- evidence_presence_only does not fail because verification exit code is nonzero
-- verification exit code semantics live only in explicit verification closure logic
-- generic_evidence_rules is removed from the active closure evaluator map
-- no current norm profile uses generic_evidence_rules
-- data-analysis and paper-writing presence-only obligations use wording that says inputs or evidence are present
-- data-analysis and paper-writing presence-only obligations do not claim deep semantic proof
-- tests prove the separation between presence-only closure and verification closure
-- all required checks pass
+- closure implementation code is split out of the single large closure file
+- norm-engine imports only the closure registry or a narrow closure dispatch surface
+- closure modules are grouped by proof capability
+- norm profiles declare requiredAuthority for each obligation template
+- norm profile parser requires requiredAuthority
+- norm profile schema requires requiredAuthority
+- compiled obligations receive requiredAuthority from the profile
+- compileNormProfile no longer guesses authority from obligation id
+- proof-ledger no longer guesses required authority from obligation id
+- final answer obligation still uses A4
+- deterministic proof obligations still use A0
+- existing verdict behavior remains unchanged
+- all required tests pass
 
-3. Evidence Presence Closure Contract
+3. Closure Module Boundary
 
-The evidence_presence_only closure must do exactly this:
+Create a focused closure module structure under src/engine/closures.
 
-- inspect each required evidence id
-- confirm that a matching evidence pointer is present
-- collect present evidence ids
-- report missing evidence ids
-- return satisfied only when all required evidence pointers are present
-- return missing when any required evidence pointer is absent
+Required shape:
 
-It must not:
+- src/engine/closures/types.ts
+- src/engine/closures/registry.ts
+- src/engine/closures/presence.ts
+- src/engine/closures/final-answer.ts
+- src/engine/closures/verification.ts
+- src/engine/closures/mutation.ts
+- src/engine/closures/package-scripts.ts
 
-- parse file content
-- read verification exit code content
-- decide whether tests passed
-- decide whether claims are true
-- decide whether charts are traceable
-- decide whether causal logic is rigorous
-- decide whether citations are valid
-- decide whether ethics declarations are sufficient
-- use final answer text as semantic proof
+The old closure file must not remain a large implementation bucket.
 
-If required evidence includes verification_exit_code, evidence_presence_only may confirm that the pointer exists, but it must not inspect whether the value is zero.
+Acceptable options:
 
-4. Verification Closure Contract
+- delete the old closure file after moving exports
+- keep it only as a thin compatibility export file
 
-Verification pass or fail semantics belong only in explicit verification closure logic.
+The old closure file must not contain parser helpers, command matching, mutation logic, or closure evaluator implementations after this milestone.
 
-The verification closure may read verification exit code content.
+4. Closure Module Ownership
 
-The verification closure may return failed when exit code is nonzero.
+Each module must own only its proof capability.
 
-The verification closure may return missing when exit code is missing, unreadable, oversized, or invalid.
+presence.ts:
+- evidence_presence_only only
+- no content reading
+- no verification semantics
 
-This behavior must not be shared with evidence_presence_only.
+final-answer.ts:
+- final answer existence and final answer coverage checks
 
-5. Remove Generic Alias
+verification.ts:
+- verification command matching
+- verification run parsing
+- verification pass or fail logic
+- manifest-declared verification closure
 
-generic_evidence_rules must not remain as an active accepted closure id.
+mutation.ts:
+- mutation policy checks
+- no-mutation checks
+- controlled mutation evidence checks
+- path constraint checks
 
-Remove it from the evaluator map.
+package-scripts.ts:
+- package scripts evidence parsing and validation
 
-Remove the wrapper function if it exists only for alias compatibility.
+registry.ts:
+- closure id to evaluator mapping
+- no proof logic beyond registration
 
-Add tests that a profile using generic_evidence_rules does not become proven.
+types.ts:
+- closure evaluator type and shared closure-only types
 
-The acceptable behavior is a clear not_proven result with an unknown closure reason, or a validation failure if closure validation is centralized.
+5. Norm Profile Authority Declaration
 
-Do not keep compatibility for this alias.
+Add requiredAuthority to every obligation template.
 
-6. Profile Wording Cleanup
+Allowed values:
 
-Update data-analysis and paper-writing profiles so presence-only obligations do not overclaim.
+- A0
+- A1
+- A2
+- A3
+- A4
 
-Use wording that makes the obligation clearly about captured inputs or review evidence being present.
+The parser must reject missing or invalid requiredAuthority.
 
-Examples of acceptable meaning:
+The schema must require requiredAuthority.
 
-- analysis input evidence is present
-- provenance review inputs are present
-- claim review evidence is present
-- ethics review evidence is present
-- figure source review evidence is present
+All current norm packs must be updated.
 
-Do not claim that causal logic, claim truth, ethics compliance, or figure provenance is fully proven by evidence presence alone.
+Expected authority choices:
 
-7. Tests Required
+- final_answer_exists uses A4
+- final_answer_mentions_verification_if_required uses A4 if its closure depends on final answer text
+- deterministic verification, mutation, presence, package scripts, and manifest verification obligations use A0
+- data-analysis and paper-writing presence obligations use A0 unless they are explicitly final-answer-only obligations
+
+Do not add per-evidence authority maps in this milestone.
+
+Do not introduce a complex authority expression system.
+
+6. Engine and Ledger Authority Rules
+
+compileNormProfile must copy requiredAuthority from the norm profile template.
+
+It must not inspect obligation id to decide requiredAuthority.
+
+proof-ledger must use authority from compiled obligations when available.
+
+It must not inspect obligation id to decide requiredAuthority for compiled runs.
+
+Legacy fallback behavior may keep a small compatibility helper only when compiled obligations are absent.
+
+The compatibility helper must be clearly limited to legacy fallback behavior.
+
+7. Evidence Binding Authority Rules
+
+Evidence binding must continue to enforce authority.
+
+It should use the compiled obligation requiredAuthority.
+
+Do not weaken authority checks.
+
+A4 host final answer must not close A0 deterministic proof obligations.
+
+A0 deterministic proof evidence may close A0 obligations.
+
+Missing or weak evidence must continue to produce proof gaps.
+
+8. Tests Required
 
 Add or update tests proving:
 
-- evidence_presence_only returns satisfied when required evidence pointers are present even if verification_exit_code content is nonzero
-- evidence_presence_only does not call the evidence reader for verification_exit_code content
-- explicit verification closure returns failed when verification_exit_code content is nonzero
-- generic_evidence_rules is not accepted as a successful active closure id
-- data-analysis and paper-writing profiles use evidence_presence_only and do not use the removed alias
-- missing required evidence under evidence_presence_only returns not_proven through the terminal verdict
-- all existing compatibility tests still pass
+- norm profile parsing rejects missing requiredAuthority
+- norm profile parsing rejects invalid requiredAuthority
+- all current norm packs declare requiredAuthority
+- compileNormProfile preserves requiredAuthority from profile templates
+- compileNormProfile does not hardcode final_answer_exists authority logic
+- proof-ledger uses compiled requiredAuthority when compiled obligations are present
+- final answer cannot close A0 deterministic obligations
+- A4 final answer obligation remains valid
+- closure registry still dispatches every current closure id
+- old closure file is not a large implementation bucket
+- existing v0.15.2 behavior is preserved
 
-These tests are required. Do not skip them.
+These tests are required.
 
-8. Scope Limits
+9. Scope Limits
 
 Do not add new domains.
 
 Do not add new host integrations.
 
-Do not add new runtime services.
+Do not add automatic repair execution.
 
-Do not perform a broad rewrite.
+Do not add service mode, database, UI, daemon, or server behavior.
 
 Do not change RunInputs.
 
+Do not change terminal verdict semantics.
+
 Do not relax not_proven behavior.
 
-Do not weaken obligations to make tests pass.
+Do not weaken evidence pointer rules.
 
-Do not reintroduce implicit closure fallback.
+Do not weaken evidence registry metadata-only behavior.
 
 Do not add files or content containing the user specified banned terms.
 
-9. Verification
+10. Verification
 
 Before claiming completion, run:
 
@@ -142,8 +197,8 @@ All three must pass.
 
 If any command fails, the milestone is not complete.
 
-10. Commit Permission
+11. Commit Permission
 
 If and only if all required outcomes are implemented and all required checks pass, commit the work.
 
-Use a concise commit message for v0.15.2 pure presence closure cleanup.
+Use a concise commit message for v0.16 closure module boundary and profile-owned authority.

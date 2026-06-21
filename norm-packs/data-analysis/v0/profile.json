@@ -11,7 +11,8 @@
       "severity": "blocking",
       "requiredWhen": "always",
       "requiredEvidence": ["final_answer"],
-      "closureId": "final_answer_exists"
+      "closureId": "final_answer_exists",
+      "requiredAuthority": "A4"
     },
     {
       "id": "data_schema_declared",
@@ -20,7 +21,8 @@
       "severity": "blocking",
       "requiredWhen": "always",
       "requiredEvidence": ["package_scripts"],
-      "closureId": "evidence_presence_only"
+      "closureId": "evidence_presence_only",
+      "requiredAuthority": "A0"
     },
     {
       "id": "chart_provenance_traceable",
@@ -29,7 +31,8 @@
       "severity": "blocking",
       "requiredWhen": "always",
       "requiredEvidence": ["changed_files", "verification_command", "verification_output", "verification_exit_code"],
-      "closureId": "evidence_presence_only"
+      "closureId": "evidence_presence_only",
+      "requiredAuthority": "A0"
     },
     {
       "id": "causal_logic_respected",
@@ -38,7 +41,8 @@
       "severity": "blocking",
       "requiredWhen": "always",
       "requiredEvidence": ["host_final_answer", "data_analysis_assertions", "verification_exit_code", "verification_output"],
-      "closureId": "evidence_presence_only"
+      "closureId": "evidence_presence_only",
+      "requiredAuthority": "A0"
     },
     {
       "id": "verification_passed_if_required",
@@ -47,7 +51,8 @@
       "severity": "blocking",
       "requiredWhen": "task.verification.commands.length > 0",
       "requiredEvidence": ["verification_exit_code", "verification_output"],
-      "closureId": "verification_passed"
+      "closureId": "verification_passed",
+      "requiredAuthority": "A0"
     }
   ]
 }

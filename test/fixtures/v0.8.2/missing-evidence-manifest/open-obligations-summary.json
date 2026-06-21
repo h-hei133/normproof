@@ -59,8 +59,7 @@
       "blocking": true,
       "topGapTypes": [
         "missing_file",
-        "missing_evidence",
-        "untrusted_evidence"
+        "missing_evidence"
       ],
       "neededEvidence": [
         "verification_command"
@@ -136,7 +135,7 @@
   },
   "scopeHints": {
     "capacityStatus": "exceeded",
-    "totalGapsCount": 21,
+    "totalGapsCount": 20,
     "totalObligationsCount": 6,
     "totalRepairItemsCount": 0,
     "isTruncated": true,

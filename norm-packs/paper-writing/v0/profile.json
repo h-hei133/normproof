@@ -11,7 +11,8 @@
       "severity": "blocking",
       "requiredWhen": "always",
       "requiredEvidence": ["final_answer"],
-      "closureId": "final_answer_exists"
+      "closureId": "final_answer_exists",
+      "requiredAuthority": "A4"
     },
     {
       "id": "claim_evidence_traceable",
@@ -20,7 +21,8 @@
       "severity": "blocking",
       "requiredWhen": "always",
       "requiredEvidence": ["host_final_answer", "claim_map", "verification_exit_code", "verification_output"],
-      "closureId": "evidence_presence_only"
+      "closureId": "evidence_presence_only",
+      "requiredAuthority": "A0"
     },
     {
       "id": "ethics_compliance_satisfied",
@@ -29,7 +31,8 @@
       "severity": "blocking",
       "requiredWhen": "always",
       "requiredEvidence": ["host_final_answer", "verification_exit_code", "verification_output"],
-      "closureId": "evidence_presence_only"
+      "closureId": "evidence_presence_only",
+      "requiredAuthority": "A0"
     },
     {
       "id": "figure_source_tracked",
@@ -38,7 +41,8 @@
       "severity": "blocking",
       "requiredWhen": "always",
       "requiredEvidence": ["host_final_answer", "verification_exit_code", "verification_output"],
-      "closureId": "evidence_presence_only"
+      "closureId": "evidence_presence_only",
+      "requiredAuthority": "A0"
     },
     {
       "id": "verification_passed_if_required",
@@ -47,7 +51,8 @@
       "severity": "blocking",
       "requiredWhen": "task.verification.commands.length > 0",
       "requiredEvidence": ["verification_exit_code", "verification_output"],
-      "closureId": "verification_passed"
+      "closureId": "verification_passed",
+      "requiredAuthority": "A0"
     }
   ]
 }

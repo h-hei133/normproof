@@ -9,7 +9,8 @@ import type { TaskManifest } from "../manifest/task-manifest.js";
 import { evaluateRun } from "../legacy/truth-kernel.js";
 import type { Evidence, Obligation, ObligationStatus, Verdict, RunInputs, EvidenceContentReader } from "../contracts/types.js";
 import { deriveVerdict } from "../core/verdict-aggregator.js";
-import { CLOSURE_EVALUATORS, verificationCommandMatch } from "./closure-rules.js";
+import { CLOSURE_EVALUATORS } from "./closures/registry.js";
+import { verificationCommandMatch } from "./closures/verification.js";
 import { getEvidenceErrorGap } from "../core/evidence-helpers.js";
 
 export type EvaluatedCompiledRun = {
@@ -67,7 +68,7 @@ export function compileNormProfile(profile: NormProfile, task: TaskManifest): Co
         requiredWhen: template.requiredWhen,
         requiredEvidence: template.requiredEvidence,
         evidenceRefs: [],
-        requiredAuthority: template.id === "final_answer_exists" ? "A4" : "A0",
+        requiredAuthority: template.requiredAuthority,
         profile: {
           id: profile.id,
           version: profile.version

@@ -292,7 +292,15 @@ export async function buildProofLedger(
   }
 
   const obligations = verdict.obligations.map((obligation): LedgerObligation => {
-    const requiredAuthority = requiredAuthorityFor(obligation.id);
+    let requiredAuthority = requiredAuthorityFor(obligation.id);
+    if (options.compiledObligations) {
+      const compiledOb = options.compiledObligations.obligations.find(
+        (co) => co.id === obligation.id || (co.id === "verification_passed_if_required" && obligation.id === "verification_passed")
+      );
+      if (compiledOb) {
+        requiredAuthority = compiledOb.requiredAuthority;
+      }
+    }
     const providedAuthorities = uniqueAuthorities(
       evidenceBindings
         .filter((binding) => binding.obligationId === obligation.id && binding.authority !== undefined)

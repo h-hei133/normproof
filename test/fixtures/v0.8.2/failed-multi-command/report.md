@@ -77,7 +77,7 @@ Bindings: 19
 - verification_passed requires verification_exit_code: failed (A0, required A0) via verification_exit_code
 - verification_passed requires verification_output: failed (A0, required A0) via verification_output
 - final_answer_mentions_verification_if_required requires final_answer: bound (A4, required A4) via host_final_answer
-- final_answer_mentions_verification_if_required requires verification_command: bound (A0, required A0) via verification_command
+- final_answer_mentions_verification_if_required requires verification_command: bound (A0, required A4) via verification_command
 - controlled_mutation_evidence_present_when_mutation_allowed requires changed_files: bound (A0, required A0) via changed_files
 - controlled_mutation_evidence_present_when_mutation_allowed requires verification_command: bound (A0, required A0) via verification_command
 - controlled_mutation_evidence_present_when_mutation_allowed requires verification_exit_code: bound (A0, required A0) via verification_exit_code
@@ -139,7 +139,7 @@ Summary: 2 blocking obligation(s) are open or failed; 7 blocking proof gap(s) re
 - verification_passed requires verification_exit_code: failed (A0, required A0) via verification_exit_code
 - verification_passed requires verification_output: failed (A0, required A0) via verification_output
 - final_answer_mentions_verification_if_required requires final_answer: bound (A4, required A4) via host_final_answer
-- final_answer_mentions_verification_if_required requires verification_command: bound (A0, required A0) via verification_command
+- final_answer_mentions_verification_if_required requires verification_command: bound (A0, required A4) via verification_command
 - controlled_mutation_evidence_present_when_mutation_allowed requires changed_files: bound (A0, required A0) via changed_files
 - controlled_mutation_evidence_present_when_mutation_allowed requires verification_command: bound (A0, required A0) via verification_command
 - controlled_mutation_evidence_present_when_mutation_allowed requires verification_exit_code: bound (A0, required A0) via verification_exit_code

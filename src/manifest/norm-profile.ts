@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { RequiredWhen } from "../engine/compiled-obligations.js";
+import type { EvidenceAuthority } from "../contracts/types.js";
 
 export const DEFAULT_NORM_PROFILE_ID = "software-completion-v0";
 
@@ -12,6 +13,7 @@ export type NormObligationTemplate = {
   requiredWhen: RequiredWhen;
   requiredEvidence: string[];
   closureId: string;
+  requiredAuthority: EvidenceAuthority;
 };
 
 export type NormProfile = {
@@ -68,6 +70,14 @@ function parseRequiredWhen(value: unknown, path: string, index: number): Require
   return value as RequiredWhen;
 }
 
+function parseRequiredAuthority(value: unknown, path: string, index: number): EvidenceAuthority {
+  const str = requiredString(value, `obligationTemplates[${index}].requiredAuthority`, path);
+  if (str === "A0" || str === "A1" || str === "A2" || str === "A3" || str === "A4") {
+    return str;
+  }
+  fail(path, `obligationTemplates[${index}].requiredAuthority must be A0, A1, A2, A3, or A4; got ${str}`);
+}
+
 function parseTemplate(value: unknown, path: string, index: number): NormObligationTemplate {
   if (!isObject(value)) {
     fail(path, `obligationTemplates[${index}] must be an object`);
@@ -86,7 +96,8 @@ function parseTemplate(value: unknown, path: string, index: number): NormObligat
     severity,
     requiredWhen: parseRequiredWhen(value.requiredWhen, path, index),
     requiredEvidence: parseRequiredEvidence(value.requiredEvidence, path, index),
-    closureId: requiredString(value.closureId, `obligationTemplates[${index}].closureId`, path)
+    closureId: requiredString(value.closureId, `obligationTemplates[${index}].closureId`, path),
+    requiredAuthority: parseRequiredAuthority(value.requiredAuthority, path, index)
   };
 }
 
