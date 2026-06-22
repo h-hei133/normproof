@@ -12,7 +12,7 @@ import { generateRepairPlan, type RepairPlan } from "../../policy/repair-plan.js
 import { parseTaskManifest, type TaskManifest } from "../../manifest/task-manifest.js";
 import type { Verdict } from "../../contracts/types.js";
 import { generateOpenObligationsSummary } from "../../core/open-obligations-summary.js";
-import { formatReport } from "./report.js";
+import { formatReport } from "../../runtime/report.js";
 
 async function readLedger(runDir: string): Promise<ProofObligationLedger> {
   let ledgerText: string;

@@ -109,6 +109,47 @@ describe("architecture boundary tests", () => {
       /task-manifest|wildcard-matcher/g,
       "evidence-binding.ts must not import TaskManifest or wildcard-matcher"
     );
+
+    const runtimeFiles = await getFilesRecursively(join(srcRoot, "runtime"));
+    const policyFiles = await getFilesRecursively(join(srcRoot, "policy"));
+
+    // src/runtime must not import adapters
+    for (const f of runtimeFiles) {
+      await checkForbiddenImport(f, /\badapters\b/g, "Runtime must not import adapters");
+    }
+
+    // src/core must not import src/runtime
+    for (const f of coreFiles) {
+      await checkForbiddenImport(f, /\bruntime\b/g, "Core must not import runtime");
+    }
+
+    // src/engine must not import src/runtime
+    for (const f of engineFiles) {
+      await checkForbiddenImport(f, /\bruntime\b/g, "Engine must not import runtime");
+    }
+
+    // src/manifest must not import src/runtime
+    for (const f of manifestFiles) {
+      await checkForbiddenImport(f, /\bruntime\b/g, "Manifest must not import runtime");
+    }
+
+    // src/contracts must not import src/runtime
+    for (const f of contractsFiles) {
+      await checkForbiddenImport(f, /\bruntime\b/g, "Contracts must not import runtime");
+    }
+
+    // src/policy must not import src/adapters
+    for (const f of policyFiles) {
+      await checkForbiddenImport(f, /\badapters\b/g, "Policy must not import adapters");
+    }
+
+    // pi-shadow adapter check-run file must not directly import norm-engine, proof-ledger, or enforcement policy
+    const shadowCheckRunPath = join(srcRoot, "adapters", "pi-shadow", "check-run.ts");
+    await checkForbiddenImport(
+      shadowCheckRunPath,
+      /\b(norm-engine|proof-ledger|enforcement-policy|truth-kernel|open-obligations-summary)\b/g,
+      "pi-shadow check-run adapter must not import core evaluation, ledger creation, enforcement, or summary logic directly"
+    );
   });
 
   it("extracts multiline imports correctly", () => {

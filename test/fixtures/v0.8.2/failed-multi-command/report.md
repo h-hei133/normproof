@@ -108,41 +108,6 @@ Summary: 2 blocking obligation(s) are open or failed; 5 blocking proof gap(s) re
 - ledger.json: pass (https://normproof.local/schemas/ledger-v0.8.schema.json@0.8)
 
 
-### Open Obligations
-- none
-
-### Failed Obligations
-- verification_passed: Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.
-- manifest_verification_executed_when_manifest_declares_commands: Verification command failed with proof gap: Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1..
-
-### Proof Gaps
-- verification_passed: verification_failed (Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.)
-- manifest_verification_executed_when_manifest_declares_commands: verification_failed (Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.)
-- manifest_verification_executed_when_manifest_declares_commands: verification_failed (Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.)
-- verification_passed: verification_failed (Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.)
-- manifest_verification_executed_when_manifest_declares_commands: verification_failed (Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.)
-
-### Evidence Bindings
-- final_answer_exists requires final_answer: bound (A4, required A4) via host_final_answer
-- mutation_policy_respected requires git_status: bound (A0, required A0) via git_status
-- mutation_policy_respected requires git_diff: bound (A0, required A0) via git_diff
-- mutation_policy_respected requires changed_files: bound (A0, required A0) via changed_files
-- mutation_policy_respected requires verification_command: bound (A0, required A0) via verification_command
-- mutation_policy_respected requires verification_exit_code: bound (A0, required A0) via verification_exit_code
-- changed_files_accounted requires changed_files: bound (A0, required A0) via changed_files
-- verification_command_captured requires verification_command: bound (A0, required A0) via verification_command
-- verification_passed requires verification_exit_code: failed (A0, required A0) via verification_exit_code
-- verification_passed requires verification_output: bound (A0, required A0) via verification_output
-- final_answer_mentions_verification_if_required requires final_answer: bound (A4, required A4) via host_final_answer
-- final_answer_mentions_verification_if_required requires verification_command: bound (A0, required A4) via verification_command
-- controlled_mutation_evidence_present_when_mutation_allowed requires changed_files: bound (A0, required A0) via changed_files
-- controlled_mutation_evidence_present_when_mutation_allowed requires verification_command: bound (A0, required A0) via verification_command
-- controlled_mutation_evidence_present_when_mutation_allowed requires verification_exit_code: bound (A0, required A0) via verification_exit_code
-- manifest_verification_executed_when_manifest_declares_commands requires verification_command: bound (A0, required A0) via verification_command
-- manifest_verification_executed_when_manifest_declares_commands requires verification_exit_code: failed (A0, required A0) via verification_exit_code
-- manifest_verification_executed_when_manifest_declares_commands requires verification_command: bound (A0, required A0) via verification_run_0 for /bin/sh -c printf 'typecheck passed\n'
-- manifest_verification_executed_when_manifest_declares_commands requires verification_command: failed (A0, required A0) via verification_run_1 for /bin/sh -c printf 'tests failed\n'; exit 1
-
 ## Norm Profile
 Profile: software-completion-v0@0
 

@@ -1,16 +1,18 @@
-Project Milestone: v0.17.2 - Explicit Binding Hint Only and Authority Source Cleanup
+Project Milestone: v0.18 - Runtime Flow Split and Adapter Slimming
 
 1. Purpose
 
-v0.17.1 removed command binding requiredAuthority hardcoding and removed prefix-based proof gap matching.
+v0.17.2 made evidence binding strict and host-neutral.
 
-v0.17.2 is a mandatory tightening pass.
+v0.18 is a mandatory project structure cleanup milestone.
 
-The goal is to remove the final soft inference left in evidence binding:
+The goal is to make the project tree cleaner by moving check-run flow control out of the pi-shadow adapter and into a runtime layer.
 
-- failed proof gaps must bind to evidence only through explicit binding hints
-- command binding actual authority must come from registry evidence, not from invented fallback values
-- evidence binding must keep no unused imports or dead semantic hooks
+Adapters must become thin host and filesystem normalization layers.
+
+Runtime must own the end-to-end check-run flow.
+
+Core, engine, manifest, policy, and contracts must keep their current ownership boundaries.
 
 This is not optional polish.
 
@@ -18,105 +20,179 @@ This is not optional polish.
 
 This milestone is complete only when all of the following are true:
 
-- failed obligations without explicit binding hints do not create evidence-level proof gap bindings
-- proof gap binding uses only requiredEvidenceId or requiredEvidenceIds
-- command binding requiredAuthority continues to come from the compiled obligation
-- command binding actual authority comes only from a matching registry item or verification_runs registry item
-- command binding does not invent A0 authority when no registry item supports it
-- evidence binding has no unused TaskManifest import
-- evidence binding has no unused path constraint import
-- no terminal verdict semantics change
+- src/runtime exists
+- check-run flow control lives in src/runtime
+- pi-shadow adapter file no longer owns the full check-run flow
+- pi-shadow adapter keeps filesystem reading, run directory normalization, and CLI entrypoint behavior only
+- runtime flow calls manifest loading, norm profile loading, compiled evaluation, ledger creation, enforcement, summary creation, report creation, and artifact writing
+- adapter does not decide terminal proof truth
+- runtime does not contain host-specific filesystem scanning logic beyond calling adapter-provided functions
+- public behavior of the check-run command remains compatible
+- artifact file set remains unchanged
+- architecture boundary tests protect runtime ownership
 - all required checks pass
 
-3. Explicit Binding Hint Only Rule
+3. Target Structure
 
-Evidence binding must not bind a compiled proof gap to evidence unless the proof gap declares one of these hints:
+Create a clear runtime layer.
 
-- requiredEvidenceId
-- requiredEvidenceIds
+Required new structure:
 
-If a failed obligation has a proof gap without either hint, evidence binding must not attach that proof gap to each required evidence item.
+- src/runtime/check-run.ts
+- test/runtime/check-run-flow.test.ts
 
-Allowed behavior:
+Allowed adapter structure:
 
-- keep the obligation status as failed
-- keep obligation-level proof gap in compiled obligations
-- do not create evidence-level proof gap records for specific evidence ids without explicit hints
+- src/adapters/pi-shadow/check-run.ts
 
-Forbidden behavior:
+The adapter file may keep:
 
-- treat missing hints as matching every required evidence item
-- infer evidence ownership from proof gap kind
-- infer evidence ownership from evidence id prefix
-- infer evidence ownership from obligation id
+- CLI argument parsing
+- filesystem-backed evidence reader
+- run directory path handling
+- file read and file write helpers when they are adapter-specific
+- command line main function
+- thin call into runtime check-run flow
 
-4. Command Binding Actual Authority Rule
+The adapter file must not keep:
 
-Command binding records must keep requiredAuthority from the compiled manifest verification obligation.
+- compiled norm evaluation flow
+- proof ledger creation flow
+- enforcement decision flow
+- open obligation summary creation flow
+- report assembly flow
+- direct control over terminal proof semantics
 
-Command binding actual authority must come from evidence registry data.
+4. Runtime Ownership
 
-Allowed sources:
+src/runtime/check-run.ts must own the check-run flow.
 
-- the registry item for commandBinding.evidenceId
-- the verification_runs registry item when it is present
+It may call:
 
-Forbidden behavior:
-
-- use literal A0 as a fallback actual authority
-- infer actual authority from evidence id prefix
-- mark authority as A0 when no registry item supports it
-
-If no registry item supports the command binding, omit actual authority from that binding record.
-
-5. Evidence Binding Cleanup
-
-Clean evidence-binding.ts.
-
-Remove unused imports.
-
-Remove unused options fields if they no longer serve a current purpose.
-
-Do not keep dead hooks for task manifest or path checks inside evidence binding.
-
-Evidence binding must remain a host-neutral layer.
-
-It may:
-
-- bind compiled required evidence to registry items
-- check presence
-- check authority
-- preserve proof gaps through explicit hints
-- surface pointer errors as proof gaps
+- manifest parsing and profile loading
+- norm profile compilation
+- compiled run evaluation
+- evidence registry and proof ledger creation through public APIs
+- enforcement policy
+- open obligation summary
+- report formatter
+- adapter-provided reader and artifact writer functions
 
 It must not:
 
-- hardcode authority
-- hardcode obligation ids
-- use evidence name prefixes
-- create new obligation ids
-- decide domain meaning
-- duplicate closure proof logic
+- scan arbitrary host state itself
+- invent evidence pointer rules
+- parse host-specific output directly
+- decide proof semantics outside core, engine, and policy
+- duplicate adapter filesystem logic
 
-6. Tests Required
+5. Adapter Ownership
+
+The pi-shadow adapter must become thin.
+
+It may:
+
+- parse CLI arguments
+- build adapter-specific filesystem paths
+- read and write files
+- expose filesystem evidence reader
+- provide artifact writer dependencies to runtime
+- call the runtime check-run function
+- print verdict JSON
+- set process exit code based on enforcement result
+
+It must not:
+
+- own the full check-run flow
+- duplicate runtime flow steps
+- make terminal proof decisions
+- own norm profile compilation
+- own ledger construction
+- own enforcement policy logic
+
+6. Public Compatibility
+
+The existing command behavior must remain compatible.
+
+The following artifact set must remain unchanged:
+
+- verdict.json
+- ledger.json
+- enforcement.json
+- open-obligations-summary.json
+- report.md
+- evidence/run-trace.jsonl
+
+The return shape used by tests must remain compatible.
+
+Existing fixtures must continue to pass unless their content changes only because paths or timestamps already vary in existing fixture regeneration behavior.
+
+Do not change terminal verdict semantics.
+
+Do not change RunInputs.
+
+Do not change evidence pointer rules.
+
+7. Runtime API Contract
+
+Expose a narrow runtime function from src/runtime/check-run.ts.
+
+The runtime function must accept explicit dependencies instead of importing pi-shadow filesystem details.
+
+The runtime input should include only what the flow needs, such as:
+
+- run directory
+- mutation allowance
+- enforcement mode
+- evidence reader
+- artifact writer or artifact write callbacks
+- logger or trace writer if needed
+
+The exact type may be chosen during implementation, but it must remain narrow.
+
+Do not pass adapter-local state blobs through runtime.
+
+Do not hide filesystem access behind broad untyped objects.
+
+8. Architecture Boundary Tests
+
+Add or update architecture boundary tests.
+
+Required checks:
+
+- src/runtime may import core, engine, manifest, policy, contracts, and adapters only through explicit adapter public surfaces when needed
+- src/adapters may import src/runtime
+- src/core must not import src/runtime
+- src/engine must not import src/runtime
+- src/manifest must not import src/runtime
+- src/contracts must not import src/runtime
+- src/policy must not import src/adapters
+- src/runtime must not import adapter CLI main functions
+- pi-shadow adapter check-run file must not directly import norm-engine
+- pi-shadow adapter check-run file must not directly import proof-ledger
+- pi-shadow adapter check-run file must not directly import enforcement policy
+
+These tests must fail if ownership is violated.
+
+9. Tests Required
 
 Add or update tests proving:
 
-- a failed obligation proof gap without requiredEvidenceId or requiredEvidenceIds does not attach proof gaps to each required evidence binding
-- a failed obligation proof gap with requiredEvidenceId attaches only to that evidence id
-- a failed obligation proof gap with requiredEvidenceIds attaches only to listed evidence ids
-- command binding actual authority comes from the command evidence registry item when present
-- command binding actual authority comes from verification_runs registry item when command evidence item is absent but verification_runs is present
-- command binding actual authority is omitted when no registry evidence supports it
-- command binding does not use literal A0 fallback
-- evidence binding has no unused TaskManifest import
-- evidence binding has no unused path constraint import
-- all existing v0.17.1 fixture tests still pass
+- runtime check-run flow produces the same artifact set
+- runtime check-run flow returns verdict, ledger, enforcement, and open obligation summary
+- pi-shadow adapter delegates flow execution to runtime
+- pi-shadow adapter keeps filesystem reader containment behavior
+- pi-shadow adapter file no longer imports norm-engine directly
+- pi-shadow adapter file no longer imports proof-ledger directly
+- pi-shadow adapter file no longer imports enforcement policy directly
+- runtime does not import adapter CLI main behavior
+- architecture boundary tests protect src/runtime ownership
+- existing fixture tests still pass
 - terminal verdict semantics remain unchanged
 
 These tests are required.
 
-7. Scope Limits
+10. Scope Limits
 
 Do not add new domains.
 
@@ -144,7 +220,7 @@ Do not add broad domain rule systems.
 
 Do not add files or content containing the user specified banned terms.
 
-8. Verification
+11. Verification
 
 Before claiming completion, run:
 
@@ -156,8 +232,8 @@ All three must pass.
 
 If any command fails, the milestone is not complete.
 
-9. Commit Permission
+12. Commit Permission
 
 If and only if all required outcomes are implemented and all required checks pass, commit the work.
 
-Use a concise commit message for v0.17.2 explicit binding hint and authority source cleanup.
+Use a concise commit message for v0.18 runtime flow split and adapter slimming.

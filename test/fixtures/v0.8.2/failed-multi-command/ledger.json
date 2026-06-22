@@ -324,18 +324,16 @@
   "schemaContracts": {
     "version": "0.8.1",
     "ledger": {
-      "artifactPath": "ledger.json",
       "schemaId": "https://normproof.local/schemas/ledger-v0.8.schema.json",
       "schemaVersion": "0.8",
-      "validationStatus": "pass",
-      "errors": []
+      "artifactPath": "ledger.json",
+      "validationStatus": "pass"
     },
     "verificationRuns": {
-      "artifactPath": "evidence/verification-runs.json",
       "schemaId": "https://normproof.local/schemas/verification-runs.schema.json",
       "schemaVersion": "0.8",
-      "validationStatus": "pass",
-      "errors": []
+      "artifactPath": "evidence/verification-runs.json",
+      "validationStatus": "pass"
     },
     "validationResults": [
       {

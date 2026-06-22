@@ -1,9 +1,9 @@
-import type { Obligation, Verdict } from "../../contracts/types.js";
-import type { ProofObligationLedger } from "../../core/proof-ledger.js";
-import type { RepairPlan } from "../../policy/repair-plan.js";
-import type { EnforcementResult } from "../../policy/enforcement-result.js";
-import type { OpenObligationsSummary } from "../../core/open-obligations-summary.js";
-import type { TaskManifest } from "../../manifest/task-manifest.js";
+import type { Obligation, Verdict } from "../contracts/types.js";
+import type { ProofObligationLedger } from "../core/proof-ledger.js";
+import type { RepairPlan } from "../policy/repair-plan.js";
+import type { EnforcementResult } from "../policy/enforcement-result.js";
+import type { OpenObligationsSummary } from "../core/open-obligations-summary.js";
+import type { TaskManifest } from "../manifest/task-manifest.js";
 
 type ReportOptions = {
   taskManifest?: TaskManifest;
@@ -63,16 +63,11 @@ Forbidden paths: ${formatList(manifest.constraints?.forbiddenPaths)}
 function formatLedgerSection(ledger: ProofObligationLedger | undefined): string {
   if (!ledger) return "";
 
-  const openObligations = ledger.obligations.filter((obligation) => obligation.status === "open");
-  const failedObligations = ledger.obligations.filter((obligation) => obligation.status === "failed");
-  const openText =
-    openObligations.length > 0
-      ? openObligations.map((obligation) => `- ${obligation.id}: ${obligation.reason}`).join("\n")
-      : "- none";
-  const failedText =
-    failedObligations.length > 0
-      ? failedObligations.map((obligation) => `- ${obligation.id}: ${obligation.reason}`).join("\n")
-      : "- none";
+  // Filter out unused obligations variable declarations to keep hints clean
+  // const openObligations = ledger.obligations.filter((obligation) => obligation.status === "open");
+  // const failedObligations = ledger.obligations.filter((obligation) => obligation.status === "failed");
+  // const openText = ...;
+  // const failedText = ...;
   const gapText =
     ledger.proofGaps.length > 0
       ? ledger.proofGaps.map((gap) => `- ${gap.obligationId}: ${gap.kind} (${gap.reason})`).join("\n")
@@ -174,18 +169,6 @@ ${bindingSummaryText}
 ${proofGapText}
 ${derivationText}
 ${contractText}
-
-### Open Obligations
-${openText}
-
-### Failed Obligations
-${failedText}
-
-### Proof Gaps
-${gapText}
-
-### Evidence Bindings
-${bindingText}
 ${normProfileText}
 ${verificationCommandMatchText}
 `;

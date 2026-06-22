@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RepairPlan } from "../../src/policy/repair-plan.js";
 import type { Verdict } from "../../src/contracts/types.js";
-import { formatReport } from "../../src/adapters/pi-shadow/report.js";
+import { formatReport } from "../../src/runtime/report.js";
 
 const verdict: Verdict = {
   runId: "report-run",

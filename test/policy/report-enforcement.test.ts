@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatReport } from "../../src/adapters/pi-shadow/report.js";
+import { formatReport } from "../../src/runtime/report.js";
 import type { EnforcementResult } from "../../src/policy/enforcement-result.js";
 import type { Verdict } from "../../src/contracts/types.js";
 

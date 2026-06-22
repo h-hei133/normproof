@@ -27,7 +27,7 @@ import { loadNormProfile, DEFAULT_NORM_PROFILE_ID } from "../../manifest/norm-pr
 import { buildProofLedger } from "../../core/proof-ledger.js";
 import { evaluateEnforcement } from "../../policy/enforcement-policy.js";
 import { generateOpenObligationsSummary } from "../../core/open-obligations-summary.js";
-import { formatReport } from "../pi-shadow/report.js";
+import { formatReport } from "../../runtime/report.js";
 import type { TaskMode } from "../../manifest/task-manifest.js";
 import type { RunInputs, EvidencePointer, EvidenceContentReader, EvidenceContentResult } from "../../contracts/types.js";
 

@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "happy-path",
-  "generatedAt": "2026-06-21T15:40:52.287Z",
+  "generatedAt": "2026-06-22T03:54:30.642Z",
   "manifest": {
     "taskId": "happy-path-data-analysis",
     "mode": "software-dev",
@@ -201,11 +201,10 @@
   "schemaContracts": {
     "version": "0.8.1",
     "ledger": {
-      "artifactPath": "ledger.json",
       "schemaId": "https://normproof.local/schemas/ledger-v0.8.schema.json",
       "schemaVersion": "0.8",
-      "validationStatus": "pass",
-      "errors": []
+      "artifactPath": "ledger.json",
+      "validationStatus": "pass"
     },
     "validationResults": [
       {
