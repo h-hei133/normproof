@@ -182,7 +182,6 @@ export async function runCheckFlow(inputs: CheckRunRuntimeInputs): Promise<Check
     model: modelName,
     normProfile: effectiveTaskManifest?.normProfile ?? DEFAULT_NORM_PROFILE_ID,
     contextVolume,
-    tools: toolsInvoked,
     gateStatus: {
       mode: enforcementMode,
       wouldBlock: enforcement.wouldBlock,
@@ -190,10 +189,10 @@ export async function runCheckFlow(inputs: CheckRunRuntimeInputs): Promise<Check
     }
   });
 
-  await inputs.artifactWriter("verdict.json", `${output}\n`);
-  await inputs.artifactWriter("ledger.json", `${JSON.stringify(ledger, null, 2)}\n`);
-  await inputs.artifactWriter("enforcement.json", `${JSON.stringify(enforcement, null, 2)}\n`);
-  await inputs.artifactWriter("open-obligations-summary.json", `${JSON.stringify(summary, null, 2)}\n`);
+  await inputs.artifactWriter("verdict.json", output + "\n");
+  await inputs.artifactWriter("ledger.json", JSON.stringify(ledger, null, 2) + "\n");
+  await inputs.artifactWriter("enforcement.json", JSON.stringify(enforcement, null, 2) + "\n");
+  await inputs.artifactWriter("open-obligations-summary.json", JSON.stringify(summary, null, 2) + "\n");
   await inputs.artifactWriter(
     "report.md",
     formatReport(verdict, {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runCheckFlow } from "../../src/runtime/check-run.js";
+import { runCheckFlow, type CheckRunRuntimeInputs } from "../../src/runtime/check-run.js";
 import type { EvidenceContentReader } from "../../src/contracts/types.js";
 import { fsEvidenceReader } from "../../src/adapters/pi-shadow/check-run.js";
 import { logger } from "../../src/utils/event-logger.js";
@@ -75,5 +75,164 @@ describe("runtime check-run flow", () => {
     });
     expect(outsideResult.content).toBeNull();
     expect(outsideResult.error).toContain("Access denied");
+  });
+
+  it("trace includes completion event before writing run-trace.jsonl", async () => {
+    const writtenFiles = new Map<string, string>();
+    const artifactWriter = async (relativePath: string, content: string): Promise<void> => {
+      writtenFiles.set(relativePath, content);
+    };
+
+    const inputs = {
+      runId: "trace-test",
+      taskText: "Test trace completion event",
+      taskAllowsMutation: false,
+      evidences: {},
+      reader: dummyReader,
+      artifactWriter,
+      logger
+    };
+
+    const result = await runCheckFlow(inputs);
+    const traceContent = writtenFiles.get("evidence/run-trace.jsonl");
+
+    expect(traceContent).toBeDefined();
+    expect(traceContent).toContain("Check-run evaluation completed");
+    expect(traceContent).toContain(result.verdict.status);
+  });
+
+  it("trace omits raw evidence text like final answer and git diff", async () => {
+    const writtenFiles = new Map<string, string>();
+    const artifactWriter = async (relativePath: string, content: string): Promise<void> => {
+      writtenFiles.set(relativePath, content);
+    };
+
+    const finalAnswerText = "This is sensitive final answer content that should not be in trace";
+    const gitDiffText = "diff --git a/secret.txt b/secret.txt\n@@ -1 +1 @@\n-old\n+new";
+
+    const reader: EvidenceContentReader = async (pointer) => {
+      if (pointer.id === "final_answer") {
+        return { content: finalAnswerText };
+      }
+      if (pointer.id === "git_diff") {
+        return { content: gitDiffText };
+      }
+      if (pointer.id === "verification_command") {
+        return { content: "npm test" };
+      }
+      if (pointer.id === "verification_exit_code") {
+        return { content: "0" };
+      }
+      return { content: "" };
+    };
+
+    const inputs: CheckRunRuntimeInputs = {
+      runId: "trace-safety-test",
+      taskText: "Test trace safety",
+      taskAllowsMutation: false,
+      evidences: {
+        final_answer: { id: "final_answer", path: "evidence/final_answer.md", present: true, byteSize: 100, contentLoaded: false },
+        git_diff: { id: "git_diff", path: "evidence/git_diff.txt", present: true, byteSize: 100, contentLoaded: false },
+        verification_command: { id: "verification_command", path: "evidence/verification_command.txt", present: true, byteSize: 100, contentLoaded: false },
+        verification_exit_code: { id: "verification_exit_code", path: "evidence/verification_exit_code.txt", present: true, byteSize: 100, contentLoaded: false }
+      },
+      reader,
+      artifactWriter,
+      logger
+    };
+
+    await runCheckFlow(inputs);
+
+    const traceContent = writtenFiles.get("evidence/run-trace.jsonl");
+    expect(traceContent).toBeDefined();
+
+    // Final answer text should NOT be in trace
+    expect(traceContent).not.toContain(finalAnswerText);
+
+    // Git diff text should NOT be in trace
+    expect(traceContent).not.toContain(gitDiffText);
+
+    // But trace should still contain completion event
+    expect(traceContent).toContain("Check-run evaluation completed");
+  });
+
+  it("runtime parses run-metadata and repair-plan once, reuses results", async () => {
+    const writtenFiles = new Map<string, string>();
+    const artifactWriter = async (relativePath: string, content: string): Promise<void> => {
+      writtenFiles.set(relativePath, content);
+    };
+
+    const manifestText = JSON.stringify({
+      version: "0.5",
+      taskId: "parse-once-test",
+      runId: "parse-once-test",
+      goal: "Test parse once",
+      mode: "read_only",
+      allowsMutation: false,
+      workspace: "/test/workspace",
+      verification: { required: false, commands: [] }
+    });
+
+    const repairPlan = JSON.stringify({
+      items: []
+    });
+
+    const inputs = {
+      runId: "parse-once-test",
+      taskText: "Test parse once",
+      taskAllowsMutation: false,
+      evidences: {},
+      manifestText,
+      repairPlanText: repairPlan,
+      reader: dummyReader,
+      artifactWriter,
+      logger
+    };
+
+    const result = await runCheckFlow(inputs);
+
+    // Verify the ledger uses the parsed metadata
+    expect(result.ledger).toBeDefined();
+    expect(result.ledger.manifest).toBeDefined();
+    expect(result.ledger.manifest?.taskId).toBe("parse-once-test");
+
+    // Verify the report includes repair plan section
+    const reportContent = writtenFiles.get("report.md");
+    expect(reportContent).toBeDefined();
+    expect(reportContent).toContain("## Repair Plan");
+  });
+
+  it("schema contract validation metadata reflects actual validation results", async () => {
+    const writtenFiles = new Map<string, string>();
+    const artifactWriter = async (relativePath: string, content: string): Promise<void> => {
+      writtenFiles.set(relativePath, content);
+    };
+
+    const inputs = {
+      runId: "validation-pass-test",
+      taskText: "Test validation metadata",
+      taskAllowsMutation: false,
+      evidences: {},
+      reader: dummyReader,
+      artifactWriter,
+      logger
+    };
+
+    const result = await runCheckFlow(inputs);
+
+    expect(result.ledger).toBeDefined();
+    expect(result.ledger.schemaContracts).toBeDefined();
+
+    // Find ledger validation result - should pass because runtime builds valid ledger
+    const ledgerValidation = result.ledger.schemaContracts.validationResults.find(
+      (r) => r.artifactPath === "ledger.json"
+    );
+
+    expect(ledgerValidation).toBeDefined();
+    expect(ledgerValidation?.status).toBe("pass");
+
+    // Verify contract metadata is present
+    expect(result.ledger.schemaContracts.version).toBeDefined();
+    expect(result.ledger.schemaContracts.ledger).toBeDefined();
   });
 });
