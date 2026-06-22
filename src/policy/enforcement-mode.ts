@@ -1,4 +1,6 @@
-export type EnforcementMode = "shadow" | "advisory" | "blocking";
+import type { EnforcementMode } from "../contracts/contract-dto.js";
+
+export type { EnforcementMode };
 
 export const ENFORCEMENT_MODES: EnforcementMode[] = ["shadow", "advisory", "blocking"];
 

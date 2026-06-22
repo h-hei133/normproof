@@ -1,10 +1,12 @@
-import type { TaskManifest, TaskMode } from "../manifest/task-manifest.js";
+import type { TaskMode, ContractTaskManifest, ContractLedger, ContractEnforcement, ContractOpenObligations } from "./contract-dto.js";
 import type { RunInputs, EvidenceContentReader, EvidencePointer, EvidenceMap, Verdict, TypedEvidenceReadResult } from "./types.js";
-import { lookupEvidencePointer } from "../core/evidence-helpers.js";
-import type { ProofObligationLedger } from "../core/proof-ledger.js";
-import type { EnforcementResult } from "../policy/enforcement-result.js";
-import type { OpenObligationsSummary } from "../core/open-obligations-summary.js";
+import { lookupEvidencePointer } from "./evidence-helpers.js";
 
+// Type aliases for backward compatibility
+export type TaskManifest = ContractTaskManifest;
+export type ProofObligationLedger = ContractLedger;
+export type EnforcementResult = ContractEnforcement;
+export type OpenObligationsSummary = ContractOpenObligations;
 // Payload types for the 5 lifecycle phases
 
 export type InitInput = {

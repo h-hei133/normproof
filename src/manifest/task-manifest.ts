@@ -1,6 +1,7 @@
 import type { EnforcementMode } from "../policy/enforcement-mode.js";
+import type { TaskMode } from "../contracts/contract-dto.js";
 
-export type TaskMode = "no-mutation" | "software-dev" | "read_only" | "controlled_mutation";
+export type { TaskMode };
 
 export type VerificationCommand = string[];
 

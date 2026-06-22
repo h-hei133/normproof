@@ -80,7 +80,7 @@ export async function buildEvidenceRegistry(
 
   // Register task manifest (A1)
   const taskManifestMeta = inputs.evidences?.["task_manifest"] ?? inputs.evidences?.["task-manifest"];
-  const hasTaskJson = has("task_manifest") || options.taskManifest !== undefined;
+  const hasTaskJson = has("task_manifest");
   items.push(
     item(
       "task_manifest",

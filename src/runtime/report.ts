@@ -63,11 +63,6 @@ Forbidden paths: ${formatList(manifest.constraints?.forbiddenPaths)}
 function formatLedgerSection(ledger: ProofObligationLedger | undefined): string {
   if (!ledger) return "";
 
-  // Filter out unused obligations variable declarations to keep hints clean
-  // const openObligations = ledger.obligations.filter((obligation) => obligation.status === "open");
-  // const failedObligations = ledger.obligations.filter((obligation) => obligation.status === "failed");
-  // const openText = ...;
-  // const failedText = ...;
   const gapText =
     ledger.proofGaps.length > 0
       ? ledger.proofGaps.map((gap) => `- ${gap.obligationId}: ${gap.kind} (${gap.reason})`).join("\n")

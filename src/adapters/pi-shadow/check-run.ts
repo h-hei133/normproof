@@ -8,35 +8,58 @@ import type { EvidencePointer, EvidenceContentResult, EvidenceContentReader } fr
 
 async function readEvidences(evidenceDir: string): Promise<Record<string, EvidencePointer>> {
   const evidences: Record<string, EvidencePointer> = {};
+  let files: string[];
   try {
-    const files = await readdir(evidenceDir);
-    for (const file of files) {
-      if (file === "run-trace.jsonl") {
-        continue;
-      }
-      const filePath = join(evidenceDir, file);
-      try {
-        const fileStat = await stat(filePath);
-        if (fileStat.isFile()) {
-          const rawName = basename(file, extname(file));
-          let name = rawName.replace(/-/g, "_");
-          if (name === "pi_final_answer") {
-            name = "host_final_answer";
-          }
-          evidences[name] = {
-            id: name,
-            path: join("evidence", file),
-            present: true,
-            byteSize: fileStat.size,
-            contentLoaded: false
-          };
-        }
-      } catch {
-        // ignore
-      }
+    files = await readdir(evidenceDir);
+  } catch (error) {
+    const scanError = error instanceof Error ? error.message : String(error);
+    evidences["_scan_error"] = {
+      id: "_scan_error",
+      path: evidenceDir,
+      present: false,
+      byteSize: 0,
+      contentLoaded: false,
+      error: `Failed to read evidence directory: ${scanError}`
+    };
+    return evidences;
+  }
+  for (const file of files) {
+    if (file === "run-trace.jsonl") {
+      continue;
     }
-  } catch {
-    // ignore
+    const filePath = join(evidenceDir, file);
+    try {
+      const fileStat = await stat(filePath);
+      if (fileStat.isFile()) {
+        const rawName = basename(file, extname(file));
+        let name = rawName.replace(/-/g, "_");
+        if (name === "pi_final_answer") {
+          name = "host_final_answer";
+        }
+        evidences[name] = {
+          id: name,
+          path: join("evidence", file),
+          present: true,
+          byteSize: fileStat.size,
+          contentLoaded: false
+        };
+      }
+    } catch (error) {
+      const scanError = error instanceof Error ? error.message : String(error);
+      const rawName = basename(file, extname(file));
+      let name = rawName.replace(/-/g, "_");
+      if (name === "pi_final_answer") {
+        name = "host_final_answer";
+      }
+      evidences[name] = {
+        id: name,
+        path: join("evidence", file),
+        present: false,
+        byteSize: 0,
+        contentLoaded: false,
+        error: `Failed to stat evidence file: ${scanError}`
+      };
+    }
   }
   return evidences;
 }

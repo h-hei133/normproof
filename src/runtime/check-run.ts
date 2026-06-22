@@ -15,6 +15,7 @@ import {
 import { formatReport } from "./report.js";
 import { readEvidenceContent } from "../contracts/interface-contracts.js";
 import {
+  createArtifactContractMetadata,
   validateLedgerArtifact,
   validateRepairPlanText,
   validateVerificationRunsText
@@ -95,9 +96,13 @@ export async function runCheckFlow(inputs: CheckRunRuntimeInputs): Promise<Check
     : undefined;
 
   let parsedRunMetadata: unknown = undefined;
+  let modelName = "unknown-model";
   if (inputs.runMetadataJson) {
     try {
       parsedRunMetadata = JSON.parse(inputs.runMetadataJson);
+      if (parsedRunMetadata && typeof parsedRunMetadata === "object" && "model" in parsedRunMetadata && typeof parsedRunMetadata.model === "string") {
+        modelName = parsedRunMetadata.model;
+      }
     } catch {}
   }
 
@@ -122,26 +127,10 @@ export async function runCheckFlow(inputs: CheckRunRuntimeInputs): Promise<Check
     validateLedgerArtifact(ledger)
   ];
 
-  ledger.schemaContracts = {
-    version: "0.8.1",
-    ledger: {
-      schemaId: "https://normproof.local/schemas/ledger-v0.8.schema.json",
-      schemaVersion: "0.8",
-      artifactPath: "ledger.json",
-      validationStatus: "pass"
-    },
-    ...(verificationRunsJson !== undefined
-      ? {
-          verificationRuns: {
-            schemaId: "https://normproof.local/schemas/verification-runs.schema.json",
-            schemaVersion: "0.8",
-            artifactPath: "evidence/verification-runs.json",
-            validationStatus: "pass"
-          }
-        }
-      : {}),
+  ledger.schemaContracts = createArtifactContractMetadata({
+    verificationRunsPresent: verificationRunsJson !== undefined,
     validationResults
-  };
+  });
 
   const output = JSON.stringify(verdict, null, 2);
   const enforcement = evaluateEnforcement(verdict, {
@@ -150,22 +139,14 @@ export async function runCheckFlow(inputs: CheckRunRuntimeInputs): Promise<Check
     createdAt: inputs.generatedAt
   });
 
+  const repairPlanForReport = parseRepairPlanForReport(inputs.repairPlanText);
   const summary = generateOpenObligationsSummary({
     verdict,
     ledger,
     enforcement,
-    repairPlan: parseRepairPlanForReport(inputs.repairPlanText).repairPlan
+    repairPlan: repairPlanForReport.repairPlan
   });
 
-  let modelName = "unknown-model";
-  if (inputs.runMetadataJson) {
-    try {
-      const meta = JSON.parse(inputs.runMetadataJson);
-      if (meta && typeof meta.model === "string") {
-        modelName = meta.model;
-      }
-    } catch {}
-  }
 
   const finalAnswerSize = runInputs.evidences?.["host_final_answer"]?.present
     ? runInputs.evidences["host_final_answer"].byteSize
@@ -220,15 +201,14 @@ export async function runCheckFlow(inputs: CheckRunRuntimeInputs): Promise<Check
       ledger,
       enforcement,
       openObligationsSummary: summary,
-      ...parseRepairPlanForReport(inputs.repairPlanText)
+      ...repairPlanForReport
     })
   );
+  inputs.logger.info("check-run", `Check-run evaluation completed with status: ${verdict.status}`);
 
   const jsonlContent = inputs.logger.getEvents().map((e) => JSON.stringify(e)).join("\n") + "\n";
   await inputs.artifactWriter("evidence/run-trace.jsonl", jsonlContent);
   inputs.logger.clear();
-
-  inputs.logger.info("check-run", `Check-run evaluation completed with status: ${verdict.status}`);
 
   return { verdict, ledger, enforcement, openObligationsSummary: summary };
 }

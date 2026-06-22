@@ -293,16 +293,18 @@
   "schemaContracts": {
     "version": "0.8.1",
     "ledger": {
+      "artifactPath": "ledger.json",
       "schemaId": "https://normproof.local/schemas/ledger-v0.8.schema.json",
       "schemaVersion": "0.8",
-      "artifactPath": "ledger.json",
-      "validationStatus": "pass"
+      "validationStatus": "pass",
+      "errors": []
     },
     "verificationRuns": {
+      "artifactPath": "evidence/verification-runs.json",
       "schemaId": "https://normproof.local/schemas/verification-runs.schema.json",
       "schemaVersion": "0.8",
-      "artifactPath": "evidence/verification-runs.json",
-      "validationStatus": "pass"
+      "validationStatus": "pass",
+      "errors": []
     },
     "validationResults": [
       {
@@ -338,7 +340,7 @@
         "kind": "task_manifest",
         "path": "task.json",
         "authority": "A1",
-        "present": true,
+        "present": false,
         "createdBy": "run-directory",
         "summary": "task.json manifest for the run."
       },
@@ -435,10 +437,9 @@
       }
     ],
     "summary": {
-      "presentCount": 9,
-      "missingCount": 3,
+      "presentCount": 8,
+      "missingCount": 4,
       "byAuthority": {
-        "A1": 1,
         "A0": 7,
         "A4": 1
       }

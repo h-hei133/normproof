@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "missing-ethics",
-  "generatedAt": "2026-06-22T03:54:30.696Z",
+  "generatedAt": "2026-06-22T11:29:15.315Z",
   "manifest": {
     "taskId": "missing-ethics-paper-writing",
     "mode": "software-dev",
@@ -229,10 +229,11 @@
   "schemaContracts": {
     "version": "0.8.1",
     "ledger": {
+      "artifactPath": "ledger.json",
       "schemaId": "https://normproof.local/schemas/ledger-v0.8.schema.json",
       "schemaVersion": "0.8",
-      "artifactPath": "ledger.json",
-      "validationStatus": "pass"
+      "validationStatus": "pass",
+      "errors": []
     },
     "validationResults": [
       {
@@ -261,7 +262,7 @@
         "kind": "task_manifest",
         "path": "task.json",
         "authority": "A1",
-        "present": true,
+        "present": false,
         "createdBy": "run-directory",
         "summary": "task.json manifest for the run."
       },
@@ -331,10 +332,9 @@
       }
     ],
     "summary": {
-      "presentCount": 6,
-      "missingCount": 3,
+      "presentCount": 5,
+      "missingCount": 4,
       "byAuthority": {
-        "A1": 1,
         "A0": 4,
         "A4": 1
       }

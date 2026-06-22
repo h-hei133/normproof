@@ -1,3 +1,4 @@
-{"timestamp":"2026-06-22T03:54:30.654Z","level":"info","source":"check-run","message":"Starting check-run evaluation for run: causal-logic-violation"}
-{"timestamp":"2026-06-22T03:54:30.654Z","level":"info","source":"pi-shadow","message":"Async verification exit code detected after 0ms: 1"}
-{"timestamp":"2026-06-22T03:54:30.668Z","level":"info","source":"check-run","message":"Harness Check Event Trace","metadata":{"model":"gemini-3.5","normProfile":"data-analysis/v0","contextVolume":149,"tools":[{"command":"python verify.py\n","exitCode":"1"}],"gateStatus":{"mode":"shadow","wouldBlock":true,"didBlock":false}}}
+{"timestamp":"2026-06-22T11:29:15.301Z","level":"info","source":"check-run","message":"Starting check-run evaluation for run: causal-logic-violation"}
+{"timestamp":"2026-06-22T11:29:15.301Z","level":"info","source":"pi-shadow","message":"Async verification exit code detected after 0ms: 1"}
+{"timestamp":"2026-06-22T11:29:15.307Z","level":"info","source":"check-run","message":"Harness Check Event Trace","metadata":{"model":"gemini-3.5","normProfile":"data-analysis/v0","contextVolume":149,"tools":[{"command":"python verify.py\n","exitCode":"1"}],"gateStatus":{"mode":"shadow","wouldBlock":true,"didBlock":false}}}
+{"timestamp":"2026-06-22T11:29:15.311Z","level":"info","source":"check-run","message":"Check-run evaluation completed with status: failed"}

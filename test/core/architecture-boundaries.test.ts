@@ -170,4 +170,33 @@ describe("architecture boundary tests", () => {
     const imports = extractImports(code);
     expect(imports).toContain("../adapters/bar.js");
   });
+  it("catches forbidden imports in negative sample", () => {
+    // Negative sample: verify the test catches violations
+    const badCode = `
+      import { something } from "../core/forbidden.js";
+      import { other } from "../policy/also-forbidden.js";
+    `;
+    const imports = extractImports(badCode);
+    const coreRegex = /\bcore\b/;
+    const policyRegex = /\bpolicy\b/;
+    
+    expect(imports.some(path => coreRegex.test(path))).toBe(true);
+    expect(imports.some(path => policyRegex.test(path))).toBe(true);
+  });
+
+  it("catches runtime imports in contracts layer", () => {
+    const badCode = `import { something } from "../runtime/forbidden.js";`;
+    const imports = extractImports(badCode);
+    const runtimeRegex = /\bruntime\b/;
+    
+    expect(imports.some(path => runtimeRegex.test(path))).toBe(true);
+  });
+
+  it("catches adapters imports in contracts layer", () => {
+    const badCode = `import { something } from "../adapters/forbidden.js";`;
+    const imports = extractImports(badCode);
+    const adaptersRegex = /\badapters\b/;
+    
+    expect(imports.some(path => adaptersRegex.test(path))).toBe(true);
+  });
 });

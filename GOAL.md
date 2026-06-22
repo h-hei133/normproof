@@ -1,198 +1,149 @@
-Project Milestone: v0.18 - Runtime Flow Split and Adapter Slimming
+Project Milestone: v0.18.1 - Contract Purity and Runtime Debt Burn Down
 
 1. Purpose
 
-v0.17.2 made evidence binding strict and host-neutral.
+v0.18 created the runtime layer and slimmed the pi-shadow adapter.
 
-v0.18 is a mandatory project structure cleanup milestone.
+v0.18.1 must pay down the remaining structural debt in one pass.
 
-The goal is to make the project tree cleaner by moving check-run flow control out of the pi-shadow adapter and into a runtime layer.
+This is a mandatory cleanup milestone.
 
-Adapters must become thin host and filesystem normalization layers.
+Do not add product capability.
 
-Runtime must own the end-to-end check-run flow.
+Do not change proof semantics.
 
-Core, engine, manifest, policy, and contracts must keep their current ownership boundaries.
-
-This is not optional polish.
+The goal is to make contracts pure, runtime safe, adapter evidence handling honest, trace output safe, and tests strong enough to prevent regression.
 
 2. Required Outcomes
 
 This milestone is complete only when all of the following are true:
 
-- src/runtime exists
-- check-run flow control lives in src/runtime
-- pi-shadow adapter file no longer owns the full check-run flow
-- pi-shadow adapter keeps filesystem reading, run directory normalization, and CLI entrypoint behavior only
-- runtime flow calls manifest loading, norm profile loading, compiled evaluation, ledger creation, enforcement, summary creation, report creation, and artifact writing
-- adapter does not decide terminal proof truth
-- runtime does not contain host-specific filesystem scanning logic beyond calling adapter-provided functions
-- public behavior of the check-run command remains compatible
-- artifact file set remains unchanged
-- architecture boundary tests protect runtime ownership
+- contracts no longer depend on core, policy, runtime, or adapters
+- runtime uses the artifact contract helper instead of hand-written schema metadata
+- schema contract status mirrors real validation results
+- trace output contains no raw evidence content, command output, final answer text, report body, secrets, or large strings
+- trace includes a completion event before it is written
+- adapter no longer uses Promise.withResolvers
+- adapter does not silently hide evidence scan errors
+- evidence registry presence is based on evidence pointers, not parsed in-memory objects
+- run metadata and repair plan parsing happen once per runtime flow
+- report formatter has no dead commented code
+- adapter integration test calls writeRunArtifacts against a real temp run directory
+- architecture tests include negative samples for important boundary rules
+- legacy fallback has explicit boundary tests
 - all required checks pass
 
-3. Target Structure
+3. Contracts Purity
 
-Create a clear runtime layer.
+src/contracts must be a lower-level contract layer.
 
-Required new structure:
+It must not import from:
 
-- src/runtime/check-run.ts
-- test/runtime/check-run-flow.test.ts
+- src/core
+- src/policy
+- src/runtime
+- src/adapters
 
-Allowed adapter structure:
+If shared output shapes are needed, define contract DTO types inside src/contracts.
 
-- src/adapters/pi-shadow/check-run.ts
+Core, policy, and runtime may use contract DTO types.
 
-The adapter file may keep:
+Contracts must not depend on product implementation modules.
 
-- CLI argument parsing
-- filesystem-backed evidence reader
-- run directory path handling
-- file read and file write helpers when they are adapter-specific
-- command line main function
-- thin call into runtime check-run flow
+Add architecture tests to enforce this.
 
-The adapter file must not keep:
+4. Runtime Artifact Contract
 
-- compiled norm evaluation flow
-- proof ledger creation flow
-- enforcement decision flow
-- open obligation summary creation flow
-- report assembly flow
-- direct control over terminal proof semantics
+Runtime must use createArtifactContractMetadata from the contracts layer.
 
-4. Runtime Ownership
+Do not hand-write schema id, schema version, or pass status inside runtime.
 
-src/runtime/check-run.ts must own the check-run flow.
+If validation fails, schemaContracts must show failure.
 
-It may call:
+Add tests for passing and failing validation metadata.
 
-- manifest parsing and profile loading
-- norm profile compilation
-- compiled run evaluation
-- evidence registry and proof ledger creation through public APIs
-- enforcement policy
-- open obligation summary
-- report formatter
-- adapter-provided reader and artifact writer functions
+5. Trace Safety
 
-It must not:
+Trace must be bounded and safe.
 
-- scan arbitrary host state itself
-- invent evidence pointer rules
-- parse host-specific output directly
-- decide proof semantics outside core, engine, and policy
-- duplicate adapter filesystem logic
+Trace must not contain:
 
-5. Adapter Ownership
+- raw evidence text
+- host final answer text
+- command output
+- full report body
+- secrets
+- tokens
+- large arbitrary strings
 
-The pi-shadow adapter must become thin.
+Trace may contain small booleans, counts, ids, statuses, and validation outcomes.
 
-It may:
+Write the completion event before writing run-trace.jsonl.
 
-- parse CLI arguments
-- build adapter-specific filesystem paths
-- read and write files
-- expose filesystem evidence reader
-- provide artifact writer dependencies to runtime
-- call the runtime check-run function
-- print verdict JSON
-- set process exit code based on enforcement result
+Add tests proving trace contains completion status and does not contain raw command text or final answer text.
 
-It must not:
+6. Adapter Evidence Integrity
 
-- own the full check-run flow
-- duplicate runtime flow steps
-- make terminal proof decisions
-- own norm profile compilation
-- own ledger construction
-- own enforcement policy logic
+The pi-shadow adapter must preserve evidence scan errors.
 
-6. Public Compatibility
+Do not silently hide unreadable evidence files or unreadable evidence directories.
 
-The existing command behavior must remain compatible.
+Use pointer error fields or a clear adapter-level diagnostic item.
 
-The following artifact set must remain unchanged:
+Remove Promise.withResolvers and use a compatible timeout helper.
 
-- verdict.json
-- ledger.json
-- enforcement.json
-- open-obligations-summary.json
-- report.md
-- evidence/run-trace.jsonl
+Add tests for unreadable scan behavior and path containment.
 
-The return shape used by tests must remain compatible.
+7. Evidence Registry Presence
 
-Existing fixtures must continue to pass unless their content changes only because paths or timestamps already vary in existing fixture regeneration behavior.
+Evidence registry presence must come from evidence pointers.
 
-Do not change terminal verdict semantics.
+task_manifest must not become present only because a parsed manifest object exists.
 
-Do not change RunInputs.
+run_metadata must not become present only because parsed metadata exists.
 
-Do not change evidence pointer rules.
+Remove unused registry options if they are no longer needed.
 
-7. Runtime API Contract
+Add tests for this behavior.
 
-Expose a narrow runtime function from src/runtime/check-run.ts.
+8. Runtime Parse Once
 
-The runtime function must accept explicit dependencies instead of importing pi-shadow filesystem details.
+Runtime must parse run metadata once.
 
-The runtime input should include only what the flow needs, such as:
+Runtime must parse repair plan once.
 
-- run directory
-- mutation allowance
-- enforcement mode
-- evidence reader
-- artifact writer or artifact write callbacks
-- logger or trace writer if needed
+Parsed values and validation errors must be reused by summary and report creation.
 
-The exact type may be chosen during implementation, but it must remain narrow.
+Do not parse the same JSON text multiple times in the same flow.
 
-Do not pass adapter-local state blobs through runtime.
+9. Report Cleanup
 
-Do not hide filesystem access behind broad untyped objects.
+Report formatting must remain a human projection.
 
-8. Architecture Boundary Tests
+Report must not become a proof source.
 
-Add or update architecture boundary tests.
+Remove dead commented code.
 
-Required checks:
+Keep key sections for verdict, manifest, enforcement, summary, ledger, proof gaps, artifact contract, obligations, evidence, and next action.
 
-- src/runtime may import core, engine, manifest, policy, contracts, and adapters only through explicit adapter public surfaces when needed
-- src/adapters may import src/runtime
-- src/core must not import src/runtime
-- src/engine must not import src/runtime
-- src/manifest must not import src/runtime
-- src/contracts must not import src/runtime
-- src/policy must not import src/adapters
-- src/runtime must not import adapter CLI main functions
-- pi-shadow adapter check-run file must not directly import norm-engine
-- pi-shadow adapter check-run file must not directly import proof-ledger
-- pi-shadow adapter check-run file must not directly import enforcement policy
-
-These tests must fail if ownership is violated.
-
-9. Tests Required
+10. Tests Required
 
 Add or update tests proving:
 
-- runtime check-run flow produces the same artifact set
-- runtime check-run flow returns verdict, ledger, enforcement, and open obligation summary
-- pi-shadow adapter delegates flow execution to runtime
-- pi-shadow adapter keeps filesystem reader containment behavior
-- pi-shadow adapter file no longer imports norm-engine directly
-- pi-shadow adapter file no longer imports proof-ledger directly
-- pi-shadow adapter file no longer imports enforcement policy directly
-- runtime does not import adapter CLI main behavior
-- architecture boundary tests protect src/runtime ownership
+- contracts do not import core, policy, runtime, or adapters
+- runtime contract metadata comes from the contract helper
+- failed validation appears as failed metadata
+- trace contains completion event
+- trace omits raw command text and final answer text
+- adapter writeRunArtifacts works against a temp run directory and writes all expected artifacts
+- adapter scan errors are preserved
+- registry presence is pointer-based
+- runtime parses run metadata and repair plan once
+- legacy fallback only runs when no manifest is present
+- architecture negative samples catch forbidden imports
 - existing fixture tests still pass
-- terminal verdict semantics remain unchanged
 
-These tests are required.
-
-10. Scope Limits
+11. Scope Limits
 
 Do not add new domains.
 
@@ -220,7 +171,7 @@ Do not add broad domain rule systems.
 
 Do not add files or content containing the user specified banned terms.
 
-11. Verification
+12. Verification
 
 Before claiming completion, run:
 
@@ -232,8 +183,8 @@ All three must pass.
 
 If any command fails, the milestone is not complete.
 
-12. Commit Permission
+13. Commit Permission
 
 If and only if all required outcomes are implemented and all required checks pass, commit the work.
 
-Use a concise commit message for v0.18 runtime flow split and adapter slimming.
+Use a concise commit message for v0.18.1 contract purity and runtime debt burn down.
