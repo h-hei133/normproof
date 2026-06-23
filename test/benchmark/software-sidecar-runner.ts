@@ -26,12 +26,20 @@ type HostClaimExpectation = {
 
 export type ContextBundleBenchmarkStats = {
   contextBundleBytes: number;
+  fullCardsBundleBytes: number;
+  blockingOnlyBundleBytes: number;
   evidenceCardCount: number;
+  fullCardsEvidenceCardCount: number;
+  blockingOnlyEvidenceCardCount: number;
   openObligationCardCount: number;
   proofGapCardCount: number;
+  fullCardsProofGapCardCount: number;
+  blockingOnlyProofGapCardCount: number;
   terminalBlockingGapCount: number;
   diagnosticGapCount: number;
   estimatedBytesOmittedVsFullContext: number;
+  fullCardsEstimatedBytesOmitted: number;
+  blockingOnlyEstimatedBytesOmitted: number;
 };
 
 const EXPECTED_CONTEXT_COST_FIELDS = [
@@ -90,6 +98,10 @@ export type SoftwareBenchmarkSummary = {
   averageOmittedEstimatedBytes: number;
   averageContextBundleBytes: number;
   averageContextBundleEstimatedBytesOmitted: number;
+  averageFullCardsBundleBytes: number;
+  averageBlockingOnlyBundleBytes: number;
+  averageFullCardsBundleEstimatedBytesOmitted: number;
+  averageBlockingOnlyBundleEstimatedBytesOmitted: number;
   cases: SoftwareBenchmarkCaseResult[];
 };
 
@@ -345,19 +357,34 @@ function proofGapKinds(output: SidecarRuntimeOutput): ProofGapKind[] {
 }
 
 function contextBundleStats(inputs: BuildContextBundleInputs): ContextBundleBenchmarkStats {
-  const bundle = buildContextBundleFromSidecarResult(inputs);
-  const contextBundleBytes = Buffer.byteLength(JSON.stringify(bundle), "utf8");
+  const fullCards = buildContextBundleFromSidecarResult({ ...inputs, bundleMode: "full-cards" });
+  const blockingOnly = buildContextBundleFromSidecarResult({ ...inputs, bundleMode: "blocking-only" });
+  const fullCardsBundleBytes = Buffer.byteLength(JSON.stringify(fullCards), "utf8");
+  const blockingOnlyBundleBytes = Buffer.byteLength(JSON.stringify(blockingOnly), "utf8");
+  const fullCardsEstimatedBytesOmitted = Math.max(
+    0,
+    fullCards.costTelemetrySummary.fullContextEstimatedBytes - fullCardsBundleBytes
+  );
+  const blockingOnlyEstimatedBytesOmitted = Math.max(
+    0,
+    blockingOnly.costTelemetrySummary.fullContextEstimatedBytes - blockingOnlyBundleBytes
+  );
   return {
-    contextBundleBytes,
-    evidenceCardCount: bundle.evidenceCards.length,
-    openObligationCardCount: bundle.openObligationCards.length,
-    proofGapCardCount: bundle.proofGapCards.length,
-    terminalBlockingGapCount: bundle.terminalBlockingGapCount,
-    diagnosticGapCount: bundle.diagnosticGapCount,
-    estimatedBytesOmittedVsFullContext: Math.max(
-      0,
-      bundle.costTelemetrySummary.fullContextEstimatedBytes - contextBundleBytes
-    )
+    contextBundleBytes: fullCardsBundleBytes,
+    fullCardsBundleBytes,
+    blockingOnlyBundleBytes,
+    evidenceCardCount: fullCards.evidenceCards.length,
+    fullCardsEvidenceCardCount: fullCards.evidenceCards.length,
+    blockingOnlyEvidenceCardCount: blockingOnly.evidenceCards.length,
+    openObligationCardCount: fullCards.openObligationCards.length,
+    proofGapCardCount: fullCards.proofGapCards.length,
+    fullCardsProofGapCardCount: fullCards.proofGapCards.length,
+    blockingOnlyProofGapCardCount: blockingOnly.proofGapCards.length,
+    terminalBlockingGapCount: fullCards.terminalBlockingGapCount,
+    diagnosticGapCount: fullCards.diagnosticGapCount,
+    estimatedBytesOmittedVsFullContext: fullCardsEstimatedBytesOmitted,
+    fullCardsEstimatedBytesOmitted,
+    blockingOnlyEstimatedBytesOmitted
   };
 }
 
@@ -425,6 +452,18 @@ function summarize(results: SoftwareBenchmarkCaseResult[]): SoftwareBenchmarkSum
     averageContextBundleEstimatedBytesOmitted: average(
       results.map((result) => result.contextBundleStats.estimatedBytesOmittedVsFullContext)
     ),
+    averageFullCardsBundleBytes: average(
+      results.map((result) => result.contextBundleStats.fullCardsBundleBytes)
+    ),
+    averageBlockingOnlyBundleBytes: average(
+      results.map((result) => result.contextBundleStats.blockingOnlyBundleBytes)
+    ),
+    averageFullCardsBundleEstimatedBytesOmitted: average(
+      results.map((result) => result.contextBundleStats.fullCardsEstimatedBytesOmitted)
+    ),
+    averageBlockingOnlyBundleEstimatedBytesOmitted: average(
+      results.map((result) => result.contextBundleStats.blockingOnlyEstimatedBytesOmitted)
+    ),
     cases: results
   };
 }
@@ -448,9 +487,13 @@ export function formatSoftwareBenchmarkReport(summary: SoftwareBenchmarkSummary)
     `Average omitted estimated bytes: ${summary.averageOmittedEstimatedBytes}`,
     `Average context bundle bytes: ${summary.averageContextBundleBytes}`,
     `Average context bundle estimated bytes omitted: ${summary.averageContextBundleEstimatedBytesOmitted}`,
+    `Average full-cards bundle bytes: ${summary.averageFullCardsBundleBytes}`,
+    `Average blocking-only bundle bytes: ${summary.averageBlockingOnlyBundleBytes}`,
+    `Average full-cards bundle estimated bytes omitted: ${summary.averageFullCardsBundleEstimatedBytesOmitted}`,
+    `Average blocking-only bundle estimated bytes omitted: ${summary.averageBlockingOnlyBundleEstimatedBytesOmitted}`,
     "",
-    "| Case | Expected | Actual | Proof gaps | Terminal blocking gaps | Diagnostic gaps | Full bytes | Bundle bytes | Bundle omitted bytes |",
-    "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    "| Case | Expected | Actual | Proof gaps | Terminal blocking gaps | Diagnostic gaps | Full bytes | Full-cards bytes | Blocking-only bytes | Full-cards omitted | Blocking-only omitted |",
+    "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ...summary.cases.map((result) =>
       [
         `| ${result.id}`,
@@ -460,8 +503,10 @@ export function formatSoftwareBenchmarkReport(summary: SoftwareBenchmarkSummary)
         String(result.contextBundleStats.terminalBlockingGapCount),
         String(result.contextBundleStats.diagnosticGapCount),
         String(result.contextCostTelemetry.fullContextEstimatedBytes),
-        String(result.contextBundleStats.contextBundleBytes),
-        `${result.contextBundleStats.estimatedBytesOmittedVsFullContext} |`
+        String(result.contextBundleStats.fullCardsBundleBytes),
+        String(result.contextBundleStats.blockingOnlyBundleBytes),
+        String(result.contextBundleStats.fullCardsEstimatedBytesOmitted),
+        `${result.contextBundleStats.blockingOnlyEstimatedBytesOmitted} |`
       ].join(" | ")
     ),
     ""

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { runSidecarCheck, buildContextCostTelemetry } from "../../src/runtime/sidecar-check-run.js";
 import { runCheckFlow } from "../../src/runtime/check-run.js";
+import { validateContextBundleOutput } from "../../src/runtime/context-bundle.js";
 import type { EvidenceContentReader, EvidenceMap } from "../../src/contracts/types.js";
 import { logger } from "../../src/utils/event-logger.js";
 
@@ -74,8 +75,13 @@ describe("sidecar check-run", () => {
     expect(output.enforcement.sourceVerdict).toBe("not_proven");
     expect(output.artifactPaths.ledger).toBe("ledger.json");
     expect(output.artifactPaths.openObligationsSummary).toBe("open-obligations-summary.json");
+    expect(output.artifactPaths.contextBundle).toBe("context-bundle.json");
     expect(output.contextCostTelemetry.evidencePointerCount).toBe(1);
     expect(writtenFiles.has("report.md")).toBe(true);
+    expect(writtenFiles.has("context-bundle.json")).toBe(true);
+    const bundle = validateContextBundleOutput(JSON.parse(writtenFiles.get("context-bundle.json") ?? "{}"));
+    expect(bundle.bundleMode).toBe("blocking-only");
+    expect(bundle.terminalVerdictStatus).toBe(output.verdict.status);
     expect("report" in output).toBe(false);
   });
 
@@ -205,5 +211,60 @@ describe("sidecar check-run", () => {
     expect(sidecar.verdict.status).toBe(direct.verdict.status);
     expect(sidecar.ledger.derivation).toEqual(direct.ledger.derivation);
     expect(sidecar.contextCostTelemetry.fullContextEstimatedBytes).toBeGreaterThan(0);
+  });
+
+  it("does not use context-bundle.json as proof evidence", async () => {
+    const reader: EvidenceContentReader = async (evidence) => {
+      if (evidence.id === "host_final_answer") {
+        return { content: "Completed the task." };
+      }
+      if (evidence.id === "context_bundle") {
+        return { content: JSON.stringify({ terminalVerdictStatus: "proven" }) };
+      }
+      return { content: null, error: "not available" };
+    };
+    const taskManifest = { ...manifest, taskId: "sidecar-context-bundle-evidence" };
+    const common = {
+      runId: "sidecar-context-bundle-evidence",
+      taskText: "Fix the failing test.",
+      taskAllowsMutation: true,
+      completionClaimed: true,
+      taskManifest
+    };
+
+    const withoutBundleEvidence = await runSidecarCheck(
+      {
+        ...common,
+        evidences: {
+          host_final_answer: pointer("host_final_answer", true, 19)
+        }
+      },
+      {
+        reader,
+        artifactWriter: async () => {},
+        logger
+      }
+    );
+    const withBundleEvidence = await runSidecarCheck(
+      {
+        ...common,
+        evidences: {
+          host_final_answer: pointer("host_final_answer", true, 19),
+          context_bundle: {
+            ...pointer("context_bundle", true, 35),
+            path: "context-bundle.json"
+          }
+        }
+      },
+      {
+        reader,
+        artifactWriter: async () => {},
+        logger
+      }
+    );
+
+    expect(withBundleEvidence.verdict.status).toBe("not_proven");
+    expect(withBundleEvidence.verdict.status).toBe(withoutBundleEvidence.verdict.status);
+    expect(withBundleEvidence.ledger.derivation).toEqual(withoutBundleEvidence.ledger.derivation);
   });
 });

@@ -34,6 +34,149 @@ const telemetry = {
 };
 const legacyTelemetryField = ["total", "EvidencePointerBytes"].join("");
 
+function validationMetadata() {
+  return {
+    version: "0.8.1",
+    ledger: {
+      artifactPath: "ledger.json",
+      schemaId: "https://normproof.local/schemas/ledger-v0.8.schema.json",
+      schemaVersion: "0.8",
+      validationStatus: "pass",
+      errors: []
+    },
+    validationResults: [
+      {
+        artifactPath: "ledger.json",
+        schemaId: "https://normproof.local/schemas/ledger-v0.8.schema.json",
+        schemaVersion: "0.8",
+        status: "pass",
+        errors: []
+      }
+    ]
+  };
+}
+
+function validLedger() {
+  return {
+    version: "0.8",
+    runId: "sidecar-run",
+    generatedAt: "2026-06-23T00:00:00.000Z",
+    schemaContracts: validationMetadata(),
+    evidenceRegistry: {
+      version: "0.8",
+      items: [],
+      summary: {
+        presentCount: 0,
+        missingCount: 0,
+        byAuthority: {}
+      }
+    },
+    obligations: [],
+    evidenceBindings: [],
+    proofGaps: [],
+    summary: {
+      statusCounts: {},
+      openCount: 0,
+      failedCount: 0,
+      proofGapCount: 0
+    },
+    derivation: {
+      verdictStatus: "not_proven",
+      ledgerStatus: "not_proven",
+      inputVerdictStatus: "not_proven",
+      blockingProblemCount: 0,
+      failedBlockingObligationCount: 0,
+      missingBlockingObligationCount: 0,
+      blockingProofGapCount: 0,
+      failedBlockingProofGapCount: 0,
+      summary: "No blocking proof gaps."
+    }
+  };
+}
+
+function validEnforcement() {
+  return {
+    enforcementVersion: "0.10",
+    runId: "sidecar-run",
+    mode: "shadow",
+    sourceVerdict: "not_proven",
+    wouldBlock: true,
+    didBlock: false,
+    exitCode: 0,
+    reason: "Shadow mode does not block.",
+    openBlockingObligationCount: 0,
+    openBlockingObligations: [],
+    proofGapSummary: [],
+    repairPlanAvailable: false,
+    createdAt: "2026-06-23T00:00:00.000Z"
+  };
+}
+
+function validOpenObligationsSummary() {
+  return {
+    summaryVersion: "0.10.1",
+    runId: "sidecar-run",
+    sourceVerdict: "not_proven",
+    enforcementMode: "shadow",
+    wouldBlock: true,
+    didBlock: false,
+    openBlockingObligationCount: 0,
+    openBlockingObligations: [],
+    topProofGaps: [],
+    nextEvidenceNeeded: [],
+    repairItemSummaries: [],
+    artifactPaths: {
+      verdict: "verdict.json",
+      ledger: "ledger.json",
+      enforcement: "enforcement.json",
+      report: "report.md"
+    },
+    scopeHints: {
+      capacityStatus: "healthy",
+      totalGapsCount: 0,
+      totalObligationsCount: 0,
+      totalRepairItemsCount: 0,
+      isTruncated: false,
+      message: "No truncation."
+    },
+    tokenBudgetHint: {
+      estimatedCategory: "low",
+      recommendedLimit: 4000,
+      contextSizeRecommendation: "Use compact context."
+    },
+    createdAt: "2026-06-23T00:00:00.000Z"
+  };
+}
+
+function validSidecarOutput() {
+  return {
+    contract: {
+      name: "normproof.sidecar.check-run",
+      version: "0.19",
+      compatibility: {
+        hostNeutral: true,
+        piShadowInternalsRequired: false,
+        rawEvidenceContentRequired: false
+      }
+    },
+    verdict: {
+      runId: "sidecar-run",
+      status: "not_proven",
+      obligations: [],
+      evidence: [],
+      summary: "missing proof"
+    },
+    ledger: validLedger(),
+    enforcement: validEnforcement(),
+    openObligationsSummary: validOpenObligationsSummary(),
+    artifactPaths: SIDECAR_ARTIFACT_PATHS,
+    validationMetadata: validationMetadata(),
+    contextCostTelemetry: telemetry,
+    hostClaim: { completionClaimed: true, acceptedAsProof: false },
+    errors: []
+  };
+}
+
 describe("sidecar contracts", () => {
   it("validates host-neutral sidecar input without raw evidence content", () => {
     const input = validateSidecarCheckInput({
@@ -110,32 +253,10 @@ describe("sidecar contracts", () => {
   });
 
   it("validates sidecar output with stable artifact paths and telemetry", () => {
-    const output = validateSidecarCheckOutput({
-      contract: {
-        name: "normproof.sidecar.check-run",
-        version: "0.19",
-        compatibility: {
-          hostNeutral: true,
-          piShadowInternalsRequired: false,
-          rawEvidenceContentRequired: false
-        }
-      },
-      verdict: { runId: "sidecar-run", status: "not_proven", obligations: [], evidence: [], summary: "missing proof" },
-      ledger: { schemaContracts: { version: "0.8.1", ledger: { artifactPath: "ledger.json", schemaId: "id", schemaVersion: "0.8" }, validationResults: [] } },
-      enforcement: { mode: "shadow", exitCode: 0 },
-      openObligationsSummary: { artifactPaths: SIDECAR_ARTIFACT_PATHS },
-      artifactPaths: SIDECAR_ARTIFACT_PATHS,
-      validationMetadata: {
-        version: "0.8.1",
-        ledger: { artifactPath: "ledger.json", schemaId: "id", schemaVersion: "0.8", validationStatus: "pass" },
-        validationResults: []
-      },
-      contextCostTelemetry: telemetry,
-      hostClaim: { completionClaimed: true, acceptedAsProof: false },
-      errors: []
-    });
+    const output = validateSidecarCheckOutput(validSidecarOutput());
 
     expect(output.artifactPaths).toEqual(SIDECAR_ARTIFACT_PATHS);
+    expect(output.artifactPaths.contextBundle).toBe("context-bundle.json");
     expect(legacyTelemetryField in output.contextCostTelemetry).toBe(false);
     expect(output.contextCostTelemetry.evidencePointerMetadataBytes).toBe(211);
     expect(output.contextCostTelemetry.declaredEvidenceContentBytes).toBe(17);
@@ -146,29 +267,57 @@ describe("sidecar contracts", () => {
   it("rejects changed sidecar artifact paths", () => {
     expect(() =>
       validateSidecarCheckOutput({
-        contract: {
-          name: "normproof.sidecar.check-run",
-          version: "0.19",
-          compatibility: {
-            hostNeutral: true,
-            piShadowInternalsRequired: false,
-            rawEvidenceContentRequired: false
-          }
-        },
-        verdict: {},
-        ledger: {},
-        enforcement: {},
-        openObligationsSummary: {},
+        ...validSidecarOutput(),
         artifactPaths: { ...SIDECAR_ARTIFACT_PATHS, ledger: "out/ledger.json" },
-        validationMetadata: {
-          version: "0.8.1",
-          ledger: { artifactPath: "ledger.json", schemaId: "id", schemaVersion: "0.8" },
-          validationResults: []
-        },
-        contextCostTelemetry: telemetry,
-        hostClaim: { completionClaimed: false, acceptedAsProof: false },
-        errors: []
       })
     ).toThrow("artifactPaths.ledger");
+  });
+
+  it("rejects unknown sidecar artifact path keys", () => {
+    expect(() =>
+      validateSidecarCheckOutput({
+        ...validSidecarOutput(),
+        artifactPaths: { ...SIDECAR_ARTIFACT_PATHS, extra: "extra.json" },
+      })
+    ).toThrow("artifactPaths contains unknown field");
+  });
+
+  it("rejects malformed sidecar output artifacts and metadata", () => {
+    const cases = [
+      {
+        label: "ledger",
+        patch: {
+          ledger: { ...validLedger(), evidenceRegistry: { version: "0.8", items: "invalid" } }
+        }
+      },
+      {
+        label: "enforcement",
+        patch: {
+          enforcement: { ...validEnforcement(), exitCode: "0" }
+        }
+      },
+      {
+        label: "openObligationsSummary",
+        patch: {
+          openObligationsSummary: { ...validOpenObligationsSummary(), nextEvidenceNeeded: "verification_output" }
+        }
+      },
+      {
+        label: "validationMetadata",
+        patch: {
+          validationMetadata: { ...validationMetadata(), validationResults: "pass" }
+        }
+      },
+      {
+        label: "hostClaim",
+        patch: {
+          hostClaim: { completionClaimed: true, acceptedAsProof: true }
+        }
+      }
+    ];
+
+    for (const entry of cases) {
+      expect(() => validateSidecarCheckOutput({ ...validSidecarOutput(), ...entry.patch }), entry.label).toThrow();
+    }
   });
 });

@@ -1,163 +1,175 @@
-Project Milestone: v0.21 - Context Bundle and Progressive Disclosure
+Project Milestone: v0.21.1 - Context Bundle Artifact and Contract Hardening
 
 1. Purpose
 
-v0.21 must turn sidecar proof results into a compact action bundle for an external host or agent.
+v0.21.1 must make the context bundle a stable, safe, compact sidecar artifact.
 
-The goal is to reduce token cost while preserving proof quality.
+This is a hardening milestone.
 
-Use the v0.19 sidecar contract and the v0.20 benchmark baseline.
+Do not add a new domain.
 
-Do not build a full agent loop.
+Do not build an agent loop.
 
-Do not add new domains.
+Do not change proof semantics.
 
 2. Required Outcomes
 
 This milestone is complete only when all of the following are true:
 
-- context bundle contract exists
-- context bundle output is generated from sidecar result artifacts
-- context bundle is compact and metadata-only by default
-- context bundle includes task summary, terminal verdict, open obligations, failed obligations, proof gaps, evidence cards, next action request, omitted context notes, and cost telemetry summary
-- context bundle separates terminal blocking gaps from diagnostic gaps
-- proven verdict with diagnostic gaps does not produce misleading repair action
-- context bundle never includes raw evidence content
-- context bundle never includes full ledger, full report, full trace, full diff, full verification output, or full norm profile
-- context bundle uses evidence pointers, ids, authority, byte sizes, hashes, status, and short summaries only
-- sidecar benchmark output includes context bundle statistics
-- existing benchmark cases still pass
+- context-bundle.json is generated as a sidecar artifact
+- context-bundle.json is exposed through stable sidecar artifact paths or a versioned extension field
+- context-bundle.json validates through the public context bundle contract
+- context-bundle.json is not used as proof source
+- terminal verdict does not depend on context-bundle.json
+- sidecar output validation rejects malformed ledger, enforcement, and open obligation summary shapes
+- context bundle validation rejects unknown fields
+- context bundle validation rejects raw content carrier fields
+- context bundle text fields are sanitized and length capped
+- context bundle supports blocking-only and full-cards modes
+- default external action bundle mode is blocking-only
+- benchmark records both full-cards and blocking-only bundle byte statistics
+- existing v0.19, v0.20, and v0.21 tests still pass
 - all required checks pass
 
-3. Context Bundle Contract
+3. Context Bundle Artifact
 
-Create a public contract for context bundle output.
+Add context-bundle.json as a generated artifact.
 
-The contract must include:
+It must contain the validated context bundle output.
 
-- contract name and version
-- run id
-- task summary
-- terminal verdict status
-- norm profile id when available
-- mode when available
-- terminal blocking gap count
-- diagnostic gap count
-- open obligation cards
-- failed obligation cards
+It must be written after sidecar proof artifacts are available.
+
+It must not change verdict, ledger, enforcement, or open obligation summary.
+
+It must not be accepted as evidence.
+
+It must not be read by truth kernel logic.
+
+4. Sidecar Contract Hardening
+
+Harden sidecar output validation.
+
+Reject malformed:
+
+- ledger
+- enforcement
+- open obligation summary
+- validation metadata
+- artifact paths
+- host claim
+
+Reuse existing artifact validators where possible.
+
+Do not duplicate proof logic.
+
+Add negative tests proving invalid sidecar output is rejected.
+
+5. Context Bundle Strict Validation
+
+Make context bundle validation strict.
+
+Reject unknown fields at:
+
+- top level
+- obligation cards
 - proof gap cards
 - evidence cards
 - next action request
 - omitted context notes
-- context cost telemetry summary
-- source artifact paths
+- telemetry summary
 
-The contract must validate its own shape.
+Reject these raw content carrier fields anywhere in context bundle input or output validation:
 
-The contract must not depend on adapter internals.
+- content
+- text
+- output
+- command
+- finalAnswer
+- raw
+- body
+- value
 
-4. Obligation and Gap Cards
+Do not weaken existing valid bundle behavior.
 
-Each obligation card must be compact.
+6. Compact Text Safety
 
-Include only:
+Create or reuse a compact text sanitizer for context bundle strings.
 
-- obligation id
-- status
-- severity
-- closure id when available
-- required evidence ids or kinds
-- short reason when available
+Apply it to:
 
-Each proof gap card must include:
-
-- obligation id when available
-- kind
-- severity class
-- terminal blocking flag
-- required evidence id or kind when available
-- short next evidence text
-
-Do not include raw evidence content.
-
-5. Evidence Cards
-
-Each evidence card must include only:
-
-- evidence id
-- path
-- present flag
-- declared content bytes
-- pointer metadata bytes when available
-- authority when available
-- hash when available
-- error when available
-- closes or supports ids when known
-
-Do not include raw file content.
-
-Do not include command output.
-
-Do not include final answer body.
-
-6. Next Action Request
-
-Generate one compact next action request.
+- task summary
+- obligation reason
+- proof gap next evidence text
+- evidence error
+- evidence summary
+- next action message
+- omitted context reason
 
 Rules:
 
-- if terminal verdict is proven and only diagnostic gaps remain, next action should say no blocking proof repair is required
-- if terminal blocking gaps exist, next action must name the missing or failed evidence needed
-- if verification failed, next action must ask for rerun or fix evidence, not accept host claim
-- if proof is missing, next action must ask for specific evidence
-- host final answer alone must never become proof
+- remove newlines
+- collapse repeated whitespace
+- cap length deterministically
+- never include raw command output
+- never include raw final answer body
+- never include raw diff
+- never include raw verification output
 
-7. Progressive Disclosure Rules
+Add tests for long strings, newlines, command text, final answer body, diff text, and verification output.
 
-The context bundle must omit large content by default.
+7. Bundle Modes
 
-Omit by default:
+Support two context bundle modes:
 
-- full ledger
-- full report
-- full trace
-- full diff
-- full verification output
-- full norm profile
-- full host final answer
+- blocking-only
+- full-cards
 
-For every omitted content group, include a short omitted context note with a reason and source artifact path when known.
+blocking-only must include:
 
-8. Benchmark Integration
+- terminal verdict
+- terminal blocking gaps
+- open and failed blocking obligation cards
+- evidence cards related to terminal blocking gaps
+- next action request
+- omitted context notes
+- cost telemetry summary
 
-Update the software benchmark so every case records context bundle statistics.
+full-cards keeps existing full card behavior.
+
+Default external action bundle mode must be blocking-only.
+
+Benchmark may record both modes.
+
+8. Benchmark Updates
+
+Update benchmark summary and report.
 
 Track at least:
 
-- context bundle bytes
-- context bundle evidence card count
-- context bundle open obligation card count
-- context bundle proof gap card count
+- full-cards bundle bytes
+- blocking-only bundle bytes
+- full-cards omitted bytes
+- blocking-only omitted bytes
 - terminal blocking gap count
 - diagnostic gap count
-- estimated bytes omitted versus full context
 
-The benchmark summary JSON and Markdown report must include these fields.
+Existing benchmark expectations must remain valid.
 
 9. Tests Required
 
 Add or update tests proving:
 
-- context bundle validates
-- context bundle is generated for every benchmark case
-- context bundle does not include raw evidence content
-- context bundle does not include full ledger, report, trace, diff, verification output, or final answer body
-- terminal blocking gaps and diagnostic gaps are separated
-- proven verdict with diagnostic gaps does not request blocking repair
-- host claim alone does not become proof in next action
-- failed verification produces a verification-focused next action
-- missing proof produces specific next evidence request
-- benchmark summary and report include context bundle statistics
+- context-bundle.json is written
+- context-bundle.json validates
+- context-bundle.json does not affect verdict
+- malformed sidecar output fails validation
+- unknown context bundle fields fail validation
+- raw content carrier fields fail validation
+- compact text sanitizer caps and cleans strings
+- blocking-only mode omits diagnostic-only cards
+- proven verdict with diagnostic gaps requests no blocking repair
+- host claim alone remains not proof
+- benchmark records both bundle modes
 - existing sidecar and benchmark tests still pass
 
 10. Scope Limits
@@ -170,7 +182,7 @@ Do not add automatic repair execution.
 
 Do not add service mode, database, user interface, daemon, or server behavior.
 
-Do not build a full agent loop.
+Do not build an agent loop.
 
 Do not change RunInputs.
 
@@ -194,6 +206,7 @@ Before claiming completion, run:
 - npm test
 - npm run benchmark:run
 - git diff --check
+- git diff --cached --check
 
 All commands must pass.
 
@@ -203,4 +216,4 @@ If any command fails, the milestone is not complete.
 
 If and only if all required outcomes are implemented and all required checks pass, commit the work.
 
-Use a concise commit message for v0.21 context bundle and progressive disclosure.
+Use a concise commit message for v0.21.1 context bundle hardening.

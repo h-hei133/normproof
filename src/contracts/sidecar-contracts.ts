@@ -1,4 +1,9 @@
-import type { ArtifactContractMetadata } from "./artifact-contracts.js";
+import {
+  validateEnforcementArtifact,
+  validateLedgerArtifact,
+  validateOpenObligationsSummaryArtifact,
+  type ArtifactContractMetadata
+} from "./artifact-contracts.js";
 import type {
   ContractEnforcement,
   ContractLedger,
@@ -17,7 +22,8 @@ export const SIDECAR_ARTIFACT_PATHS = {
   enforcement: "enforcement.json",
   openObligationsSummary: "open-obligations-summary.json",
   report: "report.md",
-  runTrace: "evidence/run-trace.jsonl"
+  runTrace: "evidence/run-trace.jsonl",
+  contextBundle: "context-bundle.json"
 } as const;
 
 export type SidecarArtifactPaths = typeof SIDECAR_ARTIFACT_PATHS;
@@ -124,6 +130,15 @@ function requireString(value: unknown, path: string): string {
   return value;
 }
 
+function requireAllowedKeys(value: Record<string, unknown>, path: string, allowedKeys: readonly string[]): void {
+  const allowed = new Set(allowedKeys);
+  for (const key of Object.keys(value)) {
+    if (!allowed.has(key)) {
+      throw new Error(`${path} contains unknown field: ${key}`);
+    }
+  }
+}
+
 function requireBoolean(value: unknown, path: string): boolean {
   if (typeof value !== "boolean") {
     throw new Error(`${path} must be a boolean`);
@@ -205,6 +220,13 @@ function optionalStringArray(value: unknown, path: string): string[] | undefined
   return value;
 }
 
+function requireStringArray(value: unknown, path: string): string[] {
+  if (!Array.isArray(value) || value.some((entry) => typeof entry !== "string")) {
+    throw new Error(`${path} must be an array of strings`);
+  }
+  return value;
+}
+
 function validateConstraints(value: unknown): ContractTaskManifest["constraints"] {
   if (value === undefined) return undefined;
   const constraints = requireObject(value, "taskManifest.constraints");
@@ -267,12 +289,72 @@ function validateTaskManifest(value: unknown): ContractTaskManifest | undefined 
 
 function validateArtifactPaths(value: unknown): SidecarArtifactPaths {
   const paths = requireObject(value, "artifactPaths");
+  requireAllowedKeys(paths, "artifactPaths", Object.keys(SIDECAR_ARTIFACT_PATHS));
   for (const [key, stablePath] of Object.entries(SIDECAR_ARTIFACT_PATHS)) {
     if (paths[key] !== stablePath) {
       throw new Error(`artifactPaths.${key} must be ${stablePath}`);
     }
   }
   return SIDECAR_ARTIFACT_PATHS;
+}
+
+function validateArtifactMetadataEntry(value: unknown, path: string): ArtifactContractMetadata["ledger"] {
+  const entry = requireObject(value, path);
+  requireAllowedKeys(entry, path, ["artifactPath", "schemaId", "schemaVersion", "validationStatus", "errors"]);
+  const validationStatus = entry.validationStatus;
+  if (validationStatus !== undefined && validationStatus !== "pass" && validationStatus !== "fail") {
+    throw new Error(`${path}.validationStatus must be pass or fail`);
+  }
+  return {
+    artifactPath: requireString(entry.artifactPath, `${path}.artifactPath`),
+    schemaId: requireString(entry.schemaId, `${path}.schemaId`),
+    schemaVersion: requireString(entry.schemaVersion, `${path}.schemaVersion`),
+    ...(validationStatus !== undefined ? { validationStatus } : {}),
+    ...(entry.errors !== undefined ? { errors: requireStringArray(entry.errors, `${path}.errors`) } : {})
+  };
+}
+
+function validateValidationResultEntry(value: unknown, path: string): ArtifactContractMetadata["validationResults"][number] {
+  const entry = requireObject(value, path);
+  requireAllowedKeys(entry, path, ["artifactPath", "schemaId", "schemaVersion", "status", "errors"]);
+  const status = entry.status;
+  if (status !== "pass" && status !== "fail") {
+    throw new Error(`${path}.status must be pass or fail`);
+  }
+  return {
+    artifactPath: requireString(entry.artifactPath, `${path}.artifactPath`),
+    schemaId: requireString(entry.schemaId, `${path}.schemaId`),
+    schemaVersion: requireString(entry.schemaVersion, `${path}.schemaVersion`),
+    status,
+    errors: requireStringArray(entry.errors, `${path}.errors`)
+  };
+}
+
+function validateValidationMetadata(value: unknown): ArtifactContractMetadata {
+  const metadata = requireObject(value, "validationMetadata");
+  requireAllowedKeys(metadata, "validationMetadata", ["version", "ledger", "verificationRuns", "validationResults"]);
+  if (metadata.version !== "0.8.1") {
+    throw new Error("validationMetadata.version must be 0.8.1");
+  }
+  if (!Array.isArray(metadata.validationResults)) {
+    throw new Error("validationMetadata.validationResults must be an array");
+  }
+  return {
+    version: "0.8.1",
+    ledger: validateArtifactMetadataEntry(metadata.ledger, "validationMetadata.ledger"),
+    ...(metadata.verificationRuns !== undefined
+      ? { verificationRuns: validateArtifactMetadataEntry(metadata.verificationRuns, "validationMetadata.verificationRuns") }
+      : {}),
+    validationResults: metadata.validationResults.map((entry, index) =>
+      validateValidationResultEntry(entry, `validationMetadata.validationResults[${index}]`)
+    )
+  };
+}
+
+function assertArtifactValidationPassed(path: string, validation: ReturnType<typeof validateLedgerArtifact>): void {
+  if (validation.status !== "pass") {
+    throw new Error(`${path} failed contract validation: ${validation.errors.join("; ")}`);
+  }
 }
 
 function requireInteger(value: unknown, path: string): number {
@@ -377,6 +459,18 @@ export function validateSidecarCheckInput(data: unknown): SidecarCheckInput {
 
 export function validateSidecarCheckOutput(data: unknown): SidecarCheckOutput {
   const obj = requireObject(data, "SidecarCheckOutput");
+  requireAllowedKeys(obj, "SidecarCheckOutput", [
+    "contract",
+    "verdict",
+    "ledger",
+    "enforcement",
+    "openObligationsSummary",
+    "artifactPaths",
+    "validationMetadata",
+    "contextCostTelemetry",
+    "hostClaim",
+    "errors"
+  ]);
   if (typeof obj.verdict !== "object" || obj.verdict === null) {
     throw new Error("verdict must be an object");
   }
@@ -392,6 +486,12 @@ export function validateSidecarCheckOutput(data: unknown): SidecarCheckOutput {
   if (typeof obj.validationMetadata !== "object" || obj.validationMetadata === null) {
     throw new Error("validationMetadata must be an object");
   }
+  const ledgerValidation = validateLedgerArtifact(obj.ledger);
+  const enforcementValidation = validateEnforcementArtifact(obj.enforcement);
+  const openSummaryValidation = validateOpenObligationsSummaryArtifact(obj.openObligationsSummary);
+  assertArtifactValidationPassed("ledger", ledgerValidation);
+  assertArtifactValidationPassed("enforcement", enforcementValidation);
+  assertArtifactValidationPassed("openObligationsSummary", openSummaryValidation);
 
   return {
     contract: validateContract(obj.contract),
@@ -400,7 +500,7 @@ export function validateSidecarCheckOutput(data: unknown): SidecarCheckOutput {
     enforcement: obj.enforcement,
     openObligationsSummary: obj.openObligationsSummary,
     artifactPaths: validateArtifactPaths(obj.artifactPaths),
-    validationMetadata: obj.validationMetadata as ArtifactContractMetadata,
+    validationMetadata: validateValidationMetadata(obj.validationMetadata),
     contextCostTelemetry: validateTelemetry(obj.contextCostTelemetry),
     hostClaim: validateHostClaim(obj.hostClaim),
     errors: validateErrors(obj.errors)

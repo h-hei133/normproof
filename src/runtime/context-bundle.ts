@@ -1,6 +1,9 @@
 import {
   CONTEXT_BUNDLE_CONTRACT,
+  CONTEXT_BUNDLE_TEXT_LIMITS,
+  sanitizeContextBundleText,
   validateContextBundleOutput,
+  type ContextBundleMode,
   type ContextBundleCostTelemetrySummary,
   type ContextBundleEvidenceCard,
   type ContextBundleNextActionRequest,
@@ -22,12 +25,11 @@ export { validateContextBundleOutput } from "../contracts/context-bundle-contrac
 export type BuildContextBundleInputs = {
   sidecar: SidecarRuntimeOutput;
   sidecarInput: SidecarCheckInput;
+  bundleMode?: ContextBundleMode;
 };
 
-function shortText(value: string | undefined, fallback: string, maxLength = 180): string {
-  const normalized = (value ?? fallback).replace(/"[^"]*"/g, "[omitted]").replace(/\s+/g, " ").trim();
-  if (normalized.length <= maxLength) return normalized;
-  return `${normalized.slice(0, maxLength - 3)}...`;
+function shortText(value: string | undefined, fallback: string, maxLength: number = 180): string {
+  return sanitizeContextBundleText(value, fallback, maxLength);
 }
 
 function pointerMetadataBytes(pointer: EvidencePointer): number {
@@ -147,6 +149,33 @@ function evidenceCards(sidecar: SidecarRuntimeOutput, sidecarInput: SidecarCheck
   });
 }
 
+function evidenceCardsForMode(inputs: {
+  bundleMode: ContextBundleMode;
+  allEvidenceCards: ContextBundleEvidenceCard[];
+  terminalCards: ContextBundleProofGapCard[];
+  openObligationCards: ContextBundleObligationCard[];
+  failedObligationCards: ContextBundleObligationCard[];
+  nextAction: ContextBundleNextActionRequest;
+  terminalBlockingIds: Set<string>;
+}): ContextBundleEvidenceCard[] {
+  if (inputs.bundleMode === "full-cards") {
+    return inputs.allEvidenceCards;
+  }
+
+  const relatedEvidenceIds = new Set<string>([
+    ...inputs.terminalCards.map((card) => card.requiredEvidence).filter((entry): entry is string => !!entry),
+    ...inputs.nextAction.requestedEvidence,
+    ...inputs.openObligationCards.flatMap((card) => card.requiredEvidence),
+    ...inputs.failedObligationCards.flatMap((card) => card.requiredEvidence)
+  ]);
+
+  return inputs.allEvidenceCards.filter(
+    (card) =>
+      relatedEvidenceIds.has(card.evidenceId) ||
+      card.closesOrSupportsIds.some((obligationId) => inputs.terminalBlockingIds.has(obligationId))
+  );
+}
+
 function costTelemetrySummary(sidecar: SidecarRuntimeOutput): ContextBundleCostTelemetrySummary {
   const telemetry = sidecar.contextCostTelemetry;
   return {
@@ -244,6 +273,7 @@ function omittedContextNotes(sidecar: SidecarRuntimeOutput, sidecarInput: Sideca
 
 export function buildContextBundleFromSidecarResult(inputs: BuildContextBundleInputs): ContextBundleOutput {
   const { sidecar, sidecarInput } = inputs;
+  const bundleMode = inputs.bundleMode ?? "blocking-only";
   const compiledById = new Map<string, CompiledObligation>(
     (sidecar.ledger.compiledObligations?.obligations ?? []).map((obligation) => [obligation.id, obligation])
   );
@@ -263,32 +293,47 @@ export function buildContextBundleFromSidecarResult(inputs: BuildContextBundleIn
   const terminalBlockingIds = new Set(
     [...openBlockingObligations, ...failedBlockingObligations].map((obligation) => obligation.id)
   );
-  const proofGapCards = sidecar.ledger.proofGaps.map((gap) => gapCard(gap, terminalBlockingIds));
-  const terminalCards = proofGapCards.filter((card) => card.terminalBlocking);
-  const diagnosticCards = proofGapCards.filter((card) => !card.terminalBlocking);
+  const allProofGapCards = sidecar.ledger.proofGaps.map((gap) => gapCard(gap, terminalBlockingIds));
+  const terminalCards = allProofGapCards.filter((card) => card.terminalBlocking);
+  const diagnosticCards = allProofGapCards.filter((card) => !card.terminalBlocking);
+  const proofGapCards = bundleMode === "full-cards" ? allProofGapCards : terminalCards;
+  const openObligationCards = openBlockingObligations.map((obligation) =>
+    obligationCard(obligation, compiledById, bindingsByObligation)
+  );
+  const failedObligationCards = failedBlockingObligations.map((obligation) =>
+    obligationCard(obligation, compiledById, bindingsByObligation)
+  );
+  const nextAction = nextActionRequest(
+    sidecar.verdict.status,
+    terminalCards,
+    sidecar.openObligationsSummary.nextEvidenceNeeded
+  );
+  const allEvidenceCards = evidenceCards(sidecar, sidecarInput);
+  const compactEvidenceCards = evidenceCardsForMode({
+    bundleMode,
+    allEvidenceCards,
+    terminalCards,
+    openObligationCards,
+    failedObligationCards,
+    nextAction,
+    terminalBlockingIds
+  });
 
   const bundle: ContextBundleOutput = {
     contract: CONTEXT_BUNDLE_CONTRACT,
     runId: sidecar.verdict.runId,
-    taskSummary: shortText(sidecarInput.taskText, "No task text recorded.", 220),
+    taskSummary: shortText(sidecarInput.taskText, "No task text recorded.", CONTEXT_BUNDLE_TEXT_LIMITS.taskSummary),
     terminalVerdictStatus: sidecar.verdict.status,
     ...(sidecar.ledger.normProfile?.id ? { normProfileId: sidecar.ledger.normProfile.id } : {}),
     ...(sidecar.ledger.manifest?.mode ? { mode: sidecar.ledger.manifest.mode } : {}),
+    bundleMode,
     terminalBlockingGapCount: terminalCards.length,
     diagnosticGapCount: diagnosticCards.length,
-    openObligationCards: openBlockingObligations.map((obligation) =>
-      obligationCard(obligation, compiledById, bindingsByObligation)
-    ),
-    failedObligationCards: failedBlockingObligations.map((obligation) =>
-      obligationCard(obligation, compiledById, bindingsByObligation)
-    ),
+    openObligationCards,
+    failedObligationCards,
     proofGapCards,
-    evidenceCards: evidenceCards(sidecar, sidecarInput),
-    nextActionRequest: nextActionRequest(
-      sidecar.verdict.status,
-      terminalCards,
-      sidecar.openObligationsSummary.nextEvidenceNeeded
-    ),
+    evidenceCards: compactEvidenceCards,
+    nextActionRequest: nextAction,
     omittedContextNotes: omittedContextNotes(sidecar, sidecarInput),
     costTelemetrySummary: costTelemetrySummary(sidecar),
     sourceArtifactPaths: sidecar.artifactPaths

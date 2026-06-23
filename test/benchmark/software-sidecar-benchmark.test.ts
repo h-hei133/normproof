@@ -68,6 +68,10 @@ describe("software sidecar benchmark", () => {
       expect(summary.averageOmittedEstimatedBytes).toBeGreaterThanOrEqual(0);
       expect(summary.averageContextBundleBytes).toBeGreaterThan(0);
       expect(summary.averageContextBundleEstimatedBytesOmitted).toBeGreaterThan(0);
+      expect(summary.averageFullCardsBundleBytes).toBeGreaterThan(0);
+      expect(summary.averageBlockingOnlyBundleBytes).toBeGreaterThan(0);
+      expect(summary.averageFullCardsBundleEstimatedBytesOmitted).toBeGreaterThanOrEqual(0);
+      expect(summary.averageBlockingOnlyBundleEstimatedBytesOmitted).toBeGreaterThanOrEqual(0);
 
       for (const result of summary.cases) {
         expect(result.actualStatus).toBe(result.expectedStatus);
@@ -93,15 +97,30 @@ describe("software sidecar benchmark", () => {
         }
         expect(result.contextBundleStats).toMatchObject({
           contextBundleBytes: expect.any(Number),
+          fullCardsBundleBytes: expect.any(Number),
+          blockingOnlyBundleBytes: expect.any(Number),
+          fullCardsEstimatedBytesOmitted: expect.any(Number),
+          blockingOnlyEstimatedBytesOmitted: expect.any(Number),
           evidenceCardCount: expect.any(Number),
+          fullCardsEvidenceCardCount: expect.any(Number),
+          blockingOnlyEvidenceCardCount: expect.any(Number),
           openObligationCardCount: expect.any(Number),
           proofGapCardCount: expect.any(Number),
+          fullCardsProofGapCardCount: expect.any(Number),
+          blockingOnlyProofGapCardCount: expect.any(Number),
           terminalBlockingGapCount: expect.any(Number),
           diagnosticGapCount: expect.any(Number),
           estimatedBytesOmittedVsFullContext: expect.any(Number)
         });
         expect(result.contextBundleStats.contextBundleBytes).toBeGreaterThan(0);
         expect(result.contextBundleStats.estimatedBytesOmittedVsFullContext).toBeGreaterThanOrEqual(0);
+        expect(result.contextBundleStats.blockingOnlyBundleBytes).toBeLessThanOrEqual(
+          result.contextBundleStats.fullCardsBundleBytes
+        );
+        expect(result.contextBundleStats.blockingOnlyProofGapCardCount).toBe(
+          result.contextBundleStats.terminalBlockingGapCount
+        );
+        expect(result.contextBundleStats.fullCardsProofGapCardCount).toBe(result.proofGapCount);
         if (result.expectedProofGapCount !== undefined) {
           expect(result.proofGapCount).toBe(result.expectedProofGapCount);
         }
@@ -138,6 +157,8 @@ describe("software sidecar benchmark", () => {
       expect(reportMarkdown).toContain("# NormProof Software Benchmark");
       expect(reportMarkdown).toContain("Generated from summary JSON.");
       expect(reportMarkdown).toContain("Average context bundle bytes");
+      expect(reportMarkdown).toContain("Average full-cards bundle bytes");
+      expect(reportMarkdown).toContain("Average blocking-only bundle bytes");
       expect(reportMarkdown).toContain("Terminal blocking gaps");
     } finally {
       await rm(outputDir, { recursive: true, force: true });

@@ -9,6 +9,7 @@ import {
 } from "../contracts/sidecar-contracts.js";
 import type { EvidenceContentReader, EvidenceMap } from "../contracts/types.js";
 import { EventLogger } from "../utils/event-logger.js";
+import { buildContextBundleFromSidecarResult } from "./context-bundle.js";
 import { runCheckFlow, type CheckRunRuntimeResult } from "./check-run.js";
 
 export type SidecarCheckServices = {
@@ -153,7 +154,7 @@ export async function runSidecarCheck(
     throw new Error("sidecar check-run did not produce open obligation summary");
   }
 
-  return validateSidecarCheckOutput({
+  const sidecarOutput = validateSidecarCheckOutput({
     contract: SIDECAR_CONTRACT,
     verdict: result.verdict,
     ledger: result.ledger,
@@ -174,4 +175,12 @@ export async function runSidecarCheck(
     },
     errors: []
   }) as SidecarRuntimeOutput;
+
+  const contextBundle = buildContextBundleFromSidecarResult({
+    sidecar: sidecarOutput,
+    sidecarInput: input
+  });
+  await services.artifactWriter(SIDECAR_ARTIFACT_PATHS.contextBundle, JSON.stringify(contextBundle, null, 2) + "\n");
+
+  return sidecarOutput;
 }

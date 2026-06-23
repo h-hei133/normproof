@@ -27,6 +27,7 @@ Stable sidecar artifact paths are:
 - `open-obligations-summary.json`
 - `report.md`
 - `evidence/run-trace.jsonl`
+- `context-bundle.json`
 
 Context cost telemetry is approximate and deterministic. It is derived from task text bytes, evidence pointer metadata bytes, declared evidence content bytes from pointer metadata, artifact write sizes, obligation counts, and proof gap counts. Telemetry does not read raw evidence content and does not change the terminal verdict.
 
@@ -49,11 +50,11 @@ The benchmark uses the public sidecar check contract and does not call adapter i
 
 ## Context Bundle
 
-NormProof also exposes a compact context bundle contract in `src/contracts/context-bundle-contracts.ts`, with generation in `src/runtime/context-bundle.ts`.
+NormProof also exposes a compact context bundle contract in `src/contracts/context-bundle-contracts.ts`, with generation in `src/runtime/context-bundle.ts`. Sidecar runs write the validated bundle to `context-bundle.json` after verdict, ledger, enforcement, open-obligation summary, report, and trace artifacts are available.
 
-The context bundle is metadata-only by default. It summarizes the task, terminal verdict, open and failed obligations, terminal blocking gaps, diagnostic gaps, evidence cards, omitted context notes, next action request, and cost telemetry. It omits full ledger, report, trace, diff, verification output, norm profile, and host final answer content unless a future caller explicitly requests those artifacts through a separate path.
+The default external bundle mode is `blocking-only`. It includes terminal verdict status, terminal blocking gaps, open and failed blocking obligation cards, evidence cards related to terminal blockers, omitted context notes, next action request, and cost telemetry. `full-cards` mode remains available for callers that need all compact cards.
 
-Evidence cards carry pointer metadata such as id, path, presence, declared byte size, pointer metadata byte size, authority, hash, error, summary, and supported obligation ids. They do not carry raw evidence content.
+Context bundle validation is strict: unknown fields are rejected, raw content carrier fields are rejected, and compact text fields are sanitized and length capped. Evidence cards carry pointer metadata such as id, path, presence, declared byte size, pointer metadata byte size, authority, hash, error, summary, and supported obligation ids. They do not carry raw evidence content, and `context-bundle.json` is not a proof source for terminal verdicts.
 
 ## Evidence Authority
 
