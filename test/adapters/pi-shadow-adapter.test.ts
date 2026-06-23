@@ -101,6 +101,13 @@ async function initGitFixture(workspace: string): Promise<void> {
 }
 
 describe("pi-shadow adapters", () => {
+  it("does not use Promise.withResolvers in pi-shadow check-run", async () => {
+    const source = await readFile(join(repoRoot, "src/adapters/pi-shadow/check-run.ts"), "utf8");
+
+    expect(source).not.toContain("Promise.withResolvers");
+    expect(source).not.toContain(".withResolvers");
+  });
+
   it("initializes a run directory with task and metadata", async () => {
     const root = await makeTempDir("normproof-init-");
     const runDir = join(root, "run");

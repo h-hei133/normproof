@@ -58,6 +58,7 @@ describe("architecture boundary tests", () => {
       const content = await readFile(file, "utf8");
       const importedPaths = extractImports(content);
       for (const path of importedPaths) {
+        forbiddenRegex.lastIndex = 0;
         if (forbiddenRegex.test(path)) {
           throw new Error(`${file} violates import boundary: ${message} (found: ${path})`);
         }
@@ -138,6 +139,16 @@ describe("architecture boundary tests", () => {
       await checkForbiddenImport(f, /\bruntime\b/g, "Contracts must not import runtime");
     }
 
+    // src/contracts must not import src/core
+    for (const f of contractsFiles) {
+      await checkForbiddenImport(f, /\bcore\b/g, "Contracts must not import core");
+    }
+
+    // src/contracts must not import src/policy
+    for (const f of contractsFiles) {
+      await checkForbiddenImport(f, /\bpolicy\b/g, "Contracts must not import policy");
+    }
+
     // src/policy must not import src/adapters
     for (const f of policyFiles) {
       await checkForbiddenImport(f, /\badapters\b/g, "Policy must not import adapters");
@@ -181,6 +192,22 @@ describe("architecture boundary tests", () => {
     const policyRegex = /\bpolicy\b/;
     
     expect(imports.some(path => coreRegex.test(path))).toBe(true);
+    expect(imports.some(path => policyRegex.test(path))).toBe(true);
+  });
+
+  it("catches core imports in contracts layer", () => {
+    const badCode = `import { something } from "../core/forbidden.js";`;
+    const imports = extractImports(badCode);
+    const coreRegex = /\bcore\b/;
+
+    expect(imports.some(path => coreRegex.test(path))).toBe(true);
+  });
+
+  it("catches policy imports in contracts layer", () => {
+    const badCode = `import { something } from "../policy/forbidden.js";`;
+    const imports = extractImports(badCode);
+    const policyRegex = /\bpolicy\b/;
+
     expect(imports.some(path => policyRegex.test(path))).toBe(true);
   });
 

@@ -160,23 +160,11 @@ export async function runCheckFlow(inputs: CheckRunRuntimeInputs): Promise<Check
     ? runInputs.evidences["git_diff"].byteSize
     : 0;
 
-  const verificationCommand = runInputs.evidences?.["verification_command"]?.present
-    ? await readEvidenceContent(runInputs, "verification_command", inputs.reader, "check_run")
-    : undefined;
-
-  const verificationExitCode = runInputs.evidences?.["verification_exit_code"]?.present
-    ? (await readEvidenceContent(runInputs, "verification_exit_code", inputs.reader, "check_run")).trim()
-    : undefined;
-
   const contextVolume =
     (runInputs.taskText?.length ?? 0) +
     finalAnswerSize +
     gitStatusSize +
     gitDiffSize;
-
-  const toolsInvoked = verificationCommand
-    ? [{ command: verificationCommand, exitCode: verificationExitCode }]
-    : [];
 
   inputs.logger.info("check-run", "Harness Check Event Trace", {
     model: modelName,

@@ -47,6 +47,7 @@ describe("EventLogger", () => {
       text: "some long string",
       value: { nested: "data" },
       output: "verification output text",
+      command: "npm run trace-command-fixture",
       finalAnswer: "simulated final answer",
       blocking: true
     });
@@ -58,6 +59,7 @@ describe("EventLogger", () => {
     expect(metadata).not.toHaveProperty("text");
     expect(metadata).not.toHaveProperty("value");
     expect(metadata).not.toHaveProperty("output");
+    expect(metadata).not.toHaveProperty("command");
     expect(metadata).not.toHaveProperty("finalAnswer");
     expect(metadata).toHaveProperty("evidenceId");
     expect(metadata).toHaveProperty("path");

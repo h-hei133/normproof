@@ -170,15 +170,9 @@ async function pollVerificationStatus(
       // ignore
     }
     attempts++;
-    const { promise, resolve: resolvePromise } = (Promise as unknown as {
-      withResolvers<T>(): {
-        promise: Promise<T>;
-        resolve: (value: T | PromiseLike<T>) => void;
-        reject: (reason?: unknown) => void;
-      };
-    }).withResolvers<void>();
-    setTimeout(resolvePromise, intervalMs);
-    await promise;
+    await new Promise<void>((resolveDelay) => {
+      setTimeout(resolveDelay, intervalMs);
+    });
   }
   return false;
 }

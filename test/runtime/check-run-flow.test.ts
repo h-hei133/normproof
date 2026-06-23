@@ -101,7 +101,7 @@ describe("runtime check-run flow", () => {
     expect(traceContent).toContain(result.verdict.status);
   });
 
-  it("trace omits raw evidence text like final answer and git diff", async () => {
+  it("trace omits raw evidence text like final answer, git diff, and verification command", async () => {
     const writtenFiles = new Map<string, string>();
     const artifactWriter = async (relativePath: string, content: string): Promise<void> => {
       writtenFiles.set(relativePath, content);
@@ -109,16 +109,19 @@ describe("runtime check-run flow", () => {
 
     const finalAnswerText = "This is sensitive final answer content that should not be in trace";
     const gitDiffText = "diff --git a/secret.txt b/secret.txt\n@@ -1 +1 @@\n-old\n+new";
+    const verificationCommandText = "npm run trace-command-fixture";
+    const readEvidenceIds: string[] = [];
 
     const reader: EvidenceContentReader = async (pointer) => {
-      if (pointer.id === "final_answer") {
+      readEvidenceIds.push(pointer.id);
+      if (pointer.id === "host_final_answer") {
         return { content: finalAnswerText };
       }
       if (pointer.id === "git_diff") {
         return { content: gitDiffText };
       }
       if (pointer.id === "verification_command") {
-        return { content: "npm test" };
+        return { content: verificationCommandText };
       }
       if (pointer.id === "verification_exit_code") {
         return { content: "0" };
@@ -131,11 +134,27 @@ describe("runtime check-run flow", () => {
       taskText: "Test trace safety",
       taskAllowsMutation: false,
       evidences: {
-        final_answer: { id: "final_answer", path: "evidence/final_answer.md", present: true, byteSize: 100, contentLoaded: false },
+        host_final_answer: { id: "host_final_answer", path: "evidence/pi-final-answer.md", present: true, byteSize: 100, contentLoaded: false },
         git_diff: { id: "git_diff", path: "evidence/git_diff.txt", present: true, byteSize: 100, contentLoaded: false },
-        verification_command: { id: "verification_command", path: "evidence/verification_command.txt", present: true, byteSize: 100, contentLoaded: false },
-        verification_exit_code: { id: "verification_exit_code", path: "evidence/verification_exit_code.txt", present: true, byteSize: 100, contentLoaded: false }
+        verification_command: {
+          id: "verification_command",
+          path: "evidence/verification_command.txt",
+          present: true,
+          byteSize: verificationCommandText.length,
+          contentLoaded: false
+        },
+        verification_exit_code: { id: "verification_exit_code", path: "evidence/verification_exit_code.txt", present: true, byteSize: 2, contentLoaded: false }
       },
+      manifestText: JSON.stringify({
+        version: "0.5",
+        taskId: "trace-safety-test",
+        normProfile: "software-completion-v0",
+        mode: "read_only",
+        allowsMutation: false,
+        goal: "Test trace safety",
+        workspace: ".",
+        verification: { required: false, commands: [] }
+      }),
       reader,
       artifactWriter,
       logger
@@ -151,6 +170,12 @@ describe("runtime check-run flow", () => {
 
     // Git diff text should NOT be in trace
     expect(traceContent).not.toContain(gitDiffText);
+
+    // Verification command text should NOT be in trace
+    expect(traceContent).not.toContain(verificationCommandText);
+
+    expect(readEvidenceIds).not.toContain("verification_command");
+    expect(readEvidenceIds).not.toContain("verification_exit_code");
 
     // But trace should still contain completion event
     expect(traceContent).toContain("Check-run evaluation completed");
