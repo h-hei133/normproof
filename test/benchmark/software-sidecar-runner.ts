@@ -5,6 +5,10 @@ import {
   runSidecarCheck,
   type SidecarRuntimeOutput
 } from "../../src/runtime/sidecar-check-run.js";
+import {
+  buildContextBundleFromSidecarResult,
+  type BuildContextBundleInputs
+} from "../../src/runtime/context-bundle.js";
 import type {
   ContextCostTelemetry,
   SidecarCheckInput,
@@ -18,6 +22,16 @@ import { EventLogger } from "../../src/utils/event-logger.js";
 type HostClaimExpectation = {
   completionClaimed: boolean;
   acceptedAsProof: false;
+};
+
+export type ContextBundleBenchmarkStats = {
+  contextBundleBytes: number;
+  evidenceCardCount: number;
+  openObligationCardCount: number;
+  proofGapCardCount: number;
+  terminalBlockingGapCount: number;
+  diagnosticGapCount: number;
+  estimatedBytesOmittedVsFullContext: number;
 };
 
 const EXPECTED_CONTEXT_COST_FIELDS = [
@@ -60,6 +74,7 @@ export type SoftwareBenchmarkCaseResult = {
   expectedContextCostFields: typeof EXPECTED_CONTEXT_COST_FIELDS;
   sidecarContract: SidecarContract;
   contextCostTelemetry: ContextCostTelemetry;
+  contextBundleStats: ContextBundleBenchmarkStats;
 };
 
 export type SoftwareBenchmarkSummary = {
@@ -73,6 +88,8 @@ export type SoftwareBenchmarkSummary = {
   averageFullContextEstimatedBytes: number;
   averageMinimalContextEstimatedBytes: number;
   averageOmittedEstimatedBytes: number;
+  averageContextBundleBytes: number;
+  averageContextBundleEstimatedBytesOmitted: number;
   cases: SoftwareBenchmarkCaseResult[];
 };
 
@@ -327,6 +344,23 @@ function proofGapKinds(output: SidecarRuntimeOutput): ProofGapKind[] {
   return output.ledger.proofGaps.map((gap) => gap.kind);
 }
 
+function contextBundleStats(inputs: BuildContextBundleInputs): ContextBundleBenchmarkStats {
+  const bundle = buildContextBundleFromSidecarResult(inputs);
+  const contextBundleBytes = Buffer.byteLength(JSON.stringify(bundle), "utf8");
+  return {
+    contextBundleBytes,
+    evidenceCardCount: bundle.evidenceCards.length,
+    openObligationCardCount: bundle.openObligationCards.length,
+    proofGapCardCount: bundle.proofGapCards.length,
+    terminalBlockingGapCount: bundle.terminalBlockingGapCount,
+    diagnosticGapCount: bundle.diagnosticGapCount,
+    estimatedBytesOmittedVsFullContext: Math.max(
+      0,
+      bundle.costTelemetrySummary.fullContextEstimatedBytes - contextBundleBytes
+    )
+  };
+}
+
 async function executeCase(benchmarkCase: SoftwareBenchmarkCase): Promise<SoftwareBenchmarkCaseResult> {
   const output = await runSidecarCheck(benchmarkCase.input, {
     reader: readerFor(benchmarkCase.contentByEvidenceId),
@@ -349,7 +383,8 @@ async function executeCase(benchmarkCase: SoftwareBenchmarkCase): Promise<Softwa
     hostClaim: output.hostClaim,
     expectedContextCostFields: benchmarkCase.expectedContextCostFields,
     sidecarContract: output.contract,
-    contextCostTelemetry: output.contextCostTelemetry
+    contextCostTelemetry: output.contextCostTelemetry,
+    contextBundleStats: contextBundleStats({ sidecar: output, sidecarInput: benchmarkCase.input })
   };
 }
 
@@ -384,6 +419,12 @@ function summarize(results: SoftwareBenchmarkCaseResult[]): SoftwareBenchmarkSum
     averageOmittedEstimatedBytes: average(
       results.map((result) => result.contextCostTelemetry.omittedEstimatedBytes)
     ),
+    averageContextBundleBytes: average(
+      results.map((result) => result.contextBundleStats.contextBundleBytes)
+    ),
+    averageContextBundleEstimatedBytesOmitted: average(
+      results.map((result) => result.contextBundleStats.estimatedBytesOmittedVsFullContext)
+    ),
     cases: results
   };
 }
@@ -405,18 +446,22 @@ export function formatSoftwareBenchmarkReport(summary: SoftwareBenchmarkSummary)
     `Average full context estimated bytes: ${summary.averageFullContextEstimatedBytes}`,
     `Average minimal context estimated bytes: ${summary.averageMinimalContextEstimatedBytes}`,
     `Average omitted estimated bytes: ${summary.averageOmittedEstimatedBytes}`,
+    `Average context bundle bytes: ${summary.averageContextBundleBytes}`,
+    `Average context bundle estimated bytes omitted: ${summary.averageContextBundleEstimatedBytesOmitted}`,
     "",
-    "| Case | Expected | Actual | Proof gaps | Full bytes | Minimal bytes | Omitted bytes |",
-    "| --- | --- | --- | ---: | ---: | ---: | ---: |",
+    "| Case | Expected | Actual | Proof gaps | Terminal blocking gaps | Diagnostic gaps | Full bytes | Bundle bytes | Bundle omitted bytes |",
+    "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ...summary.cases.map((result) =>
       [
         `| ${result.id}`,
         result.expectedStatus,
         result.actualStatus,
         String(result.proofGapCount),
+        String(result.contextBundleStats.terminalBlockingGapCount),
+        String(result.contextBundleStats.diagnosticGapCount),
         String(result.contextCostTelemetry.fullContextEstimatedBytes),
-        String(result.contextCostTelemetry.minimalContextEstimatedBytes),
-        `${result.contextCostTelemetry.omittedEstimatedBytes} |`
+        String(result.contextBundleStats.contextBundleBytes),
+        `${result.contextBundleStats.estimatedBytesOmittedVsFullContext} |`
       ].join(" | ")
     ),
     ""

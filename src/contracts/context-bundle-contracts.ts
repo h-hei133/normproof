@@ -1,0 +1,313 @@
+import { SIDECAR_ARTIFACT_PATHS, type ContextCostTelemetry, type SidecarArtifactPaths } from "./sidecar-contracts.js";
+import type { EvidenceAuthority, VerdictStatus } from "./types.js";
+
+export const CONTEXT_BUNDLE_CONTRACT_NAME = "normproof.context-bundle";
+export const CONTEXT_BUNDLE_CONTRACT_VERSION = "0.21";
+
+export type ContextBundleContract = {
+  name: typeof CONTEXT_BUNDLE_CONTRACT_NAME;
+  version: typeof CONTEXT_BUNDLE_CONTRACT_VERSION;
+};
+
+export type ContextBundleObligationCard = {
+  obligationId: string;
+  status: string;
+  severity: "blocking" | "diagnostic";
+  closureId?: string;
+  requiredEvidence: string[];
+  reason?: string;
+};
+
+export type ContextBundleProofGapCard = {
+  obligationId?: string;
+  kind: string;
+  severityClass: "terminal-blocking" | "diagnostic";
+  terminalBlocking: boolean;
+  requiredEvidence?: string;
+  nextEvidenceText: string;
+};
+
+export type ContextBundleEvidenceCard = {
+  evidenceId: string;
+  path: string;
+  present: boolean;
+  declaredContentBytes: number;
+  pointerMetadataBytes: number;
+  authority?: EvidenceAuthority;
+  hash?: string;
+  error?: string;
+  summary?: string;
+  closesOrSupportsIds: string[];
+};
+
+export type ContextBundleNextActionRequest = {
+  kind: "none" | "provide-evidence" | "rerun-verification";
+  message: string;
+  requestedEvidence: string[];
+};
+
+export type ContextBundleOmittedContextNote = {
+  group:
+    | "full-ledger"
+    | "full-report"
+    | "full-trace"
+    | "full-diff"
+    | "full-verification-output"
+    | "full-norm-profile"
+    | "full-host-final-answer";
+  reason: string;
+  sourceArtifactPath?: string;
+};
+
+export type ContextBundleCostTelemetrySummary = Pick<
+  ContextCostTelemetry,
+  | "taskTextBytes"
+  | "evidencePointerCount"
+  | "evidencePointerMetadataBytes"
+  | "declaredEvidenceContentBytes"
+  | "fullContextEstimatedBytes"
+  | "minimalContextEstimatedBytes"
+  | "omittedEstimatedBytes"
+  | "proofGapCount"
+>;
+
+export type ContextBundleOutput = {
+  contract: ContextBundleContract;
+  runId: string;
+  taskSummary: string;
+  terminalVerdictStatus: VerdictStatus;
+  normProfileId?: string;
+  mode?: string;
+  terminalBlockingGapCount: number;
+  diagnosticGapCount: number;
+  openObligationCards: ContextBundleObligationCard[];
+  failedObligationCards: ContextBundleObligationCard[];
+  proofGapCards: ContextBundleProofGapCard[];
+  evidenceCards: ContextBundleEvidenceCard[];
+  nextActionRequest: ContextBundleNextActionRequest;
+  omittedContextNotes: ContextBundleOmittedContextNote[];
+  costTelemetrySummary: ContextBundleCostTelemetrySummary;
+  sourceArtifactPaths: SidecarArtifactPaths;
+};
+
+export const CONTEXT_BUNDLE_CONTRACT: ContextBundleContract = {
+  name: CONTEXT_BUNDLE_CONTRACT_NAME,
+  version: CONTEXT_BUNDLE_CONTRACT_VERSION
+};
+
+function requireObject(value: unknown, path: string): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`${path} must be an object`);
+  }
+  return value as Record<string, unknown>;
+}
+
+function requireString(value: unknown, path: string): string {
+  if (typeof value !== "string") {
+    throw new Error(`${path} must be a string`);
+  }
+  return value;
+}
+
+function optionalString(value: unknown, path: string): string | undefined {
+  if (value === undefined) return undefined;
+  return requireString(value, path);
+}
+
+function requireBoolean(value: unknown, path: string): boolean {
+  if (typeof value !== "boolean") {
+    throw new Error(`${path} must be a boolean`);
+  }
+  return value;
+}
+
+function requireInteger(value: unknown, path: string): number {
+  if (!Number.isInteger(value) || (value as number) < 0) {
+    throw new Error(`${path} must be a non-negative integer`);
+  }
+  return value as number;
+}
+
+function requireStringArray(value: unknown, path: string): string[] {
+  if (!Array.isArray(value) || value.some((entry) => typeof entry !== "string")) {
+    throw new Error(`${path} must be a string array`);
+  }
+  return value;
+}
+
+function validateContract(value: unknown): ContextBundleContract {
+  const contract = requireObject(value, "contract");
+  if (contract.name !== CONTEXT_BUNDLE_CONTRACT_NAME) {
+    throw new Error(`contract.name must be ${CONTEXT_BUNDLE_CONTRACT_NAME}`);
+  }
+  if (contract.version !== CONTEXT_BUNDLE_CONTRACT_VERSION) {
+    throw new Error(`contract.version must be ${CONTEXT_BUNDLE_CONTRACT_VERSION}`);
+  }
+  return CONTEXT_BUNDLE_CONTRACT;
+}
+
+function validateObligationCards(value: unknown, path: string): ContextBundleObligationCard[] {
+  if (!Array.isArray(value)) throw new Error(`${path} must be an array`);
+  return value.map((raw, index) => {
+    const card = requireObject(raw, `${path}[${index}]`);
+    const severity = requireString(card.severity, `${path}[${index}].severity`);
+    if (severity !== "blocking" && severity !== "diagnostic") {
+      throw new Error(`${path}[${index}].severity must be blocking or diagnostic`);
+    }
+    return {
+      obligationId: requireString(card.obligationId, `${path}[${index}].obligationId`),
+      status: requireString(card.status, `${path}[${index}].status`),
+      severity,
+      ...(card.closureId !== undefined ? { closureId: requireString(card.closureId, `${path}[${index}].closureId`) } : {}),
+      requiredEvidence: requireStringArray(card.requiredEvidence, `${path}[${index}].requiredEvidence`),
+      ...(card.reason !== undefined ? { reason: requireString(card.reason, `${path}[${index}].reason`) } : {})
+    };
+  });
+}
+
+function validateProofGapCards(value: unknown): ContextBundleProofGapCard[] {
+  if (!Array.isArray(value)) throw new Error("proofGapCards must be an array");
+  return value.map((raw, index) => {
+    const card = requireObject(raw, `proofGapCards[${index}]`);
+    const severityClass = requireString(card.severityClass, `proofGapCards[${index}].severityClass`);
+    if (severityClass !== "terminal-blocking" && severityClass !== "diagnostic") {
+      throw new Error(`proofGapCards[${index}].severityClass must be terminal-blocking or diagnostic`);
+    }
+    return {
+      ...(card.obligationId !== undefined
+        ? { obligationId: requireString(card.obligationId, `proofGapCards[${index}].obligationId`) }
+        : {}),
+      kind: requireString(card.kind, `proofGapCards[${index}].kind`),
+      severityClass,
+      terminalBlocking: requireBoolean(card.terminalBlocking, `proofGapCards[${index}].terminalBlocking`),
+      ...(card.requiredEvidence !== undefined
+        ? { requiredEvidence: requireString(card.requiredEvidence, `proofGapCards[${index}].requiredEvidence`) }
+        : {}),
+      nextEvidenceText: requireString(card.nextEvidenceText, `proofGapCards[${index}].nextEvidenceText`)
+    };
+  });
+}
+
+function validateEvidenceCards(value: unknown): ContextBundleEvidenceCard[] {
+  if (!Array.isArray(value)) throw new Error("evidenceCards must be an array");
+  return value.map((raw, index) => {
+    const card = requireObject(raw, `evidenceCards[${index}]`);
+    return {
+      evidenceId: requireString(card.evidenceId, `evidenceCards[${index}].evidenceId`),
+      path: requireString(card.path, `evidenceCards[${index}].path`),
+      present: requireBoolean(card.present, `evidenceCards[${index}].present`),
+      declaredContentBytes: requireInteger(card.declaredContentBytes, `evidenceCards[${index}].declaredContentBytes`),
+      pointerMetadataBytes: requireInteger(card.pointerMetadataBytes, `evidenceCards[${index}].pointerMetadataBytes`),
+      ...(card.authority !== undefined
+        ? { authority: requireString(card.authority, `evidenceCards[${index}].authority`) as EvidenceAuthority }
+        : {}),
+      ...(card.hash !== undefined ? { hash: requireString(card.hash, `evidenceCards[${index}].hash`) } : {}),
+      ...(card.error !== undefined ? { error: requireString(card.error, `evidenceCards[${index}].error`) } : {}),
+      ...(card.summary !== undefined ? { summary: requireString(card.summary, `evidenceCards[${index}].summary`) } : {}),
+      closesOrSupportsIds: requireStringArray(card.closesOrSupportsIds, `evidenceCards[${index}].closesOrSupportsIds`)
+    };
+  });
+}
+
+function validateNextActionRequest(value: unknown): ContextBundleNextActionRequest {
+  const request = requireObject(value, "nextActionRequest");
+  const kind = requireString(request.kind, "nextActionRequest.kind");
+  if (kind !== "none" && kind !== "provide-evidence" && kind !== "rerun-verification") {
+    throw new Error("nextActionRequest.kind must be none, provide-evidence, or rerun-verification");
+  }
+  return {
+    kind,
+    message: requireString(request.message, "nextActionRequest.message"),
+    requestedEvidence: requireStringArray(request.requestedEvidence, "nextActionRequest.requestedEvidence")
+  };
+}
+
+function validateOmittedContextNotes(value: unknown): ContextBundleOmittedContextNote[] {
+  const groups = new Set<ContextBundleOmittedContextNote["group"]>([
+    "full-ledger",
+    "full-report",
+    "full-trace",
+    "full-diff",
+    "full-verification-output",
+    "full-norm-profile",
+    "full-host-final-answer"
+  ]);
+  if (!Array.isArray(value)) throw new Error("omittedContextNotes must be an array");
+  return value.map((raw, index) => {
+    const note = requireObject(raw, `omittedContextNotes[${index}]`);
+    const group = requireString(note.group, `omittedContextNotes[${index}].group`);
+    if (!groups.has(group as ContextBundleOmittedContextNote["group"])) {
+      throw new Error(`omittedContextNotes[${index}].group is not supported`);
+    }
+    return {
+      group: group as ContextBundleOmittedContextNote["group"],
+      reason: requireString(note.reason, `omittedContextNotes[${index}].reason`),
+      ...(note.sourceArtifactPath !== undefined
+        ? { sourceArtifactPath: requireString(note.sourceArtifactPath, `omittedContextNotes[${index}].sourceArtifactPath`) }
+        : {})
+    };
+  });
+}
+
+function validateCostTelemetrySummary(value: unknown): ContextBundleCostTelemetrySummary {
+  const telemetry = requireObject(value, "costTelemetrySummary");
+  return {
+    taskTextBytes: requireInteger(telemetry.taskTextBytes, "costTelemetrySummary.taskTextBytes"),
+    evidencePointerCount: requireInteger(telemetry.evidencePointerCount, "costTelemetrySummary.evidencePointerCount"),
+    evidencePointerMetadataBytes: requireInteger(
+      telemetry.evidencePointerMetadataBytes,
+      "costTelemetrySummary.evidencePointerMetadataBytes"
+    ),
+    declaredEvidenceContentBytes: requireInteger(
+      telemetry.declaredEvidenceContentBytes,
+      "costTelemetrySummary.declaredEvidenceContentBytes"
+    ),
+    fullContextEstimatedBytes: requireInteger(telemetry.fullContextEstimatedBytes, "costTelemetrySummary.fullContextEstimatedBytes"),
+    minimalContextEstimatedBytes: requireInteger(
+      telemetry.minimalContextEstimatedBytes,
+      "costTelemetrySummary.minimalContextEstimatedBytes"
+    ),
+    omittedEstimatedBytes: requireInteger(telemetry.omittedEstimatedBytes, "costTelemetrySummary.omittedEstimatedBytes"),
+    proofGapCount: requireInteger(telemetry.proofGapCount, "costTelemetrySummary.proofGapCount")
+  };
+}
+
+function validateSourceArtifactPaths(value: unknown): SidecarArtifactPaths {
+  const paths = requireObject(value, "sourceArtifactPaths");
+  for (const [key, stablePath] of Object.entries(SIDECAR_ARTIFACT_PATHS)) {
+    if (paths[key] !== stablePath) {
+      throw new Error(`sourceArtifactPaths.${key} must be ${stablePath}`);
+    }
+  }
+  return SIDECAR_ARTIFACT_PATHS;
+}
+
+function validateVerdictStatus(value: unknown): VerdictStatus {
+  const status = requireString(value, "terminalVerdictStatus");
+  if (status !== "proven" && status !== "partial" && status !== "not_proven" && status !== "failed") {
+    throw new Error("terminalVerdictStatus is not supported");
+  }
+  return status;
+}
+
+export function validateContextBundleOutput(value: unknown): ContextBundleOutput {
+  const bundle = requireObject(value, "contextBundle");
+  return {
+    contract: validateContract(bundle.contract),
+    runId: requireString(bundle.runId, "runId"),
+    taskSummary: requireString(bundle.taskSummary, "taskSummary"),
+    terminalVerdictStatus: validateVerdictStatus(bundle.terminalVerdictStatus),
+    ...(bundle.normProfileId !== undefined ? { normProfileId: optionalString(bundle.normProfileId, "normProfileId") } : {}),
+    ...(bundle.mode !== undefined ? { mode: optionalString(bundle.mode, "mode") } : {}),
+    terminalBlockingGapCount: requireInteger(bundle.terminalBlockingGapCount, "terminalBlockingGapCount"),
+    diagnosticGapCount: requireInteger(bundle.diagnosticGapCount, "diagnosticGapCount"),
+    openObligationCards: validateObligationCards(bundle.openObligationCards, "openObligationCards"),
+    failedObligationCards: validateObligationCards(bundle.failedObligationCards, "failedObligationCards"),
+    proofGapCards: validateProofGapCards(bundle.proofGapCards),
+    evidenceCards: validateEvidenceCards(bundle.evidenceCards),
+    nextActionRequest: validateNextActionRequest(bundle.nextActionRequest),
+    omittedContextNotes: validateOmittedContextNotes(bundle.omittedContextNotes),
+    costTelemetrySummary: validateCostTelemetrySummary(bundle.costTelemetrySummary),
+    sourceArtifactPaths: validateSourceArtifactPaths(bundle.sourceArtifactPaths)
+  };
+}

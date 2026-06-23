@@ -47,6 +47,14 @@ npm run benchmark:run
 
 The benchmark uses the public sidecar check contract and does not call adapter internals. It writes `test/benchmark/summary.json` as the machine-readable context-cost and proof-quality baseline, plus `test/benchmark/report.md` as a Markdown projection generated from that summary.
 
+## Context Bundle
+
+NormProof also exposes a compact context bundle contract in `src/contracts/context-bundle-contracts.ts`, with generation in `src/runtime/context-bundle.ts`.
+
+The context bundle is metadata-only by default. It summarizes the task, terminal verdict, open and failed obligations, terminal blocking gaps, diagnostic gaps, evidence cards, omitted context notes, next action request, and cost telemetry. It omits full ledger, report, trace, diff, verification output, norm profile, and host final answer content unless a future caller explicitly requests those artifacts through a separate path.
+
+Evidence cards carry pointer metadata such as id, path, presence, declared byte size, pointer metadata byte size, authority, hash, error, summary, and supported obligation ids. They do not carry raw evidence content.
+
 ## Evidence Authority
 
 - `A0`: deterministic tool or filesystem evidence captured by NormProof.

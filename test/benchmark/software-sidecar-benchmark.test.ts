@@ -66,6 +66,8 @@ describe("software sidecar benchmark", () => {
       expect(summary.averageFullContextEstimatedBytes).toBeGreaterThan(0);
       expect(summary.averageMinimalContextEstimatedBytes).toBeGreaterThan(0);
       expect(summary.averageOmittedEstimatedBytes).toBeGreaterThanOrEqual(0);
+      expect(summary.averageContextBundleBytes).toBeGreaterThan(0);
+      expect(summary.averageContextBundleEstimatedBytesOmitted).toBeGreaterThan(0);
 
       for (const result of summary.cases) {
         expect(result.actualStatus).toBe(result.expectedStatus);
@@ -89,6 +91,17 @@ describe("software sidecar benchmark", () => {
         for (const field of result.expectedContextCostFields) {
           expect(field in result.contextCostTelemetry).toBe(true);
         }
+        expect(result.contextBundleStats).toMatchObject({
+          contextBundleBytes: expect.any(Number),
+          evidenceCardCount: expect.any(Number),
+          openObligationCardCount: expect.any(Number),
+          proofGapCardCount: expect.any(Number),
+          terminalBlockingGapCount: expect.any(Number),
+          diagnosticGapCount: expect.any(Number),
+          estimatedBytesOmittedVsFullContext: expect.any(Number)
+        });
+        expect(result.contextBundleStats.contextBundleBytes).toBeGreaterThan(0);
+        expect(result.contextBundleStats.estimatedBytesOmittedVsFullContext).toBeGreaterThanOrEqual(0);
         if (result.expectedProofGapCount !== undefined) {
           expect(result.proofGapCount).toBe(result.expectedProofGapCount);
         }
@@ -124,6 +137,8 @@ describe("software sidecar benchmark", () => {
       expect(reportMarkdown).toBe(formatSoftwareBenchmarkReport(summary));
       expect(reportMarkdown).toContain("# NormProof Software Benchmark");
       expect(reportMarkdown).toContain("Generated from summary JSON.");
+      expect(reportMarkdown).toContain("Average context bundle bytes");
+      expect(reportMarkdown).toContain("Terminal blocking gaps");
     } finally {
       await rm(outputDir, { recursive: true, force: true });
     }

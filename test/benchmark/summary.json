@@ -9,6 +9,8 @@
   "averageFullContextEstimatedBytes": 34871.33,
   "averageMinimalContextEstimatedBytes": 1138.5,
   "averageOmittedEstimatedBytes": 33732.83,
+  "averageContextBundleBytes": 9340.33,
+  "averageContextBundleEstimatedBytesOmitted": 25531,
   "cases": [
     {
       "id": "read-only-sufficient-evidence",
@@ -72,6 +74,15 @@
         "fullContextEstimatedBytes": 23115,
         "minimalContextEstimatedBytes": 511,
         "omittedEstimatedBytes": 22604
+      },
+      "contextBundleStats": {
+        "contextBundleBytes": 7474,
+        "evidenceCardCount": 14,
+        "openObligationCardCount": 0,
+        "proofGapCardCount": 7,
+        "terminalBlockingGapCount": 0,
+        "diagnosticGapCount": 7,
+        "estimatedBytesOmittedVsFullContext": 15641
       }
     },
     {
@@ -143,6 +154,15 @@
         "fullContextEstimatedBytes": 27433,
         "minimalContextEstimatedBytes": 1023,
         "omittedEstimatedBytes": 26410
+      },
+      "contextBundleStats": {
+        "contextBundleBytes": 9685,
+        "evidenceCardCount": 14,
+        "openObligationCardCount": 2,
+        "proofGapCardCount": 13,
+        "terminalBlockingGapCount": 13,
+        "diagnosticGapCount": 0,
+        "estimatedBytesOmittedVsFullContext": 17748
       }
     },
     {
@@ -202,6 +222,15 @@
         "fullContextEstimatedBytes": 30459,
         "minimalContextEstimatedBytes": 173,
         "omittedEstimatedBytes": 30286
+      },
+      "contextBundleStats": {
+        "contextBundleBytes": 5805,
+        "evidenceCardCount": 11,
+        "openObligationCardCount": 0,
+        "proofGapCardCount": 2,
+        "terminalBlockingGapCount": 0,
+        "diagnosticGapCount": 2,
+        "estimatedBytesOmittedVsFullContext": 24654
       }
     },
     {
@@ -267,6 +296,15 @@
         "fullContextEstimatedBytes": 36509,
         "minimalContextEstimatedBytes": 878,
         "omittedEstimatedBytes": 35631
+      },
+      "contextBundleStats": {
+        "contextBundleBytes": 7883,
+        "evidenceCardCount": 11,
+        "openObligationCardCount": 0,
+        "proofGapCardCount": 7,
+        "terminalBlockingGapCount": 5,
+        "diagnosticGapCount": 2,
+        "estimatedBytesOmittedVsFullContext": 28626
       }
     },
     {
@@ -349,6 +387,15 @@
         "fullContextEstimatedBytes": 48005,
         "minimalContextEstimatedBytes": 2164,
         "omittedEstimatedBytes": 45841
+      },
+      "contextBundleStats": {
+        "contextBundleBytes": 13438,
+        "evidenceCardCount": 11,
+        "openObligationCardCount": 7,
+        "proofGapCardCount": 24,
+        "terminalBlockingGapCount": 24,
+        "diagnosticGapCount": 0,
+        "estimatedBytesOmittedVsFullContext": 34567
       }
     },
     {
@@ -426,6 +473,15 @@
         "fullContextEstimatedBytes": 43707,
         "minimalContextEstimatedBytes": 2082,
         "omittedEstimatedBytes": 41625
+      },
+      "contextBundleStats": {
+        "contextBundleBytes": 11757,
+        "evidenceCardCount": 11,
+        "openObligationCardCount": 6,
+        "proofGapCardCount": 19,
+        "terminalBlockingGapCount": 19,
+        "diagnosticGapCount": 0,
+        "estimatedBytesOmittedVsFullContext": 31950
       }
     }
   ]

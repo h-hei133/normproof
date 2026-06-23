@@ -1,14 +1,14 @@
-Project Milestone: v0.20 - Software Benchmark and Context Cost Baseline
+Project Milestone: v0.21 - Context Bundle and Progressive Disclosure
 
 1. Purpose
 
-v0.20 must prove that NormProof works beyond hand-shaped happy fixtures.
+v0.21 must turn sidecar proof results into a compact action bundle for an external host or agent.
 
-Build a repeatable software benchmark that runs through the public sidecar contract from v0.19.
+The goal is to reduce token cost while preserving proof quality.
 
-This version must measure proof quality and context cost baseline.
+Use the v0.19 sidecar contract and the v0.20 benchmark baseline.
 
-Do not build the full context bundle system yet.
+Do not build a full agent loop.
 
 Do not add new domains.
 
@@ -16,135 +16,151 @@ Do not add new domains.
 
 This milestone is complete only when all of the following are true:
 
-- benchmark runner exists
-- benchmark cases run through the v0.19 sidecar contract
-- benchmark cases do not call pi-shadow internals directly
-- at least 6 software benchmark cases exist
-- cases include proven, not_proven, and failed outcomes
-- cases include host claimed complete but missing proof
-- cases include deterministic evidence proving completion
-- cases include failed verification evidence
-- cases include controlled mutation evidence
-- benchmark output includes machine readable summary
-- benchmark output includes human readable report
-- context cost baseline is recorded for every case
-- telemetry naming separates declared evidence bytes from pointer metadata bytes
-- benchmark does not alter terminal verdict semantics
+- context bundle contract exists
+- context bundle output is generated from sidecar result artifacts
+- context bundle is compact and metadata-only by default
+- context bundle includes task summary, terminal verdict, open obligations, failed obligations, proof gaps, evidence cards, next action request, omitted context notes, and cost telemetry summary
+- context bundle separates terminal blocking gaps from diagnostic gaps
+- proven verdict with diagnostic gaps does not produce misleading repair action
+- context bundle never includes raw evidence content
+- context bundle never includes full ledger, full report, full trace, full diff, full verification output, or full norm profile
+- context bundle uses evidence pointers, ids, authority, byte sizes, hashes, status, and short summaries only
+- sidecar benchmark output includes context bundle statistics
+- existing benchmark cases still pass
 - all required checks pass
 
-3. Benchmark Cases
+3. Context Bundle Contract
 
-Create at least 6 benchmark cases.
+Create a public contract for context bundle output.
 
-They must cover:
+The contract must include:
 
-- read-only task with sufficient evidence
-- read-only task with missing proof
-- controlled mutation task with valid verification
-- controlled mutation task with failed verification
-- host claims complete but only final answer evidence exists
-- artifact generation task with missing required evidence
+- contract name and version
+- run id
+- task summary
+- terminal verdict status
+- norm profile id when available
+- mode when available
+- terminal blocking gap count
+- diagnostic gap count
+- open obligation cards
+- failed obligation cards
+- proof gap cards
+- evidence cards
+- next action request
+- omitted context notes
+- context cost telemetry summary
+- source artifact paths
 
-Each case must declare:
+The contract must validate its own shape.
 
-- task text
-- mutation allowance
-- task manifest when needed
-- evidence pointers
-- expected verdict status
-- expected proof gap count when relevant
-- expected host claim handling
-- expected context cost fields
+The contract must not depend on adapter internals.
 
-Do not use brittle timestamps.
+4. Obligation and Gap Cards
 
-Do not require network access.
+Each obligation card must be compact.
 
-Do not depend on private local paths.
+Include only:
 
-4. Benchmark Output
+- obligation id
+- status
+- severity
+- closure id when available
+- required evidence ids or kinds
+- short reason when available
 
-Add a benchmark command or test-supported runner.
+Each proof gap card must include:
 
-It must produce:
+- obligation id when available
+- kind
+- severity class
+- terminal blocking flag
+- required evidence id or kind when available
+- short next evidence text
 
-- benchmark summary JSON
-- benchmark report Markdown
+Do not include raw evidence content.
 
-The summary JSON must include:
+5. Evidence Cards
 
-- total case count
-- proven count
-- not_proven count
-- failed count
-- false complete caught count
-- missing proof surfaced count
-- failed verification surfaced count
-- average full context estimated bytes
-- average minimal context estimated bytes
-- average omitted estimated bytes
-- per-case telemetry
+Each evidence card must include only:
 
-The Markdown report must be generated from the summary JSON.
+- evidence id
+- path
+- present flag
+- declared content bytes
+- pointer metadata bytes when available
+- authority when available
+- hash when available
+- error when available
+- closes or supports ids when known
 
-The report must not decide proof truth.
+Do not include raw file content.
 
-5. Context Cost Baseline
+Do not include command output.
 
-Refine telemetry naming from v0.19 if needed.
+Do not include final answer body.
 
-Do not let a field named pointer bytes actually mean raw evidence file bytes.
+6. Next Action Request
+
+Generate one compact next action request.
+
+Rules:
+
+- if terminal verdict is proven and only diagnostic gaps remain, next action should say no blocking proof repair is required
+- if terminal blocking gaps exist, next action must name the missing or failed evidence needed
+- if verification failed, next action must ask for rerun or fix evidence, not accept host claim
+- if proof is missing, next action must ask for specific evidence
+- host final answer alone must never become proof
+
+7. Progressive Disclosure Rules
+
+The context bundle must omit large content by default.
+
+Omit by default:
+
+- full ledger
+- full report
+- full trace
+- full diff
+- full verification output
+- full norm profile
+- full host final answer
+
+For every omitted content group, include a short omitted context note with a reason and source artifact path when known.
+
+8. Benchmark Integration
+
+Update the software benchmark so every case records context bundle statistics.
 
 Track at least:
 
-- task text bytes
-- evidence pointer count
-- evidence pointer metadata bytes
-- declared evidence content bytes
-- present evidence count
-- missing evidence count
-- open obligation count
-- failed obligation count
-- proof gap count
-- full context estimated bytes
-- minimal context estimated bytes
-- omitted estimated bytes
+- context bundle bytes
+- context bundle evidence card count
+- context bundle open obligation card count
+- context bundle proof gap card count
+- terminal blocking gap count
+- diagnostic gap count
+- estimated bytes omitted versus full context
 
-Telemetry must be deterministic.
+The benchmark summary JSON and Markdown report must include these fields.
 
-Telemetry must not read raw evidence content.
-
-Telemetry must not change verdict.
-
-6. Sidecar Contract Discipline
-
-The benchmark must use the public sidecar runtime entry.
-
-The benchmark must not depend on pi-shadow directory scanning.
-
-The benchmark must not let host claim decide completion.
-
-The benchmark must not pass raw evidence content through sidecar input.
-
-Evidence content may be supplied only through a test reader or fixture reader when proof rules require lazy content.
-
-7. Tests Required
+9. Tests Required
 
 Add or update tests proving:
 
-- all benchmark cases run
-- expected verdict status is checked for every case
-- expected proof gap behavior is checked when relevant
-- host claim alone does not prove completion
-- deterministic evidence can prove completion
-- failed verification becomes failed or not_proven as appropriate
-- telemetry is present for every case
-- telemetry does not read raw evidence content for cost calculation
-- telemetry field names match their actual meaning
-- summary JSON and Markdown report are generated
-- existing sidecar and pi-shadow tests still pass
+- context bundle validates
+- context bundle is generated for every benchmark case
+- context bundle does not include raw evidence content
+- context bundle does not include full ledger, report, trace, diff, verification output, or final answer body
+- terminal blocking gaps and diagnostic gaps are separated
+- proven verdict with diagnostic gaps does not request blocking repair
+- host claim alone does not become proof in next action
+- failed verification produces a verification-focused next action
+- missing proof produces specific next evidence request
+- benchmark summary and report include context bundle statistics
+- existing sidecar and benchmark tests still pass
 
-8. Scope Limits
+10. Scope Limits
 
 Do not add new domains.
 
@@ -154,7 +170,7 @@ Do not add automatic repair execution.
 
 Do not add service mode, database, user interface, daemon, or server behavior.
 
-Do not build the full context bundle system.
+Do not build a full agent loop.
 
 Do not change RunInputs.
 
@@ -170,20 +186,21 @@ Do not reintroduce registry value fields.
 
 Do not add files or content containing the user specified banned terms.
 
-9. Verification
+11. Verification
 
 Before claiming completion, run:
 
 - npm run typecheck
 - npm test
+- npm run benchmark:run
 - git diff --check
 
-All three must pass.
+All commands must pass.
 
 If any command fails, the milestone is not complete.
 
-10. Commit Permission
+12. Commit Permission
 
 If and only if all required outcomes are implemented and all required checks pass, commit the work.
 
-Use a concise commit message for v0.20 software benchmark and context cost baseline.
+Use a concise commit message for v0.21 context bundle and progressive disclosure.
