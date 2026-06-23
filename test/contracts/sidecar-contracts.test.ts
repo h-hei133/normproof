@@ -19,7 +19,8 @@ const manifest = {
 const telemetry = {
   taskTextBytes: 21,
   evidencePointerCount: 2,
-  totalEvidencePointerBytes: 17,
+  evidencePointerMetadataBytes: 211,
+  declaredEvidenceContentBytes: 17,
   presentEvidenceCount: 1,
   missingEvidenceCount: 1,
   openObligationCount: 3,
@@ -31,6 +32,7 @@ const telemetry = {
   minimalContextEstimatedBytes: 121,
   omittedEstimatedBytes: 217
 };
+const legacyTelemetryField = ["total", "EvidencePointerBytes"].join("");
 
 describe("sidecar contracts", () => {
   it("validates host-neutral sidecar input without raw evidence content", () => {
@@ -134,6 +136,9 @@ describe("sidecar contracts", () => {
     });
 
     expect(output.artifactPaths).toEqual(SIDECAR_ARTIFACT_PATHS);
+    expect(legacyTelemetryField in output.contextCostTelemetry).toBe(false);
+    expect(output.contextCostTelemetry.evidencePointerMetadataBytes).toBe(211);
+    expect(output.contextCostTelemetry.declaredEvidenceContentBytes).toBe(17);
     expect(output.contextCostTelemetry.omittedEstimatedBytes).toBe(217);
     expect("report" in output).toBe(false);
   });

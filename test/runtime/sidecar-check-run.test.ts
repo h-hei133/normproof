@@ -14,6 +14,7 @@ const manifest = {
   allowsMutation: true,
   verification: { required: true, commands: [["npm", "test"]] }
 };
+const legacyTelemetryField = ["total", "EvidencePointerBytes"].join("");
 
 function pointer(id: string, present: boolean, byteSize: number) {
   return {
@@ -23,6 +24,19 @@ function pointer(id: string, present: boolean, byteSize: number) {
     byteSize,
     contentLoaded: false
   };
+}
+
+function pointerMetadataBytes(evidence: ReturnType<typeof pointer>): number {
+  return Buffer.byteLength(
+    JSON.stringify({
+      id: evidence.id,
+      path: evidence.path,
+      present: evidence.present,
+      byteSize: evidence.byteSize,
+      contentLoaded: evidence.contentLoaded
+    }),
+    "utf8"
+  );
 }
 
 describe("sidecar check-run", () => {
@@ -129,7 +143,7 @@ describe("sidecar check-run", () => {
 
     expect(telemetry).toMatchObject({
       evidencePointerCount: 3,
-      totalEvidencePointerBytes: 122,
+      declaredEvidenceContentBytes: 122,
       presentEvidenceCount: 2,
       missingEvidenceCount: 1,
       openObligationCount: 2,
@@ -138,6 +152,12 @@ describe("sidecar check-run", () => {
       ledgerBytes: 400,
       reportBytes: 250
     });
+    const expectedPointerMetadataBytes = Object.values(evidences).reduce(
+      (sum, evidence) => sum + pointerMetadataBytes(evidence),
+      0
+    );
+    expect(telemetry.evidencePointerMetadataBytes).toBe(expectedPointerMetadataBytes);
+    expect(legacyTelemetryField in telemetry).toBe(false);
     expect(telemetry.fullContextEstimatedBytes).toBeGreaterThan(telemetry.minimalContextEstimatedBytes);
     expect(telemetry.omittedEstimatedBytes).toBe(
       telemetry.fullContextEstimatedBytes - telemetry.minimalContextEstimatedBytes

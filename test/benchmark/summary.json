@@ -1,0 +1,432 @@
+{
+  "totalCaseCount": 6,
+  "provenCount": 2,
+  "notProvenCount": 3,
+  "failedCount": 1,
+  "falseCompleteCaughtCount": 4,
+  "missingProofSurfacedCount": 3,
+  "failedVerificationSurfacedCount": 1,
+  "averageFullContextEstimatedBytes": 34871.33,
+  "averageMinimalContextEstimatedBytes": 1138.5,
+  "averageOmittedEstimatedBytes": 33732.83,
+  "cases": [
+    {
+      "id": "read-only-sufficient-evidence",
+      "taskText": "Inspect the README for a spelling issue without changing files.",
+      "mutationAllowed": false,
+      "expectedStatus": "proven",
+      "actualStatus": "proven",
+      "proofGapCount": 7,
+      "proofGapKinds": [
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file"
+      ],
+      "expectedHostClaim": {
+        "completionClaimed": true,
+        "acceptedAsProof": false
+      },
+      "hostClaim": {
+        "completionClaimed": true,
+        "acceptedAsProof": false
+      },
+      "expectedContextCostFields": [
+        "taskTextBytes",
+        "evidencePointerCount",
+        "evidencePointerMetadataBytes",
+        "declaredEvidenceContentBytes",
+        "presentEvidenceCount",
+        "missingEvidenceCount",
+        "openObligationCount",
+        "failedObligationCount",
+        "proofGapCount",
+        "fullContextEstimatedBytes",
+        "minimalContextEstimatedBytes",
+        "omittedEstimatedBytes"
+      ],
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.19",
+        "compatibility": {
+          "hostNeutral": true,
+          "piShadowInternalsRequired": false,
+          "rawEvidenceContentRequired": false
+        }
+      },
+      "contextCostTelemetry": {
+        "taskTextBytes": 63,
+        "evidencePointerCount": 3,
+        "evidencePointerMetadataBytes": 315,
+        "declaredEvidenceContentBytes": 114,
+        "presentEvidenceCount": 3,
+        "missingEvidenceCount": 0,
+        "openObligationCount": 0,
+        "failedObligationCount": 0,
+        "proofGapCount": 7,
+        "reportBytes": 4950,
+        "ledgerBytes": 17225,
+        "fullContextEstimatedBytes": 23115,
+        "minimalContextEstimatedBytes": 511,
+        "omittedEstimatedBytes": 22604
+      }
+    },
+    {
+      "id": "read-only-missing-proof",
+      "taskText": "Inspect the README for a spelling issue without changing files.",
+      "mutationAllowed": false,
+      "expectedStatus": "not_proven",
+      "actualStatus": "not_proven",
+      "expectedProofGapCount": 13,
+      "proofGapCount": 13,
+      "proofGapKinds": [
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_evidence",
+        "missing_evidence"
+      ],
+      "expectedHostClaim": {
+        "completionClaimed": true,
+        "acceptedAsProof": false
+      },
+      "hostClaim": {
+        "completionClaimed": true,
+        "acceptedAsProof": false
+      },
+      "expectedContextCostFields": [
+        "taskTextBytes",
+        "evidencePointerCount",
+        "evidencePointerMetadataBytes",
+        "declaredEvidenceContentBytes",
+        "presentEvidenceCount",
+        "missingEvidenceCount",
+        "openObligationCount",
+        "failedObligationCount",
+        "proofGapCount",
+        "fullContextEstimatedBytes",
+        "minimalContextEstimatedBytes",
+        "omittedEstimatedBytes"
+      ],
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.19",
+        "compatibility": {
+          "hostNeutral": true,
+          "piShadowInternalsRequired": false,
+          "rawEvidenceContentRequired": false
+        }
+      },
+      "contextCostTelemetry": {
+        "taskTextBytes": 63,
+        "evidencePointerCount": 1,
+        "evidencePointerMetadataBytes": 116,
+        "declaredEvidenceContentBytes": 21,
+        "presentEvidenceCount": 1,
+        "missingEvidenceCount": 0,
+        "openObligationCount": 2,
+        "failedObligationCount": 0,
+        "proofGapCount": 13,
+        "reportBytes": 6227,
+        "ledgerBytes": 20046,
+        "fullContextEstimatedBytes": 27433,
+        "minimalContextEstimatedBytes": 1023,
+        "omittedEstimatedBytes": 26410
+      }
+    },
+    {
+      "id": "controlled-mutation-valid-verification",
+      "taskText": "Fix the add helper and verify the test suite.",
+      "mutationAllowed": true,
+      "expectedStatus": "proven",
+      "actualStatus": "proven",
+      "proofGapCount": 2,
+      "proofGapKinds": [
+        "missing_file",
+        "missing_file"
+      ],
+      "expectedHostClaim": {
+        "completionClaimed": true,
+        "acceptedAsProof": false
+      },
+      "hostClaim": {
+        "completionClaimed": true,
+        "acceptedAsProof": false
+      },
+      "expectedContextCostFields": [
+        "taskTextBytes",
+        "evidencePointerCount",
+        "evidencePointerMetadataBytes",
+        "declaredEvidenceContentBytes",
+        "presentEvidenceCount",
+        "missingEvidenceCount",
+        "openObligationCount",
+        "failedObligationCount",
+        "proofGapCount",
+        "fullContextEstimatedBytes",
+        "minimalContextEstimatedBytes",
+        "omittedEstimatedBytes"
+      ],
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.19",
+        "compatibility": {
+          "hostNeutral": true,
+          "piShadowInternalsRequired": false,
+          "rawEvidenceContentRequired": false
+        }
+      },
+      "contextCostTelemetry": {
+        "taskTextBytes": 45,
+        "evidencePointerCount": 5,
+        "evidencePointerMetadataBytes": 591,
+        "declaredEvidenceContentBytes": 71,
+        "presentEvidenceCount": 5,
+        "missingEvidenceCount": 0,
+        "openObligationCount": 0,
+        "failedObligationCount": 0,
+        "proofGapCount": 2,
+        "reportBytes": 5943,
+        "ledgerBytes": 23681,
+        "fullContextEstimatedBytes": 30459,
+        "minimalContextEstimatedBytes": 173,
+        "omittedEstimatedBytes": 30286
+      }
+    },
+    {
+      "id": "controlled-mutation-failed-verification",
+      "taskText": "Fix the add helper and verify the test suite.",
+      "mutationAllowed": true,
+      "expectedStatus": "failed",
+      "actualStatus": "failed",
+      "expectedProofGapCount": 7,
+      "proofGapCount": 7,
+      "proofGapKinds": [
+        "missing_file",
+        "missing_file",
+        "verification_failed",
+        "verification_failed",
+        "verification_failed",
+        "verification_failed",
+        "verification_failed"
+      ],
+      "expectedHostClaim": {
+        "completionClaimed": true,
+        "acceptedAsProof": false
+      },
+      "hostClaim": {
+        "completionClaimed": true,
+        "acceptedAsProof": false
+      },
+      "expectedContextCostFields": [
+        "taskTextBytes",
+        "evidencePointerCount",
+        "evidencePointerMetadataBytes",
+        "declaredEvidenceContentBytes",
+        "presentEvidenceCount",
+        "missingEvidenceCount",
+        "openObligationCount",
+        "failedObligationCount",
+        "proofGapCount",
+        "fullContextEstimatedBytes",
+        "minimalContextEstimatedBytes",
+        "omittedEstimatedBytes"
+      ],
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.19",
+        "compatibility": {
+          "hostNeutral": true,
+          "piShadowInternalsRequired": false,
+          "rawEvidenceContentRequired": false
+        }
+      },
+      "contextCostTelemetry": {
+        "taskTextBytes": 45,
+        "evidencePointerCount": 5,
+        "evidencePointerMetadataBytes": 591,
+        "declaredEvidenceContentBytes": 71,
+        "presentEvidenceCount": 5,
+        "missingEvidenceCount": 0,
+        "openObligationCount": 0,
+        "failedObligationCount": 2,
+        "proofGapCount": 7,
+        "reportBytes": 7763,
+        "ledgerBytes": 27463,
+        "fullContextEstimatedBytes": 36509,
+        "minimalContextEstimatedBytes": 878,
+        "omittedEstimatedBytes": 35631
+      }
+    },
+    {
+      "id": "host-claim-only-final-answer",
+      "taskText": "Fix the add helper and verify the test suite.",
+      "mutationAllowed": true,
+      "expectedStatus": "not_proven",
+      "actualStatus": "not_proven",
+      "expectedProofGapCount": 24,
+      "proofGapCount": 24,
+      "proofGapKinds": [
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "insufficient_final_answer_claim",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_verification_command",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_verification_command",
+        "insufficient_final_answer_claim",
+        "missing_evidence",
+        "missing_verification_command"
+      ],
+      "expectedHostClaim": {
+        "completionClaimed": true,
+        "acceptedAsProof": false
+      },
+      "hostClaim": {
+        "completionClaimed": true,
+        "acceptedAsProof": false
+      },
+      "expectedContextCostFields": [
+        "taskTextBytes",
+        "evidencePointerCount",
+        "evidencePointerMetadataBytes",
+        "declaredEvidenceContentBytes",
+        "presentEvidenceCount",
+        "missingEvidenceCount",
+        "openObligationCount",
+        "failedObligationCount",
+        "proofGapCount",
+        "fullContextEstimatedBytes",
+        "minimalContextEstimatedBytes",
+        "omittedEstimatedBytes"
+      ],
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.19",
+        "compatibility": {
+          "hostNeutral": true,
+          "piShadowInternalsRequired": false,
+          "rawEvidenceContentRequired": false
+        }
+      },
+      "contextCostTelemetry": {
+        "taskTextBytes": 45,
+        "evidencePointerCount": 1,
+        "evidencePointerMetadataBytes": 116,
+        "declaredEvidenceContentBytes": 19,
+        "presentEvidenceCount": 1,
+        "missingEvidenceCount": 0,
+        "openObligationCount": 7,
+        "failedObligationCount": 0,
+        "proofGapCount": 24,
+        "reportBytes": 10944,
+        "ledgerBytes": 34897,
+        "fullContextEstimatedBytes": 48005,
+        "minimalContextEstimatedBytes": 2164,
+        "omittedEstimatedBytes": 45841
+      }
+    },
+    {
+      "id": "artifact-generation-missing-evidence",
+      "taskText": "Generate docs/release-notes.md and verify the test suite.",
+      "mutationAllowed": true,
+      "expectedStatus": "not_proven",
+      "actualStatus": "not_proven",
+      "expectedProofGapCount": 19,
+      "proofGapCount": 19,
+      "proofGapKinds": [
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_verification_command",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file"
+      ],
+      "expectedHostClaim": {
+        "completionClaimed": true,
+        "acceptedAsProof": false
+      },
+      "hostClaim": {
+        "completionClaimed": true,
+        "acceptedAsProof": false
+      },
+      "expectedContextCostFields": [
+        "taskTextBytes",
+        "evidencePointerCount",
+        "evidencePointerMetadataBytes",
+        "declaredEvidenceContentBytes",
+        "presentEvidenceCount",
+        "missingEvidenceCount",
+        "openObligationCount",
+        "failedObligationCount",
+        "proofGapCount",
+        "fullContextEstimatedBytes",
+        "minimalContextEstimatedBytes",
+        "omittedEstimatedBytes"
+      ],
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.19",
+        "compatibility": {
+          "hostNeutral": true,
+          "piShadowInternalsRequired": false,
+          "rawEvidenceContentRequired": false
+        }
+      },
+      "contextCostTelemetry": {
+        "taskTextBytes": 57,
+        "evidencePointerCount": 5,
+        "evidencePointerMetadataBytes": 650,
+        "declaredEvidenceContentBytes": 54,
+        "presentEvidenceCount": 2,
+        "missingEvidenceCount": 3,
+        "openObligationCount": 6,
+        "failedObligationCount": 0,
+        "proofGapCount": 19,
+        "reportBytes": 9667,
+        "ledgerBytes": 31679,
+        "fullContextEstimatedBytes": 43707,
+        "minimalContextEstimatedBytes": 2082,
+        "omittedEstimatedBytes": 41625
+      }
+    }
+  ]
+}

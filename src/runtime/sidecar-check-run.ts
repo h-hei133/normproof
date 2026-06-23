@@ -47,6 +47,20 @@ type TelemetrySummary = {
   nextEvidenceNeeded?: string[];
 };
 
+function pointerMetadataBytes(pointer: EvidenceMap[string]): number {
+  const metadata = {
+    id: pointer.id,
+    path: pointer.path,
+    present: pointer.present,
+    byteSize: pointer.byteSize,
+    contentLoaded: pointer.contentLoaded,
+    ...(pointer.hash !== undefined ? { hash: pointer.hash } : {}),
+    ...(pointer.modifiedTime !== undefined ? { modifiedTime: pointer.modifiedTime } : {}),
+    ...(pointer.error !== undefined ? { error: pointer.error } : {})
+  };
+  return Buffer.byteLength(JSON.stringify(metadata), "utf8");
+}
+
 export function buildContextCostTelemetry(inputs: {
   taskText: string;
   evidences: EvidenceMap;
@@ -56,7 +70,8 @@ export function buildContextCostTelemetry(inputs: {
 }): ContextCostTelemetry {
   const pointers = Object.values(inputs.evidences);
   const taskTextBytes = Buffer.byteLength(inputs.taskText, "utf8");
-  const totalEvidencePointerBytes = pointers.reduce((sum, pointer) => sum + pointer.byteSize, 0);
+  const evidencePointerMetadataBytes = pointers.reduce((sum, pointer) => sum + pointerMetadataBytes(pointer), 0);
+  const declaredEvidenceContentBytes = pointers.reduce((sum, pointer) => sum + pointer.byteSize, 0);
   const presentEvidenceCount = pointers.filter((pointer) => pointer.present).length;
   const missingEvidenceCount = pointers.length - presentEvidenceCount;
   const openObligationCount = inputs.ledger.summary?.openCount ?? 0;
@@ -74,21 +89,27 @@ export function buildContextCostTelemetry(inputs: {
     minimalEvidenceIds.add(evidenceId);
   }
 
-  const minimalEvidencePointerBytes = pointers
+  const minimalEvidenceBytes = pointers
     .filter((pointer) => minimalEvidenceIds.has(pointer.id))
-    .reduce((sum, pointer) => sum + pointer.byteSize, 0);
+    .reduce((sum, pointer) => sum + pointerMetadataBytes(pointer) + pointer.byteSize, 0);
 
   const obligationTelemetryBytes = (openObligationCount + failedObligationCount + proofGapCount) * 64;
   const fullContextEstimatedBytes =
-    taskTextBytes + totalEvidencePointerBytes + reportBytes + ledgerBytes + obligationTelemetryBytes;
+    taskTextBytes +
+    evidencePointerMetadataBytes +
+    declaredEvidenceContentBytes +
+    reportBytes +
+    ledgerBytes +
+    obligationTelemetryBytes;
   const minimalContextEstimatedBytes =
-    taskTextBytes + minimalEvidencePointerBytes + Math.min(ledgerBytes, obligationTelemetryBytes);
+    taskTextBytes + minimalEvidenceBytes + Math.min(ledgerBytes, obligationTelemetryBytes);
   const omittedEstimatedBytes = Math.max(0, fullContextEstimatedBytes - minimalContextEstimatedBytes);
 
   return {
     taskTextBytes,
     evidencePointerCount: pointers.length,
-    totalEvidencePointerBytes,
+    evidencePointerMetadataBytes,
+    declaredEvidenceContentBytes,
     presentEvidenceCount,
     missingEvidenceCount,
     openObligationCount,

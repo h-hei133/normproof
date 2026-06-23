@@ -28,7 +28,7 @@ Stable sidecar artifact paths are:
 - `report.md`
 - `evidence/run-trace.jsonl`
 
-Context cost telemetry is approximate and deterministic. It is derived from task text bytes, evidence pointer byte sizes, artifact write sizes, obligation counts, and proof gap counts. Telemetry does not read raw evidence content and does not change the terminal verdict.
+Context cost telemetry is approximate and deterministic. It is derived from task text bytes, evidence pointer metadata bytes, declared evidence content bytes from pointer metadata, artifact write sizes, obligation counts, and proof gap counts. Telemetry does not read raw evidence content and does not change the terminal verdict.
 
 Compatibility rules:
 
@@ -36,6 +36,16 @@ Compatibility rules:
 - Host completion claims are recorded as claims, not accepted as proof.
 - `RunInputs` remains frozen to `runId`, `taskText`, `taskAllowsMutation`, and `evidences`.
 - Existing `pi-shadow` check-run behavior remains supported.
+
+## Software Benchmark
+
+Run the sidecar software benchmark with:
+
+```bash
+npm run benchmark:run
+```
+
+The benchmark uses the public sidecar check contract and does not call adapter internals. It writes `test/benchmark/summary.json` as the machine-readable context-cost and proof-quality baseline, plus `test/benchmark/report.md` as a Markdown projection generated from that summary.
 
 ## Evidence Authority
 

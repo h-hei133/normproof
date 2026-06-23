@@ -42,7 +42,8 @@ export type SidecarError = {
 export type ContextCostTelemetry = {
   taskTextBytes: number;
   evidencePointerCount: number;
-  totalEvidencePointerBytes: number;
+  evidencePointerMetadataBytes: number;
+  declaredEvidenceContentBytes: number;
   presentEvidenceCount: number;
   missingEvidenceCount: number;
   openObligationCount: number;
@@ -286,7 +287,14 @@ function validateTelemetry(value: unknown): ContextCostTelemetry {
   return {
     taskTextBytes: requireInteger(telemetry.taskTextBytes, "contextCostTelemetry.taskTextBytes"),
     evidencePointerCount: requireInteger(telemetry.evidencePointerCount, "contextCostTelemetry.evidencePointerCount"),
-    totalEvidencePointerBytes: requireInteger(telemetry.totalEvidencePointerBytes, "contextCostTelemetry.totalEvidencePointerBytes"),
+    evidencePointerMetadataBytes: requireInteger(
+      telemetry.evidencePointerMetadataBytes,
+      "contextCostTelemetry.evidencePointerMetadataBytes"
+    ),
+    declaredEvidenceContentBytes: requireInteger(
+      telemetry.declaredEvidenceContentBytes,
+      "contextCostTelemetry.declaredEvidenceContentBytes"
+    ),
     presentEvidenceCount: requireInteger(telemetry.presentEvidenceCount, "contextCostTelemetry.presentEvidenceCount"),
     missingEvidenceCount: requireInteger(telemetry.missingEvidenceCount, "contextCostTelemetry.missingEvidenceCount"),
     openObligationCount: requireInteger(telemetry.openObligationCount, "contextCostTelemetry.openObligationCount"),

@@ -1,12 +1,14 @@
-Project Milestone: v0.19 - Stable Sidecar Contract and Context Cost Telemetry
+Project Milestone: v0.20 - Software Benchmark and Context Cost Baseline
 
 1. Purpose
 
-v0.19 turns the current internal check-run flow into a stable sidecar contract that an external host can call.
+v0.20 must prove that NormProof works beyond hand-shaped happy fixtures.
 
-This version must also start measuring context cost so future token reduction work has a real baseline.
+Build a repeatable software benchmark that runs through the public sidecar contract from v0.19.
 
-Do not build a full context bundle system yet.
+This version must measure proof quality and context cost baseline.
+
+Do not build the full context bundle system yet.
 
 Do not add new domains.
 
@@ -14,102 +16,133 @@ Do not add new domains.
 
 This milestone is complete only when all of the following are true:
 
-- a stable sidecar input contract exists
-- a stable sidecar output contract exists
-- an external host can call NormProof without knowing pi-shadow internals
-- sidecar output includes verdict, ledger, enforcement, open obligation summary, artifact paths, and validation metadata
-- sidecar output includes context cost telemetry
-- context cost telemetry is derived from artifact sizes, evidence pointer sizes, obligation counts, proof gap counts, and projected minimal context size
-- context cost telemetry does not read raw evidence content
-- pi-shadow check-run behavior remains compatible
-- mock host fixture proves host claim cannot decide terminal verdict
-- report remains a human projection only
+- benchmark runner exists
+- benchmark cases run through the v0.19 sidecar contract
+- benchmark cases do not call pi-shadow internals directly
+- at least 6 software benchmark cases exist
+- cases include proven, not_proven, and failed outcomes
+- cases include host claimed complete but missing proof
+- cases include deterministic evidence proving completion
+- cases include failed verification evidence
+- cases include controlled mutation evidence
+- benchmark output includes machine readable summary
+- benchmark output includes human readable report
+- context cost baseline is recorded for every case
+- telemetry naming separates declared evidence bytes from pointer metadata bytes
+- benchmark does not alter terminal verdict semantics
 - all required checks pass
 
-3. Sidecar Contract
+3. Benchmark Cases
 
-Create a public sidecar contract for check-run.
+Create at least 6 benchmark cases.
 
-The contract must be host-neutral.
+They must cover:
 
-It must not depend on pi-shadow internals.
+- read-only task with sufficient evidence
+- read-only task with missing proof
+- controlled mutation task with valid verification
+- controlled mutation task with failed verification
+- host claims complete but only final answer evidence exists
+- artifact generation task with missing required evidence
 
-It must define:
+Each case must declare:
 
-- input shape
-- output shape
-- artifact paths
-- validation status
-- error behavior
-- compatibility rules
+- task text
+- mutation allowance
+- task manifest when needed
+- evidence pointers
+- expected verdict status
+- expected proof gap count when relevant
+- expected host claim handling
+- expected context cost fields
 
-Use contracts or runtime modules where appropriate.
+Do not use brittle timestamps.
 
-Do not put implementation-layer types into the public contract.
+Do not require network access.
 
-4. Public Runtime Entry
+Do not depend on private local paths.
 
-Expose a narrow public runtime entry for sidecar check-run.
+4. Benchmark Output
 
-It may wrap the current runtime flow.
+Add a benchmark command or test-supported runner.
 
-It must not duplicate proof semantics.
+It must produce:
 
-It must not let host status decide completion.
+- benchmark summary JSON
+- benchmark report Markdown
 
-It must not require raw evidence content in the input.
+The summary JSON must include:
 
-5. Context Cost Telemetry
+- total case count
+- proven count
+- not_proven count
+- failed count
+- false complete caught count
+- missing proof surfaced count
+- failed verification surfaced count
+- average full context estimated bytes
+- average minimal context estimated bytes
+- average omitted estimated bytes
+- per-case telemetry
 
-Add context cost telemetry to sidecar output and ledger or summary where appropriate.
+The Markdown report must be generated from the summary JSON.
+
+The report must not decide proof truth.
+
+5. Context Cost Baseline
+
+Refine telemetry naming from v0.19 if needed.
+
+Do not let a field named pointer bytes actually mean raw evidence file bytes.
 
 Track at least:
 
 - task text bytes
 - evidence pointer count
-- total evidence pointer bytes
+- evidence pointer metadata bytes
+- declared evidence content bytes
 - present evidence count
 - missing evidence count
 - open obligation count
 - failed obligation count
 - proof gap count
-- report bytes
-- ledger bytes
 - full context estimated bytes
 - minimal context estimated bytes
 - omitted estimated bytes
 
-Telemetry must be approximate but deterministic.
+Telemetry must be deterministic.
 
 Telemetry must not read raw evidence content.
 
 Telemetry must not change verdict.
 
-6. Mock Host Fixture
+6. Sidecar Contract Discipline
 
-Add a mock host fixture or test.
+The benchmark must use the public sidecar runtime entry.
 
-It must prove:
+The benchmark must not depend on pi-shadow directory scanning.
 
-- host can submit a task and evidence through the sidecar contract
-- host can claim completion
-- host claim alone cannot make verdict proven
-- missing proof still becomes not_proven
-- deterministic evidence can close required obligations when valid
+The benchmark must not let host claim decide completion.
+
+The benchmark must not pass raw evidence content through sidecar input.
+
+Evidence content may be supplied only through a test reader or fixture reader when proof rules require lazy content.
 
 7. Tests Required
 
 Add or update tests proving:
 
-- sidecar input validates
-- sidecar output validates
-- artifact paths are stable
-- context cost telemetry is present
-- telemetry does not read raw evidence content
-- telemetry does not change terminal verdict
-- mock host cannot mutate verdict
-- old pi-shadow check-run tests still pass
-- existing fixtures still pass
+- all benchmark cases run
+- expected verdict status is checked for every case
+- expected proof gap behavior is checked when relevant
+- host claim alone does not prove completion
+- deterministic evidence can prove completion
+- failed verification becomes failed or not_proven as appropriate
+- telemetry is present for every case
+- telemetry does not read raw evidence content for cost calculation
+- telemetry field names match their actual meaning
+- summary JSON and Markdown report are generated
+- existing sidecar and pi-shadow tests still pass
 
 8. Scope Limits
 
@@ -120,6 +153,8 @@ Do not add new host integrations.
 Do not add automatic repair execution.
 
 Do not add service mode, database, user interface, daemon, or server behavior.
+
+Do not build the full context bundle system.
 
 Do not change RunInputs.
 
@@ -151,4 +186,4 @@ If any command fails, the milestone is not complete.
 
 If and only if all required outcomes are implemented and all required checks pass, commit the work.
 
-Use a concise commit message for v0.19 sidecar contract and context cost telemetry.
+Use a concise commit message for v0.20 software benchmark and context cost baseline.
