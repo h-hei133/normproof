@@ -11,6 +11,32 @@ A run directory contains the task, deterministic evidence, a machine-readable `v
 
 Host final answers are evidence, but they are not enough to close blocking obligations that require deterministic proof. Git state, changed-file lists, verification commands, and verification exit codes carry stronger authority than a host claim.
 
+## Sidecar Check Contract
+
+NormProof exposes a host-neutral sidecar check contract through `src/contracts/sidecar-contracts.ts` and a narrow runtime wrapper in `src/runtime/sidecar-check-run.ts`.
+
+The sidecar input contains task text, mutation allowance, evidence pointers, optional task manifest metadata, optional run metadata, and an optional completion-claimed flag. It does not accept raw evidence text, command output, report body, or adapter-local state. Evidence content is still loaded lazily through the runtime reader only when proof rules require it.
+
+The sidecar output contains the machine verdict, proof ledger, enforcement result, open-obligation summary, stable artifact paths, artifact validation metadata, context cost telemetry, and host-claim accounting. It does not include the report body; `report.md` remains a human projection of `verdict.json` and `ledger.json`.
+
+Stable sidecar artifact paths are:
+
+- `verdict.json`
+- `ledger.json`
+- `enforcement.json`
+- `open-obligations-summary.json`
+- `report.md`
+- `evidence/run-trace.jsonl`
+
+Context cost telemetry is approximate and deterministic. It is derived from task text bytes, evidence pointer byte sizes, artifact write sizes, obligation counts, and proof gap counts. Telemetry does not read raw evidence content and does not change the terminal verdict.
+
+Compatibility rules:
+
+- Hosts do not need to know `pi-shadow` adapter internals.
+- Host completion claims are recorded as claims, not accepted as proof.
+- `RunInputs` remains frozen to `runId`, `taskText`, `taskAllowsMutation`, and `evidences`.
+- Existing `pi-shadow` check-run behavior remains supported.
+
 ## Evidence Authority
 
 - `A0`: deterministic tool or filesystem evidence captured by NormProof.

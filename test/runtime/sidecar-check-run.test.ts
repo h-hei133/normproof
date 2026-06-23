@@ -1,0 +1,189 @@
+import { describe, expect, it } from "vitest";
+import { runSidecarCheck, buildContextCostTelemetry } from "../../src/runtime/sidecar-check-run.js";
+import { runCheckFlow } from "../../src/runtime/check-run.js";
+import type { EvidenceContentReader, EvidenceMap } from "../../src/contracts/types.js";
+import { logger } from "../../src/utils/event-logger.js";
+
+const manifest = {
+  version: "0.5" as const,
+  taskId: "sidecar-run",
+  normProfile: "software-completion-v0",
+  mode: "controlled_mutation" as const,
+  goal: "Fix the failing test.",
+  workspace: ".",
+  allowsMutation: true,
+  verification: { required: true, commands: [["npm", "test"]] }
+};
+
+function pointer(id: string, present: boolean, byteSize: number) {
+  return {
+    id,
+    path: `evidence/${id}.txt`,
+    present,
+    byteSize,
+    contentLoaded: false
+  };
+}
+
+describe("sidecar check-run", () => {
+  it("keeps a host completion claim from deciding the terminal verdict", async () => {
+    const writtenFiles = new Map<string, string>();
+    const reader: EvidenceContentReader = async (evidence) => {
+      if (evidence.id === "host_final_answer") {
+        return { content: "Completed the task." };
+      }
+      return { content: null, error: "not available" };
+    };
+
+    const output = await runSidecarCheck(
+      {
+        runId: "sidecar-claim-only",
+        taskText: "Fix the failing test.",
+        taskAllowsMutation: true,
+        completionClaimed: true,
+        taskManifest: { ...manifest, taskId: "sidecar-claim-only" },
+        evidences: {
+          host_final_answer: pointer("host_final_answer", true, 19)
+        }
+      },
+      {
+        reader,
+        artifactWriter: async (path, content) => {
+          writtenFiles.set(path, content);
+        },
+        logger
+      }
+    );
+
+    expect(output.hostClaim).toEqual({ completionClaimed: true, acceptedAsProof: false });
+    expect(output.verdict.status).toBe("not_proven");
+    expect(output.enforcement.sourceVerdict).toBe("not_proven");
+    expect(output.artifactPaths.ledger).toBe("ledger.json");
+    expect(output.artifactPaths.openObligationsSummary).toBe("open-obligations-summary.json");
+    expect(output.contextCostTelemetry.evidencePointerCount).toBe(1);
+    expect(writtenFiles.has("report.md")).toBe(true);
+    expect("report" in output).toBe(false);
+  });
+
+  it("returns proven when valid deterministic evidence closes required obligations", async () => {
+    const contentById: Record<string, string> = {
+      host_final_answer: "Changed src/add.ts and ran npm test.",
+      changed_files: "src/add.ts\n",
+      verification_command: "npm test\n",
+      verification_exit_code: "0\n",
+      verification_output: "tests passed\n"
+    };
+    const evidences: EvidenceMap = Object.fromEntries(
+      Object.entries(contentById).map(([id, content]) => [id, pointer(id, true, Buffer.byteLength(content, "utf8"))])
+    );
+    const reader: EvidenceContentReader = async (evidence) => {
+      return { content: contentById[evidence.id] ?? null, error: contentById[evidence.id] ? undefined : "missing" };
+    };
+
+    const output = await runSidecarCheck(
+      {
+        runId: "sidecar-proven",
+        taskText: "Fix the failing test.",
+        taskAllowsMutation: true,
+        completionClaimed: true,
+        taskManifest: { ...manifest, taskId: "sidecar-proven" },
+        evidences
+      },
+      {
+        reader,
+        artifactWriter: async () => {},
+        logger
+      }
+    );
+
+    expect(output.verdict.status).toBe("proven");
+    expect(output.hostClaim.acceptedAsProof).toBe(false);
+    expect(output.validationMetadata.validationResults).toContainEqual(
+      expect.objectContaining({ artifactPath: "ledger.json", status: "pass" })
+    );
+    expect(output.contextCostTelemetry.proofGapCount).toBe(output.ledger.summary.proofGapCount);
+  });
+
+  it("computes context cost telemetry from metadata without an evidence reader", () => {
+    const evidences = {
+      host_final_answer: pointer("host_final_answer", true, 120),
+      verification_output: pointer("verification_output", false, 0),
+      verification_exit_code: pointer("verification_exit_code", true, 2)
+    };
+
+    const telemetry = buildContextCostTelemetry({
+      taskText: "Fix the failing test.",
+      evidences,
+      ledger: {
+        summary: { openCount: 2, failedCount: 1, proofGapCount: 3 },
+        proofGaps: [
+          { obligationId: "verification_passed", kind: "missing_evidence", reason: "missing", requiredEvidenceKind: "verification_output" }
+        ]
+      },
+      openObligationsSummary: { nextEvidenceNeeded: ["verification_output"] },
+      artifactByteSizes: {
+        "ledger.json": 400,
+        "report.md": 250
+      }
+    });
+
+    expect(telemetry).toMatchObject({
+      evidencePointerCount: 3,
+      totalEvidencePointerBytes: 122,
+      presentEvidenceCount: 2,
+      missingEvidenceCount: 1,
+      openObligationCount: 2,
+      failedObligationCount: 1,
+      proofGapCount: 3,
+      ledgerBytes: 400,
+      reportBytes: 250
+    });
+    expect(telemetry.fullContextEstimatedBytes).toBeGreaterThan(telemetry.minimalContextEstimatedBytes);
+    expect(telemetry.omittedEstimatedBytes).toBe(
+      telemetry.fullContextEstimatedBytes - telemetry.minimalContextEstimatedBytes
+    );
+  });
+
+  it("does not let telemetry change the underlying terminal verdict", async () => {
+    const evidences = {
+      host_final_answer: pointer("host_final_answer", true, 19)
+    };
+    const reader: EvidenceContentReader = async (evidence) => {
+      if (evidence.id === "host_final_answer") {
+        return { content: "Completed the task." };
+      }
+      return { content: null, error: "not available" };
+    };
+    const taskManifest = { ...manifest, taskId: "sidecar-telemetry-verdict" };
+    const common = {
+      runId: "sidecar-telemetry-verdict",
+      taskText: "Fix the failing test.",
+      taskAllowsMutation: true,
+      evidences
+    };
+
+    const direct = await runCheckFlow({
+      ...common,
+      manifestText: JSON.stringify(taskManifest),
+      reader,
+      artifactWriter: async () => {},
+      logger
+    });
+    const sidecar = await runSidecarCheck(
+      {
+        ...common,
+        taskManifest,
+        completionClaimed: true
+      },
+      {
+        reader,
+        artifactWriter: async () => {},
+        logger
+      }
+    );
+
+    expect(sidecar.verdict.status).toBe(direct.verdict.status);
+    expect(sidecar.ledger.derivation).toEqual(direct.ledger.derivation);
+    expect(sidecar.contextCostTelemetry.fullContextEstimatedBytes).toBeGreaterThan(0);
+  });
+});

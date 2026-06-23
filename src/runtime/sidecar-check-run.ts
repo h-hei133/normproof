@@ -1,0 +1,156 @@
+import {
+  SIDECAR_ARTIFACT_PATHS,
+  SIDECAR_CONTRACT,
+  validateSidecarCheckInput,
+  validateSidecarCheckOutput,
+  type ContextCostTelemetry,
+  type SidecarCheckInput,
+  type SidecarCheckOutput
+} from "../contracts/sidecar-contracts.js";
+import type { EvidenceContentReader, EvidenceMap } from "../contracts/types.js";
+import { EventLogger } from "../utils/event-logger.js";
+import { runCheckFlow, type CheckRunRuntimeResult } from "./check-run.js";
+
+export type SidecarCheckServices = {
+  reader: EvidenceContentReader;
+  artifactWriter: (relativePath: string, content: string) => Promise<void>;
+  logger?: EventLogger;
+};
+
+export type SidecarRuntimeOutput = Omit<
+  SidecarCheckOutput,
+  "ledger" | "enforcement" | "openObligationsSummary"
+> & {
+  ledger: CheckRunRuntimeResult["ledger"];
+  enforcement: CheckRunRuntimeResult["enforcement"];
+  openObligationsSummary: NonNullable<CheckRunRuntimeResult["openObligationsSummary"]>;
+};
+
+type TelemetryGap = {
+  obligationId?: string;
+  kind?: string;
+  reason?: string;
+  evidenceId?: string;
+  requiredEvidenceKind?: string;
+};
+
+type TelemetryLedger = {
+  summary?: {
+    openCount?: number;
+    failedCount?: number;
+    proofGapCount?: number;
+  };
+  proofGaps?: TelemetryGap[];
+};
+
+type TelemetrySummary = {
+  nextEvidenceNeeded?: string[];
+};
+
+export function buildContextCostTelemetry(inputs: {
+  taskText: string;
+  evidences: EvidenceMap;
+  ledger: TelemetryLedger;
+  openObligationsSummary?: TelemetrySummary;
+  artifactByteSizes: Record<string, number>;
+}): ContextCostTelemetry {
+  const pointers = Object.values(inputs.evidences);
+  const taskTextBytes = Buffer.byteLength(inputs.taskText, "utf8");
+  const totalEvidencePointerBytes = pointers.reduce((sum, pointer) => sum + pointer.byteSize, 0);
+  const presentEvidenceCount = pointers.filter((pointer) => pointer.present).length;
+  const missingEvidenceCount = pointers.length - presentEvidenceCount;
+  const openObligationCount = inputs.ledger.summary?.openCount ?? 0;
+  const failedObligationCount = inputs.ledger.summary?.failedCount ?? 0;
+  const proofGapCount = inputs.ledger.summary?.proofGapCount ?? inputs.ledger.proofGaps?.length ?? 0;
+  const reportBytes = inputs.artifactByteSizes[SIDECAR_ARTIFACT_PATHS.report] ?? 0;
+  const ledgerBytes = inputs.artifactByteSizes[SIDECAR_ARTIFACT_PATHS.ledger] ?? 0;
+
+  const minimalEvidenceIds = new Set<string>();
+  for (const gap of inputs.ledger.proofGaps ?? []) {
+    if (gap.evidenceId) minimalEvidenceIds.add(gap.evidenceId);
+    if (gap.requiredEvidenceKind) minimalEvidenceIds.add(gap.requiredEvidenceKind);
+  }
+  for (const evidenceId of inputs.openObligationsSummary?.nextEvidenceNeeded ?? []) {
+    minimalEvidenceIds.add(evidenceId);
+  }
+
+  const minimalEvidencePointerBytes = pointers
+    .filter((pointer) => minimalEvidenceIds.has(pointer.id))
+    .reduce((sum, pointer) => sum + pointer.byteSize, 0);
+
+  const obligationTelemetryBytes = (openObligationCount + failedObligationCount + proofGapCount) * 64;
+  const fullContextEstimatedBytes =
+    taskTextBytes + totalEvidencePointerBytes + reportBytes + ledgerBytes + obligationTelemetryBytes;
+  const minimalContextEstimatedBytes =
+    taskTextBytes + minimalEvidencePointerBytes + Math.min(ledgerBytes, obligationTelemetryBytes);
+  const omittedEstimatedBytes = Math.max(0, fullContextEstimatedBytes - minimalContextEstimatedBytes);
+
+  return {
+    taskTextBytes,
+    evidencePointerCount: pointers.length,
+    totalEvidencePointerBytes,
+    presentEvidenceCount,
+    missingEvidenceCount,
+    openObligationCount,
+    failedObligationCount,
+    proofGapCount,
+    reportBytes,
+    ledgerBytes,
+    fullContextEstimatedBytes,
+    minimalContextEstimatedBytes,
+    omittedEstimatedBytes
+  };
+}
+
+export async function runSidecarCheck(
+  rawInput: unknown,
+  services: SidecarCheckServices
+): Promise<SidecarRuntimeOutput> {
+  const input: SidecarCheckInput = validateSidecarCheckInput(rawInput);
+  const artifactByteSizes: Record<string, number> = {};
+  const logger = services.logger ?? new EventLogger();
+
+  const result = await runCheckFlow({
+    runId: input.runId,
+    taskText: input.taskText,
+    taskAllowsMutation: input.taskAllowsMutation,
+    evidences: input.evidences,
+    manifestText: input.taskManifest ? JSON.stringify(input.taskManifest) : undefined,
+    runMetadataJson: input.runMetadata ? JSON.stringify(input.runMetadata) : undefined,
+    allowMutationOption: input.allowMutation,
+    enforcementModeOption: input.enforcementMode,
+    generatedAt: input.generatedAt,
+    reader: services.reader,
+    artifactWriter: async (relativePath, content) => {
+      artifactByteSizes[relativePath] = Buffer.byteLength(content, "utf8");
+      await services.artifactWriter(relativePath, content);
+    },
+    logger
+  });
+
+  if (!result.openObligationsSummary) {
+    throw new Error("sidecar check-run did not produce open obligation summary");
+  }
+
+  return validateSidecarCheckOutput({
+    contract: SIDECAR_CONTRACT,
+    verdict: result.verdict,
+    ledger: result.ledger,
+    enforcement: result.enforcement,
+    openObligationsSummary: result.openObligationsSummary,
+    artifactPaths: SIDECAR_ARTIFACT_PATHS,
+    validationMetadata: result.ledger.schemaContracts,
+    contextCostTelemetry: buildContextCostTelemetry({
+      taskText: input.taskText,
+      evidences: input.evidences,
+      ledger: result.ledger,
+      openObligationsSummary: result.openObligationsSummary,
+      artifactByteSizes
+    }),
+    hostClaim: {
+      completionClaimed: input.completionClaimed ?? false,
+      acceptedAsProof: false
+    },
+    errors: []
+  }) as SidecarRuntimeOutput;
+}
