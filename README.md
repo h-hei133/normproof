@@ -17,11 +17,32 @@ NormProof exposes a host-neutral sidecar check contract through `src/contracts/s
 
 The current sidecar output contract version is `0.21.2`. This version includes `context-bundle.json` in the stable artifact path map and rejects stale or unknown sidecar contract versions during output validation. Older `0.19`-shaped sidecar outputs without `context-bundle.json` are not silently accepted as current output.
 
+Run the public file-based sidecar command with:
+
+```bash
+npm run sidecar:run -- ./sidecar-input.json ./normproof-output
+```
+
+The first argument is a sidecar input JSON file. The second argument is an output directory. The command validates the input contract before running, evaluates the existing sidecar runtime, validates the generated sidecar output, and writes artifacts under the output directory. It does not require a host adapter and does not read host-specific state.
+
 The sidecar input contains task text, mutation allowance, evidence pointers, optional task manifest metadata, optional run metadata, and an optional completion-claimed flag. It does not accept raw evidence text, command output, report body, or adapter-local state. Evidence content is still loaded lazily through the runtime reader only when proof rules require it.
+
+The input file may contain only:
+
+- `runId`
+- `taskText`
+- `taskAllowsMutation`
+- `evidences`
+- `taskManifest`
+- `runMetadata`
+- `enforcementMode`
+- `allowMutation`
+- `completionClaimed`
+- `generatedAt`
 
 The sidecar output contains the machine verdict, proof ledger, enforcement result, open-obligation summary, stable artifact paths, artifact validation metadata, context cost telemetry, and host-claim accounting. It does not include the report body; `report.md` remains a human projection of `verdict.json` and `ledger.json`.
 
-Stable sidecar artifact paths are:
+Stable public sidecar file-run artifact paths are:
 
 - `verdict.json`
 - `ledger.json`
@@ -30,6 +51,19 @@ Stable sidecar artifact paths are:
 - `report.md`
 - `evidence/run-trace.jsonl`
 - `context-bundle.json`
+- `sidecar-result.json`
+
+`sidecar-result.json` is a command result envelope, not proof evidence. It contains the sidecar contract name and version, verdict status when a proof result exists, artifact paths, context cost telemetry, host claim accounting, and command or contract errors when present. It must not contain raw evidence content, report body, command output, diff content, or host final answer body.
+
+Evidence pointer paths in the public sidecar CLI resolve relative to the input file directory. Paths outside that directory are denied by the evidence reader. Missing, unreadable, denied, oversized, invalid, or stale evidence remains an evidence read failure or proof gap; it is not converted to an empty string and is never used as proof.
+
+CLI exit behavior:
+
+- `0`: the command ran and produced a valid sidecar proof result, including `proven`, `not_proven`, or `failed`
+- `1`: invalid input, invalid contract shape, missing or unreadable input file, output write failure, or unexpected runtime error
+- `2`: blocking enforcement explicitly blocked
+
+Process success is not proof success. The process exit code says whether the command ran successfully; `verdict.json` and the `verdictStatus` field in `sidecar-result.json` are the proof result.
 
 Context cost telemetry is approximate and deterministic. It is derived from task text bytes, evidence pointer metadata bytes, declared evidence content bytes from pointer metadata, proof artifact write sizes, obligation counts, and proof gap counts. It records `reportArtifactBytes`, `ledgerArtifactBytes`, and `contextBundleArtifactBytes` as artifact-cost fields. Telemetry does not read raw evidence content and does not change the terminal verdict.
 
