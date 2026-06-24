@@ -79,6 +79,9 @@ describe("sidecar check-run", () => {
     expect(output.contextCostTelemetry.evidencePointerCount).toBe(1);
     expect(writtenFiles.has("report.md")).toBe(true);
     expect(writtenFiles.has("context-bundle.json")).toBe(true);
+    expect(output.contextCostTelemetry.contextBundleArtifactBytes).toBe(
+      Buffer.byteLength(writtenFiles.get("context-bundle.json") ?? "", "utf8")
+    );
     const bundle = validateContextBundleOutput(JSON.parse(writtenFiles.get("context-bundle.json") ?? "{}"));
     expect(bundle.bundleMode).toBe("blocking-only");
     expect(bundle.terminalVerdictStatus).toBe(output.verdict.status);
@@ -143,7 +146,8 @@ describe("sidecar check-run", () => {
       openObligationsSummary: { nextEvidenceNeeded: ["verification_output"] },
       artifactByteSizes: {
         "ledger.json": 400,
-        "report.md": 250
+        "report.md": 250,
+        "context-bundle.json": 600
       }
     });
 
@@ -155,8 +159,9 @@ describe("sidecar check-run", () => {
       openObligationCount: 2,
       failedObligationCount: 1,
       proofGapCount: 3,
-      ledgerBytes: 400,
-      reportBytes: 250
+      ledgerArtifactBytes: 400,
+      reportArtifactBytes: 250,
+      contextBundleArtifactBytes: 600
     });
     const expectedPointerMetadataBytes = Object.values(evidences).reduce(
       (sum, evidence) => sum + pointerMetadataBytes(evidence),
@@ -266,5 +271,7 @@ describe("sidecar check-run", () => {
     expect(withBundleEvidence.verdict.status).toBe("not_proven");
     expect(withBundleEvidence.verdict.status).toBe(withoutBundleEvidence.verdict.status);
     expect(withBundleEvidence.ledger.derivation).toEqual(withoutBundleEvidence.ledger.derivation);
+    expect(withBundleEvidence.ledger.obligations).toEqual(withoutBundleEvidence.ledger.obligations);
+    expect(withBundleEvidence.ledger.proofGaps).toEqual(withoutBundleEvidence.ledger.proofGaps);
   });
 });

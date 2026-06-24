@@ -26,8 +26,9 @@ const telemetry = {
   openObligationCount: 3,
   failedObligationCount: 1,
   proofGapCount: 4,
-  reportBytes: 100,
-  ledgerBytes: 200,
+  reportArtifactBytes: 100,
+  ledgerArtifactBytes: 200,
+  contextBundleArtifactBytes: 300,
   fullContextEstimatedBytes: 338,
   minimalContextEstimatedBytes: 121,
   omittedEstimatedBytes: 217
@@ -152,7 +153,7 @@ function validSidecarOutput() {
   return {
     contract: {
       name: "normproof.sidecar.check-run",
-      version: "0.19",
+      version: "0.21.2",
       compatibility: {
         hostNeutral: true,
         piShadowInternalsRequired: false,
@@ -257,11 +258,76 @@ describe("sidecar contracts", () => {
 
     expect(output.artifactPaths).toEqual(SIDECAR_ARTIFACT_PATHS);
     expect(output.artifactPaths.contextBundle).toBe("context-bundle.json");
+    expect(output.contract.version).toBe("0.21.2");
+    expect(output.contract.compatibility.hostNeutral).toBe(true);
+    expect(output.contract.compatibility.piShadowInternalsRequired).toBe(false);
+    expect(output.contract.compatibility.rawEvidenceContentRequired).toBe(false);
     expect(legacyTelemetryField in output.contextCostTelemetry).toBe(false);
     expect(output.contextCostTelemetry.evidencePointerMetadataBytes).toBe(211);
     expect(output.contextCostTelemetry.declaredEvidenceContentBytes).toBe(17);
+    expect(output.contextCostTelemetry.reportArtifactBytes).toBe(100);
+    expect(output.contextCostTelemetry.ledgerArtifactBytes).toBe(200);
+    expect(output.contextCostTelemetry.contextBundleArtifactBytes).toBe(300);
     expect(output.contextCostTelemetry.omittedEstimatedBytes).toBe(217);
     expect("report" in output).toBe(false);
+  });
+
+  it("rejects stale and unknown sidecar contract versions deterministically", () => {
+    expect(() =>
+      validateSidecarCheckOutput({
+        ...validSidecarOutput(),
+        contract: {
+          ...validSidecarOutput().contract,
+          version: "0.19"
+        },
+        artifactPaths: {
+          verdict: "verdict.json",
+          ledger: "ledger.json",
+          enforcement: "enforcement.json",
+          openObligationsSummary: "open-obligations-summary.json",
+          report: "report.md",
+          runTrace: "evidence/run-trace.jsonl"
+        }
+      })
+    ).toThrow("contract.version must be 0.21.2");
+
+    expect(() =>
+      validateSidecarCheckOutput({
+        ...validSidecarOutput(),
+        contract: {
+          ...validSidecarOutput().contract,
+          version: "9.99"
+        }
+      })
+    ).toThrow("contract.version must be 0.21.2");
+  });
+
+  it("requires context-bundle.json in the current sidecar artifact shape", () => {
+    expect(() =>
+      validateSidecarCheckOutput({
+        ...validSidecarOutput(),
+        artifactPaths: {
+          verdict: "verdict.json",
+          ledger: "ledger.json",
+          enforcement: "enforcement.json",
+          openObligationsSummary: "open-obligations-summary.json",
+          report: "report.md",
+          runTrace: "evidence/run-trace.jsonl"
+        }
+      })
+    ).toThrow("artifactPaths.contextBundle must be context-bundle.json");
+  });
+
+  it("rejects stale artifact cost telemetry names", () => {
+    expect(() =>
+      validateSidecarCheckOutput({
+        ...validSidecarOutput(),
+        contextCostTelemetry: {
+          ...telemetry,
+          reportBytes: 100
+        }
+      })
+    ).toThrow("contextCostTelemetry contains unknown field");
   });
 
   it("rejects changed sidecar artifact paths", () => {

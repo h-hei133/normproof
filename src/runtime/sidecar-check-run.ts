@@ -78,8 +78,9 @@ export function buildContextCostTelemetry(inputs: {
   const openObligationCount = inputs.ledger.summary?.openCount ?? 0;
   const failedObligationCount = inputs.ledger.summary?.failedCount ?? 0;
   const proofGapCount = inputs.ledger.summary?.proofGapCount ?? inputs.ledger.proofGaps?.length ?? 0;
-  const reportBytes = inputs.artifactByteSizes[SIDECAR_ARTIFACT_PATHS.report] ?? 0;
-  const ledgerBytes = inputs.artifactByteSizes[SIDECAR_ARTIFACT_PATHS.ledger] ?? 0;
+  const reportArtifactBytes = inputs.artifactByteSizes[SIDECAR_ARTIFACT_PATHS.report] ?? 0;
+  const ledgerArtifactBytes = inputs.artifactByteSizes[SIDECAR_ARTIFACT_PATHS.ledger] ?? 0;
+  const contextBundleArtifactBytes = inputs.artifactByteSizes[SIDECAR_ARTIFACT_PATHS.contextBundle] ?? 0;
 
   const minimalEvidenceIds = new Set<string>();
   for (const gap of inputs.ledger.proofGaps ?? []) {
@@ -99,11 +100,11 @@ export function buildContextCostTelemetry(inputs: {
     taskTextBytes +
     evidencePointerMetadataBytes +
     declaredEvidenceContentBytes +
-    reportBytes +
-    ledgerBytes +
+    reportArtifactBytes +
+    ledgerArtifactBytes +
     obligationTelemetryBytes;
   const minimalContextEstimatedBytes =
-    taskTextBytes + minimalEvidenceBytes + Math.min(ledgerBytes, obligationTelemetryBytes);
+    taskTextBytes + minimalEvidenceBytes + Math.min(ledgerArtifactBytes, obligationTelemetryBytes);
   const omittedEstimatedBytes = Math.max(0, fullContextEstimatedBytes - minimalContextEstimatedBytes);
 
   return {
@@ -116,8 +117,9 @@ export function buildContextCostTelemetry(inputs: {
     openObligationCount,
     failedObligationCount,
     proofGapCount,
-    reportBytes,
-    ledgerBytes,
+    reportArtifactBytes,
+    ledgerArtifactBytes,
+    contextBundleArtifactBytes,
     fullContextEstimatedBytes,
     minimalContextEstimatedBytes,
     omittedEstimatedBytes
@@ -154,33 +156,47 @@ export async function runSidecarCheck(
     throw new Error("sidecar check-run did not produce open obligation summary");
   }
 
-  const sidecarOutput = validateSidecarCheckOutput({
-    contract: SIDECAR_CONTRACT,
-    verdict: result.verdict,
-    ledger: result.ledger,
-    enforcement: result.enforcement,
-    openObligationsSummary: result.openObligationsSummary,
-    artifactPaths: SIDECAR_ARTIFACT_PATHS,
-    validationMetadata: result.ledger.schemaContracts,
-    contextCostTelemetry: buildContextCostTelemetry({
-      taskText: input.taskText,
-      evidences: input.evidences,
+  const buildSidecarOutput = (): SidecarRuntimeOutput =>
+    validateSidecarCheckOutput({
+      contract: SIDECAR_CONTRACT,
+      verdict: result.verdict,
       ledger: result.ledger,
+      enforcement: result.enforcement,
       openObligationsSummary: result.openObligationsSummary,
-      artifactByteSizes
-    }),
-    hostClaim: {
-      completionClaimed: input.completionClaimed ?? false,
-      acceptedAsProof: false
-    },
-    errors: []
-  }) as SidecarRuntimeOutput;
+      artifactPaths: SIDECAR_ARTIFACT_PATHS,
+      validationMetadata: result.ledger.schemaContracts,
+      contextCostTelemetry: buildContextCostTelemetry({
+        taskText: input.taskText,
+        evidences: input.evidences,
+        ledger: result.ledger,
+        openObligationsSummary: result.openObligationsSummary,
+        artifactByteSizes
+      }),
+      hostClaim: {
+        completionClaimed: input.completionClaimed ?? false,
+        acceptedAsProof: false
+      },
+      errors: []
+    }) as SidecarRuntimeOutput;
 
-  const contextBundle = buildContextBundleFromSidecarResult({
-    sidecar: sidecarOutput,
-    sidecarInput: input
-  });
-  await services.artifactWriter(SIDECAR_ARTIFACT_PATHS.contextBundle, JSON.stringify(contextBundle, null, 2) + "\n");
+  const buildContextBundleContent = (output: SidecarRuntimeOutput): string =>
+    JSON.stringify(
+      buildContextBundleFromSidecarResult({
+        sidecar: output,
+        sidecarInput: input
+      }),
+      null,
+      2
+    ) + "\n";
+
+  let sidecarOutput = buildSidecarOutput();
+  let contextBundleContent = buildContextBundleContent(sidecarOutput);
+  artifactByteSizes[SIDECAR_ARTIFACT_PATHS.contextBundle] = Buffer.byteLength(contextBundleContent, "utf8");
+  sidecarOutput = buildSidecarOutput();
+  contextBundleContent = buildContextBundleContent(sidecarOutput);
+  artifactByteSizes[SIDECAR_ARTIFACT_PATHS.contextBundle] = Buffer.byteLength(contextBundleContent, "utf8");
+  sidecarOutput = buildSidecarOutput();
+  await services.artifactWriter(SIDECAR_ARTIFACT_PATHS.contextBundle, contextBundleContent);
 
   return sidecarOutput;
 }

@@ -39,6 +39,9 @@ describe("software sidecar benchmark", () => {
         "openObligationCount",
         "failedObligationCount",
         "proofGapCount",
+        "reportArtifactBytes",
+        "ledgerArtifactBytes",
+        "contextBundleArtifactBytes",
         "fullContextEstimatedBytes",
         "minimalContextEstimatedBytes",
         "omittedEstimatedBytes"
@@ -66,7 +69,7 @@ describe("software sidecar benchmark", () => {
       expect(summary.averageFullContextEstimatedBytes).toBeGreaterThan(0);
       expect(summary.averageMinimalContextEstimatedBytes).toBeGreaterThan(0);
       expect(summary.averageOmittedEstimatedBytes).toBeGreaterThanOrEqual(0);
-      expect(summary.averageContextBundleBytes).toBeGreaterThan(0);
+      expect(summary.averageContextBundleArtifactBytes).toBeGreaterThan(0);
       expect(summary.averageContextBundleEstimatedBytesOmitted).toBeGreaterThan(0);
       expect(summary.averageFullCardsBundleBytes).toBeGreaterThan(0);
       expect(summary.averageBlockingOnlyBundleBytes).toBeGreaterThan(0);
@@ -87,6 +90,9 @@ describe("software sidecar benchmark", () => {
           openObligationCount: expect.any(Number),
           failedObligationCount: expect.any(Number),
           proofGapCount: expect.any(Number),
+          reportArtifactBytes: expect.any(Number),
+          ledgerArtifactBytes: expect.any(Number),
+          contextBundleArtifactBytes: expect.any(Number),
           fullContextEstimatedBytes: expect.any(Number),
           minimalContextEstimatedBytes: expect.any(Number),
           omittedEstimatedBytes: expect.any(Number)
@@ -96,7 +102,7 @@ describe("software sidecar benchmark", () => {
           expect(field in result.contextCostTelemetry).toBe(true);
         }
         expect(result.contextBundleStats).toMatchObject({
-          contextBundleBytes: expect.any(Number),
+          contextBundleArtifactBytes: expect.any(Number),
           fullCardsBundleBytes: expect.any(Number),
           blockingOnlyBundleBytes: expect.any(Number),
           fullCardsEstimatedBytesOmitted: expect.any(Number),
@@ -112,7 +118,10 @@ describe("software sidecar benchmark", () => {
           diagnosticGapCount: expect.any(Number),
           estimatedBytesOmittedVsFullContext: expect.any(Number)
         });
-        expect(result.contextBundleStats.contextBundleBytes).toBeGreaterThan(0);
+        expect(result.contextBundleStats.contextBundleArtifactBytes).toBeGreaterThan(0);
+        expect(result.contextBundleStats.contextBundleArtifactBytes).toBe(
+          result.contextCostTelemetry.contextBundleArtifactBytes
+        );
         expect(result.contextBundleStats.estimatedBytesOmittedVsFullContext).toBeGreaterThanOrEqual(0);
         expect(result.contextBundleStats.blockingOnlyBundleBytes).toBeLessThanOrEqual(
           result.contextBundleStats.fullCardsBundleBytes
@@ -156,7 +165,7 @@ describe("software sidecar benchmark", () => {
       expect(reportMarkdown).toBe(formatSoftwareBenchmarkReport(summary));
       expect(reportMarkdown).toContain("# NormProof Software Benchmark");
       expect(reportMarkdown).toContain("Generated from summary JSON.");
-      expect(reportMarkdown).toContain("Average context bundle bytes");
+      expect(reportMarkdown).toContain("Average context bundle artifact bytes");
       expect(reportMarkdown).toContain("Average full-cards bundle bytes");
       expect(reportMarkdown).toContain("Average blocking-only bundle bytes");
       expect(reportMarkdown).toContain("Terminal blocking gaps");

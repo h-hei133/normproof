@@ -14,7 +14,7 @@ import type {
 import type { EvidenceMap, EvidencePointer, Verdict } from "./types.js";
 
 export const SIDECAR_CONTRACT_NAME = "normproof.sidecar.check-run";
-export const SIDECAR_CONTRACT_VERSION = "0.19";
+export const SIDECAR_CONTRACT_VERSION = "0.21.2";
 
 export const SIDECAR_ARTIFACT_PATHS = {
   verdict: "verdict.json",
@@ -55,8 +55,9 @@ export type ContextCostTelemetry = {
   openObligationCount: number;
   failedObligationCount: number;
   proofGapCount: number;
-  reportBytes: number;
-  ledgerBytes: number;
+  reportArtifactBytes: number;
+  ledgerArtifactBytes: number;
+  contextBundleArtifactBytes: number;
   fullContextEstimatedBytes: number;
   minimalContextEstimatedBytes: number;
   omittedEstimatedBytes: number;
@@ -366,6 +367,23 @@ function requireInteger(value: unknown, path: string): number {
 
 function validateTelemetry(value: unknown): ContextCostTelemetry {
   const telemetry = requireObject(value, "contextCostTelemetry");
+  requireAllowedKeys(telemetry, "contextCostTelemetry", [
+    "taskTextBytes",
+    "evidencePointerCount",
+    "evidencePointerMetadataBytes",
+    "declaredEvidenceContentBytes",
+    "presentEvidenceCount",
+    "missingEvidenceCount",
+    "openObligationCount",
+    "failedObligationCount",
+    "proofGapCount",
+    "reportArtifactBytes",
+    "ledgerArtifactBytes",
+    "contextBundleArtifactBytes",
+    "fullContextEstimatedBytes",
+    "minimalContextEstimatedBytes",
+    "omittedEstimatedBytes"
+  ]);
   return {
     taskTextBytes: requireInteger(telemetry.taskTextBytes, "contextCostTelemetry.taskTextBytes"),
     evidencePointerCount: requireInteger(telemetry.evidencePointerCount, "contextCostTelemetry.evidencePointerCount"),
@@ -382,8 +400,12 @@ function validateTelemetry(value: unknown): ContextCostTelemetry {
     openObligationCount: requireInteger(telemetry.openObligationCount, "contextCostTelemetry.openObligationCount"),
     failedObligationCount: requireInteger(telemetry.failedObligationCount, "contextCostTelemetry.failedObligationCount"),
     proofGapCount: requireInteger(telemetry.proofGapCount, "contextCostTelemetry.proofGapCount"),
-    reportBytes: requireInteger(telemetry.reportBytes, "contextCostTelemetry.reportBytes"),
-    ledgerBytes: requireInteger(telemetry.ledgerBytes, "contextCostTelemetry.ledgerBytes"),
+    reportArtifactBytes: requireInteger(telemetry.reportArtifactBytes, "contextCostTelemetry.reportArtifactBytes"),
+    ledgerArtifactBytes: requireInteger(telemetry.ledgerArtifactBytes, "contextCostTelemetry.ledgerArtifactBytes"),
+    contextBundleArtifactBytes: requireInteger(
+      telemetry.contextBundleArtifactBytes,
+      "contextCostTelemetry.contextBundleArtifactBytes"
+    ),
     fullContextEstimatedBytes: requireInteger(telemetry.fullContextEstimatedBytes, "contextCostTelemetry.fullContextEstimatedBytes"),
     minimalContextEstimatedBytes: requireInteger(telemetry.minimalContextEstimatedBytes, "contextCostTelemetry.minimalContextEstimatedBytes"),
     omittedEstimatedBytes: requireInteger(telemetry.omittedEstimatedBytes, "contextCostTelemetry.omittedEstimatedBytes")

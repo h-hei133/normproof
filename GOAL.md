@@ -1,10 +1,12 @@
-Project Milestone: v0.21.1 - Context Bundle Artifact and Contract Hardening
+Project Milestone: v0.21.2 - Sidecar Versioning and Artifact Cost Hygiene
 
 1. Purpose
 
-v0.21.1 must make the context bundle a stable, safe, compact sidecar artifact.
+v0.21.2 must fix the remaining public contract hygiene issues from v0.21.1.
 
-This is a hardening milestone.
+This is a narrow hardening milestone.
+
+Do not add new product scope.
 
 Do not add a new domain.
 
@@ -16,163 +18,126 @@ Do not change proof semantics.
 
 This milestone is complete only when all of the following are true:
 
-- context-bundle.json is generated as a sidecar artifact
-- context-bundle.json is exposed through stable sidecar artifact paths or a versioned extension field
-- context-bundle.json validates through the public context bundle contract
-- context-bundle.json is not used as proof source
-- terminal verdict does not depend on context-bundle.json
-- sidecar output validation rejects malformed ledger, enforcement, and open obligation summary shapes
-- context bundle validation rejects unknown fields
-- context bundle validation rejects raw content carrier fields
-- context bundle text fields are sanitized and length capped
-- context bundle supports blocking-only and full-cards modes
-- default external action bundle mode is blocking-only
-- benchmark records both full-cards and blocking-only bundle byte statistics
-- existing v0.19, v0.20, and v0.21 tests still pass
+- sidecar contract versioning is explicit and consistent with the current output shape
+- context-bundle.json remains a stable sidecar artifact
+- old v0.19 sidecar behavior is either clearly supported through compatibility handling or clearly rejected through version validation
+- sidecar output validation checks contract version and artifact path shape consistently
+- context bundle artifact byte size is tracked in telemetry or a clearly named sidecar artifact cost field
+- benchmark records context bundle artifact byte cost without changing verdict metrics
+- README documents current sidecar contract version and compatibility behavior
+- tests prove context-bundle.json does not affect verdict or proof closure
+- tests prove invalid or stale sidecar contract versions are handled deterministically
+- tests prove artifact cost telemetry names match their actual meaning
+- all existing v0.19, v0.20, v0.21, and v0.21.1 behavior remains compatible unless explicitly version-gated
 - all required checks pass
 
-3. Context Bundle Artifact
+3. Sidecar Contract Versioning
 
-Add context-bundle.json as a generated artifact.
+Resolve the mismatch between sidecar contract version and output shape.
 
-It must contain the validated context bundle output.
+The current sidecar output includes context-bundle.json.
 
-It must be written after sidecar proof artifacts are available.
+The contract version must make this explicit.
 
-It must not change verdict, ledger, enforcement, or open obligation summary.
+Choose one strict strategy:
 
-It must not be accepted as evidence.
+- bump sidecar contract version to v0.21.2 and update tests and docs
+- or keep v0.19 only as a legacy input/output contract and add a separate current contract version field
 
-It must not be read by truth kernel logic.
+Do not leave the current shape pretending to be the old contract.
 
-4. Sidecar Contract Hardening
+Do not silently accept unknown contract versions.
 
-Harden sidecar output validation.
+Do not silently accept missing context-bundle.json in the current contract shape.
 
-Reject malformed:
+4. Compatibility Rules
 
-- ledger
-- enforcement
-- open obligation summary
-- validation metadata
-- artifact paths
-- host claim
+Make compatibility behavior deterministic.
 
-Reuse existing artifact validators where possible.
+Tests must prove:
 
-Do not duplicate proof logic.
+- current contract output requires context-bundle.json
+- stale contract output without context-bundle.json is rejected or handled only through explicit legacy validation
+- unknown contract version is rejected
+- hostNeutral remains true
+- piShadowInternalsRequired remains false
+- rawEvidenceContentRequired remains false
 
-Add negative tests proving invalid sidecar output is rejected.
+Do not weaken host-neutral sidecar behavior.
 
-5. Context Bundle Strict Validation
+5. Artifact Cost Hygiene
 
-Make context bundle validation strict.
+Track context bundle artifact byte cost clearly.
 
-Reject unknown fields at:
+Do not overload existing fields.
 
-- top level
-- obligation cards
-- proof gap cards
-- evidence cards
-- next action request
-- omitted context notes
-- telemetry summary
+Use clear naming.
 
-Reject these raw content carrier fields anywhere in context bundle input or output validation:
+At minimum record:
 
-- content
-- text
-- output
-- command
-- finalAnswer
-- raw
-- body
-- value
+- context bundle artifact bytes
+- report artifact bytes
+- ledger artifact bytes
+- declared evidence content bytes
+- evidence pointer metadata bytes
 
-Do not weaken existing valid bundle behavior.
+If this is added to context cost telemetry, update validators and tests.
 
-6. Compact Text Safety
+If this is added as a sidecar artifact cost summary, keep it deterministic and metadata-only.
 
-Create or reuse a compact text sanitizer for context bundle strings.
+Do not read raw evidence content for cost calculation.
 
-Apply it to:
+Do not let artifact cost change verdict.
 
-- task summary
-- obligation reason
-- proof gap next evidence text
-- evidence error
-- evidence summary
-- next action message
-- omitted context reason
+6. Context Bundle Artifact Rules
 
-Rules:
+context-bundle.json must remain:
 
-- remove newlines
-- collapse repeated whitespace
-- cap length deterministically
-- never include raw command output
-- never include raw final answer body
-- never include raw diff
-- never include raw verification output
+- generated after proof artifacts
+- validated before write or immediately after build
+- not evidence
+- not proof source
+- not input to truth kernel
+- not input to verdict derivation
 
-Add tests for long strings, newlines, command text, final answer body, diff text, and verification output.
+Add tests if any of these are not already locked.
 
-7. Bundle Modes
+7. Strict Validation
 
-Support two context bundle modes:
+Keep strict validation from v0.21.1.
 
-- blocking-only
-- full-cards
+Do not weaken:
 
-blocking-only must include:
+- unknown field rejection
+- raw content carrier rejection
+- compact text sanitizer
+- blocking-only default
+- full-cards mode
+- host claim acceptedAsProof false
 
-- terminal verdict
-- terminal blocking gaps
-- open and failed blocking obligation cards
-- evidence cards related to terminal blocking gaps
-- next action request
-- omitted context notes
-- cost telemetry summary
-
-full-cards keeps existing full card behavior.
-
-Default external action bundle mode must be blocking-only.
-
-Benchmark may record both modes.
+Add regression tests for any touched validator.
 
 8. Benchmark Updates
 
-Update benchmark summary and report.
+Update benchmark summary and report only as needed for artifact cost hygiene and contract versioning.
 
-Track at least:
+Benchmark must still include:
 
+- six software cases
+- proven count
+- not_proven count
+- failed count
+- false complete caught count
+- missing proof surfaced count
+- failed verification surfaced count
 - full-cards bundle bytes
 - blocking-only bundle bytes
-- full-cards omitted bytes
-- blocking-only omitted bytes
 - terminal blocking gap count
 - diagnostic gap count
 
-Existing benchmark expectations must remain valid.
+Do not change expected verdicts just to make metrics prettier.
 
-9. Tests Required
-
-Add or update tests proving:
-
-- context-bundle.json is written
-- context-bundle.json validates
-- context-bundle.json does not affect verdict
-- malformed sidecar output fails validation
-- unknown context bundle fields fail validation
-- raw content carrier fields fail validation
-- compact text sanitizer caps and cleans strings
-- blocking-only mode omits diagnostic-only cards
-- proven verdict with diagnostic gaps requests no blocking repair
-- host claim alone remains not proof
-- benchmark records both bundle modes
-- existing sidecar and benchmark tests still pass
-
-10. Scope Limits
+9. Scope Limits
 
 Do not add new domains.
 
@@ -198,7 +163,7 @@ Do not reintroduce registry value fields.
 
 Do not add files or content containing the user specified banned terms.
 
-11. Verification
+10. Verification
 
 Before claiming completion, run:
 
@@ -212,8 +177,8 @@ All commands must pass.
 
 If any command fails, the milestone is not complete.
 
-12. Commit Permission
+11. Commit Permission
 
 If and only if all required outcomes are implemented and all required checks pass, commit the work.
 
-Use a concise commit message for v0.21.1 context bundle hardening.
+Use a concise commit message for v0.21.2 sidecar versioning and artifact cost hygiene.

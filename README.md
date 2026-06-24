@@ -15,6 +15,8 @@ Host final answers are evidence, but they are not enough to close blocking oblig
 
 NormProof exposes a host-neutral sidecar check contract through `src/contracts/sidecar-contracts.ts` and a narrow runtime wrapper in `src/runtime/sidecar-check-run.ts`.
 
+The current sidecar output contract version is `0.21.2`. This version includes `context-bundle.json` in the stable artifact path map and rejects stale or unknown sidecar contract versions during output validation. Older `0.19`-shaped sidecar outputs without `context-bundle.json` are not silently accepted as current output.
+
 The sidecar input contains task text, mutation allowance, evidence pointers, optional task manifest metadata, optional run metadata, and an optional completion-claimed flag. It does not accept raw evidence text, command output, report body, or adapter-local state. Evidence content is still loaded lazily through the runtime reader only when proof rules require it.
 
 The sidecar output contains the machine verdict, proof ledger, enforcement result, open-obligation summary, stable artifact paths, artifact validation metadata, context cost telemetry, and host-claim accounting. It does not include the report body; `report.md` remains a human projection of `verdict.json` and `ledger.json`.
@@ -29,7 +31,7 @@ Stable sidecar artifact paths are:
 - `evidence/run-trace.jsonl`
 - `context-bundle.json`
 
-Context cost telemetry is approximate and deterministic. It is derived from task text bytes, evidence pointer metadata bytes, declared evidence content bytes from pointer metadata, artifact write sizes, obligation counts, and proof gap counts. Telemetry does not read raw evidence content and does not change the terminal verdict.
+Context cost telemetry is approximate and deterministic. It is derived from task text bytes, evidence pointer metadata bytes, declared evidence content bytes from pointer metadata, proof artifact write sizes, obligation counts, and proof gap counts. It records `reportArtifactBytes`, `ledgerArtifactBytes`, and `contextBundleArtifactBytes` as artifact-cost fields. Telemetry does not read raw evidence content and does not change the terminal verdict.
 
 Compatibility rules:
 

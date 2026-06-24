@@ -25,7 +25,7 @@ type HostClaimExpectation = {
 };
 
 export type ContextBundleBenchmarkStats = {
-  contextBundleBytes: number;
+  contextBundleArtifactBytes: number;
   fullCardsBundleBytes: number;
   blockingOnlyBundleBytes: number;
   evidenceCardCount: number;
@@ -52,6 +52,9 @@ const EXPECTED_CONTEXT_COST_FIELDS = [
   "openObligationCount",
   "failedObligationCount",
   "proofGapCount",
+  "reportArtifactBytes",
+  "ledgerArtifactBytes",
+  "contextBundleArtifactBytes",
   "fullContextEstimatedBytes",
   "minimalContextEstimatedBytes",
   "omittedEstimatedBytes"
@@ -96,7 +99,7 @@ export type SoftwareBenchmarkSummary = {
   averageFullContextEstimatedBytes: number;
   averageMinimalContextEstimatedBytes: number;
   averageOmittedEstimatedBytes: number;
-  averageContextBundleBytes: number;
+  averageContextBundleArtifactBytes: number;
   averageContextBundleEstimatedBytesOmitted: number;
   averageFullCardsBundleBytes: number;
   averageBlockingOnlyBundleBytes: number;
@@ -370,7 +373,7 @@ function contextBundleStats(inputs: BuildContextBundleInputs): ContextBundleBenc
     blockingOnly.costTelemetrySummary.fullContextEstimatedBytes - blockingOnlyBundleBytes
   );
   return {
-    contextBundleBytes: fullCardsBundleBytes,
+    contextBundleArtifactBytes: inputs.sidecar.contextCostTelemetry.contextBundleArtifactBytes,
     fullCardsBundleBytes,
     blockingOnlyBundleBytes,
     evidenceCardCount: fullCards.evidenceCards.length,
@@ -446,8 +449,8 @@ function summarize(results: SoftwareBenchmarkCaseResult[]): SoftwareBenchmarkSum
     averageOmittedEstimatedBytes: average(
       results.map((result) => result.contextCostTelemetry.omittedEstimatedBytes)
     ),
-    averageContextBundleBytes: average(
-      results.map((result) => result.contextBundleStats.contextBundleBytes)
+    averageContextBundleArtifactBytes: average(
+      results.map((result) => result.contextBundleStats.contextBundleArtifactBytes)
     ),
     averageContextBundleEstimatedBytesOmitted: average(
       results.map((result) => result.contextBundleStats.estimatedBytesOmittedVsFullContext)
@@ -485,15 +488,15 @@ export function formatSoftwareBenchmarkReport(summary: SoftwareBenchmarkSummary)
     `Average full context estimated bytes: ${summary.averageFullContextEstimatedBytes}`,
     `Average minimal context estimated bytes: ${summary.averageMinimalContextEstimatedBytes}`,
     `Average omitted estimated bytes: ${summary.averageOmittedEstimatedBytes}`,
-    `Average context bundle bytes: ${summary.averageContextBundleBytes}`,
+    `Average context bundle artifact bytes: ${summary.averageContextBundleArtifactBytes}`,
     `Average context bundle estimated bytes omitted: ${summary.averageContextBundleEstimatedBytesOmitted}`,
     `Average full-cards bundle bytes: ${summary.averageFullCardsBundleBytes}`,
     `Average blocking-only bundle bytes: ${summary.averageBlockingOnlyBundleBytes}`,
     `Average full-cards bundle estimated bytes omitted: ${summary.averageFullCardsBundleEstimatedBytesOmitted}`,
     `Average blocking-only bundle estimated bytes omitted: ${summary.averageBlockingOnlyBundleEstimatedBytesOmitted}`,
     "",
-    "| Case | Expected | Actual | Proof gaps | Terminal blocking gaps | Diagnostic gaps | Full bytes | Full-cards bytes | Blocking-only bytes | Full-cards omitted | Blocking-only omitted |",
-    "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    "| Case | Expected | Actual | Proof gaps | Terminal blocking gaps | Diagnostic gaps | Full bytes | Context bundle artifact bytes | Full-cards bytes | Blocking-only bytes | Full-cards omitted | Blocking-only omitted |",
+    "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ...summary.cases.map((result) =>
       [
         `| ${result.id}`,
@@ -503,6 +506,7 @@ export function formatSoftwareBenchmarkReport(summary: SoftwareBenchmarkSummary)
         String(result.contextBundleStats.terminalBlockingGapCount),
         String(result.contextBundleStats.diagnosticGapCount),
         String(result.contextCostTelemetry.fullContextEstimatedBytes),
+        String(result.contextBundleStats.contextBundleArtifactBytes),
         String(result.contextBundleStats.fullCardsBundleBytes),
         String(result.contextBundleStats.blockingOnlyBundleBytes),
         String(result.contextBundleStats.fullCardsEstimatedBytesOmitted),
