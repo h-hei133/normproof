@@ -44,6 +44,12 @@ function obligationById(ledger: ProofObligationLedger): Map<string, LedgerObliga
 function bindingMatchesGap(binding: LedgerEvidenceBinding, gap: ProofGap): boolean {
   if (binding.obligationId !== gap.obligationId) return false;
   if (gap.evidenceId !== undefined && binding.evidenceId === gap.evidenceId) return true;
+  if (gap.requiredEvidenceId !== undefined && binding.requiredEvidenceKind === gap.requiredEvidenceId) {
+    return true;
+  }
+  if (gap.requiredEvidenceIds !== undefined && gap.requiredEvidenceIds.includes(binding.requiredEvidenceKind)) {
+    return true;
+  }
   if (gap.requiredEvidenceKind !== undefined && binding.requiredEvidenceKind === gap.requiredEvidenceKind) {
     return true;
   }

@@ -28,6 +28,8 @@ export type ProofGap = {
   kind: ProofGapKind;
   reason: string;
   evidenceId?: string;
+  requiredEvidenceId?: string;
+  requiredEvidenceIds?: string[];
   requiredEvidenceKind?: string;
   declaredCommand?: string;
 };

@@ -91,7 +91,7 @@ function bindingStatusForProofGap(proofGap: CompiledProofGap): EvidenceBindingSt
 
 function toProofGap(
   obligationId: string,
-  requiredEvidenceKind: string,
+  requiredEvidenceId: string,
   reason: string,
   kind: ProofGap["kind"],
   evidenceId?: string,
@@ -101,7 +101,7 @@ function toProofGap(
     obligationId,
     kind,
     reason,
-    requiredEvidenceKind,
+    requiredEvidenceId,
     ...(evidenceId !== undefined ? { evidenceId } : {}),
     ...(declaredCommand !== undefined ? { declaredCommand } : {})
   };
@@ -113,6 +113,8 @@ function addProofGapOnce(proofGaps: ProofGap[], proofGap: ProofGap): void {
       (candidate) =>
         candidate.obligationId === proofGap.obligationId &&
         candidate.kind === proofGap.kind &&
+        candidate.requiredEvidenceId === proofGap.requiredEvidenceId &&
+        JSON.stringify(candidate.requiredEvidenceIds) === JSON.stringify(proofGap.requiredEvidenceIds) &&
         candidate.requiredEvidenceKind === proofGap.requiredEvidenceKind &&
         candidate.evidenceId === proofGap.evidenceId &&
         candidate.declaredCommand === proofGap.declaredCommand

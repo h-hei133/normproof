@@ -267,6 +267,39 @@ describe("open obligations summary generation and schema validation", () => {
     expect(validation.status).toBe("pass");
   });
 
+  it("uses requiredEvidenceId fields as concrete needed evidence names", async () => {
+    const verdict = createMockVerdict("partial", [
+      { id: "claims_trace_to_data", title: "Claims trace to data", blocking: true, status: "missing", evidenceIds: [], reason: "Claim support evidence is missing" }
+    ]);
+    const ledger = createMockLedger();
+    ledger.proofGaps = [
+      {
+        obligationId: "claims_trace_to_data",
+        kind: "missing_evidence",
+        reason: "Claim support evidence is missing.",
+        requiredEvidenceId: "claim_map"
+      },
+      {
+        obligationId: "claims_trace_to_data",
+        kind: "missing_evidence",
+        reason: "Calculation support evidence is missing.",
+        requiredEvidenceId: "calculation_artifact"
+      }
+    ];
+    ledger.evidenceBindings = [];
+
+    const summary = generateOpenObligationsSummary({ verdict, ledger });
+
+    expect(summary.openBlockingObligations[0]).toMatchObject({
+      obligationId: "claims_trace_to_data",
+      neededEvidence: ["claim_map", "calculation_artifact"]
+    });
+    expect(summary.nextEvidenceNeeded).toEqual(["claim_map", "calculation_artifact"]);
+
+    const validation = validateOpenObligationsSummaryArtifact(summary);
+    expect(validation.status).toBe("pass");
+  });
+
   it("gracefully falls back when repair-plan.json is missing", async () => {
     const verdict = createMockVerdict("partial", [
       { id: "verification_passed", title: "Verification passed", blocking: true, status: "missing", evidenceIds: [], reason: "No verification run captured" }

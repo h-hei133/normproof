@@ -27,7 +27,12 @@ function priorityFor(obligation: LedgerObligation | undefined, fallback: RepairP
 }
 
 function evidenceKind(gap: ProofGap, binding: LedgerEvidenceBinding | undefined): string {
-  return gap.requiredEvidenceKind ?? binding?.requiredEvidenceKind ?? gap.evidenceId ?? "required evidence";
+  return gap.requiredEvidenceId ??
+    gap.requiredEvidenceIds?.[0] ??
+    gap.requiredEvidenceKind ??
+    binding?.requiredEvidenceKind ??
+    gap.evidenceId ??
+    "required evidence";
 }
 
 function declaredCommand(gap: ProofGap, binding: LedgerEvidenceBinding | undefined): string {

@@ -157,7 +157,10 @@ function proofGapsForCompiledObligations(compiledObligations: CompiledObligation
           {
             obligationId: obligationIdForVerdict(compiled.id),
             kind: compiled.proofGap.kind,
-            reason: compiled.proofGap.reason
+            reason: compiled.proofGap.reason,
+            ...(compiled.proofGap.requiredEvidenceId ? { requiredEvidenceId: compiled.proofGap.requiredEvidenceId } : {}),
+            ...(compiled.proofGap.requiredEvidenceIds ? { requiredEvidenceIds: compiled.proofGap.requiredEvidenceIds } : {}),
+            ...(compiled.proofGap.capturedEvidenceId ? { evidenceId: compiled.proofGap.capturedEvidenceId } : {})
           }
         ]
       : []

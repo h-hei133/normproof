@@ -32,6 +32,8 @@ type TelemetryGap = {
   kind?: string;
   reason?: string;
   evidenceId?: string;
+  requiredEvidenceId?: string;
+  requiredEvidenceIds?: string[];
   requiredEvidenceKind?: string;
 };
 
@@ -85,6 +87,10 @@ export function buildContextCostTelemetry(inputs: {
   const minimalEvidenceIds = new Set<string>();
   for (const gap of inputs.ledger.proofGaps ?? []) {
     if (gap.evidenceId) minimalEvidenceIds.add(gap.evidenceId);
+    if (gap.requiredEvidenceId) minimalEvidenceIds.add(gap.requiredEvidenceId);
+    for (const evidenceId of gap.requiredEvidenceIds ?? []) {
+      minimalEvidenceIds.add(evidenceId);
+    }
     if (gap.requiredEvidenceKind) minimalEvidenceIds.add(gap.requiredEvidenceKind);
   }
   for (const evidenceId of inputs.openObligationsSummary?.nextEvidenceNeeded ?? []) {

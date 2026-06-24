@@ -219,7 +219,10 @@ function uniqueSorted(values: Array<string | undefined>): string[] {
 }
 
 function ledgerRequiredEvidence(ledger: SidecarRuntimeOutput["ledger"]): string[] {
-  return uniqueSorted(ledger.proofGaps.map((gap) => gap.requiredEvidenceKind ?? gap.evidenceId));
+  return uniqueSorted(ledger.proofGaps.flatMap((gap) => {
+    if (gap.requiredEvidenceIds !== undefined) return gap.requiredEvidenceIds;
+    return [gap.requiredEvidenceId ?? gap.requiredEvidenceKind ?? gap.evidenceId];
+  }));
 }
 
 function contextBundleRequiredEvidence(bundle: ContextBundleOutput): string[] {

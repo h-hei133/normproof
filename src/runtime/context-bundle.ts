@@ -73,7 +73,7 @@ function obligationCard(
 }
 
 function requiredEvidenceFromGap(gap: ProofGap): string | undefined {
-  return gap.requiredEvidenceKind ?? gap.evidenceId;
+  return gap.requiredEvidenceId ?? gap.requiredEvidenceIds?.[0] ?? gap.requiredEvidenceKind ?? gap.evidenceId;
 }
 
 function gapNextEvidenceText(gap: ProofGap): string {
@@ -97,6 +97,16 @@ function gapCard(gap: ProofGap, terminalBlockingIds: Set<string>): ContextBundle
     ...(requiredEvidenceFromGap(gap) ? { requiredEvidence: requiredEvidenceFromGap(gap) } : {}),
     nextEvidenceText: gapNextEvidenceText(gap)
   };
+}
+
+function gapCards(gap: ProofGap, terminalBlockingIds: Set<string>): ContextBundleProofGapCard[] {
+  if (gap.requiredEvidenceId === undefined && gap.requiredEvidenceIds !== undefined && gap.requiredEvidenceIds.length > 1) {
+    return gap.requiredEvidenceIds.map((requiredEvidenceId) =>
+      gapCard({ ...gap, requiredEvidenceId, requiredEvidenceIds: undefined }, terminalBlockingIds)
+    );
+  }
+
+  return [gapCard(gap, terminalBlockingIds)];
 }
 
 function registryById(items: EvidenceRegistryItem[]): Map<string, EvidenceRegistryItem> {
@@ -293,7 +303,7 @@ export function buildContextBundleFromSidecarResult(inputs: BuildContextBundleIn
   const terminalBlockingIds = new Set(
     [...openBlockingObligations, ...failedBlockingObligations].map((obligation) => obligation.id)
   );
-  const allProofGapCards = sidecar.ledger.proofGaps.map((gap) => gapCard(gap, terminalBlockingIds));
+  const allProofGapCards = sidecar.ledger.proofGaps.flatMap((gap) => gapCards(gap, terminalBlockingIds));
   const terminalCards = allProofGapCards.filter((card) => card.terminalBlocking);
   const diagnosticCards = allProofGapCards.filter((card) => !card.terminalBlocking);
   const proofGapCards = bundleMode === "full-cards" ? allProofGapCards : terminalCards;

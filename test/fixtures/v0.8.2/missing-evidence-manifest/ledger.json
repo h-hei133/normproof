@@ -601,7 +601,7 @@
         "obligationId": "mutation_policy_respected",
         "kind": "missing_file",
         "reason": "Required evidence file verification_command is missing.",
-        "requiredEvidenceKind": "verification_command",
+        "requiredEvidenceId": "verification_command",
         "evidenceId": "verification_command"
       },
       "reason": "Required evidence file verification_command is missing."
@@ -616,7 +616,7 @@
         "obligationId": "mutation_policy_respected",
         "kind": "missing_file",
         "reason": "Required evidence file verification_exit_code is missing.",
-        "requiredEvidenceKind": "verification_exit_code",
+        "requiredEvidenceId": "verification_exit_code",
         "evidenceId": "verification_exit_code"
       },
       "reason": "Required evidence file verification_exit_code is missing."
@@ -640,7 +640,7 @@
         "obligationId": "verification_command_captured",
         "kind": "missing_file",
         "reason": "Required evidence file verification_command is missing.",
-        "requiredEvidenceKind": "verification_command",
+        "requiredEvidenceId": "verification_command",
         "evidenceId": "verification_command"
       },
       "reason": "Required evidence file verification_command is missing."
@@ -655,7 +655,7 @@
         "obligationId": "verification_passed_if_required",
         "kind": "missing_file",
         "reason": "Required evidence file verification_exit_code is missing.",
-        "requiredEvidenceKind": "verification_exit_code",
+        "requiredEvidenceId": "verification_exit_code",
         "evidenceId": "verification_exit_code"
       },
       "reason": "Required evidence file verification_exit_code is missing."
@@ -670,7 +670,7 @@
         "obligationId": "verification_passed_if_required",
         "kind": "missing_file",
         "reason": "Required evidence file verification_output is missing.",
-        "requiredEvidenceKind": "verification_output",
+        "requiredEvidenceId": "verification_output",
         "evidenceId": "verification_output"
       },
       "reason": "Required evidence file verification_output is missing."
@@ -686,7 +686,7 @@
         "obligationId": "final_answer_mentions_verification_if_required",
         "kind": "insufficient_final_answer_claim",
         "reason": "The final answer does not mention the captured command or verification.",
-        "requiredEvidenceKind": "final_answer",
+        "requiredEvidenceId": "final_answer",
         "evidenceId": "host_final_answer"
       },
       "reason": "The final answer does not mention the captured command or verification."
@@ -701,7 +701,7 @@
         "obligationId": "final_answer_mentions_verification_if_required",
         "kind": "missing_file",
         "reason": "Required evidence file verification_command is missing.",
-        "requiredEvidenceKind": "verification_command",
+        "requiredEvidenceId": "verification_command",
         "evidenceId": "verification_command"
       },
       "reason": "Required evidence file verification_command is missing."
@@ -725,7 +725,7 @@
         "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
         "kind": "missing_file",
         "reason": "Required evidence file verification_command is missing.",
-        "requiredEvidenceKind": "verification_command",
+        "requiredEvidenceId": "verification_command",
         "evidenceId": "verification_command"
       },
       "reason": "Required evidence file verification_command is missing."
@@ -740,7 +740,7 @@
         "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
         "kind": "missing_file",
         "reason": "Required evidence file verification_exit_code is missing.",
-        "requiredEvidenceKind": "verification_exit_code",
+        "requiredEvidenceId": "verification_exit_code",
         "evidenceId": "verification_exit_code"
       },
       "reason": "Required evidence file verification_exit_code is missing."
@@ -755,7 +755,7 @@
         "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
         "kind": "missing_file",
         "reason": "Required evidence file verification_command is missing.",
-        "requiredEvidenceKind": "verification_command",
+        "requiredEvidenceId": "verification_command",
         "evidenceId": "verification_command"
       },
       "reason": "Required evidence file verification_command is missing."
@@ -770,7 +770,7 @@
         "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
         "kind": "missing_file",
         "reason": "Required evidence file verification_exit_code is missing.",
-        "requiredEvidenceKind": "verification_exit_code",
+        "requiredEvidenceId": "verification_exit_code",
         "evidenceId": "verification_exit_code"
       },
       "reason": "Required evidence file verification_exit_code is missing."
@@ -784,7 +784,7 @@
         "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
         "kind": "missing_verification_command",
         "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\".",
-        "requiredEvidenceKind": "verification_command",
+        "requiredEvidenceId": "verification_command",
         "declaredCommand": "/bin/sh -c printf 'typecheck passed\\n'"
       },
       "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\".",
@@ -799,7 +799,7 @@
         "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
         "kind": "missing_verification_command",
         "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'tests passed\\n'\".",
-        "requiredEvidenceKind": "verification_command",
+        "requiredEvidenceId": "verification_command",
         "declaredCommand": "/bin/sh -c printf 'tests passed\\n'"
       },
       "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'tests passed\\n'\".",
@@ -811,91 +811,91 @@
       "obligationId": "mutation_policy_respected",
       "kind": "missing_file",
       "reason": "Required evidence file verification_command is missing.",
-      "requiredEvidenceKind": "verification_command",
+      "requiredEvidenceId": "verification_command",
       "evidenceId": "verification_command"
     },
     {
       "obligationId": "mutation_policy_respected",
       "kind": "missing_file",
       "reason": "Required evidence file verification_exit_code is missing.",
-      "requiredEvidenceKind": "verification_exit_code",
+      "requiredEvidenceId": "verification_exit_code",
       "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "verification_command_captured",
       "kind": "missing_file",
       "reason": "Required evidence file verification_command is missing.",
-      "requiredEvidenceKind": "verification_command",
+      "requiredEvidenceId": "verification_command",
       "evidenceId": "verification_command"
     },
     {
       "obligationId": "verification_passed",
       "kind": "missing_file",
       "reason": "Required evidence file verification_exit_code is missing.",
-      "requiredEvidenceKind": "verification_exit_code",
+      "requiredEvidenceId": "verification_exit_code",
       "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "verification_passed",
       "kind": "missing_file",
       "reason": "Required evidence file verification_output is missing.",
-      "requiredEvidenceKind": "verification_output",
+      "requiredEvidenceId": "verification_output",
       "evidenceId": "verification_output"
     },
     {
       "obligationId": "final_answer_mentions_verification_if_required",
       "kind": "insufficient_final_answer_claim",
       "reason": "The final answer does not mention the captured command or verification.",
-      "requiredEvidenceKind": "final_answer",
+      "requiredEvidenceId": "final_answer",
       "evidenceId": "host_final_answer"
     },
     {
       "obligationId": "final_answer_mentions_verification_if_required",
       "kind": "missing_file",
       "reason": "Required evidence file verification_command is missing.",
-      "requiredEvidenceKind": "verification_command",
+      "requiredEvidenceId": "verification_command",
       "evidenceId": "verification_command"
     },
     {
       "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
       "kind": "missing_file",
       "reason": "Required evidence file verification_command is missing.",
-      "requiredEvidenceKind": "verification_command",
+      "requiredEvidenceId": "verification_command",
       "evidenceId": "verification_command"
     },
     {
       "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
       "kind": "missing_file",
       "reason": "Required evidence file verification_exit_code is missing.",
-      "requiredEvidenceKind": "verification_exit_code",
+      "requiredEvidenceId": "verification_exit_code",
       "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "kind": "missing_file",
       "reason": "Required evidence file verification_command is missing.",
-      "requiredEvidenceKind": "verification_command",
+      "requiredEvidenceId": "verification_command",
       "evidenceId": "verification_command"
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "kind": "missing_file",
       "reason": "Required evidence file verification_exit_code is missing.",
-      "requiredEvidenceKind": "verification_exit_code",
+      "requiredEvidenceId": "verification_exit_code",
       "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "kind": "missing_verification_command",
       "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\".",
-      "requiredEvidenceKind": "verification_command",
+      "requiredEvidenceId": "verification_command",
       "declaredCommand": "/bin/sh -c printf 'typecheck passed\\n'"
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "kind": "missing_verification_command",
       "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'tests passed\\n'\".",
-      "requiredEvidenceKind": "verification_command",
+      "requiredEvidenceId": "verification_command",
       "declaredCommand": "/bin/sh -c printf 'tests passed\\n'"
     },
     {
@@ -912,13 +912,13 @@
       "obligationId": "verification_passed",
       "kind": "missing_verification_command",
       "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\".",
-      "requiredEvidenceKind": "verification_command"
+      "requiredEvidenceId": "verification_command"
     },
     {
       "obligationId": "final_answer_mentions_verification_if_required",
       "kind": "insufficient_final_answer_claim",
       "reason": "The final answer does not mention the captured command or verification.",
-      "requiredEvidenceKind": "final_answer"
+      "requiredEvidenceId": "final_answer"
     },
     {
       "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
@@ -929,7 +929,7 @@
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "kind": "missing_verification_command",
       "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\".",
-      "requiredEvidenceKind": "verification_command"
+      "requiredEvidenceId": "verification_command"
     }
   ],
   "summary": {

@@ -88,35 +88,35 @@
       "obligationId": "mutation_policy_respected",
       "kind": "missing_file",
       "reason": "Required evidence file verification_command is missing.",
-      "requiredEvidenceKind": "verification_command",
+      "requiredEvidenceId": "verification_command",
       "evidenceId": "verification_command"
     },
     {
       "obligationId": "mutation_policy_respected",
       "kind": "missing_file",
       "reason": "Required evidence file verification_exit_code is missing.",
-      "requiredEvidenceKind": "verification_exit_code",
+      "requiredEvidenceId": "verification_exit_code",
       "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "verification_command_captured",
       "kind": "missing_file",
       "reason": "Required evidence file verification_command is missing.",
-      "requiredEvidenceKind": "verification_command",
+      "requiredEvidenceId": "verification_command",
       "evidenceId": "verification_command"
     },
     {
       "obligationId": "verification_passed",
       "kind": "missing_file",
       "reason": "Required evidence file verification_exit_code is missing.",
-      "requiredEvidenceKind": "verification_exit_code",
+      "requiredEvidenceId": "verification_exit_code",
       "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "verification_passed",
       "kind": "missing_file",
       "reason": "Required evidence file verification_output is missing.",
-      "requiredEvidenceKind": "verification_output",
+      "requiredEvidenceId": "verification_output",
       "evidenceId": "verification_output"
     }
   ],

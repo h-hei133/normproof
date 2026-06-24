@@ -140,14 +140,14 @@ function compiledProofGapsByObligation(
     const obligationId = ledgerObligationIdFor(obligation.id);
     const existing = gaps.get(obligationId) ?? [];
     const proofGap = obligation.proofGap;
-    const requiredEvidenceKinds = proofGap.requiredEvidenceIds ??
+    const requiredEvidenceIds = proofGap.requiredEvidenceIds ??
       (proofGap.requiredEvidenceId ? [proofGap.requiredEvidenceId] : []);
-    const proofGaps = requiredEvidenceKinds.length > 0
-      ? requiredEvidenceKinds.map((requiredEvidenceKind) => ({
+    const proofGaps = requiredEvidenceIds.length > 0
+      ? requiredEvidenceIds.map((requiredEvidenceId) => ({
           obligationId,
           kind: proofGap.kind,
           reason: proofGap.reason,
-          requiredEvidenceKind,
+          requiredEvidenceId,
           ...(proofGap.capturedEvidenceId ? { evidenceId: proofGap.capturedEvidenceId } : {})
         }))
       : [{
@@ -171,6 +171,8 @@ function addProofGapOnce(proofGaps: ProofGap[], proofGap: ProofGap): void {
         candidate.kind === proofGap.kind &&
         candidate.reason === proofGap.reason &&
         candidate.evidenceId === proofGap.evidenceId &&
+        candidate.requiredEvidenceId === proofGap.requiredEvidenceId &&
+        JSON.stringify(candidate.requiredEvidenceIds) === JSON.stringify(proofGap.requiredEvidenceIds) &&
         candidate.requiredEvidenceKind === proofGap.requiredEvidenceKind &&
         candidate.declaredCommand === proofGap.declaredCommand
     )

@@ -128,6 +128,139 @@ function validBundle() {
   };
 }
 
+function contextBundleFromProofGaps(proofGaps: Array<Record<string, unknown>>) {
+  return buildContextBundleFromSidecarResult({
+    sidecar: {
+      verdict: {
+        runId: "proof-gap-identity",
+        status: "not_proven",
+        summary: "Blocking proof gaps remain.",
+        evidence: [],
+        obligations: []
+      },
+      ledger: {
+        version: "0.8",
+        runId: "proof-gap-identity",
+        generatedAt: "2026-06-11T00:00:00.000Z",
+        normProfile: { id: "software-completion-v0", version: "0" },
+        manifest: {
+          taskId: "proof-gap-identity",
+          mode: "controlled_mutation",
+          allowsMutation: true
+        },
+        schemaContracts: {} as never,
+        evidenceRegistry: {
+          version: "0.8",
+          items: [
+            {
+              id: "claim_map",
+              kind: "claim_map",
+              path: "evidence/claim-map.json",
+              authority: "A0",
+              present: false,
+              createdBy: "harness",
+              summary: "Missing claim map pointer.",
+              error: "missing"
+            },
+            {
+              id: "analysis_steps",
+              kind: "analysis_steps",
+              path: "evidence/analysis-steps.txt",
+              authority: "A0",
+              present: false,
+              createdBy: "harness",
+              summary: "Unreadable analysis steps pointer.",
+              error: "Access denied by containment policy."
+            }
+          ],
+          summary: { presentCount: 0, missingCount: 2, byAuthority: {} }
+        },
+        obligations: [
+          {
+            id: "claims_trace_to_data",
+            title: "Claims trace to data",
+            status: "open",
+            blocking: true,
+            requiredAuthority: "A0",
+            providedAuthorities: [],
+            evidenceIds: [],
+            reason: "Claim support evidence is missing."
+          }
+        ],
+        evidenceBindings: [],
+        proofGaps,
+        summary: {
+          statusCounts: { open: 1, satisfied: 0, failed: 0, not_proven: 0, waived: 0 },
+          openCount: 1,
+          failedCount: 0,
+          proofGapCount: proofGaps.length
+        },
+        derivation: {
+          verdictStatus: "not_proven",
+          ledgerStatus: "not_proven",
+          inputVerdictStatus: "not_proven",
+          reason: "Blocking proof gaps remain.",
+          blockingObligationCount: 1,
+          missingBlockingObligationCount: 1,
+          failedBlockingObligationCount: 0,
+          blockingProofGapCount: proofGaps.length,
+          failedBlockingProofGapCount: 0
+        }
+      },
+      enforcement: undefined,
+      openObligationsSummary: {
+        nextEvidenceNeeded: []
+      },
+      report: "",
+      contextCostTelemetry: {
+        taskTextBytes: 22,
+        evidencePointerCount: 2,
+        evidencePointerMetadataBytes: 220,
+        declaredEvidenceContentBytes: 0,
+        presentEvidenceCount: 0,
+        missingEvidenceCount: 2,
+        ledgerArtifactBytes: 600,
+        reportArtifactBytes: 0,
+        contextBundleArtifactBytes: 0,
+        fullContextEstimatedBytes: 600,
+        minimalContextEstimatedBytes: 220,
+        omittedEstimatedBytes: 380,
+        proofGapCount: proofGaps.length,
+        openObligationCount: 1,
+        failedObligationCount: 0
+      },
+      artifactPaths: {
+        ...SIDECAR_ARTIFACT_PATHS,
+        contextBundle: "context-bundle.json"
+      }
+    } as any,
+    sidecarInput: {
+      runId: "proof-gap-identity",
+      taskText: "Verify proof gap identity.",
+      taskAllowsMutation: true,
+      evidences: {
+        claim_map: {
+          id: "claim_map",
+          path: "evidence/claim-map.json",
+          present: false,
+          byteSize: 0,
+          contentLoaded: false,
+          error: "missing"
+        },
+        analysis_steps: {
+          id: "analysis_steps",
+          path: "evidence/analysis-steps.txt",
+          present: false,
+          byteSize: 0,
+          contentLoaded: false,
+          error: "Access denied by containment policy."
+        }
+      }
+    },
+    bundleMode: "blocking-only"
+  });
+}
+
 describe("context bundle", () => {
   it("validates a compact context bundle generated from sidecar artifacts", async () => {
     const benchmarkCase = softwareBenchmarkCases.find((entry) => entry.id === "read-only-sufficient-evidence");
@@ -226,6 +359,68 @@ describe("context bundle", () => {
     expect(bundle.nextActionRequest.message).not.toContain("host claim");
     expect(bundle.nextActionRequest.requestedEvidence).toEqual(
       expect.arrayContaining(["changed_files", "verification_command", "verification_exit_code"])
+    );
+  });
+
+  it("uses requiredEvidenceId proof gap identity for cards and next action requests", () => {
+    const bundle = contextBundleFromProofGaps([
+      {
+        obligationId: "claims_trace_to_data",
+        kind: "missing_evidence",
+        reason: "Claim support evidence is missing.",
+        requiredEvidenceId: "claim_map"
+      }
+    ]);
+
+    expect(bundle.proofGapCards).toContainEqual(
+      expect.objectContaining({
+        obligationId: "claims_trace_to_data",
+        requiredEvidence: "claim_map",
+        nextEvidenceText: "Provide claim_map evidence."
+      })
+    );
+    expect(bundle.nextActionRequest.requestedEvidence).toContain("claim_map");
+  });
+
+  it("preserves denied and unreadable requiredEvidenceId names in context bundle cards", () => {
+    const bundle = contextBundleFromProofGaps([
+      {
+        obligationId: "claims_trace_to_data",
+        kind: "unreadable_file",
+        reason: "Access denied to evidence file analysis_steps.",
+        requiredEvidenceId: "analysis_steps"
+      },
+      {
+        obligationId: "claims_trace_to_data",
+        kind: "missing_file",
+        reason: "Required evidence file claim_map is missing.",
+        requiredEvidenceId: "claim_map"
+      }
+    ]);
+
+    expect(bundle.proofGapCards.map((card) => card.requiredEvidence)).toEqual(
+      expect.arrayContaining(["analysis_steps", "claim_map"])
+    );
+    expect(bundle.nextActionRequest.requestedEvidence).toEqual(
+      expect.arrayContaining(["analysis_steps", "claim_map"])
+    );
+  });
+
+  it("expands requiredEvidenceIds proof gaps into cards for every concrete evidence name", () => {
+    const bundle = contextBundleFromProofGaps([
+      {
+        obligationId: "claims_trace_to_data",
+        kind: "missing_evidence",
+        reason: "Claim support evidence is missing.",
+        requiredEvidenceIds: ["analysis_steps", "claim_map"]
+      }
+    ]);
+
+    expect(bundle.proofGapCards.map((card) => card.requiredEvidence)).toEqual(
+      expect.arrayContaining(["analysis_steps", "claim_map"])
+    );
+    expect(bundle.nextActionRequest.requestedEvidence).toEqual(
+      expect.arrayContaining(["analysis_steps", "claim_map"])
     );
   });
 

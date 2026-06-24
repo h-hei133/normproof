@@ -356,6 +356,12 @@ function validateProofGaps(ledger: Record<string, unknown>, errors: string[]): v
       if (typeof gap.reason !== "string") {
         errors.push(`proofGaps[${index}].reason must be a string.`);
       }
+      if (gap.requiredEvidenceId !== undefined && typeof gap.requiredEvidenceId !== "string") {
+        errors.push(`proofGaps[${index}].requiredEvidenceId must be a string.`);
+      }
+      if (gap.requiredEvidenceIds !== undefined) {
+        validateStringArrayEntries(gap.requiredEvidenceIds, `proofGaps[${index}].requiredEvidenceIds`, errors);
+      }
     });
   }
 }
@@ -691,6 +697,12 @@ function validateSummaryProofGap(
   }
   if (gap.requiredEvidenceKind !== undefined && typeof gap.requiredEvidenceKind !== "string") {
     errors.push(`${path}.requiredEvidenceKind must be a string.`);
+  }
+  if (gap.requiredEvidenceId !== undefined && typeof gap.requiredEvidenceId !== "string") {
+    errors.push(`${path}.requiredEvidenceId must be a string.`);
+  }
+  if (gap.requiredEvidenceIds !== undefined) {
+    validateStringArrayEntries(gap.requiredEvidenceIds, `${path}.requiredEvidenceIds`, errors);
   }
   if (gap.declaredCommand !== undefined && typeof gap.declaredCommand !== "string") {
     errors.push(`${path}.declaredCommand must be a string.`);

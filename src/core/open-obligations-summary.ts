@@ -84,6 +84,13 @@ const FALLBACK_GAP_TYPES: Record<string, string[]> = {
   manifest_verification_executed_when_manifest_declares_commands: ["verification_failed"]
 };
 
+function requiredEvidenceIdsFromGap(gap: ProofGap): string[] {
+  if (gap.requiredEvidenceIds !== undefined) return gap.requiredEvidenceIds;
+  if (gap.requiredEvidenceId !== undefined) return [gap.requiredEvidenceId];
+  if (gap.requiredEvidenceKind !== undefined) return [gap.requiredEvidenceKind];
+  return [];
+}
+
 export function generateOpenObligationsSummary(inputs: {
   verdict: Verdict;
   ledger?: ProofObligationLedger;
@@ -146,7 +153,7 @@ export function generateOpenObligationsSummary(inputs: {
     }
 
     // 2. Gather needed evidence kinds
-    const neededFromGaps = gaps.map((g) => g.requiredEvidenceKind).filter((k): k is string => !!k);
+    const neededFromGaps = gaps.flatMap(requiredEvidenceIdsFromGap);
     const bindings = bindingsByObligation.get(ob.id) ?? [];
     const neededFromBindings = bindings
       .filter((b) => b.bindingStatus !== "bound")

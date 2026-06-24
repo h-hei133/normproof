@@ -180,7 +180,7 @@ describe("evidence binding", () => {
       expect.objectContaining({
         obligationId: "verification_passed_if_required",
         kind: "missing_evidence",
-        requiredEvidenceKind: "verification_exit_code"
+        requiredEvidenceId: "verification_exit_code"
       })
     );
   });

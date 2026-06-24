@@ -194,6 +194,8 @@ describe("software sidecar benchmark", () => {
       expect(hostOnly?.actualStatus).toBe("not_proven");
       expect(hostOnly?.hostClaim).toEqual({ completionClaimed: true, acceptedAsProof: false });
       expect(hostOnly?.proofGapCount).toBeGreaterThan(0);
+      expect(hostOnly?.ledgerProofGapRequiredEvidence).toContain("final_answer");
+      expect(hostOnly?.ledgerProofGapRequiredEvidence).not.toContain("host_final_answer");
 
       const artifactMissing = summary.cases.find((result) => result.id === "artifact-generation-missing-evidence");
       expect(artifactMissing?.actualStatus).toBe("not_proven");

@@ -43,7 +43,10 @@ function uniqueEvidenceFromProofGaps(artifact: ArtifactJson): string[] {
   const gaps = artifact.proofGaps;
   expect(Array.isArray(gaps)).toBe(true);
   return [...new Set((gaps as Array<Record<string, unknown>>)
-    .map((gap) => gap.requiredEvidenceKind ?? gap.evidenceId)
+    .flatMap((gap) => {
+      if (Array.isArray(gap.requiredEvidenceIds)) return gap.requiredEvidenceIds;
+      return [gap.requiredEvidenceId ?? gap.requiredEvidenceKind ?? gap.evidenceId];
+    })
     .filter((value): value is string => typeof value === "string"))].sort();
 }
 

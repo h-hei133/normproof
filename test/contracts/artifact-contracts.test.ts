@@ -285,6 +285,68 @@ describe("artifact contracts", () => {
     expect(result.errors).toEqual([]);
   });
 
+  it("accepts proof gaps with explicit required evidence identity fields", async () => {
+    const ledger = await buildProofLedger(verdict(), dummyReader, {
+      inputs: runInputs(),
+      generatedAt: "2026-06-11T00:00:00.000Z"
+    });
+    const result = validateLedgerArtifact(
+      {
+        ...ledger,
+        proofGaps: [
+          {
+            obligationId: "analysis_steps_reproducible",
+            kind: "missing_evidence",
+            reason: "Analysis steps are missing.",
+            requiredEvidenceId: "analysis_steps"
+          },
+          {
+            obligationId: "claims_trace_to_data",
+            kind: "missing_evidence",
+            reason: "Claim support evidence is missing.",
+            requiredEvidenceIds: ["claim_map", "calculation_artifact"],
+            requiredEvidenceKind: "claim-support"
+          }
+        ]
+      },
+      "ledger.json"
+    );
+
+    expect(result.status).toBe("pass");
+    expect(result.errors).toEqual([]);
+  });
+
+  it("rejects proof gaps with invalid required evidence identity field types", async () => {
+    const ledger = await buildProofLedger(verdict(), dummyReader, {
+      inputs: runInputs(),
+      generatedAt: "2026-06-11T00:00:00.000Z"
+    });
+    const result = validateLedgerArtifact(
+      {
+        ...ledger,
+        proofGaps: [
+          {
+            obligationId: "analysis_steps_reproducible",
+            kind: "missing_evidence",
+            reason: "Analysis steps are missing.",
+            requiredEvidenceId: ["analysis_steps"]
+          },
+          {
+            obligationId: "claims_trace_to_data",
+            kind: "missing_evidence",
+            reason: "Claim support evidence is missing.",
+            requiredEvidenceIds: ["claim_map", 42]
+          }
+        ]
+      },
+      "ledger.json"
+    );
+
+    expect(result.status).toBe("fail");
+    expect(result.errors).toContain("proofGaps[0].requiredEvidenceId must be a string.");
+    expect(result.errors).toContain("proofGaps[1].requiredEvidenceIds[1] must be a string.");
+  });
+
   it("fails ledger v0.8 when evidence registry is missing", async () => {
     const ledger = await buildProofLedger(verdict(), dummyReader, {
       inputs: runInputs(),

@@ -684,7 +684,7 @@
         "obligationId": "verification_passed_if_required",
         "kind": "verification_failed",
         "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.",
-        "requiredEvidenceKind": "verification_exit_code",
+        "requiredEvidenceId": "verification_exit_code",
         "evidenceId": "verification_exit_code"
       },
       "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1."
@@ -763,7 +763,7 @@
         "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
         "kind": "verification_failed",
         "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.",
-        "requiredEvidenceKind": "verification_exit_code",
+        "requiredEvidenceId": "verification_exit_code",
         "evidenceId": "verification_exit_code"
       },
       "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1."
@@ -789,7 +789,7 @@
         "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
         "kind": "verification_failed",
         "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.",
-        "requiredEvidenceKind": "verification_command",
+        "requiredEvidenceId": "verification_command",
         "evidenceId": "verification_run_1",
         "declaredCommand": "/bin/sh -c printf 'tests failed\\n'; exit 1"
       },
@@ -802,21 +802,21 @@
       "obligationId": "verification_passed",
       "kind": "verification_failed",
       "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.",
-      "requiredEvidenceKind": "verification_exit_code",
+      "requiredEvidenceId": "verification_exit_code",
       "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "kind": "verification_failed",
       "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.",
-      "requiredEvidenceKind": "verification_exit_code",
+      "requiredEvidenceId": "verification_exit_code",
       "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "kind": "verification_failed",
       "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.",
-      "requiredEvidenceKind": "verification_command",
+      "requiredEvidenceId": "verification_command",
       "evidenceId": "verification_run_1",
       "declaredCommand": "/bin/sh -c printf 'tests failed\\n'; exit 1"
     },
@@ -824,13 +824,13 @@
       "obligationId": "verification_passed",
       "kind": "verification_failed",
       "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.",
-      "requiredEvidenceKind": "verification_exit_code"
+      "requiredEvidenceId": "verification_exit_code"
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "kind": "verification_failed",
       "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.",
-      "requiredEvidenceKind": "verification_exit_code"
+      "requiredEvidenceId": "verification_exit_code"
     }
   ],
   "summary": {

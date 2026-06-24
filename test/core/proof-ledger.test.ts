@@ -1,6 +1,8 @@
 import type { RunInputs, EvidencePointer, EvidenceContentReader } from "../../src/contracts/types.js";
 import { describe, expect, it } from "vitest";
 import { buildProofLedger } from "../../src/core/proof-ledger.js";
+import type { ProofGap } from "../../src/core/proof-gaps.js";
+import type { CompiledObligationDocument } from "../../src/engine/compiled-obligations.js";
 import type { Verdict } from "../../src/contracts/types.js";
 const dummyReader: EvidenceContentReader = async () => ({ content: "" });
 
@@ -45,6 +47,56 @@ function baseVerdict(overrides: Partial<Verdict> = {}): Verdict {
       }
     ],
     ...overrides
+  };
+}
+
+function pointer(id: string, overrides: Partial<EvidencePointer> = {}): EvidencePointer {
+  return {
+    id,
+    path: `evidence/${id}.txt`,
+    present: false,
+    byteSize: 0,
+    contentLoaded: false,
+    ...overrides
+  };
+}
+
+function runInputs(evidences: Record<string, EvidencePointer> = {}): RunInputs {
+  return {
+    runId: "ledger-run",
+    taskText: "Verify completion evidence.",
+    evidences
+  };
+}
+
+function compiledDocumentWithGap(options: {
+  obligationId: string;
+  requiredEvidence: string[];
+  status?: "missing" | "failed";
+  proofGap: NonNullable<CompiledObligationDocument["obligations"][number]["proofGap"]>;
+}): CompiledObligationDocument {
+  return {
+    profile: { id: "software-completion-v0", version: "0" },
+    obligations: [
+      {
+        id: options.obligationId,
+        templateId: options.obligationId,
+        title: "Evidence identity obligation",
+        source: "norm-profile",
+        type: "evidence",
+        severity: "blocking",
+        status: options.status ?? "missing",
+        reason: options.proofGap.reason,
+        requiredWhen: "always",
+        requiredEvidence: options.requiredEvidence,
+        evidenceRefs: options.requiredEvidence,
+        requiredAuthority: "A0",
+        proofGap: options.proofGap,
+        profile: { id: "software-completion-v0", version: "0" },
+        closureId: "presence"
+      }
+    ],
+    sourceSummary: { "norm-profile": 1 }
   };
 }
 
@@ -216,6 +268,160 @@ describe("buildProofLedger", () => {
         obligationId: "final_answer_mentions_verification_if_required",
         kind: "weak_evidence"
       })
+    );
+  });
+
+  it("types proof gaps with explicit required evidence ids", () => {
+    const single: ProofGap = {
+      obligationId: "analysis_steps_reproducible",
+      kind: "missing_evidence",
+      reason: "Analysis steps are missing.",
+      requiredEvidenceId: "analysis_steps"
+    };
+    const multiple: ProofGap = {
+      obligationId: "controlled_mutation_evidence_present_when_mutation_allowed",
+      kind: "missing_evidence",
+      reason: "Mutation evidence is missing.",
+      requiredEvidenceIds: ["changed_files", "verification_command"]
+    };
+
+    expect(single.requiredEvidenceId).toBe("analysis_steps");
+    expect(multiple.requiredEvidenceIds).toEqual(["changed_files", "verification_command"]);
+  });
+
+  it("projects compiled requiredEvidenceId into ledger proof gaps without treating it as a kind", async () => {
+    const compiledObligations = compiledDocumentWithGap({
+      obligationId: "analysis_steps_reproducible",
+      requiredEvidence: ["analysis_steps"],
+      proofGap: {
+        kind: "missing_evidence",
+        reason: "Analysis steps are missing.",
+        requiredEvidenceId: "analysis_steps"
+      }
+    });
+    const ledger = await buildProofLedger(
+      baseVerdict({
+        status: "partial",
+        obligations: [
+          {
+            id: "analysis_steps_reproducible",
+            title: "Analysis steps are reproducible",
+            blocking: true,
+            status: "missing",
+            evidenceIds: [],
+            reason: "Analysis steps are missing."
+          }
+        ]
+      }),
+      dummyReader,
+      {
+        inputs: runInputs(),
+        compiledObligations,
+        generatedAt: "2026-06-11T00:00:00.000Z"
+      }
+    );
+
+    expect(ledger.proofGaps).toContainEqual(
+      expect.objectContaining({
+        obligationId: "analysis_steps_reproducible",
+        requiredEvidenceId: "analysis_steps"
+      })
+    );
+    expect(ledger.proofGaps).not.toContainEqual(
+      expect.objectContaining({
+        obligationId: "analysis_steps_reproducible",
+        requiredEvidenceKind: "analysis_steps"
+      })
+    );
+  });
+
+  it("splits compiled requiredEvidenceIds into ledger proof gaps preserving each concrete id", async () => {
+    const compiledObligations = compiledDocumentWithGap({
+      obligationId: "controlled_mutation_evidence_present_when_mutation_allowed",
+      requiredEvidence: ["changed_files", "verification_command"],
+      proofGap: {
+        kind: "missing_evidence",
+        reason: "Controlled mutation evidence is missing.",
+        requiredEvidenceIds: ["changed_files", "verification_command"]
+      }
+    });
+    const ledger = await buildProofLedger(
+      baseVerdict({
+        status: "partial",
+        obligations: [
+          {
+            id: "controlled_mutation_evidence_present_when_mutation_allowed",
+            title: "Controlled mutation evidence is present",
+            blocking: true,
+            status: "missing",
+            evidenceIds: [],
+            reason: "Controlled mutation evidence is missing."
+          }
+        ]
+      }),
+      dummyReader,
+      {
+        inputs: runInputs(),
+        compiledObligations,
+        generatedAt: "2026-06-11T00:00:00.000Z"
+      }
+    );
+
+    expect(ledger.proofGaps).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ requiredEvidenceId: "changed_files" }),
+        expect.objectContaining({ requiredEvidenceId: "verification_command" })
+      ])
+    );
+    expect(ledger.proofGaps.filter((gap) => gap.requiredEvidenceKind !== undefined)).toEqual([]);
+  });
+
+  it("preserves denied and unreadable evidence identity on ledger proof gaps", async () => {
+    const compiledObligations = compiledDocumentWithGap({
+      obligationId: "analysis_steps_reproducible",
+      requiredEvidence: ["analysis_steps", "claim_map"],
+      proofGap: {
+        kind: "missing_evidence",
+        reason: "Analysis proof inputs are missing.",
+        requiredEvidenceIds: ["analysis_steps", "claim_map"]
+      }
+    });
+    const ledger = await buildProofLedger(
+      baseVerdict({
+        status: "partial",
+        obligations: [
+          {
+            id: "analysis_steps_reproducible",
+            title: "Analysis steps are reproducible",
+            blocking: true,
+            status: "missing",
+            evidenceIds: [],
+            reason: "Analysis proof inputs are missing."
+          }
+        ]
+      }),
+      dummyReader,
+      {
+        inputs: runInputs({
+          analysis_steps: pointer("analysis_steps", { error: "Access denied by containment policy." }),
+          claim_map: pointer("claim_map", { error: "EACCES: permission denied" })
+        }),
+        compiledObligations,
+        generatedAt: "2026-06-11T00:00:00.000Z"
+      }
+    );
+
+    expect(ledger.proofGaps).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "unreadable_file",
+          requiredEvidenceId: "analysis_steps"
+        }),
+        expect.objectContaining({
+          kind: "unreadable_file",
+          requiredEvidenceId: "claim_map"
+        })
+      ])
     );
   });
 });

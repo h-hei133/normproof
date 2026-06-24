@@ -1,208 +1,127 @@
-Project Milestone: v0.24 - Data Analysis Review Norm Pack v0
+Project Milestone: v0.24.1 - ProofGap Evidence Identity Contract Cleanup
 
 1. Purpose
 
-v0.24 must add the first non-software review norm pack while keeping the core domain-neutral.
+v0.24.1 must clean up proof gap evidence identity semantics before the project expands further.
 
-This milestone proves NormProof can review data analysis completion claims without becoming a data analysis agent.
+This is a narrow contract cleanup milestone.
 
-This is review-only.
+Do not add a new domain.
 
-Do not perform data analysis.
-
-Do not generate conclusions.
-
-Do not add an agent loop.
+Do not add new review rules.
 
 Do not change proof semantics.
+
+Do not build an agent loop.
 
 2. Required Outcomes
 
 This milestone is complete only when all of the following are true:
 
-- data-analysis-review-v0 norm pack exists
-- norm pack files live in a clean, isolated norm-pack directory
-- core remains domain-neutral
-- RunInputs remains unchanged
-- ProofGap evidence identity fields are clarified without breaking existing artifacts
-- data analysis review obligations compile from the norm pack
-- data analysis review obligations evaluate from evidence pointers and compact files
-- missing proof becomes not_proven
-- unsupported claims become not_proven
-- causal claims without support become warning or not_proven according to declared severity
-- final answer or report text alone cannot prove analysis correctness
-- sidecar CLI can run data analysis review cases from files
-- benchmark remains software-focused and unchanged in verdict counts
-- new data analysis fixtures are separate from software benchmark cases
+- ledger-level ProofGap has explicit requiredEvidenceId and requiredEvidenceIds fields
+- requiredEvidenceKind no longer carries concrete evidence pointer names in new code
+- existing artifacts remain backward compatible
+- old requiredEvidenceKind consumers keep working during migration
+- compiled proof gap identity projects cleanly into ledger proof gaps
+- ledger proof gaps preserve concrete missing evidence names
+- context bundle proof gap cards preserve concrete missing evidence names
+- next action requested evidence preserves concrete missing evidence names
+- software benchmark summary preserves concrete missing evidence names
+- data analysis review fixtures preserve concrete missing evidence names
+- sidecar-result.json remains metadata-only
+- context-bundle.json remains artifact-only and not proof source
+- all existing verdict counts remain stable
 - all required checks pass
 
-3. Norm Pack
+3. Contract Cleanup
 
-Create a clean norm pack:
+Update the proof gap contract carefully.
 
-- norm-packs/data-analysis-review-v0/profile.json
-- norm-packs/data-analysis-review-v0/README.md
-
-The norm pack must define these obligations:
-
-- input_data_declared
-- data_dictionary_present
-- missing_value_policy_declared
-- analysis_steps_reproducible
-- claims_trace_to_data
-- causal_claims_marked_or_rejected
-
-The norm pack must be review-only.
-
-It must not require the system to calculate new results.
-
-It must not require the system to inspect full datasets by default.
-
-It must not use model opinion as proof.
-
-4. Evidence Types
-
-Support evidence pointers for:
-
-- dataset_pointer
-- data_dictionary
-- missing_value_policy
-- analysis_steps
-- claim_map
-- analysis_report
-- calculation_artifact
-- chart_artifact
-- notebook_status
-
-Evidence content must be loaded lazily.
-
-Large data files must remain pointers.
-
-Raw dataset content must not be placed in context bundle or sidecar-result.json.
-
-5. Claim Map
-
-Add a small claim map contract for review.
-
-It must support:
-
-- claim id
-- claim text
-- required evidence names
-- provided evidence names
-- claim type
-- causal flag
-- support status
-
-Claims without required evidence must create proof gaps.
-
-Causal claims without causal support must be marked by the norm pack rule.
-
-Do not use free-form model judgment to close blocking claim obligations.
-
-6. ProofGap Identity Cleanup
-
-Clarify proof gap evidence identity.
-
-Add explicit fields if needed:
+Add explicit fields:
 
 - requiredEvidenceId
 - requiredEvidenceIds
+
+Keep existing fields compatible:
+
+- evidenceId
 - requiredEvidenceKind
+- declaredCommand
 
-Rules:
+Semantics:
 
-- evidence id means a concrete required evidence pointer name
-- evidence kind means a category of evidence
-- existing fields must remain compatible
-- ledger proof gaps must preserve concrete evidence identity
-- context bundle proof gap cards must preserve concrete evidence identity
-- next action requested evidence must preserve concrete evidence identity
-- existing tests must keep passing
+- evidenceId means evidence that was captured or bound
+- requiredEvidenceId means one concrete missing required evidence pointer name
+- requiredEvidenceIds means multiple concrete missing required evidence pointer names
+- requiredEvidenceKind means a category of evidence, not a concrete pointer name
 
-7. Runtime Boundaries
+Do not remove existing fields in this milestone.
 
-Keep the architecture clean.
+Do not break old fixtures without intentional fixture regeneration.
 
-Allowed:
+4. Ledger Projection Rules
 
-- norm pack loader changes
-- obligation compiler changes
-- data analysis review closure rules in an isolated module
-- fixture and test additions
-- README updates
+When compiled proof gap contains requiredEvidenceId:
 
-Not allowed:
+- ledger proof gap must contain requiredEvidenceId
+- ledger proof gap may also include requiredEvidenceKind only when it is truly a category
 
-- domain-specific fields in RunInputs
-- data analysis logic inside generic sidecar result contract
-- data analysis logic inside generic context bundle contract
-- raw dataset content in ledger
-- raw dataset content in sidecar-result.json
-- raw dataset content in context-bundle.json
-- host final answer as proof
-- report text alone as proof
+When compiled proof gap contains requiredEvidenceIds:
 
-8. Fixtures
+- ledger proof gap must preserve all concrete ids
+- either keep one proof gap with requiredEvidenceIds or split into multiple proof gaps with requiredEvidenceId
+- choose one approach and test it strictly
 
-Add review-only data analysis fixtures outside the software benchmark.
+Do not use report text to derive proof gaps.
 
-At minimum include:
+Do not use final answer text to derive proof gaps.
 
-- sufficient provenance review
-- missing dataset declaration
-- missing data dictionary
-- missing value policy
-- unsupported numeric claim
-- unsupported causal claim
+5. Context Bundle and Next Action
 
-Each fixture must include:
+Context bundle proof gap cards must use concrete missing evidence ids when available.
 
-- sidecar input JSON
-- evidence files or missing evidence pointers
-- expected result JSON
-- expected verdict status
-- expected proof gap evidence names
-- expected next action kind
+Next action requested evidence must use concrete missing evidence ids when available.
 
-9. Tests Required
+Do not request host final answer as proof for blocking deterministic obligations.
+
+Do not include raw evidence content.
+
+Do not include raw dataset content.
+
+Do not include report body.
+
+6. Tests Required
 
 Add or update tests proving:
 
-- data-analysis-review-v0 profile loads
-- obligations compile from the profile
-- sufficient review evidence can reach proven when blocking obligations close
-- missing dataset declaration becomes not_proven
-- missing data dictionary becomes not_proven
-- missing value policy becomes not_proven
-- unsupported claim becomes not_proven
-- unsupported causal claim is handled by declared severity
-- final answer alone is not proof
-- analysis report alone is not proof
-- raw dataset content is excluded from sidecar-result.json
-- raw dataset content is excluded from context-bundle.json
-- proof gap evidence identity survives to ledger
-- proof gap evidence identity survives to context bundle
-- next action requests concrete missing evidence
-- software benchmark verdict counts remain stable
-- sidecar CLI tests still pass
+- ProofGap type supports requiredEvidenceId
+- ProofGap type supports requiredEvidenceIds
+- ledger proof gaps preserve requiredEvidenceId
+- ledger proof gaps preserve requiredEvidenceIds
+- requiredEvidenceKind is not used as a concrete evidence pointer name in new proof gaps
+- context bundle proof gap cards show concrete missing evidence names
+- next action requests concrete missing evidence names
+- denied evidence identity survives to ledger and context bundle
+- unreadable evidence identity survives to ledger and context bundle
+- data analysis unsupported claim requests concrete missing evidence
+- software benchmark requested evidence stays stable
+- software benchmark verdict counts stay 2 proven, 3 not_proven, 1 failed
+- sidecar-result.json stays metadata-only
+- context-bundle.json remains artifact-only and not proof source
 
-10. Documentation
+7. Fixture Updates
 
-Update README with a short section for data analysis review.
+Update fixtures only when required by the contract cleanup.
 
-Document:
+Generated fixture changes must be deterministic.
 
-- review-only scope
-- required evidence pointers
-- claim map purpose
-- no automatic analysis
-- no raw dataset loading by default
-- missing proof means not_proven
+Do not create broad fixture churn.
 
-Keep documentation concise.
+Do not hand-edit generated report values independently from their machine artifacts.
 
-11. Scope Limits
+8. Scope Limits
+
+Do not add new domains.
 
 Do not add new host integrations.
 
@@ -226,7 +145,7 @@ Do not reintroduce registry value fields.
 
 Do not add files or content containing the user specified banned terms.
 
-12. Verification
+9. Verification
 
 Before claiming completion, run:
 
@@ -240,8 +159,8 @@ All commands must pass.
 
 If any command fails, the milestone is not complete.
 
-13. Commit Permission
+10. Commit Permission
 
 If and only if all required outcomes are implemented and all required checks pass, commit the work.
 
-Use a concise commit message for v0.24 data analysis review norm pack.
+Use a concise commit message for v0.24.1 proof gap evidence identity contract cleanup.
