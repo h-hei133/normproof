@@ -109,16 +109,14 @@ async function evaluateCompiledObligation(
   }
 
   const result = await evaluateCompiledObligationInternal(compiled, inputs, task, reader);
-  if (result.status !== "satisfied") {
-    const errorGap = getEvidenceErrorGap(inputs, compiled.requiredEvidence);
-    if (errorGap) {
-      return {
-        ...result,
-        status: errorGap.status,
-        reason: errorGap.reason,
-        proofGap: errorGap.proofGap
-      };
-    }
+  const errorGap = getEvidenceErrorGap(inputs, compiled.requiredEvidence);
+  if (errorGap) {
+    return {
+      ...result,
+      status: errorGap.status,
+      reason: errorGap.reason,
+      proofGap: errorGap.proofGap
+    };
   }
   return result;
 }

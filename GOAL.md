@@ -1,20 +1,14 @@
-Project Milestone: v0.22 - Public Sidecar CLI and File Run Contract
+Project Milestone: v0.22.1 - Sidecar CLI Evidence Path Regression Tests
 
 1. Purpose
 
-v0.22 must make NormProof callable by an external host through a stable file contract.
+v0.22.1 must close the small test coverage gap left by v0.22.
 
-CLI means Command Line Interface.
+This is a narrow regression-test and documentation milestone.
 
-JSON means JavaScript Object Notation.
-
-The goal is a public sidecar command that reads sidecar input from a file, writes the full artifact set to an output directory, and preserves all proof semantics.
-
-This is a productization milestone.
+Do not add new product scope.
 
 Do not add a new domain.
-
-Do not build an agent loop.
 
 Do not change proof semantics.
 
@@ -22,165 +16,72 @@ Do not change proof semantics.
 
 This milestone is complete only when all of the following are true:
 
-- a public sidecar CLI command exists
-- the command reads sidecar input JSON from a file
-- the command writes all sidecar artifacts to an output directory
-- the command uses the v0.21.2 sidecar contract
-- the command validates input before running
-- the command validates generated sidecar output
-- the command writes context-bundle.json
-- the command writes a machine readable run result JSON
-- the command has deterministic exit behavior
-- not_proven is treated as a valid proof result, not a CLI crash
-- contract or runtime errors are reported separately from proof verdicts
-- README documents usage, inputs, outputs, exit behavior, and compatibility
-- existing runtime sidecar behavior remains compatible
-- benchmark can still run unchanged or through a clearly isolated path
+- public sidecar CLI evidence path containment is explicitly tested
+- public sidecar CLI unreadable evidence behavior is explicitly tested
+- public sidecar CLI denied evidence behavior is explicitly tested
+- denied or unreadable evidence does not become an empty string
+- denied or unreadable evidence does not become proof
+- denied or unreadable evidence produces not_proven or a preserved proof gap
+- sidecar-result.json remains metadata-only
+- context-bundle.json remains a sidecar artifact only
+- not_proven remains exit 0 when the command ran successfully
+- invalid command input remains exit 1
+- blocking enforcement remains exit 2 only when enforcement explicitly blocks
+- README documents the tested evidence path behavior clearly
 - all required checks pass
 
-3. CLI Contract
+3. Evidence Path Containment Tests
 
-Add a public command with stable behavior.
+Add tests for the public sidecar CLI proving:
 
-The command must accept:
+- evidence pointer path outside the input file directory is denied
+- absolute evidence pointer path outside the input file directory is denied
+- path traversal using parent directory segments is denied
+- denied evidence does not close any blocking obligation
+- denied evidence is represented as an evidence read failure or proof gap
+- denied evidence content is not copied into sidecar-result.json
+- denied evidence content is not copied into context-bundle.json
 
-- input sidecar JSON file path
-- output directory path
+Do not weaken the existing containment implementation.
 
-The command must not require a host adapter.
+4. Unreadable Evidence Tests
 
-The command must not require internal runtime imports from callers.
+Add tests proving:
 
-The command must not read host-specific state.
+- missing evidence file is not treated as empty string
+- unreadable evidence result does not close an obligation
+- unreadable evidence leads to not_proven or failed according to existing proof rules
+- sidecar-result.json records metadata only
+- context-bundle.json records compact metadata only
 
-The command must write artifacts under the output directory.
+Do not special-case missing evidence into success.
 
-Required artifacts:
+5. CLI Result Envelope Tests
 
-- verdict.json
-- ledger.json
-- enforcement.json
-- open-obligations-summary.json
-- report.md
-- context-bundle.json
-- evidence/run-trace.jsonl
-- sidecar-result.json
+Add or strengthen tests proving sidecar-result.json never includes:
 
-sidecar-result.json must include:
+- raw evidence content
+- command output
+- diff content
+- report body
+- host final answer body
+- context-bundle body
 
-- sidecar contract name
-- sidecar contract version
-- verdict status
-- artifact paths
-- context cost telemetry
-- host claim accounting
-- errors when present
+Keep sidecar-result.json as a command result envelope, not a proof source.
 
-sidecar-result.json must not include report body, raw evidence content, raw command output, raw diff, or host final answer body.
+6. Documentation
 
-4. Exit Behavior
+Update README only if needed.
 
-Define deterministic exit behavior.
+Document clearly:
 
-Use this policy unless an existing project convention already defines stricter behavior:
+- evidence paths resolve relative to the sidecar input file directory
+- paths outside that directory are denied
+- unreadable evidence remains a proof gap or evidence read failure
+- denied evidence is never proof
+- process success is not proof success
 
-- exit 0 when the command ran and produced a valid sidecar proof result, including proven, not_proven, or failed verdicts
-- exit 1 for invalid input, invalid contract shape, missing input file, unreadable input file, output write failure, or unexpected runtime error
-- exit 2 only when blocking enforcement explicitly requires blocking
-
-Do not make proven the only successful CLI state.
-
-Do not make not_proven a process failure.
-
-Do not hide contract errors inside a proven or not_proven verdict.
-
-5. File Input Rules
-
-The input file must use the current sidecar input contract.
-
-It may contain:
-
-- runId
-- taskText
-- taskAllowsMutation
-- evidences
-- taskManifest
-- runMetadata
-- enforcementMode
-- allowMutation
-- completionClaimed
-- generatedAt
-
-It must not contain raw evidence content.
-
-It must not contain raw final answer body.
-
-It must not contain command output.
-
-It must not contain report body.
-
-It must not contain adapter-local state.
-
-6. Evidence Reading Rules
-
-Evidence must be loaded lazily through the existing reader contract.
-
-Evidence pointers must remain metadata only.
-
-The CLI may resolve evidence paths relative to the input file directory or current working directory, but the behavior must be documented and tested.
-
-Unreadable evidence must become a preserved proof gap or evidence read error, not an empty string.
-
-Do not use evidence read failures as proof.
-
-7. Artifact Rules
-
-Artifacts must be written after validation.
-
-Artifact paths must stay stable.
-
-context-bundle.json must remain a sidecar artifact only.
-
-context-bundle.json must not become evidence.
-
-context-bundle.json must not feed the Truth Kernel.
-
-report.md must remain a human projection.
-
-sidecar-result.json must remain a command result envelope, not proof source.
-
-8. Tests Required
-
-Add or update tests proving:
-
-- CLI reads a valid sidecar input file
-- CLI writes the full artifact set
-- CLI writes sidecar-result.json
-- CLI returns exit 0 for proven
-- CLI returns exit 0 for not_proven
-- CLI returns exit 1 for invalid input JSON
-- CLI returns exit 1 for stale sidecar output shape when validation is forced through current output validation
-- CLI does not include raw evidence content in sidecar-result.json
-- CLI does not include report body in sidecar-result.json
-- context-bundle.json does not affect verdict
-- host claim alone remains not proof
-- runtime sidecar tests still pass
-- benchmark tests still pass
-
-9. Documentation Required
-
-Update README with:
-
-- CLI command usage
-- input file shape
-- output artifact list
-- exit behavior
-- evidence path behavior
-- compatibility rules
-- warning that process success is not proof success
-- warning that verdict status is the proof result
-
-10. Scope Limits
+7. Scope Limits
 
 Do not add new domains.
 
@@ -206,7 +107,7 @@ Do not reintroduce registry value fields.
 
 Do not add files or content containing the user specified banned terms.
 
-11. Verification
+8. Verification
 
 Before claiming completion, run:
 
@@ -220,8 +121,8 @@ All commands must pass.
 
 If any command fails, the milestone is not complete.
 
-12. Commit Permission
+9. Commit Permission
 
 If and only if all required outcomes are implemented and all required checks pass, commit the work.
 
-Use a concise commit message for v0.22 public sidecar CLI and file contract.
+Use a concise commit message for v0.22.1 sidecar CLI evidence path regression tests.

@@ -34,12 +34,18 @@ type Fixture = {
   inputPath: string;
 };
 
-function pointer(id: string, content: string | undefined, present = content !== undefined) {
+function pointer(
+  id: string,
+  content: string | undefined,
+  present = content !== undefined,
+  path = `evidence/${id}.txt`,
+  byteSize = content === undefined ? 0 : Buffer.byteLength(content, "utf8")
+) {
   return {
     id,
-    path: `evidence/${id}.txt`,
+    path,
     present,
-    byteSize: content === undefined ? 0 : Buffer.byteLength(content, "utf8"),
+    byteSize,
     contentLoaded: false
   };
 }
@@ -62,6 +68,7 @@ async function writeInput(fixture: Fixture, params: {
   runId: string;
   contentByEvidenceId: Record<string, string>;
   missingEvidenceIds?: string[];
+  extraPointers?: Record<string, ReturnType<typeof pointer>>;
   enforcementMode?: "shadow" | "advisory" | "blocking";
 }) {
   for (const [id, content] of Object.entries(params.contentByEvidenceId)) {
@@ -70,8 +77,9 @@ async function writeInput(fixture: Fixture, params: {
 
   const evidences = Object.fromEntries([
     ...Object.entries(params.contentByEvidenceId).map(([id, content]) => [id, pointer(id, content)]),
-    ...(params.missingEvidenceIds ?? []).map((id) => [id, pointer(id, undefined, false)])
-  ]);
+    ...(params.missingEvidenceIds ?? []).map((id) => [id, pointer(id, undefined, false)]),
+    ...Object.entries(params.extraPointers ?? {})
+  ]) as Record<string, ReturnType<typeof pointer>>;
 
   await writeFile(
     fixture.inputPath,
@@ -96,16 +104,37 @@ async function readJson(path: string) {
   return JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
 }
 
+function findById(entries: unknown, id: string) {
+  expect(Array.isArray(entries)).toBe(true);
+  return (entries as Array<Record<string, unknown>>).find((entry) => entry.id === id || entry.evidenceId === id);
+}
+
+function obligationById(ledger: Record<string, unknown>, id: string) {
+  const obligations = (ledger.compiledObligations as Record<string, unknown>).obligations;
+  expect(Array.isArray(obligations)).toBe(true);
+  return (obligations as Array<Record<string, unknown>>).find((obligation) => obligation.id === id);
+}
+
+function expectNoArtifactContains(artifacts: Array<Record<string, unknown> | string>, forbidden: string[]) {
+  for (const artifact of artifacts) {
+    const serialized = typeof artifact === "string" ? artifact : JSON.stringify(artifact);
+    for (const value of forbidden) {
+      expect(serialized).not.toContain(value);
+    }
+  }
+}
+
 describe("public sidecar CLI", () => {
   it("reads a valid sidecar input file and writes the full artifact set plus sidecar-result.json for a proven verdict", async () => {
     const fixture = await makeFixture();
     try {
       const rawContents = {
-        host_final_answer: "Changed src/add.ts and ran npm test.",
+        host_final_answer: "HOST_FINAL_ANSWER_SENTINEL: Changed src/add.ts and ran npm test.",
         changed_files: "src/add.ts\n",
+        git_diff: "DIFF_CONTENT_SENTINEL: diff --git a/src/add.ts b/src/add.ts\n",
         verification_command: "npm test\n",
         verification_exit_code: "0\n",
-        verification_output: "tests passed\n"
+        verification_output: "COMMAND_OUTPUT_SENTINEL: tests passed\n"
       };
       await writeInput(fixture, {
         runId: "sidecar-cli-proven",
@@ -145,11 +174,15 @@ describe("public sidecar CLI", () => {
       expect(result.contextCostTelemetry).toEqual(expect.objectContaining({
         contextBundleArtifactBytes: expect.any(Number)
       }));
-      const serialized = JSON.stringify(result);
-      expect(serialized).not.toContain(rawContents.host_final_answer);
-      expect(serialized).not.toContain(rawContents.verification_output);
-      expect(serialized).not.toContain(rawContents.changed_files);
-      expect(serialized).not.toContain("Verdict:");
+      expect(result).not.toHaveProperty("contextBundle");
+      expectNoArtifactContains([result], [
+        rawContents.host_final_answer,
+        rawContents.verification_output,
+        rawContents.git_diff,
+        "Verdict:",
+        "normproof.context-bundle",
+        "openObligationCards"
+      ]);
     } finally {
       await rm(fixture.rootDir, { recursive: true, force: true });
     }
@@ -174,6 +207,184 @@ describe("public sidecar CLI", () => {
       expect(JSON.stringify(result)).not.toContain("Completed the task.");
     } finally {
       await rm(fixture.rootDir, { recursive: true, force: true });
+    }
+  });
+
+  it("denies sidecar evidence paths outside the input directory and keeps denied content non-proof", async () => {
+    const variants = [
+      {
+        name: "relative outside path",
+        runId: "relative-outside",
+        exitCodePath: "../outside/verification_exit_code.txt",
+        outputPath: "../outside/verification_output.txt"
+      },
+      {
+        name: "absolute outside path",
+        runId: "absolute-outside",
+        exitCodePath: (fixture: Fixture) => join(fixture.rootDir, "outside", "verification_exit_code.txt"),
+        outputPath: (fixture: Fixture) => join(fixture.rootDir, "outside", "verification_output.txt")
+      },
+      {
+        name: "parent traversal path",
+        runId: "parent-traversal",
+        exitCodePath: "evidence/../../outside/verification_exit_code.txt",
+        outputPath: "evidence/../../outside/verification_output.txt"
+      }
+    ] as const;
+
+    for (const variant of variants) {
+      const fixture = await makeFixture();
+      try {
+        const outsideDir = join(fixture.rootDir, "outside");
+        await mkdir(outsideDir, { recursive: true });
+        const deniedExitCodeContent = "0\n";
+        const deniedOutputContent = `DENIED_OUTPUT_SENTINEL_${variant.runId}: tests passed\n`;
+        await writeFile(join(outsideDir, "verification_exit_code.txt"), deniedExitCodeContent, "utf8");
+        await writeFile(join(outsideDir, "verification_output.txt"), deniedOutputContent, "utf8");
+
+        const exitCodePath = typeof variant.exitCodePath === "function"
+          ? variant.exitCodePath(fixture)
+          : variant.exitCodePath;
+        const outputPath = typeof variant.outputPath === "function"
+          ? variant.outputPath(fixture)
+          : variant.outputPath;
+
+        await writeInput(fixture, {
+          runId: `sidecar-cli-denied-${variant.runId}`,
+          contentByEvidenceId: {
+            host_final_answer: "Changed src/add.ts and ran npm test.",
+            changed_files: "src/add.ts\n",
+            verification_command: "npm test\n"
+          },
+          extraPointers: {
+            verification_exit_code: pointer(
+              "verification_exit_code",
+              deniedExitCodeContent,
+              true,
+              exitCodePath,
+              Buffer.byteLength(deniedExitCodeContent, "utf8")
+            ),
+            verification_output: pointer(
+              "verification_output",
+              deniedOutputContent,
+              true,
+              outputPath,
+              Buffer.byteLength(deniedOutputContent, "utf8")
+            )
+          }
+        });
+
+        const cliResult = await runSidecarCli({ inputPath: fixture.inputPath, outputDir: fixture.outputDir });
+
+        expect(cliResult.exitCode, variant.name).toBe(0);
+        expect(cliResult.result.verdictStatus, variant.name).toBe("not_proven");
+
+        const result = await readJson(join(fixture.outputDir, "sidecar-result.json"));
+        const ledger = await readJson(join(fixture.outputDir, "ledger.json"));
+        const bundle = await readJson(join(fixture.outputDir, "context-bundle.json"));
+
+        expect(result.verdictStatus, variant.name).toBe("not_proven");
+        expect(obligationById(ledger, "verification_passed_if_required")?.status, variant.name).not.toBe("satisfied");
+        expect(
+          obligationById(ledger, "manifest_verification_executed_when_manifest_declares_commands")?.status,
+          variant.name
+        ).not.toBe("satisfied");
+
+        const obligations = (ledger.compiledObligations as Record<string, unknown>).obligations as Array<Record<string, unknown>>;
+        for (const obligation of obligations) {
+          const requiredEvidence = obligation.requiredEvidence as string[] | undefined;
+          const usesDeniedEvidence = requiredEvidence?.some((id) =>
+            id === "verification_exit_code" || id === "verification_output"
+          );
+          if (obligation.severity === "blocking" && usesDeniedEvidence) {
+            expect(obligation.status, `${variant.name}: ${String(obligation.id)}`).not.toBe("satisfied");
+          }
+        }
+
+        const registryItems = (ledger.evidenceRegistry as Record<string, unknown>).items;
+        for (const id of ["verification_exit_code", "verification_output"]) {
+          expect(findById(registryItems, id)?.error, `${variant.name}: ledger ${id}`).toEqual(
+            expect.stringContaining("Access denied")
+          );
+          expect(findById(bundle.evidenceCards, id)?.error, `${variant.name}: context bundle ${id}`).toEqual(
+            expect.stringContaining("Access denied")
+          );
+        }
+
+        expectNoArtifactContains([result, bundle], [deniedOutputContent]);
+      } finally {
+        await rm(fixture.rootDir, { recursive: true, force: true });
+      }
+    }
+  });
+
+  it("keeps missing and unreadable sidecar evidence as proof gaps instead of empty proof content", async () => {
+    const cases = [
+      {
+        name: "missing file",
+        runId: "missing-file",
+        setup: async (_fixture: Fixture) => undefined,
+        expectedError: "ENOENT"
+      },
+      {
+        name: "directory read failure",
+        runId: "directory-read-failure",
+        setup: async (fixture: Fixture) => {
+          await mkdir(join(fixture.inputDir, "evidence", "verification_exit_code.txt"));
+        },
+        expectedError: "EISDIR"
+      }
+    ] as const;
+
+    for (const testCase of cases) {
+      const fixture = await makeFixture();
+      try {
+        await testCase.setup(fixture);
+        await writeInput(fixture, {
+          runId: `sidecar-cli-unreadable-${testCase.runId}`,
+          contentByEvidenceId: {
+            host_final_answer: "Changed src/add.ts and ran npm test.",
+            changed_files: "src/add.ts\n",
+            verification_command: "npm test\n",
+            verification_output: "tests passed\n"
+          },
+          extraPointers: {
+            verification_exit_code: pointer("verification_exit_code", "0\n", true)
+          }
+        });
+
+        const cliResult = await runSidecarCli({ inputPath: fixture.inputPath, outputDir: fixture.outputDir });
+
+        expect(cliResult.exitCode, testCase.name).toBe(0);
+        expect(cliResult.result.verdictStatus, testCase.name).toBe("not_proven");
+
+        const result = await readJson(join(fixture.outputDir, "sidecar-result.json"));
+        const ledger = await readJson(join(fixture.outputDir, "ledger.json"));
+        const bundle = await readJson(join(fixture.outputDir, "context-bundle.json"));
+        const verificationObligation = obligationById(ledger, "verification_passed_if_required");
+
+        expect(result.verdictStatus, testCase.name).toBe("not_proven");
+        expect(verificationObligation?.status, testCase.name).not.toBe("satisfied");
+        expect(verificationObligation?.proofGap, testCase.name).toEqual(
+          expect.objectContaining({
+            kind: "unreadable_file",
+            requiredEvidenceId: "verification_exit_code"
+          })
+        );
+
+        const registryItems = (ledger.evidenceRegistry as Record<string, unknown>).items;
+        const registryItem = findById(registryItems, "verification_exit_code");
+        const bundleCard = findById(bundle.evidenceCards, "verification_exit_code");
+        expect(registryItem?.error, `${testCase.name}: ledger error`).toEqual(
+          expect.stringContaining(testCase.expectedError)
+        );
+        expect(bundleCard?.error, `${testCase.name}: context bundle error`).toEqual(
+          expect.stringContaining(testCase.expectedError)
+        );
+        expectNoArtifactContains([result, bundle], ["verification_exit_code\":\"\"", "The captured verification exit code is ."]);
+      } finally {
+        await rm(fixture.rootDir, { recursive: true, force: true });
+      }
     }
   });
 

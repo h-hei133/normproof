@@ -58,7 +58,7 @@ export function isEvidencePresent(inputs: RunInputs, evId: string): boolean {
 /**
  * Maps a raw evidence error string to a structured proof gap kind and reason.
  */
-export function mapEvidenceErrorToGap(rawEvId: string, err: string): { kind: ProofGapKind; reason: string } {
+export function mapEvidenceErrorToGap(rawEvId: string, err: string): CompiledProofGap {
   let kind: ProofGapKind = "missing_evidence";
   let reason = `Required evidence ${rawEvId} failed: ${err}`;
 
@@ -79,7 +79,7 @@ export function mapEvidenceErrorToGap(rawEvId: string, err: string): { kind: Pro
     reason = `Failed to read evidence file ${rawEvId}: ${err}`;
   }
 
-  return { kind, reason };
+  return { kind, reason, requiredEvidenceId: rawEvId };
 }
 
 /**

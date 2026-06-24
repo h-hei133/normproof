@@ -6,15 +6,15 @@
   "falseCompleteCaughtCount": 4,
   "missingProofSurfacedCount": 3,
   "failedVerificationSurfacedCount": 1,
-  "averageFullContextEstimatedBytes": 34871.33,
+  "averageFullContextEstimatedBytes": 34927.67,
   "averageMinimalContextEstimatedBytes": 1138.5,
-  "averageOmittedEstimatedBytes": 33732.83,
+  "averageOmittedEstimatedBytes": 33789.17,
   "averageContextBundleArtifactBytes": 8733.83,
-  "averageContextBundleEstimatedBytesOmitted": 25627.67,
+  "averageContextBundleEstimatedBytesOmitted": 25684,
   "averageFullCardsBundleBytes": 9243.67,
   "averageBlockingOnlyBundleBytes": 6962.83,
-  "averageFullCardsBundleEstimatedBytesOmitted": 25627.67,
-  "averageBlockingOnlyBundleEstimatedBytesOmitted": 27908.5,
+  "averageFullCardsBundleEstimatedBytesOmitted": 25684,
+  "averageBlockingOnlyBundleEstimatedBytesOmitted": 27964.83,
   "cases": [
     {
       "id": "read-only-sufficient-evidence",
@@ -536,11 +536,11 @@
         "failedObligationCount": 0,
         "proofGapCount": 19,
         "reportArtifactBytes": 9667,
-        "ledgerArtifactBytes": 31679,
+        "ledgerArtifactBytes": 32017,
         "contextBundleArtifactBytes": 13975,
-        "fullContextEstimatedBytes": 43707,
+        "fullContextEstimatedBytes": 44045,
         "minimalContextEstimatedBytes": 2082,
-        "omittedEstimatedBytes": 41625
+        "omittedEstimatedBytes": 41963
       },
       "contextBundleStats": {
         "contextBundleArtifactBytes": 13975,
@@ -555,9 +555,9 @@
         "blockingOnlyProofGapCardCount": 19,
         "terminalBlockingGapCount": 19,
         "diagnosticGapCount": 0,
-        "estimatedBytesOmittedVsFullContext": 32016,
-        "fullCardsEstimatedBytesOmitted": 32016,
-        "blockingOnlyEstimatedBytesOmitted": 32629
+        "estimatedBytesOmittedVsFullContext": 32354,
+        "fullCardsEstimatedBytesOmitted": 32354,
+        "blockingOnlyEstimatedBytesOmitted": 32967
       }
     }
   ]
