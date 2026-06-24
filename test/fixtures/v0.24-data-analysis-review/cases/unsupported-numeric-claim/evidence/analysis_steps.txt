@@ -1,0 +1,1 @@
+Load monthly revenue, group by region, compare year over year.

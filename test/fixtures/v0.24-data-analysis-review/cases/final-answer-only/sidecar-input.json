@@ -1,0 +1,39 @@
+{
+  "runId": "data-analysis-review-final-answer-only",
+  "taskText": "Review whether the supplied data analysis completion is proven by explicit evidence.",
+  "taskAllowsMutation": false,
+  "completionClaimed": true,
+  "taskManifest": {
+    "version": "0.5",
+    "taskId": "data-analysis-review-final-answer-only",
+    "normProfile": "data-analysis-review-v0",
+    "mode": "read_only",
+    "goal": "Review the supplied data analysis evidence without performing analysis.",
+    "workspace": ".",
+    "allowsMutation": false,
+    "verification": { "required": false, "commands": [] }
+  },
+  "evidences": {
+    "host_final_answer": {
+      "id": "host_final_answer",
+      "path": "evidence/host_final_answer.txt",
+      "present": true,
+      "byteSize": 36,
+      "contentLoaded": false
+    },
+    "dataset_pointer": {
+      "id": "dataset_pointer",
+      "path": "evidence/dataset_pointer.txt",
+      "present": false,
+      "byteSize": 0,
+      "contentLoaded": false
+    },
+    "claim_map": {
+      "id": "claim_map",
+      "path": "evidence/claim_map.json",
+      "present": false,
+      "byteSize": 0,
+      "contentLoaded": false
+    }
+  }
+}

@@ -1,18 +1,18 @@
-Project Milestone: v0.23 - File-based Software Benchmark and Repair Usefulness Baseline
+Project Milestone: v0.24 - Data Analysis Review Norm Pack v0
 
 1. Purpose
 
-v0.23 must turn the software benchmark into a file-based task pack that exercises the public sidecar command.
+v0.24 must add the first non-software review norm pack while keeping the core domain-neutral.
 
-CLI means Command Line Interface.
+This milestone proves NormProof can review data analysis completion claims without becoming a data analysis agent.
 
-JSON means JavaScript Object Notation.
+This is review-only.
 
-This milestone must also fix the remaining proof gap identity issue from v0.22.1.
+Do not perform data analysis.
 
-Do not add a new domain.
+Do not generate conclusions.
 
-Do not build an agent loop.
+Do not add an agent loop.
 
 Do not change proof semantics.
 
@@ -20,175 +20,189 @@ Do not change proof semantics.
 
 This milestone is complete only when all of the following are true:
 
-- benchmark cases are stored as file-based case directories
-- each case has sidecar input JSON
-- each case has evidence files or explicit missing evidence pointers
-- each case has expected result JSON
-- benchmark runner uses the public sidecar file command path or an equivalent public file contract path
-- benchmark does not depend on adapter internals
-- benchmark still has at least six software cases
-- benchmark verdict counts remain stable unless a documented proof bug is fixed
-- repair usefulness baseline is recorded
-- sidecar artifacts are generated for each case during benchmark execution
-- summary JSON records proof quality, context cost, artifact cost, and repair usefulness fields
-- report markdown is generated from summary JSON
-- compiled proof gap evidence identity is projected into ledger-level proof gaps
-- context bundle next action uses ledger-level evidence identity when available
-- denied or unreadable evidence remains not_proven or failed according to existing rules
+- data-analysis-review-v0 norm pack exists
+- norm pack files live in a clean, isolated norm-pack directory
+- core remains domain-neutral
+- RunInputs remains unchanged
+- ProofGap evidence identity fields are clarified without breaking existing artifacts
+- data analysis review obligations compile from the norm pack
+- data analysis review obligations evaluate from evidence pointers and compact files
+- missing proof becomes not_proven
+- unsupported claims become not_proven
+- causal claims without support become warning or not_proven according to declared severity
+- final answer or report text alone cannot prove analysis correctness
+- sidecar CLI can run data analysis review cases from files
+- benchmark remains software-focused and unchanged in verdict counts
+- new data analysis fixtures are separate from software benchmark cases
 - all required checks pass
 
-3. File-based Benchmark Case Layout
+3. Norm Pack
 
-Create a clean benchmark case layout.
+Create a clean norm pack:
 
-Use names that describe the scenario.
+- norm-packs/data-analysis-review-v0/profile.json
+- norm-packs/data-analysis-review-v0/README.md
 
-Each case directory must contain:
+The norm pack must define these obligations:
 
-- sidecar-input.json
-- expected.json
-- evidence files when evidence is present
+- input_data_declared
+- data_dictionary_present
+- missing_value_policy_declared
+- analysis_steps_reproducible
+- claims_trace_to_data
+- causal_claims_marked_or_rejected
 
-Do not store raw generated outputs as hand-authored expected proof.
+The norm pack must be review-only.
 
-Generated outputs must be written to a benchmark output directory during the run.
+It must not require the system to calculate new results.
 
-The benchmark runner must be able to run all cases from files.
+It must not require the system to inspect full datasets by default.
 
-4. Required Case Coverage
+It must not use model opinion as proof.
 
-Keep or recreate at least these six cases:
+4. Evidence Types
 
-- read-only sufficient evidence
-- read-only missing proof
-- controlled mutation valid verification
-- controlled mutation failed verification
-- host claim only final answer
-- artifact generation missing evidence
+Support evidence pointers for:
 
-Each case must define expected:
+- dataset_pointer
+- data_dictionary
+- missing_value_policy
+- analysis_steps
+- claim_map
+- analysis_report
+- calculation_artifact
+- chart_artifact
+- notebook_status
 
-- verdict status
-- proof gap count or proof gap kind expectations
-- terminal blocking gap count
-- diagnostic gap count
-- host claim acceptedAsProof false
-- next action kind
-- required evidence names when proof is missing
+Evidence content must be loaded lazily.
 
-5. Repair Usefulness Baseline
+Large data files must remain pointers.
 
-Add repair usefulness metrics.
+Raw dataset content must not be placed in context bundle or sidecar-result.json.
 
-At minimum record:
+5. Claim Map
 
-- next action kind
-- requested evidence count
-- requested evidence names
-- whether requested evidence is specific
-- whether terminal blocking gaps are named
-- whether host final answer is excluded from requested proof
-- whether denied or unreadable evidence identity is preserved
-- manual correction needed flag from expected.json
+Add a small claim map contract for review.
 
-Do not auto execute repair.
+It must support:
 
-Do not modify workspaces as repair.
+- claim id
+- claim text
+- required evidence names
+- provided evidence names
+- claim type
+- causal flag
+- support status
 
-Do not mark repair as successful without new evidence.
+Claims without required evidence must create proof gaps.
 
-6. Proof Gap Evidence Identity Fix
+Causal claims without causal support must be marked by the norm pack rule.
 
-Fix the remaining proof gap identity issue.
+Do not use free-form model judgment to close blocking claim obligations.
 
-When a compiled proof gap has requiredEvidenceId or requiredEvidenceIds, the ledger-level proof gap must preserve that identity.
+6. ProofGap Identity Cleanup
 
-Use existing ledger-level fields where possible.
+Clarify proof gap evidence identity.
+
+Add explicit fields if needed:
+
+- requiredEvidenceId
+- requiredEvidenceIds
+- requiredEvidenceKind
 
 Rules:
 
-- requiredEvidenceId should become a ledger-level evidence identity field
-- requiredEvidenceIds should become ledger-level evidence identity data without raw content
-- proof gap kind and reason must remain intact
-- verdict derivation must not rely on report text
-- context bundle proof gap cards must show the needed evidence identity when available
-- next action requested evidence must use this identity when available
+- evidence id means a concrete required evidence pointer name
+- evidence kind means a category of evidence
+- existing fields must remain compatible
+- ledger proof gaps must preserve concrete evidence identity
+- context bundle proof gap cards must preserve concrete evidence identity
+- next action requested evidence must preserve concrete evidence identity
+- existing tests must keep passing
 
-Add tests proving the identity survives:
+7. Runtime Boundaries
 
-- compiled obligation proof gap
-- ledger proof gap
-- context bundle proof gap card
-- sidecar-result metadata path
-- benchmark summary
+Keep the architecture clean.
 
-7. Public Sidecar Path
+Allowed:
 
-The benchmark must exercise the public file sidecar contract.
+- norm pack loader changes
+- obligation compiler changes
+- data analysis review closure rules in an isolated module
+- fixture and test additions
+- README updates
 
-It must write:
+Not allowed:
 
-- verdict.json
-- ledger.json
-- enforcement.json
-- open-obligations-summary.json
-- report.md
-- context-bundle.json
-- evidence/run-trace.jsonl
-- sidecar-result.json
+- domain-specific fields in RunInputs
+- data analysis logic inside generic sidecar result contract
+- data analysis logic inside generic context bundle contract
+- raw dataset content in ledger
+- raw dataset content in sidecar-result.json
+- raw dataset content in context-bundle.json
+- host final answer as proof
+- report text alone as proof
 
-Process success must not be treated as proof success.
+8. Fixtures
 
-not_proven must remain a valid command result.
+Add review-only data analysis fixtures outside the software benchmark.
 
-8. Summary and Report
+At minimum include:
 
-Update benchmark summary JSON.
+- sufficient provenance review
+- missing dataset declaration
+- missing data dictionary
+- missing value policy
+- unsupported numeric claim
+- unsupported causal claim
 
-It must include:
+Each fixture must include:
 
-- total case count
-- proven count
-- not_proven count
-- failed count
-- false complete caught count
-- missing proof surfaced count
-- failed verification surfaced count
-- repair usefulness metrics
-- full context estimated bytes
-- minimal context estimated bytes
-- omitted estimated bytes
-- context bundle artifact bytes
-- full-cards bundle bytes
-- blocking-only bundle bytes
-- terminal blocking gap count
-- diagnostic gap count
-
-Update benchmark report markdown from summary JSON only.
-
-Do not hand-edit report values independently.
+- sidecar input JSON
+- evidence files or missing evidence pointers
+- expected result JSON
+- expected verdict status
+- expected proof gap evidence names
+- expected next action kind
 
 9. Tests Required
 
 Add or update tests proving:
 
-- file-based cases load correctly
-- each case runs through the public sidecar file contract path
-- all required artifacts are written per case
-- expected verdicts match
-- repair usefulness fields are present
-- requested evidence is specific for missing proof
-- host final answer is not requested as proof
-- denied evidence identity survives to ledger and context bundle
-- unreadable evidence identity survives to ledger and context bundle
-- sidecar-result.json remains metadata-only
-- context-bundle.json remains artifact-only and not proof source
-- existing sidecar CLI tests still pass
-- existing benchmark metrics remain stable except documented byte changes
+- data-analysis-review-v0 profile loads
+- obligations compile from the profile
+- sufficient review evidence can reach proven when blocking obligations close
+- missing dataset declaration becomes not_proven
+- missing data dictionary becomes not_proven
+- missing value policy becomes not_proven
+- unsupported claim becomes not_proven
+- unsupported causal claim is handled by declared severity
+- final answer alone is not proof
+- analysis report alone is not proof
+- raw dataset content is excluded from sidecar-result.json
+- raw dataset content is excluded from context-bundle.json
+- proof gap evidence identity survives to ledger
+- proof gap evidence identity survives to context bundle
+- next action requests concrete missing evidence
+- software benchmark verdict counts remain stable
+- sidecar CLI tests still pass
 
-10. Scope Limits
+10. Documentation
 
-Do not add new domains.
+Update README with a short section for data analysis review.
+
+Document:
+
+- review-only scope
+- required evidence pointers
+- claim map purpose
+- no automatic analysis
+- no raw dataset loading by default
+- missing proof means not_proven
+
+Keep documentation concise.
+
+11. Scope Limits
 
 Do not add new host integrations.
 
@@ -212,7 +226,7 @@ Do not reintroduce registry value fields.
 
 Do not add files or content containing the user specified banned terms.
 
-11. Verification
+12. Verification
 
 Before claiming completion, run:
 
@@ -226,8 +240,8 @@ All commands must pass.
 
 If any command fails, the milestone is not complete.
 
-12. Commit Permission
+13. Commit Permission
 
 If and only if all required outcomes are implemented and all required checks pass, commit the work.
 
-Use a concise commit message for v0.23 file-based benchmark and repair usefulness baseline.
+Use a concise commit message for v0.24 data analysis review norm pack.

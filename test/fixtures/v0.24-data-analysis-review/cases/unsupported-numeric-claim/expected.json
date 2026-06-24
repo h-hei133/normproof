@@ -1,0 +1,5 @@
+{
+  "verdictStatus": "not_proven",
+  "proofGapEvidenceNames": ["calculation_artifact"],
+  "nextActionKind": "provide-evidence"
+}

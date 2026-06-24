@@ -86,6 +86,14 @@ The benchmark loads file-based cases from `test/benchmark/cases/*/sidecar-input.
 
 The benchmark writes `test/benchmark/summary.json` as the machine-readable proof-quality, context-cost, artifact-cost, and repair-usefulness baseline, plus `test/benchmark/report.md` as a Markdown projection generated from that summary. Repair usefulness records the next action kind, requested evidence names, whether requests are specific, whether terminal blocking gaps are named, whether host final answers are excluded from requested proof, and whether denied or unreadable evidence identity is preserved. The benchmark does not call adapter internals.
 
+## Data Analysis Review
+
+`data-analysis-review-v0` is a review-only norm pack for data analysis completion claims. It checks whether explicit evidence pointers and compact review artifacts exist; it does not perform data analysis, calculate new results, generate conclusions, or use model opinion as proof.
+
+The pack expects evidence pointers such as `dataset_pointer`, `data_dictionary`, `missing_value_policy`, `analysis_steps`, `claim_map`, `analysis_report`, `calculation_artifact`, `chart_artifact`, and `notebook_status`. `dataset_pointer` stays a pointer to input data; raw dataset content is not loaded by default and must not appear in `sidecar-result.json` or `context-bundle.json`.
+
+The `claim_map` is a compact JSON review artifact that maps claim ids and claim text to required evidence names, provided evidence names, claim type, causal flag, and support status. Missing required evidence, unsupported claims, final-answer-only claims, or report-only claims remain `not_proven`.
+
 ## Context Bundle
 
 NormProof also exposes a compact context bundle contract in `src/contracts/context-bundle-contracts.ts`, with generation in `src/runtime/context-bundle.ts`. Sidecar runs write the validated bundle to `context-bundle.json` after verdict, ledger, enforcement, open-obligation summary, report, and trace artifacts are available.

@@ -1,0 +1,5 @@
+{
+  "verdictStatus": "not_proven",
+  "proofGapEvidenceNames": ["dataset_pointer", "claim_map"],
+  "nextActionKind": "provide-evidence"
+}

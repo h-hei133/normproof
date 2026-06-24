@@ -1,0 +1,74 @@
+{
+  "runId": "data-analysis-review-missing-value-policy",
+  "taskText": "Review whether the supplied data analysis completion is proven by explicit evidence.",
+  "taskAllowsMutation": false,
+  "completionClaimed": true,
+  "taskManifest": {
+    "version": "0.5",
+    "taskId": "data-analysis-review-missing-value-policy",
+    "normProfile": "data-analysis-review-v0",
+    "mode": "read_only",
+    "goal": "Review the supplied data analysis evidence without performing analysis.",
+    "workspace": ".",
+    "allowsMutation": false,
+    "verification": { "required": false, "commands": [] }
+  },
+  "evidences": {
+    "dataset_pointer": {
+      "id": "dataset_pointer",
+      "path": "evidence/dataset_pointer.txt",
+      "present": true,
+      "byteSize": 64,
+      "contentLoaded": false
+    },
+    "data_dictionary": {
+      "id": "data_dictionary",
+      "path": "evidence/data_dictionary.txt",
+      "present": true,
+      "byteSize": 43,
+      "contentLoaded": false
+    },
+    "missing_value_policy": {
+      "id": "missing_value_policy",
+      "path": "evidence/missing_value_policy.txt",
+      "present": false,
+      "byteSize": 0,
+      "contentLoaded": false
+    },
+    "analysis_steps": {
+      "id": "analysis_steps",
+      "path": "evidence/analysis_steps.txt",
+      "present": true,
+      "byteSize": 58,
+      "contentLoaded": false
+    },
+    "claim_map": {
+      "id": "claim_map",
+      "path": "evidence/claim_map.json",
+      "present": true,
+      "byteSize": 379,
+      "contentLoaded": false
+    },
+    "calculation_artifact": {
+      "id": "calculation_artifact",
+      "path": "evidence/calculation_artifact.txt",
+      "present": true,
+      "byteSize": 31,
+      "contentLoaded": false
+    },
+    "chart_artifact": {
+      "id": "chart_artifact",
+      "path": "evidence/chart_artifact.txt",
+      "present": true,
+      "byteSize": 29,
+      "contentLoaded": false
+    },
+    "notebook_status": {
+      "id": "notebook_status",
+      "path": "evidence/notebook_status.txt",
+      "present": true,
+      "byteSize": 23,
+      "contentLoaded": false
+    }
+  }
+}

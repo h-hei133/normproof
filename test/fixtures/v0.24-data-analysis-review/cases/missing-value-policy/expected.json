@@ -1,0 +1,5 @@
+{
+  "verdictStatus": "not_proven",
+  "proofGapEvidenceNames": ["missing_value_policy"],
+  "nextActionKind": "provide-evidence"
+}

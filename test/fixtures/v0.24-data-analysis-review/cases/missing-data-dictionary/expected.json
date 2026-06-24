@@ -1,0 +1,5 @@
+{
+  "verdictStatus": "not_proven",
+  "proofGapEvidenceNames": ["data_dictionary"],
+  "nextActionKind": "provide-evidence"
+}
