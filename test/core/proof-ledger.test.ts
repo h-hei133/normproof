@@ -424,4 +424,71 @@ describe("buildProofLedger", () => {
       ])
     );
   });
+
+  it("exposes compact claim binding records from compiled obligations", async () => {
+    const compiledObligations = compiledDocumentWithGap({
+      obligationId: "claims_trace_to_data",
+      requiredEvidence: ["claim_map"],
+      proofGap: {
+        kind: "missing_evidence",
+        reason: "Claim claim_revenue_change is missing calculation_artifact.",
+        claimId: "claim_revenue_change",
+        requiredEvidenceId: "calculation_artifact"
+      }
+    });
+    compiledObligations.obligations[0].claimBindings = [
+      {
+        claimId: "claim_revenue_change",
+        claimType: "numeric",
+        domain: "data-analysis-review",
+        supportStatus: "unsupported",
+        requiredEvidenceIds: ["calculation_artifact"],
+        providedEvidenceIds: [],
+        missingEvidenceIds: ["calculation_artifact"],
+        bindingStatus: "missing"
+      }
+    ];
+
+    const ledger = await buildProofLedger(
+      baseVerdict({
+        status: "partial",
+        obligations: [
+          {
+            id: "claims_trace_to_data",
+            title: "Claim map traces non-causal claims to evidence",
+            blocking: true,
+            status: "missing",
+            evidenceIds: ["claim_map"],
+            reason: "Claim claim_revenue_change is missing calculation_artifact."
+          }
+        ]
+      }),
+      dummyReader,
+      {
+        inputs: runInputs({ claim_map: pointer("claim_map", { present: true, byteSize: 16 }) }),
+        compiledObligations,
+        generatedAt: "2026-06-11T00:00:00.000Z"
+      }
+    );
+
+    expect(ledger.claimBindings).toEqual([
+      expect.objectContaining({
+        claimId: "claim_revenue_change",
+        claimType: "numeric",
+        domain: "data-analysis-review",
+        supportStatus: "unsupported",
+        requiredEvidenceIds: ["calculation_artifact"],
+        providedEvidenceIds: [],
+        missingEvidenceIds: ["calculation_artifact"],
+        bindingStatus: "missing",
+        linkedObligationIds: ["claims_trace_to_data"]
+      })
+    ]);
+    expect(ledger.proofGaps).toContainEqual(
+      expect.objectContaining({
+        claimId: "claim_revenue_change",
+        requiredEvidenceId: "calculation_artifact"
+      })
+    );
+  });
 });

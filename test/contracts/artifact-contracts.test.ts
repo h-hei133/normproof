@@ -316,6 +316,57 @@ describe("artifact contracts", () => {
     expect(result.errors).toEqual([]);
   });
 
+  it("accepts compact ledger claim binding records and rejects raw content carriers", async () => {
+    const ledger = await buildProofLedger(verdict(), dummyReader, {
+      inputs: runInputs(),
+      generatedAt: "2026-06-11T00:00:00.000Z"
+    });
+    const valid = validateLedgerArtifact(
+      {
+        ...ledger,
+        claimBindings: [
+          {
+            claimId: "claim_revenue_change",
+            claimType: "numeric",
+            domain: "data-analysis-review",
+            supportStatus: "unsupported",
+            requiredEvidenceIds: ["calculation_artifact"],
+            providedEvidenceIds: [],
+            missingEvidenceIds: ["calculation_artifact"],
+            bindingStatus: "missing",
+            linkedObligationIds: ["claims_trace_to_data"]
+          }
+        ]
+      },
+      "ledger.json"
+    );
+    const invalid = validateLedgerArtifact(
+      {
+        ...ledger,
+        claimBindings: [
+          {
+            claimId: "claim_revenue_change",
+            claimType: "numeric",
+            domain: "data-analysis-review",
+            supportStatus: "unsupported",
+            requiredEvidenceIds: ["calculation_artifact"],
+            providedEvidenceIds: [],
+            missingEvidenceIds: ["calculation_artifact"],
+            bindingStatus: "missing",
+            linkedObligationIds: ["claims_trace_to_data"],
+            content: "raw report text"
+          }
+        ]
+      },
+      "ledger.json"
+    );
+
+    expect(valid.status).toBe("pass");
+    expect(valid.errors).toEqual([]);
+    expect(invalid.status).toBe("fail");
+    expect(invalid.errors).toContain("claimBindings[0] contains unexpected property: content");
+  });
+
   it("rejects proof gaps with invalid required evidence identity field types", async () => {
     const ledger = await buildProofLedger(verdict(), dummyReader, {
       inputs: runInputs(),

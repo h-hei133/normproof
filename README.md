@@ -92,7 +92,9 @@ The benchmark writes `test/benchmark/summary.json` as the machine-readable proof
 
 The pack expects evidence pointers such as `dataset_pointer`, `data_dictionary`, `missing_value_policy`, `analysis_steps`, `claim_map`, `analysis_report`, `calculation_artifact`, `chart_artifact`, and `notebook_status`. `dataset_pointer` stays a pointer to input data; raw dataset content is not loaded by default and must not appear in `sidecar-result.json` or `context-bundle.json`.
 
-The `claim_map` is a compact JSON review artifact that maps claim ids and claim text to required evidence names, provided evidence names, claim type, causal flag, and support status. Missing required evidence, unsupported claims, final-answer-only claims, or report-only claims remain `not_proven`.
+The `claim_map` uses the generic compact claim map contract: `version` plus `claims`, where each claim has `id`, compact `text`, `claimType`, `domain`, `requiredEvidenceIds`, `providedEvidenceIds`, and `supportStatus`. The generic claim binding runtime binds these metadata records to evidence pointers for review norm packs, including `data-analysis-review-v0`.
+
+Claim text is not proof, final answer text is not claim proof, and `supportStatus` is not proof without the required evidence ids. Missing required evidence, unsupported claims, final-answer-only claims, or report-only claims remain `not_proven`. Raw dataset content, report bodies, command output, diff content, host final answer bodies, and other raw content carriers must not be copied into `claim_map`, `sidecar-result.json`, or `context-bundle.json`.
 
 ## Context Bundle
 

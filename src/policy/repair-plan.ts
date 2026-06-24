@@ -7,6 +7,7 @@ export type RepairPlanItem = {
   id: string;
   obligationId: string;
   obligationTitle: string;
+  claimId?: string;
   gapType: ProofGapKind;
   bindingId?: string;
   blocking: boolean;
@@ -89,6 +90,7 @@ export function generateRepairPlan(
       id: `repair-${index + 1}`,
       obligationId: gap.obligationId,
       obligationTitle: obligation?.title ?? gap.obligationId,
+      ...(gap.claimId ? { claimId: gap.claimId } : {}),
       gapType: gap.kind,
       ...(bindingMatch ? { bindingId: bindingMatch.bindingId } : {}),
       blocking: obligation?.blocking ?? false,

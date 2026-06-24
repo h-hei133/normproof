@@ -304,6 +304,56 @@ describe("repair-plan artifact contract", () => {
     });
   });
 
+  it("accepts every current proof gap kind in repair plan validation", async () => {
+    const kinds: ProofGapKind[] = [
+      "missing_evidence",
+      "missing_verification_command",
+      "missing_verification_output",
+      "missing_verification_exit_code",
+      "captured_command_mismatch",
+      "declared_command_not_executed",
+      "verification_failed",
+      "untrusted_evidence",
+      "mutation_not_accounted",
+      "unexpected_mutation",
+      "unauthorized_mutation",
+      "insufficient_final_answer_claim",
+      "weak_evidence",
+      "stale_evidence",
+      "irrelevant_evidence",
+      "contradictory_evidence",
+      "untrusted_source",
+      "artifact_unbound",
+      "human_authority_required",
+      "missing_file",
+      "unreadable_file",
+      "oversized_file",
+      "invalid_content"
+    ];
+
+    for (const kind of kinds) {
+      const obligationStatus = kind === "verification_failed" ? "failed" : "open";
+      const plan = generateRepairPlan(
+        ledgerWithGap(
+          gap(kind, `Proof gap ${kind} remains.`, {
+            claimId: "claim_revenue_change",
+            requiredEvidenceId: "calculation_artifact"
+          }),
+          { obligationStatus }
+        ),
+        { createdAt: stableTimestamp }
+      );
+      const result = validateRepairPlanArtifact(plan, `${kind}-repair-plan.json`);
+
+      expect(result.status, kind).toBe("pass");
+      expect(result.errors, kind).toEqual([]);
+      expect(plan.items[0]).toMatchObject({
+        claimId: "claim_revenue_change",
+        gapType: kind
+      });
+    }
+  });
+
   it("fails repair plans with invalid items", async () => {
     const result = validateRepairPlanArtifact(
       {

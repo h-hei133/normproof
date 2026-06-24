@@ -76,6 +76,7 @@ function validBundle() {
       }
     ],
     failedObligationCards: [],
+    claimCards: [],
     proofGapCards: [
       {
         obligationId: "verification_passed",
@@ -102,7 +103,8 @@ function validBundle() {
     nextActionRequest: {
       kind: "provide-evidence",
       message: "Provide deterministic evidence for: verification_output.",
-      requestedEvidence: ["verification_output"]
+      requestedEvidence: ["verification_output"],
+      requestedClaimIds: []
     },
     omittedContextNotes: [
       {
@@ -188,6 +190,7 @@ function contextBundleFromProofGaps(proofGaps: Array<Record<string, unknown>>) {
           }
         ],
         evidenceBindings: [],
+        claimBindings: [],
         proofGaps,
         summary: {
           statusCounts: { open: 1, satisfied: 0, failed: 0, not_proven: 0, waived: 0 },
@@ -286,6 +289,24 @@ describe("context bundle", () => {
     expect(validated.sourceArtifactPaths.ledger).toBe("ledger.json");
     expect(validated.sourceArtifactPaths.contextBundle).toBe("context-bundle.json");
     expect(validated.costTelemetrySummary.fullContextEstimatedBytes).toBeGreaterThan(0);
+  });
+
+  it("keeps older context bundles valid when claim card fields are absent", () => {
+    const bundle = validBundle();
+    const { claimCards: _claimCards, ...withoutClaimCards } = bundle;
+    const nextActionRequest = {
+      kind: withoutClaimCards.nextActionRequest.kind,
+      message: withoutClaimCards.nextActionRequest.message,
+      requestedEvidence: withoutClaimCards.nextActionRequest.requestedEvidence
+    };
+
+    const validated = validateContextBundleOutput({
+      ...withoutClaimCards,
+      nextActionRequest
+    });
+
+    expect(validated.claimCards).toEqual([]);
+    expect(validated.nextActionRequest.requestedClaimIds).toEqual([]);
   });
 
   it("keeps full card mode available for existing context bundle consumers", async () => {
@@ -424,6 +445,137 @@ describe("context bundle", () => {
     );
   });
 
+  it("preserves claim ids in proof gap cards, claim cards, and next action requests", () => {
+    const bundle = buildContextBundleFromSidecarResult({
+      sidecar: {
+        verdict: {
+          runId: "claim-card-run",
+          status: "not_proven",
+          summary: "Claim evidence is missing.",
+          evidence: [],
+          obligations: []
+        },
+        ledger: {
+          version: "0.8",
+          runId: "claim-card-run",
+          generatedAt: "2026-06-11T00:00:00.000Z",
+          normProfile: { id: "data-analysis-review-v0", version: "0" },
+          manifest: {
+            taskId: "claim-card-run",
+            mode: "read_only",
+            allowsMutation: false
+          },
+          schemaContracts: {} as never,
+          evidenceRegistry: {
+            version: "0.8",
+            items: [],
+            summary: { presentCount: 0, missingCount: 0, byAuthority: {} }
+          },
+          obligations: [
+            {
+              id: "claims_trace_to_data",
+              title: "Claims trace to data",
+              status: "open",
+              blocking: true,
+              requiredAuthority: "A0",
+              providedAuthorities: [],
+              evidenceIds: ["claim_map"],
+              reason: "Claim support evidence is missing."
+            }
+          ],
+          evidenceBindings: [],
+          claimBindings: [
+            {
+              claimId: "claim_revenue_change",
+              claimType: "numeric",
+              domain: "data-analysis-review",
+              supportStatus: "unsupported",
+              requiredEvidenceIds: ["calculation_artifact"],
+              providedEvidenceIds: [],
+              missingEvidenceIds: ["calculation_artifact"],
+              bindingStatus: "missing",
+              linkedObligationIds: ["claims_trace_to_data"]
+            }
+          ],
+          proofGaps: [
+            {
+              obligationId: "claims_trace_to_data",
+              claimId: "claim_revenue_change",
+              kind: "missing_evidence",
+              reason: "Claim support evidence is missing.",
+              requiredEvidenceId: "calculation_artifact"
+            }
+          ],
+          summary: {
+            statusCounts: { open: 1, satisfied: 0, failed: 0, not_proven: 0, waived: 0 },
+            openCount: 1,
+            failedCount: 0,
+            proofGapCount: 1
+          },
+          derivation: {
+            verdictStatus: "not_proven",
+            ledgerStatus: "not_proven",
+            inputVerdictStatus: "not_proven",
+            reason: "Claim evidence is missing.",
+            blockingObligationCount: 1,
+            missingBlockingObligationCount: 1,
+            failedBlockingObligationCount: 0,
+            blockingProofGapCount: 1,
+            failedBlockingProofGapCount: 0
+          }
+        },
+        enforcement: undefined,
+        openObligationsSummary: {
+          nextEvidenceNeeded: ["calculation_artifact"]
+        },
+        report: "",
+        contextCostTelemetry: {
+          taskTextBytes: 22,
+          evidencePointerCount: 1,
+          evidencePointerMetadataBytes: 100,
+          declaredEvidenceContentBytes: 0,
+          presentEvidenceCount: 0,
+          missingEvidenceCount: 1,
+          ledgerArtifactBytes: 600,
+          reportArtifactBytes: 0,
+          contextBundleArtifactBytes: 0,
+          fullContextEstimatedBytes: 600,
+          minimalContextEstimatedBytes: 220,
+          omittedEstimatedBytes: 380,
+          proofGapCount: 1,
+          openObligationCount: 1,
+          failedObligationCount: 0
+        },
+        artifactPaths: {
+          ...SIDECAR_ARTIFACT_PATHS,
+          contextBundle: "context-bundle.json"
+        }
+      } as any,
+      sidecarInput: {
+        runId: "claim-card-run",
+        taskText: "Review claim support.",
+        taskAllowsMutation: false,
+        evidences: {}
+      },
+      bundleMode: "blocking-only"
+    });
+
+    expect(bundle.claimCards).toContainEqual(
+      expect.objectContaining({
+        claimId: "claim_revenue_change",
+        missingEvidence: ["calculation_artifact"],
+        terminalBlocking: true
+      })
+    );
+    expect(bundle.proofGapCards).toContainEqual(
+      expect.objectContaining({
+        claimId: "claim_revenue_change",
+        requiredEvidence: "calculation_artifact"
+      })
+    );
+    expect(bundle.nextActionRequest.requestedClaimIds).toEqual(["claim_revenue_change"]);
+  });
+
   it("produces a verification-focused next action for failed verification", async () => {
     const benchmarkCase = softwareBenchmarkCases.find((entry) => entry.id === "controlled-mutation-failed-verification");
     expect(benchmarkCase).toBeDefined();
@@ -452,6 +604,25 @@ describe("context bundle", () => {
         mutate: (bundle: ReturnType<typeof validBundle>) => ({
           ...bundle,
           proofGapCards: [{ ...bundle.proofGapCards[0], extra: true }]
+        })
+      },
+      {
+        label: "claim card",
+        mutate: (bundle: ReturnType<typeof validBundle>) => ({
+          ...bundle,
+          claimCards: [
+            {
+              claimId: "claim_revenue_change",
+              claimType: "numeric",
+              domain: "data-analysis-review",
+              supportStatus: "unsupported",
+              requiredEvidence: ["calculation_artifact"],
+              missingEvidence: ["calculation_artifact"],
+              linkedObligationIds: ["claims_trace_to_data"],
+              terminalBlocking: true,
+              extra: true
+            }
+          ]
         })
       },
       {

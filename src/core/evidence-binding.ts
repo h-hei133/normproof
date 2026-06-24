@@ -64,18 +64,19 @@ function proofGapForCompiled(
   obligation: CompiledObligation,
   requiredEvidenceKind: string
 ): CompiledProofGap | undefined {
-  const proofGap = obligation.proofGap;
-  if (!proofGap) return undefined;
+  const proofGaps = obligation.proofGaps ?? (obligation.proofGap ? [obligation.proofGap] : []);
 
-  if (proofGap.requiredEvidenceId !== undefined) {
-    return proofGap.requiredEvidenceId === requiredEvidenceKind ? proofGap : undefined;
-  }
+  return proofGaps.find((proofGap) => {
+    if (proofGap.requiredEvidenceId !== undefined) {
+      return proofGap.requiredEvidenceId === requiredEvidenceKind;
+    }
 
-  if (proofGap.requiredEvidenceIds !== undefined) {
-    return proofGap.requiredEvidenceIds.includes(requiredEvidenceKind) ? proofGap : undefined;
-  }
+    if (proofGap.requiredEvidenceIds !== undefined) {
+      return proofGap.requiredEvidenceIds.includes(requiredEvidenceKind);
+    }
 
-  return undefined;
+    return false;
+  });
 }
 
 function bindingStatusForProofGap(proofGap: CompiledProofGap): EvidenceBindingStatus {
@@ -95,12 +96,14 @@ function toProofGap(
   reason: string,
   kind: ProofGap["kind"],
   evidenceId?: string,
-  declaredCommand?: string
+  declaredCommand?: string,
+  claimId?: string
 ): ProofGap {
   return {
     obligationId,
     kind,
     reason,
+    ...(claimId !== undefined ? { claimId } : {}),
     requiredEvidenceId,
     ...(evidenceId !== undefined ? { evidenceId } : {}),
     ...(declaredCommand !== undefined ? { declaredCommand } : {})
@@ -159,7 +162,9 @@ function bindRequiredEvidence(
       requiredEvidenceKind,
       compiledProofGap.reason,
       compiledProofGap.kind,
-      registryItem?.present ? registryItem.id : undefined
+      registryItem?.present ? registryItem.id : undefined,
+      undefined,
+      compiledProofGap.claimId
     );
 
     addProofGapOnce(proofGaps, gap);
@@ -216,19 +221,20 @@ function bindRequiredEvidence(
   }
 
   if (obligation.status === "failed") {
-    const targetEvId = obligation.proofGap?.requiredEvidenceId;
-    const targetEvIds = obligation.proofGap?.requiredEvidenceIds;
+    const targetProofGaps = obligation.proofGaps ?? (obligation.proofGap ? [obligation.proofGap] : []);
 
-    const matches = (targetEvId !== undefined && targetEvId === requiredEvidenceKind) ||
-                    (targetEvIds !== undefined && targetEvIds.includes(requiredEvidenceKind));
+    const matchedProofGap = targetProofGaps.find((proofGap) =>
+      proofGap.requiredEvidenceId === requiredEvidenceKind ||
+      proofGap.requiredEvidenceIds?.includes(requiredEvidenceKind)
+    );
 
-    if (matches) {
+    if (matchedProofGap) {
       const reason = obligation.reason;
       const gap = toProofGap(
         obligation.id,
         requiredEvidenceKind,
         reason,
-        obligation.proofGap?.kind ?? "contradictory_evidence",
+        matchedProofGap.kind ?? "contradictory_evidence",
         registryItem.id
       );
       addProofGapOnce(proofGaps, gap);

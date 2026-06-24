@@ -18,4 +18,6 @@ Required evidence pointers:
 
 `dataset_pointer` is a pointer to input data. NormProof must not load raw dataset content by default and must not copy raw dataset content into `sidecar-result.json` or `context-bundle.json`.
 
-The claim map is a compact JSON review artifact. Each claim has an id, text, required evidence names, provided evidence names, claim type, causal flag, and support status. Claims without required evidence or support remain `not_proven`.
+The claim map uses the generic compact claim map contract. Each claim has `id`, compact `text`, `claimType`, `domain`, `requiredEvidenceIds`, `providedEvidenceIds`, and `supportStatus`; optional metadata may include `causal`, citation ids, artifact ids, risk tags, or limitation flags.
+
+Claim text is not proof, and `supportStatus` is not proof without the required evidence ids. Claims without required evidence or support remain `not_proven`. Raw dataset content, report bodies, command output, diff content, and host final answer bodies must stay out of the claim map and compact artifacts.

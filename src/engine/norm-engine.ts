@@ -150,20 +150,22 @@ function obligationIdForVerdict(compiledObligationId: string): string {
     : compiledObligationId;
 }
 
+function compiledProofGaps(compiled: CompiledObligation): NonNullable<CompiledObligation["proofGap"]>[] {
+  if (compiled.proofGaps !== undefined) return compiled.proofGaps;
+  return compiled.proofGap ? [compiled.proofGap] : [];
+}
+
 function proofGapsForCompiledObligations(compiledObligations: CompiledObligation[]): ProofGap[] {
   return compiledObligations.flatMap((compiled): ProofGap[] =>
-    compiled.proofGap
-      ? [
-          {
-            obligationId: obligationIdForVerdict(compiled.id),
-            kind: compiled.proofGap.kind,
-            reason: compiled.proofGap.reason,
-            ...(compiled.proofGap.requiredEvidenceId ? { requiredEvidenceId: compiled.proofGap.requiredEvidenceId } : {}),
-            ...(compiled.proofGap.requiredEvidenceIds ? { requiredEvidenceIds: compiled.proofGap.requiredEvidenceIds } : {}),
-            ...(compiled.proofGap.capturedEvidenceId ? { evidenceId: compiled.proofGap.capturedEvidenceId } : {})
-          }
-        ]
-      : []
+    compiledProofGaps(compiled).map((proofGap) => ({
+      obligationId: obligationIdForVerdict(compiled.id),
+      kind: proofGap.kind,
+      reason: proofGap.reason,
+      ...(proofGap.claimId ? { claimId: proofGap.claimId } : {}),
+      ...(proofGap.requiredEvidenceId ? { requiredEvidenceId: proofGap.requiredEvidenceId } : {}),
+      ...(proofGap.requiredEvidenceIds ? { requiredEvidenceIds: proofGap.requiredEvidenceIds } : {}),
+      ...(proofGap.capturedEvidenceId ? { evidenceId: proofGap.capturedEvidenceId } : {})
+    }))
   );
 }
 
@@ -221,7 +223,8 @@ export async function evaluateCompiledRun(
 
   for (const compiled of compiledDocument.obligations) {
     const evaluated = await evaluateCompiledObligation(compiled, inputs, task, legacyById, reader, options);
-    const proofGap =
+    const fallbackProofGap =
+      evaluated.proofGaps?.[0] ??
       evaluated.proofGap ??
       (compiled.id === "verification_passed_if_required" && evaluated.status === "failed"
         ? { kind: "verification_failed" as const, reason: evaluated.reason }
@@ -232,7 +235,9 @@ export async function evaluateCompiledRun(
       status: evaluated.status,
       reason: evaluated.reason,
       evidenceRefs: evaluated.evidenceIds,
-      ...(proofGap ? { proofGap } : {})
+      ...(fallbackProofGap ? { proofGap: fallbackProofGap } : {}),
+      ...(evaluated.proofGaps !== undefined && evaluated.proofGaps.length > 0 ? { proofGaps: evaluated.proofGaps } : {}),
+      ...(evaluated.claimBindings ? { claimBindings: evaluated.claimBindings } : {})
     });
   }
 

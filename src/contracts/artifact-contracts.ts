@@ -161,7 +161,11 @@ const REPAIR_PLAN_GAP_TYPES = [
   "contradictory_evidence",
   "untrusted_source",
   "artifact_unbound",
-  "human_authority_required"
+  "human_authority_required",
+  "missing_file",
+  "unreadable_file",
+  "oversized_file",
+  "invalid_content"
 ];
 
 export function validateVerificationRunsArtifact(
@@ -346,6 +350,51 @@ function validateEvidenceBindings(ledger: Record<string, unknown>, errors: strin
   }
 }
 
+function validateClaimBindings(ledger: Record<string, unknown>, errors: string[]): void {
+  if (ledger.claimBindings === undefined) return;
+
+  if (requireArray(ledger.claimBindings, "claimBindings", errors)) {
+    ledger.claimBindings.forEach((binding, index) => {
+      const path = `claimBindings[${index}]`;
+      if (!requireObject(binding, path, errors)) return;
+
+      const allowedKeys = new Set([
+        "claimId",
+        "claimType",
+        "domain",
+        "supportStatus",
+        "requiredEvidenceIds",
+        "providedEvidenceIds",
+        "missingEvidenceIds",
+        "bindingStatus",
+        "causal",
+        "linkedObligationIds"
+      ]);
+      Object.keys(binding).forEach((key) => {
+        if (!allowedKeys.has(key)) {
+          errors.push(`${path} contains unexpected property: ${key}`);
+        }
+      });
+
+      requireString(binding.claimId, `${path}.claimId`, errors);
+      requireString(binding.claimType, `${path}.claimType`, errors);
+      requireString(binding.domain, `${path}.domain`, errors);
+      validateStatus(binding.supportStatus, `${path}.supportStatus`, ["supported", "unsupported", "rejected"], errors);
+      validateStringArrayEntries(binding.requiredEvidenceIds, `${path}.requiredEvidenceIds`, errors);
+      validateStringArrayEntries(binding.providedEvidenceIds, `${path}.providedEvidenceIds`, errors);
+      validateStringArrayEntries(binding.missingEvidenceIds, `${path}.missingEvidenceIds`, errors);
+      validateStatus(
+        binding.bindingStatus,
+        `${path}.bindingStatus`,
+        ["bound", "missing", "unsupported", "unsupported_causal"],
+        errors
+      );
+      if (binding.causal !== undefined) requireBoolean(binding.causal, `${path}.causal`, errors);
+      validateStringArrayEntries(binding.linkedObligationIds, `${path}.linkedObligationIds`, errors);
+    });
+  }
+}
+
 function validateProofGaps(ledger: Record<string, unknown>, errors: string[]): void {
   if (requireArray(ledger.proofGaps, "proofGaps", errors)) {
     ledger.proofGaps.forEach((gap, index) => {
@@ -355,6 +404,9 @@ function validateProofGaps(ledger: Record<string, unknown>, errors: string[]): v
       requireString(gap.kind, `proofGaps[${index}].kind`, errors);
       if (typeof gap.reason !== "string") {
         errors.push(`proofGaps[${index}].reason must be a string.`);
+      }
+      if (gap.claimId !== undefined && typeof gap.claimId !== "string") {
+        errors.push(`proofGaps[${index}].claimId must be a string.`);
       }
       if (gap.requiredEvidenceId !== undefined && typeof gap.requiredEvidenceId !== "string") {
         errors.push(`proofGaps[${index}].requiredEvidenceId must be a string.`);
@@ -482,6 +534,7 @@ export function validateLedgerArtifact(
   validateEvidenceRegistry(artifact, errors);
   validateLedgerObligations(artifact, errors);
   validateEvidenceBindings(artifact, errors);
+  validateClaimBindings(artifact, errors);
   validateProofGaps(artifact, errors);
 
   if (!requireObject(artifact.summary, "summary", errors)) {
@@ -527,6 +580,7 @@ function validateRepairPlanItem(item: unknown, index: number, errors: string[]):
   requireString(item.id, `${path}.id`, errors);
   requireString(item.obligationId, `${path}.obligationId`, errors);
   requireString(item.obligationTitle, `${path}.obligationTitle`, errors);
+  if (item.claimId !== undefined) requireString(item.claimId, `${path}.claimId`, errors);
   validateStatus(item.gapType, `${path}.gapType`, REPAIR_PLAN_GAP_TYPES, errors);
   if (item.bindingId !== undefined) requireString(item.bindingId, `${path}.bindingId`, errors);
   requireBoolean(item.blocking, `${path}.blocking`, errors);

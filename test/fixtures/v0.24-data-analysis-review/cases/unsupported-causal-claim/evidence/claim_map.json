@@ -4,9 +4,10 @@
     {
       "id": "claim_campaign_caused_growth",
       "text": "The campaign caused revenue growth.",
-      "requiredEvidence": ["calculation_artifact"],
-      "providedEvidence": ["calculation_artifact"],
+      "requiredEvidenceIds": ["calculation_artifact"],
+      "providedEvidenceIds": ["calculation_artifact"],
       "claimType": "causal",
+      "domain": "data-analysis-review",
       "causal": true,
       "supportStatus": "unsupported"
     }

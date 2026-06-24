@@ -137,4 +137,53 @@ describe("data-analysis-review-v0 norm pack", () => {
       await rm(outputDir, { recursive: true, force: true });
     }
   });
+
+  it("projects generic claim binding metadata through review artifacts", async () => {
+    const { outputDir, ledger, bundle } = await runReviewCase("unsupported-numeric-claim");
+    try {
+      expect(ledger.claimBindings).toContainEqual(
+        expect.objectContaining({
+          claimId: "claim_revenue_change",
+          claimType: "numeric",
+          domain: "data-analysis-review",
+          supportStatus: "unsupported",
+          requiredEvidenceIds: ["calculation_artifact"],
+          providedEvidenceIds: [],
+          missingEvidenceIds: ["calculation_artifact"],
+          bindingStatus: "missing",
+          linkedObligationIds: ["claims_trace_to_data"]
+        })
+      );
+      expect(ledger.proofGaps).toContainEqual(
+        expect.objectContaining({
+          obligationId: "claims_trace_to_data",
+          claimId: "claim_revenue_change",
+          requiredEvidenceId: "calculation_artifact"
+        })
+      );
+      expect(bundle.claimCards).toContainEqual(
+        expect.objectContaining({
+          claimId: "claim_revenue_change",
+          claimType: "numeric",
+          domain: "data-analysis-review",
+          supportStatus: "unsupported",
+          requiredEvidence: ["calculation_artifact"],
+          missingEvidence: ["calculation_artifact"],
+          linkedObligationIds: ["claims_trace_to_data"],
+          terminalBlocking: true
+        })
+      );
+      expect(bundle.proofGapCards).toContainEqual(
+        expect.objectContaining({
+          claimId: "claim_revenue_change",
+          requiredEvidence: "calculation_artifact"
+        })
+      );
+      expect((bundle.nextActionRequest as Record<string, unknown>).requestedClaimIds).toContain(
+        "claim_revenue_change"
+      );
+    } finally {
+      await rm(outputDir, { recursive: true, force: true });
+    }
+  });
 });

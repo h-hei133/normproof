@@ -4,6 +4,7 @@ import {
   sanitizeContextBundleText,
   validateContextBundleOutput,
   type ContextBundleMode,
+  type ContextBundleClaimCard,
   type ContextBundleCostTelemetrySummary,
   type ContextBundleEvidenceCard,
   type ContextBundleNextActionRequest,
@@ -15,7 +16,7 @@ import {
 import type { SidecarCheckInput } from "../contracts/sidecar-contracts.js";
 import type { EvidencePointer } from "../contracts/types.js";
 import type { EvidenceRegistryItem } from "../core/evidence-registry.js";
-import type { LedgerEvidenceBinding, LedgerObligation } from "../core/proof-ledger.js";
+import type { LedgerClaimBindingRecord, LedgerEvidenceBinding, LedgerObligation } from "../core/proof-ledger.js";
 import type { ProofGap } from "../core/proof-gaps.js";
 import type { CompiledObligation } from "../engine/compiled-obligations.js";
 import type { SidecarRuntimeOutput } from "./sidecar-check-run.js";
@@ -91,12 +92,29 @@ function gapCard(gap: ProofGap, terminalBlockingIds: Set<string>): ContextBundle
   const terminalBlocking = terminalBlockingIds.has(gap.obligationId);
   return {
     ...(gap.obligationId ? { obligationId: gap.obligationId } : {}),
+    ...(gap.claimId ? { claimId: gap.claimId } : {}),
     kind: gap.kind,
     severityClass: terminalBlocking ? "terminal-blocking" : "diagnostic",
     terminalBlocking,
     ...(requiredEvidenceFromGap(gap) ? { requiredEvidence: requiredEvidenceFromGap(gap) } : {}),
     nextEvidenceText: gapNextEvidenceText(gap)
   };
+}
+
+function claimCards(
+  bindings: LedgerClaimBindingRecord[] | undefined,
+  terminalBlockingIds: Set<string>
+): ContextBundleClaimCard[] {
+  return (bindings ?? []).map((binding) => ({
+    claimId: binding.claimId,
+    claimType: binding.claimType,
+    domain: binding.domain,
+    supportStatus: binding.supportStatus,
+    requiredEvidence: binding.requiredEvidenceIds,
+    missingEvidence: binding.missingEvidenceIds,
+    linkedObligationIds: binding.linkedObligationIds,
+    terminalBlocking: binding.linkedObligationIds.some((obligationId) => terminalBlockingIds.has(obligationId))
+  }));
 }
 
 function gapCards(gap: ProofGap, terminalBlockingIds: Set<string>): ContextBundleProofGapCard[] {
@@ -166,6 +184,7 @@ function evidenceCardsForMode(inputs: {
   openObligationCards: ContextBundleObligationCard[];
   failedObligationCards: ContextBundleObligationCard[];
   nextAction: ContextBundleNextActionRequest;
+  claimCards: ContextBundleClaimCard[];
   terminalBlockingIds: Set<string>;
 }): ContextBundleEvidenceCard[] {
   if (inputs.bundleMode === "full-cards") {
@@ -175,6 +194,7 @@ function evidenceCardsForMode(inputs: {
   const relatedEvidenceIds = new Set<string>([
     ...inputs.terminalCards.map((card) => card.requiredEvidence).filter((entry): entry is string => !!entry),
     ...inputs.nextAction.requestedEvidence,
+    ...inputs.claimCards.flatMap((card) => [...card.requiredEvidence, ...card.missingEvidence]),
     ...inputs.openObligationCards.flatMap((card) => card.requiredEvidence),
     ...inputs.failedObligationCards.flatMap((card) => card.requiredEvidence)
   ]);
@@ -205,27 +225,41 @@ function requestedEvidenceFromCards(cards: ContextBundleProofGapCard[], fallback
   return [...new Set([...fromCards, ...fallback])].filter((entry) => entry !== "final_answer");
 }
 
+function requestedClaimIdsFromCards(
+  proofGapCards: ContextBundleProofGapCard[],
+  claimCards: ContextBundleClaimCard[]
+): string[] {
+  return [...new Set([
+    ...proofGapCards.map((card) => card.claimId).filter((entry): entry is string => !!entry),
+    ...claimCards.filter((card) => card.terminalBlocking).map((card) => card.claimId)
+  ])];
+}
+
 function nextActionRequest(
   status: string,
   terminalCards: ContextBundleProofGapCard[],
-  openSummaryEvidence: string[]
+  openSummaryEvidence: string[],
+  allClaimCards: ContextBundleClaimCard[]
 ): ContextBundleNextActionRequest {
   if (terminalCards.length === 0 && status === "proven") {
     return {
       kind: "none",
       message: "The terminal verdict is proven; no blocking proof repair is required.",
-      requestedEvidence: []
+      requestedEvidence: [],
+      requestedClaimIds: []
     };
   }
 
   const requestedEvidence = requestedEvidenceFromCards(terminalCards, openSummaryEvidence);
+  const requestedClaimIds = requestedClaimIdsFromCards(terminalCards, allClaimCards);
   if (terminalCards.some((card) => card.kind === "verification_failed")) {
     return {
       kind: "rerun-verification",
       message: "Verification failed. Fix the failing condition, rerun verification, and provide passing verification evidence.",
       requestedEvidence: requestedEvidence.length > 0
         ? requestedEvidence
-        : ["verification_command", "verification_exit_code", "verification_output"]
+        : ["verification_command", "verification_exit_code", "verification_output"],
+      requestedClaimIds
     };
   }
 
@@ -234,7 +268,8 @@ function nextActionRequest(
     message: requestedEvidence.length > 0
       ? `Provide deterministic evidence for: ${requestedEvidence.join(", ")}.`
       : "Provide the missing deterministic evidence required by the open blocking obligations.",
-    requestedEvidence
+    requestedEvidence,
+    requestedClaimIds
   };
 }
 
@@ -307,6 +342,10 @@ export function buildContextBundleFromSidecarResult(inputs: BuildContextBundleIn
   const terminalCards = allProofGapCards.filter((card) => card.terminalBlocking);
   const diagnosticCards = allProofGapCards.filter((card) => !card.terminalBlocking);
   const proofGapCards = bundleMode === "full-cards" ? allProofGapCards : terminalCards;
+  const allClaimCards = claimCards(sidecar.ledger.claimBindings, terminalBlockingIds);
+  const compactClaimCards = bundleMode === "full-cards"
+    ? allClaimCards
+    : allClaimCards.filter((card) => card.terminalBlocking);
   const openObligationCards = openBlockingObligations.map((obligation) =>
     obligationCard(obligation, compiledById, bindingsByObligation)
   );
@@ -316,7 +355,8 @@ export function buildContextBundleFromSidecarResult(inputs: BuildContextBundleIn
   const nextAction = nextActionRequest(
     sidecar.verdict.status,
     terminalCards,
-    sidecar.openObligationsSummary.nextEvidenceNeeded
+    sidecar.openObligationsSummary.nextEvidenceNeeded,
+    allClaimCards
   );
   const allEvidenceCards = evidenceCards(sidecar, sidecarInput);
   const compactEvidenceCards = evidenceCardsForMode({
@@ -325,6 +365,7 @@ export function buildContextBundleFromSidecarResult(inputs: BuildContextBundleIn
     terminalCards,
     openObligationCards,
     failedObligationCards,
+    claimCards: compactClaimCards,
     nextAction,
     terminalBlockingIds
   });
@@ -341,6 +382,7 @@ export function buildContextBundleFromSidecarResult(inputs: BuildContextBundleIn
     diagnosticGapCount: diagnosticCards.length,
     openObligationCards,
     failedObligationCards,
+    claimCards: compactClaimCards,
     proofGapCards,
     evidenceCards: compactEvidenceCards,
     nextActionRequest: nextAction,

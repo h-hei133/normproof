@@ -1,4 +1,5 @@
 import type { EvidenceAuthority, ObligationStatus } from "../contracts/types.js";
+import type { ClaimBindingRecord } from "../core/claim-binding.js";
 import type { ProofGapKind } from "../core/proof-gaps.js";
 
 export type RequiredWhen =
@@ -24,11 +25,14 @@ export type EvaluatedObligation = {
   evidenceIds: string[];
   reason: string;
   proofGap?: CompiledProofGap;
+  proofGaps?: CompiledProofGap[];
+  claimBindings?: ClaimBindingRecord[];
 };
 
 export type CompiledProofGap = {
   kind: ProofGapKind;
   reason: string;
+  claimId?: string;
   requiredEvidenceId?: string;
   requiredEvidenceIds?: string[];
   capturedEvidenceId?: string;
@@ -72,6 +76,8 @@ export type CompiledObligation = {
   evidenceRefs: string[];
   requiredAuthority: EvidenceAuthority;
   proofGap?: CompiledProofGap;
+  proofGaps?: CompiledProofGap[];
+  claimBindings?: ClaimBindingRecord[];
   profile: CompiledObligationProfileRef;
   closureId: string;
 };

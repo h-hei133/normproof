@@ -10,6 +10,7 @@ import {
   buildEvidenceRegistry,
   type EvidenceRegistry
 } from "./evidence-registry.js";
+import type { ClaimBindingRecord } from "./claim-binding.js";
 import type { ProofGap, ProofGapKind } from "./proof-gaps.js";
 import type { RunInputs, EvidenceAuthority, Verdict, EvidenceContentReader, EvidencePointer } from "../contracts/types.js";
 import type { TaskManifest, TaskMode } from "../manifest/task-manifest.js";
@@ -22,6 +23,10 @@ import { deriveVerdict, type VerdictDerivationSummary } from "./verdict-aggregat
 export type LedgerStatus = "open" | "satisfied" | "failed" | "not_proven" | "waived";
 
 export type LedgerEvidenceBinding = EvidenceBindingRecord;
+
+export type LedgerClaimBindingRecord = ClaimBindingRecord & {
+  linkedObligationIds: string[];
+};
 
 export type LedgerObligation = {
   id: string;
@@ -54,6 +59,7 @@ export type ProofObligationLedger = {
   evidenceRegistry: EvidenceRegistry;
   obligations: LedgerObligation[];
   evidenceBindings: LedgerEvidenceBinding[];
+  claimBindings?: LedgerClaimBindingRecord[];
   proofGaps: ProofGap[];
   summary: {
     statusCounts: Record<LedgerStatus, number>;
@@ -135,32 +141,54 @@ function compiledProofGapsByObligation(
   const gaps = new Map<string, ProofGap[]>();
 
   for (const obligation of compiledObligations?.obligations ?? []) {
-    if (!obligation.proofGap) continue;
+    const compiledGaps = obligation.proofGaps ?? (obligation.proofGap ? [obligation.proofGap] : []);
+    if (compiledGaps.length === 0) continue;
 
     const obligationId = ledgerObligationIdFor(obligation.id);
     const existing = gaps.get(obligationId) ?? [];
-    const proofGap = obligation.proofGap;
-    const requiredEvidenceIds = proofGap.requiredEvidenceIds ??
-      (proofGap.requiredEvidenceId ? [proofGap.requiredEvidenceId] : []);
-    const proofGaps = requiredEvidenceIds.length > 0
-      ? requiredEvidenceIds.map((requiredEvidenceId) => ({
-          obligationId,
-          kind: proofGap.kind,
-          reason: proofGap.reason,
-          requiredEvidenceId,
-          ...(proofGap.capturedEvidenceId ? { evidenceId: proofGap.capturedEvidenceId } : {})
-        }))
-      : [{
-          obligationId,
-          kind: proofGap.kind,
-          reason: proofGap.reason,
-          ...(proofGap.capturedEvidenceId ? { evidenceId: proofGap.capturedEvidenceId } : {})
-        }];
-    existing.push(...proofGaps);
+    for (const proofGap of compiledGaps) {
+      const requiredEvidenceIds = proofGap.requiredEvidenceIds ??
+        (proofGap.requiredEvidenceId ? [proofGap.requiredEvidenceId] : []);
+      const proofGaps = requiredEvidenceIds.length > 0
+        ? requiredEvidenceIds.map((requiredEvidenceId) => ({
+            obligationId,
+            kind: proofGap.kind,
+            reason: proofGap.reason,
+            ...(proofGap.claimId ? { claimId: proofGap.claimId } : {}),
+            requiredEvidenceId,
+            ...(proofGap.capturedEvidenceId ? { evidenceId: proofGap.capturedEvidenceId } : {})
+          }))
+        : [{
+            obligationId,
+            kind: proofGap.kind,
+            reason: proofGap.reason,
+            ...(proofGap.claimId ? { claimId: proofGap.claimId } : {}),
+            ...(proofGap.capturedEvidenceId ? { evidenceId: proofGap.capturedEvidenceId } : {})
+          }];
+      existing.push(...proofGaps);
+    }
     gaps.set(obligationId, existing);
   }
 
   return gaps;
+}
+
+function compiledClaimBindings(
+  compiledObligations: CompiledObligationDocument | undefined
+): LedgerClaimBindingRecord[] {
+  const records: LedgerClaimBindingRecord[] = [];
+
+  for (const obligation of compiledObligations?.obligations ?? []) {
+    const linkedObligationId = ledgerObligationIdFor(obligation.id);
+    for (const binding of obligation.claimBindings ?? []) {
+      records.push({
+        ...binding,
+        linkedObligationIds: [linkedObligationId]
+      });
+    }
+  }
+
+  return records;
 }
 
 function addProofGapOnce(proofGaps: ProofGap[], proofGap: ProofGap): void {
@@ -171,6 +199,7 @@ function addProofGapOnce(proofGaps: ProofGap[], proofGap: ProofGap): void {
         candidate.kind === proofGap.kind &&
         candidate.reason === proofGap.reason &&
         candidate.evidenceId === proofGap.evidenceId &&
+        candidate.claimId === proofGap.claimId &&
         candidate.requiredEvidenceId === proofGap.requiredEvidenceId &&
         JSON.stringify(candidate.requiredEvidenceIds) === JSON.stringify(proofGap.requiredEvidenceIds) &&
         candidate.requiredEvidenceKind === proofGap.requiredEvidenceKind &&
@@ -298,6 +327,7 @@ export async function buildProofLedger(
   const evidenceBindings = bindingResult
     ? bindingResult.bindings.map(translateBindingToLedgerId)
     : legacyEvidenceBindings(verdict, evidenceById, proofGaps);
+  const claimBindings = compiledClaimBindings(options.compiledObligations);
 
   if (bindingResult) {
     for (const gap of bindingResult.proofGaps.map(translateProofGapToLedgerId)) {
@@ -405,6 +435,7 @@ export async function buildProofLedger(
     evidenceRegistry,
     obligations,
     evidenceBindings,
+    ...(claimBindings.length > 0 ? { claimBindings } : {}),
     proofGaps,
     summary: {
       statusCounts,

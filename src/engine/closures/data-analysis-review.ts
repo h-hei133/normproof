@@ -1,24 +1,9 @@
-import type { RunInputs, EvidenceContentReader, EvidencePointer } from "../../contracts/types.js";
+import { parseClaimMapContractText, type ClaimMapContract } from "../../contracts/claim-map-contracts.js";
+import type { RunInputs, EvidenceContentReader } from "../../contracts/types.js";
 import type { TaskManifest } from "../../manifest/task-manifest.js";
-import type { CompiledObligation, EvaluatedObligation } from "../compiled-obligations.js";
+import { bindClaimsToEvidence, type ClaimBindingProofGap, type ClaimBindingRecord } from "../../core/claim-binding.js";
+import type { CompiledObligation, CompiledProofGap, EvaluatedObligation } from "../compiled-obligations.js";
 import { isEvidencePresent, lookupEvidencePointer } from "../../core/evidence-helpers.js";
-
-type ClaimSupportStatus = "supported" | "unsupported" | "rejected";
-
-type ReviewClaim = {
-  id: string;
-  text: string;
-  requiredEvidence: string[];
-  providedEvidence: string[];
-  claimType: string;
-  causal: boolean;
-  supportStatus: ClaimSupportStatus;
-};
-
-type ClaimMap = {
-  version: string;
-  claims: ReviewClaim[];
-};
 
 function proofGapForEvidence(reason: string, evidenceIds: string[]) {
   const uniqueIds = [...new Set(evidenceIds)].filter((id) => id.length > 0);
@@ -56,60 +41,10 @@ function missingClaimMap(reason: string): EvaluatedObligation {
   };
 }
 
-function stringArray(value: unknown): string[] | undefined {
-  return Array.isArray(value) && value.every((entry) => typeof entry === "string")
-    ? value
-    : undefined;
-}
-
-function parseClaimMap(content: string): ClaimMap | undefined {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(content);
-  } catch {
-    return undefined;
-  }
-
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
-  const root = parsed as Record<string, unknown>;
-  if (typeof root.version !== "string" || !Array.isArray(root.claims)) return undefined;
-
-  const claims: ReviewClaim[] = [];
-  for (const rawClaim of root.claims) {
-    if (typeof rawClaim !== "object" || rawClaim === null || Array.isArray(rawClaim)) return undefined;
-    const claim = rawClaim as Record<string, unknown>;
-    const requiredEvidence = stringArray(claim.requiredEvidence);
-    const providedEvidence = stringArray(claim.providedEvidence);
-    const supportStatus = claim.supportStatus;
-    if (
-      typeof claim.id !== "string" ||
-      typeof claim.text !== "string" ||
-      requiredEvidence === undefined ||
-      providedEvidence === undefined ||
-      typeof claim.claimType !== "string" ||
-      typeof claim.causal !== "boolean" ||
-      (supportStatus !== "supported" && supportStatus !== "unsupported" && supportStatus !== "rejected")
-    ) {
-      return undefined;
-    }
-    claims.push({
-      id: claim.id,
-      text: claim.text,
-      requiredEvidence,
-      providedEvidence,
-      claimType: claim.claimType,
-      causal: claim.causal,
-      supportStatus
-    });
-  }
-
-  return { version: root.version, claims };
-}
-
 async function readClaimMap(
   inputs: RunInputs,
   reader: EvidenceContentReader
-): Promise<{ claimMap?: ClaimMap; pointer?: EvidencePointer; error?: EvaluatedObligation }> {
+): Promise<{ claimMap?: ClaimMapContract; error?: EvaluatedObligation }> {
   const pointer = lookupEvidencePointer(inputs, "claim_map");
   if (!pointer || !isEvidencePresent(inputs, "claim_map")) {
     return { error: missingClaimMap("Claim map evidence is required for data analysis review.") };
@@ -118,7 +53,6 @@ async function readClaimMap(
   const readResult = await reader(pointer);
   if (readResult.error || readResult.content === null) {
     return {
-      pointer,
       error: {
         status: "missing",
         evidenceIds: [],
@@ -132,19 +66,41 @@ async function readClaimMap(
     };
   }
 
-  const claimMap = parseClaimMap(readResult.content);
+  const claimMap = parseClaimMapContractText(readResult.content);
   if (!claimMap) {
-    return { pointer, error: invalidClaimMap("Claim map must match the data analysis review claim contract.") };
+    return { error: invalidClaimMap("Claim map must match the generic claim map contract.") };
   }
 
-  return { claimMap, pointer };
+  return { claimMap };
 }
 
-function missingEvidenceForClaim(claim: ReviewClaim, inputs: RunInputs): string[] {
-  if (claim.requiredEvidence.length === 0) return ["claim_map"];
-  return claim.requiredEvidence.filter((evidenceId) =>
-    !claim.providedEvidence.includes(evidenceId) || !isEvidencePresent(inputs, evidenceId)
-  );
+function toCompiledProofGap(gap: ClaimBindingProofGap): CompiledProofGap {
+  return {
+    kind: gap.kind,
+    reason: gap.reason,
+    claimId: gap.claimId,
+    ...(gap.requiredEvidenceId ? { requiredEvidenceId: gap.requiredEvidenceId } : {}),
+    ...(gap.requiredEvidenceIds ? { requiredEvidenceIds: gap.requiredEvidenceIds } : {})
+  };
+}
+
+function scopedProofGaps(
+  proofGaps: ClaimBindingProofGap[],
+  bindings: ClaimBindingRecord[]
+): CompiledProofGap[] {
+  const claimIds = new Set(bindings.map((binding) => binding.claimId));
+  return proofGaps.filter((gap) => claimIds.has(gap.claimId)).map(toCompiledProofGap);
+}
+
+function evidenceIdsForClaimBindings(bindings: ClaimBindingRecord[], inputs: RunInputs): string[] {
+  return [
+    "claim_map",
+    ...new Set(
+      bindings
+        .flatMap((binding) => binding.providedEvidenceIds)
+        .filter((evidenceId) => isEvidencePresent(inputs, evidenceId))
+    )
+  ];
 }
 
 export async function evaluateDataAnalysisReviewEvidence(
@@ -180,25 +136,27 @@ export async function evaluateDataAnalysisClaimMap(
   const readResult = await readClaimMap(inputs, reader);
   if (readResult.error) return readResult.error;
 
-  const claims = readResult.claimMap?.claims.filter((claim) => !claim.causal) ?? [];
-  for (const claim of claims) {
-    const missingEvidence = missingEvidenceForClaim(claim, inputs);
-    if (claim.supportStatus !== "supported" || missingEvidence.length > 0) {
-      const requestedEvidence = missingEvidence.length > 0 ? missingEvidence : claim.requiredEvidence;
-      const reason = `Claim ${claim.id} is not supported by required evidence [${requestedEvidence.join(", ")}].`;
-      return {
-        status: "missing",
-        evidenceIds: ["claim_map", ...claim.providedEvidence.filter((evidenceId) => isEvidencePresent(inputs, evidenceId))],
-        reason,
-        proofGap: proofGapForEvidence(reason, requestedEvidence)
-      };
-    }
+  const bindingResult = bindClaimsToEvidence(readResult.claimMap!, inputs, { claimMapEvidenceId: "claim_map" });
+  const bindings = bindingResult.bindings.filter((binding) => binding.causal !== true);
+  const problemBindings = bindings.filter((binding) => binding.bindingStatus !== "bound");
+  if (problemBindings.length > 0) {
+    const proofGaps = scopedProofGaps(bindingResult.proofGaps, problemBindings);
+    const reason = proofGaps[0]?.reason ?? "A claim is not supported by required evidence.";
+    return {
+      status: "missing",
+      evidenceIds: evidenceIdsForClaimBindings(bindings, inputs),
+      reason,
+      ...(proofGaps[0] ? { proofGap: proofGaps[0] } : {}),
+      ...(proofGaps.length > 0 ? { proofGaps } : {}),
+      claimBindings: bindings
+    };
   }
 
   return {
     status: "satisfied",
-    evidenceIds: ["claim_map", ...new Set(claims.flatMap((claim) => claim.providedEvidence))],
-    reason: "Non-causal claims in the claim map trace to declared supporting evidence."
+    evidenceIds: evidenceIdsForClaimBindings(bindings, inputs),
+    reason: "Non-causal claims in the claim map trace to declared supporting evidence.",
+    claimBindings: bindings
   };
 }
 
@@ -211,26 +169,26 @@ export async function evaluateDataAnalysisCausalClaims(
   const readResult = await readClaimMap(inputs, reader);
   if (readResult.error) return readResult.error;
 
-  const causalClaims = readResult.claimMap?.claims.filter((claim) => claim.causal) ?? [];
-  for (const claim of causalClaims) {
-    if (claim.supportStatus !== "supported" && claim.supportStatus !== "rejected") {
-      const reason = `Causal claim ${claim.id} must be supported or rejected in the claim map.`;
-      return {
-        status: "missing",
-        evidenceIds: ["claim_map"],
-        reason,
-        proofGap: {
-          kind: "missing_evidence",
-          reason,
-          requiredEvidenceId: "claim_map"
-        }
-      };
-    }
+  const bindingResult = bindClaimsToEvidence(readResult.claimMap!, inputs, { claimMapEvidenceId: "claim_map" });
+  const causalBindings = bindingResult.bindings.filter((binding) => binding.causal === true);
+  const problemBindings = causalBindings.filter((binding) => binding.bindingStatus !== "bound");
+  if (problemBindings.length > 0) {
+    const proofGaps = scopedProofGaps(bindingResult.proofGaps, problemBindings);
+    const reason = proofGaps[0]?.reason ?? "A causal claim is not supported or rejected in the claim map.";
+    return {
+      status: "missing",
+      evidenceIds: evidenceIdsForClaimBindings(causalBindings, inputs),
+      reason,
+      ...(proofGaps[0] ? { proofGap: proofGaps[0] } : {}),
+      ...(proofGaps.length > 0 ? { proofGaps } : {}),
+      claimBindings: causalBindings
+    };
   }
 
   return {
     status: "satisfied",
     evidenceIds: ["claim_map"],
-    reason: "Causal claims in the claim map are supported or rejected."
+    reason: "Causal claims in the claim map are supported or rejected.",
+    claimBindings: causalBindings
   };
 }

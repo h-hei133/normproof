@@ -27,6 +27,7 @@ export type ProofGap = {
   obligationId: string;
   kind: ProofGapKind;
   reason: string;
+  claimId?: string;
   evidenceId?: string;
   requiredEvidenceId?: string;
   requiredEvidenceIds?: string[];

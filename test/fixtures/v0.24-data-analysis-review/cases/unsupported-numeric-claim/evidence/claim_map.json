@@ -4,9 +4,10 @@
     {
       "id": "claim_revenue_change",
       "text": "Revenue changed year over year.",
-      "requiredEvidence": ["calculation_artifact"],
-      "providedEvidence": [],
+      "requiredEvidenceIds": ["calculation_artifact"],
+      "providedEvidenceIds": [],
       "claimType": "numeric",
+      "domain": "data-analysis-review",
       "causal": false,
       "supportStatus": "unsupported"
     }

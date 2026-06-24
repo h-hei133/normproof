@@ -22,11 +22,23 @@ export type ContextBundleObligationCard = {
 
 export type ContextBundleProofGapCard = {
   obligationId?: string;
+  claimId?: string;
   kind: string;
   severityClass: "terminal-blocking" | "diagnostic";
   terminalBlocking: boolean;
   requiredEvidence?: string;
   nextEvidenceText: string;
+};
+
+export type ContextBundleClaimCard = {
+  claimId: string;
+  claimType: string;
+  domain: string;
+  supportStatus: string;
+  requiredEvidence: string[];
+  missingEvidence: string[];
+  linkedObligationIds: string[];
+  terminalBlocking: boolean;
 };
 
 export type ContextBundleEvidenceCard = {
@@ -46,6 +58,7 @@ export type ContextBundleNextActionRequest = {
   kind: "none" | "provide-evidence" | "rerun-verification";
   message: string;
   requestedEvidence: string[];
+  requestedClaimIds: string[];
 };
 
 export type ContextBundleOmittedContextNote = {
@@ -85,6 +98,7 @@ export type ContextBundleOutput = {
   diagnosticGapCount: number;
   openObligationCards: ContextBundleObligationCard[];
   failedObligationCards: ContextBundleObligationCard[];
+  claimCards: ContextBundleClaimCard[];
   proofGapCards: ContextBundleProofGapCard[];
   evidenceCards: ContextBundleEvidenceCard[];
   nextActionRequest: ContextBundleNextActionRequest;
@@ -266,6 +280,7 @@ function validateProofGapCards(value: unknown): ContextBundleProofGapCard[] {
     const card = requireObject(raw, `proofGapCards[${index}]`);
     requireAllowedKeys(card, `proofGapCards[${index}]`, [
       "obligationId",
+      "claimId",
       "kind",
       "severityClass",
       "terminalBlocking",
@@ -280,6 +295,9 @@ function validateProofGapCards(value: unknown): ContextBundleProofGapCard[] {
       ...(card.obligationId !== undefined
         ? { obligationId: requireString(card.obligationId, `proofGapCards[${index}].obligationId`) }
         : {}),
+      ...(card.claimId !== undefined
+        ? { claimId: requireString(card.claimId, `proofGapCards[${index}].claimId`) }
+        : {}),
       kind: requireString(card.kind, `proofGapCards[${index}].kind`),
       severityClass,
       terminalBlocking: requireBoolean(card.terminalBlocking, `proofGapCards[${index}].terminalBlocking`),
@@ -287,6 +305,33 @@ function validateProofGapCards(value: unknown): ContextBundleProofGapCard[] {
         ? { requiredEvidence: requireString(card.requiredEvidence, `proofGapCards[${index}].requiredEvidence`) }
         : {}),
       nextEvidenceText: requireCompactString(card.nextEvidenceText, `proofGapCards[${index}].nextEvidenceText`)
+    };
+  });
+}
+
+function validateClaimCards(value: unknown): ContextBundleClaimCard[] {
+  if (!Array.isArray(value)) throw new Error("claimCards must be an array");
+  return value.map((raw, index) => {
+    const card = requireObject(raw, `claimCards[${index}]`);
+    requireAllowedKeys(card, `claimCards[${index}]`, [
+      "claimId",
+      "claimType",
+      "domain",
+      "supportStatus",
+      "requiredEvidence",
+      "missingEvidence",
+      "linkedObligationIds",
+      "terminalBlocking"
+    ]);
+    return {
+      claimId: requireString(card.claimId, `claimCards[${index}].claimId`),
+      claimType: requireString(card.claimType, `claimCards[${index}].claimType`),
+      domain: requireString(card.domain, `claimCards[${index}].domain`),
+      supportStatus: requireString(card.supportStatus, `claimCards[${index}].supportStatus`),
+      requiredEvidence: requireStringArray(card.requiredEvidence, `claimCards[${index}].requiredEvidence`),
+      missingEvidence: requireStringArray(card.missingEvidence, `claimCards[${index}].missingEvidence`),
+      linkedObligationIds: requireStringArray(card.linkedObligationIds, `claimCards[${index}].linkedObligationIds`),
+      terminalBlocking: requireBoolean(card.terminalBlocking, `claimCards[${index}].terminalBlocking`)
     };
   });
 }
@@ -326,7 +371,7 @@ function validateEvidenceCards(value: unknown): ContextBundleEvidenceCard[] {
 
 function validateNextActionRequest(value: unknown): ContextBundleNextActionRequest {
   const request = requireObject(value, "nextActionRequest");
-  requireAllowedKeys(request, "nextActionRequest", ["kind", "message", "requestedEvidence"]);
+  requireAllowedKeys(request, "nextActionRequest", ["kind", "message", "requestedEvidence", "requestedClaimIds"]);
   const kind = requireString(request.kind, "nextActionRequest.kind");
   if (kind !== "none" && kind !== "provide-evidence" && kind !== "rerun-verification") {
     throw new Error("nextActionRequest.kind must be none, provide-evidence, or rerun-verification");
@@ -338,7 +383,10 @@ function validateNextActionRequest(value: unknown): ContextBundleNextActionReque
       "nextActionRequest.message",
       CONTEXT_BUNDLE_TEXT_LIMITS.nextActionMessage
     ),
-    requestedEvidence: requireStringArray(request.requestedEvidence, "nextActionRequest.requestedEvidence")
+    requestedEvidence: requireStringArray(request.requestedEvidence, "nextActionRequest.requestedEvidence"),
+    requestedClaimIds: request.requestedClaimIds === undefined
+      ? []
+      : requireStringArray(request.requestedClaimIds, "nextActionRequest.requestedClaimIds")
   };
 }
 
@@ -437,6 +485,7 @@ export function validateContextBundleOutput(value: unknown): ContextBundleOutput
     "diagnosticGapCount",
     "openObligationCards",
     "failedObligationCards",
+    "claimCards",
     "proofGapCards",
     "evidenceCards",
     "nextActionRequest",
@@ -456,6 +505,7 @@ export function validateContextBundleOutput(value: unknown): ContextBundleOutput
     diagnosticGapCount: requireInteger(bundle.diagnosticGapCount, "diagnosticGapCount"),
     openObligationCards: validateObligationCards(bundle.openObligationCards, "openObligationCards"),
     failedObligationCards: validateObligationCards(bundle.failedObligationCards, "failedObligationCards"),
+    claimCards: bundle.claimCards === undefined ? [] : validateClaimCards(bundle.claimCards),
     proofGapCards: validateProofGapCards(bundle.proofGapCards),
     evidenceCards: validateEvidenceCards(bundle.evidenceCards),
     nextActionRequest: validateNextActionRequest(bundle.nextActionRequest),
