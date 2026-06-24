@@ -603,7 +603,8 @@
     {
       "obligationId": "verification_passed",
       "kind": "verification_failed",
-      "reason": "Verification command \"python verify.py\" failed with exit code 1."
+      "reason": "Verification command \"python verify.py\" failed with exit code 1.",
+      "requiredEvidenceKind": "verification_exit_code"
     }
   ],
   "summary": {

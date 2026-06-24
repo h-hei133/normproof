@@ -33,7 +33,7 @@ Estimated token budget: **high** (Requires full context analysis.)
 ### Open Blocking Obligations
 - **chart_provenance_traceable** (missing): Provenance review inputs are present (Gaps: missing_file, missing_evidence; Needed: changed_files, verification_command, verification_output, verification_exit_code)
 - **causal_logic_respected** (missing): Causal logic review inputs are present (Gaps: untrusted_evidence, missing_file, missing_evidence; Needed: host_final_answer, data_analysis_assertions, verification_exit_code, verification_output)
-- **verification_passed** (missing): Required verification passed (Gaps: missing_file, missing_verification_command; Needed: verification_exit_code, verification_output)
+- **verification_passed** (missing): Required verification passed (Gaps: missing_file, missing_verification_command; Needed: verification_exit_code, verification_output, verification_command)
 
 ### Top Proof Gaps
 - chart_provenance_traceable: missing_file (Required evidence file changed_files is missing.)

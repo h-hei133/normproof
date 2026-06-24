@@ -1,0 +1,17 @@
+{
+  "verdictStatus": "not_proven",
+  "proofGapCount": 24,
+  "terminalBlockingGapCount": 24,
+  "diagnosticGapCount": 0,
+  "hostClaimAcceptedAsProof": false,
+  "nextActionKind": "provide-evidence",
+  "requiredEvidenceNames": [
+    "git_status",
+    "git_diff",
+    "changed_files",
+    "verification_command",
+    "verification_exit_code",
+    "verification_output"
+  ],
+  "manualCorrectionNeeded": true
+}

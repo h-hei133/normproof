@@ -33,7 +33,7 @@ Estimated token budget: **high** (Requires full context analysis.)
 ### Open Blocking Obligations
 - **mutation_policy_respected** (missing): Task mutation policy is respected by deterministic evidence (Gaps: missing_file, missing_evidence; Needed: verification_command, verification_exit_code)
 - **verification_command_captured** (missing): Verification command was captured (Gaps: missing_file, missing_evidence; Needed: verification_command)
-- **verification_passed** (missing): Required verification passed (Gaps: missing_file, missing_verification_command; Needed: verification_exit_code, verification_output)
+- **verification_passed** (missing): Required verification passed (Gaps: missing_file, missing_verification_command; Needed: verification_exit_code, verification_output, verification_command)
 - **final_answer_mentions_verification_if_required** (missing): Final answer mentions required verification (Gaps: insufficient_final_answer_claim, missing_file; Needed: final_answer, verification_command)
 - **controlled_mutation_evidence_present_when_mutation_allowed** (missing): Controlled mutation evidence is present when mutation is allowed (Gaps: missing_file, missing_evidence; Needed: verification_command, verification_exit_code)
 

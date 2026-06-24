@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildContextBundleFromSidecarResult,
@@ -21,10 +23,11 @@ async function runCase(benchmarkCase: SoftwareBenchmarkCase, bundleMode: "blocki
     if (!evidence.present) {
       return { content: null, error: evidence.error ?? "missing" };
     }
-    if (Object.hasOwn(benchmarkCase.contentByEvidenceId, evidence.id)) {
-      return { content: benchmarkCase.contentByEvidenceId[evidence.id] };
+    try {
+      return { content: await readFile(join(benchmarkCase.caseDir, evidence.path), "utf8") };
+    } catch (error) {
+      return { content: null, error: error instanceof Error ? error.message : String(error) };
     }
-    return { content: null, error: "not supplied" };
   };
 
   const sidecar = await runSidecarCheck(benchmarkCase.input, {
@@ -38,6 +41,15 @@ async function runCase(benchmarkCase: SoftwareBenchmarkCase, bundleMode: "blocki
     sidecarInput: benchmarkCase.input,
     bundleMode
   });
+}
+
+async function rawEvidenceContents(benchmarkCase: SoftwareBenchmarkCase): Promise<string[]> {
+  const contents: string[] = [];
+  for (const evidence of Object.values(benchmarkCase.input.evidences)) {
+    if (!evidence.present) continue;
+    contents.push(await readFile(join(benchmarkCase.caseDir, evidence.path), "utf8"));
+  }
+  return contents;
 }
 
 function validBundle() {
@@ -165,7 +177,7 @@ describe("context bundle", () => {
     const bundle = await runCase(benchmarkCase!);
     const serialized = JSON.stringify(bundle);
 
-    for (const rawContent of Object.values(benchmarkCase!.contentByEvidenceId).filter((content) => content.trim().length > 5)) {
+    for (const rawContent of (await rawEvidenceContents(benchmarkCase!)).filter((content) => content.trim().length > 5)) {
       expect(serialized).not.toContain(rawContent.trim());
     }
     expect(serialized).not.toContain("tests passed");
@@ -193,7 +205,7 @@ describe("context bundle", () => {
         expect(bundle.evidenceCards.length).toBeGreaterThan(0);
       }
       expect(bundle.omittedContextNotes.length).toBeGreaterThan(0);
-      for (const rawContent of Object.values(benchmarkCase.contentByEvidenceId).filter((content) => {
+      for (const rawContent of (await rawEvidenceContents(benchmarkCase)).filter((content) => {
         const trimmed = content.trim();
         return trimmed.length > 5 && !benchmarkCase.input.taskText.includes(trimmed);
       })) {

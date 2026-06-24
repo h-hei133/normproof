@@ -11,9 +11,19 @@ import {
 const repoRoot = resolve(".");
 const legacyTelemetryField = ["total", "EvidencePointerBytes"].join("");
 const adapterInternalName = ["pi", "shadow"].join("-");
+const requiredArtifacts = [
+  "verdict.json",
+  "ledger.json",
+  "enforcement.json",
+  "open-obligations-summary.json",
+  "report.md",
+  "context-bundle.json",
+  "evidence/run-trace.jsonl",
+  "sidecar-result.json"
+] as const;
 
 describe("software sidecar benchmark", () => {
-  it("declares software cases with pointers only and no raw sidecar evidence content", () => {
+  it("loads file-based software cases with pointers only and no raw sidecar evidence content", async () => {
     expect(softwareBenchmarkCases.length).toBeGreaterThanOrEqual(6);
     expect(softwareBenchmarkCases.map((benchmarkCase) => benchmarkCase.id)).toEqual([
       "read-only-sufficient-evidence",
@@ -25,10 +35,20 @@ describe("software sidecar benchmark", () => {
     ]);
 
     for (const benchmarkCase of softwareBenchmarkCases) {
+      expect(benchmarkCase.caseDir).toContain(join("test", "benchmark", "cases", benchmarkCase.id));
+      expect(benchmarkCase.inputPath).toBe(join(benchmarkCase.caseDir, "sidecar-input.json"));
+      expect(benchmarkCase.expectedPath).toBe(join(benchmarkCase.caseDir, "expected.json"));
+      const inputJson = JSON.parse(await readFile(benchmarkCase.inputPath, "utf8"));
+      const expectedJson = JSON.parse(await readFile(benchmarkCase.expectedPath, "utf8"));
+      expect(inputJson).toEqual(benchmarkCase.input);
+      expect(expectedJson).toEqual(benchmarkCase.expected);
       expect(benchmarkCase.input.taskText.length).toBeGreaterThan(0);
       expect(benchmarkCase.input.taskAllowsMutation).toBe(benchmarkCase.expectedMutationAllowed);
       expect(benchmarkCase.input.taskManifest?.normProfile).toBe("software-completion-v0");
       expect(Object.keys(benchmarkCase.input.evidences).length).toBeGreaterThan(0);
+      expect(benchmarkCase.expected.manualCorrectionNeeded).toEqual(expect.any(Boolean));
+      expect(benchmarkCase.expected.nextActionKind).toEqual(expect.any(String));
+      expect(benchmarkCase.expected.requiredEvidenceNames).toEqual(expect.any(Array));
       expect(benchmarkCase.expectedContextCostFields).toEqual([
         "taskTextBytes",
         "evidencePointerCount",
@@ -47,6 +67,9 @@ describe("software sidecar benchmark", () => {
         "omittedEstimatedBytes"
       ]);
       for (const evidence of Object.values(benchmarkCase.input.evidences)) {
+        if (evidence.present) {
+          await expect(readFile(join(benchmarkCase.caseDir, evidence.path), "utf8")).resolves.toEqual(expect.any(String));
+        }
         expect(evidence.contentLoaded).toBe(false);
         expect("content" in evidence).toBe(false);
         expect("text" in evidence).toBe(false);
@@ -75,11 +98,25 @@ describe("software sidecar benchmark", () => {
       expect(summary.averageBlockingOnlyBundleBytes).toBeGreaterThan(0);
       expect(summary.averageFullCardsBundleEstimatedBytesOmitted).toBeGreaterThanOrEqual(0);
       expect(summary.averageBlockingOnlyBundleEstimatedBytesOmitted).toBeGreaterThanOrEqual(0);
+      expect(summary.repairUsefulness).toMatchObject({
+        casesWithSpecificRequests: expect.any(Number),
+        casesWithTerminalBlockingGapsNamed: expect.any(Number),
+        casesExcludingHostFinalAnswerFromRequestedProof: expect.any(Number),
+        manualCorrectionNeededCount: expect.any(Number)
+      });
 
       for (const result of summary.cases) {
+        expect(result.publicSidecarExitCode).toBe(0);
         expect(result.actualStatus).toBe(result.expectedStatus);
         expect(result.sidecarContract.name).toBe("normproof.sidecar.check-run");
         expect(result.sidecarContract.compatibility.piShadowInternalsRequired).toBe(false);
+        expect(result.artifactPaths.sidecarResult).toBe("sidecar-result.json");
+        for (const artifact of requiredArtifacts) {
+          await expect(
+            readFile(join(outputDir, "generated", "cases", result.id, "artifacts", artifact), "utf8"),
+            `${result.id} ${artifact}`
+          ).resolves.toEqual(expect.any(String));
+        }
         expect(result.contextCostTelemetry).toMatchObject({
           taskTextBytes: expect.any(Number),
           evidencePointerCount: expect.any(Number),
@@ -134,6 +171,18 @@ describe("software sidecar benchmark", () => {
           expect(result.proofGapCount).toBe(result.expectedProofGapCount);
         }
         expect(result.hostClaim).toEqual(result.expectedHostClaim);
+        expect(result.nextAction.kind).toBe(result.expected.nextActionKind);
+        expect(result.nextAction.requestedEvidence).toEqual(result.expected.requiredEvidenceNames);
+        expect(result.repairUsefulness).toMatchObject({
+          nextActionKind: result.expected.nextActionKind,
+          requestedEvidenceCount: result.expected.requiredEvidenceNames.length,
+          requestedEvidenceNames: result.expected.requiredEvidenceNames,
+          requestedEvidenceSpecific: expect.any(Boolean),
+          terminalBlockingGapsNamed: expect.any(Boolean),
+          hostFinalAnswerExcludedFromRequestedProof: true,
+          deniedOrUnreadableEvidenceIdentityPreserved: expect.any(Boolean),
+          manualCorrectionNeeded: result.expected.manualCorrectionNeeded
+        });
       }
 
       expect(summary.cases.find((result) => result.id === "read-only-sufficient-evidence")?.actualStatus).toBe("proven");
@@ -149,6 +198,15 @@ describe("software sidecar benchmark", () => {
       const artifactMissing = summary.cases.find((result) => result.id === "artifact-generation-missing-evidence");
       expect(artifactMissing?.actualStatus).toBe("not_proven");
       expect(artifactMissing?.proofGapKinds.some((kind) => kind === "missing_evidence" || kind.startsWith("missing_"))).toBe(true);
+      expect(artifactMissing?.ledgerProofGapRequiredEvidence).toEqual(
+        expect.arrayContaining(["verification_command", "verification_exit_code", "verification_output"])
+      );
+      expect(artifactMissing?.contextBundleRequiredEvidence).toEqual(
+        expect.arrayContaining(["verification_command", "verification_exit_code", "verification_output"])
+      );
+      expect(artifactMissing?.nextAction.requestedEvidence).toEqual(
+        expect.arrayContaining(["verification_command", "verification_exit_code", "verification_output"])
+      );
     } finally {
       await rm(outputDir, { recursive: true, force: true });
     }
@@ -169,6 +227,8 @@ describe("software sidecar benchmark", () => {
       expect(reportMarkdown).toContain("Average full-cards bundle bytes");
       expect(reportMarkdown).toContain("Average blocking-only bundle bytes");
       expect(reportMarkdown).toContain("Terminal blocking gaps");
+      expect(reportMarkdown).toContain("Repair usefulness");
+      expect(reportMarkdown).toContain("Specific evidence requests");
     } finally {
       await rm(outputDir, { recursive: true, force: true });
     }

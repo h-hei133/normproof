@@ -1,0 +1,13 @@
+{
+  "verdictStatus": "failed",
+  "proofGapCount": 7,
+  "terminalBlockingGapCount": 5,
+  "diagnosticGapCount": 2,
+  "hostClaimAcceptedAsProof": false,
+  "nextActionKind": "rerun-verification",
+  "requiredEvidenceNames": [
+    "verification_exit_code",
+    "verification_command"
+  ],
+  "manualCorrectionNeeded": true
+}

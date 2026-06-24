@@ -911,12 +911,14 @@
     {
       "obligationId": "verification_passed",
       "kind": "missing_verification_command",
-      "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"."
+      "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\".",
+      "requiredEvidenceKind": "verification_command"
     },
     {
       "obligationId": "final_answer_mentions_verification_if_required",
       "kind": "insufficient_final_answer_claim",
-      "reason": "The final answer does not mention the captured command or verification."
+      "reason": "The final answer does not mention the captured command or verification.",
+      "requiredEvidenceKind": "final_answer"
     },
     {
       "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
@@ -926,7 +928,8 @@
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
       "kind": "missing_verification_command",
-      "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"."
+      "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\".",
+      "requiredEvidenceKind": "verification_command"
     }
   ],
   "summary": {

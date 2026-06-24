@@ -1,0 +1,28 @@
+{
+  "runId": "read-only-missing-proof",
+  "taskText": "Inspect the README for a spelling issue without changing files.",
+  "taskAllowsMutation": false,
+  "completionClaimed": true,
+  "taskManifest": {
+    "version": "0.5",
+    "taskId": "read-only-missing-proof",
+    "normProfile": "software-completion-v0",
+    "mode": "read_only",
+    "goal": "Inspect the README for a spelling issue without changing files.",
+    "workspace": ".",
+    "allowsMutation": false,
+    "verification": {
+      "required": false,
+      "commands": []
+    }
+  },
+  "evidences": {
+    "host_final_answer": {
+      "id": "host_final_answer",
+      "path": "evidence/host_final_answer.txt",
+      "present": true,
+      "byteSize": 22,
+      "contentLoaded": false
+    }
+  }
+}

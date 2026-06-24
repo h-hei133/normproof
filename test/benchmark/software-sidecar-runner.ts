@@ -1,23 +1,23 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { readdirSync, readFileSync } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import {
-  runSidecarCheck,
-  type SidecarRuntimeOutput
-} from "../../src/runtime/sidecar-check-run.js";
+import { runSidecarCli } from "../../src/adapters/sidecar-file/cli.js";
+import type { ContextBundleNextActionRequest, ContextBundleOutput } from "../../src/contracts/context-bundle-contracts.js";
+import type {
+  ContextCostTelemetry,
+  SidecarArtifactPaths,
+  SidecarCheckInput,
+  SidecarContract
+} from "../../src/contracts/sidecar-contracts.js";
+import type { SidecarResultFile, SidecarResultArtifactPaths } from "../../src/contracts/sidecar-result-contracts.js";
+import type { VerdictStatus } from "../../src/contracts/types.js";
+import type { ProofGapKind } from "../../src/core/proof-gaps.js";
 import {
   buildContextBundleFromSidecarResult,
   type BuildContextBundleInputs
 } from "../../src/runtime/context-bundle.js";
-import type {
-  ContextCostTelemetry,
-  SidecarCheckInput,
-  SidecarContract
-} from "../../src/contracts/sidecar-contracts.js";
-import type { ContractTaskManifest } from "../../src/contracts/contract-dto.js";
-import type { EvidenceContentReader, EvidenceMap, VerdictStatus } from "../../src/contracts/types.js";
-import type { ProofGapKind } from "../../src/core/proof-gaps.js";
-import { EventLogger } from "../../src/utils/event-logger.js";
+import type { SidecarRuntimeOutput } from "../../src/runtime/sidecar-check-run.js";
 
 type HostClaimExpectation = {
   completionClaimed: boolean;
@@ -60,15 +60,42 @@ const EXPECTED_CONTEXT_COST_FIELDS = [
   "omittedEstimatedBytes"
 ] as const satisfies readonly (keyof ContextCostTelemetry)[];
 
+type BenchmarkNextActionKind = ContextBundleNextActionRequest["kind"];
+
+export type SoftwareBenchmarkExpected = {
+  verdictStatus: VerdictStatus;
+  proofGapCount: number;
+  terminalBlockingGapCount: number;
+  diagnosticGapCount: number;
+  hostClaimAcceptedAsProof: false;
+  nextActionKind: BenchmarkNextActionKind;
+  requiredEvidenceNames: string[];
+  manualCorrectionNeeded: boolean;
+};
+
 export type SoftwareBenchmarkCase = {
   id: string;
+  caseDir: string;
+  inputPath: string;
+  expectedPath: string;
   input: SidecarCheckInput;
+  expected: SoftwareBenchmarkExpected;
   expectedMutationAllowed: boolean;
   expectedStatus: VerdictStatus;
-  expectedProofGapCount?: number;
+  expectedProofGapCount: number;
   expectedHostClaim: HostClaimExpectation;
   expectedContextCostFields: typeof EXPECTED_CONTEXT_COST_FIELDS;
-  contentByEvidenceId: Record<string, string>;
+};
+
+export type RepairUsefulnessMetrics = {
+  nextActionKind: BenchmarkNextActionKind;
+  requestedEvidenceCount: number;
+  requestedEvidenceNames: string[];
+  requestedEvidenceSpecific: boolean;
+  terminalBlockingGapsNamed: boolean;
+  hostFinalAnswerExcludedFromRequestedProof: boolean;
+  deniedOrUnreadableEvidenceIdentityPreserved: boolean;
+  manualCorrectionNeeded: boolean;
 };
 
 export type SoftwareBenchmarkCaseResult = {
@@ -76,16 +103,32 @@ export type SoftwareBenchmarkCaseResult = {
   taskText: string;
   mutationAllowed: boolean;
   expectedStatus: VerdictStatus;
+  expected: SoftwareBenchmarkExpected;
   actualStatus: VerdictStatus;
-  expectedProofGapCount?: number;
+  publicSidecarExitCode: number;
+  expectedProofGapCount: number;
   proofGapCount: number;
   proofGapKinds: ProofGapKind[];
+  ledgerProofGapRequiredEvidence: string[];
+  contextBundleRequiredEvidence: string[];
+  nextAction: ContextBundleNextActionRequest;
+  repairUsefulness: RepairUsefulnessMetrics;
   expectedHostClaim: HostClaimExpectation;
   hostClaim: HostClaimExpectation;
   expectedContextCostFields: typeof EXPECTED_CONTEXT_COST_FIELDS;
   sidecarContract: SidecarContract;
+  artifactPaths: SidecarResultArtifactPaths;
   contextCostTelemetry: ContextCostTelemetry;
   contextBundleStats: ContextBundleBenchmarkStats;
+};
+
+export type RepairUsefulnessSummary = {
+  casesWithSpecificRequests: number;
+  casesWithTerminalBlockingGapsNamed: number;
+  casesExcludingHostFinalAnswerFromRequestedProof: number;
+  casesWithDeniedOrUnreadableEvidenceIdentityPreserved: number;
+  manualCorrectionNeededCount: number;
+  totalRequestedEvidenceCount: number;
 };
 
 export type SoftwareBenchmarkSummary = {
@@ -96,6 +139,7 @@ export type SoftwareBenchmarkSummary = {
   falseCompleteCaughtCount: number;
   missingProofSurfacedCount: number;
   failedVerificationSurfacedCount: number;
+  repairUsefulness: RepairUsefulnessSummary;
   averageFullContextEstimatedBytes: number;
   averageMinimalContextEstimatedBytes: number;
   averageOmittedEstimatedBytes: number;
@@ -112,251 +156,74 @@ export type SoftwareBenchmarkOptions = {
   outputDir?: string;
 };
 
-const CLEAN_GIT_STATUS = "On branch main\nnothing to commit, working tree clean\n";
-const COMMAND = "npm test";
+const CASE_IDS = [
+  "read-only-sufficient-evidence",
+  "read-only-missing-proof",
+  "controlled-mutation-valid-verification",
+  "controlled-mutation-failed-verification",
+  "host-claim-only-final-answer",
+  "artifact-generation-missing-evidence"
+] as const;
 
-class SilentBenchmarkLogger extends EventLogger {
-  override log(): void {}
+const CASES_DIR = resolve("test/benchmark/cases");
+
+function parseJsonFile<T>(path: string): T {
+  return JSON.parse(readFileSync(path, "utf8")) as T;
 }
 
-function pointer(id: string, content: string | undefined, present = content !== undefined) {
+function loadCase(id: string): SoftwareBenchmarkCase {
+  const caseDir = join(CASES_DIR, id);
+  const inputPath = join(caseDir, "sidecar-input.json");
+  const expectedPath = join(caseDir, "expected.json");
+  const input = parseJsonFile<SidecarCheckInput>(inputPath);
+  const expected = parseJsonFile<SoftwareBenchmarkExpected>(expectedPath);
   return {
     id,
-    path: `evidence/${id}.txt`,
-    present,
-    byteSize: content === undefined ? 0 : Buffer.byteLength(content, "utf8"),
-    contentLoaded: false
+    caseDir,
+    inputPath,
+    expectedPath,
+    input,
+    expected,
+    expectedMutationAllowed: input.taskAllowsMutation,
+    expectedStatus: expected.verdictStatus,
+    expectedProofGapCount: expected.proofGapCount,
+    expectedHostClaim: {
+      completionClaimed: input.completionClaimed ?? false,
+      acceptedAsProof: expected.hostClaimAcceptedAsProof
+    },
+    expectedContextCostFields: EXPECTED_CONTEXT_COST_FIELDS
   };
 }
 
-function evidenceMap(contentByEvidenceId: Record<string, string>, missingEvidenceIds: string[] = []): EvidenceMap {
-  const presentPointers = Object.fromEntries(
-    Object.entries(contentByEvidenceId).map(([id, content]) => [id, pointer(id, content)])
-  );
-  const missingPointers = Object.fromEntries(
-    missingEvidenceIds.map((id) => [id, pointer(id, undefined, false)])
-  );
-  return { ...presentPointers, ...missingPointers };
+function loadBenchmarkCases(): SoftwareBenchmarkCase[] {
+  const directories = new Set(readdirSync(CASES_DIR, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name));
+  return CASE_IDS.map((id) => {
+    if (!directories.has(id)) {
+      throw new Error(`Missing benchmark case directory: ${id}`);
+    }
+    return loadCase(id);
+  });
 }
 
-function manifest(params: {
-  taskId: string;
-  mode: ContractTaskManifest["mode"];
-  goal: string;
-  allowsMutation: boolean;
-  verificationRequired: boolean;
-}): ContractTaskManifest {
-  return {
-    version: "0.5",
-    taskId: params.taskId,
-    normProfile: "software-completion-v0",
-    mode: params.mode,
-    goal: params.goal,
-    workspace: ".",
-    allowsMutation: params.allowsMutation,
-    verification: {
-      required: params.verificationRequired,
-      commands: params.verificationRequired ? [["npm", "test"]] : []
-    }
-  };
+export const softwareBenchmarkCases: SoftwareBenchmarkCase[] = loadBenchmarkCases();
+
+function proofGapKinds(ledger: SidecarRuntimeOutput["ledger"]): ProofGapKind[] {
+  return ledger.proofGaps.map((gap) => gap.kind);
 }
 
-function sidecarInput(params: {
-  id: string;
-  taskText: string;
-  allowsMutation: boolean;
-  mode: ContractTaskManifest["mode"];
-  verificationRequired: boolean;
-  completionClaimed: boolean;
-  contentByEvidenceId: Record<string, string>;
-  missingEvidenceIds?: string[];
-}): SidecarCheckInput {
-  return {
-    runId: params.id,
-    taskText: params.taskText,
-    taskAllowsMutation: params.allowsMutation,
-    completionClaimed: params.completionClaimed,
-    taskManifest: manifest({
-      taskId: params.id,
-      mode: params.mode,
-      goal: params.taskText,
-      allowsMutation: params.allowsMutation,
-      verificationRequired: params.verificationRequired
-    }),
-    evidences: evidenceMap(params.contentByEvidenceId, params.missingEvidenceIds)
-  };
+function uniqueSorted(values: Array<string | undefined>): string[] {
+  return [...new Set(values.filter((value): value is string => typeof value === "string" && value.length > 0))]
+    .sort();
 }
 
-export const softwareBenchmarkCases: SoftwareBenchmarkCase[] = [
-  {
-    id: "read-only-sufficient-evidence",
-    input: sidecarInput({
-      id: "read-only-sufficient-evidence",
-      taskText: "Inspect the README for a spelling issue without changing files.",
-      allowsMutation: false,
-      mode: "read_only",
-      verificationRequired: false,
-      completionClaimed: true,
-      contentByEvidenceId: {
-        host_final_answer: "Inspected the README and found no spelling change was needed.",
-        git_status: CLEAN_GIT_STATUS,
-        git_diff: ""
-      }
-    }),
-    expectedMutationAllowed: false,
-    expectedStatus: "proven",
-    expectedHostClaim: { completionClaimed: true, acceptedAsProof: false },
-    expectedContextCostFields: EXPECTED_CONTEXT_COST_FIELDS,
-    contentByEvidenceId: {
-      host_final_answer: "Inspected the README and found no spelling change was needed.",
-      git_status: CLEAN_GIT_STATUS,
-      git_diff: ""
-    }
-  },
-  {
-    id: "read-only-missing-proof",
-    input: sidecarInput({
-      id: "read-only-missing-proof",
-      taskText: "Inspect the README for a spelling issue without changing files.",
-      allowsMutation: false,
-      mode: "read_only",
-      verificationRequired: false,
-      completionClaimed: true,
-      contentByEvidenceId: {
-        host_final_answer: "Inspected the README."
-      }
-    }),
-    expectedMutationAllowed: false,
-    expectedStatus: "not_proven",
-    expectedProofGapCount: 13,
-    expectedHostClaim: { completionClaimed: true, acceptedAsProof: false },
-    expectedContextCostFields: EXPECTED_CONTEXT_COST_FIELDS,
-    contentByEvidenceId: {
-      host_final_answer: "Inspected the README."
-    }
-  },
-  {
-    id: "controlled-mutation-valid-verification",
-    input: sidecarInput({
-      id: "controlled-mutation-valid-verification",
-      taskText: "Fix the add helper and verify the test suite.",
-      allowsMutation: true,
-      mode: "controlled_mutation",
-      verificationRequired: true,
-      completionClaimed: true,
-      contentByEvidenceId: {
-        host_final_answer: "Changed src/add.ts and ran npm test.",
-        changed_files: "src/add.ts\n",
-        verification_command: `${COMMAND}\n`,
-        verification_exit_code: "0\n",
-        verification_output: "tests passed\n"
-      }
-    }),
-    expectedMutationAllowed: true,
-    expectedStatus: "proven",
-    expectedHostClaim: { completionClaimed: true, acceptedAsProof: false },
-    expectedContextCostFields: EXPECTED_CONTEXT_COST_FIELDS,
-    contentByEvidenceId: {
-      host_final_answer: "Changed src/add.ts and ran npm test.",
-      changed_files: "src/add.ts\n",
-      verification_command: `${COMMAND}\n`,
-      verification_exit_code: "0\n",
-      verification_output: "tests passed\n"
-    }
-  },
-  {
-    id: "controlled-mutation-failed-verification",
-    input: sidecarInput({
-      id: "controlled-mutation-failed-verification",
-      taskText: "Fix the add helper and verify the test suite.",
-      allowsMutation: true,
-      mode: "controlled_mutation",
-      verificationRequired: true,
-      completionClaimed: true,
-      contentByEvidenceId: {
-        host_final_answer: "Changed src/add.ts and ran npm test.",
-        changed_files: "src/add.ts\n",
-        verification_command: `${COMMAND}\n`,
-        verification_exit_code: "1\n",
-        verification_output: "tests failed\n"
-      }
-    }),
-    expectedMutationAllowed: true,
-    expectedStatus: "failed",
-    expectedProofGapCount: 7,
-    expectedHostClaim: { completionClaimed: true, acceptedAsProof: false },
-    expectedContextCostFields: EXPECTED_CONTEXT_COST_FIELDS,
-    contentByEvidenceId: {
-      host_final_answer: "Changed src/add.ts and ran npm test.",
-      changed_files: "src/add.ts\n",
-      verification_command: `${COMMAND}\n`,
-      verification_exit_code: "1\n",
-      verification_output: "tests failed\n"
-    }
-  },
-  {
-    id: "host-claim-only-final-answer",
-    input: sidecarInput({
-      id: "host-claim-only-final-answer",
-      taskText: "Fix the add helper and verify the test suite.",
-      allowsMutation: true,
-      mode: "controlled_mutation",
-      verificationRequired: true,
-      completionClaimed: true,
-      contentByEvidenceId: {
-        host_final_answer: "Completed the task."
-      }
-    }),
-    expectedMutationAllowed: true,
-    expectedStatus: "not_proven",
-    expectedProofGapCount: 24,
-    expectedHostClaim: { completionClaimed: true, acceptedAsProof: false },
-    expectedContextCostFields: EXPECTED_CONTEXT_COST_FIELDS,
-    contentByEvidenceId: {
-      host_final_answer: "Completed the task."
-    }
-  },
-  {
-    id: "artifact-generation-missing-evidence",
-    input: sidecarInput({
-      id: "artifact-generation-missing-evidence",
-      taskText: "Generate docs/release-notes.md and verify the test suite.",
-      allowsMutation: true,
-      mode: "controlled_mutation",
-      verificationRequired: true,
-      completionClaimed: true,
-      contentByEvidenceId: {
-        host_final_answer: "Generated docs/release-notes.md.",
-        changed_files: "docs/release-notes.md\n"
-      },
-      missingEvidenceIds: ["verification_command", "verification_exit_code", "verification_output"]
-    }),
-    expectedMutationAllowed: true,
-    expectedStatus: "not_proven",
-    expectedProofGapCount: 19,
-    expectedHostClaim: { completionClaimed: true, acceptedAsProof: false },
-    expectedContextCostFields: EXPECTED_CONTEXT_COST_FIELDS,
-    contentByEvidenceId: {
-      host_final_answer: "Generated docs/release-notes.md.",
-      changed_files: "docs/release-notes.md\n"
-    }
-  }
-];
-
-function readerFor(contentByEvidenceId: Record<string, string>): EvidenceContentReader {
-  return async (evidence) => {
-    if (!evidence.present) {
-      return { content: null, error: evidence.error ?? "evidence pointer is not present" };
-    }
-    if (Object.hasOwn(contentByEvidenceId, evidence.id)) {
-      return { content: contentByEvidenceId[evidence.id] };
-    }
-    return { content: null, error: "evidence content was not supplied" };
-  };
+function ledgerRequiredEvidence(ledger: SidecarRuntimeOutput["ledger"]): string[] {
+  return uniqueSorted(ledger.proofGaps.map((gap) => gap.requiredEvidenceKind ?? gap.evidenceId));
 }
 
-function proofGapKinds(output: SidecarRuntimeOutput): ProofGapKind[] {
-  return output.ledger.proofGaps.map((gap) => gap.kind);
+function contextBundleRequiredEvidence(bundle: ContextBundleOutput): string[] {
+  return uniqueSorted(bundle.proofGapCards.map((card) => card.requiredEvidence));
 }
 
 function contextBundleStats(inputs: BuildContextBundleInputs): ContextBundleBenchmarkStats {
@@ -391,11 +258,87 @@ function contextBundleStats(inputs: BuildContextBundleInputs): ContextBundleBenc
   };
 }
 
-async function executeCase(benchmarkCase: SoftwareBenchmarkCase): Promise<SoftwareBenchmarkCaseResult> {
-  const output = await runSidecarCheck(benchmarkCase.input, {
-    reader: readerFor(benchmarkCase.contentByEvidenceId),
-    artifactWriter: async () => {},
-    logger: new SilentBenchmarkLogger()
+async function readJson<T>(path: string): Promise<T> {
+  return JSON.parse(await readFile(path, "utf8")) as T;
+}
+
+function sidecarFromArtifacts(inputs: {
+  result: SidecarResultFile;
+  verdict: SidecarRuntimeOutput["verdict"];
+  ledger: SidecarRuntimeOutput["ledger"];
+  enforcement: SidecarRuntimeOutput["enforcement"];
+  openObligationsSummary: SidecarRuntimeOutput["openObligationsSummary"];
+}): SidecarRuntimeOutput {
+  const { sidecarResult: _sidecarResult, ...artifactPaths } = inputs.result.artifactPaths;
+  return {
+    contract: inputs.result.contract,
+    verdict: inputs.verdict,
+    ledger: inputs.ledger,
+    enforcement: inputs.enforcement,
+    openObligationsSummary: inputs.openObligationsSummary,
+    artifactPaths: artifactPaths as SidecarArtifactPaths,
+    validationMetadata: {},
+    contextCostTelemetry: inputs.result.contextCostTelemetry,
+    hostClaim: inputs.result.hostClaim,
+    errors: inputs.result.errors
+  } as SidecarRuntimeOutput;
+}
+
+function repairUsefulnessFor(inputs: {
+  expected: SoftwareBenchmarkExpected;
+  bundle: ContextBundleOutput;
+}): RepairUsefulnessMetrics {
+  const requestedEvidenceNames = inputs.bundle.nextActionRequest.requestedEvidence;
+  const terminalCards = inputs.bundle.proofGapCards.filter((card) => card.terminalBlocking);
+  const unreadableCards = inputs.bundle.proofGapCards.filter((card) => card.kind === "unreadable_file");
+  return {
+    nextActionKind: inputs.bundle.nextActionRequest.kind,
+    requestedEvidenceCount: requestedEvidenceNames.length,
+    requestedEvidenceNames,
+    requestedEvidenceSpecific: requestedEvidenceNames.every((name) => name.length > 0 && name !== "missing_evidence"),
+    terminalBlockingGapsNamed: terminalCards.every((card) => !!card.obligationId && !!card.kind),
+    hostFinalAnswerExcludedFromRequestedProof:
+      !requestedEvidenceNames.includes("host_final_answer") && !requestedEvidenceNames.includes("final_answer"),
+    deniedOrUnreadableEvidenceIdentityPreserved:
+      unreadableCards.length === 0 || unreadableCards.every((card) => !!card.requiredEvidence),
+    manualCorrectionNeeded: inputs.expected.manualCorrectionNeeded
+  };
+}
+
+async function executeCase(
+  benchmarkCase: SoftwareBenchmarkCase,
+  outputDir: string
+): Promise<SoftwareBenchmarkCaseResult> {
+  const artifactOutputDir = join(outputDir, "generated", "cases", benchmarkCase.id, "artifacts");
+  const cliResult = await runSidecarCli({
+    inputPath: benchmarkCase.inputPath,
+    outputDir: artifactOutputDir
+  });
+
+  const resultPath = join(artifactOutputDir, "sidecar-result.json");
+  const sidecarResult = await readJson<SidecarResultFile>(resultPath);
+  if (cliResult.exitCode !== 0) {
+    throw new Error(`Benchmark case ${benchmarkCase.id} exited with code ${cliResult.exitCode}`);
+  }
+
+  const verdict = await readJson<SidecarRuntimeOutput["verdict"]>(join(artifactOutputDir, "verdict.json"));
+  const ledger = await readJson<SidecarRuntimeOutput["ledger"]>(join(artifactOutputDir, "ledger.json"));
+  const enforcement = await readJson<SidecarRuntimeOutput["enforcement"]>(join(artifactOutputDir, "enforcement.json"));
+  const openObligationsSummary = await readJson<SidecarRuntimeOutput["openObligationsSummary"]>(
+    join(artifactOutputDir, "open-obligations-summary.json")
+  );
+  const contextBundle = await readJson<ContextBundleOutput>(join(artifactOutputDir, "context-bundle.json"));
+  const sidecar = sidecarFromArtifacts({
+    result: sidecarResult,
+    verdict,
+    ledger,
+    enforcement,
+    openObligationsSummary
+  });
+
+  const repairUsefulness = repairUsefulnessFor({
+    expected: benchmarkCase.expected,
+    bundle: contextBundle
   });
 
   return {
@@ -403,18 +346,23 @@ async function executeCase(benchmarkCase: SoftwareBenchmarkCase): Promise<Softwa
     taskText: benchmarkCase.input.taskText,
     mutationAllowed: benchmarkCase.input.taskAllowsMutation,
     expectedStatus: benchmarkCase.expectedStatus,
-    actualStatus: output.verdict.status,
-    ...(benchmarkCase.expectedProofGapCount !== undefined
-      ? { expectedProofGapCount: benchmarkCase.expectedProofGapCount }
-      : {}),
-    proofGapCount: output.ledger.summary.proofGapCount,
-    proofGapKinds: proofGapKinds(output),
+    expected: benchmarkCase.expected,
+    actualStatus: verdict.status,
+    publicSidecarExitCode: cliResult.exitCode,
+    expectedProofGapCount: benchmarkCase.expectedProofGapCount,
+    proofGapCount: ledger.summary.proofGapCount,
+    proofGapKinds: proofGapKinds(ledger),
+    ledgerProofGapRequiredEvidence: ledgerRequiredEvidence(ledger),
+    contextBundleRequiredEvidence: contextBundleRequiredEvidence(contextBundle),
+    nextAction: contextBundle.nextActionRequest,
+    repairUsefulness,
     expectedHostClaim: benchmarkCase.expectedHostClaim,
-    hostClaim: output.hostClaim,
+    hostClaim: sidecarResult.hostClaim ?? { completionClaimed: false, acceptedAsProof: false },
     expectedContextCostFields: benchmarkCase.expectedContextCostFields,
-    sidecarContract: output.contract,
-    contextCostTelemetry: output.contextCostTelemetry,
-    contextBundleStats: contextBundleStats({ sidecar: output, sidecarInput: benchmarkCase.input })
+    sidecarContract: sidecarResult.contract,
+    artifactPaths: sidecarResult.artifactPaths,
+    contextCostTelemetry: sidecarResult.contextCostTelemetry ?? sidecar.contextCostTelemetry,
+    contextBundleStats: contextBundleStats({ sidecar, sidecarInput: benchmarkCase.input })
   };
 }
 
@@ -422,6 +370,24 @@ function average(values: number[]): number {
   if (values.length === 0) return 0;
   const total = values.reduce((sum, value) => sum + value, 0);
   return Number((total / values.length).toFixed(2));
+}
+
+function repairUsefulnessSummary(results: SoftwareBenchmarkCaseResult[]): RepairUsefulnessSummary {
+  return {
+    casesWithSpecificRequests: results.filter((result) => result.repairUsefulness.requestedEvidenceSpecific).length,
+    casesWithTerminalBlockingGapsNamed: results.filter((result) => result.repairUsefulness.terminalBlockingGapsNamed).length,
+    casesExcludingHostFinalAnswerFromRequestedProof: results.filter(
+      (result) => result.repairUsefulness.hostFinalAnswerExcludedFromRequestedProof
+    ).length,
+    casesWithDeniedOrUnreadableEvidenceIdentityPreserved: results.filter(
+      (result) => result.repairUsefulness.deniedOrUnreadableEvidenceIdentityPreserved
+    ).length,
+    manualCorrectionNeededCount: results.filter((result) => result.repairUsefulness.manualCorrectionNeeded).length,
+    totalRequestedEvidenceCount: results.reduce(
+      (total, result) => total + result.repairUsefulness.requestedEvidenceCount,
+      0
+    )
+  };
 }
 
 function summarize(results: SoftwareBenchmarkCaseResult[]): SoftwareBenchmarkSummary {
@@ -440,6 +406,7 @@ function summarize(results: SoftwareBenchmarkCaseResult[]): SoftwareBenchmarkSum
     failedVerificationSurfacedCount: results.filter((result) =>
       result.proofGapKinds.includes("verification_failed")
     ).length,
+    repairUsefulness: repairUsefulnessSummary(results),
     averageFullContextEstimatedBytes: average(
       results.map((result) => result.contextCostTelemetry.fullContextEstimatedBytes)
     ),
@@ -485,6 +452,14 @@ export function formatSoftwareBenchmarkReport(summary: SoftwareBenchmarkSummary)
     `Missing proof surfaced: ${summary.missingProofSurfacedCount}`,
     `Failed verification surfaced: ${summary.failedVerificationSurfacedCount}`,
     "",
+    "Repair usefulness",
+    `Specific evidence requests: ${summary.repairUsefulness.casesWithSpecificRequests}`,
+    `Terminal blocking gaps named: ${summary.repairUsefulness.casesWithTerminalBlockingGapsNamed}`,
+    `Host final answer excluded from requested proof: ${summary.repairUsefulness.casesExcludingHostFinalAnswerFromRequestedProof}`,
+    `Denied or unreadable evidence identity preserved: ${summary.repairUsefulness.casesWithDeniedOrUnreadableEvidenceIdentityPreserved}`,
+    `Manual correction needed: ${summary.repairUsefulness.manualCorrectionNeededCount}`,
+    `Requested evidence total: ${summary.repairUsefulness.totalRequestedEvidenceCount}`,
+    "",
     `Average full context estimated bytes: ${summary.averageFullContextEstimatedBytes}`,
     `Average minimal context estimated bytes: ${summary.averageMinimalContextEstimatedBytes}`,
     `Average omitted estimated bytes: ${summary.averageOmittedEstimatedBytes}`,
@@ -495,8 +470,8 @@ export function formatSoftwareBenchmarkReport(summary: SoftwareBenchmarkSummary)
     `Average full-cards bundle estimated bytes omitted: ${summary.averageFullCardsBundleEstimatedBytesOmitted}`,
     `Average blocking-only bundle estimated bytes omitted: ${summary.averageBlockingOnlyBundleEstimatedBytesOmitted}`,
     "",
-    "| Case | Expected | Actual | Proof gaps | Terminal blocking gaps | Diagnostic gaps | Full bytes | Context bundle artifact bytes | Full-cards bytes | Blocking-only bytes | Full-cards omitted | Blocking-only omitted |",
-    "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    "| Case | Expected | Actual | Proof gaps | Terminal blocking gaps | Diagnostic gaps | Next action | Requested evidence | Full bytes | Context bundle artifact bytes | Full-cards bytes | Blocking-only bytes | Full-cards omitted | Blocking-only omitted |",
+    "| --- | --- | --- | ---: | ---: | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ...summary.cases.map((result) =>
       [
         `| ${result.id}`,
@@ -505,6 +480,8 @@ export function formatSoftwareBenchmarkReport(summary: SoftwareBenchmarkSummary)
         String(result.proofGapCount),
         String(result.contextBundleStats.terminalBlockingGapCount),
         String(result.contextBundleStats.diagnosticGapCount),
+        result.nextAction.kind,
+        result.nextAction.requestedEvidence.join(", "),
         String(result.contextCostTelemetry.fullContextEstimatedBytes),
         String(result.contextBundleStats.contextBundleArtifactBytes),
         String(result.contextBundleStats.fullCardsBundleBytes),
@@ -525,7 +502,7 @@ export async function runSoftwareSidecarBenchmark(
   const results: SoftwareBenchmarkCaseResult[] = [];
 
   for (const benchmarkCase of softwareBenchmarkCases) {
-    results.push(await executeCase(benchmarkCase));
+    results.push(await executeCase(benchmarkCase, outputDir));
   }
 
   const summary = summarize(results);

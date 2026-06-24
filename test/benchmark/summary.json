@@ -6,22 +6,42 @@
   "falseCompleteCaughtCount": 4,
   "missingProofSurfacedCount": 3,
   "failedVerificationSurfacedCount": 1,
-  "averageFullContextEstimatedBytes": 34927.67,
-  "averageMinimalContextEstimatedBytes": 1138.5,
-  "averageOmittedEstimatedBytes": 33789.17,
-  "averageContextBundleArtifactBytes": 8733.83,
-  "averageContextBundleEstimatedBytesOmitted": 25684,
-  "averageFullCardsBundleBytes": 9243.67,
-  "averageBlockingOnlyBundleBytes": 6962.83,
-  "averageFullCardsBundleEstimatedBytesOmitted": 25684,
-  "averageBlockingOnlyBundleEstimatedBytesOmitted": 27964.83,
+  "repairUsefulness": {
+    "casesWithSpecificRequests": 6,
+    "casesWithTerminalBlockingGapsNamed": 6,
+    "casesExcludingHostFinalAnswerFromRequestedProof": 6,
+    "casesWithDeniedOrUnreadableEvidenceIdentityPreserved": 6,
+    "manualCorrectionNeededCount": 4,
+    "totalRequestedEvidenceCount": 22
+  },
+  "averageFullContextEstimatedBytes": 35712.67,
+  "averageMinimalContextEstimatedBytes": 1245.33,
+  "averageOmittedEstimatedBytes": 34467.33,
+  "averageContextBundleArtifactBytes": 9291.5,
+  "averageContextBundleEstimatedBytesOmitted": 26025.33,
+  "averageFullCardsBundleBytes": 9687.33,
+  "averageBlockingOnlyBundleBytes": 7406.5,
+  "averageFullCardsBundleEstimatedBytesOmitted": 26025.33,
+  "averageBlockingOnlyBundleEstimatedBytesOmitted": 28306.17,
   "cases": [
     {
       "id": "read-only-sufficient-evidence",
       "taskText": "Inspect the README for a spelling issue without changing files.",
       "mutationAllowed": false,
       "expectedStatus": "proven",
+      "expected": {
+        "verdictStatus": "proven",
+        "proofGapCount": 7,
+        "terminalBlockingGapCount": 0,
+        "diagnosticGapCount": 7,
+        "hostClaimAcceptedAsProof": false,
+        "nextActionKind": "none",
+        "requiredEvidenceNames": [],
+        "manualCorrectionNeeded": false
+      },
       "actualStatus": "proven",
+      "publicSidecarExitCode": 0,
+      "expectedProofGapCount": 7,
       "proofGapCount": 7,
       "proofGapKinds": [
         "missing_file",
@@ -32,6 +52,31 @@
         "missing_file",
         "missing_file"
       ],
+      "ledgerProofGapRequiredEvidence": [
+        "changed_files",
+        "git_diff_after",
+        "git_diff_before",
+        "git_status_after",
+        "git_status_before",
+        "verification_command",
+        "verification_exit_code"
+      ],
+      "contextBundleRequiredEvidence": [],
+      "nextAction": {
+        "kind": "none",
+        "message": "The terminal verdict is proven; no blocking proof repair is required.",
+        "requestedEvidence": []
+      },
+      "repairUsefulness": {
+        "nextActionKind": "none",
+        "requestedEvidenceCount": 0,
+        "requestedEvidenceNames": [],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": false
+      },
       "expectedHostClaim": {
         "completionClaimed": true,
         "acceptedAsProof": false
@@ -66,11 +111,21 @@
           "rawEvidenceContentRequired": false
         }
       },
+      "artifactPaths": {
+        "verdict": "verdict.json",
+        "ledger": "ledger.json",
+        "enforcement": "enforcement.json",
+        "openObligationsSummary": "open-obligations-summary.json",
+        "report": "report.md",
+        "runTrace": "evidence/run-trace.jsonl",
+        "contextBundle": "context-bundle.json",
+        "sidecarResult": "sidecar-result.json"
+      },
       "contextCostTelemetry": {
         "taskTextBytes": 63,
         "evidencePointerCount": 3,
         "evidencePointerMetadataBytes": 315,
-        "declaredEvidenceContentBytes": 114,
+        "declaredEvidenceContentBytes": 116,
         "presentEvidenceCount": 3,
         "missingEvidenceCount": 0,
         "openObligationCount": 0,
@@ -79,9 +134,9 @@
         "reportArtifactBytes": 4950,
         "ledgerArtifactBytes": 17225,
         "contextBundleArtifactBytes": 2542,
-        "fullContextEstimatedBytes": 23115,
+        "fullContextEstimatedBytes": 23117,
         "minimalContextEstimatedBytes": 511,
-        "omittedEstimatedBytes": 22604
+        "omittedEstimatedBytes": 22606
       },
       "contextBundleStats": {
         "contextBundleArtifactBytes": 2542,
@@ -96,9 +151,9 @@
         "blockingOnlyProofGapCardCount": 0,
         "terminalBlockingGapCount": 0,
         "diagnosticGapCount": 7,
-        "estimatedBytesOmittedVsFullContext": 15707,
-        "fullCardsEstimatedBytesOmitted": 15707,
-        "blockingOnlyEstimatedBytesOmitted": 21008
+        "estimatedBytesOmittedVsFullContext": 15709,
+        "fullCardsEstimatedBytesOmitted": 15709,
+        "blockingOnlyEstimatedBytesOmitted": 21010
       }
     },
     {
@@ -106,9 +161,30 @@
       "taskText": "Inspect the README for a spelling issue without changing files.",
       "mutationAllowed": false,
       "expectedStatus": "not_proven",
+      "expected": {
+        "verdictStatus": "not_proven",
+        "proofGapCount": 23,
+        "terminalBlockingGapCount": 23,
+        "diagnosticGapCount": 0,
+        "hostClaimAcceptedAsProof": false,
+        "nextActionKind": "provide-evidence",
+        "requiredEvidenceNames": [
+          "git_status",
+          "git_diff",
+          "changed_files",
+          "verification_command",
+          "verification_exit_code",
+          "git_status_before",
+          "git_status_after",
+          "git_diff_before",
+          "git_diff_after"
+        ],
+        "manualCorrectionNeeded": true
+      },
       "actualStatus": "not_proven",
-      "expectedProofGapCount": 13,
-      "proofGapCount": 13,
+      "publicSidecarExitCode": 0,
+      "expectedProofGapCount": 23,
+      "proofGapCount": 23,
       "proofGapKinds": [
         "missing_file",
         "missing_file",
@@ -122,8 +198,75 @@
         "missing_file",
         "missing_file",
         "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
         "missing_evidence"
       ],
+      "ledgerProofGapRequiredEvidence": [
+        "changed_files",
+        "git_diff",
+        "git_diff_after",
+        "git_diff_before",
+        "git_status",
+        "git_status_after",
+        "git_status_before",
+        "verification_command",
+        "verification_exit_code"
+      ],
+      "contextBundleRequiredEvidence": [
+        "changed_files",
+        "git_diff",
+        "git_diff_after",
+        "git_diff_before",
+        "git_status",
+        "git_status_after",
+        "git_status_before",
+        "verification_command",
+        "verification_exit_code"
+      ],
+      "nextAction": {
+        "kind": "provide-evidence",
+        "message": "Provide deterministic evidence for: git_status, git_diff, changed_files, verification_command, verification_exit_code, git_status_before, git_status_after, git_diff_before, git_diff_after.",
+        "requestedEvidence": [
+          "git_status",
+          "git_diff",
+          "changed_files",
+          "verification_command",
+          "verification_exit_code",
+          "git_status_before",
+          "git_status_after",
+          "git_diff_before",
+          "git_diff_after"
+        ]
+      },
+      "repairUsefulness": {
+        "nextActionKind": "provide-evidence",
+        "requestedEvidenceCount": 9,
+        "requestedEvidenceNames": [
+          "git_status",
+          "git_diff",
+          "changed_files",
+          "verification_command",
+          "verification_exit_code",
+          "git_status_before",
+          "git_status_after",
+          "git_diff_before",
+          "git_diff_after"
+        ],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": true
+      },
       "expectedHostClaim": {
         "completionClaimed": true,
         "acceptedAsProof": false
@@ -158,39 +301,49 @@
           "rawEvidenceContentRequired": false
         }
       },
+      "artifactPaths": {
+        "verdict": "verdict.json",
+        "ledger": "ledger.json",
+        "enforcement": "enforcement.json",
+        "openObligationsSummary": "open-obligations-summary.json",
+        "report": "report.md",
+        "runTrace": "evidence/run-trace.jsonl",
+        "contextBundle": "context-bundle.json",
+        "sidecarResult": "sidecar-result.json"
+      },
       "contextCostTelemetry": {
         "taskTextBytes": 63,
         "evidencePointerCount": 1,
         "evidencePointerMetadataBytes": 116,
-        "declaredEvidenceContentBytes": 21,
+        "declaredEvidenceContentBytes": 22,
         "presentEvidenceCount": 1,
         "missingEvidenceCount": 0,
         "openObligationCount": 2,
         "failedObligationCount": 0,
-        "proofGapCount": 13,
-        "reportArtifactBytes": 6227,
-        "ledgerArtifactBytes": 20046,
-        "contextBundleArtifactBytes": 10762,
-        "fullContextEstimatedBytes": 27433,
-        "minimalContextEstimatedBytes": 1023,
-        "omittedEstimatedBytes": 26410
+        "proofGapCount": 23,
+        "reportArtifactBytes": 7363,
+        "ledgerArtifactBytes": 22359,
+        "contextBundleArtifactBytes": 13743,
+        "fullContextEstimatedBytes": 31523,
+        "minimalContextEstimatedBytes": 1663,
+        "omittedEstimatedBytes": 29860
       },
       "contextBundleStats": {
-        "contextBundleArtifactBytes": 10762,
-        "fullCardsBundleBytes": 9507,
-        "blockingOnlyBundleBytes": 8391,
+        "contextBundleArtifactBytes": 13743,
+        "fullCardsBundleBytes": 11892,
+        "blockingOnlyBundleBytes": 10776,
         "evidenceCardCount": 14,
         "fullCardsEvidenceCardCount": 14,
         "blockingOnlyEvidenceCardCount": 9,
         "openObligationCardCount": 2,
-        "proofGapCardCount": 13,
-        "fullCardsProofGapCardCount": 13,
-        "blockingOnlyProofGapCardCount": 13,
-        "terminalBlockingGapCount": 13,
+        "proofGapCardCount": 23,
+        "fullCardsProofGapCardCount": 23,
+        "blockingOnlyProofGapCardCount": 23,
+        "terminalBlockingGapCount": 23,
         "diagnosticGapCount": 0,
-        "estimatedBytesOmittedVsFullContext": 17926,
-        "fullCardsEstimatedBytesOmitted": 17926,
-        "blockingOnlyEstimatedBytesOmitted": 19042
+        "estimatedBytesOmittedVsFullContext": 19631,
+        "fullCardsEstimatedBytesOmitted": 19631,
+        "blockingOnlyEstimatedBytesOmitted": 20747
       }
     },
     {
@@ -198,12 +351,44 @@
       "taskText": "Fix the add helper and verify the test suite.",
       "mutationAllowed": true,
       "expectedStatus": "proven",
+      "expected": {
+        "verdictStatus": "proven",
+        "proofGapCount": 2,
+        "terminalBlockingGapCount": 0,
+        "diagnosticGapCount": 2,
+        "hostClaimAcceptedAsProof": false,
+        "nextActionKind": "none",
+        "requiredEvidenceNames": [],
+        "manualCorrectionNeeded": false
+      },
       "actualStatus": "proven",
+      "publicSidecarExitCode": 0,
+      "expectedProofGapCount": 2,
       "proofGapCount": 2,
       "proofGapKinds": [
         "missing_file",
         "missing_file"
       ],
+      "ledgerProofGapRequiredEvidence": [
+        "git_diff",
+        "git_status"
+      ],
+      "contextBundleRequiredEvidence": [],
+      "nextAction": {
+        "kind": "none",
+        "message": "The terminal verdict is proven; no blocking proof repair is required.",
+        "requestedEvidence": []
+      },
+      "repairUsefulness": {
+        "nextActionKind": "none",
+        "requestedEvidenceCount": 0,
+        "requestedEvidenceNames": [],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": false
+      },
       "expectedHostClaim": {
         "completionClaimed": true,
         "acceptedAsProof": false
@@ -238,11 +423,21 @@
           "rawEvidenceContentRequired": false
         }
       },
+      "artifactPaths": {
+        "verdict": "verdict.json",
+        "ledger": "ledger.json",
+        "enforcement": "enforcement.json",
+        "openObligationsSummary": "open-obligations-summary.json",
+        "report": "report.md",
+        "runTrace": "evidence/run-trace.jsonl",
+        "contextBundle": "context-bundle.json",
+        "sidecarResult": "sidecar-result.json"
+      },
       "contextCostTelemetry": {
         "taskTextBytes": 45,
         "evidencePointerCount": 5,
         "evidencePointerMetadataBytes": 591,
-        "declaredEvidenceContentBytes": 71,
+        "declaredEvidenceContentBytes": 72,
         "presentEvidenceCount": 5,
         "missingEvidenceCount": 0,
         "openObligationCount": 0,
@@ -251,9 +446,9 @@
         "reportArtifactBytes": 5943,
         "ledgerArtifactBytes": 23681,
         "contextBundleArtifactBytes": 2553,
-        "fullContextEstimatedBytes": 30459,
+        "fullContextEstimatedBytes": 30460,
         "minimalContextEstimatedBytes": 173,
-        "omittedEstimatedBytes": 30286
+        "omittedEstimatedBytes": 30287
       },
       "contextBundleStats": {
         "contextBundleArtifactBytes": 2553,
@@ -268,9 +463,9 @@
         "blockingOnlyProofGapCardCount": 0,
         "terminalBlockingGapCount": 0,
         "diagnosticGapCount": 2,
-        "estimatedBytesOmittedVsFullContext": 24720,
-        "fullCardsEstimatedBytesOmitted": 24720,
-        "blockingOnlyEstimatedBytesOmitted": 28341
+        "estimatedBytesOmittedVsFullContext": 24721,
+        "fullCardsEstimatedBytesOmitted": 24721,
+        "blockingOnlyEstimatedBytesOmitted": 28342
       }
     },
     {
@@ -278,7 +473,21 @@
       "taskText": "Fix the add helper and verify the test suite.",
       "mutationAllowed": true,
       "expectedStatus": "failed",
+      "expected": {
+        "verdictStatus": "failed",
+        "proofGapCount": 7,
+        "terminalBlockingGapCount": 5,
+        "diagnosticGapCount": 2,
+        "hostClaimAcceptedAsProof": false,
+        "nextActionKind": "rerun-verification",
+        "requiredEvidenceNames": [
+          "verification_exit_code",
+          "verification_command"
+        ],
+        "manualCorrectionNeeded": true
+      },
       "actualStatus": "failed",
+      "publicSidecarExitCode": 0,
       "expectedProofGapCount": 7,
       "proofGapCount": 7,
       "proofGapKinds": [
@@ -290,6 +499,37 @@
         "verification_failed",
         "verification_failed"
       ],
+      "ledgerProofGapRequiredEvidence": [
+        "git_diff",
+        "git_status",
+        "verification_command",
+        "verification_exit_code"
+      ],
+      "contextBundleRequiredEvidence": [
+        "verification_command",
+        "verification_exit_code"
+      ],
+      "nextAction": {
+        "kind": "rerun-verification",
+        "message": "Verification failed. Fix the failing condition, rerun verification, and provide passing verification evidence.",
+        "requestedEvidence": [
+          "verification_exit_code",
+          "verification_command"
+        ]
+      },
+      "repairUsefulness": {
+        "nextActionKind": "rerun-verification",
+        "requestedEvidenceCount": 2,
+        "requestedEvidenceNames": [
+          "verification_exit_code",
+          "verification_command"
+        ],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": true
+      },
       "expectedHostClaim": {
         "completionClaimed": true,
         "acceptedAsProof": false
@@ -324,27 +564,37 @@
           "rawEvidenceContentRequired": false
         }
       },
+      "artifactPaths": {
+        "verdict": "verdict.json",
+        "ledger": "ledger.json",
+        "enforcement": "enforcement.json",
+        "openObligationsSummary": "open-obligations-summary.json",
+        "report": "report.md",
+        "runTrace": "evidence/run-trace.jsonl",
+        "contextBundle": "context-bundle.json",
+        "sidecarResult": "sidecar-result.json"
+      },
       "contextCostTelemetry": {
         "taskTextBytes": 45,
         "evidencePointerCount": 5,
         "evidencePointerMetadataBytes": 591,
-        "declaredEvidenceContentBytes": 71,
+        "declaredEvidenceContentBytes": 72,
         "presentEvidenceCount": 5,
         "missingEvidenceCount": 0,
         "openObligationCount": 0,
         "failedObligationCount": 2,
         "proofGapCount": 7,
         "reportArtifactBytes": 7763,
-        "ledgerArtifactBytes": 27463,
-        "contextBundleArtifactBytes": 6624,
-        "fullContextEstimatedBytes": 36509,
+        "ledgerArtifactBytes": 27575,
+        "contextBundleArtifactBytes": 6728,
+        "fullContextEstimatedBytes": 36622,
         "minimalContextEstimatedBytes": 878,
-        "omittedEstimatedBytes": 35631
+        "omittedEstimatedBytes": 35744
       },
       "contextBundleStats": {
-        "contextBundleArtifactBytes": 6624,
-        "fullCardsBundleBytes": 7817,
-        "blockingOnlyBundleBytes": 5396,
+        "contextBundleArtifactBytes": 6728,
+        "fullCardsBundleBytes": 7905,
+        "blockingOnlyBundleBytes": 5484,
         "evidenceCardCount": 11,
         "fullCardsEvidenceCardCount": 11,
         "blockingOnlyEvidenceCardCount": 3,
@@ -354,9 +604,9 @@
         "blockingOnlyProofGapCardCount": 5,
         "terminalBlockingGapCount": 5,
         "diagnosticGapCount": 2,
-        "estimatedBytesOmittedVsFullContext": 28692,
-        "fullCardsEstimatedBytesOmitted": 28692,
-        "blockingOnlyEstimatedBytesOmitted": 31113
+        "estimatedBytesOmittedVsFullContext": 28717,
+        "fullCardsEstimatedBytesOmitted": 28717,
+        "blockingOnlyEstimatedBytesOmitted": 31138
       }
     },
     {
@@ -364,7 +614,25 @@
       "taskText": "Fix the add helper and verify the test suite.",
       "mutationAllowed": true,
       "expectedStatus": "not_proven",
+      "expected": {
+        "verdictStatus": "not_proven",
+        "proofGapCount": 24,
+        "terminalBlockingGapCount": 24,
+        "diagnosticGapCount": 0,
+        "hostClaimAcceptedAsProof": false,
+        "nextActionKind": "provide-evidence",
+        "requiredEvidenceNames": [
+          "git_status",
+          "git_diff",
+          "changed_files",
+          "verification_command",
+          "verification_exit_code",
+          "verification_output"
+        ],
+        "manualCorrectionNeeded": true
+      },
       "actualStatus": "not_proven",
+      "publicSidecarExitCode": 0,
       "expectedProofGapCount": 24,
       "proofGapCount": 24,
       "proofGapKinds": [
@@ -393,6 +661,53 @@
         "missing_evidence",
         "missing_verification_command"
       ],
+      "ledgerProofGapRequiredEvidence": [
+        "changed_files",
+        "final_answer",
+        "git_diff",
+        "git_status",
+        "verification_command",
+        "verification_exit_code",
+        "verification_output"
+      ],
+      "contextBundleRequiredEvidence": [
+        "changed_files",
+        "final_answer",
+        "git_diff",
+        "git_status",
+        "verification_command",
+        "verification_exit_code",
+        "verification_output"
+      ],
+      "nextAction": {
+        "kind": "provide-evidence",
+        "message": "Provide deterministic evidence for: git_status, git_diff, changed_files, verification_command, verification_exit_code, verification_output.",
+        "requestedEvidence": [
+          "git_status",
+          "git_diff",
+          "changed_files",
+          "verification_command",
+          "verification_exit_code",
+          "verification_output"
+        ]
+      },
+      "repairUsefulness": {
+        "nextActionKind": "provide-evidence",
+        "requestedEvidenceCount": 6,
+        "requestedEvidenceNames": [
+          "git_status",
+          "git_diff",
+          "changed_files",
+          "verification_command",
+          "verification_exit_code",
+          "verification_output"
+        ],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": true
+      },
       "expectedHostClaim": {
         "completionClaimed": true,
         "acceptedAsProof": false
@@ -427,27 +742,37 @@
           "rawEvidenceContentRequired": false
         }
       },
+      "artifactPaths": {
+        "verdict": "verdict.json",
+        "ledger": "ledger.json",
+        "enforcement": "enforcement.json",
+        "openObligationsSummary": "open-obligations-summary.json",
+        "report": "report.md",
+        "runTrace": "evidence/run-trace.jsonl",
+        "contextBundle": "context-bundle.json",
+        "sidecarResult": "sidecar-result.json"
+      },
       "contextCostTelemetry": {
         "taskTextBytes": 45,
         "evidencePointerCount": 1,
         "evidencePointerMetadataBytes": 116,
-        "declaredEvidenceContentBytes": 19,
+        "declaredEvidenceContentBytes": 20,
         "presentEvidenceCount": 1,
         "missingEvidenceCount": 0,
         "openObligationCount": 7,
         "failedObligationCount": 0,
         "proofGapCount": 24,
-        "reportArtifactBytes": 10944,
-        "ledgerArtifactBytes": 34897,
-        "contextBundleArtifactBytes": 15947,
-        "fullContextEstimatedBytes": 48005,
-        "minimalContextEstimatedBytes": 2164,
-        "omittedEstimatedBytes": 45841
+        "reportArtifactBytes": 10966,
+        "ledgerArtifactBytes": 35051,
+        "contextBundleArtifactBytes": 16008,
+        "fullContextEstimatedBytes": 48182,
+        "minimalContextEstimatedBytes": 2165,
+        "omittedEstimatedBytes": 46017
       },
       "contextBundleStats": {
-        "contextBundleArtifactBytes": 15947,
-        "fullCardsBundleBytes": 13300,
-        "blockingOnlyBundleBytes": 12687,
+        "contextBundleArtifactBytes": 16008,
+        "fullCardsBundleBytes": 13337,
+        "blockingOnlyBundleBytes": 12724,
         "evidenceCardCount": 11,
         "fullCardsEvidenceCardCount": 11,
         "blockingOnlyEvidenceCardCount": 8,
@@ -457,9 +782,9 @@
         "blockingOnlyProofGapCardCount": 24,
         "terminalBlockingGapCount": 24,
         "diagnosticGapCount": 0,
-        "estimatedBytesOmittedVsFullContext": 34705,
-        "fullCardsEstimatedBytesOmitted": 34705,
-        "blockingOnlyEstimatedBytesOmitted": 35318
+        "estimatedBytesOmittedVsFullContext": 34845,
+        "fullCardsEstimatedBytesOmitted": 34845,
+        "blockingOnlyEstimatedBytesOmitted": 35458
       }
     },
     {
@@ -467,7 +792,24 @@
       "taskText": "Generate docs/release-notes.md and verify the test suite.",
       "mutationAllowed": true,
       "expectedStatus": "not_proven",
+      "expected": {
+        "verdictStatus": "not_proven",
+        "proofGapCount": 19,
+        "terminalBlockingGapCount": 19,
+        "diagnosticGapCount": 0,
+        "hostClaimAcceptedAsProof": false,
+        "nextActionKind": "provide-evidence",
+        "requiredEvidenceNames": [
+          "git_status",
+          "git_diff",
+          "verification_command",
+          "verification_exit_code",
+          "verification_output"
+        ],
+        "manualCorrectionNeeded": true
+      },
       "actualStatus": "not_proven",
+      "publicSidecarExitCode": 0,
       "expectedProofGapCount": 19,
       "proofGapCount": 19,
       "proofGapKinds": [
@@ -491,6 +833,47 @@
         "missing_file",
         "missing_file"
       ],
+      "ledgerProofGapRequiredEvidence": [
+        "git_diff",
+        "git_status",
+        "verification_command",
+        "verification_exit_code",
+        "verification_output"
+      ],
+      "contextBundleRequiredEvidence": [
+        "git_diff",
+        "git_status",
+        "verification_command",
+        "verification_exit_code",
+        "verification_output"
+      ],
+      "nextAction": {
+        "kind": "provide-evidence",
+        "message": "Provide deterministic evidence for: git_status, git_diff, verification_command, verification_exit_code, verification_output.",
+        "requestedEvidence": [
+          "git_status",
+          "git_diff",
+          "verification_command",
+          "verification_exit_code",
+          "verification_output"
+        ]
+      },
+      "repairUsefulness": {
+        "nextActionKind": "provide-evidence",
+        "requestedEvidenceCount": 5,
+        "requestedEvidenceNames": [
+          "git_status",
+          "git_diff",
+          "verification_command",
+          "verification_exit_code",
+          "verification_output"
+        ],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": true
+      },
       "expectedHostClaim": {
         "completionClaimed": true,
         "acceptedAsProof": false
@@ -525,27 +908,37 @@
           "rawEvidenceContentRequired": false
         }
       },
+      "artifactPaths": {
+        "verdict": "verdict.json",
+        "ledger": "ledger.json",
+        "enforcement": "enforcement.json",
+        "openObligationsSummary": "open-obligations-summary.json",
+        "report": "report.md",
+        "runTrace": "evidence/run-trace.jsonl",
+        "contextBundle": "context-bundle.json",
+        "sidecarResult": "sidecar-result.json"
+      },
       "contextCostTelemetry": {
         "taskTextBytes": 57,
         "evidencePointerCount": 5,
         "evidencePointerMetadataBytes": 650,
-        "declaredEvidenceContentBytes": 54,
+        "declaredEvidenceContentBytes": 55,
         "presentEvidenceCount": 2,
         "missingEvidenceCount": 3,
         "openObligationCount": 6,
         "failedObligationCount": 0,
         "proofGapCount": 19,
         "reportArtifactBytes": 9667,
-        "ledgerArtifactBytes": 32017,
-        "contextBundleArtifactBytes": 13975,
-        "fullContextEstimatedBytes": 44045,
+        "ledgerArtifactBytes": 32343,
+        "contextBundleArtifactBytes": 14175,
+        "fullContextEstimatedBytes": 44372,
         "minimalContextEstimatedBytes": 2082,
-        "omittedEstimatedBytes": 41963
+        "omittedEstimatedBytes": 42290
       },
       "contextBundleStats": {
-        "contextBundleArtifactBytes": 13975,
-        "fullCardsBundleBytes": 11691,
-        "blockingOnlyBundleBytes": 11078,
+        "contextBundleArtifactBytes": 14175,
+        "fullCardsBundleBytes": 11843,
+        "blockingOnlyBundleBytes": 11230,
         "evidenceCardCount": 11,
         "fullCardsEvidenceCardCount": 11,
         "blockingOnlyEvidenceCardCount": 8,
@@ -555,9 +948,9 @@
         "blockingOnlyProofGapCardCount": 19,
         "terminalBlockingGapCount": 19,
         "diagnosticGapCount": 0,
-        "estimatedBytesOmittedVsFullContext": 32354,
-        "fullCardsEstimatedBytesOmitted": 32354,
-        "blockingOnlyEstimatedBytesOmitted": 32967
+        "estimatedBytesOmittedVsFullContext": 32529,
+        "fullCardsEstimatedBytesOmitted": 32529,
+        "blockingOnlyEstimatedBytesOmitted": 33142
       }
     }
   ]

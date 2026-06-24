@@ -115,6 +115,20 @@ function obligationById(ledger: Record<string, unknown>, id: string) {
   return (obligations as Array<Record<string, unknown>>).find((obligation) => obligation.id === id);
 }
 
+function ledgerProofGapEvidence(ledger: Record<string, unknown>) {
+  expect(Array.isArray(ledger.proofGaps)).toBe(true);
+  return [...new Set((ledger.proofGaps as Array<Record<string, unknown>>).map((gap) =>
+    gap.requiredEvidenceKind ?? gap.evidenceId
+  ).filter((value): value is string => typeof value === "string"))].sort();
+}
+
+function contextBundleProofGapEvidence(bundle: Record<string, unknown>) {
+  expect(Array.isArray(bundle.proofGapCards)).toBe(true);
+  return [...new Set((bundle.proofGapCards as Array<Record<string, unknown>>).map((gap) =>
+    gap.requiredEvidence
+  ).filter((value): value is string => typeof value === "string"))].sort();
+}
+
 function expectNoArtifactContains(artifacts: Array<Record<string, unknown> | string>, forbidden: string[]) {
   for (const artifact of artifacts) {
     const serialized = typeof artifact === "string" ? artifact : JSON.stringify(artifact);
@@ -310,6 +324,12 @@ describe("public sidecar CLI", () => {
             expect.stringContaining("Access denied")
           );
         }
+        expect(ledgerProofGapEvidence(ledger), `${variant.name}: ledger proof gap evidence`).toEqual(
+          expect.arrayContaining(["verification_exit_code", "verification_output"])
+        );
+        expect(contextBundleProofGapEvidence(bundle), `${variant.name}: context bundle proof gap evidence`).toEqual(
+          expect.arrayContaining(["verification_exit_code", "verification_output"])
+        );
 
         expectNoArtifactContains([result, bundle], [deniedOutputContent]);
       } finally {
@@ -380,6 +400,12 @@ describe("public sidecar CLI", () => {
         );
         expect(bundleCard?.error, `${testCase.name}: context bundle error`).toEqual(
           expect.stringContaining(testCase.expectedError)
+        );
+        expect(ledgerProofGapEvidence(ledger), `${testCase.name}: ledger proof gap evidence`).toContain(
+          "verification_exit_code"
+        );
+        expect(contextBundleProofGapEvidence(bundle), `${testCase.name}: context bundle proof gap evidence`).toContain(
+          "verification_exit_code"
         );
         expectNoArtifactContains([result, bundle], ["verification_exit_code\":\"\"", "The captured verification exit code is ."]);
       } finally {

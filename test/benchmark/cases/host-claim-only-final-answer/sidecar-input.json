@@ -1,0 +1,33 @@
+{
+  "runId": "host-claim-only-final-answer",
+  "taskText": "Fix the add helper and verify the test suite.",
+  "taskAllowsMutation": true,
+  "completionClaimed": true,
+  "taskManifest": {
+    "version": "0.5",
+    "taskId": "host-claim-only-final-answer",
+    "normProfile": "software-completion-v0",
+    "mode": "controlled_mutation",
+    "goal": "Fix the add helper and verify the test suite.",
+    "workspace": ".",
+    "allowsMutation": true,
+    "verification": {
+      "required": true,
+      "commands": [
+        [
+          "npm",
+          "test"
+        ]
+      ]
+    }
+  },
+  "evidences": {
+    "host_final_answer": {
+      "id": "host_final_answer",
+      "path": "evidence/host_final_answer.txt",
+      "present": true,
+      "byteSize": 20,
+      "contentLoaded": false
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "verdictStatus": "proven",
+  "proofGapCount": 2,
+  "terminalBlockingGapCount": 0,
+  "diagnosticGapCount": 2,
+  "hostClaimAcceptedAsProof": false,
+  "nextActionKind": "none",
+  "requiredEvidenceNames": [],
+  "manualCorrectionNeeded": false
+}

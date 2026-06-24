@@ -82,7 +82,9 @@ Run the sidecar software benchmark with:
 npm run benchmark:run
 ```
 
-The benchmark uses the public sidecar check contract and does not call adapter internals. It writes `test/benchmark/summary.json` as the machine-readable context-cost and proof-quality baseline, plus `test/benchmark/report.md` as a Markdown projection generated from that summary.
+The benchmark loads file-based cases from `test/benchmark/cases/*/sidecar-input.json` plus each case's `expected.json` and evidence files. Each case is executed through the public sidecar file command path, so benchmark execution writes the full sidecar artifact set for every case under `test/benchmark/generated/`. Generated artifacts are not hand-authored expected proof.
+
+The benchmark writes `test/benchmark/summary.json` as the machine-readable proof-quality, context-cost, artifact-cost, and repair-usefulness baseline, plus `test/benchmark/report.md` as a Markdown projection generated from that summary. Repair usefulness records the next action kind, requested evidence names, whether requests are specific, whether terminal blocking gaps are named, whether host final answers are excluded from requested proof, and whether denied or unreadable evidence identity is preserved. The benchmark does not call adapter internals.
 
 ## Context Bundle
 

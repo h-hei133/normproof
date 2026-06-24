@@ -1,0 +1,61 @@
+{
+  "runId": "artifact-generation-missing-evidence",
+  "taskText": "Generate docs/release-notes.md and verify the test suite.",
+  "taskAllowsMutation": true,
+  "completionClaimed": true,
+  "taskManifest": {
+    "version": "0.5",
+    "taskId": "artifact-generation-missing-evidence",
+    "normProfile": "software-completion-v0",
+    "mode": "controlled_mutation",
+    "goal": "Generate docs/release-notes.md and verify the test suite.",
+    "workspace": ".",
+    "allowsMutation": true,
+    "verification": {
+      "required": true,
+      "commands": [
+        [
+          "npm",
+          "test"
+        ]
+      ]
+    }
+  },
+  "evidences": {
+    "host_final_answer": {
+      "id": "host_final_answer",
+      "path": "evidence/host_final_answer.txt",
+      "present": true,
+      "byteSize": 33,
+      "contentLoaded": false
+    },
+    "changed_files": {
+      "id": "changed_files",
+      "path": "evidence/changed_files.txt",
+      "present": true,
+      "byteSize": 22,
+      "contentLoaded": false
+    },
+    "verification_command": {
+      "id": "verification_command",
+      "path": "evidence/verification_command.txt",
+      "present": false,
+      "byteSize": 0,
+      "contentLoaded": false
+    },
+    "verification_exit_code": {
+      "id": "verification_exit_code",
+      "path": "evidence/verification_exit_code.txt",
+      "present": false,
+      "byteSize": 0,
+      "contentLoaded": false
+    },
+    "verification_output": {
+      "id": "verification_output",
+      "path": "evidence/verification_output.txt",
+      "present": false,
+      "byteSize": 0,
+      "contentLoaded": false
+    }
+  }
+}

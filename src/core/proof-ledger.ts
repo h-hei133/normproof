@@ -139,11 +139,24 @@ function compiledProofGapsByObligation(
 
     const obligationId = ledgerObligationIdFor(obligation.id);
     const existing = gaps.get(obligationId) ?? [];
-    existing.push({
-      obligationId,
-      kind: obligation.proofGap.kind,
-      reason: obligation.proofGap.reason
-    });
+    const proofGap = obligation.proofGap;
+    const requiredEvidenceKinds = proofGap.requiredEvidenceIds ??
+      (proofGap.requiredEvidenceId ? [proofGap.requiredEvidenceId] : []);
+    const proofGaps = requiredEvidenceKinds.length > 0
+      ? requiredEvidenceKinds.map((requiredEvidenceKind) => ({
+          obligationId,
+          kind: proofGap.kind,
+          reason: proofGap.reason,
+          requiredEvidenceKind,
+          ...(proofGap.capturedEvidenceId ? { evidenceId: proofGap.capturedEvidenceId } : {})
+        }))
+      : [{
+          obligationId,
+          kind: proofGap.kind,
+          reason: proofGap.reason,
+          ...(proofGap.capturedEvidenceId ? { evidenceId: proofGap.capturedEvidenceId } : {})
+        }];
+    existing.push(...proofGaps);
     gaps.set(obligationId, existing);
   }
 

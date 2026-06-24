@@ -53,7 +53,8 @@
       ],
       "neededEvidence": [
         "verification_exit_code",
-        "verification_output"
+        "verification_output",
+        "verification_command"
       ],
       "repairItemIds": []
     }

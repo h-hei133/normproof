@@ -7,3 +7,4 @@ omp*
 .serena/
 *:Zone.Identifier
 *Zone.Identifier
+test/benchmark/generated/

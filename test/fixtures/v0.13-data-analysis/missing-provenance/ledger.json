@@ -656,12 +656,14 @@
     {
       "obligationId": "chart_provenance_traceable",
       "kind": "missing_evidence",
-      "reason": "Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable."
+      "reason": "Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.",
+      "requiredEvidenceKind": "changed_files"
     },
     {
       "obligationId": "causal_logic_respected",
       "kind": "missing_evidence",
-      "reason": "Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected."
+      "reason": "Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected.",
+      "requiredEvidenceKind": "data_analysis_assertions"
     },
     {
       "obligationId": "causal_logic_respected",
@@ -671,7 +673,8 @@
     {
       "obligationId": "verification_passed",
       "kind": "missing_verification_command",
-      "reason": "No verification evidence was captured to bind to declared command \"python verify.py\"."
+      "reason": "No verification evidence was captured to bind to declared command \"python verify.py\".",
+      "requiredEvidenceKind": "verification_command"
     }
   ],
   "summary": {
