@@ -1,0 +1,56 @@
+{
+  "runId": "paper-writing-review-citation-unbound",
+  "taskText": "Review paper writing evidence with an unbound citation id.",
+  "taskAllowsMutation": false,
+  "completionClaimed": true,
+  "taskManifest": {
+    "version": "0.5",
+    "taskId": "paper-writing-review-citation-unbound",
+    "normProfile": "paper-writing-review-v0",
+    "mode": "read_only",
+    "goal": "Review citation binding without external citation verification.",
+    "workspace": ".",
+    "allowsMutation": false,
+    "verification": {
+      "required": false,
+      "commands": []
+    }
+  },
+  "evidences": {
+    "paper_draft": {
+      "id": "paper_draft",
+      "path": "evidence/paper_draft.txt",
+      "present": true,
+      "byteSize": 1,
+      "contentLoaded": false
+    },
+    "claim_map": {
+      "id": "claim_map",
+      "path": "evidence/claim_map.json",
+      "present": true,
+      "byteSize": 1,
+      "contentLoaded": false
+    },
+    "citation_map": {
+      "id": "citation_map",
+      "path": "evidence/citation_map.json",
+      "present": true,
+      "byteSize": 1,
+      "contentLoaded": false
+    },
+    "source_snippets": {
+      "id": "source_snippets",
+      "path": "evidence/source_snippets.txt",
+      "present": true,
+      "byteSize": 1,
+      "contentLoaded": false
+    },
+    "limitations_section": {
+      "id": "limitations_section",
+      "path": "evidence/limitations_section.txt",
+      "present": true,
+      "byteSize": 1,
+      "contentLoaded": false
+    }
+  }
+}

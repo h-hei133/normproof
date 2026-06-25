@@ -2,7 +2,7 @@ import { SIDECAR_ARTIFACT_PATHS, type ContextCostTelemetry, type SidecarArtifact
 import type { EvidenceAuthority, VerdictStatus } from "./types.js";
 
 export const CONTEXT_BUNDLE_CONTRACT_NAME = "normproof.context-bundle";
-export const CONTEXT_BUNDLE_CONTRACT_VERSION = "0.21.1";
+export const CONTEXT_BUNDLE_CONTRACT_VERSION = "0.26.0";
 
 export type ContextBundleMode = "blocking-only" | "full-cards";
 

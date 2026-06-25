@@ -1,0 +1,9 @@
+{
+  "version": "1",
+  "citations": [
+    {
+      "id": "ref_other",
+      "claimIds": ["claim_main_result"]
+    }
+  ]
+}

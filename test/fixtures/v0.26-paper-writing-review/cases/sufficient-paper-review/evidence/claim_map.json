@@ -1,0 +1,30 @@
+{
+  "version": "1",
+  "claims": [
+    {
+      "id": "claim_main_result",
+      "text": "The manuscript states a bounded main research claim.",
+      "claimType": "major",
+      "domain": "paper-writing-review",
+      "requiredEvidenceIds": ["source_snippets"],
+      "providedEvidenceIds": ["source_snippets"],
+      "supportStatus": "supported",
+      "citationIds": ["ref_method"],
+      "artifactIds": ["paper_draft"],
+      "riskTags": ["scope"]
+    },
+    {
+      "id": "claim_novelty",
+      "text": "The manuscript marks a novelty claim with compact support.",
+      "claimType": "novelty",
+      "domain": "paper-writing-review",
+      "requiredEvidenceIds": ["source_snippets", "review_notes"],
+      "providedEvidenceIds": ["source_snippets", "review_notes"],
+      "supportStatus": "supported",
+      "citationIds": ["ref_prior"],
+      "artifactIds": ["novelty_statement"],
+      "riskTags": ["novelty"],
+      "limitationRequired": false
+    }
+  ]
+}

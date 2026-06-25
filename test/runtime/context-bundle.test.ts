@@ -56,7 +56,7 @@ function validBundle() {
   return {
     contract: {
       name: "normproof.context-bundle",
-      version: "0.21.1"
+      version: "0.26.0"
     },
     runId: "strict-bundle",
     taskSummary: "Fix the failing test.",
@@ -274,7 +274,7 @@ describe("context bundle", () => {
 
     expect(validated.contract).toEqual({
       name: "normproof.context-bundle",
-      version: "0.21.1"
+      version: "0.26.0"
     });
     expect(validated.runId).toBe("read-only-sufficient-evidence");
     expect(validated.bundleMode).toBe("blocking-only");
@@ -307,6 +307,20 @@ describe("context bundle", () => {
 
     expect(validated.claimCards).toEqual([]);
     expect(validated.nextActionRequest.requestedClaimIds).toEqual([]);
+  });
+
+  it("rejects stale context bundle contract versions after claim metadata fields became current", () => {
+    const bundle = validBundle();
+
+    expect(() =>
+      validateContextBundleOutput({
+        ...bundle,
+        contract: {
+          ...bundle.contract,
+          version: "0.21.1"
+        }
+      })
+    ).toThrow("contract.version must be 0.26.0");
   });
 
   it("keeps full card mode available for existing context bundle consumers", async () => {

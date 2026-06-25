@@ -1,0 +1,15 @@
+{
+  "version": "1",
+  "claims": [
+    {
+      "id": "claim_main_result",
+      "text": "The manuscript states a bounded major claim.",
+      "claimType": "major",
+      "domain": "paper-writing-review",
+      "requiredEvidenceIds": ["source_snippets"],
+      "providedEvidenceIds": ["source_snippets"],
+      "supportStatus": "supported",
+      "citationIds": ["ref_method"]
+    }
+  ]
+}

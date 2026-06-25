@@ -1,0 +1,77 @@
+{
+  "runId": "paper-writing-review-sufficient",
+  "taskText": "Review whether the supplied paper writing completion is proven by explicit evidence.",
+  "taskAllowsMutation": false,
+  "completionClaimed": true,
+  "taskManifest": {
+    "version": "0.5",
+    "taskId": "paper-writing-review-sufficient",
+    "normProfile": "paper-writing-review-v0",
+    "mode": "read_only",
+    "goal": "Review the supplied paper writing evidence without writing a paper.",
+    "workspace": ".",
+    "allowsMutation": false,
+    "verification": {
+      "required": false,
+      "commands": []
+    }
+  },
+  "evidences": {
+    "paper_draft": {
+      "id": "paper_draft",
+      "path": "evidence/paper_draft.txt",
+      "present": true,
+      "byteSize": 1,
+      "contentLoaded": false
+    },
+    "claim_map": {
+      "id": "claim_map",
+      "path": "evidence/claim_map.json",
+      "present": true,
+      "byteSize": 1,
+      "contentLoaded": false
+    },
+    "citation_map": {
+      "id": "citation_map",
+      "path": "evidence/citation_map.json",
+      "present": true,
+      "byteSize": 1,
+      "contentLoaded": false
+    },
+    "source_snippets": {
+      "id": "source_snippets",
+      "path": "evidence/source_snippets.txt",
+      "present": true,
+      "byteSize": 1,
+      "contentLoaded": false
+    },
+    "limitations_section": {
+      "id": "limitations_section",
+      "path": "evidence/limitations_section.txt",
+      "present": true,
+      "byteSize": 1,
+      "contentLoaded": false
+    },
+    "novelty_statement": {
+      "id": "novelty_statement",
+      "path": "evidence/novelty_statement.txt",
+      "present": true,
+      "byteSize": 1,
+      "contentLoaded": false
+    },
+    "review_notes": {
+      "id": "review_notes",
+      "path": "evidence/review_notes.txt",
+      "present": true,
+      "byteSize": 1,
+      "contentLoaded": false
+    },
+    "host_final_answer": {
+      "id": "host_final_answer",
+      "path": "evidence/host_final_answer.txt",
+      "present": true,
+      "byteSize": 1,
+      "contentLoaded": false
+    }
+  }
+}

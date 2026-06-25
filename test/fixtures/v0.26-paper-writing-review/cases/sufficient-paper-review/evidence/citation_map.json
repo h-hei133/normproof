@@ -1,0 +1,13 @@
+{
+  "version": "1",
+  "citations": [
+    {
+      "id": "ref_method",
+      "claimIds": ["claim_main_result"]
+    },
+    {
+      "id": "ref_prior",
+      "claimIds": ["claim_novelty"]
+    }
+  ]
+}

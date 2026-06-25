@@ -1,0 +1,1 @@
+RAW_PAPER_BODY_SENTINEL: draft body should remain pointer-only.

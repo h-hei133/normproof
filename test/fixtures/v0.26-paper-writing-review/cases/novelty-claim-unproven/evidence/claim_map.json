@@ -1,0 +1,28 @@
+{
+  "version": "1",
+  "claims": [
+    {
+      "id": "claim_main_result",
+      "text": "The manuscript states a bounded major claim.",
+      "claimType": "major",
+      "domain": "paper-writing-review",
+      "requiredEvidenceIds": ["source_snippets"],
+      "providedEvidenceIds": ["source_snippets"],
+      "supportStatus": "supported",
+      "citationIds": ["ref_method"]
+    },
+    {
+      "id": "claim_novelty",
+      "text": "The manuscript makes a novelty claim but provides only the statement.",
+      "claimType": "novelty",
+      "domain": "paper-writing-review",
+      "requiredEvidenceIds": ["novelty_statement"],
+      "providedEvidenceIds": ["novelty_statement"],
+      "supportStatus": "supported",
+      "citationIds": ["ref_prior"],
+      "artifactIds": ["novelty_statement"],
+      "riskTags": ["novelty"],
+      "limitationRequired": false
+    }
+  ]
+}

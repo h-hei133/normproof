@@ -92,9 +92,17 @@ The benchmark writes `test/benchmark/summary.json` as the machine-readable proof
 
 The pack expects evidence pointers such as `dataset_pointer`, `data_dictionary`, `missing_value_policy`, `analysis_steps`, `claim_map`, `analysis_report`, `calculation_artifact`, `chart_artifact`, and `notebook_status`. `dataset_pointer` stays a pointer to input data; raw dataset content is not loaded by default and must not appear in `sidecar-result.json` or `context-bundle.json`.
 
-The `claim_map` uses the generic compact claim map contract: `version` plus `claims`, where each claim has `id`, compact `text`, `claimType`, `domain`, `requiredEvidenceIds`, `providedEvidenceIds`, and `supportStatus`. The generic claim binding runtime binds these metadata records to evidence pointers for review norm packs, including `data-analysis-review-v0`.
+The `claim_map` uses the generic compact claim map contract, currently version `1`: `version` plus `claims`, where each claim has `id`, compact `text`, `claimType`, `domain`, `requiredEvidenceIds`, `providedEvidenceIds`, and `supportStatus`. Unsupported claim map versions are rejected. The generic claim binding runtime binds these metadata records to evidence pointers for review norm packs, including `data-analysis-review-v0`.
 
 Claim text is not proof, final answer text is not claim proof, and `supportStatus` is not proof without the required evidence ids. Missing required evidence, unsupported claims, final-answer-only claims, or report-only claims remain `not_proven`. Raw dataset content, report bodies, command output, diff content, host final answer bodies, and other raw content carriers must not be copied into `claim_map`, `sidecar-result.json`, or `context-bundle.json`.
+
+## Paper Writing Review
+
+`paper-writing-review-v0` is a review-only norm pack for research writing completion claims. It checks explicit evidence pointers and compact metadata; it does not write papers, perform external literature search, verify novelty against the outside world, judge scientific truth, judge writing style, or decide acceptance.
+
+The pack expects evidence pointers such as `paper_draft`, `claim_map`, `citation_map`, `source_snippets`, `limitations_section`, `novelty_statement`, and `review_notes`. Large draft text stays a pointer. Raw paper body, report body, command output, diff content, host final answer body, context bundle body, and raw dataset content must not appear in `sidecar-result.json` or `context-bundle.json`.
+
+Paper review uses the same generic claim map contract and generic claim binding runtime as other review norm packs. Claim text is not proof, final answer text is not proof, paper draft text is not proof, citation lists alone do not prove claim support, and novelty statements alone do not prove novelty. Paper claim support must bind concrete support evidence such as `source_snippets` or `review_notes`; citation, draft, final-answer, and novelty-statement metadata cannot replace that proof. Citation review is limited to compact citation ids bound to claim ids. Novelty review is limited to explicit supporting evidence or a limitation marker. Missing proof remains `not_proven`.
 
 ## Context Bundle
 
@@ -102,7 +110,7 @@ NormProof also exposes a compact context bundle contract in `src/contracts/conte
 
 The default external bundle mode is `blocking-only`. It includes terminal verdict status, terminal blocking gaps, open and failed blocking obligation cards, evidence cards related to terminal blockers, omitted context notes, next action request, and cost telemetry. `full-cards` mode remains available for callers that need all compact cards.
 
-Context bundle validation is strict: unknown fields are rejected, raw content carrier fields are rejected, and compact text fields are sanitized and length capped. Evidence cards carry pointer metadata such as id, path, presence, declared byte size, pointer metadata byte size, authority, hash, error, summary, and supported obligation ids. They do not carry raw evidence content, and `context-bundle.json` is not a proof source for terminal verdicts.
+Context bundle validation is strict: unknown fields are rejected, raw content carrier fields are rejected, and compact text fields are sanitized and length capped. Evidence cards carry pointer metadata such as id, path, presence, declared byte size, pointer metadata byte size, authority, hash, error, summary, and supported obligation ids. Claim metadata fields are current in context bundle contract version `0.26.0`: `claimCards` carries compact claim binding records, and `nextActionRequest.requestedClaimIds` names affected claims. Older bundles that omit those fields are accepted only by explicit compatibility defaults to empty arrays. They do not carry raw evidence content, and `context-bundle.json` is not a proof source for terminal verdicts.
 
 ## Evidence Authority
 

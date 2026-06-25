@@ -1,0 +1,15 @@
+{
+  "version": "1",
+  "claims": [
+    {
+      "id": "claim_main_result",
+      "text": "The manuscript offers citation metadata as the only claim support.",
+      "claimType": "major",
+      "domain": "paper-writing-review",
+      "requiredEvidenceIds": ["citation_map"],
+      "providedEvidenceIds": ["citation_map"],
+      "supportStatus": "supported",
+      "citationIds": ["ref_method"]
+    }
+  ]
+}

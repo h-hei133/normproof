@@ -3,7 +3,13 @@ import { loadNormProfile } from "../../src/manifest/norm-profile.js";
 import { CLOSURE_EVALUATORS } from "../../src/engine/closures/registry.js";
 
 describe("norm profile contracts", () => {
-  const profiles = ["software-completion-v0", "data-analysis/v0", "paper-writing/v0", "data-analysis-review-v0"];
+  const profiles = [
+    "software-completion-v0",
+    "data-analysis/v0",
+    "paper-writing/v0",
+    "data-analysis-review-v0",
+    "paper-writing-review-v0"
+  ];
 
   it("ensures every obligation is fully compliant with v0.17 contract rules", async () => {
     for (const profileId of profiles) {

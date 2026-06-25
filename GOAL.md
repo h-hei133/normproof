@@ -1,14 +1,20 @@
-Project Milestone: v0.25 - Cross-domain Claim Binding Runtime
+Project Milestone: v0.26 - Paper Writing Review Norm Pack v0
 
 1. Purpose
 
-v0.25 must extract claim binding into a clean cross-domain runtime capability.
+v0.26 must add a review-only paper writing norm pack on top of the generic claim binding runtime.
 
-This milestone must make claim proof reusable across data analysis review and future review norm packs.
+This milestone proves that NormProof can review research writing completion claims without becoming a writing agent.
 
-This is not a new domain milestone.
+This is review-only.
 
-Do not add paper writing review yet.
+Do not write papers.
+
+Do not judge scientific truth by model opinion.
+
+Do not perform external literature search.
+
+Do not verify novelty against the outside world.
 
 Do not add host adapters.
 
@@ -20,91 +26,102 @@ Do not change proof semantics.
 
 This milestone is complete only when all of the following are true:
 
-- generic claim map contract exists
-- generic claim binding runtime exists
-- data-analysis-review-v0 uses generic claim binding instead of private claim logic
+- claim map version policy is explicit and tested
+- context bundle claim metadata contract version policy is explicit and tested
+- paper-writing-review-v0 norm pack exists
+- paper writing review logic uses the generic claim binding runtime
+- paper writing review obligations compile from the norm pack
+- paper writing review runs through the public sidecar file contract
 - claim-level proof gaps preserve claim id and concrete missing evidence ids
-- ledger can expose compact claim binding records
-- context bundle can expose compact claim cards
+- ledger exposes compact claim binding records for paper writing review
+- context bundle exposes compact claim cards for paper writing review
 - next action requested evidence remains concrete and specific
-- repair plan validation accepts all current ProofGapKind values
-- old data analysis review fixtures still pass or are deterministically updated
+- paper draft text alone cannot prove completion
+- final answer text alone cannot prove completion
+- citation list alone cannot prove claim support
+- novelty claim alone cannot prove novelty
+- missing proof remains not_proven
 - software benchmark verdict counts remain 2 proven, 3 not_proven, 1 failed
+- data analysis review fixtures still pass
 - sidecar-result.json remains metadata-only
 - context-bundle.json remains artifact-only and not proof source
-- no raw dataset content, report body, command output, diff content, or host final answer body is copied into compact artifacts
+- compact artifacts do not copy raw paper body, report body, command output, diff content, host final answer body, or raw dataset content
 - all required checks pass
 
-3. Claim Map Contract
+3. Required Cleanup First
 
-Add a generic claim map contract in a clean contract module.
+Before adding the paper writing norm pack, complete these small contract cleanups.
 
-The contract must support:
+Claim map version policy:
 
-- version
-- claims
+- require claim map version 1
+- reject unsupported claim map versions
+- add tests for accepted and rejected versions
+- keep error messages clear
 
-Each claim must support:
+Context bundle contract version policy:
 
-- id
-- text
-- claimType
-- domain
-- requiredEvidenceIds
-- providedEvidenceIds
-- supportStatus
+- bump or explicitly document the claim metadata contract version
+- update tests and fixtures consistently
+- keep old missing claim metadata fields accepted only if current compatibility behavior is intentional and tested
+- do not silently change public output fields without tests
 
-Optional fields may include:
+4. Paper Writing Norm Pack
 
-- causal
+Create a clean isolated norm pack:
+
+- norm-packs/paper-writing-review-v0/profile.json
+- norm-packs/paper-writing-review-v0/README.md
+
+The norm pack must be review-only.
+
+Obligations:
+
+- major_claims_declared
+- claim_evidence_map_present
+- citations_bound_to_claims
+- unsupported_claims_marked_not_proven
+- limitations_present
+- novelty_claim_marked_or_evidenced
+
+All blocking obligations must require explicit evidence.
+
+The norm pack must not use model opinion to close blocking obligations.
+
+5. Evidence Pointers
+
+Support evidence pointers for paper writing review:
+
+- paper_draft
+- claim_map
+- citation_map
+- source_snippets
+- limitations_section
+- novelty_statement
+- review_notes
+
+Evidence content must be loaded lazily.
+
+Large draft content must remain a pointer.
+
+Raw paper body must not be copied into sidecar-result.json.
+
+Raw paper body must not be copied into context-bundle.json.
+
+6. Claim Binding
+
+Reuse the generic claim map contract.
+
+Do not create a paper-specific claim map contract.
+
+Paper writing claims may use existing optional metadata:
+
 - citationIds
 - artifactIds
 - riskTags
 - limitationRequired
 
-Rules:
-
-- unknown fields must be rejected unless the existing project contract style requires compatibility
-- raw content carrier fields must be rejected
-- long claim text must not be used as proof
-- claim text alone cannot satisfy a blocking obligation
-- supportStatus alone cannot prove a claim without required evidence
-- final answer text cannot prove a claim
-
-4. Claim Binding Runtime
-
-Add a generic runtime module for claim binding.
-
-It must:
-
-- load compact claim map evidence through existing evidence reader rules
-- validate claim map shape
-- bind claims to required and provided evidence ids
-- classify unsupported claims
-- classify missing claim evidence
-- classify unsupported causal claims
-- produce claim-level proof gaps
-- preserve claim id
-- preserve concrete missing evidence ids
-- avoid raw evidence content
-- avoid domain-specific logic in core runtime
-
-It must not:
-
-- perform data analysis
-- calculate results
-- verify external citations
-- judge claim truth by model opinion
-- close blocking obligations from report text
-- close blocking obligations from final answer text
-
-5. Ledger Claim Binding Records
-
-Add compact claim binding records to ledger output if needed.
-
-The records must be metadata only.
-
-Each record should include:
+Claim binding must preserve:
 
 - claimId
 - claimType
@@ -113,111 +130,105 @@ Each record should include:
 - requiredEvidenceIds
 - providedEvidenceIds
 - missingEvidenceIds
-- bindingStatus
-- proofGapIds or linked obligation ids
-
-Do not store raw claim evidence content.
-
-Do not store raw dataset content.
-
-Do not store long paper or report bodies.
-
-6. Context Bundle Claim Cards
-
-Add compact claim cards to context bundle output if needed.
-
-Each claim card should include:
-
-- claimId
-- claimType
-- domain
-- supportStatus
-- requiredEvidence
-- missingEvidence
 - linkedObligationIds
-- terminalBlocking
 
-Claim cards must be compact.
+Unsupported claims must create claim-level proof gaps.
 
-Claim cards must not carry raw evidence content.
+Missing citation support must create claim-level proof gaps.
 
-Claim cards must not become proof sources.
+Novelty claims without explicit supporting or limiting evidence must remain not_proven.
 
-Context bundle validation must reject raw content carrier fields.
+7. Review Rules
 
-7. Data Analysis Migration
+The paper writing review norm pack may check:
 
-Refactor data-analysis-review-v0 to use the generic claim binding runtime.
+- required evidence presence
+- compact claim map validity
+- claim to evidence binding
+- citation ids connected to claims
+- limitations section presence
+- novelty claim support or limitation marker
 
-Keep the data analysis norm pack isolated.
+It must not check:
 
-Do not add new data analysis review rules unless required by the migration.
+- whether the paper is truly novel
+- whether citations are externally real
+- whether scientific conclusions are true
+- whether experiments are valid
+- whether writing style is good
+- whether the paper should be accepted
 
-Existing review behavior must remain stable:
+8. Fixtures
 
-- sufficient provenance review can be proven
-- missing dataset declaration is not_proven
-- missing data dictionary is not_proven
-- missing value policy is not_proven
-- unsupported numeric claim is not_proven
-- unsupported causal claim is not_proven
-- final-answer-only is not_proven
-- report-only is not_proven
-
-8. Repair Plan Cleanup
-
-Fix the current repair plan gap type compatibility issue.
-
-Repair plan validation must accept every current ProofGapKind value.
+Add paper writing review fixtures in a clean fixture directory.
 
 At minimum include:
 
-- missing_file
-- unreadable_file
-- oversized_file
-- invalid_content
+- sufficient-paper-review
+- missing-claim-map
+- citation-unbound
+- unsupported-major-claim
+- missing-limitations
+- novelty-claim-unproven
+- final-answer-only
+- paper-draft-only
 
-Do not weaken repair plan validation.
+Each fixture must include:
 
-Do not hide invalid repair plan shapes.
+- sidecar input JSON
+- compact evidence files or missing evidence pointers
+- expected result JSON
+- expected verdict status
+- expected proof gap evidence names
+- expected claim ids when claim gaps exist
+- expected next action kind
 
 9. Tests Required
 
 Add or update tests proving:
 
-- generic claim map contract accepts valid compact claim maps
-- generic claim map contract rejects raw content carrier fields
-- generic claim map contract rejects invalid support status
-- generic claim binding preserves claim id
-- generic claim binding preserves requiredEvidenceId
-- generic claim binding preserves requiredEvidenceIds
-- unsupported claim creates claim-level proof gap
-- missing claim evidence creates concrete missing evidence requests
-- unsupported causal claim remains not_proven
-- data-analysis-review-v0 uses generic claim binding
-- data analysis review fixtures still pass
-- ledger contains compact claim binding records when claim binding runs
-- context bundle contains compact claim cards when claim binding runs
+- claim map version 1 is accepted
+- unsupported claim map versions are rejected
+- context bundle claim metadata contract version policy is tested
+- paper-writing-review-v0 profile loads
+- paper writing obligations compile
+- sufficient paper review can reach proven
+- missing claim map becomes not_proven
+- unbound citation becomes not_proven
+- unsupported major claim becomes not_proven
+- missing limitations becomes not_proven
+- novelty claim without support or limitation becomes not_proven
+- final answer alone is not proof
+- paper draft alone is not proof
+- claim id reaches ledger proof gaps
+- claim id reaches ledger claim bindings
+- claim id reaches context bundle proof gap cards
+- claim id reaches context bundle claim cards
 - next action requests concrete missing evidence
-- repair plan validation accepts all current ProofGapKind values
-- software benchmark verdict counts remain stable
+- next action requests affected claim ids
 - sidecar-result.json remains metadata-only
 - context-bundle.json remains artifact-only and not proof source
-- raw dataset content is excluded from sidecar-result.json and context-bundle.json
+- raw paper body is excluded from sidecar-result.json and context-bundle.json
+- data analysis review fixtures still pass
+- software benchmark verdict counts remain stable
 
 10. Documentation
 
 Update README briefly.
 
+Update the paper writing norm pack README.
+
 Document:
 
-- generic claim binding purpose
-- compact claim map shape
-- review-only boundary
+- review-only scope
+- required evidence pointers
+- compact claim map use
+- citation binding scope
+- novelty limitation scope
 - claim text is not proof
-- supportStatus is not proof without required evidence
+- final answer is not proof
 - raw content exclusion
-- data analysis review now uses generic claim binding
+- missing proof means not_proven
 
 Keep documentation concise.
 
@@ -227,21 +238,22 @@ Keep project structure clean.
 
 Allowed areas:
 
+- norm-packs
 - src/contracts
 - src/core
+- src/engine
 - src/runtime
 - src/policy
-- src/engine/closures
 - test/contracts
 - test/core
 - test/runtime
 - test/engine
-- test/benchmark
 - test/fixtures
+- test/benchmark
 - README.md
 - GOAL.md
 
-Do not scatter claim binding logic across unrelated files.
+Do not scatter paper writing logic across unrelated files.
 
 Do not add new root-level folders unless clearly necessary.
 
@@ -249,11 +261,15 @@ Do not add files or content containing the user specified banned terms.
 
 12. Scope Limits
 
-Do not add paper writing review.
+Do not add external literature search.
 
-Do not add new host integrations.
+Do not add citation truth verification against the outside world.
+
+Do not add automatic writing.
 
 Do not add automatic repair execution.
+
+Do not add new host integrations.
 
 Do not add service mode, database, user interface, daemon, or server behavior.
 
@@ -289,4 +305,4 @@ If any command fails, the milestone is not complete.
 
 If and only if all required outcomes are implemented and all required checks pass, commit the work.
 
-Use a concise commit message for v0.25 cross-domain claim binding runtime.
+Use a concise commit message for v0.26 paper writing review norm pack.

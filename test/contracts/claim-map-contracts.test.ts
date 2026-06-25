@@ -27,6 +27,7 @@ describe("claim map contract", () => {
   it("accepts valid compact claim maps", () => {
     const claimMap = validateClaimMapContract(validClaimMap());
 
+    expect(claimMap.version).toBe("1");
     expect(claimMap.claims[0]).toMatchObject({
       id: "claim_revenue_change",
       claimType: "numeric",
@@ -55,6 +56,15 @@ describe("claim map contract", () => {
     };
 
     expect(() => validateClaimMapContract(claimMap)).toThrow("supportStatus");
+  });
+
+  it("rejects unsupported claim map versions", () => {
+    const claimMap = {
+      ...validClaimMap(),
+      version: "0"
+    };
+
+    expect(() => validateClaimMapContract(claimMap)).toThrow("claim map version must be 1");
   });
 
   it("rejects unknown fields", () => {

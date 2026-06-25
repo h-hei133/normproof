@@ -1,0 +1,6 @@
+{
+  "verdictStatus": "not_proven",
+  "proofGapEvidenceNames": ["limitations_section", "source_snippets"],
+  "proofGapClaimIds": ["claim_novelty"],
+  "nextActionKind": "provide-evidence"
+}

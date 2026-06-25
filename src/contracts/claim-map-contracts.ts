@@ -18,7 +18,7 @@ export type ClaimMapClaim = {
 };
 
 export type ClaimMapContract = {
-  version: string;
+  version: typeof CLAIM_MAP_CONTRACT_VERSION;
   claims: ClaimMapClaim[];
 };
 
@@ -143,13 +143,17 @@ export function validateClaimMapContract(value: unknown): ClaimMapContract {
   const root = requireObject(value, "claimMap");
   rejectRawContentCarrierKeys(root, "claimMap");
   requireAllowedKeys(root, "claimMap", ROOT_KEYS);
+  const version = requireString(root.version, "version");
+  if (version !== CLAIM_MAP_CONTRACT_VERSION) {
+    throw new Error(`claim map version must be ${CLAIM_MAP_CONTRACT_VERSION}`);
+  }
 
   if (!Array.isArray(root.claims)) {
     throw new Error("claims must be an array");
   }
 
   return {
-    version: requireString(root.version, "version"),
+    version,
     claims: root.claims.map(validateClaim)
   };
 }

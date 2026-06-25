@@ -1,0 +1,1 @@
+RAW_SOURCE_SNIPPET_SENTINEL: compact source snippet evidence exists.

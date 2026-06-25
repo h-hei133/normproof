@@ -9,6 +9,13 @@ import {
   evaluateDataAnalysisClaimMap,
   evaluateDataAnalysisReviewEvidence
 } from "./data-analysis-review.js";
+import {
+  evaluatePaperWritingCitationsBound,
+  evaluatePaperWritingClaimEvidenceMap,
+  evaluatePaperWritingMajorClaims,
+  evaluatePaperWritingNoveltyClaims,
+  evaluatePaperWritingReviewEvidence
+} from "./paper-writing-review.js";
 
 export const CLOSURE_EVALUATORS: Record<string, ClosureEvaluator> = {
   final_answer_exists: evaluateFinalAnswerExists,
@@ -24,7 +31,12 @@ export const CLOSURE_EVALUATORS: Record<string, ClosureEvaluator> = {
   evidence_presence_only: evaluateEvidencePresenceOnly,
   data_analysis_review_evidence: evaluateDataAnalysisReviewEvidence,
   data_analysis_claim_map: evaluateDataAnalysisClaimMap,
-  data_analysis_causal_claims: evaluateDataAnalysisCausalClaims
+  data_analysis_causal_claims: evaluateDataAnalysisCausalClaims,
+  paper_writing_review_evidence: evaluatePaperWritingReviewEvidence,
+  paper_writing_major_claims: evaluatePaperWritingMajorClaims,
+  paper_writing_claim_evidence_map: evaluatePaperWritingClaimEvidenceMap,
+  paper_writing_citations_bound: evaluatePaperWritingCitationsBound,
+  paper_writing_novelty_claims: evaluatePaperWritingNoveltyClaims
 };
 
 export { verificationCommandMatch } from "./verification.js";

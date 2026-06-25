@@ -1,0 +1,15 @@
+{
+  "version": "1",
+  "claims": [
+    {
+      "id": "claim_main_result",
+      "text": "The manuscript states a major claim with a citation id.",
+      "claimType": "major",
+      "domain": "paper-writing-review",
+      "requiredEvidenceIds": ["source_snippets"],
+      "providedEvidenceIds": ["source_snippets"],
+      "supportStatus": "supported",
+      "citationIds": ["ref_missing"]
+    }
+  ]
+}
