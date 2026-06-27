@@ -1,6 +1,6 @@
 {
   "verdictStatus": "not_proven",
-  "proofGapEvidenceNames": ["claim_map", "limitations_section"],
+  "proofGapEvidenceNames": ["claim_map", "paper_draft"],
   "proofGapClaimIds": [],
   "nextActionKind": "provide-evidence"
 }

@@ -1,6 +1,8 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import type { EvidenceContentReader } from "../../src/contracts/types.js";
+import type { CompiledObligation } from "../../src/engine/compiled-obligations.js";
 import { describe, expect, it } from "vitest";
 import { runSidecarCli } from "../../src/adapters/sidecar-file/cli.js";
 import type { ProofObligationLedger } from "../../src/core/proof-ledger.js";
@@ -19,6 +21,7 @@ type ArtifactJson = Record<string, unknown>;
 
 const casesDir = resolve("test/fixtures/v0.26-paper-writing-review/cases");
 const requiredReviewObligations = [
+  "paper_draft_present",
   "major_claims_declared",
   "claim_evidence_map_present",
   "citations_bound_to_claims",
@@ -113,10 +116,11 @@ describe("paper-writing-review-v0 norm pack", () => {
     expect(compiled.profile).toEqual({ id: "paper-writing-review-v0", version: "0" });
     expect(compiled.obligations.map((obligation) => obligation.id)).toEqual(requiredReviewObligations);
     expect(compiled.obligations.map((obligation) => obligation.closureId)).toEqual([
+      "paper_writing_review_evidence",
       "paper_writing_major_claims",
       "paper_writing_claim_evidence_map",
       "paper_writing_citations_bound",
-      "paper_writing_claim_evidence_map",
+      "paper_writing_unsupported_claims",
       "paper_writing_review_evidence",
       "paper_writing_novelty_claims"
     ]);
@@ -171,12 +175,12 @@ describe("paper-writing-review-v0 norm pack", () => {
           providedEvidenceIds: ["source_snippets"],
           missingEvidenceIds: [],
           bindingStatus: "unsupported",
-          linkedObligationIds: ["claim_evidence_map_present"]
+          linkedObligationIds: ["unsupported_claims_marked_not_proven"]
         })
       );
       expect(ledger.proofGaps).toContainEqual(
         expect.objectContaining({
-          obligationId: "claim_evidence_map_present",
+          obligationId: "unsupported_claims_marked_not_proven",
           claimId: "claim_main_result",
           requiredEvidenceId: "source_snippets"
         })
@@ -189,7 +193,7 @@ describe("paper-writing-review-v0 norm pack", () => {
           supportStatus: "unsupported",
           requiredEvidence: ["source_snippets"],
           missingEvidence: [],
-          linkedObligationIds: ["claim_evidence_map_present"],
+          linkedObligationIds: ["unsupported_claims_marked_not_proven"],
           terminalBlocking: true
         })
       );
@@ -234,5 +238,192 @@ describe("paper-writing-review-v0 norm pack", () => {
     } finally {
       await rm(outputDir, { recursive: true, force: true });
     }
+  });
+
+  it("enforces citation map contract rules during evaluation", async () => {
+    const inputs = {
+      runId: "test-run",
+      taskText: "test",
+      taskAllowsMutation: false,
+      evidences: {
+        claim_map: { id: "claim_map", path: "evidence/claim_map.json", present: true, byteSize: 100, contentLoaded: false },
+        citation_map: { id: "citation_map", path: "evidence/citation_map.json", present: true, byteSize: 100, contentLoaded: false }
+      }
+    };
+
+    const compiledObligation = {
+      id: "citations_bound_to_claims",
+      title: "Citations bound",
+      type: "paper-writing-review",
+      severity: "blocking" as const,
+      requiredWhen: "always",
+      requiredEvidence: ["claim_map", "citation_map"],
+      closureId: "paper_writing_citations_bound",
+      requiredAuthority: "A0" as const
+    };
+
+    const task = {
+      version: "0.5" as const,
+      taskId: "test-task",
+      mode: "read_only" as const,
+      allowsMutation: false,
+      goal: "test",
+      workspace: ".",
+      verification: { required: false, commands: [] }
+    };
+
+    const testValidation = async (citationMapContent: string) => {
+      const reader: EvidenceContentReader = async (pointer) => {
+        if (pointer.id === "claim_map") {
+          return {
+            content: JSON.stringify({
+              version: "1",
+              claims: [
+                {
+                  id: "claim_1",
+                  text: "Test claim",
+                  claimType: "major",
+                  domain: "paper-writing-review",
+                  requiredEvidenceIds: ["source_snippets"],
+                  providedEvidenceIds: ["source_snippets"],
+                  supportStatus: "supported",
+                  citationIds: ["ref_1"]
+                }
+              ]
+            })
+          };
+        }
+        if (pointer.id === "citation_map") {
+          return { content: citationMapContent };
+        }
+        return { content: null };
+      };
+
+      const { evaluatePaperWritingCitationsBound } = await import("../../src/engine/closures/paper-writing-review.js");
+      return await evaluatePaperWritingCitationsBound(compiledObligation as unknown as CompiledObligation, inputs, task, reader);
+    };
+
+    // Case 1: valid citation map (version 1)
+    const validMap = JSON.stringify({
+      version: "1",
+      citations: [
+        {
+          id: "ref_1",
+          claimIds: ["claim_1"]
+        }
+      ]
+    });
+    const resValid = await testValidation(validMap);
+    expect(resValid.status).toBe("satisfied");
+
+    // Case 2: unsupported version (e.g. version 2)
+    const invalidVersionMap = JSON.stringify({
+      version: "2",
+      citations: [
+        {
+          id: "ref_1",
+          claimIds: ["claim_1"]
+        }
+      ]
+    });
+    const resInvalidVersion = await testValidation(invalidVersionMap);
+    expect(resInvalidVersion.status).toBe("missing");
+    expect(resInvalidVersion.reason).toContain("citation map version must be 1");
+    expect(resInvalidVersion.proofGap?.kind).toBe("invalid_content");
+
+    // Case 3: unknown fields
+    const unknownFieldMap = JSON.stringify({
+      version: "1",
+      citations: [
+        {
+          id: "ref_1",
+          claimIds: ["claim_1"],
+          unsupportedExtraField: "should be rejected"
+        }
+      ]
+    });
+    const resUnknownField = await testValidation(unknownFieldMap);
+    expect(resUnknownField.status).toBe("missing");
+    expect(resUnknownField.reason).toContain("contains unknown field");
+    expect(resUnknownField.proofGap?.kind).toBe("invalid_content");
+
+    // Case 4: raw content carrier fields
+    const rawContentFieldMap = JSON.stringify({
+      version: "1",
+      citations: [
+        {
+          id: "ref_1",
+          claimIds: ["claim_1"],
+          content: "raw paper body snippet"
+        }
+      ]
+    });
+    const resRawContent = await testValidation(rawContentFieldMap);
+    expect(resRawContent.status).toBe("missing");
+    expect(resRawContent.reason).toContain("forbidden raw content carrier field");
+    expect(resRawContent.proofGap?.kind).toBe("invalid_content");
+  });
+
+  it("explicitly evaluates unsupported claims stay not_proven and preserve claim ids", async () => {
+    const inputs = {
+      runId: "test-run",
+      taskText: "test",
+      taskAllowsMutation: false,
+      evidences: {
+        claim_map: { id: "claim_map", path: "evidence/claim_map.json", present: true, byteSize: 100, contentLoaded: false }
+      }
+    };
+
+    const compiledObligation = {
+      id: "unsupported_claims_marked_not_proven",
+      title: "Unsupported claims remain not proven",
+      type: "paper-writing-review",
+      severity: "blocking" as const,
+      requiredWhen: "always",
+      requiredEvidence: ["claim_map"],
+      closureId: "paper_writing_unsupported_claims",
+      requiredAuthority: "A0" as const
+    };
+
+    const task = {
+      version: "0.5" as const,
+      taskId: "test-task",
+      mode: "read_only" as const,
+      allowsMutation: false,
+      goal: "test",
+      workspace: ".",
+      verification: { required: false, commands: [] }
+    };
+
+    const reader: EvidenceContentReader = async (pointer) => {
+      if (pointer.id === "claim_map") {
+        return {
+          content: JSON.stringify({
+            version: "1",
+            claims: [
+              {
+                id: "claim_unsupported_id",
+                text: "An unsupported claim",
+                claimType: "major",
+                domain: "paper-writing-review",
+                requiredEvidenceIds: ["source_snippets"],
+                providedEvidenceIds: ["source_snippets"],
+                supportStatus: "unsupported"
+              }
+            ]
+          })
+        };
+      }
+      return { content: null };
+    };
+
+    const { evaluatePaperWritingUnsupportedClaims } = await import("../../src/engine/closures/paper-writing-review.js");
+    const result = await evaluatePaperWritingUnsupportedClaims(compiledObligation as unknown as CompiledObligation, inputs, task, reader);
+
+    expect(result.status).toBe("missing");
+    expect(result.reason).toContain("Claim claim_unsupported_id is marked unsupported");
+    expect(result.proofGap?.claimId).toBe("claim_unsupported_id");
+    expect(result.proofGap?.requiredEvidenceId).toBe("source_snippets");
+    expect(result.claimBindings).toBeDefined();
   });
 });

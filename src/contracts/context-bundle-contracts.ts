@@ -118,16 +118,19 @@ export const CONTEXT_BUNDLE_TEXT_LIMITS = {
   nextActionMessage: 220
 } as const;
 
-const RAW_CONTENT_CARRIER_FIELDS = new Set([
-  "content",
-  "text",
-  "output",
-  "command",
-  "finalAnswer",
-  "raw",
-  "body",
-  "value"
-]);
+const RAW_CONTENT_CARRIER_FIELDS: Record<string, boolean> = {
+  content: true,
+  text: true,
+  output: true,
+  command: true,
+  finalAnswer: true,
+  raw: true,
+  body: true,
+  value: true,
+  datasetContent: true,
+  diffContent: true,
+  contextBundleBody: true
+};
 
 function assertNoRawContentCarrierFields(value: unknown, path: string): void {
   if (Array.isArray(value)) {
@@ -138,7 +141,7 @@ function assertNoRawContentCarrierFields(value: unknown, path: string): void {
 
   for (const [key, entry] of Object.entries(value)) {
     const entryPath = `${path}.${key}`;
-    if (RAW_CONTENT_CARRIER_FIELDS.has(key)) {
+    if (RAW_CONTENT_CARRIER_FIELDS[key]) {
       throw new Error(`${entryPath} is a forbidden raw content carrier field`);
     }
     assertNoRawContentCarrierFields(entry, entryPath);

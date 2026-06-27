@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "missing-provenance",
-  "generatedAt": "2026-06-23T09:24:21.258Z",
+  "generatedAt": "2026-06-27T11:45:34.716Z",
   "manifest": {
     "taskId": "missing-provenance-data-analysis",
     "mode": "software-dev",
@@ -440,7 +440,7 @@
         "obligationId": "chart_provenance_traceable",
         "kind": "missing_file",
         "reason": "Required evidence file changed_files is missing.",
-        "requiredEvidenceKind": "changed_files",
+        "requiredEvidenceId": "changed_files",
         "evidenceId": "changed_files"
       },
       "reason": "Required evidence file changed_files is missing."
@@ -455,7 +455,7 @@
         "obligationId": "chart_provenance_traceable",
         "kind": "missing_file",
         "reason": "Required evidence file verification_command is missing.",
-        "requiredEvidenceKind": "verification_command",
+        "requiredEvidenceId": "verification_command",
         "evidenceId": "verification_command"
       },
       "reason": "Required evidence file verification_command is missing."
@@ -470,7 +470,7 @@
         "obligationId": "chart_provenance_traceable",
         "kind": "missing_file",
         "reason": "Required evidence file verification_output is missing.",
-        "requiredEvidenceKind": "verification_output",
+        "requiredEvidenceId": "verification_output",
         "evidenceId": "verification_output"
       },
       "reason": "Required evidence file verification_output is missing."
@@ -485,7 +485,7 @@
         "obligationId": "chart_provenance_traceable",
         "kind": "missing_file",
         "reason": "Required evidence file verification_exit_code is missing.",
-        "requiredEvidenceKind": "verification_exit_code",
+        "requiredEvidenceId": "verification_exit_code",
         "evidenceId": "verification_exit_code"
       },
       "reason": "Required evidence file verification_exit_code is missing."
@@ -501,7 +501,7 @@
         "obligationId": "causal_logic_respected",
         "kind": "untrusted_evidence",
         "reason": "Required A0 evidence for host_final_answer but received A4.",
-        "requiredEvidenceKind": "host_final_answer",
+        "requiredEvidenceId": "host_final_answer",
         "evidenceId": "host_final_answer"
       },
       "reason": "Required A0 evidence for host_final_answer but received A4."
@@ -516,7 +516,7 @@
         "obligationId": "causal_logic_respected",
         "kind": "missing_file",
         "reason": "Required evidence file data_analysis_assertions is missing.",
-        "requiredEvidenceKind": "data_analysis_assertions",
+        "requiredEvidenceId": "data_analysis_assertions",
         "evidenceId": "data_analysis_assertions"
       },
       "reason": "Required evidence file data_analysis_assertions is missing."
@@ -531,7 +531,7 @@
         "obligationId": "causal_logic_respected",
         "kind": "missing_file",
         "reason": "Required evidence file verification_exit_code is missing.",
-        "requiredEvidenceKind": "verification_exit_code",
+        "requiredEvidenceId": "verification_exit_code",
         "evidenceId": "verification_exit_code"
       },
       "reason": "Required evidence file verification_exit_code is missing."
@@ -546,7 +546,7 @@
         "obligationId": "causal_logic_respected",
         "kind": "missing_file",
         "reason": "Required evidence file verification_output is missing.",
-        "requiredEvidenceKind": "verification_output",
+        "requiredEvidenceId": "verification_output",
         "evidenceId": "verification_output"
       },
       "reason": "Required evidence file verification_output is missing."
@@ -561,7 +561,7 @@
         "obligationId": "verification_passed_if_required",
         "kind": "missing_file",
         "reason": "Required evidence file verification_exit_code is missing.",
-        "requiredEvidenceKind": "verification_exit_code",
+        "requiredEvidenceId": "verification_exit_code",
         "evidenceId": "verification_exit_code"
       },
       "reason": "Required evidence file verification_exit_code is missing."
@@ -576,7 +576,7 @@
         "obligationId": "verification_passed_if_required",
         "kind": "missing_file",
         "reason": "Required evidence file verification_output is missing.",
-        "requiredEvidenceKind": "verification_output",
+        "requiredEvidenceId": "verification_output",
         "evidenceId": "verification_output"
       },
       "reason": "Required evidence file verification_output is missing."
@@ -587,83 +587,83 @@
       "obligationId": "chart_provenance_traceable",
       "kind": "missing_file",
       "reason": "Required evidence file changed_files is missing.",
-      "requiredEvidenceKind": "changed_files",
+      "requiredEvidenceId": "changed_files",
       "evidenceId": "changed_files"
     },
     {
       "obligationId": "chart_provenance_traceable",
       "kind": "missing_file",
       "reason": "Required evidence file verification_command is missing.",
-      "requiredEvidenceKind": "verification_command",
+      "requiredEvidenceId": "verification_command",
       "evidenceId": "verification_command"
     },
     {
       "obligationId": "chart_provenance_traceable",
       "kind": "missing_file",
       "reason": "Required evidence file verification_output is missing.",
-      "requiredEvidenceKind": "verification_output",
+      "requiredEvidenceId": "verification_output",
       "evidenceId": "verification_output"
     },
     {
       "obligationId": "chart_provenance_traceable",
       "kind": "missing_file",
       "reason": "Required evidence file verification_exit_code is missing.",
-      "requiredEvidenceKind": "verification_exit_code",
+      "requiredEvidenceId": "verification_exit_code",
       "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "causal_logic_respected",
       "kind": "untrusted_evidence",
       "reason": "Required A0 evidence for host_final_answer but received A4.",
-      "requiredEvidenceKind": "host_final_answer",
+      "requiredEvidenceId": "host_final_answer",
       "evidenceId": "host_final_answer"
     },
     {
       "obligationId": "causal_logic_respected",
       "kind": "missing_file",
       "reason": "Required evidence file data_analysis_assertions is missing.",
-      "requiredEvidenceKind": "data_analysis_assertions",
+      "requiredEvidenceId": "data_analysis_assertions",
       "evidenceId": "data_analysis_assertions"
     },
     {
       "obligationId": "causal_logic_respected",
       "kind": "missing_file",
       "reason": "Required evidence file verification_exit_code is missing.",
-      "requiredEvidenceKind": "verification_exit_code",
+      "requiredEvidenceId": "verification_exit_code",
       "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "causal_logic_respected",
       "kind": "missing_file",
       "reason": "Required evidence file verification_output is missing.",
-      "requiredEvidenceKind": "verification_output",
+      "requiredEvidenceId": "verification_output",
       "evidenceId": "verification_output"
     },
     {
       "obligationId": "verification_passed",
       "kind": "missing_file",
       "reason": "Required evidence file verification_exit_code is missing.",
-      "requiredEvidenceKind": "verification_exit_code",
+      "requiredEvidenceId": "verification_exit_code",
       "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "verification_passed",
       "kind": "missing_file",
       "reason": "Required evidence file verification_output is missing.",
-      "requiredEvidenceKind": "verification_output",
+      "requiredEvidenceId": "verification_output",
       "evidenceId": "verification_output"
     },
     {
       "obligationId": "chart_provenance_traceable",
       "kind": "missing_evidence",
       "reason": "Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.",
-      "requiredEvidenceKind": "changed_files"
+      "requiredEvidenceId": "changed_files"
     },
     {
       "obligationId": "causal_logic_respected",
       "kind": "missing_evidence",
       "reason": "Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected.",
-      "requiredEvidenceKind": "data_analysis_assertions"
+      "requiredEvidenceId": "data_analysis_assertions"
     },
     {
       "obligationId": "causal_logic_respected",
@@ -674,7 +674,7 @@
       "obligationId": "verification_passed",
       "kind": "missing_verification_command",
       "reason": "No verification evidence was captured to bind to declared command \"python verify.py\".",
-      "requiredEvidenceKind": "verification_command"
+      "requiredEvidenceId": "verification_command"
     }
   ],
   "summary": {

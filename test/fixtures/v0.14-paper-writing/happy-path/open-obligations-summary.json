@@ -12,21 +12,21 @@
       "obligationId": "claim_evidence_traceable",
       "kind": "untrusted_evidence",
       "reason": "Required A0 evidence for host_final_answer but received A4.",
-      "requiredEvidenceKind": "host_final_answer",
+      "requiredEvidenceId": "host_final_answer",
       "evidenceId": "host_final_answer"
     },
     {
       "obligationId": "ethics_compliance_satisfied",
       "kind": "untrusted_evidence",
       "reason": "Required A0 evidence for host_final_answer but received A4.",
-      "requiredEvidenceKind": "host_final_answer",
+      "requiredEvidenceId": "host_final_answer",
       "evidenceId": "host_final_answer"
     },
     {
       "obligationId": "figure_source_tracked",
       "kind": "untrusted_evidence",
       "reason": "Required A0 evidence for host_final_answer but received A4.",
-      "requiredEvidenceKind": "host_final_answer",
+      "requiredEvidenceId": "host_final_answer",
       "evidenceId": "host_final_answer"
     }
   ],
@@ -51,5 +51,5 @@
     "recommendedLimit": 4000,
     "contextSizeRecommendation": "Suitable for medium-context analysis."
   },
-  "createdAt": "2026-06-23T09:24:21.121Z"
+  "createdAt": "2026-06-27T11:45:34.573Z"
 }

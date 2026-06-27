@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "happy-path",
-  "generatedAt": "2026-06-23T09:24:21.118Z",
+  "generatedAt": "2026-06-27T11:45:34.569Z",
   "manifest": {
     "taskId": "happy-path-data-analysis",
     "mode": "software-dev",
@@ -476,7 +476,7 @@
         "obligationId": "causal_logic_respected",
         "kind": "untrusted_evidence",
         "reason": "Required A0 evidence for host_final_answer but received A4.",
-        "requiredEvidenceKind": "host_final_answer",
+        "requiredEvidenceId": "host_final_answer",
         "evidenceId": "host_final_answer"
       },
       "reason": "Required A0 evidence for host_final_answer but received A4."
@@ -532,7 +532,7 @@
       "obligationId": "causal_logic_respected",
       "kind": "untrusted_evidence",
       "reason": "Required A0 evidence for host_final_answer but received A4.",
-      "requiredEvidenceKind": "host_final_answer",
+      "requiredEvidenceId": "host_final_answer",
       "evidenceId": "host_final_answer"
     }
   ],

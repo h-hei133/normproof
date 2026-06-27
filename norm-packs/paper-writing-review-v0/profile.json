@@ -5,6 +5,16 @@
   "description": "Review-only profile for proving paper writing completion claims from explicit evidence pointers and compact claim metadata.",
   "obligationTemplates": [
     {
+      "id": "paper_draft_present",
+      "title": "Paper draft evidence is present",
+      "type": "paper-writing-review",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": ["paper_draft"],
+      "closureId": "paper_writing_review_evidence",
+      "requiredAuthority": "A0"
+    },
+    {
       "id": "major_claims_declared",
       "title": "Major claims are declared in a compact claim map",
       "type": "paper-writing-review",
@@ -41,7 +51,7 @@
       "severity": "blocking",
       "requiredWhen": "always",
       "requiredEvidence": ["claim_map"],
-      "closureId": "paper_writing_claim_evidence_map",
+      "closureId": "paper_writing_unsupported_claims",
       "requiredAuthority": "A0"
     },
     {

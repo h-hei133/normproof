@@ -1,265 +1,218 @@
-Project Milestone: v0.26 - Paper Writing Review Norm Pack v0
+Project Milestone: v0.26.1 - Paper Review Contract Cleanup
 
 1. Purpose
 
-v0.26 must add a review-only paper writing norm pack on top of the generic claim binding runtime.
+v0.26.1 must tighten the paper writing review norm pack before cross-domain benchmark expansion.
 
-This milestone proves that NormProof can review research writing completion claims without becoming a writing agent.
+This is a cleanup milestone.
 
-This is review-only.
+Do not add a new domain.
 
-Do not write papers.
-
-Do not judge scientific truth by model opinion.
-
-Do not perform external literature search.
-
-Do not verify novelty against the outside world.
+Do not add cross-domain benchmark yet.
 
 Do not add host adapters.
 
 Do not build an agent loop.
 
-Do not change proof semantics.
+Do not change RunInputs.
+
+Do not change terminal verdict semantics.
+
+Do not weaken not_proven behavior.
 
 2. Required Outcomes
 
 This milestone is complete only when all of the following are true:
 
-- claim map version policy is explicit and tested
-- context bundle claim metadata contract version policy is explicit and tested
-- paper-writing-review-v0 norm pack exists
-- paper writing review logic uses the generic claim binding runtime
-- paper writing review obligations compile from the norm pack
-- paper writing review runs through the public sidecar file contract
-- claim-level proof gaps preserve claim id and concrete missing evidence ids
-- ledger exposes compact claim binding records for paper writing review
-- context bundle exposes compact claim cards for paper writing review
-- next action requested evidence remains concrete and specific
-- paper draft text alone cannot prove completion
-- final answer text alone cannot prove completion
-- citation list alone cannot prove claim support
-- novelty claim alone cannot prove novelty
-- missing proof remains not_proven
-- software benchmark verdict counts remain 2 proven, 3 not_proven, 1 failed
+- paper-writing-review-v0 has explicit paper_draft presence semantics
+- paper_draft alone still cannot prove completion
+- citation_map has a clean contract module
+- citation_map contract version policy is explicit and tested
+- citation_map rejects unsupported versions
+- citation_map rejects unknown fields
+- citation_map rejects raw content carrier fields
+- paper writing citation checks use the citation map contract module
+- claim_evidence_map_present and unsupported_claims_marked_not_proven have clearly separated closure behavior or a documented intentional shared behavior with tests
+- paper writing review fixtures still pass
 - data analysis review fixtures still pass
+- software benchmark verdict counts remain 2 proven, 3 not_proven, 1 failed
 - sidecar-result.json remains metadata-only
 - context-bundle.json remains artifact-only and not proof source
-- compact artifacts do not copy raw paper body, report body, command output, diff content, host final answer body, or raw dataset content
+- raw paper body, raw citation body, report body, command output, diff content, host final answer body, and raw dataset content are not copied into compact artifacts
 - all required checks pass
 
-3. Required Cleanup First
+3. Paper Draft Semantics
 
-Before adding the paper writing norm pack, complete these small contract cleanups.
+Add explicit paper_draft presence semantics.
 
-Claim map version policy:
+Preferred approach:
 
-- require claim map version 1
-- reject unsupported claim map versions
-- add tests for accepted and rejected versions
-- keep error messages clear
+- add paper_draft_present obligation to paper-writing-review-v0
 
-Context bundle contract version policy:
+The obligation must:
 
-- bump or explicitly document the claim metadata contract version
-- update tests and fixtures consistently
-- keep old missing claim metadata fields accepted only if current compatibility behavior is intentional and tested
-- do not silently change public output fields without tests
+- require paper_draft pointer presence
+- use A0 evidence
+- be blocking
+- only check pointer presence
+- never use paper draft text as proof for claims
+- never load full paper draft content into compact artifacts
 
-4. Paper Writing Norm Pack
+Add or update fixtures proving:
 
-Create a clean isolated norm pack:
+- sufficient-paper-review remains proven
+- paper-draft-only remains not_proven
+- final-answer-only remains not_proven
+- missing paper_draft becomes not_proven with requested evidence paper_draft
+- raw paper body is excluded from sidecar-result.json and context-bundle.json
 
-- norm-packs/paper-writing-review-v0/profile.json
-- norm-packs/paper-writing-review-v0/README.md
+4. Citation Map Contract
 
-The norm pack must be review-only.
+Create a clean citation map contract module.
 
-Obligations:
+Suggested module:
 
-- major_claims_declared
+- src/contracts/citation-map-contracts.ts
+
+The contract must support:
+
+- version
+- citations
+
+Each citation must support:
+
+- id
+- claimIds
+
+Rules:
+
+- only version 1 is accepted
+- unsupported versions are rejected
+- unknown fields are rejected
+- raw content carrier fields are rejected
+- citation ids are metadata only
+- citation lists alone cannot prove claim support
+- citation text or external citation truth must not be checked
+
+Do not store citation bodies.
+
+Do not store source text.
+
+Do not verify citations against the outside world.
+
+5. Paper Citation Closure Migration
+
+Refactor paper writing citation checks to use the citation map contract module.
+
+Keep closure behavior review-only.
+
+Citation checks may prove only:
+
+- compact citation ids exist
+- citation ids are connected to claim ids
+
+Citation checks must not prove:
+
+- claim truth
+- citation truth
+- source validity
+- novelty
+- writing quality
+
+6. Paper Claim Closure Separation
+
+Clarify closure behavior for these obligations:
+
 - claim_evidence_map_present
-- citations_bound_to_claims
 - unsupported_claims_marked_not_proven
-- limitations_present
-- novelty_claim_marked_or_evidenced
 
-All blocking obligations must require explicit evidence.
+Either split them into separate closure ids or keep shared behavior with explicit tests and documentation.
 
-The norm pack must not use model opinion to close blocking obligations.
+If split:
 
-5. Evidence Pointers
+- claim_evidence_map_present checks claim binding presence and concrete support evidence binding
+- unsupported_claims_marked_not_proven checks unsupported claims stay not_proven and preserve claim ids
 
-Support evidence pointers for paper writing review:
+If not split:
 
-- paper_draft
-- claim_map
-- citation_map
-- source_snippets
-- limitations_section
-- novelty_statement
-- review_notes
+- document why shared behavior is intentional
+- test both obligation ids independently
+- ensure duplicate proof gaps do not confuse ledger, context bundle, next action, or repair plan
 
-Evidence content must be loaded lazily.
-
-Large draft content must remain a pointer.
-
-Raw paper body must not be copied into sidecar-result.json.
-
-Raw paper body must not be copied into context-bundle.json.
-
-6. Claim Binding
-
-Reuse the generic claim map contract.
-
-Do not create a paper-specific claim map contract.
-
-Paper writing claims may use existing optional metadata:
-
-- citationIds
-- artifactIds
-- riskTags
-- limitationRequired
-
-Claim binding must preserve:
-
-- claimId
-- claimType
-- domain
-- supportStatus
-- requiredEvidenceIds
-- providedEvidenceIds
-- missingEvidenceIds
-- linkedObligationIds
-
-Unsupported claims must create claim-level proof gaps.
-
-Missing citation support must create claim-level proof gaps.
-
-Novelty claims without explicit supporting or limiting evidence must remain not_proven.
-
-7. Review Rules
-
-The paper writing review norm pack may check:
-
-- required evidence presence
-- compact claim map validity
-- claim to evidence binding
-- citation ids connected to claims
-- limitations section presence
-- novelty claim support or limitation marker
-
-It must not check:
-
-- whether the paper is truly novel
-- whether citations are externally real
-- whether scientific conclusions are true
-- whether experiments are valid
-- whether writing style is good
-- whether the paper should be accepted
-
-8. Fixtures
-
-Add paper writing review fixtures in a clean fixture directory.
-
-At minimum include:
-
-- sufficient-paper-review
-- missing-claim-map
-- citation-unbound
-- unsupported-major-claim
-- missing-limitations
-- novelty-claim-unproven
-- final-answer-only
-- paper-draft-only
-
-Each fixture must include:
-
-- sidecar input JSON
-- compact evidence files or missing evidence pointers
-- expected result JSON
-- expected verdict status
-- expected proof gap evidence names
-- expected claim ids when claim gaps exist
-- expected next action kind
-
-9. Tests Required
+7. Tests Required
 
 Add or update tests proving:
 
-- claim map version 1 is accepted
-- unsupported claim map versions are rejected
-- context bundle claim metadata contract version policy is tested
-- paper-writing-review-v0 profile loads
-- paper writing obligations compile
-- sufficient paper review can reach proven
-- missing claim map becomes not_proven
-- unbound citation becomes not_proven
-- unsupported major claim becomes not_proven
-- missing limitations becomes not_proven
-- novelty claim without support or limitation becomes not_proven
+- paper_draft_present obligation compiles if added
+- missing paper_draft is not_proven
+- paper_draft alone is not proof
 - final answer alone is not proof
-- paper draft alone is not proof
+- citation map version 1 is accepted
+- unsupported citation map versions are rejected
+- citation map unknown fields are rejected
+- citation map raw content carrier fields are rejected
+- paper citation closure uses citation map contract validation
+- citation list alone is not proof
+- claim evidence and unsupported claim closure behavior is explicitly tested
 - claim id reaches ledger proof gaps
 - claim id reaches ledger claim bindings
 - claim id reaches context bundle proof gap cards
 - claim id reaches context bundle claim cards
 - next action requests concrete missing evidence
 - next action requests affected claim ids
+- repair plan preserves claim ids and concrete evidence names
+- paper writing fixtures still pass
+- data analysis fixtures still pass
+- software benchmark verdict counts remain stable
 - sidecar-result.json remains metadata-only
 - context-bundle.json remains artifact-only and not proof source
-- raw paper body is excluded from sidecar-result.json and context-bundle.json
-- data analysis review fixtures still pass
-- software benchmark verdict counts remain stable
+- raw paper body and raw citation body are excluded from compact artifacts
 
-10. Documentation
+8. Documentation
 
 Update README briefly.
 
-Update the paper writing norm pack README.
+Update paper-writing-review-v0 README briefly.
 
 Document:
 
-- review-only scope
-- required evidence pointers
-- compact claim map use
-- citation binding scope
-- novelty limitation scope
-- claim text is not proof
-- final answer is not proof
+- paper_draft pointer requirement
+- paper draft text is not proof
+- citation map version 1
+- citation ids are metadata only
+- citation lists alone are not proof
+- closure behavior for claim evidence and unsupported claims
 - raw content exclusion
 - missing proof means not_proven
 
 Keep documentation concise.
 
-11. Structure Rules
+9. Structure Rules
 
 Keep project structure clean.
 
 Allowed areas:
 
-- norm-packs
+- norm-packs/paper-writing-review-v0
 - src/contracts
-- src/core
-- src/engine
-- src/runtime
-- src/policy
+- src/engine/closures
 - test/contracts
-- test/core
-- test/runtime
 - test/engine
 - test/fixtures
+- test/runtime
 - test/benchmark
 - README.md
 - GOAL.md
 
 Do not scatter paper writing logic across unrelated files.
 
-Do not add new root-level folders unless clearly necessary.
+Do not add new root-level folders.
 
 Do not add files or content containing the user specified banned terms.
 
-12. Scope Limits
+10. Scope Limits
+
+Do not add cross-domain benchmark.
 
 Do not add external literature search.
 
@@ -287,7 +240,7 @@ Do not weaken evidence pointer rules.
 
 Do not reintroduce registry value fields.
 
-13. Verification
+11. Verification
 
 Before claiming completion, run:
 
@@ -301,8 +254,8 @@ All commands must pass.
 
 If any command fails, the milestone is not complete.
 
-14. Commit Permission
+12. Commit Permission
 
 If and only if all required outcomes are implemented and all required checks pass, commit the work.
 
-Use a concise commit message for v0.26 paper writing review norm pack.
+Use a concise commit message for v0.26.1 paper review contract cleanup.

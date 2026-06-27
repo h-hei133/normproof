@@ -1,17 +1,12 @@
 import type { ClaimMapClaim, ClaimMapContract } from "../../contracts/claim-map-contracts.js";
 import { parseClaimMapContractText } from "../../contracts/claim-map-contracts.js";
+import type { CitationMapContract } from "../../contracts/citation-map-contracts.js";
+import { parseCitationMapContractText, validateCitationMapContract } from "../../contracts/citation-map-contracts.js";
 import type { EvidenceContentReader, RunInputs } from "../../contracts/types.js";
 import { bindClaimsToEvidence, type ClaimBindingProofGap, type ClaimBindingRecord } from "../../core/claim-binding.js";
 import { isEvidencePresent, lookupEvidencePointer } from "../../core/evidence-helpers.js";
 import type { TaskManifest } from "../../manifest/task-manifest.js";
 import type { CompiledObligation, CompiledProofGap, EvaluatedObligation } from "../compiled-obligations.js";
-
-type CitationMap = {
-  citations: Array<{
-    id: string;
-    claimIds: string[];
-  }>;
-};
 
 const NON_PROOF_SUPPORT_EVIDENCE_IDS = new Set([
   "citation_map",
@@ -133,35 +128,11 @@ async function readClaimMap(
   return { claimMap };
 }
 
-function parseCitationMapText(content: string): CitationMap | undefined {
-  try {
-    const parsed = JSON.parse(content) as Record<string, unknown>;
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
-    if (parsed.version !== "1") return undefined;
-    if (!Array.isArray(parsed.citations)) return undefined;
-    const citations = parsed.citations.map((entry) => {
-      if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return undefined;
-      const citation = entry as Record<string, unknown>;
-      if (typeof citation.id !== "string" || citation.id.length === 0) return undefined;
-      if (!Array.isArray(citation.claimIds) || citation.claimIds.some((claimId) => typeof claimId !== "string")) {
-        return undefined;
-      }
-      return {
-        id: citation.id,
-        claimIds: citation.claimIds as string[]
-      };
-    });
-    if (citations.some((entry) => entry === undefined)) return undefined;
-    return { citations: citations as CitationMap["citations"] };
-  } catch {
-    return undefined;
-  }
-}
 
 async function readCitationMap(
   inputs: RunInputs,
   reader: EvidenceContentReader
-): Promise<{ citationMap?: CitationMap; error?: EvaluatedObligation }> {
+): Promise<{ citationMap?: CitationMapContract; error?: EvaluatedObligation }> {
   const pointer = lookupEvidencePointer(inputs, "citation_map");
   if (!pointer || !isEvidencePresent(inputs, "citation_map")) {
     const reason = "Citation map evidence is required to bind citations to paper writing claims.";
@@ -196,12 +167,13 @@ async function readCitationMap(
     };
   }
 
-  const citationMap = parseCitationMapText(readResult.content);
-  if (!citationMap) {
-    return { error: invalidCitationMap("Citation map must be compact metadata with version 1 citation bindings.") };
+  try {
+    const citationMap = validateCitationMapContract(JSON.parse(readResult.content));
+    return { citationMap };
+  } catch (err) {
+    const errorMsg = err instanceof Error ? err.message : String(err);
+    return { error: invalidCitationMap(`Citation map is invalid: ${errorMsg}`) };
   }
-
-  return { citationMap };
 }
 
 function isMajorClaim(claim: ClaimMapClaim): boolean {
@@ -212,7 +184,7 @@ function isNoveltyClaim(claim: ClaimMapClaim): boolean {
   return claim.claimType === "novelty" || claim.riskTags?.includes("novelty") === true;
 }
 
-function citationMapBindsClaim(citationMap: CitationMap, citationId: string, claimId: string): boolean {
+function citationMapBindsClaim(citationMap: CitationMapContract, citationId: string, claimId: string): boolean {
   return citationMap.citations.some((citation) => citation.id === citationId && citation.claimIds.includes(claimId));
 }
 
@@ -291,7 +263,7 @@ export async function evaluatePaperWritingMajorClaims(
 }
 
 export async function evaluatePaperWritingClaimEvidenceMap(
-  _compiled: CompiledObligation,
+  compiled: CompiledObligation,
   inputs: RunInputs,
   _task: TaskManifest,
   reader: EvidenceContentReader
@@ -301,7 +273,12 @@ export async function evaluatePaperWritingClaimEvidenceMap(
 
   const bindingResult = bindClaimsToEvidence(readResult.claimMap!, inputs, { claimMapEvidenceId: "claim_map" });
   const claimById = new Map(readResult.claimMap!.claims.map((claim) => [claim.id, claim]));
-  const problemBindings = bindingResult.bindings.filter((binding) => binding.bindingStatus !== "bound");
+  const problemBindings = bindingResult.bindings.filter(
+    (binding) =>
+      binding.bindingStatus !== "bound" &&
+      binding.bindingStatus !== "unsupported" &&
+      binding.bindingStatus !== "unsupported_causal"
+  );
   const weakSupportBindings = bindingResult.bindings.filter((binding) => {
     const claim = claimById.get(binding.claimId);
     return binding.bindingStatus === "bound" && claim !== undefined && concreteSupportEvidenceIds(claim).length === 0;
@@ -330,6 +307,59 @@ export async function evaluatePaperWritingClaimEvidenceMap(
     claimBindings: bindingResult.bindings
   };
 }
+
+export async function evaluatePaperWritingUnsupportedClaims(
+  compiled: CompiledObligation,
+  inputs: RunInputs,
+  _task: TaskManifest,
+  reader: EvidenceContentReader
+): Promise<EvaluatedObligation> {
+  const readResult = await readClaimMap(inputs, reader);
+  if (readResult.error) return readResult.error;
+
+  const bindingResult = bindClaimsToEvidence(readResult.claimMap!, inputs, { claimMapEvidenceId: "claim_map" });
+  const claimById = new Map(readResult.claimMap!.claims.map((claim) => [claim.id, claim]));
+  const unsupportedBindings = bindingResult.bindings.filter(
+    (binding) =>
+      binding.bindingStatus === "unsupported" ||
+      binding.bindingStatus === "unsupported_causal" ||
+      binding.supportStatus === "unsupported"
+  );
+
+  if (unsupportedBindings.length > 0) {
+    const proofGaps = unsupportedBindings.map((binding): CompiledProofGap => {
+      const claim = claimById.get(binding.claimId);
+      const concreteEvidence = claim ? concreteSupportEvidenceIds(claim) : [];
+      const requiredEvidenceId = concreteEvidence.length > 0 ? concreteEvidence[0] : "source_snippets";
+      const reason = `Claim ${binding.claimId} is marked unsupported and must stay not_proven.`;
+      return {
+        kind: "missing_evidence",
+        reason,
+        claimId: binding.claimId,
+        requiredEvidenceId,
+      };
+    });
+
+    const reason = proofGaps[0].reason;
+    return {
+      status: "missing",
+      evidenceIds: evidenceIdsForClaimBindings(unsupportedBindings, inputs),
+      reason,
+      proofGap: proofGaps[0],
+      proofGaps,
+      claimBindings: bindingResult.bindings
+    };
+  }
+
+  return {
+    status: "satisfied",
+    evidenceIds: ["claim_map"],
+    reason: "No paper writing claims are marked unsupported.",
+    claimBindings: bindingResult.bindings
+  };
+}
+
+
 
 export async function evaluatePaperWritingCitationsBound(
   _compiled: CompiledObligation,

@@ -12,6 +12,7 @@ import {
 import {
   evaluatePaperWritingCitationsBound,
   evaluatePaperWritingClaimEvidenceMap,
+  evaluatePaperWritingUnsupportedClaims,
   evaluatePaperWritingMajorClaims,
   evaluatePaperWritingNoveltyClaims,
   evaluatePaperWritingReviewEvidence
@@ -35,6 +36,7 @@ export const CLOSURE_EVALUATORS: Record<string, ClosureEvaluator> = {
   paper_writing_review_evidence: evaluatePaperWritingReviewEvidence,
   paper_writing_major_claims: evaluatePaperWritingMajorClaims,
   paper_writing_claim_evidence_map: evaluatePaperWritingClaimEvidenceMap,
+  paper_writing_unsupported_claims: evaluatePaperWritingUnsupportedClaims,
   paper_writing_citations_bound: evaluatePaperWritingCitationsBound,
   paper_writing_novelty_claims: evaluatePaperWritingNoveltyClaims
 };

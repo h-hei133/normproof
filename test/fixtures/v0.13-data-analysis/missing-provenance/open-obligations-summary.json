@@ -64,35 +64,35 @@
       "obligationId": "chart_provenance_traceable",
       "kind": "missing_file",
       "reason": "Required evidence file changed_files is missing.",
-      "requiredEvidenceKind": "changed_files",
+      "requiredEvidenceId": "changed_files",
       "evidenceId": "changed_files"
     },
     {
       "obligationId": "chart_provenance_traceable",
       "kind": "missing_file",
       "reason": "Required evidence file verification_command is missing.",
-      "requiredEvidenceKind": "verification_command",
+      "requiredEvidenceId": "verification_command",
       "evidenceId": "verification_command"
     },
     {
       "obligationId": "chart_provenance_traceable",
       "kind": "missing_file",
       "reason": "Required evidence file verification_output is missing.",
-      "requiredEvidenceKind": "verification_output",
+      "requiredEvidenceId": "verification_output",
       "evidenceId": "verification_output"
     },
     {
       "obligationId": "chart_provenance_traceable",
       "kind": "missing_file",
       "reason": "Required evidence file verification_exit_code is missing.",
-      "requiredEvidenceKind": "verification_exit_code",
+      "requiredEvidenceId": "verification_exit_code",
       "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "causal_logic_respected",
       "kind": "untrusted_evidence",
       "reason": "Required A0 evidence for host_final_answer but received A4.",
-      "requiredEvidenceKind": "host_final_answer",
+      "requiredEvidenceId": "host_final_answer",
       "evidenceId": "host_final_answer"
     }
   ],
@@ -123,5 +123,5 @@
     "recommendedLimit": 8000,
     "contextSizeRecommendation": "Requires full context analysis."
   },
-  "createdAt": "2026-06-23T09:24:21.258Z"
+  "createdAt": "2026-06-27T11:45:34.717Z"
 }

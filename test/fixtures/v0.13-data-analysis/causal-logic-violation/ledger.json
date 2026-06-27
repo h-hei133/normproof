@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "causal-logic-violation",
-  "generatedAt": "2026-06-23T09:24:21.136Z",
+  "generatedAt": "2026-06-27T11:45:34.597Z",
   "manifest": {
     "taskId": "causal-violation-data-analysis",
     "mode": "software-dev",
@@ -503,7 +503,7 @@
         "obligationId": "causal_logic_respected",
         "kind": "untrusted_evidence",
         "reason": "Required A0 evidence for host_final_answer but received A4.",
-        "requiredEvidenceKind": "host_final_answer",
+        "requiredEvidenceId": "host_final_answer",
         "evidenceId": "host_final_answer"
       },
       "reason": "Required A0 evidence for host_final_answer but received A4."
@@ -546,7 +546,7 @@
         "obligationId": "verification_passed_if_required",
         "kind": "verification_failed",
         "reason": "Verification command \"python verify.py\" failed with exit code 1.",
-        "requiredEvidenceKind": "verification_exit_code",
+        "requiredEvidenceId": "verification_exit_code",
         "evidenceId": "verification_exit_code"
       },
       "reason": "Verification command \"python verify.py\" failed with exit code 1."
@@ -566,21 +566,21 @@
       "obligationId": "causal_logic_respected",
       "kind": "untrusted_evidence",
       "reason": "Required A0 evidence for host_final_answer but received A4.",
-      "requiredEvidenceKind": "host_final_answer",
+      "requiredEvidenceId": "host_final_answer",
       "evidenceId": "host_final_answer"
     },
     {
       "obligationId": "verification_passed",
       "kind": "verification_failed",
       "reason": "Verification command \"python verify.py\" failed with exit code 1.",
-      "requiredEvidenceKind": "verification_exit_code",
+      "requiredEvidenceId": "verification_exit_code",
       "evidenceId": "verification_exit_code"
     },
     {
       "obligationId": "verification_passed",
       "kind": "verification_failed",
       "reason": "Verification command \"python verify.py\" failed with exit code 1.",
-      "requiredEvidenceKind": "verification_exit_code"
+      "requiredEvidenceId": "verification_exit_code"
     }
   ],
   "summary": {
