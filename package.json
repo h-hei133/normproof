@@ -18,7 +18,8 @@
     "summary:open": "tsx src/adapters/pi-shadow/open-obligations-summary-cli.ts",
     "sidecar:run": "tsx src/adapters/sidecar-file/cli.ts",
     "virtual-host:run": "tsx src/adapters/virtual-host/virtual-runner.ts",
-    "benchmark:run": "tsx test/benchmark/runner.ts"
+    "benchmark:run": "tsx test/benchmark/runner.ts",
+    "benchmark:cross-domain": "tsx test/benchmark/cross-domain-runner.ts"
   },
   "devDependencies": {
     "@types/node": "^25.0.0",

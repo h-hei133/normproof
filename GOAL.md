@@ -1,18 +1,18 @@
-Project Milestone: v0.26.1 - Paper Review Contract Cleanup
+Project Milestone: v0.27 - Cross-domain Review Benchmark
 
 1. Purpose
 
-v0.26.1 must tighten the paper writing review norm pack before cross-domain benchmark expansion.
+v0.27 must add a clean cross-domain review benchmark that proves NormProof behaves consistently across software, data analysis review, and paper writing review.
 
-This is a cleanup milestone.
+This milestone evaluates existing proof behavior.
 
 Do not add a new domain.
-
-Do not add cross-domain benchmark yet.
 
 Do not add host adapters.
 
 Do not build an agent loop.
+
+Do not add automatic repair execution.
 
 Do not change RunInputs.
 
@@ -24,205 +24,195 @@ Do not weaken not_proven behavior.
 
 This milestone is complete only when all of the following are true:
 
-- paper-writing-review-v0 has explicit paper_draft presence semantics
-- paper_draft alone still cannot prove completion
-- citation_map has a clean contract module
-- citation_map contract version policy is explicit and tested
-- citation_map rejects unsupported versions
-- citation_map rejects unknown fields
-- citation_map rejects raw content carrier fields
-- paper writing citation checks use the citation map contract module
-- claim_evidence_map_present and unsupported_claims_marked_not_proven have clearly separated closure behavior or a documented intentional shared behavior with tests
-- paper writing review fixtures still pass
-- data analysis review fixtures still pass
+- cross-domain benchmark exists
+- benchmark covers software, data analysis review, and paper writing review
+- benchmark uses public sidecar file contract
+- benchmark records per-domain verdict counts
+- benchmark records expected versus actual verdict status
+- benchmark records terminal blocking proof gap counts
+- benchmark records concrete requested evidence names
+- benchmark records affected claim ids when claim proof gaps exist
+- benchmark records raw content exclusion checks
+- benchmark records repair usefulness metrics
+- benchmark proves missing proof remains not_proven across domains
+- benchmark proves final answer alone is not proof across domains
+- benchmark proves context-bundle.json is not a proof source
+- benchmark proves sidecar-result.json remains metadata-only
 - software benchmark verdict counts remain 2 proven, 3 not_proven, 1 failed
-- sidecar-result.json remains metadata-only
-- context-bundle.json remains artifact-only and not proof source
-- raw paper body, raw citation body, report body, command output, diff content, host final answer body, and raw dataset content are not copied into compact artifacts
+- existing data analysis review fixtures still pass
+- existing paper writing review fixtures still pass
+- project structure remains clean and isolated
 - all required checks pass
 
-3. Paper Draft Semantics
+3. Benchmark Scope
 
-Add explicit paper_draft presence semantics.
+Create a cross-domain benchmark under a clean benchmark area.
 
-Preferred approach:
+Suggested structure:
 
-- add paper_draft_present obligation to paper-writing-review-v0
+- test/benchmark/cross-domain
+- test/benchmark/cross-domain/summary.json
+- test/benchmark/cross-domain/report.md
 
-The obligation must:
+The benchmark must include:
 
-- require paper_draft pointer presence
-- use A0 evidence
-- be blocking
-- only check pointer presence
-- never use paper draft text as proof for claims
-- never load full paper draft content into compact artifacts
+- existing software benchmark cases
+- data analysis review cases
+- paper writing review cases
 
-Add or update fixtures proving:
+Do not duplicate large fixture bodies.
 
-- sufficient-paper-review remains proven
-- paper-draft-only remains not_proven
-- final-answer-only remains not_proven
-- missing paper_draft becomes not_proven with requested evidence paper_draft
-- raw paper body is excluded from sidecar-result.json and context-bundle.json
+Prefer reusing existing fixture directories and sidecar inputs.
 
-4. Citation Map Contract
+4. Required Metrics
 
-Create a clean citation map contract module.
+The cross-domain benchmark summary must include:
 
-Suggested module:
+- totalCaseCount
+- domainCounts
+- provenCount
+- notProvenCount
+- failedCount
+- falseCompleteCaughtCount
+- missingProofSurfacedCount
+- failedVerificationSurfacedCount
+- rawContentExcludedCount
+- contextBundleNotProofSourceCount
+- sidecarMetadataOnlyCount
+- repairUsefulness
 
-- src/contracts/citation-map-contracts.ts
-
-The contract must support:
-
-- version
-- citations
-
-Each citation must support:
+Each case record must include:
 
 - id
-- claimIds
+- domain
+- normProfile
+- expectedStatus
+- actualStatus
+- publicSidecarExitCode
+- proofGapCount
+- terminalBlockingGapCount
+- proofGapKinds
+- requestedEvidence
+- requestedClaimIds
+- claimGapCount
+- hostFinalAnswerAcceptedAsProof
+- rawContentExcluded
+- contextBundleUsedAsProof
+- sidecarResultMetadataOnly
+- manualCorrectionNeeded
 
-Rules:
+5. Required Domains
 
-- only version 1 is accepted
-- unsupported versions are rejected
-- unknown fields are rejected
-- raw content carrier fields are rejected
-- citation ids are metadata only
-- citation lists alone cannot prove claim support
-- citation text or external citation truth must not be checked
+Software domain:
 
-Do not store citation bodies.
+- reuse existing software benchmark cases
+- keep existing verdict counts stable
+- do not change software fixtures unless required by a failing test
 
-Do not store source text.
+Data analysis review domain:
 
-Do not verify citations against the outside world.
+- include existing data-analysis-review-v0 cases
+- cover sufficient review
+- cover missing dataset declaration
+- cover missing data dictionary
+- cover missing value policy
+- cover unsupported numeric claim
+- cover unsupported causal claim
+- cover final-answer-only
+- cover analysis-report-only
 
-5. Paper Citation Closure Migration
+Paper writing review domain:
 
-Refactor paper writing citation checks to use the citation map contract module.
+- include existing paper-writing-review-v0 cases
+- cover sufficient review
+- cover missing claim map
+- cover citation unbound
+- cover citation list only
+- cover unsupported major claim
+- cover missing limitations
+- cover novelty claim unproven
+- cover final-answer-only
+- cover paper-draft-only
 
-Keep closure behavior review-only.
+6. Raw Content Rules
 
-Citation checks may prove only:
+The benchmark must check compact artifacts for raw content leakage.
 
-- compact citation ids exist
-- citation ids are connected to claim ids
+At minimum check:
 
-Citation checks must not prove:
+- sidecar-result.json
+- context-bundle.json
 
-- claim truth
-- citation truth
-- source validity
-- novelty
-- writing quality
+They must not contain:
 
-6. Paper Claim Closure Separation
+- raw dataset content
+- raw paper body
+- raw source snippet body
+- raw review note body
+- raw command output
+- raw diff body
+- host final answer body
+- full report body
+- full context bundle body
 
-Clarify closure behavior for these obligations:
+Do not copy raw evidence into benchmark summary.
 
-- claim_evidence_map_present
-- unsupported_claims_marked_not_proven
+Only store compact metadata and boolean checks.
 
-Either split them into separate closure ids or keep shared behavior with explicit tests and documentation.
+7. Proof Rules
 
-If split:
+The benchmark must prove these behaviors across domains:
 
-- claim_evidence_map_present checks claim binding presence and concrete support evidence binding
-- unsupported_claims_marked_not_proven checks unsupported claims stay not_proven and preserve claim ids
-
-If not split:
-
-- document why shared behavior is intentional
-- test both obligation ids independently
-- ensure duplicate proof gaps do not confuse ledger, context bundle, next action, or repair plan
-
-7. Tests Required
-
-Add or update tests proving:
-
-- paper_draft_present obligation compiles if added
-- missing paper_draft is not_proven
-- paper_draft alone is not proof
 - final answer alone is not proof
-- citation map version 1 is accepted
-- unsupported citation map versions are rejected
-- citation map unknown fields are rejected
-- citation map raw content carrier fields are rejected
-- paper citation closure uses citation map contract validation
-- citation list alone is not proof
-- claim evidence and unsupported claim closure behavior is explicitly tested
-- claim id reaches ledger proof gaps
-- claim id reaches ledger claim bindings
-- claim id reaches context bundle proof gap cards
-- claim id reaches context bundle claim cards
+- missing deterministic evidence becomes not_proven
+- unsupported claims remain not_proven
+- claim ids survive into ledger and context bundle when claim proof gaps exist
 - next action requests concrete missing evidence
-- next action requests affected claim ids
-- repair plan preserves claim ids and concrete evidence names
-- paper writing fixtures still pass
-- data analysis fixtures still pass
-- software benchmark verdict counts remain stable
-- sidecar-result.json remains metadata-only
-- context-bundle.json remains artifact-only and not proof source
-- raw paper body and raw citation body are excluded from compact artifacts
+- context bundle is a projection, not a proof source
+- sidecar result is metadata, not raw evidence storage
 
-8. Documentation
+8. Project Structure Rules
 
-Update README briefly.
-
-Update paper-writing-review-v0 README briefly.
-
-Document:
-
-- paper_draft pointer requirement
-- paper draft text is not proof
-- citation map version 1
-- citation ids are metadata only
-- citation lists alone are not proof
-- closure behavior for claim evidence and unsupported claims
-- raw content exclusion
-- missing proof means not_proven
-
-Keep documentation concise.
-
-9. Structure Rules
-
-Keep project structure clean.
+Keep the project structure clean.
 
 Allowed areas:
 
-- norm-packs/paper-writing-review-v0
-- src/contracts
-- src/engine/closures
-- test/contracts
-- test/engine
-- test/fixtures
-- test/runtime
 - test/benchmark
-- README.md
+- test/fixtures only if a fixture is strictly required
+- src only if benchmark runner needs small reusable helpers
+- README.md only for concise benchmark documentation
+- package.json only if adding a script is necessary
 - GOAL.md
 
-Do not scatter paper writing logic across unrelated files.
+Do not scatter benchmark logic across unrelated files.
 
 Do not add new root-level folders.
 
+Do not edit archived or historical planning docs.
+
+Do not change old fixture artifacts unless required by a failing test.
+
 Do not add files or content containing the user specified banned terms.
 
-10. Scope Limits
+9. Scope Limits
 
-Do not add cross-domain benchmark.
+Do not add a new norm pack.
+
+Do not add a new domain.
+
+Do not add host adapters.
 
 Do not add external literature search.
 
-Do not add citation truth verification against the outside world.
+Do not verify citation truth against the outside world.
 
-Do not add automatic writing.
+Do not verify novelty against the outside world.
+
+Do not write papers.
+
+Do not perform data analysis.
 
 Do not add automatic repair execution.
-
-Do not add new host integrations.
 
 Do not add service mode, database, user interface, daemon, or server behavior.
 
@@ -240,7 +230,41 @@ Do not weaken evidence pointer rules.
 
 Do not reintroduce registry value fields.
 
-11. Verification
+10. Tests Required
+
+Add or update tests proving:
+
+- cross-domain benchmark runner loads all intended cases
+- cross-domain benchmark writes summary.json
+- cross-domain benchmark writes report.md
+- per-domain counts are recorded
+- expected versus actual verdict status is recorded
+- requested evidence names are concrete
+- requested claim ids are recorded when claim gaps exist
+- raw content exclusion is checked
+- final answer alone is not proof across domains
+- context bundle is not a proof source
+- sidecar result remains metadata-only
+- software benchmark counts remain stable
+- data analysis review fixtures still pass
+- paper writing review fixtures still pass
+
+11. Documentation
+
+Update README briefly if needed.
+
+Document:
+
+- cross-domain benchmark purpose
+- included domains
+- summary artifact path
+- report artifact path
+- raw content exclusion checks
+- proof behavior checked across domains
+
+Keep documentation concise.
+
+12. Verification
 
 Before claiming completion, run:
 
@@ -250,12 +274,14 @@ Before claiming completion, run:
 - git diff --check
 - git diff --cached --check
 
+If a new benchmark command is added, run it too.
+
 All commands must pass.
 
 If any command fails, the milestone is not complete.
 
-12. Commit Permission
+13. Commit Permission
 
 If and only if all required outcomes are implemented and all required checks pass, commit the work.
 
-Use a concise commit message for v0.26.1 paper review contract cleanup.
+Use a concise commit message for v0.27 cross-domain review benchmark.

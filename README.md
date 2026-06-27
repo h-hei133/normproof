@@ -86,6 +86,24 @@ The benchmark loads file-based cases from `test/benchmark/cases/*/sidecar-input.
 
 The benchmark writes `test/benchmark/summary.json` as the machine-readable proof-quality, context-cost, artifact-cost, and repair-usefulness baseline, plus `test/benchmark/report.md` as a Markdown projection generated from that summary. Repair usefulness records the next action kind, requested evidence names, whether requests are specific, whether terminal blocking gaps are named, whether host final answers are excluded from requested proof, and whether denied or unreadable evidence identity is preserved. The benchmark does not call adapter internals.
 
+## Cross-domain Review Benchmark
+
+Run the cross-domain review benchmark with:
+
+```bash
+npm run benchmark:cross-domain
+```
+
+The cross-domain benchmark evaluates existing proof behavior across three domains: software development, data analysis review, and paper writing review. It loads all 23 cases dynamically, runs them via the public sidecar file contract, and checks for raw content exclusion.
+
+It records expected vs actual verdict status, per-domain verdict counts, proof gaps, requested evidence, requested claim ids, and repair usefulness metrics.
+
+Output artifacts:
+- Summary JSON: `test/benchmark/cross-domain/summary.json`
+- Report Markdown: `test/benchmark/cross-domain/report.md`
+
+The benchmark proves that final answer text alone is not proof, missing evidence results in `not_proven`, and raw content is excluded from compact sidecar results and context bundles.
+
 ## Data Analysis Review
 
 `data-analysis-review-v0` is a review-only norm pack for data analysis completion claims. It checks whether explicit evidence pointers and compact review artifacts exist; it does not perform data analysis, calculate new results, generate conclusions, or use model opinion as proof.

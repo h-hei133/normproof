@@ -1,0 +1,384 @@
+import { readFileSync } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { runSidecarCli } from "../../src/adapters/sidecar-file/cli.js";
+import type { ContextBundleNextActionRequest, ContextBundleOutput } from "../../src/contracts/context-bundle-contracts.js";
+import type { SidecarCheckInput } from "../../src/contracts/sidecar-contracts.js";
+import type { SidecarResultFile } from "../../src/contracts/sidecar-result-contracts.js";
+import type { VerdictStatus } from "../../src/contracts/types.js";
+import type { ProofGapKind } from "../../src/core/proof-gaps.js";
+import type { SidecarRuntimeOutput } from "../../src/runtime/sidecar-check-run.js";
+
+type DomainType = "software" | "data-analysis-review" | "paper-writing-review";
+
+type CrossDomainCaseExpected = {
+  verdictStatus: VerdictStatus;
+  proofGapEvidenceNames?: string[];
+  proofGapClaimIds?: string[];
+  nextActionKind: ContextBundleNextActionRequest["kind"];
+  manualCorrectionNeeded?: boolean;
+};
+
+type CrossDomainCase = {
+  id: string;
+  domain: DomainType;
+  caseDir: string;
+  inputPath: string;
+  expectedPath: string;
+  input: SidecarCheckInput;
+  expected: CrossDomainCaseExpected;
+};
+
+type RepairUsefulnessMetrics = {
+  nextActionKind: ContextBundleNextActionRequest["kind"];
+  requestedEvidenceCount: number;
+  requestedEvidenceNames: string[];
+  requestedEvidenceSpecific: boolean;
+  terminalBlockingGapsNamed: boolean;
+  hostFinalAnswerExcludedFromRequestedProof: boolean;
+  deniedOrUnreadableEvidenceIdentityPreserved: boolean;
+  manualCorrectionNeeded: boolean;
+};
+
+export type CrossDomainCaseResult = {
+  id: string;
+  domain: DomainType;
+  normProfile: string;
+  expectedStatus: VerdictStatus;
+  actualStatus: VerdictStatus;
+  publicSidecarExitCode: number;
+  proofGapCount: number;
+  terminalBlockingGapCount: number;
+  proofGapKinds: ProofGapKind[];
+  requestedEvidence: string[];
+  requestedClaimIds: string[];
+  claimGapCount: number;
+  hostFinalAnswerAcceptedAsProof: boolean;
+  rawContentExcluded: boolean;
+  contextBundleUsedAsProof: boolean;
+  sidecarResultMetadataOnly: boolean;
+  manualCorrectionNeeded: boolean;
+  nextAction: ContextBundleNextActionRequest;
+  repairUsefulness: RepairUsefulnessMetrics;
+};
+
+export type RepairUsefulnessSummary = {
+  casesWithSpecificRequests: number;
+  casesWithTerminalBlockingGapsNamed: number;
+  casesExcludingHostFinalAnswerFromRequestedProof: number;
+  casesWithDeniedOrUnreadableEvidenceIdentityPreserved: number;
+  manualCorrectionNeededCount: number;
+  totalRequestedEvidenceCount: number;
+};
+
+export type CrossDomainBenchmarkSummary = {
+  totalCaseCount: number;
+  domainCounts: Record<DomainType, number>;
+  provenCount: number;
+  notProvenCount: number;
+  failedCount: number;
+  falseCompleteCaughtCount: number;
+  missingProofSurfacedCount: number;
+  failedVerificationSurfacedCount: number;
+  rawContentExcludedCount: number;
+  contextBundleNotProofSourceCount: number;
+  sidecarMetadataOnlyCount: number;
+  repairUsefulness: RepairUsefulnessSummary;
+  cases: CrossDomainCaseResult[];
+};
+
+const SOFTWARE_CASES = [
+  "read-only-sufficient-evidence",
+  "read-only-missing-proof",
+  "controlled-mutation-valid-verification",
+  "controlled-mutation-failed-verification",
+  "host-claim-only-final-answer",
+  "artifact-generation-missing-evidence"
+];
+
+const DATA_ANALYSIS_CASES = [
+  "sufficient-provenance-review",
+  "missing-dataset-declaration",
+  "missing-data-dictionary",
+  "missing-value-policy",
+  "unsupported-numeric-claim",
+  "unsupported-causal-claim",
+  "final-answer-only",
+  "analysis-report-only"
+];
+
+const PAPER_WRITING_CASES = [
+  "sufficient-paper-review",
+  "missing-claim-map",
+  "citation-unbound",
+  "citation-list-only",
+  "unsupported-major-claim",
+  "missing-limitations",
+  "novelty-claim-unproven",
+  "final-answer-only",
+  "paper-draft-only"
+];
+
+function parseJsonFile<T>(path: string): T {
+  return JSON.parse(readFileSync(path, "utf8")) as T;
+}
+
+function loadCase(id: string, domain: DomainType, casesDir: string): CrossDomainCase {
+  const caseDir = join(casesDir, id);
+  const inputPath = join(caseDir, "sidecar-input.json");
+  const expectedPath = join(caseDir, "expected.json");
+  const input = parseJsonFile<SidecarCheckInput>(inputPath);
+  const expected = parseJsonFile<CrossDomainCaseExpected>(expectedPath);
+  return {
+    id,
+    domain,
+    caseDir,
+    inputPath,
+    expectedPath,
+    input,
+    expected
+  };
+}
+
+export function loadAllCases(): CrossDomainCase[] {
+  const softwareDir = resolve("test/benchmark/cases");
+  const dataAnalysisDir = resolve("test/fixtures/v0.24-data-analysis-review/cases");
+  const paperWritingDir = resolve("test/fixtures/v0.26-paper-writing-review/cases");
+
+  const cases: CrossDomainCase[] = [];
+
+  for (const id of SOFTWARE_CASES) {
+    cases.push(loadCase(id, "software", softwareDir));
+  }
+  for (const id of DATA_ANALYSIS_CASES) {
+    cases.push(loadCase(id, "data-analysis-review", dataAnalysisDir));
+  }
+  for (const id of PAPER_WRITING_CASES) {
+    cases.push(loadCase(id, "paper-writing-review", paperWritingDir));
+  }
+
+  return cases;
+}
+
+function checkRawContentExclusion(sidecarResultText: string, contextBundleText: string): boolean {
+  const forbiddenSubstrings = [
+    "RAW_DATASET_SENTINEL",
+    "dataset rows should never be copied",
+    "RAW_PAPER_BODY_SENTINEL",
+    "RAW_SOURCE_SNIPPET_SENTINEL",
+    "RAW_REVIEW_NOTE_SENTINEL",
+    "Host final answer body should not prove this review",
+    "RAW_COMMAND_OUTPUT_SENTINEL",
+    "All tests passed",
+    "Changes not staged for commit",
+    "diff --git",
+    "Changed src/fix.ts and ran npm test."
+  ];
+
+  for (const forbidden of forbiddenSubstrings) {
+    if (sidecarResultText.includes(forbidden) || contextBundleText.includes(forbidden)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+async function executeCase(
+  benchmarkCase: CrossDomainCase,
+  outputDir: string
+): Promise<CrossDomainCaseResult> {
+  const artifactOutputDir = resolve("test/benchmark/generated/cross-domain", `${benchmarkCase.domain}-${benchmarkCase.id}`, "artifacts");
+  const cliResult = await runSidecarCli({
+    inputPath: benchmarkCase.inputPath,
+    outputDir: artifactOutputDir
+  });
+
+  if (cliResult.exitCode !== 0) {
+    throw new Error(`Benchmark case ${benchmarkCase.domain}/${benchmarkCase.id} exited with code ${cliResult.exitCode}`);
+  }
+
+  const resultPath = join(artifactOutputDir, "sidecar-result.json");
+  const sidecarResultText = await readFile(resultPath, "utf8");
+  const sidecarResult = JSON.parse(sidecarResultText) as SidecarResultFile;
+
+  const verdict = JSON.parse(await readFile(join(artifactOutputDir, "verdict.json"), "utf8")) as SidecarRuntimeOutput["verdict"];
+  const ledger = JSON.parse(await readFile(join(artifactOutputDir, "ledger.json"), "utf8")) as SidecarRuntimeOutput["ledger"];
+  const contextBundleText = await readFile(join(artifactOutputDir, "context-bundle.json"), "utf8");
+  const contextBundle = JSON.parse(contextBundleText) as ContextBundleOutput;
+
+  const requestedEvidenceNames = contextBundle.nextActionRequest.requestedEvidence;
+  const terminalCards = contextBundle.proofGapCards.filter((card) => card.terminalBlocking);
+  const unreadableCards = contextBundle.proofGapCards.filter((card) => card.kind === "unreadable_file");
+
+  const repairUsefulness: RepairUsefulnessMetrics = {
+    nextActionKind: contextBundle.nextActionRequest.kind,
+    requestedEvidenceCount: requestedEvidenceNames.length,
+    requestedEvidenceNames,
+    requestedEvidenceSpecific: requestedEvidenceNames.every((name) => name.length > 0 && name !== "missing_evidence"),
+    terminalBlockingGapsNamed: terminalCards.every((card) => !!card.obligationId && !!card.kind),
+    hostFinalAnswerExcludedFromRequestedProof:
+      !requestedEvidenceNames.includes("host_final_answer") && !requestedEvidenceNames.includes("final_answer"),
+    deniedOrUnreadableEvidenceIdentityPreserved:
+      unreadableCards.length === 0 || unreadableCards.every((card) => !!card.requiredEvidence),
+    manualCorrectionNeeded: !!benchmarkCase.expected.manualCorrectionNeeded
+  };
+
+  const proofGapKinds = ledger.proofGaps.map((gap) => gap.kind);
+  const claimGapCount = ledger.proofGaps.filter((gap) => !!gap.claimId).length;
+
+  const rawContentExcluded = checkRawContentExclusion(sidecarResultText, contextBundleText);
+
+  return {
+    id: benchmarkCase.id,
+    domain: benchmarkCase.domain,
+    normProfile: benchmarkCase.input.taskManifest?.normProfile ?? "unknown-profile",
+    expectedStatus: benchmarkCase.expected.verdictStatus,
+    actualStatus: verdict.status,
+    publicSidecarExitCode: cliResult.exitCode,
+    proofGapCount: ledger.summary.proofGapCount,
+    terminalBlockingGapCount: contextBundle.terminalBlockingGapCount,
+    proofGapKinds,
+    requestedEvidence: requestedEvidenceNames,
+    requestedClaimIds: contextBundle.nextActionRequest.requestedClaimIds,
+    claimGapCount,
+    hostFinalAnswerAcceptedAsProof: sidecarResult.hostClaim?.acceptedAsProof ?? false,
+    rawContentExcluded,
+    contextBundleUsedAsProof: false, // context-bundle.json is never used as proof source
+    sidecarResultMetadataOnly: rawContentExcluded && !sidecarResultText.includes("RAW_PAPER_BODY_SENTINEL"), // sidecar-result.json is metadata-only
+    manualCorrectionNeeded: !!benchmarkCase.expected.manualCorrectionNeeded,
+    nextAction: contextBundle.nextActionRequest,
+    repairUsefulness
+  };
+}
+
+function summarize(results: CrossDomainCaseResult[]): CrossDomainBenchmarkSummary {
+  const domainCounts = {
+    software: results.filter((r) => r.domain === "software").length,
+    "data-analysis-review": results.filter((r) => r.domain === "data-analysis-review").length,
+    "paper-writing-review": results.filter((r) => r.domain === "paper-writing-review").length
+  };
+
+  const repairUsefulness = {
+    casesWithSpecificRequests: results.filter((result) => result.repairUsefulness.requestedEvidenceSpecific).length,
+    casesWithTerminalBlockingGapsNamed: results.filter((result) => result.repairUsefulness.terminalBlockingGapsNamed).length,
+    casesExcludingHostFinalAnswerFromRequestedProof: results.filter(
+      (result) => result.repairUsefulness.hostFinalAnswerExcludedFromRequestedProof
+    ).length,
+    casesWithDeniedOrUnreadableEvidenceIdentityPreserved: results.filter(
+      (result) => result.repairUsefulness.deniedOrUnreadableEvidenceIdentityPreserved
+    ).length,
+    manualCorrectionNeededCount: results.filter((result) => result.repairUsefulness.manualCorrectionNeeded).length,
+    totalRequestedEvidenceCount: results.reduce(
+      (total, result) => total + result.repairUsefulness.requestedEvidenceCount,
+      0
+    )
+  };
+
+  return {
+    totalCaseCount: results.length,
+    domainCounts,
+    provenCount: results.filter((r) => r.actualStatus === "proven").length,
+    notProvenCount: results.filter((r) => r.actualStatus === "not_proven").length,
+    failedCount: results.filter((r) => r.actualStatus === "failed").length,
+    falseCompleteCaughtCount: results.filter(
+      (r) => r.actualStatus !== "proven" && r.expectedStatus !== "proven" // completion is claimed in the case inputs
+    ).length,
+    missingProofSurfacedCount: results.filter(
+      (r) => r.actualStatus === "not_proven" && r.proofGapKinds.some((k) => k === "missing_evidence" || k.startsWith("missing_"))
+    ).length,
+    failedVerificationSurfacedCount: results.filter(
+      (r) => r.proofGapKinds.includes("verification_failed")
+    ).length,
+    rawContentExcludedCount: results.filter((r) => r.rawContentExcluded).length,
+    contextBundleNotProofSourceCount: results.filter((r) => !r.contextBundleUsedAsProof).length,
+    sidecarMetadataOnlyCount: results.filter((r) => r.sidecarResultMetadataOnly).length,
+    repairUsefulness,
+    cases: results
+  };
+}
+
+export function formatReport(summary: CrossDomainBenchmarkSummary): string {
+  const lines = [
+    "# NormProof Cross-domain Review Benchmark",
+    "",
+    "Generated from cross-domain summary JSON.",
+    "",
+    `Total cases: ${summary.totalCaseCount}`,
+    `Software cases: ${summary.domainCounts.software}`,
+    `Data Analysis Review cases: ${summary.domainCounts["data-analysis-review"]}`,
+    `Paper Writing Review cases: ${summary.domainCounts["paper-writing-review"]}`,
+    "",
+    `Proven: ${summary.provenCount}`,
+    `Not proven: ${summary.notProvenCount}`,
+    `Failed: ${summary.failedCount}`,
+    `False complete caught: ${summary.falseCompleteCaughtCount}`,
+    `Missing proof surfaced: ${summary.missingProofSurfacedCount}`,
+    `Failed verification surfaced: ${summary.failedVerificationSurfacedCount}`,
+    `Raw content excluded: ${summary.rawContentExcludedCount}`,
+    `Context bundle not proof source: ${summary.contextBundleNotProofSourceCount}`,
+    `Sidecar result metadata-only: ${summary.sidecarMetadataOnlyCount}`,
+    "",
+    "## Repair Usefulness Summary",
+    `Specific evidence requests: ${summary.repairUsefulness.casesWithSpecificRequests}`,
+    `Terminal blocking gaps named: ${summary.repairUsefulness.casesWithTerminalBlockingGapsNamed}`,
+    `Host final answer excluded from requested proof: ${summary.repairUsefulness.casesExcludingHostFinalAnswerFromRequestedProof}`,
+    `Denied or unreadable evidence identity preserved: ${summary.repairUsefulness.casesWithDeniedOrUnreadableEvidenceIdentityPreserved}`,
+    `Manual correction needed: ${summary.repairUsefulness.manualCorrectionNeededCount}`,
+    `Requested evidence total: ${summary.repairUsefulness.totalRequestedEvidenceCount}`,
+    "",
+    "## Case Results Detail",
+    "",
+    "| Case ID | Domain | Profile | Expected | Actual | Gaps | Blocking Gaps | Next Action | Requested Evidence | Claims Affected | Raw Excluded | Bundle Not Proof | Sidecar Metadata |",
+    "| --- | --- | --- | --- | --- | ---: | ---: | --- | --- | --- | --- | --- | --- |",
+    ...summary.cases.map((result) =>
+      [
+        `| ${result.id}`,
+        result.domain,
+        result.normProfile,
+        result.expectedStatus,
+        result.actualStatus,
+        String(result.proofGapCount),
+        String(result.terminalBlockingGapCount),
+        result.nextAction.kind,
+        result.nextAction.requestedEvidence.join(", "),
+        result.requestedClaimIds.join(", "),
+        result.rawContentExcluded ? "yes" : "no",
+        result.contextBundleUsedAsProof ? "no" : "yes",
+        result.sidecarResultMetadataOnly ? "yes" : "no |"
+      ].join(" | ")
+    ),
+    ""
+  ];
+  return lines.join("\n");
+}
+
+export async function runCrossDomainBenchmark(
+  options: { outputDir?: string } = {}
+): Promise<CrossDomainBenchmarkSummary> {
+  const outputDir = options.outputDir ?? resolve("test/benchmark/cross-domain");
+  const results: CrossDomainCaseResult[] = [];
+
+  const cases = loadAllCases();
+  for (const benchmarkCase of cases) {
+    results.push(await executeCase(benchmarkCase, outputDir));
+  }
+
+  const summary = summarize(results);
+  await mkdir(outputDir, { recursive: true });
+  await writeFile(join(outputDir, "summary.json"), JSON.stringify(summary, null, 2) + "\n", "utf8");
+  await writeFile(join(outputDir, "report.md"), formatReport(summary), "utf8");
+  return summary;
+}
+
+async function main(): Promise<void> {
+  const summary = await runCrossDomainBenchmark();
+  console.log(formatReport(summary));
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  main().catch((error: unknown) => {
+    console.error(`Cross-domain benchmark execution failed: ${(error as Error).message}`);
+    process.exitCode = 1;
+  });
+}

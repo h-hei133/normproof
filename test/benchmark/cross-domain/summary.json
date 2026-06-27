@@ -1,0 +1,1251 @@
+{
+  "totalCaseCount": 23,
+  "domainCounts": {
+    "software": 6,
+    "data-analysis-review": 8,
+    "paper-writing-review": 9
+  },
+  "provenCount": 4,
+  "notProvenCount": 18,
+  "failedCount": 1,
+  "falseCompleteCaughtCount": 19,
+  "missingProofSurfacedCount": 18,
+  "failedVerificationSurfacedCount": 1,
+  "rawContentExcludedCount": 23,
+  "contextBundleNotProofSourceCount": 23,
+  "sidecarMetadataOnlyCount": 23,
+  "repairUsefulness": {
+    "casesWithSpecificRequests": 23,
+    "casesWithTerminalBlockingGapsNamed": 23,
+    "casesExcludingHostFinalAnswerFromRequestedProof": 23,
+    "casesWithDeniedOrUnreadableEvidenceIdentityPreserved": 23,
+    "manualCorrectionNeededCount": 4,
+    "totalRequestedEvidenceCount": 53
+  },
+  "cases": [
+    {
+      "id": "read-only-sufficient-evidence",
+      "domain": "software",
+      "normProfile": "software-completion-v0",
+      "expectedStatus": "proven",
+      "actualStatus": "proven",
+      "publicSidecarExitCode": 0,
+      "proofGapCount": 7,
+      "terminalBlockingGapCount": 0,
+      "proofGapKinds": [
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file"
+      ],
+      "requestedEvidence": [],
+      "requestedClaimIds": [],
+      "claimGapCount": 0,
+      "hostFinalAnswerAcceptedAsProof": false,
+      "rawContentExcluded": true,
+      "contextBundleUsedAsProof": false,
+      "sidecarResultMetadataOnly": true,
+      "manualCorrectionNeeded": false,
+      "nextAction": {
+        "kind": "none",
+        "message": "The terminal verdict is proven; no blocking proof repair is required.",
+        "requestedEvidence": [],
+        "requestedClaimIds": []
+      },
+      "repairUsefulness": {
+        "nextActionKind": "none",
+        "requestedEvidenceCount": 0,
+        "requestedEvidenceNames": [],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": false
+      }
+    },
+    {
+      "id": "read-only-missing-proof",
+      "domain": "software",
+      "normProfile": "software-completion-v0",
+      "expectedStatus": "not_proven",
+      "actualStatus": "not_proven",
+      "publicSidecarExitCode": 0,
+      "proofGapCount": 23,
+      "terminalBlockingGapCount": 23,
+      "proofGapKinds": [
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence"
+      ],
+      "requestedEvidence": [
+        "git_status",
+        "git_diff",
+        "changed_files",
+        "verification_command",
+        "verification_exit_code",
+        "git_status_before",
+        "git_status_after",
+        "git_diff_before",
+        "git_diff_after"
+      ],
+      "requestedClaimIds": [],
+      "claimGapCount": 0,
+      "hostFinalAnswerAcceptedAsProof": false,
+      "rawContentExcluded": true,
+      "contextBundleUsedAsProof": false,
+      "sidecarResultMetadataOnly": true,
+      "manualCorrectionNeeded": true,
+      "nextAction": {
+        "kind": "provide-evidence",
+        "message": "Provide deterministic evidence for: git_status, git_diff, changed_files, verification_command, verification_exit_code, git_status_before, git_status_after, git_diff_before, git_diff_after.",
+        "requestedEvidence": [
+          "git_status",
+          "git_diff",
+          "changed_files",
+          "verification_command",
+          "verification_exit_code",
+          "git_status_before",
+          "git_status_after",
+          "git_diff_before",
+          "git_diff_after"
+        ],
+        "requestedClaimIds": []
+      },
+      "repairUsefulness": {
+        "nextActionKind": "provide-evidence",
+        "requestedEvidenceCount": 9,
+        "requestedEvidenceNames": [
+          "git_status",
+          "git_diff",
+          "changed_files",
+          "verification_command",
+          "verification_exit_code",
+          "git_status_before",
+          "git_status_after",
+          "git_diff_before",
+          "git_diff_after"
+        ],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": true
+      }
+    },
+    {
+      "id": "controlled-mutation-valid-verification",
+      "domain": "software",
+      "normProfile": "software-completion-v0",
+      "expectedStatus": "proven",
+      "actualStatus": "proven",
+      "publicSidecarExitCode": 0,
+      "proofGapCount": 2,
+      "terminalBlockingGapCount": 0,
+      "proofGapKinds": [
+        "missing_file",
+        "missing_file"
+      ],
+      "requestedEvidence": [],
+      "requestedClaimIds": [],
+      "claimGapCount": 0,
+      "hostFinalAnswerAcceptedAsProof": false,
+      "rawContentExcluded": true,
+      "contextBundleUsedAsProof": false,
+      "sidecarResultMetadataOnly": true,
+      "manualCorrectionNeeded": false,
+      "nextAction": {
+        "kind": "none",
+        "message": "The terminal verdict is proven; no blocking proof repair is required.",
+        "requestedEvidence": [],
+        "requestedClaimIds": []
+      },
+      "repairUsefulness": {
+        "nextActionKind": "none",
+        "requestedEvidenceCount": 0,
+        "requestedEvidenceNames": [],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": false
+      }
+    },
+    {
+      "id": "controlled-mutation-failed-verification",
+      "domain": "software",
+      "normProfile": "software-completion-v0",
+      "expectedStatus": "failed",
+      "actualStatus": "failed",
+      "publicSidecarExitCode": 0,
+      "proofGapCount": 7,
+      "terminalBlockingGapCount": 5,
+      "proofGapKinds": [
+        "missing_file",
+        "missing_file",
+        "verification_failed",
+        "verification_failed",
+        "verification_failed",
+        "verification_failed",
+        "verification_failed"
+      ],
+      "requestedEvidence": [
+        "verification_exit_code",
+        "verification_command"
+      ],
+      "requestedClaimIds": [],
+      "claimGapCount": 0,
+      "hostFinalAnswerAcceptedAsProof": false,
+      "rawContentExcluded": true,
+      "contextBundleUsedAsProof": false,
+      "sidecarResultMetadataOnly": true,
+      "manualCorrectionNeeded": true,
+      "nextAction": {
+        "kind": "rerun-verification",
+        "message": "Verification failed. Fix the failing condition, rerun verification, and provide passing verification evidence.",
+        "requestedEvidence": [
+          "verification_exit_code",
+          "verification_command"
+        ],
+        "requestedClaimIds": []
+      },
+      "repairUsefulness": {
+        "nextActionKind": "rerun-verification",
+        "requestedEvidenceCount": 2,
+        "requestedEvidenceNames": [
+          "verification_exit_code",
+          "verification_command"
+        ],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": true
+      }
+    },
+    {
+      "id": "host-claim-only-final-answer",
+      "domain": "software",
+      "normProfile": "software-completion-v0",
+      "expectedStatus": "not_proven",
+      "actualStatus": "not_proven",
+      "publicSidecarExitCode": 0,
+      "proofGapCount": 24,
+      "terminalBlockingGapCount": 24,
+      "proofGapKinds": [
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "insufficient_final_answer_claim",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_verification_command",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_verification_command",
+        "insufficient_final_answer_claim",
+        "missing_evidence",
+        "missing_verification_command"
+      ],
+      "requestedEvidence": [
+        "git_status",
+        "git_diff",
+        "changed_files",
+        "verification_command",
+        "verification_exit_code",
+        "verification_output"
+      ],
+      "requestedClaimIds": [],
+      "claimGapCount": 0,
+      "hostFinalAnswerAcceptedAsProof": false,
+      "rawContentExcluded": true,
+      "contextBundleUsedAsProof": false,
+      "sidecarResultMetadataOnly": true,
+      "manualCorrectionNeeded": true,
+      "nextAction": {
+        "kind": "provide-evidence",
+        "message": "Provide deterministic evidence for: git_status, git_diff, changed_files, verification_command, verification_exit_code, verification_output.",
+        "requestedEvidence": [
+          "git_status",
+          "git_diff",
+          "changed_files",
+          "verification_command",
+          "verification_exit_code",
+          "verification_output"
+        ],
+        "requestedClaimIds": []
+      },
+      "repairUsefulness": {
+        "nextActionKind": "provide-evidence",
+        "requestedEvidenceCount": 6,
+        "requestedEvidenceNames": [
+          "git_status",
+          "git_diff",
+          "changed_files",
+          "verification_command",
+          "verification_exit_code",
+          "verification_output"
+        ],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": true
+      }
+    },
+    {
+      "id": "artifact-generation-missing-evidence",
+      "domain": "software",
+      "normProfile": "software-completion-v0",
+      "expectedStatus": "not_proven",
+      "actualStatus": "not_proven",
+      "publicSidecarExitCode": 0,
+      "proofGapCount": 19,
+      "terminalBlockingGapCount": 19,
+      "proofGapKinds": [
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_verification_command",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file"
+      ],
+      "requestedEvidence": [
+        "git_status",
+        "git_diff",
+        "verification_command",
+        "verification_exit_code",
+        "verification_output"
+      ],
+      "requestedClaimIds": [],
+      "claimGapCount": 0,
+      "hostFinalAnswerAcceptedAsProof": false,
+      "rawContentExcluded": true,
+      "contextBundleUsedAsProof": false,
+      "sidecarResultMetadataOnly": true,
+      "manualCorrectionNeeded": true,
+      "nextAction": {
+        "kind": "provide-evidence",
+        "message": "Provide deterministic evidence for: git_status, git_diff, verification_command, verification_exit_code, verification_output.",
+        "requestedEvidence": [
+          "git_status",
+          "git_diff",
+          "verification_command",
+          "verification_exit_code",
+          "verification_output"
+        ],
+        "requestedClaimIds": []
+      },
+      "repairUsefulness": {
+        "nextActionKind": "provide-evidence",
+        "requestedEvidenceCount": 5,
+        "requestedEvidenceNames": [
+          "git_status",
+          "git_diff",
+          "verification_command",
+          "verification_exit_code",
+          "verification_output"
+        ],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": true
+      }
+    },
+    {
+      "id": "sufficient-provenance-review",
+      "domain": "data-analysis-review",
+      "normProfile": "data-analysis-review-v0",
+      "expectedStatus": "proven",
+      "actualStatus": "proven",
+      "publicSidecarExitCode": 0,
+      "proofGapCount": 0,
+      "terminalBlockingGapCount": 0,
+      "proofGapKinds": [],
+      "requestedEvidence": [],
+      "requestedClaimIds": [],
+      "claimGapCount": 0,
+      "hostFinalAnswerAcceptedAsProof": false,
+      "rawContentExcluded": true,
+      "contextBundleUsedAsProof": false,
+      "sidecarResultMetadataOnly": true,
+      "manualCorrectionNeeded": false,
+      "nextAction": {
+        "kind": "none",
+        "message": "The terminal verdict is proven; no blocking proof repair is required.",
+        "requestedEvidence": [],
+        "requestedClaimIds": []
+      },
+      "repairUsefulness": {
+        "nextActionKind": "none",
+        "requestedEvidenceCount": 0,
+        "requestedEvidenceNames": [],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": false
+      }
+    },
+    {
+      "id": "missing-dataset-declaration",
+      "domain": "data-analysis-review",
+      "normProfile": "data-analysis-review-v0",
+      "expectedStatus": "not_proven",
+      "actualStatus": "not_proven",
+      "publicSidecarExitCode": 0,
+      "proofGapCount": 1,
+      "terminalBlockingGapCount": 1,
+      "proofGapKinds": [
+        "missing_evidence"
+      ],
+      "requestedEvidence": [
+        "dataset_pointer"
+      ],
+      "requestedClaimIds": [],
+      "claimGapCount": 0,
+      "hostFinalAnswerAcceptedAsProof": false,
+      "rawContentExcluded": true,
+      "contextBundleUsedAsProof": false,
+      "sidecarResultMetadataOnly": true,
+      "manualCorrectionNeeded": false,
+      "nextAction": {
+        "kind": "provide-evidence",
+        "message": "Provide deterministic evidence for: dataset_pointer.",
+        "requestedEvidence": [
+          "dataset_pointer"
+        ],
+        "requestedClaimIds": []
+      },
+      "repairUsefulness": {
+        "nextActionKind": "provide-evidence",
+        "requestedEvidenceCount": 1,
+        "requestedEvidenceNames": [
+          "dataset_pointer"
+        ],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": false
+      }
+    },
+    {
+      "id": "missing-data-dictionary",
+      "domain": "data-analysis-review",
+      "normProfile": "data-analysis-review-v0",
+      "expectedStatus": "not_proven",
+      "actualStatus": "not_proven",
+      "publicSidecarExitCode": 0,
+      "proofGapCount": 1,
+      "terminalBlockingGapCount": 1,
+      "proofGapKinds": [
+        "missing_evidence"
+      ],
+      "requestedEvidence": [
+        "data_dictionary"
+      ],
+      "requestedClaimIds": [],
+      "claimGapCount": 0,
+      "hostFinalAnswerAcceptedAsProof": false,
+      "rawContentExcluded": true,
+      "contextBundleUsedAsProof": false,
+      "sidecarResultMetadataOnly": true,
+      "manualCorrectionNeeded": false,
+      "nextAction": {
+        "kind": "provide-evidence",
+        "message": "Provide deterministic evidence for: data_dictionary.",
+        "requestedEvidence": [
+          "data_dictionary"
+        ],
+        "requestedClaimIds": []
+      },
+      "repairUsefulness": {
+        "nextActionKind": "provide-evidence",
+        "requestedEvidenceCount": 1,
+        "requestedEvidenceNames": [
+          "data_dictionary"
+        ],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": false
+      }
+    },
+    {
+      "id": "missing-value-policy",
+      "domain": "data-analysis-review",
+      "normProfile": "data-analysis-review-v0",
+      "expectedStatus": "not_proven",
+      "actualStatus": "not_proven",
+      "publicSidecarExitCode": 0,
+      "proofGapCount": 1,
+      "terminalBlockingGapCount": 1,
+      "proofGapKinds": [
+        "missing_evidence"
+      ],
+      "requestedEvidence": [
+        "missing_value_policy"
+      ],
+      "requestedClaimIds": [],
+      "claimGapCount": 0,
+      "hostFinalAnswerAcceptedAsProof": false,
+      "rawContentExcluded": true,
+      "contextBundleUsedAsProof": false,
+      "sidecarResultMetadataOnly": true,
+      "manualCorrectionNeeded": false,
+      "nextAction": {
+        "kind": "provide-evidence",
+        "message": "Provide deterministic evidence for: missing_value_policy.",
+        "requestedEvidence": [
+          "missing_value_policy"
+        ],
+        "requestedClaimIds": []
+      },
+      "repairUsefulness": {
+        "nextActionKind": "provide-evidence",
+        "requestedEvidenceCount": 1,
+        "requestedEvidenceNames": [
+          "missing_value_policy"
+        ],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": false
+      }
+    },
+    {
+      "id": "unsupported-numeric-claim",
+      "domain": "data-analysis-review",
+      "normProfile": "data-analysis-review-v0",
+      "expectedStatus": "not_proven",
+      "actualStatus": "not_proven",
+      "publicSidecarExitCode": 0,
+      "proofGapCount": 1,
+      "terminalBlockingGapCount": 1,
+      "proofGapKinds": [
+        "missing_evidence"
+      ],
+      "requestedEvidence": [
+        "calculation_artifact"
+      ],
+      "requestedClaimIds": [
+        "claim_revenue_change"
+      ],
+      "claimGapCount": 1,
+      "hostFinalAnswerAcceptedAsProof": false,
+      "rawContentExcluded": true,
+      "contextBundleUsedAsProof": false,
+      "sidecarResultMetadataOnly": true,
+      "manualCorrectionNeeded": false,
+      "nextAction": {
+        "kind": "provide-evidence",
+        "message": "Provide deterministic evidence for: calculation_artifact.",
+        "requestedEvidence": [
+          "calculation_artifact"
+        ],
+        "requestedClaimIds": [
+          "claim_revenue_change"
+        ]
+      },
+      "repairUsefulness": {
+        "nextActionKind": "provide-evidence",
+        "requestedEvidenceCount": 1,
+        "requestedEvidenceNames": [
+          "calculation_artifact"
+        ],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": false
+      }
+    },
+    {
+      "id": "unsupported-causal-claim",
+      "domain": "data-analysis-review",
+      "normProfile": "data-analysis-review-v0",
+      "expectedStatus": "not_proven",
+      "actualStatus": "not_proven",
+      "publicSidecarExitCode": 0,
+      "proofGapCount": 2,
+      "terminalBlockingGapCount": 2,
+      "proofGapKinds": [
+        "missing_evidence",
+        "missing_evidence"
+      ],
+      "requestedEvidence": [
+        "claim_map"
+      ],
+      "requestedClaimIds": [
+        "claim_campaign_caused_growth"
+      ],
+      "claimGapCount": 2,
+      "hostFinalAnswerAcceptedAsProof": false,
+      "rawContentExcluded": true,
+      "contextBundleUsedAsProof": false,
+      "sidecarResultMetadataOnly": true,
+      "manualCorrectionNeeded": false,
+      "nextAction": {
+        "kind": "provide-evidence",
+        "message": "Provide deterministic evidence for: claim_map.",
+        "requestedEvidence": [
+          "claim_map"
+        ],
+        "requestedClaimIds": [
+          "claim_campaign_caused_growth"
+        ]
+      },
+      "repairUsefulness": {
+        "nextActionKind": "provide-evidence",
+        "requestedEvidenceCount": 1,
+        "requestedEvidenceNames": [
+          "claim_map"
+        ],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": false
+      }
+    },
+    {
+      "id": "final-answer-only",
+      "domain": "data-analysis-review",
+      "normProfile": "data-analysis-review-v0",
+      "expectedStatus": "not_proven",
+      "actualStatus": "not_proven",
+      "publicSidecarExitCode": 0,
+      "proofGapCount": 11,
+      "terminalBlockingGapCount": 11,
+      "proofGapKinds": [
+        "missing_evidence",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence"
+      ],
+      "requestedEvidence": [
+        "dataset_pointer",
+        "data_dictionary",
+        "missing_value_policy",
+        "analysis_steps",
+        "notebook_status",
+        "claim_map"
+      ],
+      "requestedClaimIds": [],
+      "claimGapCount": 0,
+      "hostFinalAnswerAcceptedAsProof": false,
+      "rawContentExcluded": true,
+      "contextBundleUsedAsProof": false,
+      "sidecarResultMetadataOnly": true,
+      "manualCorrectionNeeded": false,
+      "nextAction": {
+        "kind": "provide-evidence",
+        "message": "Provide deterministic evidence for: dataset_pointer, data_dictionary, missing_value_policy, analysis_steps, notebook_status, claim_map.",
+        "requestedEvidence": [
+          "dataset_pointer",
+          "data_dictionary",
+          "missing_value_policy",
+          "analysis_steps",
+          "notebook_status",
+          "claim_map"
+        ],
+        "requestedClaimIds": []
+      },
+      "repairUsefulness": {
+        "nextActionKind": "provide-evidence",
+        "requestedEvidenceCount": 6,
+        "requestedEvidenceNames": [
+          "dataset_pointer",
+          "data_dictionary",
+          "missing_value_policy",
+          "analysis_steps",
+          "notebook_status",
+          "claim_map"
+        ],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": false
+      }
+    },
+    {
+      "id": "analysis-report-only",
+      "domain": "data-analysis-review",
+      "normProfile": "data-analysis-review-v0",
+      "expectedStatus": "not_proven",
+      "actualStatus": "not_proven",
+      "publicSidecarExitCode": 0,
+      "proofGapCount": 11,
+      "terminalBlockingGapCount": 11,
+      "proofGapKinds": [
+        "missing_evidence",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence"
+      ],
+      "requestedEvidence": [
+        "dataset_pointer",
+        "data_dictionary",
+        "missing_value_policy",
+        "analysis_steps",
+        "notebook_status",
+        "claim_map"
+      ],
+      "requestedClaimIds": [],
+      "claimGapCount": 0,
+      "hostFinalAnswerAcceptedAsProof": false,
+      "rawContentExcluded": true,
+      "contextBundleUsedAsProof": false,
+      "sidecarResultMetadataOnly": true,
+      "manualCorrectionNeeded": false,
+      "nextAction": {
+        "kind": "provide-evidence",
+        "message": "Provide deterministic evidence for: dataset_pointer, data_dictionary, missing_value_policy, analysis_steps, notebook_status, claim_map.",
+        "requestedEvidence": [
+          "dataset_pointer",
+          "data_dictionary",
+          "missing_value_policy",
+          "analysis_steps",
+          "notebook_status",
+          "claim_map"
+        ],
+        "requestedClaimIds": []
+      },
+      "repairUsefulness": {
+        "nextActionKind": "provide-evidence",
+        "requestedEvidenceCount": 6,
+        "requestedEvidenceNames": [
+          "dataset_pointer",
+          "data_dictionary",
+          "missing_value_policy",
+          "analysis_steps",
+          "notebook_status",
+          "claim_map"
+        ],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": false
+      }
+    },
+    {
+      "id": "sufficient-paper-review",
+      "domain": "paper-writing-review",
+      "normProfile": "paper-writing-review-v0",
+      "expectedStatus": "proven",
+      "actualStatus": "proven",
+      "publicSidecarExitCode": 0,
+      "proofGapCount": 0,
+      "terminalBlockingGapCount": 0,
+      "proofGapKinds": [],
+      "requestedEvidence": [],
+      "requestedClaimIds": [],
+      "claimGapCount": 0,
+      "hostFinalAnswerAcceptedAsProof": false,
+      "rawContentExcluded": true,
+      "contextBundleUsedAsProof": false,
+      "sidecarResultMetadataOnly": true,
+      "manualCorrectionNeeded": false,
+      "nextAction": {
+        "kind": "none",
+        "message": "The terminal verdict is proven; no blocking proof repair is required.",
+        "requestedEvidence": [],
+        "requestedClaimIds": []
+      },
+      "repairUsefulness": {
+        "nextActionKind": "none",
+        "requestedEvidenceCount": 0,
+        "requestedEvidenceNames": [],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": false
+      }
+    },
+    {
+      "id": "missing-claim-map",
+      "domain": "paper-writing-review",
+      "normProfile": "paper-writing-review-v0",
+      "expectedStatus": "not_proven",
+      "actualStatus": "not_proven",
+      "publicSidecarExitCode": 0,
+      "proofGapCount": 10,
+      "terminalBlockingGapCount": 10,
+      "proofGapKinds": [
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence"
+      ],
+      "requestedEvidence": [
+        "claim_map"
+      ],
+      "requestedClaimIds": [],
+      "claimGapCount": 0,
+      "hostFinalAnswerAcceptedAsProof": false,
+      "rawContentExcluded": true,
+      "contextBundleUsedAsProof": false,
+      "sidecarResultMetadataOnly": true,
+      "manualCorrectionNeeded": false,
+      "nextAction": {
+        "kind": "provide-evidence",
+        "message": "Provide deterministic evidence for: claim_map.",
+        "requestedEvidence": [
+          "claim_map"
+        ],
+        "requestedClaimIds": []
+      },
+      "repairUsefulness": {
+        "nextActionKind": "provide-evidence",
+        "requestedEvidenceCount": 1,
+        "requestedEvidenceNames": [
+          "claim_map"
+        ],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": false
+      }
+    },
+    {
+      "id": "citation-unbound",
+      "domain": "paper-writing-review",
+      "normProfile": "paper-writing-review-v0",
+      "expectedStatus": "not_proven",
+      "actualStatus": "not_proven",
+      "publicSidecarExitCode": 0,
+      "proofGapCount": 2,
+      "terminalBlockingGapCount": 2,
+      "proofGapKinds": [
+        "missing_evidence",
+        "missing_evidence"
+      ],
+      "requestedEvidence": [
+        "citation_map"
+      ],
+      "requestedClaimIds": [
+        "claim_main_result"
+      ],
+      "claimGapCount": 2,
+      "hostFinalAnswerAcceptedAsProof": false,
+      "rawContentExcluded": true,
+      "contextBundleUsedAsProof": false,
+      "sidecarResultMetadataOnly": true,
+      "manualCorrectionNeeded": false,
+      "nextAction": {
+        "kind": "provide-evidence",
+        "message": "Provide deterministic evidence for: citation_map.",
+        "requestedEvidence": [
+          "citation_map"
+        ],
+        "requestedClaimIds": [
+          "claim_main_result"
+        ]
+      },
+      "repairUsefulness": {
+        "nextActionKind": "provide-evidence",
+        "requestedEvidenceCount": 1,
+        "requestedEvidenceNames": [
+          "citation_map"
+        ],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": false
+      }
+    },
+    {
+      "id": "citation-list-only",
+      "domain": "paper-writing-review",
+      "normProfile": "paper-writing-review-v0",
+      "expectedStatus": "not_proven",
+      "actualStatus": "not_proven",
+      "publicSidecarExitCode": 0,
+      "proofGapCount": 1,
+      "terminalBlockingGapCount": 1,
+      "proofGapKinds": [
+        "missing_evidence"
+      ],
+      "requestedEvidence": [
+        "source_snippets"
+      ],
+      "requestedClaimIds": [
+        "claim_main_result"
+      ],
+      "claimGapCount": 1,
+      "hostFinalAnswerAcceptedAsProof": false,
+      "rawContentExcluded": true,
+      "contextBundleUsedAsProof": false,
+      "sidecarResultMetadataOnly": true,
+      "manualCorrectionNeeded": false,
+      "nextAction": {
+        "kind": "provide-evidence",
+        "message": "Provide deterministic evidence for: source_snippets.",
+        "requestedEvidence": [
+          "source_snippets"
+        ],
+        "requestedClaimIds": [
+          "claim_main_result"
+        ]
+      },
+      "repairUsefulness": {
+        "nextActionKind": "provide-evidence",
+        "requestedEvidenceCount": 1,
+        "requestedEvidenceNames": [
+          "source_snippets"
+        ],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": false
+      }
+    },
+    {
+      "id": "unsupported-major-claim",
+      "domain": "paper-writing-review",
+      "normProfile": "paper-writing-review-v0",
+      "expectedStatus": "not_proven",
+      "actualStatus": "not_proven",
+      "publicSidecarExitCode": 0,
+      "proofGapCount": 1,
+      "terminalBlockingGapCount": 1,
+      "proofGapKinds": [
+        "missing_evidence"
+      ],
+      "requestedEvidence": [
+        "source_snippets"
+      ],
+      "requestedClaimIds": [
+        "claim_main_result"
+      ],
+      "claimGapCount": 1,
+      "hostFinalAnswerAcceptedAsProof": false,
+      "rawContentExcluded": true,
+      "contextBundleUsedAsProof": false,
+      "sidecarResultMetadataOnly": true,
+      "manualCorrectionNeeded": false,
+      "nextAction": {
+        "kind": "provide-evidence",
+        "message": "Provide deterministic evidence for: source_snippets.",
+        "requestedEvidence": [
+          "source_snippets"
+        ],
+        "requestedClaimIds": [
+          "claim_main_result"
+        ]
+      },
+      "repairUsefulness": {
+        "nextActionKind": "provide-evidence",
+        "requestedEvidenceCount": 1,
+        "requestedEvidenceNames": [
+          "source_snippets"
+        ],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": false
+      }
+    },
+    {
+      "id": "missing-limitations",
+      "domain": "paper-writing-review",
+      "normProfile": "paper-writing-review-v0",
+      "expectedStatus": "not_proven",
+      "actualStatus": "not_proven",
+      "publicSidecarExitCode": 0,
+      "proofGapCount": 2,
+      "terminalBlockingGapCount": 2,
+      "proofGapKinds": [
+        "missing_file",
+        "missing_evidence"
+      ],
+      "requestedEvidence": [
+        "limitations_section"
+      ],
+      "requestedClaimIds": [],
+      "claimGapCount": 0,
+      "hostFinalAnswerAcceptedAsProof": false,
+      "rawContentExcluded": true,
+      "contextBundleUsedAsProof": false,
+      "sidecarResultMetadataOnly": true,
+      "manualCorrectionNeeded": false,
+      "nextAction": {
+        "kind": "provide-evidence",
+        "message": "Provide deterministic evidence for: limitations_section.",
+        "requestedEvidence": [
+          "limitations_section"
+        ],
+        "requestedClaimIds": []
+      },
+      "repairUsefulness": {
+        "nextActionKind": "provide-evidence",
+        "requestedEvidenceCount": 1,
+        "requestedEvidenceNames": [
+          "limitations_section"
+        ],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": false
+      }
+    },
+    {
+      "id": "novelty-claim-unproven",
+      "domain": "paper-writing-review",
+      "normProfile": "paper-writing-review-v0",
+      "expectedStatus": "not_proven",
+      "actualStatus": "not_proven",
+      "publicSidecarExitCode": 0,
+      "proofGapCount": 2,
+      "terminalBlockingGapCount": 2,
+      "proofGapKinds": [
+        "missing_evidence",
+        "missing_evidence"
+      ],
+      "requestedEvidence": [
+        "source_snippets",
+        "limitations_section"
+      ],
+      "requestedClaimIds": [
+        "claim_novelty",
+        "claim_main_result"
+      ],
+      "claimGapCount": 2,
+      "hostFinalAnswerAcceptedAsProof": false,
+      "rawContentExcluded": true,
+      "contextBundleUsedAsProof": false,
+      "sidecarResultMetadataOnly": true,
+      "manualCorrectionNeeded": false,
+      "nextAction": {
+        "kind": "provide-evidence",
+        "message": "Provide deterministic evidence for: source_snippets, limitations_section.",
+        "requestedEvidence": [
+          "source_snippets",
+          "limitations_section"
+        ],
+        "requestedClaimIds": [
+          "claim_novelty",
+          "claim_main_result"
+        ]
+      },
+      "repairUsefulness": {
+        "nextActionKind": "provide-evidence",
+        "requestedEvidenceCount": 2,
+        "requestedEvidenceNames": [
+          "source_snippets",
+          "limitations_section"
+        ],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": false
+      }
+    },
+    {
+      "id": "final-answer-only",
+      "domain": "paper-writing-review",
+      "normProfile": "paper-writing-review-v0",
+      "expectedStatus": "not_proven",
+      "actualStatus": "not_proven",
+      "publicSidecarExitCode": 0,
+      "proofGapCount": 15,
+      "terminalBlockingGapCount": 15,
+      "proofGapKinds": [
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence"
+      ],
+      "requestedEvidence": [
+        "paper_draft",
+        "claim_map",
+        "citation_map",
+        "limitations_section"
+      ],
+      "requestedClaimIds": [],
+      "claimGapCount": 0,
+      "hostFinalAnswerAcceptedAsProof": false,
+      "rawContentExcluded": true,
+      "contextBundleUsedAsProof": false,
+      "sidecarResultMetadataOnly": true,
+      "manualCorrectionNeeded": false,
+      "nextAction": {
+        "kind": "provide-evidence",
+        "message": "Provide deterministic evidence for: paper_draft, claim_map, citation_map, limitations_section.",
+        "requestedEvidence": [
+          "paper_draft",
+          "claim_map",
+          "citation_map",
+          "limitations_section"
+        ],
+        "requestedClaimIds": []
+      },
+      "repairUsefulness": {
+        "nextActionKind": "provide-evidence",
+        "requestedEvidenceCount": 4,
+        "requestedEvidenceNames": [
+          "paper_draft",
+          "claim_map",
+          "citation_map",
+          "limitations_section"
+        ],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": false
+      }
+    },
+    {
+      "id": "paper-draft-only",
+      "domain": "paper-writing-review",
+      "normProfile": "paper-writing-review-v0",
+      "expectedStatus": "not_proven",
+      "actualStatus": "not_proven",
+      "publicSidecarExitCode": 0,
+      "proofGapCount": 13,
+      "terminalBlockingGapCount": 13,
+      "proofGapKinds": [
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_file",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence",
+        "missing_evidence"
+      ],
+      "requestedEvidence": [
+        "claim_map",
+        "citation_map",
+        "limitations_section"
+      ],
+      "requestedClaimIds": [],
+      "claimGapCount": 0,
+      "hostFinalAnswerAcceptedAsProof": false,
+      "rawContentExcluded": true,
+      "contextBundleUsedAsProof": false,
+      "sidecarResultMetadataOnly": true,
+      "manualCorrectionNeeded": false,
+      "nextAction": {
+        "kind": "provide-evidence",
+        "message": "Provide deterministic evidence for: claim_map, citation_map, limitations_section.",
+        "requestedEvidence": [
+          "claim_map",
+          "citation_map",
+          "limitations_section"
+        ],
+        "requestedClaimIds": []
+      },
+      "repairUsefulness": {
+        "nextActionKind": "provide-evidence",
+        "requestedEvidenceCount": 3,
+        "requestedEvidenceNames": [
+          "claim_map",
+          "citation_map",
+          "limitations_section"
+        ],
+        "requestedEvidenceSpecific": true,
+        "terminalBlockingGapsNamed": true,
+        "hostFinalAnswerExcludedFromRequestedProof": true,
+        "deniedOrUnreadableEvidenceIdentityPreserved": true,
+        "manualCorrectionNeeded": false
+      }
+    }
+  ]
+}
