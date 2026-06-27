@@ -1,7 +1,7 @@
 import type { ClaimMapClaim, ClaimMapContract } from "../../contracts/claim-map-contracts.js";
 import { parseClaimMapContractText } from "../../contracts/claim-map-contracts.js";
 import type { CitationMapContract } from "../../contracts/citation-map-contracts.js";
-import { parseCitationMapContractText, validateCitationMapContract } from "../../contracts/citation-map-contracts.js";
+import { parseCitationMapContractText } from "../../contracts/citation-map-contracts.js";
 import type { EvidenceContentReader, RunInputs } from "../../contracts/types.js";
 import { bindClaimsToEvidence, type ClaimBindingProofGap, type ClaimBindingRecord } from "../../core/claim-binding.js";
 import { isEvidencePresent, lookupEvidencePointer } from "../../core/evidence-helpers.js";
@@ -167,13 +167,12 @@ async function readCitationMap(
     };
   }
 
-  try {
-    const citationMap = validateCitationMapContract(JSON.parse(readResult.content));
-    return { citationMap };
-  } catch (err) {
-    const errorMsg = err instanceof Error ? err.message : String(err);
-    return { error: invalidCitationMap(`Citation map is invalid: ${errorMsg}`) };
+  const citationMap = parseCitationMapContractText(readResult.content);
+  if (!citationMap) {
+    return { error: invalidCitationMap("Citation map must be compact metadata with version 1 citation bindings.") };
   }
+
+  return { citationMap };
 }
 
 function isMajorClaim(claim: ClaimMapClaim): boolean {

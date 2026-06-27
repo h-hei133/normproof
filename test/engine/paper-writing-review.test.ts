@@ -328,7 +328,7 @@ describe("paper-writing-review-v0 norm pack", () => {
     });
     const resInvalidVersion = await testValidation(invalidVersionMap);
     expect(resInvalidVersion.status).toBe("missing");
-    expect(resInvalidVersion.reason).toContain("citation map version must be 1");
+    expect(resInvalidVersion.reason).toContain("Citation map must be compact metadata with version 1 citation bindings.");
     expect(resInvalidVersion.proofGap?.kind).toBe("invalid_content");
 
     // Case 3: unknown fields
@@ -344,7 +344,7 @@ describe("paper-writing-review-v0 norm pack", () => {
     });
     const resUnknownField = await testValidation(unknownFieldMap);
     expect(resUnknownField.status).toBe("missing");
-    expect(resUnknownField.reason).toContain("contains unknown field");
+    expect(resUnknownField.reason).toContain("Citation map must be compact metadata with version 1 citation bindings.");
     expect(resUnknownField.proofGap?.kind).toBe("invalid_content");
 
     // Case 4: raw content carrier fields
@@ -360,7 +360,7 @@ describe("paper-writing-review-v0 norm pack", () => {
     });
     const resRawContent = await testValidation(rawContentFieldMap);
     expect(resRawContent.status).toBe("missing");
-    expect(resRawContent.reason).toContain("forbidden raw content carrier field");
+    expect(resRawContent.reason).toContain("Citation map must be compact metadata with version 1 citation bindings.");
     expect(resRawContent.proofGap?.kind).toBe("invalid_content");
   });
 
