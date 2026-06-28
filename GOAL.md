@@ -1,18 +1,18 @@
-Project Milestone: v0.27 - Cross-domain Review Benchmark
+Project Milestone: v0.27.1 - Cross-domain Benchmark Assertion Hardening
 
 1. Purpose
 
-v0.27 must add a clean cross-domain review benchmark that proves NormProof behaves consistently across software, data analysis review, and paper writing review.
+v0.27.1 must tighten the cross-domain benchmark assertions without adding new product scope.
 
-This milestone evaluates existing proof behavior.
+This is a narrow cleanup milestone.
 
 Do not add a new domain.
+
+Do not add a new norm pack.
 
 Do not add host adapters.
 
 Do not build an agent loop.
-
-Do not add automatic repair execution.
 
 Do not change RunInputs.
 
@@ -24,181 +24,157 @@ Do not weaken not_proven behavior.
 
 This milestone is complete only when all of the following are true:
 
-- cross-domain benchmark exists
-- benchmark covers software, data analysis review, and paper writing review
-- benchmark uses public sidecar file contract
-- benchmark records per-domain verdict counts
-- benchmark records expected versus actual verdict status
-- benchmark records terminal blocking proof gap counts
-- benchmark records concrete requested evidence names
-- benchmark records affected claim ids when claim proof gaps exist
-- benchmark records raw content exclusion checks
-- benchmark records repair usefulness metrics
-- benchmark proves missing proof remains not_proven across domains
-- benchmark proves final answer alone is not proof across domains
-- benchmark proves context-bundle.json is not a proof source
-- benchmark proves sidecar-result.json remains metadata-only
+- cross-domain benchmark still covers 23 cases
+- software domain still has 6 cases
+- data analysis review domain still has 8 cases
+- paper writing review domain still has 9 cases
 - software benchmark verdict counts remain 2 proven, 3 not_proven, 1 failed
-- existing data analysis review fixtures still pass
-- existing paper writing review fixtures still pass
-- project structure remains clean and isolated
+- cross-domain benchmark still uses the public sidecar file contract
+- context bundle not proof source is checked through actual output shape or artifact derivation signals, not only hardcoded as false
+- sidecar result metadata-only check is a dedicated helper
+- sidecar result metadata-only helper checks all forbidden raw body sentinels
+- raw content exclusion checks sidecar-result.json and context-bundle.json separately
+- requested claim ids are asserted when claim proof gaps exist
+- at least one data analysis claim-gap case is checked for requested claim ids
+- at least one paper writing claim-gap case is checked for requested claim ids
+- final answer alone remains not_proven across domains
+- missing proof remains not_proven across domains
+- benchmark summary remains compact metadata only
+- no raw dataset body, paper body, source body, review note body, command output, diff body, host final answer body, report body, or full bundle body is copied into summary.json
+- report.md remains a projection of summary.json
 - all required checks pass
 
-3. Benchmark Scope
+3. Assertion Hardening
 
-Create a cross-domain benchmark under a clean benchmark area.
+Strengthen these benchmark checks:
 
-Suggested structure:
-
-- test/benchmark/cross-domain
-- test/benchmark/cross-domain/summary.json
-- test/benchmark/cross-domain/report.md
-
-The benchmark must include:
-
-- existing software benchmark cases
-- data analysis review cases
-- paper writing review cases
-
-Do not duplicate large fixture bodies.
-
-Prefer reusing existing fixture directories and sidecar inputs.
-
-4. Required Metrics
-
-The cross-domain benchmark summary must include:
-
-- totalCaseCount
-- domainCounts
-- provenCount
-- notProvenCount
-- failedCount
-- falseCompleteCaughtCount
-- missingProofSurfacedCount
-- failedVerificationSurfacedCount
-- rawContentExcludedCount
-- contextBundleNotProofSourceCount
-- sidecarMetadataOnlyCount
-- repairUsefulness
-
-Each case record must include:
-
-- id
-- domain
-- normProfile
-- expectedStatus
-- actualStatus
-- publicSidecarExitCode
-- proofGapCount
-- terminalBlockingGapCount
-- proofGapKinds
-- requestedEvidence
-- requestedClaimIds
-- claimGapCount
-- hostFinalAnswerAcceptedAsProof
-- rawContentExcluded
 - contextBundleUsedAsProof
 - sidecarResultMetadataOnly
-- manualCorrectionNeeded
+- rawContentExcluded
+- requestedClaimIds
 
-5. Required Domains
+Do not create broad new abstractions.
 
-Software domain:
+Do not change core proof logic.
 
-- reuse existing software benchmark cases
-- keep existing verdict counts stable
-- do not change software fixtures unless required by a failing test
+Do not change existing norm pack behavior.
 
-Data analysis review domain:
+Prefer small local helpers in the cross-domain benchmark runner.
 
-- include existing data-analysis-review-v0 cases
-- cover sufficient review
-- cover missing dataset declaration
-- cover missing data dictionary
-- cover missing value policy
-- cover unsupported numeric claim
-- cover unsupported causal claim
-- cover final-answer-only
-- cover analysis-report-only
+4. Context Bundle Check
 
-Paper writing review domain:
+Replace the hardcoded contextBundleUsedAsProof false with a real check.
 
-- include existing paper-writing-review-v0 cases
-- cover sufficient review
-- cover missing claim map
-- cover citation unbound
-- cover citation list only
-- cover unsupported major claim
-- cover missing limitations
-- cover novelty claim unproven
-- cover final-answer-only
-- cover paper-draft-only
+The check should confirm:
 
-6. Raw Content Rules
+- verdict status comes from verdict or ledger artifacts
+- context bundle is treated only as projection data
+- benchmark does not use context bundle to decide actualStatus
+- context bundle is never counted as proof evidence
 
-The benchmark must check compact artifacts for raw content leakage.
+If the current artifact model lacks a direct field for this, implement a conservative local helper that checks the benchmark code path and stored case result shape.
 
-At minimum check:
+Document this briefly in comments.
+
+5. Sidecar Metadata Check
+
+Create a dedicated helper for sidecar-result.json metadata-only checks.
+
+It must reject all known forbidden raw body sentinels, including:
+
+- raw dataset body sentinel
+- raw paper body sentinel
+- raw source snippet sentinel
+- raw review note sentinel
+- raw command output sentinel
+- raw diff body sentinel
+- host final answer body sentinel
+- full report body sentinel
+- full bundle body sentinel
+
+Keep the helper compact.
+
+Do not copy raw artifact text into summary.json.
+
+6. Raw Content Checks
+
+Keep raw content checks separated by artifact:
 
 - sidecar-result.json
 - context-bundle.json
 
-They must not contain:
+The case result may store:
 
-- raw dataset content
-- raw paper body
-- raw source snippet body
-- raw review note body
-- raw command output
-- raw diff body
-- host final answer body
-- full report body
-- full context bundle body
+- sidecarResultMetadataOnly
+- contextBundleMetadataOnly
+- rawContentExcluded
 
-Do not copy raw evidence into benchmark summary.
+rawContentExcluded should be true only when both compact artifacts pass.
 
-Only store compact metadata and boolean checks.
+7. Claim Id Assertions
 
-7. Proof Rules
+Update tests so claim id checks are meaningful.
 
-The benchmark must prove these behaviors across domains:
+Required behavior:
 
-- final answer alone is not proof
-- missing deterministic evidence becomes not_proven
-- unsupported claims remain not_proven
-- claim ids survive into ledger and context bundle when claim proof gaps exist
-- next action requests concrete missing evidence
-- context bundle is a projection, not a proof source
-- sidecar result is metadata, not raw evidence storage
+- if claimGapCount is greater than zero, requestedClaimIds must not be empty
+- at least one data analysis claim-gap case must have requestedClaimIds
+- at least one paper writing claim-gap case must have requestedClaimIds
+- requestedClaimIds must be compact ids, not raw claim text
+- requestedClaimIds must appear only as metadata
 
-8. Project Structure Rules
+8. Tests Required
 
-Keep the project structure clean.
+Add or update tests proving:
+
+- cross-domain benchmark still loads 23 cases
+- per-domain case counts stay fixed
+- expected status equals actual status for every case
+- software verdict counts stay fixed
+- final-answer-only cases are not_proven
+- sidecar-result.json metadata-only helper catches forbidden raw body text
+- context-bundle.json metadata-only helper catches forbidden raw body text
+- rawContentExcluded requires both artifact checks to pass
+- contextBundleUsedAsProof is not a hardcoded placeholder
+- claimGapCount greater than zero requires requestedClaimIds
+- data analysis claim-gap case records requestedClaimIds
+- paper writing claim-gap case records requestedClaimIds
+- summary.json stores compact metadata only
+- report.md is generated from summary data
+
+9. Documentation
+
+Update README only if needed.
+
+Keep documentation concise.
+
+Do not edit archived or historical planning docs.
+
+10. Structure Rules
 
 Allowed areas:
 
 - test/benchmark
-- test/fixtures only if a fixture is strictly required
-- src only if benchmark runner needs small reusable helpers
-- README.md only for concise benchmark documentation
-- package.json only if adding a script is necessary
+- README.md only if needed
 - GOAL.md
 
-Do not scatter benchmark logic across unrelated files.
+Do not change source proof logic unless a test proves it is required.
+
+Do not edit norm packs.
+
+Do not edit old fixture artifacts.
 
 Do not add new root-level folders.
 
-Do not edit archived or historical planning docs.
-
-Do not change old fixture artifacts unless required by a failing test.
-
 Do not add files or content containing the user specified banned terms.
 
-9. Scope Limits
+11. Scope Limits
 
-Do not add a new norm pack.
+Do not add new benchmark cases unless strictly necessary.
 
 Do not add a new domain.
+
+Do not add a new norm pack.
 
 Do not add host adapters.
 
@@ -230,51 +206,16 @@ Do not weaken evidence pointer rules.
 
 Do not reintroduce registry value fields.
 
-10. Tests Required
-
-Add or update tests proving:
-
-- cross-domain benchmark runner loads all intended cases
-- cross-domain benchmark writes summary.json
-- cross-domain benchmark writes report.md
-- per-domain counts are recorded
-- expected versus actual verdict status is recorded
-- requested evidence names are concrete
-- requested claim ids are recorded when claim gaps exist
-- raw content exclusion is checked
-- final answer alone is not proof across domains
-- context bundle is not a proof source
-- sidecar result remains metadata-only
-- software benchmark counts remain stable
-- data analysis review fixtures still pass
-- paper writing review fixtures still pass
-
-11. Documentation
-
-Update README briefly if needed.
-
-Document:
-
-- cross-domain benchmark purpose
-- included domains
-- summary artifact path
-- report artifact path
-- raw content exclusion checks
-- proof behavior checked across domains
-
-Keep documentation concise.
-
 12. Verification
 
 Before claiming completion, run:
 
 - npm run typecheck
 - npm test
+- npm run benchmark:cross-domain
 - npm run benchmark:run
 - git diff --check
 - git diff --cached --check
-
-If a new benchmark command is added, run it too.
 
 All commands must pass.
 
@@ -284,4 +225,4 @@ If any command fails, the milestone is not complete.
 
 If and only if all required outcomes are implemented and all required checks pass, commit the work.
 
-Use a concise commit message for v0.27 cross-domain review benchmark.
+Use a concise commit message for v0.27.1 benchmark assertion hardening.

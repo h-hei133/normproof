@@ -2,8 +2,13 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { runCrossDomainBenchmark, loadAllCases } from "./cross-domain-runner.js";
-
+import {
+  runCrossDomainBenchmark,
+  loadAllCases,
+  checkSidecarResultMetadataOnly,
+  checkContextBundleMetadataOnly,
+  checkContextBundleNotProofSource
+} from "./cross-domain-runner.js";
 const requiredArtifacts = [
   "summary.json",
   "report.md"
@@ -55,12 +60,51 @@ describe("cross-domain review benchmark", () => {
         expect(c.rawContentExcluded).toBe(true);
         expect(c.contextBundleUsedAsProof).toBe(false);
         expect(c.sidecarResultMetadataOnly).toBe(true);
+        expect(c.contextBundleMetadataOnly).toBe(true);
         expect(c.hostFinalAnswerAcceptedAsProof).toBe(false);
 
-        // Verify claimGapCount matches presence of claimId
-        if (c.requestedClaimIds.length > 0) {
-          expect(c.claimGapCount).toBeGreaterThanOrEqual(0);
+        // Verify claimGapCount greater than zero requires requestedClaimIds
+        if (c.claimGapCount > 0) {
+          expect(c.requestedClaimIds.length).toBeGreaterThan(0);
         }
+
+        // Verify requestedClaimIds are compact IDs, not raw claim text
+        for (const claimId of c.requestedClaimIds) {
+          expect(claimId).toMatch(/^[a-z_][a-z0-9_]*$/);
+        }
+      }
+
+      // Verify at least one data analysis claim-gap case records requestedClaimIds
+      const dataAnalysisGaps = summary.cases.filter(
+        (c) => c.domain === "data-analysis-review" && c.claimGapCount > 0
+      );
+      expect(dataAnalysisGaps.length).toBeGreaterThanOrEqual(1);
+      expect(dataAnalysisGaps.some((c) => c.requestedClaimIds.length > 0)).toBe(true);
+
+      // Verify at least one paper writing claim-gap case records requestedClaimIds
+      const paperWritingGaps = summary.cases.filter(
+        (c) => c.domain === "paper-writing-review" && c.claimGapCount > 0
+      );
+      expect(paperWritingGaps.length).toBeGreaterThanOrEqual(1);
+      expect(paperWritingGaps.some((c) => c.requestedClaimIds.length > 0)).toBe(true);
+
+      // Verify summary.json is compact metadata only and does not contain raw content/sentinels
+      const summaryText = await readFile(join(outputDir, "summary.json"), "utf8");
+      const forbiddenSentinels = [
+        "RAW_DATASET_SENTINEL",
+        "dataset rows should never be copied",
+        "RAW_PAPER_BODY_SENTINEL",
+        "RAW_SOURCE_SNIPPET_SENTINEL",
+        "RAW_REVIEW_NOTE_SENTINEL",
+        "Host final answer body should not prove this review",
+        "RAW_COMMAND_OUTPUT_SENTINEL",
+        "All tests passed",
+        "Changes not staged for commit",
+        "diff --git",
+        "Changed src/fix.ts and ran npm test."
+      ];
+      for (const sentinel of forbiddenSentinels) {
+        expect(summaryText).not.toContain(sentinel);
       }
 
       // Verify that final answer alone is not proof across all domains
@@ -103,5 +147,130 @@ describe("cross-domain review benchmark", () => {
     } finally {
       await rm(outputDir, { recursive: true, force: true });
     }
+  });
+
+  it("verifies sidecar-result.json metadata-only helper catches forbidden raw body text", () => {
+    const validMetadataOnly = JSON.stringify({
+      contract: { name: "normproof.sidecar.check-run", version: "0.21.2" },
+      verdictStatus: "proven"
+    });
+    expect(checkSidecarResultMetadataOnly(validMetadataOnly)).toBe(true);
+
+    const invalidWithDataset = JSON.stringify({
+      contract: { name: "normproof.sidecar.check-run", version: "0.21.2" },
+      verdictStatus: "proven",
+      evidence: "RAW_DATASET_SENTINEL"
+    });
+    expect(checkSidecarResultMetadataOnly(invalidWithDataset)).toBe(false);
+
+    const invalidWithPaperBody = JSON.stringify({
+      contract: { name: "normproof.sidecar.check-run", version: "0.21.2" },
+      verdictStatus: "proven",
+      paper_draft: "RAW_PAPER_BODY_SENTINEL"
+    });
+    expect(checkSidecarResultMetadataOnly(invalidWithPaperBody)).toBe(false);
+  });
+
+  it("verifies context-bundle.json metadata-only helper catches forbidden raw body text", () => {
+    const validMetadataOnly = JSON.stringify({
+      contract: { name: "normproof.context-bundle", version: "0.26.0" },
+      terminalVerdictStatus: "proven"
+    });
+    expect(checkContextBundleMetadataOnly(validMetadataOnly)).toBe(true);
+
+    const invalidWithDiff = JSON.stringify({
+      contract: { name: "normproof.context-bundle", version: "0.26.0" },
+      terminalVerdictStatus: "proven",
+      diff: "diff --git a/src/fix.ts b/src/fix.ts"
+    });
+    expect(checkContextBundleMetadataOnly(invalidWithDiff)).toBe(false);
+  });
+
+  it("verifies rawContentExcluded requires both artifact checks to pass", () => {
+    const validSidecarText = JSON.stringify({
+      contract: { name: "normproof.sidecar.check-run", version: "0.21.2" },
+      verdictStatus: "proven"
+    });
+    const validBundleText = JSON.stringify({
+      contract: { name: "normproof.context-bundle", version: "0.26.0" },
+      terminalVerdictStatus: "proven"
+    });
+
+    const invalidText = JSON.stringify({
+      evidence: "RAW_DATASET_SENTINEL"
+    });
+
+    // Both pass -> true
+    expect(checkSidecarResultMetadataOnly(validSidecarText) && checkContextBundleMetadataOnly(validBundleText)).toBe(true);
+
+    // Only sidecar passes -> false
+    expect(checkSidecarResultMetadataOnly(validSidecarText) && checkContextBundleMetadataOnly(invalidText)).toBe(false);
+
+    // Only bundle passes -> false
+    expect(checkSidecarResultMetadataOnly(invalidText) && checkContextBundleMetadataOnly(validBundleText)).toBe(false);
+
+    // Neither passes -> false
+    expect(checkSidecarResultMetadataOnly(invalidText) && checkContextBundleMetadataOnly(invalidText)).toBe(false);
+  });
+
+  it("verifies contextBundleUsedAsProof is not a hardcoded placeholder", () => {
+    const verdict = { status: "proven" as const, runId: "test", summary: "ok", obligations: [], evidence: [] };
+    const ledger = {
+      version: "0.8" as const,
+      runId: "test",
+      generatedAt: "",
+      schemaContracts: { version: "0.8.1" as const, ledger: { schemaId: "", schemaVersion: "", artifactPath: "" }, validationResults: [] },
+      obligations: [],
+      evidenceBindings: [],
+      proofGaps: [],
+      summary: { statusCounts: { satisfied: 0, failed: 0, not_proven: 0, open: 0, waived: 0 }, openCount: 0, failedCount: 0, proofGapCount: 0 },
+      derivation: { ledgerStatus: "satisfied" as const, inputVerdictStatus: "proven" as const, verdictStatus: "proven" as const, blockingProblemCount: 0, blockingProofGapCount: 0, failedBlockingObligationCount: 0, missingBlockingObligationCount: 0, failedBlockingProofGapCount: 0, summary: "ok" },
+      evidenceRegistry: {
+        version: "0.8" as const,
+        items: [],
+        summary: { presentCount: 0, missingCount: 0, byAuthority: {} }
+      }
+    };
+    const contextBundle = {
+      contract: { name: "normproof.context-bundle" as const, version: "0.26.0" as const },
+      runId: "test",
+      taskSummary: "",
+      terminalVerdictStatus: "proven" as const,
+      bundleMode: "blocking-only" as const,
+      terminalBlockingGapCount: 0,
+      diagnosticGapCount: 0,
+      openObligationCards: [],
+      failedObligationCards: [],
+      claimCards: [],
+      proofGapCards: [],
+      evidenceCards: [],
+      nextActionRequest: { kind: "none" as const, message: "", requestedEvidence: [], requestedClaimIds: [] },
+      omittedContextNotes: [],
+      costTelemetrySummary: { taskTextBytes: 0, evidencePointerCount: 0, evidencePointerMetadataBytes: 0, declaredEvidenceContentBytes: 0, fullContextEstimatedBytes: 0, minimalContextEstimatedBytes: 0, omittedEstimatedBytes: 0, proofGapCount: 0 },
+      sourceArtifactPaths: { verdict: "verdict.json" as const, ledger: "ledger.json" as const, enforcement: "enforcement.json" as const, openObligationsSummary: "open-obligations-summary.json" as const, report: "report.md" as const, runTrace: "evidence/run-trace.jsonl" as const, contextBundle: "context-bundle.json" as const, sidecarResult: "sidecar-result.json" as const }
+    };
+
+    // When no context-bundle exists in the registry, it should return true (not used as proof)
+    expect(checkContextBundleNotProofSource(verdict, ledger, contextBundle)).toBe(true);
+
+    // If context_bundle is registered as proof evidence, it should return false (meaning used as proof)
+    const badLedger = {
+      ...ledger,
+      evidenceRegistry: {
+        ...ledger.evidenceRegistry,
+        items: [
+          {
+            id: "context_bundle",
+            kind: "context_bundle",
+            path: "context-bundle.json",
+            authority: "A0" as const,
+            present: true,
+            createdBy: "harness",
+            summary: ""
+          }
+        ]
+      }
+    };
+    expect(checkContextBundleNotProofSource(verdict, badLedger, contextBundle)).toBe(false);
   });
 });

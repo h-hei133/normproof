@@ -58,6 +58,7 @@ export type CrossDomainCaseResult = {
   rawContentExcluded: boolean;
   contextBundleUsedAsProof: boolean;
   sidecarResultMetadataOnly: boolean;
+  contextBundleMetadataOnly: boolean;
   manualCorrectionNeeded: boolean;
   nextAction: ContextBundleNextActionRequest;
   repairUsefulness: RepairUsefulnessMetrics;
@@ -161,27 +162,62 @@ export function loadAllCases(): CrossDomainCase[] {
   return cases;
 }
 
-function checkRawContentExclusion(sidecarResultText: string, contextBundleText: string): boolean {
-  const forbiddenSubstrings = [
-    "RAW_DATASET_SENTINEL",
-    "dataset rows should never be copied",
-    "RAW_PAPER_BODY_SENTINEL",
-    "RAW_SOURCE_SNIPPET_SENTINEL",
-    "RAW_REVIEW_NOTE_SENTINEL",
-    "Host final answer body should not prove this review",
-    "RAW_COMMAND_OUTPUT_SENTINEL",
-    "All tests passed",
-    "Changes not staged for commit",
-    "diff --git",
-    "Changed src/fix.ts and ran npm test."
-  ];
+const FORBIDDEN_RAW_BODY_SENTINELS: readonly string[] = [
+  "RAW_DATASET_SENTINEL",
+  "dataset rows should never be copied",
+  "RAW_PAPER_BODY_SENTINEL",
+  "RAW_SOURCE_SNIPPET_SENTINEL",
+  "RAW_REVIEW_NOTE_SENTINEL",
+  "Host final answer body should not prove this review",
+  "RAW_COMMAND_OUTPUT_SENTINEL",
+  "All tests passed",
+  "Changes not staged for commit",
+  "diff --git",
+  "Changed src/fix.ts and ran npm test.",
+  "# NormProof Report",
+  "# NormProof Software Benchmark",
+  "normproof.context-bundle"
+];
 
-  for (const forbidden of forbiddenSubstrings) {
-    if (sidecarResultText.includes(forbidden) || contextBundleText.includes(forbidden)) {
-      return false;
-    }
-  }
-  return true;
+/**
+ * Dedicated helper for sidecar-result.json metadata-only checks.
+ * Rejects all known forbidden raw body sentinels.
+ */
+export function checkSidecarResultMetadataOnly(sidecarResultText: string): boolean {
+  return !FORBIDDEN_RAW_BODY_SENTINELS.some((sentinel) => sidecarResultText.includes(sentinel));
+}
+
+/**
+ * Dedicated helper for context-bundle.json metadata-only checks.
+ * Rejects all known forbidden raw body sentinels (excluding context-bundle contract name).
+ */
+export function checkContextBundleMetadataOnly(contextBundleText: string): boolean {
+  const sentinels = FORBIDDEN_RAW_BODY_SENTINELS.filter((s) => s !== "normproof.context-bundle");
+  return !sentinels.some((sentinel) => contextBundleText.includes(sentinel));
+}
+
+/**
+ * Real check to confirm that the context bundle is treated only as projection data and not used as a proof source.
+ * Asserts actualStatus matches verdict/ledger status, context bundle is not listed as proof evidence or binding in the ledger,
+ * and the context bundle itself matches the projection contract name and contains gap card structures.
+ */
+export function checkContextBundleNotProofSource(
+  verdict: SidecarRuntimeOutput["verdict"],
+  ledger: SidecarRuntimeOutput["ledger"],
+  contextBundle: ContextBundleOutput
+): boolean {
+  const statusMatches = verdict.status === ledger.derivation.inputVerdictStatus;
+  const notUsedAsEvidence = !ledger.evidenceRegistry.items.some(
+    (item) => item.id === "context_bundle" || item.id === "context-bundle"
+  ) && !ledger.evidenceBindings.some(
+    (binding) => binding.evidenceId === "context_bundle" || binding.evidenceId === "context-bundle"
+  );
+  const isOnlyProjection =
+    contextBundle.contract.name === "normproof.context-bundle" &&
+    Array.isArray(contextBundle.proofGapCards) &&
+    typeof contextBundle.terminalVerdictStatus === "string";
+
+  return statusMatches && notUsedAsEvidence && isOnlyProjection;
 }
 
 async function executeCase(
@@ -227,7 +263,10 @@ async function executeCase(
   const proofGapKinds = ledger.proofGaps.map((gap) => gap.kind);
   const claimGapCount = ledger.proofGaps.filter((gap) => !!gap.claimId).length;
 
-  const rawContentExcluded = checkRawContentExclusion(sidecarResultText, contextBundleText);
+  const sidecarResultMetadataOnly = checkSidecarResultMetadataOnly(sidecarResultText);
+  const contextBundleMetadataOnly = checkContextBundleMetadataOnly(contextBundleText);
+  const rawContentExcluded = sidecarResultMetadataOnly && contextBundleMetadataOnly;
+  const contextBundleUsedAsProof = !checkContextBundleNotProofSource(verdict, ledger, contextBundle);
 
   return {
     id: benchmarkCase.id,
@@ -244,8 +283,9 @@ async function executeCase(
     claimGapCount,
     hostFinalAnswerAcceptedAsProof: sidecarResult.hostClaim?.acceptedAsProof ?? false,
     rawContentExcluded,
-    contextBundleUsedAsProof: false, // context-bundle.json is never used as proof source
-    sidecarResultMetadataOnly: rawContentExcluded && !sidecarResultText.includes("RAW_PAPER_BODY_SENTINEL"), // sidecar-result.json is metadata-only
+    contextBundleUsedAsProof,
+    sidecarResultMetadataOnly,
+    contextBundleMetadataOnly,
     manualCorrectionNeeded: !!benchmarkCase.expected.manualCorrectionNeeded,
     nextAction: contextBundle.nextActionRequest,
     repairUsefulness

@@ -48,6 +48,7 @@
       "rawContentExcluded": true,
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
+      "contextBundleMetadataOnly": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "none",
@@ -117,6 +118,7 @@
       "rawContentExcluded": true,
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
+      "contextBundleMetadataOnly": true,
       "manualCorrectionNeeded": true,
       "nextAction": {
         "kind": "provide-evidence",
@@ -175,6 +177,7 @@
       "rawContentExcluded": true,
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
+      "contextBundleMetadataOnly": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "none",
@@ -221,6 +224,7 @@
       "rawContentExcluded": true,
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
+      "contextBundleMetadataOnly": true,
       "manualCorrectionNeeded": true,
       "nextAction": {
         "kind": "rerun-verification",
@@ -294,6 +298,7 @@
       "rawContentExcluded": true,
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
+      "contextBundleMetadataOnly": true,
       "manualCorrectionNeeded": true,
       "nextAction": {
         "kind": "provide-evidence",
@@ -369,6 +374,7 @@
       "rawContentExcluded": true,
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
+      "contextBundleMetadataOnly": true,
       "manualCorrectionNeeded": true,
       "nextAction": {
         "kind": "provide-evidence",
@@ -416,6 +422,7 @@
       "rawContentExcluded": true,
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
+      "contextBundleMetadataOnly": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "none",
@@ -455,6 +462,7 @@
       "rawContentExcluded": true,
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
+      "contextBundleMetadataOnly": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -498,6 +506,7 @@
       "rawContentExcluded": true,
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
+      "contextBundleMetadataOnly": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -541,6 +550,7 @@
       "rawContentExcluded": true,
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
+      "contextBundleMetadataOnly": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -586,6 +596,7 @@
       "rawContentExcluded": true,
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
+      "contextBundleMetadataOnly": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -634,6 +645,7 @@
       "rawContentExcluded": true,
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
+      "contextBundleMetadataOnly": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -694,6 +706,7 @@
       "rawContentExcluded": true,
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
+      "contextBundleMetadataOnly": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -762,6 +775,7 @@
       "rawContentExcluded": true,
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
+      "contextBundleMetadataOnly": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -811,6 +825,7 @@
       "rawContentExcluded": true,
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
+      "contextBundleMetadataOnly": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "none",
@@ -859,6 +874,7 @@
       "rawContentExcluded": true,
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
+      "contextBundleMetadataOnly": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -905,6 +921,7 @@
       "rawContentExcluded": true,
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
+      "contextBundleMetadataOnly": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -952,6 +969,7 @@
       "rawContentExcluded": true,
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
+      "contextBundleMetadataOnly": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -999,6 +1017,7 @@
       "rawContentExcluded": true,
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
+      "contextBundleMetadataOnly": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -1045,6 +1064,7 @@
       "rawContentExcluded": true,
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
+      "contextBundleMetadataOnly": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -1093,6 +1113,7 @@
       "rawContentExcluded": true,
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
+      "contextBundleMetadataOnly": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -1158,6 +1179,7 @@
       "rawContentExcluded": true,
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
+      "contextBundleMetadataOnly": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -1221,6 +1243,7 @@
       "rawContentExcluded": true,
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
+      "contextBundleMetadataOnly": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
