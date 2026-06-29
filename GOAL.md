@@ -1,100 +1,150 @@
-# v0.28 Goal: Norm Engineering Runtime Identity Reconciliation
+# v0.29 Goal: Gate Engine v0
 
-This is a narrow identity and architecture boundary milestone.
+This milestone turns Norm Engineering Runtime direction into executable runtime behavior.
 
-NormProof must not be reduced to only a completion-proof harness.
-The current completion-proof harness is the first working kernel inside the larger Norm Engineering Runtime direction.
+v0.29 must add a small Gate Engine v0.
+It must not be another documentation-only milestone.
 
-Core positioning:
+Core rule:
 
-NormProof is a Norm Engineering Runtime.
-It turns domain work norms into executable, verifiable, auditable, and evolvable runtime constraints for agent work.
-
-The existing detachable completion-proof harness remains the proof kernel.
-It must stay host-neutral and evidence-owned.
-It must continue to prevent false completion claims.
-It must continue to enforce missing proof as not_proven.
+Gate Engine is a runtime layer for checking norm constraints before or around proof-kernel evaluation.
+Gate results are runtime artifacts.
+Gate results are not terminal verdicts.
+The Norm-Proof Kernel still owns proof semantics, ledger, obligation closure, proof gaps, and verdict derivation.
 
 Required work:
 
-1. Update active project identity.
+1. Add a small gate contract.
 
-Update AGENTS.md so Project Identity states both:
-
-- NormProof is a Norm Engineering Runtime
-- The current detachable completion-proof harness is the proof kernel inside that runtime
-
-Keep existing invariants:
-- host does execution
-- NormProof owns proof semantics
-- host claims are not proof
-- A3 and A4 cannot close blocking deterministic obligations
-- RunInputs remains frozen
-- adapters cannot decide terminal truth
-
-2. Update documentation status.
-
-Update docs/DOCS_STATUS.md so archived implementation plans remain historical, but recovered Norm Engineering Runtime identity material can be treated as active directional architecture when it is promoted into docs/architecture.
-
-Do not make archived version numbers or old file layouts current requirements.
-Do not treat old implementation plans as active milestone instructions.
-
-3. Add one active architecture document.
-
-Create a focused active document under docs/architecture with a clean name.
+Create a clean contract module for Gate Engine v0.
 
 It must define:
 
-- Norm Engineering Runtime
-- Norm-Proof Kernel
-- Host Adapter Surface
-- Gate Engine
-- Task IR
-- Artifact Requirement Compiler
-- Context Selection
-- Controlled Executor
-- Trace and Replay
-- Feedback-to-Norm Proposal
+- gate id
+- gate type
+- gate severity
+- gate status
+- required evidence ids
+- observed evidence ids
+- reason
+- source
+- compact metadata-only result shape
 
-Keep it concise.
-Do not copy stale version numbers.
-Do not copy old product names.
-Do not copy old directory plans as requirements.
+Supported gate types for v0.29 only:
 
-4. Update README only if needed.
+- artifact_exists
+- schema_valid
+- checklist_complete
+- command_passed
+- human_review_required
 
-README should continue to describe current public behavior accurately.
-If updated, it must say the current public implementation is the sidecar proof kernel and cross-domain review benchmark, not a full executor.
+Supported gate statuses:
 
-5. Keep code untouched unless a failing test proves a small wording-related contract update is required.
+- pass
+- fail
+- warn
+- not_applicable
 
-This milestone should primarily touch:
-- GOAL.md
-- AGENTS.md
-- docs/DOCS_STATUS.md
-- docs/architecture
-- README.md only if needed
+Supported gate severities:
+
+- blocking
+- advisory
+
+2. Add a small Gate Engine runtime.
+
+Create a focused runtime module that evaluates gate definitions against compact inputs.
+
+The engine must support the five v0.29 gate types.
+
+Rules:
+
+- artifact_exists checks evidence pointer presence
+- schema_valid uses explicit validator functions or compact validation results only
+- checklist_complete checks required evidence ids
+- command_passed checks captured command status evidence only and must not execute commands
+- human_review_required requires explicit A2 evidence when blocking
+
+The engine must not read arbitrary files.
+The engine must not execute commands.
+The engine must not call host tools.
+The engine must not load raw evidence bodies.
+The engine must not decide terminal truth.
+
+3. Preserve proof kernel boundaries.
 
 Do not change:
+
 - RunInputs
 - sidecar input contract
 - sidecar output contract
-- norm packs
-- closure rules
-- proof ledger logic
-- verifier logic
-- benchmark cases
-- generated benchmark summaries
-- package scripts
+- verdict semantics
+- proof ledger semantics
+- closure rule semantics
+- norm pack semantics
+- context bundle proof-source semantics
+- benchmark verdict totals
 
-6. Clean wording rule.
+Gate results may be used as runtime diagnostics.
+Gate results must not replace proof obligations.
+Gate results must not close blocking deterministic obligations through A3 or A4 evidence.
+A host final answer must not pass a blocking deterministic gate.
 
-New file names and new content must not contain the user-specified development-only wording.
-Do not add those words in comments, docs, tests, commit message, or generated text.
+4. Metadata-only safety.
+
+Gate results must not contain:
+
+- raw evidence body
+- raw command output
+- raw diff body
+- host final answer body
+- report body
+- context bundle body
+- arbitrary long text copied from artifacts
+
+All references must be ids, compact paths, statuses, authority levels, or short controlled reasons.
+
+5. Tests required.
+
+Add focused tests proving:
+
+- artifact_exists passes when required evidence is present
+- artifact_exists fails when required evidence is missing
+- checklist_complete passes when all required evidence ids are present
+- checklist_complete fails when any required evidence id is missing
+- command_passed passes only for captured passing command evidence
+- command_passed fails for nonzero or missing command status evidence
+- human_review_required passes with explicit A2 evidence
+- human_review_required fails or warns without explicit A2 evidence
+- A3 and A4 evidence cannot satisfy blocking deterministic gates
+- GateResult remains metadata-only
+- Gate Engine does not change terminal verdict
+- Gate Engine does not alter RunInputs
+
+6. Keep project structure clean.
+
+Prefer focused files under existing architecture boundaries.
+
+Allowed areas:
+
+- src/contracts
+- src/engine
+- test/contracts
+- test/engine
+- docs/architecture/NER_ARCHITECTURE.md only if needed for a short current-behavior note
+- README.md only if needed for a short current-behavior note
+- GOAL.md
+
+Do not touch generated benchmark artifacts.
+Do not add a new domain.
+Do not add a new norm pack.
+Do not add real host adapter work.
+Do not add external verifier integrations.
+Do not add database, daemon, UI, server, or registry work.
+Do not add files or content containing the user-specified development-only wording.
 
 7. Verification.
 
-Before claiming completion, run:
+Run:
 
 npm run typecheck
 npm test
@@ -104,6 +154,5 @@ git diff --check
 git diff --cached --check
 
 If any command fails, the milestone is not complete.
-
 Commit only if all requirements are complete and all checks pass.
-Use a concise commit message for v0.28 identity reconciliation.
+Use a concise commit message for Gate Engine v0.
