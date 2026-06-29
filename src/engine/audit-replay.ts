@@ -14,12 +14,14 @@ export type AuditReplaySummary = {
   firstSequence: number | null;
   lastSequence: number | null;
   sequenceGaps: number[];
+  proofStatus: "ok" | "warn" | "error";
   warnings: AuditReplayWarning[];
 };
 
 /**
  * Builds compact Audit Replay summary from parsed Trace Store records.
  * Diagnostic only. Does not override proof summary or decide terminal truth.
+ * proofStatus is derived from record statuses only — never from proof verdict.
  */
 export function buildAuditReplaySummary(records: TraceStoreRecord[]): AuditReplaySummary {
   const sorted = [...records].sort((a, b) => a.sequence - b.sequence);
@@ -35,28 +37,27 @@ export function buildAuditReplaySummary(records: TraceStoreRecord[]): AuditRepla
     const expected = sorted[i - 1].sequence + 1;
     const actual = sorted[i].sequence;
     if (actual > expected) {
-      for (let gap = expected; gap < actual; gap++) {
-        sequenceGaps.push(gap);
-      }
+      for (let gap = expected; gap < actual; gap++) sequenceGaps.push(gap);
     }
   }
+
+  const proofStatus: AuditReplaySummary["proofStatus"] =
+    errorCount > 0 ? "error" : warnCount > 0 ? "warn" : "ok";
 
   const warnings: AuditReplayWarning[] = sorted
     .filter((r) => r.status === "warn" || r.status === "error")
     .map((r) => ({
       eventId: r.eventId,
       severity: r.status === "error" ? "error" : "warn",
-      reason: r.reason.slice(0, 200)
+      reason: (r.reason ?? "").slice(0, 200)
     }));
 
   return {
     totalRecords: sorted.length,
-    passCount,
-    warnCount,
-    errorCount,
-    firstSequence,
-    lastSequence,
+    passCount, warnCount, errorCount,
+    firstSequence, lastSequence,
     sequenceGaps,
+    proofStatus,
     warnings
   };
 }

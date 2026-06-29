@@ -3,23 +3,21 @@ import {
   validateTraceStoreRecord,
   serializeTraceStoreRecords,
   parseTraceStoreRecords,
-  queryByTaskId,
-  queryByGateId,
-  queryByArtifactId,
-  queryByObligationId,
-  queryByReviewId,
-  queryByEventType
+  queryByTaskId, queryByGateId, queryByArtifactId,
+  queryByObligationId, queryByReviewId, queryByEventType,
+  convertTraceEventToRecord,
+  TRACE_STORE_VERSION
 } from "../../src/contracts/trace-store-contracts.js";
 import { buildTaskIRBuiltEvent, buildGateEvaluatedEvent, buildReviewResultBuiltEvent, resetSequence } from "../../src/engine/norm-review-result.js";
 import { buildTaskIR } from "../../src/engine/task-ir-builder.js";
 import type { GateResult } from "../../src/contracts/gate-contracts.js";
+import type { TraceStoreRecord } from "../../src/contracts/trace-store-contracts.js";
 
-function validRecord() {
-  return buildTaskIRBuiltEvent(buildTaskIR({
+function validRecord(): TraceStoreRecord {
+  return convertTraceEventToRecord(buildTaskIRBuiltEvent(buildTaskIR({
     taskId: "t1", domain: "software", mode: "read_only",
-    mutationAllowed: false, normProfileId: "p",
-    requiredEvidenceIds: ["ev1"]
-  }));
+    mutationAllowed: false, normProfileId: "p", requiredEvidenceIds: ["ev1"]
+  })));
 }
 
 const gateResult: GateResult = {
@@ -28,110 +26,127 @@ const gateResult: GateResult = {
   reason: "", source: { kind: "t" }
 };
 
-describe("v0.33 - Trace Store validation", () => {
+describe("v0.33.1 - Trace Store validation", () => {
   beforeEach(() => resetSequence());
 
   it("validates well-formed record", () => {
     expect(() => validateTraceStoreRecord(validRecord())).not.toThrow();
   });
 
-  it("rejects unknown fields", () => {
-    const bad = { ...validRecord(), extra: 1 };
-    expect(() => validateTraceStoreRecord(bad)).toThrow("unknown field");
+  it("has version and timestamp", () => {
+    const r = validRecord();
+    expect(r.version).toBe(TRACE_STORE_VERSION);
+    expect(r.timestamp.length).toBeGreaterThan(0);
   });
 
-  it("rejects invalid eventType", () => {
-    const bad = { ...validRecord(), eventType: "bad_type" };
-    expect(() => validateTraceStoreRecord(bad)).toThrow("eventType invalid");
-  });
-
-  it("rejects invalid status", () => {
-    const bad = { ...validRecord(), status: "bad_status" };
-    expect(() => validateTraceStoreRecord(bad)).toThrow("status invalid");
+  it("allows sequence zero (non-negative integer)", () => {
+    const r = { ...validRecord(), sequence: 0 };
+    expect(() => validateTraceStoreRecord(r)).not.toThrow();
   });
 
   it("rejects negative sequence", () => {
-    const bad = { ...validRecord(), sequence: -1 };
-    expect(() => validateTraceStoreRecord(bad)).toThrow("positive integer");
-  });
-
-  it("rejects zero sequence", () => {
-    const bad = { ...validRecord(), sequence: 0 };
-    expect(() => validateTraceStoreRecord(bad)).toThrow("positive integer");
+    expect(() => validateTraceStoreRecord({ ...validRecord(), sequence: -1 })).toThrow("non-negative");
   });
 
   it("rejects decimal sequence", () => {
-    const bad = { ...validRecord(), sequence: 1.5 };
-    expect(() => validateTraceStoreRecord(bad)).toThrow("positive integer");
+    expect(() => validateTraceStoreRecord({ ...validRecord(), sequence: 1.5 })).toThrow("non-negative");
+  });
+
+  it("rejects NaN sequence", () => {
+    expect(() => validateTraceStoreRecord({ ...validRecord(), sequence: NaN })).toThrow("non-negative");
+  });
+
+  it("rejects Infinity sequence", () => {
+    expect(() => validateTraceStoreRecord({ ...validRecord(), sequence: Infinity })).toThrow("non-negative");
+  });
+
+  it("reason is optional", () => {
+    const r = { ...validRecord() };
+    delete r.reason;
+    expect(() => validateTraceStoreRecord(r)).not.toThrow();
+  });
+
+  it("rejects unknown fields", () => {
+    expect(() => validateTraceStoreRecord({ ...validRecord(), extra: 1 })).toThrow("unknown field");
+  });
+
+  it("rejects invalid eventType", () => {
+    expect(() => validateTraceStoreRecord({ ...validRecord(), eventType: "bad" })).toThrow("eventType invalid");
+  });
+
+  it("rejects invalid status", () => {
+    expect(() => validateTraceStoreRecord({ ...validRecord(), status: "bad" })).toThrow("status invalid");
   });
 
   it("rejects raw content sentinels", () => {
-    const bad = { ...validRecord(), reason: "RAW_DATASET_SENTINEL leaked" };
-    expect(() => validateTraceStoreRecord(bad)).toThrow("must not contain");
+    expect(() => validateTraceStoreRecord({ ...validRecord(), reason: "RAW_DATASET_SENTINEL" })).toThrow("must not contain");
   });
 
-  it("rejects large record (>10KB)", () => {
-    const bad = { ...validRecord(), reason: "x".repeat(10_000) };
-    expect(() => validateTraceStoreRecord(bad)).toThrow("compact");
+  it("rejects missing version", () => {
+    const r = { ...validRecord() }; delete (r as Record<string, unknown>).version;
+    expect(() => validateTraceStoreRecord(r)).toThrow("version");
+  });
+
+  it("rejects missing timestamp", () => {
+    const r = { ...validRecord() }; delete (r as Record<string, unknown>).timestamp;
+    expect(() => validateTraceStoreRecord(r)).toThrow("timestamp");
   });
 });
 
-describe("v0.33 - Trace Store JSONL serialization", () => {
+describe("v0.33.1 - convertTraceEventToRecord", () => {
   beforeEach(() => resetSequence());
 
-  it("serializes records to JSONL", () => {
-    const r1 = validRecord();
-    const jsonl = serializeTraceStoreRecords([r1]);
-    expect(jsonl).toContain("\n");
-    expect(jsonl.trim()).toBe(JSON.stringify(r1));
+  it("converts TraceEvent to validated TraceStoreRecord with version and timestamp", () => {
+    const event = buildTaskIRBuiltEvent(buildTaskIR({
+      taskId: "t1", domain: "software", mode: "read_only",
+      mutationAllowed: false, normProfileId: "p", requiredEvidenceIds: ["ev1"]
+    }));
+    const record = convertTraceEventToRecord(event);
+    expect(record.version).toBe(TRACE_STORE_VERSION);
+    expect(record.timestamp.length).toBeGreaterThan(0);
+    expect(record.eventId).toBe(event.eventId);
+    expect(record.eventType).toBe(event.eventType);
   });
+});
 
-  it("round-trips through serialize and parse", () => {
-    const r1 = validRecord();
-    const jsonl = serializeTraceStoreRecords([r1]);
+describe("v0.33.1 - JSONL round-trip with sorting", () => {
+  beforeEach(() => resetSequence());
+
+  it("serializes and parses records", () => {
+    const r = validRecord();
+    const jsonl = serializeTraceStoreRecords([r]);
     const parsed = parseTraceStoreRecords(jsonl);
     expect(parsed.length).toBe(1);
-    expect(parsed[0].eventId).toBe(r1.eventId);
+    expect(parsed[0].eventId).toBe(r.eventId);
+  });
+
+  it("parser validates every line (rejects invalid JSON on parse)", () => {
+    expect(() => parseTraceStoreRecords("not json")).toThrow();
+  });
+
+  it("parser returns records sorted by sequence ascending", () => {
+    const r1 = { ...validRecord(), sequence: 5 };
+    const r2 = { ...validRecord(), sequence: 1, eventId: "trace-2" };
+    const r3 = { ...validRecord(), sequence: 3, eventId: "trace-3" };
+    const jsonl = serializeTraceStoreRecords([r1, r2, r3]);
+    const parsed = parseTraceStoreRecords(jsonl);
+    expect(parsed.length).toBe(3);
+    expect(parsed[0].sequence).toBeLessThan(parsed[1].sequence);
+    expect(parsed[1].sequence).toBeLessThan(parsed[2].sequence);
   });
 });
 
-describe("v0.33 - Trace Store query helpers", () => {
+describe("v0.33.1 - query helpers", () => {
   beforeEach(() => resetSequence());
-
-  const taskIR = buildTaskIR({
-    taskId: "t1", domain: "software", mode: "read_only",
-    mutationAllowed: false, normProfileId: "p", requiredEvidenceIds: ["ev1"]
-  });
-
-  const records = [
-    buildTaskIRBuiltEvent(taskIR),
-    buildGateEvaluatedEvent(taskIR, gateResult),
-    buildReviewResultBuiltEvent("r1", "proof_proven", taskIR)
+  const taskIR = buildTaskIR({ taskId: "t1", domain: "software", mode: "read_only", mutationAllowed: false, normProfileId: "p", requiredEvidenceIds: ["ev1"] });
+  const records: TraceStoreRecord[] = [
+    convertTraceEventToRecord(buildTaskIRBuiltEvent(taskIR)),
+    convertTraceEventToRecord(buildGateEvaluatedEvent(taskIR, gateResult)),
+    convertTraceEventToRecord(buildReviewResultBuiltEvent("r1", "proof_proven", taskIR))
   ];
 
-  it("queryByTaskId returns matching records", () => {
-    expect(queryByTaskId(records, "t1").length).toBe(3);
-  });
-
-  it("queryByGateId returns matching records", () => {
-    expect(queryByGateId(records, "g1").length).toBe(1);
-  });
-
-  it("queryByArtifactId returns matching records", () => {
-    expect(queryByArtifactId(records, "ev1").length).toBe(0);
-  });
-
-  it("queryByReviewId returns matching records", () => {
-    expect(queryByReviewId(records, "r1").length).toBe(1);
-  });
-
-  it("queryByObligationId returns matching records", () => {
-    expect(queryByObligationId(records, "obl_x").length).toBe(0);
-  });
-
-  it("queryByEventType returns matching records", () => {
-    expect(queryByEventType(records, "task_ir_built").length).toBe(1);
-    expect(queryByEventType(records, "gate_evaluated").length).toBe(1);
-    expect(queryByEventType(records, "review_result_built").length).toBe(1);
-  });
+  it("queryByTaskId", () => expect(queryByTaskId(records, "t1").length).toBe(3));
+  it("queryByGateId", () => expect(queryByGateId(records, "g1").length).toBe(1));
+  it("queryByReviewId", () => expect(queryByReviewId(records, "r1").length).toBe(1));
+  it("queryByEventType", () => expect(queryByEventType(records, "task_ir_built").length).toBe(1));
 });

@@ -25,7 +25,8 @@ import {
 } from "../engine/norm-review-result.js";
 import {
   serializeTraceStoreRecords,
-  validateTraceStoreRecord
+  validateTraceStoreRecord,
+  convertTraceEventToRecord
 } from "../contracts/trace-store-contracts.js";
 
 export type SidecarCheckServices = {
@@ -274,7 +275,28 @@ export async function runSidecarCheck(
     },
     traceEvents: []
   };
-  const normReviewResult = buildNormReviewResult(normReviewInput);
+  // Build trace events first so NormReviewResult can reference their event IDs
+  const builtTaskIR = normReviewInput.taskIR;
+  const rawTraceEvents = [
+    buildTaskIRBuiltEvent(builtTaskIR),
+    buildArtifactRequirementCompiledEvent(builtTaskIR, requiredEvidenceIds[0] ?? "unknown"),
+    buildProofSummaryAttachedEvent(builtTaskIR, normReviewInput.proofSummary!),
+    buildReviewResultBuiltEvent(normReviewInput.reviewId, normReviewInput.taskIR.domain === "software" ? "software" : "unknown", builtTaskIR)
+  ];
+
+  // Convert to validated Trace Store records
+  const traceRecords = rawTraceEvents.map((ev) => convertTraceEventToRecord(ev));
+  for (const record of traceRecords) {
+    validateTraceStoreRecord(record);
+  }
+
+  // Connect NormReviewResult traceEventIds to Trace Store event ids
+  const traceEventIds = traceRecords.map((r) => r.eventId);
+  const normReviewInputWithTrace: NormReviewInput = {
+    ...normReviewInput,
+    traceEvents: traceEventIds.map((eventId) => ({ eventId }))
+  };
+  const normReviewResult = buildNormReviewResult(normReviewInputWithTrace);
 
   // Validate the result is structurally correct and metadata-only before writing
   try {
@@ -286,25 +308,7 @@ export async function runSidecarCheck(
   const normReviewContent = JSON.stringify(normReviewResult, null, 2) + "\n";
   await services.artifactWriter(SIDECAR_ARTIFACT_PATHS.normReviewResult, normReviewContent);
 
-  // Build trace events as compact Trace Store records and write to existing runTrace path
-  const builtTaskIR = normReviewInput.taskIR;
-  const taskIRBuiltEvent = buildTaskIRBuiltEvent(builtTaskIR);
-  const artifactCompiledEvent = buildArtifactRequirementCompiledEvent(builtTaskIR, requiredEvidenceIds[0] ?? "unknown");
-  const proofSummaryEvent = buildProofSummaryAttachedEvent(builtTaskIR, normReviewInput.proofSummary!);
-  const reviewBuiltEvent = buildReviewResultBuiltEvent(normReviewResult.reviewId, normReviewResult.status, builtTaskIR);
-
-  const traceRecords = [
-    taskIRBuiltEvent,
-    artifactCompiledEvent,
-    proofSummaryEvent,
-    reviewBuiltEvent
-  ];
-
-  // Validate every record before writing
-  for (const record of traceRecords) {
-    validateTraceStoreRecord(record);
-  }
-
+  // Write validated Trace Store records as JSONL
   const traceJsonl = serializeTraceStoreRecords(traceRecords);
   await services.artifactWriter(SIDECAR_ARTIFACT_PATHS.runTrace, traceJsonl);
 
