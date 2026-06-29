@@ -1,8 +1,8 @@
-# v0.33.1 Goal: Complete Trace Store Contract, Trace Id Wiring, and Audit Replay Shape
+# v0.33.2 Goal: Complete Trace Store Runtime Proofing and Audit Replay Shape
 
 Purpose:
 
-Fix the v0.33 blockers without expanding scope.
+Finish the remaining v0.33.1 blockers without expanding scope.
 
 Core rule:
 
@@ -15,107 +15,73 @@ They must not change verdict, ledger, proof gaps, enforcement, context bundle pr
 
 Blocking requirements:
 
-1. Fix Trace Store record shape.
+1. Enforce Trace Store version literal.
 
-Trace Store records must be versioned compact metadata records.
+validateTraceStoreRecord must require:
 
-Allowed fields only:
+- version equals TRACE_STORE_VERSION
+- timestamp is a non-empty string
+- sequence is a non-negative integer
+- reason is optional
+- unknown fields are rejected
+- raw content sentinels are rejected
 
-- version
-- eventId
-- sequence
-- eventType
-- source
-- status
-- timestamp
-- relatedTaskId
-- relatedGateId
-- relatedArtifactId
-- relatedObligationId
-- relatedReviewId
-- reason
+Add tests proving:
 
-Required fields:
+- valid version passes
+- wrong version is rejected
+- missing version is rejected
+- missing timestamp is rejected
+- reason may be omitted
+- sequence zero is accepted
+- negative sequence is rejected
+- decimal sequence is rejected
+- NaN sequence is rejected
+- Infinity sequence is rejected
 
-- version
-- eventId
-- sequence
-- eventType
-- source
-- status
-- timestamp
-- relatedTaskId
-
-Optional fields:
-
-- relatedGateId
-- relatedArtifactId
-- relatedObligationId
-- relatedReviewId
-- reason
-
-Rules:
-
-- version must be a stable literal for Trace Store v0
-- timestamp must be string
-- sequence must be a non-negative integer
-- source must be compact source metadata
-- related id fields must be strings when present
-- reason must be string when present
-- unknown fields must be rejected
-- compact size limit must remain
-- raw content sentinels must be rejected
-
-Do not require reason.
-Do not reject sequence zero solely because it is zero.
-
-2. Add Trace Store conversion helper.
-
-Add a small helper to convert typed TraceEvent values into Trace Store records.
-
-Rules:
-
-- do not change TraceEvent if avoidable
-- add version and timestamp during conversion
-- preserve eventId, sequence, eventType, source, status, related ids, and reason
-- compact metadata only
-- validate converted records before use
-
-3. Fix JSONL parse order.
+2. Keep JSONL parser deterministic.
 
 parseTraceStoreRecords must:
 
 - parse every non-empty line
 - validate every parsed record
 - return records sorted by sequence ascending
-- keep stable ordering for equal sequence values
+- preserve input order for equal sequence values
 
-4. Fix sidecar Trace Store integration.
+Add tests for:
 
-During sidecar file execution:
+- invalid line fails
+- out-of-order sequence is sorted
+- equal sequence keeps input order
 
-- build typed trace events before building NormReviewResult
-- convert typed trace events to validated Trace Store records
-- use Trace Store record event ids as NormReviewResult traceEventIds
-- validate Trace Store records before writing runTrace
-- validate NormReviewResult before writing norm-review-result.json
-- do not write invalid audit artifacts
-- write runTrace to the existing evidence/run-trace.jsonl path
-- do not add any new trace artifact path
-- keep sidecar-result path-only behavior
-- do not inline Trace Store record bodies inside NormReviewResult
-- do not inline Trace Store record bodies inside sidecar-result
+3. Fix review_result_built trace status.
 
-NormReviewResult traceEventIds must equal Trace Store event ids only.
+During sidecar file execution, review_result_built must use the actual NormReviewResult status.
 
-5. Fix Audit Replay summary shape.
+Rules:
 
-buildAuditReplaySummary must accept:
+- do not pass task domain, mode, or placeholder text as review status
+- build compact runtime data first
+- obtain actual NormReviewResult status in memory
+- build review_result_built with actual NormReviewResult status
+- build Trace Store records
+- validate Trace Store records
+- rebuild or finalize NormReviewResult with traceEventIds from Trace Store records
+- validate NormReviewResult
+- only then write norm-review-result.json and runTrace
+- if Trace Store validation fails, do not write norm-review-result.json
+- if NormReviewResult validation fails, do not write runTrace
 
-- parsed Trace Store records
-- terminal verdict status
-- proof summary status
-- review id when available
+NormReviewResult traceEventIds must equal Trace Store record event ids only.
+
+4. Fix Audit Replay summary contract.
+
+buildAuditReplaySummary must accept one input object containing:
+
+- records
+- terminalVerdictStatus
+- proofStatus
+- reviewId optional
 
 Output fields only:
 
@@ -134,60 +100,60 @@ Output fields only:
 
 Rules:
 
-- replayVersion must be stable
-- recordCount equals parsed record count
-- id arrays contain compact ids only
-- statusCounts counts ok, warn, error
+- replayVersion is a stable literal
+- recordCount equals records length
+- eventIds are collected from record eventId
+- taskIds are collected from relatedTaskId
+- gateIds are collected from relatedGateId
+- artifactIds are collected from relatedArtifactId
+- obligationIds are collected from relatedObligationId
+- reviewIds are collected from relatedReviewId and input reviewId when present
+- all id arrays are deduplicated and deterministic
+- statusCounts has ok, warn, error
+- terminalVerdictStatus is copied from input
+- proofStatus is copied from input
 - consistencyWarnings are diagnostic only
-- warnings must not override proofStatus
-- summary must not include raw record bodies
-- summary must not include full Trace Store records
-- summary must not decide terminal truth
+- warnings do not override proofStatus
+- summary does not include full Trace Store records
+- summary does not include raw content
+- summary does not decide terminal truth
 
-6. Strengthen Trace Store tests.
+5. Strengthen Trace Store query tests.
 
-Add or update tests proving:
+Query helper tests must include positive matches for:
 
-- valid Trace Store record with version and timestamp passes
-- missing version is rejected
-- missing timestamp is rejected
-- unknown fields are rejected
-- reason may be omitted
-- sequence zero is accepted
-- negative sequence is rejected
-- decimal sequence is rejected
-- NaN sequence is rejected
-- Infinity sequence is rejected
-- invalid status is rejected
-- non-string related ids are rejected
-- raw content sentinels are rejected
-- conversion helper adds version and timestamp
-- JSONL serialization is deterministic
-- JSONL parser validates every line
-- JSONL parser returns sequence-sorted records
-- query helpers return positive matches for task, gate, artifact, obligation, and review ids
+- relatedTaskId
+- relatedGateId
+- relatedArtifactId
+- relatedObligationId
+- relatedReviewId
 
-7. Strengthen sidecar runtime tests.
+Do not count a zero-result test as coverage for a helper.
 
-Public sidecar CLI tests must prove:
+6. Strengthen public sidecar CLI tests.
+
+Public sidecar CLI tests must read the generated runTrace artifact and prove:
 
 - runTrace artifact is written
-- runTrace parses as Trace Store JSONL
-- every sidecar trace record validates
+- runTrace parses with parseTraceStoreRecords
+- every parsed Trace Store record validates
+- every record has version equal TRACE_STORE_VERSION
+- every record has timestamp
 - NormReviewResult traceEventIds equals Trace Store event ids
-- NormReviewResult traceEventIds contains ids only
+- NormReviewResult traceEventIds contains strings only
 - NormReviewResult does not inline Trace Store record bodies
 - sidecar-result does not inline Trace Store record bodies
-- sidecar-result artifact path shape is unchanged
+- review_result_built record exists
+- review_result_built reason contains the actual NormReviewResult status
 - terminal verdict is unchanged
 - host claim is not proof
 
-8. Strengthen benchmark tests.
+7. Strengthen benchmark tests.
 
 Cross-domain benchmark tests must prove for generated cases:
 
 - runTrace exists
-- runTrace parses as Trace Store JSONL
+- runTrace parses with parseTraceStoreRecords
 - every parsed Trace Store record validates
 - norm-review-result.json validates
 - NormReviewResult traceEventIds equals Trace Store event ids
@@ -197,27 +163,7 @@ Cross-domain benchmark tests must prove for generated cases:
 
 Do not add new benchmark metrics in this patch.
 
-9. Strengthen Audit Replay tests.
-
-Add or update tests proving:
-
-- output uses the required field names only
-- recordCount is correct
-- eventIds are collected
-- taskIds are collected
-- gateIds are collected
-- artifactIds are collected
-- obligationIds are collected
-- reviewIds include record review ids and input review id when present
-- statusCounts counts ok, warn, error
-- terminalVerdictStatus is copied from input
-- proofStatus is copied from input
-- consistencyWarnings are diagnostic only
-- warnings do not override proofStatus
-- summary does not include full Trace Store records
-- summary does not include raw content
-
-10. Preserve v0.32 guarantees.
+8. Preserve v0.32 guarantees.
 
 Do not weaken:
 
@@ -230,7 +176,7 @@ Do not weaken:
 - benchmark verdict totals
 - benchmark generated verdict meaning
 
-11. Preserve boundaries.
+9. Preserve boundaries.
 
 Do not change:
 
@@ -249,7 +195,7 @@ Do not change:
 - benchmark verdict totals
 - generated benchmark verdict meaning
 
-12. Allowed files.
+10. Allowed files.
 
 Keep changes focused in:
 
@@ -270,7 +216,7 @@ Do not add external verifier integrations.
 Do not add database, daemon, UI, server, or remote service work.
 Do not add files or content containing the user-specified development-only wording.
 
-13. README note.
+11. README note.
 
 Keep or add a short current-behavior note only.
 
@@ -283,7 +229,7 @@ It must say:
 
 Do not add broad architecture rewrites.
 
-14. Verification.
+12. Verification.
 
 Run all checks below and do not claim complete until every one passes:
 
@@ -305,4 +251,4 @@ If any local check fails, fix it and rerun the full local verification list.
 If GitHub Actions fails, fix it, rerun the full local verification list, push, and rerun GitHub Actions.
 If GitHub Actions cannot be confirmed passing, report the exact output and do not claim CI passed.
 Commit only after every GOAL.md item is complete and all local checks pass.
-Use a concise commit message for v0.33.1 Trace Store contract and replay completion.
+Use a concise commit message for v0.33.2 Trace Store runtime and replay completion.

@@ -1,63 +1,101 @@
 import type { TraceStoreRecord } from "../contracts/trace-store-contracts.js";
+import { TRACE_STORE_VERSION } from "../contracts/trace-store-contracts.js";
 
-export type AuditReplayWarning = {
-  eventId: string;
-  severity: "warn" | "error";
+export const AUDIT_REPLAY_VERSION = "0.1.0";
+
+export type ConsistencyWarning = {
+  code: string;
   reason: string;
 };
 
 export type AuditReplaySummary = {
-  totalRecords: number;
-  passCount: number;
-  warnCount: number;
-  errorCount: number;
-  firstSequence: number | null;
-  lastSequence: number | null;
-  sequenceGaps: number[];
-  proofStatus: "ok" | "warn" | "error";
-  warnings: AuditReplayWarning[];
+  replayVersion: string;
+  recordCount: number;
+  eventIds: string[];
+  taskIds: string[];
+  gateIds: string[];
+  artifactIds: string[];
+  obligationIds: string[];
+  reviewIds: string[];
+  statusCounts: { ok: number; warn: number; error: number };
+  terminalVerdictStatus: string | null;
+  proofStatus: string | null;
+  consistencyWarnings: ConsistencyWarning[];
+};
+
+export type AuditReplayInput = {
+  records: TraceStoreRecord[];
+  /** Copied from proof kernel verdict, never derived from trace records. */
+  terminalVerdictStatus?: string;
+  /** Copied from proof summary, never derived from trace records. */
+  proofStatus?: string;
 };
 
 /**
  * Builds compact Audit Replay summary from parsed Trace Store records.
  * Diagnostic only. Does not override proof summary or decide terminal truth.
- * proofStatus is derived from record statuses only — never from proof verdict.
+ * proofStatus and terminalVerdictStatus are copied from input, not derived.
  */
-export function buildAuditReplaySummary(records: TraceStoreRecord[]): AuditReplaySummary {
+export function buildAuditReplaySummary(input: AuditReplayInput): AuditReplaySummary {
+  const { records, terminalVerdictStatus, proofStatus } = input;
   const sorted = [...records].sort((a, b) => a.sequence - b.sequence);
 
-  const passCount = sorted.filter((r) => r.status === "ok").length;
-  const warnCount = sorted.filter((r) => r.status === "warn").length;
-  const errorCount = sorted.filter((r) => r.status === "error").length;
-  const firstSequence = sorted.length > 0 ? sorted[0].sequence : null;
-  const lastSequence = sorted.length > 0 ? sorted[sorted.length - 1].sequence : null;
+  const seenTasks = new Set<string>();
+  const seenGates = new Set<string>();
+  const seenArtifacts = new Set<string>();
+  const seenObligations = new Set<string>();
+  const seenReviews = new Set<string>();
+  const eventIds: string[] = [];
 
-  const sequenceGaps: number[] = [];
+  const statusCounts = { ok: 0, warn: 0, error: 0 };
+
+  for (const r of sorted) {
+    eventIds.push(r.eventId);
+    if (r.relatedTaskId) seenTasks.add(r.relatedTaskId);
+    if (r.relatedGateId) seenGates.add(r.relatedGateId);
+    if (r.relatedArtifactId) seenArtifacts.add(r.relatedArtifactId);
+    if (r.relatedObligationId) seenObligations.add(r.relatedObligationId);
+    if (r.relatedReviewId) seenReviews.add(r.relatedReviewId);
+    if (r.status === "ok") statusCounts.ok++;
+    else if (r.status === "warn") statusCounts.warn++;
+    else if (r.status === "error") statusCounts.error++;
+  }
+
+  const consistencyWarnings: ConsistencyWarning[] = [];
+
+  // Sequence gap detection (diagnostic only)
   for (let i = 1; i < sorted.length; i++) {
     const expected = sorted[i - 1].sequence + 1;
     const actual = sorted[i].sequence;
     if (actual > expected) {
-      for (let gap = expected; gap < actual; gap++) sequenceGaps.push(gap);
+      consistencyWarnings.push({
+        code: "sequence_gap",
+        reason: `Gap from ${expected} to ${actual}`
+      });
     }
   }
 
-  const proofStatus: AuditReplaySummary["proofStatus"] =
-    errorCount > 0 ? "error" : warnCount > 0 ? "warn" : "ok";
-
-  const warnings: AuditReplayWarning[] = sorted
-    .filter((r) => r.status === "warn" || r.status === "error")
-    .map((r) => ({
-      eventId: r.eventId,
-      severity: r.status === "error" ? "error" : "warn",
-      reason: (r.reason ?? "").slice(0, 200)
-    }));
+  // Duplicate event id detection (diagnostic only)
+  const seenEventIds = new Set<string>();
+  for (const id of eventIds) {
+    if (seenEventIds.has(id)) {
+      consistencyWarnings.push({ code: "duplicate_event_id", reason: id });
+    }
+    seenEventIds.add(id);
+  }
 
   return {
-    totalRecords: sorted.length,
-    passCount, warnCount, errorCount,
-    firstSequence, lastSequence,
-    sequenceGaps,
-    proofStatus,
-    warnings
+    replayVersion: AUDIT_REPLAY_VERSION,
+    recordCount: sorted.length,
+    eventIds,
+    taskIds: [...seenTasks],
+    gateIds: [...seenGates],
+    artifactIds: [...seenArtifacts],
+    obligationIds: [...seenObligations],
+    reviewIds: [...seenReviews],
+    statusCounts,
+    terminalVerdictStatus: terminalVerdictStatus ?? null,
+    proofStatus: proofStatus ?? null,
+    consistencyWarnings
   };
 }

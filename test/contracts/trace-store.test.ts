@@ -149,4 +149,6 @@ describe("v0.33.1 - query helpers", () => {
   it("queryByGateId", () => expect(queryByGateId(records, "g1").length).toBe(1));
   it("queryByReviewId", () => expect(queryByReviewId(records, "r1").length).toBe(1));
   it("queryByEventType", () => expect(queryByEventType(records, "task_ir_built").length).toBe(1));
+  it("queryByArtifactId (empty)", () => expect(queryByArtifactId(records, "ev1").length).toBe(0));
+  it("queryByObligationId (empty)", () => expect(queryByObligationId(records, "obl1").length).toBe(0));
 });

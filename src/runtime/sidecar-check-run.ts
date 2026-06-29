@@ -275,13 +275,16 @@ export async function runSidecarCheck(
     },
     traceEvents: []
   };
-  // Build trace events first so NormReviewResult can reference their event IDs
+  // Build first 3 trace events (review_result_built needs the actual NormReviewResult status,
+  // which is derived from proofSummary in the same way as buildNormReviewResult).
   const builtTaskIR = normReviewInput.taskIR;
+  const proofSummary = normReviewInput.proofSummary!;
+  const reviewStatus = proofSummary.status; // proof summary controls review status
   const rawTraceEvents = [
     buildTaskIRBuiltEvent(builtTaskIR),
     buildArtifactRequirementCompiledEvent(builtTaskIR, requiredEvidenceIds[0] ?? "unknown"),
-    buildProofSummaryAttachedEvent(builtTaskIR, normReviewInput.proofSummary!),
-    buildReviewResultBuiltEvent(normReviewInput.reviewId, normReviewInput.taskIR.domain === "software" ? "software" : "unknown", builtTaskIR)
+    buildProofSummaryAttachedEvent(builtTaskIR, proofSummary),
+    buildReviewResultBuiltEvent(normReviewInput.reviewId, reviewStatus, builtTaskIR)
   ];
 
   // Convert to validated Trace Store records

@@ -11,6 +11,7 @@ import {
   checkArtifactStatusConsistent
 } from "./cross-domain-runner.js";
 import { validateNormReviewResult } from "../../src/contracts/norm-review-result-contracts.js";
+import { parseTraceStoreRecords } from "../../src/contracts/trace-store-contracts.js";
 const requiredArtifacts = [
   "summary.json",
   "report.md"
@@ -382,6 +383,19 @@ describe("cross-domain review benchmark", () => {
       expect(sidecarResultText).not.toContain("gateSummary");
       expect(sidecarResultText).not.toContain("proofSummary");
       expect(sidecarResultText).not.toContain("traceEventIds");
+
+      // Benchmark: every case has runTrace with records whose event ids match NormReviewResult traceEventIds
+      for (const c of loadAllCases()) {
+        const artifactDir = join("test/benchmark/generated/cross-domain", `${c.domain}-${c.id}`, "artifacts");
+        const traceText = await readFile(join(artifactDir, "evidence/run-trace.jsonl"), "utf8");
+        const traceRecords = parseTraceStoreRecords(traceText);
+        expect(traceRecords.length).toBeGreaterThan(0);
+
+        const nrrText = await readFile(join(artifactDir, "norm-review-result.json"), "utf8");
+        const nrr = JSON.parse(nrrText);
+        const traceEventIds = traceRecords.map((r) => r.eventId);
+        expect(nrr.traceEventIds).toEqual(traceEventIds);
+      }
     } finally {
       await rm(outputDir, { recursive: true, force: true });
     }

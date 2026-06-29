@@ -61,7 +61,7 @@ export function validateTraceStoreRecord(data: unknown): TraceStoreRecord {
   if (typeof obj.sequence !== "number" || !Number.isInteger(obj.sequence) || obj.sequence < 0) throw new Error("sequence must be non-negative integer");
   if (typeof obj.status !== "string" || !VALID_STATUSES.has(obj.status)) throw new Error(`status invalid: ${obj.status}`);
   if (typeof obj.relatedTaskId !== "string") throw new Error("relatedTaskId must be string");
-  if (typeof obj.version !== "string" || obj.version.length === 0) throw new Error("version must be non-empty string");
+  if (typeof obj.version !== "string" || obj.version !== TRACE_STORE_VERSION) throw new Error(`version must be ${TRACE_STORE_VERSION}`);
   if (typeof obj.timestamp !== "string" || obj.timestamp.length === 0) throw new Error("timestamp must be non-empty string");
 
   // reason is optional
@@ -101,13 +101,15 @@ export function serializeTraceStoreRecords(records: TraceStoreRecord[]): string 
   return records.map((r) => JSON.stringify(r)).join("\n") + "\n";
 }
 
-/** Parses JSONL format, validates every line, returns records sorted by sequence ascending. */
+/** Parses JSONL format, validates every line, returns records sorted by sequence ascending.
+ *  Preserves input order for equal sequence values (stable sort). */
 export function parseTraceStoreRecords(jsonl: string): TraceStoreRecord[] {
   return jsonl
     .split("\n")
     .filter((line) => line.trim().length > 0)
-    .map((line) => validateTraceStoreRecord(JSON.parse(line)))
-    .sort((a, b) => a.sequence - b.sequence);
+    .map((line, index) => ({ record: validateTraceStoreRecord(JSON.parse(line)), index }))
+    .sort((a, b) => a.record.sequence - b.record.sequence || a.index - b.index)
+    .map((entry) => entry.record);
 }
 
 // ── pure query helpers ────────────────────────────────────────────

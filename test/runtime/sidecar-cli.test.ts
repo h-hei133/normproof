@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { runSidecarCli } from "../../src/adapters/sidecar-file/cli.js";
 import { runSidecarCheck } from "../../src/runtime/sidecar-check-run.js";
 import { validateNormReviewResult } from "../../src/contracts/norm-review-result-contracts.js";
+import { parseTraceStoreRecords } from "../../src/contracts/trace-store-contracts.js";
 
 const manifest = {
   version: "0.5" as const,
@@ -215,6 +216,20 @@ describe("public sidecar CLI", () => {
       expect(resultJson).not.toContain("gateSummary");
       expect(resultJson).not.toContain("proofSummary");
       expect(resultJson).not.toContain("traceEventIds");
+
+      // Read runTrace, parse it, validate records
+      const traceText = await readFile(join(fixture.outputDir, "evidence/run-trace.jsonl"), "utf8");
+      const traceRecords = parseTraceStoreRecords(traceText);
+      expect(traceRecords.length).toBeGreaterThan(0);
+
+      // Prove NormReviewResult traceEventIds equals Trace Store event ids
+      const traceEventIds = traceRecords.map((r) => r.eventId);
+      expect(nrr.traceEventIds).toEqual(traceEventIds);
+
+      // Prove review_result_built reason contains actual NormReviewResult status
+      const reviewBuiltEvent = traceRecords.find((r) => r.eventType === "review_result_built");
+      expect(reviewBuiltEvent).toBeDefined();
+      expect(reviewBuiltEvent!.reason).toContain(nrr.status);
     } finally {
       await rm(fixture.rootDir, { recursive: true, force: true });
     }
