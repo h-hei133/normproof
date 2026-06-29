@@ -387,3 +387,26 @@ describe("sidecar contracts", () => {
     }
   });
 });
+
+describe("v0.32.3 - normReviewResult in sidecar contract", () => {
+  it("SIDECAR_ARTIFACT_PATHS includes normReviewResult", () => {
+    expect(SIDECAR_ARTIFACT_PATHS.normReviewResult).toBe("norm-review-result.json");
+  });
+
+  it("sidecar-result artifactPaths rejects stale output missing normReviewResult", () => {
+    const invalidPaths = { ...SIDECAR_ARTIFACT_PATHS };
+    delete (invalidPaths as Record<string, unknown>).normReviewResult;
+    expect(() => validateSidecarCheckOutput({
+      ...validSidecarOutput(),
+      artifactPaths: invalidPaths
+    })).toThrow();
+  });
+
+  it("sidecar-result does not contain normReviewResult body fields", () => {
+    const output = validSidecarOutput();
+    const json = JSON.stringify(output);
+    expect(json).not.toContain("taskIrSummary");
+    expect(json).not.toContain("artifactRequirementSummary");
+    expect(json).not.toContain("gateSummary");
+  });
+});

@@ -75,17 +75,20 @@ const SOURCE_KEYS = new Set(["kind", "detail"]);
 
 const FORBIDDEN_SENTINELS: readonly string[] = [
   "RAW_DATASET_SENTINEL",
+  "dataset rows should never be copied",
   "RAW_PAPER_BODY_SENTINEL",
   "RAW_SOURCE_SNIPPET_SENTINEL",
   "RAW_REVIEW_NOTE_SENTINEL",
-  "RAW_COMMAND_OUTPUT_SENTINEL",
   "Host final answer body should not prove this review",
-  "dataset rows should never be copied",
+  "RAW_COMMAND_OUTPUT_SENTINEL",
   "All tests passed",
   "Changes not staged for commit",
   "diff --git",
+  "Changed src/fix.ts and ran npm test.",
   "# NormProof Report",
-  "# NormProof Software Benchmark"
+  "# NormProof Software Benchmark",
+  "normproof.context-bundle",
+  "terminalVerdictStatus"
 ];
 
 function rejectUnknown(obj: Record<string, unknown>, allowed: ReadonlySet<string>, name: string): void {
@@ -116,8 +119,11 @@ function requireStr(value: unknown, required: boolean, name: string): string {
   return value;
 }
 
-function requireNum(value: unknown, name: string): number {
+function requireValidInteger(value: unknown, name: string): number {
   if (typeof value !== "number") throw new Error(`${name} must be a number`);
+  if (!Number.isFinite(value)) throw new Error(`${name} must be finite (not NaN or Infinity)`);
+  if (!Number.isInteger(value)) throw new Error(`${name} must be an integer`);
+  if (value < 0) throw new Error(`${name} must be non-negative`);
   return value;
 }
 
@@ -153,10 +159,10 @@ export function validateNormReviewResult(data: unknown): NormReviewResult {
   // Validate artifactRequirementSummary
   const artifactObj = requireObj(obj.artifactRequirementSummary, "NormReviewResult.artifactRequirementSummary");
   rejectUnknown(artifactObj, ARTIFACT_REQ_KEYS, "NormReviewResult.artifactRequirementSummary");
-  requireNum(artifactObj.total, "NormReviewResult.artifactRequirementSummary.total");
-  requireNum(artifactObj.present, "NormReviewResult.artifactRequirementSummary.present");
-  requireNum(artifactObj.missing, "NormReviewResult.artifactRequirementSummary.missing");
-  requireNum(artifactObj.invalid, "NormReviewResult.artifactRequirementSummary.invalid");
+  requireValidInteger(artifactObj.total, "NormReviewResult.artifactRequirementSummary.total");
+  requireValidInteger(artifactObj.present, "NormReviewResult.artifactRequirementSummary.present");
+  requireValidInteger(artifactObj.missing, "NormReviewResult.artifactRequirementSummary.missing");
+  requireValidInteger(artifactObj.invalid, "NormReviewResult.artifactRequirementSummary.invalid");
   if (!Array.isArray(artifactObj.artifactIds)) throw new Error("NormReviewResult.artifactRequirementSummary.artifactIds must be array");
   for (const id of artifactObj.artifactIds) {
     if (typeof id !== "string") throw new Error("NormReviewResult.artifactRequirementSummary.artifactIds items must be strings");
@@ -165,12 +171,12 @@ export function validateNormReviewResult(data: unknown): NormReviewResult {
   // Validate gateSummary
   const gateObj = requireObj(obj.gateSummary, "NormReviewResult.gateSummary");
   rejectUnknown(gateObj, GATE_KEYS, "NormReviewResult.gateSummary");
-  requireNum(gateObj.total, "NormReviewResult.gateSummary.total");
-  requireNum(gateObj.pass, "NormReviewResult.gateSummary.pass");
-  requireNum(gateObj.fail, "NormReviewResult.gateSummary.fail");
-  requireNum(gateObj.warn, "NormReviewResult.gateSummary.warn");
-  requireNum(gateObj.notApplicable, "NormReviewResult.gateSummary.notApplicable");
-  requireNum(gateObj.blockingFail, "NormReviewResult.gateSummary.blockingFail");
+  requireValidInteger(gateObj.total, "NormReviewResult.gateSummary.total");
+  requireValidInteger(gateObj.pass, "NormReviewResult.gateSummary.pass");
+  requireValidInteger(gateObj.fail, "NormReviewResult.gateSummary.fail");
+  requireValidInteger(gateObj.warn, "NormReviewResult.gateSummary.warn");
+  requireValidInteger(gateObj.notApplicable, "NormReviewResult.gateSummary.notApplicable");
+  requireValidInteger(gateObj.blockingFail, "NormReviewResult.gateSummary.blockingFail");
 
   // Validate proofSummary (optional)
   if (obj.proofSummary !== undefined) {
@@ -181,7 +187,7 @@ export function validateNormReviewResult(data: unknown): NormReviewResult {
       throw new Error(`NormReviewResult.proofSummary.status must be one of ${[...VALID_PROOF_STATUSES].join(", ")}`);
     }
     requireStr(proofObj.verdictStatus, false, "NormReviewResult.proofSummary.verdictStatus");
-    requireNum(proofObj.gapCount, "NormReviewResult.proofSummary.gapCount");
+    requireValidInteger(proofObj.gapCount, "NormReviewResult.proofSummary.gapCount");
   }
 
   // Validate traceEventIds

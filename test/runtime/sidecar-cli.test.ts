@@ -209,8 +209,12 @@ describe("public sidecar CLI", () => {
       // Sidecar-result exposes artifactPaths.normReviewResult, never inlines body
       const sidecarResult = result as { artifactPaths: Record<string, string> };
       expect(sidecarResult.artifactPaths.normReviewResult).toBe("norm-review-result.json");
-      expect(JSON.stringify(result)).not.toContain("taskIrSummary");
-      expect(JSON.stringify(result)).not.toContain("artifactRequirementSummary");
+      const resultJson = JSON.stringify(result);
+      expect(resultJson).not.toContain("taskIrSummary");
+      expect(resultJson).not.toContain("artifactRequirementSummary");
+      expect(resultJson).not.toContain("gateSummary");
+      expect(resultJson).not.toContain("proofSummary");
+      expect(resultJson).not.toContain("traceEventIds");
     } finally {
       await rm(fixture.rootDir, { recursive: true, force: true });
     }

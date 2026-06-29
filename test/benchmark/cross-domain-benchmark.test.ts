@@ -10,6 +10,7 @@ import {
   checkContextBundleNotProofSource,
   checkArtifactStatusConsistent
 } from "./cross-domain-runner.js";
+import { validateNormReviewResult } from "../../src/contracts/norm-review-result-contracts.js";
 const requiredArtifacts = [
   "summary.json",
   "report.md"
@@ -360,18 +361,8 @@ describe("cross-domain review benchmark", () => {
         expect(nrrText).toBeDefined();
 
         const nrr = JSON.parse(nrrText);
-        // Required fields
-        expect(nrr.reviewId).toBeDefined();
-        expect(nrr.taskId).toBeDefined();
-        expect(nrr.status).toBeDefined();
-        expect(nrr.traceEventIds).toBeDefined();
-        expect(Array.isArray(nrr.traceEventIds)).toBe(true);
-
-        // Metadata-only: no raw evidence bodies
-        expect(nrrText).not.toContain("RAW_DATASET_SENTINEL");
-        expect(nrrText).not.toContain("RAW_PAPER_BODY_SENTINEL");
-        expect(nrrText).not.toContain("Host final answer");
-        expect(nrrText).not.toContain("diff --git");
+        // Full contract validation
+        expect(() => validateNormReviewResult(nrr)).not.toThrow();
       }
 
       // Verify sidecar-result.json exposes artifactPaths.normReviewResult,

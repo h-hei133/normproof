@@ -160,6 +160,86 @@ describe("v0.32.2 - NormReviewResult deep validation", () => {
     expect(() => validateNormReviewResult(bad)).toThrow("compact");
   });
 
+  // Non-negative integer validation
+  it("rejects negative total count", () => {
+    const bad = validResult() as Record<string, unknown>;
+    (bad.artifactRequirementSummary as Record<string, unknown>).total = -1;
+    expect(() => validateNormReviewResult(bad)).toThrow("non-negative");
+  });
+
+  it("rejects decimal total count", () => {
+    const bad = validResult() as Record<string, unknown>;
+    (bad.artifactRequirementSummary as Record<string, unknown>).total = 1.5;
+    expect(() => validateNormReviewResult(bad)).toThrow("integer");
+  });
+
+  it("rejects NaN total count", () => {
+    const bad = validResult() as Record<string, unknown>;
+    (bad.artifactRequirementSummary as Record<string, unknown>).total = NaN;
+    expect(() => validateNormReviewResult(bad)).toThrow("finite");
+  });
+
+  it("rejects Infinity total count", () => {
+    const bad = validResult() as Record<string, unknown>;
+    (bad.artifactRequirementSummary as Record<string, unknown>).total = Infinity;
+    expect(() => validateNormReviewResult(bad)).toThrow("finite");
+  });
+
+  it("rejects negative gapCount", () => {
+    const bad = validResult() as Record<string, unknown>;
+    (bad.proofSummary as Record<string, unknown>).gapCount = -5;
+    expect(() => validateNormReviewResult(bad)).toThrow("non-negative");
+  });
+
+  it("rejects decimal gateSummary.fail", () => {
+    const bad = validResult() as Record<string, unknown>;
+    (bad.gateSummary as Record<string, unknown>).fail = 0.5;
+    expect(() => validateNormReviewResult(bad)).toThrow("integer");
+  });
+
+  // Missing sentinel coverage
+  it("rejects Changed src/fix.ts sentinel", () => {
+    const bad = validResult() as Record<string, unknown>;
+    bad.reviewId = "Changed src/fix.ts and ran npm test. (done)";
+    expect(() => validateNormReviewResult(bad)).toThrow("raw content sentinel");
+  });
+
+  it("rejects context-bundle sentinel", () => {
+    const bad = validResult() as Record<string, unknown>;
+    bad.reviewId = "normproof.context-bundle leak";
+    expect(() => validateNormReviewResult(bad)).toThrow("raw content sentinel");
+  });
+
+  it("rejects terminalVerdictStatus sentinel", () => {
+    const bad = validResult() as Record<string, unknown>;
+    bad.reviewId = "terminalVerdictStatus found";
+    expect(() => validateNormReviewResult(bad)).toThrow("raw content sentinel");
+  });
+
+  it("rejects NormProof Report sentinel", () => {
+    const bad = validResult() as Record<string, unknown>;
+    bad.reviewId = "# NormProof Report content leaked";
+    expect(() => validateNormReviewResult(bad)).toThrow("raw content sentinel");
+  });
+
+  it("rejects NormProof Software Benchmark sentinel", () => {
+    const bad = validResult() as Record<string, unknown>;
+    bad.reviewId = "# NormProof Software Benchmark v2";
+    expect(() => validateNormReviewResult(bad)).toThrow("raw content sentinel");
+  });
+
+  it("rejects All tests passed sentinel", () => {
+    const bad = validResult() as Record<string, unknown>;
+    bad.reviewId = "All tests passed with flying colors";
+    expect(() => validateNormReviewResult(bad)).toThrow("raw content sentinel");
+  });
+
+  it("rejects Changes not staged sentinel", () => {
+    const bad = validResult() as Record<string, unknown>;
+    bad.reviewId = "Changes not staged for commit on main";
+    expect(() => validateNormReviewResult(bad)).toThrow("raw content sentinel");
+  });
+
   it("result is metadata-only", () => {
     const json = JSON.stringify(validResult());
     expect(json).not.toContain("RAW_DATASET_SENTINEL");
