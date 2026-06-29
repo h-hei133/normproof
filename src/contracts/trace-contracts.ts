@@ -13,13 +13,17 @@ export type TraceSource = {
   detail?: string;
 };
 
-/** Complete trace event with deterministic fields. Contracts layer only — types only. */
+/** Complete trace event with typed link fields. Contracts layer only — types only. */
 export type TraceEvent = {
   eventId: string;
   eventType: TraceEventType;
   sequence: number;
   source: TraceSource;
-  relatedIds: string[];
+  relatedTaskId: string;
+  relatedGateId?: string;
+  relatedArtifactId?: string;
+  relatedObligationId?: string;
+  relatedReviewId?: string;
   status: TraceStatus;
   reason: string;
 };

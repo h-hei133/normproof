@@ -1,7 +1,7 @@
 import { compactText, COMPACT_TEXT_MAX, COMPACT_SOURCE_DETAIL_MAX } from "../contracts/compact-text.js";
-import type { ArtifactRequirement } from "./artifact-requirement-compiler.js";
+import type { ArtifactRequirement, ArtifactRequirementSummary } from "../contracts/artifact-requirement-contracts.js";
 import type { GateRunSummary } from "../contracts/gate-contracts.js";
-import type { NormReviewInput, NormReviewResult, ReviewStatus } from "../contracts/norm-review-result-contracts.js";
+import type { GateSummary, NormReviewInput, NormReviewResult, ReviewStatus, TaskIrSummary } from "../contracts/norm-review-result-contracts.js";
 import type { ProofSummary, TraceEvent, TraceEventType, TraceSource, TraceStatus } from "../contracts/trace-contracts.js";
 import type { TaskIR } from "../contracts/task-ir-contracts.js";
 
@@ -13,7 +13,6 @@ function nextSequence(): number {
   return ++globalSequence;
 }
 
-/** Reset sequence for testing. */
 export function resetSequence(value = 0): void {
   globalSequence = value;
 }
@@ -34,133 +33,143 @@ function safeReason(text: string): string {
 function buildEvent(
   eventType: TraceEventType,
   source: TraceSource,
-  relatedIds: string[],
+  relatedTaskId: string,
   status: TraceStatus,
-  reason: string
+  reason: string,
+  links?: {
+    relatedGateId?: string;
+    relatedArtifactId?: string;
+    relatedObligationId?: string;
+    relatedReviewId?: string;
+  }
 ): TraceEvent {
   return {
     eventId: `trace-${nextSequence()}`,
     eventType,
     sequence: globalSequence,
     source,
-    relatedIds,
+    relatedTaskId: compactText(relatedTaskId, COMPACT_SOURCE_DETAIL_MAX, "relatedTaskId"),
+    relatedGateId: links?.relatedGateId,
+    relatedArtifactId: links?.relatedArtifactId,
+    relatedObligationId: links?.relatedObligationId,
+    relatedReviewId: links?.relatedReviewId,
     status,
     reason: safeReason(reason)
   };
 }
 
-export function traceTaskIrBuilt(taskIR: TaskIR, reason?: string): TraceEvent {
+export function buildTaskIRBuiltEvent(taskIR: TaskIR, reason?: string): TraceEvent {
   return buildEvent(
     "task_ir_built",
     safeSource("task-ir-builder"),
-    taskIR.requiredEvidenceIds,
+    taskIR.taskId,
     "ok",
     reason ?? `Task IR built for ${compactText(taskIR.taskId, 100, "taskId")}`
   );
 }
 
-export function traceArtifactRequirementCompiled(
-  requirements: ArtifactRequirement[],
+export function buildArtifactRequirementCompiledEvent(
+  taskIR: TaskIR,
   reason?: string
 ): TraceEvent {
-  const presentCount = requirements.filter((r) => r.status === "present").length;
   return buildEvent(
     "artifact_requirement_compiled",
     safeSource("artifact-requirement-compiler"),
-    requirements.map((r) => r.artifactId),
+    taskIR.taskId,
     "ok",
-    reason ?? `Compiled ${requirements.length} artifact requirements (${presentCount} present)`
+    reason ?? `Artifact requirements compiled for ${compactText(taskIR.taskId, 100, "taskId")}`
   );
 }
 
-export function traceGateEvaluated(
+export function buildGateEvaluatedEvent(
+  taskIR: TaskIR,
   gateRun: GateRunSummary,
   reason?: string
 ): TraceEvent {
   return buildEvent(
     "gate_evaluated",
     safeSource("gate-engine"),
-    gateRun.gates.map((g) => g.id),
+    taskIR.taskId,
     gateRun.blockingFailCount > 0 ? "error" : "ok",
-    reason ?? `Gates: ${gateRun.passCount} pass, ${gateRun.failCount} fail, ${gateRun.blockingFailCount} blocking`
+    reason ?? `Gates: ${gateRun.passCount}P ${gateRun.failCount}F ${gateRun.blockingFailCount}BF`
   );
 }
 
-export function traceProofSummaryAttached(
+export function buildProofSummaryAttachedEvent(
+  taskIR: TaskIR,
   proofSummary: ProofSummary,
   reason?: string
 ): TraceEvent {
   return buildEvent(
     "proof_summary_attached",
     safeSource("proof-kernel"),
-    [],
+    taskIR.taskId,
     proofSummary.status === "proof_proven" ? "ok" : proofSummary.status === "proof_failed" ? "error" : "warn",
     reason ?? `Proof summary: ${proofSummary.status} (${proofSummary.gapCount} gaps)`
   );
 }
 
-export function traceReviewResultBuilt(
+export function buildReviewResultBuiltEvent(
   reviewId: string,
   status: string,
+  taskIR: TaskIR,
   reason?: string
 ): TraceEvent {
   return buildEvent(
     "review_result_built",
     safeSource("norm-review"),
-    [reviewId],
+    taskIR.taskId,
     status === "proof_proven" || status === "passed_diagnostics" ? "ok" : status === "proof_failed" || status === "failed_diagnostics" ? "error" : "warn",
-    reason ?? `Review result built: ${status}`
+    reason ?? `Review result built: ${status}`,
+    { relatedReviewId: reviewId }
   );
 }
 
-// ── summary helpers ───────────────────────────────────────────────
+// ── summaries ─────────────────────────────────────────────────────
 
-function taskIrSummary(taskIR: TaskIR): string {
-  return compactText(
-    `Task ${taskIR.taskId}: ${taskIR.domain}/${taskIR.mode}, ${taskIR.requiredEvidenceIds.length} evidence required`,
-    COMPACT_TEXT_MAX,
-    "taskIrSummary"
-  );
+function buildTaskIrSummary(taskIR: TaskIR): TaskIrSummary {
+  return {
+    taskId: compactText(taskIR.taskId, 100, "taskId"),
+    domain: compactText(taskIR.domain, 100, "domain"),
+    mode: compactText(taskIR.mode, 100, "mode"),
+    riskLevel: taskIR.riskLevel,
+    mutationAllowed: taskIR.mutationAllowed,
+    normProfileId: compactText(taskIR.normProfileId, 200, "normProfileId")
+  };
 }
 
-function artifactRequirementSummary(reqs: ArtifactRequirement[]): string {
-  const present = reqs.filter((r) => r.status === "present").length;
-  const missing = reqs.filter((r) => r.status === "missing").length;
-  const invalid = reqs.filter((r) => r.status === "invalid").length;
-  return compactText(
-    `Artifact requirements: ${present} present, ${missing} missing, ${invalid} invalid`,
-    COMPACT_TEXT_MAX,
-    "artifactReqSummary"
-  );
+function buildArtifactRequirementSummary(reqs: ArtifactRequirement[]): ArtifactRequirementSummary {
+  return {
+    total: reqs.length,
+    present: reqs.filter((r) => r.status === "present").length,
+    missing: reqs.filter((r) => r.status === "missing").length,
+    invalid: reqs.filter((r) => r.status === "invalid").length,
+    artifactIds: reqs.map((r) => r.artifactId)
+  };
 }
 
-function gateSummaryText(gateRun?: GateRunSummary): string {
-  if (!gateRun) return "No gate run";
-  return compactText(
-    `Gates: ${gateRun.passCount}P ${gateRun.failCount}F ${gateRun.warnCount}W ${gateRun.blockingFailCount}BF`,
-    COMPACT_TEXT_MAX,
-    "gateSummary"
-  );
+function buildGateSummary(gateRun?: GateRunSummary): GateSummary {
+  if (!gateRun) return { total: 0, pass: 0, fail: 0, warn: 0, notApplicable: 0, blockingFail: 0 };
+  return {
+    total: gateRun.gates.length,
+    pass: gateRun.passCount,
+    fail: gateRun.failCount,
+    warn: gateRun.warnCount,
+    notApplicable: gateRun.notApplicableCount,
+    blockingFail: gateRun.blockingFailCount
+  };
 }
 
-// ── status derivation ─────────────────────────────────────────────
+// ── status ────────────────────────────────────────────────────────
 
 function deriveStatus(input: NormReviewInput): ReviewStatus {
-  if (input.proofSummary) {
-    return input.proofSummary.status;
-  }
+  if (input.proofSummary) return input.proofSummary.status;
 
   const gateRun = input.gateRun;
   if (gateRun) {
-    if (gateRun.blockingFailCount > 0 || gateRun.failCount > 2) {
-      return "failed_diagnostics";
-    }
-    if (gateRun.passCount === gateRun.gates.length && gateRun.gates.length > 0) {
-      return "passed_diagnostics";
-    }
-    if (gateRun.warnCount > 0) {
-      return "failed_diagnostics";
-    }
+    if (gateRun.blockingFailCount > 0 || gateRun.failCount > 2) return "failed_diagnostics";
+    if (gateRun.passCount === gateRun.gates.length && gateRun.gates.length > 0) return "passed_diagnostics";
+    if (gateRun.warnCount > 0) return "failed_diagnostics";
   }
 
   return "proof_not_proven";
@@ -168,11 +177,6 @@ function deriveStatus(input: NormReviewInput): ReviewStatus {
 
 // ── builder ───────────────────────────────────────────────────────
 
-/**
- * Deterministic NormReviewResult builder from compact inputs.
- * Stores trace event IDs only, not full trace event bodies.
- * NormReviewResult is metadata-only. Does not close obligations or decide terminal truth.
- */
 export function buildNormReviewResult(input: NormReviewInput): NormReviewResult {
   const status = deriveStatus(input);
   const traceEventIds = input.traceEvents.map((e) => e.eventId);
@@ -181,9 +185,9 @@ export function buildNormReviewResult(input: NormReviewInput): NormReviewResult 
     reviewId: compactText(input.reviewId, COMPACT_SOURCE_DETAIL_MAX, "reviewId"),
     taskId: compactText(input.taskIR.taskId, COMPACT_SOURCE_DETAIL_MAX, "taskId"),
     normProfileId: compactText(input.taskIR.normProfileId, 200, "normProfileId"),
-    taskIrSummary: taskIrSummary(input.taskIR),
-    artifactRequirementSummary: artifactRequirementSummary(input.artifactRequirements),
-    gateSummary: gateSummaryText(input.gateRun),
+    taskIrSummary: buildTaskIrSummary(input.taskIR),
+    artifactRequirementSummary: buildArtifactRequirementSummary(input.artifactRequirements),
+    gateSummary: buildGateSummary(input.gateRun),
     proofSummary: input.proofSummary,
     traceEventIds,
     status,

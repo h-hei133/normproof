@@ -1,7 +1,7 @@
-import type { ProofSummary, TraceSource } from "./trace-contracts.js";
-import type { TaskIR } from "./task-ir-contracts.js";
-import type { ArtifactRequirement } from "../engine/artifact-requirement-compiler.js";
+import type { ArtifactRequirement, ArtifactRequirementSummary } from "./artifact-requirement-contracts.js";
 import type { GateRunSummary } from "./gate-contracts.js";
+import type { TaskIR } from "./task-ir-contracts.js";
+import type { ProofSummary, TraceSource } from "./trace-contracts.js";
 
 export type ReviewStatus =
   | "passed_diagnostics"
@@ -15,13 +15,31 @@ export type NormReviewResult = {
   reviewId: string;
   taskId: string;
   normProfileId: string;
-  taskIrSummary: string;
-  artifactRequirementSummary: string;
-  gateSummary: string;
+  taskIrSummary: TaskIrSummary;
+  artifactRequirementSummary: ArtifactRequirementSummary;
+  gateSummary: GateSummary;
   proofSummary?: ProofSummary;
   traceEventIds: string[];
   status: ReviewStatus;
   source: TraceSource;
+};
+
+export type TaskIrSummary = {
+  taskId: string;
+  domain: string;
+  mode: string;
+  riskLevel: string;
+  mutationAllowed: boolean;
+  normProfileId: string;
+};
+
+export type GateSummary = {
+  total: number;
+  pass: number;
+  fail: number;
+  warn: number;
+  notApplicable: number;
+  blockingFail: number;
 };
 
 /** Compact input for building NormReviewResult. */

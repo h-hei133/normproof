@@ -1,21 +1,7 @@
 import type { EvidenceAuthority } from "../contracts/types.js";
 import type { TaskIR } from "../contracts/task-ir-contracts.js";
+import type { ArtifactRequirement, ArtifactRequirementStatus } from "../contracts/artifact-requirement-contracts.js";
 import { compactText, COMPACT_TEXT_MAX } from "../contracts/compact-text.js";
-
-/** Artifact requirement status mirroring evidence presence in the compact input set. */
-export type ArtifactRequirementStatus = "required" | "present" | "missing" | "invalid";
-
-export type ArtifactRequirement = {
-  artifactId: string;
-  kind: string;
-  requiredEvidenceId: string;
-  requiredAuthority: EvidenceAuthority;
-  observedAuthority?: EvidenceAuthority;
-  relatedGateIds: string[];
-  relatedObligationIds: string[];
-  status: ArtifactRequirementStatus;
-  reason: string;
-};
 
 /** Compact evidence presence input for the compiler. */
 export type CompilerEvidenceInput = {

@@ -7,4 +7,5 @@ export * from "./gate-contracts.js";
 export * from "./task-ir-contracts.js";
 export * from "./compact-text.js";
 export * from "./trace-contracts.js";
+export * from "./artifact-requirement-contracts.js";
 export * from "./norm-review-result-contracts.js";
