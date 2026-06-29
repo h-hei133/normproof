@@ -347,4 +347,48 @@ describe("cross-domain review benchmark", () => {
     const badProjection = { ...contextBundle, proofGapCards: "not-an-array" };
     expect(checkArtifactStatusConsistent(verdict, ledger, badProjection as unknown as typeof contextBundle)).toBe(false);
   });
+
+  it("generated cross-domain cases include valid metadata-only norm-review-result.json", async () => {
+    const outputDir = await mkdtemp(join(tmpdir(), "normproof-cross-domain-benchmark-"));
+    try {
+      await runCrossDomainBenchmark({ outputDir });
+
+      // Verify norm-review-result.json exists in the generated artifacts for each case
+      for (const c of loadAllCases()) {
+        const artifactDir = join("test/benchmark/generated/cross-domain", `${c.domain}-${c.id}`, "artifacts");
+        const nrrText = await readFile(join(artifactDir, "norm-review-result.json"), "utf8");
+        expect(nrrText).toBeDefined();
+
+        const nrr = JSON.parse(nrrText);
+        // Required fields
+        expect(nrr.reviewId).toBeDefined();
+        expect(nrr.taskId).toBeDefined();
+        expect(nrr.status).toBeDefined();
+        expect(nrr.traceEventIds).toBeDefined();
+        expect(Array.isArray(nrr.traceEventIds)).toBe(true);
+
+        // Metadata-only: no raw evidence bodies
+        expect(nrrText).not.toContain("RAW_DATASET_SENTINEL");
+        expect(nrrText).not.toContain("RAW_PAPER_BODY_SENTINEL");
+        expect(nrrText).not.toContain("Host final answer");
+        expect(nrrText).not.toContain("diff --git");
+      }
+
+      // Verify sidecar-result.json exposes artifactPaths.normReviewResult,
+      // and does NOT inline the NormReviewResult body
+      const firstCase = loadAllCases()[0];
+      const sidecarDir = join("test/benchmark/generated/cross-domain", `${firstCase.domain}-${firstCase.id}`, "artifacts");
+      const sidecarResultText = await readFile(join(sidecarDir, "sidecar-result.json"), "utf8");
+      const sidecarResult = JSON.parse(sidecarResultText);
+
+      // Path is exposed in artifactPaths
+      expect(sidecarResult.artifactPaths).toBeDefined();
+      expect(sidecarResult.artifactPaths.normReviewResult).toBe("norm-review-result.json");
+
+      // Body is NOT inlined in sidecar-result (no taskIrSummary, no review fields)
+      expect(sidecarResultText).not.toContain("taskIrSummary");
+    } finally {
+      await rm(outputDir, { recursive: true, force: true });
+    }
+  });
 });

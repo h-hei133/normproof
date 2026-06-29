@@ -13,8 +13,10 @@ import { buildContextBundleFromSidecarResult } from "./context-bundle.js";
 import { runCheckFlow, type CheckRunRuntimeResult } from "./check-run.js";
 import { buildNormReviewResult } from "../engine/norm-review-result.js";
 import type { NormReviewInput } from "../contracts/norm-review-result-contracts.js";
+import { validateNormReviewResult } from "../contracts/norm-review-result-contracts.js";
 import { buildTaskIR } from "../engine/task-ir-builder.js";
 import { compileArtifactRequirements } from "../engine/artifact-requirement-compiler.js";
+import type { CompilerObligationMeta } from "../engine/artifact-requirement-compiler.js";
 
 export type SidecarCheckServices = {
   reader: EvidenceContentReader;
@@ -210,6 +212,22 @@ export async function runSidecarCheck(
 
   // Write norm-review-result.json — metadata-only audit artifact from compact runtime state.
   // Does not close obligations or decide terminal truth.
+  // Derives artifact requirement evidence IDs from ledger obligations, not raw evidence pointer keys.
+  // Evidence pointers are used only for presence and observed authority.
+
+  const requiredEvidenceIds = [...new Set(
+    result.ledger.obligations.flatMap((o) => o.evidenceIds)
+  )];
+  const compilationObligations: CompilerObligationMeta[] = result.ledger.obligations
+    .filter((o) => o.evidenceIds.length > 0)
+    .flatMap((o) =>
+      o.evidenceIds.map((evidenceId) => ({
+        obligationId: o.id,
+        requiredEvidenceId: evidenceId,
+        requiredAuthority: o.requiredAuthority
+      }))
+    );
+
   const normReviewInput: NormReviewInput = {
     reviewId: `review-${input.runId}`,
     taskIR: buildTaskIR({
@@ -218,7 +236,7 @@ export async function runSidecarCheck(
       mode: input.taskManifest?.mode ?? "read_only",
       mutationAllowed: input.taskAllowsMutation,
       normProfileId: input.taskManifest?.normProfile ?? "unknown",
-      requiredEvidenceIds: Object.keys(input.evidences)
+      requiredEvidenceIds
     }),
     artifactRequirements: compileArtifactRequirements({
       taskIR: buildTaskIR({
@@ -227,14 +245,17 @@ export async function runSidecarCheck(
         mode: input.taskManifest?.mode ?? "read_only",
         mutationAllowed: input.taskAllowsMutation,
         normProfileId: input.taskManifest?.normProfile ?? "unknown",
-        requiredEvidenceIds: Object.keys(input.evidences)
+        requiredEvidenceIds
       }),
-      evidence: Object.entries(input.evidences).map(([id, ptr]) => ({
-        evidenceId: id,
-        present: ptr.present,
-        authority: "A0"
-      })),
-      obligations: []
+      evidence: requiredEvidenceIds.map((evidenceId) => {
+        const pointer = input.evidences[evidenceId];
+        return {
+          evidenceId,
+          present: pointer?.present ?? false,
+          authority: pointer ? "A0" : "A0"
+        };
+      }),
+      obligations: compilationObligations
     }),
     proofSummary: {
       status: sidecarOutput.verdict.status === "proven" ? "proof_proven" : sidecarOutput.verdict.status === "failed" ? "proof_failed" : "proof_not_proven",
@@ -244,6 +265,14 @@ export async function runSidecarCheck(
     traceEvents: []
   };
   const normReviewResult = buildNormReviewResult(normReviewInput);
+
+  // Validate the result is structurally correct and metadata-only before writing
+  try {
+    validateNormReviewResult(normReviewResult);
+  } catch (err) {
+    throw new Error(`NormReviewResult validation failed; sidecar output blocked: ${(err as Error).message}`);
+  }
+
   const normReviewContent = JSON.stringify(normReviewResult, null, 2) + "\n";
   await services.artifactWriter(SIDECAR_ARTIFACT_PATHS.normReviewResult, normReviewContent);
 
