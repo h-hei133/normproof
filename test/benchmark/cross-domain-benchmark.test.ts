@@ -384,6 +384,11 @@ describe("cross-domain review benchmark", () => {
       expect(sidecarResultText).not.toContain("proofSummary");
       expect(sidecarResultText).not.toContain("traceEventIds");
 
+      // Sidecar-result does not inline Trace Store record body markers
+      expect(sidecarResultText).not.toContain("eventId");
+      expect(sidecarResultText).not.toContain("relatedTaskId");
+      expect(sidecarResultText).not.toContain("relatedReviewId");
+
       // Benchmark: every case has runTrace with records whose event ids match NormReviewResult traceEventIds
       for (const c of loadAllCases()) {
         const artifactDir = join("test/benchmark/generated/cross-domain", `${c.domain}-${c.id}`, "artifacts");

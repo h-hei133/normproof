@@ -54,6 +54,23 @@ describe("v0.33.2 - Audit Replay summary", () => {
     expect(s.consistencyWarnings.some((w) => w.code === "sequence_gap")).toBe(true);
   });
 
+  it("includes input reviewId in reviewIds, deduplicates and sorts id arrays", () => {
+    const taskIR = buildTaskIR({ taskId: "t1", domain: "software", mode: "read_only", mutationAllowed: false, normProfileId: "p", requiredEvidenceIds: ["ev1"] });
+    const records: TraceStoreRecord[] = [
+      convertTraceEventToRecord(buildReviewResultBuiltEvent("r1", "proof_proven", taskIR)),
+      convertTraceEventToRecord(buildReviewResultBuiltEvent("r1", "proof_proven", taskIR))
+    ];
+    const s = buildAuditReplaySummary({ records, reviewId: "input-id" });
+    expect(s.reviewIds).toContain("input-id");
+    expect(s.reviewIds).toContain("r1");
+    // r1 appears twice — deduplicated
+    expect(s.reviewIds.filter((id) => id === "r1").length).toBe(1);
+    // Arrays are sorted
+    for (let i = 1; i < s.reviewIds.length; i++) {
+      expect(s.reviewIds[i] >= s.reviewIds[i - 1]).toBe(true);
+    }
+  });
+
   it("does not contain terminal verdict fields", () => {
     const s = buildAuditReplaySummary({ records: [] });
     expect((s as unknown as Record<string, unknown>).verdict).toBeUndefined();

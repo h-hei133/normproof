@@ -230,6 +230,11 @@ describe("public sidecar CLI", () => {
       const reviewBuiltEvent = traceRecords.find((r) => r.eventType === "review_result_built");
       expect(reviewBuiltEvent).toBeDefined();
       expect(reviewBuiltEvent!.reason).toContain(nrr.status);
+
+      // Sidecar-result does not inline Trace Store record body markers
+      expect(resultJson).not.toContain("eventId");
+      expect(resultJson).not.toContain("relatedTaskId");
+      expect(resultJson).not.toContain("relatedReviewId");
     } finally {
       await rm(fixture.rootDir, { recursive: true, force: true });
     }

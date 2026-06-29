@@ -25,9 +25,8 @@ export type AuditReplaySummary = {
 
 export type AuditReplayInput = {
   records: TraceStoreRecord[];
-  /** Copied from proof kernel verdict, never derived from trace records. */
+  reviewId?: string;
   terminalVerdictStatus?: string;
-  /** Copied from proof summary, never derived from trace records. */
   proofStatus?: string;
 };
 
@@ -37,7 +36,7 @@ export type AuditReplayInput = {
  * proofStatus and terminalVerdictStatus are copied from input, not derived.
  */
 export function buildAuditReplaySummary(input: AuditReplayInput): AuditReplaySummary {
-  const { records, terminalVerdictStatus, proofStatus } = input;
+  const { records, reviewId, terminalVerdictStatus, proofStatus } = input;
   const sorted = [...records].sort((a, b) => a.sequence - b.sequence);
 
   const seenTasks = new Set<string>();
@@ -46,6 +45,8 @@ export function buildAuditReplaySummary(input: AuditReplayInput): AuditReplaySum
   const seenObligations = new Set<string>();
   const seenReviews = new Set<string>();
   const eventIds: string[] = [];
+
+  if (reviewId) seenReviews.add(reviewId);
 
   const statusCounts = { ok: 0, warn: 0, error: 0 };
 
@@ -88,11 +89,11 @@ export function buildAuditReplaySummary(input: AuditReplayInput): AuditReplaySum
     replayVersion: AUDIT_REPLAY_VERSION,
     recordCount: sorted.length,
     eventIds,
-    taskIds: [...seenTasks],
-    gateIds: [...seenGates],
-    artifactIds: [...seenArtifacts],
-    obligationIds: [...seenObligations],
-    reviewIds: [...seenReviews],
+    taskIds: [...seenTasks].sort(),
+    gateIds: [...seenGates].sort(),
+    artifactIds: [...seenArtifacts].sort(),
+    obligationIds: [...seenObligations].sort(),
+    reviewIds: [...seenReviews].sort(),
     statusCounts,
     terminalVerdictStatus: terminalVerdictStatus ?? null,
     proofStatus: proofStatus ?? null,

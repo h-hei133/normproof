@@ -87,6 +87,10 @@ describe("v0.33.1 - Trace Store validation", () => {
     expect(() => validateTraceStoreRecord(r)).toThrow("version");
   });
 
+  it("rejects wrong version", () => {
+    expect(() => validateTraceStoreRecord({ ...validRecord(), version: "0.2.0" })).toThrow("version must be");
+  });
+
   it("rejects missing timestamp", () => {
     const r = { ...validRecord() }; delete (r as Record<string, unknown>).timestamp;
     expect(() => validateTraceStoreRecord(r)).toThrow("timestamp");
@@ -122,6 +126,18 @@ describe("v0.33.1 - JSONL round-trip with sorting", () => {
 
   it("parser validates every line (rejects invalid JSON on parse)", () => {
     expect(() => parseTraceStoreRecords("not json")).toThrow();
+  });
+
+  it("parser preserves input order for equal sequences (stable sort)", () => {
+    const r1 = { ...validRecord(), sequence: 1, eventId: "trace-a" };
+    const r2 = { ...validRecord(), sequence: 1, eventId: "trace-b" };
+    const r3 = { ...validRecord(), sequence: 1, eventId: "trace-c" };
+    const jsonl = serializeTraceStoreRecords([r1, r2, r3]);
+    const parsed = parseTraceStoreRecords(jsonl);
+    expect(parsed.length).toBe(3);
+    expect(parsed[0].eventId).toBe("trace-a");
+    expect(parsed[1].eventId).toBe("trace-b");
+    expect(parsed[2].eventId).toBe("trace-c");
   });
 
   it("parser returns records sorted by sequence ascending", () => {
