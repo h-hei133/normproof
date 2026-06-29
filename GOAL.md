@@ -1,8 +1,8 @@
-# v0.32.1 Goal: NormReviewResult Output Validation and Requirement Source Fix
+# v0.32.2 Goal: NormReviewResult Strict Validation and Public Output Test Completion
 
 Purpose:
 
-Patch all v0.32 blockers without expanding scope.
+Finish the remaining v0.32.1 blockers without expanding scope.
 
 Core rule:
 
@@ -14,132 +14,252 @@ It must not change verdict, ledger, proof gaps, enforcement, context bundle proo
 
 Required fixes:
 
-1. Add strict NormReviewResult validation.
+1. Make validateNormReviewResult strict.
 
-Add a focused validator for NormReviewResult.
+validateNormReviewResult must deeply validate the full shape.
 
-Required behavior:
+Top-level allowed fields only:
 
-- required fields must exist
-- unknown fields must be rejected
-- reviewId must be string
-- taskId must be string
-- normProfileId must be string
-- taskIrSummary must have only taskId, domain, mode, riskLevel, mutationAllowed, normProfileId
-- artifactRequirementSummary must have only total, present, missing, invalid, artifactIds
-- gateSummary must have only total, pass, fail, warn, notApplicable, blockingFail
-- proofSummary must be absent or compact with only status, verdictStatus, gapCount
-- traceEventIds must be an array of strings
-- status must be one of the five ReviewStatus values
-- source must be compact source metadata
-- raw content carrier fields must be rejected
-- compact text guards must be enforced by construction and tests
+- reviewId
+- taskId
+- normProfileId
+- taskIrSummary
+- artifactRequirementSummary
+- gateSummary
+- proofSummary
+- traceEventIds
+- status
+- source
 
-Raw content carriers include:
+Required top-level fields:
 
-- raw evidence body
-- command output
-- diff body
-- report body
-- context bundle body
-- host final answer body
-- adapter-local state
+- reviewId
+- taskId
+- normProfileId
+- taskIrSummary
+- artifactRequirementSummary
+- gateSummary
+- traceEventIds
+- status
+- source
 
-2. Validate emitted artifact.
+proofSummary is optional.
 
-During sidecar file execution, norm-review-result.json must be built and validated before it is written.
+taskIrSummary allowed fields only:
 
-If validation fails, sidecar execution must fail as an output contract error.
-Do not silently write invalid audit artifacts.
+- taskId
+- domain
+- mode
+- riskLevel
+- mutationAllowed
+- normProfileId
 
-3. Fix artifact requirement source.
+taskIrSummary field types:
 
-artifactRequirementSummary must be derived from compact obligation requirements, not from evidence pointer keys.
+- taskId string
+- domain string
+- mode string
+- riskLevel string
+- mutationAllowed boolean
+- normProfileId string
+
+artifactRequirementSummary allowed fields only:
+
+- total
+- present
+- missing
+- invalid
+- artifactIds
+
+artifactRequirementSummary field types:
+
+- total non-negative integer
+- present non-negative integer
+- missing non-negative integer
+- invalid non-negative integer
+- artifactIds string array
+
+gateSummary allowed fields only:
+
+- total
+- pass
+- fail
+- warn
+- notApplicable
+- blockingFail
+
+gateSummary field types:
+
+- total non-negative integer
+- pass non-negative integer
+- fail non-negative integer
+- warn non-negative integer
+- notApplicable non-negative integer
+- blockingFail non-negative integer
+
+proofSummary allowed fields only when present:
+
+- status
+- verdictStatus
+- gapCount
+
+proofSummary field types:
+
+- status must be proof_proven, proof_not_proven, or proof_failed
+- verdictStatus string
+- gapCount non-negative integer
+
+source allowed fields only:
+
+- kind
+- detail
+
+source field types:
+
+- kind string
+- detail optional string
+
+traceEventIds must be an array of strings.
+status must be one of the five ReviewStatus values.
+Unknown fields must be rejected at every checked level.
+
+2. Strengthen metadata-only validation.
+
+validateNormReviewResult must reject known raw content carriers and raw body sentinels.
+
+Reject at least:
+
+- RAW_DATASET_SENTINEL
+- RAW_PAPER_BODY_SENTINEL
+- RAW_SOURCE_SNIPPET_SENTINEL
+- RAW_REVIEW_NOTE_SENTINEL
+- RAW_COMMAND_OUTPUT_SENTINEL
+- COMMAND_OUTPUT_SENTINEL
+- DIFF_CONTENT_SENTINEL
+- HOST_FINAL_ANSWER_SENTINEL
+- diff --git
+- # NormProof Report
+- normproof.context-bundle
+- openObligationCards
+- Host final answer body
+- Changed src/fix.ts and ran npm test.
+- All tests passed
+- Changes not staged for commit
+
+Keep compact size rejection.
+
+3. Keep emitted artifact validation.
+
+runSidecarCheck must validate NormReviewResult before writing norm-review-result.json.
+
+If validation fails, sidecar output generation must fail with a clear error.
+Do not silently write invalid norm-review-result.json.
+
+4. Preserve artifact requirement source fix.
+
+artifactRequirementSummary must continue to derive required artifact ids from ledger obligation required evidence.
 
 Rules:
 
-- collect required artifact ids from ledger compiled obligations or compact ledger obligations
-- use obligation requiredEvidence as the required artifact source
-- use evidence pointers only to determine presence and observed authority
-- missing required evidence that has no pointer must still appear as missing
-- do not use Object.keys(input.evidences) as the list of required artifacts
+- use ledger obligation evidenceIds as required artifact source
+- do not use Object.keys(input.evidences) as required artifact source
+- use evidence pointers only for presence
+- include missing required evidence even without pointer
 - preserve obligation ids when available
-- preserve required authority when available
+- preserve requiredAuthority when available
 - use A0 fallback only when no authority metadata exists
 
-4. Keep sidecar-result path-only behavior.
+5. Strengthen public sidecar CLI tests.
 
-sidecar-result.json must expose:
-
-- artifactPaths.normReviewResult equals norm-review-result.json
-
-sidecar-result.json must not inline:
-
-- NormReviewResult body
-- norm-review-result.json contents
-- report body
-- context bundle body
-- host final answer body
-- command output
-- diff body
-- raw evidence body
-
-5. Strengthen public sidecar tests.
-
-Update public sidecar CLI tests so required artifacts include:
+Update public sidecar CLI tests so requiredArtifacts includes:
 
 - norm-review-result.json
 
-The tests must read norm-review-result.json and prove:
+The proven sidecar CLI test must read norm-review-result.json and call validateNormReviewResult.
 
-- it validates
-- it contains reviewId
-- it contains taskId
-- it contains normProfileId
-- it contains taskIrSummary
-- it contains artifactRequirementSummary
-- it contains gateSummary
-- it contains proofSummary
-- it contains traceEventIds
-- it contains status
-- it contains source
-- it does not contain raw evidence body
-- it does not contain command output
-- it does not contain diff body
-- it does not contain report body
-- it does not contain context bundle body
-- it does not contain host final answer body
-- it does not change terminal verdict
-- it does not close obligations
+It must prove:
 
-6. Strengthen sidecar contract tests.
+- artifact exists
+- artifact validates
+- reviewId exists
+- taskId exists
+- normProfileId exists
+- taskIrSummary exists
+- artifactRequirementSummary exists
+- gateSummary exists
+- proofSummary exists
+- traceEventIds exists
+- status exists
+- source exists
+- sidecar-result artifactPaths.normReviewResult equals norm-review-result.json
+- sidecar-result does not inline taskIrSummary
+- sidecar-result does not inline artifactRequirementSummary
+- sidecar-result does not inline gateSummary
+- sidecar-result does not inline proofSummary
+- sidecar-result does not inline traceEventIds
+- terminal verdict is unchanged
+- ledger obligations are not closed by NormReviewResult
+- norm-review-result.json does not contain raw evidence body
+- norm-review-result.json does not contain command output
+- norm-review-result.json does not contain diff body
+- norm-review-result.json does not contain report body
+- norm-review-result.json does not contain context bundle body
+- norm-review-result.json does not contain host final answer body
 
-Tests must prove:
+6. Strengthen sidecar contract and result tests.
 
-- SIDECAR_ARTIFACT_PATHS includes normReviewResult
+Add or update tests proving:
+
+- SIDECAR_ARTIFACT_PATHS.normReviewResult equals norm-review-result.json
 - validateSidecarCheckOutput requires artifactPaths.normReviewResult
 - stale outputs without normReviewResult are rejected
 - sidecar-result artifact paths include normReviewResult
-- sidecar-result does not include the NormReviewResult body
+- sidecar-result does not include NormReviewResult body fields
 
-7. Strengthen benchmark tests.
+7. Strengthen NormReviewResult validator tests.
+
+Add tests proving rejection of:
+
+- unknown top-level field
+- unknown taskIrSummary field
+- unknown artifactRequirementSummary field
+- unknown gateSummary field
+- unknown proofSummary field
+- unknown source field
+- invalid taskIrSummary field type
+- invalid artifactRequirementSummary count type
+- invalid artifactIds item type
+- invalid gateSummary count type
+- invalid proofSummary status
+- invalid proofSummary gapCount type
+- non-string traceEventIds item
+- raw command output sentinel
+- diff body sentinel
+- report body sentinel
+- context bundle body sentinel
+- host final answer sentinel
+- paper body sentinel
+- source snippet sentinel
+- review note sentinel
+
+8. Strengthen benchmark validation.
 
 Cross-domain benchmark tests must prove:
 
 - all 23 case artifact directories contain norm-review-result.json
-- every norm-review-result.json validates
+- every norm-review-result.json is parsed
+- every parsed norm-review-result.json passes validateNormReviewResult
 - every norm-review-result.json is metadata-only
+- sidecar-result artifactPaths.normReviewResult equals norm-review-result.json
+- sidecar-result does not inline NormReviewResult body fields
 - benchmark verdict totals remain unchanged
 - generated benchmark verdict meaning remains unchanged
 
 Do not add new benchmark metrics in this patch.
-Only add validation assertions needed for v0.32 correctness.
 
-8. Update README.
+9. Preserve README behavior note.
 
-Add a short current-behavior note only.
-
-It must say:
+README must keep a short current-behavior note saying:
 
 - sidecar runs emit norm-review-result.json
 - norm-review-result.json is an audit artifact
@@ -148,7 +268,7 @@ It must say:
 
 Do not add broad architecture rewrites.
 
-9. Preserve boundaries.
+10. Preserve boundaries.
 
 Do not change:
 
@@ -166,17 +286,16 @@ Do not change:
 - benchmark verdict totals
 - generated benchmark verdict meaning
 
-10. Allowed files.
+11. Allowed files.
 
 Keep changes focused in:
 
 - GOAL.md
-- README.md
+- README.md only if the current note needs a small correction
 - src/contracts/norm-review-result-contracts.ts
-- src/contracts/sidecar-contracts.ts
-- src/contracts/sidecar-result-contracts.ts
-- src/runtime/sidecar-check-run.ts
-- src/engine/norm-review-result.ts only if validation integration requires it
+- src/contracts/sidecar-contracts.ts only if tests expose a contract issue
+- src/contracts/sidecar-result-contracts.ts only if tests expose a result issue
+- src/runtime/sidecar-check-run.ts only if validation integration needs a small correction
 - test/contracts
 - test/runtime
 - test/benchmark
@@ -188,7 +307,7 @@ Do not add external verifier integrations.
 Do not add database, daemon, UI, server, or remote service work.
 Do not add files or content containing the user-specified development-only wording.
 
-11. Verification.
+12. Verification.
 
 Run:
 
@@ -209,4 +328,4 @@ gh run view
 If local checks fail, the milestone is not complete.
 If GitHub Actions cannot be confirmed passing, report the exact output and do not claim CI passed.
 Commit only if all requirements are complete and all checks pass.
-Use a concise commit message for v0.32.1 NormReviewResult validation.
+Use a concise commit message for v0.32.2 strict NormReviewResult validation.

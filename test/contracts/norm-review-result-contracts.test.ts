@@ -17,36 +17,89 @@ function validResult() {
   });
 }
 
-describe("v0.32.1 - NormReviewResult validation", () => {
-  it("validates a well-formed NormReviewResult", () => {
+describe("v0.32.2 - NormReviewResult deep validation", () => {
+  it("validates well-formed result", () => {
     expect(() => validateNormReviewResult(validResult())).not.toThrow();
   });
 
-  it("rejects missing required fields", () => {
+  // Top-level
+  it("rejects missing required field", () => {
     const bad = { ...validResult() };
     delete (bad as Record<string, unknown>).reviewId;
     expect(() => validateNormReviewResult(bad)).toThrow("reviewId");
   });
 
-  it("rejects unknown top-level fields", () => {
+  it("rejects unknown top-level field", () => {
     const bad = { ...validResult(), extraField: 123 };
     expect(() => validateNormReviewResult(bad)).toThrow("unknown field");
   });
 
-  it("rejects invalid status value", () => {
+  it("rejects invalid status", () => {
     const bad = { ...validResult(), status: "not-a-status" };
     expect(() => validateNormReviewResult(bad)).toThrow("status must be one of");
   });
 
-  it("rejects non-array traceEventIds", () => {
-    const bad = { ...validResult(), traceEventIds: "not-array" };
-    expect(() => validateNormReviewResult(bad)).toThrow("traceEventIds must be array");
+  // taskIrSummary
+  it("rejects unknown field in taskIrSummary", () => {
+    const bad = validResult() as Record<string, unknown>;
+    (bad.taskIrSummary as Record<string, unknown>).extra = 1;
+    expect(() => validateNormReviewResult(bad)).toThrow("taskIrSummary unknown field");
   });
 
-  it("traceEventIds contains only strings (ids-only, not full bodies)", () => {
-    const result = validResult();
-    const validated = validateNormReviewResult(result);
-    expect(Array.isArray(validated.traceEventIds)).toBe(true);
+  it("rejects malformed taskIrSummary type", () => {
+    const bad = { ...validResult(), taskIrSummary: "not-object" };
+    expect(() => validateNormReviewResult(bad)).toThrow("taskIrSummary must be an object");
+  });
+
+  // artifactRequirementSummary
+  it("rejects unknown field in artifactRequirementSummary", () => {
+    const bad = validResult() as Record<string, unknown>;
+    (bad.artifactRequirementSummary as Record<string, unknown>).extra = 1;
+    expect(() => validateNormReviewResult(bad)).toThrow("artifactRequirementSummary unknown field");
+  });
+
+  it("rejects malformed artifactRequirementSummary field types", () => {
+    const bad = validResult() as Record<string, unknown>;
+    (bad.artifactRequirementSummary as Record<string, unknown>).total = "not-number";
+    expect(() => validateNormReviewResult(bad)).toThrow("must be a number");
+  });
+
+  it("rejects non-array artifactIds", () => {
+    const bad = validResult() as Record<string, unknown>;
+    (bad.artifactRequirementSummary as Record<string, unknown>).artifactIds = "not-array";
+    expect(() => validateNormReviewResult(bad)).toThrow("artifactIds must be array");
+  });
+
+  // gateSummary
+  it("rejects unknown field in gateSummary", () => {
+    const bad = validResult() as Record<string, unknown>;
+    (bad.gateSummary as Record<string, unknown>).extra = 1;
+    expect(() => validateNormReviewResult(bad)).toThrow("gateSummary unknown field");
+  });
+
+  it("rejects malformed gateSummary field types", () => {
+    const bad = validResult() as Record<string, unknown>;
+    (bad.gateSummary as Record<string, unknown>).total = "x";
+    expect(() => validateNormReviewResult(bad)).toThrow("must be a number");
+  });
+
+  // proofSummary
+  it("rejects unknown field in proofSummary", () => {
+    const bad = validResult() as Record<string, unknown>;
+    (bad.proofSummary as Record<string, unknown>).extra = 1;
+    expect(() => validateNormReviewResult(bad)).toThrow("proofSummary unknown field");
+  });
+
+  it("rejects invalid proofSummary status", () => {
+    const bad = validResult() as Record<string, unknown>;
+    (bad.proofSummary as Record<string, unknown>).status = "not-a-proof-status";
+    expect(() => validateNormReviewResult(bad)).toThrow("proofSummary.status must be one of");
+  });
+
+  it("rejects non-number gapCount", () => {
+    const bad = validResult() as Record<string, unknown>;
+    (bad.proofSummary as Record<string, unknown>).gapCount = "x";
+    expect(() => validateNormReviewResult(bad)).toThrow("must be a number");
   });
 
   it("proofSummary is optional", () => {
@@ -63,11 +116,53 @@ describe("v0.32.1 - NormReviewResult validation", () => {
     expect(() => validateNormReviewResult(result)).not.toThrow();
   });
 
+  // source
+  it("rejects unknown field in source", () => {
+    const bad = validResult() as Record<string, unknown>;
+    (bad.source as Record<string, unknown>).extra = 1;
+    expect(() => validateNormReviewResult(bad)).toThrow("source unknown field");
+  });
+
+  it("rejects missing source.kind", () => {
+    const bad = validResult() as Record<string, unknown>;
+    delete (bad.source as Record<string, unknown>).kind;
+    expect(() => validateNormReviewResult(bad)).toThrow("source.kind");
+  });
+
+  // traceEventIds
+  it("rejects non-string traceEventIds items", () => {
+    const bad = { ...validResult(), traceEventIds: [123] };
+    expect(() => validateNormReviewResult(bad)).toThrow("traceEventIds items must be strings");
+  });
+
+  // Raw content carriers
+  it("rejects RAW_DATASET_SENTINEL in nested field", () => {
+    const bad = validResult() as Record<string, unknown>;
+    (bad.taskIrSummary as Record<string, unknown>).taskId = "RAW_DATASET_SENTINEL x";
+    expect(() => validateNormReviewResult(bad)).toThrow("raw content sentinel");
+  });
+
+  it("rejects diff --git in nested field", () => {
+    const bad = validResult() as Record<string, unknown>;
+    (bad.taskIrSummary as Record<string, unknown>).domain = "diff --git data";
+    expect(() => validateNormReviewResult(bad)).toThrow("raw content sentinel");
+  });
+
+  it("rejects Host final answer body sentinel", () => {
+    const bad = validResult() as Record<string, unknown>;
+    bad.reviewId = "Host final answer body should not prove this review + extra";
+    expect(() => validateNormReviewResult(bad)).toThrow("raw content sentinel");
+  });
+
+  it("rejects large body (>100KB)", () => {
+    const bad = validResult() as Record<string, unknown>;
+    bad.reviewId = "x".repeat(100_000);
+    expect(() => validateNormReviewResult(bad)).toThrow("compact");
+  });
+
   it("result is metadata-only", () => {
-    const result = validResult();
-    const json = JSON.stringify(result);
+    const json = JSON.stringify(validResult());
     expect(json).not.toContain("RAW_DATASET_SENTINEL");
-    expect(json).not.toContain("RAW_PAPER_BODY_SENTINEL");
     expect(json).not.toContain("diff --git");
     expect(json).not.toContain("Host final answer");
   });

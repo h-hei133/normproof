@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runSidecarCli } from "../../src/adapters/sidecar-file/cli.js";
 import { runSidecarCheck } from "../../src/runtime/sidecar-check-run.js";
+import { validateNormReviewResult } from "../../src/contracts/norm-review-result-contracts.js";
 
 const manifest = {
   version: "0.5" as const,
@@ -23,6 +24,7 @@ const requiredArtifacts = [
   "open-obligations-summary.json",
   "report.md",
   "context-bundle.json",
+  "norm-review-result.json",
   "evidence/run-trace.jsonl",
   "sidecar-result.json"
 ] as const;
@@ -177,6 +179,7 @@ describe("public sidecar CLI", () => {
           report: "report.md",
           runTrace: "evidence/run-trace.jsonl",
           contextBundle: "context-bundle.json",
+          normReviewResult: "norm-review-result.json",
           sidecarResult: "sidecar-result.json"
         },
         hostClaim: {
@@ -197,6 +200,17 @@ describe("public sidecar CLI", () => {
         "normproof.context-bundle",
         "openObligationCards"
       ]);
+
+      // Validate norm-review-result.json contract and metadata-only safety
+      const nrrText = await readFile(join(fixture.outputDir, "norm-review-result.json"), "utf8");
+      const nrr = JSON.parse(nrrText);
+      validateNormReviewResult(nrr);
+
+      // Sidecar-result exposes artifactPaths.normReviewResult, never inlines body
+      const sidecarResult = result as { artifactPaths: Record<string, string> };
+      expect(sidecarResult.artifactPaths.normReviewResult).toBe("norm-review-result.json");
+      expect(JSON.stringify(result)).not.toContain("taskIrSummary");
+      expect(JSON.stringify(result)).not.toContain("artifactRequirementSummary");
     } finally {
       await rm(fixture.rootDir, { recursive: true, force: true });
     }

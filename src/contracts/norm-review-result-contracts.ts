@@ -62,44 +62,146 @@ const VALID_STATUSES: ReadonlySet<string> = new Set([
   "proof_proven"
 ]);
 
+const VALID_PROOF_STATUSES: ReadonlySet<string> = new Set(["proof_proven", "proof_not_proven", "proof_failed"]);
+
+const TOP_KEYS = new Set(["reviewId", "taskId", "normProfileId", "taskIrSummary",
+  "artifactRequirementSummary", "gateSummary", "proofSummary", "traceEventIds", "status", "source"]);
+
+const TASK_IR_KEYS = new Set(["taskId", "domain", "mode", "riskLevel", "mutationAllowed", "normProfileId"]);
+const ARTIFACT_REQ_KEYS = new Set(["total", "present", "missing", "invalid", "artifactIds"]);
+const GATE_KEYS = new Set(["total", "pass", "fail", "warn", "notApplicable", "blockingFail"]);
+const PROOF_KEYS = new Set(["status", "verdictStatus", "gapCount"]);
+const SOURCE_KEYS = new Set(["kind", "detail"]);
+
+const FORBIDDEN_SENTINELS: readonly string[] = [
+  "RAW_DATASET_SENTINEL",
+  "RAW_PAPER_BODY_SENTINEL",
+  "RAW_SOURCE_SNIPPET_SENTINEL",
+  "RAW_REVIEW_NOTE_SENTINEL",
+  "RAW_COMMAND_OUTPUT_SENTINEL",
+  "Host final answer body should not prove this review",
+  "dataset rows should never be copied",
+  "All tests passed",
+  "Changes not staged for commit",
+  "diff --git",
+  "# NormProof Report",
+  "# NormProof Software Benchmark"
+];
+
+function rejectUnknown(obj: Record<string, unknown>, allowed: ReadonlySet<string>, name: string): void {
+  for (const key of Object.keys(obj)) {
+    if (!allowed.has(key)) throw new Error(`${name} unknown field: ${key}`);
+  }
+}
+
+function rejectSentinels(json: string, name: string): void {
+  for (const sentinel of FORBIDDEN_SENTINELS) {
+    if (json.includes(sentinel)) {
+      throw new Error(`${name} must not contain raw content sentinel: ${sentinel}`);
+    }
+  }
+}
+
+function requireObj(value: unknown, name: string): Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(`${name} must be an object`);
+  }
+  return value as Record<string, unknown>;
+}
+
+function requireStr(value: unknown, required: boolean, name: string): string {
+  if (typeof value !== "string" || (required && value.length === 0)) {
+    throw new Error(`${name} must be${required ? " non-empty" : ""} string`);
+  }
+  return value;
+}
+
+function requireNum(value: unknown, name: string): number {
+  if (typeof value !== "number") throw new Error(`${name} must be a number`);
+  return value;
+}
+
+function requireBool(value: unknown, name: string): boolean {
+  if (typeof value !== "boolean") throw new Error(`${name} must be a boolean`);
+  return value;
+}
+
 export function validateNormReviewResult(data: unknown): NormReviewResult {
-  if (typeof data !== "object" || data === null) {
-    throw new Error("NormReviewResult must be an object");
+  const obj = requireObj(data, "NormReviewResult");
+
+  rejectUnknown(obj, TOP_KEYS, "NormReviewResult");
+
+  const reviewId = requireStr(obj.reviewId, true, "NormReviewResult.reviewId");
+  const taskId = requireStr(obj.taskId, true, "NormReviewResult.taskId");
+  const normProfileId = requireStr(obj.normProfileId, true, "NormReviewResult.normProfileId");
+
+  const status = requireStr(obj.status, true, "NormReviewResult.status");
+  if (!VALID_STATUSES.has(status)) {
+    throw new Error(`NormReviewResult.status must be one of ${[...VALID_STATUSES].join(", ")}, got: ${status}`);
   }
-  const obj = data as Record<string, unknown>;
 
-  for (const key of ["reviewId", "taskId", "normProfileId", "taskIrSummary",
-    "artifactRequirementSummary", "gateSummary", "traceEventIds", "status", "source"]) {
-    if (!(key in obj)) throw new Error(`NormReviewResult missing required field: ${key}`);
+  // Validate taskIrSummary
+  const taskIrObj = requireObj(obj.taskIrSummary, "NormReviewResult.taskIrSummary");
+  rejectUnknown(taskIrObj, TASK_IR_KEYS, "NormReviewResult.taskIrSummary");
+  const taskIrId = requireStr(taskIrObj.taskId, true, "NormReviewResult.taskIrSummary.taskId");
+  const domain = requireStr(taskIrObj.domain, true, "NormReviewResult.taskIrSummary.domain");
+  const mode = requireStr(taskIrObj.mode, true, "NormReviewResult.taskIrSummary.mode");
+  const riskLevel = requireStr(taskIrObj.riskLevel, true, "NormReviewResult.taskIrSummary.riskLevel");
+  const mutationAllowed = requireBool(taskIrObj.mutationAllowed, "NormReviewResult.taskIrSummary.mutationAllowed");
+  const taskIrNormProfileId = requireStr(taskIrObj.normProfileId, true, "NormReviewResult.taskIrSummary.normProfileId");
+
+  // Validate artifactRequirementSummary
+  const artifactObj = requireObj(obj.artifactRequirementSummary, "NormReviewResult.artifactRequirementSummary");
+  rejectUnknown(artifactObj, ARTIFACT_REQ_KEYS, "NormReviewResult.artifactRequirementSummary");
+  requireNum(artifactObj.total, "NormReviewResult.artifactRequirementSummary.total");
+  requireNum(artifactObj.present, "NormReviewResult.artifactRequirementSummary.present");
+  requireNum(artifactObj.missing, "NormReviewResult.artifactRequirementSummary.missing");
+  requireNum(artifactObj.invalid, "NormReviewResult.artifactRequirementSummary.invalid");
+  if (!Array.isArray(artifactObj.artifactIds)) throw new Error("NormReviewResult.artifactRequirementSummary.artifactIds must be array");
+  for (const id of artifactObj.artifactIds) {
+    if (typeof id !== "string") throw new Error("NormReviewResult.artifactRequirementSummary.artifactIds items must be strings");
   }
 
-  if (typeof obj.reviewId !== "string" || obj.reviewId.length === 0) throw new Error("NormReviewResult.reviewId must be non-empty string");
-  if (typeof obj.taskId !== "string" || obj.taskId.length === 0) throw new Error("NormReviewResult.taskId must be non-empty string");
-  if (typeof obj.normProfileId !== "string" || obj.normProfileId.length === 0) throw new Error("NormReviewResult.normProfileId must be non-empty string");
-  if (typeof obj.status !== "string" || !VALID_STATUSES.has(obj.status)) throw new Error(`NormReviewResult.status must be one of ${[...VALID_STATUSES].join(", ")}`);
+  // Validate gateSummary
+  const gateObj = requireObj(obj.gateSummary, "NormReviewResult.gateSummary");
+  rejectUnknown(gateObj, GATE_KEYS, "NormReviewResult.gateSummary");
+  requireNum(gateObj.total, "NormReviewResult.gateSummary.total");
+  requireNum(gateObj.pass, "NormReviewResult.gateSummary.pass");
+  requireNum(gateObj.fail, "NormReviewResult.gateSummary.fail");
+  requireNum(gateObj.warn, "NormReviewResult.gateSummary.warn");
+  requireNum(gateObj.notApplicable, "NormReviewResult.gateSummary.notApplicable");
+  requireNum(gateObj.blockingFail, "NormReviewResult.gateSummary.blockingFail");
 
+  // Validate proofSummary (optional)
+  if (obj.proofSummary !== undefined) {
+    const proofObj = requireObj(obj.proofSummary, "NormReviewResult.proofSummary");
+    rejectUnknown(proofObj, PROOF_KEYS, "NormReviewResult.proofSummary");
+    const proofStatus = requireStr(proofObj.status, true, "NormReviewResult.proofSummary.status");
+    if (!VALID_PROOF_STATUSES.has(proofStatus)) {
+      throw new Error(`NormReviewResult.proofSummary.status must be one of ${[...VALID_PROOF_STATUSES].join(", ")}`);
+    }
+    requireStr(proofObj.verdictStatus, false, "NormReviewResult.proofSummary.verdictStatus");
+    requireNum(proofObj.gapCount, "NormReviewResult.proofSummary.gapCount");
+  }
+
+  // Validate traceEventIds
   if (!Array.isArray(obj.traceEventIds)) throw new Error("NormReviewResult.traceEventIds must be array");
   for (const id of obj.traceEventIds) {
     if (typeof id !== "string") throw new Error("NormReviewResult.traceEventIds items must be strings");
   }
 
-  if (typeof obj.taskIrSummary !== "object" || obj.taskIrSummary === null) throw new Error("NormReviewResult.taskIrSummary must be object");
-  if (typeof obj.artifactRequirementSummary !== "object" || obj.artifactRequirementSummary === null) throw new Error("NormReviewResult.artifactRequirementSummary must be object");
-  if (typeof obj.gateSummary !== "object" || obj.gateSummary === null) throw new Error("NormReviewResult.gateSummary must be object");
-  if (typeof obj.source !== "object" || obj.source === null) throw new Error("NormReviewResult.source must be object");
-
-  // Reject unknown top-level fields
-  const allowed = new Set(["reviewId", "taskId", "normProfileId", "taskIrSummary",
-    "artifactRequirementSummary", "gateSummary", "proofSummary", "traceEventIds", "status", "source"]);
-  for (const key of Object.keys(obj)) {
-    if (!allowed.has(key)) throw new Error(`NormReviewResult unknown field: ${key}`);
+  // Validate source
+  const sourceObj = requireObj(obj.source, "NormReviewResult.source");
+  rejectUnknown(sourceObj, SOURCE_KEYS, "NormReviewResult.source");
+  requireStr(sourceObj.kind, true, "NormReviewResult.source.kind");
+  if (sourceObj.detail !== undefined) {
+    requireStr(sourceObj.detail, false, "NormReviewResult.source.detail");
   }
 
-  // Metadata-only: no raw evidence bodies, command output, or large bodies
+  // Metadata-only safety
   const json = JSON.stringify(obj);
   if (json.length > 100_000) throw new Error("NormReviewResult must be compact (<100KB)");
-  if (json.includes("RAW_DATASET_SENTINEL")) throw new Error("NormReviewResult must not contain raw evidence body");
-  if (json.includes("Host final answer body")) throw new Error("NormReviewResult must not contain host final answer body");
+  rejectSentinels(json, "NormReviewResult");
 
   return obj as unknown as NormReviewResult;
 }
