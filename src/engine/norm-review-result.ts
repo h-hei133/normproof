@@ -1,6 +1,6 @@
 import { compactText, COMPACT_TEXT_MAX, COMPACT_SOURCE_DETAIL_MAX } from "../contracts/compact-text.js";
 import type { ArtifactRequirement, ArtifactRequirementSummary } from "../contracts/artifact-requirement-contracts.js";
-import type { GateRunSummary } from "../contracts/gate-contracts.js";
+import type { GateResult, GateRunSummary } from "../contracts/gate-contracts.js";
 import type { GateSummary, NormReviewInput, NormReviewResult, ReviewStatus, TaskIrSummary } from "../contracts/norm-review-result-contracts.js";
 import type { ProofSummary, TraceEvent, TraceEventType, TraceSource, TraceStatus } from "../contracts/trace-contracts.js";
 import type { TaskIR } from "../contracts/task-ir-contracts.js";
@@ -83,19 +83,28 @@ export function buildArtifactRequirementCompiledEvent(
   );
 }
 
+function gateStatusToTraceStatus(status: GateResult["status"]): TraceStatus {
+  switch (status) {
+    case "pass": return "ok";
+    case "warn": return "warn";
+    case "fail": return "error";
+    case "not_applicable": return "warn";
+  }
+}
+
 export function buildGateEvaluatedEvent(
   taskIR: TaskIR,
-  gateId: string,
-  gateRun: GateRunSummary,
+  gateResult: GateResult,
   reason?: string
 ): TraceEvent {
+  const traceStatus = gateStatusToTraceStatus(gateResult.status);
   return buildEvent(
     "gate_evaluated",
     safeSource("gate-engine"),
     taskIR.taskId,
-    gateRun.blockingFailCount > 0 ? "error" : "ok",
-    reason ?? `Gates: ${gateRun.passCount}P ${gateRun.failCount}F ${gateRun.blockingFailCount}BF`,
-    { relatedGateId: gateId }
+    traceStatus,
+    reason ?? `Gate ${compactText(gateResult.id, COMPACT_SOURCE_DETAIL_MAX, "gateId")} evaluated: ${gateResult.status}`,
+    { relatedGateId: gateResult.id }
   );
 }
 
