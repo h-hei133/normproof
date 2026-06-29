@@ -1,8 +1,8 @@
-# v0.32.3 Goal: Finish NormReviewResult Strict Contract Pinning
+# v0.32.4 Goal: Complete NormReviewResult Contract Pinning With No Remaining Gaps
 
 Purpose:
 
-Finish the remaining v0.32.2 blockers without expanding scope.
+Finish all remaining v0.32.x blockers. Do not stop while any listed item is incomplete.
 
 Core rule:
 
@@ -12,35 +12,11 @@ It does not close obligations.
 It does not decide terminal truth.
 It must not change verdict, ledger, proof gaps, enforcement, context bundle proof-source behavior, or RunInputs.
 
-Required fixes:
+Blocking requirements:
 
-1. Enforce non-negative integers.
+1. Complete forbidden sentinel coverage.
 
-Update validateNormReviewResult so these fields must be non-negative integers:
-
-- artifactRequirementSummary.total
-- artifactRequirementSummary.present
-- artifactRequirementSummary.missing
-- artifactRequirementSummary.invalid
-- gateSummary.total
-- gateSummary.pass
-- gateSummary.fail
-- gateSummary.warn
-- gateSummary.notApplicable
-- gateSummary.blockingFail
-- proofSummary.gapCount
-
-Reject:
-
-- negative numbers
-- decimals
-- NaN
-- Infinity
-- non-number values
-
-2. Complete forbidden raw content sentinel coverage.
-
-validateNormReviewResult must reject every listed sentinel:
+validateNormReviewResult must reject every exact sentinel below:
 
 - RAW_DATASET_SENTINEL
 - RAW_PAPER_BODY_SENTINEL
@@ -55,17 +31,29 @@ validateNormReviewResult must reject every listed sentinel:
 - # NormProof Software Benchmark
 - normproof.context-bundle
 - openObligationCards
+- terminalVerdictStatus
 - Host final answer body
+- Host final answer body should not prove this review
 - Changed src/fix.ts and ran npm test.
 - All tests passed
 - Changes not staged for commit
 - dataset rows should never be copied
 
+Do not remove existing sentinel coverage.
 Keep compact size rejection.
+Keep deep nested unknown-field rejection.
+Keep non-negative integer validation.
 
-3. Strengthen validator tests.
+2. Add exact sentinel rejection tests.
 
-Add focused tests proving validateNormReviewResult rejects:
+NormReviewResult validator tests must include one focused rejection test for each exact sentinel listed in requirement 1.
+
+Do not merge them into one vague test.
+Use a table-driven test if desired, but every exact sentinel must appear in the test data.
+
+3. Keep integer validation pinned.
+
+NormReviewResult validator tests must continue proving rejection of:
 
 - negative artifactRequirementSummary count
 - decimal artifactRequirementSummary count
@@ -75,66 +63,24 @@ Add focused tests proving validateNormReviewResult rejects:
 - decimal gateSummary count
 - negative proofSummary gapCount
 - decimal proofSummary gapCount
-- COMMAND_OUTPUT_SENTINEL
-- DIFF_CONTENT_SENTINEL
-- HOST_FINAL_ANSWER_SENTINEL
-- normproof.context-bundle
-- openObligationCards
-- # NormProof Report
-- Changed src/fix.ts and ran npm test.
-- RAW_PAPER_BODY_SENTINEL
-- RAW_SOURCE_SNIPPET_SENTINEL
-- RAW_REVIEW_NOTE_SENTINEL
 
-4. Strengthen public sidecar CLI tests.
+4. Strengthen benchmark no-inline assertions.
 
-The proven public sidecar CLI test must also assert sidecar-result does not inline:
+Cross-domain benchmark tests must prove for generated sidecar-result.json:
 
-- gateSummary
-- proofSummary
-- traceEventIds
-
-It must keep existing assertions for:
-
-- norm-review-result.json is a required artifact
-- generated norm-review-result.json passes validateNormReviewResult
-- sidecar-result artifactPaths.normReviewResult equals norm-review-result.json
-- sidecar-result does not inline taskIrSummary
-- sidecar-result does not inline artifactRequirementSummary
-- terminal verdict is unchanged
-- host claim is not proof
-
-5. Strengthen sidecar contract and result tests.
-
-Add or update focused tests proving:
-
-- SIDECAR_ARTIFACT_PATHS.normReviewResult equals norm-review-result.json
-- validateSidecarCheckOutput requires artifactPaths.normReviewResult
-- stale sidecar output without normReviewResult is rejected
-- buildSidecarResultFile exposes artifactPaths.normReviewResult
-- buildSidecarResultFile does not include NormReviewResult body fields
-- buildSidecarResultFile does not include taskIrSummary
-- buildSidecarResultFile does not include artifactRequirementSummary
-- buildSidecarResultFile does not include gateSummary
-- buildSidecarResultFile does not include proofSummary
-- buildSidecarResultFile does not include traceEventIds
-
-6. Strengthen benchmark validation.
-
-Cross-domain benchmark tests must import validateNormReviewResult.
-
-For all 23 generated case artifact directories, tests must prove:
-
-- norm-review-result.json exists
-- norm-review-result.json parses
-- parsed norm-review-result.json passes validateNormReviewResult
-- norm-review-result.json is metadata-only
-- sidecar-result artifactPaths.normReviewResult equals norm-review-result.json
+- artifactPaths.normReviewResult equals norm-review-result.json
 - sidecar-result does not inline taskIrSummary
 - sidecar-result does not inline artifactRequirementSummary
 - sidecar-result does not inline gateSummary
 - sidecar-result does not inline proofSummary
 - sidecar-result does not inline traceEventIds
+
+Cross-domain benchmark tests must also prove for all 23 generated case artifact directories:
+
+- norm-review-result.json exists
+- norm-review-result.json parses
+- parsed norm-review-result.json passes validateNormReviewResult
+- norm-review-result.json is metadata-only
 
 Benchmark verdict totals must remain unchanged:
 
@@ -145,16 +91,52 @@ Benchmark verdict totals must remain unchanged:
 
 Do not add new benchmark metrics in this patch.
 
-7. Preserve emitted artifact validation.
+5. Add direct sidecar-result contract tests.
 
-runSidecarCheck must continue to validate NormReviewResult before writing norm-review-result.json.
+Add focused tests that call buildSidecarResultFile directly.
+
+They must prove:
+
+- buildSidecarResultFile exposes artifactPaths.normReviewResult as norm-review-result.json
+- buildSidecarResultFile does not include taskIrSummary
+- buildSidecarResultFile does not include artifactRequirementSummary
+- buildSidecarResultFile does not include gateSummary
+- buildSidecarResultFile does not include proofSummary
+- buildSidecarResultFile does not include traceEventIds
+
+6. Keep sidecar output contract tests pinned.
+
+Sidecar contract tests must continue proving:
+
+- SIDECAR_ARTIFACT_PATHS.normReviewResult equals norm-review-result.json
+- validateSidecarCheckOutput requires artifactPaths.normReviewResult
+- stale sidecar output without normReviewResult is rejected
+
+7. Keep public sidecar CLI tests pinned.
+
+Public sidecar CLI tests must continue proving:
+
+- norm-review-result.json is a required artifact
+- generated norm-review-result.json passes validateNormReviewResult
+- sidecar-result artifactPaths.normReviewResult equals norm-review-result.json
+- sidecar-result does not inline taskIrSummary
+- sidecar-result does not inline artifactRequirementSummary
+- sidecar-result does not inline gateSummary
+- sidecar-result does not inline proofSummary
+- sidecar-result does not inline traceEventIds
+- host claim is not proof
+- terminal verdict is unchanged
+
+8. Preserve emitted artifact validation.
+
+runSidecarCheck must continue validating NormReviewResult before writing norm-review-result.json.
 
 If validation fails, sidecar output generation must fail with a clear error.
 Do not silently write invalid norm-review-result.json.
 
-8. Preserve artifact requirement source fix.
+9. Preserve artifact requirement source fix.
 
-artifactRequirementSummary must continue to derive required artifact ids from ledger obligation evidenceIds.
+artifactRequirementSummary must continue deriving required artifact ids from ledger obligation evidenceIds.
 
 Rules:
 
@@ -165,7 +147,7 @@ Rules:
 - preserve requiredAuthority when available
 - use A0 fallback only when no authority metadata exists
 
-9. Preserve README behavior note.
+10. Preserve README behavior note.
 
 README must keep a short current-behavior note saying:
 
@@ -176,7 +158,7 @@ README must keep a short current-behavior note saying:
 
 Do not add broad architecture rewrites.
 
-10. Preserve boundaries.
+11. Preserve boundaries.
 
 Do not change:
 
@@ -194,15 +176,14 @@ Do not change:
 - benchmark verdict totals
 - generated benchmark verdict meaning
 
-11. Allowed files.
+12. Allowed files.
 
 Keep changes focused in:
 
 - GOAL.md
 - README.md only if the current note needs a small correction
 - src/contracts/norm-review-result-contracts.ts
-- src/contracts/sidecar-contracts.ts only if tests expose a contract issue
-- src/contracts/sidecar-result-contracts.ts only if tests expose a result issue
+- src/contracts/sidecar-result-contracts.ts only if direct tests expose an issue
 - test/contracts
 - test/runtime
 - test/benchmark
@@ -214,9 +195,9 @@ Do not add external verifier integrations.
 Do not add database, daemon, UI, server, or remote service work.
 Do not add files or content containing the user-specified development-only wording.
 
-12. Verification.
+13. Verification.
 
-Run:
+Run all checks below and do not continue to completion until every one passes:
 
 npm run typecheck
 npm test
@@ -232,7 +213,8 @@ gh run watch
 gh run list --limit 5
 gh run view
 
-If local checks fail, the milestone is not complete.
+If any local check fails, fix it and rerun the full local verification list.
+If GitHub Actions fails, fix it, rerun the full local verification list, push, and rerun GitHub Actions.
 If GitHub Actions cannot be confirmed passing, report the exact output and do not claim CI passed.
-Commit only if all requirements are complete and all checks pass.
-Use a concise commit message for v0.32.3 NormReviewResult contract pinning.
+Commit only after every GOAL.md item is complete and all local checks pass.
+Use a concise commit message for v0.32.4 complete NormReviewResult contract pinning.

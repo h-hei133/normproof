@@ -376,8 +376,12 @@ describe("cross-domain review benchmark", () => {
       expect(sidecarResult.artifactPaths).toBeDefined();
       expect(sidecarResult.artifactPaths.normReviewResult).toBe("norm-review-result.json");
 
-      // Body is NOT inlined in sidecar-result (no taskIrSummary, no review fields)
+      // Body is NOT inlined in sidecar-result
       expect(sidecarResultText).not.toContain("taskIrSummary");
+      expect(sidecarResultText).not.toContain("artifactRequirementSummary");
+      expect(sidecarResultText).not.toContain("gateSummary");
+      expect(sidecarResultText).not.toContain("proofSummary");
+      expect(sidecarResultText).not.toContain("traceEventIds");
     } finally {
       await rm(outputDir, { recursive: true, force: true });
     }

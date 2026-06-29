@@ -4,6 +4,7 @@ import {
   validateSidecarCheckInput,
   validateSidecarCheckOutput
 } from "../../src/contracts/sidecar-contracts.js";
+import { buildSidecarResultFile } from "../../src/contracts/sidecar-result-contracts.js";
 
 const manifest = {
   version: "0.5" as const,
@@ -408,5 +409,20 @@ describe("v0.32.3 - normReviewResult in sidecar contract", () => {
     expect(json).not.toContain("taskIrSummary");
     expect(json).not.toContain("artifactRequirementSummary");
     expect(json).not.toContain("gateSummary");
+  });
+
+  it("buildSidecarResultFile exposes artifactPaths.normReviewResult", () => {
+    const result = buildSidecarResultFile(null);
+    expect(result.artifactPaths.normReviewResult).toBe("norm-review-result.json");
+  });
+
+  it("buildSidecarResultFile does not inline NormReviewResult body fields", () => {
+    const result = buildSidecarResultFile(null);
+    const json = JSON.stringify(result);
+    expect(json).not.toContain("taskIrSummary");
+    expect(json).not.toContain("artifactRequirementSummary");
+    expect(json).not.toContain("gateSummary");
+    expect(json).not.toContain("proofSummary");
+    expect(json).not.toContain("traceEventIds");
   });
 });

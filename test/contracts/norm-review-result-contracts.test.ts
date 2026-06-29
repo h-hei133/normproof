@@ -240,6 +240,24 @@ describe("v0.32.2 - NormReviewResult deep validation", () => {
     expect(() => validateNormReviewResult(bad)).toThrow("raw content sentinel");
   });
 
+  it("rejects COMMAND_OUTPUT_SENTINEL", () => {
+    const bad = validResult() as Record<string, unknown>;
+    bad.reviewId = "COMMAND_OUTPUT_SENTINEL in text";
+    expect(() => validateNormReviewResult(bad)).toThrow("raw content sentinel");
+  });
+
+  it("rejects DIFF_CONTENT_SENTINEL", () => {
+    const bad = validResult() as Record<string, unknown>;
+    bad.reviewId = "DIFF_CONTENT_SENTINEL found here";
+    expect(() => validateNormReviewResult(bad)).toThrow("raw content sentinel");
+  });
+
+  it("rejects HOST_FINAL_ANSWER_SENTINEL", () => {
+    const bad = validResult() as Record<string, unknown>;
+    bad.reviewId = "HOST_FINAL_ANSWER_SENTINEL detected";
+    expect(() => validateNormReviewResult(bad)).toThrow("raw content sentinel");
+  });
+
   it("result is metadata-only", () => {
     const json = JSON.stringify(validResult());
     expect(json).not.toContain("RAW_DATASET_SENTINEL");
