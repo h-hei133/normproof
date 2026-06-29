@@ -1,92 +1,171 @@
-# v0.30.2 Goal: Artifact Requirement Metadata Safety Patch
+# v0.31 Goal: Gate Trace and Norm Review Result
 
-This is a narrow patch milestone on top of v0.30.1.
+This milestone connects the v0.29 Gate Engine and v0.30 Task IR plus Artifact Requirement Compiler into a typed review trace.
 
-Do not expand product scope.
-Do not add new runtime layers.
-Do not add new domains.
-Do not add host adapter work.
-Do not change proof-kernel verdict behavior.
+It must not change proof-kernel verdict behavior.
+It must not change RunInputs.
+It must not turn diagnostics into proof sources.
 
-Purpose:
+Core outcome:
 
-Fix the remaining v0.30.1 metadata-only gap in Artifact Requirement Compiler.
+NormProof can emit a compact Norm Review Result that combines:
 
-Required fixes:
+- Task IR summary
+- Artifact Requirement diagnostics
+- GateResult diagnostics
+- proof-kernel verdict summary
+- compact trace events
 
-1. Compact validation reason guard.
+Norm Review Result is an audit and review artifact.
+It is not a proof source.
+It does not close obligations.
+It does not decide terminal truth.
 
-CompilerValidationMeta.reason must never be copied directly into ArtifactRequirement.reason.
+Required work:
+
+1. Add trace contract.
+
+Create a focused trace contract.
+
+Trace event must include:
+
+- event id
+- event type
+- timestamp or deterministic sequence number
+- source
+- related task id
+- related gate id when applicable
+- related artifact id when applicable
+- related obligation id when applicable
+- status
+- compact reason
+
+Supported event types for v0.31 only:
+
+- task_ir_built
+- artifact_requirement_compiled
+- gate_evaluated
+- proof_summary_attached
+- review_result_built
+
+Trace event must be metadata-only.
+
+It must not contain:
+
+- raw task body
+- raw evidence body
+- raw command output
+- raw diff body
+- report body
+- context bundle body
+- host final answer body
+- arbitrary copied artifact text
+
+Use existing compact text guard for reason and source detail.
+
+2. Add Norm Review Result contract.
+
+Create a focused contract for NormReviewResult.
+
+It must include:
+
+- review id
+- task id
+- norm profile id
+- task ir summary
+- artifact requirement summary
+- gate summary
+- proof summary
+- trace event ids
+- status
+- source
+
+Supported review statuses:
+
+- passed_diagnostics
+- failed_diagnostics
+- proof_not_proven
+- proof_failed
+- proof_proven
 
 Rules:
 
-- validation reason must pass through compactText
-- forbidden content in validation reason must become sanitized marker
-- long validation reason must become truncated marker
-- short controlled validation reason must remain usable
-- validation reason must not carry raw artifact text
-- validation reason must not carry raw evidence body
-- validation reason must not carry command output
-- validation reason must not carry diff body
-- validation reason must not carry report body
-- validation reason must not carry context bundle body
-- validation reason must not carry host final answer body
+- proof summary controls proof_not_proven, proof_failed, proof_proven
+- diagnostic failures may produce failed_diagnostics only when proof summary is absent
+- diagnostics must not override proof verdict
+- proof_proven must require proof summary status proven
+- proof_not_proven must require proof summary status not_proven
+- proof_failed must require proof summary status failed
 
-2. Preserve observed authority metadata.
+3. Add runtime builder.
 
-ArtifactRequirement should preserve observed authority when evidence exists.
+Create a focused engine module that builds NormReviewResult from compact inputs.
 
-Rules:
+Inputs may include:
 
-- add observedAuthority as optional metadata
-- present A0 evidence records observedAuthority A0
-- present A3 evidence records observedAuthority A3 and still has status present
-- present A4 evidence records observedAuthority A4 and still has status present
-- missing evidence may omit observedAuthority
-- present false evidence may record observedAuthority only if already available, but status remains missing
-- observed authority must not decide terminal truth
-- observed authority must not close proof obligations
-- observed authority must not turn present evidence into invalid
-
-3. Keep invalid status strict.
-
-ArtifactRequirement status invalid must only come from explicit compact validation failure metadata.
+- Task IR
+- ArtifactRequirement array
+- GateRunSummary or GateResult array
+- compact proof summary
+- trace events
 
 Rules:
 
-- valid false metadata may produce invalid
-- valid true metadata must not produce invalid
-- missing validation metadata must not produce invalid
-- A3 or A4 authority alone must not produce invalid
-- missing evidence must stay missing even if validation metadata exists
-- present false evidence must stay missing even if validation metadata exists
+- no file system scan
+- no command execution
+- no host tool call
+- no raw evidence loading
+- no model classifier
+- no external service call
+- no RunInputs change
+- no sidecar contract change
+- no proof-kernel behavior change
 
-4. Preserve layer boundaries.
+4. Add trace builder helpers.
 
-Do not move Task IR builder back into contracts.
-Task IR contracts must remain type-only.
-Task IR builder must remain in engine.
-Artifact Requirement Compiler remains diagnostic only.
-Gate Engine remains separate.
-Proof kernel still owns verdict semantics.
+Create small deterministic helpers to build trace events for:
+
+- Task IR built
+- artifact requirement compiled
+- gate evaluated
+- proof summary attached
+- review result built
+
+Rules:
+
+- use deterministic sequence numbers for tests
+- keep event fields compact
+- apply compact text guard
+- do not copy raw artifact content
+- do not copy host final answer content
 
 5. Tests required.
 
-Add or update focused tests proving:
+Add focused tests proving:
 
-- validation reason with forbidden content is sanitized in ArtifactRequirement.reason
-- validation reason longer than compact limit is truncated in ArtifactRequirement.reason
-- short validation reason is preserved
-- valid true metadata does not produce invalid
-- missing validation metadata does not produce invalid
-- missing evidence remains missing even with validation metadata
-- present false evidence remains missing even with validation metadata
-- present A3 evidence remains present and records observedAuthority A3
-- present A4 evidence remains present and records observedAuthority A4
-- observedAuthority does not add terminal verdict fields
-- artifact requirement output remains metadata-only
-- Task IR builder is still imported from engine
-- Task IR contracts remain type-only
+- trace events are metadata-only
+- trace reason is sanitized for forbidden content
+- trace reason is truncated for long content
+- task_ir_built event links task id
+- artifact_requirement_compiled event links artifact id
+- gate_evaluated event links gate id
+- proof_summary_attached event carries only compact proof status
+- review_result_built event links review id
+- NormReviewResult includes task ir summary
+- NormReviewResult includes artifact requirement summary
+- NormReviewResult includes gate summary
+- NormReviewResult includes proof summary
+- NormReviewResult includes trace event ids
+- proof_proven requires proof summary status proven
+- proof_not_proven requires proof summary status not_proven
+- proof_failed requires proof summary status failed
+- diagnostics do not override proof summary status
+- diagnostic-only result can fail diagnostics when proof summary is absent
+- NormReviewResult does not contain raw evidence body
+- NormReviewResult does not contain host final answer body
+- NormReviewResult does not contain RunInputs fields
+- NormReviewResult does not close obligations
+- NormReviewResult does not decide terminal truth outside compact proof summary
 
 6. Preserve boundaries.
 
@@ -100,7 +179,8 @@ Do not change:
 - closure rule semantics
 - norm pack semantics
 - Gate Engine status semantics
-- Task IR public shape except if tests require no change
+- Task IR builder semantics
+- Artifact Requirement Compiler status semantics
 - context bundle proof-source semantics
 - benchmark verdict totals
 - generated benchmark artifacts
@@ -110,11 +190,12 @@ Do not change:
 Keep changes focused in:
 
 - GOAL.md
-- src/engine/artifact-requirement-compiler.ts
-- test/engine/task-ir-and-artifacts.test.ts
-- src/contracts/task-ir-contracts.ts only if type-only assertion needs no behavior
-- src/engine/task-ir-builder.ts only if import assertion needs no behavior
-- src/contracts/compact-text.ts only if no behavior change is needed except export use
+- src/contracts
+- src/engine
+- test/contracts
+- test/engine
+- README.md only if a short current-behavior note is needed
+- docs/architecture/NER_ARCHITECTURE.md only if a short current-behavior note is needed
 
 Do not add a new domain.
 Do not add a new norm pack.
@@ -136,4 +217,4 @@ git diff --cached --check
 
 If any command fails, the milestone is not complete.
 Commit only if all requirements are complete and all checks pass.
-Use a concise commit message for v0.30.2 artifact metadata safety.
+Use a concise commit message for v0.31 Gate Trace and Norm Review Result.
