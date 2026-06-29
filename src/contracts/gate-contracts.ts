@@ -17,6 +17,17 @@ export type GateDefinition = {
   severity: GateSeverity;
   description: string;
   requiredEvidenceIds: string[];
+  source: GateSource;
+};
+
+/**
+ * Compact source metadata identifying where a gate definition or result came from.
+ * Must be a small controlled value. Must not contain raw evidence text,
+ * command output, report text, host final answer text, or arbitrary artifact body text.
+ */
+export type GateSource = {
+  kind: string;
+  detail?: string;
 };
 
 /**
@@ -52,6 +63,7 @@ export type GateResult = {
   requiredEvidenceIds: string[];
   observedEvidenceIds: string[];
   reason: string;
+  source: GateSource;
 };
 
 export type GateRunSummary = {

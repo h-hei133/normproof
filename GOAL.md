@@ -1,76 +1,96 @@
-# v0.29 Goal: Gate Engine v0
+# v0.29.1 Goal: Gate Engine v0 Semantic Fixes
 
-This milestone turns Norm Engineering Runtime direction into executable runtime behavior.
+This is a narrow patch milestone on top of v0.29.
 
-v0.29 must add a small Gate Engine v0.
-It must not be another documentation-only milestone.
+Do not expand product scope.
+Do not add new runtime layers.
+Do not add new domains.
+Do not add host adapter work.
+Do not change proof-kernel verdict behavior.
 
-Core rule:
+Purpose:
 
-Gate Engine is a runtime layer for checking norm constraints before or around proof-kernel evaluation.
-Gate results are runtime artifacts.
-Gate results are not terminal verdicts.
-The Norm-Proof Kernel still owns proof semantics, ledger, obligation closure, proof gaps, and verdict derivation.
+Fix the Gate Engine v0 semantic gaps found during review.
 
-Required work:
+Required fixes:
 
-1. Add a small gate contract.
+1. Gate source field.
 
-Create a clean contract module for Gate Engine v0.
-
-It must define:
-
-- gate id
-- gate type
-- gate severity
-- gate status
-- required evidence ids
-- observed evidence ids
-- reason
-- source
-- compact metadata-only result shape
-
-Supported gate types for v0.29 only:
-
-- artifact_exists
-- schema_valid
-- checklist_complete
-- command_passed
-- human_review_required
-
-Supported gate statuses:
-
-- pass
-- fail
-- warn
-- not_applicable
-
-Supported gate severities:
-
-- blocking
-- advisory
-
-2. Add a small Gate Engine runtime.
-
-Create a focused runtime module that evaluates gate definitions against compact inputs.
-
-The engine must support the five v0.29 gate types.
+GateDefinition and GateResult must include compact source metadata.
 
 Rules:
 
-- artifact_exists checks evidence pointer presence
-- schema_valid uses explicit validator functions or compact validation results only
-- checklist_complete checks required evidence ids
-- command_passed checks captured command status evidence only and must not execute commands
-- human_review_required requires explicit A2 evidence when blocking
+- source must be a small controlled string or compact object
+- source must identify where the gate definition or result came from
+- source must not contain raw evidence text
+- source must not contain command output
+- source must not contain report text
+- source must not contain host final answer text
+- source must not contain arbitrary artifact body text
 
-The engine must not read arbitrary files.
-The engine must not execute commands.
-The engine must not call host tools.
-The engine must not load raw evidence bodies.
-The engine must not decide terminal truth.
+Add tests proving source is present in GateResult and remains metadata-only.
 
-3. Preserve proof kernel boundaries.
+2. Blocking human review authority.
+
+human_review_required with blocking severity must pass only with explicit A2 evidence.
+
+Rules:
+
+- A2 passes
+- A0 fails
+- A1 fails
+- A3 fails
+- A4 fails
+- missing evidence fails
+- advisory human_review_required without A2 may warn, not pass as blocking approval
+
+Do not treat deterministic tool or filesystem evidence as a substitute for human approval.
+Do not let host final answer evidence satisfy human review.
+
+Update tests that currently expect A0 to pass.
+
+3. command_passed evidence binding.
+
+command_passed must pass only when all conditions are true:
+
+- commandStatus exists
+- commandStatus.evidenceId is listed in gate.requiredEvidenceIds
+- matching evidence pointer exists
+- matching evidence pointer is present
+- matching evidence authority satisfies blocking deterministic rules
+- exitCode is 0
+
+It must fail when:
+
+- commandStatus is missing
+- commandStatus.evidenceId is not required by the gate
+- matching evidence pointer is absent
+- matching evidence pointer is present false
+- exitCode is nonzero
+- A3 or A4 is used for a blocking deterministic command gate
+
+Add focused tests for each failure.
+
+4. schema_valid evidence binding.
+
+schema_valid must not pass on a bare true validation result.
+
+It must pass only when all conditions are true:
+
+- validatorResult is true
+- every required evidence id is present
+- required evidence authority satisfies blocking deterministic rules
+
+It must fail when:
+
+- validatorResult is false
+- validatorResult is true but required evidence is absent
+- validatorResult is true but required evidence is present false
+- A3 or A4 is used for a blocking deterministic schema gate
+
+It may return not_applicable only when no validation result is provided.
+
+5. Preserve boundaries.
 
 Do not change:
 
@@ -83,15 +103,15 @@ Do not change:
 - norm pack semantics
 - context bundle proof-source semantics
 - benchmark verdict totals
+- generated benchmark artifacts
 
-Gate results may be used as runtime diagnostics.
-Gate results must not replace proof obligations.
-Gate results must not close blocking deterministic obligations through A3 or A4 evidence.
-A host final answer must not pass a blocking deterministic gate.
+Gate results remain diagnostics.
+Gate results must not close proof obligations.
+Gate results must not decide terminal truth.
 
-4. Metadata-only safety.
+6. Metadata-only safety.
 
-Gate results must not contain:
+Strengthen tests proving GateResult does not contain:
 
 - raw evidence body
 - raw command output
@@ -99,50 +119,26 @@ Gate results must not contain:
 - host final answer body
 - report body
 - context bundle body
-- arbitrary long text copied from artifacts
+- arbitrary long copied artifact text
 
-All references must be ids, compact paths, statuses, authority levels, or short controlled reasons.
+If needed, cap or control reason and description text in GateResult.
+Keep the implementation small and deterministic.
 
-5. Tests required.
+7. Allowed files.
 
-Add focused tests proving:
+Keep changes limited to:
 
-- artifact_exists passes when required evidence is present
-- artifact_exists fails when required evidence is missing
-- checklist_complete passes when all required evidence ids are present
-- checklist_complete fails when any required evidence id is missing
-- command_passed passes only for captured passing command evidence
-- command_passed fails for nonzero or missing command status evidence
-- human_review_required passes with explicit A2 evidence
-- human_review_required fails or warns without explicit A2 evidence
-- A3 and A4 evidence cannot satisfy blocking deterministic gates
-- GateResult remains metadata-only
-- Gate Engine does not change terminal verdict
-- Gate Engine does not alter RunInputs
-
-6. Keep project structure clean.
-
-Prefer focused files under existing architecture boundaries.
-
-Allowed areas:
-
-- src/contracts
-- src/engine
-- test/contracts
-- test/engine
-- docs/architecture/NER_ARCHITECTURE.md only if needed for a short current-behavior note
-- README.md only if needed for a short current-behavior note
 - GOAL.md
+- src/contracts/gate-contracts.ts
+- src/engine/gate-engine.ts
+- src/contracts/index.ts only if export needs adjustment
+- src/engine/index.ts only if export needs adjustment
+- test/engine/gate-engine.test.ts
+- test/contracts only if contract tests are added
 
-Do not touch generated benchmark artifacts.
-Do not add a new domain.
-Do not add a new norm pack.
-Do not add real host adapter work.
-Do not add external verifier integrations.
-Do not add database, daemon, UI, server, or registry work.
 Do not add files or content containing the user-specified development-only wording.
 
-7. Verification.
+8. Verification.
 
 Run:
 
@@ -155,4 +151,4 @@ git diff --cached --check
 
 If any command fails, the milestone is not complete.
 Commit only if all requirements are complete and all checks pass.
-Use a concise commit message for Gate Engine v0.
+Use a concise commit message for v0.29.1 Gate Engine semantic fixes.

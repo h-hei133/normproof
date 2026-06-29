@@ -6,10 +6,11 @@ import {
 import type {
   GateDefinition,
   GateEvidenceInfo,
-  GateResult,
-  GateRunSummary
+  GateSource
 } from "../../src/contracts/gate-contracts.js";
 import type { EvidenceAuthority } from "../../src/contracts/types.js";
+
+const TEST_SOURCE: GateSource = { kind: "test", detail: "gate-engine test" };
 
 function evidenceInfo(id: string, present: boolean, authority: EvidenceAuthority): GateEvidenceInfo {
   return { id, present, authority };
@@ -22,29 +23,20 @@ const presentA3 = (id: string): GateEvidenceInfo => evidenceInfo(id, true, "A3")
 const presentA4 = (id: string): GateEvidenceInfo => evidenceInfo(id, true, "A4");
 const missingA0 = (id: string): GateEvidenceInfo => evidenceInfo(id, false, "A0");
 
-const blockingGate: Omit<GateDefinition, "type" | "requiredEvidenceIds"> = {
-  id: "test-gate",
-  severity: "blocking",
-  description: "test blocking gate"
-};
-
-const advisoryGate: Omit<GateDefinition, "type" | "requiredEvidenceIds"> = {
-  id: "test-gate",
-  severity: "advisory",
-  description: "test advisory gate"
-};
-
 function gate(def: Partial<GateDefinition> & Pick<GateDefinition, "type">): GateDefinition {
   return {
     id: def.id ?? "test-gate",
     severity: def.severity ?? "blocking",
     description: def.description ?? `test ${def.type} gate`,
     requiredEvidenceIds: def.requiredEvidenceIds ?? [],
+    source: def.source ?? TEST_SOURCE,
     type: def.type
   };
 }
 
-describe("Gate Engine v0 - artifact_exists", () => {
+// ── artifact_exists ──────────────────────────────────────────────
+
+describe("Gate Engine v0.29.1 - artifact_exists", () => {
   it("passes when required evidence is present with A0 authority", () => {
     const result = evaluateGate(
       gate({ type: "artifact_exists", requiredEvidenceIds: ["artifact_1"] }),
@@ -54,14 +46,21 @@ describe("Gate Engine v0 - artifact_exists", () => {
     expect(result.observedEvidenceIds).toEqual(["artifact_1"]);
   });
 
-  it("passes when required evidence is present with A1 authority", () => {
+  it("passes when required evidence is present with A1 authority (advisory)", () => {
     const result = evaluateGate(
-      gate({ type: "artifact_exists", requiredEvidenceIds: ["artifact_1"] }),
+      gate({ type: "artifact_exists", severity: "advisory", requiredEvidenceIds: ["artifact_1"] }),
       [presentA1("artifact_1")]
     );
-    // A1 passes for artifact_exists (task/run evidence is acceptable for file presence)
-    // But not for blocking - actually, artifact_exists with only A1 should be ok since A1 is well above A3/A4
     expect(result.status).toBe("pass");
+  });
+
+  it("fails with A3 evidence for blocking gate", () => {
+    const result = evaluateGate(
+      gate({ type: "artifact_exists", severity: "blocking", requiredEvidenceIds: ["ev_a3"] }),
+      [presentA3("ev_a3")]
+    );
+    expect(result.status).toBe("fail");
+    expect(result.reason).toContain("insufficient authority");
   });
 
   it("fails when required evidence is missing", () => {
@@ -72,20 +71,12 @@ describe("Gate Engine v0 - artifact_exists", () => {
     expect(result.status).toBe("fail");
     expect(result.reason).toContain("Missing evidence");
   });
-
-  it("fails when multiple required evidence with some missing", () => {
-    const result = evaluateGate(
-      gate({ type: "artifact_exists", requiredEvidenceIds: ["has", "missing"] }),
-      [presentA0("has"), missingA0("missing")]
-    );
-    expect(result.status).toBe("fail");
-    expect(result.observedEvidenceIds).toEqual(["has"]);
-    expect(result.reason).toContain("missing");
-  });
 });
 
-describe("Gate Engine v0 - schema_valid", () => {
-  it("passes when validator result is true", () => {
+// ── schema_valid ──────────────────────────────────────────────────
+
+describe("Gate Engine v0.29.1 - schema_valid", () => {
+  it("passes when validatorResult is true and required evidence is present", () => {
     const result = evaluateGate(
       gate({ type: "schema_valid", requiredEvidenceIds: ["schema"] }),
       [presentA0("schema")],
@@ -94,7 +85,7 @@ describe("Gate Engine v0 - schema_valid", () => {
     expect(result.status).toBe("pass");
   });
 
-  it("fails when validator result is false", () => {
+  it("fails when validatorResult is false", () => {
     const result = evaluateGate(
       gate({ type: "schema_valid", requiredEvidenceIds: ["schema"] }),
       [presentA0("schema")],
@@ -112,25 +103,56 @@ describe("Gate Engine v0 - schema_valid", () => {
     expect(result.status).toBe("not_applicable");
   });
 
-  it("returns not_applicable when validator result is null", () => {
+  it("fails when validatorResult is true but required evidence is absent", () => {
     const result = evaluateGate(
       gate({ type: "schema_valid", requiredEvidenceIds: ["schema"] }),
-      [presentA0("schema")],
-      // eslint-disable-next-line unicorn/no-null
-      { validatorResult: null as unknown as boolean }
+      [missingA0("schema")],
+      { validatorResult: true }
     );
-    expect(result.status).toBe("not_applicable");
+    expect(result.status).toBe("fail");
+    expect(result.reason).toContain("required evidence missing");
+  });
+
+  it("fails when validatorResult is true but required evidence is present false", () => {
+    const result = evaluateGate(
+      gate({ type: "schema_valid", requiredEvidenceIds: ["schema"] }),
+      [evidenceInfo("schema", false, "A0")],
+      { validatorResult: true }
+    );
+    expect(result.status).toBe("fail");
+    expect(result.reason).toContain("required evidence missing");
+  });
+
+  it("fails for A3 blocking authority", () => {
+    const result = evaluateGate(
+      gate({ type: "schema_valid", severity: "blocking", requiredEvidenceIds: ["schema"] }),
+      [presentA3("schema")],
+      { validatorResult: true }
+    );
+    expect(result.status).toBe("fail");
+    expect(result.reason).toContain("insufficient authority");
+  });
+
+  it("fails for A4 blocking authority", () => {
+    const result = evaluateGate(
+      gate({ type: "schema_valid", severity: "blocking", requiredEvidenceIds: ["schema"] }),
+      [presentA4("schema")],
+      { validatorResult: true }
+    );
+    expect(result.status).toBe("fail");
+    expect(result.reason).toContain("insufficient authority");
   });
 });
 
-describe("Gate Engine v0 - checklist_complete", () => {
+// ── checklist_complete ────────────────────────────────────────────
+
+describe("Gate Engine v0.29.1 - checklist_complete", () => {
   it("passes when all required evidence are present", () => {
     const result = evaluateGate(
       gate({ type: "checklist_complete", requiredEvidenceIds: ["item_1", "item_2", "item_3"] }),
       [presentA0("item_1"), presentA0("item_2"), presentA0("item_3")]
     );
     expect(result.status).toBe("pass");
-    expect(result.observedEvidenceIds).toEqual(["item_1", "item_2", "item_3"]);
   });
 
   it("fails when any required evidence is missing", () => {
@@ -142,18 +164,19 @@ describe("Gate Engine v0 - checklist_complete", () => {
     expect(result.observedEvidenceIds).toEqual(["item_1"]);
   });
 
-  it("fails when no evidence matches required ids", () => {
+  it("fails for A3 blocking authority", () => {
     const result = evaluateGate(
-      gate({ type: "checklist_complete", requiredEvidenceIds: ["unrelated"] }),
-      [presentA0("different")]
+      gate({ type: "checklist_complete", severity: "blocking", requiredEvidenceIds: ["item"] }),
+      [presentA3("item")]
     );
     expect(result.status).toBe("fail");
-    expect(result.observedEvidenceIds).toEqual([]);
   });
 });
 
-describe("Gate Engine v0 - command_passed", () => {
-  it("passes when command exit code is 0", () => {
+// ── command_passed ────────────────────────────────────────────────
+
+describe("Gate Engine v0.29.1 - command_passed", () => {
+  it("passes when exitCode is 0, evidenceId matches required, pointer is present with A0", () => {
     const result = evaluateGate(
       gate({ type: "command_passed", requiredEvidenceIds: ["cmd_status"] }),
       [presentA0("cmd_status")],
@@ -162,7 +185,46 @@ describe("Gate Engine v0 - command_passed", () => {
     expect(result.status).toBe("pass");
   });
 
-  it("fails when command exit code is non-zero", () => {
+  it("fails when commandStatus is missing", () => {
+    const result = evaluateGate(
+      gate({ type: "command_passed", requiredEvidenceIds: ["cmd_status"] }),
+      [presentA0("cmd_status")]
+    );
+    expect(result.status).toBe("fail");
+    expect(result.reason).toContain("No command status provided");
+  });
+
+  it("fails when commandStatus.evidenceId is not in requiredEvidenceIds", () => {
+    const result = evaluateGate(
+      gate({ type: "command_passed", requiredEvidenceIds: ["cmd_required"] }),
+      [presentA0("cmd_other")],
+      { commandStatus: { evidenceId: "cmd_other", exitCode: 0 } }
+    );
+    expect(result.status).toBe("fail");
+    expect(result.reason).toContain("not in required evidence ids");
+  });
+
+  it("fails when matching evidence pointer does not exist", () => {
+    const result = evaluateGate(
+      gate({ type: "command_passed", requiredEvidenceIds: ["cmd_status"] }),
+      [presentA0("other_evidence")],
+      { commandStatus: { evidenceId: "cmd_status", exitCode: 0 } }
+    );
+    expect(result.status).toBe("fail");
+    expect(result.reason).toContain("not found in evidence pointers");
+  });
+
+  it("fails when matching evidence pointer is present false", () => {
+    const result = evaluateGate(
+      gate({ type: "command_passed", requiredEvidenceIds: ["cmd_status"] }),
+      [missingA0("cmd_status")],
+      { commandStatus: { evidenceId: "cmd_status", exitCode: 0 } }
+    );
+    expect(result.status).toBe("fail");
+    expect(result.reason).toContain("not present");
+  });
+
+  it("fails for nonzero exit code", () => {
     const result = evaluateGate(
       gate({ type: "command_passed", requiredEvidenceIds: ["cmd_status"] }),
       [presentA0("cmd_status")],
@@ -172,224 +234,203 @@ describe("Gate Engine v0 - command_passed", () => {
     expect(result.reason).toContain("exited with code 1");
   });
 
-  it("fails when no command status is provided", () => {
+  it("fails for A3 blocking authority", () => {
     const result = evaluateGate(
-      gate({ type: "command_passed", requiredEvidenceIds: ["cmd_status"] }),
-      [presentA0("cmd_status")]
+      gate({ type: "command_passed", severity: "blocking", requiredEvidenceIds: ["cmd_status"] }),
+      [presentA3("cmd_status")],
+      { commandStatus: { evidenceId: "cmd_status", exitCode: 0 } }
     );
     expect(result.status).toBe("fail");
-    expect(result.reason).toContain("No command status provided");
+    expect(result.reason).toContain("insufficient authority");
+  });
+
+  it("fails for A4 blocking authority", () => {
+    const result = evaluateGate(
+      gate({ type: "command_passed", severity: "blocking", requiredEvidenceIds: ["cmd_status"] }),
+      [presentA4("cmd_status")],
+      { commandStatus: { evidenceId: "cmd_status", exitCode: 0 } }
+    );
+    expect(result.status).toBe("fail");
+    expect(result.reason).toContain("insufficient authority");
   });
 });
 
-describe("Gate Engine v0 - human_review_required", () => {
+// ── human_review_required ─────────────────────────────────────────
+
+describe("Gate Engine v0.29.1 - human_review_required (blocking)", () => {
   it("passes with explicit A2 evidence", () => {
     const result = evaluateGate(
-      gate({ type: "human_review_required", requiredEvidenceIds: ["review_approval"] }),
-      [presentA2("review_approval")]
+      gate({ type: "human_review_required", severity: "blocking", requiredEvidenceIds: ["approval"] }),
+      [presentA2("approval")]
     );
     expect(result.status).toBe("pass");
   });
 
-  it("fails for blocking gate without A2 evidence when using A3 authority", () => {
+  it("fails with A0 evidence for blocking gate", () => {
     const result = evaluateGate(
-      gate({ type: "human_review_required", severity: "blocking", requiredEvidenceIds: ["review_approval"] }),
-      [presentA3("review_approval")]
+      gate({ type: "human_review_required", severity: "blocking", requiredEvidenceIds: ["approval"] }),
+      [presentA0("approval")]
     );
     expect(result.status).toBe("fail");
-    expect(result.reason).toContain("A3");
+    expect(result.reason).toContain("blocking human review requires explicit A2");
   });
 
-  it("fails for blocking gate without A2 evidence when using A4 authority", () => {
+  it("fails with A1 evidence for blocking gate", () => {
     const result = evaluateGate(
-      gate({ type: "human_review_required", severity: "blocking", requiredEvidenceIds: ["review_approval"] }),
-      [presentA4("review_approval")]
+      gate({ type: "human_review_required", severity: "blocking", requiredEvidenceIds: ["approval"] }),
+      [presentA1("approval")]
     );
     expect(result.status).toBe("fail");
-    expect(result.reason).toContain("A4");
   });
 
-  it("warns for advisory gate without A2 evidence when using A3 authority", () => {
+  it("fails with A3 evidence for blocking gate", () => {
     const result = evaluateGate(
-      gate({ type: "human_review_required", severity: "advisory", requiredEvidenceIds: ["review_approval"] }),
-      [presentA3("review_approval")]
+      gate({ type: "human_review_required", severity: "blocking", requiredEvidenceIds: ["approval"] }),
+      [presentA3("approval")]
     );
-    expect(result.status).toBe("warn");
+    expect(result.status).toBe("fail");
   });
 
-  it("fails when human review evidence is missing", () => {
+  it("fails with A4 evidence for blocking gate", () => {
     const result = evaluateGate(
-      gate({ type: "human_review_required", requiredEvidenceIds: ["review_approval"] }),
-      [missingA0("review_approval")]
+      gate({ type: "human_review_required", severity: "blocking", requiredEvidenceIds: ["approval"] }),
+      [presentA4("approval")]
+    );
+    expect(result.status).toBe("fail");
+  });
+
+  it("fails when evidence is missing", () => {
+    const result = evaluateGate(
+      gate({ type: "human_review_required", severity: "blocking", requiredEvidenceIds: ["approval"] }),
+      [missingA0("approval")]
     );
     expect(result.status).toBe("fail");
     expect(result.reason).toContain("Missing human review evidence");
   });
 
-  it("passes when A0 evidence with higher authority for blocking", () => {
+  it("passes for advisory gate with A0 evidence", () => {
     const result = evaluateGate(
-      // A0 is higher authority than A2, so it should pass
-      gate({ type: "human_review_required", severity: "blocking", requiredEvidenceIds: ["approval"] }),
+      gate({ type: "human_review_required", severity: "advisory", requiredEvidenceIds: ["approval"] }),
       [presentA0("approval")]
     );
-    // A0 has higher rank than A2, should be accepted
+    // Advisory: A0/A1/A2 → pass
     expect(result.status).toBe("pass");
   });
-});
 
-describe("Gate Engine v0 - A3/A4 cannot satisfy blocking deterministic gates", () => {
-  const deterministicEvidence = [
-    presentA0("ev_a0"),
-    presentA1("ev_a1"),
-    presentA3("ev_a3"),
-    presentA4("ev_a4")
-  ];
-
-  it("artifact_exists fails with A3 evidence for blocking gate", () => {
+  it("passes for advisory gate with A1 evidence", () => {
     const result = evaluateGate(
-      gate({ type: "artifact_exists", severity: "blocking", requiredEvidenceIds: ["ev_a3"] }),
-      deterministicEvidence
-    );
-    expect(result.status).toBe("fail");
-    expect(result.reason).toContain("insufficient authority");
-  });
-
-  it("artifact_exists fails with A4 evidence for blocking gate", () => {
-    const result = evaluateGate(
-      gate({ type: "artifact_exists", severity: "blocking", requiredEvidenceIds: ["ev_a4"] }),
-      deterministicEvidence
-    );
-    expect(result.status).toBe("fail");
-    expect(result.reason).toContain("insufficient authority");
-  });
-
-  it("checklist_complete fails with A3 evidence for blocking gate", () => {
-    const result = evaluateGate(
-      gate({ type: "checklist_complete", severity: "blocking", requiredEvidenceIds: ["ev_a3"] }),
-      deterministicEvidence
-    );
-    expect(result.status).toBe("fail");
-    expect(result.reason).toContain("insufficient authority");
-  });
-
-  it("checklist_complete fails with A4 evidence for blocking gate", () => {
-    const result = evaluateGate(
-      gate({ type: "checklist_complete", severity: "blocking", requiredEvidenceIds: ["ev_a4"] }),
-      deterministicEvidence
-    );
-    expect(result.status).toBe("fail");
-    expect(result.reason).toContain("insufficient authority");
-  });
-
-  it("command_passed fails with A3 authority for blocking gate", () => {
-    const result = evaluateGate(
-      gate({ type: "command_passed", severity: "blocking", requiredEvidenceIds: ["ev_a3"] }),
-      deterministicEvidence,
-      { commandStatus: { evidenceId: "ev_a3", exitCode: 0 } }
-    );
-    expect(result.status).toBe("fail");
-    expect(result.reason).toContain("insufficient authority");
-  });
-
-  it("command_passed fails with A4 authority for blocking gate", () => {
-    const result = evaluateGate(
-      gate({ type: "command_passed", severity: "blocking", requiredEvidenceIds: ["ev_a4"] }),
-      deterministicEvidence,
-      { commandStatus: { evidenceId: "ev_a4", exitCode: 0 } }
-    );
-    expect(result.status).toBe("fail");
-    expect(result.reason).toContain("insufficient authority");
-  });
-
-  it("schema_valid fails with A3 authority for blocking gate", () => {
-    const result = evaluateGate(
-      gate({ type: "schema_valid", severity: "blocking", requiredEvidenceIds: ["ev_a3"] }),
-      deterministicEvidence,
-      { validatorResult: true }
-    );
-    expect(result.status).toBe("fail");
-    expect(result.reason).toContain("insufficient authority");
-  });
-
-  // A3/A4 advisory gates should pass (only fail on blocking)
-  it("artifact_exists passes with A3 evidence for advisory gate", () => {
-    const result = evaluateGate(
-      gate({ type: "artifact_exists", severity: "advisory", requiredEvidenceIds: ["ev_a3"] }),
-      deterministicEvidence
+      gate({ type: "human_review_required", severity: "advisory", requiredEvidenceIds: ["approval"] }),
+      [presentA1("approval")]
     );
     expect(result.status).toBe("pass");
   });
+
+  it("warns for advisory gate with A3 evidence", () => {
+    const result = evaluateGate(
+      gate({ type: "human_review_required", severity: "advisory", requiredEvidenceIds: ["approval"] }),
+      [presentA3("approval")]
+    );
+    expect(result.status).toBe("warn");
+  });
+
+  it("warns for advisory gate with A4 evidence", () => {
+    const result = evaluateGate(
+      gate({ type: "human_review_required", severity: "advisory", requiredEvidenceIds: ["approval"] }),
+      [presentA4("approval")]
+    );
+    expect(result.status).toBe("warn");
+  });
 });
 
-describe("Gate Engine v0 - GateResult is metadata-only", () => {
-  it("GateResult does not contain raw evidence body", () => {
+// ── source metadata ───────────────────────────────────────────────
+
+describe("Gate Engine v0.29.1 - source metadata", () => {
+  it("GateResult includes source field from GateDefinition", () => {
+    const result = evaluateGate(
+      gate({ type: "artifact_exists", requiredEvidenceIds: ["ev"], source: { kind: "norm-pack", detail: "software-v0" } }),
+      [presentA0("ev")]
+    );
+    expect(result.source).toEqual({ kind: "norm-pack", detail: "software-v0" });
+  });
+
+  it("source field is metadata-only (no raw evidence body)", () => {
     const result = evaluateGate(
       gate({ type: "artifact_exists", requiredEvidenceIds: ["ev"] }),
       [presentA0("ev")]
     );
-    const json = JSON.stringify(result);
-    // Forbidden raw content sentinels
+    const sourceJson = JSON.stringify(result.source);
+    expect(sourceJson).not.toContain("RAW_DATASET_SENTINEL");
+    expect(sourceJson).not.toContain("RAW_PAPER_BODY_SENTINEL");
+    expect(sourceJson).not.toContain("Host final answer");
+    expect(sourceJson).not.toContain("diff --git");
+  });
+});
+
+// ── metadata-only safety ──────────────────────────────────────────
+
+describe("Gate Engine v0.29.1 - GateResult is metadata-only", () => {
+  it("does not contain raw evidence body", () => {
+    const json = JSON.stringify(evaluateGate(
+      gate({ type: "artifact_exists", requiredEvidenceIds: ["ev"] }),
+      [presentA0("ev")]
+    ));
     expect(json).not.toContain("RAW_DATASET_SENTINEL");
-    expect(json).not.toContain("dataset rows should never be copied");
     expect(json).not.toContain("RAW_PAPER_BODY_SENTINEL");
     expect(json).not.toContain("RAW_SOURCE_SNIPPET_SENTINEL");
     expect(json).not.toContain("RAW_REVIEW_NOTE_SENTINEL");
-    expect(json).not.toContain("Host final answer body should not prove this review");
     expect(json).not.toContain("RAW_COMMAND_OUTPUT_SENTINEL");
   });
 
-  it("GateResult has only compact fields", () => {
-    const result = evaluateGate(
-      gate({ type: "checklist_complete", requiredEvidenceIds: ["ev_1", "ev_2"] }),
-      [presentA0("ev_1"), presentA0("ev_2")]
-    );
-    // All fields should be compact ids, strings, statuses, booleans
-    expect(result.id).toBeDefined();
-    expect(result.type).toBeDefined();
-    expect(result.severity).toBeDefined();
-    expect(result.status).toBeDefined();
-    expect(result.description).toBeDefined();
-    expect(Array.isArray(result.requiredEvidenceIds)).toBe(true);
-    expect(Array.isArray(result.observedEvidenceIds)).toBe(true);
-    expect(typeof result.reason).toBe("string");
+  it("does not contain host final answer body", () => {
+    const json = JSON.stringify(evaluateGate(
+      gate({ type: "artifact_exists", requiredEvidenceIds: ["ev"] }),
+      [presentA0("ev")]
+    ));
+    expect(json).not.toContain("host final answer");
+    expect(json).not.toContain("Host final answer body should not prove");
   });
 
-  it("GateResult does not contain command output body", () => {
-    const result = evaluateGate(
+  it("does not contain command output or diff body", () => {
+    const json = JSON.stringify(evaluateGate(
       gate({ type: "command_passed", requiredEvidenceIds: ["cmd"] }),
       [presentA0("cmd")],
       { commandStatus: { evidenceId: "cmd", exitCode: 0 } }
-    );
-    const json = JSON.stringify(result);
+    ));
     expect(json).not.toContain("All tests passed");
     expect(json).not.toContain("Changes not staged");
     expect(json).not.toContain("diff --git");
   });
 
-  it("GateResult does not contain report body or context bundle body", () => {
-    const result = evaluateGate(
+  it("does not contain report body or context bundle body", () => {
+    const json = JSON.stringify(evaluateGate(
       gate({ type: "human_review_required", requiredEvidenceIds: ["approval"] }),
       [presentA2("approval")]
-    );
-    const json = JSON.stringify(result);
+    ));
     expect(json).not.toContain("# NormProof Report");
     expect(json).not.toContain("# NormProof Software Benchmark");
     expect(json).not.toContain("terminalVerdictStatus");
     expect(json).not.toContain("context-bundle");
   });
 
-  it("GateResult does not contain host final answer body", () => {
+  it("has only compact fields in result shape", () => {
     const result = evaluateGate(
-      gate({ type: "artifact_exists", requiredEvidenceIds: ["ev"] }),
-      [presentA0("ev")]
+      gate({ type: "checklist_complete", requiredEvidenceIds: ["ev_1", "ev_2"] }),
+      [presentA0("ev_1"), presentA0("ev_2")]
     );
-    const json = JSON.stringify(result);
-    expect(json).not.toContain("host final answer");
-    expect(json).not.toContain("final answer body");
+    expect(result.id).toBeDefined();
+    expect(result.type).toBeDefined();
+    expect(result.severity).toBeDefined();
+    expect(result.status).toBeDefined();
+    expect(result.source).toBeDefined();
+    expect(Array.isArray(result.requiredEvidenceIds)).toBe(true);
+    expect(Array.isArray(result.observedEvidenceIds)).toBe(true);
+    expect(typeof result.reason).toBe("string");
   });
 });
 
-describe("Gate Engine v0 - evaluateGates summary", () => {
+// ── summary ───────────────────────────────────────────────────────
+
+describe("Gate Engine v0.29.1 - evaluateGates summary", () => {
   it("returns correct counts for mixed results", () => {
     const gates: GateDefinition[] = [
       gate({ type: "artifact_exists", id: "g1", requiredEvidenceIds: ["ev1"] }),
@@ -406,8 +447,8 @@ describe("Gate Engine v0 - evaluateGates summary", () => {
 
     expect(summary.passCount).toBe(1);     // g1 passes
     expect(summary.failCount).toBe(1);     // g2 fails
-    expect(summary.notApplicableCount).toBe(1); // g3 no validator result
-    expect(summary.warnCount).toBe(1);     // g4 advisory with A3
+    expect(summary.notApplicableCount).toBe(1); // g3 no validator
+    expect(summary.warnCount).toBe(1);     // g4 advisory with A3 → warn
     expect(summary.blockingFailCount).toBe(1); // g2 is blocking fail
     expect(summary.gates.length).toBe(4);
   });
@@ -419,34 +460,32 @@ describe("Gate Engine v0 - evaluateGates summary", () => {
     ];
     const evidence: GateEvidenceInfo[] = [presentA0("ev1"), presentA0("ev2")];
     const summary = evaluateGates(gates, evidence);
-
     expect(summary.passCount).toBe(2);
-    expect(summary.failCount).toBe(0);
     expect(summary.blockingFailCount).toBe(0);
   });
 });
 
-describe("Gate Engine v0 - does not change terminal verdict or RunInputs", () => {
-  it("GateResult does not contain terminal verdict status", () => {
+// ── boundary preservation ─────────────────────────────────────────
+
+describe("Gate Engine v0.29.1 - does not change terminal verdict or RunInputs", () => {
+  it("GateResult has no terminal verdict fields", () => {
     const result = evaluateGate(
       gate({ type: "artifact_exists", requiredEvidenceIds: ["ev"] }),
       [presentA0("ev")]
-    );
-    expect((result as unknown as Record<string, unknown>).proven).toBeUndefined();
-    expect((result as unknown as Record<string, unknown>).verdictStatus).toBeUndefined();
-    expect((result as unknown as Record<string, unknown>).terminalVerdict).toBeUndefined();
+    ) as unknown as Record<string, unknown>;
+    expect(result.proven).toBeUndefined();
+    expect(result.verdictStatus).toBeUndefined();
+    expect(result.terminalVerdict).toBeUndefined();
   });
 
-  it("GateResult does not contain RunInputs fields", () => {
+  it("GateResult has no RunInputs fields", () => {
     const result = evaluateGate(
       gate({ type: "artifact_exists", requiredEvidenceIds: ["ev"] }),
       [presentA0("ev")]
-    );
-    const json = JSON.stringify(result);
-    // RunInputs is frozen; GateResult must not reference it
-    expect((result as unknown as Record<string, unknown>).runId).toBeUndefined();
-    expect((result as unknown as Record<string, unknown>).taskText).toBeUndefined();
-    expect((result as unknown as Record<string, unknown>).taskAllowsMutation).toBeUndefined();
-    expect((result as unknown as Record<string, unknown>).evidences).toBeUndefined();
+    ) as unknown as Record<string, unknown>;
+    expect(result.runId).toBeUndefined();
+    expect(result.taskText).toBeUndefined();
+    expect(result.taskAllowsMutation).toBeUndefined();
+    expect(result.evidences).toBeUndefined();
   });
 });

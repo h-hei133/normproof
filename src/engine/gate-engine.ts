@@ -5,21 +5,14 @@ import type {
   GateRunSummary,
   GateStatus,
   GateType,
-  GateCommandStatus
+  GateCommandStatus,
+  GateSource
 } from "../contracts/gate-contracts.js";
 import {
   INSUFFICIENT_AUTHORITIES,
   isDeterministicGate
 } from "../contracts/gate-contracts.js";
 import type { EvidenceAuthority } from "../contracts/types.js";
-
-const AUTHORITY_RANK: Record<EvidenceAuthority, number> = {
-  A0: 0,
-  A1: 1,
-  A2: 2,
-  A3: 3,
-  A4: 4
-};
 
 function findEvidence(
   evidence: GateEvidenceInfo[],
@@ -31,21 +24,20 @@ function findEvidence(
 function allEvidencePresent(
   evidence: GateEvidenceInfo[],
   requiredIds: string[]
-): { allPresent: boolean; observedIds: string[] } {
+): { allPresent: boolean; observedIds: string[]; missingIds: string[] } {
   const observedIds: string[] = [];
+  const missingIds: string[] = [];
   for (const reqId of requiredIds) {
     const ev = findEvidence(evidence, reqId);
     if (ev?.present) {
       observedIds.push(reqId);
+    } else {
+      missingIds.push(reqId);
     }
   }
-  return { allPresent: observedIds.length === requiredIds.length, observedIds };
+  return { allPresent: missingIds.length === 0, observedIds, missingIds };
 }
 
-/**
- * Checks whether the provided evidence authority is insufficient for a blocking deterministic gate.
- * A3 and A4 cannot satisfy blocking deterministic gates.
- */
 function authorityInsufficient(
   type: GateType,
   severity: "blocking" | "advisory",
@@ -61,7 +53,8 @@ function buildResult(
   gate: GateDefinition,
   status: GateStatus,
   observedEvidenceIds: string[],
-  reason: string
+  reason: string,
+  source?: GateSource
 ): GateResult {
   return {
     id: gate.id,
@@ -71,29 +64,28 @@ function buildResult(
     description: gate.description,
     requiredEvidenceIds: gate.requiredEvidenceIds,
     observedEvidenceIds,
-    reason
+    reason,
+    source: source ?? gate.source
   };
 }
+
+// ── artifact_exists ──────────────────────────────────────────────
 
 function evaluateArtifactExists(
   gate: GateDefinition,
   evidence: GateEvidenceInfo[]
 ): GateResult {
-  const { allPresent, observedIds } = allEvidencePresent(evidence, gate.requiredEvidenceIds);
+  const { allPresent, observedIds, missingIds } = allEvidencePresent(evidence, gate.requiredEvidenceIds);
 
   if (!allPresent) {
-    const missing = gate.requiredEvidenceIds.filter((id) => !observedIds.includes(id));
-    return buildResult(gate, "fail", observedIds, `Missing evidence: ${missing.join(", ")}`);
+    return buildResult(gate, "fail", observedIds, `Missing evidence: ${missingIds.join(", ")}`);
   }
 
-  // Check authority for blocking deterministic gates
   for (const reqId of gate.requiredEvidenceIds) {
     const ev = findEvidence(evidence, reqId);
     if (ev && authorityInsufficient(gate.type, gate.severity, ev.authority)) {
       return buildResult(
-        gate,
-        "fail",
-        observedIds,
+        gate, "fail", observedIds,
         `Evidence ${reqId} has insufficient authority ${ev.authority} for blocking deterministic gate`
       );
     }
@@ -102,29 +94,33 @@ function evaluateArtifactExists(
   return buildResult(gate, "pass", observedIds, "All required evidence present");
 }
 
+// ── schema_valid ──────────────────────────────────────────────────
+
 function evaluateSchemaValid(
   gate: GateDefinition,
   evidence: GateEvidenceInfo[],
   validatorResult?: boolean
 ): GateResult {
-  const { observedIds } = allEvidencePresent(evidence, gate.requiredEvidenceIds);
-
   if (validatorResult === undefined || validatorResult === null) {
-    return buildResult(gate, "not_applicable", observedIds, "No validation result provided");
+    return buildResult(gate, "not_applicable", [], "No validation result provided");
   }
 
   if (!validatorResult) {
-    return buildResult(gate, "fail", observedIds, "Schema validation failed");
+    return buildResult(gate, "fail", [], "Schema validation failed");
   }
 
-  // Check authority for blocking deterministic gates
+  // validatorResult is true — now check required evidence
+  const { allPresent, observedIds, missingIds } = allEvidencePresent(evidence, gate.requiredEvidenceIds);
+
+  if (!allPresent) {
+    return buildResult(gate, "fail", observedIds, `Schema validated but required evidence missing: ${missingIds.join(", ")}`);
+  }
+
   for (const reqId of gate.requiredEvidenceIds) {
     const ev = findEvidence(evidence, reqId);
     if (ev && authorityInsufficient(gate.type, gate.severity, ev.authority)) {
       return buildResult(
-        gate,
-        "fail",
-        observedIds,
+        gate, "fail", observedIds,
         `Evidence ${reqId} has insufficient authority ${ev.authority} for blocking deterministic gate`
       );
     }
@@ -133,25 +129,23 @@ function evaluateSchemaValid(
   return buildResult(gate, "pass", observedIds, "Schema validation passed");
 }
 
+// ── checklist_complete ────────────────────────────────────────────
+
 function evaluateChecklistComplete(
   gate: GateDefinition,
   evidence: GateEvidenceInfo[]
 ): GateResult {
-  const { allPresent, observedIds } = allEvidencePresent(evidence, gate.requiredEvidenceIds);
+  const { allPresent, observedIds, missingIds } = allEvidencePresent(evidence, gate.requiredEvidenceIds);
 
   if (!allPresent) {
-    const missing = gate.requiredEvidenceIds.filter((id) => !observedIds.includes(id));
-    return buildResult(gate, "fail", observedIds, `Missing evidence: ${missing.join(", ")}`);
+    return buildResult(gate, "fail", observedIds, `Missing evidence: ${missingIds.join(", ")}`);
   }
 
-  // Check authority for blocking deterministic gates
   for (const reqId of gate.requiredEvidenceIds) {
     const ev = findEvidence(evidence, reqId);
     if (ev && authorityInsufficient(gate.type, gate.severity, ev.authority)) {
       return buildResult(
-        gate,
-        "fail",
-        observedIds,
+        gate, "fail", observedIds,
         `Evidence ${reqId} has insufficient authority ${ev.authority} for blocking deterministic gate`
       );
     }
@@ -160,24 +154,48 @@ function evaluateChecklistComplete(
   return buildResult(gate, "pass", observedIds, "All checklist evidence present");
 }
 
+// ── command_passed ────────────────────────────────────────────────
+
 function evaluateCommandPassed(
   gate: GateDefinition,
   evidence: GateEvidenceInfo[],
   commandStatus?: GateCommandStatus
 ): GateResult {
-  const { observedIds } = allEvidencePresent(evidence, gate.requiredEvidenceIds);
-
   if (!commandStatus) {
-    return buildResult(gate, "fail", observedIds, "No command status provided");
+    return buildResult(gate, "fail", [], "No command status provided");
   }
 
-  // Check authority for blocking deterministic gates
-  const statusEvidence = findEvidence(evidence, commandStatus.evidenceId);
-  if (statusEvidence && authorityInsufficient(gate.type, gate.severity, statusEvidence.authority)) {
+  // commandStatus.evidenceId must be listed in gate.requiredEvidenceIds
+  if (!gate.requiredEvidenceIds.includes(commandStatus.evidenceId)) {
     return buildResult(
-      gate,
-      "fail",
-      observedIds,
+      gate, "fail", [],
+      `Command status evidence ${commandStatus.evidenceId} is not in required evidence ids`
+    );
+  }
+
+  // Matching evidence pointer must exist
+  const statusEvidence = findEvidence(evidence, commandStatus.evidenceId);
+  if (!statusEvidence) {
+    return buildResult(
+      gate, "fail", [],
+      `Command status evidence ${commandStatus.evidenceId} not found in evidence pointers`
+    );
+  }
+
+  // Evidence pointer must be present
+  if (!statusEvidence.present) {
+    return buildResult(
+      gate, "fail", [],
+      `Command status evidence ${commandStatus.evidenceId} is not present`
+    );
+  }
+
+  const observedIds = [commandStatus.evidenceId];
+
+  // Check blocking authority
+  if (authorityInsufficient(gate.type, gate.severity, statusEvidence.authority)) {
+    return buildResult(
+      gate, "fail", observedIds,
       `Command status evidence ${commandStatus.evidenceId} has insufficient authority ${statusEvidence.authority} for blocking deterministic gate`
     );
   }
@@ -189,52 +207,51 @@ function evaluateCommandPassed(
   return buildResult(gate, "pass", observedIds, "Command passed");
 }
 
+// ── human_review_required ─────────────────────────────────────────
+
 function evaluateHumanReviewRequired(
   gate: GateDefinition,
   evidence: GateEvidenceInfo[]
 ): GateResult {
-  const { allPresent, observedIds } = allEvidencePresent(evidence, gate.requiredEvidenceIds);
+  const { observedIds, missingIds } = allEvidencePresent(evidence, gate.requiredEvidenceIds);
 
-  if (!allPresent) {
-    const missing = gate.requiredEvidenceIds.filter((id) => !observedIds.includes(id));
-    return buildResult(gate, "fail", observedIds, `Missing human review evidence: ${missing.join(", ")}`);
+  // Missing evidence → fail
+  if (missingIds.length > 0) {
+    return buildResult(gate, "fail", observedIds, `Missing human review evidence: ${missingIds.join(", ")}`);
   }
 
-  // human_review_required requires A2 evidence
+  // Blocking human_review_required: ONLY A2 passes.
+  // A0, A1, A3, A4 → all fail.
+  // Advisory human_review_required: A0, A1, A2 pass; A3, A4 → warn.
   for (const reqId of gate.requiredEvidenceIds) {
     const ev = findEvidence(evidence, reqId);
     if (!ev) continue;
 
-    const requiredAuthority: EvidenceAuthority = "A2";
-    const authorityRank = AUTHORITY_RANK[ev.authority] ?? 99;
-    const requiredRank = AUTHORITY_RANK[requiredAuthority];
+    const isA2 = ev.authority === "A2";
 
-    if (authorityRank > requiredRank) {
-      if (gate.severity === "blocking") {
+    if (gate.severity === "blocking") {
+      if (!isA2) {
         return buildResult(
-          gate,
-          "fail",
-          observedIds,
-          `Evidence ${reqId} has authority ${ev.authority}, but blocking human review requires at least A2`
+          gate, "fail", observedIds,
+          `Evidence ${reqId} has authority ${ev.authority}; blocking human review requires explicit A2 evidence`
         );
       }
-      return buildResult(
-        gate,
-        "warn",
-        observedIds,
-        `Evidence ${reqId} has authority ${ev.authority}; A2 is recommended for human review`
-      );
+    } else {
+      // advisory: A3/A4 → warn
+      if (INSUFFICIENT_AUTHORITIES.has(ev.authority)) {
+        return buildResult(
+          gate, "warn", observedIds,
+          `Evidence ${reqId} has authority ${ev.authority}; A2 is recommended for human review`
+        );
+      }
     }
   }
 
   return buildResult(gate, "pass", observedIds, "Human review evidence present with sufficient authority");
 }
 
-/**
- * Evaluates a single gate definition against compact evidence inputs.
- * Does not read files, execute commands, call host tools, or load raw evidence bodies.
- * Does not decide terminal truth.
- */
+// ── public API ────────────────────────────────────────────────────
+
 export function evaluateGate(
   gate: GateDefinition,
   evidence: GateEvidenceInfo[],
@@ -259,9 +276,6 @@ export function evaluateGate(
   }
 }
 
-/**
- * Evaluates multiple gates and returns a summary.
- */
 export function evaluateGates(
   gates: GateDefinition[],
   evidence: GateEvidenceInfo[],
