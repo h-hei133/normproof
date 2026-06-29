@@ -1,126 +1,192 @@
 import { compactText, COMPACT_TEXT_MAX, COMPACT_SOURCE_DETAIL_MAX } from "../contracts/compact-text.js";
-import type { TraceEvent, TraceEventInput, TraceEventType } from "../contracts/trace-contracts.js";
-import { buildTraceEvent as rawBuildTraceEvent } from "../contracts/trace-contracts.js";
+import type { ArtifactRequirement } from "./artifact-requirement-compiler.js";
+import type { GateRunSummary } from "../contracts/gate-contracts.js";
+import type { NormReviewInput, NormReviewResult, ReviewStatus } from "../contracts/norm-review-result-contracts.js";
+import type { ProofSummary, TraceEvent, TraceEventType, TraceSource, TraceStatus } from "../contracts/trace-contracts.js";
+import type { TaskIR } from "../contracts/task-ir-contracts.js";
 
-export type ReviewStatus = "proof_proven" | "proof_not_proven" | "proof_failed" | "failed_diagnostics";
+// ── deterministic sequence ────────────────────────────────────────
 
-export type NormReviewResult = {
-  reviewId: string;
-  taskId: string;
-  status: ReviewStatus;
-  proofSummary?: {
-    verdictStatus: string;
-    gapCount: number;
-  };
-  severity: "pass" | "warn" | "fail";
-  reason: string;
-  meta?: Record<string, string | number | boolean>;
-  trace: TraceEvent[];
-};
+let globalSequence = 0;
 
-export type NormReviewInput = {
-  reviewId: string;
-  taskId: string;
-  proofSummary?: {
-    status: "proof_proven" | "proof_not_proven" | "proof_failed";
-    verdictStatus: string;
-    gapCount: number;
-  };
-  diagnostics?: {
-    severity: "pass" | "warn" | "fail";
-    reason: string;
-  };
-  meta?: Record<string, string | number | boolean>;
-  traceEvents?: TraceEventInput[];
-};
-
-/**
- * Builds a guarded trace event with compactText applied.
- */
-export function buildTraceEvent(input: TraceEventInput): TraceEvent {
-  return rawBuildTraceEvent({
-    ...input,
-    reason: compactText(input.reason, COMPACT_TEXT_MAX, "trace-reason"),
-    sourceKind: compactText(input.sourceKind ?? "trace", COMPACT_SOURCE_DETAIL_MAX, "trace-source-kind"),
-    sourceDetail: input.sourceDetail ? compactText(input.sourceDetail, COMPACT_SOURCE_DETAIL_MAX, "trace-source-detail") : undefined
-  });
+function nextSequence(): number {
+  return ++globalSequence;
 }
 
-/**
- * Determines review status from proof summary and diagnostics.
- * Proof summary controls proof_proven, proof_not_proven, and proof_failed.
- * Diagnostics never override proof summary status.
- * failed_diagnostics only when proof summary is absent and diagnostics exist with severity warn or fail.
- */
-function deriveReviewStatus(input: NormReviewInput): ReviewStatus {
+/** Reset sequence for testing. */
+export function resetSequence(value = 0): void {
+  globalSequence = value;
+}
+
+function safeSource(kind: string, detail?: string): TraceSource {
+  return {
+    kind: compactText(kind, COMPACT_SOURCE_DETAIL_MAX, "source.kind"),
+    ...(detail ? { detail: compactText(detail, COMPACT_SOURCE_DETAIL_MAX, "source.detail") } : {})
+  };
+}
+
+function safeReason(text: string): string {
+  return compactText(text, COMPACT_TEXT_MAX, "trace-reason");
+}
+
+// ── trace builder helpers ─────────────────────────────────────────
+
+function buildEvent(
+  eventType: TraceEventType,
+  source: TraceSource,
+  relatedIds: string[],
+  status: TraceStatus,
+  reason: string
+): TraceEvent {
+  return {
+    eventId: `trace-${nextSequence()}`,
+    eventType,
+    sequence: globalSequence,
+    source,
+    relatedIds,
+    status,
+    reason: safeReason(reason)
+  };
+}
+
+export function traceTaskIrBuilt(taskIR: TaskIR, reason?: string): TraceEvent {
+  return buildEvent(
+    "task_ir_built",
+    safeSource("task-ir-builder"),
+    taskIR.requiredEvidenceIds,
+    "ok",
+    reason ?? `Task IR built for ${compactText(taskIR.taskId, 100, "taskId")}`
+  );
+}
+
+export function traceArtifactRequirementCompiled(
+  requirements: ArtifactRequirement[],
+  reason?: string
+): TraceEvent {
+  const presentCount = requirements.filter((r) => r.status === "present").length;
+  return buildEvent(
+    "artifact_requirement_compiled",
+    safeSource("artifact-requirement-compiler"),
+    requirements.map((r) => r.artifactId),
+    "ok",
+    reason ?? `Compiled ${requirements.length} artifact requirements (${presentCount} present)`
+  );
+}
+
+export function traceGateEvaluated(
+  gateRun: GateRunSummary,
+  reason?: string
+): TraceEvent {
+  return buildEvent(
+    "gate_evaluated",
+    safeSource("gate-engine"),
+    gateRun.gates.map((g) => g.id),
+    gateRun.blockingFailCount > 0 ? "error" : "ok",
+    reason ?? `Gates: ${gateRun.passCount} pass, ${gateRun.failCount} fail, ${gateRun.blockingFailCount} blocking`
+  );
+}
+
+export function traceProofSummaryAttached(
+  proofSummary: ProofSummary,
+  reason?: string
+): TraceEvent {
+  return buildEvent(
+    "proof_summary_attached",
+    safeSource("proof-kernel"),
+    [],
+    proofSummary.status === "proof_proven" ? "ok" : proofSummary.status === "proof_failed" ? "error" : "warn",
+    reason ?? `Proof summary: ${proofSummary.status} (${proofSummary.gapCount} gaps)`
+  );
+}
+
+export function traceReviewResultBuilt(
+  reviewId: string,
+  status: string,
+  reason?: string
+): TraceEvent {
+  return buildEvent(
+    "review_result_built",
+    safeSource("norm-review"),
+    [reviewId],
+    status === "proof_proven" || status === "passed_diagnostics" ? "ok" : status === "proof_failed" || status === "failed_diagnostics" ? "error" : "warn",
+    reason ?? `Review result built: ${status}`
+  );
+}
+
+// ── summary helpers ───────────────────────────────────────────────
+
+function taskIrSummary(taskIR: TaskIR): string {
+  return compactText(
+    `Task ${taskIR.taskId}: ${taskIR.domain}/${taskIR.mode}, ${taskIR.requiredEvidenceIds.length} evidence required`,
+    COMPACT_TEXT_MAX,
+    "taskIrSummary"
+  );
+}
+
+function artifactRequirementSummary(reqs: ArtifactRequirement[]): string {
+  const present = reqs.filter((r) => r.status === "present").length;
+  const missing = reqs.filter((r) => r.status === "missing").length;
+  const invalid = reqs.filter((r) => r.status === "invalid").length;
+  return compactText(
+    `Artifact requirements: ${present} present, ${missing} missing, ${invalid} invalid`,
+    COMPACT_TEXT_MAX,
+    "artifactReqSummary"
+  );
+}
+
+function gateSummaryText(gateRun?: GateRunSummary): string {
+  if (!gateRun) return "No gate run";
+  return compactText(
+    `Gates: ${gateRun.passCount}P ${gateRun.failCount}F ${gateRun.warnCount}W ${gateRun.blockingFailCount}BF`,
+    COMPACT_TEXT_MAX,
+    "gateSummary"
+  );
+}
+
+// ── status derivation ─────────────────────────────────────────────
+
+function deriveStatus(input: NormReviewInput): ReviewStatus {
   if (input.proofSummary) {
     return input.proofSummary.status;
   }
-  if (input.diagnostics && (input.diagnostics.severity === "warn" || input.diagnostics.severity === "fail")) {
-    return "failed_diagnostics";
-  }
-  return "proof_not_proven";
-}
 
-function deriveSeverity(input: NormReviewInput): "pass" | "warn" | "fail" {
-  if (input.proofSummary) {
-    if (input.proofSummary.status === "proof_proven") return "pass";
-    if (input.proofSummary.status === "proof_failed") return "fail";
-    return "warn";
-  }
-  return input.diagnostics?.severity ?? "warn";
-}
-
-function deriveReason(input: NormReviewInput): string {
-  const proof = input.proofSummary;
-  const diag = input.diagnostics;
-
-  if (proof) {
-    if (proof.status === "proof_proven") return "Proof kernel reports proven";
-    if (proof.status === "proof_failed") return `Proof kernel reports failed (gaps: ${proof.gapCount})`;
-    return `Proof kernel reports not proven (gaps: ${proof.gapCount})`;
-  }
-  return diag?.reason ?? "No proof summary or diagnostics available";
-}
-
-/**
- * Deterministic NormReviewResult builder from compact inputs.
- * Uses compactText guard for reason and meta string values.
- * NormReviewResult is metadata-only audit artifact.
- * Does not close obligations or decide terminal truth.
- */
-export function buildNormReviewResult(input: NormReviewInput): NormReviewResult {
-  const status = deriveReviewStatus(input);
-  const severity = deriveSeverity(input);
-  const baseReason = deriveReason(input);
-
-  const safeReason = compactText(baseReason, COMPACT_TEXT_MAX, "review-reason");
-
-  const safeMeta: Record<string, string | number | boolean> = {};
-  for (const [key, value] of Object.entries(input.meta ?? {})) {
-    if (typeof value === "string") {
-      safeMeta[compactText(key, COMPACT_SOURCE_DETAIL_MAX, "meta-key")] =
-        compactText(value, COMPACT_TEXT_MAX, `meta.${key}`);
-    } else {
-      safeMeta[compactText(key, COMPACT_SOURCE_DETAIL_MAX, "meta-key")] = value;
+  const gateRun = input.gateRun;
+  if (gateRun) {
+    if (gateRun.blockingFailCount > 0 || gateRun.failCount > 2) {
+      return "failed_diagnostics";
+    }
+    if (gateRun.passCount === gateRun.gates.length && gateRun.gates.length > 0) {
+      return "passed_diagnostics";
+    }
+    if (gateRun.warnCount > 0) {
+      return "failed_diagnostics";
     }
   }
 
-  const trace = (input.traceEvents ?? []).map((event) => buildTraceEvent(event));
+  return "proof_not_proven";
+}
+
+// ── builder ───────────────────────────────────────────────────────
+
+/**
+ * Deterministic NormReviewResult builder from compact inputs.
+ * Stores trace event IDs only, not full trace event bodies.
+ * NormReviewResult is metadata-only. Does not close obligations or decide terminal truth.
+ */
+export function buildNormReviewResult(input: NormReviewInput): NormReviewResult {
+  const status = deriveStatus(input);
+  const traceEventIds = input.traceEvents.map((e) => e.eventId);
 
   return {
     reviewId: compactText(input.reviewId, COMPACT_SOURCE_DETAIL_MAX, "reviewId"),
-    taskId: compactText(input.taskId, COMPACT_SOURCE_DETAIL_MAX, "taskId"),
+    taskId: compactText(input.taskIR.taskId, COMPACT_SOURCE_DETAIL_MAX, "taskId"),
+    normProfileId: compactText(input.taskIR.normProfileId, 200, "normProfileId"),
+    taskIrSummary: taskIrSummary(input.taskIR),
+    artifactRequirementSummary: artifactRequirementSummary(input.artifactRequirements),
+    gateSummary: gateSummaryText(input.gateRun),
+    proofSummary: input.proofSummary,
+    traceEventIds,
     status,
-    proofSummary: input.proofSummary
-      ? {
-          verdictStatus: compactText(input.proofSummary.verdictStatus, 100, "verdictStatus"),
-          gapCount: input.proofSummary.gapCount
-        }
-      : undefined,
-    severity,
-    reason: safeReason,
-    ...(Object.keys(safeMeta).length > 0 ? { meta: safeMeta } : {}),
-    trace
+    source: safeSource(input.sourceKind ?? "norm-review", input.sourceDetail)
   };
 }

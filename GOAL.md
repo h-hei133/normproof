@@ -1,46 +1,39 @@
-# v0.31 Goal: Gate Trace and Norm Review Result
+# v0.31.1 Goal: Trace and Norm Review Result Completion Patch
 
-This milestone connects the v0.29 Gate Engine and v0.30 Task IR plus Artifact Requirement Compiler into a typed review trace.
+This is a narrow patch milestone on top of v0.31.
 
-It must not change proof-kernel verdict behavior.
-It must not change RunInputs.
-It must not turn diagnostics into proof sources.
+Purpose:
 
-Core outcome:
+Complete the v0.31 audit layer without changing proof-kernel behavior.
 
-NormProof can emit a compact Norm Review Result that combines:
+Core rule:
 
-- Task IR summary
-- Artifact Requirement diagnostics
-- GateResult diagnostics
-- proof-kernel verdict summary
-- compact trace events
+Trace events and NormReviewResult are audit artifacts.
+They are not proof sources.
+They do not close obligations.
+They do not decide terminal truth.
 
-Norm Review Result is an audit and review artifact.
-It is not a proof source.
-It does not close obligations.
-It does not decide terminal truth.
+Required fixes:
 
-Required work:
+1. Make trace contracts complete.
 
-1. Add trace contract.
+src/contracts/trace-contracts.ts must own types only.
 
-Create a focused trace contract.
+TraceEvent must include:
 
-Trace event must include:
-
-- event id
-- event type
-- timestamp or deterministic sequence number
+- eventId
+- eventType
+- sequence
 - source
-- related task id
-- related gate id when applicable
-- related artifact id when applicable
-- related obligation id when applicable
+- relatedTaskId
+- relatedGateId when applicable
+- relatedArtifactId when applicable
+- relatedObligationId when applicable
+- relatedReviewId when applicable
 - status
-- compact reason
+- reason
 
-Supported event types for v0.31 only:
+Supported event types remain only:
 
 - task_ir_built
 - artifact_requirement_compiled
@@ -48,39 +41,52 @@ Supported event types for v0.31 only:
 - proof_summary_attached
 - review_result_built
 
-Trace event must be metadata-only.
+Contracts layer must not export trace builder behavior.
 
-It must not contain:
+2. Move trace builders to engine.
 
-- raw task body
-- raw evidence body
-- raw command output
-- raw diff body
-- report body
-- context bundle body
-- host final answer body
-- arbitrary copied artifact text
+Create or update an engine module for deterministic trace builders.
 
-Use existing compact text guard for reason and source detail.
+Required helpers:
 
-2. Add Norm Review Result contract.
+- buildTaskIRBuiltEvent
+- buildArtifactRequirementCompiledEvent
+- buildGateEvaluatedEvent
+- buildProofSummaryAttachedEvent
+- buildReviewResultBuiltEvent
 
-Create a focused contract for NormReviewResult.
+Rules:
 
-It must include:
+- use deterministic sequence numbers
+- do not use Date as the test ordering mechanism
+- apply compactText to reason and source detail
+- keep every event metadata-only
+- do not copy raw task body
+- do not copy raw evidence body
+- do not copy command output
+- do not copy diff body
+- do not copy report body
+- do not copy context bundle body
+- do not copy host final answer body
 
-- review id
-- task id
-- norm profile id
-- task ir summary
-- artifact requirement summary
-- gate summary
-- proof summary
-- trace event ids
+3. Add NormReviewResult contract.
+
+Create a focused contract module for NormReviewResult.
+
+NormReviewResult must include:
+
+- reviewId
+- taskId
+- normProfileId
+- taskIrSummary
+- artifactRequirementSummary
+- gateSummary
+- proofSummary
+- traceEventIds
 - status
 - source
 
-Supported review statuses:
+Supported statuses:
 
 - passed_diagnostics
 - failed_diagnostics
@@ -90,84 +96,59 @@ Supported review statuses:
 
 Rules:
 
-- proof summary controls proof_not_proven, proof_failed, proof_proven
-- diagnostic failures may produce failed_diagnostics only when proof summary is absent
-- diagnostics must not override proof verdict
-- proof_proven must require proof summary status proven
-- proof_not_proven must require proof summary status not_proven
-- proof_failed must require proof summary status failed
+- proofSummary status proven maps to proof_proven
+- proofSummary status not_proven maps to proof_not_proven
+- proofSummary status failed maps to proof_failed
+- diagnostics must not override proofSummary
+- diagnostic pass without proofSummary maps to passed_diagnostics
+- diagnostic warn or fail without proofSummary maps to failed_diagnostics
+- no proofSummary and no diagnostics maps to proof_not_proven
 
-3. Add runtime builder.
+4. Update NormReviewResult builder.
 
-Create a focused engine module that builds NormReviewResult from compact inputs.
+The engine builder must build NormReviewResult from compact inputs.
 
-Inputs may include:
+Inputs must support:
 
-- Task IR
+- TaskIR
 - ArtifactRequirement array
-- GateRunSummary or GateResult array
+- GateResult array or GateRunSummary
 - compact proof summary
-- trace events
+- TraceEvent array
 
-Rules:
+The builder must derive compact summaries only.
 
-- no file system scan
-- no command execution
-- no host tool call
-- no raw evidence loading
-- no model classifier
-- no external service call
-- no RunInputs change
-- no sidecar contract change
-- no proof-kernel behavior change
+Task IR summary must include:
 
-4. Add trace builder helpers.
+- taskId
+- domain
+- mode
+- riskLevel
+- mutationAllowed
+- normProfileId
 
-Create small deterministic helpers to build trace events for:
+Artifact requirement summary must include:
 
-- Task IR built
-- artifact requirement compiled
-- gate evaluated
-- proof summary attached
-- review result built
+- total count
+- present count
+- missing count
+- invalid count
+- required artifact ids
 
-Rules:
+Gate summary must include:
 
-- use deterministic sequence numbers for tests
-- keep event fields compact
-- apply compact text guard
-- do not copy raw artifact content
-- do not copy host final answer content
+- total count
+- pass count
+- fail count
+- warn count
+- not applicable count
+- blocking fail count
 
-5. Tests required.
+Proof summary must stay compact.
 
-Add focused tests proving:
+TraceEventIds must contain ids only, not full event bodies.
 
-- trace events are metadata-only
-- trace reason is sanitized for forbidden content
-- trace reason is truncated for long content
-- task_ir_built event links task id
-- artifact_requirement_compiled event links artifact id
-- gate_evaluated event links gate id
-- proof_summary_attached event carries only compact proof status
-- review_result_built event links review id
-- NormReviewResult includes task ir summary
-- NormReviewResult includes artifact requirement summary
-- NormReviewResult includes gate summary
-- NormReviewResult includes proof summary
-- NormReviewResult includes trace event ids
-- proof_proven requires proof summary status proven
-- proof_not_proven requires proof summary status not_proven
-- proof_failed requires proof summary status failed
-- diagnostics do not override proof summary status
-- diagnostic-only result can fail diagnostics when proof summary is absent
-- NormReviewResult does not contain raw evidence body
-- NormReviewResult does not contain host final answer body
-- NormReviewResult does not contain RunInputs fields
-- NormReviewResult does not close obligations
-- NormReviewResult does not decide terminal truth outside compact proof summary
-
-6. Preserve boundaries.
+5. Preserve boundaries.
 
 Do not change:
 
@@ -185,23 +166,59 @@ Do not change:
 - benchmark verdict totals
 - generated benchmark artifacts
 
+6. Tests required.
+
+Add or update focused tests proving:
+
+- contracts layer exports trace and review result types only
+- trace builders are imported from engine
+- trace event includes eventId and deterministic sequence
+- task_ir_built event links task id
+- artifact_requirement_compiled event links artifact id
+- gate_evaluated event links gate id
+- proof_summary_attached event carries only compact proof status
+- review_result_built event links review id
+- trace reason sanitizes forbidden content
+- trace reason truncates long content
+- trace event remains metadata-only
+- NormReviewResult includes norm profile id
+- NormReviewResult includes task ir summary
+- NormReviewResult includes artifact requirement summary
+- NormReviewResult includes gate summary
+- NormReviewResult includes proof summary
+- NormReviewResult includes trace event ids only
+- proof_proven requires proof summary status proven
+- proof_not_proven requires proof summary status not_proven
+- proof_failed requires proof summary status failed
+- diagnostics never override proof summary
+- passed_diagnostics is produced when diagnostics pass and proof summary is absent
+- failed_diagnostics is produced when diagnostics warn or fail and proof summary is absent
+- NormReviewResult does not contain raw evidence body
+- NormReviewResult does not contain host final answer body
+- NormReviewResult does not contain RunInputs fields
+- NormReviewResult does not close obligations
+- NormReviewResult does not decide terminal truth outside compact proof summary
+
 7. Allowed files.
 
 Keep changes focused in:
 
 - GOAL.md
-- src/contracts
-- src/engine
-- test/contracts
-- test/engine
-- README.md only if a short current-behavior note is needed
-- docs/architecture/NER_ARCHITECTURE.md only if a short current-behavior note is needed
+- src/contracts/trace-contracts.ts
+- src/contracts/norm-review-result-contracts.ts
+- src/contracts/index.ts
+- src/engine/trace-builder.ts
+- src/engine/norm-review-result.ts
+- src/engine/index.ts
+- test/engine/norm-review-result.test.ts
+- test/contracts only if type boundary tests are useful
+- .github/workflows/ci.yml only if verification command coverage needs a small fix
 
 Do not add a new domain.
 Do not add a new norm pack.
 Do not add host adapter work.
 Do not add external verifier integrations.
-Do not add database, daemon, UI, server, or remote service work.
+Do not add database, daemon, UI, server, or service work.
 Do not add files or content containing the user-specified development-only wording.
 
 8. Verification.
@@ -217,4 +234,4 @@ git diff --cached --check
 
 If any command fails, the milestone is not complete.
 Commit only if all requirements are complete and all checks pass.
-Use a concise commit message for v0.31 Gate Trace and Norm Review Result.
+Use a concise commit message for v0.31.1 trace and review result completion.
