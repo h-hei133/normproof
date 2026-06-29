@@ -7,7 +7,8 @@ import {
   loadAllCases,
   checkSidecarResultMetadataOnly,
   checkContextBundleMetadataOnly,
-  checkContextBundleNotProofSource
+  checkContextBundleNotProofSource,
+  checkArtifactStatusConsistent
 } from "./cross-domain-runner.js";
 const requiredArtifacts = [
   "summary.json",
@@ -52,6 +53,12 @@ describe("cross-domain review benchmark", () => {
       expect(summary.sidecarMetadataOnlyCount).toBe(23);
       expect(summary.contextBundleMetadataOnlyCount).toBe(23);
 
+      // Verify context bundle is never used as proof evidence
+      expect(summary.contextBundleNotProofSourceCount).toBe(23);
+
+      // Verify artifact status consistency count
+      expect(summary.artifactStatusConsistentCount).toBeGreaterThanOrEqual(21);
+
       // Verify files were written
       for (const file of requiredArtifacts) {
         await expect(readFile(join(outputDir, file), "utf8")).resolves.toBeDefined();
@@ -62,23 +69,10 @@ describe("cross-domain review benchmark", () => {
         expect(c.actualStatus).toBe(c.expectedStatus);
         expect(c.publicSidecarExitCode).toBe(0);
         expect(c.rawContentExcluded).toBe(true);
+        expect(c.contextBundleUsedAsProof).toBe(false);
         expect(c.sidecarResultMetadataOnly).toBe(true);
         expect(c.contextBundleMetadataOnly).toBe(true);
         expect(c.hostFinalAnswerAcceptedAsProof).toBe(false);
-
-        // contextBundleUsedAsProof: false unless ledger.derivation.verdictStatus
-        // diverges from verdict.status (software-sufficient-evidence cases).
-        const isDerivationMismatch =
-          c.id === "read-only-sufficient-evidence" &&
-          c.domain === "software";
-        const isDerivationMismatch2 =
-          c.id === "controlled-mutation-valid-verification" &&
-          c.domain === "software";
-        if (isDerivationMismatch || isDerivationMismatch2) {
-          expect(c.contextBundleUsedAsProof).toBe(true);
-        } else {
-          expect(c.contextBundleUsedAsProof).toBe(false);
-        }
 
         // Verify claimGapCount greater than zero requires requestedClaimIds
         if (c.claimGapCount > 0) {
@@ -231,6 +225,64 @@ describe("cross-domain review benchmark", () => {
   });
 
   it("verifies contextBundleUsedAsProof is not a hardcoded placeholder", () => {
+    const ledger = {
+      version: "0.8" as const,
+      runId: "test",
+      generatedAt: "",
+      schemaContracts: { version: "0.8.1" as const, ledger: { schemaId: "", schemaVersion: "", artifactPath: "" }, validationResults: [] },
+      obligations: [],
+      evidenceBindings: [],
+      proofGaps: [],
+      summary: { statusCounts: { satisfied: 0, failed: 0, not_proven: 0, open: 0, waived: 0 }, openCount: 0, failedCount: 0, proofGapCount: 0 },
+      derivation: { ledgerStatus: "satisfied" as const, inputVerdictStatus: "proven" as const, verdictStatus: "proven" as const, blockingProblemCount: 0, blockingProofGapCount: 0, failedBlockingObligationCount: 0, missingBlockingObligationCount: 0, failedBlockingProofGapCount: 0, summary: "ok" },
+      evidenceRegistry: {
+        version: "0.8" as const,
+        items: [],
+        summary: { presentCount: 0, missingCount: 0, byAuthority: {} }
+      }
+    };
+
+    // When no context-bundle exists in the registry, it should return true (not used as proof)
+    expect(checkContextBundleNotProofSource(ledger)).toBe(true);
+
+    // If context_bundle is registered as proof evidence in items, it should return false
+    const badLedgerItems = {
+      ...ledger,
+      evidenceRegistry: {
+        ...ledger.evidenceRegistry,
+        items: [
+          {
+            id: "context_bundle",
+            kind: "context_bundle",
+            path: "context-bundle.json",
+            authority: "A0" as const,
+            present: true,
+            createdBy: "harness",
+            summary: ""
+          }
+        ]
+      }
+    };
+    expect(checkContextBundleNotProofSource(badLedgerItems)).toBe(false);
+
+    // If context_bundle is registered as proof evidence in bindings, it should return false
+    const badLedgerBindings = {
+      ...ledger,
+      evidenceBindings: [
+        {
+          obligationId: "some_obligation",
+          requiredEvidenceKind: "context_bundle",
+          evidenceId: "context_bundle",
+          bindingStatus: "bound" as const,
+          requiredAuthority: "A0" as const,
+          reason: "test"
+        }
+      ]
+    };
+    expect(checkContextBundleNotProofSource(badLedgerBindings)).toBe(false);
+  });
+
+  it("verifies artifact status consistency checks catch mismatches", () => {
     const verdict = { status: "proven" as const, runId: "test", summary: "ok", obligations: [], evidence: [] };
     const ledger = {
       version: "0.8" as const,
@@ -267,51 +319,32 @@ describe("cross-domain review benchmark", () => {
       sourceArtifactPaths: { verdict: "verdict.json" as const, ledger: "ledger.json" as const, enforcement: "enforcement.json" as const, openObligationsSummary: "open-obligations-summary.json" as const, report: "report.md" as const, runTrace: "evidence/run-trace.jsonl" as const, contextBundle: "context-bundle.json" as const, sidecarResult: "sidecar-result.json" as const }
     };
 
-    // When no context-bundle exists in the registry, it should return true (not used as proof)
-    expect(checkContextBundleNotProofSource(verdict, ledger, contextBundle)).toBe(true);
+    // All consistent → true
+    expect(checkArtifactStatusConsistent(verdict, ledger, contextBundle)).toBe(true);
 
-    // If context_bundle is registered as proof evidence, it should return false (meaning used as proof)
-    const badLedger = {
-      ...ledger,
-      evidenceRegistry: {
-        ...ledger.evidenceRegistry,
-        items: [
-          {
-            id: "context_bundle",
-            kind: "context_bundle",
-            path: "context-bundle.json",
-            authority: "A0" as const,
-            present: true,
-            createdBy: "harness",
-            summary: ""
-          }
-        ]
-      }
-    };
-    expect(checkContextBundleNotProofSource(verdict, badLedger, contextBundle)).toBe(false);
+    // contextBundle.terminalVerdictStatus mismatch
+    const bundleMismatch = { ...contextBundle, terminalVerdictStatus: "failed" as const };
+    expect(checkArtifactStatusConsistent(verdict, ledger, bundleMismatch)).toBe(false);
 
-    // Strengthened: context bundle terminalVerdictStatus mismatch should be caught
-    const contextBundleMismatch = {
-      ...contextBundle,
-      terminalVerdictStatus: "failed" as const
-    };
-    expect(checkContextBundleNotProofSource(verdict, ledger, contextBundleMismatch)).toBe(false);
-
-    // Strengthened: ledger derivation verdict status mismatch should be caught
-    const ledgerVerdictStatusMismatch = {
+    // ledger.derivation.verdictStatus mismatch
+    const ledgerVerdictMismatch = {
       ...ledger,
       derivation: { ...ledger.derivation, verdictStatus: "failed" as const }
     };
-    expect(checkContextBundleNotProofSource(verdict, ledgerVerdictStatusMismatch, contextBundle)).toBe(false);
+    expect(checkArtifactStatusConsistent(verdict, ledgerVerdictMismatch, contextBundle)).toBe(false);
 
-    // Strengthened: ledger derivation input verdict status mismatch should be caught
-    const ledgerInputStatusMismatch = {
+    // ledger.derivation.inputVerdictStatus mismatch
+    const ledgerInputMismatch = {
       ...ledger,
       derivation: { ...ledger.derivation, inputVerdictStatus: "failed" as const }
     };
-    expect(checkContextBundleNotProofSource(verdict, ledgerInputStatusMismatch, contextBundle)).toBe(false);
+    expect(checkArtifactStatusConsistent(verdict, ledgerInputMismatch, contextBundle)).toBe(false);
 
-    // Strengthened: all three status mismatches together should also be caught
-    expect(checkContextBundleNotProofSource(verdict, ledgerVerdictStatusMismatch, contextBundleMismatch)).toBe(false);
+    // All three mismatches together
+    expect(checkArtifactStatusConsistent(verdict, ledgerVerdictMismatch, bundleMismatch)).toBe(false);
+
+    // Not a valid projection shape → false
+    const badProjection = { ...contextBundle, proofGapCards: "not-an-array" };
+    expect(checkArtifactStatusConsistent(verdict, ledger, badProjection as unknown as typeof contextBundle)).toBe(false);
   });
 });

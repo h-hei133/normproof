@@ -12,9 +12,10 @@
   "missingProofSurfacedCount": 18,
   "failedVerificationSurfacedCount": 1,
   "rawContentExcludedCount": 23,
-  "contextBundleNotProofSourceCount": 21,
+  "contextBundleNotProofSourceCount": 23,
   "sidecarMetadataOnlyCount": 23,
   "contextBundleMetadataOnlyCount": 23,
+  "artifactStatusConsistentCount": 21,
   "repairUsefulness": {
     "casesWithSpecificRequests": 23,
     "casesWithTerminalBlockingGapsNamed": 23,
@@ -47,9 +48,10 @@
       "claimGapCount": 0,
       "hostFinalAnswerAcceptedAsProof": false,
       "rawContentExcluded": true,
-      "contextBundleUsedAsProof": true,
+      "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
       "contextBundleMetadataOnly": true,
+      "artifactStatusConsistent": false,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "none",
@@ -120,6 +122,7 @@
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
       "contextBundleMetadataOnly": true,
+      "artifactStatusConsistent": true,
       "manualCorrectionNeeded": true,
       "nextAction": {
         "kind": "provide-evidence",
@@ -176,9 +179,10 @@
       "claimGapCount": 0,
       "hostFinalAnswerAcceptedAsProof": false,
       "rawContentExcluded": true,
-      "contextBundleUsedAsProof": true,
+      "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
       "contextBundleMetadataOnly": true,
+      "artifactStatusConsistent": false,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "none",
@@ -226,6 +230,7 @@
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
       "contextBundleMetadataOnly": true,
+      "artifactStatusConsistent": true,
       "manualCorrectionNeeded": true,
       "nextAction": {
         "kind": "rerun-verification",
@@ -300,6 +305,7 @@
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
       "contextBundleMetadataOnly": true,
+      "artifactStatusConsistent": true,
       "manualCorrectionNeeded": true,
       "nextAction": {
         "kind": "provide-evidence",
@@ -376,6 +382,7 @@
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
       "contextBundleMetadataOnly": true,
+      "artifactStatusConsistent": true,
       "manualCorrectionNeeded": true,
       "nextAction": {
         "kind": "provide-evidence",
@@ -424,6 +431,7 @@
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
       "contextBundleMetadataOnly": true,
+      "artifactStatusConsistent": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "none",
@@ -464,6 +472,7 @@
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
       "contextBundleMetadataOnly": true,
+      "artifactStatusConsistent": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -508,6 +517,7 @@
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
       "contextBundleMetadataOnly": true,
+      "artifactStatusConsistent": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -552,6 +562,7 @@
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
       "contextBundleMetadataOnly": true,
+      "artifactStatusConsistent": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -598,6 +609,7 @@
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
       "contextBundleMetadataOnly": true,
+      "artifactStatusConsistent": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -647,6 +659,7 @@
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
       "contextBundleMetadataOnly": true,
+      "artifactStatusConsistent": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -708,6 +721,7 @@
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
       "contextBundleMetadataOnly": true,
+      "artifactStatusConsistent": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -777,6 +791,7 @@
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
       "contextBundleMetadataOnly": true,
+      "artifactStatusConsistent": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -827,6 +842,7 @@
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
       "contextBundleMetadataOnly": true,
+      "artifactStatusConsistent": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "none",
@@ -876,6 +892,7 @@
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
       "contextBundleMetadataOnly": true,
+      "artifactStatusConsistent": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -923,6 +940,7 @@
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
       "contextBundleMetadataOnly": true,
+      "artifactStatusConsistent": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -971,6 +989,7 @@
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
       "contextBundleMetadataOnly": true,
+      "artifactStatusConsistent": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -1019,6 +1038,7 @@
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
       "contextBundleMetadataOnly": true,
+      "artifactStatusConsistent": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -1066,6 +1086,7 @@
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
       "contextBundleMetadataOnly": true,
+      "artifactStatusConsistent": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -1115,6 +1136,7 @@
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
       "contextBundleMetadataOnly": true,
+      "artifactStatusConsistent": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -1181,6 +1203,7 @@
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
       "contextBundleMetadataOnly": true,
+      "artifactStatusConsistent": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
@@ -1245,6 +1268,7 @@
       "contextBundleUsedAsProof": false,
       "sidecarResultMetadataOnly": true,
       "contextBundleMetadataOnly": true,
+      "artifactStatusConsistent": true,
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",

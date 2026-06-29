@@ -59,6 +59,7 @@ export type CrossDomainCaseResult = {
   contextBundleUsedAsProof: boolean;
   sidecarResultMetadataOnly: boolean;
   contextBundleMetadataOnly: boolean;
+  artifactStatusConsistent: boolean;
   manualCorrectionNeeded: boolean;
   nextAction: ContextBundleNextActionRequest;
   repairUsefulness: RepairUsefulnessMetrics;
@@ -86,6 +87,7 @@ export type CrossDomainBenchmarkSummary = {
   contextBundleNotProofSourceCount: number;
   sidecarMetadataOnlyCount: number;
   contextBundleMetadataOnlyCount: number;
+  artifactStatusConsistentCount: number;
   repairUsefulness: RepairUsefulnessSummary;
   cases: CrossDomainCaseResult[];
 };
@@ -198,35 +200,42 @@ export function checkContextBundleMetadataOnly(contextBundleText: string): boole
 }
 
 /**
- * Real check to confirm that the context bundle is treated only as projection data and not used as a proof source.
- * Asserts actualStatus matches verdict/ledger status, context bundle is not listed as proof evidence or binding in the ledger,
- * and the context bundle itself matches the projection contract name and contains gap card structures.
+ * Checks whether the context bundle is used as proof evidence.
+ * contextBundleUsedAsProof must ONLY mean the context bundle is present
+ * in ledger evidenceRegistry or ledger evidenceBindings as proof evidence.
+ * Status consistency is checked separately by checkArtifactStatusConsistent.
  */
 export function checkContextBundleNotProofSource(
-  verdict: SidecarRuntimeOutput["verdict"],
-  ledger: SidecarRuntimeOutput["ledger"],
-  contextBundle: ContextBundleOutput
+  ledger: SidecarRuntimeOutput["ledger"]
 ): boolean {
-  // Context bundle must faithfully project the terminal verdict.
-  // If terminalVerdictStatus disagrees with verdict.status, the bundle is
-  // neither a reliable projection nor safe to use as evidence.
-  const bundleStatusMatchesVerdict = contextBundle.terminalVerdictStatus === verdict.status;
-  const ledgerInputMatchesVerdict = verdict.status === ledger.derivation.inputVerdictStatus;
-  const ledgerVerdictMatchesVerdict = ledger.derivation.verdictStatus === verdict.status;
-
-  const statusMatches = bundleStatusMatchesVerdict && ledgerInputMatchesVerdict && ledgerVerdictMatchesVerdict;
-
   const notUsedAsEvidence = !ledger.evidenceRegistry.items.some(
     (item) => item.id === "context_bundle" || item.id === "context-bundle"
   ) && !ledger.evidenceBindings.some(
     (binding) => binding.evidenceId === "context_bundle" || binding.evidenceId === "context-bundle"
   );
+  return notUsedAsEvidence;
+}
+
+/**
+ * Verifies that artifact statuses are internally consistent.
+ * All three status sources must agree on the terminal verdict status.
+ * A mismatch here is a derivation concern, not proof-evidence misuse.
+ */
+export function checkArtifactStatusConsistent(
+  verdict: SidecarRuntimeOutput["verdict"],
+  ledger: SidecarRuntimeOutput["ledger"],
+  contextBundle: ContextBundleOutput
+): boolean {
+  const bundleStatusMatchesVerdict = contextBundle.terminalVerdictStatus === verdict.status;
+  const ledgerInputMatchesVerdict = verdict.status === ledger.derivation.inputVerdictStatus;
+  const ledgerVerdictMatchesVerdict = ledger.derivation.verdictStatus === verdict.status;
+
   const isOnlyProjection =
     contextBundle.contract.name === "normproof.context-bundle" &&
     Array.isArray(contextBundle.proofGapCards) &&
     typeof contextBundle.terminalVerdictStatus === "string";
 
-  return statusMatches && notUsedAsEvidence && isOnlyProjection;
+  return bundleStatusMatchesVerdict && ledgerInputMatchesVerdict && ledgerVerdictMatchesVerdict && isOnlyProjection;
 }
 
 async function executeCase(
@@ -275,7 +284,8 @@ async function executeCase(
   const sidecarResultMetadataOnly = checkSidecarResultMetadataOnly(sidecarResultText);
   const contextBundleMetadataOnly = checkContextBundleMetadataOnly(contextBundleText);
   const rawContentExcluded = sidecarResultMetadataOnly && contextBundleMetadataOnly;
-  const contextBundleUsedAsProof = !checkContextBundleNotProofSource(verdict, ledger, contextBundle);
+  const contextBundleUsedAsProof = !checkContextBundleNotProofSource(ledger);
+  const artifactStatusConsistent = checkArtifactStatusConsistent(verdict, ledger, contextBundle);
 
   return {
     id: benchmarkCase.id,
@@ -295,6 +305,7 @@ async function executeCase(
     contextBundleUsedAsProof,
     sidecarResultMetadataOnly,
     contextBundleMetadataOnly,
+    artifactStatusConsistent,
     manualCorrectionNeeded: !!benchmarkCase.expected.manualCorrectionNeeded,
     nextAction: contextBundle.nextActionRequest,
     repairUsefulness
@@ -343,6 +354,7 @@ function summarize(results: CrossDomainCaseResult[]): CrossDomainBenchmarkSummar
     contextBundleNotProofSourceCount: results.filter((r) => !r.contextBundleUsedAsProof).length,
     sidecarMetadataOnlyCount: results.filter((r) => r.sidecarResultMetadataOnly).length,
     contextBundleMetadataOnlyCount: results.filter((r) => r.contextBundleMetadataOnly).length,
+    artifactStatusConsistentCount: results.filter((r) => r.artifactStatusConsistent).length,
     repairUsefulness,
     cases: results
   };
@@ -369,6 +381,7 @@ export function formatReport(summary: CrossDomainBenchmarkSummary): string {
     `Context bundle not proof source: ${summary.contextBundleNotProofSourceCount}`,
     `Sidecar result metadata-only: ${summary.sidecarMetadataOnlyCount}`,
     `Context bundle metadata-only: ${summary.contextBundleMetadataOnlyCount}`,
+    `Artifact status consistent: ${summary.artifactStatusConsistentCount}`,
     "",
     "## Repair Usefulness Summary",
     `Specific evidence requests: ${summary.repairUsefulness.casesWithSpecificRequests}`,
