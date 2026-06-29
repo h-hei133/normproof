@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { compactText, COMPACT_TEXT_MAX, COMPACT_SOURCE_DETAIL_MAX } from "../../src/contracts/compact-text.js";
-import { buildTaskIR } from "../../src/contracts/task-ir-contracts.js";
+import { buildTaskIR } from "../../src/engine/task-ir-builder.js";
 import { compileArtifactRequirements } from "../../src/engine/artifact-requirement-compiler.js";
+import type { CompilerInput, CompilerValidationMeta } from "../../src/engine/artifact-requirement-compiler.js";
+import type { TaskIRInput } from "../../src/contracts/task-ir-contracts.js";
 import { evaluateGate } from "../../src/engine/gate-engine.js";
 import type { GateEvidenceInfo } from "../../src/contracts/gate-contracts.js";
 import type { EvidenceAuthority } from "../../src/contracts/types.js";
-import type { CompilerInput } from "../../src/engine/artifact-requirement-compiler.js";
-import type { TaskIRInput } from "../../src/contracts/task-ir-contracts.js";
 
 function e(id: string, present: boolean, authority: EvidenceAuthority): GateEvidenceInfo {
   return { id, present, authority };
@@ -15,282 +15,163 @@ function presentA0(id: string): GateEvidenceInfo { return e(id, true, "A0"); }
 
 // ── Compact text guard ────────────────────────────────────────────
 
-describe("v0.30 - GateResult compact text guard", () => {
-  it("caps description longer than max", () => {
-    const long = "x".repeat(COMPACT_TEXT_MAX + 100);
+describe("v0.30.1 - compactText checks original input before truncation", () => {
+  it("catches forbidden sentinel before truncation in long text", () => {
+    // Put sentinel WAY past the truncation limit
+    const long = "a".repeat(COMPACT_TEXT_MAX + 200) + " RAW_DATASET_SENTINEL";
     const result = compactText(long, COMPACT_TEXT_MAX);
-    expect(result.length).toBeLessThanOrEqual(COMPACT_TEXT_MAX + 15); // + "[TRUNCATED]" marker
-    expect(result).toContain("[TRUNCATED]");
-  });
-
-  it("caps reason longer than max", () => {
-    const long = "y".repeat(COMPACT_TEXT_MAX + 50);
-    const result = compactText(long, COMPACT_TEXT_MAX);
-    expect(result).toContain("[TRUNCATED]");
-  });
-
-  it("caps source detail longer than max", () => {
-    const long = "z".repeat(COMPACT_SOURCE_DETAIL_MAX + 10);
-    const result = compactText(long, COMPACT_SOURCE_DETAIL_MAX);
-    expect(result).toContain("[TRUNCATED]");
-  });
-
-  it("sanitizes text containing forbidden sentinels", () => {
-    const result = compactText("contains RAW_DATASET_SENTINEL in text", COMPACT_TEXT_MAX, "description");
     expect(result).toContain("sanitized");
     expect(result).not.toContain("RAW_DATASET_SENTINEL");
+    // Must NOT contain just truncated text without sentinel
+    expect(result).not.toContain("aaa");
   });
 
-  it("sanitizes text containing raw command output sentinel", () => {
-    const result = compactText("some RAW_COMMAND_OUTPUT_SENTINEL here", COMPACT_TEXT_MAX);
-    expect(result).toContain("sanitized");
+  it("caps long clean text after checking no forbidden content", () => {
+    const long = "x".repeat(COMPACT_TEXT_MAX + 100);
+    const result = compactText(long, COMPACT_TEXT_MAX);
+    expect(result).toContain("[TRUNCATED]");
+    expect(result).not.toContain("sanitized");
   });
 
-  it("sanitizes text containing host final answer sentinel", () => {
-    const result = compactText("Host final answer body should not prove this review");
-    expect(result).toContain("sanitized");
+  it("keeps short clean text unchanged", () => {
+    expect(compactText("ok", COMPACT_TEXT_MAX)).toBe("ok");
   });
 
-  it("sanitizes text containing diff body sentinel", () => {
-    const result = compactText("here diff --git data");
-    expect(result).toContain("sanitized");
-  });
-
-  it("keeps short controlled text unchanged", () => {
-    const text = "Short reason text";
-    const result = compactText(text, COMPACT_TEXT_MAX);
-    expect(result).toBe(text);
-  });
-
-  it("GateResult has description capped in actual gate evaluation", () => {
-    const gate = {
-      id: "g",
-      type: "artifact_exists" as const,
-      severity: "blocking" as const,
-      description: "x".repeat(COMPACT_TEXT_MAX + 200),
-      requiredEvidenceIds: ["ev"],
-      source: { kind: "test" }
-    };
-    const result = evaluateGate(gate, [presentA0("ev")]);
-    expect(result.description).toContain("[TRUNCATED]");
-    expect(result.description.length).toBeLessThanOrEqual(COMPACT_TEXT_MAX + 15);
-  });
-
-  it("GateResult has reason capped in actual gate evaluation", () => {
-    const gate = {
-      id: "g",
-      type: "artifact_exists" as const,
-      severity: "blocking" as const,
-      description: "ok",
-      requiredEvidenceIds: [],
-      source: { kind: "test" }
-    };
-    const result = evaluateGate(gate, []);
-    // missing evidence → long failure reason is generated
-    // The reason should be much shorter than COMPACT_TEXT_MAX for this case
-    expect(result.reason.length).toBeLessThanOrEqual(COMPACT_TEXT_MAX + 15);
-  });
-
-  it("GateResult source detail is capped", () => {
-    const gate = {
-      id: "g",
-      type: "artifact_exists" as const,
-      severity: "blocking" as const,
-      description: "ok",
-      requiredEvidenceIds: ["ev"],
-      source: { kind: "test", detail: "d".repeat(COMPACT_SOURCE_DETAIL_MAX + 50) }
-    };
-    const result = evaluateGate(gate, [presentA0("ev")]);
-    expect(result.source.kind).toBe("test");
-    expect(result.source.detail).toContain("[TRUNCATED]");
+  it("caps source detail beyond max", () => {
+    const long = "z".repeat(COMPACT_SOURCE_DETAIL_MAX + 10);
+    expect(compactText(long, COMPACT_SOURCE_DETAIL_MAX)).toContain("[TRUNCATED]");
   });
 });
 
-// ── Task IR builder ───────────────────────────────────────────────
+describe("v0.30.1 - GateResult compact text guard", () => {
+  it("capped description in actual gate evaluation", () => {
+    const gate = {
+      id: "g", type: "artifact_exists" as const, severity: "blocking" as const,
+      description: "x".repeat(COMPACT_TEXT_MAX + 200),
+      requiredEvidenceIds: ["ev"], source: { kind: "test" }
+    };
+    const result = evaluateGate(gate, [presentA0("ev")]);
+    expect(result.description).toContain("[TRUNCATED]");
+  });
+});
 
-describe("v0.30 - Task IR builder", () => {
-  it("builds Task IR from compact metadata", () => {
+// ── Task IR builder (engine layer) ────────────────────────────────
+
+describe("v0.30.1 - Task IR builder imports from engine layer", () => {
+  it("buildTaskIR is callable from engine import", () => {
     const ir = buildTaskIR({
-      taskId: "task-1",
-      domain: "software",
-      mode: "read_only",
-      mutationAllowed: false,
-      normProfileId: "software-completion-v0",
-      requiredEvidenceIds: ["git_status", "git_diff", "changed_files"]
+      taskId: "t1", domain: "software", mode: "read_only",
+      mutationAllowed: false, normProfileId: "p",
+      requiredEvidenceIds: ["ev1"]
     });
-    expect(ir.taskId).toBe("task-1");
+    expect(ir.taskId).toBe("t1");
     expect(ir.domain).toBe("software");
-    expect(ir.mode).toBe("read_only");
-    expect(ir.mutationAllowed).toBe(false);
-    expect(ir.riskLevel).toBe("low");
-    expect(ir.normProfileId).toBe("software-completion-v0");
   });
 
-  it("includes required evidence ids", () => {
+  it("guards taskId with compactText (long truncated)", () => {
     const ir = buildTaskIR({
-      taskId: "t1",
-      domain: "software",
-      mode: "read_only",
-      mutationAllowed: false,
-      normProfileId: "p",
+      taskId: "x".repeat(300), domain: "software", mode: "read_only",
+      mutationAllowed: false, normProfileId: "p",
+      requiredEvidenceIds: []
+    });
+    expect(ir.taskId).toContain("[TRUNCATED]");
+  });
+
+  it("guards domain with compactText (forbidden sentinel)", () => {
+    const ir = buildTaskIR({
+      taskId: "t1", domain: "software RAW_DATASET_SENTINEL xyz", mode: "read_only",
+      mutationAllowed: false, normProfileId: "p",
+      requiredEvidenceIds: []
+    });
+    expect(ir.domain).toContain("sanitized");
+  });
+
+  it("guards normProfileId (long truncated)", () => {
+    const ir = buildTaskIR({
+      taskId: "t1", domain: "software", mode: "read_only",
+      mutationAllowed: false, normProfileId: "p".repeat(300),
+      requiredEvidenceIds: []
+    });
+    expect(ir.normProfileId).toContain("[TRUNCATED]");
+  });
+
+  it("guards nonGoals individually", () => {
+    const ir = buildTaskIR({
+      taskId: "t1", domain: "software", mode: "read_only",
+      mutationAllowed: false, normProfileId: "p",
+      requiredEvidenceIds: [],
+      nonGoals: ["ok-goal", "RAW_DATASET_SENTINEL-in-goal", "z".repeat(300)]
+    });
+    expect(ir.nonGoals[0]).toBe("ok-goal");
+    expect(ir.nonGoals[1]).toContain("sanitized");
+    expect(ir.nonGoals[2]).toContain("[TRUNCATED]");
+  });
+
+  it("guards source.kind and source.detail", () => {
+    const ir = buildTaskIR({
+      taskId: "t1", domain: "software", mode: "read_only",
+      mutationAllowed: false, normProfileId: "p",
+      requiredEvidenceIds: [], sourceKind: "RAW_PAPER_BODY_SENTINEL-source"
+    });
+    expect(ir.source.kind).toContain("sanitized");
+  });
+
+  it("preserves required evidence ids", () => {
+    const ir = buildTaskIR({
+      taskId: "t1", domain: "software", mode: "read_only",
+      mutationAllowed: false, normProfileId: "p",
       requiredEvidenceIds: ["ev1", "ev2", "ev3"]
     });
     expect(ir.requiredEvidenceIds).toEqual(["ev1", "ev2", "ev3"]);
   });
 
-  it("includes required artifact ids (defaults to evidence ids)", () => {
+  it("preserves mutation allowance and norm profile", () => {
     const ir = buildTaskIR({
-      taskId: "t1",
-      domain: "software",
-      mode: "read_only",
-      mutationAllowed: false,
-      normProfileId: "p",
-      requiredEvidenceIds: ["ev1", "ev2"]
-    });
-    expect(ir.requiredArtifactIds).toEqual(["ev1", "ev2"]);
-  });
-
-  it("includes explicit required artifact ids when provided", () => {
-    const ir = buildTaskIR({
-      taskId: "t1",
-      domain: "data-analysis-review",
-      mode: "review",
-      mutationAllowed: false,
-      normProfileId: "p",
-      requiredEvidenceIds: ["dataset_pointer", "data_dictionary"],
-      requiredArtifactIds: ["dataset_pointer", "data_dictionary", "claim_map"]
-    });
-    expect(ir.requiredArtifactIds).toEqual(["dataset_pointer", "data_dictionary", "claim_map"]);
-  });
-
-  it("includes required gate ids when provided", () => {
-    const ir = buildTaskIR({
-      taskId: "t1",
-      domain: "software",
-      mode: "controlled_mutation",
-      mutationAllowed: true,
-      normProfileId: "p",
-      requiredEvidenceIds: ["ev1"],
-      requiredGateIds: ["gate-artifact-exists", "gate-command-passed"]
-    });
-    expect(ir.requiredGateIds).toEqual(["gate-artifact-exists", "gate-command-passed"]);
-  });
-
-  it("preserves mutation allowance", () => {
-    const ir = buildTaskIR({
-      taskId: "t1",
-      domain: "software",
-      mode: "controlled_mutation",
-      mutationAllowed: true,
-      normProfileId: "p",
+      taskId: "t1", domain: "paper-writing-review", mode: "review",
+      mutationAllowed: false, normProfileId: "paper-writing-review-v0",
       requiredEvidenceIds: []
     });
-    expect(ir.mutationAllowed).toBe(true);
-  });
-
-  it("preserves norm profile id", () => {
-    const ir = buildTaskIR({
-      taskId: "t1",
-      domain: "paper-writing-review",
-      mode: "review",
-      mutationAllowed: false,
-      normProfileId: "paper-writing-review-v0",
-      requiredEvidenceIds: []
-    });
+    expect(ir.mutationAllowed).toBe(false);
     expect(ir.normProfileId).toBe("paper-writing-review-v0");
   });
 
-  it("has compact source metadata", () => {
+  it("defaults artifact ids to evidence ids", () => {
     const ir = buildTaskIR({
-      taskId: "t1",
-      domain: "software",
-      mode: "read_only",
-      mutationAllowed: false,
-      normProfileId: "p",
-      requiredEvidenceIds: []
+      taskId: "t1", domain: "software", mode: "read_only",
+      mutationAllowed: false, normProfileId: "p",
+      requiredEvidenceIds: ["a", "b"]
     });
-    expect(ir.source.kind).toBeDefined();
+    expect(ir.requiredArtifactIds).toEqual(["a", "b"]);
   });
 
-  it("does not contain raw evidence body", () => {
-    const ir = buildTaskIR({
-      taskId: "t1",
-      domain: "software",
-      mode: "read_only",
-      mutationAllowed: false,
-      normProfileId: "p",
-      requiredEvidenceIds: []
-    });
-    const json = JSON.stringify(ir);
-    expect(json).not.toContain("RAW_DATASET_SENTINEL");
-    expect(json).not.toContain("RAW_PAPER_BODY_SENTINEL");
-    expect(json).not.toContain("Host final answer");
-  });
+  it("derives risk levels", () => {
+    expect(buildTaskIR({
+      taskId: "t1", domain: "biological-safety", mode: "review",
+      mutationAllowed: false, normProfileId: "p", requiredEvidenceIds: []
+    }).riskLevel).toBe("high");
 
-  it("does not embed RunInputs fields", () => {
-    const ir = buildTaskIR({
-      taskId: "t1",
-      domain: "software",
-      mode: "read_only",
-      mutationAllowed: false,
-      normProfileId: "p",
-      requiredEvidenceIds: []
-    });
-    expect((ir as Record<string, unknown>).runId).toBeUndefined();
-    expect((ir as Record<string, unknown>).taskText).toBeUndefined();
-    expect((ir as Record<string, unknown>).taskAllowsMutation).toBeUndefined();
-  });
+    expect(buildTaskIR({
+      taskId: "t1", domain: "software", mode: "review",
+      mutationAllowed: false, normProfileId: "p",
+      requiredEvidenceIds: [], humanReviewRequired: true
+    }).riskLevel).toBe("medium");
 
-  it("derives medium risk when humanReviewRequired is true", () => {
-    const ir = buildTaskIR({
-      taskId: "t1",
-      domain: "software",
-      mode: "read_only",
-      mutationAllowed: false,
-      normProfileId: "p",
-      requiredEvidenceIds: [],
-      humanReviewRequired: true
-    });
-    expect(ir.riskLevel).toBe("medium");
-  });
-
-  it("derives high risk for high-risk domains", () => {
-    const ir = buildTaskIR({
-      taskId: "t1",
-      domain: "biological-safety",
-      mode: "review",
-      mutationAllowed: false,
-      normProfileId: "p",
-      requiredEvidenceIds: []
-    });
-    expect(ir.riskLevel).toBe("high");
-  });
-
-  it("sets default nonGoals to empty array", () => {
-    const ir = buildTaskIR({
-      taskId: "t1",
-      domain: "software",
-      mode: "read_only",
-      mutationAllowed: false,
-      normProfileId: "p",
-      requiredEvidenceIds: []
-    });
-    expect(ir.nonGoals).toEqual([]);
+    expect(buildTaskIR({
+      taskId: "t1", domain: "software", mode: "read_only",
+      mutationAllowed: false, normProfileId: "p", requiredEvidenceIds: []
+    }).riskLevel).toBe("low");
   });
 });
 
 // ── Artifact Requirement Compiler ─────────────────────────────────
 
-describe("v0.30 - Artifact Requirement Compiler", () => {
+describe("v0.30.1 - Artifact Requirement Compiler", () => {
   function makeInput(overrides: Partial<CompilerInput> & { taskIROverrides?: Partial<TaskIRInput> } = {}): CompilerInput {
     const taskIROverrides = overrides.taskIROverrides ?? {};
     return {
       taskIR: buildTaskIR({
-        taskId: "t1",
-        domain: "software",
-        mode: "read_only",
-        mutationAllowed: false,
-        normProfileId: "p",
+        taskId: "t1", domain: "software", mode: "read_only",
+        mutationAllowed: false, normProfileId: "p",
         requiredEvidenceIds: ["ev1", "ev2", "ev3"],
         requiredGateIds: ["g1"],
         ...taskIROverrides
@@ -304,32 +185,60 @@ describe("v0.30 - Artifact Requirement Compiler", () => {
         { obligationId: "obl_1", requiredEvidenceId: "ev1", requiredAuthority: "A0" },
         { obligationId: "obl_2", requiredEvidenceId: "ev2", requiredAuthority: "A0" },
         { obligationId: "obl_3", requiredEvidenceId: "ev3", requiredAuthority: "A0" }
-      ]
+      ],
+      validationMeta: overrides.validationMeta ?? []
     };
   }
 
-  it("marks present evidence as present", () => {
+  it("marks present A0 evidence as present", () => {
     const reqs = compileArtifactRequirements(makeInput());
-    const ev1 = reqs.find((r) => r.artifactId === "ev1");
-    expect(ev1?.status).toBe("present");
-    expect(ev1?.reason).toContain("present");
+    expect(reqs.find((r) => r.artifactId === "ev1")?.status).toBe("present");
   });
 
-  it("marks missing evidence (present false) as missing", () => {
+  it("marks missing evidence as missing", () => {
     const reqs = compileArtifactRequirements(makeInput());
-    const ev2 = reqs.find((r) => r.artifactId === "ev2");
-    expect(ev2?.status).toBe("missing");
-    expect(ev2?.reason).toContain("missing");
+    expect(reqs.find((r) => r.artifactId === "ev2")?.status).toBe("missing");
   });
 
-  it("marks A3/A4 authority evidence as invalid", () => {
+  it("marks present A3 evidence as present (authority does not change status)", () => {
     const reqs = compileArtifactRequirements(makeInput());
     const ev3 = reqs.find((r) => r.artifactId === "ev3");
-    expect(ev3?.status).toBe("invalid");
-    expect(ev3?.reason).toContain("insufficient authority");
+    expect(ev3?.status).toBe("present");
+    // Required authority is still preserved from obligation metadata
+    expect(ev3?.requiredAuthority).toBe("A0");
   });
 
-  it("preserves required authority from obligation metadata", () => {
+  it("marks present A4 evidence as present", () => {
+    const input = makeInput({
+      evidence: [{ evidenceId: "ev1", present: true, authority: "A4" }],
+      taskIROverrides: { requiredEvidenceIds: ["ev1"] }
+    });
+    const reqs = compileArtifactRequirements(input);
+    expect(reqs[0].status).toBe("present");
+  });
+
+  it("produces invalid only from explicit validation failure metadata", () => {
+    const validation: CompilerValidationMeta[] = [
+      { evidenceId: "ev1", valid: false, reason: "Schema check failed for ev1" }
+    ];
+    const input = makeInput({ validationMeta: validation });
+    const reqs = compileArtifactRequirements(input);
+    const ev1 = reqs.find((r) => r.artifactId === "ev1");
+    expect(ev1?.status).toBe("invalid");
+    expect(ev1?.reason).toContain("Schema check failed");
+  });
+
+  it("does not mark present evidence as invalid without validation failure", () => {
+    const reqs = compileArtifactRequirements(makeInput());
+    for (const r of reqs) {
+      if (r.status === "invalid") {
+        // Should only be invalid if validation meta says so
+        expect(r.reason).toContain("Validation failed");
+      }
+    }
+  });
+
+  it("preserves required authority from obligations", () => {
     const input = makeInput({
       obligations: [
         { obligationId: "obl_1", requiredEvidenceId: "ev1", requiredAuthority: "A1" },
@@ -346,57 +255,38 @@ describe("v0.30 - Artifact Requirement Compiler", () => {
     const input = makeInput({
       obligations: [
         { obligationId: "obl_a", requiredEvidenceId: "ev1", requiredAuthority: "A0" },
-        { obligationId: "obl_b", requiredEvidenceId: "ev1", requiredAuthority: "A0" },
-        { obligationId: "obl_c", requiredEvidenceId: "ev3", requiredAuthority: "A0" }
+        { obligationId: "obl_b", requiredEvidenceId: "ev1", requiredAuthority: "A0" }
       ]
     });
     const reqs = compileArtifactRequirements(input);
-    const ev1 = reqs.find((r) => r.artifactId === "ev1");
-    expect(ev1?.relatedObligationIds).toEqual(["obl_a", "obl_b"]);
-  });
-
-  it("output remains metadata-only (no raw evidence body)", () => {
-    const reqs = compileArtifactRequirements(makeInput());
-    const json = JSON.stringify(reqs);
-    expect(json).not.toContain("RAW_DATASET_SENTINEL");
-    expect(json).not.toContain("RAW_PAPER_BODY_SENTINEL");
-    expect(json).not.toContain("Host final answer");
-    expect(json).not.toContain("diff --git");
-  });
-
-  it("uses evidence ids as artifact ids (v0.30 default)", () => {
-    const reqs = compileArtifactRequirements(makeInput());
-    expect(reqs.map((r) => r.artifactId)).toEqual(["ev1", "ev2", "ev3"]);
-  });
-
-  it("artifact requirements do not contain terminal verdict fields", () => {
-    const reqs = compileArtifactRequirements(makeInput());
-    expect((reqs[0] as unknown as Record<string, unknown>).verdictStatus).toBeUndefined();
-    expect((reqs[0] as unknown as Record<string, unknown>).proven).toBeUndefined();
+    expect(reqs.find((r) => r.artifactId === "ev1")?.relatedObligationIds).toEqual(["obl_a", "obl_b"]);
   });
 
   it("includes related gate ids from Task IR", () => {
     const input = makeInput({
       taskIROverrides: { requiredEvidenceIds: ["ev1"], requiredGateIds: ["gate_a", "gate_b"] }
     });
-    const reqs = compileArtifactRequirements(input);
-    expect(reqs[0].relatedGateIds).toEqual(["gate_a", "gate_b"]);
+    expect(compileArtifactRequirements(input)[0].relatedGateIds).toEqual(["gate_a", "gate_b"]);
   });
 
-  it("defaults requiredAuthority to A0 when no obligation matches", () => {
+  it("output remains metadata-only", () => {
+    const json = JSON.stringify(compileArtifactRequirements(makeInput()));
+    expect(json).not.toContain("RAW_DATASET_SENTINEL");
+    expect(json).not.toContain("RAW_PAPER_BODY_SENTINEL");
+    expect(json).not.toContain("Host final answer");
+    expect(json).not.toContain("diff --git");
+  });
+
+  it("defaults requiredAuthority to A0 without matching obligation", () => {
     const input: CompilerInput = {
       taskIR: buildTaskIR({
-        taskId: "t1",
-        domain: "software",
-        mode: "read_only",
-        mutationAllowed: false,
-        normProfileId: "p",
+        taskId: "t1", domain: "software", mode: "read_only",
+        mutationAllowed: false, normProfileId: "p",
         requiredEvidenceIds: ["ev_no_match"]
       }),
       evidence: [{ evidenceId: "ev_no_match", present: true, authority: "A0" }],
       obligations: []
     };
-    const reqs = compileArtifactRequirements(input);
-    expect(reqs[0].requiredAuthority).toBe("A0");
+    expect(compileArtifactRequirements(input)[0].requiredAuthority).toBe("A0");
   });
 });

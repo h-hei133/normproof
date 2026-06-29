@@ -1,79 +1,34 @@
-# v0.30 Goal: Task IR and Artifact Requirement Compiler
+# v0.30.1 Goal: Task IR and Artifact Requirement Semantic Cleanup
 
-This milestone starts the executable front half of the Norm Engineering Runtime.
+This is a narrow cleanup milestone on top of v0.30.
 
-It must build on the accepted Gate Engine v0.29.1.
-It must keep the Norm-Proof Kernel as the owner of proof semantics.
+Do not expand product scope.
+Do not add new runtime layers.
+Do not add new domains.
+Do not add host adapter work.
+Do not change proof-kernel verdict behavior.
 
-Core outcome:
+Purpose:
 
-NormProof can build a compact Task IR and compile artifact requirements from existing task metadata and norm profile obligations.
-Task IR and artifact requirements are runtime planning artifacts.
-They are not proof sources.
-They do not decide terminal truth.
+Fix the v0.30 layer-boundary and artifact status issues found during review.
 
-Pre-work: GateResult compact text guard
+Required fixes:
 
-Before adding Task IR work, harden GateResult text safety.
+1. Move Task IR builder to engine layer.
 
-Add a small deterministic guard for compact gate text.
+Task IR contracts must stay in the contracts layer.
+Task IR builder must live in the engine layer.
 
-It must apply to:
+Required shape:
 
-- GateResult.description
-- GateResult.reason
-- GateResult.source.detail when present
-
-Rules:
-
-- keep compact text short
-- reject or cap overly long text
-- do not copy raw evidence body
-- do not copy raw command output
-- do not copy raw diff body
-- do not copy host final answer body
-- do not copy report body
-- do not copy context bundle body
-- preserve short controlled reasons used by current tests
-
-Add tests proving long or unsafe text cannot appear in GateResult.
-
-Required work:
-
-1. Add Task IR contract.
-
-Create a focused contract module for Task IR.
-
-Task IR must include:
-
-- task id
-- domain
-- mode
-- risk level
-- mutation allowance
-- norm profile id
-- required evidence ids
-- required artifact ids
-- required gate ids
-- human review requirement
-- non-goals
-- compact source metadata
-
-Task IR must not include:
-
-- raw task body beyond compact task id or compact labels
-- raw evidence body
-- raw command output
-- report body
-- host final answer body
-- adapter-local state
-
-2. Add deterministic Task IR builder.
-
-Create a focused engine module that builds Task IR from compact inputs.
+- src/contracts/task-ir-contracts.ts owns TaskIR, TaskIRInput, TaskRiskLevel, TaskIRSource types only
+- src/engine/task-ir-builder.ts owns buildTaskIR
+- tests import buildTaskIR from the engine layer
 
 Rules:
 
+- contracts must not own runtime construction behavior
+- builder must remain deterministic
 - no model classifier
 - no natural language classification
 - no external calls
@@ -83,73 +38,85 @@ Rules:
 - no change to RunInputs
 - no change to terminal verdict behavior
 
-The builder may use existing manifest-like metadata, norm profile id, task mode, mutation allowance, and compact evidence ids.
+2. Fix artifact requirement status semantics.
 
-3. Add Artifact Requirement contract and compiler.
+Artifact Requirement Compiler must follow v0.30 status rules.
 
-Create a focused contract or engine type for artifact requirements.
+Rules:
 
-Each artifact requirement must include:
+- present evidence pointer means status present
+- missing evidence pointer means status missing
+- present false evidence pointer means status missing
+- A3 or A4 authority alone must not turn status into invalid
+- invalid is allowed only when explicit compact validation failure metadata is provided
+- if no validation failure metadata exists, compiler must not produce invalid
 
-- artifact id
-- kind
-- required evidence id
+Add compact validation failure metadata only if needed to support invalid.
+
+If added, it must be metadata-only and must not carry raw artifact text.
+
+3. Preserve authority metadata without turning it into status.
+
+Artifact requirements must still preserve:
+
 - required authority
-- related gate ids
+- observed authority when useful
 - related obligation ids
-- status
-- reason
+- related gate ids
 
-Supported statuses:
+But authority mismatch must not close obligations.
+Authority mismatch must not decide terminal truth.
+Authority mismatch must not change present evidence into invalid unless explicit validation failure metadata says invalid.
 
-- required
-- present
-- missing
-- invalid
+4. Harden compact text guard order.
 
-Compiler rules:
+compactText must check forbidden content against the original input before truncation.
 
-- derive artifact requirements from compact Task IR and existing norm profile obligation metadata
-- treat required evidence ids as artifact ids for v0.30 unless a stricter mapping already exists
-- present evidence pointer means present
-- missing or present false evidence pointer means missing
-- invalid is allowed only for compact validation failure metadata
-- artifact requirements are not proof sources
-- artifact requirements do not close obligations
+Rules:
 
-4. Keep Gate Engine separate.
+- forbidden sentinel in original input returns sanitized marker
+- long safe text returns truncated marker
+- short safe text remains unchanged
 
-Gate Engine evaluates gates.
-Task IR builder builds task structure.
-Artifact Requirement Compiler derives required artifact diagnostics.
-Proof kernel still derives verdict.
+Keep current short controlled reasons working.
 
-Do not merge these layers.
+5. Guard compact Task IR metadata.
 
-5. Tests required.
+Task IR builder must not spread long or unsafe task id, domain, mode, norm profile id, source detail, or non-goals into Task IR.
 
-Add focused tests proving:
+Apply compact metadata guards where appropriate.
 
-- GateResult compact text guard caps or rejects long description
-- GateResult compact text guard caps or rejects long reason
-- GateResult compact text guard caps or rejects long source detail
-- GateResult compact text guard excludes raw content sentinels
-- Task IR builds from compact metadata
-- Task IR includes required evidence ids
-- Task IR includes required artifact ids
-- Task IR includes required gate ids
-- Task IR preserves mutation allowance
-- Task IR preserves norm profile id
-- Task IR does not contain raw evidence body
-- Task IR does not contain RunInputs fields as embedded state
-- Artifact Requirement Compiler marks present evidence as present
-- Artifact Requirement Compiler marks missing evidence as missing
-- Artifact Requirement Compiler preserves required authority
-- Artifact Requirement Compiler links related obligation ids
-- Artifact Requirement Compiler output remains metadata-only
-- Task IR and artifact requirements do not change terminal verdict
+Rules:
 
-6. Preserve boundaries.
+- keep metadata compact
+- sanitize forbidden sentinels
+- cap long metadata
+- do not copy raw task body
+- do not copy raw evidence body
+- do not copy command output
+- do not copy report body
+- do not copy host final answer body
+
+6. Tests required.
+
+Add or update focused tests proving:
+
+- buildTaskIR is imported from src/engine/task-ir-builder
+- contracts layer exports types only for Task IR
+- Task IR builder remains deterministic from compact metadata
+- Task IR metadata guard caps long task id or source detail
+- Task IR metadata guard sanitizes forbidden content
+- present evidence with A3 or A4 authority remains present in Artifact Requirement Compiler
+- missing evidence remains missing
+- present false evidence remains missing
+- invalid is produced only from explicit compact validation failure metadata
+- artifact requirement output remains metadata-only
+- artifact requirements do not contain terminal verdict fields
+- compactText sanitizes forbidden original input even when forbidden text appears after the truncation point
+- compactText still truncates long safe input
+- compactText preserves short safe input
+
+7. Preserve boundaries.
 
 Do not change:
 
@@ -160,21 +127,24 @@ Do not change:
 - proof ledger semantics
 - closure rule semantics
 - norm pack semantics
+- Gate Engine status semantics except compact guard use
 - context bundle proof-source semantics
 - benchmark verdict totals
 - generated benchmark artifacts
 
-7. Allowed files.
+8. Allowed files.
 
 Keep changes focused in:
 
 - GOAL.md
-- src/contracts
-- src/engine
-- test/contracts
-- test/engine
-- README.md only if a short current-behavior note is needed
-- docs/architecture/NER_ARCHITECTURE.md only if a short current-behavior note is needed
+- src/contracts/compact-text.ts
+- src/contracts/task-ir-contracts.ts
+- src/contracts/index.ts only if exports need adjustment
+- src/engine/task-ir-builder.ts
+- src/engine/artifact-requirement-compiler.ts
+- src/engine/index.ts only if exports need adjustment
+- test/engine/task-ir-and-artifacts.test.ts
+- test/contracts only if type boundary tests are useful
 
 Do not add a new domain.
 Do not add a new norm pack.
@@ -183,7 +153,7 @@ Do not add external verifier integrations.
 Do not add database, daemon, UI, server, or remote service work.
 Do not add files or content containing the user-specified development-only wording.
 
-8. Verification.
+9. Verification.
 
 Run:
 
@@ -196,4 +166,4 @@ git diff --cached --check
 
 If any command fails, the milestone is not complete.
 Commit only if all requirements are complete and all checks pass.
-Use a concise commit message for v0.30 Task IR and Artifact Requirement Compiler.
+Use a concise commit message for v0.30.1 Task IR cleanup.

@@ -23,7 +23,8 @@ const FORBIDDEN_SENTINELS: readonly string[] = [
 
 /**
  * Truncates a text field to the maximum length with a marker when truncated.
- * Also ensures the field does not contain forbidden raw content sentinels.
+ * Checks for forbidden raw content sentinels on the ORIGINAL input before truncation,
+ * so long text that contains a sentinel past the truncation point is still caught.
  * Returns the original text if it passes all checks, or a truncated/sanitized version.
  */
 export function compactText(
@@ -31,21 +32,19 @@ export function compactText(
   maxLength: number = COMPACT_TEXT_MAX,
   fieldName?: string
 ): string {
-  let result = text;
-
-  // Cap length
-  if (result.length > maxLength) {
-    result = result.slice(0, maxLength) + "...[TRUNCATED]";
-  }
-
-  // Check for forbidden sentinels — if present, strip the field to a safety marker.
-  // This catches accidental raw content leaks before they reach artifacts.
-  const hasForbidden = FORBIDDEN_SENTINELS.some((sentinel) => result.includes(sentinel));
+  // Check for forbidden sentinels on the ORIGINAL input before truncation.
+  // This catches sentinels even when the text is longer than maxLength.
+  const hasForbidden = FORBIDDEN_SENTINELS.some((sentinel) => text.includes(sentinel));
   if (hasForbidden) {
     return fieldName
       ? `[${fieldName} sanitized: forbidden content detected]`
       : "[sanitized: forbidden content detected]";
   }
 
-  return result;
+  // Cap length
+  if (text.length > maxLength) {
+    return text.slice(0, maxLength) + "...[TRUNCATED]";
+  }
+
+  return text;
 }

@@ -29,34 +29,42 @@ export type CompilerObligationMeta = {
   requiredAuthority: EvidenceAuthority;
 };
 
+/** Explicit compact validation failure metadata — the ONLY source of `invalid` status. */
+export type CompilerValidationMeta = {
+  evidenceId: string;
+  valid: boolean;
+  reason?: string;
+};
+
 export type CompilerInput = {
   taskIR: TaskIR;
   evidence: CompilerEvidenceInput[];
   obligations: CompilerObligationMeta[];
+  validationMeta?: CompilerValidationMeta[];
 };
 
 function evidencePresent(evidence: CompilerEvidenceInput[], evidenceId: string): boolean {
   return evidence.some((e) => e.evidenceId === evidenceId && e.present);
 }
 
-function evidenceAuthority(evidence: CompilerEvidenceInput[], evidenceId: string): EvidenceAuthority | undefined {
-  return evidence.find((e) => e.evidenceId === evidenceId)?.authority;
+function findValidationMeta(meta: CompilerValidationMeta[], evidenceId: string): CompilerValidationMeta | undefined {
+  return meta.find((m) => m.evidenceId === evidenceId);
 }
 
 /**
  * Compiles artifact requirements from a compact Task IR and existing norm profile obligation metadata.
  * Treats requiredEvidenceIds as artifact ids for v0.30.
  * Present evidence → present. Missing or present-false → missing.
+ * invalid only from explicit compact validation failure metadata (never from A3/A4 authority).
  * Artifact requirements are diagnostics, not proof sources.
  * They do not close obligations or decide terminal truth.
  */
 export function compileArtifactRequirements(input: CompilerInput): ArtifactRequirement[] {
-  const { taskIR, evidence, obligations } = input;
+  const { taskIR, evidence, obligations, validationMeta = [] } = input;
   const requirements: ArtifactRequirement[] = [];
 
   for (const artifactId of taskIR.requiredArtifactIds) {
     const present = evidencePresent(evidence, artifactId);
-    const authority = evidenceAuthority(evidence, artifactId);
 
     // Find related obligations
     const relatedObligations = obligations.filter((o) => o.requiredEvidenceId === artifactId);
@@ -65,8 +73,8 @@ export function compileArtifactRequirements(input: CompilerInput): ArtifactRequi
       ? relatedObligations[0].requiredAuthority
       : "A0";
 
-    // Related gates: start with task's required gate ids; narrow later
-    const relatedGateIds = taskIR.requiredGateIds.filter(() => true);
+    // Related gates from task IR
+    const relatedGateIds = [...taskIR.requiredGateIds];
 
     let status: ArtifactRequirementStatus;
     let reason: string;
@@ -74,12 +82,16 @@ export function compileArtifactRequirements(input: CompilerInput): ArtifactRequi
     if (!present) {
       status = "missing";
       reason = `Evidence ${artifactId} is missing or not present`;
-    } else if (authority && INSUFFICIENT_AUTHORITIES.has(authority)) {
-      status = "invalid";
-      reason = `Evidence ${artifactId} has insufficient authority ${authority}`;
     } else {
-      status = "present";
-      reason = `Evidence ${artifactId} is present`;
+      // Check explicit validation failure metadata for invalid status
+      const validation = findValidationMeta(validationMeta, artifactId);
+      if (validation && !validation.valid) {
+        status = "invalid";
+        reason = validation.reason ?? `Validation failed for ${artifactId}`;
+      } else {
+        status = "present";
+        reason = `Evidence ${artifactId} is present`;
+      }
     }
 
     requirements.push({
@@ -96,5 +108,3 @@ export function compileArtifactRequirements(input: CompilerInput): ArtifactRequi
 
   return requirements;
 }
-
-const INSUFFICIENT_AUTHORITIES: ReadonlySet<EvidenceAuthority> = new Set(["A3", "A4"]);
