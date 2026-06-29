@@ -14,7 +14,7 @@ import type {
 import type { EvidenceMap, EvidencePointer, Verdict } from "./types.js";
 
 export const SIDECAR_CONTRACT_NAME = "normproof.sidecar.check-run";
-export const SIDECAR_CONTRACT_VERSION = "0.21.2";
+export const SIDECAR_CONTRACT_VERSION = "0.22.0";
 
 export const SIDECAR_ARTIFACT_PATHS = {
   verdict: "verdict.json",
@@ -23,7 +23,8 @@ export const SIDECAR_ARTIFACT_PATHS = {
   openObligationsSummary: "open-obligations-summary.json",
   report: "report.md",
   runTrace: "evidence/run-trace.jsonl",
-  contextBundle: "context-bundle.json"
+  contextBundle: "context-bundle.json",
+  normReviewResult: "norm-review-result.json"
 } as const;
 
 export type SidecarArtifactPaths = typeof SIDECAR_ARTIFACT_PATHS;

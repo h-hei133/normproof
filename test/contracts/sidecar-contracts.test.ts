@@ -153,7 +153,7 @@ function validSidecarOutput() {
   return {
     contract: {
       name: "normproof.sidecar.check-run",
-      version: "0.21.2",
+      version: "0.22.0",
       compatibility: {
         hostNeutral: true,
         piShadowInternalsRequired: false,
@@ -258,7 +258,7 @@ describe("sidecar contracts", () => {
 
     expect(output.artifactPaths).toEqual(SIDECAR_ARTIFACT_PATHS);
     expect(output.artifactPaths.contextBundle).toBe("context-bundle.json");
-    expect(output.contract.version).toBe("0.21.2");
+    expect(output.contract.version).toBe("0.22.0");
     expect(output.contract.compatibility.hostNeutral).toBe(true);
     expect(output.contract.compatibility.piShadowInternalsRequired).toBe(false);
     expect(output.contract.compatibility.rawEvidenceContentRequired).toBe(false);
@@ -289,7 +289,7 @@ describe("sidecar contracts", () => {
           runTrace: "evidence/run-trace.jsonl"
         }
       })
-    ).toThrow("contract.version must be 0.21.2");
+    ).toThrow("contract.version must be 0.22.0");
 
     expect(() =>
       validateSidecarCheckOutput({
@@ -299,7 +299,7 @@ describe("sidecar contracts", () => {
           version: "9.99"
         }
       })
-    ).toThrow("contract.version must be 0.21.2");
+    ).toThrow("contract.version must be 0.22.0");
   });
 
   it("requires context-bundle.json in the current sidecar artifact shape", () => {

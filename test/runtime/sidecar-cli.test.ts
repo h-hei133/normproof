@@ -166,7 +166,7 @@ describe("public sidecar CLI", () => {
       expect(result).toMatchObject({
         contract: {
           name: "normproof.sidecar.check-run",
-          version: "0.21.2"
+          version: "0.22.0"
         },
         verdictStatus: "proven",
         artifactPaths: {
@@ -495,7 +495,7 @@ describe("public sidecar CLI", () => {
       expect(result.errors).toEqual([
         expect.objectContaining({
           code: "sidecar_cli_error",
-          message: "contract.version must be 0.21.2"
+          message: "contract.version must be 0.22.0"
         })
       ]);
     } finally {

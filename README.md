@@ -16,7 +16,7 @@ Host final answers are evidence, but they are not enough to close blocking oblig
 
 NormProof exposes a host-neutral sidecar check contract through `src/contracts/sidecar-contracts.ts` and a narrow runtime wrapper in `src/runtime/sidecar-check-run.ts`.
 
-The current sidecar output contract version is `0.21.2`. This version includes `context-bundle.json` in the stable artifact path map and rejects stale or unknown sidecar contract versions during output validation. Older `0.19`-shaped sidecar outputs without `context-bundle.json` are not silently accepted as current output.
+The current sidecar output contract version is `0.22.0`. This version includes `norm-review-result.json` in the stable artifact path map and rejects stale or unknown sidecar contract versions during output validation.
 
 Run the public file-based sidecar command with:
 
@@ -52,6 +52,7 @@ Stable public sidecar file-run artifact paths are:
 - `report.md`
 - `evidence/run-trace.jsonl`
 - `context-bundle.json`
+- `norm-review-result.json`
 - `sidecar-result.json`
 
 `sidecar-result.json` is a command result envelope, not proof evidence. It contains the sidecar contract name and version, verdict status when a proof result exists, artifact paths, context cost telemetry, host claim accounting, and command or contract errors when present. It must not contain raw evidence content, report body, command output, diff content, or host final answer body.

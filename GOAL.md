@@ -1,224 +1,166 @@
-# v0.31.3 Goal: Typed Trace Links and Compact Summary Safety
-
-This is a narrow patch milestone on top of v0.31.2.
+# v0.32 Goal: NormReviewResult Output Integration
 
 Purpose:
 
-Finish the remaining trace link and compact summary safety gaps.
+Turn the accepted v0.31 audit layer into a real sidecar output artifact.
 
 Core rule:
 
-Trace events and NormReviewResult are audit artifacts only.
-They are not proof sources.
-They do not close obligations.
-They do not decide terminal truth.
+NormReviewResult is an audit artifact only.
+It is not a proof source.
+It does not close obligations.
+It does not decide terminal truth.
+It must not change verdict, ledger, proof gaps, enforcement, context bundle proof-source behavior, or RunInputs.
 
-Required fixes:
+Required work:
 
-1. Typed trace links must be real.
+1. Add sidecar artifact output.
 
-TraceEvent already has typed link fields.
-Now every helper must populate the right typed field.
+Add a stable sidecar artifact path for:
 
-Rules:
+- norm-review-result.json
 
-- buildTaskIRBuiltEvent must set relatedTaskId
-- buildArtifactRequirementCompiledEvent must set relatedTaskId and relatedArtifactId
-- buildGateEvaluatedEvent must set relatedTaskId and relatedGateId
-- buildProofSummaryAttachedEvent must set relatedTaskId
-- buildReviewResultBuiltEvent must set relatedTaskId and relatedReviewId
-- no relatedIds field may exist
-- no helper may hide artifact ids or gate ids inside reason text as the only link
-- multiple artifacts require multiple artifact events
-- multiple gates require multiple gate events
+Update the sidecar artifact path contract.
 
-2. Update artifact trace helper shape.
+If the sidecar public output contract shape changes, bump the sidecar contract version.
 
-buildArtifactRequirementCompiledEvent must accept enough compact input to identify one primary artifact.
+The sidecar result may expose the artifact path.
+The sidecar result must not inline the NormReviewResult body.
 
-Allowed shapes:
+2. Emit norm-review-result.json.
 
-- TaskIR plus ArtifactRequirement
-- TaskIR plus artifact id
-- compact input object containing task id and artifact id
+During sidecar file execution, write norm-review-result.json under the output directory.
 
-The output must set:
+The artifact must be built from compact runtime state only.
 
-- eventType artifact_requirement_compiled
-- relatedTaskId
-- relatedArtifactId
-- status
-- compact reason
+Allowed inputs:
 
-3. Update gate trace helper shape.
+- compact task identity
+- compact norm profile identity
+- compact artifact requirement summary
+- compact gate summary
+- compact proof summary
+- compact trace event ids
+- compact source metadata
 
-buildGateEvaluatedEvent must accept enough compact input to identify one primary gate.
+Forbidden inputs:
 
-Allowed shapes:
+- raw evidence body
+- raw command output
+- raw diff body
+- report body
+- context bundle body
+- host final answer body
+- adapter-local state
+- RunInputs shape changes
 
-- TaskIR plus GateResult
-- TaskIR plus gate id and status metadata
-- compact input object containing task id and gate id
+3. Build compact audit data.
 
-The output must set:
+Use the existing NormReviewResult contract and builder where possible.
 
-- eventType gate_evaluated
-- relatedTaskId
-- relatedGateId
-- status
-- compact reason
-
-4. Guard all trace link fields.
-
-Apply compactText to all string link fields:
-
-- relatedTaskId
-- relatedGateId
-- relatedArtifactId
-- relatedObligationId
-- relatedReviewId
+If sidecar runtime does not yet naturally produce every v0.31 field, derive compact deterministic values without changing proof behavior.
 
 Rules:
 
-- forbidden content becomes sanitized marker
-- long content becomes truncated marker
-- short controlled ids remain unchanged
+- proof summary must derive from the terminal proof result
+- review status must follow proof summary when proof summary exists
+- diagnostics must not override proof summary
+- artifact requirement summary must stay compact
+- gate summary must stay compact
+- trace event ids must be ids only
+- no full trace event bodies inside sidecar-result.json
 
-5. Guard artifact summary ids.
+4. Validate the artifact.
 
-NormReviewResult artifactRequirementSummary.artifactIds must be compact and guarded.
+Add a strict validator or focused validation tests for norm-review-result.json.
 
-Rules:
+Validation must prove:
 
-- each artifact id must pass through compactText
-- forbidden content becomes sanitized marker
-- long content becomes truncated marker
-- short controlled ids remain unchanged
+- required fields exist
+- unknown fields are rejected or not produced
+- compact text guards are applied
+- raw content carrier fields are absent
+- proof summary is compact
+- traceEventIds contains ids only
+- artifact is metadata-only
 
-6. Guard proof summary.
-
-NormReviewResult proofSummary must be compact.
-
-Rules:
-
-- status remains the compact proof status enum
-- verdictStatus must pass through compactText
-- gapCount stays numeric
-- proofSummary must not carry raw evidence body
-- proofSummary must not carry command output
-- proofSummary must not carry report body
-- proofSummary must not carry context bundle body
-- proofSummary must not carry host final answer body
-
-7. Keep structured summaries complete.
-
-TaskIrSummary must keep:
-
-- taskId
-- domain
-- mode
-- riskLevel
-- mutationAllowed
-- normProfileId
-
-ArtifactRequirementSummary must keep:
-
-- total
-- present
-- missing
-- invalid
-- artifactIds
-
-GateSummary must keep:
-
-- total
-- pass
-- fail
-- warn
-- notApplicable
-- blockingFail
-
-8. Preserve layer ownership.
-
-No file under src/contracts may import from src/engine.
-
-Contracts own shared types.
-Engine owns builders and runtime construction behavior.
-
-Do not move builder behavior into contracts.
-
-9. Tests required.
-
-Add or update focused tests proving:
-
-- buildArtifactRequirementCompiledEvent sets relatedArtifactId
-- buildGateEvaluatedEvent sets relatedGateId
-- buildTaskIRBuiltEvent sets relatedTaskId
-- buildProofSummaryAttachedEvent sets relatedTaskId
-- buildReviewResultBuiltEvent sets relatedReviewId
-- no TraceEvent contains relatedIds
-- artifact helper builds one event for one primary artifact
-- gate helper builds one event for one primary gate
-- relatedTaskId is compact guarded
-- relatedArtifactId is compact guarded
-- relatedGateId is compact guarded
-- relatedReviewId is compact guarded
-- trace reason truncates long content
-- artifactRequirementSummary.artifactIds sanitizes forbidden content
-- artifactRequirementSummary.artifactIds truncates long content
-- proofSummary.verdictStatus sanitizes forbidden content
-- proofSummary.verdictStatus truncates long content
-- NormReviewResult stores trace event ids only
-- no contracts file imports from src/engine
-- diagnostics never override proofSummary
-- passed_diagnostics and failed_diagnostics behavior remains unchanged
-- NormReviewResult does not contain raw evidence body
-- NormReviewResult does not contain host final answer body
-- NormReviewResult does not contain RunInputs fields
-- TraceEvent and NormReviewResult do not close obligations
-- TraceEvent and NormReviewResult do not decide terminal truth outside compact proof summary
-
-10. Preserve boundaries.
+5. Preserve proof behavior.
 
 Do not change:
 
 - RunInputs
 - sidecar input contract
-- sidecar output contract
 - verdict semantics
 - proof ledger semantics
+- proof gap semantics
 - closure rule semantics
 - norm pack semantics
 - Gate Engine status semantics
 - Task IR builder semantics
-- Artifact Requirement Compiler status semantics except trace helper input use
+- Artifact Requirement Compiler status semantics
 - context bundle proof-source semantics
 - benchmark verdict totals
-- generated benchmark artifacts
+- generated benchmark verdict meaning
 
-11. Allowed files.
+6. Update public docs.
+
+Update README only with a short current-behavior note.
+
+The note must say:
+
+- norm-review-result.json is emitted by sidecar runs
+- it is an audit artifact
+- it is not proof evidence
+- verdict.json and ledger.json remain the proof truth surface
+
+Do not add broad architecture rewrites.
+
+7. Tests required.
+
+Add or update focused tests proving:
+
+- sidecar artifact paths include norm-review-result.json
+- sidecar output writes norm-review-result.json
+- sidecar-result exposes the artifact path but not the body
+- norm-review-result.json validates required fields
+- norm-review-result.json includes reviewId, taskId, normProfileId, taskIrSummary, artifactRequirementSummary, gateSummary, proofSummary, traceEventIds, status, source
+- proof summary controls proof statuses
+- diagnostics do not override proof summary
+- norm-review-result.json does not contain raw evidence body
+- norm-review-result.json does not contain command output
+- norm-review-result.json does not contain diff body
+- norm-review-result.json does not contain report body
+- norm-review-result.json does not contain context bundle body
+- norm-review-result.json does not contain host final answer body
+- NormReviewResult does not change terminal verdict
+- NormReviewResult does not close obligations
+- benchmark verdict totals remain unchanged
+- cross-domain benchmark still passes
+
+8. Allowed files.
 
 Keep changes focused in:
 
 - GOAL.md
-- src/contracts/trace-contracts.ts
-- src/contracts/norm-review-result-contracts.ts
-- src/contracts/artifact-requirement-contracts.ts
-- src/contracts/index.ts only if exports need adjustment
-- src/engine/norm-review-result.ts
-- src/engine/index.ts only if exports need adjustment
-- test/engine/norm-review-result.test.ts
-- test/contracts only if boundary tests are useful
-- .github/workflows/ci.yml only if verification command coverage needs a small fix
+- README.md
+- src/contracts
+- src/runtime
+- src/adapters/sidecar-file
+- src/engine
+- test/runtime
+- test/adapters
+- test/contracts
+- test/engine
+- test/benchmark only if generated artifact assertions need updates
 
 Do not add a new domain.
 Do not add a new norm pack.
-Do not add host adapter work.
+Do not add host adapter expansion.
 Do not add external verifier integrations.
-Do not add database, daemon, UI, server, or service work.
+Do not add database, daemon, UI, server, or remote service work.
 Do not add files or content containing the user-specified development-only wording.
 
-12. Verification.
+9. Verification.
 
 Run:
 
@@ -229,6 +171,14 @@ npm run benchmark:run
 git diff --check
 git diff --cached --check
 
-If any command fails, the milestone is not complete.
+Then verify GitHub Actions:
+
+gh workflow run CI --ref main
+gh run watch
+gh run list --limit 5
+gh run view
+
+If local checks fail, the milestone is not complete.
+If GitHub Actions cannot be confirmed passing, report the exact output and do not claim CI passed.
 Commit only if all requirements are complete and all checks pass.
-Use a concise commit message for v0.31.3 typed trace link safety.
+Use a concise commit message for v0.32 NormReviewResult sidecar output.

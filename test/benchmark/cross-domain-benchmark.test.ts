@@ -162,20 +162,20 @@ describe("cross-domain review benchmark", () => {
 
   it("verifies sidecar-result.json metadata-only helper catches forbidden raw body text", () => {
     const validMetadataOnly = JSON.stringify({
-      contract: { name: "normproof.sidecar.check-run", version: "0.21.2" },
+      contract: { name: "normproof.sidecar.check-run", version: "0.22.0" },
       verdictStatus: "proven"
     });
     expect(checkSidecarResultMetadataOnly(validMetadataOnly)).toBe(true);
 
     const invalidWithDataset = JSON.stringify({
-      contract: { name: "normproof.sidecar.check-run", version: "0.21.2" },
+      contract: { name: "normproof.sidecar.check-run", version: "0.22.0" },
       verdictStatus: "proven",
       evidence: "RAW_DATASET_SENTINEL"
     });
     expect(checkSidecarResultMetadataOnly(invalidWithDataset)).toBe(false);
 
     const invalidWithPaperBody = JSON.stringify({
-      contract: { name: "normproof.sidecar.check-run", version: "0.21.2" },
+      contract: { name: "normproof.sidecar.check-run", version: "0.22.0" },
       verdictStatus: "proven",
       paper_draft: "RAW_PAPER_BODY_SENTINEL"
     });
@@ -199,7 +199,7 @@ describe("cross-domain review benchmark", () => {
 
   it("verifies rawContentExcluded requires both artifact checks to pass", () => {
     const validSidecarText = JSON.stringify({
-      contract: { name: "normproof.sidecar.check-run", version: "0.21.2" },
+      contract: { name: "normproof.sidecar.check-run", version: "0.22.0" },
       verdictStatus: "proven"
     });
     const validBundleText = JSON.stringify({
@@ -316,7 +316,7 @@ describe("cross-domain review benchmark", () => {
       nextActionRequest: { kind: "none" as const, message: "", requestedEvidence: [], requestedClaimIds: [] },
       omittedContextNotes: [],
       costTelemetrySummary: { taskTextBytes: 0, evidencePointerCount: 0, evidencePointerMetadataBytes: 0, declaredEvidenceContentBytes: 0, fullContextEstimatedBytes: 0, minimalContextEstimatedBytes: 0, omittedEstimatedBytes: 0, proofGapCount: 0 },
-      sourceArtifactPaths: { verdict: "verdict.json" as const, ledger: "ledger.json" as const, enforcement: "enforcement.json" as const, openObligationsSummary: "open-obligations-summary.json" as const, report: "report.md" as const, runTrace: "evidence/run-trace.jsonl" as const, contextBundle: "context-bundle.json" as const, sidecarResult: "sidecar-result.json" as const }
+      sourceArtifactPaths: { verdict: "verdict.json" as const, ledger: "ledger.json" as const, enforcement: "enforcement.json" as const, openObligationsSummary: "open-obligations-summary.json" as const, report: "report.md" as const, runTrace: "evidence/run-trace.jsonl" as const, contextBundle: "context-bundle.json" as const, normReviewResult: "norm-review-result.json" as const, sidecarResult: "sidecar-result.json" as const }
     };
 
     // All consistent → true

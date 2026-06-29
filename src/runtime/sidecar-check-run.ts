@@ -11,6 +11,10 @@ import type { EvidenceContentReader, EvidenceMap } from "../contracts/types.js";
 import { EventLogger } from "../utils/event-logger.js";
 import { buildContextBundleFromSidecarResult } from "./context-bundle.js";
 import { runCheckFlow, type CheckRunRuntimeResult } from "./check-run.js";
+import { buildNormReviewResult } from "../engine/norm-review-result.js";
+import type { NormReviewInput } from "../contracts/norm-review-result-contracts.js";
+import { buildTaskIR } from "../engine/task-ir-builder.js";
+import { compileArtifactRequirements } from "../engine/artifact-requirement-compiler.js";
 
 export type SidecarCheckServices = {
   reader: EvidenceContentReader;
@@ -203,6 +207,45 @@ export async function runSidecarCheck(
   artifactByteSizes[SIDECAR_ARTIFACT_PATHS.contextBundle] = Buffer.byteLength(contextBundleContent, "utf8");
   sidecarOutput = buildSidecarOutput();
   await services.artifactWriter(SIDECAR_ARTIFACT_PATHS.contextBundle, contextBundleContent);
+
+  // Write norm-review-result.json — metadata-only audit artifact from compact runtime state.
+  // Does not close obligations or decide terminal truth.
+  const normReviewInput: NormReviewInput = {
+    reviewId: `review-${input.runId}`,
+    taskIR: buildTaskIR({
+      taskId: input.runId,
+      domain: input.taskManifest?.mode ?? "software",
+      mode: input.taskManifest?.mode ?? "read_only",
+      mutationAllowed: input.taskAllowsMutation,
+      normProfileId: input.taskManifest?.normProfile ?? "unknown",
+      requiredEvidenceIds: Object.keys(input.evidences)
+    }),
+    artifactRequirements: compileArtifactRequirements({
+      taskIR: buildTaskIR({
+        taskId: input.runId,
+        domain: input.taskManifest?.mode ?? "software",
+        mode: input.taskManifest?.mode ?? "read_only",
+        mutationAllowed: input.taskAllowsMutation,
+        normProfileId: input.taskManifest?.normProfile ?? "unknown",
+        requiredEvidenceIds: Object.keys(input.evidences)
+      }),
+      evidence: Object.entries(input.evidences).map(([id, ptr]) => ({
+        evidenceId: id,
+        present: ptr.present,
+        authority: "A0"
+      })),
+      obligations: []
+    }),
+    proofSummary: {
+      status: sidecarOutput.verdict.status === "proven" ? "proof_proven" : sidecarOutput.verdict.status === "failed" ? "proof_failed" : "proof_not_proven",
+      verdictStatus: sidecarOutput.verdict.status,
+      gapCount: result.ledger.summary?.proofGapCount ?? 0
+    },
+    traceEvents: []
+  };
+  const normReviewResult = buildNormReviewResult(normReviewInput);
+  const normReviewContent = JSON.stringify(normReviewResult, null, 2) + "\n";
+  await services.artifactWriter(SIDECAR_ARTIFACT_PATHS.normReviewResult, normReviewContent);
 
   return sidecarOutput;
 }
