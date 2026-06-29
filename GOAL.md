@@ -1,122 +1,198 @@
-# v0.32.5 Goal: Close Final NormReviewResult Sentinel Gaps
+# v0.33 Goal: Trace Store v0 and Audit Replay
 
 Purpose:
 
-Finish the last remaining v0.32.4 blockers only.
+Turn typed trace events into a durable audit store and add replay summary support.
 
 Core rule:
 
-norm-review-result.json is an audit artifact only.
+Trace Store is audit infrastructure only.
 It is not proof evidence.
 It does not close obligations.
 It does not decide terminal truth.
-It must not change verdict, ledger, proof gaps, enforcement, context bundle proof-source behavior, or RunInputs.
+It must not change verdict, ledger, proof gaps, enforcement, context bundle proof-source behavior, NormReviewResult proof-source behavior, or RunInputs.
 
-Blocking requirements:
+Required work:
 
-1. Add the two missing exact forbidden sentinels.
+1. Add Trace Store v0 contract.
 
-validateNormReviewResult must reject these exact sentinel strings:
+Create a small contract for a versioned trace store record.
 
-- openObligationCards
-- Host final answer body
+Each record must contain only compact metadata:
 
-These must be added without removing any existing forbidden sentinel.
+- version
+- eventId
+- sequence
+- eventType
+- source
+- status
+- timestamp
+- relatedTaskId
+- relatedGateId
+- relatedArtifactId
+- relatedObligationId
+- relatedReviewId
+- reason
 
-2. Add focused validator tests for the two exact sentinels.
+Allowed omitted fields:
 
-NormReviewResult validator tests must include focused rejection coverage for:
+- relatedGateId
+- relatedArtifactId
+- relatedObligationId
+- relatedReviewId
+- reason
 
-- openObligationCards
-- Host final answer body
+Forbidden content:
 
-Each exact sentinel must appear in test data.
+- raw evidence body
+- command output body
+- diff body
+- report body
+- context bundle body
+- host final answer body
+- NormReviewResult body
+- adapter-local state
 
-3. Keep all existing sentinel coverage.
+2. Add Trace Store validation.
 
-Do not remove or weaken rejection of:
+Add validateTraceStoreRecord.
 
-- RAW_DATASET_SENTINEL
-- RAW_PAPER_BODY_SENTINEL
-- RAW_SOURCE_SNIPPET_SENTINEL
-- RAW_REVIEW_NOTE_SENTINEL
-- RAW_COMMAND_OUTPUT_SENTINEL
-- COMMAND_OUTPUT_SENTINEL
-- DIFF_CONTENT_SENTINEL
-- HOST_FINAL_ANSWER_SENTINEL
-- diff --git
-- # NormProof Report
-- # NormProof Software Benchmark
-- normproof.context-bundle
-- terminalVerdictStatus
-- Host final answer body should not prove this review
-- Changed src/fix.ts and ran npm test.
-- All tests passed
-- Changes not staged for commit
-- dataset rows should never be copied
+It must enforce:
 
-4. Keep all existing validation behavior.
+- required fields
+- allowed fields only
+- eventId string
+- sequence non-negative integer
+- eventType string
+- source compact object
+- status allowed TraceStatus value
+- timestamp string
+- related id fields string when present
+- reason string when present
+- compact size limit
+- raw content sentinel rejection
 
-Do not weaken:
+Use the same strict raw-content sentinel style used by NormReviewResult.
 
-- compact size rejection
-- top-level unknown-field rejection
-- nested unknown-field rejection
-- taskIrSummary type validation
-- artifactRequirementSummary type validation
-- gateSummary type validation
-- proofSummary type validation
-- source type validation
-- traceEventIds string-array validation
-- non-negative integer validation
+3. Add Trace Store writer and reader.
 
-5. Keep existing public output tests pinned.
+Add minimal functions for:
 
-Do not weaken tests proving:
+- serialize trace records as JSONL
+- parse JSONL trace records
+- validate each parsed record
+- return records in deterministic sequence order
+- query by relatedTaskId
+- query by relatedGateId
+- query by relatedArtifactId
+- query by relatedObligationId
+- query by relatedReviewId
 
-- norm-review-result.json is a required public sidecar artifact
-- generated norm-review-result.json passes validateNormReviewResult
-- sidecar-result artifactPaths.normReviewResult equals norm-review-result.json
-- sidecar-result does not inline taskIrSummary
-- sidecar-result does not inline artifactRequirementSummary
-- sidecar-result does not inline gateSummary
-- sidecar-result does not inline proofSummary
-- sidecar-result does not inline traceEventIds
-- buildSidecarResultFile exposes artifactPaths.normReviewResult
-- buildSidecarResultFile does not inline NormReviewResult body fields
-- cross-domain benchmark validates every generated norm-review-result.json
-- cross-domain benchmark sidecar-result no-inline assertions cover all five body fields
+Reader and query functions are pure audit helpers.
+They must not execute commands.
+They must not read external state.
+They must not derive proof truth.
 
-6. Preserve emitted artifact validation.
+4. Write Trace Store from sidecar runs.
 
-runSidecarCheck must continue validating NormReviewResult before writing norm-review-result.json.
-
-If validation fails, sidecar output generation must fail with a clear error.
-Do not silently write invalid norm-review-result.json.
-
-7. Preserve artifact requirement source fix.
-
-artifactRequirementSummary must continue deriving required artifact ids from ledger obligation evidenceIds.
+During sidecar file execution, write the existing runTrace artifact path with validated trace store JSONL records.
 
 Rules:
 
-- do not use Object.keys(input.evidences) as required artifact source
-- use evidence pointers only for presence
-- include missing required evidence even without pointer
-- preserve obligation ids when available
-- preserve requiredAuthority when available
-- use A0 fallback only when no authority metadata exists
+- use the existing stable path for runTrace
+- do not add a second trace file path
+- validate every record before writing
+- write compact metadata only
+- do not inline raw artifact bodies
+- do not inline NormReviewResult body
+- do not change sidecar-result shape except existing artifact paths
+- keep sidecar-result path-only behavior
 
-8. Preserve README behavior note.
+5. Connect NormReviewResult trace ids.
 
-README must keep a short current-behavior note saying:
+NormReviewResult must include traceEventIds from Trace Store records.
 
-- sidecar runs emit norm-review-result.json
-- norm-review-result.json is an audit artifact
-- norm-review-result.json is not proof evidence
-- verdict.json and ledger.json remain the proof truth surface
+Rules:
 
-Do not add broad architecture rewrites.
+- traceEventIds contains ids only
+- no Trace Store record bodies inside NormReviewResult
+- no raw content inside traceEventIds
+- missing Trace Store records must not change terminal verdict
+- if trace generation fails validation, sidecar output generation fails before writing invalid audit artifacts
+
+6. Add Audit Replay summary.
+
+Add a compact replay summary builder.
+
+Input:
+
+- parsed Trace Store records
+- terminal verdict status
+- proof summary status
+- review id when available
+
+Output:
+
+- replayVersion
+- recordCount
+- eventIds
+- taskIds
+- gateIds
+- artifactIds
+- obligationIds
+- reviewIds
+- statusCounts
+- terminalVerdictStatus
+- proofStatus
+- consistencyWarnings
+
+Rules:
+
+- summary is audit-only
+- summary is not proof evidence
+- summary does not close obligations
+- summary must not include raw record bodies beyond compact ids and counts
+- warnings are diagnostic only
+- warnings must not override proof summary
+
+7. Add tests.
+
+Add focused tests proving:
+
+- valid Trace Store record passes validation
+- unknown Trace Store record fields are rejected
+- invalid sequence values are rejected
+- invalid status values are rejected
+- non-string related ids are rejected
+- raw content sentinels are rejected
+- JSONL serialization is deterministic
+- JSONL parser validates every line
+- query helpers filter by task, gate, artifact, obligation, and review ids
+- runTrace artifact is written by public sidecar CLI
+- runTrace artifact parses as Trace Store JSONL
+- every sidecar trace record validates
+- NormReviewResult traceEventIds equals ids only from Trace Store
+- NormReviewResult does not inline Trace Store records
+- sidecar-result does not inline Trace Store records
+- Audit Replay summary is compact
+- Audit Replay summary contains counts and ids only
+- Audit Replay summary does not change terminal verdict
+- Audit Replay warnings do not override proof summary
+- cross-domain benchmark still validates every generated norm-review-result.json
+- cross-domain benchmark verdict totals remain unchanged
+
+8. Preserve existing v0.32 guarantees.
+
+Do not weaken:
+
+- NormReviewResult validation
+- NormReviewResult sentinel coverage
+- NormReviewResult metadata-only behavior
+- norm-review-result.json write-before-validation rule
+- sidecar-result path-only behavior
+- public sidecar artifact paths
+- benchmark verdict totals
+- benchmark generated verdict meaning
 
 9. Preserve boundaries.
 
@@ -131,8 +207,9 @@ Do not change:
 - norm pack semantics
 - Gate Engine status semantics
 - Task IR builder semantics
-- Artifact Requirement Compiler status semantics except compact input use
+- Artifact Requirement Compiler semantics
 - context bundle proof-source semantics
+- NormReviewResult proof-source semantics
 - benchmark verdict totals
 - generated benchmark verdict meaning
 
@@ -141,10 +218,14 @@ Do not change:
 Keep changes focused in:
 
 - GOAL.md
-- src/contracts/norm-review-result-contracts.ts
-- test/contracts/norm-review-result-contracts.test.ts
-
-Only touch other files if a failing check proves it is required.
+- README.md only for a short current-behavior note
+- src/contracts
+- src/runtime
+- src/engine
+- test/contracts
+- test/runtime
+- test/engine
+- test/benchmark
 
 Do not add a new domain.
 Do not add a new norm pack.
@@ -153,9 +234,22 @@ Do not add external verifier integrations.
 Do not add database, daemon, UI, server, or remote service work.
 Do not add files or content containing the user-specified development-only wording.
 
-11. Verification.
+11. README note.
 
-Run all checks below and do not continue to completion until every one passes:
+Add a short note only if needed.
+
+It must say:
+
+- runTrace is a Trace Store JSONL audit artifact
+- Trace Store and Audit Replay are not proof evidence
+- verdict.json and ledger.json remain the proof truth surface
+- norm-review-result.json may link to trace event ids only
+
+Do not add broad architecture rewrites.
+
+12. Verification.
+
+Run all checks below and do not claim complete until every one passes:
 
 npm run typecheck
 npm test
@@ -175,4 +269,4 @@ If any local check fails, fix it and rerun the full local verification list.
 If GitHub Actions fails, fix it, rerun the full local verification list, push, and rerun GitHub Actions.
 If GitHub Actions cannot be confirmed passing, report the exact output and do not claim CI passed.
 Commit only after every GOAL.md item is complete and all local checks pass.
-Use a concise commit message for v0.32.5 final NormReviewResult sentinel pinning.
+Use a concise commit message for v0.33 Trace Store v0 and Audit Replay.

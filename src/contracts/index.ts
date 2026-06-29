@@ -9,3 +9,4 @@ export * from "./compact-text.js";
 export * from "./trace-contracts.js";
 export * from "./artifact-requirement-contracts.js";
 export * from "./norm-review-result-contracts.js";
+export * from "./trace-store-contracts.js";

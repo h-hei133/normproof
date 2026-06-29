@@ -17,6 +17,16 @@ import { validateNormReviewResult } from "../contracts/norm-review-result-contra
 import { buildTaskIR } from "../engine/task-ir-builder.js";
 import { compileArtifactRequirements } from "../engine/artifact-requirement-compiler.js";
 import type { CompilerObligationMeta } from "../engine/artifact-requirement-compiler.js";
+import {
+  buildTaskIRBuiltEvent,
+  buildArtifactRequirementCompiledEvent,
+  buildProofSummaryAttachedEvent,
+  buildReviewResultBuiltEvent
+} from "../engine/norm-review-result.js";
+import {
+  serializeTraceStoreRecords,
+  validateTraceStoreRecord
+} from "../contracts/trace-store-contracts.js";
 
 export type SidecarCheckServices = {
   reader: EvidenceContentReader;
@@ -275,6 +285,28 @@ export async function runSidecarCheck(
 
   const normReviewContent = JSON.stringify(normReviewResult, null, 2) + "\n";
   await services.artifactWriter(SIDECAR_ARTIFACT_PATHS.normReviewResult, normReviewContent);
+
+  // Build trace events as compact Trace Store records and write to existing runTrace path
+  const builtTaskIR = normReviewInput.taskIR;
+  const taskIRBuiltEvent = buildTaskIRBuiltEvent(builtTaskIR);
+  const artifactCompiledEvent = buildArtifactRequirementCompiledEvent(builtTaskIR, requiredEvidenceIds[0] ?? "unknown");
+  const proofSummaryEvent = buildProofSummaryAttachedEvent(builtTaskIR, normReviewInput.proofSummary!);
+  const reviewBuiltEvent = buildReviewResultBuiltEvent(normReviewResult.reviewId, normReviewResult.status, builtTaskIR);
+
+  const traceRecords = [
+    taskIRBuiltEvent,
+    artifactCompiledEvent,
+    proofSummaryEvent,
+    reviewBuiltEvent
+  ];
+
+  // Validate every record before writing
+  for (const record of traceRecords) {
+    validateTraceStoreRecord(record);
+  }
+
+  const traceJsonl = serializeTraceStoreRecords(traceRecords);
+  await services.artifactWriter(SIDECAR_ARTIFACT_PATHS.runTrace, traceJsonl);
 
   return sidecarOutput;
 }
