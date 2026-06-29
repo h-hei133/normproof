@@ -12,6 +12,11 @@ import {
   INSUFFICIENT_AUTHORITIES,
   isDeterministicGate
 } from "../contracts/gate-contracts.js";
+import {
+  compactText,
+  COMPACT_TEXT_MAX,
+  COMPACT_SOURCE_DETAIL_MAX
+} from "../contracts/compact-text.js";
 import type { EvidenceAuthority } from "../contracts/types.js";
 
 function findEvidence(
@@ -56,16 +61,24 @@ function buildResult(
   reason: string,
   source?: GateSource
 ): GateResult {
+  const safeReason = compactText(reason, COMPACT_TEXT_MAX, "reason");
+  const safeDescription = compactText(gate.description, COMPACT_TEXT_MAX, "description");
+  const fallbackSource = source ?? gate.source;
+  const safeSource: GateSource = {
+    kind: compactText(fallbackSource.kind, COMPACT_SOURCE_DETAIL_MAX, "source.kind"),
+    ...(fallbackSource.detail ? { detail: compactText(fallbackSource.detail, COMPACT_SOURCE_DETAIL_MAX, "source.detail") } : {})
+  };
+
   return {
     id: gate.id,
     type: gate.type,
     severity: gate.severity,
     status,
-    description: gate.description,
+    description: safeDescription,
     requiredEvidenceIds: gate.requiredEvidenceIds,
     observedEvidenceIds,
-    reason,
-    source: source ?? gate.source
+    reason: safeReason,
+    source: safeSource
   };
 }
 

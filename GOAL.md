@@ -1,96 +1,155 @@
-# v0.29.1 Goal: Gate Engine v0 Semantic Fixes
+# v0.30 Goal: Task IR and Artifact Requirement Compiler
 
-This is a narrow patch milestone on top of v0.29.
+This milestone starts the executable front half of the Norm Engineering Runtime.
 
-Do not expand product scope.
-Do not add new runtime layers.
-Do not add new domains.
-Do not add host adapter work.
-Do not change proof-kernel verdict behavior.
+It must build on the accepted Gate Engine v0.29.1.
+It must keep the Norm-Proof Kernel as the owner of proof semantics.
 
-Purpose:
+Core outcome:
 
-Fix the Gate Engine v0 semantic gaps found during review.
+NormProof can build a compact Task IR and compile artifact requirements from existing task metadata and norm profile obligations.
+Task IR and artifact requirements are runtime planning artifacts.
+They are not proof sources.
+They do not decide terminal truth.
 
-Required fixes:
+Pre-work: GateResult compact text guard
 
-1. Gate source field.
+Before adding Task IR work, harden GateResult text safety.
 
-GateDefinition and GateResult must include compact source metadata.
+Add a small deterministic guard for compact gate text.
 
-Rules:
+It must apply to:
 
-- source must be a small controlled string or compact object
-- source must identify where the gate definition or result came from
-- source must not contain raw evidence text
-- source must not contain command output
-- source must not contain report text
-- source must not contain host final answer text
-- source must not contain arbitrary artifact body text
-
-Add tests proving source is present in GateResult and remains metadata-only.
-
-2. Blocking human review authority.
-
-human_review_required with blocking severity must pass only with explicit A2 evidence.
+- GateResult.description
+- GateResult.reason
+- GateResult.source.detail when present
 
 Rules:
 
-- A2 passes
-- A0 fails
-- A1 fails
-- A3 fails
-- A4 fails
-- missing evidence fails
-- advisory human_review_required without A2 may warn, not pass as blocking approval
+- keep compact text short
+- reject or cap overly long text
+- do not copy raw evidence body
+- do not copy raw command output
+- do not copy raw diff body
+- do not copy host final answer body
+- do not copy report body
+- do not copy context bundle body
+- preserve short controlled reasons used by current tests
 
-Do not treat deterministic tool or filesystem evidence as a substitute for human approval.
-Do not let host final answer evidence satisfy human review.
+Add tests proving long or unsafe text cannot appear in GateResult.
 
-Update tests that currently expect A0 to pass.
+Required work:
 
-3. command_passed evidence binding.
+1. Add Task IR contract.
 
-command_passed must pass only when all conditions are true:
+Create a focused contract module for Task IR.
 
-- commandStatus exists
-- commandStatus.evidenceId is listed in gate.requiredEvidenceIds
-- matching evidence pointer exists
-- matching evidence pointer is present
-- matching evidence authority satisfies blocking deterministic rules
-- exitCode is 0
+Task IR must include:
 
-It must fail when:
+- task id
+- domain
+- mode
+- risk level
+- mutation allowance
+- norm profile id
+- required evidence ids
+- required artifact ids
+- required gate ids
+- human review requirement
+- non-goals
+- compact source metadata
 
-- commandStatus is missing
-- commandStatus.evidenceId is not required by the gate
-- matching evidence pointer is absent
-- matching evidence pointer is present false
-- exitCode is nonzero
-- A3 or A4 is used for a blocking deterministic command gate
+Task IR must not include:
 
-Add focused tests for each failure.
+- raw task body beyond compact task id or compact labels
+- raw evidence body
+- raw command output
+- report body
+- host final answer body
+- adapter-local state
 
-4. schema_valid evidence binding.
+2. Add deterministic Task IR builder.
 
-schema_valid must not pass on a bare true validation result.
+Create a focused engine module that builds Task IR from compact inputs.
 
-It must pass only when all conditions are true:
+Rules:
 
-- validatorResult is true
-- every required evidence id is present
-- required evidence authority satisfies blocking deterministic rules
+- no model classifier
+- no natural language classification
+- no external calls
+- no file system scan
+- no host tool call
+- no raw evidence loading
+- no change to RunInputs
+- no change to terminal verdict behavior
 
-It must fail when:
+The builder may use existing manifest-like metadata, norm profile id, task mode, mutation allowance, and compact evidence ids.
 
-- validatorResult is false
-- validatorResult is true but required evidence is absent
-- validatorResult is true but required evidence is present false
-- A3 or A4 is used for a blocking deterministic schema gate
+3. Add Artifact Requirement contract and compiler.
 
-It may return not_applicable only when no validation result is provided.
+Create a focused contract or engine type for artifact requirements.
 
-5. Preserve boundaries.
+Each artifact requirement must include:
+
+- artifact id
+- kind
+- required evidence id
+- required authority
+- related gate ids
+- related obligation ids
+- status
+- reason
+
+Supported statuses:
+
+- required
+- present
+- missing
+- invalid
+
+Compiler rules:
+
+- derive artifact requirements from compact Task IR and existing norm profile obligation metadata
+- treat required evidence ids as artifact ids for v0.30 unless a stricter mapping already exists
+- present evidence pointer means present
+- missing or present false evidence pointer means missing
+- invalid is allowed only for compact validation failure metadata
+- artifact requirements are not proof sources
+- artifact requirements do not close obligations
+
+4. Keep Gate Engine separate.
+
+Gate Engine evaluates gates.
+Task IR builder builds task structure.
+Artifact Requirement Compiler derives required artifact diagnostics.
+Proof kernel still derives verdict.
+
+Do not merge these layers.
+
+5. Tests required.
+
+Add focused tests proving:
+
+- GateResult compact text guard caps or rejects long description
+- GateResult compact text guard caps or rejects long reason
+- GateResult compact text guard caps or rejects long source detail
+- GateResult compact text guard excludes raw content sentinels
+- Task IR builds from compact metadata
+- Task IR includes required evidence ids
+- Task IR includes required artifact ids
+- Task IR includes required gate ids
+- Task IR preserves mutation allowance
+- Task IR preserves norm profile id
+- Task IR does not contain raw evidence body
+- Task IR does not contain RunInputs fields as embedded state
+- Artifact Requirement Compiler marks present evidence as present
+- Artifact Requirement Compiler marks missing evidence as missing
+- Artifact Requirement Compiler preserves required authority
+- Artifact Requirement Compiler links related obligation ids
+- Artifact Requirement Compiler output remains metadata-only
+- Task IR and artifact requirements do not change terminal verdict
+
+6. Preserve boundaries.
 
 Do not change:
 
@@ -105,37 +164,23 @@ Do not change:
 - benchmark verdict totals
 - generated benchmark artifacts
 
-Gate results remain diagnostics.
-Gate results must not close proof obligations.
-Gate results must not decide terminal truth.
-
-6. Metadata-only safety.
-
-Strengthen tests proving GateResult does not contain:
-
-- raw evidence body
-- raw command output
-- raw diff body
-- host final answer body
-- report body
-- context bundle body
-- arbitrary long copied artifact text
-
-If needed, cap or control reason and description text in GateResult.
-Keep the implementation small and deterministic.
-
 7. Allowed files.
 
-Keep changes limited to:
+Keep changes focused in:
 
 - GOAL.md
-- src/contracts/gate-contracts.ts
-- src/engine/gate-engine.ts
-- src/contracts/index.ts only if export needs adjustment
-- src/engine/index.ts only if export needs adjustment
-- test/engine/gate-engine.test.ts
-- test/contracts only if contract tests are added
+- src/contracts
+- src/engine
+- test/contracts
+- test/engine
+- README.md only if a short current-behavior note is needed
+- docs/architecture/NER_ARCHITECTURE.md only if a short current-behavior note is needed
 
+Do not add a new domain.
+Do not add a new norm pack.
+Do not add host adapter work.
+Do not add external verifier integrations.
+Do not add database, daemon, UI, server, or remote service work.
 Do not add files or content containing the user-specified development-only wording.
 
 8. Verification.
@@ -151,4 +196,4 @@ git diff --cached --check
 
 If any command fails, the milestone is not complete.
 Commit only if all requirements are complete and all checks pass.
-Use a concise commit message for v0.29.1 Gate Engine semantic fixes.
+Use a concise commit message for v0.30 Task IR and Artifact Requirement Compiler.
