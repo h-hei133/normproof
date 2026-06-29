@@ -1,5 +1,6 @@
 import type { EvidenceAuthority } from "../contracts/types.js";
 import type { TaskIR } from "../contracts/task-ir-contracts.js";
+import { compactText, COMPACT_TEXT_MAX } from "../contracts/compact-text.js";
 
 /** Artifact requirement status mirroring evidence presence in the compact input set. */
 export type ArtifactRequirementStatus = "required" | "present" | "missing" | "invalid";
@@ -9,6 +10,7 @@ export type ArtifactRequirement = {
   kind: string;
   requiredEvidenceId: string;
   requiredAuthority: EvidenceAuthority;
+  observedAuthority?: EvidenceAuthority;
   relatedGateIds: string[];
   relatedObligationIds: string[];
   status: ArtifactRequirementStatus;
@@ -43,8 +45,8 @@ export type CompilerInput = {
   validationMeta?: CompilerValidationMeta[];
 };
 
-function evidencePresent(evidence: CompilerEvidenceInput[], evidenceId: string): boolean {
-  return evidence.some((e) => e.evidenceId === evidenceId && e.present);
+function findEvidence(evidence: CompilerEvidenceInput[], evidenceId: string): CompilerEvidenceInput | undefined {
+  return evidence.find((e) => e.evidenceId === evidenceId);
 }
 
 function findValidationMeta(meta: CompilerValidationMeta[], evidenceId: string): CompilerValidationMeta | undefined {
@@ -64,7 +66,8 @@ export function compileArtifactRequirements(input: CompilerInput): ArtifactRequi
   const requirements: ArtifactRequirement[] = [];
 
   for (const artifactId of taskIR.requiredArtifactIds) {
-    const present = evidencePresent(evidence, artifactId);
+    const ev = findEvidence(evidence, artifactId);
+    const present = ev?.present === true;
 
     // Find related obligations
     const relatedObligations = obligations.filter((o) => o.requiredEvidenceId === artifactId);
@@ -83,11 +86,16 @@ export function compileArtifactRequirements(input: CompilerInput): ArtifactRequi
       status = "missing";
       reason = `Evidence ${artifactId} is missing or not present`;
     } else {
-      // Check explicit validation failure metadata for invalid status
+      // invalid only from explicit validation metadata with valid: false
       const validation = findValidationMeta(validationMeta, artifactId);
       if (validation && !validation.valid) {
         status = "invalid";
-        reason = validation.reason ?? `Validation failed for ${artifactId}`;
+        // Pass validation reason through compactText for safety
+        reason = compactText(
+          validation.reason ?? `Validation failed for ${artifactId}`,
+          COMPACT_TEXT_MAX,
+          "validation-reason"
+        );
       } else {
         status = "present";
         reason = `Evidence ${artifactId} is present`;
@@ -99,10 +107,11 @@ export function compileArtifactRequirements(input: CompilerInput): ArtifactRequi
       kind: "evidence",
       requiredEvidenceId: artifactId,
       requiredAuthority,
+      observedAuthority: ev?.authority,
       relatedGateIds,
       relatedObligationIds,
       status,
-      reason
+      reason: compactText(reason, COMPACT_TEXT_MAX, "reason")
     });
   }
 

@@ -289,4 +289,71 @@ describe("v0.30.1 - Artifact Requirement Compiler", () => {
     };
     expect(compileArtifactRequirements(input)[0].requiredAuthority).toBe("A0");
   });
+
+  // ── v0.30.2 fixes ───────────────────────────────────────────────
+
+  it("preserves observedAuthority from evidence input", () => {
+    const input = makeInput({
+      evidence: [
+        { evidenceId: "ev1", present: true, authority: "A1" },
+        { evidenceId: "ev2", present: true, authority: "A3" }
+      ],
+      taskIROverrides: { requiredEvidenceIds: ["ev1", "ev2"] }
+    });
+    const reqs = compileArtifactRequirements(input);
+    expect(reqs.find((r) => r.artifactId === "ev1")?.observedAuthority).toBe("A1");
+    expect(reqs.find((r) => r.artifactId === "ev2")?.observedAuthority).toBe("A3");
+  });
+
+  it("sanitizes forbidden content in validation reason via compactText", () => {
+    const validation: CompilerValidationMeta[] = [
+      { evidenceId: "ev1", valid: false, reason: "problem RAW_DATASET_SENTINEL in schema" }
+    ];
+    const reqs = compileArtifactRequirements(makeInput({ validationMeta: validation }));
+    const ev1 = reqs.find((r) => r.artifactId === "ev1");
+    expect(ev1?.status).toBe("invalid");
+    expect(ev1?.reason).toContain("sanitized");
+    expect(ev1?.reason).not.toContain("RAW_DATASET_SENTINEL");
+  });
+
+  it("truncates long validation reason via compactText", () => {
+    const validation: CompilerValidationMeta[] = [
+      { evidenceId: "ev1", valid: false, reason: "z".repeat(COMPACT_TEXT_MAX + 50) }
+    ];
+    const reqs = compileArtifactRequirements(makeInput({ validationMeta: validation }));
+    expect(reqs[0].reason).toContain("[TRUNCATED]");
+  });
+
+  it("preserves short controlled validation reason", () => {
+    const validation: CompilerValidationMeta[] = [
+      { evidenceId: "ev1", valid: false, reason: "Schema mismatch in field count" }
+    ];
+    const reqs = compileArtifactRequirements(makeInput({ validationMeta: validation }));
+    expect(reqs[0].status).toBe("invalid");
+    expect(reqs[0].reason).toBe("Schema mismatch in field count");
+  });
+
+  it("does not mark missing evidence as invalid even with validation meta", () => {
+    const validation: CompilerValidationMeta[] = [
+      { evidenceId: "ev2", valid: false, reason: "bad" }
+    ];
+    const reqs = compileArtifactRequirements(makeInput({ validationMeta: validation }));
+    const ev2 = reqs.find((r) => r.artifactId === "ev2");
+    expect(ev2?.status).toBe("missing"); // present:false, not invalid
+  });
+
+  it("does not mark present evidence as invalid when validation meta says valid:true", () => {
+    const validation: CompilerValidationMeta[] = [
+      { evidenceId: "ev1", valid: true }
+    ];
+    const reqs = compileArtifactRequirements(makeInput({ validationMeta: validation }));
+    expect(reqs.find((r) => r.artifactId === "ev1")?.status).toBe("present");
+  });
+
+  it("does not produce invalid from A3 or A4 authority (status stays present)", () => {
+    const reqs = compileArtifactRequirements(makeInput());
+    const ev3 = reqs.find((r) => r.artifactId === "ev3");
+    expect(ev3?.status).toBe("present");
+    expect(ev3?.observedAuthority).toBe("A3");
+  });
 });
