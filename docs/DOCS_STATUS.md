@@ -15,9 +15,13 @@ Use these first for current development work:
 
 ## Architecture material
 
-Documents remaining under docs/architecture are retained only when they still describe useful project identity, architecture boundaries, risk control, source context, or long-term direction.
+Active architecture documents under docs/architecture are normative for product identity, architecture boundaries, and long-term direction:
 
-They are not milestone instructions unless GOAL.md explicitly says so.
+- docs/architecture/NER_ARCHITECTURE.md — active three-layer Norm Engineering Runtime architecture
+
+Restored identity material under docs/architecture/norm_engineering_runtime captures durable product direction from historical planning work. Historical version numbers, old implementation plans, stale file layouts, and old milestone instructions within that restored material remain non-current unless promoted by GOAL.md.
+
+Other subdirectories under docs/architecture are historical architecture sketches and implementation plans. Do not treat them as current specifications or active milestone instructions unless GOAL.md explicitly says so.
 
 ## Archived material
 
@@ -39,9 +43,9 @@ Code and tests define executable truth.
 
 The Norm Engineering Runtime direction has been restored under docs/architecture/norm_engineering_runtime.
 
-This material captures durable product identity and architecture direction from historical planning work.
+This material captures durable product identity and architecture direction from historical planning work. The active concise architecture is docs/architecture/NER_ARCHITECTURE.md; the restored subdirectory material provides deeper background.
 
 Historical version numbers, old implementation plans, stale file layouts, and old milestone instructions remain non-current unless promoted by GOAL.md.
 
 Use restored direction material for long-term product framing.
-Use AGENTS.md, GOAL.md, README.md, code, and tests for current executable requirements.
+Use AGENTS.md, GOAL.md, README.md, code, tests, and docs/architecture/NER_ARCHITECTURE.md for current executable requirements.

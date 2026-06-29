@@ -1,86 +1,109 @@
-# v0.27.2 Goal: Cross-domain Benchmark Final Cleanup
+# v0.28 Goal: Norm Engineering Runtime Identity Reconciliation
 
-This is a narrow cleanup milestone before the next larger version.
+This is a narrow identity and architecture boundary milestone.
 
-Do not add product scope.
-Do not add a new domain.
-Do not add a new norm pack.
-Do not add host adapter work.
-Do not change RunInputs.
-Do not change terminal verdict semantics.
-Do not weaken not_proven behavior.
-Do not edit archived or historical planning docs.
-Do not add files or content containing the user specified temporary development words.
+NormProof must not be reduced to only a completion-proof harness.
+The current completion-proof harness is the first working kernel inside the larger Norm Engineering Runtime direction.
+
+Core positioning:
+
+NormProof is a Norm Engineering Runtime.
+It turns domain work norms into executable, verifiable, auditable, and evolvable runtime constraints for agent work.
+
+The existing detachable completion-proof harness remains the proof kernel.
+It must stay host-neutral and evidence-owned.
+It must continue to prevent false completion claims.
+It must continue to enforce missing proof as not_proven.
 
 Required work:
 
-1. Add context bundle metadata count symmetry.
+1. Update active project identity.
 
-CrossDomainBenchmarkSummary currently has sidecarMetadataOnlyCount.
-Add contextBundleMetadataOnlyCount at the same top level.
-It must count cases where contextBundleMetadataOnly is true.
-Update generated compact summary if needed.
-Update tests to assert the count.
+Update AGENTS.md so Project Identity states both:
 
-2. Harden context bundle projection check.
+- NormProof is a Norm Engineering Runtime
+- The current detachable completion-proof harness is the proof kernel inside that runtime
 
-Strengthen checkContextBundleNotProofSource so it also verifies:
+Keep existing invariants:
+- host does execution
+- NormProof owns proof semantics
+- host claims are not proof
+- A3 and A4 cannot close blocking deterministic obligations
+- RunInputs remains frozen
+- adapters cannot decide terminal truth
 
-- contextBundle.terminalVerdictStatus equals verdict.status
-- ledger.derivation.verdictStatus equals verdict.status when available
-- context bundle is not listed as evidence in ledger evidence registry
-- context bundle is not listed as evidence in ledger evidence bindings
-- context bundle remains projection shape only
+2. Update documentation status.
 
-Keep this as a benchmark assertion cleanup.
-Do not move context bundle into proof derivation.
+Update docs/DOCS_STATUS.md so archived implementation plans remain historical, but recovered Norm Engineering Runtime identity material can be treated as active directional architecture when it is promoted into docs/architecture.
 
-3. Keep raw content exclusion intact.
+Do not make archived version numbers or old file layouts current requirements.
+Do not treat old implementation plans as active milestone instructions.
 
-sidecar-result.json, context-bundle.json, summary.json, and report.md must remain compact metadata or projection artifacts.
-Do not copy raw evidence bodies, raw command output, raw diff body, host final answer body, full report body, or full bundle body into compact artifacts.
+3. Add one active architecture document.
 
-4. Tests required.
+Create a focused active document under docs/architecture with a clean name.
 
-Update or add tests proving:
+It must define:
 
-- cross-domain benchmark still loads 23 cases
-- per-domain case counts remain fixed
-- verdict totals remain 4 proven, 18 not_proven, 1 failed
-- software benchmark counts remain 2 proven, 3 not_proven, 1 failed
-- sidecarMetadataOnlyCount is asserted
-- contextBundleMetadataOnlyCount is asserted
-- rawContentExcluded still requires both sidecar and context bundle metadata checks
-- contextBundleUsedAsProof remains false for all cases
-- strengthened context bundle status mismatch is caught
-- requestedClaimIds behavior remains unchanged
+- Norm Engineering Runtime
+- Norm-Proof Kernel
+- Host Adapter Surface
+- Gate Engine
+- Task IR
+- Artifact Requirement Compiler
+- Context Selection
+- Controlled Executor
+- Trace and Replay
+- Feedback-to-Norm Proposal
 
-5. Allowed areas.
+Keep it concise.
+Do not copy stale version numbers.
+Do not copy old product names.
+Do not copy old directory plans as requirements.
 
-Keep changes limited to:
+4. Update README only if needed.
 
-- test/benchmark
-- README.md only if truly needed
+README should continue to describe current public behavior accurately.
+If updated, it must say the current public implementation is the sidecar proof kernel and cross-domain review benchmark, not a full executor.
+
+5. Keep code untouched unless a failing test proves a small wording-related contract update is required.
+
+This milestone should primarily touch:
 - GOAL.md
+- AGENTS.md
+- docs/DOCS_STATUS.md
+- docs/architecture
+- README.md only if needed
 
-Do not change norm packs.
-Do not change RunInputs.
-Do not change claim binding semantics.
-Do not change context bundle contract unless a test proves it is strictly required.
-Do not change core proof logic unless a test proves it is strictly required.
+Do not change:
+- RunInputs
+- sidecar input contract
+- sidecar output contract
+- norm packs
+- closure rules
+- proof ledger logic
+- verifier logic
+- benchmark cases
+- generated benchmark summaries
+- package scripts
 
-6. Verification.
+6. Clean wording rule.
+
+New file names and new content must not contain the user-specified development-only wording.
+Do not add those words in comments, docs, tests, commit message, or generated text.
+
+7. Verification.
 
 Before claiming completion, run:
 
-- npm run typecheck
-- npm test
-- npm run benchmark:cross-domain
-- npm run benchmark:run
-- git diff --check
-- git diff --cached --check
+npm run typecheck
+npm test
+npm run benchmark:cross-domain
+npm run benchmark:run
+git diff --check
+git diff --cached --check
 
 If any command fails, the milestone is not complete.
 
-Commit only if all required work is complete and all checks pass.
-Use a concise commit message for v0.27.2 benchmark cleanup.
+Commit only if all requirements are complete and all checks pass.
+Use a concise commit message for v0.28 identity reconciliation.

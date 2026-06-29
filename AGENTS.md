@@ -4,7 +4,9 @@
 
 This repository is NormProof.
 
-NormProof is a detachable completion-proof harness. It does not perform the host task. It evaluates whether a host completion claim is proven by explicit evidence.
+NormProof is a Norm Engineering Runtime. It turns domain work norms into executable, verifiable, auditable, and evolvable runtime constraints for agent work.
+
+The current detachable completion-proof harness is the first working proof kernel inside that runtime. It does not perform the host task. It evaluates whether a host completion claim is proven by explicit evidence. It remains host-neutral and evidence-owned.
 
 The central principle is simple:
 

@@ -1,7 +1,8 @@
 # NormProof
 
-NormProof is a detachable completion-proof harness for agentic development workflows.
-It does not execute the user task itself. It evaluates whether a host agent's completion claim is supported by explicit evidence.
+NormProof is a Norm Engineering Runtime. It turns domain work norms into executable, verifiable, auditable, and evolvable runtime constraints for agent work.
+
+The current public implementation is the sidecar proof kernel and cross-domain review benchmark. It does not execute the user task itself. It evaluates whether a host agent's completion claim is supported by explicit evidence.
 
 NormProof is host agnostic. The current `pi-shadow` adapter uses ordinary files, git commands, and verification commands; it does not import pi internals or live inside a pi repository.
 
