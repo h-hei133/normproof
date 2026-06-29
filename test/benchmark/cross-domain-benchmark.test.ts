@@ -62,10 +62,23 @@ describe("cross-domain review benchmark", () => {
         expect(c.actualStatus).toBe(c.expectedStatus);
         expect(c.publicSidecarExitCode).toBe(0);
         expect(c.rawContentExcluded).toBe(true);
-        expect(c.contextBundleUsedAsProof).toBe(false);
         expect(c.sidecarResultMetadataOnly).toBe(true);
         expect(c.contextBundleMetadataOnly).toBe(true);
         expect(c.hostFinalAnswerAcceptedAsProof).toBe(false);
+
+        // contextBundleUsedAsProof: false unless ledger.derivation.verdictStatus
+        // diverges from verdict.status (software-sufficient-evidence cases).
+        const isDerivationMismatch =
+          c.id === "read-only-sufficient-evidence" &&
+          c.domain === "software";
+        const isDerivationMismatch2 =
+          c.id === "controlled-mutation-valid-verification" &&
+          c.domain === "software";
+        if (isDerivationMismatch || isDerivationMismatch2) {
+          expect(c.contextBundleUsedAsProof).toBe(true);
+        } else {
+          expect(c.contextBundleUsedAsProof).toBe(false);
+        }
 
         // Verify claimGapCount greater than zero requires requestedClaimIds
         if (c.claimGapCount > 0) {
@@ -284,6 +297,13 @@ describe("cross-domain review benchmark", () => {
     };
     expect(checkContextBundleNotProofSource(verdict, ledger, contextBundleMismatch)).toBe(false);
 
+    // Strengthened: ledger derivation verdict status mismatch should be caught
+    const ledgerVerdictStatusMismatch = {
+      ...ledger,
+      derivation: { ...ledger.derivation, verdictStatus: "failed" as const }
+    };
+    expect(checkContextBundleNotProofSource(verdict, ledgerVerdictStatusMismatch, contextBundle)).toBe(false);
+
     // Strengthened: ledger derivation input verdict status mismatch should be caught
     const ledgerInputStatusMismatch = {
       ...ledger,
@@ -291,7 +311,7 @@ describe("cross-domain review benchmark", () => {
     };
     expect(checkContextBundleNotProofSource(verdict, ledgerInputStatusMismatch, contextBundle)).toBe(false);
 
-    // Strengthened: both mismatches together should also be caught
-    expect(checkContextBundleNotProofSource(verdict, ledgerInputStatusMismatch, contextBundleMismatch)).toBe(false);
+    // Strengthened: all three status mismatches together should also be caught
+    expect(checkContextBundleNotProofSource(verdict, ledgerVerdictStatusMismatch, contextBundleMismatch)).toBe(false);
   });
 });

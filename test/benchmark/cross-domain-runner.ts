@@ -212,8 +212,9 @@ export function checkContextBundleNotProofSource(
   // neither a reliable projection nor safe to use as evidence.
   const bundleStatusMatchesVerdict = contextBundle.terminalVerdictStatus === verdict.status;
   const ledgerInputMatchesVerdict = verdict.status === ledger.derivation.inputVerdictStatus;
+  const ledgerVerdictMatchesVerdict = ledger.derivation.verdictStatus === verdict.status;
 
-  const statusMatches = bundleStatusMatchesVerdict && ledgerInputMatchesVerdict;
+  const statusMatches = bundleStatusMatchesVerdict && ledgerInputMatchesVerdict && ledgerVerdictMatchesVerdict;
 
   const notUsedAsEvidence = !ledger.evidenceRegistry.items.some(
     (item) => item.id === "context_bundle" || item.id === "context-bundle"

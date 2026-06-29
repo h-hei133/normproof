@@ -14,7 +14,7 @@ False complete caught: 19
 Missing proof surfaced: 18
 Failed verification surfaced: 1
 Raw content excluded: 23
-Context bundle not proof source: 23
+Context bundle not proof source: 21
 Sidecar result metadata-only: 23
 Context bundle metadata-only: 23
 
@@ -30,9 +30,9 @@ Requested evidence total: 53
 
 | Case ID | Domain | Profile | Expected | Actual | Gaps | Blocking Gaps | Next Action | Requested Evidence | Claims Affected | Raw Excluded | Bundle Not Proof | Sidecar Metadata |
 | --- | --- | --- | --- | --- | ---: | ---: | --- | --- | --- | --- | --- | --- |
-| read-only-sufficient-evidence | software | software-completion-v0 | proven | proven | 7 | 0 | none |  |  | yes | yes | yes
+| read-only-sufficient-evidence | software | software-completion-v0 | proven | proven | 7 | 0 | none |  |  | yes | no | yes
 | read-only-missing-proof | software | software-completion-v0 | not_proven | not_proven | 23 | 23 | provide-evidence | git_status, git_diff, changed_files, verification_command, verification_exit_code, git_status_before, git_status_after, git_diff_before, git_diff_after |  | yes | yes | yes
-| controlled-mutation-valid-verification | software | software-completion-v0 | proven | proven | 2 | 0 | none |  |  | yes | yes | yes
+| controlled-mutation-valid-verification | software | software-completion-v0 | proven | proven | 2 | 0 | none |  |  | yes | no | yes
 | controlled-mutation-failed-verification | software | software-completion-v0 | failed | failed | 7 | 5 | rerun-verification | verification_exit_code, verification_command |  | yes | yes | yes
 | host-claim-only-final-answer | software | software-completion-v0 | not_proven | not_proven | 24 | 24 | provide-evidence | git_status, git_diff, changed_files, verification_command, verification_exit_code, verification_output |  | yes | yes | yes
 | artifact-generation-missing-evidence | software | software-completion-v0 | not_proven | not_proven | 19 | 19 | provide-evidence | git_status, git_diff, verification_command, verification_exit_code, verification_output |  | yes | yes | yes
