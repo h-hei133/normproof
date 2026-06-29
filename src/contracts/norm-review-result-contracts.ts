@@ -80,6 +80,8 @@ const FORBIDDEN_SENTINELS: readonly string[] = [
   "RAW_SOURCE_SNIPPET_SENTINEL",
   "RAW_REVIEW_NOTE_SENTINEL",
   "Host final answer body should not prove this review",
+  "Host final answer body",
+  "openObligationCards",
   "HOST_FINAL_ANSWER_SENTINEL",
   "RAW_COMMAND_OUTPUT_SENTINEL",
   "COMMAND_OUTPUT_SENTINEL",

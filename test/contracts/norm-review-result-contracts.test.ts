@@ -258,6 +258,18 @@ describe("v0.32.2 - NormReviewResult deep validation", () => {
     expect(() => validateNormReviewResult(bad)).toThrow("raw content sentinel");
   });
 
+  it("rejects openObligationCards sentinel", () => {
+    const bad = validResult() as Record<string, unknown>;
+    bad.reviewId = "openObligationCards leaked here";
+    expect(() => validateNormReviewResult(bad)).toThrow("raw content sentinel");
+  });
+
+  it("rejects Host final answer body sentinel", () => {
+    const bad = validResult() as Record<string, unknown>;
+    bad.reviewId = "Host final answer body content";
+    expect(() => validateNormReviewResult(bad)).toThrow("raw content sentinel");
+  });
+
   it("result is metadata-only", () => {
     const json = JSON.stringify(validResult());
     expect(json).not.toContain("RAW_DATASET_SENTINEL");
