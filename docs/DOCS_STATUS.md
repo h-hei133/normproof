@@ -34,3 +34,14 @@ GOAL.md defines the active milestone.
 README.md describes current public behavior.
 
 Code and tests define executable truth.
+
+## Restored direction material
+
+The Norm Engineering Runtime direction has been restored under docs/architecture/norm_engineering_runtime.
+
+This material captures durable product identity and architecture direction from historical planning work.
+
+Historical version numbers, old implementation plans, stale file layouts, and old milestone instructions remain non-current unless promoted by GOAL.md.
+
+Use restored direction material for long-term product framing.
+Use AGENTS.md, GOAL.md, README.md, code, and tests for current executable requirements.
