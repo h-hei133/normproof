@@ -49,10 +49,10 @@ function buildEvent(
     sequence: globalSequence,
     source,
     relatedTaskId: compactText(relatedTaskId, COMPACT_SOURCE_DETAIL_MAX, "relatedTaskId"),
-    relatedGateId: links?.relatedGateId,
-    relatedArtifactId: links?.relatedArtifactId,
-    relatedObligationId: links?.relatedObligationId,
-    relatedReviewId: links?.relatedReviewId,
+    relatedGateId: links?.relatedGateId ? compactText(links.relatedGateId, COMPACT_SOURCE_DETAIL_MAX, "relatedGateId") : undefined,
+    relatedArtifactId: links?.relatedArtifactId ? compactText(links.relatedArtifactId, COMPACT_SOURCE_DETAIL_MAX, "relatedArtifactId") : undefined,
+    relatedObligationId: links?.relatedObligationId ? compactText(links.relatedObligationId, COMPACT_SOURCE_DETAIL_MAX, "relatedObligationId") : undefined,
+    relatedReviewId: links?.relatedReviewId ? compactText(links.relatedReviewId, COMPACT_SOURCE_DETAIL_MAX, "relatedReviewId") : undefined,
     status,
     reason: safeReason(reason)
   };
@@ -70,6 +70,7 @@ export function buildTaskIRBuiltEvent(taskIR: TaskIR, reason?: string): TraceEve
 
 export function buildArtifactRequirementCompiledEvent(
   taskIR: TaskIR,
+  artifactId: string,
   reason?: string
 ): TraceEvent {
   return buildEvent(
@@ -77,12 +78,14 @@ export function buildArtifactRequirementCompiledEvent(
     safeSource("artifact-requirement-compiler"),
     taskIR.taskId,
     "ok",
-    reason ?? `Artifact requirements compiled for ${compactText(taskIR.taskId, 100, "taskId")}`
+    reason ?? `Artifact ${compactText(artifactId, COMPACT_SOURCE_DETAIL_MAX, "artifactId")} compiled`,
+    { relatedArtifactId: artifactId }
   );
 }
 
 export function buildGateEvaluatedEvent(
   taskIR: TaskIR,
+  gateId: string,
   gateRun: GateRunSummary,
   reason?: string
 ): TraceEvent {
@@ -91,7 +94,8 @@ export function buildGateEvaluatedEvent(
     safeSource("gate-engine"),
     taskIR.taskId,
     gateRun.blockingFailCount > 0 ? "error" : "ok",
-    reason ?? `Gates: ${gateRun.passCount}P ${gateRun.failCount}F ${gateRun.blockingFailCount}BF`
+    reason ?? `Gates: ${gateRun.passCount}P ${gateRun.failCount}F ${gateRun.blockingFailCount}BF`,
+    { relatedGateId: gateId }
   );
 }
 
@@ -144,7 +148,7 @@ function buildArtifactRequirementSummary(reqs: ArtifactRequirement[]): ArtifactR
     present: reqs.filter((r) => r.status === "present").length,
     missing: reqs.filter((r) => r.status === "missing").length,
     invalid: reqs.filter((r) => r.status === "invalid").length,
-    artifactIds: reqs.map((r) => r.artifactId)
+    artifactIds: reqs.map((r) => compactText(r.artifactId, COMPACT_SOURCE_DETAIL_MAX, "artifactId"))
   };
 }
 
@@ -188,7 +192,13 @@ export function buildNormReviewResult(input: NormReviewInput): NormReviewResult 
     taskIrSummary: buildTaskIrSummary(input.taskIR),
     artifactRequirementSummary: buildArtifactRequirementSummary(input.artifactRequirements),
     gateSummary: buildGateSummary(input.gateRun),
-    proofSummary: input.proofSummary,
+    proofSummary: input.proofSummary
+      ? {
+          status: input.proofSummary.status,
+          verdictStatus: compactText(input.proofSummary.verdictStatus, 100, "verdictStatus"),
+          gapCount: input.proofSummary.gapCount
+        }
+      : undefined,
     traceEventIds,
     status,
     source: safeSource(input.sourceKind ?? "norm-review", input.sourceDetail)

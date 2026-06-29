@@ -1,10 +1,10 @@
-# v0.31.2 Goal: Trace Contract and Review Result Structure Cleanup
+# v0.31.3 Goal: Typed Trace Links and Compact Summary Safety
 
-This is a narrow patch milestone on top of v0.31.1.
+This is a narrow patch milestone on top of v0.31.2.
 
 Purpose:
 
-Fix the remaining v0.31.1 structure problems while keeping the audit layer clean.
+Finish the remaining trace link and compact summary safety gaps.
 
 Core rule:
 
@@ -15,73 +15,104 @@ They do not decide terminal truth.
 
 Required fixes:
 
-1. Remove contracts to engine dependency.
+1. Typed trace links must be real.
 
-Contracts must not import from engine.
+TraceEvent already has typed link fields.
+Now every helper must populate the right typed field.
 
-Move artifact requirement shared types into contracts.
+Rules:
 
-Required shape:
+- buildTaskIRBuiltEvent must set relatedTaskId
+- buildArtifactRequirementCompiledEvent must set relatedTaskId and relatedArtifactId
+- buildGateEvaluatedEvent must set relatedTaskId and relatedGateId
+- buildProofSummaryAttachedEvent must set relatedTaskId
+- buildReviewResultBuiltEvent must set relatedTaskId and relatedReviewId
+- no relatedIds field may exist
+- no helper may hide artifact ids or gate ids inside reason text as the only link
+- multiple artifacts require multiple artifact events
+- multiple gates require multiple gate events
 
-- src/contracts/artifact-requirement-contracts.ts owns ArtifactRequirement, ArtifactRequirementStatus, and compact artifact requirement input or metadata types
-- src/engine/artifact-requirement-compiler.ts imports artifact requirement types from contracts
-- src/contracts/norm-review-result-contracts.ts imports only from contracts
-- no file under src/contracts may import from src/engine
+2. Update artifact trace helper shape.
 
-Add tests or static checks proving contracts do not depend on engine.
+buildArtifactRequirementCompiledEvent must accept enough compact input to identify one primary artifact.
 
-2. Replace mixed related ids with typed trace links.
+Allowed shapes:
 
-TraceEvent must not use a generic relatedIds bag.
+- TaskIR plus ArtifactRequirement
+- TaskIR plus artifact id
+- compact input object containing task id and artifact id
 
-TraceEvent must include typed fields:
+The output must set:
 
-- eventId
-- eventType
-- sequence
-- source
+- eventType artifact_requirement_compiled
 - relatedTaskId
-- relatedGateId when applicable
-- relatedArtifactId when applicable
-- relatedObligationId when applicable
-- relatedReviewId when applicable
+- relatedArtifactId
 - status
-- reason
+- compact reason
+
+3. Update gate trace helper shape.
+
+buildGateEvaluatedEvent must accept enough compact input to identify one primary gate.
+
+Allowed shapes:
+
+- TaskIR plus GateResult
+- TaskIR plus gate id and status metadata
+- compact input object containing task id and gate id
+
+The output must set:
+
+- eventType gate_evaluated
+- relatedTaskId
+- relatedGateId
+- status
+- compact reason
+
+4. Guard all trace link fields.
+
+Apply compactText to all string link fields:
+
+- relatedTaskId
+- relatedGateId
+- relatedArtifactId
+- relatedObligationId
+- relatedReviewId
 
 Rules:
 
-- task_ir_built must set relatedTaskId
-- artifact_requirement_compiled must set relatedTaskId and relatedArtifactId
-- gate_evaluated must set relatedTaskId and relatedGateId
-- proof_summary_attached must set relatedTaskId
-- review_result_built must set relatedTaskId and relatedReviewId
-- no generic relatedIds field remains
+- forbidden content becomes sanitized marker
+- long content becomes truncated marker
+- short controlled ids remain unchanged
 
-If a helper needs to cover multiple artifacts or gates, create one trace event per primary artifact or gate for v0.31.2.
+5. Guard artifact summary ids.
 
-3. Use required helper names.
-
-The engine layer must expose these helper names:
-
-- buildTaskIRBuiltEvent
-- buildArtifactRequirementCompiledEvent
-- buildGateEvaluatedEvent
-- buildProofSummaryAttachedEvent
-- buildReviewResultBuiltEvent
-
-Do not keep old helper names as the main public API.
+NormReviewResult artifactRequirementSummary.artifactIds must be compact and guarded.
 
 Rules:
 
-- helpers must be deterministic
-- helpers must use sequence numbers
-- helpers must not use Date for ordering
-- helpers must apply compactText to reason and source detail
-- helpers must keep trace events metadata-only
+- each artifact id must pass through compactText
+- forbidden content becomes sanitized marker
+- long content becomes truncated marker
+- short controlled ids remain unchanged
 
-4. Complete Task IR summary.
+6. Guard proof summary.
 
-NormReviewResult taskIrSummary must include compact values for:
+NormReviewResult proofSummary must be compact.
+
+Rules:
+
+- status remains the compact proof status enum
+- verdictStatus must pass through compactText
+- gapCount stays numeric
+- proofSummary must not carry raw evidence body
+- proofSummary must not carry command output
+- proofSummary must not carry report body
+- proofSummary must not carry context bundle body
+- proofSummary must not carry host final answer body
+
+7. Keep structured summaries complete.
+
+TaskIrSummary must keep:
 
 - taskId
 - domain
@@ -90,93 +121,64 @@ NormReviewResult taskIrSummary must include compact values for:
 - mutationAllowed
 - normProfileId
 
-The summary must be compact and guarded.
+ArtifactRequirementSummary must keep:
 
-5. Complete artifact requirement summary.
+- total
+- present
+- missing
+- invalid
+- artifactIds
 
-NormReviewResult artifactRequirementSummary must include compact values for:
+GateSummary must keep:
 
-- total count
-- present count
-- missing count
-- invalid count
-- required artifact ids
+- total
+- pass
+- fail
+- warn
+- notApplicable
+- blockingFail
 
-The summary must be compact and guarded.
+8. Preserve layer ownership.
 
-6. Complete gate summary.
+No file under src/contracts may import from src/engine.
 
-NormReviewResult gateSummary must include compact values for:
+Contracts own shared types.
+Engine owns builders and runtime construction behavior.
 
-- total count
-- pass count
-- fail count
-- warn count
-- not applicable count
-- blocking fail count
+Do not move builder behavior into contracts.
 
-The summary must be compact and guarded.
-
-7. Preserve NormReviewResult rules.
-
-NormReviewResult must continue to include:
-
-- reviewId
-- taskId
-- normProfileId
-- taskIrSummary
-- artifactRequirementSummary
-- gateSummary
-- proofSummary
-- traceEventIds
-- status
-- source
-
-Status rules:
-
-- proofSummary status proven maps to proof_proven
-- proofSummary status not_proven maps to proof_not_proven
-- proofSummary status failed maps to proof_failed
-- diagnostics must not override proofSummary
-- diagnostic pass without proofSummary maps to passed_diagnostics
-- diagnostic warn or fail without proofSummary maps to failed_diagnostics
-- no proofSummary and no diagnostics maps to proof_not_proven
-
-TraceEventIds must contain ids only, not full trace event bodies.
-
-8. Tests required.
+9. Tests required.
 
 Add or update focused tests proving:
 
-- no contracts file imports from src/engine
-- artifact requirement shared types are exported from contracts
-- Artifact Requirement Compiler imports artifact requirement types from contracts
-- TraceEvent has typed related fields
-- TraceEvent has no relatedIds field
-- task_ir_built event links relatedTaskId
-- artifact_requirement_compiled event links relatedArtifactId
-- gate_evaluated event links relatedGateId
-- proof_summary_attached event links relatedTaskId and compact proof status
-- review_result_built event links relatedReviewId
-- required helper names are exported from engine
-- trace helper sequence is deterministic
-- trace reason sanitizes forbidden content
+- buildArtifactRequirementCompiledEvent sets relatedArtifactId
+- buildGateEvaluatedEvent sets relatedGateId
+- buildTaskIRBuiltEvent sets relatedTaskId
+- buildProofSummaryAttachedEvent sets relatedTaskId
+- buildReviewResultBuiltEvent sets relatedReviewId
+- no TraceEvent contains relatedIds
+- artifact helper builds one event for one primary artifact
+- gate helper builds one event for one primary gate
+- relatedTaskId is compact guarded
+- relatedArtifactId is compact guarded
+- relatedGateId is compact guarded
+- relatedReviewId is compact guarded
 - trace reason truncates long content
-- trace event remains metadata-only
-- taskIrSummary includes taskId, domain, mode, riskLevel, mutationAllowed, normProfileId
-- artifactRequirementSummary includes total, present, missing, invalid, required artifact ids
-- gateSummary includes total, pass, fail, warn, not applicable, blocking fail
+- artifactRequirementSummary.artifactIds sanitizes forbidden content
+- artifactRequirementSummary.artifactIds truncates long content
+- proofSummary.verdictStatus sanitizes forbidden content
+- proofSummary.verdictStatus truncates long content
 - NormReviewResult stores trace event ids only
+- no contracts file imports from src/engine
 - diagnostics never override proofSummary
-- passed_diagnostics is produced when diagnostics pass and proofSummary is absent
-- failed_diagnostics is produced when diagnostics warn or fail and proofSummary is absent
+- passed_diagnostics and failed_diagnostics behavior remains unchanged
 - NormReviewResult does not contain raw evidence body
 - NormReviewResult does not contain host final answer body
 - NormReviewResult does not contain RunInputs fields
-- NormReviewResult does not close obligations
-- NormReviewResult does not decide terminal truth outside compact proof summary
+- TraceEvent and NormReviewResult do not close obligations
+- TraceEvent and NormReviewResult do not decide terminal truth outside compact proof summary
 
-9. Preserve boundaries.
+10. Preserve boundaries.
 
 Do not change:
 
@@ -189,25 +191,23 @@ Do not change:
 - norm pack semantics
 - Gate Engine status semantics
 - Task IR builder semantics
-- Artifact Requirement Compiler status semantics except moving shared types
+- Artifact Requirement Compiler status semantics except trace helper input use
 - context bundle proof-source semantics
 - benchmark verdict totals
 - generated benchmark artifacts
 
-10. Allowed files.
+11. Allowed files.
 
 Keep changes focused in:
 
 - GOAL.md
-- src/contracts/artifact-requirement-contracts.ts
 - src/contracts/trace-contracts.ts
 - src/contracts/norm-review-result-contracts.ts
-- src/contracts/index.ts
-- src/engine/artifact-requirement-compiler.ts
+- src/contracts/artifact-requirement-contracts.ts
+- src/contracts/index.ts only if exports need adjustment
 - src/engine/norm-review-result.ts
-- src/engine/index.ts
+- src/engine/index.ts only if exports need adjustment
 - test/engine/norm-review-result.test.ts
-- test/engine/task-ir-and-artifacts.test.ts only if imports need updating
 - test/contracts only if boundary tests are useful
 - .github/workflows/ci.yml only if verification command coverage needs a small fix
 
@@ -218,7 +218,7 @@ Do not add external verifier integrations.
 Do not add database, daemon, UI, server, or service work.
 Do not add files or content containing the user-specified development-only wording.
 
-11. Verification.
+12. Verification.
 
 Run:
 
@@ -231,4 +231,4 @@ git diff --cached --check
 
 If any command fails, the milestone is not complete.
 Commit only if all requirements are complete and all checks pass.
-Use a concise commit message for v0.31.2 trace contract cleanup.
+Use a concise commit message for v0.31.3 typed trace link safety.
