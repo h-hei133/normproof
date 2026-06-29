@@ -1,6 +1,6 @@
-# v0.30.1 Goal: Task IR and Artifact Requirement Semantic Cleanup
+# v0.30.2 Goal: Artifact Requirement Metadata Safety Patch
 
-This is a narrow cleanup milestone on top of v0.30.
+This is a narrow patch milestone on top of v0.30.1.
 
 Do not expand product scope.
 Do not add new runtime layers.
@@ -10,113 +10,85 @@ Do not change proof-kernel verdict behavior.
 
 Purpose:
 
-Fix the v0.30 layer-boundary and artifact status issues found during review.
+Fix the remaining v0.30.1 metadata-only gap in Artifact Requirement Compiler.
 
 Required fixes:
 
-1. Move Task IR builder to engine layer.
+1. Compact validation reason guard.
 
-Task IR contracts must stay in the contracts layer.
-Task IR builder must live in the engine layer.
-
-Required shape:
-
-- src/contracts/task-ir-contracts.ts owns TaskIR, TaskIRInput, TaskRiskLevel, TaskIRSource types only
-- src/engine/task-ir-builder.ts owns buildTaskIR
-- tests import buildTaskIR from the engine layer
+CompilerValidationMeta.reason must never be copied directly into ArtifactRequirement.reason.
 
 Rules:
 
-- contracts must not own runtime construction behavior
-- builder must remain deterministic
-- no model classifier
-- no natural language classification
-- no external calls
-- no file system scan
-- no host tool call
-- no raw evidence loading
-- no change to RunInputs
-- no change to terminal verdict behavior
+- validation reason must pass through compactText
+- forbidden content in validation reason must become sanitized marker
+- long validation reason must become truncated marker
+- short controlled validation reason must remain usable
+- validation reason must not carry raw artifact text
+- validation reason must not carry raw evidence body
+- validation reason must not carry command output
+- validation reason must not carry diff body
+- validation reason must not carry report body
+- validation reason must not carry context bundle body
+- validation reason must not carry host final answer body
 
-2. Fix artifact requirement status semantics.
+2. Preserve observed authority metadata.
 
-Artifact Requirement Compiler must follow v0.30 status rules.
-
-Rules:
-
-- present evidence pointer means status present
-- missing evidence pointer means status missing
-- present false evidence pointer means status missing
-- A3 or A4 authority alone must not turn status into invalid
-- invalid is allowed only when explicit compact validation failure metadata is provided
-- if no validation failure metadata exists, compiler must not produce invalid
-
-Add compact validation failure metadata only if needed to support invalid.
-
-If added, it must be metadata-only and must not carry raw artifact text.
-
-3. Preserve authority metadata without turning it into status.
-
-Artifact requirements must still preserve:
-
-- required authority
-- observed authority when useful
-- related obligation ids
-- related gate ids
-
-But authority mismatch must not close obligations.
-Authority mismatch must not decide terminal truth.
-Authority mismatch must not change present evidence into invalid unless explicit validation failure metadata says invalid.
-
-4. Harden compact text guard order.
-
-compactText must check forbidden content against the original input before truncation.
+ArtifactRequirement should preserve observed authority when evidence exists.
 
 Rules:
 
-- forbidden sentinel in original input returns sanitized marker
-- long safe text returns truncated marker
-- short safe text remains unchanged
+- add observedAuthority as optional metadata
+- present A0 evidence records observedAuthority A0
+- present A3 evidence records observedAuthority A3 and still has status present
+- present A4 evidence records observedAuthority A4 and still has status present
+- missing evidence may omit observedAuthority
+- present false evidence may record observedAuthority only if already available, but status remains missing
+- observed authority must not decide terminal truth
+- observed authority must not close proof obligations
+- observed authority must not turn present evidence into invalid
 
-Keep current short controlled reasons working.
+3. Keep invalid status strict.
 
-5. Guard compact Task IR metadata.
-
-Task IR builder must not spread long or unsafe task id, domain, mode, norm profile id, source detail, or non-goals into Task IR.
-
-Apply compact metadata guards where appropriate.
+ArtifactRequirement status invalid must only come from explicit compact validation failure metadata.
 
 Rules:
 
-- keep metadata compact
-- sanitize forbidden sentinels
-- cap long metadata
-- do not copy raw task body
-- do not copy raw evidence body
-- do not copy command output
-- do not copy report body
-- do not copy host final answer body
+- valid false metadata may produce invalid
+- valid true metadata must not produce invalid
+- missing validation metadata must not produce invalid
+- A3 or A4 authority alone must not produce invalid
+- missing evidence must stay missing even if validation metadata exists
+- present false evidence must stay missing even if validation metadata exists
 
-6. Tests required.
+4. Preserve layer boundaries.
+
+Do not move Task IR builder back into contracts.
+Task IR contracts must remain type-only.
+Task IR builder must remain in engine.
+Artifact Requirement Compiler remains diagnostic only.
+Gate Engine remains separate.
+Proof kernel still owns verdict semantics.
+
+5. Tests required.
 
 Add or update focused tests proving:
 
-- buildTaskIR is imported from src/engine/task-ir-builder
-- contracts layer exports types only for Task IR
-- Task IR builder remains deterministic from compact metadata
-- Task IR metadata guard caps long task id or source detail
-- Task IR metadata guard sanitizes forbidden content
-- present evidence with A3 or A4 authority remains present in Artifact Requirement Compiler
-- missing evidence remains missing
-- present false evidence remains missing
-- invalid is produced only from explicit compact validation failure metadata
+- validation reason with forbidden content is sanitized in ArtifactRequirement.reason
+- validation reason longer than compact limit is truncated in ArtifactRequirement.reason
+- short validation reason is preserved
+- valid true metadata does not produce invalid
+- missing validation metadata does not produce invalid
+- missing evidence remains missing even with validation metadata
+- present false evidence remains missing even with validation metadata
+- present A3 evidence remains present and records observedAuthority A3
+- present A4 evidence remains present and records observedAuthority A4
+- observedAuthority does not add terminal verdict fields
 - artifact requirement output remains metadata-only
-- artifact requirements do not contain terminal verdict fields
-- compactText sanitizes forbidden original input even when forbidden text appears after the truncation point
-- compactText still truncates long safe input
-- compactText preserves short safe input
+- Task IR builder is still imported from engine
+- Task IR contracts remain type-only
 
-7. Preserve boundaries.
+6. Preserve boundaries.
 
 Do not change:
 
@@ -127,24 +99,22 @@ Do not change:
 - proof ledger semantics
 - closure rule semantics
 - norm pack semantics
-- Gate Engine status semantics except compact guard use
+- Gate Engine status semantics
+- Task IR public shape except if tests require no change
 - context bundle proof-source semantics
 - benchmark verdict totals
 - generated benchmark artifacts
 
-8. Allowed files.
+7. Allowed files.
 
 Keep changes focused in:
 
 - GOAL.md
-- src/contracts/compact-text.ts
-- src/contracts/task-ir-contracts.ts
-- src/contracts/index.ts only if exports need adjustment
-- src/engine/task-ir-builder.ts
 - src/engine/artifact-requirement-compiler.ts
-- src/engine/index.ts only if exports need adjustment
 - test/engine/task-ir-and-artifacts.test.ts
-- test/contracts only if type boundary tests are useful
+- src/contracts/task-ir-contracts.ts only if type-only assertion needs no behavior
+- src/engine/task-ir-builder.ts only if import assertion needs no behavior
+- src/contracts/compact-text.ts only if no behavior change is needed except export use
 
 Do not add a new domain.
 Do not add a new norm pack.
@@ -153,7 +123,7 @@ Do not add external verifier integrations.
 Do not add database, daemon, UI, server, or remote service work.
 Do not add files or content containing the user-specified development-only wording.
 
-9. Verification.
+8. Verification.
 
 Run:
 
@@ -166,4 +136,4 @@ git diff --cached --check
 
 If any command fails, the milestone is not complete.
 Commit only if all requirements are complete and all checks pass.
-Use a concise commit message for v0.30.1 Task IR cleanup.
+Use a concise commit message for v0.30.2 artifact metadata safety.
