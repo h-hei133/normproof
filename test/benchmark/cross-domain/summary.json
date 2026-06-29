@@ -14,6 +14,7 @@
   "rawContentExcludedCount": 23,
   "contextBundleNotProofSourceCount": 23,
   "sidecarMetadataOnlyCount": 23,
+  "contextBundleMetadataOnlyCount": 23,
   "repairUsefulness": {
     "casesWithSpecificRequests": 23,
     "casesWithTerminalBlockingGapsNamed": 23,

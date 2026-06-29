@@ -16,6 +16,7 @@ Failed verification surfaced: 1
 Raw content excluded: 23
 Context bundle not proof source: 23
 Sidecar result metadata-only: 23
+Context bundle metadata-only: 23
 
 ## Repair Usefulness Summary
 Specific evidence requests: 23

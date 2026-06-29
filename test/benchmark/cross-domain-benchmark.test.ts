@@ -48,6 +48,10 @@ describe("cross-domain review benchmark", () => {
       expect(summary.notProvenCount).toBe(18);
       expect(summary.failedCount).toBe(1);
 
+      // Verify metadata-only symmetry counts
+      expect(summary.sidecarMetadataOnlyCount).toBe(23);
+      expect(summary.contextBundleMetadataOnlyCount).toBe(23);
+
       // Verify files were written
       for (const file of requiredArtifacts) {
         await expect(readFile(join(outputDir, file), "utf8")).resolves.toBeDefined();
@@ -272,5 +276,22 @@ describe("cross-domain review benchmark", () => {
       }
     };
     expect(checkContextBundleNotProofSource(verdict, badLedger, contextBundle)).toBe(false);
+
+    // Strengthened: context bundle terminalVerdictStatus mismatch should be caught
+    const contextBundleMismatch = {
+      ...contextBundle,
+      terminalVerdictStatus: "failed" as const
+    };
+    expect(checkContextBundleNotProofSource(verdict, ledger, contextBundleMismatch)).toBe(false);
+
+    // Strengthened: ledger derivation input verdict status mismatch should be caught
+    const ledgerInputStatusMismatch = {
+      ...ledger,
+      derivation: { ...ledger.derivation, inputVerdictStatus: "failed" as const }
+    };
+    expect(checkContextBundleNotProofSource(verdict, ledgerInputStatusMismatch, contextBundle)).toBe(false);
+
+    // Strengthened: both mismatches together should also be caught
+    expect(checkContextBundleNotProofSource(verdict, ledgerInputStatusMismatch, contextBundleMismatch)).toBe(false);
   });
 });

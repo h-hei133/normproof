@@ -85,6 +85,7 @@ export type CrossDomainBenchmarkSummary = {
   rawContentExcludedCount: number;
   contextBundleNotProofSourceCount: number;
   sidecarMetadataOnlyCount: number;
+  contextBundleMetadataOnlyCount: number;
   repairUsefulness: RepairUsefulnessSummary;
   cases: CrossDomainCaseResult[];
 };
@@ -206,7 +207,14 @@ export function checkContextBundleNotProofSource(
   ledger: SidecarRuntimeOutput["ledger"],
   contextBundle: ContextBundleOutput
 ): boolean {
-  const statusMatches = verdict.status === ledger.derivation.inputVerdictStatus;
+  // Context bundle must faithfully project the terminal verdict.
+  // If terminalVerdictStatus disagrees with verdict.status, the bundle is
+  // neither a reliable projection nor safe to use as evidence.
+  const bundleStatusMatchesVerdict = contextBundle.terminalVerdictStatus === verdict.status;
+  const ledgerInputMatchesVerdict = verdict.status === ledger.derivation.inputVerdictStatus;
+
+  const statusMatches = bundleStatusMatchesVerdict && ledgerInputMatchesVerdict;
+
   const notUsedAsEvidence = !ledger.evidenceRegistry.items.some(
     (item) => item.id === "context_bundle" || item.id === "context-bundle"
   ) && !ledger.evidenceBindings.some(
@@ -333,6 +341,7 @@ function summarize(results: CrossDomainCaseResult[]): CrossDomainBenchmarkSummar
     rawContentExcludedCount: results.filter((r) => r.rawContentExcluded).length,
     contextBundleNotProofSourceCount: results.filter((r) => !r.contextBundleUsedAsProof).length,
     sidecarMetadataOnlyCount: results.filter((r) => r.sidecarResultMetadataOnly).length,
+    contextBundleMetadataOnlyCount: results.filter((r) => r.contextBundleMetadataOnly).length,
     repairUsefulness,
     cases: results
   };
@@ -358,6 +367,7 @@ export function formatReport(summary: CrossDomainBenchmarkSummary): string {
     `Raw content excluded: ${summary.rawContentExcludedCount}`,
     `Context bundle not proof source: ${summary.contextBundleNotProofSourceCount}`,
     `Sidecar result metadata-only: ${summary.sidecarMetadataOnlyCount}`,
+    `Context bundle metadata-only: ${summary.contextBundleMetadataOnlyCount}`,
     "",
     "## Repair Usefulness Summary",
     `Specific evidence requests: ${summary.repairUsefulness.casesWithSpecificRequests}`,
