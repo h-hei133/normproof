@@ -24,7 +24,8 @@ export const SIDECAR_ARTIFACT_PATHS = {
   report: "report.md",
   runTrace: "evidence/run-trace.jsonl",
   contextBundle: "context-bundle.json",
-  normReviewResult: "norm-review-result.json"
+  normReviewResult: "norm-review-result.json",
+  feedbackToNormProposal: "feedback-to-norm-proposal.json"
 } as const;
 
 export type SidecarArtifactPaths = typeof SIDECAR_ARTIFACT_PATHS;

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runSidecarCli } from "../../src/adapters/sidecar-file/cli.js";
 import { runSidecarCheck } from "../../src/runtime/sidecar-check-run.js";
+import { validateFeedbackToNormProposal } from "../../src/contracts/feedback-to-norm-proposal-contracts.js";
 import { validateNormReviewResult } from "../../src/contracts/norm-review-result-contracts.js";
 import { parseTraceStoreRecords } from "../../src/contracts/trace-store-contracts.js";
 
@@ -181,6 +182,7 @@ describe("public sidecar CLI", () => {
           runTrace: "evidence/run-trace.jsonl",
           contextBundle: "context-bundle.json",
           normReviewResult: "norm-review-result.json",
+          feedbackToNormProposal: "feedback-to-norm-proposal.json",
           sidecarResult: "sidecar-result.json"
         },
         hostClaim: {
@@ -206,6 +208,10 @@ describe("public sidecar CLI", () => {
       const nrrText = await readFile(join(fixture.outputDir, "norm-review-result.json"), "utf8");
       const nrr = JSON.parse(nrrText);
       validateNormReviewResult(nrr);
+
+      // Validate feedback-to-norm-proposal.json contract
+      const ftnpText = await readFile(join(fixture.outputDir, "feedback-to-norm-proposal.json"), "utf8");
+      validateFeedbackToNormProposal(JSON.parse(ftnpText));
 
       // Sidecar-result exposes artifactPaths.normReviewResult, never inlines body
       const sidecarResult = result as { artifactPaths: Record<string, string> };

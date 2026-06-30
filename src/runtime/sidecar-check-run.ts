@@ -28,6 +28,8 @@ import {
   validateTraceStoreRecord,
   convertTraceEventToRecord
 } from "../contracts/trace-store-contracts.js";
+import { buildFeedbackToNormProposal } from "../engine/feedback-to-norm-proposal-builder.js";
+import { validateFeedbackToNormProposal } from "../contracts/feedback-to-norm-proposal-contracts.js";
 
 export type SidecarCheckServices = {
   reader: EvidenceContentReader;
@@ -314,6 +316,20 @@ export async function runSidecarCheck(
   // Write validated Trace Store records as JSONL
   const traceJsonl = serializeTraceStoreRecords(traceRecords);
   await services.artifactWriter(SIDECAR_ARTIFACT_PATHS.runTrace, traceJsonl);
+
+  // Write feedback-to-norm-proposal.json — advisory only, requires human approval.
+  // Does not mutate norm packs, close obligations, or decide terminal truth.
+  const proposal = buildFeedbackToNormProposal({
+    taskId: input.runId,
+    proofGaps: result.ledger.proofGaps.map((g) => ({
+      kind: g.kind,
+      reason: g.reason,
+      obligationId: g.obligationId
+    }))
+  });
+  validateFeedbackToNormProposal(proposal);
+  const proposalContent = JSON.stringify(proposal, null, 2) + "\n";
+  await services.artifactWriter(SIDECAR_ARTIFACT_PATHS.feedbackToNormProposal, proposalContent);
 
   return sidecarOutput;
 }

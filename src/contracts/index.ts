@@ -11,3 +11,4 @@ export * from "./artifact-requirement-contracts.js";
 export * from "./norm-review-result-contracts.js";
 export * from "./trace-store-contracts.js";
 export * from "./benchmark-metrics-contracts.js";
+export * from "./feedback-to-norm-proposal-contracts.js";

@@ -13,6 +13,7 @@ import {
 import { validateNormReviewResult } from "../../src/contracts/norm-review-result-contracts.js";
 import { parseTraceStoreRecords } from "../../src/contracts/trace-store-contracts.js";
 import { validateBenchmarkMetrics } from "../../src/contracts/benchmark-metrics-contracts.js";
+import { validateFeedbackToNormProposal } from "../../src/contracts/feedback-to-norm-proposal-contracts.js";
 const requiredArtifacts = [
   "summary.json",
   "report.md"
@@ -393,7 +394,7 @@ describe("cross-domain review benchmark", () => {
       nextActionRequest: { kind: "none" as const, message: "", requestedEvidence: [], requestedClaimIds: [] },
       omittedContextNotes: [],
       costTelemetrySummary: { taskTextBytes: 0, evidencePointerCount: 0, evidencePointerMetadataBytes: 0, declaredEvidenceContentBytes: 0, fullContextEstimatedBytes: 0, minimalContextEstimatedBytes: 0, omittedEstimatedBytes: 0, proofGapCount: 0 },
-      sourceArtifactPaths: { verdict: "verdict.json" as const, ledger: "ledger.json" as const, enforcement: "enforcement.json" as const, openObligationsSummary: "open-obligations-summary.json" as const, report: "report.md" as const, runTrace: "evidence/run-trace.jsonl" as const, contextBundle: "context-bundle.json" as const, normReviewResult: "norm-review-result.json" as const, sidecarResult: "sidecar-result.json" as const }
+      sourceArtifactPaths: { verdict: "verdict.json" as const, ledger: "ledger.json" as const, enforcement: "enforcement.json" as const, openObligationsSummary: "open-obligations-summary.json" as const, report: "report.md" as const, runTrace: "evidence/run-trace.jsonl" as const, contextBundle: "context-bundle.json" as const, normReviewResult: "norm-review-result.json" as const, feedbackToNormProposal: "feedback-to-norm-proposal.json" as const, sidecarResult: "sidecar-result.json" as const }
     };
 
     // All consistent → true
@@ -439,6 +440,23 @@ describe("cross-domain review benchmark", () => {
         const nrr = JSON.parse(nrrText);
         // Full contract validation
         expect(() => validateNormReviewResult(nrr)).not.toThrow();
+      }
+
+      // Benchmark: every generated case includes valid feedback-to-norm-proposal.json
+      for (const c of loadAllCases()) {
+        const artifactDir = join("test/benchmark/generated/cross-domain", `${c.domain}-${c.id}`, "artifacts");
+        const ftnpText = await readFile(join(artifactDir, "feedback-to-norm-proposal.json"), "utf8");
+        const ftnp = JSON.parse(ftnpText);
+        expect(() => validateFeedbackToNormProposal(ftnp)).not.toThrow();
+        // Every proposed change requires human approval
+        for (const ch of ftnp.proposedChanges) {
+          expect(ch.requiresHumanApproval).toBe(true);
+          expect(ch.severity).toBe("advisory");
+        }
+        // Proposal body not inlined in sidecar-result
+        const srText = await readFile(join(artifactDir, "sidecar-result.json"), "utf8");
+        expect(srText).not.toContain("proposedChanges");
+        expect(srText).not.toContain("requiresHumanApproval");
       }
 
       // Verify sidecar-result.json exposes artifactPaths.normReviewResult,
