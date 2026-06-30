@@ -119,16 +119,42 @@ describe("v0.34.1 - Benchmark Metrics builder", () => {
     expect(cm[2].caseId).toBe("sufficient");
   });
 
-  it("aggregates gateStatusCounts", () => {
-    expect(built().gateStatusCounts.total).toBeGreaterThan(0);
-    expect(built().gateStatusCounts.pass).toBeGreaterThan(0);
-    expect(built().gateStatusCounts.blockingFail).toBeGreaterThan(0);
+  it("gateStatusCounts has exact keys and values", () => {
+    const gs = built().gateStatusCounts;
+    expect(Object.keys(gs).sort()).toEqual(["blockingFail", "fail", "notApplicable", "pass", "total", "warn"]);
+    expect(gs.total).toBe(soft().gateTotal + hard().gateTotal + da().gateTotal);
+    expect(gs.pass).toBe(soft().gatePass + hard().gatePass + da().gatePass);
+    expect(gs.fail).toBe(soft().gateFail + hard().gateFail + da().gateFail);
+    expect(gs.warn).toBe(0);
+    expect(gs.notApplicable).toBe(0);
+    expect(gs.blockingFail).toBe(1);
   });
 
-  it("aggregates traceStatusCounts", () => {
-    expect(built().traceStatusCounts.traceRecordsPresent).toBeGreaterThan(0);
-    expect(built().traceStatusCounts.traceEventIdsMatch).toBe(2);
-    expect(built().traceStatusCounts.traceEventIdsMismatch).toBe(1);
+  it("traceStatusCounts has exact keys and values", () => {
+    const ts = built().traceStatusCounts;
+    expect(Object.keys(ts).sort()).toEqual(["traceEventIdsMatch", "traceEventIdsMismatch", "traceRecordsEmpty", "traceRecordsPresent"]);
+    expect(ts.traceRecordsPresent).toBe(3);
+    expect(ts.traceRecordsEmpty).toBe(0);
+    expect(ts.traceEventIdsMatch).toBe(2);
+    expect(ts.traceEventIdsMismatch).toBe(1);
+  });
+
+  it("artifactStatusCounts has exact keys and values", () => {
+    const as = built().artifactStatusCounts;
+    expect(Object.keys(as).sort()).toEqual(["invalid", "missing", "present", "total"]);
+    expect(as.total).toBe(soft().artifactTotal + hard().artifactTotal + da().artifactTotal);
+    expect(as.present).toBe(soft().artifactPresent + hard().artifactPresent + da().artifactPresent);
+    expect(as.missing).toBe(soft().artifactMissing + hard().artifactMissing + da().artifactMissing);
+    expect(as.invalid).toBe(0);
+  });
+
+  it("validationCounts has exact keys initialized to zero", () => {
+    const vc = built().validationCounts;
+    expect(Object.keys(vc).sort()).toEqual(["contextBundleMetadataOnly", "contextBundleNotProofSource", "normReviewResultValid", "sidecarResultMetadataOnly"]);
+    for (const key of Object.keys(vc)) {
+      expect(typeof vc[key]).toBe("number");
+      expect(vc[key]).toBeGreaterThanOrEqual(0);
+    }
   });
 
   it("metadata-only: no forbidden sentinels", () => {

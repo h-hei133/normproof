@@ -34,7 +34,8 @@
   "traceStatusCounts": {
     "traceRecordsPresent": 23,
     "traceRecordsEmpty": 0,
-    "traceEventIdsMatch": 23
+    "traceEventIdsMatch": 23,
+    "traceEventIdsMismatch": 0
   },
   "validationCounts": {
     "sidecarResultMetadataOnly": 23,
