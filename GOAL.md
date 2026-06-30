@@ -1,8 +1,8 @@
-# v0.35.3 Goal: Final Feedback Proposal Determinism Pins
+# v0.35.4 Goal: Final Feedback Proposal Test Pins
 
 Purpose:
 
-Close the remaining v0.35.2 blockers only.
+Close the remaining v0.35.3 test gaps only.
 
 Core rule:
 
@@ -13,36 +13,53 @@ It does not decide terminal truth.
 It does not mutate norm packs.
 It must not change verdicts, ledger, proof gaps, closure rules, Gate Engine behavior, Trace Store behavior, Audit Replay behavior, NormReviewResult behavior, Benchmark Metrics behavior, context bundle behavior, sidecar input, or RunInputs.
 
-1. Fully deterministic proposal ordering.
+1. Replace invalid generatedAt test.
 
-Builder output must not depend on caller input order.
+Remove the builder test that deletes generatedAt from builder input.
+
+That test is invalid because:
+
+- builder input requires generatedAt
+- builder does not own sidecar fallback behavior
+- comparing two missing values does not prove valid output
+- it does not validate the generated proposal artifact
+- it does not exercise sidecar or runtime generation
+
+2. Add real sidecar generatedAt determinism test.
+
+Add a sidecar or runtime test proving:
+
+- two runs with the same runId
+- no generatedAt in sidecar input
+- both runs write feedback-to-norm-proposal.json
+- both proposal files validate
+- both proposal generatedAt values equal generated-from-runId
+- both proposal generatedAt values are identical
+- no wall-clock time is used
+
+Also keep the test proving input generatedAt is preserved when provided.
+
+3. Add rejectedSignals tie-break test.
+
+Builder tests must prove same signalId rejectedSignals sort by reason.
 
 Rules:
 
-- sort proposedChanges before assigning changeId
-- sort proposedChanges by kind, target, reason, expectedEffect, and joined evidencePointers
-- assign changeId only after sorting
-- sort rejectedSignals by signalId and reason
-- tests must prove reversed proof gap input gives identical JSON output
-- tests must prove same-kind proposed changes still sort deterministically
-- tests must prove same-signalId rejected signals sort by reason
-- keep exact v0.35.1 contract shape
-- do not add non-goal fields
+- create two weak or unsafe feedback signals with the same signalId
+- use different reasons in reverse order
+- output rejectedSignals must be sorted by reason
+- reversed input must produce identical JSON output
 
-2. Pin deterministic generatedAt at sidecar level.
+4. Preserve deterministic ordering.
 
-Sidecar proposal generation must remain free of wall-clock time.
+Do not weaken:
 
-Rules:
+- proposedChanges sorted before changeId assignment
+- proposedChanges sorted by kind, target, reason, expectedEffect, joined evidencePointers
+- rejectedSignals sorted by signalId and reason
+- changeId assigned only after sorting
 
-- generatedAt must come from sidecar input when present
-- if sidecar input generatedAt is missing, use deterministic runId-derived value
-- do not call new Date
-- do not use current time
-- add a sidecar or runtime test proving repeated runs with the same runId and no generatedAt produce the same proposal generatedAt
-- add a test proving input generatedAt is preserved when provided
-
-3. Preserve v0.35.2 guarantees.
+5. Preserve v0.35.2 and v0.35.3 guarantees.
 
 Do not weaken:
 
@@ -54,8 +71,11 @@ Do not weaken:
 - benchmark verdict totals
 - all proposed changes require human approval
 - rejectedSignals behavior for weak or unsafe feedback
+- deterministic runId-derived generatedAt fallback
+- no new Date usage
+- no current time usage
 
-4. Keep project structure clean.
+6. Keep project structure clean.
 
 Do not add new files unless strictly necessary.
 
@@ -68,11 +88,21 @@ If a new file is unavoidable:
 - avoid long descriptive names
 - prefer updating existing files
 
-Do not rename the public artifact feedback-to-norm-proposal.json in this patch.
+Do not rename the public artifact feedback-to-norm-proposal
+- no current time usage
 
-5. Preserve existing guarantees.
+6. Keep project structure clean.
 
-Do not weaken v0.32, v0.33, v0.34, v0.34.5, v0.35, v0.35.1, or v0.35.2 guarantees.
+Do not add new files unless strictly necessary.
+
+If a new file is unavoidable:
+
+- keep the name short
+- use lowercase.json in this patch.
+
+7. Preserve existing guarantees.
+
+Do not weaken v0.32, v0.33, v0.34, v0.34.5, v0.35, v0.35.1, v0.35.2, or v0.35.3 guarantees.
 
 Do not change:
 
@@ -94,16 +124,16 @@ Do not change:
 - benchmark verdict totals
 - generated benchmark verdict meaning
 
-6. Allowed files.
+8. Allowed files.
 
 Keep changes focused in:
 
 - GOAL.md
-- src/engine/feedback-to-norm-proposal-builder.ts
-- src/runtime/sidecar-check-run.ts only if needed
 - test/engine/feedback-to-norm-proposal.test.ts
 - test/runtime/sidecar-cli.test.ts
 - test/benchmark/cross-domain-benchmark.test.ts only if needed
+- src/engine/feedback-to-norm-proposal-builder.ts only if a tiny ordering fix is needed
+- src/runtime/sidecar-check-run.ts only if a tiny deterministic fallback fix is needed
 
 Do not add a new domain.
 Do not add a new norm pack.
@@ -112,7 +142,7 @@ Do not add external verifier integrations.
 Do not add database, daemon, UI, server, or network service work.
 Do not add files or content containing the user-specified development-only wording.
 
-7. Verification.
+9. Verification.
 
 Run all checks below and do not claim complete until every one passes:
 
@@ -134,4 +164,4 @@ If any local check fails, fix it and rerun the full local verification list.
 If GitHub Actions fails, fix it, rerun the full local verification list, push, and rerun GitHub Actions.
 If GitHub Actions cannot be confirmed passing, report the exact output and do not claim CI passed.
 Commit only after every GOAL.md item is complete and all local checks pass.
-Use a concise commit message for v0.35.3 final Feedback Proposal determinism pins.
+Use a concise commit message for v0.35.4 final Feedback Proposal test pins.

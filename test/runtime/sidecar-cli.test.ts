@@ -556,3 +556,39 @@ describe("public sidecar CLI", () => {
     }
   });
 });
+
+describe("v0.35.4 - feedback-to-norm-proposal generatedAt determinism", () => {
+  it("same runId with no generatedAt produces identical proposal across two runs", async () => {
+    const fixture = await makeFixture();
+    try {
+      await writeInput(fixture, {
+        runId: "sidecar-cli-genat",
+        contentByEvidenceId: {
+          host_final_answer: "HOST_FINAL_ANSWER_SENTINEL: done",
+          changed_files: "src/a.ts\n",
+          git_diff: "DIFF_CONTENT_SENTINEL: diff\n",
+          verification_command: "npm test\n"
+        }
+      });
+
+      const out1 = join(fixture.rootDir, "run1");
+      const out2 = join(fixture.rootDir, "run2");
+      await mkdir(out1, { recursive: true });
+      await mkdir(out2, { recursive: true });
+
+      await runSidecarCli({ inputPath: fixture.inputPath, outputDir: out1 });
+      await runSidecarCli({ inputPath: fixture.inputPath, outputDir: out2 });
+
+      const p1 = JSON.parse(await readFile(join(out1, "feedback-to-norm-proposal.json"), "utf8"));
+      const p2 = JSON.parse(await readFile(join(out2, "feedback-to-norm-proposal.json"), "utf8"));
+      validateFeedbackToNormProposal(p1);
+      validateFeedbackToNormProposal(p2);
+
+      expect(p1.generatedAt).toBe("generated-from-sidecar-cli-genat");
+      expect(p2.generatedAt).toBe("generated-from-sidecar-cli-genat");
+      expect(p1.generatedAt).toBe(p2.generatedAt);
+    } finally {
+      await rm(fixture.rootDir, { recursive: true, force: true });
+    }
+  });
+});

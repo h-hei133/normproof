@@ -295,12 +295,46 @@ describe("v0.35.2 - Feedback-to-Norm Proposal builder", () => {
     expect(buildFeedbackToNormProposal(input).generatedAt).toBe("2025-01-01T12:00:00Z");
   });
 
-  it("same runId with no generatedAt produces identical deterministic generatedAt", () => {
-    const input = { ...validInput() };
-    delete (input as { generatedAt?: string }).generatedAt;
-    const a = buildFeedbackToNormProposal(input);
-    const b = buildFeedbackToNormProposal(input);
-    expect(a.generatedAt).toBe(b.generatedAt);
-    expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+  it("same signalId rejectedSignals sorted by reason", () => {
+    const input = {
+      ...validInput(),
+      proofGaps: [],
+      feedbackSignals: [
+        { id: "sig-1", kind: "unknown", reason: "z-reason" },
+        { id: "sig-1", kind: "unknown", reason: "a-reason" }
+      ]
+    };
+    const p = buildFeedbackToNormProposal(input);
+    expect(p.rejectedSignals.length).toBe(2);
+    expect(p.rejectedSignals[0].reason).toContain("a-reason");
+    expect(p.rejectedSignals[1].reason).toContain("z-reason");
+  });
+
+  it("reversed same signalId input produces identical rejectedSignals output", () => {
+    const input = {
+      ...validInput(),
+      proofGaps: [],
+      feedbackSignals: [
+        { id: "sig-1", kind: "unknown", reason: "z" },
+        { id: "sig-1", kind: "unknown", reason: "a" }
+      ]
+    };
+    const reverseInput = {
+      ...validInput(),
+      proofGaps: [],
+      feedbackSignals: [
+        { id: "sig-1", kind: "unknown", reason: "a" },
+        { id: "sig-1", kind: "unknown", reason: "z" }
+      ]
+    };
+    const forward = JSON.stringify(buildFeedbackToNormProposal(input));
+    const reverse = JSON.stringify(buildFeedbackToNormProposal(reverseInput));
+    expect(forward).toBe(reverse);
+  });
+
+  it("explicit generatedAt is preserved when provided", () => {
+    const input = validInput();
+    input.generatedAt = "2025-01-01T12:00:00Z";
+    expect(buildFeedbackToNormProposal(input).generatedAt).toBe("2025-01-01T12:00:00Z");
   });
 });
