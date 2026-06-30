@@ -1,8 +1,8 @@
-# v0.33.3 Goal: Close Trace Store and Audit Replay Test Gaps
+# v0.33.4 Goal: Close Final Trace Store and Audit Replay Test Gaps
 
 Purpose:
 
-Finish the remaining v0.33.2 blockers only.
+Finish the remaining v0.33.3 blockers only.
 
 Core rule:
 
@@ -15,32 +15,9 @@ They must not change verdict, ledger, proof gaps, enforcement, context bundle pr
 
 Blocking requirements:
 
-1. Complete Audit Replay input and review id handling.
+1. Pin Audit Replay exact output fields.
 
-AuditReplayInput must include:
-
-- records
-- terminalVerdictStatus
-- proofStatus
-- reviewId optional
-
-buildAuditReplaySummary must include input reviewId in reviewIds when provided.
-
-Rules:
-
-- reviewIds must include record relatedReviewId values
-- reviewIds must include input reviewId when provided
-- reviewIds must be deduplicated
-- reviewIds must be deterministic
-- proofStatus must be copied from input
-- terminalVerdictStatus must be copied from input
-- consistencyWarnings must remain diagnostic only
-- warnings must not override proofStatus
-- summary must not decide terminal truth
-
-2. Pin Audit Replay output fields.
-
-Audit Replay tests must prove output fields are exactly:
+Audit Replay tests must prove the top-level output fields are exactly:
 
 - replayVersion
 - recordCount
@@ -55,40 +32,21 @@ Audit Replay tests must prove output fields are exactly:
 - proofStatus
 - consistencyWarnings
 
-No other top-level fields are allowed.
+Rules:
 
-Add tests proving:
+- no extra top-level fields are allowed
+- use an exact Object.keys assertion or equivalent
+- keep replayVersion stable
+- keep recordCount correct
+- keep eventIds, taskIds, gateIds, artifactIds, obligationIds, reviewIds as compact id arrays
+- keep statusCounts with ok, warn, error
+- keep terminalVerdictStatus copied from input
+- keep proofStatus copied from input
+- keep consistencyWarnings diagnostic only
+- do not include full Trace Store records
+- do not include raw content
 
-- input reviewId appears in reviewIds
-- input reviewId is deduplicated with record relatedReviewId
-- proofStatus is copied from input
-- terminalVerdictStatus is copied from input
-- statusCounts has ok, warn, error
-- summary does not include full Trace Store records
-- summary does not include raw content
-
-3. Complete Trace Store version and parser tests.
-
-Trace Store tests must add:
-
-- wrong version is rejected
-- equal sequence records keep input order after parseTraceStoreRecords
-
-Existing tests must continue proving:
-
-- valid version passes
-- missing version is rejected
-- missing timestamp is rejected
-- reason may be omitted
-- sequence zero is accepted
-- negative sequence is rejected
-- decimal sequence is rejected
-- NaN sequence is rejected
-- Infinity sequence is rejected
-- invalid line fails
-- out-of-order sequence is sorted
-
-4. Complete positive query helper tests.
+2. Complete positive query helper tests.
 
 Trace Store query helper tests must include positive matches for:
 
@@ -101,15 +59,15 @@ Trace Store query helper tests must include positive matches for:
 Rules:
 
 - do not count a zero-result assertion as coverage
-- construct at least one record with relatedArtifactId
-- construct at least one record with relatedObligationId
-- each helper must prove it returns the matching record
+- construct at least one valid Trace Store record with relatedArtifactId
+- construct at least one valid Trace Store record with relatedObligationId
+- queryByArtifactId must return the matching record
+- queryByObligationId must return the matching record
+- existing task, gate, and review positive assertions must remain
 
-5. Strengthen sidecar-result no-inline tests.
+3. Complete public sidecar CLI no-inline marker coverage.
 
-Public sidecar CLI tests must prove sidecar-result does not inline Trace Store record body markers.
-
-At minimum, assert sidecar-result text does not contain:
+Public sidecar CLI tests must prove sidecar-result text does not contain any Trace Store record body marker below:
 
 - eventType
 - sequence
@@ -123,7 +81,7 @@ At minimum, assert sidecar-result text does not contain:
 - task_ir_built
 - artifact_requirement_compiled
 
-Keep existing assertions proving:
+Keep existing runtime assertions proving:
 
 - runTrace artifact is written
 - runTrace parses with parseTraceStoreRecords
@@ -138,11 +96,9 @@ Keep existing assertions proving:
 - terminal verdict is unchanged
 - host claim is not proof
 
-6. Strengthen benchmark no-inline tests.
+4. Complete benchmark no-inline marker coverage.
 
-Cross-domain benchmark tests must prove generated sidecar-result.json does not inline Trace Store record body markers.
-
-At minimum, assert generated sidecar-result text does not contain:
+Cross-domain benchmark tests must prove generated sidecar-result.json does not contain any Trace Store record body marker below:
 
 - eventType
 - sequence
@@ -168,7 +124,7 @@ Keep existing benchmark assertions proving:
 
 Do not add new benchmark metrics in this patch.
 
-7. Preserve runtime behavior.
+5. Preserve Trace Store behavior.
 
 Do not weaken:
 
@@ -177,13 +133,28 @@ Do not weaken:
 - Trace Store raw sentinel rejection
 - Trace Store JSONL parser validation
 - Trace Store stable sequence ordering
+- wrong version rejection test
+- equal sequence stable ordering test
 - review_result_built actual NormReviewResult status usage
 - NormReviewResult traceEventIds from Trace Store event ids
 - norm-review-result.json validation before write
 - runTrace validation before write
 - sidecar-result path-only behavior
 
-8. Preserve v0.32 guarantees.
+6. Preserve Audit Replay behavior.
+
+Do not weaken:
+
+- AuditReplayInput reviewId support
+- input reviewId inclusion in reviewIds
+- reviewIds deduplication
+- deterministic id arrays
+- proofStatus copied from input
+- terminalVerdictStatus copied from input
+- consistencyWarnings diagnostic-only behavior
+- no terminal truth decision
+
+7. Preserve v0.32 guarantees.
 
 Do not weaken:
 
@@ -194,7 +165,7 @@ Do not weaken:
 - benchmark verdict totals
 - benchmark generated verdict meaning
 
-9. Preserve boundaries.
+8. Preserve boundaries.
 
 Do not change:
 
@@ -213,13 +184,12 @@ Do not change:
 - benchmark verdict totals
 - generated benchmark verdict meaning
 
-10. Allowed files.
+9. Allowed files.
 
 Keep changes focused in:
 
 - GOAL.md
-- src/contracts/trace-store-contracts.ts only if implementation needs a small fix
-- src/engine/audit-replay.ts
+- src/engine/audit-replay.ts only if exact output support needs a tiny fix
 - test/contracts/trace-store.test.ts
 - test/engine/audit-replay.test.ts
 - test/runtime/sidecar-cli.test.ts
@@ -233,7 +203,7 @@ Do not add external verifier integrations.
 Do not add database, daemon, UI, server, or network service work.
 Do not add files or content containing the user-specified development-only wording.
 
-11. Verification.
+10. Verification.
 
 Run all checks below and do not claim complete until every one passes:
 
@@ -255,4 +225,4 @@ If any local check fails, fix it and rerun the full local verification list.
 If GitHub Actions fails, fix it, rerun the full local verification list, push, and rerun GitHub Actions.
 If GitHub Actions cannot be confirmed passing, report the exact output and do not claim CI passed.
 Commit only after every GOAL.md item is complete and all local checks pass.
-Use a concise commit message for v0.33.3 Trace Store and Audit Replay closure.
+Use a concise commit message for v0.33.4 final Trace Store and Audit Replay closure.

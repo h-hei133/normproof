@@ -235,6 +235,15 @@ describe("public sidecar CLI", () => {
       expect(resultJson).not.toContain("eventId");
       expect(resultJson).not.toContain("relatedTaskId");
       expect(resultJson).not.toContain("relatedReviewId");
+      expect(resultJson).not.toContain("eventType");
+      expect(resultJson).not.toContain("\"sequence\"");
+      expect(resultJson).not.toContain("relatedGateId");
+      expect(resultJson).not.toContain("relatedArtifactId");
+      expect(resultJson).not.toContain("relatedObligationId");
+      expect(resultJson).not.toContain("review_result_built");
+      expect(resultJson).not.toContain("proof_summary_attached");
+      expect(resultJson).not.toContain("task_ir_built");
+      expect(resultJson).not.toContain("artifact_requirement_compiled");
     } finally {
       await rm(fixture.rootDir, { recursive: true, force: true });
     }

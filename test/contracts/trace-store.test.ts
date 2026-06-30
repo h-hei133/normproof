@@ -8,7 +8,7 @@ import {
   convertTraceEventToRecord,
   TRACE_STORE_VERSION
 } from "../../src/contracts/trace-store-contracts.js";
-import { buildTaskIRBuiltEvent, buildGateEvaluatedEvent, buildReviewResultBuiltEvent, resetSequence } from "../../src/engine/norm-review-result.js";
+import { buildTaskIRBuiltEvent, buildGateEvaluatedEvent, buildReviewResultBuiltEvent, buildArtifactRequirementCompiledEvent, resetSequence } from "../../src/engine/norm-review-result.js";
 import { buildTaskIR } from "../../src/engine/task-ir-builder.js";
 import type { GateResult } from "../../src/contracts/gate-contracts.js";
 import type { TraceStoreRecord } from "../../src/contracts/trace-store-contracts.js";
@@ -152,19 +152,27 @@ describe("v0.33.1 - JSONL round-trip with sorting", () => {
   });
 });
 
-describe("v0.33.1 - query helpers", () => {
+describe("v0.33.4 - query helpers with all ids", () => {
   beforeEach(() => resetSequence());
   const taskIR = buildTaskIR({ taskId: "t1", domain: "software", mode: "read_only", mutationAllowed: false, normProfileId: "p", requiredEvidenceIds: ["ev1"] });
+  const artifactEvent = buildArtifactRequirementCompiledEvent(taskIR, "art-1");
+  const obligEvent = convertTraceEventToRecord({
+    ...buildTaskIRBuiltEvent(taskIR),
+    eventId: "trace-oblig",
+    relatedObligationId: "obl-1"
+  } as import("../../src/contracts/trace-contracts.js").TraceEvent);
   const records: TraceStoreRecord[] = [
     convertTraceEventToRecord(buildTaskIRBuiltEvent(taskIR)),
     convertTraceEventToRecord(buildGateEvaluatedEvent(taskIR, gateResult)),
-    convertTraceEventToRecord(buildReviewResultBuiltEvent("r1", "proof_proven", taskIR))
+    convertTraceEventToRecord(buildReviewResultBuiltEvent("r1", "proof_proven", taskIR)),
+    convertTraceEventToRecord(artifactEvent),
+    obligEvent
   ];
 
-  it("queryByTaskId", () => expect(queryByTaskId(records, "t1").length).toBe(3));
+  it("queryByTaskId", () => expect(queryByTaskId(records, "t1").length).toBe(5));
   it("queryByGateId", () => expect(queryByGateId(records, "g1").length).toBe(1));
   it("queryByReviewId", () => expect(queryByReviewId(records, "r1").length).toBe(1));
-  it("queryByEventType", () => expect(queryByEventType(records, "task_ir_built").length).toBe(1));
-  it("queryByArtifactId (empty)", () => expect(queryByArtifactId(records, "ev1").length).toBe(0));
-  it("queryByObligationId (empty)", () => expect(queryByObligationId(records, "obl1").length).toBe(0));
+  it("queryByArtifactId finds matching record", () => expect(queryByArtifactId(records, "art-1").length).toBe(1));
+  it("queryByObligationId finds matching record", () => expect(queryByObligationId(records, "obl-1").length).toBe(1));
+  it("queryByEventType", () => expect(queryByEventType(records, "task_ir_built").length).toBe(2));
 });

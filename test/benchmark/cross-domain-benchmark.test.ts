@@ -388,6 +388,15 @@ describe("cross-domain review benchmark", () => {
       expect(sidecarResultText).not.toContain("eventId");
       expect(sidecarResultText).not.toContain("relatedTaskId");
       expect(sidecarResultText).not.toContain("relatedReviewId");
+      expect(sidecarResultText).not.toContain("eventType");
+      expect(sidecarResultText).not.toContain("\"sequence\"");
+      expect(sidecarResultText).not.toContain("relatedGateId");
+      expect(sidecarResultText).not.toContain("relatedArtifactId");
+      expect(sidecarResultText).not.toContain("relatedObligationId");
+      expect(sidecarResultText).not.toContain("review_result_built");
+      expect(sidecarResultText).not.toContain("proof_summary_attached");
+      expect(sidecarResultText).not.toContain("task_ir_built");
+      expect(sidecarResultText).not.toContain("artifact_requirement_compiled");
 
       // Benchmark: every case has runTrace with records whose event ids match NormReviewResult traceEventIds
       for (const c of loadAllCases()) {

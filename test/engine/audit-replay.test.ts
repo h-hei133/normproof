@@ -71,6 +71,17 @@ describe("v0.33.2 - Audit Replay summary", () => {
     }
   });
 
+  it("top-level fields are exactly the required contract shape", () => {
+    const s = buildAuditReplaySummary({ records: [] });
+    const keys = Object.keys(s).sort();
+    const expected = [
+      "replayVersion", "recordCount", "eventIds", "taskIds", "gateIds",
+      "artifactIds", "obligationIds", "reviewIds", "statusCounts",
+      "terminalVerdictStatus", "proofStatus", "consistencyWarnings"
+    ].sort();
+    expect(keys).toEqual(expected);
+  });
+
   it("does not contain terminal verdict fields", () => {
     const s = buildAuditReplaySummary({ records: [] });
     expect((s as unknown as Record<string, unknown>).verdict).toBeUndefined();
