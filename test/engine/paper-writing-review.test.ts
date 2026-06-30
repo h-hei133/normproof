@@ -2,11 +2,11 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { EvidenceContentReader } from "../../src/contracts/base/types.js";
-import type { CompiledObligation } from "../../src/engine/compiled-obligations.js";
+import type { CompiledObligation } from "../../src/engine/proof/compiled-obligations.js";
 import { describe, expect, it } from "vitest";
 import { runSidecarCli } from "../../src/adapters/sidecar-file/cli.js";
 import type { ProofObligationLedger } from "../../src/core/proof-ledger.js";
-import { compileNormProfile } from "../../src/engine/norm-engine.js";
+import { compileNormProfile } from "../../src/engine/proof/norm-engine.js";
 import { loadNormProfile } from "../../src/manifest/norm-profile.js";
 import { generateRepairPlan } from "../../src/policy/repair-plan.js";
 
@@ -299,7 +299,7 @@ describe("paper-writing-review-v0 norm pack", () => {
         return { content: null };
       };
 
-      const { evaluatePaperWritingCitationsBound } = await import("../../src/engine/closures/paper-writing-review.js");
+      const { evaluatePaperWritingCitationsBound } = await import("../../src/engine/proof/paper-writing-review.js");
       return await evaluatePaperWritingCitationsBound(compiledObligation as unknown as CompiledObligation, inputs, task, reader);
     };
 
@@ -417,7 +417,7 @@ describe("paper-writing-review-v0 norm pack", () => {
       return { content: null };
     };
 
-    const { evaluatePaperWritingUnsupportedClaims } = await import("../../src/engine/closures/paper-writing-review.js");
+    const { evaluatePaperWritingUnsupportedClaims } = await import("../../src/engine/proof/paper-writing-review.js");
     const result = await evaluatePaperWritingUnsupportedClaims(compiledObligation as unknown as CompiledObligation, inputs, task, reader);
 
     expect(result.status).toBe("missing");

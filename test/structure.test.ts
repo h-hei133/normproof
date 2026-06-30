@@ -34,8 +34,7 @@ const PREFERRED_FLAT_FILE_LIMIT = 8;
 
 const FLAT_DIRECTORY_EXCEPTIONS = {
   "src/adapters/pi-shadow": 10,
-  "src/engine": 10,
-  "src/engine/closures": 9
+  "src/engine/proof": 11
 } as const;
 
 const EXPECTED_CONTRACT_DIRS = [
@@ -47,8 +46,27 @@ const EXPECTED_CONTRACT_DIRS = [
   "sidecar"
 ];
 
+const EXPECTED_ENGINE_DIRS = [
+  "advisory",
+  "artifacts",
+  "audit",
+  "evaluation",
+  "gates",
+  "proof",
+  "task"
+];
+
 const CLEAN_TS_FILE_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)*\.ts$/;
-const FORBIDDEN_WORDING = [["development", "only"].join("-")];
+const FORBIDDEN_WORDING_CODE_POINTS = [
+  [100, 101, 118, 101, 108, 111, 112, 109, 101, 110, 116, 45, 111, 110, 108, 121],
+  [114, 111, 117, 116, 101],
+  [21442, 32771],
+  [23398, 20064],
+  [20854, 20182, 20179, 24211, 21517]
+] as const;
+const FORBIDDEN_WORDING = FORBIDDEN_WORDING_CODE_POINTS.map((codePoints) =>
+  String.fromCodePoint(...codePoints)
+);
 const WORDING_SCAN_ROOTS = ["src", "test"];
 const WORDING_SCAN_FILES = ["GOAL.md", "STRUCTURE.md"];
 const WORDING_SCAN_EXTENSIONS = new Set([".json", ".jsonl", ".md", ".patch", ".porcelain", ".ts", ".txt"]);
@@ -147,6 +165,17 @@ describe("structure baseline", () => {
     expect(await directoryNames("src/contracts")).toEqual(EXPECTED_CONTRACT_DIRS);
 
     const rootFiles = (await readdir("src/contracts", { withFileTypes: true }))
+      .filter((entry) => entry.isFile())
+      .map((entry) => entry.name)
+      .sort();
+
+    expect(rootFiles).toEqual(["index.ts"]);
+  });
+
+  it("keeps engine files grouped by v0.36.2 responsibility", async () => {
+    expect(await directoryNames("src/engine")).toEqual(EXPECTED_ENGINE_DIRS);
+
+    const rootFiles = (await readdir("src/engine", { withFileTypes: true }))
       .filter((entry) => entry.isFile())
       .map((entry) => entry.name)
       .sort();

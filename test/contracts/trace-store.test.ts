@@ -8,8 +8,8 @@ import {
   convertTraceEventToRecord,
   TRACE_STORE_VERSION
 } from "../../src/contracts/artifacts/trace-store-contracts.js";
-import { buildTaskIRBuiltEvent, buildGateEvaluatedEvent, buildReviewResultBuiltEvent, buildArtifactRequirementCompiledEvent, resetSequence } from "../../src/engine/norm-review-result.js";
-import { buildTaskIR } from "../../src/engine/task-ir-builder.js";
+import { buildTaskIRBuiltEvent, buildGateEvaluatedEvent, buildReviewResultBuiltEvent, buildArtifactRequirementCompiledEvent, resetSequence } from "../../src/engine/artifacts/norm-review-result.js";
+import { buildTaskIR } from "../../src/engine/task/task-ir-builder.js";
 import type { GateResult } from "../../src/contracts/proof/gate-contracts.js";
 import type { TraceStoreRecord } from "../../src/contracts/artifacts/trace-store-contracts.js";
 

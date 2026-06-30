@@ -18,7 +18,7 @@ import type { EvidencePointer } from "../contracts/base/types.js";
 import type { EvidenceRegistryItem } from "../core/evidence-registry.js";
 import type { LedgerClaimBindingRecord, LedgerEvidenceBinding, LedgerObligation } from "../core/proof-ledger.js";
 import type { ProofGap } from "../core/proof-gaps.js";
-import type { CompiledObligation } from "../engine/compiled-obligations.js";
+import type { CompiledObligation } from "../engine/proof/compiled-obligations.js";
 import type { SidecarRuntimeOutput } from "./sidecar-check-run.js";
 
 export { validateContextBundleOutput } from "../contracts/artifacts/context-bundle-contracts.js";

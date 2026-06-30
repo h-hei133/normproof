@@ -104,7 +104,7 @@ function mockInputs(flat: Record<string, any>): RunInputs {
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { compileNormProfile, evaluateCompiledRun } from "../../src/engine/norm-engine.js";
+import { compileNormProfile, evaluateCompiledRun } from "../../src/engine/proof/norm-engine.js";
 import { loadNormProfile } from "../../src/manifest/norm-profile.js";
 import { parseTaskManifest } from "../../src/manifest/task-manifest.js";
 ;

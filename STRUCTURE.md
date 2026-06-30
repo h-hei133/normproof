@@ -87,9 +87,8 @@ unchanged.
 - Cleanup must not change runtime semantics, proof semantics, artifact semantics, benchmark totals,
   or generated artifact meaning.
 - Tests should mirror stable source structure after source grouping has settled.
-- Existing flat-count exceptions after v0.36.1 are recorded rather than moved:
-  `src/engine`, `src/engine/closures`, `src/adapters/pi-shadow`, `test/engine`, and
-  `test/benchmark`.
+- Existing flat-count exceptions after v0.36.2 are recorded rather than moved:
+  `src/engine/proof`, `src/adapters/pi-shadow`, `test/engine`, and `test/benchmark`.
 - New top-level `src` or `test` directories are forbidden in v0.36.0 unless `STRUCTURE.md` and the
   structure guard tests are updated in the same change with an explicit ownership reason.
 
@@ -97,16 +96,16 @@ unchanged.
 
 1. `v0.36.0`: document structure rules, record current flat areas, and add lightweight guards.
 2. `v0.36.1`: completed contracts grouping by stable domain without changing contract shapes or public JSON.
-3. `v0.36.2`: group engine builders, engines, closures, and projections by responsibility without changing outputs.
-4. `v0.36.3`: clean runtime, adapters, and core boundaries while preserving ownership and proof truth.
-5. `v0.36.4`: align tests, benchmark layout, exports, and shortened internal names, then lock the final structure.
+3. `v0.36.2`: completed engine grouping by stable responsibility without changing outputs; `src/engine` root contains only the stable entry file.
+4. `v0.36.3`: will clean runtime, adapters, and core boundaries while preserving ownership and proof truth.
+5. `v0.36.4`: will align tests, benchmark layout, exports, names, and final structure lock.
 
 ## Current Structure Inventory
 
 | Area | Current issue | Cleanup risk | Planned version | Allowed cleanup type | Forbidden cleanup type |
 | --- | --- | --- | --- | --- | --- |
 | `src/contracts` | v0.36.1 groups contract files into `base`, `proof`, `artifacts`, `sidecar`, `evaluation`, and `advisory`; root contains only the stable public barrel. | Later import cleanup can accidentally alter JSON shapes, validators, artifact names, or compatibility defaults. | `v0.36.1 complete` | Keep grouped ownership stable, keep explicit barrel exports, and preserve validators byte-for-byte unless a test-backed contract change is approved later. | Re-flattening contracts, adding duplicate public contract owners, changing sidecar input or result contracts, RunInputs, artifact names, validation semantics, context bundle proof behavior, or public JSON shapes. |
-| `src/engine` | Gate Engine, Task IR, artifact requirement compiler, compiled obligations, norm engine, review result, audit replay, benchmark metrics, feedback proposal, and closure-related code are close together. | Moving engine code can blur proof semantics, closure semantics, generated artifact semantics, or benchmark metrics. | `v0.36.2` | Group builders and engines by responsibility, including existing closure subareas, with import-only moves and unchanged outputs. | Changing closure rules, Gate Engine status semantics, Task IR semantics, Artifact Requirement Compiler semantics, NormReviewResult behavior, Audit Replay behavior, Benchmark Metrics behavior, Feedback-to-Norm Proposal behavior, or benchmark totals. |
+| `src/engine` | v0.36.2 groups engine files into `task`, `gates`, `artifacts`, `proof`, `audit`, `evaluation`, and `advisory`; root contains only the stable entry file. | Later import cleanup can accidentally blur proof semantics, closure semantics, generated artifact semantics, or benchmark metrics. | `v0.36.2 complete` | Keep grouped ownership stable, keep explicit exports, and preserve engine outputs unless a test-backed contract change is approved later. | Re-flattening engine files, changing closure rules, Gate Engine status semantics, Task IR semantics, Artifact Requirement Compiler semantics, NormReviewResult behavior, Audit Replay behavior, Benchmark Metrics behavior, Feedback-to-Norm Proposal behavior, or benchmark totals. |
 | `test/engine` | Domain, gate, review, Task IR, audit replay, and benchmark metric tests share a flat test directory. | Test movement can hide weakened coverage or make domain proof regressions harder to find. | `v0.36.4` | Mirror the stable `src/engine` shape after engine grouping settles. | Deleting, weakening, or narrowing proof behavior tests; changing fixtures to force passing verdicts; changing generated artifact meaning. |
 | `test/runtime` | Sidecar, check-run, context bundle, and runtime flow tests share one runtime directory. | Runtime test grouping can accidentally normalize artifact path changes or proof-source changes. | `v0.36.4` | Mirror the final runtime structure after v0.36.3 boundary cleanup. | Renaming public artifacts, treating reports or context bundles as proof sources, changing verdict, ledger, proof gap, or trace behavior. |
 | `test/benchmark` | Runners, benchmark tests, generated `summary.json`, and generated `report.md` share one area. | Benchmark cleanup can change totals, generated output meaning, or assertion scope while looking like layout work. | `v0.36.4` | Separate runner, case, assertion, and generated-output responsibilities after metrics owners are stable. | Changing benchmark verdict totals, generated artifact meaning, benchmark assertions, sidecar contract expectations, or generated output names. |
@@ -142,9 +141,24 @@ Must not change:
 
 ### v0.36.2 Engine Grouping
 
+Completion state: `src/engine` is grouped by stable responsibility:
+
+- `task`: Task IR builder and directly related task-shaping logic.
+- `gates`: Gate Engine and gate evaluation logic.
+- `artifacts`: Artifact Requirement Compiler and NormReviewResult builder.
+- `proof`: norm engine, compiled obligations, and closure logic.
+- `audit`: Audit Replay.
+- `evaluation`: Benchmark Metrics builder.
+- `advisory`: Feedback-to-Norm Proposal builder.
+
+Engine root contains only the stable `index.ts` entry file.
+v0.36.1 contracts grouping remains complete.
+v0.36.3 will clean runtime, adapters, and core boundaries.
+v0.36.4 will align tests, benchmark, exports, names, and final structure lock.
+
 May change:
 
-- Group builders, engines, closures, review, replay, metrics, and proposal code by responsibility.
+- Maintain grouped builders, engines, closures, review, replay, metrics, and proposal code by responsibility.
 - Keep import paths and exports explicit.
 - Move engine tests only when the source grouping is stable enough to mirror.
 

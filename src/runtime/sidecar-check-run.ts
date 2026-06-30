@@ -11,24 +11,24 @@ import type { EvidenceContentReader, EvidenceMap } from "../contracts/base/types
 import { EventLogger } from "../utils/event-logger.js";
 import { buildContextBundleFromSidecarResult } from "./context-bundle.js";
 import { runCheckFlow, type CheckRunRuntimeResult } from "./check-run.js";
-import { buildNormReviewResult } from "../engine/norm-review-result.js";
+import { buildNormReviewResult } from "../engine/artifacts/norm-review-result.js";
 import type { NormReviewInput } from "../contracts/artifacts/norm-review-result-contracts.js";
 import { validateNormReviewResult } from "../contracts/artifacts/norm-review-result-contracts.js";
-import { buildTaskIR } from "../engine/task-ir-builder.js";
-import { compileArtifactRequirements } from "../engine/artifact-requirement-compiler.js";
-import type { CompilerObligationMeta } from "../engine/artifact-requirement-compiler.js";
+import { buildTaskIR } from "../engine/task/task-ir-builder.js";
+import { compileArtifactRequirements } from "../engine/artifacts/artifact-requirement-compiler.js";
+import type { CompilerObligationMeta } from "../engine/artifacts/artifact-requirement-compiler.js";
 import {
   buildTaskIRBuiltEvent,
   buildArtifactRequirementCompiledEvent,
   buildProofSummaryAttachedEvent,
   buildReviewResultBuiltEvent
-} from "../engine/norm-review-result.js";
+} from "../engine/artifacts/norm-review-result.js";
 import {
   serializeTraceStoreRecords,
   validateTraceStoreRecord,
   convertTraceEventToRecord
 } from "../contracts/artifacts/trace-store-contracts.js";
-import { buildFeedbackToNormProposal } from "../engine/feedback-to-norm-proposal-builder.js";
+import { buildFeedbackToNormProposal } from "../engine/advisory/feedback-to-norm-proposal-builder.js";
 import { validateFeedbackToNormProposal } from "../contracts/advisory/feedback-to-norm-proposal-contracts.js";
 
 export type SidecarCheckServices = {

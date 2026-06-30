@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadNormProfile } from "../../src/manifest/norm-profile.js";
-import { CLOSURE_EVALUATORS } from "../../src/engine/closures/registry.js";
+import { CLOSURE_EVALUATORS } from "../../src/engine/proof/registry.js";
 
 describe("norm profile contracts", () => {
   const profiles = [

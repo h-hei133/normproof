@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   evaluateGate,
   evaluateGates
-} from "../../src/engine/gate-engine.js";
+} from "../../src/engine/gates/gate-engine.js";
 import type {
   GateDefinition,
   GateEvidenceInfo,

@@ -11,7 +11,7 @@ import type { ProofGapKind } from "../../src/core/proof-gaps.js";
 import type { SidecarRuntimeOutput } from "../../src/runtime/sidecar-check-run.js";
 import { validateNormReviewResult } from "../../src/contracts/artifacts/norm-review-result-contracts.js";
 import { parseTraceStoreRecords } from "../../src/contracts/artifacts/trace-store-contracts.js";
-import { buildBenchmarkMetrics } from "../../src/engine/benchmark-metrics-builder.js";
+import { buildBenchmarkMetrics } from "../../src/engine/evaluation/benchmark-metrics-builder.js";
 import { validateBenchmarkMetrics } from "../../src/contracts/evaluation/benchmark-metrics-contracts.js";
 
 type DomainType = "software" | "data-analysis-review" | "paper-writing-review";

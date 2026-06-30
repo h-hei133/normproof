@@ -17,7 +17,7 @@ import type { TaskManifest, TaskMode } from "../manifest/task-manifest.js";
 import type {
   CompiledObligationDocument,
   VerificationCommandMatch
-} from "../engine/compiled-obligations.js";
+} from "../engine/proof/compiled-obligations.js";
 import { deriveVerdict, type VerdictDerivationSummary } from "./verdict-aggregator.js";
 
 export type LedgerStatus = "open" | "satisfied" | "failed" | "not_proven" | "waived";

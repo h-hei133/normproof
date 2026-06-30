@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runSidecarCli } from "../../src/adapters/sidecar-file/cli.js";
-import { compileNormProfile } from "../../src/engine/norm-engine.js";
+import { compileNormProfile } from "../../src/engine/proof/norm-engine.js";
 import { loadNormProfile } from "../../src/manifest/norm-profile.js";
 
 type ReviewCaseExpected = {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunInputs, EvidencePointer, EvidenceContentReader } from "../../src/contracts/base/types.js";
-import { evaluateCompiledRun, compileNormProfile } from "../../src/engine/norm-engine.js";
+import { evaluateCompiledRun, compileNormProfile } from "../../src/engine/proof/norm-engine.js";
 import { loadNormProfile, parseNormProfile } from "../../src/manifest/norm-profile.js";
 import { parseTaskManifest } from "../../src/manifest/task-manifest.js";
 
@@ -668,7 +668,7 @@ describe("engine guardrails", () => {
   });
 
   it("closure registry still dispatches every current closure id", async () => {
-    const { CLOSURE_EVALUATORS } = await import("../../src/engine/closures/registry.js");
+    const { CLOSURE_EVALUATORS } = await import("../../src/engine/proof/registry.js");
 
     // Load the three current norm profiles
     const softwareCompletion = await loadNormProfile("software-completion-v0");

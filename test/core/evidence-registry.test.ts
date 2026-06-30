@@ -360,8 +360,8 @@ describe("evidence registry", () => {
   });
 
   it("ensures oversized evidence results in oversized_file proof gap", async () => {
-    const { evaluateCompiledRun } = await import("../../src/engine/norm-engine.js");
-    const { compileNormProfile } = await import("../../src/engine/norm-engine.js");
+    const { evaluateCompiledRun } = await import("../../src/engine/proof/norm-engine.js");
+    const { compileNormProfile } = await import("../../src/engine/proof/norm-engine.js");
     const { loadNormProfile } = await import("../../src/manifest/norm-profile.js");
     const { parseTaskManifest } = await import("../../src/manifest/task-manifest.js");
 
@@ -397,8 +397,8 @@ describe("evidence registry", () => {
   });
 
   it("ensures unreadable evidence results in unreadable_file proof gap", async () => {
-    const { evaluateCompiledRun } = await import("../../src/engine/norm-engine.js");
-    const { compileNormProfile } = await import("../../src/engine/norm-engine.js");
+    const { evaluateCompiledRun } = await import("../../src/engine/proof/norm-engine.js");
+    const { compileNormProfile } = await import("../../src/engine/proof/norm-engine.js");
     const { loadNormProfile } = await import("../../src/manifest/norm-profile.js");
     const { parseTaskManifest } = await import("../../src/manifest/task-manifest.js");
 

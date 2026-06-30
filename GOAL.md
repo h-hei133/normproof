@@ -1,22 +1,23 @@
-# v0.36.1 Goal: Contracts Grouping Cleanup
+# v0.36.2 Goal: Engine Grouping Cleanup
 
 Purpose:
 
-Group src/contracts by stable responsibility and remove the contracts flat-directory pileup.
+Group src/engine by stable responsibility and remove the engine flat-directory pileup.
+Also fix the v0.36.1 reserved wording guard gap.
 This is a cleanup-only version.
-Do not change contract behavior, public artifact names, proof truth, artifact truth, or benchmark truth.
 
 Base:
 
 Use STRUCTURE.md as the cleanup baseline.
-Update STRUCTURE.md only where v0.36.1 completion state must be recorded.
+Update STRUCTURE.md only where v0.36.2 completion state must be recorded.
 
 Core rule:
 
-Move and regroup contract files only.
+Move and regroup engine files only.
 Do not change runtime semantics.
-Do not change validator semantics.
-Do not change public JSON shapes.
+Do not change proof truth.
+Do not change artifact truth.
+Do not change benchmark truth.
 Do not add product features.
 
 Do not change:
@@ -43,75 +44,76 @@ Do not change:
 - benchmark verdict totals
 - generated artifact meaning
 
-1. Create contracts groups.
+1. Create engine groups.
 
-Regroup src/contracts into stable subdirectories.
+Regroup src/engine into stable subdirectories.
 
 Required target groups:
 
-- src/contracts/base
-- src/contracts/proof
-- src/contracts/artifacts
-- src/contracts/sidecar
-- src/contracts/evaluation
-- src/contracts/advisory
+- src/engine/task
+- src/engine/gates
+- src/engine/artifacts
+- src/engine/proof
+- src/engine/audit
+- src/engine/evaluation
+- src/engine/advisory
 
 Suggested ownership:
 
-base:
-- shared primitive contract types
-- compact text helpers
-- schema validation helpers
-- generic DTO helpers
+task:
+- Task Intermediate Representation builder and directly related task-shaping logic
 
-proof:
-- proof-facing contracts
-- claim map contracts
-- citation map contracts
-- gate contracts
-- task IR contracts
-- artifact requirement contracts when used as proof obligation shape
+gates:
+- Gate Engine and gate evaluation logic
 
 artifacts:
-- artifact path and artifact shape contracts
-- context bundle contracts
-- NormReviewResult contracts
-- Trace Store contracts
+- Artifact Requirement Compiler
+- NormReviewResult builder
 
-sidecar:
-- sidecar input contracts
-- sidecar result contracts
-- sidecar artifact path constants
+proof:
+- norm engine
+- compiled obligations
+- closure logic
+
+audit:
+- Audit Replay
 
 evaluation:
-- Benchmark Metrics contracts
+- Benchmark Metrics builder
 
 advisory:
-- Feedback-to-Norm Proposal contracts
+- Feedback-to-Norm Proposal builder
 
-2. Keep compatibility exports.
+2. Keep imports explicit.
 
-src/contracts/index.ts must remain the stable public barrel.
+Update all affected imports in source and tests.
 
 Rules:
 
-- existing imports from src/contracts/index.ts must continue working
-- existing direct imports may be updated to new grouped paths
-- exports must be explicit and easy to audit
-- avoid wildcard chains that hide ownership
-- no duplicate public contract owners
-- no circular contract imports
+- no compatibility shim files unless absolutely necessary
+- no duplicate long-lived wrappers
+- no broad aliasing layer
+- no circular engine imports
+- no hidden ownership through wildcard chains
+- prefer direct grouped imports in internal source
+- if an engine barrel is added, it must be tiny, explicit, and stable
 
-3. Preserve public behavior.
+3. Preserve behavior exactly.
 
 Moving files must not change:
 
 - exported type names
-- exported constant names
-- validator names
-- validator behavior
-- validation error behavior unless imports require harmless path-only changes
-- public artifact path constants
+- exported function names
+- builder outputs
+- validation behavior
+- proof closure behavior
+- gate status behavior
+- task IR output
+- artifact requirement output
+- NormReviewResult output
+- Audit Replay output
+- Benchmark Metrics output
+- Feedback-to-Norm Proposal output
 - serialized JSON field names
 - required fields
 - optional fields
@@ -120,42 +122,53 @@ Moving files must not change:
 - compactness rules
 - raw-content rejection rules
 
-4. Update all imports.
+4. Update tests only for imports and structure.
 
-Update all source and test imports affected by the file moves.
+Move or update tests only where needed to follow the new engine grouping.
 
 Rules:
 
-- no compatibility shim files unless absolutely necessary
-- no long-lived duplicate wrappers
-- no broad aliasing layer
-- if a temporary bridge is unavoidable, keep it tiny and remove it in the same version when possible
-- prefer direct grouped imports in internal source
-- keep public barrel imports stable where they are already used as a stable public surface
+- do not weaken tests
+- do not delete coverage
+- do not change fixtures only to make tests pass
+- do not change generated artifacts except through normal benchmark commands
+- keep benchmark totals unchanged
 
 5. Update structure guards.
 
-Update test/structure.test.ts and STRUCTURE.md to reflect v0.36.1 completion.
+Update test/structure.test.ts and STRUCTURE.md to reflect v0.36.2 completion.
 
 Required guard expectations:
 
-- src/contracts root must no longer be an oversized flat exception
-- src/contracts group directories must be present
+- src/engine root must no longer be an oversized flat exception
+- src/engine group directories must be present
+- src/contracts grouping must remain locked
 - public artifact path constants remain unchanged
 - top-level src and test directory expectations remain stable
 - filename rules remain enforced
-- no reserved local-only wording is allowed in tracked source, test, GOAL.md, or STRUCTURE.md
+- reserved wording scan must cover all user-specified reserved wording using code-point construction so the reserved wording itself is never written literally in files
 - generated benchmark output may be excluded from wording scan if needed
 
-Do not make the guard brittle against future planned v0.36.2 engine grouping.
+Reserved wording guard requirement:
 
-6. Tests.
+- cover code points 114,111,117,116,101
+- cover code points 21442,32771
+- cover code points 23398,20064
+- cover code points 20854,20182,20179,24211,21517
 
-Move contract tests only if needed to mirror the new contract grouping.
-Do not weaken any test.
-Do not delete coverage.
-Do not change fixtures only to make tests pass.
-Do not change generated artifacts except through normal benchmark commands.
+Do not write the decoded reserved wording in any file.
+
+6. Update STRUCTURE.md.
+
+Record v0.36.2 completion state.
+
+STRUCTURE.md must state:
+
+- src/engine is grouped by stable responsibility
+- engine root contains only necessary stable entry files if any
+- v0.36.1 contracts grouping remains complete
+- v0.36.3 will clean runtime, adapters, and core boundaries
+- v0.36.4 will align tests, benchmark, exports, names, and final structure lock
 
 7. Keep file names clean.
 
@@ -163,15 +176,16 @@ New directories and files must be short, lowercase kebab-case, domain-neutral, a
 
 Allowed new directories:
 
-- src/contracts/base
-- src/contracts/proof
-- src/contracts/artifacts
-- src/contracts/sidecar
-- src/contracts/evaluation
-- src/contracts/advisory
+- src/engine/task
+- src/engine/gates
+- src/engine/artifacts
+- src/engine/proof
+- src/engine/audit
+- src/engine/evaluation
+- src/engine/advisory
 - matching test directories only if needed
 
-Do not add files or content containing the reserved local-only wording.
+Do not add files or content containing the user-specified reserved wording.
 
 8. Allowed changes.
 
@@ -179,14 +193,25 @@ Allowed:
 
 - GOAL.md
 - STRUCTURE.md
-- src/contracts/**
+- src/engine/**
 - test/structure.test.ts
-- test/contracts/** if needed
-- source and test files whose imports must change because contract files moved
+- test/engine/** if needed
+- source and test files whose imports must change because engine files moved
+
+Allowed only for import updates:
+
+- src/adapters/**
+- src/runtime/**
+- src/core/**
+- src/manifest/**
+- src/policy/**
+- src/legacy/**
+- src/utils/**
+- test/**
 
 Not allowed:
 
-- engine grouping
+- contracts regrouping beyond import path updates
 - runtime grouping
 - adapter grouping
 - core grouping
@@ -219,4 +244,4 @@ If any local check fails, fix it and rerun the full local verification list.
 If GitHub Actions fails, fix it, rerun the full local verification list, push, and rerun GitHub Actions.
 If GitHub Actions cannot be confirmed passing, report the exact output and do not claim CI passed.
 Commit only after every GOAL.md item is complete and all local checks pass.
-Use a concise commit message for v0.36.1 contracts grouping cleanup.
+Use a concise commit message for v0.36.2 engine grouping cleanup.

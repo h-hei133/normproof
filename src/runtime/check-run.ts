@@ -1,4 +1,4 @@
-import { compileNormProfile, evaluateCompiledRun } from "../engine/norm-engine.js";
+import { compileNormProfile, evaluateCompiledRun } from "../engine/proof/norm-engine.js";
 import { DEFAULT_NORM_PROFILE_ID, loadNormProfile } from "../manifest/norm-profile.js";
 import { buildProofLedger, type ProofObligationLedger } from "../core/proof-ledger.js";
 import { evaluateEnforcement } from "../policy/enforcement-policy.js";

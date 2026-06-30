@@ -1,5 +1,5 @@
-import type { TraceStoreRecord } from "../contracts/artifacts/trace-store-contracts.js";
-import { TRACE_STORE_VERSION } from "../contracts/artifacts/trace-store-contracts.js";
+import type { TraceStoreRecord } from "../../contracts/artifacts/trace-store-contracts.js";
+import { TRACE_STORE_VERSION } from "../../contracts/artifacts/trace-store-contracts.js";
 
 export const AUDIT_REPLAY_VERSION = "0.1.0";
 

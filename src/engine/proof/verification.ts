@@ -1,6 +1,6 @@
 import type { RunInputs, EvidenceContentReader } from "../../contracts/base/types.js";
 import type { TaskManifest, VerificationCommand } from "../../manifest/task-manifest.js";
-import type { CompiledObligation, CompiledProofGap, EvaluatedObligation, VerificationCommandBinding, VerificationCommandMatch } from "../compiled-obligations.js";
+import type { CompiledObligation, CompiledProofGap, EvaluatedObligation, VerificationCommandBinding, VerificationCommandMatch } from "./compiled-obligations.js";
 import type { ProofGapKind } from "../../core/proof-gaps.js";
 import { readEvidenceContent, readEvidenceContentTyped } from "../../contracts/base/interface-contracts.js";
 

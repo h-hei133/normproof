@@ -2,7 +2,7 @@ import { parseClaimMapContractText, type ClaimMapContract } from "../../contract
 import type { RunInputs, EvidenceContentReader } from "../../contracts/base/types.js";
 import type { TaskManifest } from "../../manifest/task-manifest.js";
 import { bindClaimsToEvidence, type ClaimBindingProofGap, type ClaimBindingRecord } from "../../core/claim-binding.js";
-import type { CompiledObligation, CompiledProofGap, EvaluatedObligation } from "../compiled-obligations.js";
+import type { CompiledObligation, CompiledProofGap, EvaluatedObligation } from "./compiled-obligations.js";
 import { isEvidencePresent, lookupEvidencePointer } from "../../core/evidence-helpers.js";
 
 function proofGapForEvidence(reason: string, evidenceIds: string[]) {

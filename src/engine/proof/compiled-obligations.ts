@@ -1,6 +1,6 @@
-import type { EvidenceAuthority, ObligationStatus } from "../contracts/base/types.js";
-import type { ClaimBindingRecord } from "../core/claim-binding.js";
-import type { ProofGapKind } from "../core/proof-gaps.js";
+import type { EvidenceAuthority, ObligationStatus } from "../../contracts/base/types.js";
+import type { ClaimBindingRecord } from "../../core/claim-binding.js";
+import type { ProofGapKind } from "../../core/proof-gaps.js";
 
 export type RequiredWhen =
   | "always"

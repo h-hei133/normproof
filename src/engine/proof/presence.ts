@@ -1,6 +1,6 @@
 import type { RunInputs, EvidenceContentReader } from "../../contracts/base/types.js";
 import type { TaskManifest } from "../../manifest/task-manifest.js";
-import type { CompiledObligation, EvaluatedObligation } from "../compiled-obligations.js";
+import type { CompiledObligation, EvaluatedObligation } from "./compiled-obligations.js";
 import { isEvidencePresent } from "../../core/evidence-helpers.js";
 
 export async function evaluateEvidencePresenceOnly(

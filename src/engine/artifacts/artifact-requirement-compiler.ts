@@ -1,7 +1,7 @@
-import type { EvidenceAuthority } from "../contracts/base/types.js";
-import type { TaskIR } from "../contracts/proof/task-ir-contracts.js";
-import type { ArtifactRequirement, ArtifactRequirementStatus } from "../contracts/proof/artifact-requirement-contracts.js";
-import { compactText, COMPACT_TEXT_MAX } from "../contracts/base/compact-text.js";
+import type { EvidenceAuthority } from "../../contracts/base/types.js";
+import type { TaskIR } from "../../contracts/proof/task-ir-contracts.js";
+import type { ArtifactRequirement, ArtifactRequirementStatus } from "../../contracts/proof/artifact-requirement-contracts.js";
+import { compactText, COMPACT_TEXT_MAX } from "../../contracts/base/compact-text.js";
 
 /** Compact evidence presence input for the compiler. */
 export type CompilerEvidenceInput = {

@@ -104,7 +104,7 @@ function mockInputs(flat: Record<string, any>): RunInputs {
 import { describe, expect, it } from "vitest";
 import { bindEvidenceToCompiledObligations } from "../../src/core/evidence-binding.js";
 import { buildEvidenceRegistry } from "../../src/core/evidence-registry.js";
-import type { CompiledObligation, VerificationCommandMatch } from "../../src/engine/compiled-obligations.js";
+import type { CompiledObligation, VerificationCommandMatch } from "../../src/engine/proof/compiled-obligations.js";
 ;
 
 function compiled(overrides: Partial<CompiledObligation> = {}): CompiledObligation {

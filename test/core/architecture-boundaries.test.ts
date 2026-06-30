@@ -86,10 +86,10 @@ describe("architecture boundary tests", () => {
     }
 
     // norm-engine.ts must not import individual closure modules directly
-    const normEnginePath = join(srcRoot, "engine", "norm-engine.ts");
+    const normEnginePath = join(srcRoot, "engine", "proof", "norm-engine.ts");
     await checkForbiddenImport(
       normEnginePath,
-      /\.\/closures\/(presence|final-answer|verification|mutation|package-scripts)\.js/g,
+      /\.\/(presence|final-answer|verification|mutation|package-scripts)\.js/g,
       "norm-engine.ts must not import individual closure implementation modules directly"
     );
 

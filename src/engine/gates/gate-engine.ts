@@ -7,17 +7,17 @@ import type {
   GateType,
   GateCommandStatus,
   GateSource
-} from "../contracts/proof/gate-contracts.js";
+} from "../../contracts/proof/gate-contracts.js";
 import {
   INSUFFICIENT_AUTHORITIES,
   isDeterministicGate
-} from "../contracts/proof/gate-contracts.js";
+} from "../../contracts/proof/gate-contracts.js";
 import {
   compactText,
   COMPACT_TEXT_MAX,
   COMPACT_SOURCE_DETAIL_MAX
-} from "../contracts/base/compact-text.js";
-import type { EvidenceAuthority } from "../contracts/base/types.js";
+} from "../../contracts/base/compact-text.js";
+import type { EvidenceAuthority } from "../../contracts/base/types.js";
 
 function findEvidence(
   evidence: GateEvidenceInfo[],

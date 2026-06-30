@@ -25,7 +25,7 @@ export type EvidenceRegistry = {
   };
 };
 
-import type { CompiledObligationDocument } from "../engine/compiled-obligations.js";
+import type { CompiledObligationDocument } from "../engine/proof/compiled-obligations.js";
 
 export type BuildEvidenceRegistryOptions = {
   taskManifest?: TaskManifest;

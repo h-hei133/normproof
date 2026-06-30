@@ -22,7 +22,7 @@ import {
 } from "../../contracts/base/interface-contracts.js";
 import { readEvidenceContent } from "../../contracts/base/interface-contracts.js";
 import { parseTaskManifest } from "../../manifest/task-manifest.js";
-import { evaluateCompiledRun, compileNormProfile } from "../../engine/norm-engine.js";
+import { evaluateCompiledRun, compileNormProfile } from "../../engine/proof/norm-engine.js";
 import { loadNormProfile, DEFAULT_NORM_PROFILE_ID } from "../../manifest/norm-profile.js";
 import { buildProofLedger } from "../../core/proof-ledger.js";
 import { evaluateEnforcement } from "../../policy/enforcement-policy.js";

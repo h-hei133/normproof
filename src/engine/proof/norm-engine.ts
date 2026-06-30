@@ -3,14 +3,14 @@ import type {
   CompiledObligationDocument,
   EvaluatedObligation
 } from "./compiled-obligations.js";
-import type { NormObligationTemplate, NormProfile } from "../manifest/norm-profile.js";
-import type { ProofGap } from "../core/proof-gaps.js";
-import type { TaskManifest } from "../manifest/task-manifest.js";
-import { evaluateRun } from "../legacy/truth-kernel.js";
-import type { Evidence, Obligation, ObligationStatus, Verdict, RunInputs, EvidenceContentReader } from "../contracts/base/types.js";
-import { deriveVerdict } from "../core/verdict-aggregator.js";
-import { CLOSURE_EVALUATORS, verificationCommandMatch } from "./closures/registry.js";
-import { getEvidenceErrorGap } from "../core/evidence-helpers.js";
+import type { NormObligationTemplate, NormProfile } from "../../manifest/norm-profile.js";
+import type { ProofGap } from "../../core/proof-gaps.js";
+import type { TaskManifest } from "../../manifest/task-manifest.js";
+import { evaluateRun } from "../../legacy/truth-kernel.js";
+import type { Evidence, Obligation, ObligationStatus, Verdict, RunInputs, EvidenceContentReader } from "../../contracts/base/types.js";
+import { deriveVerdict } from "../../core/verdict-aggregator.js";
+import { CLOSURE_EVALUATORS, verificationCommandMatch } from "./registry.js";
+import { getEvidenceErrorGap } from "../../core/evidence-helpers.js";
 
 export type EvaluatedCompiledRun = {
   verdict: Verdict;

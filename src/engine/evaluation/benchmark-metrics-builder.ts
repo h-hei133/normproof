@@ -1,5 +1,5 @@
-import type { BenchmarkMetricsV0, GeneratedCaseMetrics } from "../contracts/evaluation/benchmark-metrics-contracts.js";
-import { BENCHMARK_METRICS_VERSION, BENCHMARK_NAME } from "../contracts/evaluation/benchmark-metrics-contracts.js";
+import type { BenchmarkMetricsV0, GeneratedCaseMetrics } from "../../contracts/evaluation/benchmark-metrics-contracts.js";
+import { BENCHMARK_METRICS_VERSION, BENCHMARK_NAME } from "../../contracts/evaluation/benchmark-metrics-contracts.js";
 
 export type CaseMetricInput = {
   caseId: string;

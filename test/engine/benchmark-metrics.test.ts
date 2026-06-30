@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { validateBenchmarkMetrics, BENCHMARK_METRICS_VERSION, BENCHMARK_NAME } from "../../src/contracts/evaluation/benchmark-metrics-contracts.js";
-import { buildBenchmarkMetrics } from "../../src/engine/benchmark-metrics-builder.js";
-import type { CaseMetricInput } from "../../src/engine/benchmark-metrics-builder.js";
+import { buildBenchmarkMetrics } from "../../src/engine/evaluation/benchmark-metrics-builder.js";
+import type { CaseMetricInput } from "../../src/engine/evaluation/benchmark-metrics-builder.js";
 import type { BenchmarkMetricsV0 } from "../../src/contracts/evaluation/benchmark-metrics-contracts.js";
 
 function soft(): CaseMetricInput { return { caseId: "sufficient", domain: "software", verdictStatus: "proven", proofStatus: "proof_proven", artifactTotal: 3, artifactPresent: 2, artifactMissing: 1, artifactInvalid: 0, gateTotal: 5, gatePass: 5, gateFail: 0, gateWarn: 0, gateNotApplicable: 0, gateBlockingFail: 0, traceRecordCount: 4, traceEventIdsMatch: true, normReviewResultValid: true, sidecarResultMetadataOnly: true, contextBundleMetadataOnly: true, contextBundleNotProofSource: true }; }

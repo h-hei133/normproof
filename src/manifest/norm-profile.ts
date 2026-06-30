@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { RequiredWhen } from "../engine/compiled-obligations.js";
+import type { RequiredWhen } from "../engine/proof/compiled-obligations.js";
 import type { EvidenceAuthority } from "../contracts/base/types.js";
 
 export const DEFAULT_NORM_PROFILE_ID = "software-completion-v0";

@@ -1,5 +1,5 @@
-import type { TaskIR, TaskIRInput, TaskRiskLevel } from "../contracts/proof/task-ir-contracts.js";
-import { compactText, COMPACT_SOURCE_DETAIL_MAX } from "../contracts/base/compact-text.js";
+import type { TaskIR, TaskIRInput, TaskRiskLevel } from "../../contracts/proof/task-ir-contracts.js";
+import { compactText, COMPACT_SOURCE_DETAIL_MAX } from "../../contracts/base/compact-text.js";
 
 const HIGH_RISK_DOMAINS: ReadonlySet<string> = new Set([
   "biological-safety",
