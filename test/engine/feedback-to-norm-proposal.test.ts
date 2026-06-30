@@ -21,7 +21,7 @@ function validInput() {
   };
 }
 
-describe("v0.35.1 - Feedback-to-Norm Proposal validation", () => {
+describe("v0.35.2 - Feedback-to-Norm Proposal validation", () => {
   it("validates well-formed proposal", () => {
     const p = buildFeedbackToNormProposal(validInput());
     expect(() => validateFeedbackToNormProposal(p)).not.toThrow();
@@ -139,7 +139,7 @@ describe("v0.35.1 - Feedback-to-Norm Proposal validation", () => {
   });
 });
 
-describe("v0.35.1 - Feedback-to-Norm Proposal builder", () => {
+describe("v0.35.2 - Feedback-to-Norm Proposal builder", () => {
   it("version is correct", () => {
     expect(buildFeedbackToNormProposal(validInput()).version).toBe(FEEDBACK_TO_NORM_PROPOSAL_VERSION);
   });
@@ -208,7 +208,7 @@ describe("v0.35.1 - Feedback-to-Norm Proposal builder", () => {
     expect(p.inputSummary.obligationIds).toEqual(["obl-1"]);
   });
 
-  it("proposedChanges sorted deterministically", () => {
+  it("proposedChanges sorted by kind then changeId", () => {
     const input = {
       ...validInput(),
       proofGaps: [
@@ -217,25 +217,31 @@ describe("v0.35.1 - Feedback-to-Norm Proposal builder", () => {
       ]
     };
     const p = buildFeedbackToNormProposal(input);
-    expect(p.proposedChanges[0].kind).toBe("verification_failed");
-    expect(p.proposedChanges[1].kind).toBe("missing_evidence");
+    expect(p.proposedChanges[0].kind).toBe("missing_evidence");
+    expect(p.proposedChanges[1].kind).toBe("verification_failed");
   });
 
-  it("proposedChanges sorted by changeId (stable)", () => {
+  it("reversed input order produces identical sorted output", () => {
     const input = {
       ...validInput(),
       proofGaps: [
-        gap("advisory_violation", "a"),
-        gap("missing_evidence", "m")
+        gap("missing_evidence", "b"),
+        gap("verification_failed", "a")
       ]
     };
-    const p = buildFeedbackToNormProposal(input);
-    // ch-r1-1 (first gap) sorts before ch-r1-2
-    expect(p.proposedChanges[0].changeId).toBe("ch-r1-1");
-    expect(p.proposedChanges[1].changeId).toBe("ch-r1-2");
+    const reverseInput = {
+      ...validInput(),
+      proofGaps: [
+        gap("verification_failed", "a"),
+        gap("missing_evidence", "b")
+      ]
+    };
+    const forward = JSON.stringify(buildFeedbackToNormProposal(input));
+    const reverse = JSON.stringify(buildFeedbackToNormProposal(reverseInput));
+    expect(forward).toBe(reverse);
   });
 
-  it("rejectedSignals sorted by signalId (stable)", () => {
+  it("rejectedSignals sorted by signalId", () => {
     const input = {
       ...validInput(),
       proofGaps: [],

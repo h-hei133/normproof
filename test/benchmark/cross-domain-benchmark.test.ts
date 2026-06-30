@@ -461,6 +461,17 @@ describe("cross-domain review benchmark", () => {
         expect(srText).not.toContain("proposedChanges");
         expect(srText).not.toContain("rejectedSignals");
         expect(srText).not.toContain("safetyNotes");
+
+        // Prove proposal body not inlined anywhere public (not just field names)
+        expect(srText).not.toContain("proposal-");
+        expect(srText).not.toContain("\"changeId\"");
+        expect(srText).not.toContain("\"riskLevel\"");
+        expect(srText).not.toContain("\"expectedEffect\"");
+
+        // Prove feedback-to-norm-proposal.json is NOT in ledger evidenceRegistry or evidenceBindings
+        const ledgerText = await readFile(join(artifactDir, "ledger.json"), "utf8");
+        expect(ledgerText).not.toContain("feedback-to-norm-proposal");
+        expect(ledgerText).not.toContain("feedbackToNormProposal");
       }
 
       // Verify sidecar-result.json exposes artifactPaths.normReviewResult,
@@ -473,8 +484,10 @@ describe("cross-domain review benchmark", () => {
       // Path is exposed in artifactPaths
       expect(sidecarResult.artifactPaths).toBeDefined();
       expect(sidecarResult.artifactPaths.normReviewResult).toBe("norm-review-result.json");
+      expect(sidecarResult.artifactPaths.feedbackToNormProposal).toBe("feedback-to-norm-proposal.json");
 
-      // Body is NOT inlined in sidecar-result
+      // SidecarResult exposes artifactPaths.feedbackToNormProposal, never inlines proposal body
+      expect(sidecarResultText).not.toContain("proposal-");
       expect(sidecarResultText).not.toContain("taskIrSummary");
       expect(sidecarResultText).not.toContain("artifactRequirementSummary");
       expect(sidecarResultText).not.toContain("gateSummary");

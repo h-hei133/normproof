@@ -51,7 +51,7 @@ export function buildFeedbackToNormProposal(input: BuildFeedbackProposalInput): 
   for (let i = 0; i < input.proofGaps.length; i++) {
     const gap = input.proofGaps[i];
     proposedChanges.push({
-      changeId: `ch-${input.runId}-${i + 1}`,
+      changeId: "", // assigned after sort
       kind: gap.kind,
       target: deriveTarget(gap.kind),
       reason: compactText(gap.reason, COMPACT_TEXT_MAX, "reason"),
@@ -73,7 +73,7 @@ export function buildFeedbackToNormProposal(input: BuildFeedbackProposalInput): 
       });
     } else {
       proposedChanges.push({
-        changeId: `ch-${input.runId}-s${i + 1}`,
+        changeId: "", // assigned after sort
         kind: sig.kind,
         target: deriveTarget(sig.kind),
         reason: compactText(sig.reason, COMPACT_TEXT_MAX, "reason"),
@@ -85,15 +85,18 @@ export function buildFeedbackToNormProposal(input: BuildFeedbackProposalInput): 
     }
   }
 
+  // Sort by kind for order-independent stability, then assign changeIds
+  proposedChanges.sort((a, b) => a.kind.localeCompare(b.kind));
+  for (let i = 0; i < proposedChanges.length; i++) {
+    proposedChanges[i].changeId = `ch-${input.runId}-${i + 1}`;
+  }
+  rejectedSignals.sort((a, b) => a.signalId.localeCompare(b.signalId));
+
   // Status logic
   const status =
     proposedChanges.length > 0 ? "proposed" :
     rejectedSignals.length > 0 ? "rejected" :
     "empty";
-
-  // Sort deterministically by changeId/signalId
-  proposedChanges.sort((a, b) => a.changeId.localeCompare(b.changeId));
-  rejectedSignals.sort((a, b) => a.signalId.localeCompare(b.signalId));
 
   return {
     version: FEEDBACK_TO_NORM_PROPOSAL_VERSION,
