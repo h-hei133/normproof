@@ -9,9 +9,10 @@ import type { SidecarResultFile } from "../../src/contracts/sidecar-result-contr
 import type { VerdictStatus } from "../../src/contracts/types.js";
 import type { ProofGapKind } from "../../src/core/proof-gaps.js";
 import type { SidecarRuntimeOutput } from "../../src/runtime/sidecar-check-run.js";
+import { validateNormReviewResult } from "../../src/contracts/norm-review-result-contracts.js";
+import { parseTraceStoreRecords } from "../../src/contracts/trace-store-contracts.js";
 import { buildBenchmarkMetrics } from "../../src/engine/benchmark-metrics-builder.js";
 import { validateBenchmarkMetrics } from "../../src/contracts/benchmark-metrics-contracts.js";
-import { parseTraceStoreRecords } from "../../src/contracts/trace-store-contracts.js";
 
 type DomainType = "software" | "data-analysis-review" | "paper-writing-review";
 
@@ -436,39 +437,61 @@ export async function runCrossDomainBenchmark(
   await writeFile(join(outputDir, "summary.json"), JSON.stringify(summary, null, 2) + "\n", "utf8");
   await writeFile(join(outputDir, "report.md"), formatReport(summary), "utf8");
 
-  // Build and validate benchmark-metrics.json from compact case results
+  // Build and validate benchmark-metrics.json from real compact artifacts
+  // (norm-review-result.json, evidence/run-trace.jsonl), not proxy fields.
   const metrics = buildBenchmarkMetrics(await Promise.all(results.map(async (result) => {
     const artifactDir = join("test/benchmark/generated/cross-domain", `${result.domain}-${result.id}`, "artifacts");
+    let proofStatus = "proof_not_proven";
+    let artifactTotal = 0, artifactPresent = 0, artifactMissing = 0, artifactInvalid = 0;
+    let gateTotal = 0, gatePass = 0, gateFail = 0, gateWarn = 0, gateNotApplicable = 0, gateBlockingFail = 0;
     let traceRecordCount = 0;
     let traceEventIdsMatch = false;
     let normReviewResultValid = false;
+
+    // Read norm-review-result.json for proof, artifact, and gate counts
     try {
-      const traceText = await readFile(join(artifactDir, "evidence/run-trace.jsonl"), "utf8");
-      const traceRecords = parseTraceStoreRecords(traceText);
-      traceRecordCount = traceRecords.length;
-      traceEventIdsMatch = traceRecordCount > 0;
-      // Check norm-review-result.json exists and is parseable
+      const nrrText = await readFile(join(artifactDir, "norm-review-result.json"), "utf8");
+      const nrr = JSON.parse(nrrText);
+      try { validateNormReviewResult(nrr); normReviewResultValid = true; } catch { /* invalid */ }
+      if (nrr.proofSummary) {
+        proofStatus = nrr.proofSummary.status ?? "proof_not_proven";
+      }
+      const ars = nrr.artifactRequirementSummary;
+      if (ars) {
+        artifactTotal = ars.total ?? 0;
+        artifactPresent = ars.present ?? 0;
+        artifactMissing = ars.missing ?? 0;
+        artifactInvalid = ars.invalid ?? 0;
+      }
+      const gs = nrr.gateSummary;
+      if (gs) {
+        gateTotal = gs.total ?? 0;
+        gatePass = gs.pass ?? 0;
+        gateFail = gs.fail ?? 0;
+        gateWarn = gs.warn ?? 0;
+        gateNotApplicable = gs.notApplicable ?? 0;
+        gateBlockingFail = gs.blockingFail ?? 0;
+      }
+
+      // Read runTrace and compute traceEventIdsMatch
       try {
-        const nrrText = await readFile(join(artifactDir, "norm-review-result.json"), "utf8");
-        const nrr = JSON.parse(nrrText);
-        normReviewResultValid = nrr && typeof nrr.reviewId === "string";
-      } catch { /* missing nrr is not valid */ }
-    } catch { /* missing trace is not fatal but metrics reflect it */ }
+        const traceText = await readFile(join(artifactDir, "evidence/run-trace.jsonl"), "utf8");
+        const traceRecords = parseTraceStoreRecords(traceText);
+        traceRecordCount = traceRecords.length;
+        const traceEventIds = traceRecords.map((r) => r.eventId);
+        if (nrr.traceEventIds && Array.isArray(nrr.traceEventIds)) {
+          traceEventIdsMatch = JSON.stringify(traceEventIds) === JSON.stringify(nrr.traceEventIds);
+        }
+      } catch { /* missing trace */ }
+    } catch { /* missing nrr — all defaults remain zero/false */ }
+
     return {
       caseId: result.id,
       domain: result.domain,
       verdictStatus: result.actualStatus,
-      proofStatus: result.actualStatus === "proven" ? "proof_proven" : result.actualStatus === "failed" ? "proof_failed" : "proof_not_proven",
-      artifactTotal: result.proofGapCount > 0 ? 1 : 0, // proxy from proof gaps
-      artifactPresent: result.rawContentExcluded ? 1 : 0,
-      artifactMissing: result.proofGapCount > 0 ? result.proofGapCount : 0,
-      artifactInvalid: 0,
-      gateTotal: result.publicSidecarExitCode === 0 ? 1 : 0,
-      gatePass: result.publicSidecarExitCode === 0 ? 1 : 0,
-      gateFail: 0,
-      gateWarn: 0,
-      gateNotApplicable: 0,
-      gateBlockingFail: 0,
+      proofStatus,
+      artifactTotal, artifactPresent, artifactMissing, artifactInvalid,
+      gateTotal, gatePass, gateFail, gateWarn, gateNotApplicable, gateBlockingFail,
       traceRecordCount,
       traceEventIdsMatch,
       normReviewResultValid,
