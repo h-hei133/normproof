@@ -12,6 +12,7 @@ import {
 } from "./cross-domain-runner.js";
 import { validateNormReviewResult } from "../../src/contracts/norm-review-result-contracts.js";
 import { parseTraceStoreRecords } from "../../src/contracts/trace-store-contracts.js";
+import { validateBenchmarkMetrics } from "../../src/contracts/benchmark-metrics-contracts.js";
 const requiredArtifacts = [
   "summary.json",
   "report.md"
@@ -61,10 +62,26 @@ describe("cross-domain review benchmark", () => {
       // Verify artifact status consistency count
       expect(summary.artifactStatusConsistentCount).toBeGreaterThanOrEqual(21);
 
-      // Verify files were written
-      for (const file of requiredArtifacts) {
+      // Verify files were written (including benchmark-metrics.json)
+      for (const file of [...requiredArtifacts, "benchmark-metrics.json"]) {
         await expect(readFile(join(outputDir, file), "utf8")).resolves.toBeDefined();
       }
+
+      // benchmark-metrics.json validates. Also verify summary.json counts match the metrics.
+      const metricsText = await readFile(join(outputDir, "benchmark-metrics.json"), "utf8");
+
+      const metrics = JSON.parse(metricsText);
+      validateBenchmarkMetrics(metrics);
+
+      expect(metrics.caseCount).toBe(23);
+      expect(metrics.domainCounts.software).toBe(6);
+      expect(metrics.domainCounts["data-analysis-review"]).toBe(8);
+      expect(metrics.domainCounts["paper-writing-review"]).toBe(9);
+      expect(metrics.verdictCounts.proven).toBe(4);
+      expect(metrics.verdictCounts.not_proven).toBe(18);
+      expect(metrics.verdictCounts.failed).toBe(1);
+      // One generatedCaseMetrics entry per case
+      expect(metrics.generatedCaseMetrics.length).toBe(23);
 
       // Verify case details in summary
       for (const c of summary.cases) {

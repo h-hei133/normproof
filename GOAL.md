@@ -1,130 +1,167 @@
-# v0.33.4 Goal: Close Final Trace Store and Audit Replay Test Gaps
+# v0.34 Goal: Review Benchmark Metrics v0
 
 Purpose:
 
-Finish the remaining v0.33.3 blockers only.
+Add compact review benchmark metrics for generated benchmark runs.
 
 Core rule:
 
-Trace Store is audit infrastructure only.
-Audit Replay is diagnostic only.
-Neither is proof evidence.
-Neither closes obligations.
-Neither decides terminal truth.
-They must not change verdict, ledger, proof gaps, enforcement, context bundle proof-source behavior, NormReviewResult proof-source behavior, or RunInputs.
+Benchmark metrics are evaluation and audit data only.
+They are not proof evidence.
+They do not close obligations.
+They do not decide terminal truth.
+They must not change verdict, ledger, proof gaps, enforcement, Trace Store proof-source behavior, Audit Replay behavior, NormReviewResult proof-source behavior, context bundle proof-source behavior, or RunInputs.
 
-Blocking requirements:
+Required work:
 
-1. Pin Audit Replay exact output fields.
+1. Add Benchmark Metrics v0 contract.
 
-Audit Replay tests must prove the top-level output fields are exactly:
+Create a small strict contract for benchmark metrics.
 
-- replayVersion
-- recordCount
-- eventIds
-- taskIds
-- gateIds
-- artifactIds
-- obligationIds
-- reviewIds
-- statusCounts
-- terminalVerdictStatus
+Required top-level fields:
+
+- version
+- benchmarkName
+- caseCount
+- domainCounts
+- verdictCounts
+- proofStatusCounts
+- artifactStatusCounts
+- gateStatusCounts
+- traceStatusCounts
+- validationCounts
+- generatedCaseMetrics
+
+Each generatedCaseMetrics item must contain compact metadata only:
+
+- caseId
+- domain
+- verdictStatus
 - proofStatus
-- consistencyWarnings
+- artifactTotal
+- artifactPresent
+- artifactMissing
+- artifactInvalid
+- gateTotal
+- gatePass
+- gateFail
+- gateWarn
+- gateNotApplicable
+- gateBlockingFail
+- traceRecordCount
+- traceEventIdsMatch
+- normReviewResultValid
+- sidecarResultMetadataOnly
+- contextBundleMetadataOnly
+- contextBundleNotProofSource
 
 Rules:
 
-- no extra top-level fields are allowed
-- use an exact Object.keys assertion or equivalent
-- keep replayVersion stable
-- keep recordCount correct
-- keep eventIds, taskIds, gateIds, artifactIds, obligationIds, reviewIds as compact id arrays
-- keep statusCounts with ok, warn, error
-- keep terminalVerdictStatus copied from input
-- keep proofStatus copied from input
-- keep consistencyWarnings diagnostic only
-- do not include full Trace Store records
-- do not include raw content
+- version must be a stable literal
+- caseCount must equal generatedCaseMetrics length
+- count fields must be non-negative integers
+- booleans must be booleans
+- unknown fields must be rejected
+- raw content sentinels must be rejected
+- no raw evidence body
+- no command output body
+- no diff body
+- no report body
+- no context bundle body
+- no NormReviewResult body
+- no Trace Store record body
+- no sidecar-result body
 
-2. Complete positive query helper tests.
+2. Add metrics builder.
 
-Trace Store query helper tests must include positive matches for:
-
-- relatedTaskId
-- relatedGateId
-- relatedArtifactId
-- relatedObligationId
-- relatedReviewId
+Add a pure builder that accepts compact parsed benchmark case results and returns Benchmark Metrics v0.
 
 Rules:
 
-- do not count a zero-result assertion as coverage
-- construct at least one valid Trace Store record with relatedArtifactId
-- construct at least one valid Trace Store record with relatedObligationId
-- queryByArtifactId must return the matching record
-- queryByObligationId must return the matching record
-- existing task, gate, and review positive assertions must remain
+- input must use parsed compact artifacts only
+- do not read files inside the builder
+- do not execute commands
+- do not inspect raw evidence body
+- do not change verdicts
+- do not recompute proof truth
+- aggregate counts deterministically
+- sort generated case metrics deterministically by domain then caseId
+- return metrics that pass validateBenchmarkMetrics
 
-3. Complete public sidecar CLI no-inline marker coverage.
+3. Add benchmark integration.
 
-Public sidecar CLI tests must prove sidecar-result text does not contain any Trace Store record body marker below:
+During cross-domain benchmark generation, write a new metrics artifact.
 
-- eventType
-- sequence
-- relatedTaskId
-- relatedGateId
-- relatedArtifactId
-- relatedObligationId
-- relatedReviewId
-- review_result_built
-- proof_summary_attached
-- task_ir_built
-- artifact_requirement_compiled
+Artifact:
 
-Keep existing runtime assertions proving:
+- benchmark-metrics.json
 
-- runTrace artifact is written
-- runTrace parses with parseTraceStoreRecords
-- every parsed Trace Store record validates
-- every record has version equal TRACE_STORE_VERSION
-- every record has timestamp
-- NormReviewResult traceEventIds equals Trace Store event ids
-- NormReviewResult traceEventIds contains strings only
-- NormReviewResult does not inline Trace Store record bodies
-- review_result_built record exists
-- review_result_built reason contains actual NormReviewResult status
-- terminal verdict is unchanged
-- host claim is not proof
+Rules:
 
-4. Complete benchmark no-inline marker coverage.
+- write compact metrics only
+- validate before writing
+- do not include raw bodies
+- do not add new benchmark verdict meanings
+- do not change existing summary.json or report.md meaning
+- do not change benchmark verdict totals
+- do not change generated artifact contract behavior
+- keep generated norm-review-result.json validation
+- keep generated runTrace parsing and trace id equality checks
+- keep sidecar-result path-only and no-inline checks
 
-Cross-domain benchmark tests must prove generated sidecar-result.json does not contain any Trace Store record body marker below:
+4. Add tests for the contract.
 
-- eventType
-- sequence
-- relatedTaskId
-- relatedGateId
-- relatedArtifactId
-- relatedObligationId
-- relatedReviewId
-- review_result_built
-- proof_summary_attached
-- task_ir_built
-- artifact_requirement_compiled
+Add focused tests proving:
 
-Keep existing benchmark assertions proving:
+- valid Benchmark Metrics passes validation
+- missing required field is rejected
+- unknown top-level field is rejected
+- unknown case metric field is rejected
+- invalid version is rejected
+- negative count is rejected
+- decimal count is rejected
+- NaN count is rejected
+- Infinity count is rejected
+- non-boolean flags are rejected
+- raw content sentinels are rejected
+- generatedCaseMetrics length must equal caseCount
 
-- runTrace exists
-- runTrace parses with parseTraceStoreRecords
-- every parsed Trace Store record validates
-- norm-review-result.json validates
-- NormReviewResult traceEventIds equals Trace Store event ids
-- benchmark verdict totals remain unchanged
-- generated benchmark verdict meaning remains unchanged
+5. Add tests for the builder.
 
-Do not add new benchmark metrics in this patch.
+Add focused tests proving:
 
-5. Preserve Trace Store behavior.
+- builder aggregates domainCounts correctly
+- builder aggregates verdictCounts correctly
+- builder aggregates proofStatusCounts correctly
+- builder aggregates artifactStatusCounts correctly
+- builder aggregates gateStatusCounts correctly
+- builder aggregates traceStatusCounts correctly
+- builder aggregates validationCounts correctly
+- generatedCaseMetrics are deterministic
+- builder output validates
+- builder does not include raw content markers
+
+6. Add benchmark tests.
+
+Cross-domain benchmark tests must prove:
+
+- benchmark-metrics.json is written
+- benchmark-metrics.json validates
+- caseCount equals 23
+- domainCounts match existing generated cases
+- verdictCounts match existing expected benchmark verdict totals
+- generatedCaseMetrics length equals caseCount
+- each generated case has one metric entry
+- metric traceRecordCount equals parsed runTrace record count
+- metric traceEventIdsMatch matches existing trace id equality check
+- metric normReviewResultValid is true for generated cases
+- metric sidecarResultMetadataOnly is true for generated cases
+- metric contextBundleMetadataOnly is true for generated cases
+- metric contextBundleNotProofSource is true for generated cases
+- benchmark-metrics.json does not contain raw content markers
+- summary.json and report.md behavior remain unchanged
+
+7. Preserve existing v0.33 guarantees.
 
 Do not weaken:
 
@@ -133,39 +170,25 @@ Do not weaken:
 - Trace Store raw sentinel rejection
 - Trace Store JSONL parser validation
 - Trace Store stable sequence ordering
-- wrong version rejection test
-- equal sequence stable ordering test
-- review_result_built actual NormReviewResult status usage
-- NormReviewResult traceEventIds from Trace Store event ids
-- norm-review-result.json validation before write
-- runTrace validation before write
-- sidecar-result path-only behavior
+- Trace Store event ids linked from NormReviewResult
+- sidecar-result Trace Store no-inline marker tests
+- Audit Replay exact output fields
+- Audit Replay reviewId handling
+- Audit Replay diagnostic-only behavior
 
-6. Preserve Audit Replay behavior.
-
-Do not weaken:
-
-- AuditReplayInput reviewId support
-- input reviewId inclusion in reviewIds
-- reviewIds deduplication
-- deterministic id arrays
-- proofStatus copied from input
-- terminalVerdictStatus copied from input
-- consistencyWarnings diagnostic-only behavior
-- no terminal truth decision
-
-7. Preserve v0.32 guarantees.
+8. Preserve v0.32 guarantees.
 
 Do not weaken:
 
 - NormReviewResult validation
 - NormReviewResult sentinel coverage
 - NormReviewResult metadata-only behavior
+- norm-review-result.json validation before write
+- sidecar-result path-only behavior
 - public sidecar artifact paths
-- benchmark verdict totals
-- benchmark generated verdict meaning
+- generated benchmark verdict meaning
 
-8. Preserve boundaries.
+9. Preserve boundaries.
 
 Do not change:
 
@@ -181,20 +204,23 @@ Do not change:
 - Artifact Requirement Compiler semantics
 - context bundle proof-source semantics
 - NormReviewResult proof-source semantics
+- Trace Store proof-source semantics
+- Audit Replay proof-source semantics
 - benchmark verdict totals
 - generated benchmark verdict meaning
 
-9. Allowed files.
+10. Allowed files.
 
 Keep changes focused in:
 
 - GOAL.md
-- src/engine/audit-replay.ts only if exact output support needs a tiny fix
-- test/contracts/trace-store.test.ts
-- test/engine/audit-replay.test.ts
-- test/runtime/sidecar-cli.test.ts
-- test/benchmark/cross-domain-benchmark.test.ts
-- README.md only if the current note is missing or incorrect
+- src/contracts
+- src/engine
+- test/contracts
+- test/engine
+- test/benchmark
+- test/benchmark generated writer or runner files only if needed
+- README.md only for a short current-behavior note if needed
 
 Do not add a new domain.
 Do not add a new norm pack.
@@ -203,7 +229,20 @@ Do not add external verifier integrations.
 Do not add database, daemon, UI, server, or network service work.
 Do not add files or content containing the user-specified development-only wording.
 
-10. Verification.
+11. README note.
+
+Add a short note only if needed.
+
+It must say:
+
+- benchmark-metrics.json is compact benchmark audit data
+- Benchmark Metrics are not proof evidence
+- Benchmark Metrics do not decide terminal truth
+- verdict.json and ledger.json remain the proof truth surface for each sidecar run
+
+Do not add broad architecture rewrites.
+
+12. Verification.
 
 Run all checks below and do not claim complete until every one passes:
 
@@ -225,4 +264,4 @@ If any local check fails, fix it and rerun the full local verification list.
 If GitHub Actions fails, fix it, rerun the full local verification list, push, and rerun GitHub Actions.
 If GitHub Actions cannot be confirmed passing, report the exact output and do not claim CI passed.
 Commit only after every GOAL.md item is complete and all local checks pass.
-Use a concise commit message for v0.33.4 final Trace Store and Audit Replay closure.
+Use a concise commit message for v0.34 Review Benchmark Metrics v0.

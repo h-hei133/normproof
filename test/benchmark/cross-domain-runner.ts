@@ -9,6 +9,9 @@ import type { SidecarResultFile } from "../../src/contracts/sidecar-result-contr
 import type { VerdictStatus } from "../../src/contracts/types.js";
 import type { ProofGapKind } from "../../src/core/proof-gaps.js";
 import type { SidecarRuntimeOutput } from "../../src/runtime/sidecar-check-run.js";
+import { buildBenchmarkMetrics } from "../../src/engine/benchmark-metrics-builder.js";
+import { validateBenchmarkMetrics } from "../../src/contracts/benchmark-metrics-contracts.js";
+import { parseTraceStoreRecords } from "../../src/contracts/trace-store-contracts.js";
 
 type DomainType = "software" | "data-analysis-review" | "paper-writing-review";
 
@@ -432,6 +435,30 @@ export async function runCrossDomainBenchmark(
   await mkdir(outputDir, { recursive: true });
   await writeFile(join(outputDir, "summary.json"), JSON.stringify(summary, null, 2) + "\n", "utf8");
   await writeFile(join(outputDir, "report.md"), formatReport(summary), "utf8");
+
+  // Build and validate benchmark-metrics.json from compact case results + trace record counts
+  const tracerDir = options.outputDir ? undefined : resolve("test/benchmark/cross-domain");
+  const metrics = buildBenchmarkMetrics(await Promise.all(results.map(async (result) => {
+    let traceRecordCount = 0;
+    try {
+      const tracePath = join("test/benchmark/generated/cross-domain", `${result.domain}-${result.id}`, "artifacts", "evidence/run-trace.jsonl");
+      const traceText = await readFile(tracePath, "utf8");
+      traceRecordCount = parseTraceStoreRecords(traceText).length;
+    } catch { /* missing trace is ok */ }
+    return {
+      caseId: result.id,
+      domain: result.domain,
+      actualVerdictStatus: result.actualStatus,
+      proofGapCount: result.proofGapCount,
+      sidecarResultMetadataOnly: result.sidecarResultMetadataOnly,
+      contextBundleMetadataOnly: result.contextBundleMetadataOnly,
+      artifactStatusConsistent: result.artifactStatusConsistent,
+      traceRecordCount
+    };
+  })));
+  const validatedMetrics = validateBenchmarkMetrics(metrics);
+  await writeFile(join(outputDir, "benchmark-metrics.json"), JSON.stringify(validatedMetrics, null, 2) + "\n", "utf8");
+
   return summary;
 }
 
