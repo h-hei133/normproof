@@ -254,4 +254,44 @@ describe("v0.35.2 - Feedback-to-Norm Proposal builder", () => {
     expect(p.rejectedSignals[0].signalId).toBe("a-sig");
     expect(p.rejectedSignals[1].signalId).toBe("z-sig");
   });
+
+  it("same-kind gaps sorted by reason (tie-break)", () => {
+    const input = {
+      ...validInput(),
+      proofGaps: [
+        gap("missing_evidence", "z-reason"),
+        gap("missing_evidence", "a-reason")
+      ]
+    };
+    const p = buildFeedbackToNormProposal(input);
+    expect(p.proposedChanges[0].kind).toBe("missing_evidence");
+    expect(p.proposedChanges[0].reason).toContain("a-reason");
+    expect(p.proposedChanges[1].reason).toContain("z-reason");
+  });
+
+  it("reversed same-kind input produces identical output", () => {
+    const input = {
+      ...validInput(),
+      proofGaps: [
+        gap("missing_evidence", "z"),
+        gap("missing_evidence", "a")
+      ]
+    };
+    const reverseInput = {
+      ...validInput(),
+      proofGaps: [
+        gap("missing_evidence", "a"),
+        gap("missing_evidence", "z")
+      ]
+    };
+    const forward = JSON.stringify(buildFeedbackToNormProposal(input));
+    const reverse = JSON.stringify(buildFeedbackToNormProposal(reverseInput));
+    expect(forward).toBe(reverse);
+  });
+
+  it("input generatedAt is preserved when provided", () => {
+    const input = validInput();
+    input.generatedAt = "2025-01-01T12:00:00Z";
+    expect(buildFeedbackToNormProposal(input).generatedAt).toBe("2025-01-01T12:00:00Z");
+  });
 });

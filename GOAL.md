@@ -1,8 +1,8 @@
-# v0.35.2 Goal: Final Feedback Proposal Pins
+# v0.35.3 Goal: Final Feedback Proposal Determinism Pins
 
 Purpose:
 
-Close the remaining v0.35.1 blockers only.
+Close the remaining v0.35.2 blockers only.
 
 Core rule:
 
@@ -13,114 +13,49 @@ It does not decide terminal truth.
 It does not mutate norm packs.
 It must not change verdicts, ledger, proof gaps, closure rules, Gate Engine behavior, Trace Store behavior, Audit Replay behavior, NormReviewResult behavior, Benchmark Metrics behavior, context bundle behavior, sidecar input, or RunInputs.
 
-1. Remove non-deterministic time.
+1. Fully deterministic proposal ordering.
 
-Sidecar proposal generation must not use wall-clock time.
+Builder output must not depend on caller input order.
+
+Rules:
+
+- sort proposedChanges before assigning changeId
+- sort proposedChanges by kind, target, reason, expectedEffect, and joined evidencePointers
+- assign changeId only after sorting
+- sort rejectedSignals by signalId and reason
+- tests must prove reversed proof gap input gives identical JSON output
+- tests must prove same-kind proposed changes still sort deterministically
+- tests must prove same-signalId rejected signals sort by reason
+- keep exact v0.35.1 contract shape
+- do not add non-goal fields
+
+2. Pin deterministic generatedAt at sidecar level.
+
+Sidecar proposal generation must remain free of wall-clock time.
 
 Rules:
 
 - generatedAt must come from sidecar input when present
-- if sidecar input generatedAt is missing, use a deterministic value derived from runId
+- if sidecar input generatedAt is missing, use deterministic runId-derived value
 - do not call new Date
 - do not use current time
-- add a test proving repeated runs with the same runId and no generatedAt produce the same proposal generatedAt
+- add a sidecar or runtime test proving repeated runs with the same runId and no generatedAt produce the same proposal generatedAt
+- add a test proving input generatedAt is preserved when provided
 
-2. Make proposal ordering truly stable.
+3. Preserve v0.35.2 guarantees.
 
-Builder output must sort proposedChanges and rejectedSignals deterministically.
+Do not weaken:
 
-Rules:
+- exact FeedbackToNormProposalV0 field shape
+- empty string rejection in artifactIds, obligationIds, gateIds, evidencePointers, and safetyNotes
+- proposal body path-only behavior in sidecar-result
+- ledger exclusion for feedback-to-norm-proposal.json
+- Benchmark Metrics behavior
+- benchmark verdict totals
+- all proposed changes require human approval
+- rejectedSignals behavior for weak or unsafe feedback
 
-- do not rely on caller input order
-- sort proposedChanges by kind, target, changeId
-- sort rejectedSignals by signalId, reason
-- changeIds must remain stable after sorting
-- add tests with reversed input order proving identical sorted output
-
-3. Reject empty strings inside arrays.
-
-Validator must reject empty string items in:
-
-- inputSummary.artifactIds
-- inputSummary.obligationIds
-- inputSummary.gateIds
-- proposedChanges.evidencePointers
-- safetyNotes
-
-Rules:
-
-- array items must be strings
-- array string items must be non-empty
-- add tests for empty string rejection in each array family
-
-4. Prove proposal is not proof evidence.
-
-Sidecar and benchmark tests must prove feedback-to-norm-proposal.json is not registered or bound as proof evidence.
-
-Tests must assert ledger does not contain proposal artifact identifiers or paths in:
-
-- evidenceRegistry items
-- evidenceBindings
-
-Tests must also prove:
-
-- verdict behavior remains unchanged
-- ledger derivation remains unchanged
-- sidecar-result exposes only artifactPaths.feedbackToNormProposal
-- sidecar-result does not inline inputSummary, proposedChanges, rejectedSignals, safetyNotes, or proposal body
-- Benchmark Metrics behavior remains unchanged
-- benchmark verdict totals remain unchanged
-
-5. Keep exact v0.35.1 contract shape.
-
-Do not change the accepted field shape.
-
-Top-level fields must remain exactly:
-
-- version
-- proposalId
-- runId
-- sourceReviewId
-- sourceTaskId
-- generatedAt
-- inputSummary
-- proposedChanges
-- rejectedSignals
-- safetyNotes
-- status
-
-inputSummary fields must remain exactly:
-
-- proofGapCount
-- feedbackSignalCount
-- artifactIds
-- obligationIds
-- gateIds
-
-proposedChanges fields must remain exactly:
-
-- changeId
-- kind
-- target
-- reason
-- evidencePointers
-- expectedEffect
-- riskLevel
-- requiresHumanApproval
-
-rejectedSignals fields must remain exactly:
-
-- signalId
-- reason
-
-Do not restore removed fields:
-
-- taskId
-- summary
-- severity
-- source
-
-6. Keep file names clean.
+4. Keep project structure clean.
 
 Do not add new files unless strictly necessary.
 
@@ -135,9 +70,9 @@ If a new file is unavoidable:
 
 Do not rename the public artifact feedback-to-norm-proposal.json in this patch.
 
-7. Preserve existing guarantees.
+5. Preserve existing guarantees.
 
-Do not weaken v0.32, v0.33, v0.34, v0.34.5, v0.35, or v0.35.1 guarantees.
+Do not weaken v0.32, v0.33, v0.34, v0.34.5, v0.35, v0.35.1, or v0.35.2 guarantees.
 
 Do not change:
 
@@ -159,17 +94,16 @@ Do not change:
 - benchmark verdict totals
 - generated benchmark verdict meaning
 
-8. Allowed files.
+6. Allowed files.
 
 Keep changes focused in:
 
 - GOAL.md
-- src/contracts/feedback-to-norm-proposal-contracts.ts
 - src/engine/feedback-to-norm-proposal-builder.ts
-- src/runtime/sidecar-check-run.ts
+- src/runtime/sidecar-check-run.ts only if needed
 - test/engine/feedback-to-norm-proposal.test.ts
 - test/runtime/sidecar-cli.test.ts
-- test/benchmark/cross-domain-benchmark.test.ts
+- test/benchmark/cross-domain-benchmark.test.ts only if needed
 
 Do not add a new domain.
 Do not add a new norm pack.
@@ -178,7 +112,7 @@ Do not add external verifier integrations.
 Do not add database, daemon, UI, server, or network service work.
 Do not add files or content containing the user-specified development-only wording.
 
-9. Verification.
+7. Verification.
 
 Run all checks below and do not claim complete until every one passes:
 
@@ -200,4 +134,4 @@ If any local check fails, fix it and rerun the full local verification list.
 If GitHub Actions fails, fix it, rerun the full local verification list, push, and rerun GitHub Actions.
 If GitHub Actions cannot be confirmed passing, report the exact output and do not claim CI passed.
 Commit only after every GOAL.md item is complete and all local checks pass.
-Use a concise commit message for v0.35.2 final Feedback Proposal pins.
+Use a concise commit message for v0.35.3 final Feedback Proposal determinism pins.

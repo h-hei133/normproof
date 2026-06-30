@@ -85,12 +85,18 @@ export function buildFeedbackToNormProposal(input: BuildFeedbackProposalInput): 
     }
   }
 
-  // Sort by kind for order-independent stability, then assign changeIds
-  proposedChanges.sort((a, b) => a.kind.localeCompare(b.kind));
+  // Sort by kind→target→reason→expectedEffect→evidencePointers for full determinism
+  proposedChanges.sort((a, b) =>
+    a.kind.localeCompare(b.kind) ||
+    a.target.localeCompare(b.target) ||
+    a.reason.localeCompare(b.reason) ||
+    a.expectedEffect.localeCompare(b.expectedEffect) ||
+    a.evidencePointers.join(",").localeCompare(b.evidencePointers.join(","))
+  );
   for (let i = 0; i < proposedChanges.length; i++) {
     proposedChanges[i].changeId = `ch-${input.runId}-${i + 1}`;
   }
-  rejectedSignals.sort((a, b) => a.signalId.localeCompare(b.signalId));
+  rejectedSignals.sort((a, b) => a.signalId.localeCompare(b.signalId) || a.reason.localeCompare(b.reason));
 
   // Status logic
   const status =
