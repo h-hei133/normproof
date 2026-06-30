@@ -47,18 +47,23 @@ export function buildBenchmarkMetrics(inputs: CaseMetricInput[]): BenchmarkMetri
     verdictCounts[input.verdictStatus] = (verdictCounts[input.verdictStatus] || 0) + 1;
     proofStatusCounts[input.proofStatus] = (proofStatusCounts[input.proofStatus] || 0) + 1;
 
-    const arKey = input.artifactPresent > 0 ? "artifacts_present" : "artifacts_empty";
-    artifactStatusCounts[arKey] = (artifactStatusCounts[arKey] || 0) + 1;
+    artifactStatusCounts["total"] = (artifactStatusCounts["total"] || 0) + input.artifactTotal;
+    artifactStatusCounts["present"] = (artifactStatusCounts["present"] || 0) + input.artifactPresent;
+    artifactStatusCounts["missing"] = (artifactStatusCounts["missing"] || 0) + input.artifactMissing;
+    artifactStatusCounts["invalid"] = (artifactStatusCounts["invalid"] || 0) + input.artifactInvalid;
 
-    const gateKey = input.gateTotal > 0 ? "gates_present" : "gates_empty";
-    gateStatusCounts[gateKey] = (gateStatusCounts[gateKey] || 0) + 1;
-
-    const traceKey = input.traceRecordCount > 0 ? "traces_present" : "traces_empty";
-    traceStatusCounts[traceKey] = (traceStatusCounts[traceKey] || 0) + 1;
+    gateStatusCounts["total"] = (gateStatusCounts["total"] || 0) + input.gateTotal;
+    gateStatusCounts["pass"] = (gateStatusCounts["pass"] || 0) + input.gatePass;
+    gateStatusCounts["fail"] = (gateStatusCounts["fail"] || 0) + input.gateFail;
+    gateStatusCounts["warn"] = (gateStatusCounts["warn"] || 0) + input.gateWarn;
+    gateStatusCounts["notApplicable"] = (gateStatusCounts["notApplicable"] || 0) + input.gateNotApplicable;
+    gateStatusCounts["blockingFail"] = (gateStatusCounts["blockingFail"] || 0) + input.gateBlockingFail;
+    traceStatusCounts["traceRecordsPresent"] = (traceStatusCounts["traceRecordsPresent"] || 0) + (input.traceRecordCount > 0 ? 1 : 0);
+    traceStatusCounts["traceRecordsEmpty"] = (traceStatusCounts["traceRecordsEmpty"] || 0) + (input.traceRecordCount > 0 ? 0 : 1);
     if (input.traceEventIdsMatch) traceStatusCounts["traceEventIdsMatch"] = (traceStatusCounts["traceEventIdsMatch"] || 0) + 1;
     else traceStatusCounts["traceEventIdsMismatch"] = (traceStatusCounts["traceEventIdsMismatch"] || 0) + 1;
 
-    if (input.sidecarResultMetadataOnly) validationCounts["sidecarMetadataOnly"] = (validationCounts["sidecarMetadataOnly"] || 0) + 1;
+    if (input.sidecarResultMetadataOnly) validationCounts["sidecarResultMetadataOnly"] = (validationCounts["sidecarResultMetadataOnly"] || 0) + 1;
     if (input.contextBundleMetadataOnly) validationCounts["contextBundleMetadataOnly"] = (validationCounts["contextBundleMetadataOnly"] || 0) + 1;
     if (input.contextBundleNotProofSource) validationCounts["contextBundleNotProofSource"] = (validationCounts["contextBundleNotProofSource"] || 0) + 1;
     if (input.normReviewResultValid) validationCounts["normReviewResultValid"] = (validationCounts["normReviewResultValid"] || 0) + 1;

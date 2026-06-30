@@ -448,42 +448,43 @@ export async function runCrossDomainBenchmark(
     let traceEventIdsMatch = false;
     let normReviewResultValid = false;
 
-    // Read norm-review-result.json for proof, artifact, and gate counts
-    try {
-      const nrrText = await readFile(join(artifactDir, "norm-review-result.json"), "utf8");
-      const nrr = JSON.parse(nrrText);
-      try { validateNormReviewResult(nrr); normReviewResultValid = true; } catch { /* invalid */ }
-      if (nrr.proofSummary) {
-        proofStatus = nrr.proofSummary.status ?? "proof_not_proven";
-      }
-      const ars = nrr.artifactRequirementSummary;
-      if (ars) {
-        artifactTotal = ars.total ?? 0;
-        artifactPresent = ars.present ?? 0;
-        artifactMissing = ars.missing ?? 0;
-        artifactInvalid = ars.invalid ?? 0;
-      }
-      const gs = nrr.gateSummary;
-      if (gs) {
-        gateTotal = gs.total ?? 0;
-        gatePass = gs.pass ?? 0;
-        gateFail = gs.fail ?? 0;
-        gateWarn = gs.warn ?? 0;
-        gateNotApplicable = gs.notApplicable ?? 0;
-        gateBlockingFail = gs.blockingFail ?? 0;
-      }
+    // Read norm-review-result.json for proof, artifact, and gate counts.
+    // Missing or invalid artifacts must throw; no silent fallback to zero counts.
+    const nrrText = await readFile(join(artifactDir, "norm-review-result.json"), "utf8");
+    const nrr = JSON.parse(nrrText);
 
-      // Read runTrace and compute traceEventIdsMatch
-      try {
-        const traceText = await readFile(join(artifactDir, "evidence/run-trace.jsonl"), "utf8");
-        const traceRecords = parseTraceStoreRecords(traceText);
-        traceRecordCount = traceRecords.length;
-        const traceEventIds = traceRecords.map((r) => r.eventId);
-        if (nrr.traceEventIds && Array.isArray(nrr.traceEventIds)) {
-          traceEventIdsMatch = JSON.stringify(traceEventIds) === JSON.stringify(nrr.traceEventIds);
-        }
-      } catch { /* missing trace */ }
-    } catch { /* missing nrr — all defaults remain zero/false */ }
+    // validateNormReviewResult failure must throw
+    validateNormReviewResult(nrr);
+    normReviewResultValid = true;
+
+    if (nrr.proofSummary) {
+      proofStatus = nrr.proofSummary.status ?? "proof_not_proven";
+    }
+    const ars = nrr.artifactRequirementSummary;
+    if (ars) {
+      artifactTotal = ars.total ?? 0;
+      artifactPresent = ars.present ?? 0;
+      artifactMissing = ars.missing ?? 0;
+      artifactInvalid = ars.invalid ?? 0;
+    }
+    const gs = nrr.gateSummary;
+    if (gs) {
+      gateTotal = gs.total ?? 0;
+      gatePass = gs.pass ?? 0;
+      gateFail = gs.fail ?? 0;
+      gateWarn = gs.warn ?? 0;
+      gateNotApplicable = gs.notApplicable ?? 0;
+      gateBlockingFail = gs.blockingFail ?? 0;
+    }
+
+    // Read runTrace and compute traceEventIdsMatch. parseTraceStoreRecords failure must throw.
+    const traceText = await readFile(join(artifactDir, "evidence/run-trace.jsonl"), "utf8");
+    const traceRecords = parseTraceStoreRecords(traceText);
+    traceRecordCount = traceRecords.length;
+    const traceEventIds = traceRecords.map((r) => r.eventId);
+    if (nrr.traceEventIds && Array.isArray(nrr.traceEventIds)) {
+      traceEventIdsMatch = JSON.stringify(traceEventIds) === JSON.stringify(nrr.traceEventIds);
+    }
 
     return {
       caseId: result.id,

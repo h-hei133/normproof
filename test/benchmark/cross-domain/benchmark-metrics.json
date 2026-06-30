@@ -18,18 +18,26 @@
     "proof_failed": 1
   },
   "artifactStatusCounts": {
-    "artifacts_empty": 5,
-    "artifacts_present": 18
+    "total": 92,
+    "present": 86,
+    "missing": 6,
+    "invalid": 0
   },
   "gateStatusCounts": {
-    "gates_empty": 23
+    "total": 0,
+    "pass": 0,
+    "fail": 0,
+    "warn": 0,
+    "notApplicable": 0,
+    "blockingFail": 0
   },
   "traceStatusCounts": {
-    "traces_present": 23,
+    "traceRecordsPresent": 23,
+    "traceRecordsEmpty": 0,
     "traceEventIdsMatch": 23
   },
   "validationCounts": {
-    "sidecarMetadataOnly": 23,
+    "sidecarResultMetadataOnly": 23,
     "contextBundleMetadataOnly": 23,
     "contextBundleNotProofSource": 23,
     "normReviewResultValid": 23
