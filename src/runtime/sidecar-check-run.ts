@@ -323,7 +323,7 @@ export async function runSidecarCheck(
     runId: input.runId,
     sourceReviewId: normReviewResult.reviewId,
     sourceTaskId: normReviewInput.taskIR.taskId,
-    generatedAt: input.generatedAt ?? new Date().toISOString(),
+    generatedAt: input.generatedAt ?? `generated-from-${input.runId}`,
     proofGaps: result.ledger.proofGaps.map((g) => ({
       kind: g.kind,
       reason: g.reason,

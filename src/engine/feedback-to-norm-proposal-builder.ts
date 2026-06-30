@@ -91,6 +91,10 @@ export function buildFeedbackToNormProposal(input: BuildFeedbackProposalInput): 
     rejectedSignals.length > 0 ? "rejected" :
     "empty";
 
+  // Sort deterministically by changeId/signalId
+  proposedChanges.sort((a, b) => a.changeId.localeCompare(b.changeId));
+  rejectedSignals.sort((a, b) => a.signalId.localeCompare(b.signalId));
+
   return {
     version: FEEDBACK_TO_NORM_PROPOSAL_VERSION,
     proposalId: `proposal-${input.runId}`,

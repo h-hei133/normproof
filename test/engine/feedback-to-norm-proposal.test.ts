@@ -107,6 +107,36 @@ describe("v0.35.1 - Feedback-to-Norm Proposal validation", () => {
       safetyNotes: ["RAW_DATASET_SENTINEL in notes"]
     })).toThrow("must not contain");
   });
+
+  it("rejects empty string in artifactIds", () => {
+    const p = buildFeedbackToNormProposal(validInput());
+    p.inputSummary.artifactIds = [""];
+    expect(() => validateFeedbackToNormProposal(p)).toThrow("must not be empty");
+  });
+
+  it("rejects empty string in obligationIds", () => {
+    const p = buildFeedbackToNormProposal(validInput());
+    p.inputSummary.obligationIds = [""];
+    expect(() => validateFeedbackToNormProposal(p)).toThrow("must not be empty");
+  });
+
+  it("rejects empty string in gateIds", () => {
+    const p = buildFeedbackToNormProposal(validInput());
+    p.inputSummary.gateIds = [""];
+    expect(() => validateFeedbackToNormProposal(p)).toThrow("must not be empty");
+  });
+
+  it("rejects empty string in evidencePointers", () => {
+    const p = buildFeedbackToNormProposal(validInput());
+    p.proposedChanges[0].evidencePointers = [""];
+    expect(() => validateFeedbackToNormProposal(p)).toThrow("must not be empty");
+  });
+
+  it("rejects empty string in safetyNotes", () => {
+    const p = buildFeedbackToNormProposal(validInput());
+    p.safetyNotes = [""];
+    expect(() => validateFeedbackToNormProposal(p)).toThrow("must be non-empty string");
+  });
 });
 
 describe("v0.35.1 - Feedback-to-Norm Proposal builder", () => {
@@ -189,5 +219,33 @@ describe("v0.35.1 - Feedback-to-Norm Proposal builder", () => {
     const p = buildFeedbackToNormProposal(input);
     expect(p.proposedChanges[0].kind).toBe("verification_failed");
     expect(p.proposedChanges[1].kind).toBe("missing_evidence");
+  });
+
+  it("proposedChanges sorted by changeId (stable)", () => {
+    const input = {
+      ...validInput(),
+      proofGaps: [
+        gap("advisory_violation", "a"),
+        gap("missing_evidence", "m")
+      ]
+    };
+    const p = buildFeedbackToNormProposal(input);
+    // ch-r1-1 (first gap) sorts before ch-r1-2
+    expect(p.proposedChanges[0].changeId).toBe("ch-r1-1");
+    expect(p.proposedChanges[1].changeId).toBe("ch-r1-2");
+  });
+
+  it("rejectedSignals sorted by signalId (stable)", () => {
+    const input = {
+      ...validInput(),
+      proofGaps: [],
+      feedbackSignals: [
+        { id: "z-sig", kind: "unknown", reason: "z" },
+        { id: "a-sig", kind: "unknown", reason: "a" }
+      ]
+    };
+    const p = buildFeedbackToNormProposal(input);
+    expect(p.rejectedSignals[0].signalId).toBe("a-sig");
+    expect(p.rejectedSignals[1].signalId).toBe("z-sig");
   });
 });

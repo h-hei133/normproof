@@ -99,7 +99,7 @@ export function validateFeedbackToNormProposal(data: unknown): FeedbackToNormPro
 
   if (!Array.isArray(obj.safetyNotes)) throw new Error("safetyNotes must be array");
   for (let i = 0; i < obj.safetyNotes.length; i++) {
-    if (typeof obj.safetyNotes[i] !== "string") throw new Error(`safetyNotes[${i}] must be string`);
+    if (typeof obj.safetyNotes[i] !== "string" || !obj.safetyNotes[i]) throw new Error(`safetyNotes[${i}] must be non-empty string`);
   }
 
   // Validate inputSummary
@@ -110,8 +110,11 @@ export function validateFeedbackToNormProposal(data: unknown): FeedbackToNormPro
   requireNonNegInt(is.proofGapCount, "inputSummary.proofGapCount");
   requireNonNegInt(is.feedbackSignalCount, "inputSummary.feedbackSignalCount");
   requireStringArray(is.artifactIds, "inputSummary.artifactIds");
+  for (const id of is.artifactIds as string[]) { if (!id) throw new Error("inputSummary.artifactIds element must not be empty"); }
   requireStringArray(is.obligationIds, "inputSummary.obligationIds");
+  for (const id of is.obligationIds as string[]) { if (!id) throw new Error("inputSummary.obligationIds element must not be empty"); }
   requireStringArray(is.gateIds, "inputSummary.gateIds");
+  for (const id of is.gateIds as string[]) { if (!id) throw new Error("inputSummary.gateIds element must not be empty"); }
 
   // Validate proposedChanges
   if (!Array.isArray(obj.proposedChanges)) throw new Error("proposedChanges must be array");
@@ -126,6 +129,7 @@ export function validateFeedbackToNormProposal(data: unknown): FeedbackToNormPro
     requireNonEmptyString(ch.target, `proposedChanges[${i}].target`);
     requireNonEmptyString(ch.reason, `proposedChanges[${i}].reason`);
     requireStringArray(ch.evidencePointers, `proposedChanges[${i}].evidencePointers`);
+    for (const ep of ch.evidencePointers as string[]) { if (!ep) throw new Error(`proposedChanges[${i}].evidencePointers element must not be empty`); }
     requireNonEmptyString(ch.expectedEffect, `proposedChanges[${i}].expectedEffect`);
     if (!VALID_RISK.has(ch.riskLevel as string)) throw new Error(`proposedChanges[${i}].riskLevel must be low/medium`);
     if (ch.requiresHumanApproval !== true) throw new Error(`proposedChanges[${i}].requiresHumanApproval must be true`);
