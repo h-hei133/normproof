@@ -1,0 +1,222 @@
+# NormProof Structure Baseline
+
+This document is the v0.36 cleanup baseline. It defines structure rules and cleanup order only.
+It must not be used as permission to change proof truth, artifact truth, runtime behavior, or
+benchmark truth.
+
+## Directory Purpose
+
+`src` contains product runtime code. Each top-level directory owns one architectural layer:
+
+- `src/contracts`: shared data contracts, artifact path constants, boundary validators, and DTO shape checks.
+- `src/core`: host-agnostic proof state, evidence binding, proof gaps, ledgers, verdict aggregation, and summaries.
+- `src/engine`: compiled obligation evaluation, norm profile execution, gate evaluation, Task IR, artifact requirement compilation, review results, audit replay, benchmark metrics, and advisory proposal builders.
+- `src/runtime`: run orchestration that composes contracts, core, engine, manifest, policy, and safe utilities into runtime outputs.
+- `src/adapters`: filesystem, CLI, host, and external-state glue. Adapters may read files and run commands, but they must not decide proof truth.
+- `src/manifest`: task manifest and norm profile loading.
+- `src/policy`: enforcement, repair policy decisions, and repair projection.
+- `src/legacy`: compatibility surfaces only. New product semantics must not be added here.
+- `src/utils`: narrow cross-layer helpers with no product semantics.
+
+`test` contains executable contracts and regression protection. Stable test directories should mirror
+stable source ownership:
+
+- `test/contracts`: contract shape, validator, and artifact path behavior.
+- `test/core`: proof, evidence, ledger, and architecture-boundary behavior.
+- `test/engine`: compiled obligation, gate, review, Task IR, audit replay, and domain engine behavior.
+- `test/runtime`: orchestration, sidecar, context bundle, report, and artifact write behavior.
+- `test/adapters`: adapter and host glue behavior.
+- `test/policy`: enforcement and repair policy behavior.
+- `test/manifest`: manifest, profile, and fixture regeneration behavior.
+- `test/benchmark`: benchmark runner, case, assertion, and generated baseline behavior.
+- `test/fixtures`: tracked fixtures and generated fixture baselines required by tests.
+- `test/legacy` and `test/utils`: compatibility and helper regression coverage.
+
+Preferred v0.36 stable shape keeps active product surfaces under `contracts`, `core`, `engine`,
+`runtime`, `adapters`, and truly cross-layer `utils`. Existing `manifest`, `policy`, and `legacy`
+ownership remains explicit until a later approved contract changes it.
+
+## Dependency Direction
+
+Dependencies must point toward contracts, core proof logic, or domain-neutral utilities:
+
+- `contracts` may depend only on other contract modules and domain-neutral utilities.
+- `core` may depend on `contracts` and `utils`; it must not depend on `runtime`, `adapters`, or benchmark code.
+- `manifest` may depend on `contracts` and `utils`.
+- `engine` may depend on `contracts`, `core`, `manifest`, and `utils`; it must not depend on `runtime` or `adapters`.
+- `policy` may depend on `contracts`, `core`, and `utils`; it must not depend on `adapters`.
+- `runtime` may compose `contracts`, `core`, `engine`, `manifest`, `policy`, and `utils`.
+- `adapters` may call `runtime`, `contracts`, and safe utilities, and may own filesystem or CLI glue.
+- `utils` must not import product-semantic layers.
+- Tests may import source modules, but test helpers must not become hidden product owners.
+
+## Public Artifact Names
+
+These public artifact names must not be renamed by cleanup work:
+
+- `verdict.json`
+- `ledger.json`
+- `enforcement.json`
+- `open-obligations-summary.json`
+- `report.md`
+- `evidence/run-trace.jsonl`
+- `context-bundle.json`
+- `norm-review-result.json`
+- `feedback-to-norm-proposal.json`
+- `sidecar-result.json`
+- `evidence/verification-runs.json`
+- `repair-plan.json`
+- `test/benchmark/summary.json`
+- `test/benchmark/report.md`
+- `test/benchmark/cross-domain/summary.json`
+- `test/benchmark/cross-domain/report.md`
+
+Public artifact names are contract names, not internal source names. Internal source files may be
+shortened later only when directory context preserves meaning and the public artifact names stay
+unchanged.
+
+## File Naming And Split Rules
+
+- New source and test files must be necessary, short, lowercase kebab-case, and domain-neutral.
+- Public artifact names keep their existing names even when internal source names are shortened.
+- The preferred maximum flat count is 8 top-level files per source or test directory after that
+  directory's planned cleanup version.
+- A directory should split when it exceeds the preferred flat count, mixes stable domains, or causes
+  unrelated files to change together.
+- Splits must follow stable domain ownership, not temporary implementation mechanics.
+- Cleanup must not change runtime semantics, proof semantics, artifact semantics, benchmark totals,
+  or generated artifact meaning.
+- Tests should mirror stable source structure after source grouping has settled.
+- Existing v0.36.0 flat-count exceptions are recorded rather than moved: `src/contracts`,
+  `src/engine`, `src/engine/closures`, `src/adapters/pi-shadow`, `test/engine`, and
+  `test/benchmark`.
+- New top-level `src` or `test` directories are forbidden in v0.36.0 unless `STRUCTURE.md` and the
+  structure guard tests are updated in the same change with an explicit ownership reason.
+
+## Cleanup Order
+
+1. `v0.36.0`: document structure rules, record current flat areas, and add lightweight guards.
+2. `v0.36.1`: group contracts by stable domain without changing contract shapes or public JSON.
+3. `v0.36.2`: group engine builders, engines, closures, and projections by responsibility without changing outputs.
+4. `v0.36.3`: clean runtime, adapters, and core boundaries while preserving ownership and proof truth.
+5. `v0.36.4`: align tests, benchmark layout, exports, and shortened internal names, then lock the final structure.
+
+## Current Structure Inventory
+
+| Area | Current issue | Cleanup risk | Planned version | Allowed cleanup type | Forbidden cleanup type |
+| --- | --- | --- | --- | --- | --- |
+| `src/contracts` | Many contract, validator, helper, and artifact path files share one flat directory. | Contract grouping can accidentally alter JSON shapes, validators, artifact names, or compatibility defaults. | `v0.36.1` | Group files by stable contract domain, keep explicit exports, and preserve validators byte-for-byte unless a test-backed contract change is approved later. | Changing sidecar input or result contracts, RunInputs, artifact names, validation semantics, context bundle proof behavior, or public JSON shapes. |
+| `src/engine` | Gate Engine, Task IR, artifact requirement compiler, compiled obligations, norm engine, review result, audit replay, benchmark metrics, feedback proposal, and closure-related code are close together. | Moving engine code can blur proof semantics, closure semantics, generated artifact semantics, or benchmark metrics. | `v0.36.2` | Group builders and engines by responsibility, including existing closure subareas, with import-only moves and unchanged outputs. | Changing closure rules, Gate Engine status semantics, Task IR semantics, Artifact Requirement Compiler semantics, NormReviewResult behavior, Audit Replay behavior, Benchmark Metrics behavior, Feedback-to-Norm Proposal behavior, or benchmark totals. |
+| `test/engine` | Domain, gate, review, Task IR, audit replay, and benchmark metric tests share a flat test directory. | Test movement can hide weakened coverage or make domain proof regressions harder to find. | `v0.36.4` | Mirror the stable `src/engine` shape after engine grouping settles. | Deleting, weakening, or narrowing proof behavior tests; changing fixtures to force passing verdicts; changing generated artifact meaning. |
+| `test/runtime` | Sidecar, check-run, context bundle, and runtime flow tests share one runtime directory. | Runtime test grouping can accidentally normalize artifact path changes or proof-source changes. | `v0.36.4` | Mirror the final runtime structure after v0.36.3 boundary cleanup. | Renaming public artifacts, treating reports or context bundles as proof sources, changing verdict, ledger, proof gap, or trace behavior. |
+| `test/benchmark` | Runners, benchmark tests, generated `summary.json`, and generated `report.md` share one area. | Benchmark cleanup can change totals, generated output meaning, or assertion scope while looking like layout work. | `v0.36.4` | Separate runner, case, assertion, and generated-output responsibilities after metrics owners are stable. | Changing benchmark verdict totals, generated artifact meaning, benchmark assertions, sidecar contract expectations, or generated output names. |
+
+## v0.36 Cleanup Boundaries
+
+### v0.36.1 Contracts Grouping
+
+May change:
+
+- Group contract files by stable domain.
+- Keep exports explicit and easy to audit.
+- Move tests only as needed to mirror stable contract groups.
+
+Must not change:
+
+- Contract shapes.
+- Validators or validation errors.
+- Public artifact JSON.
+- RunInputs.
+- Sidecar input contract.
+- Sidecar result contract.
+- Context bundle proof behavior.
+
+### v0.36.2 Engine Grouping
+
+May change:
+
+- Group builders, engines, closures, review, replay, metrics, and proposal code by responsibility.
+- Keep import paths and exports explicit.
+- Move engine tests only when the source grouping is stable enough to mirror.
+
+Must not change:
+
+- Engine outputs.
+- Proof semantics.
+- Artifact semantics.
+- Closure rule semantics.
+- Gate Engine status semantics.
+- Task IR semantics.
+- Artifact Requirement Compiler semantics.
+- NormReviewResult behavior.
+- Trace Store behavior.
+- Audit Replay behavior.
+- Benchmark Metrics behavior.
+- Feedback-to-Norm Proposal behavior.
+
+### v0.36.3 Runtime, Adapters, And Core Boundary Cleanup
+
+May change:
+
+- Clarify boundaries between runtime orchestration, adapter glue, and core proof logic.
+- Keep runtime as run orchestration.
+- Keep adapters as external entry, filesystem, host, and CLI glue.
+- Add small boundary tests when a boundary is made clearer.
+
+Must not change:
+
+- Core dependencies on runtime, adapters, or benchmark code.
+- Adapter responsibility: adapters must not decide proof truth.
+- Verdict semantics.
+- Ledger semantics.
+- Proof gap semantics.
+- Evidence registry semantics.
+- Evidence binding semantics.
+- Trace Store behavior.
+- Generated artifact meaning.
+
+### v0.36.4 Tests, Benchmark, Exports, Names, And Final Structure Lock
+
+May change:
+
+- Make tests mirror stable source structure.
+- Split benchmark runner, cases, generated outputs, and assertions into distinct responsibilities.
+- Limit exports to explicit stable surfaces.
+- Shorten internal source names only when directory context preserves meaning.
+- Lock the final structure with guard tests.
+
+Must not change:
+
+- Public artifact filenames.
+- Benchmark totals.
+- Generated benchmark output meaning.
+- Norm pack semantics.
+- Proof truth.
+- Artifact truth.
+- Existing regression coverage.
+
+## Forbidden Semantic Changes
+
+v0.36 cleanup must not change:
+
+- RunInputs.
+- Sidecar input contract.
+- Sidecar result contract.
+- Verdict semantics.
+- Proof ledger semantics.
+- Proof gap semantics.
+- Closure rule semantics.
+- Evidence registry semantics.
+- Evidence binding semantics.
+- Norm pack semantics.
+- Gate Engine status semantics.
+- Task IR semantics.
+- Artifact Requirement Compiler semantics.
+- Context bundle proof behavior.
+- NormReviewResult behavior.
+- Trace Store behavior.
+- Audit Replay behavior.
+- Benchmark Metrics behavior.
+- Feedback-to-Norm Proposal behavior.
+- Benchmark verdict totals.
+- Generated artifact meaning.

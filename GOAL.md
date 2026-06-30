@@ -1,148 +1,187 @@
-# v0.35.4 Goal: Final Feedback Proposal Test Pins
+# v0.36.0 Goal: Structure Cleanup Baseline
 
 Purpose:
 
-Close the remaining v0.35.3 test gaps only.
+Start the v0.36 cleanup line by defining structure rules, cleanup order, and safety checks.
+Do not perform large file moves in this version.
+
+v0.36 cleanup plan:
+
+- v0.36.0: structure rules and cleanup baseline
+- v0.36.1: contracts grouping
+- v0.36.2: engine grouping
+- v0.36.3: runtime, adapters, and core boundary cleanup
+- v0.36.4: tests, benchmark, exports, names, and final structure lock
 
 Core rule:
 
-Feedback-to-Norm Proposal is diagnostic and advisory only.
-It is not proof evidence.
-It does not close obligations.
-It does not decide terminal truth.
-It does not mutate norm packs.
-It must not change verdicts, ledger, proof gaps, closure rules, Gate Engine behavior, Trace Store behavior, Audit Replay behavior, NormReviewResult behavior, Benchmark Metrics behavior, context bundle behavior, sidecar input, or RunInputs.
-
-1. Replace invalid generatedAt test.
-
-Remove the builder test that deletes generatedAt from builder input.
-
-That test is invalid because:
-
-- builder input requires generatedAt
-- builder does not own sidecar fallback behavior
-- comparing two missing values does not prove valid output
-- it does not validate the generated proposal artifact
-- it does not exercise sidecar or runtime generation
-
-2. Add real sidecar generatedAt determinism test.
-
-Add a sidecar or runtime test proving:
-
-- two runs with the same runId
-- no generatedAt in sidecar input
-- both runs write feedback-to-norm-proposal.json
-- both proposal files validate
-- both proposal generatedAt values equal generated-from-runId
-- both proposal generatedAt values are identical
-- no wall-clock time is used
-
-Also keep the test proving input generatedAt is preserved when provided.
-
-3. Add rejectedSignals tie-break test.
-
-Builder tests must prove same signalId rejectedSignals sort by reason.
-
-Rules:
-
-- create two weak or unsafe feedback signals with the same signalId
-- use different reasons in reverse order
-- output rejectedSignals must be sorted by reason
-- reversed input must produce identical JSON output
-
-4. Preserve deterministic ordering.
-
-Do not weaken:
-
-- proposedChanges sorted before changeId assignment
-- proposedChanges sorted by kind, target, reason, expectedEffect, joined evidencePointers
-- rejectedSignals sorted by signalId and reason
-- changeId assigned only after sorting
-
-5. Preserve v0.35.2 and v0.35.3 guarantees.
-
-Do not weaken:
-
-- exact FeedbackToNormProposalV0 field shape
-- empty string rejection in artifactIds, obligationIds, gateIds, evidencePointers, and safetyNotes
-- proposal body path-only behavior in sidecar-result
-- ledger exclusion for feedback-to-norm-proposal.json
-- Benchmark Metrics behavior
-- benchmark verdict totals
-- all proposed changes require human approval
-- rejectedSignals behavior for weak or unsafe feedback
-- deterministic runId-derived generatedAt fallback
-- no new Date usage
-- no current time usage
-
-6. Keep project structure clean.
-
-Do not add new files unless strictly necessary.
-
-If a new file is unavoidable:
-
-- keep the name short
-- use lowercase kebab-case
-- keep it domain-neutral
-- avoid duplicate wrapper files
-- avoid long descriptive names
-- prefer updating existing files
-
-Do not rename the public artifact feedback-to-norm-proposal
-- no current time usage
-
-6. Keep project structure clean.
-
-Do not add new files unless strictly necessary.
-
-If a new file is unavoidable:
-
-- keep the name short
-- use lowercase.json in this patch.
-
-7. Preserve existing guarantees.
-
-Do not weaken v0.32, v0.33, v0.34, v0.34.5, v0.35, v0.35.1, v0.35.2, or v0.35.3 guarantees.
+v0.36 is cleanup only.
+It must not add product features.
+It must not change proof truth.
+It must not change artifact truth.
+It must not change benchmark truth.
 
 Do not change:
 
 - RunInputs
 - sidecar input contract
+- sidecar result contract
 - verdict semantics
 - proof ledger semantics
 - proof gap semantics
 - closure rule semantics
+- evidence registry semantics
+- evidence binding semantics
 - norm pack semantics
 - Gate Engine status semantics
-- Task IR builder semantics
+- Task IR semantics
 - Artifact Requirement Compiler semantics
 - context bundle proof behavior
-- NormReviewResult proof behavior
-- Trace Store proof behavior
-- Audit Replay proof behavior
+- NormReviewResult behavior
+- Trace Store behavior
+- Audit Replay behavior
 - Benchmark Metrics behavior
+- Feedback-to-Norm Proposal behavior
 - benchmark verdict totals
-- generated benchmark verdict meaning
+- generated artifact meaning
 
-8. Allowed files.
+1. Define clean structure rules.
+
+Add a short structure baseline document.
+
+Required file:
+
+- STRUCTURE.md
+
+STRUCTURE.md must define:
+
+- directory purpose for src and test
+- allowed responsibility for each top-level source directory
+- dependency direction between layers
+- public artifact names that must not be renamed
+- internal source names that may be shortened later
+- maximum preferred flat file count per directory
+- rule for when a directory must be split
+- rule that cleanup must not change runtime semantics
+- rule that tests should mirror stable source structure
+- rule that new files must be short, lowercase kebab-case, domain-neutral, and necessary
+
+Preferred v0.36 target shape:
+
+src:
+- contracts
+- core
+- engine
+- runtime
+- adapters
+- utils only when a helper is truly cross-layer and domain-neutral
+
+test:
+- contracts
+- core
+- engine
+- runtime
+- adapters
+- benchmark
+- fixtures
+
+2. Create current structure inventory.
+
+Add a compact inventory section in STRUCTURE.md.
+
+It must list current notable flat areas:
+
+- src/contracts
+- src/engine
+- test/engine
+- test/runtime
+- test/benchmark
+
+For each listed area include:
+
+- current issue
+- cleanup risk
+- planned v0.36 subversion
+- allowed cleanup type
+- forbidden cleanup type
+
+Do not create generated inventory dumps.
+Do not add bulky reports.
+Do not add automated large tree output.
+
+3. Define v0.36 subversion boundaries.
+
+STRUCTURE.md must describe:
+
+v0.36.1 contracts grouping:
+- group contract files by stable domain
+- keep contract shapes unchanged
+- keep validators unchanged
+- keep public artifact JSON unchanged
+
+v0.36.2 engine grouping:
+- group builders and engines by responsibility
+- keep outputs unchanged
+- keep proof and artifact semantics unchanged
+
+v0.36.3 runtime, adapters, and core boundary cleanup:
+- core must not depend on runtime, adapters, or benchmark
+- runtime remains run orchestration
+- adapters remain external entry and file or CLI glue
+- adapters must not decide proof truth
+
+v0.36.4 tests, benchmark, exports, names, and final structure lock:
+- tests mirror stable source structure
+- benchmark runner, cases, generated outputs, and assertions are distinct
+- exports are explicit and limited
+- internal names become shorter only when directory context preserves meaning
+
+4. Add lightweight structure guard tests.
+
+Add tests only if they are simple and low-risk.
+
+Allowed guard checks:
+
+- no forbidden development-only wording in tracked source and test files
+- no new oversized flat directory in src without an allowed exception list
+- public artifact filenames remain unchanged
+- forbidden top-level source directories are not introduced
+
+Do not add a heavy custom framework.
+Do not add a new dependency.
+Do not add a complex linter.
+Do not scan generated benchmark output unless already tracked and required.
+
+5. Keep file names clean.
+
+Do not add new files unless needed.
+
+Allowed new file:
+
+- STRUCTURE.md
+
+If a new test file is required, keep the name short and domain-neutral.
+
+Do not add files or content containing the user-specified development-only wording.
+
+6. Allowed files.
 
 Keep changes focused in:
 
 - GOAL.md
-- test/engine/feedback-to-norm-proposal.test.ts
-- test/runtime/sidecar-cli.test.ts
-- test/benchmark/cross-domain-benchmark.test.ts only if needed
-- src/engine/feedback-to-norm-proposal-builder.ts only if a tiny ordering fix is needed
-- src/runtime/sidecar-check-run.ts only if a tiny deterministic fallback fix is needed
+- STRUCTURE.md
+- package.json only if adding a simple npm script is necessary
+- test/structure.test.ts only if adding lightweight guard tests
 
-Do not add a new domain.
-Do not add a new norm pack.
-Do not add host expansion.
-Do not add external verifier integrations.
-Do not add database, daemon, UI, server, or network service work.
-Do not add files or content containing the user-specified development-only wording.
+Do not move contract files yet.
+Do not move engine files yet.
+Do not move runtime files yet.
+Do not move adapter files yet.
+Do not move core files yet.
+Do not rename public artifacts.
+Do not rename internal source files yet unless needed for a small guard test.
 
-9. Verification.
+7. Verification.
 
 Run all checks below and do not claim complete until every one passes:
 
@@ -164,4 +203,4 @@ If any local check fails, fix it and rerun the full local verification list.
 If GitHub Actions fails, fix it, rerun the full local verification list, push, and rerun GitHub Actions.
 If GitHub Actions cannot be confirmed passing, report the exact output and do not claim CI passed.
 Commit only after every GOAL.md item is complete and all local checks pass.
-Use a concise commit message for v0.35.4 final Feedback Proposal test pins.
+Use a concise commit message for v0.36.0 structure cleanup baseline.
