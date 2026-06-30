@@ -83,6 +83,53 @@ describe("cross-domain review benchmark", () => {
       // One generatedCaseMetrics entry per case
       expect(metrics.generatedCaseMetrics.length).toBe(23);
 
+      // Per-case comparison: each metric entry must match generated artifacts
+      for (const m of metrics.generatedCaseMetrics) {
+        const artifactDir = join("test/benchmark/generated/cross-domain", `${m.domain}-${m.caseId}`, "artifacts");
+
+        // Compare against norm-review-result.json
+        const nrr = JSON.parse(await readFile(join(artifactDir, "norm-review-result.json"), "utf8"));
+        expect(m.verdictStatus).toBe(nrr.status === "proof_proven" ? "proven" : nrr.status === "proof_failed" ? "failed" : "not_proven");
+        if (nrr.proofSummary) {
+          expect(m.proofStatus).toBe(nrr.proofSummary.status);
+        }
+        expect(m.artifactTotal).toBe(nrr.artifactRequirementSummary.total);
+        expect(m.artifactPresent).toBe(nrr.artifactRequirementSummary.present);
+        expect(m.artifactMissing).toBe(nrr.artifactRequirementSummary.missing);
+        expect(m.artifactInvalid).toBe(nrr.artifactRequirementSummary.invalid);
+        expect(m.gateTotal).toBe(nrr.gateSummary.total);
+        expect(m.gatePass).toBe(nrr.gateSummary.pass);
+        expect(m.gateFail).toBe(nrr.gateSummary.fail);
+        expect(m.gateWarn).toBe(nrr.gateSummary.warn);
+        expect(m.gateNotApplicable).toBe(nrr.gateSummary.notApplicable);
+        expect(m.gateBlockingFail).toBe(nrr.gateSummary.blockingFail);
+        expect(m.normReviewResultValid).toBe(true);
+        // sidecarResultMetadataOnly and contextBundleMetadataOnly from original checks
+        expect(m.sidecarResultMetadataOnly).toBe(true);
+        expect(m.contextBundleMetadataOnly).toBe(true);
+        expect(m.contextBundleNotProofSource).toBe(true);
+
+        // Compare against runTrace
+        const traceText = await readFile(join(artifactDir, "evidence/run-trace.jsonl"), "utf8");
+        const traceRecords = parseTraceStoreRecords(traceText);
+        expect(m.traceRecordCount).toBe(traceRecords.length);
+        const traceEventIds = traceRecords.map((r) => r.eventId);
+        expect(m.traceEventIdsMatch).toBe(JSON.stringify(traceEventIds) === JSON.stringify(nrr.traceEventIds));
+
+        // Compare against sidecar-result.json: must exist and have valid artifactPaths
+        const sidecarResult = JSON.parse(await readFile(join(artifactDir, "sidecar-result.json"), "utf8"));
+        expect(sidecarResult.artifactPaths.normReviewResult).toBe("norm-review-result.json");
+
+        // Compare against ledger.json: must have verdict
+        const ledger = JSON.parse(await readFile(join(artifactDir, "ledger.json"), "utf8"));
+        expect(ledger.derivation).toBeDefined();
+        expect(ledger.derivation.verdictStatus).toBeDefined();
+
+        // Compare against context-bundle.json: must exist with valid contract
+        const contextBundle = JSON.parse(await readFile(join(artifactDir, "context-bundle.json"), "utf8"));
+        expect(contextBundle.contract.name).toBe("normproof.context-bundle");
+      }
+
       // Verify case details in summary
       for (const c of summary.cases) {
         expect(c.actualStatus).toBe(c.expectedStatus);
