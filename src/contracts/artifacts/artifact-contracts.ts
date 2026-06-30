@@ -6,7 +6,7 @@ import {
   validationResult,
   type ArtifactValidationResult,
   type ArtifactValidationStatus
-} from "./schema-validation.js";
+} from "../base/schema-validation.js";
 
 export const VALIDATION_CONTRACT_VERSION = "0.8.1";
 export const LEDGER_V0_8_SCHEMA_ID = "https://normproof.local/schemas/ledger-v0.8.schema.json";

@@ -1,4 +1,4 @@
-import type { RunInputs, EvidencePointer, EvidenceContentReader } from "../../src/contracts/types.js";
+import type { RunInputs, EvidencePointer, EvidenceContentReader } from "../../src/contracts/base/types.js";
 
 const mockDatabase = new Map<string, Record<string, any>>();
 
@@ -111,11 +111,11 @@ import {
   validateLedgerArtifact,
   validateRunArtifactTexts,
   validateVerificationRunsArtifact
-} from "../../src/contracts/artifact-contracts.js";
+} from "../../src/contracts/artifacts/artifact-contracts.js";
 import type { EnforcementResult } from "../../src/policy/enforcement-result.js";
 import { buildProofLedger } from "../../src/core/proof-ledger.js";
 ;
-import type { Verdict } from "../../src/contracts/types.js";
+import type { Verdict } from "../../src/contracts/base/types.js";
 
 function validVerificationRuns() {
   return {

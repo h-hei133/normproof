@@ -1,9 +1,9 @@
-import type { RunInputs, EvidencePointer, EvidenceContentReader } from "../../src/contracts/types.js";
+import type { RunInputs, EvidencePointer, EvidenceContentReader } from "../../src/contracts/base/types.js";
 import { describe, expect, it } from "vitest";
 import { buildProofLedger } from "../../src/core/proof-ledger.js";
 import type { ProofGap } from "../../src/core/proof-gaps.js";
 import type { CompiledObligationDocument } from "../../src/engine/compiled-obligations.js";
-import type { Verdict } from "../../src/contracts/types.js";
+import type { Verdict } from "../../src/contracts/base/types.js";
 const dummyReader: EvidenceContentReader = async () => ({ content: "" });
 
 

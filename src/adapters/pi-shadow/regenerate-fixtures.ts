@@ -2,7 +2,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { TaskManifest, VerificationCommand } from "../../manifest/task-manifest.js";
-import type { Verdict } from "../../contracts/types.js";
+import type { Verdict } from "../../contracts/base/types.js";
 import { writeRunArtifacts } from "./check-run.js";
 import { writeVerificationRunsEvidence } from "./verification-capture.js";
 

@@ -1,5 +1,5 @@
 import type { EnforcementMode } from "../policy/enforcement-mode.js";
-import type { TaskMode } from "../contracts/contract-dto.js";
+import type { TaskMode } from "../contracts/base/contract-dto.js";
 
 export type { TaskMode };
 

@@ -19,8 +19,8 @@ import {
   type VerifyInput,
   type CheckInput,
   type CheckOutput
-} from "../../contracts/interface-contracts.js";
-import { readEvidenceContent } from "../../contracts/interface-contracts.js";
+} from "../../contracts/base/interface-contracts.js";
+import { readEvidenceContent } from "../../contracts/base/interface-contracts.js";
 import { parseTaskManifest } from "../../manifest/task-manifest.js";
 import { evaluateCompiledRun, compileNormProfile } from "../../engine/norm-engine.js";
 import { loadNormProfile, DEFAULT_NORM_PROFILE_ID } from "../../manifest/norm-profile.js";
@@ -29,7 +29,7 @@ import { evaluateEnforcement } from "../../policy/enforcement-policy.js";
 import { generateOpenObligationsSummary } from "../../core/open-obligations-summary.js";
 import { formatReport } from "../../runtime/report.js";
 import type { TaskMode } from "../../manifest/task-manifest.js";
-import type { RunInputs, EvidencePointer, EvidenceContentReader, EvidenceContentResult } from "../../contracts/types.js";
+import type { RunInputs, EvidencePointer, EvidenceContentReader, EvidenceContentResult } from "../../contracts/base/types.js";
 
 type ScenarioData = {
   taskId: string;

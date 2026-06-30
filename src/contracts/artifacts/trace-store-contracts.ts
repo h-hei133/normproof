@@ -1,5 +1,5 @@
 import type { TraceEvent, TraceEventType, TraceStatus } from "./trace-contracts.js";
-import { compactText, COMPACT_SOURCE_DETAIL_MAX } from "./compact-text.js";
+import { compactText, COMPACT_SOURCE_DETAIL_MAX } from "../base/compact-text.js";
 
 export const TRACE_STORE_VERSION = "0.1.0";
 

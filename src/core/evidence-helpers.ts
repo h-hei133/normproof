@@ -1,4 +1,4 @@
-import type { RunInputs, EvidencePointer, ObligationStatus } from "../contracts/types.js";
+import type { RunInputs, EvidencePointer, ObligationStatus } from "../contracts/base/types.js";
 import type { ProofGapKind } from "./proof-gaps.js";
 import type { CompiledProofGap } from "../engine/compiled-obligations.js";
 

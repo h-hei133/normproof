@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { SIDECAR_ARTIFACT_PATHS } from "../src/contracts/sidecar-contracts.js";
-import { SIDECAR_RESULT_ARTIFACT_PATHS } from "../src/contracts/sidecar-result-contracts.js";
+import { SIDECAR_ARTIFACT_PATHS } from "../src/contracts/sidecar/sidecar-contracts.js";
+import { SIDECAR_RESULT_ARTIFACT_PATHS } from "../src/contracts/sidecar/sidecar-result-contracts.js";
 
 const EXPECTED_SRC_DIRS = [
   "adapters",
@@ -34,12 +34,30 @@ const PREFERRED_FLAT_FILE_LIMIT = 8;
 
 const FLAT_DIRECTORY_EXCEPTIONS = {
   "src/adapters/pi-shadow": 10,
-  "src/contracts": 21,
   "src/engine": 10,
   "src/engine/closures": 9
 } as const;
 
+const EXPECTED_CONTRACT_DIRS = [
+  "advisory",
+  "artifacts",
+  "base",
+  "evaluation",
+  "proof",
+  "sidecar"
+];
+
 const CLEAN_TS_FILE_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)*\.ts$/;
+const FORBIDDEN_WORDING = [["development", "only"].join("-")];
+const WORDING_SCAN_ROOTS = ["src", "test"];
+const WORDING_SCAN_FILES = ["GOAL.md", "STRUCTURE.md"];
+const WORDING_SCAN_EXTENSIONS = new Set([".json", ".jsonl", ".md", ".patch", ".porcelain", ".ts", ".txt"]);
+const WORDING_SCAN_EXCLUDED_PATHS = new Set([
+  "test/benchmark/report.md",
+  "test/benchmark/summary.json",
+  "test/benchmark/cross-domain/report.md",
+  "test/benchmark/cross-domain/summary.json"
+]);
 
 async function directoryNames(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true });
@@ -69,6 +87,23 @@ async function trackedTsFiles(dir: string): Promise<string[]> {
       const path = join(dir, entry.name);
       if (entry.isDirectory()) return trackedTsFiles(path);
       return path.endsWith(".ts") ? [path] : [];
+    })
+  );
+  return files.flat();
+}
+
+async function scanTextFiles(dir: string): Promise<string[]> {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const files = await Promise.all(
+    entries.map(async (entry) => {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) return scanTextFiles(path);
+      const normalized = path.replaceAll("\\", "/");
+      const extension = entry.name.includes(".") ? `.${entry.name.split(".").at(-1) ?? ""}` : "";
+      if (WORDING_SCAN_EXCLUDED_PATHS.has(normalized) || !WORDING_SCAN_EXTENSIONS.has(extension)) {
+        return [];
+      }
+      return [path];
     })
   );
   return files.flat();
@@ -106,6 +141,17 @@ describe("structure baseline", () => {
   it("keeps top-level source and test directories within the cleanup baseline", async () => {
     expect(await directoryNames("src")).toEqual(EXPECTED_SRC_DIRS);
     expect(await directoryNames("test")).toEqual(EXPECTED_TEST_DIRS);
+  });
+
+  it("keeps contract files grouped by v0.36.1 responsibility", async () => {
+    expect(await directoryNames("src/contracts")).toEqual(EXPECTED_CONTRACT_DIRS);
+
+    const rootFiles = (await readdir("src/contracts", { withFileTypes: true }))
+      .filter((entry) => entry.isFile())
+      .map((entry) => entry.name)
+      .sort();
+
+    expect(rootFiles).toEqual(["index.ts"]);
   });
 
   it("keeps public artifact path constants unchanged", () => {
@@ -151,6 +197,20 @@ describe("structure baseline", () => {
     for (const file of files) {
       const name = file.split(/[\\/]/).at(-1) ?? file;
       expect(CLEAN_TS_FILE_NAME.test(name), `${file} should use lowercase kebab-case naming`).toBe(true);
+    }
+  });
+
+  it("keeps reserved wording out of tracked source, test, goal, and structure text", async () => {
+    const files = [
+      ...WORDING_SCAN_FILES,
+      ...(await Promise.all(WORDING_SCAN_ROOTS.map(scanTextFiles))).flat()
+    ];
+
+    for (const file of files) {
+      const text = await readFile(file, "utf8");
+      for (const forbidden of FORBIDDEN_WORDING) {
+        expect(text.includes(forbidden), `${file} must not contain reserved wording`).toBe(false);
+      }
     }
   });
 });

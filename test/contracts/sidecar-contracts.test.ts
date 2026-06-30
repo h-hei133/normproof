@@ -3,8 +3,8 @@ import {
   SIDECAR_ARTIFACT_PATHS,
   validateSidecarCheckInput,
   validateSidecarCheckOutput
-} from "../../src/contracts/sidecar-contracts.js";
-import { buildSidecarResultFile } from "../../src/contracts/sidecar-result-contracts.js";
+} from "../../src/contracts/sidecar/sidecar-contracts.js";
+import { buildSidecarResultFile } from "../../src/contracts/sidecar/sidecar-result-contracts.js";
 
 const manifest = {
   version: "0.5" as const,

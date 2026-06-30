@@ -1,25 +1,23 @@
-# v0.36.0 Goal: Structure Cleanup Baseline
+# v0.36.1 Goal: Contracts Grouping Cleanup
 
 Purpose:
 
-Start the v0.36 cleanup line by defining structure rules, cleanup order, and safety checks.
-Do not perform large file moves in this version.
+Group src/contracts by stable responsibility and remove the contracts flat-directory pileup.
+This is a cleanup-only version.
+Do not change contract behavior, public artifact names, proof truth, artifact truth, or benchmark truth.
 
-v0.36 cleanup plan:
+Base:
 
-- v0.36.0: structure rules and cleanup baseline
-- v0.36.1: contracts grouping
-- v0.36.2: engine grouping
-- v0.36.3: runtime, adapters, and core boundary cleanup
-- v0.36.4: tests, benchmark, exports, names, and final structure lock
+Use STRUCTURE.md as the cleanup baseline.
+Update STRUCTURE.md only where v0.36.1 completion state must be recorded.
 
 Core rule:
 
-v0.36 is cleanup only.
-It must not add product features.
-It must not change proof truth.
-It must not change artifact truth.
-It must not change benchmark truth.
+Move and regroup contract files only.
+Do not change runtime semantics.
+Do not change validator semantics.
+Do not change public JSON shapes.
+Do not add product features.
 
 Do not change:
 
@@ -34,7 +32,7 @@ Do not change:
 - evidence binding semantics
 - norm pack semantics
 - Gate Engine status semantics
-- Task IR semantics
+- Task Intermediate Representation semantics
 - Artifact Requirement Compiler semantics
 - context bundle proof behavior
 - NormReviewResult behavior
@@ -45,143 +43,161 @@ Do not change:
 - benchmark verdict totals
 - generated artifact meaning
 
-1. Define clean structure rules.
+1. Create contracts groups.
 
-Add a short structure baseline document.
+Regroup src/contracts into stable subdirectories.
 
-Required file:
+Required target groups:
 
-- STRUCTURE.md
+- src/contracts/base
+- src/contracts/proof
+- src/contracts/artifacts
+- src/contracts/sidecar
+- src/contracts/evaluation
+- src/contracts/advisory
 
-STRUCTURE.md must define:
+Suggested ownership:
 
-- directory purpose for src and test
-- allowed responsibility for each top-level source directory
-- dependency direction between layers
-- public artifact names that must not be renamed
-- internal source names that may be shortened later
-- maximum preferred flat file count per directory
-- rule for when a directory must be split
-- rule that cleanup must not change runtime semantics
-- rule that tests should mirror stable source structure
-- rule that new files must be short, lowercase kebab-case, domain-neutral, and necessary
+base:
+- shared primitive contract types
+- compact text helpers
+- schema validation helpers
+- generic DTO helpers
 
-Preferred v0.36 target shape:
+proof:
+- proof-facing contracts
+- claim map contracts
+- citation map contracts
+- gate contracts
+- task IR contracts
+- artifact requirement contracts when used as proof obligation shape
 
-src:
-- contracts
-- core
-- engine
-- runtime
-- adapters
-- utils only when a helper is truly cross-layer and domain-neutral
+artifacts:
+- artifact path and artifact shape contracts
+- context bundle contracts
+- NormReviewResult contracts
+- Trace Store contracts
 
-test:
-- contracts
-- core
-- engine
-- runtime
-- adapters
-- benchmark
-- fixtures
+sidecar:
+- sidecar input contracts
+- sidecar result contracts
+- sidecar artifact path constants
 
-2. Create current structure inventory.
+evaluation:
+- Benchmark Metrics contracts
 
-Add a compact inventory section in STRUCTURE.md.
+advisory:
+- Feedback-to-Norm Proposal contracts
 
-It must list current notable flat areas:
+2. Keep compatibility exports.
 
-- src/contracts
-- src/engine
-- test/engine
-- test/runtime
-- test/benchmark
+src/contracts/index.ts must remain the stable public barrel.
 
-For each listed area include:
+Rules:
 
-- current issue
-- cleanup risk
-- planned v0.36 subversion
-- allowed cleanup type
-- forbidden cleanup type
+- existing imports from src/contracts/index.ts must continue working
+- existing direct imports may be updated to new grouped paths
+- exports must be explicit and easy to audit
+- avoid wildcard chains that hide ownership
+- no duplicate public contract owners
+- no circular contract imports
 
-Do not create generated inventory dumps.
-Do not add bulky reports.
-Do not add automated large tree output.
+3. Preserve public behavior.
 
-3. Define v0.36 subversion boundaries.
+Moving files must not change:
 
-STRUCTURE.md must describe:
+- exported type names
+- exported constant names
+- validator names
+- validator behavior
+- validation error behavior unless imports require harmless path-only changes
+- public artifact path constants
+- serialized JSON field names
+- required fields
+- optional fields
+- enum values
+- status values
+- compactness rules
+- raw-content rejection rules
 
-v0.36.1 contracts grouping:
-- group contract files by stable domain
-- keep contract shapes unchanged
-- keep validators unchanged
-- keep public artifact JSON unchanged
+4. Update all imports.
 
-v0.36.2 engine grouping:
-- group builders and engines by responsibility
-- keep outputs unchanged
-- keep proof and artifact semantics unchanged
+Update all source and test imports affected by the file moves.
 
-v0.36.3 runtime, adapters, and core boundary cleanup:
-- core must not depend on runtime, adapters, or benchmark
-- runtime remains run orchestration
-- adapters remain external entry and file or CLI glue
-- adapters must not decide proof truth
+Rules:
 
-v0.36.4 tests, benchmark, exports, names, and final structure lock:
-- tests mirror stable source structure
-- benchmark runner, cases, generated outputs, and assertions are distinct
-- exports are explicit and limited
-- internal names become shorter only when directory context preserves meaning
+- no compatibility shim files unless absolutely necessary
+- no long-lived duplicate wrappers
+- no broad aliasing layer
+- if a temporary bridge is unavoidable, keep it tiny and remove it in the same version when possible
+- prefer direct grouped imports in internal source
+- keep public barrel imports stable where they are already used as a stable public surface
 
-4. Add lightweight structure guard tests.
+5. Update structure guards.
 
-Add tests only if they are simple and low-risk.
+Update test/structure.test.ts and STRUCTURE.md to reflect v0.36.1 completion.
 
-Allowed guard checks:
+Required guard expectations:
 
-- no forbidden development-only wording in tracked source and test files
-- no new oversized flat directory in src without an allowed exception list
-- public artifact filenames remain unchanged
-- forbidden top-level source directories are not introduced
+- src/contracts root must no longer be an oversized flat exception
+- src/contracts group directories must be present
+- public artifact path constants remain unchanged
+- top-level src and test directory expectations remain stable
+- filename rules remain enforced
+- no reserved local-only wording is allowed in tracked source, test, GOAL.md, or STRUCTURE.md
+- generated benchmark output may be excluded from wording scan if needed
 
-Do not add a heavy custom framework.
-Do not add a new dependency.
-Do not add a complex linter.
-Do not scan generated benchmark output unless already tracked and required.
+Do not make the guard brittle against future planned v0.36.2 engine grouping.
 
-5. Keep file names clean.
+6. Tests.
 
-Do not add new files unless needed.
+Move contract tests only if needed to mirror the new contract grouping.
+Do not weaken any test.
+Do not delete coverage.
+Do not change fixtures only to make tests pass.
+Do not change generated artifacts except through normal benchmark commands.
 
-Allowed new file:
+7. Keep file names clean.
 
-- STRUCTURE.md
+New directories and files must be short, lowercase kebab-case, domain-neutral, and necessary.
 
-If a new test file is required, keep the name short and domain-neutral.
+Allowed new directories:
 
-Do not add files or content containing the user-specified development-only wording.
+- src/contracts/base
+- src/contracts/proof
+- src/contracts/artifacts
+- src/contracts/sidecar
+- src/contracts/evaluation
+- src/contracts/advisory
+- matching test directories only if needed
 
-6. Allowed files.
+Do not add files or content containing the reserved local-only wording.
 
-Keep changes focused in:
+8. Allowed changes.
+
+Allowed:
 
 - GOAL.md
 - STRUCTURE.md
-- package.json only if adding a simple npm script is necessary
-- test/structure.test.ts only if adding lightweight guard tests
+- src/contracts/**
+- test/structure.test.ts
+- test/contracts/** if needed
+- source and test files whose imports must change because contract files moved
 
-Do not move contract files yet.
-Do not move engine files yet.
-Do not move runtime files yet.
-Do not move adapter files yet.
-Do not move core files yet.
-Do not rename public artifacts.
-Do not rename internal source files yet unless needed for a small guard test.
+Not allowed:
 
-7. Verification.
+- engine grouping
+- runtime grouping
+- adapter grouping
+- core grouping
+- benchmark layout cleanup beyond import updates
+- public artifact rename
+- product feature work
+- new dependency
+- heavy custom tool
+- database, daemon, UI, server, or network service work
+
+9. Verification.
 
 Run all checks below and do not claim complete until every one passes:
 
@@ -203,4 +219,4 @@ If any local check fails, fix it and rerun the full local verification list.
 If GitHub Actions fails, fix it, rerun the full local verification list, push, and rerun GitHub Actions.
 If GitHub Actions cannot be confirmed passing, report the exact output and do not claim CI passed.
 Commit only after every GOAL.md item is complete and all local checks pass.
-Use a concise commit message for v0.36.0 structure cleanup baseline.
+Use a concise commit message for v0.36.1 contracts grouping cleanup.

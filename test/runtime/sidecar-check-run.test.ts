@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { runSidecarCheck, buildContextCostTelemetry } from "../../src/runtime/sidecar-check-run.js";
 import { runCheckFlow } from "../../src/runtime/check-run.js";
 import { validateContextBundleOutput } from "../../src/runtime/context-bundle.js";
-import type { EvidenceContentReader, EvidenceMap } from "../../src/contracts/types.js";
+import type { EvidenceContentReader, EvidenceMap } from "../../src/contracts/base/types.js";
 import { logger } from "../../src/utils/event-logger.js";
 
 const manifest = {

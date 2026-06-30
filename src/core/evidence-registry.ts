@@ -1,5 +1,5 @@
 import type { TaskManifest } from "../manifest/task-manifest.js";
-import type { RunInputs, EvidenceAuthority } from "../contracts/types.js";
+import type { RunInputs, EvidenceAuthority } from "../contracts/base/types.js";
 
 export type EvidenceKind = string;
 

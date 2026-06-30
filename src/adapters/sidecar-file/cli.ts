@@ -6,13 +6,13 @@ import {
   validateSidecarCheckOutput,
   type SidecarCheckInput,
   type SidecarError
-} from "../../contracts/sidecar-contracts.js";
+} from "../../contracts/sidecar/sidecar-contracts.js";
 import {
   buildSidecarResultFile,
   SIDECAR_RESULT_ARTIFACT_PATH,
   type SidecarResultFile
-} from "../../contracts/sidecar-result-contracts.js";
-import type { EvidenceContentReader, EvidenceContentResult } from "../../contracts/types.js";
+} from "../../contracts/sidecar/sidecar-result-contracts.js";
+import type { EvidenceContentReader, EvidenceContentResult } from "../../contracts/base/types.js";
 import { EventLogger } from "../../utils/event-logger.js";
 import { runSidecarCheck, type SidecarCheckServices, type SidecarRuntimeOutput } from "../../runtime/sidecar-check-run.js";
 

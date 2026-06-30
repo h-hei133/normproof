@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { deriveVerdict } from "../../src/core/verdict-aggregator.js";
 import type { ProofGap } from "../../src/core/proof-gaps.js";
-import type { Obligation } from "../../src/contracts/types.js";
+import type { Obligation } from "../../src/contracts/base/types.js";
 
 function obligation(overrides: Partial<Obligation> = {}): Obligation {
   return {

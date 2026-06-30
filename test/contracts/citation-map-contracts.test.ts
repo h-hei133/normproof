@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateCitationMapContract } from "../../src/contracts/citation-map-contracts.js";
+import { validateCitationMapContract } from "../../src/contracts/proof/citation-map-contracts.js";
 
 function validCitationMap() {
   return {

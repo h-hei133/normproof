@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { buildAuditReplaySummary, AUDIT_REPLAY_VERSION } from "../../src/engine/audit-replay.js";
-import { convertTraceEventToRecord } from "../../src/contracts/trace-store-contracts.js";
-import type { TraceStoreRecord } from "../../src/contracts/trace-store-contracts.js";
+import { convertTraceEventToRecord } from "../../src/contracts/artifacts/trace-store-contracts.js";
+import type { TraceStoreRecord } from "../../src/contracts/artifacts/trace-store-contracts.js";
 import { buildTaskIRBuiltEvent, buildGateEvaluatedEvent, buildReviewResultBuiltEvent, resetSequence } from "../../src/engine/norm-review-result.js";
 import { buildTaskIR } from "../../src/engine/task-ir-builder.js";
-import type { GateResult } from "../../src/contracts/gate-contracts.js";
+import type { GateResult } from "../../src/contracts/proof/gate-contracts.js";
 
 const gatePass: GateResult = { id: "g1", type: "artifact_exists", severity: "blocking", status: "pass", description: "", requiredEvidenceIds: [], observedEvidenceIds: [], reason: "", source: { kind: "t" } };
 const gateFail: GateResult = { id: "g2", type: "command_passed", severity: "blocking", status: "fail", description: "", requiredEvidenceIds: [], observedEvidenceIds: [], reason: "", source: { kind: "t" } };

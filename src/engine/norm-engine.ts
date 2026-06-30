@@ -7,7 +7,7 @@ import type { NormObligationTemplate, NormProfile } from "../manifest/norm-profi
 import type { ProofGap } from "../core/proof-gaps.js";
 import type { TaskManifest } from "../manifest/task-manifest.js";
 import { evaluateRun } from "../legacy/truth-kernel.js";
-import type { Evidence, Obligation, ObligationStatus, Verdict, RunInputs, EvidenceContentReader } from "../contracts/types.js";
+import type { Evidence, Obligation, ObligationStatus, Verdict, RunInputs, EvidenceContentReader } from "../contracts/base/types.js";
 import { deriveVerdict } from "../core/verdict-aggregator.js";
 import { CLOSURE_EVALUATORS, verificationCommandMatch } from "./closures/registry.js";
 import { getEvidenceErrorGap } from "../core/evidence-helpers.js";

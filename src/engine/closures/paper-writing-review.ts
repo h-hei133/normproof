@@ -1,8 +1,8 @@
-import type { ClaimMapClaim, ClaimMapContract } from "../../contracts/claim-map-contracts.js";
-import { parseClaimMapContractText } from "../../contracts/claim-map-contracts.js";
-import type { CitationMapContract } from "../../contracts/citation-map-contracts.js";
-import { parseCitationMapContractText } from "../../contracts/citation-map-contracts.js";
-import type { EvidenceContentReader, RunInputs } from "../../contracts/types.js";
+import type { ClaimMapClaim, ClaimMapContract } from "../../contracts/proof/claim-map-contracts.js";
+import { parseClaimMapContractText } from "../../contracts/proof/claim-map-contracts.js";
+import type { CitationMapContract } from "../../contracts/proof/citation-map-contracts.js";
+import { parseCitationMapContractText } from "../../contracts/proof/citation-map-contracts.js";
+import type { EvidenceContentReader, RunInputs } from "../../contracts/base/types.js";
 import { bindClaimsToEvidence, type ClaimBindingProofGap, type ClaimBindingRecord } from "../../core/claim-binding.js";
 import { isEvidencePresent, lookupEvidencePointer } from "../../core/evidence-helpers.js";
 import type { TaskManifest } from "../../manifest/task-manifest.js";

@@ -1,5 +1,5 @@
 import type { EnforcementMode } from "./enforcement-mode.js";
-import type { ObligationStatus, VerdictStatus } from "../contracts/types.js";
+import type { ObligationStatus, VerdictStatus } from "../contracts/base/types.js";
 
 export type EnforcementOpenBlockingObligation = {
   id: string;

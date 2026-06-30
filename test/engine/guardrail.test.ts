@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { RunInputs, EvidencePointer, EvidenceContentReader } from "../../src/contracts/types.js";
+import type { RunInputs, EvidencePointer, EvidenceContentReader } from "../../src/contracts/base/types.js";
 import { evaluateCompiledRun, compileNormProfile } from "../../src/engine/norm-engine.js";
 import { loadNormProfile, parseNormProfile } from "../../src/manifest/norm-profile.js";
 import { parseTaskManifest } from "../../src/manifest/task-manifest.js";

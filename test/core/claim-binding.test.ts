@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ClaimMapContract } from "../../src/contracts/claim-map-contracts.js";
-import type { EvidencePointer, RunInputs } from "../../src/contracts/types.js";
+import type { ClaimMapContract } from "../../src/contracts/proof/claim-map-contracts.js";
+import type { EvidencePointer, RunInputs } from "../../src/contracts/base/types.js";
 import { bindClaimsToEvidence } from "../../src/core/claim-binding.js";
 
 function pointer(id: string, present = true): EvidencePointer {

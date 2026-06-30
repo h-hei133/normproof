@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { runCheckFlow, type CheckRunRuntimeInputs } from "../../src/runtime/check-run.js";
-import type { EvidenceContentReader } from "../../src/contracts/types.js";
+import type { EvidenceContentReader } from "../../src/contracts/base/types.js";
 import { fsEvidenceReader } from "../../src/adapters/pi-shadow/check-run.js";
 import { logger } from "../../src/utils/event-logger.js";
 const dummyReader: EvidenceContentReader = async () => {

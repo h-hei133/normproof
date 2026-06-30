@@ -3,7 +3,7 @@ import type { EvidenceRegistry, EvidenceRegistryItem } from "./evidence-registry
 import type { ProofGap, ProofGapKind } from "./proof-gaps.js";
 import { matchesEvidenceId, mapEvidenceErrorToGap } from "./evidence-helpers.js";
 
-import type { EvidenceAuthority } from "../contracts/types.js";
+import type { EvidenceAuthority } from "../contracts/base/types.js";
 
 export type EvidenceBindingStatus =
   | "bound"

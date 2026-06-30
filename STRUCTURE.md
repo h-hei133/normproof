@@ -87,7 +87,7 @@ unchanged.
 - Cleanup must not change runtime semantics, proof semantics, artifact semantics, benchmark totals,
   or generated artifact meaning.
 - Tests should mirror stable source structure after source grouping has settled.
-- Existing v0.36.0 flat-count exceptions are recorded rather than moved: `src/contracts`,
+- Existing flat-count exceptions after v0.36.1 are recorded rather than moved:
   `src/engine`, `src/engine/closures`, `src/adapters/pi-shadow`, `test/engine`, and
   `test/benchmark`.
 - New top-level `src` or `test` directories are forbidden in v0.36.0 unless `STRUCTURE.md` and the
@@ -96,7 +96,7 @@ unchanged.
 ## Cleanup Order
 
 1. `v0.36.0`: document structure rules, record current flat areas, and add lightweight guards.
-2. `v0.36.1`: group contracts by stable domain without changing contract shapes or public JSON.
+2. `v0.36.1`: completed contracts grouping by stable domain without changing contract shapes or public JSON.
 3. `v0.36.2`: group engine builders, engines, closures, and projections by responsibility without changing outputs.
 4. `v0.36.3`: clean runtime, adapters, and core boundaries while preserving ownership and proof truth.
 5. `v0.36.4`: align tests, benchmark layout, exports, and shortened internal names, then lock the final structure.
@@ -105,7 +105,7 @@ unchanged.
 
 | Area | Current issue | Cleanup risk | Planned version | Allowed cleanup type | Forbidden cleanup type |
 | --- | --- | --- | --- | --- | --- |
-| `src/contracts` | Many contract, validator, helper, and artifact path files share one flat directory. | Contract grouping can accidentally alter JSON shapes, validators, artifact names, or compatibility defaults. | `v0.36.1` | Group files by stable contract domain, keep explicit exports, and preserve validators byte-for-byte unless a test-backed contract change is approved later. | Changing sidecar input or result contracts, RunInputs, artifact names, validation semantics, context bundle proof behavior, or public JSON shapes. |
+| `src/contracts` | v0.36.1 groups contract files into `base`, `proof`, `artifacts`, `sidecar`, `evaluation`, and `advisory`; root contains only the stable public barrel. | Later import cleanup can accidentally alter JSON shapes, validators, artifact names, or compatibility defaults. | `v0.36.1 complete` | Keep grouped ownership stable, keep explicit barrel exports, and preserve validators byte-for-byte unless a test-backed contract change is approved later. | Re-flattening contracts, adding duplicate public contract owners, changing sidecar input or result contracts, RunInputs, artifact names, validation semantics, context bundle proof behavior, or public JSON shapes. |
 | `src/engine` | Gate Engine, Task IR, artifact requirement compiler, compiled obligations, norm engine, review result, audit replay, benchmark metrics, feedback proposal, and closure-related code are close together. | Moving engine code can blur proof semantics, closure semantics, generated artifact semantics, or benchmark metrics. | `v0.36.2` | Group builders and engines by responsibility, including existing closure subareas, with import-only moves and unchanged outputs. | Changing closure rules, Gate Engine status semantics, Task IR semantics, Artifact Requirement Compiler semantics, NormReviewResult behavior, Audit Replay behavior, Benchmark Metrics behavior, Feedback-to-Norm Proposal behavior, or benchmark totals. |
 | `test/engine` | Domain, gate, review, Task IR, audit replay, and benchmark metric tests share a flat test directory. | Test movement can hide weakened coverage or make domain proof regressions harder to find. | `v0.36.4` | Mirror the stable `src/engine` shape after engine grouping settles. | Deleting, weakening, or narrowing proof behavior tests; changing fixtures to force passing verdicts; changing generated artifact meaning. |
 | `test/runtime` | Sidecar, check-run, context bundle, and runtime flow tests share one runtime directory. | Runtime test grouping can accidentally normalize artifact path changes or proof-source changes. | `v0.36.4` | Mirror the final runtime structure after v0.36.3 boundary cleanup. | Renaming public artifacts, treating reports or context bundles as proof sources, changing verdict, ledger, proof gap, or trace behavior. |
@@ -115,9 +115,18 @@ unchanged.
 
 ### v0.36.1 Contracts Grouping
 
+Completion state: `src/contracts` is grouped into stable responsibility directories:
+
+- `base`: primitive contract types, compact text, schema validation, DTO helpers, evidence helpers, and host-neutral interface validators.
+- `proof`: claim map, citation map, gate, Task IR, and artifact requirement contracts.
+- `artifacts`: artifact validation, context bundle, NormReviewResult, trace, and Trace Store contracts.
+- `sidecar`: sidecar input, output, and artifact path contracts.
+- `evaluation`: benchmark metrics contracts.
+- `advisory`: Feedback-to-Norm Proposal contracts.
+
 May change:
 
-- Group contract files by stable domain.
+- Maintain contract grouping by stable domain.
 - Keep exports explicit and easy to audit.
 - Move tests only as needed to mirror stable contract groups.
 

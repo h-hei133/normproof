@@ -1,5 +1,5 @@
 import type { ProofGap } from "./proof-gaps.js";
-import type { Obligation, Verdict } from "../contracts/types.js";
+import type { Obligation, Verdict } from "../contracts/base/types.js";
 
 export type VerdictDerivationSummary = {
   verdictStatus: Verdict["status"];

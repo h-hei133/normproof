@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateClaimMapContract } from "../../src/contracts/claim-map-contracts.js";
+import { validateClaimMapContract } from "../../src/contracts/proof/claim-map-contracts.js";
 
 function validClaimMap() {
   return {

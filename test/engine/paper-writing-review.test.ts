@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { EvidenceContentReader } from "../../src/contracts/types.js";
+import type { EvidenceContentReader } from "../../src/contracts/base/types.js";
 import type { CompiledObligation } from "../../src/engine/compiled-obligations.js";
 import { describe, expect, it } from "vitest";
 import { runSidecarCli } from "../../src/adapters/sidecar-file/cli.js";

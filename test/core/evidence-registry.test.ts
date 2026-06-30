@@ -1,4 +1,4 @@
-import type { RunInputs, EvidencePointer, EvidenceContentReader } from "../../src/contracts/types.js";
+import type { RunInputs, EvidencePointer, EvidenceContentReader } from "../../src/contracts/base/types.js";
 
 const mockDatabase = new Map<string, Record<string, any>>();
 

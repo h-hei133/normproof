@@ -1,4 +1,4 @@
-import type { RunInputs, EvidencePointer, EvidenceContentReader } from "../../src/contracts/types.js";
+import type { RunInputs, EvidencePointer, EvidenceContentReader } from "../../src/contracts/base/types.js";
 import { describe, expect, it } from "vitest";
 import { evaluateRun } from "../../src/legacy/truth-kernel.js";
 

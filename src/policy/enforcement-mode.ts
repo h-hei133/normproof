@@ -1,4 +1,4 @@
-import type { EnforcementMode } from "../contracts/contract-dto.js";
+import type { EnforcementMode } from "../contracts/base/contract-dto.js";
 
 export type { EnforcementMode };
 

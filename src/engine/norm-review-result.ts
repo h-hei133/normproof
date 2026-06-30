@@ -1,9 +1,9 @@
-import { compactText, COMPACT_TEXT_MAX, COMPACT_SOURCE_DETAIL_MAX } from "../contracts/compact-text.js";
-import type { ArtifactRequirement, ArtifactRequirementSummary } from "../contracts/artifact-requirement-contracts.js";
-import type { GateResult, GateRunSummary } from "../contracts/gate-contracts.js";
-import type { GateSummary, NormReviewInput, NormReviewResult, ReviewStatus, TaskIrSummary } from "../contracts/norm-review-result-contracts.js";
-import type { ProofSummary, TraceEvent, TraceEventType, TraceSource, TraceStatus } from "../contracts/trace-contracts.js";
-import type { TaskIR } from "../contracts/task-ir-contracts.js";
+import { compactText, COMPACT_TEXT_MAX, COMPACT_SOURCE_DETAIL_MAX } from "../contracts/base/compact-text.js";
+import type { ArtifactRequirement, ArtifactRequirementSummary } from "../contracts/proof/artifact-requirement-contracts.js";
+import type { GateResult, GateRunSummary } from "../contracts/proof/gate-contracts.js";
+import type { GateSummary, NormReviewInput, NormReviewResult, ReviewStatus, TaskIrSummary } from "../contracts/artifacts/norm-review-result-contracts.js";
+import type { ProofSummary, TraceEvent, TraceEventType, TraceSource, TraceStatus } from "../contracts/artifacts/trace-contracts.js";
+import type { TaskIR } from "../contracts/proof/task-ir-contracts.js";
 
 // ── deterministic sequence ────────────────────────────────────────
 

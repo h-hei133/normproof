@@ -6,14 +6,14 @@ import {
   type ContextCostTelemetry,
   type SidecarCheckInput,
   type SidecarCheckOutput
-} from "../contracts/sidecar-contracts.js";
-import type { EvidenceContentReader, EvidenceMap } from "../contracts/types.js";
+} from "../contracts/sidecar/sidecar-contracts.js";
+import type { EvidenceContentReader, EvidenceMap } from "../contracts/base/types.js";
 import { EventLogger } from "../utils/event-logger.js";
 import { buildContextBundleFromSidecarResult } from "./context-bundle.js";
 import { runCheckFlow, type CheckRunRuntimeResult } from "./check-run.js";
 import { buildNormReviewResult } from "../engine/norm-review-result.js";
-import type { NormReviewInput } from "../contracts/norm-review-result-contracts.js";
-import { validateNormReviewResult } from "../contracts/norm-review-result-contracts.js";
+import type { NormReviewInput } from "../contracts/artifacts/norm-review-result-contracts.js";
+import { validateNormReviewResult } from "../contracts/artifacts/norm-review-result-contracts.js";
 import { buildTaskIR } from "../engine/task-ir-builder.js";
 import { compileArtifactRequirements } from "../engine/artifact-requirement-compiler.js";
 import type { CompilerObligationMeta } from "../engine/artifact-requirement-compiler.js";
@@ -27,9 +27,9 @@ import {
   serializeTraceStoreRecords,
   validateTraceStoreRecord,
   convertTraceEventToRecord
-} from "../contracts/trace-store-contracts.js";
+} from "../contracts/artifacts/trace-store-contracts.js";
 import { buildFeedbackToNormProposal } from "../engine/feedback-to-norm-proposal-builder.js";
-import { validateFeedbackToNormProposal } from "../contracts/feedback-to-norm-proposal-contracts.js";
+import { validateFeedbackToNormProposal } from "../contracts/advisory/feedback-to-norm-proposal-contracts.js";
 
 export type SidecarCheckServices = {
   reader: EvidenceContentReader;

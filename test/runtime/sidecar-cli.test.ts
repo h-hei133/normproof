@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runSidecarCli } from "../../src/adapters/sidecar-file/cli.js";
 import { runSidecarCheck } from "../../src/runtime/sidecar-check-run.js";
-import { validateFeedbackToNormProposal } from "../../src/contracts/feedback-to-norm-proposal-contracts.js";
-import { validateNormReviewResult } from "../../src/contracts/norm-review-result-contracts.js";
-import { parseTraceStoreRecords } from "../../src/contracts/trace-store-contracts.js";
+import { validateFeedbackToNormProposal } from "../../src/contracts/advisory/feedback-to-norm-proposal-contracts.js";
+import { validateNormReviewResult } from "../../src/contracts/artifacts/norm-review-result-contracts.js";
+import { parseTraceStoreRecords } from "../../src/contracts/artifacts/trace-store-contracts.js";
 
 const manifest = {
   version: "0.5" as const,

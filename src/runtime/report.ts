@@ -1,4 +1,4 @@
-import type { Obligation, Verdict } from "../contracts/types.js";
+import type { Obligation, Verdict } from "../contracts/base/types.js";
 import type { ProofObligationLedger } from "../core/proof-ledger.js";
 import type { RepairPlan } from "../policy/repair-plan.js";
 import type { EnforcementResult } from "../policy/enforcement-result.js";

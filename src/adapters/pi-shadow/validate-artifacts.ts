@@ -8,7 +8,7 @@ import {
   validateRepairPlanText,
   validateVerificationRunsText,
   validateOpenObligationsSummaryText
-} from "../../contracts/artifact-contracts.js";
+} from "../../contracts/artifacts/artifact-contracts.js";
 import { validationResult, type ArtifactValidationResult } from "../../utils/schema-validation.js";
 
 async function readOptionalText(path: string): Promise<string | undefined> {

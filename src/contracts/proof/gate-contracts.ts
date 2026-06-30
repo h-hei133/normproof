@@ -1,4 +1,4 @@
-import type { EvidenceAuthority } from "./types.js";
+import type { EvidenceAuthority } from "../base/types.js";
 
 export type GateType =
   | "artifact_exists"

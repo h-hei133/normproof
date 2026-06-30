@@ -3,15 +3,15 @@ import {
   validateLedgerArtifact,
   validateOpenObligationsSummaryArtifact,
   type ArtifactContractMetadata
-} from "./artifact-contracts.js";
+} from "../artifacts/artifact-contracts.js";
 import type {
   ContractEnforcement,
   ContractLedger,
   ContractOpenObligations,
   ContractTaskManifest,
   EnforcementMode
-} from "./contract-dto.js";
-import type { EvidenceMap, EvidencePointer, Verdict } from "./types.js";
+} from "../base/contract-dto.js";
+import type { EvidenceMap, EvidencePointer, Verdict } from "../base/types.js";
 
 export const SIDECAR_CONTRACT_NAME = "normproof.sidecar.check-run";
 export const SIDECAR_CONTRACT_VERSION = "0.22.0";

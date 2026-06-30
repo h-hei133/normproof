@@ -7,11 +7,11 @@ import {
   queryByObligationId, queryByReviewId, queryByEventType,
   convertTraceEventToRecord,
   TRACE_STORE_VERSION
-} from "../../src/contracts/trace-store-contracts.js";
+} from "../../src/contracts/artifacts/trace-store-contracts.js";
 import { buildTaskIRBuiltEvent, buildGateEvaluatedEvent, buildReviewResultBuiltEvent, buildArtifactRequirementCompiledEvent, resetSequence } from "../../src/engine/norm-review-result.js";
 import { buildTaskIR } from "../../src/engine/task-ir-builder.js";
-import type { GateResult } from "../../src/contracts/gate-contracts.js";
-import type { TraceStoreRecord } from "../../src/contracts/trace-store-contracts.js";
+import type { GateResult } from "../../src/contracts/proof/gate-contracts.js";
+import type { TraceStoreRecord } from "../../src/contracts/artifacts/trace-store-contracts.js";
 
 function validRecord(): TraceStoreRecord {
   return convertTraceEventToRecord(buildTaskIRBuiltEvent(buildTaskIR({
@@ -160,7 +160,7 @@ describe("v0.33.4 - query helpers with all ids", () => {
     ...buildTaskIRBuiltEvent(taskIR),
     eventId: "trace-oblig",
     relatedObligationId: "obl-1"
-  } as import("../../src/contracts/trace-contracts.js").TraceEvent);
+  } as import("../../src/contracts/artifacts/trace-contracts.js").TraceEvent);
   const records: TraceStoreRecord[] = [
     convertTraceEventToRecord(buildTaskIRBuiltEvent(taskIR)),
     convertTraceEventToRecord(buildGateEvaluatedEvent(taskIR, gateResult)),

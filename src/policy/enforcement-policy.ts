@@ -3,7 +3,7 @@ import type {
   EnforcementOpenBlockingObligation,
   EnforcementResult
 } from "./enforcement-result.js";
-import type { Verdict } from "../contracts/types.js";
+import type { Verdict } from "../contracts/base/types.js";
 
 export type EvaluateEnforcementOptions = {
   mode: EnforcementMode;

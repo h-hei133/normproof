@@ -1,6 +1,6 @@
-import type { Evidence, Obligation, Verdict, RunInputs, EvidencePointer, EvidenceContentReader } from "../contracts/types.js";
+import type { Evidence, Obligation, Verdict, RunInputs, EvidencePointer, EvidenceContentReader } from "../contracts/base/types.js";
 import { deriveVerdict } from "../core/verdict-aggregator.js";
-import { readEvidenceContent } from "../contracts/interface-contracts.js";
+import { readEvidenceContent } from "../contracts/base/interface-contracts.js";
 
 function hasContent(value: string | undefined): value is string {
   return typeof value === "string" && value.trim().length > 0;

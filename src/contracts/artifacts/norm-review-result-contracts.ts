@@ -1,6 +1,6 @@
-import type { ArtifactRequirement, ArtifactRequirementSummary } from "./artifact-requirement-contracts.js";
-import type { GateRunSummary } from "./gate-contracts.js";
-import type { TaskIR } from "./task-ir-contracts.js";
+import type { ArtifactRequirement, ArtifactRequirementSummary } from "../proof/artifact-requirement-contracts.js";
+import type { GateRunSummary } from "../proof/gate-contracts.js";
+import type { TaskIR } from "../proof/task-ir-contracts.js";
 import type { ProofSummary, TraceSource } from "./trace-contracts.js";
 
 export type ReviewStatus =

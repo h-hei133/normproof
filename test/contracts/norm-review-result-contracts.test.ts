@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateNormReviewResult } from "../../src/contracts/norm-review-result-contracts.js";
+import { validateNormReviewResult } from "../../src/contracts/artifacts/norm-review-result-contracts.js";
 import { buildNormReviewResult } from "../../src/engine/norm-review-result.js";
 import { buildTaskIR } from "../../src/engine/task-ir-builder.js";
 

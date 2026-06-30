@@ -1,6 +1,6 @@
-import type { FeedbackToNormProposalV0, ProposedChange, RejectedSignal } from "../contracts/feedback-to-norm-proposal-contracts.js";
-import { FEEDBACK_TO_NORM_PROPOSAL_VERSION } from "../contracts/feedback-to-norm-proposal-contracts.js";
-import { compactText, COMPACT_TEXT_MAX, COMPACT_SOURCE_DETAIL_MAX } from "../contracts/compact-text.js";
+import type { FeedbackToNormProposalV0, ProposedChange, RejectedSignal } from "../contracts/advisory/feedback-to-norm-proposal-contracts.js";
+import { FEEDBACK_TO_NORM_PROPOSAL_VERSION } from "../contracts/advisory/feedback-to-norm-proposal-contracts.js";
+import { compactText, COMPACT_TEXT_MAX, COMPACT_SOURCE_DETAIL_MAX } from "../contracts/base/compact-text.js";
 import type { ProofGap } from "../core/proof-gaps.js";
 
 export type CompactFeedbackSignal = {

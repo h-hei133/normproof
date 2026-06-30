@@ -1,5 +1,5 @@
-import type { ClaimMapClaim, ClaimMapContract, ClaimSupportStatus } from "../contracts/claim-map-contracts.js";
-import type { RunInputs } from "../contracts/types.js";
+import type { ClaimMapClaim, ClaimMapContract, ClaimSupportStatus } from "../contracts/proof/claim-map-contracts.js";
+import type { RunInputs } from "../contracts/base/types.js";
 import { isEvidencePresent } from "./evidence-helpers.js";
 import type { ProofGapKind } from "./proof-gaps.js";
 

@@ -15,8 +15,8 @@ import {
   validateAsyncCheckInput,
   validateAsyncCheckOutput,
   validateEventStreamMessage
-} from "../../src/contracts/interface-contracts.js";
-import { validateInterfacePayload } from "../../src/contracts/artifact-contracts.js";
+} from "../../src/contracts/base/interface-contracts.js";
+import { validateInterfacePayload } from "../../src/contracts/artifacts/artifact-contracts.js";
 
 describe("interface contracts validators", () => {
   it("validates init payloads correctly", async () => {

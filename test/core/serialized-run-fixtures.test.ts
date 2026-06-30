@@ -10,7 +10,7 @@ import {
   validateLedgerArtifact,
   validateVerificationRunsArtifact,
   validateOpenObligationsSummaryArtifact
-} from "../../src/contracts/artifact-contracts.js";
+} from "../../src/contracts/artifacts/artifact-contracts.js";
 
 const fixturesRoot = resolve("test", "fixtures", "v0.8.2");
 

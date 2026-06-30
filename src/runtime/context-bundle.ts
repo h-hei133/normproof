@@ -12,16 +12,16 @@ import {
   type ContextBundleOmittedContextNote,
   type ContextBundleOutput,
   type ContextBundleProofGapCard
-} from "../contracts/context-bundle-contracts.js";
-import type { SidecarCheckInput } from "../contracts/sidecar-contracts.js";
-import type { EvidencePointer } from "../contracts/types.js";
+} from "../contracts/artifacts/context-bundle-contracts.js";
+import type { SidecarCheckInput } from "../contracts/sidecar/sidecar-contracts.js";
+import type { EvidencePointer } from "../contracts/base/types.js";
 import type { EvidenceRegistryItem } from "../core/evidence-registry.js";
 import type { LedgerClaimBindingRecord, LedgerEvidenceBinding, LedgerObligation } from "../core/proof-ledger.js";
 import type { ProofGap } from "../core/proof-gaps.js";
 import type { CompiledObligation } from "../engine/compiled-obligations.js";
 import type { SidecarRuntimeOutput } from "./sidecar-check-run.js";
 
-export { validateContextBundleOutput } from "../contracts/context-bundle-contracts.js";
+export { validateContextBundleOutput } from "../contracts/artifacts/context-bundle-contracts.js";
 
 export type BuildContextBundleInputs = {
   sidecar: SidecarRuntimeOutput;

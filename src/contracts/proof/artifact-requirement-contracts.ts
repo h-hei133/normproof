@@ -1,4 +1,4 @@
-import type { EvidenceAuthority } from "./types.js";
+import type { EvidenceAuthority } from "../base/types.js";
 
 /** Artifact requirement status mirroring evidence presence. */
 export type ArtifactRequirementStatus = "required" | "present" | "missing" | "invalid";

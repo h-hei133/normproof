@@ -6,7 +6,7 @@ import {
   type SidecarContract,
   type SidecarError
 } from "./sidecar-contracts.js";
-import type { VerdictStatus } from "./types.js";
+import type { VerdictStatus } from "../base/types.js";
 
 export const SIDECAR_RESULT_ARTIFACT_PATH = "sidecar-result.json";
 

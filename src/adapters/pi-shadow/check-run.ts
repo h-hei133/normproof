@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { logger } from "../../utils/event-logger.js";
 import { parseEnforcementMode, type EnforcementMode } from "../../policy/enforcement-mode.js";
 import { runCheckFlow, type CheckRunRuntimeResult } from "../../runtime/check-run.js";
-import type { EvidencePointer, EvidenceContentResult, EvidenceContentReader } from "../../contracts/types.js";
+import type { EvidencePointer, EvidenceContentResult, EvidenceContentReader } from "../../contracts/base/types.js";
 
 async function readEvidences(evidenceDir: string): Promise<Record<string, EvidencePointer>> {
   const evidences: Record<string, EvidencePointer> = {};

@@ -1,6 +1,6 @@
 import { writeFile, mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
-import type { EventStreamMessage } from "../contracts/interface-contracts.js";
+import type { EventStreamMessage } from "../contracts/base/interface-contracts.js";
 
 function sanitizeMetadata(metadata?: Record<string, unknown>): Record<string, unknown> | undefined {
   if (!metadata) return undefined;

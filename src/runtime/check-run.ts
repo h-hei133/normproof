@@ -5,7 +5,7 @@ import { evaluateEnforcement } from "../policy/enforcement-policy.js";
 import type { EnforcementMode } from "../policy/enforcement-mode.js";
 import { parseTaskManifest } from "../manifest/task-manifest.js";
 import { evaluateRun } from "../legacy/truth-kernel.js";
-import type { Verdict, EvidencePointer, EvidenceContentReader, RunInputs } from "../contracts/types.js";
+import type { Verdict, EvidencePointer, EvidenceContentReader, RunInputs } from "../contracts/base/types.js";
 import type { RepairPlan } from "../policy/repair-plan.js";
 import type { EnforcementResult } from "../policy/enforcement-result.js";
 import {
@@ -13,13 +13,13 @@ import {
   type OpenObligationsSummary
 } from "../core/open-obligations-summary.js";
 import { formatReport } from "./report.js";
-import { readEvidenceContent } from "../contracts/interface-contracts.js";
+import { readEvidenceContent } from "../contracts/base/interface-contracts.js";
 import {
   createArtifactContractMetadata,
   validateLedgerArtifact,
   validateRepairPlanText,
   validateVerificationRunsText
-} from "../contracts/artifact-contracts.js";
+} from "../contracts/artifacts/artifact-contracts.js";
 import type { EventLogger } from "../utils/event-logger.js";
 
 function parseRepairPlanForReport(

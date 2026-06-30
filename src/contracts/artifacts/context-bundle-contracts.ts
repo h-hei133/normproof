@@ -1,5 +1,5 @@
-import { SIDECAR_ARTIFACT_PATHS, type ContextCostTelemetry, type SidecarArtifactPaths } from "./sidecar-contracts.js";
-import type { EvidenceAuthority, VerdictStatus } from "./types.js";
+import { SIDECAR_ARTIFACT_PATHS, type ContextCostTelemetry, type SidecarArtifactPaths } from "../sidecar/sidecar-contracts.js";
+import type { EvidenceAuthority, VerdictStatus } from "../base/types.js";
 
 export const CONTEXT_BUNDLE_CONTRACT_NAME = "normproof.context-bundle";
 export const CONTEXT_BUNDLE_CONTRACT_VERSION = "0.26.0";

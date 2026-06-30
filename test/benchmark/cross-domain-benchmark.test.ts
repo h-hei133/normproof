@@ -10,10 +10,10 @@ import {
   checkContextBundleNotProofSource,
   checkArtifactStatusConsistent
 } from "./cross-domain-runner.js";
-import { validateNormReviewResult } from "../../src/contracts/norm-review-result-contracts.js";
-import { parseTraceStoreRecords } from "../../src/contracts/trace-store-contracts.js";
-import { validateBenchmarkMetrics } from "../../src/contracts/benchmark-metrics-contracts.js";
-import { validateFeedbackToNormProposal } from "../../src/contracts/feedback-to-norm-proposal-contracts.js";
+import { validateNormReviewResult } from "../../src/contracts/artifacts/norm-review-result-contracts.js";
+import { parseTraceStoreRecords } from "../../src/contracts/artifacts/trace-store-contracts.js";
+import { validateBenchmarkMetrics } from "../../src/contracts/evaluation/benchmark-metrics-contracts.js";
+import { validateFeedbackToNormProposal } from "../../src/contracts/advisory/feedback-to-norm-proposal-contracts.js";
 const requiredArtifacts = [
   "summary.json",
   "report.md"

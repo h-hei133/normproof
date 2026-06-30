@@ -7,8 +7,8 @@ import {
 } from "../../src/runtime/context-bundle.js";
 import { runSidecarCheck } from "../../src/runtime/sidecar-check-run.js";
 import { EventLogger } from "../../src/utils/event-logger.js";
-import type { EvidenceContentReader } from "../../src/contracts/types.js";
-import { SIDECAR_ARTIFACT_PATHS } from "../../src/contracts/sidecar-contracts.js";
+import type { EvidenceContentReader } from "../../src/contracts/base/types.js";
+import { SIDECAR_ARTIFACT_PATHS } from "../../src/contracts/sidecar/sidecar-contracts.js";
 import {
   softwareBenchmarkCases,
   type SoftwareBenchmarkCase
