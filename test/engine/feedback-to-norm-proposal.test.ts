@@ -294,4 +294,13 @@ describe("v0.35.2 - Feedback-to-Norm Proposal builder", () => {
     input.generatedAt = "2025-01-01T12:00:00Z";
     expect(buildFeedbackToNormProposal(input).generatedAt).toBe("2025-01-01T12:00:00Z");
   });
+
+  it("same runId with no generatedAt produces identical deterministic generatedAt", () => {
+    const input = { ...validInput() };
+    delete (input as { generatedAt?: string }).generatedAt;
+    const a = buildFeedbackToNormProposal(input);
+    const b = buildFeedbackToNormProposal(input);
+    expect(a.generatedAt).toBe(b.generatedAt);
+    expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+  });
 });
