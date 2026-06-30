@@ -148,13 +148,13 @@ describe("v0.34.1 - Benchmark Metrics builder", () => {
     expect(as.invalid).toBe(0);
   });
 
-  it("validationCounts has exact keys initialized to zero", () => {
+  it("validationCounts has exact keys and values", () => {
     const vc = built().validationCounts;
     expect(Object.keys(vc).sort()).toEqual(["contextBundleMetadataOnly", "contextBundleNotProofSource", "normReviewResultValid", "sidecarResultMetadataOnly"]);
-    for (const key of Object.keys(vc)) {
-      expect(typeof vc[key]).toBe("number");
-      expect(vc[key]).toBeGreaterThanOrEqual(0);
-    }
+    expect(vc.sidecarResultMetadataOnly).toBe(3);
+    expect(vc.contextBundleMetadataOnly).toBe(3);
+    expect(vc.contextBundleNotProofSource).toBe(2);
+    expect(vc.normReviewResultValid).toBe(3);
   });
 
   it("metadata-only: no forbidden sentinels", () => {

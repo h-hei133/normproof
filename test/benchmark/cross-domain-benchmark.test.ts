@@ -83,6 +83,17 @@ describe("cross-domain review benchmark", () => {
       // One generatedCaseMetrics entry per case
       expect(metrics.generatedCaseMetrics.length).toBe(23);
 
+      // Prove loaded case key set equals metric case key set
+      const loadedCaseKeys = loadAllCases().map((c) => `${c.domain}/${c.id}`).sort();
+      const metricCaseKeys = metrics.generatedCaseMetrics.map((m: { domain: string; caseId: string }) => `${m.domain}/${m.caseId}`).sort();
+      expect(metricCaseKeys).toEqual(loadedCaseKeys);
+
+      // Assert exact aggregate key sets
+      expect(Object.keys(metrics.artifactStatusCounts).sort()).toEqual(["invalid", "missing", "present", "total"]);
+      expect(Object.keys(metrics.gateStatusCounts).sort()).toEqual(["blockingFail", "fail", "notApplicable", "pass", "total", "warn"]);
+      expect(Object.keys(metrics.traceStatusCounts).sort()).toEqual(["traceEventIdsMatch", "traceEventIdsMismatch", "traceRecordsEmpty", "traceRecordsPresent"]);
+      expect(Object.keys(metrics.validationCounts).sort()).toEqual(["contextBundleMetadataOnly", "contextBundleNotProofSource", "normReviewResultValid", "sidecarResultMetadataOnly"]);
+
       // Per-case comparison: each metric entry must match generated artifacts
       for (const m of metrics.generatedCaseMetrics) {
         const artifactDir = join("test/benchmark/generated/cross-domain", `${m.domain}-${m.caseId}`, "artifacts");

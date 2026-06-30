@@ -441,7 +441,7 @@ export async function runCrossDomainBenchmark(
   // (norm-review-result.json, evidence/run-trace.jsonl), not proxy fields.
   const metrics = buildBenchmarkMetrics(await Promise.all(results.map(async (result) => {
     const artifactDir = join("test/benchmark/generated/cross-domain", `${result.domain}-${result.id}`, "artifacts");
-    let proofStatus = "proof_not_proven";
+
     let artifactTotal = 0, artifactPresent = 0, artifactMissing = 0, artifactInvalid = 0;
     let gateTotal = 0, gatePass = 0, gateFail = 0, gateWarn = 0, gateNotApplicable = 0, gateBlockingFail = 0;
     let traceRecordCount = 0;
@@ -457,9 +457,8 @@ export async function runCrossDomainBenchmark(
     validateNormReviewResult(nrr);
     normReviewResultValid = true;
 
-    if (nrr.proofSummary) {
-      proofStatus = nrr.proofSummary.status ?? "proof_not_proven";
-    }
+    if (!nrr.proofSummary || !nrr.proofSummary.status) throw new Error("proofSummary.status missing");
+    const proofStatus = nrr.proofSummary.status;
     const ars = nrr.artifactRequirementSummary;
     if (ars) {
       artifactTotal = ars.total ?? 0;
@@ -490,7 +489,7 @@ export async function runCrossDomainBenchmark(
       caseId: result.id,
       domain: result.domain,
       verdictStatus: result.actualStatus,
-      proofStatus,
+      proofStatus: proofStatus ?? (() => { throw new Error(`proofStatus not set for ${result.id}`); })(),
       artifactTotal, artifactPresent, artifactMissing, artifactInvalid,
       gateTotal, gatePass, gateFail, gateWarn, gateNotApplicable, gateBlockingFail,
       traceRecordCount,
