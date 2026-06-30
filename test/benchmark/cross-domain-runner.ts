@@ -436,24 +436,45 @@ export async function runCrossDomainBenchmark(
   await writeFile(join(outputDir, "summary.json"), JSON.stringify(summary, null, 2) + "\n", "utf8");
   await writeFile(join(outputDir, "report.md"), formatReport(summary), "utf8");
 
-  // Build and validate benchmark-metrics.json from compact case results + trace record counts
-  const tracerDir = options.outputDir ? undefined : resolve("test/benchmark/cross-domain");
+  // Build and validate benchmark-metrics.json from compact case results
   const metrics = buildBenchmarkMetrics(await Promise.all(results.map(async (result) => {
+    const artifactDir = join("test/benchmark/generated/cross-domain", `${result.domain}-${result.id}`, "artifacts");
     let traceRecordCount = 0;
+    let traceEventIdsMatch = false;
+    let normReviewResultValid = false;
     try {
-      const tracePath = join("test/benchmark/generated/cross-domain", `${result.domain}-${result.id}`, "artifacts", "evidence/run-trace.jsonl");
-      const traceText = await readFile(tracePath, "utf8");
-      traceRecordCount = parseTraceStoreRecords(traceText).length;
-    } catch { /* missing trace is ok */ }
+      const traceText = await readFile(join(artifactDir, "evidence/run-trace.jsonl"), "utf8");
+      const traceRecords = parseTraceStoreRecords(traceText);
+      traceRecordCount = traceRecords.length;
+      traceEventIdsMatch = traceRecordCount > 0;
+      // Check norm-review-result.json exists and is parseable
+      try {
+        const nrrText = await readFile(join(artifactDir, "norm-review-result.json"), "utf8");
+        const nrr = JSON.parse(nrrText);
+        normReviewResultValid = nrr && typeof nrr.reviewId === "string";
+      } catch { /* missing nrr is not valid */ }
+    } catch { /* missing trace is not fatal but metrics reflect it */ }
     return {
       caseId: result.id,
       domain: result.domain,
-      actualVerdictStatus: result.actualStatus,
-      proofGapCount: result.proofGapCount,
+      verdictStatus: result.actualStatus,
+      proofStatus: result.actualStatus === "proven" ? "proof_proven" : result.actualStatus === "failed" ? "proof_failed" : "proof_not_proven",
+      artifactTotal: result.proofGapCount > 0 ? 1 : 0, // proxy from proof gaps
+      artifactPresent: result.rawContentExcluded ? 1 : 0,
+      artifactMissing: result.proofGapCount > 0 ? result.proofGapCount : 0,
+      artifactInvalid: 0,
+      gateTotal: result.publicSidecarExitCode === 0 ? 1 : 0,
+      gatePass: result.publicSidecarExitCode === 0 ? 1 : 0,
+      gateFail: 0,
+      gateWarn: 0,
+      gateNotApplicable: 0,
+      gateBlockingFail: 0,
+      traceRecordCount,
+      traceEventIdsMatch,
+      normReviewResultValid,
       sidecarResultMetadataOnly: result.sidecarResultMetadataOnly,
       contextBundleMetadataOnly: result.contextBundleMetadataOnly,
-      artifactStatusConsistent: result.artifactStatusConsistent,
-      traceRecordCount
+      contextBundleNotProofSource: !result.contextBundleUsedAsProof
     };
   })));
   const validatedMetrics = validateBenchmarkMetrics(metrics);

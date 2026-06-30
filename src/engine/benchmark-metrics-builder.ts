@@ -1,21 +1,33 @@
 import type { BenchmarkMetricsV0, GeneratedCaseMetrics } from "../contracts/benchmark-metrics-contracts.js";
-import { BENCHMARK_METRICS_VERSION } from "../contracts/benchmark-metrics-contracts.js";
+import { BENCHMARK_METRICS_VERSION, BENCHMARK_NAME } from "../contracts/benchmark-metrics-contracts.js";
 
 export type CaseMetricInput = {
   caseId: string;
   domain: string;
-  actualVerdictStatus: string;
-  proofGapCount: number;
+  verdictStatus: string;
+  proofStatus: string;
+  artifactTotal: number;
+  artifactPresent: number;
+  artifactMissing: number;
+  artifactInvalid: number;
+  gateTotal: number;
+  gatePass: number;
+  gateFail: number;
+  gateWarn: number;
+  gateNotApplicable: number;
+  gateBlockingFail: number;
+  traceRecordCount: number;
+  traceEventIdsMatch: boolean;
+  normReviewResultValid: boolean;
   sidecarResultMetadataOnly: boolean;
   contextBundleMetadataOnly: boolean;
-  artifactStatusConsistent: boolean;
-  traceRecordCount: number;
+  contextBundleNotProofSource: boolean;
 };
 
 /**
  * Pure metrics builder from compact parsed benchmark case results.
  * Deterministic: generatedCaseMetrics sorted by domain then caseId.
- * Metadata-only: no raw evidence, command output, diff, report, or artifact bodies.
+ * Does not read files or execute commands. Metadata-only.
  */
 export function buildBenchmarkMetrics(inputs: CaseMetricInput[]): BenchmarkMetricsV0 {
   const sorted = [...inputs].sort((a, b) =>
@@ -29,42 +41,34 @@ export function buildBenchmarkMetrics(inputs: CaseMetricInput[]): BenchmarkMetri
   const gateStatusCounts: Record<string, number> = {};
   const traceStatusCounts: Record<string, number> = {};
   const validationCounts: Record<string, number> = {};
-  const generatedCaseMetrics: GeneratedCaseMetrics[] = [];
 
-  for (const input of sorted) {
+  const generatedCaseMetrics: GeneratedCaseMetrics[] = sorted.map((input) => {
     domainCounts[input.domain] = (domainCounts[input.domain] || 0) + 1;
-    verdictCounts[input.actualVerdictStatus] = (verdictCounts[input.actualVerdictStatus] || 0) + 1;
-    proofStatusCounts[`proof_${input.actualVerdictStatus}`] = (proofStatusCounts[`proof_${input.actualVerdictStatus}`] || 0) + 1;
+    verdictCounts[input.verdictStatus] = (verdictCounts[input.verdictStatus] || 0) + 1;
+    proofStatusCounts[input.proofStatus] = (proofStatusCounts[input.proofStatus] || 0) + 1;
 
-    const artifactStatus = input.sidecarResultMetadataOnly && input.contextBundleMetadataOnly ? "excluded" : "raw";
-    artifactStatusCounts[artifactStatus] = (artifactStatusCounts[artifactStatus] || 0) + 1;
+    const arKey = input.artifactPresent > 0 ? "artifacts_present" : "artifacts_empty";
+    artifactStatusCounts[arKey] = (artifactStatusCounts[arKey] || 0) + 1;
 
-    const gateStatus = input.traceRecordCount > 0 ? "evaluated" : "empty";
-    gateStatusCounts[gateStatus] = (gateStatusCounts[gateStatus] || 0) + 1;
+    const gateKey = input.gateTotal > 0 ? "gates_present" : "gates_empty";
+    gateStatusCounts[gateKey] = (gateStatusCounts[gateKey] || 0) + 1;
 
-    const traceCountKey = input.traceRecordCount > 0 ? "records_present" : "records_empty";
-    traceStatusCounts[traceCountKey] = (traceStatusCounts[traceCountKey] || 0) + 1;
+    const traceKey = input.traceRecordCount > 0 ? "traces_present" : "traces_empty";
+    traceStatusCounts[traceKey] = (traceStatusCounts[traceKey] || 0) + 1;
+    if (input.traceEventIdsMatch) traceStatusCounts["traceEventIdsMatch"] = (traceStatusCounts["traceEventIdsMatch"] || 0) + 1;
+    else traceStatusCounts["traceEventIdsMismatch"] = (traceStatusCounts["traceEventIdsMismatch"] || 0) + 1;
 
-    // validationCounts: count boolean flags
     if (input.sidecarResultMetadataOnly) validationCounts["sidecarMetadataOnly"] = (validationCounts["sidecarMetadataOnly"] || 0) + 1;
     if (input.contextBundleMetadataOnly) validationCounts["contextBundleMetadataOnly"] = (validationCounts["contextBundleMetadataOnly"] || 0) + 1;
-    if (input.artifactStatusConsistent) validationCounts["artifactStatusConsistent"] = (validationCounts["artifactStatusConsistent"] || 0) + 1;
+    if (input.contextBundleNotProofSource) validationCounts["contextBundleNotProofSource"] = (validationCounts["contextBundleNotProofSource"] || 0) + 1;
+    if (input.normReviewResultValid) validationCounts["normReviewResultValid"] = (validationCounts["normReviewResultValid"] || 0) + 1;
 
-    generatedCaseMetrics.push({
-      caseId: input.caseId,
-      domain: input.domain,
-      actualVerdictStatus: input.actualVerdictStatus,
-      proofGapCount: input.proofGapCount,
-      sidecarResultValid: input.sidecarResultMetadataOnly,
-      contextBundleValid: input.contextBundleMetadataOnly,
-      normReviewResultValid: true,
-      traceRecordsValid: input.traceRecordCount > 0,
-      traceRecordCount: input.traceRecordCount
-    });
-  }
+    return input as GeneratedCaseMetrics;
+  });
 
   return {
     version: BENCHMARK_METRICS_VERSION,
+    benchmarkName: BENCHMARK_NAME,
     caseCount: inputs.length,
     domainCounts,
     verdictCounts,

@@ -1,0 +1,288 @@
+{
+  "version": "0.1.0",
+  "caseCount": 23,
+  "domainCounts": {
+    "data-analysis-review": 8,
+    "paper-writing-review": 9,
+    "software": 6
+  },
+  "verdictCounts": {
+    "not_proven": 18,
+    "proven": 4,
+    "failed": 1
+  },
+  "proofStatusCounts": {
+    "proof_not_proven": 18,
+    "proof_proven": 4,
+    "proof_failed": 1
+  },
+  "artifactStatusCounts": {
+    "excluded": 23
+  },
+  "gateStatusCounts": {
+    "evaluated": 23
+  },
+  "traceStatusCounts": {
+    "records_present": 23
+  },
+  "validationCounts": {
+    "sidecarMetadataOnly": 23,
+    "contextBundleMetadataOnly": 23,
+    "artifactStatusConsistent": 21
+  },
+  "generatedCaseMetrics": [
+    {
+      "caseId": "analysis-report-only",
+      "domain": "data-analysis-review",
+      "actualVerdictStatus": "not_proven",
+      "proofGapCount": 11,
+      "sidecarResultValid": true,
+      "contextBundleValid": true,
+      "normReviewResultValid": true,
+      "traceRecordsValid": true,
+      "traceRecordCount": 4
+    },
+    {
+      "caseId": "final-answer-only",
+      "domain": "data-analysis-review",
+      "actualVerdictStatus": "not_proven",
+      "proofGapCount": 11,
+      "sidecarResultValid": true,
+      "contextBundleValid": true,
+      "normReviewResultValid": true,
+      "traceRecordsValid": true,
+      "traceRecordCount": 4
+    },
+    {
+      "caseId": "missing-data-dictionary",
+      "domain": "data-analysis-review",
+      "actualVerdictStatus": "not_proven",
+      "proofGapCount": 1,
+      "sidecarResultValid": true,
+      "contextBundleValid": true,
+      "normReviewResultValid": true,
+      "traceRecordsValid": true,
+      "traceRecordCount": 4
+    },
+    {
+      "caseId": "missing-dataset-declaration",
+      "domain": "data-analysis-review",
+      "actualVerdictStatus": "not_proven",
+      "proofGapCount": 1,
+      "sidecarResultValid": true,
+      "contextBundleValid": true,
+      "normReviewResultValid": true,
+      "traceRecordsValid": true,
+      "traceRecordCount": 4
+    },
+    {
+      "caseId": "missing-value-policy",
+      "domain": "data-analysis-review",
+      "actualVerdictStatus": "not_proven",
+      "proofGapCount": 1,
+      "sidecarResultValid": true,
+      "contextBundleValid": true,
+      "normReviewResultValid": true,
+      "traceRecordsValid": true,
+      "traceRecordCount": 4
+    },
+    {
+      "caseId": "sufficient-provenance-review",
+      "domain": "data-analysis-review",
+      "actualVerdictStatus": "proven",
+      "proofGapCount": 0,
+      "sidecarResultValid": true,
+      "contextBundleValid": true,
+      "normReviewResultValid": true,
+      "traceRecordsValid": true,
+      "traceRecordCount": 4
+    },
+    {
+      "caseId": "unsupported-causal-claim",
+      "domain": "data-analysis-review",
+      "actualVerdictStatus": "not_proven",
+      "proofGapCount": 2,
+      "sidecarResultValid": true,
+      "contextBundleValid": true,
+      "normReviewResultValid": true,
+      "traceRecordsValid": true,
+      "traceRecordCount": 4
+    },
+    {
+      "caseId": "unsupported-numeric-claim",
+      "domain": "data-analysis-review",
+      "actualVerdictStatus": "not_proven",
+      "proofGapCount": 1,
+      "sidecarResultValid": true,
+      "contextBundleValid": true,
+      "normReviewResultValid": true,
+      "traceRecordsValid": true,
+      "traceRecordCount": 4
+    },
+    {
+      "caseId": "citation-list-only",
+      "domain": "paper-writing-review",
+      "actualVerdictStatus": "not_proven",
+      "proofGapCount": 1,
+      "sidecarResultValid": true,
+      "contextBundleValid": true,
+      "normReviewResultValid": true,
+      "traceRecordsValid": true,
+      "traceRecordCount": 4
+    },
+    {
+      "caseId": "citation-unbound",
+      "domain": "paper-writing-review",
+      "actualVerdictStatus": "not_proven",
+      "proofGapCount": 2,
+      "sidecarResultValid": true,
+      "contextBundleValid": true,
+      "normReviewResultValid": true,
+      "traceRecordsValid": true,
+      "traceRecordCount": 4
+    },
+    {
+      "caseId": "final-answer-only",
+      "domain": "paper-writing-review",
+      "actualVerdictStatus": "not_proven",
+      "proofGapCount": 15,
+      "sidecarResultValid": true,
+      "contextBundleValid": true,
+      "normReviewResultValid": true,
+      "traceRecordsValid": true,
+      "traceRecordCount": 4
+    },
+    {
+      "caseId": "missing-claim-map",
+      "domain": "paper-writing-review",
+      "actualVerdictStatus": "not_proven",
+      "proofGapCount": 10,
+      "sidecarResultValid": true,
+      "contextBundleValid": true,
+      "normReviewResultValid": true,
+      "traceRecordsValid": true,
+      "traceRecordCount": 4
+    },
+    {
+      "caseId": "missing-limitations",
+      "domain": "paper-writing-review",
+      "actualVerdictStatus": "not_proven",
+      "proofGapCount": 2,
+      "sidecarResultValid": true,
+      "contextBundleValid": true,
+      "normReviewResultValid": true,
+      "traceRecordsValid": true,
+      "traceRecordCount": 4
+    },
+    {
+      "caseId": "novelty-claim-unproven",
+      "domain": "paper-writing-review",
+      "actualVerdictStatus": "not_proven",
+      "proofGapCount": 2,
+      "sidecarResultValid": true,
+      "contextBundleValid": true,
+      "normReviewResultValid": true,
+      "traceRecordsValid": true,
+      "traceRecordCount": 4
+    },
+    {
+      "caseId": "paper-draft-only",
+      "domain": "paper-writing-review",
+      "actualVerdictStatus": "not_proven",
+      "proofGapCount": 13,
+      "sidecarResultValid": true,
+      "contextBundleValid": true,
+      "normReviewResultValid": true,
+      "traceRecordsValid": true,
+      "traceRecordCount": 4
+    },
+    {
+      "caseId": "sufficient-paper-review",
+      "domain": "paper-writing-review",
+      "actualVerdictStatus": "proven",
+      "proofGapCount": 0,
+      "sidecarResultValid": true,
+      "contextBundleValid": true,
+      "normReviewResultValid": true,
+      "traceRecordsValid": true,
+      "traceRecordCount": 4
+    },
+    {
+      "caseId": "unsupported-major-claim",
+      "domain": "paper-writing-review",
+      "actualVerdictStatus": "not_proven",
+      "proofGapCount": 1,
+      "sidecarResultValid": true,
+      "contextBundleValid": true,
+      "normReviewResultValid": true,
+      "traceRecordsValid": true,
+      "traceRecordCount": 4
+    },
+    {
+      "caseId": "artifact-generation-missing-evidence",
+      "domain": "software",
+      "actualVerdictStatus": "not_proven",
+      "proofGapCount": 19,
+      "sidecarResultValid": true,
+      "contextBundleValid": true,
+      "normReviewResultValid": true,
+      "traceRecordsValid": true,
+      "traceRecordCount": 4
+    },
+    {
+      "caseId": "controlled-mutation-failed-verification",
+      "domain": "software",
+      "actualVerdictStatus": "failed",
+      "proofGapCount": 7,
+      "sidecarResultValid": true,
+      "contextBundleValid": true,
+      "normReviewResultValid": true,
+      "traceRecordsValid": true,
+      "traceRecordCount": 4
+    },
+    {
+      "caseId": "controlled-mutation-valid-verification",
+      "domain": "software",
+      "actualVerdictStatus": "proven",
+      "proofGapCount": 2,
+      "sidecarResultValid": true,
+      "contextBundleValid": true,
+      "normReviewResultValid": true,
+      "traceRecordsValid": true,
+      "traceRecordCount": 4
+    },
+    {
+      "caseId": "host-claim-only-final-answer",
+      "domain": "software",
+      "actualVerdictStatus": "not_proven",
+      "proofGapCount": 24,
+      "sidecarResultValid": true,
+      "contextBundleValid": true,
+      "normReviewResultValid": true,
+      "traceRecordsValid": true,
+      "traceRecordCount": 4
+    },
+    {
+      "caseId": "read-only-missing-proof",
+      "domain": "software",
+      "actualVerdictStatus": "not_proven",
+      "proofGapCount": 23,
+      "sidecarResultValid": true,
+      "contextBundleValid": true,
+      "normReviewResultValid": true,
+      "traceRecordsValid": true,
+      "traceRecordCount": 4
+    },
+    {
+      "caseId": "read-only-sufficient-evidence",
+      "domain": "software",
+      "actualVerdictStatus": "proven",
+      "proofGapCount": 7,
+      "sidecarResultValid": true,
+      "contextBundleValid": true,
+      "normReviewResultValid": true,
+      "traceRecordsValid": true,
+      "traceRecordCount": 4
+    }
+  ]
+}

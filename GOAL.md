@@ -1,24 +1,22 @@
-# v0.34 Goal: Review Benchmark Metrics v0
+# v0.34.1 Goal: Complete Review Benchmark Metrics v0
 
 Purpose:
 
-Add compact review benchmark metrics for generated benchmark runs.
+Fix every v0.34 blocker without expanding scope.
 
 Core rule:
 
-Benchmark metrics are evaluation and audit data only.
+Benchmark Metrics are evaluation and audit data only.
 They are not proof evidence.
 They do not close obligations.
 They do not decide terminal truth.
 They must not change verdict, ledger, proof gaps, enforcement, Trace Store proof-source behavior, Audit Replay behavior, NormReviewResult proof-source behavior, context bundle proof-source behavior, or RunInputs.
 
-Required work:
+Blocking requirements:
 
-1. Add Benchmark Metrics v0 contract.
+1. Fix Benchmark Metrics top-level contract.
 
-Create a small strict contract for benchmark metrics.
-
-Required top-level fields:
+BenchmarkMetricsV0 must contain exactly these top-level fields:
 
 - version
 - benchmarkName
@@ -32,7 +30,21 @@ Required top-level fields:
 - validationCounts
 - generatedCaseMetrics
 
-Each generatedCaseMetrics item must contain compact metadata only:
+Rules:
+
+- version must equal the stable Benchmark Metrics v0 literal
+- benchmarkName must be a non-empty string
+- caseCount must be a non-negative integer
+- caseCount must equal generatedCaseMetrics length
+- every count map value must be a non-negative integer
+- count map values must reject negative, decimal, NaN, and Infinity
+- unknown top-level fields must be rejected
+- missing required top-level fields must be rejected
+- raw content sentinels must be rejected
+
+2. Fix GeneratedCaseMetrics contract.
+
+Each generatedCaseMetrics item must contain exactly these fields:
 
 - caseId
 - domain
@@ -57,111 +69,122 @@ Each generatedCaseMetrics item must contain compact metadata only:
 
 Rules:
 
-- version must be a stable literal
-- caseCount must equal generatedCaseMetrics length
+- caseId and domain must be non-empty strings
+- verdictStatus must be a valid terminal verdict status
+- proofStatus must be a non-empty proof summary status string
 - count fields must be non-negative integers
-- booleans must be booleans
-- unknown fields must be rejected
+- boolean fields must be booleans
+- unknown case metric fields must be rejected
+- missing required case metric fields must be rejected
+- no legacy fields may remain in generatedCaseMetrics
 - raw content sentinels must be rejected
-- no raw evidence body
-- no command output body
-- no diff body
-- no report body
-- no context bundle body
-- no NormReviewResult body
-- no Trace Store record body
-- no sidecar-result body
 
-2. Add metrics builder.
+3. Fix metrics builder input and output.
 
-Add a pure builder that accepts compact parsed benchmark case results and returns Benchmark Metrics v0.
+The metrics builder must accept compact parsed benchmark case inputs with the exact information needed for the required case metric fields.
 
 Rules:
 
-- input must use parsed compact artifacts only
 - do not read files inside the builder
 - do not execute commands
 - do not inspect raw evidence body
 - do not change verdicts
 - do not recompute proof truth
-- aggregate counts deterministically
-- sort generated case metrics deterministically by domain then caseId
-- return metrics that pass validateBenchmarkMetrics
+- do not invent proofStatus from verdictStatus
+- aggregate counts deterministically from input fields
+- sort generatedCaseMetrics by domain then caseId
+- return output that passes validateBenchmarkMetrics
+- output benchmarkName must be stable
+- output must include no raw bodies
 
-3. Add benchmark integration.
+4. Fix benchmark integration.
 
-During cross-domain benchmark generation, write a new metrics artifact.
+During cross-domain benchmark generation:
 
-Artifact:
+- parse the compact artifacts needed to populate metrics
+- collect proofStatus from norm-review-result.json proof summary
+- collect artifact counts from norm-review-result.json artifactRequirementSummary
+- collect gate counts from norm-review-result.json gateSummary
+- collect traceRecordCount from parsed runTrace
+- compute traceEventIdsMatch from runTrace ids and NormReviewResult traceEventIds
+- compute normReviewResultValid from validateNormReviewResult
+- compute sidecarResultMetadataOnly from existing sidecar-result metadata-only check
+- compute contextBundleMetadataOnly from existing context-bundle metadata-only check
+- compute contextBundleNotProofSource from existing ledger check
+- build metrics from compact inputs
+- validate metrics before writing benchmark-metrics.json
+- do not silently treat missing runTrace, norm-review-result.json, sidecar-result.json, ledger.json, or context-bundle.json as success
+- preserve summary.json and report.md meaning
+- preserve benchmark verdict totals
 
-- benchmark-metrics.json
-
-Rules:
-
-- write compact metrics only
-- validate before writing
-- do not include raw bodies
-- do not add new benchmark verdict meanings
-- do not change existing summary.json or report.md meaning
-- do not change benchmark verdict totals
-- do not change generated artifact contract behavior
-- keep generated norm-review-result.json validation
-- keep generated runTrace parsing and trace id equality checks
-- keep sidecar-result path-only and no-inline checks
-
-4. Add tests for the contract.
+5. Strengthen contract tests.
 
 Add focused tests proving:
 
 - valid Benchmark Metrics passes validation
-- missing required field is rejected
+- missing benchmarkName is rejected
 - unknown top-level field is rejected
 - unknown case metric field is rejected
+- missing required case metric field is rejected
 - invalid version is rejected
-- negative count is rejected
-- decimal count is rejected
-- NaN count is rejected
-- Infinity count is rejected
-- non-boolean flags are rejected
+- negative top-level count is rejected
+- decimal top-level count is rejected
+- NaN top-level count is rejected
+- Infinity top-level count is rejected
+- negative count map value is rejected
+- decimal count map value is rejected
+- NaN count map value is rejected
+- Infinity count map value is rejected
+- negative case metric count is rejected
+- decimal case metric count is rejected
+- NaN case metric count is rejected
+- Infinity case metric count is rejected
+- non-boolean case metric flag is rejected
 - raw content sentinels are rejected
 - generatedCaseMetrics length must equal caseCount
 
-5. Add tests for the builder.
+6. Strengthen builder tests.
 
 Add focused tests proving:
 
-- builder aggregates domainCounts correctly
-- builder aggregates verdictCounts correctly
-- builder aggregates proofStatusCounts correctly
-- builder aggregates artifactStatusCounts correctly
-- builder aggregates gateStatusCounts correctly
-- builder aggregates traceStatusCounts correctly
-- builder aggregates validationCounts correctly
-- generatedCaseMetrics are deterministic
 - builder output validates
-- builder does not include raw content markers
+- benchmarkName is present and stable
+- domainCounts aggregate correctly
+- verdictCounts aggregate correctly
+- proofStatusCounts aggregate correctly
+- artifactStatusCounts aggregate total, present, missing, invalid correctly
+- gateStatusCounts aggregate total, pass, fail, warn, notApplicable, blockingFail correctly
+- traceStatusCounts aggregate traceRecordsPresent, traceRecordsEmpty, traceEventIdsMatch, traceEventIdsMismatch correctly
+- validationCounts aggregate normReviewResultValid, sidecarResultMetadataOnly, contextBundleMetadataOnly, contextBundleNotProofSource correctly
+- generatedCaseMetrics are sorted by domain then caseId
+- generatedCaseMetrics use the required field names only
+- builder output includes no raw content markers
 
-6. Add benchmark tests.
+7. Strengthen benchmark tests.
 
 Cross-domain benchmark tests must prove:
 
 - benchmark-metrics.json is written
 - benchmark-metrics.json validates
+- benchmarkName is present
 - caseCount equals 23
-- domainCounts match existing generated cases
-- verdictCounts match existing expected benchmark verdict totals
+- domainCounts match generated cases
+- verdictCounts match existing benchmark verdict totals
 - generatedCaseMetrics length equals caseCount
-- each generated case has one metric entry
-- metric traceRecordCount equals parsed runTrace record count
-- metric traceEventIdsMatch matches existing trace id equality check
-- metric normReviewResultValid is true for generated cases
-- metric sidecarResultMetadataOnly is true for generated cases
-- metric contextBundleMetadataOnly is true for generated cases
-- metric contextBundleNotProofSource is true for generated cases
-- benchmark-metrics.json does not contain raw content markers
+- every generated case has exactly one metric entry
+- each metric traceRecordCount equals parsed runTrace record count
+- each metric traceEventIdsMatch equals the actual runTrace and NormReviewResult id comparison
+- each metric normReviewResultValid is true
+- each metric sidecarResultMetadataOnly is true
+- each metric contextBundleMetadataOnly is true
+- each metric contextBundleNotProofSource is true
+- artifact counts match norm-review-result.json artifactRequirementSummary
+- gate counts match norm-review-result.json gateSummary
+- proofStatus matches norm-review-result.json proofSummary.status
+- benchmark-metrics.json contains no raw content markers
 - summary.json and report.md behavior remain unchanged
 
-7. Preserve existing v0.33 guarantees.
+8. Preserve existing v0.33 guarantees.
 
 Do not weaken:
 
@@ -176,7 +199,7 @@ Do not weaken:
 - Audit Replay reviewId handling
 - Audit Replay diagnostic-only behavior
 
-8. Preserve v0.32 guarantees.
+9. Preserve existing v0.32 guarantees.
 
 Do not weaken:
 
@@ -188,7 +211,7 @@ Do not weaken:
 - public sidecar artifact paths
 - generated benchmark verdict meaning
 
-9. Preserve boundaries.
+10. Preserve boundaries.
 
 Do not change:
 
@@ -209,18 +232,18 @@ Do not change:
 - benchmark verdict totals
 - generated benchmark verdict meaning
 
-10. Allowed files.
+11. Allowed files.
 
 Keep changes focused in:
 
 - GOAL.md
-- src/contracts
-- src/engine
-- test/contracts
-- test/engine
-- test/benchmark
-- test/benchmark generated writer or runner files only if needed
-- README.md only for a short current-behavior note if needed
+- src/contracts/benchmark-metrics-contracts.ts
+- src/engine/benchmark-metrics-builder.ts
+- test/engine/benchmark-metrics.test.ts
+- test/benchmark/cross-domain-runner.ts
+- test/benchmark/cross-domain-benchmark.test.ts
+- src/contracts/index.ts only if export cleanup is needed
+- README.md only if the current note is missing or incorrect
 
 Do not add a new domain.
 Do not add a new norm pack.
@@ -229,9 +252,9 @@ Do not add external verifier integrations.
 Do not add database, daemon, UI, server, or network service work.
 Do not add files or content containing the user-specified development-only wording.
 
-11. README note.
+12. README note.
 
-Add a short note only if needed.
+Add or keep a short note only if needed.
 
 It must say:
 
@@ -242,7 +265,7 @@ It must say:
 
 Do not add broad architecture rewrites.
 
-12. Verification.
+13. Verification.
 
 Run all checks below and do not claim complete until every one passes:
 
@@ -264,4 +287,4 @@ If any local check fails, fix it and rerun the full local verification list.
 If GitHub Actions fails, fix it, rerun the full local verification list, push, and rerun GitHub Actions.
 If GitHub Actions cannot be confirmed passing, report the exact output and do not claim CI passed.
 Commit only after every GOAL.md item is complete and all local checks pass.
-Use a concise commit message for v0.34 Review Benchmark Metrics v0.
+Use a concise commit message for v0.34.1 Benchmark Metrics contract completion.

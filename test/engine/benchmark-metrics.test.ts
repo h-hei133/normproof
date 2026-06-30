@@ -1,23 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { validateBenchmarkMetrics, BENCHMARK_METRICS_VERSION } from "../../src/contracts/benchmark-metrics-contracts.js";
+import { validateBenchmarkMetrics, BENCHMARK_METRICS_VERSION, BENCHMARK_NAME } from "../../src/contracts/benchmark-metrics-contracts.js";
 import { buildBenchmarkMetrics } from "../../src/engine/benchmark-metrics-builder.js";
 import type { CaseMetricInput } from "../../src/engine/benchmark-metrics-builder.js";
 import type { BenchmarkMetricsV0 } from "../../src/contracts/benchmark-metrics-contracts.js";
 
-function softCases(): CaseMetricInput[] {
-  return [
-    { caseId: "sufficient", domain: "software", actualVerdictStatus: "proven", proofGapCount: 0, sidecarResultMetadataOnly: true, contextBundleMetadataOnly: true, artifactStatusConsistent: false, traceRecordCount: 4 },
-    { caseId: "missing", domain: "software", actualVerdictStatus: "not_proven", proofGapCount: 12, sidecarResultMetadataOnly: true, contextBundleMetadataOnly: true, artifactStatusConsistent: true, traceRecordCount: 4 },
-    { caseId: "failed", domain: "software", actualVerdictStatus: "failed", proofGapCount: 5, sidecarResultMetadataOnly: true, contextBundleMetadataOnly: true, artifactStatusConsistent: true, traceRecordCount: 4 },
-    { caseId: "da-proven", domain: "data-analysis-review", actualVerdictStatus: "proven", proofGapCount: 0, sidecarResultMetadataOnly: true, contextBundleMetadataOnly: true, artifactStatusConsistent: true, traceRecordCount: 4 },
-  ];
-}
+function soft(): CaseMetricInput { return { caseId: "sufficient", domain: "software", verdictStatus: "proven", proofStatus: "proof_proven", artifactTotal: 3, artifactPresent: 2, artifactMissing: 1, artifactInvalid: 0, gateTotal: 5, gatePass: 5, gateFail: 0, gateWarn: 0, gateNotApplicable: 0, gateBlockingFail: 0, traceRecordCount: 4, traceEventIdsMatch: true, normReviewResultValid: true, sidecarResultMetadataOnly: true, contextBundleMetadataOnly: true, contextBundleNotProofSource: true }; }
+function hard(): CaseMetricInput { return { ...soft(), caseId: "hard", domain: "software", verdictStatus: "failed", proofStatus: "proof_failed", artifactPresent: 0, artifactMissing: 3, gatePass: 1, gateFail: 1, gateBlockingFail: 1, traceEventIdsMatch: false, contextBundleNotProofSource: false }; }
+function da(): CaseMetricInput { return { ...soft(), caseId: "da-proven", domain: "data-analysis-review", verdictStatus: "proven", proofStatus: "proof_proven", gatePass: 3, gateTotal: 3, artifactTotal: 2, artifactPresent: 2, artifactMissing: 0 }; }
+function built(): BenchmarkMetricsV0 { return buildBenchmarkMetrics([soft(), hard(), da()]); }
 
-function built(): BenchmarkMetricsV0 {
-  return buildBenchmarkMetrics(softCases());
-}
-
-describe("v0.34 - Benchmark Metrics validation", () => {
+describe("v0.34.1 - Benchmark Metrics validation", () => {
   it("validates well-formed metrics", () => {
     expect(() => validateBenchmarkMetrics(built())).not.toThrow();
   });
@@ -26,30 +18,65 @@ describe("v0.34 - Benchmark Metrics validation", () => {
     expect(() => validateBenchmarkMetrics({ ...built(), version: "0.9.0" })).toThrow("version must be");
   });
 
+  it("rejects missing benchmarkName", () => {
+    const b = { ...built() }; delete (b as Record<string, unknown>).benchmarkName;
+    expect(() => validateBenchmarkMetrics(b)).toThrow("benchmarkName");
+  });
+
   it("rejects negative caseCount", () => {
     expect(() => validateBenchmarkMetrics({ ...built(), caseCount: -1 })).toThrow("non-negative");
   });
 
-  it("rejects unknown field", () => {
+  it("rejects decimal caseCount", () => {
+    expect(() => validateBenchmarkMetrics({ ...built(), caseCount: 1.5 })).toThrow("integer");
+  });
+
+  it("rejects NaN caseCount", () => {
+    expect(() => validateBenchmarkMetrics({ ...built(), caseCount: NaN })).toThrow("finite");
+  });
+
+  it("rejects Infinity caseCount", () => {
+    expect(() => validateBenchmarkMetrics({ ...built(), caseCount: Infinity })).toThrow("finite");
+  });
+
+  it("rejects unknown top-level field", () => {
     expect(() => validateBenchmarkMetrics({ ...built(), extra: 1 })).toThrow("unknown field");
   });
 
-  it("rejects non-integer proofGapCount in case", () => {
+  it("rejects negative value in count map", () => {
+    const b = { ...built() };
+    b.domainCounts.software = -1;
+    expect(() => validateBenchmarkMetrics(b)).toThrow("non-negative");
+  });
+
+  it("rejects unknown case metric field", () => {
     const b = built();
-    b.generatedCaseMetrics[0].proofGapCount = 1.5;
-    expect(() => validateBenchmarkMetrics(b)).toThrow("proofGapCount invalid");
+    (b.generatedCaseMetrics[0] as Record<string, unknown>).oldField = 1;
+    expect(() => validateBenchmarkMetrics(b)).toThrow("unknown field");
+  });
+
+  it("rejects non-integer proofGapCount-equivalent (artifactTotal)", () => {
+    const b = built();
+    b.generatedCaseMetrics[0].artifactTotal = 1.5;
+    expect(() => validateBenchmarkMetrics(b)).toThrow("integer");
   });
 
   it("rejects non-boolean flag in case", () => {
     const b = built();
-    (b.generatedCaseMetrics[0] as Record<string, unknown>).sidecarResultValid = "yes";
-    expect(() => validateBenchmarkMetrics(b)).toThrow("must be boolean");
+    (b.generatedCaseMetrics[0] as Record<string, unknown>).traceEventIdsMatch = "yes";
+    expect(() => validateBenchmarkMetrics(b)).toThrow("boolean");
   });
 
-  it("rejects invalid verdict status in case", () => {
+  it("rejects invalid verdictStatus", () => {
     const b = built();
-    b.generatedCaseMetrics[0].actualVerdictStatus = "partial";
-    expect(() => validateBenchmarkMetrics(b)).toThrow("actualVerdictStatus invalid");
+    b.generatedCaseMetrics[0].verdictStatus = "partial";
+    expect(() => validateBenchmarkMetrics(b)).toThrow("invalid");
+  });
+
+  it("rejects invalid proofStatus", () => {
+    const b = built();
+    b.generatedCaseMetrics[0].proofStatus = "invalid";
+    expect(() => validateBenchmarkMetrics(b)).toThrow("invalid");
   });
 
   it("rejects caseCount mismatch", () => {
@@ -65,33 +92,41 @@ describe("v0.34 - Benchmark Metrics validation", () => {
   });
 });
 
-describe("v0.34 - Benchmark Metrics builder", () => {
-  it("version is correct", () => {
+describe("v0.34.1 - Benchmark Metrics builder", () => {
+  it("version and benchmarkName are correct", () => {
     expect(built().version).toBe(BENCHMARK_METRICS_VERSION);
+    expect(built().benchmarkName).toBe(BENCHMARK_NAME);
   });
 
   it("caseCount matches input count", () => {
-    expect(built().caseCount).toBe(4);
+    expect(built().caseCount).toBe(3);
   });
 
   it("domainCounts are correct", () => {
-    expect(built().domainCounts.software).toBe(3);
+    expect(built().domainCounts.software).toBe(2);
     expect(built().domainCounts["data-analysis-review"]).toBe(1);
   });
 
   it("verdictCounts are correct", () => {
     expect(built().verdictCounts.proven).toBe(2);
-    expect(built().verdictCounts.not_proven).toBe(1);
     expect(built().verdictCounts.failed).toBe(1);
   });
 
   it("generatedCaseMetrics sorted by domain then caseId", () => {
     const cm = built().generatedCaseMetrics;
-    for (let i = 1; i < cm.length; i++) {
-      const prev = `${cm[i - 1].domain}/${cm[i - 1].caseId}`;
-      const curr = `${cm[i].domain}/${cm[i].caseId}`;
-      expect(prev <= curr).toBe(true);
-    }
+    expect(cm[0].caseId).toBe("da-proven");
+    expect(cm[1].caseId).toBe("hard");
+    expect(cm[2].caseId).toBe("sufficient");
+  });
+
+  it("aggregates gateStatusCounts", () => {
+    expect(built().gateStatusCounts.gates_present).toBe(3);
+  });
+
+  it("aggregates traceStatusCounts", () => {
+    expect(built().traceStatusCounts.traces_present).toBe(3);
+    expect(built().traceStatusCounts.traceEventIdsMatch).toBe(2);
+    expect(built().traceStatusCounts.traceEventIdsMismatch).toBe(1);
   });
 
   it("metadata-only: no forbidden sentinels", () => {
@@ -99,16 +134,5 @@ describe("v0.34 - Benchmark Metrics builder", () => {
     expect(json).not.toContain("RAW_DATASET_SENTINEL");
     expect(json).not.toContain("Host final answer");
     expect(json).not.toContain("diff --git");
-  });
-
-  it("includes all aggregate count objects", () => {
-    const b = built();
-    expect(b.domainCounts).toBeDefined();
-    expect(b.verdictCounts).toBeDefined();
-    expect(b.proofStatusCounts).toBeDefined();
-    expect(b.artifactStatusCounts).toBeDefined();
-    expect(b.gateStatusCounts).toBeDefined();
-    expect(b.traceStatusCounts).toBeDefined();
-    expect(b.validationCounts).toBeDefined();
   });
 });
