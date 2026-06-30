@@ -451,12 +451,16 @@ describe("cross-domain review benchmark", () => {
         // Every proposed change requires human approval
         for (const ch of ftnp.proposedChanges) {
           expect(ch.requiresHumanApproval).toBe(true);
-          expect(ch.severity).toBe("advisory");
+
         }
         // Proposal body not inlined in sidecar-result
         const srText = await readFile(join(artifactDir, "sidecar-result.json"), "utf8");
         expect(srText).not.toContain("proposedChanges");
         expect(srText).not.toContain("requiresHumanApproval");
+        expect(srText).not.toContain("inputSummary");
+        expect(srText).not.toContain("proposedChanges");
+        expect(srText).not.toContain("rejectedSignals");
+        expect(srText).not.toContain("safetyNotes");
       }
 
       // Verify sidecar-result.json exposes artifactPaths.normReviewResult,

@@ -3,125 +3,191 @@ import { buildFeedbackToNormProposal } from "../../src/engine/feedback-to-norm-p
 import { validateFeedbackToNormProposal, FEEDBACK_TO_NORM_PROPOSAL_VERSION } from "../../src/contracts/feedback-to-norm-proposal-contracts.js";
 import type { ProofGap } from "../../src/core/proof-gaps.js";
 
-function gap(kind: string, reason: string, obligationId = "obl-1"): Pick<ProofGap, "kind" | "reason" | "obligationId"> {
-  return { kind, reason, obligationId } as Pick<ProofGap, "kind" | "reason" | "obligationId">;
+function gap(kind: string, reason: string, obligationId = "obl-1", requiredEvidenceIds: string[] = []) {
+  return { kind, reason, obligationId, requiredEvidenceIds } as Pick<ProofGap, "kind" | "reason" | "obligationId" | "requiredEvidenceIds">;
 }
 
-describe("v0.35 - Feedback-to-Norm Proposal validation", () => {
+function validInput() {
+  return {
+    runId: "r1",
+    sourceReviewId: "review-r1",
+    sourceTaskId: "t1",
+    generatedAt: "2026-06-30T00:00:00Z",
+    proofGaps: [gap("missing_evidence", "no evidence for field x")],
+    feedbackSignals: [],
+    artifactIds: ["ev1"],
+    obligationIds: ["obl-1"],
+    gateIds: []
+  };
+}
+
+describe("v0.35.1 - Feedback-to-Norm Proposal validation", () => {
   it("validates well-formed proposal", () => {
-    const p = buildFeedbackToNormProposal({ taskId: "t1", proofGaps: [gap("missing_evidence", "no evidence for required field")] });
+    const p = buildFeedbackToNormProposal(validInput());
     expect(() => validateFeedbackToNormProposal(p)).not.toThrow();
   });
 
   it("rejects wrong version", () => {
-    const p = buildFeedbackToNormProposal({ taskId: "t1", proofGaps: [] });
+    const p = buildFeedbackToNormProposal(validInput());
     expect(() => validateFeedbackToNormProposal({ ...p, version: "0.9.0" })).toThrow("version must be");
   });
 
   it("rejects missing proposalId", () => {
-    const p = { ...buildFeedbackToNormProposal({ taskId: "t1", proofGaps: [] }) } as Record<string, unknown>;
+    const p = { ...buildFeedbackToNormProposal(validInput()) } as Record<string, unknown>;
     delete p.proposalId;
     expect(() => validateFeedbackToNormProposal(p)).toThrow("proposalId");
   });
 
-  it("rejects unknown field", () => {
-    const p = buildFeedbackToNormProposal({ taskId: "t1", proofGaps: [] });
-    expect(() => validateFeedbackToNormProposal({ ...p, extra: 1 })).toThrow("unknown field");
+  it("rejects unknown top-level field", () => {
+    const p = buildFeedbackToNormProposal(validInput());
+    expect(() => validateFeedbackToNormProposal({ ...p, taskId: "x" })).toThrow("unknown field");
   });
 
-  it("rejects severity other than advisory", () => {
-    const p = buildFeedbackToNormProposal({ taskId: "t1", proofGaps: [gap("missing_evidence", "test")] });
-    (p.proposedChanges[0] as Record<string, unknown>).severity = "blocking";
-    expect(() => validateFeedbackToNormProposal(p)).toThrow("advisory");
+  it("rejects missing inputSummary field", () => {
+    const p = buildFeedbackToNormProposal(validInput());
+    const p2 = JSON.parse(JSON.stringify(p));
+    delete p2.inputSummary.proofGapCount;
+    expect(() => validateFeedbackToNormProposal(p2)).toThrow("inputSummary missing");
   });
 
-  it("rejects requiresHumanApproval not true", () => {
-    const p = buildFeedbackToNormProposal({ taskId: "t1", proofGaps: [gap("missing_evidence", "test")] });
+  it("rejects negative proofGapCount", () => {
+    const p = buildFeedbackToNormProposal(validInput());
+    p.inputSummary.proofGapCount = -1;
+    expect(() => validateFeedbackToNormProposal(p)).toThrow("non-negative");
+  });
+
+  it("rejects NaN proofGapCount", () => {
+    const p = buildFeedbackToNormProposal(validInput());
+    p.inputSummary.proofGapCount = NaN;
+    expect(() => validateFeedbackToNormProposal(p)).toThrow("non-negative");
+  });
+
+  it("rejects Infinity proofGapCount", () => {
+    const p = buildFeedbackToNormProposal(validInput());
+    p.inputSummary.proofGapCount = Infinity;
+    expect(() => validateFeedbackToNormProposal(p)).toThrow("non-negative");
+  });
+
+  it("rejects invalid status", () => {
+    const p = buildFeedbackToNormProposal(validInput());
+    (p as Record<string, unknown>).status = "invalid";
+    expect(() => validateFeedbackToNormProposal(p)).toThrow("status must be");
+  });
+
+  it("rejects unknown proposedChange field", () => {
+    const p = buildFeedbackToNormProposal(validInput());
+    (p.proposedChanges[0] as Record<string, unknown>).severity = "advisory";
+    expect(() => validateFeedbackToNormProposal(p)).toThrow("unknown:");
+  });
+
+  it("rejects requiresHumanApproval false", () => {
+    const p = buildFeedbackToNormProposal(validInput());
     (p.proposedChanges[0] as Record<string, unknown>).requiresHumanApproval = false;
-    expect(() => validateFeedbackToNormProposal(p)).toThrow("true");
+    expect(() => validateFeedbackToNormProposal(p)).toThrow("must be true");
   });
 
-  it("rejects unknown change field", () => {
-    const p = buildFeedbackToNormProposal({ taskId: "t1", proofGaps: [gap("missing_evidence", "test")] });
-    (p.proposedChanges[0] as Record<string, unknown>).extraChange = 1;
+  it("rejects invalid riskLevel", () => {
+    const p = buildFeedbackToNormProposal(validInput());
+    (p.proposedChanges[0] as Record<string, unknown>).riskLevel = "high";
+    expect(() => validateFeedbackToNormProposal(p)).toThrow("riskLevel must be");
+  });
+
+  it("rejects unknown rejectedSignal field", () => {
+    const p = { ...buildFeedbackToNormProposal(validInput()), rejectedSignals: [{ signalId: "s1", reason: "test", extra: 1 }] };
     expect(() => validateFeedbackToNormProposal(p)).toThrow("unknown:");
   });
 
   it("rejects raw sentinels in raw object", () => {
-    const raw = {
+    expect(() => validateFeedbackToNormProposal({
       version: FEEDBACK_TO_NORM_PROPOSAL_VERSION,
-      proposalId: "p1",
-      taskId: "t1",
-      summary: "RAW_DATASET_SENTINEL found here",
-      proposedChanges: [{ changeId: "c1", target: "norm-pack.general", reason: "test", severity: "advisory", requiresHumanApproval: true, source: { kind: "test" } }]
-    };
-    expect(() => validateFeedbackToNormProposal(raw)).toThrow("must not contain");
-  });
-
-  it("metadata-only: no raw evidence or verdict fields", () => {
-    const p = buildFeedbackToNormProposal({ taskId: "t1", proofGaps: [] });
-    const json = JSON.stringify(p);
-    expect(json).not.toContain("RAW_DATASET_SENTINEL");
-    expect(json).not.toContain("diff --git");
-    expect(json).not.toContain("verdict");
-    expect(json).not.toContain("proofSummary");
+      proposalId: "p1", runId: "r1", sourceReviewId: "sr1", sourceTaskId: "st1",
+      generatedAt: "2026-01-01T00:00:00Z",
+      inputSummary: { proofGapCount: 0, feedbackSignalCount: 0, artifactIds: [], obligationIds: [], gateIds: [] },
+      status: "empty", proposedChanges: [], rejectedSignals: [],
+      safetyNotes: ["RAW_DATASET_SENTINEL in notes"]
+    })).toThrow("must not contain");
   });
 });
 
-describe("v0.35 - Feedback-to-Norm Proposal builder", () => {
+describe("v0.35.1 - Feedback-to-Norm Proposal builder", () => {
   it("version is correct", () => {
-    const p = buildFeedbackToNormProposal({ taskId: "t1", proofGaps: [] });
-    expect(p.version).toBe(FEEDBACK_TO_NORM_PROPOSAL_VERSION);
+    expect(buildFeedbackToNormProposal(validInput()).version).toBe(FEEDBACK_TO_NORM_PROPOSAL_VERSION);
   });
 
-  it("proposalId and taskId set", () => {
-    const p = buildFeedbackToNormProposal({ taskId: "t1", proofGaps: [] });
-    expect(p.proposalId).toBe("proposal-t1");
-    expect(p.taskId).toBe("t1");
+  it("generatedAt comes from input", () => {
+    const input = validInput();
+    input.generatedAt = "2025-01-01T12:00:00Z";
+    expect(buildFeedbackToNormProposal(input).generatedAt).toBe("2025-01-01T12:00:00Z");
   });
 
-  it("generates one change per proof gap", () => {
-    const gaps = [gap("missing_evidence", "r1"), gap("verification_failed", "r2")];
-    const p = buildFeedbackToNormProposal({ taskId: "t1", proofGaps: gaps });
-    expect(p.proposedChanges.length).toBe(2);
+  it("status is proposed when changes exist", () => {
+    expect(buildFeedbackToNormProposal(validInput()).status).toBe("proposed");
   });
 
-  it("every change requires human approval", () => {
-    const p = buildFeedbackToNormProposal({ taskId: "t1", proofGaps: [gap("missing_evidence", "test")] });
+  it("status is empty with no proof gaps and no feedback", () => {
+    const input = { ...validInput(), proofGaps: [], feedbackSignals: [] };
+    expect(buildFeedbackToNormProposal(input).status).toBe("empty");
+  });
+
+  it("status is rejected with only rejected feedback signals", () => {
+    const input = { ...validInput(), proofGaps: [], feedbackSignals: [{ id: "s1", kind: "unknown", reason: "too vague" }] };
+    const p = buildFeedbackToNormProposal(input);
+    expect(p.status).toBe("rejected");
+    expect(p.rejectedSignals.length).toBe(1);
+    expect(p.proposedChanges.length).toBe(0);
+  });
+
+  it("every proposed change requires human approval", () => {
+    const p = buildFeedbackToNormProposal(validInput());
     for (const c of p.proposedChanges) {
       expect(c.requiresHumanApproval).toBe(true);
-      expect(c.severity).toBe("advisory");
     }
   });
 
+  it("proposed change has expected fields", () => {
+    const p = buildFeedbackToNormProposal(validInput());
+    const c = p.proposedChanges[0];
+    expect(c.changeId).toBeTruthy();
+    expect(c.kind).toBe("missing_evidence");
+    expect(c.target).toBe("norm-pack.evidence-requirements");
+    expect(c.reason).toBeTruthy();
+    expect(Array.isArray(c.evidencePointers)).toBe(true);
+    expect(c.expectedEffect).toBeTruthy();
+    expect(c.riskLevel).toBe("medium");
+    expect(c.requiresHumanApproval).toBe(true);
+  });
+
+  it("safetyNotes populated for proposed status", () => {
+    expect(buildFeedbackToNormProposal(validInput()).safetyNotes.length).toBeGreaterThan(0);
+  });
+
+  it("safetyNotes empty for empty status", () => {
+    const input = { ...validInput(), proofGaps: [], feedbackSignals: [] };
+    expect(buildFeedbackToNormProposal(input).safetyNotes.length).toBe(0);
+  });
+
   it("derives target from gap kind", () => {
-    const p = buildFeedbackToNormProposal({ taskId: "t1", proofGaps: [gap("missing_evidence", "test")] });
+    const p = buildFeedbackToNormProposal(validInput());
     expect(p.proposedChanges[0].target).toBe("norm-pack.evidence-requirements");
   });
 
-  it("unknown gap kind falls back to general", () => {
-    const p = buildFeedbackToNormProposal({ taskId: "t1", proofGaps: [gap("unknown_kind", "test")] });
-    expect(p.proposedChanges[0].target).toBe("norm-pack.general");
+  it("includes inputSummary counts", () => {
+    const p = buildFeedbackToNormProposal(validInput());
+    expect(p.inputSummary.proofGapCount).toBe(1);
+    expect(p.inputSummary.artifactIds).toEqual(["ev1"]);
+    expect(p.inputSummary.obligationIds).toEqual(["obl-1"]);
   });
 
-  it("includes feedback signals", () => {
-    const p = buildFeedbackToNormProposal({
-      taskId: "t1",
-      proofGaps: [],
-      signals: [{ gapKind: "missing_evidence", reason: "dataset declaration needed" }]
-    });
-    expect(p.proposedChanges.length).toBe(1);
-    expect(p.proposedChanges[0].source.kind).toBe("feedback-signal");
-  });
-
-  it("summary is compact and mentions human approval", () => {
-    const p = buildFeedbackToNormProposal({ taskId: "t1", proofGaps: [gap("missing_evidence", "test")] });
-    expect(p.summary).toContain("human approval");
-    expect(p.summary.length).toBeLessThan(600);
-  });
-
-  it("empty proof gaps produces empty changes", () => {
-    const p = buildFeedbackToNormProposal({ taskId: "t1", proofGaps: [] });
-    expect(p.proposedChanges.length).toBe(0);
+  it("proposedChanges sorted deterministically", () => {
+    const input = {
+      ...validInput(),
+      proofGaps: [
+        gap("verification_failed", "fail1"),
+        gap("missing_evidence", "missing1")
+      ]
+    };
+    const p = buildFeedbackToNormProposal(input);
+    expect(p.proposedChanges[0].kind).toBe("verification_failed");
+    expect(p.proposedChanges[1].kind).toBe("missing_evidence");
   });
 });

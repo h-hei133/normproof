@@ -1,23 +1,28 @@
-import type { FeedbackToNormProposalV0, ProposedChange } from "../contracts/feedback-to-norm-proposal-contracts.js";
+import type { FeedbackToNormProposalV0, ProposedChange, RejectedSignal } from "../contracts/feedback-to-norm-proposal-contracts.js";
 import { FEEDBACK_TO_NORM_PROPOSAL_VERSION } from "../contracts/feedback-to-norm-proposal-contracts.js";
 import { compactText, COMPACT_TEXT_MAX, COMPACT_SOURCE_DETAIL_MAX } from "../contracts/compact-text.js";
 import type { ProofGap } from "../core/proof-gaps.js";
 
-export type FeedbackSignal = {
-  /** Which proof gap kind triggered this signal. */
-  gapKind: string;
-  /** Compact reason — must not contain raw bodies. */
+export type CompactFeedbackSignal = {
+  id: string;
+  kind: string;
   reason: string;
 };
 
 export type BuildFeedbackProposalInput = {
-  taskId: string;
-  proofGaps: Pick<ProofGap, "kind" | "reason" | "obligationId">[];
-  signals?: FeedbackSignal[];
+  runId: string;
+  sourceReviewId: string;
+  sourceTaskId: string;
+  generatedAt: string;
+  proofGaps: Pick<ProofGap, "kind" | "reason" | "obligationId" | "requiredEvidenceIds">[];
+  feedbackSignals?: CompactFeedbackSignal[];
+  artifactIds?: string[];
+  obligationIds?: string[];
+  gateIds?: string[];
 };
 
-function deriveTarget(gapKind: string): string {
-  const targets: Record<string, string> = {
+function deriveTarget(kind: string): string {
+  const t: Record<string, string> = {
     missing_evidence: "norm-pack.evidence-requirements",
     missing_file: "norm-pack.file-requirements",
     verification_failed: "norm-pack.verification-rules",
@@ -30,59 +35,90 @@ function deriveTarget(gapKind: string): string {
     missing_claim_map: "norm-pack.claim-requirements",
     unreadable_file: "norm-pack.file-requirements",
   };
-  return targets[gapKind] ?? "norm-pack.general";
-}
-
-function deriveReason(gapKind: string, gapReason: string): string {
-  return compactText(
-    `Proof gap "${gapKind}" detected: ${gapReason}`,
-    COMPACT_TEXT_MAX,
-    "reason"
-  );
+  return t[kind] ?? "norm-pack.general";
 }
 
 export function buildFeedbackToNormProposal(input: BuildFeedbackProposalInput): FeedbackToNormProposalV0 {
-  const proposalId = `proposal-${input.taskId}`;
-  const proposedChanges: ProposedChange[] = [];
+  const signals = input.feedbackSignals ?? [];
+  const artifactIds = input.artifactIds ?? [];
+  const obligationIds = input.obligationIds ?? [];
+  const gateIds = input.gateIds ?? [];
 
-  // Derive proposed changes from proof gaps
+  const proposedChanges: ProposedChange[] = [];
+  const rejectedSignals: RejectedSignal[] = [];
+
+  // From proof gaps: all are actionable (compact metadata only)
   for (let i = 0; i < input.proofGaps.length; i++) {
     const gap = input.proofGaps[i];
     proposedChanges.push({
-      changeId: `${proposalId}-c${i + 1}`,
+      changeId: `ch-${input.runId}-${i + 1}`,
+      kind: gap.kind,
       target: deriveTarget(gap.kind),
-      reason: deriveReason(gap.kind, gap.reason),
-      severity: "advisory",
-      requiresHumanApproval: true,
-      source: {
-        kind: "proof-gap",
-        detail: compactText(gap.obligationId ?? gap.kind, COMPACT_SOURCE_DETAIL_MAX, "source.detail")
-      }
+      reason: compactText(gap.reason, COMPACT_TEXT_MAX, "reason"),
+          evidencePointers: (gap.requiredEvidenceIds ?? []).map((eid: string) =>
+        compactText(typeof eid === "string" ? eid : String(eid), COMPACT_SOURCE_DETAIL_MAX, "evidencePointer")),
+      expectedEffect: "Resolve proof gap by providing required evidence",
+      riskLevel: "medium",
+      requiresHumanApproval: true
     });
   }
 
-  // Append feedback signals
-  for (let i = 0; i < (input.signals ?? []).length; i++) {
-    const sig = input.signals![i];
-    proposedChanges.push({
-      changeId: `${proposalId}-s${i + 1}`,
-      target: deriveTarget(sig.gapKind),
-      reason: compactText(sig.reason, COMPACT_TEXT_MAX, "signal-reason"),
-      severity: "advisory",
-      requiresHumanApproval: true,
-      source: { kind: "feedback-signal" }
-    });
+  // Process feedback signals: weak/unsafe → rejected, otherwise → proposed
+  for (let i = 0; i < signals.length; i++) {
+    const sig = signals[i];
+    if (isWeakOrUnsafe(sig)) {
+      rejectedSignals.push({
+        signalId: sig.id,
+        reason: compactText(sig.reason, COMPACT_TEXT_MAX, "rejected")
+      });
+    } else {
+      proposedChanges.push({
+        changeId: `ch-${input.runId}-s${i + 1}`,
+        kind: sig.kind,
+        target: deriveTarget(sig.kind),
+        reason: compactText(sig.reason, COMPACT_TEXT_MAX, "reason"),
+        evidencePointers: [],
+        expectedEffect: "Incorporate feedback into norm requirements",
+        riskLevel: "low",
+        requiresHumanApproval: true
+      });
+    }
   }
+
+  // Status logic
+  const status =
+    proposedChanges.length > 0 ? "proposed" :
+    rejectedSignals.length > 0 ? "rejected" :
+    "empty";
 
   return {
     version: FEEDBACK_TO_NORM_PROPOSAL_VERSION,
-    proposalId,
-    taskId: compactText(input.taskId, COMPACT_SOURCE_DETAIL_MAX, "taskId"),
-    summary: compactText(
-      `Generated ${proposedChanges.length} proposed changes from ${input.proofGaps.length} proof gaps and ${(input.signals ?? []).length} feedback signals. All changes require human approval.`,
-      COMPACT_TEXT_MAX,
-      "summary"
-    ),
-    proposedChanges
+    proposalId: `proposal-${input.runId}`,
+    runId: compactText(input.runId, COMPACT_SOURCE_DETAIL_MAX, "runId"),
+    sourceReviewId: compactText(input.sourceReviewId, COMPACT_SOURCE_DETAIL_MAX, "sourceReviewId"),
+    sourceTaskId: compactText(input.sourceTaskId, COMPACT_SOURCE_DETAIL_MAX, "sourceTaskId"),
+    generatedAt: input.generatedAt,
+    inputSummary: {
+      proofGapCount: input.proofGaps.length,
+      feedbackSignalCount: signals.length,
+      artifactIds,
+      obligationIds,
+      gateIds
+    },
+    status,
+    proposedChanges,
+    rejectedSignals,
+    safetyNotes: status !== "proposed" ? [] : [
+      "All proposed changes require explicit human approval before application.",
+      "This proposal is advisory only and does not modify any norm pack.",
+      "Changes have not been validated against norm pack constraints."
+    ]
   };
+}
+
+function isWeakOrUnsafe(sig: CompactFeedbackSignal): boolean {
+  const weakKinds = new Set(["unknown", "unclear", "vague"]);
+  const unsafePatterns = ["RAW_", "SENTINEL", "raw", "injection"];
+  if (weakKinds.has(sig.kind)) return true;
+  return unsafePatterns.some((p) => sig.reason.includes(p));
 }

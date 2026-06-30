@@ -320,12 +320,19 @@ export async function runSidecarCheck(
   // Write feedback-to-norm-proposal.json — advisory only, requires human approval.
   // Does not mutate norm packs, close obligations, or decide terminal truth.
   const proposal = buildFeedbackToNormProposal({
-    taskId: input.runId,
+    runId: input.runId,
+    sourceReviewId: normReviewResult.reviewId,
+    sourceTaskId: normReviewInput.taskIR.taskId,
+    generatedAt: input.generatedAt ?? new Date().toISOString(),
     proofGaps: result.ledger.proofGaps.map((g) => ({
       kind: g.kind,
       reason: g.reason,
-      obligationId: g.obligationId
-    }))
+      obligationId: g.obligationId,
+      requiredEvidenceIds: (g as { requiredEvidenceIds?: string[] }).requiredEvidenceIds ?? []
+    })),
+    artifactIds: requiredEvidenceIds,
+    obligationIds: result.ledger.obligations.map((o) => o.id),
+    gateIds: []
   });
   validateFeedbackToNormProposal(proposal);
   const proposalContent = JSON.stringify(proposal, null, 2) + "\n";
