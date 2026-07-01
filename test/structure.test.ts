@@ -23,6 +23,7 @@ const EXPECTED_TEST_DIRS = [
   "core",
   "engine",
   "fixtures",
+  "guard",
   "legacy",
   "manifest",
   "policy",

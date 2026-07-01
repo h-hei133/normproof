@@ -1,21 +1,21 @@
-# v0.36.4 Goal: Final Structure Lock
+# v0.37 Goal: Public Surface Drift Lock
 
 Purpose:
 
-Finish the v0.36 cleanup line.
-Remove remaining structure exceptions and lock the final layout.
-Keep the change behavior-preserving.
+Align current public docs, tracked benchmark baselines, package scripts, and contract descriptions after v0.36 cleanup.
+This version fixes public-surface drift only.
+Do not add product features.
 
 Core rule:
 
-No product features.
-No public artifact renames.
-No proof, artifact, benchmark, or runtime behavior changes.
+Public docs, package scripts, contract constants, benchmark baselines, and public artifact descriptions must agree.
+Do not change proof behavior, artifact behavior, runtime behavior, or benchmark totals.
 
 Do not change:
 
 - RunInputs
-- sidecar contracts
+- sidecar input shape
+- sidecar result shape
 - public artifact paths
 - verdict semantics
 - ledger semantics
@@ -36,128 +36,75 @@ Do not change:
 - benchmark verdict totals
 - generated artifact meaning
 
-1. Remove final source flat exception.
-
-Clean src/adapters/pi-shadow.
+1. Align README with current code.
 
 Required:
 
-- remove src/adapters/pi-shadow from flat-directory exceptions
-- split files into stable small groups
-- keep package scripts working
-- keep CLI behavior unchanged
-- keep adapter responsibility as external entry, file handling, command handling, and host glue
-- do not move proof truth into adapters
-- do not let adapters call proof internals when a stable runtime path exists
+- update paths after v0.36 grouping
+- update package script examples after pi-shadow grouping
+- update sidecar contract version text to match code
+- update sidecar artifact path list to include all current public sidecar artifacts
+- explain which artifacts are proof truth, audit, advisory, diagnostic, or command envelope
+- keep README describing current behavior only
+- remove stale path or stale version statements
 
-Allowed target groups:
-
-- src/adapters/pi-shadow/cli
-- src/adapters/pi-shadow/capture
-- src/adapters/pi-shadow/check
-- src/adapters/pi-shadow/fixtures
-- src/adapters/pi-shadow/validation
-
-Use fewer groups if cleaner.
-Do not create empty groups.
-
-2. Align tests with final structure.
-
-Clean remaining flat test areas.
+2. Align tracked benchmark baselines.
 
 Required:
 
-- regroup test/engine to mirror src/engine groups
-- regroup test/runtime if needed
-- regroup test/benchmark so runner, cases, generated outputs, and assertions are distinct
-- keep all existing coverage
-- do not weaken tests
-- do not change fixtures only to pass tests
-- do not change benchmark totals
+- verify tracked software benchmark summary and report match current sidecar contract version and artifact paths
+- verify tracked cross-domain benchmark summary and report match current artifact paths
+- regenerate tracked benchmark outputs only through the existing benchmark commands if needed
+- keep software totals 2 proven, 3 not proven, 1 failed
+- keep cross-domain totals 4 proven, 18 not proven, 1 failed
+- do not hand-edit generated benchmark meaning
 
-Allowed target test groups:
-
-- test/engine/task
-- test/engine/gates
-- test/engine/artifacts
-- test/engine/proof
-- test/engine/audit
-- test/engine/evaluation
-- test/engine/advisory
-- test/runtime
-- test/benchmark/runners
-- test/benchmark/assertions
-- test/benchmark/cases
-- test/benchmark/generated
-
-Use only groups that are useful.
-
-3. Lock proof input compatibility.
-
-Add a lightweight test that proves engine compiled obligation documents remain assignable to core proof input shape.
+3. Add public surface guard coverage.
 
 Required:
 
-- no runtime behavior change
-- no generated artifact change
-- no new dependency
-- no duplicate contract owner
-- test must fail if engine compiled obligation shape drifts away from core proof input shape
+- add or update tests that compare README/public docs against package scripts, sidecar contract constants, and public artifact path constants
+- add or update tests that ensure tracked benchmark summaries do not carry stale sidecar contract versions
+- keep reserved wording scan active by code-point construction
+- keep structure guards from v0.36 locked
+- avoid brittle checks over prose that do not protect public behavior
 
-4. Lock final structure guards.
-
-Update test/structure.test.ts.
+4. Align documentation status.
 
 Required:
 
-- no oversized flat source exceptions remain unless explicitly justified in STRUCTURE.md
-- contracts grouping remains locked
-- engine grouping remains locked
-- engine proof closures grouping remains locked
-- adapter grouping remains locked
-- test grouping is locked where final groups exist
-- public artifact paths remain locked
-- reserved wording scan remains active by code-point construction
-- top-level src and test directory expectations remain stable
+- update docs status only if needed
+- keep active guidance order clear
+- keep archived or historical material non-current unless promoted by GOAL.md
+- do not revive old version plans or stale file layouts
 
-5. Update STRUCTURE.md.
-
-Record v0.36.4 completion.
-
-Required:
-
-- mark v0.36 cleanup line complete
-- list final src ownership
-- list final test ownership
-- state that no source flat exception remains unless explicitly justified
-- state that future work must not re-flatten contracts, engine, adapter, or test groups
-- state that future feature files must enter the correct stable group
-
-6. Allowed changes.
+5. Allowed changes.
 
 Allowed:
 
 - GOAL.md
-- STRUCTURE.md
-- src/adapters/pi-shadow/**
+- README.md
+- docs/DOCS_STATUS.md if needed
+- STRUCTURE.md if needed
+- package.json only if script text is demonstrably stale
 - test/**
-- import updates in affected source and tests
-- package.json only if script paths must change
+- test/benchmark/summary.json
+- test/benchmark/report.md
+- test/benchmark/cross-domain/summary.json
+- test/benchmark/cross-domain/report.md
 
 Not allowed:
 
-- contracts regrouping beyond import updates
-- engine regrouping beyond import updates
-- runtime regrouping beyond import updates
-- core regrouping beyond import updates or the compatibility test
-- public artifact rename
 - product feature work
+- contracts shape changes
+- source grouping changes
+- public artifact rename
 - new dependency
 - heavy custom tool
 - database, daemon, UI, server, or network service work
 - files or content containing user-specified reserved wording
 
-7. Verification.
+6. Verification.
 
 Run before completion:
 
@@ -177,4 +124,4 @@ gh run view
 
 If any check fails, fix it and rerun the full local verification list.
 Commit only after every item is complete and all checks pass.
-Use a concise commit message for v0.36.4 final structure lock.
+Use a concise commit message for v0.37 public surface drift lock.

@@ -14,7 +14,7 @@ Host final answers are evidence, but they are not enough to close blocking oblig
 
 ## Sidecar Check Contract
 
-NormProof exposes a host-neutral sidecar check contract through `src/contracts/sidecar-contracts.ts` and a narrow runtime wrapper in `src/runtime/sidecar-check-run.ts`.
+NormProof exposes a host-neutral sidecar check contract through `src/contracts/sidecar/sidecar-contracts.ts` and a narrow runtime wrapper in `src/runtime/sidecar-check-run.ts`.
 
 The current sidecar output contract version is `0.22.0`. This version includes `norm-review-result.json` in the stable artifact path map and rejects stale or unknown sidecar contract versions during output validation.
 
@@ -53,7 +53,17 @@ Stable public sidecar file-run artifact paths are:
 - `evidence/run-trace.jsonl`
 - `context-bundle.json`
 - `norm-review-result.json`
+- `feedback-to-norm-proposal.json`
 - `sidecar-result.json`
+
+Artifact categories:
+
+- **Proof truth**: `verdict.json`, `ledger.json` — machine verdict and proof accounting artifact.
+- **Audit artifacts**: `norm-review-result.json` — provenance audit, not proof evidence.
+- **Advisory artifacts**: `feedback-to-norm-proposal.json` — diagnostic advisory requiring human approval; does not mutate norm packs or close obligations.
+- **Diagnostics**: `open-obligations-summary.json`, `enforcement.json`, `report.md`, `evidence/run-trace.jsonl` — human-readable or structured diagnostic output.
+- **Command envelope**: `sidecar-result.json` — public command result contract.
+- **Compact bundle**: `context-bundle.json` — downstream compact context for external agent consumption.
 
 `sidecar-result.json` is a command result envelope, not proof evidence. It contains the sidecar contract name and version, verdict status when a proof result exists, artifact paths, context cost telemetry, host claim accounting, and command or contract errors when present. It exposes `artifactPaths.normReviewResult` — the path, not the body. It must not contain raw evidence content, report body, command output, diff content, or host final answer body.
 
@@ -128,7 +138,7 @@ Paper review uses the same generic claim map contract and generic claim binding 
 
 ## Context Bundle
 
-NormProof also exposes a compact context bundle contract in `src/contracts/context-bundle-contracts.ts`, with generation in `src/runtime/context-bundle.ts`. Sidecar runs write the validated bundle to `context-bundle.json` after verdict, ledger, enforcement, open-obligation summary, report, and trace artifacts are available.
+NormProof also exposes a compact context bundle contract in `src/contracts/artifacts/context-bundle-contracts.ts`, with generation in `src/runtime/context-bundle.ts`. Sidecar runs write the validated bundle to `context-bundle.json` after verdict, ledger, enforcement, open-obligation summary, report, and trace artifacts are available.
 
 The default external bundle mode is `blocking-only`. It includes terminal verdict status, terminal blocking gaps, open and failed blocking obligation cards, evidence cards related to terminal blockers, omitted context notes, next action request, and cost telemetry. `full-cards` mode remains available for callers that need all compact cards.
 
