@@ -1,6 +1,6 @@
 import type { RunInputs, EvidencePointer, ObligationStatus } from "../contracts/base/types.js";
 import type { ProofGapKind } from "./proof-gaps.js";
-import type { CompiledProofGap } from "../engine/proof/compiled-obligations.js";
+import type { ProofInputCompiledProofGap } from "./proof/proof-inputs.js";
 
 /**
  * Normalizes an evidence ID to underscore format.
@@ -58,7 +58,7 @@ export function isEvidencePresent(inputs: RunInputs, evId: string): boolean {
 /**
  * Maps a raw evidence error string to a structured proof gap kind and reason.
  */
-export function mapEvidenceErrorToGap(rawEvId: string, err: string): CompiledProofGap {
+export function mapEvidenceErrorToGap(rawEvId: string, err: string): ProofInputCompiledProofGap {
   let kind: ProofGapKind = "missing_evidence";
   let reason = `Required evidence ${rawEvId} failed: ${err}`;
 
@@ -88,7 +88,7 @@ export function mapEvidenceErrorToGap(rawEvId: string, err: string): CompiledPro
 export function getEvidenceErrorGap(
   inputs: RunInputs,
   evidenceIds: string[]
-): { status: ObligationStatus; reason: string; proofGap: CompiledProofGap } | undefined {
+): { status: ObligationStatus; reason: string; proofGap: ProofInputCompiledProofGap } | undefined {
   if (!inputs.evidences) return undefined;
   for (const rawEvId of evidenceIds) {
     const meta = lookupEvidencePointer(inputs, rawEvId);

@@ -13,11 +13,11 @@ import {
 import type { ClaimBindingRecord } from "./claim-binding.js";
 import type { ProofGap, ProofGapKind } from "./proof-gaps.js";
 import type { RunInputs, EvidenceAuthority, Verdict, EvidenceContentReader, EvidencePointer } from "../contracts/base/types.js";
-import type { TaskManifest, TaskMode } from "../manifest/task-manifest.js";
+import type { TaskMode } from "../contracts/base/contract-dto.js";
 import type {
-  CompiledObligationDocument,
-  VerificationCommandMatch
-} from "../engine/proof/compiled-obligations.js";
+  ProofInputCompiledObligationDocument,
+  ProofInputVerificationCommandMatch
+} from "./proof/proof-inputs.js";
 import { deriveVerdict, type VerdictDerivationSummary } from "./verdict-aggregator.js";
 
 export type LedgerStatus = "open" | "satisfied" | "failed" | "not_proven" | "waived";
@@ -52,8 +52,8 @@ export type ProofObligationLedger = {
     id: string;
     version: string;
   };
-  verificationCommandMatch?: VerificationCommandMatch;
-  compiledObligations?: CompiledObligationDocument;
+  verificationCommandMatch?: ProofInputVerificationCommandMatch;
+  compiledObligations?: ProofInputCompiledObligationDocument;
   obligationSourceSummary?: Record<string, number>;
   schemaContracts: ArtifactContractMetadata;
   evidenceRegistry: EvidenceRegistry;
@@ -75,9 +75,13 @@ export type ProofObligationLedger = {
 
 export type BuildProofLedgerOptions = {
   generatedAt?: string;
-  taskManifest?: TaskManifest;
+  taskManifest?: {
+    taskId: string;
+    mode: TaskMode;
+    allowsMutation: boolean;
+  };
   inputs?: RunInputs;
-  compiledObligations?: CompiledObligationDocument;
+  compiledObligations?: ProofInputCompiledObligationDocument;
   runMetadata?: unknown;
   enableLegacyFallback?: boolean;
 };
@@ -136,7 +140,7 @@ function ledgerObligationIdFor(compiledObligationId: string): string {
 }
 
 function compiledProofGapsByObligation(
-  compiledObligations: CompiledObligationDocument | undefined
+  compiledObligations: ProofInputCompiledObligationDocument | undefined
 ): Map<string, ProofGap[]> {
   const gaps = new Map<string, ProofGap[]>();
 
@@ -174,7 +178,7 @@ function compiledProofGapsByObligation(
 }
 
 function compiledClaimBindings(
-  compiledObligations: CompiledObligationDocument | undefined
+  compiledObligations: ProofInputCompiledObligationDocument | undefined
 ): LedgerClaimBindingRecord[] {
   const records: LedgerClaimBindingRecord[] = [];
 
@@ -309,7 +313,6 @@ export async function buildProofLedger(
 ): Promise<ProofObligationLedger> {
   const evidenceById = new Map(verdict.evidence.map((evidence) => [evidence.id, evidence]));
   const evidenceRegistry = await buildEvidenceRegistry(options.inputs ?? fallbackInputsFromVerdict(verdict), {
-    taskManifest: options.taskManifest,
     compiledObligations: options.compiledObligations,
     runMetadata: options.runMetadata,
     enableLegacyFallback: options.enableLegacyFallback

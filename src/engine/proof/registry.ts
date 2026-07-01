@@ -1,14 +1,14 @@
-import type { ClosureEvaluator } from "./types.js";
-import { evaluateFinalAnswerExists, evaluateFinalAnswerMentionsVerification } from "./final-answer.js";
-import { evaluateMutationPolicy, evaluateChangedFilesAccounted, evaluateVerificationCommandCaptured, evaluateNoNewFileMutationWhenMutationForbidden, evaluateControlledMutationEvidence } from "./mutation.js";
-import { evaluateVerificationPassed, evaluateManifestVerificationExecuted } from "./verification.js";
-import { evaluatePackageScriptsEvidence } from "./package-scripts.js";
-import { evaluateEvidencePresenceOnly } from "./presence.js";
+import type { ClosureEvaluator } from "./closures/types.js";
+import { evaluateFinalAnswerExists, evaluateFinalAnswerMentionsVerification } from "./closures/final-answer.js";
+import { evaluateMutationPolicy, evaluateChangedFilesAccounted, evaluateVerificationCommandCaptured, evaluateNoNewFileMutationWhenMutationForbidden, evaluateControlledMutationEvidence } from "./closures/mutation.js";
+import { evaluateVerificationPassed, evaluateManifestVerificationExecuted } from "./closures/verification.js";
+import { evaluatePackageScriptsEvidence } from "./closures/package-scripts.js";
+import { evaluateEvidencePresenceOnly } from "./closures/presence.js";
 import {
   evaluateDataAnalysisCausalClaims,
   evaluateDataAnalysisClaimMap,
   evaluateDataAnalysisReviewEvidence
-} from "./data-analysis-review.js";
+} from "./closures/data-analysis-review.js";
 import {
   evaluatePaperWritingCitationsBound,
   evaluatePaperWritingClaimEvidenceMap,
@@ -16,7 +16,7 @@ import {
   evaluatePaperWritingMajorClaims,
   evaluatePaperWritingNoveltyClaims,
   evaluatePaperWritingReviewEvidence
-} from "./paper-writing-review.js";
+} from "./closures/paper-writing-review.js";
 
 export const CLOSURE_EVALUATORS: Record<string, ClosureEvaluator> = {
   final_answer_exists: evaluateFinalAnswerExists,
@@ -41,4 +41,4 @@ export const CLOSURE_EVALUATORS: Record<string, ClosureEvaluator> = {
   paper_writing_novelty_claims: evaluatePaperWritingNoveltyClaims
 };
 
-export { verificationCommandMatch } from "./verification.js";
+export { verificationCommandMatch } from "./closures/verification.js";

@@ -1,7 +1,11 @@
-import type { CompiledObligation, CompiledProofGap, VerificationCommandMatch } from "../engine/proof/compiled-obligations.js";
 import type { EvidenceRegistry, EvidenceRegistryItem } from "./evidence-registry.js";
 import type { ProofGap, ProofGapKind } from "./proof-gaps.js";
 import { matchesEvidenceId, mapEvidenceErrorToGap } from "./evidence-helpers.js";
+import type {
+  ProofInputCompiledObligation as CompiledObligation,
+  ProofInputCompiledProofGap as CompiledProofGap,
+  ProofInputVerificationCommandMatch as VerificationCommandMatch
+} from "./proof/proof-inputs.js";
 
 import type { EvidenceAuthority } from "../contracts/base/types.js";
 

@@ -1,7 +1,7 @@
-import type { RunInputs, EvidenceContentReader } from "../../contracts/base/types.js";
-import type { TaskManifest } from "../../manifest/task-manifest.js";
-import type { CompiledObligation, EvaluatedObligation } from "./compiled-obligations.js";
-import { readEvidenceContent, readEvidenceContentTyped } from "../../contracts/base/interface-contracts.js";
+import type { RunInputs, EvidenceContentReader } from "../../../contracts/base/types.js";
+import type { TaskManifest } from "../../../manifest/task-manifest.js";
+import type { CompiledObligation, EvaluatedObligation } from "../compiled-obligations.js";
+import { readEvidenceContent, readEvidenceContentTyped } from "../../../contracts/base/interface-contracts.js";
 
 function hasContent(value: string | undefined): value is string {
   return typeof value === "string" && value.trim().length > 0;

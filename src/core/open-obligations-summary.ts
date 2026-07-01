@@ -1,8 +1,6 @@
 import type { Verdict, VerdictStatus } from "../contracts/base/types.js";
 import type { ProofObligationLedger, LedgerEvidenceBinding } from "./proof-ledger.js";
-import type { RepairPlan, RepairPlanItem } from "../policy/repair-plan.js";
-import type { EnforcementResult } from "../policy/enforcement-result.js";
-import type { EnforcementMode } from "../policy/enforcement-mode.js";
+import type { EnforcementMode } from "../contracts/base/contract-dto.js";
 import type { ProofGap, ProofGapKind } from "./proof-gaps.js";
 import {
   evaluateScopeHealth,
@@ -32,6 +30,27 @@ export type RepairItemSummary = {
   owner: string;
   priority: "high" | "medium" | "low";
   nextEvidenceNeeded: string;
+};
+
+export type OpenObligationsRepairPlanItem = {
+  id: string;
+  obligationId: string;
+  gapType: ProofGapKind;
+  owner: string;
+  priority: "high" | "medium" | "low";
+  nextEvidenceNeeded: string;
+};
+
+export type OpenObligationsRepairPlan = {
+  items: OpenObligationsRepairPlanItem[];
+  createdAt: string;
+};
+
+export type OpenObligationsEnforcementResult = {
+  mode: EnforcementMode;
+  wouldBlock: boolean;
+  didBlock: boolean;
+  createdAt: string;
 };
 
 export type OpenObligationsSummary = {
@@ -94,8 +113,8 @@ function requiredEvidenceIdsFromGap(gap: ProofGap): string[] {
 export function generateOpenObligationsSummary(inputs: {
   verdict: Verdict;
   ledger?: ProofObligationLedger;
-  repairPlan?: RepairPlan;
-  enforcement?: EnforcementResult;
+  repairPlan?: OpenObligationsRepairPlan;
+  enforcement?: OpenObligationsEnforcementResult;
 }): OpenObligationsSummary {
   const { verdict, ledger, repairPlan, enforcement } = inputs;
 
@@ -118,7 +137,7 @@ export function generateOpenObligationsSummary(inputs: {
   }
 
   // Group repair items by obligation id
-  const repairItemsByObligation = new Map<string, RepairPlanItem[]>();
+  const repairItemsByObligation = new Map<string, OpenObligationsRepairPlanItem[]>();
   if (repairPlan?.items) {
     for (const item of repairPlan.items) {
       const list = repairItemsByObligation.get(item.obligationId) ?? [];

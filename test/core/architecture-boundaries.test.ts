@@ -70,6 +70,15 @@ describe("architecture boundary tests", () => {
       await checkForbiddenImport(f, /\badapters\b/g, "Core must not import adapters");
     }
 
+    // Core must not import manifest, policy, benchmark, or engine grouped internals
+    for (const f of coreFiles) {
+      await checkForbiddenImport(
+        f,
+        /\b(manifest|policy|benchmark|engine\/proof|engine\/task|engine\/gates|engine\/artifacts|engine\/audit|engine\/evaluation|engine\/advisory)\b/g,
+        "Core must stay host-agnostic and must not import manifest, policy, benchmark, or grouped engine internals"
+      );
+    }
+
     // Contracts must not import adapters
     for (const f of contractsFiles) {
       await checkForbiddenImport(f, /\badapters\b/g, "Contracts must not import adapters");
@@ -102,6 +111,14 @@ describe("architecture boundary tests", () => {
     for (const f of adaptersFiles) {
       await checkForbiddenImport(f, /_internal\b/g, "Adapters must not import internal proof helpers");
     }
+
+    // Virtual host adapter must use the runtime flow instead of proof internals when running a check
+    const virtualRunnerPath = join(srcRoot, "adapters", "virtual-host", "virtual-runner.ts");
+    await checkForbiddenImport(
+      virtualRunnerPath,
+      /\b(engine\/proof\/norm-engine|core\/proof-ledger|core\/open-obligations-summary|policy\/enforcement-policy)\b/g,
+      "virtual-host adapter must call the stable runtime check flow instead of proof internals"
+    );
 
     // evidence-binding.ts must not import TaskManifest or wildcard-matcher
     const evidenceBindingPath = join(srcRoot, "core", "evidence-binding.ts");

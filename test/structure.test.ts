@@ -33,8 +33,7 @@ const EXPECTED_TEST_DIRS = [
 const PREFERRED_FLAT_FILE_LIMIT = 8;
 
 const FLAT_DIRECTORY_EXCEPTIONS = {
-  "src/adapters/pi-shadow": 10,
-  "src/engine/proof": 11
+  "src/adapters/pi-shadow": 10
 } as const;
 
 const EXPECTED_CONTRACT_DIRS = [
@@ -54,6 +53,10 @@ const EXPECTED_ENGINE_DIRS = [
   "gates",
   "proof",
   "task"
+];
+
+const EXPECTED_ENGINE_PROOF_DIRS = [
+  "closures"
 ];
 
 const CLEAN_TS_FILE_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)*\.ts$/;
@@ -174,6 +177,7 @@ describe("structure baseline", () => {
 
   it("keeps engine files grouped by v0.36.2 responsibility", async () => {
     expect(await directoryNames("src/engine")).toEqual(EXPECTED_ENGINE_DIRS);
+    expect(await directoryNames("src/engine/proof")).toEqual(EXPECTED_ENGINE_PROOF_DIRS);
 
     const rootFiles = (await readdir("src/engine", { withFileTypes: true }))
       .filter((entry) => entry.isFile())
@@ -181,6 +185,17 @@ describe("structure baseline", () => {
       .sort();
 
     expect(rootFiles).toEqual(["index.ts"]);
+
+    const proofRootFiles = (await readdir("src/engine/proof", { withFileTypes: true }))
+      .filter((entry) => entry.isFile())
+      .map((entry) => entry.name)
+      .sort();
+
+    expect(proofRootFiles).toEqual([
+      "compiled-obligations.ts",
+      "norm-engine.ts",
+      "registry.ts"
+    ]);
   });
 
   it("keeps public artifact path constants unchanged", () => {

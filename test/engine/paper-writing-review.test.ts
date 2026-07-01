@@ -299,7 +299,7 @@ describe("paper-writing-review-v0 norm pack", () => {
         return { content: null };
       };
 
-      const { evaluatePaperWritingCitationsBound } = await import("../../src/engine/proof/paper-writing-review.js");
+      const { evaluatePaperWritingCitationsBound } = await import("../../src/engine/proof/closures/paper-writing-review.js");
       return await evaluatePaperWritingCitationsBound(compiledObligation as unknown as CompiledObligation, inputs, task, reader);
     };
 
@@ -417,7 +417,7 @@ describe("paper-writing-review-v0 norm pack", () => {
       return { content: null };
     };
 
-    const { evaluatePaperWritingUnsupportedClaims } = await import("../../src/engine/proof/paper-writing-review.js");
+    const { evaluatePaperWritingUnsupportedClaims } = await import("../../src/engine/proof/closures/paper-writing-review.js");
     const result = await evaluatePaperWritingUnsupportedClaims(compiledObligation as unknown as CompiledObligation, inputs, task, reader);
 
     expect(result.status).toBe("missing");

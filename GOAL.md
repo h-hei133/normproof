@@ -1,24 +1,16 @@
-# v0.36.2 Goal: Engine Grouping Cleanup
+# v0.36.3 Goal: Runtime Adapter Core Boundary Cleanup
 
 Purpose:
 
-Group src/engine by stable responsibility and remove the engine flat-directory pileup.
-Also fix the v0.36.1 reserved wording guard gap.
-This is a cleanup-only version.
-
-Base:
-
-Use STRUCTURE.md as the cleanup baseline.
-Update STRUCTURE.md only where v0.36.2 completion state must be recorded.
+Clean runtime, adapters, and core boundaries after contracts and engine grouping.
+Keep this cleanup small, strict, and behavior-preserving.
 
 Core rule:
 
-Move and regroup engine files only.
-Do not change runtime semantics.
-Do not change proof truth.
-Do not change artifact truth.
-Do not change benchmark truth.
+Do not change product behavior.
 Do not add product features.
+Do not rename public artifacts.
+Do not change proof, artifact, or benchmark truth.
 
 Do not change:
 
@@ -44,187 +36,126 @@ Do not change:
 - benchmark verdict totals
 - generated artifact meaning
 
-1. Create engine groups.
+1. Clean runtime boundary.
 
-Regroup src/engine into stable subdirectories.
+Runtime must remain run orchestration.
 
-Required target groups:
+Allowed:
 
-- src/engine/task
-- src/engine/gates
-- src/engine/artifacts
-- src/engine/proof
-- src/engine/audit
-- src/engine/evaluation
-- src/engine/advisory
+- split runtime helpers only when it reduces mixed responsibility
+- move runtime-only helpers within src/runtime
+- update imports
+- add small boundary tests
 
-Suggested ownership:
+Required:
 
-task:
-- Task Intermediate Representation builder and directly related task-shaping logic
+- runtime must not import adapters
+- runtime must not decide host-specific file policy
+- runtime must not own CLI behavior
+- runtime must not become a dumping area for artifact-specific builders already owned by engine or contracts
 
-gates:
-- Gate Engine and gate evaluation logic
+2. Clean adapter boundary.
 
-artifacts:
-- Artifact Requirement Compiler
-- NormReviewResult builder
+Adapters must remain external entry and file or CLI glue.
 
-proof:
-- norm engine
-- compiled obligations
-- closure logic
+Allowed:
 
-audit:
-- Audit Replay
+- keep adapter-owned file reading, command execution, CLI handling, and host glue in adapters
+- update imports after previous grouping
+- simplify adapter imports when they point through stable runtime or contract surfaces
 
-evaluation:
-- Benchmark Metrics builder
+Required:
 
-advisory:
-- Feedback-to-Norm Proposal builder
+- adapters must not decide proof truth
+- adapters must not close obligations
+- adapters must not compute verdict semantics directly
+- adapters must not bypass runtime to call proof internals when a stable runtime path exists
 
-2. Keep imports explicit.
+3. Clean core boundary.
 
-Update all affected imports in source and tests.
+Core must remain host-agnostic proof state and proof mechanics.
 
-Rules:
+Allowed:
 
-- no compatibility shim files unless absolutely necessary
-- no duplicate long-lived wrappers
-- no broad aliasing layer
-- no circular engine imports
-- no hidden ownership through wildcard chains
-- prefer direct grouped imports in internal source
-- if an engine barrel is added, it must be tiny, explicit, and stable
+- move core-only helpers within src/core if needed
+- add boundary tests
+- update imports
 
-3. Preserve behavior exactly.
+Required:
 
-Moving files must not change:
+- core must not import runtime, adapters, benchmark, manifest, or policy
+- core must not know sidecar file paths
+- core must not know CLI behavior
+- core must not know benchmark generated output
+- core must not depend on engine grouping internals
 
-- exported type names
-- exported function names
-- builder outputs
-- validation behavior
-- proof closure behavior
-- gate status behavior
-- task IR output
-- artifact requirement output
-- NormReviewResult output
-- Audit Replay output
-- Benchmark Metrics output
-- Feedback-to-Norm Proposal output
-- serialized JSON field names
-- required fields
-- optional fields
-- enum values
-- status values
-- compactness rules
-- raw-content rejection rules
+4. Address known structure leftovers.
 
-4. Update tests only for imports and structure.
+Resolve or explicitly document any remaining flat-directory exception.
 
-Move or update tests only where needed to follow the new engine grouping.
+Required:
 
-Rules:
-
-- do not weaken tests
-- do not delete coverage
-- do not change fixtures only to make tests pass
-- do not change generated artifacts except through normal benchmark commands
-- keep benchmark totals unchanged
+- review src/engine/proof flat exception
+- if safe, split it into a small stable subdirectory without behavior change
+- if not safe, keep it documented in STRUCTURE.md with a clear reason and planned owner
+- do not perform broad engine regrouping in this version
 
 5. Update structure guards.
 
-Update test/structure.test.ts and STRUCTURE.md to reflect v0.36.2 completion.
+Required:
 
-Required guard expectations:
-
-- src/engine root must no longer be an oversized flat exception
-- src/engine group directories must be present
-- src/contracts grouping must remain locked
-- public artifact path constants remain unchanged
-- top-level src and test directory expectations remain stable
-- filename rules remain enforced
-- reserved wording scan must cover all user-specified reserved wording using code-point construction so the reserved wording itself is never written literally in files
-- generated benchmark output may be excluded from wording scan if needed
-
-Reserved wording guard requirement:
-
-- cover code points 114,111,117,116,101
-- cover code points 21442,32771
-- cover code points 23398,20064
-- cover code points 20854,20182,20179,24211,21517
-
-Do not write the decoded reserved wording in any file.
+- keep contracts grouping locked
+- keep engine grouping locked
+- keep public artifact path constants locked
+- keep reserved wording scan using code-point construction
+- add or tighten boundary checks for runtime, adapters, and core
+- keep top-level src and test directory expectations stable
+- avoid brittle checks that block v0.36.4 test and benchmark cleanup
 
 6. Update STRUCTURE.md.
 
-Record v0.36.2 completion state.
+Record v0.36.3 completion state.
 
-STRUCTURE.md must state:
+Required:
 
-- src/engine is grouped by stable responsibility
-- engine root contains only necessary stable entry files if any
+- runtime role is orchestration
+- adapters role is external entry and file or CLI glue
+- core role is host-agnostic proof state and proof mechanics
 - v0.36.1 contracts grouping remains complete
-- v0.36.3 will clean runtime, adapters, and core boundaries
-- v0.36.4 will align tests, benchmark, exports, names, and final structure lock
+- v0.36.2 engine grouping remains complete
+- v0.36.4 remains tests, benchmark, exports, names, and final structure lock
 
-7. Keep file names clean.
-
-New directories and files must be short, lowercase kebab-case, domain-neutral, and necessary.
-
-Allowed new directories:
-
-- src/engine/task
-- src/engine/gates
-- src/engine/artifacts
-- src/engine/proof
-- src/engine/audit
-- src/engine/evaluation
-- src/engine/advisory
-- matching test directories only if needed
-
-Do not add files or content containing the user-specified reserved wording.
-
-8. Allowed changes.
+7. Allowed changes.
 
 Allowed:
 
 - GOAL.md
 - STRUCTURE.md
-- src/engine/**
-- test/structure.test.ts
-- test/engine/** if needed
-- source and test files whose imports must change because engine files moved
-
-Allowed only for import updates:
-
-- src/adapters/**
 - src/runtime/**
+- src/adapters/**
 - src/core/**
-- src/manifest/**
-- src/policy/**
-- src/legacy/**
-- src/utils/**
-- test/**
+- test/runtime/**
+- test/adapters/**
+- test/core/**
+- test/structure.test.ts
+- import updates in affected source and tests
+- src/engine/proof/** only if resolving the documented flat exception safely
 
 Not allowed:
 
-- contracts regrouping beyond import path updates
-- runtime grouping
-- adapter grouping
-- core grouping
+- contracts regrouping beyond import updates
+- engine regrouping beyond the documented proof exception
 - benchmark layout cleanup beyond import updates
 - public artifact rename
 - product feature work
 - new dependency
 - heavy custom tool
 - database, daemon, UI, server, or network service work
+- files or content containing reserved wording
 
-9. Verification.
+8. Verification.
 
-Run all checks below and do not claim complete until every one passes:
+Run all checks before completion:
 
 npm run typecheck
 npm test
@@ -240,8 +171,6 @@ gh run watch
 gh run list --limit 5
 gh run view
 
-If any local check fails, fix it and rerun the full local verification list.
-If GitHub Actions fails, fix it, rerun the full local verification list, push, and rerun GitHub Actions.
-If GitHub Actions cannot be confirmed passing, report the exact output and do not claim CI passed.
-Commit only after every GOAL.md item is complete and all local checks pass.
-Use a concise commit message for v0.36.2 engine grouping cleanup.
+If any check fails, fix it and rerun the full local verification list.
+Commit only after every item is complete and all checks pass.
+Use a concise commit message for v0.36.3 runtime adapter core boundary cleanup.

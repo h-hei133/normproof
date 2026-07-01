@@ -20,14 +20,8 @@ import {
   type CheckInput,
   type CheckOutput
 } from "../../contracts/base/interface-contracts.js";
-import { readEvidenceContent } from "../../contracts/base/interface-contracts.js";
 import { parseTaskManifest } from "../../manifest/task-manifest.js";
-import { evaluateCompiledRun, compileNormProfile } from "../../engine/proof/norm-engine.js";
-import { loadNormProfile, DEFAULT_NORM_PROFILE_ID } from "../../manifest/norm-profile.js";
-import { buildProofLedger } from "../../core/proof-ledger.js";
-import { evaluateEnforcement } from "../../policy/enforcement-policy.js";
-import { generateOpenObligationsSummary } from "../../core/open-obligations-summary.js";
-import { formatReport } from "../../runtime/report.js";
+import { runCheckFlow } from "../../runtime/check-run.js";
 import type { TaskMode } from "../../manifest/task-manifest.js";
 import type { RunInputs, EvidencePointer, EvidenceContentReader, EvidenceContentResult } from "../../contracts/base/types.js";
 
@@ -103,26 +97,24 @@ export async function runVirtualHost(scenarioDirInput: string): Promise<void> {
 
   const initInput = validateInitInput(initInputRaw);
 
-  const manifest = parseTaskManifest(
-    JSON.stringify({
-      version: "0.5",
-      taskId: initInput.taskId,
-      workspace: initInput.workspace,
-      goal: initInput.goal,
-      allowsMutation: initInput.allowsMutation,
-      mode: initInput.mode ?? "software-dev",
-      enforcementMode: initInput.enforcementMode ?? "shadow",
-      verification: {
-        required: !!(initInput.verificationCommands && initInput.verificationCommands.length > 0),
-        commands: initInput.verificationCommands ?? []
-      },
-      constraints: {
-        includePatterns: initInput.includePatterns,
-        excludePatterns: initInput.excludePatterns
-      }
-    }),
-    "task.json"
-  );
+  const manifestText = JSON.stringify({
+    version: "0.5",
+    taskId: initInput.taskId,
+    workspace: initInput.workspace,
+    goal: initInput.goal,
+    allowsMutation: initInput.allowsMutation,
+    mode: initInput.mode ?? "software-dev",
+    enforcementMode: initInput.enforcementMode ?? "shadow",
+    verification: {
+      required: !!(initInput.verificationCommands && initInput.verificationCommands.length > 0),
+      commands: initInput.verificationCommands ?? []
+    },
+    constraints: {
+      includePatterns: initInput.includePatterns,
+      excludePatterns: initInput.excludePatterns
+    }
+  });
+  const manifest = parseTaskManifest(manifestText, "task.json");
 
   const initOutput = validateInitOutput({ manifest });
   await writeFile(join(scenarioDir, "task.json"), JSON.stringify(initOutput.manifest, null, 2) + "\n", "utf8");
@@ -251,95 +243,30 @@ export async function runVirtualHost(scenarioDirInput: string): Promise<void> {
 
   const checkInput = validateCheckInput(checkInputRaw);
 
-  const profile = await loadNormProfile(checkInput.taskManifest?.normProfile ?? DEFAULT_NORM_PROFILE_ID);
-  const compiledRun = await evaluateCompiledRun(
-    checkInput.inputs,
-    compileNormProfile(profile, checkInput.taskManifest!),
-    checkInput.taskManifest!,
-    fsEvidenceReader
-  );
-
-  const ledger = await buildProofLedger(compiledRun.verdict, fsEvidenceReader, {
-    taskManifest: checkInput.taskManifest,
-    inputs: checkInput.inputs,
-    compiledObligations: compiledRun.compiledObligations
+  const runtimeOutput = await runCheckFlow({
+    runId: checkInput.inputs.runId,
+    taskText: checkInput.inputs.taskText,
+    taskAllowsMutation: checkInput.inputs.taskAllowsMutation ?? initInput.allowsMutation,
+    evidences: checkInput.inputs.evidences ?? {},
+    manifestText,
+    enforcementModeOption: checkInput.taskManifest?.enforcementMode,
+    reader: fsEvidenceReader,
+    artifactWriter: async (relativePath, content) => {
+      await writeFile(join(scenarioDir, relativePath), content, "utf8");
+    },
+    logger
   });
-
-  const enforcement = evaluateEnforcement(compiledRun.verdict, {
-    mode: checkInput.taskManifest?.enforcementMode ?? "shadow",
-    repairPlanAvailable: false
-  });
-
-  const summary = generateOpenObligationsSummary({
-    verdict: compiledRun.verdict,
-    ledger,
-    enforcement
-  });
-
-  const finalAnswerSize = runInputs.evidences?.["host_final_answer"]?.present
-    ? runInputs.evidences["host_final_answer"].byteSize
-    : 0;
-
-  const gitStatusSize = runInputs.evidences?.["git_status"]?.present
-    ? runInputs.evidences["git_status"].byteSize
-    : 0;
-
-  const gitDiffSize = runInputs.evidences?.["git_diff"]?.present
-    ? runInputs.evidences["git_diff"].byteSize
-    : 0;
-
-  const verificationCommand = runInputs.evidences?.["verification_command"]?.present
-    ? await readEvidenceContent(runInputs, "verification_command", fsEvidenceReader, "virtual_run")
-    : undefined;
-
-  const verificationExitCode = runInputs.evidences?.["verification_exit_code"]?.present
-    ? (await readEvidenceContent(runInputs, "verification_exit_code", fsEvidenceReader, "virtual_run")).trim()
-    : undefined;
-
-  const contextVolume =
-    (runInputs.taskText?.length ?? 0) +
-    finalAnswerSize +
-    gitStatusSize +
-    gitDiffSize;
-  const toolsInvoked = verificationCommand
-    ? [{ command: verificationCommand, exitCode: verificationExitCode }]
-    : [];
-  logger.info("virtual-runner", "Harness Check Event Trace", {
-    model: "virtual-host-model",
-    normProfile: initOutput.manifest.normProfile ?? DEFAULT_NORM_PROFILE_ID,
-    contextVolume,
-    tools: toolsInvoked,
-    gateStatus: {
-      mode: initOutput.manifest.enforcementMode ?? "shadow",
-      wouldBlock: enforcement.wouldBlock,
-      didBlock: enforcement.didBlock
-    }
-  });
-
-  const report = formatReport(compiledRun.verdict, {
-    taskManifest: checkInput.taskManifest,
-    ledger,
-    enforcement,
-    openObligationsSummary: summary
-  });
+  const report = await readFile(join(scenarioDir, "report.md"), "utf8");
 
   const checkOutputRaw: CheckOutput = {
-    verdict: compiledRun.verdict,
-    ledger,
-    enforcement,
-    summary,
+    verdict: runtimeOutput.verdict,
+    ledger: runtimeOutput.ledger,
+    enforcement: runtimeOutput.enforcement,
+    summary: runtimeOutput.openObligationsSummary,
     report
   };
 
   const checkOutput = validateCheckOutput(checkOutputRaw);
-
-  // Write outputs
-  await writeFile(join(scenarioDir, "verdict.json"), JSON.stringify(checkOutput.verdict, null, 2) + "\n", "utf8");
-  await writeFile(join(scenarioDir, "ledger.json"), JSON.stringify(checkOutput.ledger, null, 2) + "\n", "utf8");
-  await writeFile(join(scenarioDir, "enforcement.json"), JSON.stringify(checkOutput.enforcement, null, 2) + "\n", "utf8");
-  await writeFile(join(scenarioDir, "open-obligations-summary.json"), JSON.stringify(checkOutput.summary, null, 2) + "\n", "utf8");
-  await writeFile(join(scenarioDir, "report.md"), checkOutput.report, "utf8");
-  await logger.writeTraceFile(join(scenarioDir, "evidence/run-trace.jsonl"));
 
   console.log(`Simulation completed successfully for scenario: ${scenario.taskId}`);
   console.log(`Verdict: ${checkOutput.verdict.status}`);

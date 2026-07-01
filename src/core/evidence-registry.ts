@@ -1,5 +1,5 @@
-import type { TaskManifest } from "../manifest/task-manifest.js";
 import type { RunInputs, EvidenceAuthority } from "../contracts/base/types.js";
+import type { ProofInputCompiledObligationDocument } from "./proof/proof-inputs.js";
 
 export type EvidenceKind = string;
 
@@ -25,11 +25,8 @@ export type EvidenceRegistry = {
   };
 };
 
-import type { CompiledObligationDocument } from "../engine/proof/compiled-obligations.js";
-
 export type BuildEvidenceRegistryOptions = {
-  taskManifest?: TaskManifest;
-  compiledObligations?: CompiledObligationDocument;
+  compiledObligations?: ProofInputCompiledObligationDocument;
   knownKinds?: string[];
   runMetadata?: unknown;
   enableLegacyFallback?: boolean;
