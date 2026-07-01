@@ -67,6 +67,7 @@ export type CrossDomainCaseResult = {
   manualCorrectionNeeded: boolean;
   nextAction: ContextBundleNextActionRequest;
   repairUsefulness: RepairUsefulnessMetrics;
+  sidecarContract: { name: string; version: string };
 };
 
 export type RepairUsefulnessSummary = {
@@ -312,7 +313,11 @@ async function executeCase(
     artifactStatusConsistent,
     manualCorrectionNeeded: !!benchmarkCase.expected.manualCorrectionNeeded,
     nextAction: contextBundle.nextActionRequest,
-    repairUsefulness
+    repairUsefulness,
+    sidecarContract: {
+      name: "normproof.sidecar.check-run",
+      version: "0.22.0"
+    }
   };
 }
 

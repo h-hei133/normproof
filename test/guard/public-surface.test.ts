@@ -96,14 +96,12 @@ describe("v0.37.1 - Public surface contract guard", () => {
   it("benchmark summaries: every cases[].sidecarContract.version equals SIDECAR_CONTRACT_VERSION", async () => {
     for (const [path, label] of [[SOFTWARE_SUMMARY, "software"], [CROSS_DOMAIN_SUMMARY, "cross-domain"]] as const) {
       const sw = await readJson(path) as Record<string, unknown>;
-      if (!Array.isArray(sw.cases)) continue;
+      if (!Array.isArray(sw.cases)) throw new Error(`missing cases array in ${label}`);
       for (let i = 0; i < sw.cases.length; i++) {
         const c = sw.cases[i] as Record<string, unknown>;
         const sc = c.sidecarContract as Record<string, unknown> | undefined;
-        // Only check if sidecarContract is present (software benchmark has it, cross-domain may not)
-        if (sc) {
-          checkSidecarVersion(sc.version, `${label} summary cases[${i}]`);
-        }
+        if (!sc) throw new Error(`${label} summary cases[${i}] missing sidecarContract`);
+        checkSidecarVersion(sc.version, `${label} summary cases[${i}]`);
       }
     }
   });

@@ -68,6 +68,10 @@
         "hostFinalAnswerExcludedFromRequestedProof": true,
         "deniedOrUnreadableEvidenceIdentityPreserved": true,
         "manualCorrectionNeeded": false
+      },
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.22.0"
       }
     },
     {
@@ -159,6 +163,10 @@
         "hostFinalAnswerExcludedFromRequestedProof": true,
         "deniedOrUnreadableEvidenceIdentityPreserved": true,
         "manualCorrectionNeeded": true
+      },
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.22.0"
       }
     },
     {
@@ -199,6 +207,10 @@
         "hostFinalAnswerExcludedFromRequestedProof": true,
         "deniedOrUnreadableEvidenceIdentityPreserved": true,
         "manualCorrectionNeeded": false
+      },
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.22.0"
       }
     },
     {
@@ -253,6 +265,10 @@
         "hostFinalAnswerExcludedFromRequestedProof": true,
         "deniedOrUnreadableEvidenceIdentityPreserved": true,
         "manualCorrectionNeeded": true
+      },
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.22.0"
       }
     },
     {
@@ -336,6 +352,10 @@
         "hostFinalAnswerExcludedFromRequestedProof": true,
         "deniedOrUnreadableEvidenceIdentityPreserved": true,
         "manualCorrectionNeeded": true
+      },
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.22.0"
       }
     },
     {
@@ -411,6 +431,10 @@
         "hostFinalAnswerExcludedFromRequestedProof": true,
         "deniedOrUnreadableEvidenceIdentityPreserved": true,
         "manualCorrectionNeeded": true
+      },
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.22.0"
       }
     },
     {
@@ -448,6 +472,10 @@
         "hostFinalAnswerExcludedFromRequestedProof": true,
         "deniedOrUnreadableEvidenceIdentityPreserved": true,
         "manualCorrectionNeeded": false
+      },
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.22.0"
       }
     },
     {
@@ -493,6 +521,10 @@
         "hostFinalAnswerExcludedFromRequestedProof": true,
         "deniedOrUnreadableEvidenceIdentityPreserved": true,
         "manualCorrectionNeeded": false
+      },
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.22.0"
       }
     },
     {
@@ -538,6 +570,10 @@
         "hostFinalAnswerExcludedFromRequestedProof": true,
         "deniedOrUnreadableEvidenceIdentityPreserved": true,
         "manualCorrectionNeeded": false
+      },
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.22.0"
       }
     },
     {
@@ -583,6 +619,10 @@
         "hostFinalAnswerExcludedFromRequestedProof": true,
         "deniedOrUnreadableEvidenceIdentityPreserved": true,
         "manualCorrectionNeeded": false
+      },
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.22.0"
       }
     },
     {
@@ -632,6 +672,10 @@
         "hostFinalAnswerExcludedFromRequestedProof": true,
         "deniedOrUnreadableEvidenceIdentityPreserved": true,
         "manualCorrectionNeeded": false
+      },
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.22.0"
       }
     },
     {
@@ -682,6 +726,10 @@
         "hostFinalAnswerExcludedFromRequestedProof": true,
         "deniedOrUnreadableEvidenceIdentityPreserved": true,
         "manualCorrectionNeeded": false
+      },
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.22.0"
       }
     },
     {
@@ -752,6 +800,10 @@
         "hostFinalAnswerExcludedFromRequestedProof": true,
         "deniedOrUnreadableEvidenceIdentityPreserved": true,
         "manualCorrectionNeeded": false
+      },
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.22.0"
       }
     },
     {
@@ -822,6 +874,10 @@
         "hostFinalAnswerExcludedFromRequestedProof": true,
         "deniedOrUnreadableEvidenceIdentityPreserved": true,
         "manualCorrectionNeeded": false
+      },
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.22.0"
       }
     },
     {
@@ -859,6 +915,10 @@
         "hostFinalAnswerExcludedFromRequestedProof": true,
         "deniedOrUnreadableEvidenceIdentityPreserved": true,
         "manualCorrectionNeeded": false
+      },
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.22.0"
       }
     },
     {
@@ -913,6 +973,10 @@
         "hostFinalAnswerExcludedFromRequestedProof": true,
         "deniedOrUnreadableEvidenceIdentityPreserved": true,
         "manualCorrectionNeeded": false
+      },
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.22.0"
       }
     },
     {
@@ -963,6 +1027,10 @@
         "hostFinalAnswerExcludedFromRequestedProof": true,
         "deniedOrUnreadableEvidenceIdentityPreserved": true,
         "manualCorrectionNeeded": false
+      },
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.22.0"
       }
     },
     {
@@ -1012,6 +1080,10 @@
         "hostFinalAnswerExcludedFromRequestedProof": true,
         "deniedOrUnreadableEvidenceIdentityPreserved": true,
         "manualCorrectionNeeded": false
+      },
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.22.0"
       }
     },
     {
@@ -1061,6 +1133,10 @@
         "hostFinalAnswerExcludedFromRequestedProof": true,
         "deniedOrUnreadableEvidenceIdentityPreserved": true,
         "manualCorrectionNeeded": false
+      },
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.22.0"
       }
     },
     {
@@ -1107,6 +1183,10 @@
         "hostFinalAnswerExcludedFromRequestedProof": true,
         "deniedOrUnreadableEvidenceIdentityPreserved": true,
         "manualCorrectionNeeded": false
+      },
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.22.0"
       }
     },
     {
@@ -1162,6 +1242,10 @@
         "hostFinalAnswerExcludedFromRequestedProof": true,
         "deniedOrUnreadableEvidenceIdentityPreserved": true,
         "manualCorrectionNeeded": false
+      },
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.22.0"
       }
     },
     {
@@ -1230,6 +1314,10 @@
         "hostFinalAnswerExcludedFromRequestedProof": true,
         "deniedOrUnreadableEvidenceIdentityPreserved": true,
         "manualCorrectionNeeded": false
+      },
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.22.0"
       }
     },
     {
@@ -1293,6 +1381,10 @@
         "hostFinalAnswerExcludedFromRequestedProof": true,
         "deniedOrUnreadableEvidenceIdentityPreserved": true,
         "manualCorrectionNeeded": false
+      },
+      "sidecarContract": {
+        "name": "normproof.sidecar.check-run",
+        "version": "0.22.0"
       }
     }
   ]
