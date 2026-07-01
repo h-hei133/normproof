@@ -1,31 +1,59 @@
 import { describe, expect, it } from "vitest";
 import { readFile } from "node:fs/promises";
 import { SIDECAR_ARTIFACT_PATHS, SIDECAR_CONTRACT_VERSION } from "../../src/contracts/sidecar/sidecar-contracts.js";
+import { SIDECAR_RESULT_ARTIFACT_PATHS } from "../../src/contracts/sidecar/sidecar-result-contracts.js";
 
 async function readLines(path: string): Promise<string> {
   return readFile(path, "utf8");
 }
 
-const ALL_ARTIFACT_KEYS: Record<string, string> = {
-  verdict: "verdict.json",
-  ledger: "ledger.json",
-  enforcement: "enforcement.json",
-  openObligationsSummary: "open-obligations-summary.json",
-  report: "report.md",
-  runTrace: "evidence/run-trace.jsonl",
-  contextBundle: "context-bundle.json",
-  normReviewResult: "norm-review-result.json",
-  feedbackToNormProposal: "feedback-to-norm-proposal.json",
-};
+async function readJson(path: string): Promise<unknown> {
+  return JSON.parse(await readLines(path));
+}
 
-describe("v0.37 - Public surface contract guard", () => {
-  it("sidecar artifact paths match expected canonical set", () => {
-    const paths = SIDECAR_ARTIFACT_PATHS as Record<string, string>;
-    const keys = Object.keys(paths).sort();
-    const expectedKeys = Object.keys(ALL_ARTIFACT_KEYS).sort();
-    expect(keys).toEqual(expectedKeys);
-    for (const k of expectedKeys) {
-      expect(paths[k]).toBe(ALL_ARTIFACT_KEYS[k]);
+const STALE_VERSIONS = ["0.21.0", "0.21.1", "0.21.2", "0.20.0", "0.19.0"];
+const SOFTWARE_SUMMARY = "test/benchmark/summary.json";
+const CROSS_DOMAIN_SUMMARY = "test/benchmark/cross-domain/summary.json";
+const SOFTWARE_REPORT = "test/benchmark/report.md";
+const CROSS_DOMAIN_REPORT = "test/benchmark/cross-domain/report.md";
+
+function checkSidecarVersion(version: unknown, label: string) {
+  if (version === undefined || version === null) {
+    throw new Error(`${label}: sidecarContract.version is missing`);
+  }
+  expect(version).toBe(SIDECAR_CONTRACT_VERSION);
+}
+
+function checkStaleVersionText(text: string, label: string) {
+  for (const v of STALE_VERSIONS) {
+    if (text.includes(v)) {
+      throw new Error(`${label}: contains stale sidecar version "${v}"`);
+    }
+  }
+}
+
+describe("v0.37.1 - Public surface contract guard", () => {
+  // --- Artifact path constants ---
+
+  it("SIDECAR_ARTIFACT_PATHS matches canonical set", () => {
+    expect(SIDECAR_ARTIFACT_PATHS).toEqual({
+      verdict: "verdict.json",
+      ledger: "ledger.json",
+      enforcement: "enforcement.json",
+      openObligationsSummary: "open-obligations-summary.json",
+      report: "report.md",
+      runTrace: "evidence/run-trace.jsonl",
+      contextBundle: "context-bundle.json",
+      normReviewResult: "norm-review-result.json",
+      feedbackToNormProposal: "feedback-to-norm-proposal.json",
+    });
+  });
+
+  it("SIDECAR_RESULT_ARTIFACT_PATHS includes sidecar-result.json", () => {
+    expect(SIDECAR_RESULT_ARTIFACT_PATHS.sidecarResult).toBe("sidecar-result.json");
+    // Must contain all SIDECAR_ARTIFACT_PATHS entries plus sidecarResult
+    for (const [k, v] of Object.entries(SIDECAR_ARTIFACT_PATHS)) {
+      expect((SIDECAR_RESULT_ARTIFACT_PATHS as Record<string, string>)[k]).toBe(v);
     }
   });
 
@@ -33,56 +61,72 @@ describe("v0.37 - Public surface contract guard", () => {
     expect(SIDECAR_CONTRACT_VERSION).toBe("0.22.0");
   });
 
+  // --- README checks ---
+
   it("README sidecar contract version matches source constant", async () => {
     const text = await readLines("README.md");
     expect(text).toContain(`version is \`${SIDECAR_CONTRACT_VERSION}\``);
   });
 
-  it("README lists all canonical artifact paths", async () => {
+  it("README lists all artifact paths from constants", async () => {
     const text = await readLines("README.md");
-    for (const path of Object.values(ALL_ARTIFACT_KEYS)) {
+    for (const path of Object.values(SIDECAR_RESULT_ARTIFACT_PATHS)) {
       expect(text).toContain(path);
     }
   });
 
-  it("README mentions correct artifact path source file", async () => {
+  it("README mentions correct source file paths", async () => {
     const text = await readLines("README.md");
     expect(text).toContain("src/contracts/sidecar/sidecar-contracts.ts");
-  });
-
-  it("README mentions correct context bundle contract path", async () => {
-    const text = await readLines("README.md");
     expect(text).toContain("src/contracts/artifacts/context-bundle-contracts.ts");
-  });
-
-  it("README mentions correct context bundle runtime path", async () => {
-    const text = await readLines("README.md");
     expect(text).toContain("src/runtime/context-bundle.ts");
   });
 
-  it("package.json sidecar:run script exists", async () => {
+  // --- Package scripts ---
+
+  it("package.json scripts exist", async () => {
     const text = await readLines("package.json");
     expect(text).toContain("\"sidecar:run\"");
-  });
-
-  it("package.json benchmark scripts exist", async () => {
-    const text = await readLines("package.json");
     expect(text).toContain("\"benchmark:run\"");
     expect(text).toContain("\"benchmark:cross-domain\"");
   });
 
-  it("tracked benchmark baselines exist", async () => {
-    await expect(readLines("test/benchmark/summary.json")).resolves.toBeDefined();
-    await expect(readLines("test/benchmark/report.md")).resolves.toBeDefined();
-    await expect(readLines("test/benchmark/cross-domain/summary.json")).resolves.toBeDefined();
-    await expect(readLines("test/benchmark/cross-domain/report.md")).resolves.toBeDefined();
-    await expect(readLines("test/benchmark/cross-domain/benchmark-metrics.json")).resolves.toBeDefined();
+  // --- Benchmark baseline recursive scan ---
+
+  it("benchmark summaries: every cases[].sidecarContract.version equals SIDECAR_CONTRACT_VERSION", async () => {
+    for (const [path, label] of [[SOFTWARE_SUMMARY, "software"], [CROSS_DOMAIN_SUMMARY, "cross-domain"]] as const) {
+      const sw = await readJson(path) as Record<string, unknown>;
+      if (!Array.isArray(sw.cases)) continue;
+      for (let i = 0; i < sw.cases.length; i++) {
+        const c = sw.cases[i] as Record<string, unknown>;
+        const sc = c.sidecarContract as Record<string, unknown> | undefined;
+        // Only check if sidecarContract is present (software benchmark has it, cross-domain may not)
+        if (sc) {
+          checkSidecarVersion(sc.version, `${label} summary cases[${i}]`);
+        }
+      }
+    }
   });
 
-  it("benchmark summary.json files reference correct sidecar contract", async () => {
-    const sw = JSON.parse(await readLines("test/benchmark/summary.json"));
-    expect(sw.sidecarContractVersion ?? "0.22.0").toBe("0.22.0");
-    const xd = JSON.parse(await readLines("test/benchmark/cross-domain/summary.json"));
-    expect(xd.sidecarContractVersion ?? "0.22.0").toBe("0.22.0");
+  // --- Stale version text scan ---
+
+  it("software benchmark report contains no stale sidecar version text", async () => {
+    const text = await readLines(SOFTWARE_REPORT);
+    checkStaleVersionText(text, SOFTWARE_REPORT);
+  });
+
+  it("cross-domain benchmark report contains no stale sidecar version text", async () => {
+    const text = await readLines(CROSS_DOMAIN_REPORT);
+    checkStaleVersionText(text, CROSS_DOMAIN_REPORT);
+  });
+
+  it("software benchmark summary contains no stale sidecar version text", async () => {
+    const text = await readLines(SOFTWARE_SUMMARY);
+    checkStaleVersionText(text, SOFTWARE_SUMMARY);
+  });
+
+  it("cross-domain benchmark summary contains no stale sidecar version text", async () => {
+    const text = await readLines(CROSS_DOMAIN_SUMMARY);
+    checkStaleVersionText(text, CROSS_DOMAIN_SUMMARY);
   });
 });
