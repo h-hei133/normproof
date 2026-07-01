@@ -1,12 +1,12 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { generateOpenObligationsSummary } from "../../core/open-obligations-summary.js";
-import { validateOpenObligationsSummaryArtifact } from "../../contracts/artifacts/artifact-contracts.js";
-import type { Verdict } from "../../contracts/base/types.js";
-import type { ProofObligationLedger } from "../../core/proof-ledger.js";
-import type { RepairPlan } from "../../policy/repair-plan.js";
-import type { EnforcementResult } from "../../policy/enforcement-result.js";
+import { generateOpenObligationsSummary } from "../../../core/open-obligations-summary.js";
+import { validateOpenObligationsSummaryArtifact } from "../../../contracts/artifacts/artifact-contracts.js";
+import type { Verdict } from "../../../contracts/base/types.js";
+import type { ProofObligationLedger } from "../../../core/proof-ledger.js";
+import type { RepairPlan } from "../../../policy/repair-plan.js";
+import type { EnforcementResult } from "../../../policy/enforcement-result.js";
 
 export async function runSummaryOpenCli(runDirInput: string): Promise<void> {
   const runDir = resolve(runDirInput);

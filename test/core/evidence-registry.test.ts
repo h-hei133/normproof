@@ -311,7 +311,7 @@ describe("evidence registry", () => {
   });
 
   it("enforces path containment inside reader for check-run fsEvidenceReader", async () => {
-    const { fsEvidenceReader } = await import("../../src/adapters/pi-shadow/check-run.js");
+    const { fsEvidenceReader } = await import("../../src/adapters/pi-shadow/check/check-run.js");
     const reader = fsEvidenceReader("/tmp/run");
 
     // 1. Normal allowed read (inside directory) -> should NOT get Access Denied (should get file not found ENOENT or read error)

@@ -6,7 +6,7 @@ import {
   regenerateSerializedFixtures,
   SERIALIZED_FIXTURE_NAMES,
   STABLE_FIXTURE_TIMESTAMP
-} from "../../src/adapters/pi-shadow/regenerate-fixtures.js";
+} from "../../src/adapters/pi-shadow/fixtures/regenerate-fixtures.js";
 import {
   ENFORCEMENT_SCHEMA_ID,
   VERIFICATION_RUNS_SCHEMA_ID,
@@ -53,7 +53,7 @@ describe("v0.8.3 deterministic fixture regeneration", () => {
     };
 
     expect(packageJson.scripts?.["fixtures:regen"]).toBe(
-      "tsx src/adapters/pi-shadow/regenerate-fixtures.ts"
+      "tsx src/adapters/pi-shadow/fixtures/regenerate-fixtures.ts"
     );
   });
 

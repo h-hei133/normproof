@@ -2,22 +2,22 @@ import { readdirSync, readFileSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { runSidecarCli } from "../../src/adapters/sidecar-file/cli.js";
-import type { ContextBundleNextActionRequest, ContextBundleOutput } from "../../src/contracts/artifacts/context-bundle-contracts.js";
+import { runSidecarCli } from "../../../src/adapters/sidecar-file/cli.js";
+import type { ContextBundleNextActionRequest, ContextBundleOutput } from "../../../src/contracts/artifacts/context-bundle-contracts.js";
 import type {
   ContextCostTelemetry,
   SidecarArtifactPaths,
   SidecarCheckInput,
   SidecarContract
-} from "../../src/contracts/sidecar/sidecar-contracts.js";
-import type { SidecarResultFile, SidecarResultArtifactPaths } from "../../src/contracts/sidecar/sidecar-result-contracts.js";
-import type { VerdictStatus } from "../../src/contracts/base/types.js";
-import type { ProofGapKind } from "../../src/core/proof-gaps.js";
+} from "../../../src/contracts/sidecar/sidecar-contracts.js";
+import type { SidecarResultFile, SidecarResultArtifactPaths } from "../../../src/contracts/sidecar/sidecar-result-contracts.js";
+import type { VerdictStatus } from "../../../src/contracts/base/types.js";
+import type { ProofGapKind } from "../../../src/core/proof-gaps.js";
 import {
   buildContextBundleFromSidecarResult,
   type BuildContextBundleInputs
-} from "../../src/runtime/context-bundle.js";
-import type { SidecarRuntimeOutput } from "../../src/runtime/sidecar-check-run.js";
+} from "../../../src/runtime/context-bundle.js";
+import type { SidecarRuntimeOutput } from "../../../src/runtime/sidecar-check-run.js";
 
 type HostClaimExpectation = {
   completionClaimed: boolean;

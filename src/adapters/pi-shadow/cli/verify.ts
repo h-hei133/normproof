@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { writeVerificationEvidence } from "./verification-capture.js";
+import { writeVerificationEvidence } from "../capture/verification-capture.js";
 
 type VerifyArgs = {
   runDir: string;

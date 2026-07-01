@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   evaluateGate,
   evaluateGates
-} from "../../src/engine/gates/gate-engine.js";
+} from "../../../src/engine/gates/gate-engine.js";
 import type {
   GateDefinition,
   GateEvidenceInfo,
   GateSource
-} from "../../src/contracts/proof/gate-contracts.js";
-import type { EvidenceAuthority } from "../../src/contracts/base/types.js";
+} from "../../../src/contracts/proof/gate-contracts.js";
+import type { EvidenceAuthority } from "../../../src/contracts/base/types.js";
 
 const TEST_SOURCE: GateSource = { kind: "test", detail: "gate-engine test" };
 

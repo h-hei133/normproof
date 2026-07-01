@@ -1,4 +1,4 @@
-import type { RunInputs, EvidencePointer, EvidenceContentReader } from "../../src/contracts/base/types.js";
+import type { RunInputs, EvidencePointer, EvidenceContentReader } from "../../../src/contracts/base/types.js";
 
 const mockDatabase = new Map<string, Record<string, any>>();
 
@@ -104,11 +104,11 @@ function mockInputs(flat: Record<string, any>): RunInputs {
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { compileNormProfile, evaluateCompiledRun } from "../../src/engine/proof/norm-engine.js";
-import { loadNormProfile } from "../../src/manifest/norm-profile.js";
-import { parseTaskManifest } from "../../src/manifest/task-manifest.js";
+import { compileNormProfile, evaluateCompiledRun } from "../../../src/engine/proof/norm-engine.js";
+import { loadNormProfile } from "../../../src/manifest/norm-profile.js";
+import { parseTaskManifest } from "../../../src/manifest/task-manifest.js";
 ;
-import type { TaskManifest, VerificationCommand } from "../../src/manifest/task-manifest.js";
+import type { TaskManifest, VerificationCommand } from "../../../src/manifest/task-manifest.js";
 
 const repoRoot = resolve(".");
 

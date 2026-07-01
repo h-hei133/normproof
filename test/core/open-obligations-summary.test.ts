@@ -7,7 +7,7 @@ import type { ProofObligationLedger } from "../../src/core/proof-ledger.js";
 import type { EnforcementResult } from "../../src/policy/enforcement-result.js";
 import type { RepairPlan } from "../../src/policy/repair-plan.js";
 import { formatReport } from "../../src/runtime/report.js";
-import { runSummaryOpenCli } from "../../src/adapters/pi-shadow/open-obligations-summary-cli.js";
+import { runSummaryOpenCli } from "../../src/adapters/pi-shadow/cli/open-obligations-summary-cli.js";
 import { join } from "node:path";
 import { mkdir, writeFile, readFile, rm } from "node:fs/promises";
 

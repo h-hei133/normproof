@@ -19,7 +19,7 @@ describe("repair-plan CLI", () => {
     const ledgerBefore = await readFile(join(runDir, "ledger.json"), "utf8");
     const { stdout } = await execFileAsync(
       process.execPath,
-      ["--import", "tsx", "src/adapters/pi-shadow/repair-plan.ts", runDir],
+      ["--import", "tsx", "src/adapters/pi-shadow/cli/repair-plan.ts", runDir],
       {
         cwd: resolve(".")
       }

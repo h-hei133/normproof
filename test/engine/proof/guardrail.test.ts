@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { RunInputs, EvidencePointer, EvidenceContentReader } from "../../src/contracts/base/types.js";
-import { evaluateCompiledRun, compileNormProfile } from "../../src/engine/proof/norm-engine.js";
-import { loadNormProfile, parseNormProfile } from "../../src/manifest/norm-profile.js";
-import { parseTaskManifest } from "../../src/manifest/task-manifest.js";
+import type { RunInputs, EvidencePointer, EvidenceContentReader } from "../../../src/contracts/base/types.js";
+import { evaluateCompiledRun, compileNormProfile } from "../../../src/engine/proof/norm-engine.js";
+import { loadNormProfile, parseNormProfile } from "../../../src/manifest/norm-profile.js";
+import { parseTaskManifest } from "../../../src/manifest/task-manifest.js";
 
 const mockDatabase = new Map<string, Record<string, unknown>>();
 
@@ -668,7 +668,7 @@ describe("engine guardrails", () => {
   });
 
   it("closure registry still dispatches every current closure id", async () => {
-    const { CLOSURE_EVALUATORS } = await import("../../src/engine/proof/registry.js");
+    const { CLOSURE_EVALUATORS } = await import("../../../src/engine/proof/registry.js");
 
     // Load the three current norm profiles
     const softwareCompletion = await loadNormProfile("software-completion-v0");
@@ -698,7 +698,7 @@ describe("engine guardrails", () => {
   });
 
   it("buildProofLedger throws a contract error if a verdict obligation has no compiled match", async () => {
-    const { buildProofLedger } = await import("../../src/core/proof-ledger.js");
+    const { buildProofLedger } = await import("../../../src/core/proof-ledger.js");
 
     const verdict = {
       runId: "ledger-run",
@@ -729,7 +729,7 @@ describe("engine guardrails", () => {
   });
 
   it("buildProofLedger preserves requiredAuthority from compiled obligations without guessing by ID", async () => {
-    const { buildProofLedger } = await import("../../src/core/proof-ledger.js");
+    const { buildProofLedger } = await import("../../../src/core/proof-ledger.js");
 
     const verdict = {
       runId: "ledger-run",

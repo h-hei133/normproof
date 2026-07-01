@@ -2,17 +2,17 @@ import { readFileSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { runSidecarCli } from "../../src/adapters/sidecar-file/cli.js";
-import type { ContextBundleNextActionRequest, ContextBundleOutput } from "../../src/contracts/artifacts/context-bundle-contracts.js";
-import type { SidecarCheckInput } from "../../src/contracts/sidecar/sidecar-contracts.js";
-import type { SidecarResultFile } from "../../src/contracts/sidecar/sidecar-result-contracts.js";
-import type { VerdictStatus } from "../../src/contracts/base/types.js";
-import type { ProofGapKind } from "../../src/core/proof-gaps.js";
-import type { SidecarRuntimeOutput } from "../../src/runtime/sidecar-check-run.js";
-import { validateNormReviewResult } from "../../src/contracts/artifacts/norm-review-result-contracts.js";
-import { parseTraceStoreRecords } from "../../src/contracts/artifacts/trace-store-contracts.js";
-import { buildBenchmarkMetrics } from "../../src/engine/evaluation/benchmark-metrics-builder.js";
-import { validateBenchmarkMetrics } from "../../src/contracts/evaluation/benchmark-metrics-contracts.js";
+import { runSidecarCli } from "../../../src/adapters/sidecar-file/cli.js";
+import type { ContextBundleNextActionRequest, ContextBundleOutput } from "../../../src/contracts/artifacts/context-bundle-contracts.js";
+import type { SidecarCheckInput } from "../../../src/contracts/sidecar/sidecar-contracts.js";
+import type { SidecarResultFile } from "../../../src/contracts/sidecar/sidecar-result-contracts.js";
+import type { VerdictStatus } from "../../../src/contracts/base/types.js";
+import type { ProofGapKind } from "../../../src/core/proof-gaps.js";
+import type { SidecarRuntimeOutput } from "../../../src/runtime/sidecar-check-run.js";
+import { validateNormReviewResult } from "../../../src/contracts/artifacts/norm-review-result-contracts.js";
+import { parseTraceStoreRecords } from "../../../src/contracts/artifacts/trace-store-contracts.js";
+import { buildBenchmarkMetrics } from "../../../src/engine/evaluation/benchmark-metrics-builder.js";
+import { validateBenchmarkMetrics } from "../../../src/contracts/evaluation/benchmark-metrics-contracts.js";
 
 type DomainType = "software" | "data-analysis-review" | "paper-writing-review";
 

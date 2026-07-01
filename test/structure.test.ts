@@ -32,9 +32,7 @@ const EXPECTED_TEST_DIRS = [
 
 const PREFERRED_FLAT_FILE_LIMIT = 8;
 
-const FLAT_DIRECTORY_EXCEPTIONS = {
-  "src/adapters/pi-shadow": 10
-} as const;
+const FLAT_DIRECTORY_EXCEPTIONS = {} as const;
 
 const EXPECTED_CONTRACT_DIRS = [
   "advisory",
@@ -58,6 +56,32 @@ const EXPECTED_ENGINE_DIRS = [
 const EXPECTED_ENGINE_PROOF_DIRS = [
   "closures"
 ];
+
+const EXPECTED_PI_SHADOW_DIRS = [
+  "capture",
+  "check",
+  "cli",
+  "fixtures",
+  "validation"
+];
+
+const EXPECTED_TEST_ENGINE_DIRS = [
+  "advisory",
+  "artifacts",
+  "audit",
+  "evaluation",
+  "gates",
+  "proof",
+  "task"
+];
+
+const REQUIRED_TEST_BENCHMARK_DIRS = [
+  "assertions",
+  "cases",
+  "cross-domain",
+  "runners"
+];
+const OPTIONAL_BENCHMARK_OUTPUT_DIRS = new Set(["generated", "real-world", "runs"]);
 
 const CLEAN_TS_FILE_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)*\.ts$/;
 const FORBIDDEN_WORDING_CODE_POINTS = [
@@ -149,6 +173,8 @@ describe("structure baseline", () => {
       "v0.36.2",
       "v0.36.3",
       "v0.36.4",
+      "v0.36 cleanup line is complete",
+      "No source flat exception remains",
       "verdict.json",
       "ledger.json",
       "report.md",
@@ -195,6 +221,68 @@ describe("structure baseline", () => {
       "compiled-obligations.ts",
       "norm-engine.ts",
       "registry.ts"
+    ]);
+  });
+
+  it("keeps pi-shadow adapter files grouped by final responsibility", async () => {
+    expect(await directoryNames("src/adapters/pi-shadow")).toEqual(EXPECTED_PI_SHADOW_DIRS);
+
+    const rootFiles = (await readdir("src/adapters/pi-shadow", { withFileTypes: true }))
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".ts"))
+      .map((entry) => entry.name)
+      .sort();
+
+    expect(rootFiles).toEqual([]);
+  });
+
+  it("keeps engine tests grouped to mirror engine ownership", async () => {
+    expect(await directoryNames("test/engine")).toEqual(EXPECTED_TEST_ENGINE_DIRS);
+
+    const rootFiles = (await readdir("test/engine", { withFileTypes: true }))
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".ts"))
+      .map((entry) => entry.name)
+      .sort();
+
+    expect(rootFiles).toEqual([]);
+  });
+
+  it("keeps benchmark runners, assertions, cases, and generated outputs distinct", async () => {
+    const benchmarkDirs = await directoryNames("test/benchmark");
+
+    for (const requiredDir of REQUIRED_TEST_BENCHMARK_DIRS) {
+      expect(benchmarkDirs).toContain(requiredDir);
+    }
+
+    const unexpectedDirs = benchmarkDirs.filter(
+      (dir) => !REQUIRED_TEST_BENCHMARK_DIRS.includes(dir) && !OPTIONAL_BENCHMARK_OUTPUT_DIRS.has(dir)
+    );
+    expect(unexpectedDirs).toEqual([]);
+
+    const rootTypeScriptFiles = (await readdir("test/benchmark", { withFileTypes: true }))
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".ts"))
+      .map((entry) => entry.name)
+      .sort();
+
+    expect(rootTypeScriptFiles).toEqual([]);
+
+    const generatedRootFiles = (await readdir("test/benchmark", { withFileTypes: true }))
+      .filter((entry) => entry.isFile())
+      .map((entry) => entry.name)
+      .sort();
+
+    expect(generatedRootFiles).toEqual(["report.md", "summary.json"]);
+
+    const generatedCrossDomainFiles = (await readdir("test/benchmark/cross-domain", {
+      withFileTypes: true
+    }))
+      .filter((entry) => entry.isFile())
+      .map((entry) => entry.name)
+      .sort();
+
+    expect(generatedCrossDomainFiles).toEqual([
+      "benchmark-metrics.json",
+      "report.md",
+      "summary.json"
     ]);
   });
 

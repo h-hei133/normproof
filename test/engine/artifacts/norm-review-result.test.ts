@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { buildTaskIR } from "../../src/engine/task/task-ir-builder.js";
+import { buildTaskIR } from "../../../src/engine/task/task-ir-builder.js";
 import {
   buildTaskIRBuiltEvent,
   buildArtifactRequirementCompiledEvent,
@@ -8,10 +8,10 @@ import {
   buildReviewResultBuiltEvent,
   buildNormReviewResult,
   resetSequence
-} from "../../src/engine/artifacts/norm-review-result.js";
-import type { NormReviewInput } from "../../src/contracts/artifacts/norm-review-result-contracts.js";
-import type { ArtifactRequirement } from "../../src/contracts/proof/artifact-requirement-contracts.js";
-import type { GateResult, GateRunSummary } from "../../src/contracts/proof/gate-contracts.js";
+} from "../../../src/engine/artifacts/norm-review-result.js";
+import type { NormReviewInput } from "../../../src/contracts/artifacts/norm-review-result-contracts.js";
+import type { ArtifactRequirement } from "../../../src/contracts/proof/artifact-requirement-contracts.js";
+import type { GateResult, GateRunSummary } from "../../../src/contracts/proof/gate-contracts.js";
 
 function baseTaskIR() {
   return buildTaskIR({

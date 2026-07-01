@@ -12,7 +12,7 @@ import { SIDECAR_ARTIFACT_PATHS } from "../../src/contracts/sidecar/sidecar-cont
 import {
   softwareBenchmarkCases,
   type SoftwareBenchmarkCase
-} from "../benchmark/software-sidecar-runner.js";
+} from "../benchmark/runners/software-sidecar-runner.js";
 
 class SilentTestLogger extends EventLogger {
   override log(): void {}

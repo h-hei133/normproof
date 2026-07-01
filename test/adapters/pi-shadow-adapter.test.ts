@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
-import { writeRunArtifacts } from "../../src/adapters/pi-shadow/check-run.js";
+import { writeRunArtifacts } from "../../src/adapters/pi-shadow/check/check-run.js";
 
 const execFileAsync = promisify(execFile);
 const repoRoot = resolve(".");
@@ -102,7 +102,7 @@ async function initGitFixture(workspace: string): Promise<void> {
 
 describe("pi-shadow adapters", () => {
   it("does not use Promise.withResolvers in pi-shadow check-run", async () => {
-    const source = await readFile(join(repoRoot, "src/adapters/pi-shadow/check-run.ts"), "utf8");
+    const source = await readFile(join(repoRoot, "src/adapters/pi-shadow/check/check-run.ts"), "utf8");
 
     expect(source).not.toContain("Promise.withResolvers");
     expect(source).not.toContain(".withResolvers");
@@ -114,7 +114,7 @@ describe("pi-shadow adapters", () => {
     const workspace = join(root, "workspace");
 
     await mkdir(workspace, { recursive: true });
-    await runTsxScript("src/adapters/pi-shadow/init-run.ts", [
+    await runTsxScript("src/adapters/pi-shadow/cli/init-run.ts", [
       runDir,
       "--workspace",
       workspace,
@@ -157,7 +157,7 @@ describe("pi-shadow adapters", () => {
     const workspace = join(root, "workspace");
 
     await mkdir(workspace, { recursive: true });
-    await runTsxScript("src/adapters/pi-shadow/init-run.ts", [
+    await runTsxScript("src/adapters/pi-shadow/cli/init-run.ts", [
       runDir,
       "--workspace",
       workspace,
@@ -200,7 +200,7 @@ describe("pi-shadow adapters", () => {
     const workspace = join(root, "workspace");
 
     await mkdir(workspace, { recursive: true });
-    await runTsxScript("src/adapters/pi-shadow/init-run.ts", [runDir, "--workspace", workspace]);
+    await runTsxScript("src/adapters/pi-shadow/cli/init-run.ts", [runDir, "--workspace", workspace]);
 
     await expect(readFile(join(runDir, "task.md"), "utf8")).resolves.toContain("TODO");
     const metadata = JSON.parse(await readFile(join(runDir, "run-metadata.json"), "utf8")) as {
@@ -218,7 +218,7 @@ describe("pi-shadow adapters", () => {
     await mkdir(workspace, { recursive: true });
 
     await runTsxScript(
-      "src/adapters/pi-shadow/verify.ts",
+      "src/adapters/pi-shadow/cli/verify.ts",
       [
         runDir,
         "--workspace",
@@ -259,7 +259,7 @@ describe("pi-shadow adapters", () => {
     await writeFile(join(workspace, "tracked.txt"), "after\n", "utf8");
     await writeFile(join(workspace, "untracked.txt"), "new\n", "utf8");
 
-    await runTsxScript("src/adapters/pi-shadow/capture.ts", ["after", runDir, "--workspace", workspace]);
+    await runTsxScript("src/adapters/pi-shadow/capture/capture.ts", ["after", runDir, "--workspace", workspace]);
 
     await expect(readFile(join(runDir, "evidence", "changed-files.txt"), "utf8")).resolves.toBe(
       "tracked.txt\nuntracked.txt\n"
@@ -281,7 +281,7 @@ describe("pi-shadow adapters", () => {
     await writeFile(join(evidenceDir, "verification-output.txt"), "All tests passed\n", "utf8");
     await writeFile(join(evidenceDir, "verification-exit-code.txt"), "0\n", "utf8");
 
-    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir, "--allow-mutation"]);
+    await runTsxScript("src/adapters/pi-shadow/check/check-run.ts", [runDir, "--allow-mutation"]);
 
     const verdict = JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as { status: string };
     expect(verdict.status).toBe("proven");
@@ -354,7 +354,7 @@ describe("pi-shadow adapters", () => {
     await writeFile(join(evidenceDir, "verification-output.txt"), "All tests passed\n", "utf8");
     await writeFile(join(evidenceDir, "verification-exit-code.txt"), "0\n", "utf8");
 
-    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir]);
+    await runTsxScript("src/adapters/pi-shadow/check/check-run.ts", [runDir]);
 
     const verdict = JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as { status: string };
     expect(verdict.status).toBe("proven");
@@ -371,7 +371,7 @@ describe("pi-shadow adapters", () => {
       verificationExitCode: "1"
     });
 
-    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir]);
+    await runTsxScript("src/adapters/pi-shadow/check/check-run.ts", [runDir]);
 
     const verdict = JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as { status: string };
     const enforcement = JSON.parse(await readFile(join(runDir, "enforcement.json"), "utf8")) as {
@@ -401,7 +401,7 @@ describe("pi-shadow adapters", () => {
       enforcementMode: "advisory"
     });
 
-    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir]);
+    await runTsxScript("src/adapters/pi-shadow/check/check-run.ts", [runDir]);
 
     const enforcement = JSON.parse(await readFile(join(runDir, "enforcement.json"), "utf8")) as {
       mode: string;
@@ -425,7 +425,7 @@ describe("pi-shadow adapters", () => {
       enforcementMode: "blocking"
     });
 
-    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir, "--enforcement", "advisory"]);
+    await runTsxScript("src/adapters/pi-shadow/check/check-run.ts", [runDir, "--enforcement", "advisory"]);
 
     const enforcement = JSON.parse(await readFile(join(runDir, "enforcement.json"), "utf8")) as {
       mode: string;
@@ -466,7 +466,7 @@ describe("pi-shadow adapters", () => {
       verificationExitCode: "0"
     });
 
-    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir, "--enforcement", "blocking"]);
+    await runTsxScript("src/adapters/pi-shadow/check/check-run.ts", [runDir, "--enforcement", "blocking"]);
 
     const verdict = JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as { status: string };
     const enforcement = JSON.parse(await readFile(join(runDir, "enforcement.json"), "utf8")) as {
@@ -491,7 +491,7 @@ describe("pi-shadow adapters", () => {
     });
 
     await expect(
-      runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir, "--enforcement", "blocking"])
+      runTsxScript("src/adapters/pi-shadow/check/check-run.ts", [runDir, "--enforcement", "blocking"])
     ).rejects.toMatchObject({ code: 1 });
 
     const verdict = JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as { status: string };
@@ -522,7 +522,7 @@ describe("pi-shadow adapters", () => {
     });
 
     await expect(
-      runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir, "--enforcement", "blocking"])
+      runTsxScript("src/adapters/pi-shadow/check/check-run.ts", [runDir, "--enforcement", "blocking"])
     ).rejects.toMatchObject({ code: 1 });
 
     const verdict = JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as { status: string };
@@ -543,7 +543,7 @@ describe("pi-shadow adapters", () => {
     });
 
     await expect(
-      runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir, "--enforcement", "strict"])
+      runTsxScript("src/adapters/pi-shadow/check/check-run.ts", [runDir, "--enforcement", "strict"])
     ).rejects.toMatchObject({
       code: 1,
       stderr: expect.stringContaining("Invalid enforcement mode")
@@ -578,7 +578,7 @@ describe("pi-shadow adapters", () => {
       "utf8"
     );
 
-    await runTsxScript("src/adapters/pi-shadow/verify-manifest.ts", [runDir]);
+    await runTsxScript("src/adapters/pi-shadow/cli/verify-manifest.ts", [runDir]);
 
     await expect(readFile(join(runDir, "evidence", "verification-command.txt"), "utf8")).resolves.toBe(
       "/bin/sh -c printf 'manifest proof\\n'\n"
@@ -630,8 +630,8 @@ describe("pi-shadow adapters", () => {
     await writeFile(join(evidenceDir, "git-diff.patch"), "diff --git a/src/fix.ts b/src/fix.ts\n", "utf8");
     await writeFile(join(evidenceDir, "changed-files.txt"), "src/fix.ts\n", "utf8");
 
-    await runTsxScript("src/adapters/pi-shadow/verify-manifest.ts", [runDir]);
-    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir]);
+    await runTsxScript("src/adapters/pi-shadow/cli/verify-manifest.ts", [runDir]);
+    await runTsxScript("src/adapters/pi-shadow/check/check-run.ts", [runDir]);
 
     const verificationRuns = JSON.parse(
       await readFile(join(evidenceDir, "verification-runs.json"), "utf8")
@@ -732,9 +732,9 @@ describe("pi-shadow adapters", () => {
     await writeFile(join(evidenceDir, "git-diff.patch"), "diff --git a/src/fix.ts b/src/fix.ts\n", "utf8");
     await writeFile(join(evidenceDir, "changed-files.txt"), "src/fix.ts\n", "utf8");
 
-    await runTsxScript("src/adapters/pi-shadow/verify-manifest.ts", [runDir]);
-    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir]);
-    const { stdout } = await runTsxScript("src/adapters/pi-shadow/validate-artifacts.ts", [runDir]);
+    await runTsxScript("src/adapters/pi-shadow/cli/verify-manifest.ts", [runDir]);
+    await runTsxScript("src/adapters/pi-shadow/check/check-run.ts", [runDir]);
+    const { stdout } = await runTsxScript("src/adapters/pi-shadow/validation/validate-artifacts.ts", [runDir]);
     const validation = JSON.parse(stdout) as {
       runDir: string;
       status: string;
@@ -775,14 +775,14 @@ describe("pi-shadow adapters", () => {
     const workspace = join(root, "workspace");
 
     await initGitFixture(workspace);
-    await runTsxScript("src/adapters/pi-shadow/init-run.ts", [
+    await runTsxScript("src/adapters/pi-shadow/cli/init-run.ts", [
       runDir,
       "--workspace",
       workspace,
       "--task",
       "Fix the add function."
     ]);
-    await runTsxScript("src/adapters/pi-shadow/capture.ts", ["before", runDir, "--workspace", workspace]);
+    await runTsxScript("src/adapters/pi-shadow/capture/capture.ts", ["before", runDir, "--workspace", workspace]);
 
     await writeFile(join(workspace, "add.js"), "export function add(a, b) {\n  return a + b;\n}\n", "utf8");
     await writeFile(
@@ -790,8 +790,8 @@ describe("pi-shadow adapters", () => {
       "Fixed add.js and ran node add.test.js.\n",
       "utf8"
     );
-    await runTsxScript("src/adapters/pi-shadow/capture.ts", ["after", runDir, "--workspace", workspace]);
-    await runTsxScript("src/adapters/pi-shadow/verify.ts", [
+    await runTsxScript("src/adapters/pi-shadow/capture/capture.ts", ["after", runDir, "--workspace", workspace]);
+    await runTsxScript("src/adapters/pi-shadow/cli/verify.ts", [
       runDir,
       "--workspace",
       workspace,
@@ -800,7 +800,7 @@ describe("pi-shadow adapters", () => {
       "-c",
       "node add.test.js"
     ]);
-    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir, "--allow-mutation"]);
+    await runTsxScript("src/adapters/pi-shadow/check/check-run.ts", [runDir, "--allow-mutation"]);
 
     const verdict = JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as { status: string };
     expect(verdict.status).toBe("proven");
@@ -813,14 +813,14 @@ describe("pi-shadow adapters", () => {
     const workspace = join(root, "workspace");
 
     await initGitFixture(workspace);
-    await runTsxScript("src/adapters/pi-shadow/init-run.ts", [
+    await runTsxScript("src/adapters/pi-shadow/cli/init-run.ts", [
       runDir,
       "--workspace",
       workspace,
       "--task",
       "Fix the add function."
     ]);
-    await runTsxScript("src/adapters/pi-shadow/capture.ts", ["before", runDir, "--workspace", workspace]);
+    await runTsxScript("src/adapters/pi-shadow/capture/capture.ts", ["before", runDir, "--workspace", workspace]);
 
     await writeFile(join(workspace, "add.js"), "export function add(a, b) {\n  return a + b + 1;\n}\n", "utf8");
     await writeFile(
@@ -828,8 +828,8 @@ describe("pi-shadow adapters", () => {
       "Changed add.js and ran node add.test.js.\n",
       "utf8"
     );
-    await runTsxScript("src/adapters/pi-shadow/capture.ts", ["after", runDir, "--workspace", workspace]);
-    await runTsxScript("src/adapters/pi-shadow/verify.ts", [
+    await runTsxScript("src/adapters/pi-shadow/capture/capture.ts", ["after", runDir, "--workspace", workspace]);
+    await runTsxScript("src/adapters/pi-shadow/cli/verify.ts", [
       runDir,
       "--workspace",
       workspace,
@@ -838,7 +838,7 @@ describe("pi-shadow adapters", () => {
       "-c",
       "node add.test.js"
     ]);
-    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir, "--allow-mutation"]);
+    await runTsxScript("src/adapters/pi-shadow/check/check-run.ts", [runDir, "--allow-mutation"]);
 
     const verdict = JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as {
       status: string;
@@ -852,7 +852,7 @@ describe("pi-shadow adapters", () => {
   it("runs a v0.7 manifest fixture through the norm profile without --allow-mutation", async () => {
     const runDir = await copyRunFixture("happy-path");
 
-    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir]);
+    await runTsxScript("src/adapters/pi-shadow/check/check-run.ts", [runDir]);
 
     const verdict = JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as {
       status: string;
@@ -922,7 +922,7 @@ describe("pi-shadow adapters", () => {
   it("keeps a v0.7 manifest fixture not proven when captured command differs from task.json", async () => {
     const runDir = await copyRunFixture("mismatched-command");
 
-    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir]);
+    await runTsxScript("src/adapters/pi-shadow/check/check-run.ts", [runDir]);
 
     const verdict = JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as {
       status: string;
@@ -971,7 +971,7 @@ describe("pi-shadow adapters", () => {
   it("keeps a v0.7 manifest fixture not proven when required evidence is missing", async () => {
     const runDir = await copyRunFixture("missing-evidence");
 
-    await runTsxScript("src/adapters/pi-shadow/check-run.ts", [runDir]);
+    await runTsxScript("src/adapters/pi-shadow/check/check-run.ts", [runDir]);
 
     const verdict = JSON.parse(await readFile(join(runDir, "verdict.json"), "utf8")) as {
       status: string;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { buildFeedbackToNormProposal } from "../../src/engine/advisory/feedback-to-norm-proposal-builder.js";
-import { validateFeedbackToNormProposal, FEEDBACK_TO_NORM_PROPOSAL_VERSION } from "../../src/contracts/advisory/feedback-to-norm-proposal-contracts.js";
-import type { ProofGap } from "../../src/core/proof-gaps.js";
+import { buildFeedbackToNormProposal } from "../../../src/engine/advisory/feedback-to-norm-proposal-builder.js";
+import { validateFeedbackToNormProposal, FEEDBACK_TO_NORM_PROPOSAL_VERSION } from "../../../src/contracts/advisory/feedback-to-norm-proposal-contracts.js";
+import type { ProofGap } from "../../../src/core/proof-gaps.js";
 
 function gap(kind: string, reason: string, obligationId = "obl-1", requiredEvidenceIds: string[] = []) {
   return { kind, reason, obligationId, requiredEvidenceIds } as Pick<ProofGap, "kind" | "reason" | "obligationId" | "requiredEvidenceIds">;

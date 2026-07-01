@@ -1,30 +1,30 @@
-# v0.36.3 Goal: Runtime Adapter Core Boundary Cleanup
+# v0.36.4 Goal: Final Structure Lock
 
 Purpose:
 
-Clean runtime, adapters, and core boundaries after contracts and engine grouping.
-Keep this cleanup small, strict, and behavior-preserving.
+Finish the v0.36 cleanup line.
+Remove remaining structure exceptions and lock the final layout.
+Keep the change behavior-preserving.
 
 Core rule:
 
-Do not change product behavior.
-Do not add product features.
-Do not rename public artifacts.
-Do not change proof, artifact, or benchmark truth.
+No product features.
+No public artifact renames.
+No proof, artifact, benchmark, or runtime behavior changes.
 
 Do not change:
 
 - RunInputs
-- sidecar input contract
-- sidecar result contract
+- sidecar contracts
+- public artifact paths
 - verdict semantics
-- proof ledger semantics
+- ledger semantics
 - proof gap semantics
 - closure rule semantics
 - evidence registry semantics
 - evidence binding semantics
 - norm pack semantics
-- Gate Engine status semantics
+- Gate Engine semantics
 - Task Intermediate Representation semantics
 - Artifact Requirement Compiler semantics
 - context bundle proof behavior
@@ -36,126 +36,130 @@ Do not change:
 - benchmark verdict totals
 - generated artifact meaning
 
-1. Clean runtime boundary.
+1. Remove final source flat exception.
 
-Runtime must remain run orchestration.
-
-Allowed:
-
-- split runtime helpers only when it reduces mixed responsibility
-- move runtime-only helpers within src/runtime
-- update imports
-- add small boundary tests
+Clean src/adapters/pi-shadow.
 
 Required:
 
-- runtime must not import adapters
-- runtime must not decide host-specific file policy
-- runtime must not own CLI behavior
-- runtime must not become a dumping area for artifact-specific builders already owned by engine or contracts
+- remove src/adapters/pi-shadow from flat-directory exceptions
+- split files into stable small groups
+- keep package scripts working
+- keep CLI behavior unchanged
+- keep adapter responsibility as external entry, file handling, command handling, and host glue
+- do not move proof truth into adapters
+- do not let adapters call proof internals when a stable runtime path exists
 
-2. Clean adapter boundary.
+Allowed target groups:
 
-Adapters must remain external entry and file or CLI glue.
+- src/adapters/pi-shadow/cli
+- src/adapters/pi-shadow/capture
+- src/adapters/pi-shadow/check
+- src/adapters/pi-shadow/fixtures
+- src/adapters/pi-shadow/validation
 
-Allowed:
+Use fewer groups if cleaner.
+Do not create empty groups.
 
-- keep adapter-owned file reading, command execution, CLI handling, and host glue in adapters
-- update imports after previous grouping
-- simplify adapter imports when they point through stable runtime or contract surfaces
+2. Align tests with final structure.
 
-Required:
-
-- adapters must not decide proof truth
-- adapters must not close obligations
-- adapters must not compute verdict semantics directly
-- adapters must not bypass runtime to call proof internals when a stable runtime path exists
-
-3. Clean core boundary.
-
-Core must remain host-agnostic proof state and proof mechanics.
-
-Allowed:
-
-- move core-only helpers within src/core if needed
-- add boundary tests
-- update imports
+Clean remaining flat test areas.
 
 Required:
 
-- core must not import runtime, adapters, benchmark, manifest, or policy
-- core must not know sidecar file paths
-- core must not know CLI behavior
-- core must not know benchmark generated output
-- core must not depend on engine grouping internals
+- regroup test/engine to mirror src/engine groups
+- regroup test/runtime if needed
+- regroup test/benchmark so runner, cases, generated outputs, and assertions are distinct
+- keep all existing coverage
+- do not weaken tests
+- do not change fixtures only to pass tests
+- do not change benchmark totals
 
-4. Address known structure leftovers.
+Allowed target test groups:
 
-Resolve or explicitly document any remaining flat-directory exception.
+- test/engine/task
+- test/engine/gates
+- test/engine/artifacts
+- test/engine/proof
+- test/engine/audit
+- test/engine/evaluation
+- test/engine/advisory
+- test/runtime
+- test/benchmark/runners
+- test/benchmark/assertions
+- test/benchmark/cases
+- test/benchmark/generated
 
-Required:
+Use only groups that are useful.
 
-- review src/engine/proof flat exception
-- if safe, split it into a small stable subdirectory without behavior change
-- if not safe, keep it documented in STRUCTURE.md with a clear reason and planned owner
-- do not perform broad engine regrouping in this version
+3. Lock proof input compatibility.
 
-5. Update structure guards.
-
-Required:
-
-- keep contracts grouping locked
-- keep engine grouping locked
-- keep public artifact path constants locked
-- keep reserved wording scan using code-point construction
-- add or tighten boundary checks for runtime, adapters, and core
-- keep top-level src and test directory expectations stable
-- avoid brittle checks that block v0.36.4 test and benchmark cleanup
-
-6. Update STRUCTURE.md.
-
-Record v0.36.3 completion state.
+Add a lightweight test that proves engine compiled obligation documents remain assignable to core proof input shape.
 
 Required:
 
-- runtime role is orchestration
-- adapters role is external entry and file or CLI glue
-- core role is host-agnostic proof state and proof mechanics
-- v0.36.1 contracts grouping remains complete
-- v0.36.2 engine grouping remains complete
-- v0.36.4 remains tests, benchmark, exports, names, and final structure lock
+- no runtime behavior change
+- no generated artifact change
+- no new dependency
+- no duplicate contract owner
+- test must fail if engine compiled obligation shape drifts away from core proof input shape
 
-7. Allowed changes.
+4. Lock final structure guards.
+
+Update test/structure.test.ts.
+
+Required:
+
+- no oversized flat source exceptions remain unless explicitly justified in STRUCTURE.md
+- contracts grouping remains locked
+- engine grouping remains locked
+- engine proof closures grouping remains locked
+- adapter grouping remains locked
+- test grouping is locked where final groups exist
+- public artifact paths remain locked
+- reserved wording scan remains active by code-point construction
+- top-level src and test directory expectations remain stable
+
+5. Update STRUCTURE.md.
+
+Record v0.36.4 completion.
+
+Required:
+
+- mark v0.36 cleanup line complete
+- list final src ownership
+- list final test ownership
+- state that no source flat exception remains unless explicitly justified
+- state that future work must not re-flatten contracts, engine, adapter, or test groups
+- state that future feature files must enter the correct stable group
+
+6. Allowed changes.
 
 Allowed:
 
 - GOAL.md
 - STRUCTURE.md
-- src/runtime/**
-- src/adapters/**
-- src/core/**
-- test/runtime/**
-- test/adapters/**
-- test/core/**
-- test/structure.test.ts
+- src/adapters/pi-shadow/**
+- test/**
 - import updates in affected source and tests
-- src/engine/proof/** only if resolving the documented flat exception safely
+- package.json only if script paths must change
 
 Not allowed:
 
 - contracts regrouping beyond import updates
-- engine regrouping beyond the documented proof exception
-- benchmark layout cleanup beyond import updates
+- engine regrouping beyond import updates
+- runtime regrouping beyond import updates
+- core regrouping beyond import updates or the compatibility test
 - public artifact rename
 - product feature work
 - new dependency
 - heavy custom tool
 - database, daemon, UI, server, or network service work
-- files or content containing reserved wording
+- files or content containing user-specified reserved wording
 
-8. Verification.
+7. Verification.
 
-Run all checks before completion:
+Run before completion:
 
 npm run typecheck
 npm test
@@ -173,4 +177,4 @@ gh run view
 
 If any check fails, fix it and rerun the full local verification list.
 Commit only after every item is complete and all checks pass.
-Use a concise commit message for v0.36.3 runtime adapter core boundary cleanup.
+Use a concise commit message for v0.36.4 final structure lock.

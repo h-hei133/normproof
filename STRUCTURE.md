@@ -4,6 +4,9 @@ This document is the v0.36 cleanup baseline. It defines structure rules and clea
 It must not be used as permission to change proof truth, artifact truth, runtime behavior, or
 benchmark truth.
 
+v0.36 cleanup line is complete.
+No source flat exception remains.
+
 ## Directory Purpose
 
 `src` contains product runtime code. Each top-level directory owns one architectural layer:
@@ -23,12 +26,12 @@ stable source ownership:
 
 - `test/contracts`: contract shape, validator, and artifact path behavior.
 - `test/core`: proof, evidence, ledger, and architecture-boundary behavior.
-- `test/engine`: compiled obligation, gate, review, Task IR, audit replay, and domain engine behavior.
+- `test/engine`: grouped advisory, artifact, audit, evaluation, gate, proof, and task behavior.
 - `test/runtime`: orchestration, sidecar, context bundle, report, and artifact write behavior.
 - `test/adapters`: adapter and host glue behavior.
 - `test/policy`: enforcement and repair policy behavior.
 - `test/manifest`: manifest, profile, and fixture regeneration behavior.
-- `test/benchmark`: benchmark runner, case, assertion, and generated baseline behavior.
+- `test/benchmark`: benchmark runners, cases, assertions, and generated baseline behavior.
 - `test/fixtures`: tracked fixtures and generated fixture baselines required by tests.
 - `test/legacy` and `test/utils`: compatibility and helper regression coverage.
 
@@ -87,8 +90,10 @@ unchanged.
 - Cleanup must not change runtime semantics, proof semantics, artifact semantics, benchmark totals,
   or generated artifact meaning.
 - Tests should mirror stable source structure after source grouping has settled.
-- Existing flat-count exceptions after v0.36.3 are recorded rather than moved:
-  `src/adapters/pi-shadow`, `test/engine`, and `test/benchmark`.
+- No source flat exception remains after v0.36.4. Any future source flat exception must be
+  explicitly justified here and protected by structure guard tests.
+- Future work must not re-flatten contracts, engine, adapter, or test groups.
+- Future feature files must enter the correct stable group instead of a grouped root.
 - New top-level `src` or `test` directories are forbidden in v0.36.0 unless `STRUCTURE.md` and the
   structure guard tests are updated in the same change with an explicit ownership reason.
 
@@ -98,7 +103,7 @@ unchanged.
 2. `v0.36.1`: completed contracts grouping by stable domain without changing contract shapes or public JSON.
 3. `v0.36.2`: completed engine grouping by stable responsibility without changing outputs; `src/engine` root contains only the stable entry file.
 4. `v0.36.3`: completed runtime, adapters, and core boundary cleanup while preserving ownership and proof truth.
-5. `v0.36.4`: will align tests, benchmark layout, exports, names, and final structure lock.
+5. `v0.36.4`: completed pi-shadow adapter grouping, engine test grouping, benchmark runner and assertion grouping, proof input compatibility lock, and final structure lock.
 
 ## Current Structure Inventory
 
@@ -108,10 +113,37 @@ unchanged.
 | `src/engine` | v0.36.2 groups engine files into `task`, `gates`, `artifacts`, `proof`, `audit`, `evaluation`, and `advisory`; v0.36.3 splits proof closure modules under `src/engine/proof/closures`; root contains only the stable entry file. | Later import cleanup can accidentally blur proof semantics, closure semantics, generated artifact semantics, or benchmark metrics. | `v0.36.2 complete`, `v0.36.3 proof exception resolved` | Keep grouped ownership stable, keep explicit exports, and preserve engine outputs unless a test-backed contract change is approved later. | Re-flattening engine files, changing closure rules, Gate Engine status semantics, Task IR semantics, Artifact Requirement Compiler semantics, NormReviewResult behavior, Audit Replay behavior, Benchmark Metrics behavior, Feedback-to-Norm Proposal behavior, or benchmark totals. |
 | `src/core` | v0.36.3 keeps core host-agnostic by removing manifest, policy, and grouped engine-internal imports from core; proof input shapes consumed by core live under `src/core/proof`. | Future convenience imports can couple proof mechanics to host configuration, policy output, or engine file layout. | `v0.36.3 complete` | Keep core limited to proof state, evidence binding, proof gaps, ledgers, verdict derivation, summaries, contracts, and utilities. | Importing runtime, adapters, benchmark code, manifest, policy, or grouped engine internals; adding sidecar path knowledge or CLI behavior to core. |
 | `src/runtime` | v0.36.3 keeps runtime as orchestration that composes contracts, core, engine, manifest, policy, and utilities. | Runtime can become a dumping area for adapter file policy or artifact-specific builders. | `v0.36.3 complete` | Keep runtime focused on run flow, artifact writing through caller-provided writers, report composition, and contract validation. | Importing adapters, owning CLI behavior, deciding host-specific file policy, or replacing engine and contract builders. |
-| `src/adapters` | v0.36.3 keeps adapters as external entry, file handling, command handling, CLI handling, and host glue; virtual-host check execution now uses the stable runtime flow. | Adapters can bypass runtime and accidentally decide proof truth or close obligations directly. | `v0.36.3 complete` | Keep filesystem access, command execution, run-directory layout, host normalization, and CLI glue in adapters. | Computing verdict semantics directly, closing obligations, or bypassing stable runtime orchestration to call proof internals when runtime owns the flow. |
-| `test/engine` | Domain, gate, review, Task IR, audit replay, and benchmark metric tests share a flat test directory. | Test movement can hide weakened coverage or make domain proof regressions harder to find. | `v0.36.4` | Mirror the stable `src/engine` shape after engine grouping settles. | Deleting, weakening, or narrowing proof behavior tests; changing fixtures to force passing verdicts; changing generated artifact meaning. |
-| `test/runtime` | Sidecar, check-run, context bundle, and runtime flow tests share one runtime directory. | Runtime test grouping can accidentally normalize artifact path changes or proof-source changes. | `v0.36.4` | Mirror the final runtime structure after v0.36.3 boundary cleanup. | Renaming public artifacts, treating reports or context bundles as proof sources, changing verdict, ledger, proof gap, or trace behavior. |
-| `test/benchmark` | Runners, benchmark tests, generated `summary.json`, and generated `report.md` share one area. | Benchmark cleanup can change totals, generated output meaning, or assertion scope while looking like layout work. | `v0.36.4` | Separate runner, case, assertion, and generated-output responsibilities after metrics owners are stable. | Changing benchmark verdict totals, generated artifact meaning, benchmark assertions, sidecar contract expectations, or generated output names. |
+| `src/adapters` | v0.36.4 groups pi-shadow into `cli`, `capture`, `check`, `fixtures`, and `validation`; virtual-host check execution uses the stable runtime flow. | Adapters can bypass runtime and accidentally decide proof truth or close obligations directly. | `v0.36.4 complete` | Keep filesystem access, command execution, run-directory layout, host normalization, and CLI glue in adapters. | Computing verdict semantics directly, closing obligations, or bypassing stable runtime orchestration to call proof internals when runtime owns the flow. |
+| `test/engine` | v0.36.4 groups engine tests into `advisory`, `artifacts`, `audit`, `evaluation`, `gates`, `proof`, and `task`. | Test movement can hide weakened coverage or make domain proof regressions harder to find. | `v0.36.4 complete` | Keep test groups mirrored to stable `src/engine` ownership and keep proof input compatibility covered. | Deleting, weakening, or narrowing proof behavior tests; changing fixtures to force passing verdicts; changing generated artifact meaning. |
+| `test/runtime` | Runtime tests remain flat because current sidecar, check-run, context bundle, and CLI tests are few and cohesive. | Runtime test grouping can accidentally normalize artifact path changes or proof-source changes. | `v0.36.4 complete` | Keep current files unless a future split reduces churn and mirrors a stable runtime group. | Renaming public artifacts, treating reports or context bundles as proof sources, changing verdict, ledger, proof gap, or trace behavior. |
+| `test/benchmark` | v0.36.4 separates `runners`, `assertions`, `cases`, and generated output paths while preserving public benchmark summaries and reports. | Benchmark cleanup can change totals, generated output meaning, or assertion scope while looking like layout work. | `v0.36.4 complete` | Keep runner code under `runners`, benchmark tests under `assertions`, case fixtures under `cases`, and generated outputs at the locked public paths. | Changing benchmark verdict totals, generated artifact meaning, benchmark assertions, sidecar contract expectations, or generated output names. |
+
+## Final Ownership Lock
+
+Final `src` ownership:
+
+- `src/contracts`: shared contracts, artifact path constants, validators, and DTO shape checks.
+- `src/core`: host-agnostic proof state, evidence binding, proof gaps, ledgers, verdict aggregation, and summaries.
+- `src/engine`: obligation evaluation, norm execution, gates, Task IR, artifact requirement compilation, review, audit, benchmark metrics, and advisory proposal builders.
+- `src/runtime`: orchestration across contracts, core, engine, manifest, policy, and utilities.
+- `src/adapters`: filesystem, CLI, host, and external-state glue, with pi-shadow grouped by CLI, capture, check, fixture, and validation responsibility.
+- `src/manifest`: task manifest and profile loading.
+- `src/policy`: enforcement and repair policy decisions.
+- `src/legacy`: compatibility only.
+- `src/utils`: narrow helpers with no product semantics.
+
+Final `test` ownership:
+
+- `test/contracts`: contract and artifact path regression coverage.
+- `test/core`: proof state, evidence, ledgers, summaries, and architecture-boundary coverage.
+- `test/engine`: advisory, artifact, audit, evaluation, gate, proof, and task coverage mirroring `src/engine`.
+- `test/runtime`: runtime orchestration, sidecar, context bundle, report, and artifact write coverage.
+- `test/adapters`: adapter and host glue coverage.
+- `test/policy`: enforcement and repair policy coverage.
+- `test/manifest`: manifest, profile, and fixture regeneration coverage.
+- `test/benchmark`: runner, assertion, case, and generated-output coverage.
+- `test/fixtures`: tracked fixture baselines.
+- `test/legacy` and `test/utils`: compatibility and helper coverage.
 
 ## v0.36 Cleanup Boundaries
 
@@ -158,7 +190,7 @@ Engine root contains only the stable `index.ts` entry file.
 Proof closure modules live under `src/engine/proof/closures`, resolving the previous proof flat exception.
 v0.36.1 contracts grouping remains complete.
 v0.36.3 runtime, adapters, and core boundary cleanup is complete.
-v0.36.4 will align tests, benchmark, exports, names, and final structure lock.
+v0.36.4 final structure lock is complete.
 
 May change:
 
@@ -193,7 +225,7 @@ Completion state:
 - The `src/engine/proof` flat exception is resolved by moving closure modules under `src/engine/proof/closures`.
 - v0.36.1 contracts grouping remains complete.
 - v0.36.2 engine grouping remains complete.
-- v0.36.4 remains tests, benchmark, exports, names, and final structure lock.
+- v0.36.4 final structure lock is complete.
 
 May change:
 

@@ -1,10 +1,10 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { TaskManifest, VerificationCommand } from "../../manifest/task-manifest.js";
-import type { Verdict } from "../../contracts/base/types.js";
-import { writeRunArtifacts } from "./check-run.js";
-import { writeVerificationRunsEvidence } from "./verification-capture.js";
+import type { TaskManifest, VerificationCommand } from "../../../manifest/task-manifest.js";
+import type { Verdict } from "../../../contracts/base/types.js";
+import { writeRunArtifacts } from "../check/check-run.js";
+import { writeVerificationRunsEvidence } from "../capture/verification-capture.js";
 
 export const STABLE_FIXTURE_TIMESTAMP = "2026-06-11T00:00:00.000Z";
 export const SERIALIZED_FIXTURE_NAMES = [

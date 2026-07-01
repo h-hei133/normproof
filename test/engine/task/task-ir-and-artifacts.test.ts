@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { compactText, COMPACT_TEXT_MAX, COMPACT_SOURCE_DETAIL_MAX } from "../../src/contracts/base/compact-text.js";
-import { buildTaskIR } from "../../src/engine/task/task-ir-builder.js";
-import { compileArtifactRequirements } from "../../src/engine/artifacts/artifact-requirement-compiler.js";
-import type { CompilerInput, CompilerValidationMeta } from "../../src/engine/artifacts/artifact-requirement-compiler.js";
-import type { TaskIRInput } from "../../src/contracts/proof/task-ir-contracts.js";
-import { evaluateGate } from "../../src/engine/gates/gate-engine.js";
-import type { GateEvidenceInfo } from "../../src/contracts/proof/gate-contracts.js";
-import type { EvidenceAuthority } from "../../src/contracts/base/types.js";
+import { compactText, COMPACT_TEXT_MAX, COMPACT_SOURCE_DETAIL_MAX } from "../../../src/contracts/base/compact-text.js";
+import { buildTaskIR } from "../../../src/engine/task/task-ir-builder.js";
+import { compileArtifactRequirements } from "../../../src/engine/artifacts/artifact-requirement-compiler.js";
+import type { CompilerInput, CompilerValidationMeta } from "../../../src/engine/artifacts/artifact-requirement-compiler.js";
+import type { TaskIRInput } from "../../../src/contracts/proof/task-ir-contracts.js";
+import { evaluateGate } from "../../../src/engine/gates/gate-engine.js";
+import type { GateEvidenceInfo } from "../../../src/contracts/proof/gate-contracts.js";
+import type { EvidenceAuthority } from "../../../src/contracts/base/types.js";
 
 function e(id: string, present: boolean, authority: EvidenceAuthority): GateEvidenceInfo {
   return { id, present, authority };

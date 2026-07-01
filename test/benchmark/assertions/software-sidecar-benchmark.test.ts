@@ -6,7 +6,7 @@ import {
   formatSoftwareBenchmarkReport,
   runSoftwareSidecarBenchmark,
   softwareBenchmarkCases
-} from "./software-sidecar-runner.js";
+} from "../runners/software-sidecar-runner.js";
 
 const repoRoot = resolve(".");
 const legacyTelemetryField = ["total", "EvidencePointerBytes"].join("");
@@ -237,8 +237,8 @@ describe("software sidecar benchmark", () => {
   });
 
   it("keeps benchmark entrypoints independent from adapter internals", async () => {
-    const runnerSource = await readFile(join(repoRoot, "test/benchmark/runner.ts"), "utf8");
-    const sidecarRunnerSource = await readFile(join(repoRoot, "test/benchmark/software-sidecar-runner.ts"), "utf8");
+    const runnerSource = await readFile(join(repoRoot, "test/benchmark/runners/runner.ts"), "utf8");
+    const sidecarRunnerSource = await readFile(join(repoRoot, "test/benchmark/runners/software-sidecar-runner.ts"), "utf8");
 
     expect(runnerSource).not.toContain(adapterInternalName);
     expect(sidecarRunnerSource).not.toContain(adapterInternalName);

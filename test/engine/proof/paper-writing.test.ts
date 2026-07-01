@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { writeRunArtifacts } from "../../src/adapters/pi-shadow/check-run.js";
-import { validateOpenObligationsSummaryArtifact } from "../../src/contracts/artifacts/artifact-contracts.js";
+import { writeRunArtifacts } from "../../../src/adapters/pi-shadow/check/check-run.js";
+import { validateOpenObligationsSummaryArtifact } from "../../../src/contracts/artifacts/artifact-contracts.js";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
