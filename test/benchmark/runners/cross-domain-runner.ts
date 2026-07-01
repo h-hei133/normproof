@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { runSidecarCli } from "../../../src/adapters/sidecar-file/cli.js";
 import type { ContextBundleNextActionRequest, ContextBundleOutput } from "../../../src/contracts/artifacts/context-bundle-contracts.js";
-import type { SidecarCheckInput } from "../../../src/contracts/sidecar/sidecar-contracts.js";
+import { SIDECAR_CONTRACT, type SidecarCheckInput } from "../../../src/contracts/sidecar/sidecar-contracts.js";
 import type { SidecarResultFile } from "../../../src/contracts/sidecar/sidecar-result-contracts.js";
 import type { VerdictStatus } from "../../../src/contracts/base/types.js";
 import type { ProofGapKind } from "../../../src/core/proof-gaps.js";
@@ -67,7 +67,7 @@ export type CrossDomainCaseResult = {
   manualCorrectionNeeded: boolean;
   nextAction: ContextBundleNextActionRequest;
   repairUsefulness: RepairUsefulnessMetrics;
-  sidecarContract: { name: string; version: string };
+  sidecarContract: typeof SIDECAR_CONTRACT;
 };
 
 export type RepairUsefulnessSummary = {
@@ -315,8 +315,9 @@ async function executeCase(
     nextAction: contextBundle.nextActionRequest,
     repairUsefulness,
     sidecarContract: {
-      name: "normproof.sidecar.check-run",
-      version: "0.22.0"
+      name: SIDECAR_CONTRACT.name,
+      version: SIDECAR_CONTRACT.version,
+      compatibility: SIDECAR_CONTRACT.compatibility
     }
   };
 }

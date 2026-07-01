@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFile } from "node:fs/promises";
-import { SIDECAR_ARTIFACT_PATHS, SIDECAR_CONTRACT_VERSION } from "../../src/contracts/sidecar/sidecar-contracts.js";
+import { SIDECAR_ARTIFACT_PATHS, SIDECAR_CONTRACT, SIDECAR_CONTRACT_VERSION } from "../../src/contracts/sidecar/sidecar-contracts.js";
 import { SIDECAR_RESULT_ARTIFACT_PATHS } from "../../src/contracts/sidecar/sidecar-result-contracts.js";
 
 async function readLines(path: string): Promise<string> {
@@ -17,11 +17,9 @@ const CROSS_DOMAIN_SUMMARY = "test/benchmark/cross-domain/summary.json";
 const SOFTWARE_REPORT = "test/benchmark/report.md";
 const CROSS_DOMAIN_REPORT = "test/benchmark/cross-domain/report.md";
 
-function checkSidecarVersion(version: unknown, label: string) {
-  if (version === undefined || version === null) {
-    throw new Error(`${label}: sidecarContract.version is missing`);
-  }
-  expect(version).toBe(SIDECAR_CONTRACT_VERSION);
+function checkSidecarContract(sc: unknown, label: string) {
+  if (!sc || typeof sc !== "object") throw new Error(`${label}: sidecarContract missing or invalid`);
+  expect(sc).toEqual(SIDECAR_CONTRACT);
 }
 
 function checkStaleVersionText(text: string, label: string) {
@@ -101,7 +99,7 @@ describe("v0.37.1 - Public surface contract guard", () => {
         const c = sw.cases[i] as Record<string, unknown>;
         const sc = c.sidecarContract as Record<string, unknown> | undefined;
         if (!sc) throw new Error(`${label} summary cases[${i}] missing sidecarContract`);
-        checkSidecarVersion(sc.version, `${label} summary cases[${i}]`);
+        checkSidecarContract(sc, `${label} summary cases[${i}]`);
       }
     }
   });
