@@ -156,6 +156,7 @@ function assertSummary(selection: ContextSelectionV0): void {
     omittedBytes
   };
   if (selection.budget.usedBytes !== selectedBytes) throw new Error("ContextSelection budget usedBytes mismatch");
+  if (selection.budget.usedBytes > selection.budget.maxBytes) throw new Error("ContextSelection budget usedBytes must not exceed maxBytes");
   for (const key of Object.keys(derived) as Array<keyof ContextSelectionSummary>) {
     if (selection.summary[key] !== derived[key]) throw new Error(`ContextSelection summary count mismatch for ${key}`);
   }

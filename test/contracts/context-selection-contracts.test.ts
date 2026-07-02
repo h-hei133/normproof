@@ -88,6 +88,13 @@ describe("v0.40 - Context Selection contract", () => {
     expect(() => validateContextSelection(bad)).toThrow("summary count mismatch");
   });
 
+  it("rejects selected byte totals that exceed budget maxBytes", () => {
+    const bad = validSelection();
+    bad.budget.maxBytes = 100;
+    bad.budget.usedBytes = 120;
+    expect(() => validateContextSelection(bad)).toThrow(/budget|maxBytes/);
+  });
+
   it("rejects raw sentinel text", () => {
     const bad = validSelection();
     bad.selectedCards[0].title = rawCommandOutputSentinel;
