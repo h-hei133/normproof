@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { validateGateRunRecord } from "../../../src/contracts/proof/gate-run-record-contracts.js";
+import type { GateRunRecordReasonCode } from "../../../src/contracts/proof/gate-run-record-contracts.js";
 import type { GateResult, GateRunSummary } from "../../../src/contracts/proof/gate-contracts.js";
 import { buildGateRunRecord } from "../../../src/engine/gates/gate-run-record-builder.js";
 
@@ -79,5 +80,125 @@ describe("v0.39 - Gate Run Record builder", () => {
     expect(record.summary.pass).toBe(1);
     expect(record.summary.fail).toBe(1);
     expect(record.summary.blockingFail).toBe(1);
+  });
+
+  it("maps Gate Engine reasons to compact reason codes", () => {
+    const cases: Array<{
+      name: string;
+      gate: GateResult;
+      reasonCode: GateRunRecordReasonCode;
+    }> = [
+      {
+        name: "pass",
+        gate: result({ id: "pass", status: "pass", reason: "All required evidence present" }),
+        reasonCode: "evidence_present"
+      },
+      {
+        name: "warn",
+        gate: result({ id: "warn", severity: "advisory", status: "warn", reason: "Advisory warning" }),
+        reasonCode: "gate_warn"
+      },
+      {
+        name: "not_applicable",
+        gate: result({ id: "not-applicable", status: "not_applicable", reason: "Gate not applicable" }),
+        reasonCode: "not_applicable"
+      },
+      {
+        name: "generic fail",
+        gate: result({ id: "generic-fail", status: "fail", reason: "Gate failed for an unmapped reason" }),
+        reasonCode: "gate_failed"
+      },
+      {
+        name: "missing evidence",
+        gate: result({ id: "missing-evidence", status: "fail", reason: "Missing evidence: ev1" }),
+        reasonCode: "missing_evidence"
+      },
+      {
+        name: "insufficient authority",
+        gate: result({ id: "insufficient-authority", status: "fail", reason: "Evidence ev1 has insufficient authority A4 for blocking deterministic gate" }),
+        reasonCode: "insufficient_authority"
+      },
+      {
+        name: "command status missing",
+        gate: result({ id: "command-status-missing", type: "command_passed", status: "fail", reason: "No command status provided" }),
+        reasonCode: "command_status_missing"
+      },
+      {
+        name: "command evidence mismatch",
+        gate: result({ id: "command-evidence-mismatch", type: "command_passed", status: "fail", reason: "Command status evidence ev1 is not in required evidence ids" }),
+        reasonCode: "command_evidence_mismatch"
+      },
+      {
+        name: "command evidence missing",
+        gate: result({ id: "command-evidence-missing", type: "command_passed", status: "fail", reason: "Command status evidence ev1 not found in evidence pointers" }),
+        reasonCode: "command_evidence_missing"
+      },
+      {
+        name: "command evidence not present",
+        gate: result({ id: "command-evidence-not-present", type: "command_passed", status: "fail", reason: "Command status evidence ev1 is not present" }),
+        reasonCode: "command_evidence_not_present"
+      },
+      {
+        name: "command failed",
+        gate: result({ id: "command-failed", type: "command_passed", status: "fail", reason: "Command exited with code 1" }),
+        reasonCode: "command_failed"
+      },
+      {
+        name: "schema result missing",
+        gate: result({ id: "schema-result-missing", type: "schema_valid", status: "not_applicable", reason: "No validation result provided" }),
+        reasonCode: "schema_result_missing"
+      },
+      {
+        name: "schema failed",
+        gate: result({ id: "schema-failed", type: "schema_valid", status: "fail", reason: "Schema validation failed" }),
+        reasonCode: "schema_failed"
+      },
+      {
+        name: "human review missing",
+        gate: result({ id: "human-review-missing", type: "human_review_required", status: "fail", reason: "Missing human review evidence: approval" }),
+        reasonCode: "human_review_missing"
+      },
+      {
+        name: "human review authority missing",
+        gate: result({ id: "human-review-authority-missing", type: "human_review_required", status: "fail", reason: "Evidence approval has authority A0; blocking human review requires explicit A2 evidence" }),
+        reasonCode: "human_review_authority_missing"
+      },
+      {
+        name: "human review authority advisory",
+        gate: result({ id: "human-review-authority-advisory", type: "human_review_required", severity: "advisory", status: "warn", reason: "Evidence approval has authority A4; A2 is recommended for human review" }),
+        reasonCode: "human_review_authority_advisory"
+      },
+      {
+        name: "unknown gate type",
+        gate: result({ id: "unknown-gate-type", status: "not_applicable", reason: "Unknown gate type: custom_gate" }),
+        reasonCode: "unknown_gate_type"
+      }
+    ];
+
+    const record = buildGateRunRecord({
+      runId: "run-reason-codes",
+      gateSetId: "software-completion-v0",
+      gateEngineVersion: "gate-engine-v0",
+      gateRun: {
+        ...gateRun(cases.map(({ gate }) => gate)),
+        passCount: 999,
+        failCount: 999,
+        warnCount: 999,
+        notApplicableCount: 999,
+        blockingFailCount: 999
+      }
+    });
+
+    expect(record.results.map((gate) => [gate.gateId, gate.reasonCode])).toEqual(
+      cases.map(({ gate, reasonCode }) => [gate.id, reasonCode])
+    );
+    expect(record.summary).toEqual({
+      total: 17,
+      pass: 1,
+      fail: 11,
+      warn: 2,
+      notApplicable: 3,
+      blockingFail: 11
+    });
   });
 });
