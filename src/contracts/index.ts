@@ -169,6 +169,31 @@ export {
 } from "./artifacts/norm-review-result-contracts.js";
 
 export {
+  TASK_WORKSPACE_CONTRACT_NAME,
+  TASK_WORKSPACE_CONTRACT_VERSION,
+  type TaskWorkspaceRootPolicy,
+  type TaskWorkspaceArtifactKind,
+  type TaskWorkspaceArtifactStatus,
+  type TaskWorkspaceArtifactIndexEntry,
+  type TaskWorkspaceMetadata,
+  type TaskWorkspaceV0,
+  validateTaskWorkspace
+} from "./artifacts/task-workspace-contracts.js";
+
+export {
+  CONTEXT_SELECTION_CONTRACT_NAME,
+  CONTEXT_SELECTION_CONTRACT_VERSION,
+  type ContextSelectionReasonCode,
+  type ContextSelectionPriority,
+  type ContextSelectionBudget,
+  type ContextSelectionSelectedCard,
+  type ContextSelectionOmittedCard,
+  type ContextSelectionSummary,
+  type ContextSelectionV0,
+  validateContextSelection
+} from "./artifacts/context-selection-contracts.js";
+
+export {
   TRACE_STORE_VERSION,
   type TraceStoreRecord,
   validateTraceStoreRecord,

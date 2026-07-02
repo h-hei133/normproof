@@ -275,6 +275,19 @@ export async function runSidecarCheck(
       verdictStatus: sidecarOutput.verdict.status,
       gapCount: result.ledger.summary?.proofGapCount ?? 0
     },
+    proofGaps: result.ledger.proofGaps.map((gap) => {
+      const obligation = result.ledger.obligations.find((item) => item.id === gap.obligationId);
+      return {
+        obligationId: gap.obligationId,
+        kind: gap.kind,
+        reason: gap.reason,
+        ...(gap.requiredEvidenceIds !== undefined ? { requiredEvidenceIds: gap.requiredEvidenceIds } : {}),
+        ...(gap.requiredEvidenceId !== undefined ? { requiredEvidenceId: gap.requiredEvidenceId } : {}),
+        ...(gap.requiredEvidenceKind !== undefined ? { requiredEvidenceKind: gap.requiredEvidenceKind } : {}),
+        terminalBlocking: obligation?.blocking === true && obligation.status !== "satisfied"
+      };
+    }),
+    repairEvidenceIds: result.openObligationsSummary.nextEvidenceNeeded,
     traceEvents: []
   };
   // Build first 3 trace events (review_result_built needs the actual NormReviewResult status,

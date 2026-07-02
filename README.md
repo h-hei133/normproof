@@ -67,7 +67,7 @@ Artifact categories:
 
 `sidecar-result.json` is a command result envelope, not proof evidence. It contains the sidecar contract name and version, verdict status when a proof result exists, artifact paths, context cost telemetry, host claim accounting, and command or contract errors when present. It exposes `artifactPaths.normReviewResult` — the path, not the body. It must not contain raw evidence content, report body, command output, diff content, or host final answer body.
 
-`norm-review-result.json` is an audit artifact, not proof evidence. When gate evaluation metadata is available, it may include a compact Gate Run Record that summarizes gate results and evidence pointer ids without raw evidence content. It does not add a public artifact path. `verdict.json` plus `ledger.json` remain the proof truth surface.
+`norm-review-result.json` is an audit artifact, not proof evidence. When compact metadata is available, it may include a Gate Run Record plus Task Workspace and Context Selection records that summarize workspace boundaries, artifact pointers, and selected compact cards without raw evidence content. These records do not add public artifact paths. `verdict.json` plus `ledger.json` remain the proof truth surface.
 
 Evidence pointer paths in the public sidecar CLI resolve relative to the input file directory. Paths outside that directory are denied by the evidence reader. Missing, unreadable, denied, oversized, invalid, or stale evidence remains an evidence read failure or proof gap; it is not converted to an empty string and is never used as proof.
 

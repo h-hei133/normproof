@@ -261,4 +261,25 @@ describe("architecture boundary tests", () => {
       expect(builderSource).not.toContain(pattern);
     }
   });
+
+  it("keeps Task Workspace and Context Selection metadata inside projection boundaries", async () => {
+    const taskWorkspaceContract = await readFile(resolve("src/contracts/artifacts/task-workspace-contracts.ts"), "utf8");
+    const contextSelectionContract = await readFile(resolve("src/contracts/artifacts/context-selection-contracts.ts"), "utf8");
+    const selectorSource = await readFile(resolve("src/engine/artifacts/context-selection-builder.ts"), "utf8");
+    const forbiddenImports = [
+      "/adapters/",
+      "/runtime/",
+      "/benchmark/",
+      "/test/",
+      "/engine/proof/",
+      "/core/",
+      "/policy/"
+    ];
+
+    for (const pattern of forbiddenImports) {
+      expect(taskWorkspaceContract).not.toContain(pattern);
+      expect(contextSelectionContract).not.toContain(pattern);
+      expect(selectorSource).not.toContain(pattern);
+    }
+  });
 });

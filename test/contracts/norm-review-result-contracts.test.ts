@@ -3,6 +3,8 @@ import { validateNormReviewResult } from "../../src/contracts/artifacts/norm-rev
 import { buildNormReviewResult } from "../../src/engine/artifacts/norm-review-result.js";
 import { buildTaskIR } from "../../src/engine/task/task-ir-builder.js";
 import type { GateRunRecordV0 } from "../../src/contracts/proof/gate-run-record-contracts.js";
+import type { TaskWorkspaceV0 } from "../../src/contracts/artifacts/task-workspace-contracts.js";
+import type { ContextSelectionV0 } from "../../src/contracts/artifacts/context-selection-contracts.js";
 
 function validResult() {
   return buildNormReviewResult({
@@ -35,6 +37,48 @@ function gateRunRecord(): GateRunRecordV0 {
       message: "All required evidence present",
       evidencePointerIds: ["ev1"]
     }]
+  };
+}
+
+function taskWorkspace(): TaskWorkspaceV0 {
+  return {
+    contract: "normproof.task-workspace",
+    version: "0",
+    workspaceId: "t1",
+    rootPolicy: "relative",
+    allowedPrefixes: ["artifacts/", "evidence/"],
+    deniedPrefixes: ["secrets/"],
+    artifactIndex: [{
+      artifactId: "verification_output",
+      kind: "evidence",
+      relativePath: "evidence/verification_output",
+      required: true,
+      present: false,
+      status: "missing",
+      reason: "Missing"
+    }],
+    metadata: { source: "norm-review", profileId: "p" }
+  };
+}
+
+function contextSelection(): ContextSelectionV0 {
+  return {
+    contract: "normproof.context-selection",
+    version: "0",
+    selectionId: "selection-t1",
+    workspaceId: "t1",
+    strategyId: "terminal-gap-first-v0",
+    budget: { maxBytes: 256, usedBytes: 128 },
+    selectedCards: [{
+      cardId: "terminal_blocking_gap:verification_output",
+      sourceArtifactId: "verification_output",
+      reasonCode: "terminal_blocking_gap",
+      priority: "critical",
+      estimatedBytes: 128,
+      title: "Verification output needed"
+    }],
+    omittedCards: [],
+    summary: { totalCards: 1, selectedCount: 1, omittedCount: 0, selectedBytes: 128, omittedBytes: 0 }
   };
 }
 
@@ -145,6 +189,21 @@ describe("v0.32.2 - NormReviewResult deep validation", () => {
   it("rejects malformed Gate Run Record metadata", () => {
     const result = { ...validResult(), gateRunRecord: { ...gateRunRecord(), generatedAt: "2026-07-02" } };
     expect(() => validateNormReviewResult(result)).toThrow("gateRunRecord");
+  });
+
+  it("validates optional Task Workspace and Context Selection metadata", () => {
+    const result = { ...validResult(), taskWorkspace: taskWorkspace(), contextSelection: contextSelection() };
+    expect(() => validateNormReviewResult(result)).not.toThrow();
+  });
+
+  it("rejects malformed Task Workspace metadata", () => {
+    const result = { ...validResult(), taskWorkspace: { ...taskWorkspace(), extra: true } };
+    expect(() => validateNormReviewResult(result)).toThrow("taskWorkspace");
+  });
+
+  it("rejects malformed Context Selection metadata", () => {
+    const result = { ...validResult(), contextSelection: { ...contextSelection(), extra: true } };
+    expect(() => validateNormReviewResult(result)).toThrow("contextSelection");
   });
 
   // source

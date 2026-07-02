@@ -5,6 +5,7 @@ import type { GateSummary, NormReviewInput, NormReviewResult, ReviewStatus, Task
 import type { ProofSummary, TraceEvent, TraceEventType, TraceSource, TraceStatus } from "../../contracts/artifacts/trace-contracts.js";
 import type { TaskIR } from "../../contracts/proof/task-ir-contracts.js";
 import { buildGateRunRecord, GATE_ENGINE_VERSION } from "../gates/gate-run-record-builder.js";
+import { buildContextSelection, buildTaskWorkspace } from "./context-selection-builder.js";
 
 // ── deterministic sequence ────────────────────────────────────────
 
@@ -194,6 +195,28 @@ function deriveStatus(input: NormReviewInput): ReviewStatus {
 export function buildNormReviewResult(input: NormReviewInput): NormReviewResult {
   const status = deriveStatus(input);
   const traceEventIds = input.traceEvents.map((e) => e.eventId);
+  const gateRunRecord = input.gateRun
+    ? buildGateRunRecord({
+        runId: input.taskIR.taskId,
+        gateSetId: input.taskIR.normProfileId,
+        gateEngineVersion: GATE_ENGINE_VERSION,
+        gateRun: input.gateRun
+      })
+    : undefined;
+  const taskWorkspace = buildTaskWorkspace({
+    workspaceId: input.taskIR.taskId,
+    profileId: input.taskIR.normProfileId,
+    artifactRequirements: input.artifactRequirements
+  });
+  const contextSelection = buildContextSelection({
+    selectionId: `selection-${input.taskIR.taskId}`,
+    workspace: taskWorkspace,
+    strategyId: "terminal-gap-first-v0",
+    budgetMaxBytes: input.contextSelectionBudgetBytes ?? 2048,
+    proofGaps: input.proofGaps ?? [],
+    repairEvidenceIds: input.repairEvidenceIds ?? [],
+    gateRunRecord
+  });
 
   return {
     reviewId: compactText(input.reviewId, COMPACT_SOURCE_DETAIL_MAX, "reviewId"),
@@ -202,16 +225,9 @@ export function buildNormReviewResult(input: NormReviewInput): NormReviewResult 
     taskIrSummary: buildTaskIrSummary(input.taskIR),
     artifactRequirementSummary: buildArtifactRequirementSummary(input.artifactRequirements),
     gateSummary: buildGateSummary(input.gateRun),
-    ...(input.gateRun
-      ? {
-          gateRunRecord: buildGateRunRecord({
-            runId: input.taskIR.taskId,
-            gateSetId: input.taskIR.normProfileId,
-            gateEngineVersion: GATE_ENGINE_VERSION,
-            gateRun: input.gateRun
-          })
-        }
-      : {}),
+    ...(gateRunRecord ? { gateRunRecord } : {}),
+    taskWorkspace,
+    contextSelection,
     proofSummary: input.proofSummary
       ? {
           status: input.proofSummary.status,

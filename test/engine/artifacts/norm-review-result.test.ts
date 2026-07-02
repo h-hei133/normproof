@@ -250,6 +250,42 @@ describe("v0.31.3 - NormReviewResult", () => {
     expect("generatedAt" in r.gateRunRecord!).toBe(false);
   });
 
+  it("attaches Task Workspace and Context Selection metadata without changing proof status", () => {
+    const r = buildNormReviewResult(baseInput({
+      artifactRequirements: [req("verification_output", "missing"), req("changed_files", "present")],
+      proofSummary: { status: "proof_not_proven", verdictStatus: "not_proven", gapCount: 1 },
+      proofGaps: [{
+        obligationId: "verification_passed",
+        kind: "verification_failed",
+        reason: "Verification failed",
+        requiredEvidenceIds: ["verification_output"],
+        terminalBlocking: true
+      }],
+      repairEvidenceIds: ["changed_files"],
+      contextSelectionBudgetBytes: 270
+    }));
+
+    expect(r.status).toBe("proof_not_proven");
+    expect(r.taskWorkspace).toMatchObject({
+      contract: "normproof.task-workspace",
+      version: "0",
+      workspaceId: "t1",
+      rootPolicy: "relative"
+    });
+    expect(r.contextSelection).toMatchObject({
+      contract: "normproof.context-selection",
+      version: "0",
+      selectionId: "selection-t1",
+      workspaceId: "t1",
+      strategyId: "terminal-gap-first-v0"
+    });
+    expect(r.contextSelection?.selectedCards.map((card) => card.reasonCode)).toEqual([
+      "terminal_blocking_gap",
+      "repair_evidence"
+    ]);
+    expect("generatedAt" in r.contextSelection!).toBe(false);
+  });
+
   it("traceEventIds only, not full bodies", () => {
     const r = buildNormReviewResult(baseInput());
     expect(r.traceEventIds).toEqual(["trace-1", "trace-2"]);

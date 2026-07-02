@@ -2,6 +2,10 @@ import type { ArtifactRequirement, ArtifactRequirementSummary } from "../proof/a
 import type { GateRunSummary } from "../proof/gate-contracts.js";
 import type { GateRunRecordV0 } from "../proof/gate-run-record-contracts.js";
 import { validateGateRunRecord } from "../proof/gate-run-record-contracts.js";
+import type { ContextSelectionV0 } from "./context-selection-contracts.js";
+import { validateContextSelection } from "./context-selection-contracts.js";
+import type { TaskWorkspaceV0 } from "./task-workspace-contracts.js";
+import { validateTaskWorkspace } from "./task-workspace-contracts.js";
 import type { TaskIR } from "../proof/task-ir-contracts.js";
 import type { ProofSummary, TraceSource } from "./trace-contracts.js";
 
@@ -21,6 +25,8 @@ export type NormReviewResult = {
   artifactRequirementSummary: ArtifactRequirementSummary;
   gateSummary: GateSummary;
   gateRunRecord?: GateRunRecordV0;
+  taskWorkspace?: TaskWorkspaceV0;
+  contextSelection?: ContextSelectionV0;
   proofSummary?: ProofSummary;
   traceEventIds: string[];
   status: ReviewStatus;
@@ -51,6 +57,17 @@ export type NormReviewInput = {
   taskIR: TaskIR;
   artifactRequirements: ArtifactRequirement[];
   gateRun?: GateRunSummary;
+  proofGaps?: Array<{
+    obligationId: string;
+    kind: string;
+    reason: string;
+    requiredEvidenceIds?: string[];
+    requiredEvidenceId?: string;
+    requiredEvidenceKind?: string;
+    terminalBlocking?: boolean;
+  }>;
+  repairEvidenceIds?: string[];
+  contextSelectionBudgetBytes?: number;
   proofSummary?: ProofSummary;
   traceEvents: Array<{ eventId: string }>;
   sourceKind?: string;
@@ -68,7 +85,7 @@ const VALID_STATUSES: ReadonlySet<string> = new Set([
 const VALID_PROOF_STATUSES: ReadonlySet<string> = new Set(["proof_proven", "proof_not_proven", "proof_failed"]);
 
 const TOP_KEYS = new Set(["reviewId", "taskId", "normProfileId", "taskIrSummary",
-  "artifactRequirementSummary", "gateSummary", "gateRunRecord", "proofSummary", "traceEventIds", "status", "source"]);
+  "artifactRequirementSummary", "gateSummary", "gateRunRecord", "taskWorkspace", "contextSelection", "proofSummary", "traceEventIds", "status", "source"]);
 
 const TASK_IR_KEYS = new Set(["taskId", "domain", "mode", "riskLevel", "mutationAllowed", "normProfileId"]);
 const ARTIFACT_REQ_KEYS = new Set(["total", "present", "missing", "invalid", "artifactIds"]);
@@ -191,6 +208,22 @@ export function validateNormReviewResult(data: unknown): NormReviewResult {
       validateGateRunRecord(obj.gateRunRecord);
     } catch (err) {
       throw new Error(`NormReviewResult.gateRunRecord invalid: ${(err as Error).message}`);
+    }
+  }
+
+  if (obj.taskWorkspace !== undefined) {
+    try {
+      validateTaskWorkspace(obj.taskWorkspace);
+    } catch (err) {
+      throw new Error(`NormReviewResult.taskWorkspace invalid: ${(err as Error).message}`);
+    }
+  }
+
+  if (obj.contextSelection !== undefined) {
+    try {
+      validateContextSelection(obj.contextSelection);
+    } catch (err) {
+      throw new Error(`NormReviewResult.contextSelection invalid: ${(err as Error).message}`);
     }
   }
 

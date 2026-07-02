@@ -112,6 +112,8 @@ describe("software sidecar benchmark", () => {
         expect(result.sidecarContract.compatibility.piShadowInternalsRequired).toBe(false);
         expect(result.artifactPaths.sidecarResult).toBe("sidecar-result.json");
         expect("gateRunRecord" in result.artifactPaths).toBe(false);
+        expect("taskWorkspace" in result.artifactPaths).toBe(false);
+        expect("contextSelection" in result.artifactPaths).toBe(false);
         for (const artifact of requiredArtifacts) {
           await expect(
             readFile(join(outputDir, "generated", "cases", result.id, "artifacts", artifact), "utf8"),

@@ -79,6 +79,12 @@ describe("sidecar check-run", () => {
     expect(output.contextCostTelemetry.evidencePointerCount).toBe(1);
     expect(writtenFiles.has("report.md")).toBe(true);
     expect(writtenFiles.has("context-bundle.json")).toBe(true);
+    const normReviewResult = JSON.parse(writtenFiles.get("norm-review-result.json") ?? "{}") as {
+      taskWorkspace?: { artifactIndex?: Array<{ artifactId: string }> };
+      contextSelection?: { selectedCards?: Array<{ reasonCode: string; sourceArtifactId: string }> };
+    };
+    expect(normReviewResult.taskWorkspace?.artifactIndex?.length).toBeGreaterThan(0);
+    expect(normReviewResult.contextSelection?.selectedCards?.some((card) => card.reasonCode === "terminal_blocking_gap")).toBe(true);
     expect(output.contextCostTelemetry.contextBundleArtifactBytes).toBe(
       Buffer.byteLength(writtenFiles.get("context-bundle.json") ?? "", "utf8")
     );
