@@ -77,6 +77,14 @@
           "piShadowInternalsRequired": false,
           "rawEvidenceContentRequired": false
         }
+      },
+      "normPackSelection": {
+        "selectedId": "software-completion-v0",
+        "reasonCode": "EXPLICIT_PROFILE",
+        "candidateIds": [
+          "software-completion-v0"
+        ],
+        "warnings": []
       }
     },
     {
@@ -177,6 +185,14 @@
           "piShadowInternalsRequired": false,
           "rawEvidenceContentRequired": false
         }
+      },
+      "normPackSelection": {
+        "selectedId": "software-completion-v0",
+        "reasonCode": "EXPLICIT_PROFILE",
+        "candidateIds": [
+          "software-completion-v0"
+        ],
+        "warnings": []
       }
     },
     {
@@ -226,6 +242,14 @@
           "piShadowInternalsRequired": false,
           "rawEvidenceContentRequired": false
         }
+      },
+      "normPackSelection": {
+        "selectedId": "software-completion-v0",
+        "reasonCode": "EXPLICIT_PROFILE",
+        "candidateIds": [
+          "software-completion-v0"
+        ],
+        "warnings": []
       }
     },
     {
@@ -289,6 +313,14 @@
           "piShadowInternalsRequired": false,
           "rawEvidenceContentRequired": false
         }
+      },
+      "normPackSelection": {
+        "selectedId": "software-completion-v0",
+        "reasonCode": "EXPLICIT_PROFILE",
+        "candidateIds": [
+          "software-completion-v0"
+        ],
+        "warnings": []
       }
     },
     {
@@ -381,6 +413,14 @@
           "piShadowInternalsRequired": false,
           "rawEvidenceContentRequired": false
         }
+      },
+      "normPackSelection": {
+        "selectedId": "software-completion-v0",
+        "reasonCode": "EXPLICIT_PROFILE",
+        "candidateIds": [
+          "software-completion-v0"
+        ],
+        "warnings": []
       }
     },
     {
@@ -465,6 +505,14 @@
           "piShadowInternalsRequired": false,
           "rawEvidenceContentRequired": false
         }
+      },
+      "normPackSelection": {
+        "selectedId": "software-completion-v0",
+        "reasonCode": "EXPLICIT_PROFILE",
+        "candidateIds": [
+          "software-completion-v0"
+        ],
+        "warnings": []
       }
     },
     {
@@ -511,6 +559,14 @@
           "piShadowInternalsRequired": false,
           "rawEvidenceContentRequired": false
         }
+      },
+      "normPackSelection": {
+        "selectedId": "data-analysis-review-v0",
+        "reasonCode": "EXPLICIT_PROFILE",
+        "candidateIds": [
+          "data-analysis-review-v0"
+        ],
+        "warnings": []
       }
     },
     {
@@ -565,6 +621,14 @@
           "piShadowInternalsRequired": false,
           "rawEvidenceContentRequired": false
         }
+      },
+      "normPackSelection": {
+        "selectedId": "data-analysis-review-v0",
+        "reasonCode": "EXPLICIT_PROFILE",
+        "candidateIds": [
+          "data-analysis-review-v0"
+        ],
+        "warnings": []
       }
     },
     {
@@ -619,6 +683,14 @@
           "piShadowInternalsRequired": false,
           "rawEvidenceContentRequired": false
         }
+      },
+      "normPackSelection": {
+        "selectedId": "data-analysis-review-v0",
+        "reasonCode": "EXPLICIT_PROFILE",
+        "candidateIds": [
+          "data-analysis-review-v0"
+        ],
+        "warnings": []
       }
     },
     {
@@ -673,6 +745,14 @@
           "piShadowInternalsRequired": false,
           "rawEvidenceContentRequired": false
         }
+      },
+      "normPackSelection": {
+        "selectedId": "data-analysis-review-v0",
+        "reasonCode": "EXPLICIT_PROFILE",
+        "candidateIds": [
+          "data-analysis-review-v0"
+        ],
+        "warnings": []
       }
     },
     {
@@ -731,6 +811,14 @@
           "piShadowInternalsRequired": false,
           "rawEvidenceContentRequired": false
         }
+      },
+      "normPackSelection": {
+        "selectedId": "data-analysis-review-v0",
+        "reasonCode": "EXPLICIT_PROFILE",
+        "candidateIds": [
+          "data-analysis-review-v0"
+        ],
+        "warnings": []
       }
     },
     {
@@ -790,6 +878,14 @@
           "piShadowInternalsRequired": false,
           "rawEvidenceContentRequired": false
         }
+      },
+      "normPackSelection": {
+        "selectedId": "data-analysis-review-v0",
+        "reasonCode": "EXPLICIT_PROFILE",
+        "candidateIds": [
+          "data-analysis-review-v0"
+        ],
+        "warnings": []
       }
     },
     {
@@ -869,6 +965,14 @@
           "piShadowInternalsRequired": false,
           "rawEvidenceContentRequired": false
         }
+      },
+      "normPackSelection": {
+        "selectedId": "data-analysis-review-v0",
+        "reasonCode": "EXPLICIT_PROFILE",
+        "candidateIds": [
+          "data-analysis-review-v0"
+        ],
+        "warnings": []
       }
     },
     {
@@ -948,6 +1052,14 @@
           "piShadowInternalsRequired": false,
           "rawEvidenceContentRequired": false
         }
+      },
+      "normPackSelection": {
+        "selectedId": "data-analysis-review-v0",
+        "reasonCode": "EXPLICIT_PROFILE",
+        "candidateIds": [
+          "data-analysis-review-v0"
+        ],
+        "warnings": []
       }
     },
     {
@@ -994,6 +1106,14 @@
           "piShadowInternalsRequired": false,
           "rawEvidenceContentRequired": false
         }
+      },
+      "normPackSelection": {
+        "selectedId": "paper-writing-review-v0",
+        "reasonCode": "EXPLICIT_PROFILE",
+        "candidateIds": [
+          "paper-writing-review-v0"
+        ],
+        "warnings": []
       }
     },
     {
@@ -1057,6 +1177,14 @@
           "piShadowInternalsRequired": false,
           "rawEvidenceContentRequired": false
         }
+      },
+      "normPackSelection": {
+        "selectedId": "paper-writing-review-v0",
+        "reasonCode": "EXPLICIT_PROFILE",
+        "candidateIds": [
+          "paper-writing-review-v0"
+        ],
+        "warnings": []
       }
     },
     {
@@ -1116,6 +1244,14 @@
           "piShadowInternalsRequired": false,
           "rawEvidenceContentRequired": false
         }
+      },
+      "normPackSelection": {
+        "selectedId": "paper-writing-review-v0",
+        "reasonCode": "EXPLICIT_PROFILE",
+        "candidateIds": [
+          "paper-writing-review-v0"
+        ],
+        "warnings": []
       }
     },
     {
@@ -1174,6 +1310,14 @@
           "piShadowInternalsRequired": false,
           "rawEvidenceContentRequired": false
         }
+      },
+      "normPackSelection": {
+        "selectedId": "paper-writing-review-v0",
+        "reasonCode": "EXPLICIT_PROFILE",
+        "candidateIds": [
+          "paper-writing-review-v0"
+        ],
+        "warnings": []
       }
     },
     {
@@ -1232,6 +1376,14 @@
           "piShadowInternalsRequired": false,
           "rawEvidenceContentRequired": false
         }
+      },
+      "normPackSelection": {
+        "selectedId": "paper-writing-review-v0",
+        "reasonCode": "EXPLICIT_PROFILE",
+        "candidateIds": [
+          "paper-writing-review-v0"
+        ],
+        "warnings": []
       }
     },
     {
@@ -1287,6 +1439,14 @@
           "piShadowInternalsRequired": false,
           "rawEvidenceContentRequired": false
         }
+      },
+      "normPackSelection": {
+        "selectedId": "paper-writing-review-v0",
+        "reasonCode": "EXPLICIT_PROFILE",
+        "candidateIds": [
+          "paper-writing-review-v0"
+        ],
+        "warnings": []
       }
     },
     {
@@ -1351,6 +1511,14 @@
           "piShadowInternalsRequired": false,
           "rawEvidenceContentRequired": false
         }
+      },
+      "normPackSelection": {
+        "selectedId": "paper-writing-review-v0",
+        "reasonCode": "EXPLICIT_PROFILE",
+        "candidateIds": [
+          "paper-writing-review-v0"
+        ],
+        "warnings": []
       }
     },
     {
@@ -1428,6 +1596,14 @@
           "piShadowInternalsRequired": false,
           "rawEvidenceContentRequired": false
         }
+      },
+      "normPackSelection": {
+        "selectedId": "paper-writing-review-v0",
+        "reasonCode": "EXPLICIT_PROFILE",
+        "candidateIds": [
+          "paper-writing-review-v0"
+        ],
+        "warnings": []
       }
     },
     {
@@ -1500,6 +1676,14 @@
           "piShadowInternalsRequired": false,
           "rawEvidenceContentRequired": false
         }
+      },
+      "normPackSelection": {
+        "selectedId": "paper-writing-review-v0",
+        "reasonCode": "EXPLICIT_PROFILE",
+        "candidateIds": [
+          "paper-writing-review-v0"
+        ],
+        "warnings": []
       }
     }
   ]

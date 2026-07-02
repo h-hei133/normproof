@@ -1,15 +1,17 @@
-# v0.37.3 Goal: Benchmark Contract Constant Lock
+# v0.38 Goal: Norm Pack Registry and Selection v0
 
 Purpose:
 
-Finish the v0.37 public surface guard fix.
-Cross-domain benchmark case contract metadata must come from the sidecar contract constant.
-No case may use hand-written sidecar contract metadata.
+Add a deterministic Norm Pack Registry and Selection v0.
+This version makes current norm pack choice explicit, auditable, and testable.
+It must not change proof truth.
+
+Also fix the leftover public-surface guard test title from v0.37.3.
 
 Core rule:
 
-Benchmark summaries must use the current sidecar contract constant values for name, version, and compatibility.
-Guard tests must fail if any case contract metadata drifts from the sidecar contract constant.
+Norm pack selection is configuration and audit metadata.
+It must not become proof evidence, must not read raw evidence content, and must not change terminal verdicts.
 
 Do not change:
 
@@ -23,7 +25,7 @@ Do not change:
 - closure rule semantics
 - evidence registry semantics
 - evidence binding semantics
-- norm pack semantics
+- existing norm pack obligation semantics
 - Gate Engine semantics
 - Task Intermediate Representation semantics
 - Artifact Requirement Compiler semantics
@@ -36,56 +38,107 @@ Do not change:
 - benchmark verdict totals
 - generated artifact meaning
 
-1. Use sidecar contract constant in cross-domain benchmark.
+1. Clean v0.37.3 leftover.
 
 Required:
 
-- import SIDECAR_CONTRACT in the cross-domain benchmark runner
-- set each case sidecarContract from SIDECAR_CONTRACT
-- include name, version, and compatibility
-- do not hand-write sidecar contract name or version in the runner
-- keep cross-domain totals 4 proven, 18 not proven, 1 failed
-- regenerate cross-domain benchmark summary and report only with the existing benchmark command
+- update the public-surface guard describe title so it no longer says v0.37.1
+- do not otherwise weaken public-surface guard coverage
 
-2. Strengthen public surface guard.
+2. Add norm pack registry contract.
 
 Required:
 
-- import SIDECAR_CONTRACT in test/guard/public-surface.test.ts
-- every software case sidecarContract must equal SIDECAR_CONTRACT
-- every cross-domain case sidecarContract must equal SIDECAR_CONTRACT
-- missing sidecarContract must fail
-- missing sidecarContract.name must fail
-- missing sidecarContract.version must fail
-- missing sidecarContract.compatibility must fail
-- stale sidecar version text scan must remain active for both summaries and both reports
-- README artifact path guard must continue to use SIDECAR_RESULT_ARTIFACT_PATHS
+- add a compact registry JSON under norm-packs
+- registry entries must describe current supported packs:
+  - software-completion-v0
+  - data-analysis-review-v0
+  - paper-writing-review-v0
+- each entry must include stable id, domain, version, profile path, supported modes or task kinds, required evidence ids, and a compact description
+- registry validation must reject unknown fields
+- registry validation must reject empty strings and duplicate ids
+- registry validation must reject missing profile files
+- registry validation must reject profile id mismatch
+- registry validation must not load raw evidence content
 
-3. Keep v0.37 behavior unchanged.
+3. Add deterministic selector.
+
+Required:
+
+- add selector logic that chooses a norm pack from explicit taskManifest.normProfile when present
+- if explicit normProfile is absent, choose from registry using deterministic domain or mode metadata when available
+- if no deterministic match exists, return a clear not selected result
+- if multiple packs match equally, return an ambiguous result
+- selector result must include selected id, reason code, candidate ids, and warnings
+- selector result must not include raw task text beyond compact bounded metadata
+- selector result must not alter RunInputs
+- selector result must not close obligations or change verdicts
+
+4. Add selection artifact as audit metadata.
+
+Required:
+
+- produce a compact norm-pack-selection artifact from sidecar or benchmark execution only if it can be done without public artifact path changes
+- if public artifact path changes would be needed, keep selection as internal benchmark or NormReviewResult metadata only
+- selection output must be metadata-only
+- selection output must not be proof source
+- selection output must not appear in ledger evidenceRegistry or evidenceBindings as proof evidence
+- tests must prove selection metadata cannot close a blocking obligation
+
+5. Integrate with current benchmark safely.
+
+Required:
+
+- software benchmark cases must resolve to software-completion-v0
+- data-analysis-review cases must resolve to data-analysis-review-v0
+- paper-writing-review cases must resolve to paper-writing-review-v0
+- benchmark totals must remain unchanged:
+  - software: 2 proven, 3 not proven, 1 failed
+  - cross-domain: 4 proven, 18 not proven, 1 failed
+- tracked benchmark outputs may change only for new metadata that is explicitly tested and generated by existing commands
+- generated artifact meaning must remain unchanged
+
+6. Tests.
+
+Required:
+
+- contract tests for valid registry
+- negative tests for duplicate ids, unknown fields, empty strings, missing profile file, and profile id mismatch
+- selector tests for explicit profile, deterministic domain match, no match, and ambiguous match
+- boundary test that registry and selector do not import adapters, runtime, benchmark outputs, or proof internals incorrectly
+- benchmark tests proving selected pack ids match current cases
+- public-surface guard remains active
+
+7. Allowed changes.
 
 Allowed:
 
 - GOAL.md
-- test/guard/public-surface.test.ts
-- test/benchmark/runners/cross-domain-runner.ts
-- test/benchmark/cross-domain/summary.json
-- test/benchmark/cross-domain/report.md
-- test/benchmark/summary.json or test/benchmark/report.md only if regenerated by existing benchmark commands
+- README.md only if current public behavior needs a short registry note
+- docs/DOCS_STATUS.md only if needed
+- STRUCTURE.md only if needed
+- norm-packs/**
+- schemas/**
+- src/contracts/**
+- src/manifest/**
+- src/runtime/** only for metadata plumbing that does not change public paths or verdicts
+- src/engine/** only if needed for selector-neutral integration
+- test/**
 
 Not allowed:
 
-- product feature work
-- source behavior changes outside benchmark summary metadata generation
-- contract shape changes
+- product execution work
+- model-based task classification
+- raw evidence reads for selection
+- contract shape changes to sidecar input or result
 - public artifact rename
 - benchmark total changes
-- generated artifact meaning changes
 - new dependency
 - heavy custom tool
 - database, daemon, UI, server, or network service work
 - files or content containing user-specified reserved wording
 
-4. Verification.
+8. Verification.
 
 Run before completion:
 
@@ -105,4 +158,4 @@ gh run view
 
 If any check fails, fix it and rerun the full local verification list.
 Commit only after every item is complete and all checks pass.
-Use a concise commit message for v0.37.3 benchmark contract constant lock.
+Use a concise commit message for v0.38 norm pack registry and selection.

@@ -30,7 +30,7 @@ function checkStaleVersionText(text: string, label: string) {
   }
 }
 
-describe("v0.37.1 - Public surface contract guard", () => {
+describe("v0.38 - Public surface contract guard", () => {
   // --- Artifact path constants ---
 
   it("SIDECAR_ARTIFACT_PATHS matches canonical set", () => {

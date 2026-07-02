@@ -1,0 +1,32 @@
+{
+  "version": "1",
+  "entries": [
+    {
+      "id": "software-completion-v0",
+      "domain": "software",
+      "version": "0",
+      "profilePath": "norm-packs/software-completion-v0/profile.json",
+      "supportedModes": ["software-dev", "no-mutation"],
+      "requiredEvidenceIds": ["final_answer", "git_status", "git_diff", "changed_files", "verification_command", "verification_exit_code"],
+      "description": "Deterministic completion review for ordinary software tasks using git state, change tracking, and verification commands."
+    },
+    {
+      "id": "data-analysis-review-v0",
+      "domain": "data-analysis-review",
+      "version": "0",
+      "profilePath": "norm-packs/data-analysis-review-v0/profile.json",
+      "supportedModes": ["read_only"],
+      "requiredEvidenceIds": ["dataset_pointer", "data_dictionary", "missing_value_policy", "analysis_steps", "notebook_status", "claim_map"],
+      "description": "Review-only validation of data analysis completion claims, verifying data dictionaries, reproducibility steps, and causal claims."
+    },
+    {
+      "id": "paper-writing-review-v0",
+      "domain": "paper-writing-review",
+      "version": "0",
+      "profilePath": "norm-packs/paper-writing-review-v0/profile.json",
+      "supportedModes": ["read_only"],
+      "requiredEvidenceIds": ["paper_draft", "claim_map", "citation_map", "limitations_section", "novelty_statement"],
+      "description": "Review-only validation of scientific paper writing claims, verifying citation bindings, limitations sections, and novelty claims."
+    }
+  ]
+}

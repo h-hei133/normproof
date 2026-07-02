@@ -13,7 +13,8 @@ import { validateNormReviewResult } from "../../../src/contracts/artifacts/norm-
 import { parseTraceStoreRecords } from "../../../src/contracts/artifacts/trace-store-contracts.js";
 import { buildBenchmarkMetrics } from "../../../src/engine/evaluation/benchmark-metrics-builder.js";
 import { validateBenchmarkMetrics } from "../../../src/contracts/evaluation/benchmark-metrics-contracts.js";
-
+import { loadNormRegistry, type NormPackRegistry } from "../../../src/manifest/norm-registry.js";
+import { selectNormPack, type SelectorResult } from "../../../src/manifest/norm-selector.js";
 type DomainType = "software" | "data-analysis-review" | "paper-writing-review";
 
 type CrossDomainCaseExpected = {
@@ -68,6 +69,7 @@ export type CrossDomainCaseResult = {
   nextAction: ContextBundleNextActionRequest;
   repairUsefulness: RepairUsefulnessMetrics;
   sidecarContract: typeof SIDECAR_CONTRACT;
+  normPackSelection: SelectorResult;
 };
 
 export type RepairUsefulnessSummary = {
@@ -245,7 +247,8 @@ export function checkArtifactStatusConsistent(
 
 async function executeCase(
   benchmarkCase: CrossDomainCase,
-  outputDir: string
+  outputDir: string,
+  registry: NormPackRegistry
 ): Promise<CrossDomainCaseResult> {
   const artifactOutputDir = resolve("test/benchmark/generated/cross-domain", `${benchmarkCase.domain}-${benchmarkCase.id}`, "artifacts");
   const cliResult = await runSidecarCli({
@@ -292,6 +295,13 @@ async function executeCase(
   const contextBundleUsedAsProof = !checkContextBundleNotProofSource(ledger);
   const artifactStatusConsistent = checkArtifactStatusConsistent(verdict, ledger, contextBundle);
 
+  const metadata = {
+    normProfile: benchmarkCase.input.taskManifest?.normProfile,
+    domain: benchmarkCase.domain,
+    mode: benchmarkCase.input.taskManifest?.mode
+  };
+  const normPackSelection = selectNormPack(metadata, registry);
+
   return {
     id: benchmarkCase.id,
     domain: benchmarkCase.domain,
@@ -318,7 +328,8 @@ async function executeCase(
       name: SIDECAR_CONTRACT.name,
       version: SIDECAR_CONTRACT.version,
       compatibility: SIDECAR_CONTRACT.compatibility
-    }
+    },
+    normPackSelection
   };
 }
 
@@ -432,10 +443,11 @@ export async function runCrossDomainBenchmark(
 ): Promise<CrossDomainBenchmarkSummary> {
   const outputDir = options.outputDir ?? resolve("test/benchmark/cross-domain");
   const results: CrossDomainCaseResult[] = [];
+  const registry = await loadNormRegistry();
 
   const cases = loadAllCases();
   for (const benchmarkCase of cases) {
-    results.push(await executeCase(benchmarkCase, outputDir));
+    results.push(await executeCase(benchmarkCase, outputDir, registry));
   }
 
   const summary = summarize(results);

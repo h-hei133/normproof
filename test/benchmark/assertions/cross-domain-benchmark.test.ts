@@ -152,6 +152,16 @@ describe("cross-domain review benchmark", () => {
         expect(c.contextBundleMetadataOnly).toBe(true);
         expect(c.hostFinalAnswerAcceptedAsProof).toBe(false);
 
+        // Verify selected pack ids match current cases
+        expect(c.normPackSelection).toBeDefined();
+        if (c.domain === "software") {
+          expect(c.normPackSelection.selectedId).toBe("software-completion-v0");
+        } else if (c.domain === "data-analysis-review") {
+          expect(c.normPackSelection.selectedId).toBe("data-analysis-review-v0");
+        } else if (c.domain === "paper-writing-review") {
+          expect(c.normPackSelection.selectedId).toBe("paper-writing-review-v0");
+        }
+        expect(c.normPackSelection.reasonCode).toBe("EXPLICIT_PROFILE");
         // Verify claimGapCount greater than zero requires requestedClaimIds
         if (c.claimGapCount > 0) {
           expect(c.requestedClaimIds.length).toBeGreaterThan(0);
