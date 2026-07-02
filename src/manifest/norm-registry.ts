@@ -21,6 +21,10 @@ function fail(message: string): never {
   throw new Error(`Registry Validation Error: ${message}`);
 }
 
+function sortedUniqueUnion(arrs: string[]): string[] {
+  return [...new Set(arrs)].sort();
+}
+
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -119,8 +123,9 @@ export async function validateNormRegistry(
 
     // Parse profile and reject profile id mismatch
     let profileId: string;
+    let parsedProfile: ReturnType<typeof parseNormProfile> | null = null;
     try {
-      const parsedProfile = parseNormProfile(profileContent, profilePath);
+      parsedProfile = parseNormProfile(profileContent, profilePath);
       profileId = parsedProfile.id;
     } catch (err) {
       fail(`Failed to parse profile JSON for entry "${id}": ${(err as Error).message}`);
@@ -128,6 +133,22 @@ export async function validateNormRegistry(
 
     if (profileId !== id) {
       fail(`Profile id mismatch for entry "${id}": expected "${id}", got "${profileId}"`);
+    }
+
+    // Cross-check: registry requiredEvidenceIds must equal sorted unique
+    // union of profile obligationTemplates requiredEvidence
+    if (parsedProfile) {
+      const expectedEvidenceIds = sortedUniqueUnion(
+        parsedProfile.obligationTemplates.map((t) => t.requiredEvidence).flat()
+      );
+      const actual = [...requiredEvidenceIds];
+      if (JSON.stringify(actual) !== JSON.stringify(expectedEvidenceIds)) {
+        fail(
+          `Entry "${id}" requiredEvidenceIds mismatch. ` +
+          `Expected: [${expectedEvidenceIds.join(", ")}]. ` +
+          `Got: [${actual.join(", ")}].`
+        );
+      }
     }
 
     validatedEntries.push({

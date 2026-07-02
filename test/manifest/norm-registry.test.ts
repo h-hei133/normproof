@@ -82,7 +82,7 @@ describe("norm registry validation", () => {
           version: "0",
           profilePath: "norm-packs/software-completion-v0/profile.json",
           supportedModes: ["software-dev"],
-          requiredEvidenceIds: [],
+          requiredEvidenceIds: ["changed_files", "final_answer", "git_diff", "git_diff_after", "git_diff_before", "git_status", "git_status_after", "git_status_before", "package_scripts", "verification_command", "verification_exit_code", "verification_output"],
           description: "desc"
         },
         {
@@ -91,7 +91,7 @@ describe("norm registry validation", () => {
           version: "0",
           profilePath: "norm-packs/software-completion-v0/profile.json",
           supportedModes: ["software-dev"],
-          requiredEvidenceIds: [],
+          requiredEvidenceIds: ["changed_files", "final_answer", "git_diff", "git_diff_after", "git_diff_before", "git_status", "git_status_after", "git_status_before", "package_scripts", "verification_command", "verification_exit_code", "verification_output"],
           description: "desc2"
         }
       ]
@@ -152,6 +152,27 @@ describe("norm registry validation", () => {
       await expect(validateNormRegistry(badData, tempDir)).rejects.toThrow("Profile id mismatch for entry");
     } finally {
       await rm(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("registry requiredEvidenceIds match profile obligation templates (sorted unique union)", async () => {
+    // This test loads the real registry and validates it against the real profiles.
+    // It will fail if registry.json drifts from profile obligations.
+    const registry = await loadNormRegistry(".");
+    expect(registry.entries.length).toBeGreaterThanOrEqual(3);
+
+    for (const entry of registry.entries) {
+      // Every entry must validate against its own profile at load time
+      expect(entry.requiredEvidenceIds).toBeDefined();
+      expect(entry.requiredEvidenceIds.length).toBeGreaterThan(0);
+
+      // Verify sorted order
+      const sorted = [...entry.requiredEvidenceIds].sort();
+      expect(entry.requiredEvidenceIds).toEqual(sorted);
+
+      // Verify no duplicates
+      const unique = new Set(entry.requiredEvidenceIds);
+      expect(unique.size).toBe(entry.requiredEvidenceIds.length);
     }
   });
 });

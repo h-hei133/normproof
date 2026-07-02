@@ -6,8 +6,24 @@
       "domain": "software",
       "version": "0",
       "profilePath": "norm-packs/software-completion-v0/profile.json",
-      "supportedModes": ["software-dev", "no-mutation"],
-      "requiredEvidenceIds": ["final_answer", "git_status", "git_diff", "changed_files", "verification_command", "verification_exit_code"],
+      "supportedModes": [
+        "software-dev",
+        "no-mutation"
+      ],
+      "requiredEvidenceIds": [
+        "changed_files",
+        "final_answer",
+        "git_diff",
+        "git_diff_after",
+        "git_diff_before",
+        "git_status",
+        "git_status_after",
+        "git_status_before",
+        "package_scripts",
+        "verification_command",
+        "verification_exit_code",
+        "verification_output"
+      ],
       "description": "Deterministic completion review for ordinary software tasks using git state, change tracking, and verification commands."
     },
     {
@@ -15,8 +31,17 @@
       "domain": "data-analysis-review",
       "version": "0",
       "profilePath": "norm-packs/data-analysis-review-v0/profile.json",
-      "supportedModes": ["read_only"],
-      "requiredEvidenceIds": ["dataset_pointer", "data_dictionary", "missing_value_policy", "analysis_steps", "notebook_status", "claim_map"],
+      "supportedModes": [
+        "read_only"
+      ],
+      "requiredEvidenceIds": [
+        "analysis_steps",
+        "claim_map",
+        "data_dictionary",
+        "dataset_pointer",
+        "missing_value_policy",
+        "notebook_status"
+      ],
       "description": "Review-only validation of data analysis completion claims, verifying data dictionaries, reproducibility steps, and causal claims."
     },
     {
@@ -24,8 +49,15 @@
       "domain": "paper-writing-review",
       "version": "0",
       "profilePath": "norm-packs/paper-writing-review-v0/profile.json",
-      "supportedModes": ["read_only"],
-      "requiredEvidenceIds": ["paper_draft", "claim_map", "citation_map", "limitations_section", "novelty_statement"],
+      "supportedModes": [
+        "read_only"
+      ],
+      "requiredEvidenceIds": [
+        "citation_map",
+        "claim_map",
+        "limitations_section",
+        "paper_draft"
+      ],
       "description": "Review-only validation of scientific paper writing claims, verifying citation bindings, limitations sections, and novelty claims."
     }
   ]
