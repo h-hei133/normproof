@@ -222,6 +222,34 @@ describe("v0.31.3 - NormReviewResult", () => {
     expect(r.gateSummary.total).toBe(1);
   });
 
+  it("attaches Gate Run Record metadata from existing gate output", () => {
+    const r = buildNormReviewResult(baseInput());
+    expect(r.gateRunRecord).toMatchObject({
+      contract: "normproof.gate-run-record",
+      version: "0",
+      runId: "t1",
+      gateSetId: "p",
+      gateEngineVersion: "gate-engine-v0",
+      summary: {
+        total: 1,
+        pass: 1,
+        fail: 0,
+        warn: 0,
+        notApplicable: 0,
+        blockingFail: 0
+      }
+    });
+    expect(r.gateRunRecord?.results[0]).toMatchObject({
+      gateId: "g1",
+      gateType: "artifact_exists",
+      status: "pass",
+      blocking: true,
+      reasonCode: "evidence_present",
+      message: "test"
+    });
+    expect("generatedAt" in r.gateRunRecord!).toBe(false);
+  });
+
   it("traceEventIds only, not full bodies", () => {
     const r = buildNormReviewResult(baseInput());
     expect(r.traceEventIds).toEqual(["trace-1", "trace-2"]);

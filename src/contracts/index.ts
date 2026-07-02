@@ -141,6 +141,17 @@ export {
 } from "./proof/artifact-requirement-contracts.js";
 
 export {
+  GATE_RUN_RECORD_CONTRACT_NAME,
+  GATE_RUN_RECORD_CONTRACT_VERSION,
+  type GateRunRecordStatus,
+  type GateRunRecordReasonCode,
+  type GateRunRecordSummary,
+  type GateRunRecordResult,
+  type GateRunRecordV0,
+  validateGateRunRecord
+} from "./proof/gate-run-record-contracts.js";
+
+export {
   type TraceEventType,
   type TraceStatus,
   type TraceSource,

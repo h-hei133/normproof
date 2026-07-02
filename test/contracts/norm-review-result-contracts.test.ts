@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { validateNormReviewResult } from "../../src/contracts/artifacts/norm-review-result-contracts.js";
 import { buildNormReviewResult } from "../../src/engine/artifacts/norm-review-result.js";
 import { buildTaskIR } from "../../src/engine/task/task-ir-builder.js";
+import type { GateRunRecordV0 } from "../../src/contracts/proof/gate-run-record-contracts.js";
 
 function validResult() {
   return buildNormReviewResult({
@@ -15,6 +16,26 @@ function validResult() {
     traceEvents: [{ eventId: "t-1" }],
     proofSummary: { status: "proof_proven", verdictStatus: "proven", gapCount: 0 }
   });
+}
+
+function gateRunRecord(): GateRunRecordV0 {
+  return {
+    contract: "normproof.gate-run-record",
+    version: "0",
+    runId: "t1",
+    gateSetId: "p",
+    gateEngineVersion: "gate-engine-v0",
+    summary: { total: 1, pass: 1, fail: 0, warn: 0, notApplicable: 0, blockingFail: 0 },
+    results: [{
+      gateId: "g1",
+      gateType: "artifact_exists",
+      status: "pass",
+      blocking: true,
+      reasonCode: "evidence_present",
+      message: "All required evidence present",
+      evidencePointerIds: ["ev1"]
+    }]
+  };
 }
 
 describe("v0.32.2 - NormReviewResult deep validation", () => {
@@ -114,6 +135,16 @@ describe("v0.32.2 - NormReviewResult deep validation", () => {
       traceEvents: [{ eventId: "t-1" }]
     });
     expect(() => validateNormReviewResult(result)).not.toThrow();
+  });
+
+  it("validates optional Gate Run Record metadata", () => {
+    const result = { ...validResult(), gateRunRecord: gateRunRecord() };
+    expect(() => validateNormReviewResult(result)).not.toThrow();
+  });
+
+  it("rejects malformed Gate Run Record metadata", () => {
+    const result = { ...validResult(), gateRunRecord: { ...gateRunRecord(), generatedAt: "2026-07-02" } };
+    expect(() => validateNormReviewResult(result)).toThrow("gateRunRecord");
   });
 
   // source

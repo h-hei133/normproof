@@ -243,4 +243,22 @@ describe("architecture boundary tests", () => {
     
     expect(imports.some(path => adaptersRegex.test(path))).toBe(true);
   });
+
+  it("keeps Gate Run Record contract and builder inside metadata boundaries", async () => {
+    const contractSource = await readFile(resolve("src/contracts/proof/gate-run-record-contracts.ts"), "utf8");
+    const builderSource = await readFile(resolve("src/engine/gates/gate-run-record-builder.ts"), "utf8");
+    const forbiddenImports = [
+      "/adapters/",
+      "/runtime/",
+      "/benchmark/",
+      "/test/",
+      "/engine/proof/",
+      "/core/"
+    ];
+
+    for (const pattern of forbiddenImports) {
+      expect(contractSource).not.toContain(pattern);
+      expect(builderSource).not.toContain(pattern);
+    }
+  });
 });

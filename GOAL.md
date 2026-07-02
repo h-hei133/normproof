@@ -1,136 +1,123 @@
-# v0.38 Goal: Norm Pack Registry and Selection v0
+# v0.39 Goal: Gate Run Record v0
 
 Purpose:
 
-Add a deterministic Norm Pack Registry and Selection v0.
-This version makes current norm pack choice explicit, auditable, and testable.
+Add Gate Run Record v0 as compact audit metadata for gate evaluation.
+A gate run record explains which gates were evaluated, what result each gate produced, and which compact pointers support the result.
 It must not change proof truth.
-
-Also fix the leftover public-surface guard test title from v0.37.3.
 
 Core rule:
 
-Norm pack selection is configuration and audit metadata.
-It must not become proof evidence, must not read raw evidence content, and must not change terminal verdicts.
+Gate run records are audit metadata only.
+They must not become proof evidence, must not close obligations, and must not change terminal verdicts.
 
 Do not change:
 
 - RunInputs
 - sidecar input shape
 - sidecar result shape
-- public artifact paths
+- public artifact paths unless an existing public contract already owns the metadata slot
 - verdict semantics
 - ledger semantics
 - proof gap semantics
 - closure rule semantics
 - evidence registry semantics
 - evidence binding semantics
-- existing norm pack obligation semantics
-- Gate Engine semantics
+- norm pack obligation semantics
+- Norm Pack Registry semantics
+- Norm Pack Selection semantics
 - Task Intermediate Representation semantics
 - Artifact Requirement Compiler semantics
 - context bundle proof behavior
-- NormReviewResult behavior
-- Trace Store behavior
+- NormReviewResult proof behavior
+- Trace Store proof behavior
 - Audit Replay behavior
 - Benchmark Metrics behavior
 - Feedback-to-Norm Proposal behavior
 - benchmark verdict totals
 - generated artifact meaning
 
-1. Clean v0.37.3 leftover.
+1. Add gate run record contract.
 
 Required:
 
-- update the public-surface guard describe title so it no longer says v0.37.1
-- do not otherwise weaken public-surface guard coverage
+- add a compact contract for Gate Run Record v0
+- contract must include contract name and version
+- record must include run id, gate set id, gate engine version, summary counts, and gate results
+- each gate result must include gate id, gate type, status, blocking flag, reason code, compact message, and compact evidence pointer ids when available
+- allowed statuses must be explicit
+- allowed reason codes must be explicit
+- record must not include raw evidence body, raw command output, raw final answer, raw report text, adapter internals, or large free text
+- validation must reject unknown fields
+- validation must reject empty strings
+- validation must reject duplicate gate ids
+- validation must reject summary count mismatch
+- validation must reject invalid statuses and reason codes
+- validation must reject raw content sentinel strings
 
-2. Add norm pack registry contract.
-
-Required:
-
-- add a compact registry JSON under norm-packs
-- registry entries must describe current supported packs:
-  - software-completion-v0
-  - data-analysis-review-v0
-  - paper-writing-review-v0
-- each entry must include stable id, domain, version, profile path, supported modes or task kinds, required evidence ids, and a compact description
-- registry validation must reject unknown fields
-- registry validation must reject empty strings and duplicate ids
-- registry validation must reject missing profile files
-- registry validation must reject profile id mismatch
-- registry validation must not load raw evidence content
-
-3. Add deterministic selector.
+2. Build gate run records from existing gate results.
 
 Required:
 
-- add selector logic that chooses a norm pack from explicit taskManifest.normProfile when present
-- if explicit normProfile is absent, choose from registry using deterministic domain or mode metadata when available
-- if no deterministic match exists, return a clear not selected result
-- if multiple packs match equally, return an ambiguous result
-- selector result must include selected id, reason code, candidate ids, and warnings
-- selector result must not include raw task text beyond compact bounded metadata
-- selector result must not alter RunInputs
-- selector result must not close obligations or change verdicts
+- build records from existing Gate Engine output without changing gate truth
+- preserve current gate statuses and blocking semantics
+- derive summary counts only from gate results
+- do not use wall clock generatedAt fallback
+- do not read raw evidence content
+- do not import adapters or benchmark code into the contract or builder
+- do not allow a gate run record to satisfy an obligation
 
-4. Add selection artifact as audit metadata.
-
-Required:
-
-- produce a compact norm-pack-selection artifact from sidecar or benchmark execution only if it can be done without public artifact path changes
-- if public artifact path changes would be needed, keep selection as internal benchmark or NormReviewResult metadata only
-- selection output must be metadata-only
-- selection output must not be proof source
-- selection output must not appear in ledger evidenceRegistry or evidenceBindings as proof evidence
-- tests must prove selection metadata cannot close a blocking obligation
-
-5. Integrate with current benchmark safely.
+3. Integrate as audit metadata only.
 
 Required:
 
-- software benchmark cases must resolve to software-completion-v0
-- data-analysis-review cases must resolve to data-analysis-review-v0
-- paper-writing-review cases must resolve to paper-writing-review-v0
-- benchmark totals must remain unchanged:
-  - software: 2 proven, 3 not proven, 1 failed
-  - cross-domain: 4 proven, 18 not proven, 1 failed
-- tracked benchmark outputs may change only for new metadata that is explicitly tested and generated by existing commands
-- generated artifact meaning must remain unchanged
+- attach gate run record metadata only where existing internal metadata already supports it
+- if a new public artifact path would be required, do not add it in this version
+- gate run record must not appear in ledger evidenceRegistry
+- gate run record must not appear in ledger evidenceBindings
+- gate run record must not change verdict, proof gaps, closure results, or requested repair evidence
+- tests must prove removing or changing gate run record metadata cannot turn not proven into proven
 
-6. Tests.
+4. Tests.
 
 Required:
 
-- contract tests for valid registry
-- negative tests for duplicate ids, unknown fields, empty strings, missing profile file, and profile id mismatch
-- selector tests for explicit profile, deterministic domain match, no match, and ambiguous match
-- boundary test that registry and selector do not import adapters, runtime, benchmark outputs, or proof internals incorrectly
-- benchmark tests proving selected pack ids match current cases
+- contract tests for a valid gate run record
+- negative tests for unknown fields, empty strings, duplicate gate ids, invalid status, invalid reason code, summary count mismatch, and raw sentinel text
+- builder tests proving summary counts equal gate result counts
+- boundary tests proving contract and builder do not import adapters, benchmark outputs, or proof internals incorrectly
+- proof-boundary test proving gate run record metadata cannot close a blocking obligation
+- benchmark tests proving existing totals remain unchanged
 - public-surface guard remains active
 
-7. Allowed changes.
+5. Keep benchmark behavior unchanged.
+
+Required:
+
+- software benchmark totals remain 2 proven, 3 not proven, 1 failed
+- cross-domain benchmark totals remain 4 proven, 18 not proven, 1 failed
+- selected norm pack ids remain unchanged for all cross-domain cases
+- tracked benchmark outputs may change only for compact metadata generated by existing commands and explicitly tested
+- generated artifact meaning must remain unchanged
+
+6. Allowed changes.
 
 Allowed:
 
 - GOAL.md
-- README.md only if current public behavior needs a short registry note
-- docs/DOCS_STATUS.md only if needed
-- STRUCTURE.md only if needed
-- norm-packs/**
-- schemas/**
 - src/contracts/**
-- src/manifest/**
+- src/engine/**
 - src/runtime/** only for metadata plumbing that does not change public paths or verdicts
-- src/engine/** only if needed for selector-neutral integration
 - test/**
+- README.md only if current behavior needs a tiny Gate Run Record note
+- STRUCTURE.md only if a new folder is added
 
 Not allowed:
 
 - product execution work
-- model-based task classification
-- raw evidence reads for selection
-- contract shape changes to sidecar input or result
+- model-based classification
+- raw evidence reads for gate run records
+- sidecar input or result shape changes
 - public artifact rename
 - benchmark total changes
 - new dependency
@@ -138,7 +125,7 @@ Not allowed:
 - database, daemon, UI, server, or network service work
 - files or content containing user-specified reserved wording
 
-8. Verification.
+7. Verification.
 
 Run before completion:
 
@@ -149,7 +136,7 @@ npm run benchmark:run
 git diff --check
 git diff --cached --check
 
-Then verify GitHub Actions:
+Then verify GitHub Actions and report exact run ids:
 
 gh workflow run CI --ref main
 gh run watch
@@ -158,4 +145,4 @@ gh run view
 
 If any check fails, fix it and rerun the full local verification list.
 Commit only after every item is complete and all checks pass.
-Use a concise commit message for v0.38 norm pack registry and selection.
+Use a concise commit message for v0.39 gate run record.

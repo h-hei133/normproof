@@ -4,6 +4,7 @@ import type { GateResult, GateRunSummary } from "../../contracts/proof/gate-cont
 import type { GateSummary, NormReviewInput, NormReviewResult, ReviewStatus, TaskIrSummary } from "../../contracts/artifacts/norm-review-result-contracts.js";
 import type { ProofSummary, TraceEvent, TraceEventType, TraceSource, TraceStatus } from "../../contracts/artifacts/trace-contracts.js";
 import type { TaskIR } from "../../contracts/proof/task-ir-contracts.js";
+import { buildGateRunRecord, GATE_ENGINE_VERSION } from "../gates/gate-run-record-builder.js";
 
 // ── deterministic sequence ────────────────────────────────────────
 
@@ -201,6 +202,16 @@ export function buildNormReviewResult(input: NormReviewInput): NormReviewResult 
     taskIrSummary: buildTaskIrSummary(input.taskIR),
     artifactRequirementSummary: buildArtifactRequirementSummary(input.artifactRequirements),
     gateSummary: buildGateSummary(input.gateRun),
+    ...(input.gateRun
+      ? {
+          gateRunRecord: buildGateRunRecord({
+            runId: input.taskIR.taskId,
+            gateSetId: input.taskIR.normProfileId,
+            gateEngineVersion: GATE_ENGINE_VERSION,
+            gateRun: input.gateRun
+          })
+        }
+      : {}),
     proofSummary: input.proofSummary
       ? {
           status: input.proofSummary.status,

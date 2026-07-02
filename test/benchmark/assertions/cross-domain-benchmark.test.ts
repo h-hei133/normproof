@@ -131,6 +131,7 @@ describe("cross-domain review benchmark", () => {
         // Compare against sidecar-result.json: must exist and have valid artifactPaths
         const sidecarResult = JSON.parse(await readFile(join(artifactDir, "sidecar-result.json"), "utf8"));
         expect(sidecarResult.artifactPaths.normReviewResult).toBe("norm-review-result.json");
+        expect("gateRunRecord" in sidecarResult.artifactPaths).toBe(false);
 
         // Compare against ledger.json: must have verdict
         const ledger = JSON.parse(await readFile(join(artifactDir, "ledger.json"), "utf8"));

@@ -1,5 +1,7 @@
 import type { ArtifactRequirement, ArtifactRequirementSummary } from "../proof/artifact-requirement-contracts.js";
 import type { GateRunSummary } from "../proof/gate-contracts.js";
+import type { GateRunRecordV0 } from "../proof/gate-run-record-contracts.js";
+import { validateGateRunRecord } from "../proof/gate-run-record-contracts.js";
 import type { TaskIR } from "../proof/task-ir-contracts.js";
 import type { ProofSummary, TraceSource } from "./trace-contracts.js";
 
@@ -18,6 +20,7 @@ export type NormReviewResult = {
   taskIrSummary: TaskIrSummary;
   artifactRequirementSummary: ArtifactRequirementSummary;
   gateSummary: GateSummary;
+  gateRunRecord?: GateRunRecordV0;
   proofSummary?: ProofSummary;
   traceEventIds: string[];
   status: ReviewStatus;
@@ -65,7 +68,7 @@ const VALID_STATUSES: ReadonlySet<string> = new Set([
 const VALID_PROOF_STATUSES: ReadonlySet<string> = new Set(["proof_proven", "proof_not_proven", "proof_failed"]);
 
 const TOP_KEYS = new Set(["reviewId", "taskId", "normProfileId", "taskIrSummary",
-  "artifactRequirementSummary", "gateSummary", "proofSummary", "traceEventIds", "status", "source"]);
+  "artifactRequirementSummary", "gateSummary", "gateRunRecord", "proofSummary", "traceEventIds", "status", "source"]);
 
 const TASK_IR_KEYS = new Set(["taskId", "domain", "mode", "riskLevel", "mutationAllowed", "normProfileId"]);
 const ARTIFACT_REQ_KEYS = new Set(["total", "present", "missing", "invalid", "artifactIds"]);
@@ -182,6 +185,14 @@ export function validateNormReviewResult(data: unknown): NormReviewResult {
   requireValidInteger(gateObj.warn, "NormReviewResult.gateSummary.warn");
   requireValidInteger(gateObj.notApplicable, "NormReviewResult.gateSummary.notApplicable");
   requireValidInteger(gateObj.blockingFail, "NormReviewResult.gateSummary.blockingFail");
+
+  if (obj.gateRunRecord !== undefined) {
+    try {
+      validateGateRunRecord(obj.gateRunRecord);
+    } catch (err) {
+      throw new Error(`NormReviewResult.gateRunRecord invalid: ${(err as Error).message}`);
+    }
+  }
 
   // Validate proofSummary (optional)
   if (obj.proofSummary !== undefined) {
