@@ -175,4 +175,118 @@ describe("norm registry validation", () => {
       expect(unique.size).toBe(entry.requiredEvidenceIds.length);
     }
   });
+
+  it("fails validation on requiredEvidenceIds missing a profile-declared evidence id", async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), "normproof-test-"));
+    try {
+      await mkdir(join(tempDir, "norm-packs", "test-missing-v0"), { recursive: true });
+      await writeFile(
+        join(tempDir, "norm-packs", "test-missing-v0", "profile.json"),
+        JSON.stringify({
+          id: "test-missing-v0",
+          version: "0",
+          name: "Test",
+          description: "Test",
+          obligationTemplates: [
+            { id: "obl-1", title: "T1", type: "check", severity: "blocking", requiredWhen: "always", requiredEvidence: ["a", "b", "c"], closureId: "cl-1", requiredAuthority: "A0" }
+          ]
+        }),
+        "utf8"
+      );
+      const badData = {
+        version: "1",
+        entries: [
+          {
+            id: "test-missing-v0",
+            domain: "test",
+            version: "0",
+            profilePath: "norm-packs/test-missing-v0/profile.json",
+            supportedModes: ["read_only"],
+            requiredEvidenceIds: ["a", "c"],
+            description: "missing b"
+          }
+        ]
+      };
+      await expect(validateNormRegistry(badData, tempDir))
+        .rejects.toThrow(/requiredEvidenceIds mismatch.*Expected.*a, b, c.*Got.*a, c/s);
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("fails validation on requiredEvidenceIds extra undeclared evidence id", async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), "normproof-test-"));
+    try {
+      await mkdir(join(tempDir, "norm-packs", "test-extra-v0"), { recursive: true });
+      await writeFile(
+        join(tempDir, "norm-packs", "test-extra-v0", "profile.json"),
+        JSON.stringify({
+          id: "test-extra-v0",
+          version: "0",
+          name: "Test",
+          description: "Test",
+          obligationTemplates: [
+            { id: "obl-1", title: "T1", type: "check", severity: "blocking", requiredWhen: "always", requiredEvidence: ["a", "b"], closureId: "cl-1", requiredAuthority: "A0" }
+          ]
+        }),
+        "utf8"
+      );
+      const badData = {
+        version: "1",
+        entries: [
+          {
+            id: "test-extra-v0",
+            domain: "test",
+            version: "0",
+            profilePath: "norm-packs/test-extra-v0/profile.json",
+            supportedModes: ["read_only"],
+            requiredEvidenceIds: ["a", "b", "d"],
+            description: "extra d"
+          }
+        ]
+      };
+      await expect(validateNormRegistry(badData, tempDir))
+        .rejects.toThrow(/requiredEvidenceIds mismatch.*Expected.*a, b.*Got.*a, b, d/s);
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("fails validation on requiredEvidenceIds wrong sorted order", async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), "normproof-test-"));
+    try {
+      await mkdir(join(tempDir, "norm-packs", "test-order-v0"), { recursive: true });
+      await writeFile(
+        join(tempDir, "norm-packs", "test-order-v0", "profile.json"),
+        JSON.stringify({
+          id: "test-order-v0",
+          version: "0",
+          name: "Test",
+          description: "Test",
+          obligationTemplates: [
+            { id: "obl-1", title: "T1", type: "check", severity: "blocking", requiredWhen: "always", requiredEvidence: ["a", "b", "c"], closureId: "cl-1", requiredAuthority: "A0" }
+          ]
+        }),
+        "utf8"
+      );
+      const badData = {
+        version: "1",
+        entries: [
+          {
+            id: "test-order-v0",
+            domain: "test",
+            version: "0",
+            profilePath: "norm-packs/test-order-v0/profile.json",
+            supportedModes: ["read_only"],
+            requiredEvidenceIds: ["c", "b", "a"],
+            description: "wrong order"
+          }
+        ]
+      };
+      await expect(validateNormRegistry(badData, tempDir))
+        .rejects.toThrow(/requiredEvidenceIds mismatch.*Expected.*a, b, c.*Got.*c, b, a/s);
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
 });
