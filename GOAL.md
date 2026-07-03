@@ -1,24 +1,22 @@
-# v0.46 Goal: Project Development Feedback Packet Fixture
+# v0.47 Goal: Project Development Feedback Packet Builder
 
-NormProof v0.46 should add a metadata-only project development feedback packet fixture.
+NormProof v0.47 should add a pure project development feedback packet builder.
 
-This milestone shows how the v0.45 project development feedback profile can shape a host-facing repair packet.
+This milestone moves from hand-written feedback packet fixtures toward deterministic packet construction.
 
 This is not active loop execution.
 
 1. Purpose
 
-Create a concrete example of an in-progress project development task where required verification evidence is missing and NormProof returns structured feedback before final completion.
+Build a GateFeedbackPacket from:
 
-This version should connect:
+- a validated HostStepRequest
+- the v0.45 project development feedback profile
+- selected feedback template ids
 
-- project development feedback profile
-- host step request
-- gate feedback packet
-- repair instructions
-- resume policy
+The goal is to show how NormProof can turn an in-progress host state into structured repair feedback before final completion.
 
-The fixture should demonstrate the intended control flow without adding active runtime behavior.
+This version must stay pure and test-only in effect. It must not connect to runtime execution.
 
 2. Hard Boundaries
 
@@ -46,130 +44,171 @@ Do not add active runtime verifier behavior.
 
 Do not add active project-development enforcement.
 
-Do not let feedback packet fixture metadata become proof evidence.
+Do not add file scanning in the builder.
 
-Do not write feedback packet fixture metadata into ledger evidenceRegistry or evidenceBindings.
+Do not execute commands in the builder.
 
-Do not let feedback packet fixture obligations, templates, or repair ids close current obligations.
+Do not read or write files in the builder.
+
+Do not let builder metadata become proof evidence.
+
+Do not write builder metadata into ledger evidenceRegistry or evidenceBindings.
+
+Do not let builder-produced packet ids, item ids, repair ids, profile ids, or template ids close current obligations.
 
 Do not add a server, daemon, database, UI, network service, or heavy dependency.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Fixture
+3. Required Builder
 
-Add a compact metadata-only fixture.
+Add a pure builder.
 
 Suggested path:
 
-- test/fixtures/project-development-feedback/missing-verification-evidence-packet.json
+- src/contracts/proof/project-development-feedback-packet-builder.ts
 
-The fixture must include:
+Add central export if consistent with existing proof contract exports.
 
-- fixtureVersion
-- fixtureId
-- profileId
-- profileVersion
-- hostFeedbackContractVersion
-- noRuntimeProofBehavior
-- currentBenchmarkTotalsUnchanged
+The builder should expose:
+
+- PROJECT_DEVELOPMENT_FEEDBACK_PACKET_BUILDER_VERSION
+- ProjectDevelopmentFeedbackPacketBuildInput
+- buildProjectDevelopmentFeedbackPacket
+
+Use builder version 0.47.
+
+Input shape:
+
+- builderVersion
+- request
+- profile
+- packetId
 - sourceTemplateIds
-- hostStepRequest
-- gateFeedbackPacket
+- iteration
+- maxRetryHint
 
-Use fixtureVersion 0.46.
+The builder must return a GateFeedbackPacket.
 
-Use fixtureId project-development-missing-verification-evidence.
+The builder must call or rely on existing validators:
 
-Use profileId project-development-feedback-v0.
+- validateHostStepRequest
+- validateProjectDevelopmentFeedbackProfile
+- validateGateFeedbackPacket
 
-Use profileVersion 0.45.
+4. Required Builder Rules
 
-Use hostFeedbackContractVersion 0.44.1.
+The builder must reject:
 
-Set noRuntimeProofBehavior to true.
+- builderVersion other than 0.47
+- empty sourceTemplateIds
+- duplicate sourceTemplateIds
+- unknown sourceTemplateIds
+- source templates whose obligationId is not open in request.openObligationIds
+- source templates whose missingEvidenceIds are not present as missing evidence in request.evidenceSummary
+- invalid request
+- invalid profile
+- invalid packet output
 
-Set currentBenchmarkTotalsUnchanged to true.
+The builder must construct:
 
-4. Required Scenario
-
-The fixture must model this scenario:
-
-- host made a partial project development claim
-- changed files are present
-- typecheck evidence is missing
-- test evidence is missing
-- benchmark evidence is missing
-- final completion is not allowed yet
-- host is told what compact evidence to provide before retry
-
-The hostStepRequest must validate with the existing host feedback contract.
-
-The gateFeedbackPacket must validate with the existing host feedback contract.
-
-The gateFeedbackPacket must have:
-
+- packetId from input
+- requestId from request
+- runId from request
+- loopId from request
 - status repair_required
 - noRuntimeProofBehavior true
+- one open feedback item per selected source template
+- one repair instruction per open feedback item
+- loopState.openObligationIds from selected template obligation ids
 - loopState.canFinalize false
-- at least three blocking open feedback items
-- one item for missing typecheck evidence
-- one item for missing test evidence
-- one item for missing benchmark evidence
-- repair instructions for every blocking open item
-- resumePolicy.requiredEvidenceBeforeRetry containing all missing verification evidence ids
+- resumePolicy.resumeAllowed true
+- resumePolicy.nextExpectedAction provide_verification_evidence
+- resumePolicy.requiredEvidenceBeforeRetry as the union of selected template missingEvidenceIds
+- resumePolicy.maxRetryHint from input
+- resumePolicy.humanApprovalRequired true if any selected template requiresHumanApproval is true
 
-5. Profile Linkage
+5. Item and Repair Construction
 
-The fixture must link back to the v0.45 profile.
+Each feedback item must derive from its source template:
 
-Each sourceTemplateId must exist in the project development feedback profile.
+- obligationId
+- severity
+- reasonCode
+- message
+- missingEvidenceIds
 
-Each feedback item reasonCode should match the linked profile feedback template reasonCode.
+Each feedback item must use:
 
-Each feedback item obligationId should match the linked profile feedback template obligationId.
+- status open
+- blockingUntilResolved true when severity is blocking
+- source gate
+- at least one suggestedRepairInstructionId
 
-Each feedback item severity should match the linked profile feedback template severity.
+Each repair instruction must derive from its source template:
 
-Each feedback item missingEvidenceIds should match or be a subset of the linked profile feedback template missingEvidenceIds.
+- obligationId
+- instruction from repairInstruction
+- expectedEvidenceIds from missingEvidenceIds
+- resumeHint
+- requiresHumanApproval
 
-Each repair instruction expectedEvidenceIds should match the feedback item missingEvidenceIds.
+Each repair instruction must use compact allowedActions and forbiddenActions.
 
-6. Required Test Support
+For the three verification templates, use deterministic allowed actions:
 
-Add tests for the fixture.
+- missing_typecheck_evidence uses run_typecheck and attach_evidence_pointers
+- missing_test_evidence uses run_tests and attach_evidence_pointers
+- missing_benchmark_evidence uses run_benchmark and attach_evidence_pointers
 
-Tests must prove:
+Use attach_raw_output as a forbidden action for these verification templates.
 
-- project development feedback profile still validates
-- fixture validates as metadata-only
-- fixtureVersion is 0.46
-- profileVersion is 0.45
-- hostFeedbackContractVersion is 0.44.1
-- hostStepRequest validates with validateHostStepRequest
-- gateFeedbackPacket validates with validateGateFeedbackPacket
-- gateFeedbackPacket status is repair_required
-- gateFeedbackPacket loopState.canFinalize is false
-- all blocking open feedback items have repair instructions
-- all sourceTemplateIds exist in the project development feedback profile
-- feedback items align with their source feedback templates
-- repair instruction expectedEvidenceIds align with missingEvidenceIds
-- resumePolicy.requiredEvidenceBeforeRetry contains the required missing evidence ids
-- fixture ids do not enter ledger evidenceRegistry or evidenceBindings
-- fixture ids do not enter context bundle evidenceCards or requiredEvidence fields
+6. Required Fixture Alignment
+
+Use the existing v0.46 fixture as the expected output target.
+
+The builder test should read:
+
+- norm-packs/project-development-v0/feedback-profile.json
+- test/fixtures/project-development-feedback/missing-verification-evidence-packet.json
+
+Then build a packet from:
+
+- fixture.hostStepRequest
+- profile
+- fixture.sourceTemplateIds
+- fixture.gateFeedbackPacket.packetId
+- fixture.gateFeedbackPacket.loopState.iteration
+- fixture.gateFeedbackPacket.resumePolicy.maxRetryHint
+
+The built packet must equal fixture.gateFeedbackPacket.
+
+Do not rewrite the fixture unless required by a legitimate validator rule.
+
+7. Required Tests
+
+Add tests proving:
+
+- project development feedback profile validates
+- v0.46 fixture still validates
+- builder version is 0.47
+- builder output equals the v0.46 fixture gateFeedbackPacket
+- builder output validates with validateGateFeedbackPacket
+- builder rejects empty sourceTemplateIds
+- builder rejects duplicate sourceTemplateIds
+- builder rejects unknown sourceTemplateIds
+- builder rejects source templates whose obligationId is not open in request.openObligationIds
+- builder rejects source templates whose missingEvidenceIds are not missing in request.evidenceSummary
+- builder preserves requestId, runId, and loopId
+- builder produces repair_required
+- builder produces canFinalize false
+- builder produces one repair instruction per selected template
+- builder resumePolicy.requiredEvidenceBeforeRetry contains all selected missing evidence ids
+- builder and fixture ids do not enter ledger evidenceRegistry or evidenceBindings
+- builder and fixture ids do not enter context bundle evidenceCards or requiredEvidence fields
 - no contract test imports or runs benchmark runners as hidden setup
 - software benchmark totals remain stable
 - cross-domain benchmark totals remain stable
-
-7. Optional Pure Helper
-
-If useful, add a small pure test helper for fixture validation.
-
-Do not add runtime execution.
-
-Do not add file scanning behavior outside tests.
-
-Do not add an active packet generator.
 
 8. Verification
 
@@ -188,6 +227,6 @@ If any command fails, fix it and rerun the required verification list.
 
 9. Commit
 
-Commit only after all required fixture work is implemented and all verification commands pass.
+Commit only after all required builder work is implemented and all verification commands pass.
 
-Use a concise v0.46 project development feedback packet fixture commit message.
+Use a concise v0.47 project development feedback packet builder commit message.

@@ -199,6 +199,12 @@ export {
 } from "./proof/project-development-feedback-profile-contracts.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_PACKET_BUILDER_VERSION,
+  type ProjectDevelopmentFeedbackPacketBuildInput,
+  buildProjectDevelopmentFeedbackPacket
+} from "./proof/project-development-feedback/packet-builder.js";
+
+export {
   type TraceEventType,
   type TraceStatus,
   type TraceSource,
