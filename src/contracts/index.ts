@@ -212,6 +212,13 @@ export {
 } from "./proof/project-development-feedback/exchange-harness.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_LOOP_HARNESS_VERSION,
+  type ProjectDevelopmentFeedbackLoopInput,
+  type ProjectDevelopmentFeedbackLoopResult,
+  runProjectDevelopmentFeedbackLoop
+} from "./proof/project-development-feedback/loop-harness.js";
+
+export {
   type TraceEventType,
   type TraceStatus,
   type TraceSource,
