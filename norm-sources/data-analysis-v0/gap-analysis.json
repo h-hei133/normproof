@@ -1,6 +1,6 @@
 {
   "domain": "data-analysis",
-  "version": "0.42",
+  "version": "0.42.1",
   "noRuntimeProofBehavior": true,
   "currentCoverage": {
     "profile": "data-analysis-review-v0",
@@ -59,6 +59,10 @@
       "currentGapReason": "The profile does not compare selected metrics with the declared analysis task."
     },
     {
+      "id": "statistical_claim_context_declared",
+      "currentGapReason": "The profile does not require effect size, uncertainty, assumptions, or interpretation boundaries for statistical claims."
+    },
+    {
       "id": "limitations_and_assumptions_declared",
       "currentGapReason": "The profile does not require material assumptions, limitations, or interpretation boundaries."
     }
@@ -77,6 +81,7 @@
     "gate_feature_transformation_rationale",
     "gate_leakage_risk_checked",
     "gate_metric_matches_task",
+    "gate_statistical_claim_context_declared",
     "gate_limitations_and_assumptions_declared"
   ],
   "laterEvidenceCandidates": [
@@ -91,6 +96,7 @@
     "validation_design_note",
     "leakage_check_note",
     "metric_selection_note",
+    "statistical_claim_context_note",
     "limitations_note",
     "assumptions_note"
   ],
@@ -105,8 +111,9 @@
     "case_missing_validation_design",
     "case_leakage_not_checked",
     "case_wrong_metric_for_task",
+    "case_missing_statistical_claim_context",
     "case_missing_limitations",
     "case_claim_without_artifact_trace"
   ],
-  "implementationNote": "v0.42 adds source-backed planning metadata only. It adds no obligations, verifier behavior, proof evidence, or benchmark behavior."
+  "implementationNote": "v0.42.1 curates source-backed planning metadata only. It adds no obligations, verifier behavior, proof evidence, or benchmark behavior."
 }

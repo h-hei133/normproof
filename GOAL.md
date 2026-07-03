@@ -1,16 +1,16 @@
-# v0.42 Goal: Data-analysis Source Expansion
+# v0.42.1 Goal: Data-analysis Source Curation Cleanup
 
-NormProof v0.42 should expand the data-analysis Norm Source Pack from a small seed into a stronger source-backed design base.
+NormProof v0.42.1 should clean up the v0.42 data-analysis source expansion before any further source growth.
 
-This milestone expands metadata, norm atoms, mappings, and gap analysis only.
+This milestone improves source authority consistency, source quality notes, proof-boundary coverage, and statistical claim coverage.
 
 This is not a runtime proof change.
 
 1. Purpose
 
-Add a compact set of authoritative data-analysis sources that cover the missing parts of the data-analysis workflow.
+Make the expanded data-analysis Norm Source Pack more reliable as a source-backed design base.
 
-The goal is to make future data-analysis Norm Pack upgrades source-backed instead of opinion-backed.
+This version should fix curation quality issues found after v0.42 review.
 
 2. Hard Boundaries
 
@@ -46,125 +46,106 @@ Do not add a server, daemon, database, UI, network service, or heavy dependency.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Expansion
+3. Required Cleanup
 
-3.1 Add source cards.
+3.1 Calibrate sourceAuthorityLevel.
 
-Expand norm-sources/data-analysis-v0/source-pack.json with compact source cards for the following areas:
+Use this mapping consistently:
 
-- data-analysis process model
-- data mining process model
-- tabular data structure
-- data quality dimensions
-- web data metadata and provenance
-- validation split and data leakage
-- model evaluation metric selection
-- feature engineering and transformation traceability
-- limitations and assumption reporting
+- formal_standard: S0
+- official_guideline: S1
+- professional_society_statement: S1
+- peer_reviewed_paper: S2
+- industry_framework: S3
+- tool_documentation: S3
+- textbook_or_course: S3
+- internal_case: S4
 
-Prefer stable public sources with clear author, locator, scope, and sourceQuality note.
+Update source-pack.json where needed.
 
-Use the existing sourceType enum only:
+Add a test proving every real source card follows this mapping.
 
-- formal_standard
-- official_guideline
-- professional_society_statement
-- peer_reviewed_paper
-- industry_framework
-- tool_documentation
-- textbook_or_course
-- internal_case
+3.2 Clean sourceQuality notes.
 
-Use sourceAuthorityLevel S0 to S4 consistently.
+Every sourceQuality note must be compact, specific, and explain why the source status is assigned.
 
-Keep each source card compact.
+Do not use vague notes that only say stable locator or public provenance.
 
-Do not copy long source text.
+For verified sources, the note should mention the concrete basis for verification, such as official standards catalog, named professional society, journal DOI, W3C public technical report, maintained tool documentation, or named textbook authors.
 
-3.2 Add norm atoms.
+For needs_verification sources, the note must clearly state what is not yet confirmed.
 
-Add source-backed norm atoms for at least these gaps:
+3.3 Recheck CRISP-DM source quality.
 
-- analysis_task_type_declared
-- data_understanding_completed
-- variable_roles_declared
-- tabular_structure_declared
-- data_quality_dimensions_checked
-- preprocessing_steps_logged
-- feature_transformation_rationale_present
-- validation_design_declared
-- leakage_risk_checked
-- evaluation_metric_matches_task
-- limitations_and_assumptions_declared
-- claim_to_artifact_traceability
+If the CRISP-DM locator cannot be treated as a durable primary or official source inside this task, mark it as needs_verification.
 
-Each norm atom must include:
+Keep the source if useful, but do not overstate its quality.
 
-- sourceIds
-- stage
-- statement
-- appliesTo
-- doesNotApplyTo
-- evidenceRequirementCandidates
-- verifiability
-- humanReviewRequired
-- gateCandidateIds
-- benchmarkCaseIdeaIds
-- currentPackGap
+3.4 Restore statistical claim context coverage.
 
-3.3 Expand source-to-gate mapping.
+Add or restore a source-backed norm atom for ASA p-value interpretation.
 
-Every new source card must map to at least one usable design asset.
+Suggested atom id:
 
-Every new norm atom must be connected to at least one source.
+- statistical_claim_context_declared
 
-Every gate candidate id must be compact and stable.
+It should cover statistical claim context such as effect size, uncertainty, assumptions, and interpretation boundaries.
 
-Every benchmark case idea id must be compact and stable.
+Connect it to ASA and map it to evidence, gate, and benchmark candidates.
 
-3.4 Update gap analysis.
+Keep limitations_and_assumptions_declared if still useful.
 
-Update norm-sources/data-analysis-v0/gap-analysis.json.
+3.5 Strengthen proof-boundary tests.
 
-It must explain:
+Update proof-boundary tests to check all generated cross-domain data-analysis-review cases if practical.
 
-- what current data-analysis-review-v0 covers
-- which new source-backed norm atoms are not yet represented
-- which gaps are future blocking gate candidates
-- which gaps should stay warning or human review
-- which evidence candidates should be considered in a later Norm Pack upgrade
-- which benchmark cases should be added later
+At minimum, dynamically find generated data-analysis-review artifact directories and check each one.
+
+Parse ledger.json and context-bundle.json as JSON.
+
+Check source pack ids and norm atom ids do not appear in:
+
+- ledger evidenceRegistry
+- ledger evidenceBindings
+- context bundle evidenceCards
+- context bundle requiredEvidence fields
+
+3.6 Update gap analysis.
+
+Set gap-analysis.json version to 0.42.1.
+
+Update it to include the statistical claim context atom.
+
+Keep noRuntimeProofBehavior true.
 
 Keep it compact.
 
-State clearly that v0.42 implements no new obligations and no runtime proof behavior.
+3.7 Update data version.
 
-3.5 Update versions.
+Set source-pack.json version to 0.42.1.
 
-Set Norm Source Pack contract version to 0.42 only if contract validation shape changes.
+Keep contract version unchanged unless contract shape changes.
 
-If contract shape does not change, keep the contract version unchanged.
-
-Set source-pack.json version to 0.42.
-
-Set gap-analysis.json version to 0.42.
-
-Keep GOAL.md as this v0.42 milestone document.
+Keep GOAL.md as this v0.42.1 milestone document.
 
 4. Required Tests
 
 Add or update tests proving:
 
-- real expanded source-pack.json validates
-- source card count is at least 8
-- norm atom count is at least 12
-- every source card has a compact sourceQuality note
+- real source-pack.json validates
+- source-pack.json version is 0.42.1
+- source card count remains at least 8
+- norm atom count remains at least 13
+- every source card follows the sourceType to sourceAuthorityLevel mapping
+- every sourceQuality note is non-empty and compact
+- CRISP-DM is not over-marked verified unless its note explains durable source basis
+- statistical_claim_context_declared exists and maps to ASA
 - every source card connects to at least one design asset
 - every norm atom links to existing source ids
 - every source-to-gate map entry points only to existing source ids and norm atom ids
 - old sourceType values remain rejected
 - raw content sentinels remain rejected
-- source pack ids remain absent from proof evidence surfaces
+- source pack ids remain absent from proof evidence surfaces across generated data-analysis-review cases
 - software benchmark totals remain stable
 - cross-domain benchmark totals remain stable
 
@@ -185,6 +166,6 @@ If any command fails, fix it and rerun the required verification list.
 
 6. Commit
 
-Commit only after all required expansion is implemented and all verification commands pass.
+Commit only after all required cleanup is implemented and all verification commands pass.
 
-Use a concise v0.42 data-analysis source expansion commit message.
+Use a concise v0.42.1 data-analysis source curation cleanup commit message.

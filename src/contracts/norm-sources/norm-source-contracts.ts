@@ -8,7 +8,7 @@ export type SourceQuality = {
 export type SourceType = "formal_standard" | "official_guideline" | "professional_society_statement" | "peer_reviewed_paper" | "industry_framework" | "tool_documentation" | "textbook_or_course" | "internal_case";
 
 export const NORM_SOURCE_PACK_CONTRACT_VERSION = "0.41.4";
-const SUPPORTED_SOURCE_PACK_DATA_VERSIONS = [NORM_SOURCE_PACK_CONTRACT_VERSION, "0.42"];
+const SUPPORTED_SOURCE_PACK_DATA_VERSIONS = [NORM_SOURCE_PACK_CONTRACT_VERSION, "0.42", "0.42.1"];
 
 export type SourceCard = {
   id: string;

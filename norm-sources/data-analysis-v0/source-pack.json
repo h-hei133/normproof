@@ -1,5 +1,5 @@
 {
-  "version": "0.42",
+  "version": "0.42.1",
   "sourceCards": [
     {
       "id": "asa_p_values_2016",
@@ -15,7 +15,7 @@
       "inclusionReason": "Anchors limitations and assumptions checks for quantitative claims.",
       "sourceQuality": {
         "status": "verified",
-        "note": "Stable DOI, named society author, and public statistical practice scope."
+        "note": "Professional society statement published in The American Statistician with DOI and ASA author."
       }
     },
     {
@@ -32,14 +32,14 @@
       "inclusionReason": "Underpins metadata, provenance, and claim-to-artifact traceability atoms.",
       "sourceQuality": {
         "status": "verified",
-        "note": "Stable DOI and durable public data stewardship reference."
+        "note": "Nature Scientific Data journal DOI with named authors and data stewardship scope."
       }
     },
     {
       "id": "crisp_dm_2000",
       "title": "CRISP-DM 1.0 Step-by-step Data Mining Guide",
       "sourceType": "industry_framework",
-      "sourceAuthorityLevel": "S2",
+      "sourceAuthorityLevel": "S3",
       "maintainerOrAuthor": "SPSS, NCR, DaimlerChrysler, and OHRA consortium",
       "locator": "https://www.the-modeling-agency.com/crisp-dm.pdf",
       "domainScope": "data_mining_process",
@@ -48,15 +48,15 @@
       "limitations": "Framework is general and needs project-specific evidence definitions.",
       "inclusionReason": "Provides process-stage support for task type and data understanding atoms.",
       "sourceQuality": {
-        "status": "verified",
-        "note": "Public framework document with named original consortium authors."
+        "status": "needs_verification",
+        "note": "Original consortium PDF is useful, but durable primary hosting is not confirmed for current locator."
       }
     },
     {
       "id": "nist_big_data_vol1_2019",
       "title": "NIST Big Data Interoperability Framework: Volume 1, Definitions",
       "sourceType": "formal_standard",
-      "sourceAuthorityLevel": "S1",
+      "sourceAuthorityLevel": "S0",
       "maintainerOrAuthor": "National Institute of Standards and Technology",
       "locator": "https://doi.org/10.6028/NIST.SP.1500-1r2",
       "domainScope": "data_analysis_process",
@@ -66,7 +66,7 @@
       "inclusionReason": "Backs general data-analysis workflow staging without adding proof behavior.",
       "sourceQuality": {
         "status": "verified",
-        "note": "NIST special publication with stable DOI and public maintenance."
+        "note": "NIST Special Publication DOI and agency catalog identify the maintained definition source."
       }
     },
     {
@@ -83,14 +83,14 @@
       "inclusionReason": "Anchors variable-role and tabular-structure source-backed atoms.",
       "sourceQuality": {
         "status": "verified",
-        "note": "Stable journal DOI and widely used tabular data design reference."
+        "note": "Journal of Statistical Software DOI with named author and tabular data structure scope."
       }
     },
     {
       "id": "iso_iec_25012_2008",
       "title": "ISO/IEC 25012 Data Quality Model",
       "sourceType": "formal_standard",
-      "sourceAuthorityLevel": "S1",
+      "sourceAuthorityLevel": "S0",
       "maintainerOrAuthor": "ISO and IEC",
       "locator": "https://www.iso.org/standard/35736.html",
       "domainScope": "data_quality",
@@ -100,7 +100,7 @@
       "inclusionReason": "Backs source atoms for quality checks and preprocessing records.",
       "sourceQuality": {
         "status": "verified",
-        "note": "Official standards catalog locator with clear data quality scope."
+        "note": "ISO catalog entry identifies official ISO/IEC data quality standard and scope."
       }
     },
     {
@@ -117,14 +117,14 @@
       "inclusionReason": "Connects source metadata to claim traceability and provenance atoms.",
       "sourceQuality": {
         "status": "verified",
-        "note": "W3C recommendation-track public locator with stable provenance scope."
+        "note": "W3C public technical report page identifies PROV model scope and group publication."
       }
     },
     {
       "id": "sklearn_common_pitfalls_2024",
       "title": "Scikit-learn Common pitfalls and recommended practices",
       "sourceType": "tool_documentation",
-      "sourceAuthorityLevel": "S2",
+      "sourceAuthorityLevel": "S3",
       "maintainerOrAuthor": "Scikit-learn developers",
       "locator": "https://scikit-learn.org/stable/common_pitfalls.html",
       "domainScope": "validation_and_leakage",
@@ -134,14 +134,14 @@
       "inclusionReason": "Backs validation split, leakage, and transformation traceability atoms.",
       "sourceQuality": {
         "status": "verified",
-        "note": "Maintained project documentation with stable section for common analysis pitfalls."
+        "note": "Maintained scikit-learn documentation section names preprocessing leakage pitfalls."
       }
     },
     {
       "id": "sklearn_model_evaluation_2024",
       "title": "Scikit-learn Model evaluation: quantifying prediction quality",
       "sourceType": "tool_documentation",
-      "sourceAuthorityLevel": "S2",
+      "sourceAuthorityLevel": "S3",
       "maintainerOrAuthor": "Scikit-learn developers",
       "locator": "https://scikit-learn.org/stable/modules/model_evaluation.html",
       "domainScope": "model_evaluation",
@@ -168,7 +168,7 @@
       "inclusionReason": "Backs feature transformation rationale and preprocessing log atoms.",
       "sourceQuality": {
         "status": "verified",
-        "note": "Public bookdown edition with identifiable authors and practical modeling scope."
+        "note": "Named textbook authors and bookdown edition cover practical feature engineering."
       }
     }
   ],
@@ -324,6 +324,21 @@
       "currentPackGap": true
     },
     {
+      "id": "statistical_claim_context_declared",
+      "domain": "statistical_inference",
+      "sourceIds": ["asa_p_values_2016"],
+      "stage": "claim_evaluation",
+      "statement": "Statistical claims must declare effect size, uncertainty, assumptions, and interpretation boundaries before drawing conclusions from p-values or model outputs.",
+      "appliesTo": "Claims that assert statistical significance, association, effect, or model performance.",
+      "doesNotApplyTo": "Pure data inventory statements with no statistical interpretation.",
+      "evidenceRequirementCandidates": ["statistical_claim_context_note", "calculation_artifact", "claim_map"],
+      "verifiability": "hybrid",
+      "humanReviewRequired": true,
+      "gateCandidateIds": ["gate_statistical_claim_context_declared"],
+      "benchmarkCaseIdeaIds": ["case_missing_statistical_claim_context"],
+      "currentPackGap": true
+    },
+    {
       "id": "limitations_and_assumptions_declared",
       "domain": "limitations_reporting",
       "sourceIds": ["asa_p_values_2016", "crisp_dm_2000"],
@@ -357,11 +372,11 @@
   "sourceToGateMap": [
     {
       "sourceId": "asa_p_values_2016",
-      "normAtomIds": ["limitations_and_assumptions_declared"],
-      "evidenceRequirementCandidateIds": ["limitations_note", "assumptions_note"],
-      "gateCandidateIds": ["gate_limitations_and_assumptions_declared"],
+      "normAtomIds": ["statistical_claim_context_declared", "limitations_and_assumptions_declared"],
+      "evidenceRequirementCandidateIds": ["statistical_claim_context_note", "calculation_artifact", "limitations_note", "assumptions_note"],
+      "gateCandidateIds": ["gate_statistical_claim_context_declared", "gate_limitations_and_assumptions_declared"],
       "verifierCandidateIds": [],
-      "benchmarkCaseIdeaIds": ["case_missing_limitations"],
+      "benchmarkCaseIdeaIds": ["case_missing_statistical_claim_context", "case_missing_limitations"],
       "currentPackGap": true
     },
     {

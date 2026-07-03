@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { readFile, readdir } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import {
   validateNormSourcePack,
   parseNormSourcePackText,
@@ -12,6 +12,56 @@ const NEW_SOURCE_TYPES = [
   "peer_reviewed_paper", "industry_framework", "tool_documentation",
   "textbook_or_course", "internal_case"
 ];
+const SOURCE_AUTHORITY_BY_TYPE: Record<string, string> = {
+  formal_standard: "S0",
+  official_guideline: "S1",
+  professional_society_statement: "S1",
+  peer_reviewed_paper: "S2",
+  industry_framework: "S3",
+  tool_documentation: "S3",
+  textbook_or_course: "S3",
+  internal_case: "S4"
+};
+const VAGUE_SOURCE_QUALITY_NOTE_PATTERNS = [
+  /stable locator/i,
+  /public provenance/i
+];
+
+async function readRealSourcePack() {
+  const filePath = resolve("norm-sources/data-analysis-v0/source-pack.json");
+  const content = await readFile(filePath, "utf8");
+  const parsed = parseNormSourcePackText(content);
+  expect(parsed).toBeDefined();
+  return parsed!;
+}
+
+function collectRequiredEvidence(value: unknown, output: Set<string>): void {
+  if (Array.isArray(value)) {
+    for (const item of value) collectRequiredEvidence(item, output);
+    return;
+  }
+  if (typeof value !== "object" || value === null) return;
+  for (const [key, nested] of Object.entries(value)) {
+    if (key === "requiredEvidence") {
+      if (typeof nested === "string") output.add(nested);
+      if (Array.isArray(nested)) {
+        for (const item of nested) {
+          if (typeof item === "string") output.add(item);
+        }
+      }
+    }
+    collectRequiredEvidence(nested, output);
+  }
+}
+
+async function dataAnalysisReviewArtifactDirs(): Promise<string[]> {
+  const root = resolve("test/benchmark/generated/cross-domain");
+  const entries = await readdir(root, { withFileTypes: true });
+  return entries
+    .filter((entry) => entry.isDirectory() && entry.name.startsWith("data-analysis-review-"))
+    .map((entry) => join(root, entry.name, "artifacts"))
+    .sort();
+}
 
 function getValidMockPack() {
   return {
@@ -71,21 +121,14 @@ describe("norm source pack contracts", () => {
   });
 
   it("successfully parses and validates the real data-analysis-v0 source-pack.json", async () => {
-    const filePath = resolve("norm-sources/data-analysis-v0/source-pack.json");
-    const content = await readFile(filePath, "utf8");
-    const parsed = parseNormSourcePackText(content);
-    expect(parsed).toBeDefined();
-    expect(parsed?.version).toBe("0.42");
+    const parsed = await readRealSourcePack();
+    expect(parsed.version).toBe("0.42.1");
     expect(parsed?.sourceCards.length).toBeGreaterThanOrEqual(8);
-    expect(parsed?.normAtoms.length).toBeGreaterThanOrEqual(12);
+    expect(parsed?.normAtoms.length).toBeGreaterThanOrEqual(13);
   });
 
-  it("validates v0.42 data-analysis source pack coverage and linkage", async () => {
-    const filePath = resolve("norm-sources/data-analysis-v0/source-pack.json");
-    const content = await readFile(filePath, "utf8");
-    const parsed = parseNormSourcePackText(content);
-    expect(parsed).toBeDefined();
-    const pack = parsed!;
+  it("validates v0.42.1 data-analysis source pack coverage and linkage", async () => {
+    const pack = await readRealSourcePack();
     const sourceIds = new Set(pack.sourceCards.map((source) => source.id));
     const normAtomIds = new Set(pack.normAtoms.map((atom) => atom.id));
     const mappedSourceIds = new Set(pack.sourceToGateMap.map((entry) => entry.sourceId));
@@ -119,11 +162,55 @@ describe("norm source pack contracts", () => {
     }
   });
 
-  it("records v0.42 data-analysis gap analysis as non-runtime source planning", async () => {
+  it("validates source authority mapping and curated source quality notes", async () => {
+    const pack = await readRealSourcePack();
+    for (const source of pack.sourceCards) {
+      expect(source.sourceAuthorityLevel).toBe(SOURCE_AUTHORITY_BY_TYPE[source.sourceType]);
+      expect(source.sourceQuality.note.trim().length).toBeGreaterThan(0);
+      expect(source.sourceQuality.note.length).toBeLessThanOrEqual(180);
+      for (const pattern of VAGUE_SOURCE_QUALITY_NOTE_PATTERNS) {
+        expect(source.sourceQuality.note).not.toMatch(pattern);
+      }
+      if (source.sourceQuality.status === "needs_verification") {
+        expect(source.sourceQuality.note).toMatch(/not confirmed|not yet confirmed|not verified|unconfirmed/i);
+      }
+    }
+  });
+
+  it("does not over-mark the CRISP-DM source as verified", async () => {
+    const pack = await readRealSourcePack();
+    const crisp = pack.sourceCards.find((source) => source.id === "crisp_dm_2000");
+    expect(crisp).toBeDefined();
+    expect(crisp?.sourceType).toBe("industry_framework");
+    expect(crisp?.sourceAuthorityLevel).toBe("S3");
+    expect(crisp?.sourceQuality.status).toBe("needs_verification");
+    expect(crisp?.sourceQuality.note).toMatch(/not confirmed|not yet confirmed|not verified|unconfirmed/i);
+  });
+
+  it("maps statistical claim context coverage to ASA", async () => {
+    const pack = await readRealSourcePack();
+    const atom = pack.normAtoms.find((candidate) => candidate.id === "statistical_claim_context_declared");
+    const asaMap = pack.sourceToGateMap.find((entry) => entry.sourceId === "asa_p_values_2016");
+    expect(atom).toBeDefined();
+    expect(atom?.sourceIds).toContain("asa_p_values_2016");
+    expect(atom?.statement).toMatch(/effect size/i);
+    expect(atom?.statement).toMatch(/uncertainty/i);
+    expect(atom?.statement).toMatch(/assumptions/i);
+    expect(atom?.statement).toMatch(/interpretation boundaries/i);
+    expect(asaMap?.normAtomIds).toContain("statistical_claim_context_declared");
+    expect(asaMap?.evidenceRequirementCandidateIds.length).toBeGreaterThan(0);
+    expect(asaMap?.gateCandidateIds.length).toBeGreaterThan(0);
+    expect(asaMap?.benchmarkCaseIdeaIds.length).toBeGreaterThan(0);
+  });
+
+  it("records v0.42.1 data-analysis gap analysis as non-runtime source planning", async () => {
     const filePath = resolve("norm-sources/data-analysis-v0/gap-analysis.json");
     const gapAnalysis = JSON.parse(await readFile(filePath, "utf8"));
-    expect(gapAnalysis.version).toBe("0.42");
+    expect(gapAnalysis.version).toBe("0.42.1");
     expect(gapAnalysis.noRuntimeProofBehavior).toBe(true);
+    expect(
+      gapAnalysis.unrepresentedNormAtoms.some((entry: { id?: string }) => entry.id === "statistical_claim_context_declared")
+    ).toBe(true);
     expect(gapAnalysis.futureBlockingGateCandidates.length).toBeGreaterThan(0);
     expect(gapAnalysis.warningOrHumanReviewCandidates.length).toBeGreaterThan(0);
     expect(gapAnalysis.laterEvidenceCandidates.length).toBeGreaterThan(0);
@@ -420,6 +507,43 @@ describe("norm source pack contracts", () => {
     for (const na of pack!.normAtoms) {
       expect(evidenceCardIds.has(na.id)).toBe(false);
       expect(requiredIds.has(na.id)).toBe(false);
+    }
+  });
+
+  it("source pack ids stay out of proof evidence surfaces across generated data-analysis-review cases", async () => {
+    const pack = await readRealSourcePack();
+    const sourcePackIds = new Set([
+      ...pack.sourceCards.map((source) => source.id),
+      ...pack.normAtoms.map((atom) => atom.id)
+    ]);
+    const artifactDirs = await dataAnalysisReviewArtifactDirs();
+    expect(artifactDirs.length).toBeGreaterThanOrEqual(8);
+
+    for (const artifactDir of artifactDirs) {
+      const ledger = JSON.parse(await readFile(join(artifactDir, "ledger.json"), "utf8"));
+      const contextBundle = JSON.parse(await readFile(join(artifactDir, "context-bundle.json"), "utf8"));
+      const registeredIds = new Set<string>();
+      for (const item of ledger.evidenceRegistry?.items ?? []) {
+        if (typeof item.id === "string") registeredIds.add(item.id);
+      }
+      const bindingIds = new Set<string>();
+      for (const binding of ledger.evidenceBindings ?? []) {
+        if (typeof binding.evidenceId === "string") bindingIds.add(binding.evidenceId);
+      }
+      const evidenceCardIds = new Set<string>();
+      for (const card of contextBundle.evidenceCards ?? []) {
+        if (typeof card.id === "string") evidenceCardIds.add(card.id);
+        if (typeof card.evidenceId === "string") evidenceCardIds.add(card.evidenceId);
+      }
+      const requiredIds = new Set<string>();
+      collectRequiredEvidence(contextBundle, requiredIds);
+
+      for (const sourcePackId of sourcePackIds) {
+        expect(registeredIds.has(sourcePackId)).toBe(false);
+        expect(bindingIds.has(sourcePackId)).toBe(false);
+        expect(evidenceCardIds.has(sourcePackId)).toBe(false);
+        expect(requiredIds.has(sourcePackId)).toBe(false);
+      }
     }
   });
 });
