@@ -1,16 +1,24 @@
-# v0.45.1 Goal: Project Development Feedback Profile Cleanup
+# v0.46 Goal: Project Development Feedback Packet Fixture
 
-NormProof v0.45.1 should tighten the v0.45 project development feedback profile boundaries.
+NormProof v0.46 should add a metadata-only project development feedback packet fixture.
 
-This milestone is a cleanup patch.
+This milestone shows how the v0.45 project development feedback profile can shape a host-facing repair packet.
 
 This is not active loop execution.
 
 1. Purpose
 
-Make the project development feedback profile safer before any feedback packet fixture work.
+Create a concrete example of an in-progress project development task where required verification evidence is missing and NormProof returns structured feedback before final completion.
 
-This version should close remaining validation and proof-surface gaps from v0.45.
+This version should connect:
+
+- project development feedback profile
+- host step request
+- gate feedback packet
+- repair instructions
+- resume policy
+
+The fixture should demonstrate the intended control flow without adding active runtime behavior.
 
 2. Hard Boundaries
 
@@ -38,91 +46,132 @@ Do not add active runtime verifier behavior.
 
 Do not add active project-development enforcement.
 
-Do not let feedback profile metadata become proof evidence.
+Do not let feedback packet fixture metadata become proof evidence.
 
-Do not write feedback profile metadata into ledger evidenceRegistry or evidenceBindings.
+Do not write feedback packet fixture metadata into ledger evidenceRegistry or evidenceBindings.
 
-Do not let feedback profile obligations or templates close current obligations.
+Do not let feedback packet fixture obligations, templates, or repair ids close current obligations.
 
 Do not add a server, daemon, database, UI, network service, or heavy dependency.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Cleanup
+3. Required Fixture
 
-3.1 Keep profile behavior metadata-only.
+Add a compact metadata-only fixture.
 
-Do not change profileVersion unless the profile artifact shape changes.
+Suggested path:
 
-Expected profileVersion remains 0.45.
+- test/fixtures/project-development-feedback/missing-verification-evidence-packet.json
 
-Do not change hostFeedbackContractVersion.
+The fixture must include:
 
-Expected hostFeedbackContractVersion remains 0.44.1.
-
-Do not change HOST_FEEDBACK_CONTRACT_VERSION.
-
-Expected HOST_FEEDBACK_CONTRACT_VERSION remains 0.44.1.
-
-3.2 Add feedback template proof-surface exclusion.
-
-Update project development feedback profile proof-surface tests so forbidden ids include:
-
+- fixtureVersion
+- fixtureId
 - profileId
-- obligation ids
-- evidence requirement ids
-- feedback template ids
+- profileVersion
+- hostFeedbackContractVersion
+- noRuntimeProofBehavior
+- currentBenchmarkTotalsUnchanged
+- sourceTemplateIds
+- hostStepRequest
+- gateFeedbackPacket
 
-Verify none of these ids appear in:
+Use fixtureVersion 0.46.
 
-- ledger evidenceRegistry item ids
-- ledger evidenceBindings evidence ids
-- context bundle evidenceCards
-- context bundle requiredEvidence fields
+Use fixtureId project-development-missing-verification-evidence.
 
-Use existing generated benchmark artifacts only.
+Use profileId project-development-feedback-v0.
 
-Do not generate benchmark artifacts as a hidden fallback inside contract tests.
+Use profileVersion 0.45.
 
-3.3 Add template severity linkage validation.
+Use hostFeedbackContractVersion 0.44.1.
 
-The project development feedback profile validator must reject a feedback template when its severity does not match the severity of its target obligation.
+Set noRuntimeProofBehavior to true.
 
-Add a focused negative test for this rule.
+Set currentBenchmarkTotalsUnchanged to true.
 
-3.4 Process-only document cleanup.
+4. Required Scenario
 
-Remove process-only Superpowers draft files added in v0.45 unless they are part of an established project convention.
+The fixture must model this scenario:
 
-Files to review:
+- host made a partial project development claim
+- changed files are present
+- typecheck evidence is missing
+- test evidence is missing
+- benchmark evidence is missing
+- final completion is not allowed yet
+- host is told what compact evidence to provide before retry
 
-- docs/superpowers/specs/2026-07-03-project-development-feedback-profile-design.md
-- docs/superpowers/plans/2026-07-03-project-development-feedback-profile-plan.md
+The hostStepRequest must validate with the existing host feedback contract.
 
-Prefer removing them if they are only temporary development notes.
+The gateFeedbackPacket must validate with the existing host feedback contract.
 
-Do not remove user-facing architecture or contract documentation.
+The gateFeedbackPacket must have:
 
-4. Required Tests
+- status repair_required
+- noRuntimeProofBehavior true
+- loopState.canFinalize false
+- at least three blocking open feedback items
+- one item for missing typecheck evidence
+- one item for missing test evidence
+- one item for missing benchmark evidence
+- repair instructions for every blocking open item
+- resumePolicy.requiredEvidenceBeforeRetry containing all missing verification evidence ids
 
-Add or update tests proving:
+5. Profile Linkage
 
-- project development feedback profile validates
-- profileVersion remains 0.45
-- hostFeedbackContractVersion remains 0.44.1
-- HOST_FEEDBACK_CONTRACT_VERSION remains 0.44.1
-- every feedback template obligationId exists
-- every feedback template missingEvidenceIds exists
-- every feedback template severity matches its target obligation severity
-- severity mismatch is rejected
-- feedback template ids are included in proof-surface exclusion tests
-- profile id, obligation ids, evidence requirement ids, and feedback template ids do not enter ledger evidenceRegistry or evidenceBindings
-- profile id, obligation ids, evidence requirement ids, and feedback template ids do not enter context bundle evidenceCards or requiredEvidence fields
+The fixture must link back to the v0.45 profile.
+
+Each sourceTemplateId must exist in the project development feedback profile.
+
+Each feedback item reasonCode should match the linked profile feedback template reasonCode.
+
+Each feedback item obligationId should match the linked profile feedback template obligationId.
+
+Each feedback item severity should match the linked profile feedback template severity.
+
+Each feedback item missingEvidenceIds should match or be a subset of the linked profile feedback template missingEvidenceIds.
+
+Each repair instruction expectedEvidenceIds should match the feedback item missingEvidenceIds.
+
+6. Required Test Support
+
+Add tests for the fixture.
+
+Tests must prove:
+
+- project development feedback profile still validates
+- fixture validates as metadata-only
+- fixtureVersion is 0.46
+- profileVersion is 0.45
+- hostFeedbackContractVersion is 0.44.1
+- hostStepRequest validates with validateHostStepRequest
+- gateFeedbackPacket validates with validateGateFeedbackPacket
+- gateFeedbackPacket status is repair_required
+- gateFeedbackPacket loopState.canFinalize is false
+- all blocking open feedback items have repair instructions
+- all sourceTemplateIds exist in the project development feedback profile
+- feedback items align with their source feedback templates
+- repair instruction expectedEvidenceIds align with missingEvidenceIds
+- resumePolicy.requiredEvidenceBeforeRetry contains the required missing evidence ids
+- fixture ids do not enter ledger evidenceRegistry or evidenceBindings
+- fixture ids do not enter context bundle evidenceCards or requiredEvidence fields
 - no contract test imports or runs benchmark runners as hidden setup
 - software benchmark totals remain stable
 - cross-domain benchmark totals remain stable
 
-5. Verification
+7. Optional Pure Helper
+
+If useful, add a small pure test helper for fixture validation.
+
+Do not add runtime execution.
+
+Do not add file scanning behavior outside tests.
+
+Do not add an active packet generator.
+
+8. Verification
 
 Before completion, run:
 
@@ -137,8 +186,8 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-6. Commit
+9. Commit
 
-Commit only after all required cleanup is implemented and all verification commands pass.
+Commit only after all required fixture work is implemented and all verification commands pass.
 
-Use a concise v0.45.1 project development feedback profile cleanup commit message.
+Use a concise v0.46 project development feedback packet fixture commit message.
