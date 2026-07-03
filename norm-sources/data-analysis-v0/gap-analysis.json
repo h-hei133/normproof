@@ -30,7 +30,7 @@
         "Checking for mention of contextual statistical terms (e.g. effect size, confidence interval, standard deviation) nearby"
       ],
       "humanReviewRequiredComponents": [
-        "Judging whether the effect size and context reported are scientificially sound and sufficiently support the conclusion"
+        "Judging whether the effect size and context reported are scientifically sound and sufficiently support the conclusion"
       ],
       "suggestedBenchmarkCases": [
         "case_p_value_only_claim (claiming significance solely based on p < 0.05, should fail)",

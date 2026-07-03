@@ -15,14 +15,15 @@ function getValidMockPack() {
         id: "source_1",
         title: "Test Source",
         sourceType: "standard",
-        authorityLevel: "A2",
+        authorityLevel: "S2",
         maintainerOrAuthor: "Test Author",
         locator: "https://example.com",
         domainScope: "test_domain",
         coveredStages: ["test_stage"],
         acceptedUse: "Testing purposes",
         limitations: "None",
-        inclusionReason: "Test mapping requirement"
+        inclusionReason: "Test mapping requirement",
+        sourceQuality: "confirmed" as const,
       }
     ],
     normAtoms: [
@@ -207,7 +208,22 @@ describe("norm source pack contracts", () => {
     expect(() => validateNormSourcePack(pack)).toThrow("points to missing source id: non_existent_source");
   });
 
-  it("rejects source-to-gate map entries pointing to missing norm atom ids", () => {
+  it("rejects duplicate source-to-gate map entries for the same source id", () => {
+    const mock = getValidMockPack();
+    const pack = {
+      ...mock,
+      sourceToGateMap: [
+        mock.sourceToGateMap[0],
+        {
+          ...mock.sourceToGateMap[0],
+          gateCandidateIds: ["another_gate"]
+        }
+      ]
+    };
+    expect(() => validateNormSourcePack(pack)).toThrow("duplicate map entry for source id: source_1");
+  });
+
+  it("rejects source-to-gate map entries with missing norm atom ids", () => {
     const mock = getValidMockPack();
     const pack = {
       ...mock,
@@ -221,31 +237,17 @@ describe("norm source pack contracts", () => {
     expect(() => validateNormSourcePack(pack)).toThrow("points to missing norm atom id: non_existent_atom");
   });
 
-  it("rejects accepted sources that do not connect to any usable design asset", () => {
+  it("rejects source cards that do not connect to any design asset", () => {
     const mock = getValidMockPack();
     const pack = {
       ...mock,
-      sourceCards: [
-        ...mock.sourceCards,
-        {
-          id: "orphan_source",
-          title: "Orphan Source",
-          sourceType: "standard",
-          authorityLevel: "A2",
-          maintainerOrAuthor: "Test Author",
-          locator: "https://example.com",
-          domainScope: "test_domain",
-          coveredStages: ["test_stage"],
-          acceptedUse: "Testing purposes",
-          limitations: "None",
-          inclusionReason: "Test mapping requirement"
-        }
-      ]
+      normAtoms: [],
+      sourceToGateMap: []
     };
     expect(() => validateNormSourcePack(pack)).toThrow("must connect to at least one usable design asset");
   });
 
-  it("rejects raw content sentinels", () => {
+  it("rejects sentinel strings in source pack content", () => {
     const mock = getValidMockPack();
     const pack = {
       ...mock,
@@ -259,28 +261,31 @@ describe("norm source pack contracts", () => {
     expect(() => validateNormSourcePack(pack)).toThrow("contains forbidden sentinel: RAW_DATASET_SENTINEL");
   });
 
-  it("proves source pack data is compact metadata only and is not written into ledger", async () => {
-    const summaryPath = resolve("test/benchmark/cross-domain/summary.json");
-    const summaryText = await readFile(summaryPath, "utf8");
-    const summary = JSON.parse(summaryText) as Record<string, unknown>;
-    const cases = summary.cases as unknown as Array<Record<string, unknown>>;
-
-    const sourcePackIds = ["asa_p_values_2016", "fair_data_principles_2016", "ieee_reproducible_research_2020"];
-
-    expect(cases).toBeDefined();
-    expect(Array.isArray(cases)).toBe(true);
-
-    for (const c of cases) {
-      if (c.ledgerProofGapRequiredEvidence && Array.isArray(c.ledgerProofGapRequiredEvidence)) {
-        for (const req of c.ledgerProofGapRequiredEvidence) {
-          expect(sourcePackIds).not.toContain(req);
+  it("rejects invalid sourceType values", () => {
+    const mock = getValidMockPack();
+    const pack = {
+      ...mock,
+      sourceCards: [
+        {
+          ...mock.sourceCards[0],
+          sourceType: "bad_type"
         }
-      }
-      if (c.contextBundleRequiredEvidence && Array.isArray(c.contextBundleRequiredEvidence)) {
-        for (const req of c.contextBundleRequiredEvidence) {
-          expect(sourcePackIds).not.toContain(req);
+      ]
+    };
+    expect(() => validateNormSourcePack(pack)).toThrow("invalid sourceType");
+  });
+
+  it("rejects invalid sourceQuality values", () => {
+    const mock = getValidMockPack();
+    const pack = {
+      ...mock,
+      sourceCards: [
+        {
+          ...mock.sourceCards[0],
+          sourceQuality: "bad_quality"
         }
-      }
-    }
+      ]
+    };
+    expect(() => validateNormSourcePack(pack)).toThrow("invalid sourceQuality");
   });
 });

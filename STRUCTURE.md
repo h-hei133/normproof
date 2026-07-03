@@ -157,6 +157,7 @@ Completion state: `src/contracts` is grouped into stable responsibility director
 - `sidecar`: sidecar input, output, and artifact path contracts.
 - `evaluation`: benchmark metrics contracts.
 - `advisory`: Feedback-to-Norm Proposal contracts.
+- `norm-sources`: Norm Source Pack contracts (Source Card, Norm Atom, source-to-gate map, source authority S0-S4).
 
 May change:
 

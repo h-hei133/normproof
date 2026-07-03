@@ -1,12 +1,14 @@
-import { EvidenceAuthority } from "../base/types.js";
+export type SourceAuthority = "S0" | "S1" | "S2" | "S3" | "S4";
+
+export type SourceType = "standard" | "scientific_guideline" | "authoritative_reference" | "regulatory_requirement" | "industry_practice" | "academic_research" | "institutional_policy";
 
 export const NORM_SOURCE_PACK_CONTRACT_VERSION = "0.41";
 
 export type SourceCard = {
   id: string;
   title: string;
-  sourceType: string;
-  authorityLevel: EvidenceAuthority;
+  sourceType: SourceType;
+  authorityLevel: SourceAuthority;
   maintainerOrAuthor: string;
   locator: string;
   domainScope: string;
@@ -14,6 +16,7 @@ export type SourceCard = {
   acceptedUse: string;
   limitations: string;
   inclusionReason: string;
+  sourceQuality: "confirmed" | "needs_verification";
 };
 
 export type NormAtom = {
@@ -133,25 +136,47 @@ function requireBoolean(value: unknown, path: string): boolean {
   return value;
 }
 
+const VALID_SOURCE_TYPES: string[] = [
+  "standard", "scientific_guideline", "authoritative_reference",
+  "regulatory_requirement", "industry_practice", "academic_research", "institutional_policy"
+];
+
+function validateSourceQuality(value: unknown, path: string): "confirmed" | "needs_verification" {
+  const s = requireNonEmptyString(value, path);
+  if (s !== "confirmed" && s !== "needs_verification") {
+    fail(path, `invalid sourceQuality: "${s}". Valid: confirmed, needs_verification`);
+  }
+  return s;
+}
+
+function validateSourceType(value: unknown, path: string): SourceType {
+  const s = requireNonEmptyString(value, path);
+  if (!VALID_SOURCE_TYPES.includes(s)) {
+    fail(path, `invalid sourceType: "${s}". Valid: ${VALID_SOURCE_TYPES.join(", ")}`);
+  }
+  return s as SourceType;
+}
+
 function validateSourceCard(value: unknown, index: number): SourceCard {
   const path = `sourceCards[${index}]`;
   const obj = requireObject(value, path);
 
   const allowed: Record<string, boolean> = {
     id: true, title: true, sourceType: true, authorityLevel: true, maintainerOrAuthor: true,
-    locator: true, domainScope: true, coveredStages: true, acceptedUse: true, limitations: true, inclusionReason: true
+    locator: true, domainScope: true, coveredStages: true, acceptedUse: true, limitations: true,
+    inclusionReason: true, sourceQuality: true
   };
   requireAllowedKeys(obj, path, allowed);
 
-  const authorityLevel = requireNonEmptyString(obj.authorityLevel, `${path}.authorityLevel`) as EvidenceAuthority;
-  if (!["A0", "A1", "A2", "A3", "A4"].includes(authorityLevel)) {
+  const authorityLevel = requireNonEmptyString(obj.authorityLevel, `${path}.authorityLevel`) as SourceAuthority;
+  if (!["S0", "S1", "S2", "S3", "S4"].includes(authorityLevel)) {
     fail(`${path}.authorityLevel`, `invalid authority level: ${authorityLevel}`);
   }
 
   return {
     id: requireNonEmptyString(obj.id, `${path}.id`),
     title: requireNonEmptyString(obj.title, `${path}.title`),
-    sourceType: requireNonEmptyString(obj.sourceType, `${path}.sourceType`),
+    sourceType: validateSourceType(obj.sourceType, `${path}.sourceType`),
     authorityLevel,
     maintainerOrAuthor: requireNonEmptyString(obj.maintainerOrAuthor, `${path}.maintainerOrAuthor`),
     locator: requireNonEmptyString(obj.locator, `${path}.locator`),
@@ -159,7 +184,8 @@ function validateSourceCard(value: unknown, index: number): SourceCard {
     coveredStages: requireStringArray(obj.coveredStages, `${path}.coveredStages`),
     acceptedUse: requireNonEmptyString(obj.acceptedUse, `${path}.acceptedUse`),
     limitations: requireNonEmptyString(obj.limitations, `${path}.limitations`),
-    inclusionReason: requireNonEmptyString(obj.inclusionReason, `${path}.inclusionReason`)
+    inclusionReason: requireNonEmptyString(obj.inclusionReason, `${path}.inclusionReason`),
+    sourceQuality: validateSourceQuality(obj.sourceQuality, `${path}.sourceQuality`)
   };
 }
 
