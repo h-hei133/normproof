@@ -118,8 +118,15 @@ export {
   type NormAtom,
   type SourceToGateMapEntry,
   type NormSourcePack,
+  type DataAnalysisReviewV1Proposal,
+  type DataAnalysisReviewV1ProposedObligation,
+  type DataAnalysisReviewV1EvidenceRequirement,
+  type DataAnalysisReviewV1GateDesign,
+  type DataAnalysisReviewV1BenchmarkCaseIdea,
   validateNormSourcePack,
-  parseNormSourcePackText
+  parseNormSourcePackText,
+  validateDataAnalysisReviewV1Proposal,
+  parseDataAnalysisReviewV1ProposalText
 } from "./norm-sources/norm-source-contracts.js";
 export {
   type GateType,

@@ -58,6 +58,107 @@ export type NormSourcePack = {
   sourceToGateMap: SourceToGateMapEntry[];
 };
 
+export type DataAnalysisReviewV1ProposalStatus = "proposal_only";
+export type DataAnalysisReviewV1ProposalSeverity = "blocking" | "warning" | "human_review";
+export type DataAnalysisReviewV1ProposalVerifiability = "machine_verifiable" | "human_review" | "hybrid";
+export type DataAnalysisReviewV1MigrationRisk = "low" | "medium" | "high";
+export type DataAnalysisReviewV1GateType =
+  | "deterministic_presence"
+  | "deterministic_linkage"
+  | "hybrid_review"
+  | "human_review";
+export type DataAnalysisReviewV1EnforcementStage = "proposed_only" | "future_warning" | "future_blocking";
+export type DataAnalysisReviewV1Coverage = "covered" | "partial" | "gap";
+
+export type DataAnalysisReviewV1ProposedObligation = {
+  id: string;
+  normAtomId: string;
+  sourceIds: string[];
+  severity: DataAnalysisReviewV1ProposalSeverity;
+  rationale: string;
+  evidenceRequirementIds: string[];
+  gateCandidateId: string;
+  verifiability: DataAnalysisReviewV1ProposalVerifiability;
+  humanReviewRequired: boolean;
+  currentV0Coverage: DataAnalysisReviewV1Coverage;
+  migrationRisk: DataAnalysisReviewV1MigrationRisk;
+  benchmarkCaseIdeaIds: string[];
+};
+
+export type DataAnalysisReviewV1SeverityPolicy = {
+  blockingCriteria: string;
+  warningCriteria: string;
+  humanReviewCriteria: string;
+  noCurrentEnforcement: boolean;
+};
+
+export type DataAnalysisReviewV1EvidenceRequirement = {
+  id: string;
+  description: string;
+  acceptedEvidenceKinds: string[];
+  deterministicCheckCandidate: boolean;
+  humanReviewNeeded: boolean;
+  currentV0Equivalent: string;
+};
+
+export type DataAnalysisReviewV1GateDesign = {
+  id: string;
+  obligationId: string;
+  gateType: DataAnalysisReviewV1GateType;
+  expectedEvidenceRequirementIds: string[];
+  failureMode: string;
+  repairInstructionTemplate: string;
+  enforcementStage: DataAnalysisReviewV1EnforcementStage;
+};
+
+export type DataAnalysisReviewV1HumanReviewPolicy = {
+  requiredForSeverities: DataAnalysisReviewV1ProposalSeverity[];
+  reviewerAuthority: string;
+  approvalRequiredBeforeEnforcement: boolean;
+  notes: string[];
+};
+
+export type DataAnalysisReviewV1BenchmarkCaseIdea = {
+  id: string;
+  targetObligationId: string;
+  expectedFutureSeverity: DataAnalysisReviewV1ProposalSeverity;
+  shouldPassWhen: string;
+  shouldFailWhen: string;
+  requiredArtifacts: string[];
+  notes: string;
+};
+
+export type DataAnalysisReviewV1BenchmarkExpansionPlan = {
+  status: DataAnalysisReviewV1ProposalStatus;
+  totalsUnchanged: boolean;
+  caseIdeas: DataAnalysisReviewV1BenchmarkCaseIdea[];
+};
+
+export type DataAnalysisReviewV1MigrationNotes = {
+  v0Unchanged: boolean;
+  v1ProposalOnly: boolean;
+  firstImplementationCandidates: string[];
+  humanReviewBeforeEnforcement: string[];
+  deterministicEvidenceNeeded: string[];
+  benchmarkCasesBeforeEnforcement: string[];
+  notes: string[];
+};
+
+export type DataAnalysisReviewV1Proposal = {
+  proposalVersion: string;
+  sourcePackVersion: string;
+  profileId: string;
+  status: DataAnalysisReviewV1ProposalStatus;
+  proposedObligations: DataAnalysisReviewV1ProposedObligation[];
+  severityPolicy: DataAnalysisReviewV1SeverityPolicy;
+  evidenceRequirements: DataAnalysisReviewV1EvidenceRequirement[];
+  gateDesign: DataAnalysisReviewV1GateDesign[];
+  humanReviewPolicy: DataAnalysisReviewV1HumanReviewPolicy;
+  benchmarkExpansionPlan: DataAnalysisReviewV1BenchmarkExpansionPlan;
+  migrationNotes: DataAnalysisReviewV1MigrationNotes;
+  noRuntimeProofBehavior: boolean;
+};
+
 const FORBIDDEN_SENTINELS = [
   "RAW_DATASET_SENTINEL",
   "dataset rows should never be copied",
@@ -142,10 +243,42 @@ function requireBoolean(value: unknown, path: string): boolean {
   return value;
 }
 
+function requireAllowedString<T extends string>(value: unknown, path: string, validValues: readonly T[]): T {
+  const text = requireNonEmptyString(value, path);
+  if (!(validValues as readonly string[]).includes(text)) {
+    fail(path, `invalid value: "${text}". Valid: ${validValues.join(", ")}`);
+  }
+  return text as T;
+}
+
+function requireNonEmptyStringArray(value: unknown, path: string): string[] {
+  const items = requireStringArray(value, path);
+  if (items.length === 0) {
+    fail(path, "must contain at least one item");
+  }
+  return items;
+}
+
+function requireUniqueIds(items: Array<{ id: string }>, path: string): void {
+  const seen = new Set<string>();
+  for (const item of items) {
+    if (seen.has(item.id)) {
+      fail(path, `duplicate id: ${item.id}`);
+    }
+    seen.add(item.id);
+  }
+}
+
 const VALID_SOURCE_TYPES: string[] = [
   "formal_standard", "official_guideline", "professional_society_statement",
   "peer_reviewed_paper", "industry_framework", "tool_documentation", "textbook_or_course", "internal_case"
 ];
+const VALID_PROPOSAL_SEVERITIES = ["blocking", "warning", "human_review"] as const;
+const VALID_PROPOSAL_VERIFIABILITY = ["machine_verifiable", "human_review", "hybrid"] as const;
+const VALID_MIGRATION_RISKS = ["low", "medium", "high"] as const;
+const VALID_GATE_TYPES = ["deterministic_presence", "deterministic_linkage", "hybrid_review", "human_review"] as const;
+const VALID_ENFORCEMENT_STAGES = ["proposed_only", "future_warning", "future_blocking"] as const;
+const VALID_V0_COVERAGE = ["covered", "partial", "gap"] as const;
 
 function validateSourceQuality(value: unknown, path: string): SourceQuality {
   const obj = requireObject(value, path);
@@ -256,6 +389,398 @@ function validateSourceToGateMapEntry(value: unknown, index: number): SourceToGa
   };
 }
 
+function validateSeverityPolicy(value: unknown): DataAnalysisReviewV1SeverityPolicy {
+  const path = "dataAnalysisReviewV1Proposal.severityPolicy";
+  const obj = requireObject(value, path);
+  requireAllowedKeys(obj, path, {
+    blockingCriteria: true,
+    warningCriteria: true,
+    humanReviewCriteria: true,
+    noCurrentEnforcement: true
+  });
+
+  return {
+    blockingCriteria: requireNonEmptyString(obj.blockingCriteria, `${path}.blockingCriteria`),
+    warningCriteria: requireNonEmptyString(obj.warningCriteria, `${path}.warningCriteria`),
+    humanReviewCriteria: requireNonEmptyString(obj.humanReviewCriteria, `${path}.humanReviewCriteria`),
+    noCurrentEnforcement: requireBoolean(obj.noCurrentEnforcement, `${path}.noCurrentEnforcement`)
+  };
+}
+
+function validateProposedObligation(value: unknown, index: number): DataAnalysisReviewV1ProposedObligation {
+  const path = `dataAnalysisReviewV1Proposal.proposedObligations[${index}]`;
+  const obj = requireObject(value, path);
+  requireAllowedKeys(obj, path, {
+    id: true,
+    normAtomId: true,
+    sourceIds: true,
+    severity: true,
+    rationale: true,
+    evidenceRequirementIds: true,
+    gateCandidateId: true,
+    verifiability: true,
+    humanReviewRequired: true,
+    currentV0Coverage: true,
+    migrationRisk: true,
+    benchmarkCaseIdeaIds: true
+  });
+
+  return {
+    id: requireNonEmptyString(obj.id, `${path}.id`),
+    normAtomId: requireNonEmptyString(obj.normAtomId, `${path}.normAtomId`),
+    sourceIds: requireNonEmptyStringArray(obj.sourceIds, `${path}.sourceIds`),
+    severity: requireAllowedString(obj.severity, `${path}.severity`, VALID_PROPOSAL_SEVERITIES),
+    rationale: requireNonEmptyString(obj.rationale, `${path}.rationale`),
+    evidenceRequirementIds: requireNonEmptyStringArray(obj.evidenceRequirementIds, `${path}.evidenceRequirementIds`),
+    gateCandidateId: requireNonEmptyString(obj.gateCandidateId, `${path}.gateCandidateId`),
+    verifiability: requireAllowedString(obj.verifiability, `${path}.verifiability`, VALID_PROPOSAL_VERIFIABILITY),
+    humanReviewRequired: requireBoolean(obj.humanReviewRequired, `${path}.humanReviewRequired`),
+    currentV0Coverage: requireAllowedString(obj.currentV0Coverage, `${path}.currentV0Coverage`, VALID_V0_COVERAGE),
+    migrationRisk: requireAllowedString(obj.migrationRisk, `${path}.migrationRisk`, VALID_MIGRATION_RISKS),
+    benchmarkCaseIdeaIds: requireNonEmptyStringArray(obj.benchmarkCaseIdeaIds, `${path}.benchmarkCaseIdeaIds`)
+  };
+}
+
+function validateEvidenceRequirement(value: unknown, index: number): DataAnalysisReviewV1EvidenceRequirement {
+  const path = `dataAnalysisReviewV1Proposal.evidenceRequirements[${index}]`;
+  const obj = requireObject(value, path);
+  requireAllowedKeys(obj, path, {
+    id: true,
+    description: true,
+    acceptedEvidenceKinds: true,
+    deterministicCheckCandidate: true,
+    humanReviewNeeded: true,
+    currentV0Equivalent: true
+  });
+
+  return {
+    id: requireNonEmptyString(obj.id, `${path}.id`),
+    description: requireNonEmptyString(obj.description, `${path}.description`),
+    acceptedEvidenceKinds: requireNonEmptyStringArray(obj.acceptedEvidenceKinds, `${path}.acceptedEvidenceKinds`),
+    deterministicCheckCandidate: requireBoolean(obj.deterministicCheckCandidate, `${path}.deterministicCheckCandidate`),
+    humanReviewNeeded: requireBoolean(obj.humanReviewNeeded, `${path}.humanReviewNeeded`),
+    currentV0Equivalent: requireNonEmptyString(obj.currentV0Equivalent, `${path}.currentV0Equivalent`)
+  };
+}
+
+function validateGateDesign(value: unknown, index: number): DataAnalysisReviewV1GateDesign {
+  const path = `dataAnalysisReviewV1Proposal.gateDesign[${index}]`;
+  const obj = requireObject(value, path);
+  requireAllowedKeys(obj, path, {
+    id: true,
+    obligationId: true,
+    gateType: true,
+    expectedEvidenceRequirementIds: true,
+    failureMode: true,
+    repairInstructionTemplate: true,
+    enforcementStage: true
+  });
+
+  return {
+    id: requireNonEmptyString(obj.id, `${path}.id`),
+    obligationId: requireNonEmptyString(obj.obligationId, `${path}.obligationId`),
+    gateType: requireAllowedString(obj.gateType, `${path}.gateType`, VALID_GATE_TYPES),
+    expectedEvidenceRequirementIds: requireNonEmptyStringArray(obj.expectedEvidenceRequirementIds, `${path}.expectedEvidenceRequirementIds`),
+    failureMode: requireNonEmptyString(obj.failureMode, `${path}.failureMode`),
+    repairInstructionTemplate: requireNonEmptyString(obj.repairInstructionTemplate, `${path}.repairInstructionTemplate`),
+    enforcementStage: requireAllowedString(obj.enforcementStage, `${path}.enforcementStage`, VALID_ENFORCEMENT_STAGES)
+  };
+}
+
+function validateHumanReviewPolicy(value: unknown): DataAnalysisReviewV1HumanReviewPolicy {
+  const path = "dataAnalysisReviewV1Proposal.humanReviewPolicy";
+  const obj = requireObject(value, path);
+  requireAllowedKeys(obj, path, {
+    requiredForSeverities: true,
+    reviewerAuthority: true,
+    approvalRequiredBeforeEnforcement: true,
+    notes: true
+  });
+
+  const requiredForSeverities = requireNonEmptyStringArray(
+    obj.requiredForSeverities,
+    `${path}.requiredForSeverities`
+  ).map((severity, index) =>
+    requireAllowedString(severity, `${path}.requiredForSeverities[${index}]`, VALID_PROPOSAL_SEVERITIES)
+  );
+
+  return {
+    requiredForSeverities,
+    reviewerAuthority: requireNonEmptyString(obj.reviewerAuthority, `${path}.reviewerAuthority`),
+    approvalRequiredBeforeEnforcement: requireBoolean(
+      obj.approvalRequiredBeforeEnforcement,
+      `${path}.approvalRequiredBeforeEnforcement`
+    ),
+    notes: requireNonEmptyStringArray(obj.notes, `${path}.notes`)
+  };
+}
+
+function validateBenchmarkCaseIdea(value: unknown, index: number): DataAnalysisReviewV1BenchmarkCaseIdea {
+  const path = `dataAnalysisReviewV1Proposal.benchmarkExpansionPlan.caseIdeas[${index}]`;
+  const obj = requireObject(value, path);
+  requireAllowedKeys(obj, path, {
+    id: true,
+    targetObligationId: true,
+    expectedFutureSeverity: true,
+    shouldPassWhen: true,
+    shouldFailWhen: true,
+    requiredArtifacts: true,
+    notes: true
+  });
+
+  return {
+    id: requireNonEmptyString(obj.id, `${path}.id`),
+    targetObligationId: requireNonEmptyString(obj.targetObligationId, `${path}.targetObligationId`),
+    expectedFutureSeverity: requireAllowedString(
+      obj.expectedFutureSeverity,
+      `${path}.expectedFutureSeverity`,
+      VALID_PROPOSAL_SEVERITIES
+    ),
+    shouldPassWhen: requireNonEmptyString(obj.shouldPassWhen, `${path}.shouldPassWhen`),
+    shouldFailWhen: requireNonEmptyString(obj.shouldFailWhen, `${path}.shouldFailWhen`),
+    requiredArtifacts: requireNonEmptyStringArray(obj.requiredArtifacts, `${path}.requiredArtifacts`),
+    notes: requireNonEmptyString(obj.notes, `${path}.notes`)
+  };
+}
+
+function validateBenchmarkExpansionPlan(value: unknown): DataAnalysisReviewV1BenchmarkExpansionPlan {
+  const path = "dataAnalysisReviewV1Proposal.benchmarkExpansionPlan";
+  const obj = requireObject(value, path);
+  requireAllowedKeys(obj, path, { status: true, totalsUnchanged: true, caseIdeas: true });
+  if (!Array.isArray(obj.caseIdeas)) {
+    fail(`${path}.caseIdeas`, "must be an array");
+  }
+  const caseIdeas = obj.caseIdeas.map((idea, index) => validateBenchmarkCaseIdea(idea, index));
+  requireUniqueIds(caseIdeas, `${path}.caseIdeas`);
+
+  return {
+    status: requireAllowedString(obj.status, `${path}.status`, ["proposal_only"] as const),
+    totalsUnchanged: requireBoolean(obj.totalsUnchanged, `${path}.totalsUnchanged`),
+    caseIdeas
+  };
+}
+
+function validateMigrationNotes(value: unknown): DataAnalysisReviewV1MigrationNotes {
+  const path = "dataAnalysisReviewV1Proposal.migrationNotes";
+  const obj = requireObject(value, path);
+  requireAllowedKeys(obj, path, {
+    v0Unchanged: true,
+    v1ProposalOnly: true,
+    firstImplementationCandidates: true,
+    humanReviewBeforeEnforcement: true,
+    deterministicEvidenceNeeded: true,
+    benchmarkCasesBeforeEnforcement: true,
+    notes: true
+  });
+
+  return {
+    v0Unchanged: requireBoolean(obj.v0Unchanged, `${path}.v0Unchanged`),
+    v1ProposalOnly: requireBoolean(obj.v1ProposalOnly, `${path}.v1ProposalOnly`),
+    firstImplementationCandidates: requireNonEmptyStringArray(obj.firstImplementationCandidates, `${path}.firstImplementationCandidates`),
+    humanReviewBeforeEnforcement: requireNonEmptyStringArray(obj.humanReviewBeforeEnforcement, `${path}.humanReviewBeforeEnforcement`),
+    deterministicEvidenceNeeded: requireNonEmptyStringArray(obj.deterministicEvidenceNeeded, `${path}.deterministicEvidenceNeeded`),
+    benchmarkCasesBeforeEnforcement: requireNonEmptyStringArray(obj.benchmarkCasesBeforeEnforcement, `${path}.benchmarkCasesBeforeEnforcement`),
+    notes: requireNonEmptyStringArray(obj.notes, `${path}.notes`)
+  };
+}
+
+function validateProposalLinkage(proposal: DataAnalysisReviewV1Proposal, sourcePack?: NormSourcePack): void {
+  const obligationIds = new Set(proposal.proposedObligations.map((obligation) => obligation.id));
+  const evidenceRequirementIds = new Set(proposal.evidenceRequirements.map((requirement) => requirement.id));
+  const gatesById = new Map(proposal.gateDesign.map((gate) => [gate.id, gate]));
+  const benchmarkCaseIdeasById = new Map(
+    proposal.benchmarkExpansionPlan.caseIdeas.map((idea) => [idea.id, idea])
+  );
+
+  for (const obligation of proposal.proposedObligations) {
+    if (obligation.humanReviewRequired && obligation.severity === "blocking") {
+      fail(
+        `dataAnalysisReviewV1Proposal.proposedObligations[${obligation.id}].severity`,
+        "human review obligations cannot be blocking"
+      );
+    }
+    const gateCandidate = gatesById.get(obligation.gateCandidateId);
+    if (!gateCandidate) {
+      fail(
+        `dataAnalysisReviewV1Proposal.proposedObligations[${obligation.id}].gateCandidateId`,
+        `points to missing gate id: ${obligation.gateCandidateId}`
+      );
+    }
+    if (gateCandidate.obligationId !== obligation.id) {
+      fail(
+        `dataAnalysisReviewV1Proposal.proposedObligations[${obligation.id}].gateCandidateId`,
+        `gate id does not target obligation: ${obligation.gateCandidateId}`
+      );
+    }
+    for (const evidenceRequirementId of obligation.evidenceRequirementIds) {
+      if (!evidenceRequirementIds.has(evidenceRequirementId)) {
+        fail(
+          `dataAnalysisReviewV1Proposal.proposedObligations[${obligation.id}].evidenceRequirementIds`,
+          `points to missing evidence requirement id: ${evidenceRequirementId}`
+        );
+      }
+    }
+    for (const benchmarkCaseIdeaId of obligation.benchmarkCaseIdeaIds) {
+      const benchmarkCaseIdea = benchmarkCaseIdeasById.get(benchmarkCaseIdeaId);
+      if (!benchmarkCaseIdea) {
+        fail(
+          `dataAnalysisReviewV1Proposal.proposedObligations[${obligation.id}].benchmarkCaseIdeaIds`,
+          `points to missing benchmark case idea id: ${benchmarkCaseIdeaId}`
+        );
+      }
+      if (benchmarkCaseIdea.targetObligationId !== obligation.id) {
+        fail(
+          `dataAnalysisReviewV1Proposal.proposedObligations[${obligation.id}].benchmarkCaseIdeaIds`,
+          `benchmark case idea id does not target obligation: ${benchmarkCaseIdeaId}`
+        );
+      }
+    }
+  }
+
+  for (const gate of proposal.gateDesign) {
+    if (!obligationIds.has(gate.obligationId)) {
+      fail(`dataAnalysisReviewV1Proposal.gateDesign[${gate.id}].obligationId`, `points to missing obligation id: ${gate.obligationId}`);
+    }
+    if (gate.enforcementStage !== "proposed_only") {
+      fail(`dataAnalysisReviewV1Proposal.gateDesign[${gate.id}].enforcementStage`, "must be proposed_only for v0.43");
+    }
+    for (const evidenceRequirementId of gate.expectedEvidenceRequirementIds) {
+      if (!evidenceRequirementIds.has(evidenceRequirementId)) {
+        fail(
+          `dataAnalysisReviewV1Proposal.gateDesign[${gate.id}].expectedEvidenceRequirementIds`,
+          `points to missing evidence requirement id: ${evidenceRequirementId}`
+        );
+      }
+    }
+  }
+
+  for (const idea of proposal.benchmarkExpansionPlan.caseIdeas) {
+    if (!obligationIds.has(idea.targetObligationId)) {
+      fail(
+        `dataAnalysisReviewV1Proposal.benchmarkExpansionPlan.caseIdeas[${idea.id}].targetObligationId`,
+        `points to missing obligation id: ${idea.targetObligationId}`
+      );
+    }
+  }
+
+  if (!sourcePack) return;
+  if (proposal.sourcePackVersion !== sourcePack.version) {
+    fail("dataAnalysisReviewV1Proposal.sourcePackVersion", "must match source pack version");
+  }
+
+  const sourceIds = new Set(sourcePack.sourceCards.map((source) => source.id));
+  const normAtomsById = new Map(sourcePack.normAtoms.map((atom) => [atom.id, atom]));
+  for (const obligation of proposal.proposedObligations) {
+    const atom = normAtomsById.get(obligation.normAtomId);
+    if (!atom) {
+      fail(
+        `dataAnalysisReviewV1Proposal.proposedObligations[${obligation.id}].normAtomId`,
+        `points to missing norm atom id: ${obligation.normAtomId}`
+      );
+    }
+    for (const sourceId of obligation.sourceIds) {
+      if (!sourceIds.has(sourceId)) {
+        fail(
+          `dataAnalysisReviewV1Proposal.proposedObligations[${obligation.id}].sourceIds`,
+          `points to missing source id: ${sourceId}`
+        );
+      }
+      if (!atom.sourceIds.includes(sourceId)) {
+        fail(
+          `dataAnalysisReviewV1Proposal.proposedObligations[${obligation.id}].sourceIds`,
+          `source id not linked by norm atom: ${sourceId}`
+        );
+      }
+    }
+  }
+}
+
+export function validateDataAnalysisReviewV1Proposal(
+  value: unknown,
+  sourcePack?: NormSourcePack
+): DataAnalysisReviewV1Proposal {
+  checkNoSentinels(value, "dataAnalysisReviewV1Proposal");
+
+  const obj = requireObject(value, "dataAnalysisReviewV1Proposal");
+  requireAllowedKeys(obj, "dataAnalysisReviewV1Proposal", {
+    proposalVersion: true,
+    sourcePackVersion: true,
+    profileId: true,
+    status: true,
+    proposedObligations: true,
+    severityPolicy: true,
+    evidenceRequirements: true,
+    gateDesign: true,
+    humanReviewPolicy: true,
+    benchmarkExpansionPlan: true,
+    migrationNotes: true,
+    noRuntimeProofBehavior: true
+  });
+
+  if (!Array.isArray(obj.proposedObligations)) {
+    fail("dataAnalysisReviewV1Proposal.proposedObligations", "must be an array");
+  }
+  if (!Array.isArray(obj.evidenceRequirements)) {
+    fail("dataAnalysisReviewV1Proposal.evidenceRequirements", "must be an array");
+  }
+  if (!Array.isArray(obj.gateDesign)) {
+    fail("dataAnalysisReviewV1Proposal.gateDesign", "must be an array");
+  }
+
+  const proposal: DataAnalysisReviewV1Proposal = {
+    proposalVersion: requireNonEmptyString(obj.proposalVersion, "dataAnalysisReviewV1Proposal.proposalVersion"),
+    sourcePackVersion: requireNonEmptyString(obj.sourcePackVersion, "dataAnalysisReviewV1Proposal.sourcePackVersion"),
+    profileId: requireNonEmptyString(obj.profileId, "dataAnalysisReviewV1Proposal.profileId"),
+    status: requireAllowedString(obj.status, "dataAnalysisReviewV1Proposal.status", ["proposal_only"] as const),
+    proposedObligations: obj.proposedObligations.map((obligation, index) => validateProposedObligation(obligation, index)),
+    severityPolicy: validateSeverityPolicy(obj.severityPolicy),
+    evidenceRequirements: obj.evidenceRequirements.map((requirement, index) => validateEvidenceRequirement(requirement, index)),
+    gateDesign: obj.gateDesign.map((gate, index) => validateGateDesign(gate, index)),
+    humanReviewPolicy: validateHumanReviewPolicy(obj.humanReviewPolicy),
+    benchmarkExpansionPlan: validateBenchmarkExpansionPlan(obj.benchmarkExpansionPlan),
+    migrationNotes: validateMigrationNotes(obj.migrationNotes),
+    noRuntimeProofBehavior: requireBoolean(obj.noRuntimeProofBehavior, "dataAnalysisReviewV1Proposal.noRuntimeProofBehavior")
+  };
+
+  if (proposal.proposalVersion !== "0.43") {
+    fail("dataAnalysisReviewV1Proposal.proposalVersion", "must be 0.43");
+  }
+  if (proposal.sourcePackVersion !== "0.42.1") {
+    fail("dataAnalysisReviewV1Proposal.sourcePackVersion", "must be 0.42.1");
+  }
+  if (proposal.profileId !== "data-analysis-review-v1") {
+    fail("dataAnalysisReviewV1Proposal.profileId", "must be data-analysis-review-v1");
+  }
+  if (!proposal.noRuntimeProofBehavior) {
+    fail("dataAnalysisReviewV1Proposal.noRuntimeProofBehavior", "must be true");
+  }
+  if (proposal.proposedObligations.length === 0) {
+    fail("dataAnalysisReviewV1Proposal.proposedObligations", "must contain at least one item");
+  }
+  if (proposal.evidenceRequirements.length === 0) {
+    fail("dataAnalysisReviewV1Proposal.evidenceRequirements", "must contain at least one item");
+  }
+  if (proposal.gateDesign.length === 0) {
+    fail("dataAnalysisReviewV1Proposal.gateDesign", "must contain at least one item");
+  }
+  if (!proposal.severityPolicy.noCurrentEnforcement) {
+    fail("dataAnalysisReviewV1Proposal.severityPolicy.noCurrentEnforcement", "must be true");
+  }
+  if (!proposal.benchmarkExpansionPlan.totalsUnchanged) {
+    fail("dataAnalysisReviewV1Proposal.benchmarkExpansionPlan.totalsUnchanged", "must be true");
+  }
+  if (!proposal.migrationNotes.v0Unchanged || !proposal.migrationNotes.v1ProposalOnly) {
+    fail("dataAnalysisReviewV1Proposal.migrationNotes", "must keep v0 unchanged and v1 proposal-only");
+  }
+
+  requireUniqueIds(proposal.proposedObligations, "dataAnalysisReviewV1Proposal.proposedObligations");
+  requireUniqueIds(proposal.evidenceRequirements, "dataAnalysisReviewV1Proposal.evidenceRequirements");
+  requireUniqueIds(proposal.gateDesign, "dataAnalysisReviewV1Proposal.gateDesign");
+  validateProposalLinkage(proposal, sourcePack);
+
+  return proposal;
+}
+
 export function validateNormSourcePack(value: unknown): NormSourcePack {
   checkNoSentinels(value, "normSourcePack");
 
@@ -362,6 +887,14 @@ export function validateNormSourcePack(value: unknown): NormSourcePack {
 export function parseNormSourcePackText(content: string): NormSourcePack | undefined {
   try {
     return validateNormSourcePack(JSON.parse(content));
+  } catch {
+    return undefined;
+  }
+}
+
+export function parseDataAnalysisReviewV1ProposalText(content: string): DataAnalysisReviewV1Proposal | undefined {
+  try {
+    return validateDataAnalysisReviewV1Proposal(JSON.parse(content));
   } catch {
     return undefined;
   }

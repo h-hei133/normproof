@@ -1,16 +1,18 @@
-# v0.42.1 Goal: Data-analysis Source Curation Cleanup
+# v0.43 Goal: Data-analysis Review v1 Design Proposal
 
-NormProof v0.42.1 should clean up the v0.42 data-analysis source expansion before any further source growth.
+NormProof v0.43 should compile the v0.42.1 data-analysis source-backed norm atoms into a proposed data-analysis-review-v1 design.
 
-This milestone improves source authority consistency, source quality notes, proof-boundary coverage, and statistical claim coverage.
+This milestone creates a metadata-only design proposal.
 
 This is not a runtime proof change.
 
 1. Purpose
 
-Make the expanded data-analysis Norm Source Pack more reliable as a source-backed design base.
+Turn the curated data-analysis source pack into a concrete v1 design proposal.
 
-This version should fix curation quality issues found after v0.42 review.
+The proposal should define which source-backed norm atoms become candidate obligations, which stay warnings, which require human review, and which can be checked by deterministic evidence later.
+
+This version must not enforce v1 behavior.
 
 2. Hard Boundaries
 
@@ -34,122 +36,226 @@ Do not change data-analysis-review-v0 proof behavior.
 
 Do not add runtime verifier behavior.
 
-Do not add a new norm pack version that affects current benchmark behavior.
+Do not add active data-analysis-review-v1 enforcement.
 
-Do not let source pack data become proof evidence.
+Do not let proposal data become proof evidence.
 
-Do not write source pack data into ledger evidenceRegistry or evidenceBindings.
+Do not write proposal data into ledger evidenceRegistry or evidenceBindings.
 
-Do not let source cards, norm atoms, or source-to-gate mapping close obligations.
+Do not let proposal obligations close current obligations.
 
 Do not add a server, daemon, database, UI, network service, or heavy dependency.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Cleanup
+3. Required Design Artifact
 
-3.1 Calibrate sourceAuthorityLevel.
+Add a compact metadata-only proposal for data-analysis-review-v1.
 
-Use this mapping consistently:
+Suggested path:
 
-- formal_standard: S0
-- official_guideline: S1
-- professional_society_statement: S1
-- peer_reviewed_paper: S2
-- industry_framework: S3
-- tool_documentation: S3
-- textbook_or_course: S3
-- internal_case: S4
+- norm-sources/data-analysis-v0/review-v1-proposal.json
 
-Update source-pack.json where needed.
+Use a clear schema in TypeScript contract code if needed.
 
-Add a test proving every real source card follows this mapping.
+The proposal must include:
 
-3.2 Clean sourceQuality notes.
+- proposalVersion
+- sourcePackVersion
+- profileId
+- status
+- proposedObligations
+- severityPolicy
+- evidenceRequirements
+- gateDesign
+- humanReviewPolicy
+- benchmarkExpansionPlan
+- migrationNotes
+- noRuntimeProofBehavior
 
-Every sourceQuality note must be compact, specific, and explain why the source status is assigned.
+Use proposalVersion 0.43.
 
-Do not use vague notes that only say stable locator or public provenance.
+Use sourcePackVersion 0.42.1.
 
-For verified sources, the note should mention the concrete basis for verification, such as official standards catalog, named professional society, journal DOI, W3C public technical report, maintained tool documentation, or named textbook authors.
+Use profileId data-analysis-review-v1.
 
-For needs_verification sources, the note must clearly state what is not yet confirmed.
+Use status proposal_only.
 
-3.3 Recheck CRISP-DM source quality.
+Set noRuntimeProofBehavior to true.
 
-If the CRISP-DM locator cannot be treated as a durable primary or official source inside this task, mark it as needs_verification.
+4. Proposed Obligations
 
-Keep the source if useful, but do not overstate its quality.
+Create proposed obligations from the v0.42.1 norm atoms.
 
-3.4 Restore statistical claim context coverage.
+Each proposed obligation must include:
 
-Add or restore a source-backed norm atom for ASA p-value interpretation.
+- id
+- normAtomId
+- sourceIds
+- severity
+- rationale
+- evidenceRequirementIds
+- gateCandidateId
+- verifiability
+- humanReviewRequired
+- currentV0Coverage
+- migrationRisk
+- benchmarkCaseIdeaIds
 
-Suggested atom id:
+Severity values:
 
+- blocking
+- warning
+- human_review
+
+Verifiability values:
+
+- machine_verifiable
+- hybrid
+- human_review
+
+Migration risk values:
+
+- low
+- medium
+- high
+
+Use conservative severity.
+
+Candidate blocking obligations should only be those likely to be deterministic later, such as:
+
+- analysis_task_type_declared
+- variable_roles_declared
+- tabular_structure_declared
+- preprocessing_steps_logged
+- validation_design_declared
+- claim_to_artifact_traceability
+
+Candidate warning or human review obligations should include:
+
+- data_understanding_completed
+- data_quality_dimensions_checked
+- feature_transformation_rationale_present
+- leakage_risk_checked
+- evaluation_metric_matches_task
 - statistical_claim_context_declared
+- limitations_and_assumptions_declared
 
-It should cover statistical claim context such as effect size, uncertainty, assumptions, and interpretation boundaries.
+5. Evidence Requirements
 
-Connect it to ASA and map it to evidence, gate, and benchmark candidates.
+Define proposed evidence requirements for v1.
 
-Keep limitations_and_assumptions_declared if still useful.
+Each evidence requirement must include:
 
-3.5 Strengthen proof-boundary tests.
+- id
+- description
+- acceptedEvidenceKinds
+- deterministicCheckCandidate
+- humanReviewNeeded
+- currentV0Equivalent
 
-Update proof-boundary tests to check all generated cross-domain data-analysis-review cases if practical.
+Evidence requirement ids should align with the source pack candidates where possible.
 
-At minimum, dynamically find generated data-analysis-review artifact directories and check each one.
+At minimum include:
 
-Parse ledger.json and context-bundle.json as JSON.
+- analysis_plan
+- task_type_declaration
+- data_understanding_note
+- variable_role_map
+- table_structure_note
+- data_quality_report
+- preprocessing_log
+- feature_transformation_log
+- validation_design_note
+- leakage_check_note
+- metric_selection_note
+- statistical_claim_context_note
+- limitations_note
+- assumptions_note
+- claim_map
+- calculation_artifact
 
-Check source pack ids and norm atom ids do not appear in:
+6. Gate Design
 
-- ledger evidenceRegistry
-- ledger evidenceBindings
-- context bundle evidenceCards
-- context bundle requiredEvidence fields
+Define proposed gates for v1.
 
-3.6 Update gap analysis.
+Each gate must include:
 
-Set gap-analysis.json version to 0.42.1.
+- id
+- obligationId
+- gateType
+- expectedEvidenceRequirementIds
+- failureMode
+- repairInstructionTemplate
+- enforcementStage
 
-Update it to include the statistical claim context atom.
+Gate types:
 
-Keep noRuntimeProofBehavior true.
+- deterministic_presence
+- deterministic_linkage
+- hybrid_review
+- human_review
 
-Keep it compact.
+Enforcement stages:
 
-3.7 Update data version.
+- proposed_only
+- future_warning
+- future_blocking
 
-Set source-pack.json version to 0.42.1.
+All v0.43 gates must have enforcementStage proposed_only.
 
-Keep contract version unchanged unless contract shape changes.
+7. Benchmark Expansion Plan
 
-Keep GOAL.md as this v0.42.1 milestone document.
+Define benchmark case ideas for v1.
 
-4. Required Tests
+Each benchmark case idea must include:
+
+- id
+- targetObligationId
+- expectedFutureSeverity
+- shouldPassWhen
+- shouldFailWhen
+- requiredArtifacts
+- notes
+
+Do not add active benchmark cases in this milestone unless they are proposal-only fixtures that do not affect current benchmark totals.
+
+8. Migration Notes
+
+Add migration notes explaining:
+
+- v0 remains unchanged
+- v1 is proposal-only
+- which obligations can be implemented first
+- which obligations need human review design first
+- which obligations need new deterministic evidence before enforcement
+- which benchmark cases should be added before enforcement
+
+9. Required Tests
 
 Add or update tests proving:
 
-- real source-pack.json validates
-- source-pack.json version is 0.42.1
-- source card count remains at least 8
-- norm atom count remains at least 13
-- every source card follows the sourceType to sourceAuthorityLevel mapping
-- every sourceQuality note is non-empty and compact
-- CRISP-DM is not over-marked verified unless its note explains durable source basis
-- statistical_claim_context_declared exists and maps to ASA
-- every source card connects to at least one design asset
-- every norm atom links to existing source ids
-- every source-to-gate map entry points only to existing source ids and norm atom ids
-- old sourceType values remain rejected
-- raw content sentinels remain rejected
-- source pack ids remain absent from proof evidence surfaces across generated data-analysis-review cases
+- review-v1 proposal validates
+- proposalVersion is 0.43
+- sourcePackVersion is 0.42.1
+- profileId is data-analysis-review-v1
+- status is proposal_only
+- noRuntimeProofBehavior is true
+- every proposed obligation points to an existing v0.42.1 norm atom
+- every proposed obligation source id exists in the source pack
+- every proposed obligation evidenceRequirementIds exist in the proposal
+- every gate points to an existing proposed obligation
+- every gate uses enforcementStage proposed_only
+- every benchmark case idea points to an existing proposed obligation
+- at least 6 proposed obligations are present
+- at least 4 proposed blocking obligations are present
+- at least 4 warning or human review obligations are present
+- proposal ids do not enter ledger evidenceRegistry or evidenceBindings
+- proposal ids do not enter context bundle evidenceCards or requiredEvidence fields
 - software benchmark totals remain stable
 - cross-domain benchmark totals remain stable
 
-5. Verification
+10. Verification
 
 Before completion, run:
 
@@ -164,8 +270,8 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-6. Commit
+11. Commit
 
-Commit only after all required cleanup is implemented and all verification commands pass.
+Commit only after all required design work is implemented and all verification commands pass.
 
-Use a concise v0.42.1 data-analysis source curation cleanup commit message.
+Use a concise v0.43 data-analysis-review-v1 proposal commit message.

@@ -1,0 +1,618 @@
+{
+  "proposalVersion": "0.43",
+  "sourcePackVersion": "0.42.1",
+  "profileId": "data-analysis-review-v1",
+  "status": "proposal_only",
+  "noRuntimeProofBehavior": true,
+  "severityPolicy": {
+    "blockingCriteria": "Only future deterministic presence or linkage checks can become blocking.",
+    "warningCriteria": "Use warning for useful checks that need stronger evidence design before blocking.",
+    "humanReviewCriteria": "Use human_review when judgment of fit, adequacy, or interpretation is required.",
+    "noCurrentEnforcement": true
+  },
+  "proposedObligations": [
+    {
+      "id": "v1_analysis_task_type_declared",
+      "normAtomId": "analysis_task_type_declared",
+      "sourceIds": ["crisp_dm_2000", "nist_big_data_vol1_2019"],
+      "severity": "warning",
+      "rationale": "Task type can be checked for declaration first, but adequacy of the classification needs review.",
+      "evidenceRequirementIds": ["analysis_plan", "task_type_declaration"],
+      "gateCandidateId": "v1_gate_analysis_task_type_declared",
+      "verifiability": "hybrid",
+      "humanReviewRequired": true,
+      "currentV0Coverage": "gap",
+      "migrationRisk": "medium",
+      "benchmarkCaseIdeaIds": ["v1_case_missing_task_type"]
+    },
+    {
+      "id": "v1_data_understanding_completed",
+      "normAtomId": "data_understanding_completed",
+      "sourceIds": ["crisp_dm_2000", "nist_big_data_vol1_2019"],
+      "severity": "warning",
+      "rationale": "Data understanding evidence can be requested, but quality of scope and context needs review.",
+      "evidenceRequirementIds": ["data_understanding_note", "analysis_plan"],
+      "gateCandidateId": "v1_gate_data_understanding_declared",
+      "verifiability": "hybrid",
+      "humanReviewRequired": true,
+      "currentV0Coverage": "partial",
+      "migrationRisk": "medium",
+      "benchmarkCaseIdeaIds": ["v1_case_missing_data_understanding"]
+    },
+    {
+      "id": "v1_variable_roles_declared",
+      "normAtomId": "variable_roles_declared",
+      "sourceIds": ["wickham_tidy_data_2014"],
+      "severity": "blocking",
+      "rationale": "A variable role map is a deterministic evidence target for tabular review.",
+      "evidenceRequirementIds": ["variable_role_map"],
+      "gateCandidateId": "v1_gate_variable_roles_present",
+      "verifiability": "machine_verifiable",
+      "humanReviewRequired": false,
+      "currentV0Coverage": "partial",
+      "migrationRisk": "low",
+      "benchmarkCaseIdeaIds": ["v1_case_missing_variable_roles"]
+    },
+    {
+      "id": "v1_tabular_structure_declared",
+      "normAtomId": "tabular_structure_declared",
+      "sourceIds": ["wickham_tidy_data_2014"],
+      "severity": "blocking",
+      "rationale": "Table structure declaration can be checked by presence of a bounded metadata note.",
+      "evidenceRequirementIds": ["table_structure_note", "variable_role_map"],
+      "gateCandidateId": "v1_gate_tabular_structure_declared",
+      "verifiability": "machine_verifiable",
+      "humanReviewRequired": false,
+      "currentV0Coverage": "gap",
+      "migrationRisk": "low",
+      "benchmarkCaseIdeaIds": ["v1_case_ambiguous_table_structure"]
+    },
+    {
+      "id": "v1_data_quality_dimensions_checked",
+      "normAtomId": "data_quality_dimensions_checked",
+      "sourceIds": ["iso_iec_25012_2008"],
+      "severity": "warning",
+      "rationale": "A data quality report can be requested, but choosing relevant dimensions needs review.",
+      "evidenceRequirementIds": ["data_quality_report", "limitations_note"],
+      "gateCandidateId": "v1_gate_data_quality_dimensions_checked",
+      "verifiability": "hybrid",
+      "humanReviewRequired": true,
+      "currentV0Coverage": "partial",
+      "migrationRisk": "medium",
+      "benchmarkCaseIdeaIds": ["v1_case_missing_quality_checks"]
+    },
+    {
+      "id": "v1_preprocessing_steps_logged",
+      "normAtomId": "preprocessing_steps_logged",
+      "sourceIds": ["iso_iec_25012_2008", "sklearn_common_pitfalls_2024", "kuhn_feature_engineering_2019"],
+      "severity": "blocking",
+      "rationale": "A preprocessing log is a deterministic artifact presence target before semantic review.",
+      "evidenceRequirementIds": ["preprocessing_log"],
+      "gateCandidateId": "v1_gate_preprocessing_log_present",
+      "verifiability": "machine_verifiable",
+      "humanReviewRequired": false,
+      "currentV0Coverage": "partial",
+      "migrationRisk": "low",
+      "benchmarkCaseIdeaIds": ["v1_case_missing_preprocessing_log"]
+    },
+    {
+      "id": "v1_feature_transformation_rationale_present",
+      "normAtomId": "feature_transformation_rationale_present",
+      "sourceIds": ["kuhn_feature_engineering_2019", "sklearn_common_pitfalls_2024"],
+      "severity": "human_review",
+      "rationale": "Transformation rationale needs judgment about adequacy and lineage.",
+      "evidenceRequirementIds": ["feature_transformation_log", "variable_role_map"],
+      "gateCandidateId": "v1_gate_feature_transformation_rationale",
+      "verifiability": "hybrid",
+      "humanReviewRequired": true,
+      "currentV0Coverage": "gap",
+      "migrationRisk": "medium",
+      "benchmarkCaseIdeaIds": ["v1_case_unexplained_feature_transform"]
+    },
+    {
+      "id": "v1_validation_design_declared",
+      "normAtomId": "validation_design_declared",
+      "sourceIds": ["sklearn_common_pitfalls_2024"],
+      "severity": "blocking",
+      "rationale": "Validation design declaration is a deterministic metadata target for modeling work.",
+      "evidenceRequirementIds": ["validation_design_note"],
+      "gateCandidateId": "v1_gate_validation_design_declared",
+      "verifiability": "machine_verifiable",
+      "humanReviewRequired": false,
+      "currentV0Coverage": "gap",
+      "migrationRisk": "low",
+      "benchmarkCaseIdeaIds": ["v1_case_missing_validation_design"]
+    },
+    {
+      "id": "v1_leakage_risk_checked",
+      "normAtomId": "leakage_risk_checked",
+      "sourceIds": ["sklearn_common_pitfalls_2024"],
+      "severity": "human_review",
+      "rationale": "Leakage risk depends on workflow semantics and evaluation boundaries.",
+      "evidenceRequirementIds": ["leakage_check_note", "validation_design_note"],
+      "gateCandidateId": "v1_gate_leakage_risk_checked",
+      "verifiability": "hybrid",
+      "humanReviewRequired": true,
+      "currentV0Coverage": "gap",
+      "migrationRisk": "high",
+      "benchmarkCaseIdeaIds": ["v1_case_leakage_not_checked"]
+    },
+    {
+      "id": "v1_evaluation_metric_matches_task",
+      "normAtomId": "evaluation_metric_matches_task",
+      "sourceIds": ["sklearn_model_evaluation_2024", "crisp_dm_2000"],
+      "severity": "human_review",
+      "rationale": "Metric fit needs task context beyond evidence presence.",
+      "evidenceRequirementIds": ["metric_selection_note", "task_type_declaration"],
+      "gateCandidateId": "v1_gate_metric_matches_task",
+      "verifiability": "hybrid",
+      "humanReviewRequired": true,
+      "currentV0Coverage": "gap",
+      "migrationRisk": "high",
+      "benchmarkCaseIdeaIds": ["v1_case_wrong_metric_for_task"]
+    },
+    {
+      "id": "v1_statistical_claim_context_declared",
+      "normAtomId": "statistical_claim_context_declared",
+      "sourceIds": ["asa_p_values_2016"],
+      "severity": "human_review",
+      "rationale": "Statistical claim context needs review of effect size, uncertainty, assumptions, and interpretation boundaries.",
+      "evidenceRequirementIds": ["statistical_claim_context_note", "calculation_artifact", "claim_map"],
+      "gateCandidateId": "v1_gate_statistical_claim_context_declared",
+      "verifiability": "hybrid",
+      "humanReviewRequired": true,
+      "currentV0Coverage": "gap",
+      "migrationRisk": "high",
+      "benchmarkCaseIdeaIds": ["v1_case_missing_statistical_claim_context"]
+    },
+    {
+      "id": "v1_limitations_and_assumptions_declared",
+      "normAtomId": "limitations_and_assumptions_declared",
+      "sourceIds": ["asa_p_values_2016", "crisp_dm_2000"],
+      "severity": "human_review",
+      "rationale": "Limitations and assumptions need review for materiality and sufficiency.",
+      "evidenceRequirementIds": ["limitations_note", "assumptions_note"],
+      "gateCandidateId": "v1_gate_limitations_and_assumptions_declared",
+      "verifiability": "human_review",
+      "humanReviewRequired": true,
+      "currentV0Coverage": "gap",
+      "migrationRisk": "high",
+      "benchmarkCaseIdeaIds": ["v1_case_missing_limitations"]
+    },
+    {
+      "id": "v1_claim_to_artifact_traceability",
+      "normAtomId": "claim_to_artifact_traceability",
+      "sourceIds": ["fair_data_principles_2016", "w3c_prov_overview_2013"],
+      "severity": "blocking",
+      "rationale": "Claim-to-artifact linkage is already aligned with deterministic evidence binding.",
+      "evidenceRequirementIds": ["claim_map", "calculation_artifact"],
+      "gateCandidateId": "v1_gate_claim_to_artifact_traceability",
+      "verifiability": "machine_verifiable",
+      "humanReviewRequired": false,
+      "currentV0Coverage": "covered",
+      "migrationRisk": "low",
+      "benchmarkCaseIdeaIds": ["v1_case_claim_without_artifact_trace"]
+    }
+  ],
+  "evidenceRequirements": [
+    {
+      "id": "analysis_plan",
+      "description": "Bounded plan identifying analysis purpose, task family, and expected outputs.",
+      "acceptedEvidenceKinds": ["analysis_plan", "task_manifest"],
+      "deterministicCheckCandidate": true,
+      "humanReviewNeeded": true,
+      "currentV0Equivalent": "none"
+    },
+    {
+      "id": "task_type_declaration",
+      "description": "Explicit declaration of descriptive, diagnostic, predictive, causal, or exploratory task type.",
+      "acceptedEvidenceKinds": ["task_type_declaration", "analysis_plan"],
+      "deterministicCheckCandidate": true,
+      "humanReviewNeeded": true,
+      "currentV0Equivalent": "none"
+    },
+    {
+      "id": "data_understanding_note",
+      "description": "Metadata note covering data scope, collection context, and initial understanding.",
+      "acceptedEvidenceKinds": ["data_understanding_note", "analysis_plan"],
+      "deterministicCheckCandidate": true,
+      "humanReviewNeeded": true,
+      "currentV0Equivalent": "dataset_pointer"
+    },
+    {
+      "id": "variable_role_map",
+      "description": "Map of fields to roles such as target, predictor, identifier, group, or timestamp.",
+      "acceptedEvidenceKinds": ["variable_role_map", "data_dictionary"],
+      "deterministicCheckCandidate": true,
+      "humanReviewNeeded": false,
+      "currentV0Equivalent": "data_dictionary"
+    },
+    {
+      "id": "table_structure_note",
+      "description": "Metadata note identifying rows, columns, observational units, and joins.",
+      "acceptedEvidenceKinds": ["table_structure_note", "data_dictionary"],
+      "deterministicCheckCandidate": true,
+      "humanReviewNeeded": false,
+      "currentV0Equivalent": "none"
+    },
+    {
+      "id": "data_quality_report",
+      "description": "Compact data quality report covering relevant dimensions for the analysis.",
+      "acceptedEvidenceKinds": ["data_quality_report", "missing_value_policy"],
+      "deterministicCheckCandidate": true,
+      "humanReviewNeeded": true,
+      "currentV0Equivalent": "missing_value_policy"
+    },
+    {
+      "id": "preprocessing_log",
+      "description": "Log of cleaning, filtering, imputation, scaling, encoding, and row exclusion steps.",
+      "acceptedEvidenceKinds": ["preprocessing_log", "analysis_steps"],
+      "deterministicCheckCandidate": true,
+      "humanReviewNeeded": false,
+      "currentV0Equivalent": "analysis_steps"
+    },
+    {
+      "id": "feature_transformation_log",
+      "description": "Log of derived features, transformation rationale, and source variable lineage.",
+      "acceptedEvidenceKinds": ["feature_transformation_log", "analysis_steps"],
+      "deterministicCheckCandidate": true,
+      "humanReviewNeeded": true,
+      "currentV0Equivalent": "none"
+    },
+    {
+      "id": "validation_design_note",
+      "description": "Declaration of train, validation, test, cross-validation, or temporal split choices.",
+      "acceptedEvidenceKinds": ["validation_design_note", "analysis_steps"],
+      "deterministicCheckCandidate": true,
+      "humanReviewNeeded": false,
+      "currentV0Equivalent": "none"
+    },
+    {
+      "id": "leakage_check_note",
+      "description": "Review note for preprocessing, feature selection, and target-derived leakage risks.",
+      "acceptedEvidenceKinds": ["leakage_check_note", "validation_design_note"],
+      "deterministicCheckCandidate": true,
+      "humanReviewNeeded": true,
+      "currentV0Equivalent": "none"
+    },
+    {
+      "id": "metric_selection_note",
+      "description": "Record explaining selected metric family and fit to the declared task.",
+      "acceptedEvidenceKinds": ["metric_selection_note", "analysis_plan"],
+      "deterministicCheckCandidate": true,
+      "humanReviewNeeded": true,
+      "currentV0Equivalent": "none"
+    },
+    {
+      "id": "statistical_claim_context_note",
+      "description": "Note declaring effect size, uncertainty, assumptions, and interpretation boundaries.",
+      "acceptedEvidenceKinds": ["statistical_claim_context_note", "claim_map"],
+      "deterministicCheckCandidate": true,
+      "humanReviewNeeded": true,
+      "currentV0Equivalent": "none"
+    },
+    {
+      "id": "limitations_note",
+      "description": "Bounded note listing material limitations that affect interpretation.",
+      "acceptedEvidenceKinds": ["limitations_note", "analysis_report"],
+      "deterministicCheckCandidate": true,
+      "humanReviewNeeded": true,
+      "currentV0Equivalent": "none"
+    },
+    {
+      "id": "assumptions_note",
+      "description": "Bounded note listing material assumptions used by the analysis.",
+      "acceptedEvidenceKinds": ["assumptions_note", "analysis_report"],
+      "deterministicCheckCandidate": true,
+      "humanReviewNeeded": true,
+      "currentV0Equivalent": "none"
+    },
+    {
+      "id": "claim_map",
+      "description": "Structured mapping from material claims to supporting artifacts.",
+      "acceptedEvidenceKinds": ["claim_map"],
+      "deterministicCheckCandidate": true,
+      "humanReviewNeeded": false,
+      "currentV0Equivalent": "claim_map"
+    },
+    {
+      "id": "calculation_artifact",
+      "description": "Pointer to calculation output, chart data, notebook result, or equivalent artifact.",
+      "acceptedEvidenceKinds": ["calculation_artifact", "chart_artifact", "notebook_status"],
+      "deterministicCheckCandidate": true,
+      "humanReviewNeeded": false,
+      "currentV0Equivalent": "calculation_artifact"
+    }
+  ],
+  "gateDesign": [
+    {
+      "id": "v1_gate_analysis_task_type_declared",
+      "obligationId": "v1_analysis_task_type_declared",
+      "gateType": "hybrid_review",
+      "expectedEvidenceRequirementIds": ["analysis_plan", "task_type_declaration"],
+      "failureMode": "missing_task_type_declaration",
+      "repairInstructionTemplate": "Provide an analysis plan with an explicit task type declaration.",
+      "enforcementStage": "proposed_only"
+    },
+    {
+      "id": "v1_gate_data_understanding_declared",
+      "obligationId": "v1_data_understanding_completed",
+      "gateType": "hybrid_review",
+      "expectedEvidenceRequirementIds": ["data_understanding_note", "analysis_plan"],
+      "failureMode": "missing_data_understanding_note",
+      "repairInstructionTemplate": "Provide a compact data understanding note with source scope and collection context.",
+      "enforcementStage": "proposed_only"
+    },
+    {
+      "id": "v1_gate_variable_roles_present",
+      "obligationId": "v1_variable_roles_declared",
+      "gateType": "deterministic_presence",
+      "expectedEvidenceRequirementIds": ["variable_role_map"],
+      "failureMode": "missing_variable_role_map",
+      "repairInstructionTemplate": "Provide a variable role map for the tabular fields used by the analysis.",
+      "enforcementStage": "proposed_only"
+    },
+    {
+      "id": "v1_gate_tabular_structure_declared",
+      "obligationId": "v1_tabular_structure_declared",
+      "gateType": "deterministic_presence",
+      "expectedEvidenceRequirementIds": ["table_structure_note", "variable_role_map"],
+      "failureMode": "missing_table_structure_note",
+      "repairInstructionTemplate": "Provide a table structure note that identifies rows, columns, units, and joins.",
+      "enforcementStage": "proposed_only"
+    },
+    {
+      "id": "v1_gate_data_quality_dimensions_checked",
+      "obligationId": "v1_data_quality_dimensions_checked",
+      "gateType": "hybrid_review",
+      "expectedEvidenceRequirementIds": ["data_quality_report", "limitations_note"],
+      "failureMode": "missing_data_quality_report",
+      "repairInstructionTemplate": "Provide a data quality report and note any quality limits on interpretation.",
+      "enforcementStage": "proposed_only"
+    },
+    {
+      "id": "v1_gate_preprocessing_log_present",
+      "obligationId": "v1_preprocessing_steps_logged",
+      "gateType": "deterministic_presence",
+      "expectedEvidenceRequirementIds": ["preprocessing_log"],
+      "failureMode": "missing_preprocessing_log",
+      "repairInstructionTemplate": "Provide a preprocessing log covering transformations and fit scope.",
+      "enforcementStage": "proposed_only"
+    },
+    {
+      "id": "v1_gate_feature_transformation_rationale",
+      "obligationId": "v1_feature_transformation_rationale_present",
+      "gateType": "human_review",
+      "expectedEvidenceRequirementIds": ["feature_transformation_log", "variable_role_map"],
+      "failureMode": "missing_feature_transformation_rationale",
+      "repairInstructionTemplate": "Provide transformation rationale and lineage from source variables.",
+      "enforcementStage": "proposed_only"
+    },
+    {
+      "id": "v1_gate_validation_design_declared",
+      "obligationId": "v1_validation_design_declared",
+      "gateType": "deterministic_presence",
+      "expectedEvidenceRequirementIds": ["validation_design_note"],
+      "failureMode": "missing_validation_design_note",
+      "repairInstructionTemplate": "Provide a validation design note before relying on model evaluation.",
+      "enforcementStage": "proposed_only"
+    },
+    {
+      "id": "v1_gate_leakage_risk_checked",
+      "obligationId": "v1_leakage_risk_checked",
+      "gateType": "human_review",
+      "expectedEvidenceRequirementIds": ["leakage_check_note", "validation_design_note"],
+      "failureMode": "missing_leakage_check_note",
+      "repairInstructionTemplate": "Provide a leakage check note tied to the validation design.",
+      "enforcementStage": "proposed_only"
+    },
+    {
+      "id": "v1_gate_metric_matches_task",
+      "obligationId": "v1_evaluation_metric_matches_task",
+      "gateType": "human_review",
+      "expectedEvidenceRequirementIds": ["metric_selection_note", "task_type_declaration"],
+      "failureMode": "missing_metric_selection_note",
+      "repairInstructionTemplate": "Provide metric selection rationale tied to the declared task type.",
+      "enforcementStage": "proposed_only"
+    },
+    {
+      "id": "v1_gate_statistical_claim_context_declared",
+      "obligationId": "v1_statistical_claim_context_declared",
+      "gateType": "human_review",
+      "expectedEvidenceRequirementIds": ["statistical_claim_context_note", "calculation_artifact", "claim_map"],
+      "failureMode": "missing_statistical_claim_context",
+      "repairInstructionTemplate": "Provide claim context with uncertainty, assumptions, and interpretation boundaries.",
+      "enforcementStage": "proposed_only"
+    },
+    {
+      "id": "v1_gate_limitations_and_assumptions_declared",
+      "obligationId": "v1_limitations_and_assumptions_declared",
+      "gateType": "human_review",
+      "expectedEvidenceRequirementIds": ["limitations_note", "assumptions_note"],
+      "failureMode": "missing_limitations_or_assumptions",
+      "repairInstructionTemplate": "Provide material limitations and assumptions for the final analysis record.",
+      "enforcementStage": "proposed_only"
+    },
+    {
+      "id": "v1_gate_claim_to_artifact_traceability",
+      "obligationId": "v1_claim_to_artifact_traceability",
+      "gateType": "deterministic_linkage",
+      "expectedEvidenceRequirementIds": ["claim_map", "calculation_artifact"],
+      "failureMode": "missing_claim_artifact_trace",
+      "repairInstructionTemplate": "Provide claim map entries that link material claims to calculation artifacts.",
+      "enforcementStage": "proposed_only"
+    }
+  ],
+  "humanReviewPolicy": {
+    "requiredForSeverities": ["warning", "human_review"],
+    "reviewerAuthority": "A2 governance approval",
+    "approvalRequiredBeforeEnforcement": true,
+    "notes": [
+      "Human review gates remain proposed-only in v0.43.",
+      "Warning gates may become advisory checks only after benchmark coverage exists.",
+      "Blocking gates must avoid semantic judgment unless a deterministic evidence contract exists."
+    ]
+  },
+  "benchmarkExpansionPlan": {
+    "status": "proposal_only",
+    "totalsUnchanged": true,
+    "caseIdeas": [
+      {
+        "id": "v1_case_missing_task_type",
+        "targetObligationId": "v1_analysis_task_type_declared",
+        "expectedFutureSeverity": "warning",
+        "shouldPassWhen": "An analysis plan declares task type and supported outputs.",
+        "shouldFailWhen": "No task type declaration is provided.",
+        "requiredArtifacts": ["analysis_plan", "task_type_declaration"],
+        "notes": "Add before turning task type checks into advisory behavior."
+      },
+      {
+        "id": "v1_case_missing_data_understanding",
+        "targetObligationId": "v1_data_understanding_completed",
+        "expectedFutureSeverity": "warning",
+        "shouldPassWhen": "Data scope and collection context are documented.",
+        "shouldFailWhen": "Only data pointers are present without understanding notes.",
+        "requiredArtifacts": ["data_understanding_note"],
+        "notes": "Covers source scope and collection context gaps."
+      },
+      {
+        "id": "v1_case_missing_variable_roles",
+        "targetObligationId": "v1_variable_roles_declared",
+        "expectedFutureSeverity": "blocking",
+        "shouldPassWhen": "Variable roles are mapped for relevant tabular fields.",
+        "shouldFailWhen": "A table is used without target, predictor, identifier, group, or time roles.",
+        "requiredArtifacts": ["variable_role_map"],
+        "notes": "Deterministic presence case for tabular work."
+      },
+      {
+        "id": "v1_case_ambiguous_table_structure",
+        "targetObligationId": "v1_tabular_structure_declared",
+        "expectedFutureSeverity": "blocking",
+        "shouldPassWhen": "Rows, columns, units, and joins are declared.",
+        "shouldFailWhen": "A joined table is used without structure notes.",
+        "requiredArtifacts": ["table_structure_note"],
+        "notes": "Covers tabular structure metadata."
+      },
+      {
+        "id": "v1_case_missing_quality_checks",
+        "targetObligationId": "v1_data_quality_dimensions_checked",
+        "expectedFutureSeverity": "warning",
+        "shouldPassWhen": "Relevant data quality dimensions and limits are documented.",
+        "shouldFailWhen": "Quality-sensitive claims omit quality checks.",
+        "requiredArtifacts": ["data_quality_report", "limitations_note"],
+        "notes": "Keep advisory until dimension selection policy is reviewed."
+      },
+      {
+        "id": "v1_case_missing_preprocessing_log",
+        "targetObligationId": "v1_preprocessing_steps_logged",
+        "expectedFutureSeverity": "blocking",
+        "shouldPassWhen": "Cleaning, filtering, imputation, encoding, and fit scope are logged.",
+        "shouldFailWhen": "Transformed data is used without a preprocessing log.",
+        "requiredArtifacts": ["preprocessing_log"],
+        "notes": "Deterministic presence case for transformed data."
+      },
+      {
+        "id": "v1_case_unexplained_feature_transform",
+        "targetObligationId": "v1_feature_transformation_rationale_present",
+        "expectedFutureSeverity": "human_review",
+        "shouldPassWhen": "Feature transformations include rationale and lineage.",
+        "shouldFailWhen": "Derived features are used without transformation rationale.",
+        "requiredArtifacts": ["feature_transformation_log", "variable_role_map"],
+        "notes": "Requires human review before enforcement design."
+      },
+      {
+        "id": "v1_case_missing_validation_design",
+        "targetObligationId": "v1_validation_design_declared",
+        "expectedFutureSeverity": "blocking",
+        "shouldPassWhen": "Validation split or cross-validation design is declared.",
+        "shouldFailWhen": "Model evaluation is reported without validation design.",
+        "requiredArtifacts": ["validation_design_note"],
+        "notes": "Deterministic presence case for modeling work."
+      },
+      {
+        "id": "v1_case_leakage_not_checked",
+        "targetObligationId": "v1_leakage_risk_checked",
+        "expectedFutureSeverity": "human_review",
+        "shouldPassWhen": "Leakage check is tied to validation boundaries.",
+        "shouldFailWhen": "Feature or preprocessing choices may cross evaluation boundaries without review.",
+        "requiredArtifacts": ["leakage_check_note", "validation_design_note"],
+        "notes": "Requires review because leakage is workflow-specific."
+      },
+      {
+        "id": "v1_case_wrong_metric_for_task",
+        "targetObligationId": "v1_evaluation_metric_matches_task",
+        "expectedFutureSeverity": "human_review",
+        "shouldPassWhen": "Metric selection is justified against the declared task type.",
+        "shouldFailWhen": "Metric family does not match task type or target structure.",
+        "requiredArtifacts": ["metric_selection_note", "task_type_declaration"],
+        "notes": "Requires review of task and metric semantics."
+      },
+      {
+        "id": "v1_case_missing_statistical_claim_context",
+        "targetObligationId": "v1_statistical_claim_context_declared",
+        "expectedFutureSeverity": "human_review",
+        "shouldPassWhen": "Claims include effect size, uncertainty, assumptions, and boundaries.",
+        "shouldFailWhen": "A statistical conclusion lacks context.",
+        "requiredArtifacts": ["statistical_claim_context_note", "calculation_artifact", "claim_map"],
+        "notes": "Requires review of interpretation quality."
+      },
+      {
+        "id": "v1_case_missing_limitations",
+        "targetObligationId": "v1_limitations_and_assumptions_declared",
+        "expectedFutureSeverity": "human_review",
+        "shouldPassWhen": "Material limitations and assumptions are declared.",
+        "shouldFailWhen": "A final analysis record omits limits or assumptions.",
+        "requiredArtifacts": ["limitations_note", "assumptions_note"],
+        "notes": "Requires review for materiality."
+      },
+      {
+        "id": "v1_case_claim_without_artifact_trace",
+        "targetObligationId": "v1_claim_to_artifact_traceability",
+        "expectedFutureSeverity": "blocking",
+        "shouldPassWhen": "Each material claim links to calculation artifacts.",
+        "shouldFailWhen": "A material claim lacks artifact traceability.",
+        "requiredArtifacts": ["claim_map", "calculation_artifact"],
+        "notes": "Extends existing v0 claim trace coverage."
+      }
+    ]
+  },
+  "migrationNotes": {
+    "v0Unchanged": true,
+    "v1ProposalOnly": true,
+    "firstImplementationCandidates": [
+      "v1_variable_roles_declared",
+      "v1_tabular_structure_declared",
+      "v1_preprocessing_steps_logged",
+      "v1_validation_design_declared",
+      "v1_claim_to_artifact_traceability"
+    ],
+    "humanReviewBeforeEnforcement": [
+      "v1_feature_transformation_rationale_present",
+      "v1_leakage_risk_checked",
+      "v1_evaluation_metric_matches_task",
+      "v1_statistical_claim_context_declared",
+      "v1_limitations_and_assumptions_declared"
+    ],
+    "deterministicEvidenceNeeded": [
+      "variable_role_map",
+      "table_structure_note",
+      "preprocessing_log",
+      "validation_design_note",
+      "claim_map",
+      "calculation_artifact"
+    ],
+    "benchmarkCasesBeforeEnforcement": [
+      "v1_case_missing_variable_roles",
+      "v1_case_ambiguous_table_structure",
+      "v1_case_missing_preprocessing_log",
+      "v1_case_missing_validation_design",
+      "v1_case_claim_without_artifact_trace"
+    ],
+    "notes": [
+      "data-analysis-review-v0 behavior remains unchanged.",
+      "data-analysis-review-v1 remains proposal-only in v0.43.",
+      "Add proposed benchmark cases before any future enforcement change.",
+      "Do not use proposal metadata as proof evidence."
+    ]
+  }
+}

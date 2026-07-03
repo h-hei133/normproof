@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { readFile, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
+  parseDataAnalysisReviewV1ProposalText,
+  validateDataAnalysisReviewV1Proposal,
   validateNormSourcePack,
   parseNormSourcePackText,
   NORM_SOURCE_PACK_CONTRACT_VERSION
@@ -35,6 +37,14 @@ async function readRealSourcePack() {
   return parsed!;
 }
 
+async function readRealReviewV1Proposal() {
+  const filePath = resolve("norm-sources/data-analysis-v0/review-v1-proposal.json");
+  const content = await readFile(filePath, "utf8");
+  const parsed = parseDataAnalysisReviewV1ProposalText(content);
+  expect(parsed).toBeDefined();
+  return parsed!;
+}
+
 function collectRequiredEvidence(value: unknown, output: Set<string>): void {
   if (Array.isArray(value)) {
     for (const item of value) collectRequiredEvidence(item, output);
@@ -52,6 +62,15 @@ function collectRequiredEvidence(value: unknown, output: Set<string>): void {
     }
     collectRequiredEvidence(nested, output);
   }
+}
+
+function collectProposalSurfaceIds(proposal: { profileId: string; proposedObligations: Array<{ id: string }>; gateDesign: Array<{ id: string }>; benchmarkExpansionPlan: { caseIdeas: Array<{ id: string }> } }): Set<string> {
+  return new Set([
+    proposal.profileId,
+    ...proposal.proposedObligations.map((obligation) => obligation.id),
+    ...proposal.gateDesign.map((gate) => gate.id),
+    ...proposal.benchmarkExpansionPlan.caseIdeas.map((idea) => idea.id)
+  ]);
 }
 
 async function dataAnalysisReviewArtifactDirs(): Promise<string[]> {
@@ -215,6 +234,140 @@ describe("norm source pack contracts", () => {
     expect(gapAnalysis.warningOrHumanReviewCandidates.length).toBeGreaterThan(0);
     expect(gapAnalysis.laterEvidenceCandidates.length).toBeGreaterThan(0);
     expect(gapAnalysis.laterBenchmarkCaseIdeas.length).toBeGreaterThan(0);
+  });
+
+  it("validates the v0.43 data-analysis-review-v1 proposal and source linkage", async () => {
+    const sourcePack = await readRealSourcePack();
+    const proposal = await readRealReviewV1Proposal();
+
+    expect(() => validateDataAnalysisReviewV1Proposal(proposal, sourcePack)).not.toThrow();
+    expect(proposal.proposalVersion).toBe("0.43");
+    expect(proposal.sourcePackVersion).toBe("0.42.1");
+    expect(proposal.profileId).toBe("data-analysis-review-v1");
+    expect(proposal.status).toBe("proposal_only");
+    expect(proposal.noRuntimeProofBehavior).toBe(true);
+    expect(proposal.humanReviewPolicy.requiredForSeverities).toEqual(
+      expect.arrayContaining(["warning", "human_review"])
+    );
+
+    const sourceIds = new Set(sourcePack.sourceCards.map((source) => source.id));
+    const normAtomIds = new Set(sourcePack.normAtoms.map((atom) => atom.id));
+    const evidenceRequirementIds = new Set(proposal.evidenceRequirements.map((requirement) => requirement.id));
+    const obligationIds = new Set(proposal.proposedObligations.map((obligation) => obligation.id));
+
+    expect(proposal.proposedObligations.length).toBeGreaterThanOrEqual(6);
+    expect(proposal.proposedObligations.filter((obligation) => obligation.severity === "blocking").length).toBeGreaterThanOrEqual(4);
+    expect(proposal.proposedObligations.filter((obligation) => obligation.severity === "warning" || obligation.severity === "human_review").length).toBeGreaterThanOrEqual(4);
+
+    for (const obligation of proposal.proposedObligations) {
+      expect(normAtomIds.has(obligation.normAtomId)).toBe(true);
+      for (const sourceId of obligation.sourceIds) {
+        expect(sourceIds.has(sourceId)).toBe(true);
+      }
+      for (const evidenceRequirementId of obligation.evidenceRequirementIds) {
+        expect(evidenceRequirementIds.has(evidenceRequirementId)).toBe(true);
+      }
+      if (obligation.humanReviewRequired) {
+        expect(obligation.severity).not.toBe("blocking");
+        expect(proposal.humanReviewPolicy.requiredForSeverities).toContain(obligation.severity);
+      }
+    }
+
+    for (const gate of proposal.gateDesign) {
+      expect(obligationIds.has(gate.obligationId)).toBe(true);
+      expect(gate.enforcementStage).toBe("proposed_only");
+      for (const evidenceRequirementId of gate.expectedEvidenceRequirementIds) {
+        expect(evidenceRequirementIds.has(evidenceRequirementId)).toBe(true);
+      }
+    }
+
+    for (const idea of proposal.benchmarkExpansionPlan.caseIdeas) {
+      expect(obligationIds.has(idea.targetObligationId)).toBe(true);
+    }
+  });
+
+  it("rejects proposal obligations whose gate candidate does not point back to the same obligation", async () => {
+    const sourcePack = await readRealSourcePack();
+    const proposal = await readRealReviewV1Proposal();
+    const firstObligation = proposal.proposedObligations[0];
+    const otherGate = proposal.gateDesign.find((gate) => gate.obligationId !== firstObligation.id);
+    expect(otherGate).toBeDefined();
+
+    proposal.proposedObligations[0] = {
+      ...firstObligation,
+      gateCandidateId: otherGate!.id
+    };
+
+    expect(() => validateDataAnalysisReviewV1Proposal(proposal, sourcePack)).toThrow("does not target obligation");
+  });
+
+  it("rejects proposal obligations whose benchmark case idea does not point back to the same obligation", async () => {
+    const sourcePack = await readRealSourcePack();
+    const proposal = await readRealReviewV1Proposal();
+    const firstObligation = proposal.proposedObligations[0];
+    const otherCaseIdea = proposal.benchmarkExpansionPlan.caseIdeas.find(
+      (idea) => idea.targetObligationId !== firstObligation.id
+    );
+    expect(otherCaseIdea).toBeDefined();
+
+    proposal.proposedObligations[0] = {
+      ...firstObligation,
+      benchmarkCaseIdeaIds: [otherCaseIdea!.id]
+    };
+
+    expect(() => validateDataAnalysisReviewV1Proposal(proposal, sourcePack)).toThrow("does not target obligation");
+  });
+
+  it("proposal ids stay out of proof evidence surfaces across generated data-analysis-review cases", async () => {
+    const proposal = await readRealReviewV1Proposal();
+    const proposalSurfaceIds = collectProposalSurfaceIds(proposal);
+    const artifactDirs = await dataAnalysisReviewArtifactDirs();
+    expect(artifactDirs.length).toBeGreaterThanOrEqual(8);
+
+    for (const artifactDir of artifactDirs) {
+      const ledger = JSON.parse(await readFile(join(artifactDir, "ledger.json"), "utf8"));
+      const contextBundle = JSON.parse(await readFile(join(artifactDir, "context-bundle.json"), "utf8"));
+      const registeredIds = new Set<string>();
+      for (const item of ledger.evidenceRegistry?.items ?? []) {
+        if (typeof item.id === "string") registeredIds.add(item.id);
+      }
+      const bindingIds = new Set<string>();
+      for (const binding of ledger.evidenceBindings ?? []) {
+        if (typeof binding.evidenceId === "string") bindingIds.add(binding.evidenceId);
+      }
+      const evidenceCardIds = new Set<string>();
+      for (const card of contextBundle.evidenceCards ?? []) {
+        if (typeof card.id === "string") evidenceCardIds.add(card.id);
+        if (typeof card.evidenceId === "string") evidenceCardIds.add(card.evidenceId);
+      }
+      const requiredIds = new Set<string>();
+      collectRequiredEvidence(contextBundle, requiredIds);
+
+      for (const proposalId of proposalSurfaceIds) {
+        expect(registeredIds.has(proposalId)).toBe(false);
+        expect(bindingIds.has(proposalId)).toBe(false);
+        expect(evidenceCardIds.has(proposalId)).toBe(false);
+        expect(requiredIds.has(proposalId)).toBe(false);
+      }
+    }
+  });
+
+  it("keeps stored benchmark totals stable while the v1 proposal remains metadata-only", async () => {
+    const softwareSummary = JSON.parse(await readFile(resolve("test/benchmark/summary.json"), "utf8"));
+    const crossDomainSummary = JSON.parse(await readFile(resolve("test/benchmark/cross-domain/summary.json"), "utf8"));
+
+    expect(softwareSummary).toMatchObject({
+      totalCaseCount: 6,
+      provenCount: 2,
+      notProvenCount: 3,
+      failedCount: 1
+    });
+    expect(crossDomainSummary).toMatchObject({
+      totalCaseCount: 23,
+      provenCount: 4,
+      notProvenCount: 18,
+      failedCount: 1
+    });
   });
 
   // --- v0.41.3 regression: old authorityLevel key rejected ---
