@@ -1,18 +1,16 @@
-# v0.45 Goal: Project Development Feedback Profile Seed
+# v0.45.1 Goal: Project Development Feedback Profile Cleanup
 
-NormProof v0.45 should add a metadata-only project development feedback profile.
+NormProof v0.45.1 should tighten the v0.45 project development feedback profile boundaries.
 
-This milestone starts applying the host feedback contract to NormProof project development tasks.
+This milestone is a cleanup patch.
 
 This is not active loop execution.
 
 1. Purpose
 
-Define how project development work can produce structured host feedback before final completion.
+Make the project development feedback profile safer before any feedback packet fixture work.
 
-This profile should describe common project development obligations, required compact evidence, and feedback templates that can later be used by a host feedback loop.
-
-This version should help NormProof move toward self-development support without changing current proof truth.
+This version should close remaining validation and proof-surface gaps from v0.45.
 
 2. Hard Boundaries
 
@@ -44,233 +42,87 @@ Do not let feedback profile metadata become proof evidence.
 
 Do not write feedback profile metadata into ledger evidenceRegistry or evidenceBindings.
 
-Do not let feedback profile obligations close current obligations.
+Do not let feedback profile obligations or templates close current obligations.
 
 Do not add a server, daemon, database, UI, network service, or heavy dependency.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Residual Cleanup
+3. Required Cleanup
 
-Fix the old norm source mock authority mismatch.
+3.1 Keep profile behavior metadata-only.
 
-The mock source pack in norm source contract tests must not pair sourceType formal_standard with sourceAuthorityLevel S2.
+Do not change profileVersion unless the profile artifact shape changes.
 
-Use S0 for formal_standard, or change the mock sourceType to a type whose expected authority is S2.
+Expected profileVersion remains 0.45.
 
-Prefer the smallest clear edit.
+Do not change hostFeedbackContractVersion.
 
-4. Required Profile Artifact
+Expected hostFeedbackContractVersion remains 0.44.1.
 
-Add a compact metadata-only project development feedback profile.
+Do not change HOST_FEEDBACK_CONTRACT_VERSION.
 
-Suggested path:
+Expected HOST_FEEDBACK_CONTRACT_VERSION remains 0.44.1.
 
-- norm-packs/project-development-v0/feedback-profile.json
+3.2 Add feedback template proof-surface exclusion.
 
-The artifact must include:
+Update project development feedback profile proof-surface tests so forbidden ids include:
 
-- profileVersion
 - profileId
-- domain
-- status
-- hostFeedbackContractVersion
-- noRuntimeProofBehavior
-- currentBenchmarkTotalsUnchanged
-- obligations
-- evidenceRequirements
-- feedbackTemplates
-- activationPolicy
+- obligation ids
+- evidence requirement ids
+- feedback template ids
 
-Use profileVersion 0.45.
+Verify none of these ids appear in:
 
-Use profileId project-development-feedback-v0.
+- ledger evidenceRegistry item ids
+- ledger evidenceBindings evidence ids
+- context bundle evidenceCards
+- context bundle requiredEvidence fields
 
-Use domain project-development.
+Use existing generated benchmark artifacts only.
 
-Use status profile_only.
+Do not generate benchmark artifacts as a hidden fallback inside contract tests.
 
-Use hostFeedbackContractVersion 0.44.1.
+3.3 Add template severity linkage validation.
 
-Set noRuntimeProofBehavior to true.
+The project development feedback profile validator must reject a feedback template when its severity does not match the severity of its target obligation.
 
-Set currentBenchmarkTotalsUnchanged to true.
+Add a focused negative test for this rule.
 
-5. Obligations
+3.4 Process-only document cleanup.
 
-Add project development obligations for common NormProof development tasks.
+Remove process-only Superpowers draft files added in v0.45 unless they are part of an established project convention.
 
-At minimum include:
+Files to review:
 
-- goal_understood
-- scope_bounded
-- changed_files_declared
-- contract_impact_checked
-- test_plan_declared
-- typecheck_evidence_present
-- test_evidence_present
-- benchmark_evidence_present
-- public_artifact_impact_checked
-- proof_surface_unchanged_or_declared
-- diff_reviewed
-- known_notes_reported
-- commit_readiness_declared
+- docs/superpowers/specs/2026-07-03-project-development-feedback-profile-design.md
+- docs/superpowers/plans/2026-07-03-project-development-feedback-profile-plan.md
 
-Each obligation must include:
+Prefer removing them if they are only temporary development notes.
 
-- id
-- severity
-- description
-- evidenceRequirementIds
-- feedbackTemplateIds
-- machineCheckCandidate
-- humanReviewRequired
-- currentEnforcement
+Do not remove user-facing architecture or contract documentation.
 
-Severity values:
-
-- blocking
-- warning
-- human_review
-- info
-
-currentEnforcement must be none for every obligation.
-
-Use blocking only for compact deterministic evidence candidates.
-
-Use warning or human_review for judgment-heavy obligations.
-
-6. Evidence Requirements
-
-Add compact evidence requirements.
-
-At minimum include:
-
-- goal_summary
-- scope_note
-- changed_files_summary
-- contract_impact_note
-- test_plan_note
-- typecheck_command
-- typecheck_exit_code
-- test_command
-- test_exit_code
-- benchmark_command
-- benchmark_exit_code
-- public_artifact_impact_note
-- proof_surface_note
-- diff_review_note
-- known_notes
-- commit_readiness_note
-
-Each evidence requirement must include:
-
-- id
-- evidenceKind
-- authority
-- compactOnly
-- rawContentAllowed
-- description
-
-compactOnly must be true.
-
-rawContentAllowed must be false.
-
-7. Feedback Templates
-
-Add feedback templates that can produce GateFeedbackPacket items later.
-
-Each template must include:
-
-- id
-- obligationId
-- severity
-- reasonCode
-- message
-- missingEvidenceIds
-- repairInstruction
-- resumeHint
-- requiresHumanApproval
-
-Templates must be compact.
-
-Templates must not include raw command output, raw file body, raw diff body, final answer body, dataset rows, or paper body.
-
-Include templates for at least:
-
-- missing typecheck evidence
-- missing test evidence
-- missing benchmark evidence
-- undeclared contract impact
-- undeclared public artifact impact
-- missing proof surface note
-- missing known notes
-- commit readiness not declared
-
-8. Activation Policy
-
-Add activationPolicy explaining:
-
-- this profile is metadata-only
-- no active project-development enforcement exists in this milestone
-- future use requires explicit host feedback loop integration
-- future use requires compact evidence pointers, not raw content
-- current benchmark totals remain unchanged
-
-9. Required Contract Support
-
-Add a parser or validator for the project development feedback profile.
-
-Keep it compact.
-
-Export it from the central contracts index only if that matches existing contract organization.
-
-The validator must reject:
-
-- unknown top-level fields
-- unknown obligation fields
-- unknown evidence requirement fields
-- unknown feedback template fields
-- unknown severity values
-- currentEnforcement values other than none
-- noRuntimeProofBehavior values other than true
-- currentBenchmarkTotalsUnchanged values other than true
-- rawContentAllowed values other than false
-- compactOnly values other than true
-- feedback template evidence ids that do not exist
-- feedback template obligation ids that do not exist
-- obligation evidenceRequirementIds that do not exist
-- obligation feedbackTemplateIds that do not exist
-- duplicate ids
-- raw content sentinel strings
-
-10. Required Tests
+4. Required Tests
 
 Add or update tests proving:
 
-- old mock authority mismatch is fixed
 - project development feedback profile validates
-- profileVersion is 0.45
-- profileId is project-development-feedback-v0
-- domain is project-development
-- status is profile_only
-- hostFeedbackContractVersion is 0.44.1
-- noRuntimeProofBehavior is true
-- currentBenchmarkTotalsUnchanged is true
-- every obligation currentEnforcement is none
-- every obligation evidenceRequirementIds exists
-- every obligation feedbackTemplateIds exists
+- profileVersion remains 0.45
+- hostFeedbackContractVersion remains 0.44.1
+- HOST_FEEDBACK_CONTRACT_VERSION remains 0.44.1
 - every feedback template obligationId exists
 - every feedback template missingEvidenceIds exists
-- every evidence requirement is compactOnly true
-- every evidence requirement rawContentAllowed false
-- raw content sentinel strings are rejected
-- profile ids do not enter ledger evidenceRegistry or evidenceBindings
-- profile ids do not enter context bundle evidenceCards or requiredEvidence fields
+- every feedback template severity matches its target obligation severity
+- severity mismatch is rejected
+- feedback template ids are included in proof-surface exclusion tests
+- profile id, obligation ids, evidence requirement ids, and feedback template ids do not enter ledger evidenceRegistry or evidenceBindings
+- profile id, obligation ids, evidence requirement ids, and feedback template ids do not enter context bundle evidenceCards or requiredEvidence fields
+- no contract test imports or runs benchmark runners as hidden setup
 - software benchmark totals remain stable
 - cross-domain benchmark totals remain stable
 
-11. Verification
+5. Verification
 
 Before completion, run:
 
@@ -285,8 +137,8 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-12. Commit
+6. Commit
 
-Commit only after all required profile work is implemented and all verification commands pass.
+Commit only after all required cleanup is implemented and all verification commands pass.
 
-Use a concise v0.45 project development feedback profile commit message.
+Use a concise v0.45.1 project development feedback profile cleanup commit message.

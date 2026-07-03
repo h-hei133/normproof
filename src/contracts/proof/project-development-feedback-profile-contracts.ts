@@ -318,6 +318,7 @@ export function validateProjectDevelopmentFeedbackProfile(data: unknown): Projec
   rejectDuplicateIds(feedbackTemplates.map((template) => template.id), "ProjectDevelopmentFeedbackProfile.feedbackTemplates");
 
   const obligationIds = new Set(obligations.map((obligation) => obligation.id));
+  const obligationsById = new Map(obligations.map((obligation) => [obligation.id, obligation]));
   const evidenceRequirementIds = new Set(evidenceRequirements.map((requirement) => requirement.id));
   const feedbackTemplateIds = new Set(feedbackTemplates.map((template) => template.id));
 
@@ -338,6 +339,10 @@ export function validateProjectDevelopmentFeedbackProfile(data: unknown): Projec
 
   for (const template of feedbackTemplates) {
     requireLinkedIds([template.obligationId], obligationIds, `ProjectDevelopmentFeedbackProfile.feedbackTemplates.${template.id}.obligationId`, "obligation");
+    const obligation = obligationsById.get(template.obligationId);
+    if (obligation && template.severity !== obligation.severity) {
+      throw new Error(`ProjectDevelopmentFeedbackProfile.feedbackTemplates.${template.id}.severity must match target obligation severity`);
+    }
     requireLinkedIds(
       template.missingEvidenceIds,
       evidenceRequirementIds,

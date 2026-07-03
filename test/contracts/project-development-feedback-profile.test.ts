@@ -6,6 +6,7 @@ import {
   parseProjectDevelopmentFeedbackProfileText,
   validateProjectDevelopmentFeedbackProfile
 } from "../../src/contracts/proof/project-development-feedback-profile-contracts.js";
+import { HOST_FEEDBACK_CONTRACT_VERSION } from "../../src/contracts/proof/host-feedback-contracts.js";
 
 const repoRoot = resolve(".");
 const profilePath = "norm-packs/project-development-v0/feedback-profile.json";
@@ -38,11 +39,23 @@ function collectRequiredEvidence(value: unknown, output: Set<string>): void {
 }
 
 async function generatedArtifactDirs(root: string): Promise<string[]> {
-  const entries = await readdir(root, { withFileTypes: true });
+  const entries = await readdir(root, { withFileTypes: true }).catch((error: unknown) => {
+    throw new Error(`Expected tracked generated artifacts at ${root}; run benchmark commands explicitly if they are missing. Cause: ${String(error)}`);
+  });
   return entries.filter((entry) => entry.isDirectory()).map((entry) => join(root, entry.name, "artifacts")).sort();
 }
 
 describe("v0.45 - project development feedback profile", () => {
+  it("does not import or run benchmark runners as fallback setup", async () => {
+    const source = await readFile(resolve("test/contracts/project-development-feedback-profile.test.ts"), "utf8");
+    const runnerPath = ["benchmark", "runners"].join("/");
+    const crossDomainRunner = ["run", "Cross", "Domain", "Benchmark"].join("");
+    const softwareRunner = ["run", "Software", "Sidecar", "Benchmark"].join("");
+    expect(source).not.toContain(runnerPath);
+    expect(source).not.toContain(crossDomainRunner);
+    expect(source).not.toContain(softwareRunner);
+  });
+
   it("validates the metadata-only project development feedback profile", async () => {
     const profile = await readProfile();
     expect(profile.profileVersion).toBe("0.45");
@@ -50,6 +63,7 @@ describe("v0.45 - project development feedback profile", () => {
     expect(profile.domain).toBe("project-development");
     expect(profile.status).toBe("profile_only");
     expect(profile.hostFeedbackContractVersion).toBe("0.44.1");
+    expect(HOST_FEEDBACK_CONTRACT_VERSION).toBe("0.44.1");
     expect(profile.noRuntimeProofBehavior).toBe(true);
     expect(profile.currentBenchmarkTotalsUnchanged).toBe(true);
 
@@ -89,7 +103,9 @@ describe("v0.45 - project development feedback profile", () => {
     }
 
     for (const template of profile.feedbackTemplates) {
+      const obligation = profile.obligations.find((candidate) => candidate.id === template.obligationId);
       expect(obligationIds.has(template.obligationId), `${template.id} obligation ${template.obligationId}`).toBe(true);
+      expect(template.severity, `${template.id} severity`).toBe(obligation?.severity);
       for (const missingEvidenceId of template.missingEvidenceIds) {
         expect(evidenceIds.has(missingEvidenceId), `${template.id} missing evidence ${missingEvidenceId}`).toBe(true);
       }
@@ -126,12 +142,28 @@ describe("v0.45 - project development feedback profile", () => {
     expect(() => validateProjectDevelopmentFeedbackProfile(bad)).toThrow("unknown evidence requirement");
   });
 
+  it("rejects feedback templates whose severity differs from the target obligation severity", async () => {
+    const profile = await readProfile();
+    const bad = {
+      ...profile,
+      feedbackTemplates: [
+        {
+          ...profile.feedbackTemplates[0],
+          severity: "info"
+        },
+        ...profile.feedbackTemplates.slice(1)
+      ]
+    };
+    expect(() => validateProjectDevelopmentFeedbackProfile(bad)).toThrow("severity must match target obligation");
+  });
+
   it("does not enter tracked benchmark ledger or context-bundle proof surfaces", async () => {
     const profile = await readProfile();
     const forbiddenIds = new Set([
       profile.profileId,
       ...profile.obligations.map((obligation) => obligation.id),
-      ...profile.evidenceRequirements.map((requirement) => requirement.id)
+      ...profile.evidenceRequirements.map((requirement) => requirement.id),
+      ...profile.feedbackTemplates.map((template) => template.id)
     ]);
 
     const artifactDirs = [
@@ -153,15 +185,22 @@ describe("v0.45 - project development feedback profile", () => {
         ])
       ]);
 
-      const contextBundle = JSON.parse(await readFile(join(artifactDir, "context-bundle.json"), "utf8")) as unknown;
+      const contextBundle = JSON.parse(await readFile(join(artifactDir, "context-bundle.json"), "utf8")) as {
+        evidenceCards?: Array<{ evidenceId?: string; closesOrSupportsIds?: string[] }>;
+      };
       const requiredEvidence = new Set<string>();
       collectRequiredEvidence(contextBundle, requiredEvidence);
-      const contextText = JSON.stringify(contextBundle);
+      const evidenceCardSurfaceIds = new Set(
+        (contextBundle.evidenceCards ?? []).flatMap((card) => [
+          ...(typeof card.evidenceId === "string" ? [card.evidenceId] : []),
+          ...(card.closesOrSupportsIds ?? [])
+        ])
+      );
 
       for (const forbiddenId of forbiddenIds) {
         expect(ledgerSurfaceIds.has(forbiddenId), `${artifactDir} ledger ${forbiddenId}`).toBe(false);
+        expect(evidenceCardSurfaceIds.has(forbiddenId), `${artifactDir} context evidenceCards ${forbiddenId}`).toBe(false);
         expect(requiredEvidence.has(forbiddenId), `${artifactDir} context requiredEvidence ${forbiddenId}`).toBe(false);
-        expect(contextText.includes(forbiddenId), `${artifactDir} context text ${forbiddenId}`).toBe(false);
       }
     }
   });
