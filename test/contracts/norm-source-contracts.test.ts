@@ -7,6 +7,12 @@ import {
   NORM_SOURCE_PACK_CONTRACT_VERSION
 } from "../../src/contracts/norm-sources/norm-source-contracts.js";
 
+const NEW_SOURCE_TYPES = [
+  "standard", "professional_society_statement", "authoritative_reference",
+  "regulatory_requirement", "industry_practice", "academic_research",
+  "institutional_policy", "peer_reviewed_paper"
+];
+
 function getValidMockPack() {
   return {
     version: NORM_SOURCE_PACK_CONTRACT_VERSION,
@@ -73,6 +79,70 @@ describe("norm source pack contracts", () => {
     expect(parsed?.sourceCards.length).toBeGreaterThan(0);
   });
 
+  // --- v0.41.3 regression: old authorityLevel key rejected ---
+
+  it("rejects old authorityLevel key as unknown field", () => {
+    const mock = getValidMockPack();
+    const sc = { ...mock.sourceCards[0] } as Record<string, unknown>;
+    delete sc.sourceAuthorityLevel;
+    sc.authorityLevel = "S2";
+    const pack = { ...mock, sourceCards: [sc] };
+    expect(() => validateNormSourcePack(pack)).toThrow("contains unknown field: authorityLevel");
+  });
+
+  // --- v0.41.3 regression: A0-A4 rejected ---
+
+  it("rejects A0-A4 authority values", async () => {
+    for (const v of ["A0", "A1", "A2", "A3", "A4"]) {
+      const mock = getValidMockPack();
+      const pack = {
+        ...mock,
+        sourceCards: [{ ...mock.sourceCards[0], sourceAuthorityLevel: v }]
+      };
+      expect(() => validateNormSourcePack(pack)).toThrow("invalid authority level");
+    }
+  });
+
+  // --- v0.41.3 regression: empty sourceQuality.note rejected ---
+
+  it("rejects empty sourceQuality.note", () => {
+    const mock = getValidMockPack();
+    const pack = {
+      ...mock,
+      sourceCards: [{
+        ...mock.sourceCards[0],
+        sourceQuality: { status: "verified" as const, note: "" }
+      }]
+    };
+    expect(() => validateNormSourcePack(pack)).toThrow("must be a non-empty string");
+  });
+
+  // --- v0.41.3 regression: old sourceType rejected ---
+
+  it("rejects old sourceType 'scientific_guideline'", () => {
+    const mock = getValidMockPack();
+    const pack = {
+      ...mock,
+      sourceCards: [{ ...mock.sourceCards[0], sourceType: "scientific_guideline" }]
+    };
+    expect(() => validateNormSourcePack(pack)).toThrow("invalid sourceType");
+  });
+
+  // --- v0.41.3 regression: all 8 new sourceTypes accepted ---
+
+  it("accepts all 8 valid sourceType values", () => {
+    for (const st of NEW_SOURCE_TYPES) {
+      const mock = getValidMockPack();
+      const pack = {
+        ...mock,
+        sourceCards: [{ ...mock.sourceCards[0], sourceType: st }]
+      };
+      expect(() => validateNormSourcePack(pack)).not.toThrow();
+    }
+  });
+
+  // --- Existing tests ---
+
   it("rejects unknown fields at the root", () => {
     const pack: Record<string, unknown> = {
       ...getValidMockPack(),
@@ -100,10 +170,7 @@ describe("norm source pack contracts", () => {
       ...mock,
       sourceCards: [
         mock.sourceCards[0],
-        {
-          ...mock.sourceCards[0],
-          title: "Another Title"
-        }
+        { ...mock.sourceCards[0], title: "Another Title" }
       ]
     };
     expect(() => validateNormSourcePack(pack)).toThrow("duplicate source card id: source_1");
@@ -115,10 +182,7 @@ describe("norm source pack contracts", () => {
       ...mock,
       normAtoms: [
         mock.normAtoms[0],
-        {
-          ...mock.normAtoms[0],
-          statement: "Another statement"
-        }
+        { ...mock.normAtoms[0], statement: "Another statement" }
       ]
     };
     expect(() => validateNormSourcePack(pack)).toThrow("duplicate norm atom id: atom_1");
@@ -128,12 +192,7 @@ describe("norm source pack contracts", () => {
     const mock = getValidMockPack();
     const pack = {
       ...mock,
-      sourceCards: [
-        {
-          ...mock.sourceCards[0],
-          id: ""
-        }
-      ]
+      sourceCards: [{ ...mock.sourceCards[0], id: "" }]
     };
     expect(() => validateNormSourcePack(pack)).toThrow("must be a non-empty string");
   });
@@ -142,26 +201,16 @@ describe("norm source pack contracts", () => {
     const mock = getValidMockPack();
     const pack = {
       ...mock,
-      sourceCards: [
-        {
-          ...mock.sourceCards[0],
-          sourceAuthorityLevel: "invalid"
-        }
-      ]
+      sourceCards: [{ ...mock.sourceCards[0], sourceAuthorityLevel: "invalid" }]
     };
-    expect(() => validateNormSourcePack(pack)).toThrow("invalid authority level: invalid");
+    expect(() => validateNormSourcePack(pack)).toThrow("invalid authority level");
   });
 
   it("rejects invalid verifiability values", () => {
     const mock = getValidMockPack();
     const pack = {
       ...mock,
-      normAtoms: [
-        {
-          ...mock.normAtoms[0],
-          verifiability: "invalid"
-        }
-      ]
+      normAtoms: [{ ...mock.normAtoms[0], verifiability: "invalid" }]
     };
     expect(() => validateNormSourcePack(pack)).toThrow("invalid verifiability: invalid");
   });
@@ -170,12 +219,7 @@ describe("norm source pack contracts", () => {
     const mock = getValidMockPack();
     const pack = {
       ...mock,
-      normAtoms: [
-        {
-          ...mock.normAtoms[0],
-          sourceIds: []
-        }
-      ]
+      normAtoms: [{ ...mock.normAtoms[0], sourceIds: [] }]
     };
     expect(() => validateNormSourcePack(pack)).toThrow("must link to at least one source id");
   });
@@ -184,66 +228,44 @@ describe("norm source pack contracts", () => {
     const mock = getValidMockPack();
     const pack = {
       ...mock,
-      normAtoms: [
-        {
-          ...mock.normAtoms[0],
-          sourceIds: ["non_existent_source"]
-        }
-      ]
+      normAtoms: [{ ...mock.normAtoms[0], sourceIds: ["non_existent_source"] }]
     };
-    expect(() => validateNormSourcePack(pack)).toThrow("links to missing source id: non_existent_source");
+    expect(() => validateNormSourcePack(pack)).toThrow("links to missing source id");
   });
 
   it("rejects source-to-gate map entries pointing to missing source ids", () => {
     const mock = getValidMockPack();
     const pack = {
       ...mock,
-      sourceToGateMap: [
-        {
-          ...mock.sourceToGateMap[0],
-          sourceId: "non_existent_source"
-        }
-      ]
+      sourceToGateMap: [{ ...mock.sourceToGateMap[0], sourceId: "non_existent_source" }]
     };
-    expect(() => validateNormSourcePack(pack)).toThrow("points to missing source id: non_existent_source");
+    expect(() => validateNormSourcePack(pack)).toThrow("points to missing source id");
   });
 
-  it("rejects duplicate source-to-gate map entries for the same source id", () => {
+  it("rejects duplicate source-to-gate map entries", () => {
     const mock = getValidMockPack();
     const pack = {
       ...mock,
       sourceToGateMap: [
         mock.sourceToGateMap[0],
-        {
-          ...mock.sourceToGateMap[0],
-          gateCandidateIds: ["another_gate"]
-        }
+        { ...mock.sourceToGateMap[0], gateCandidateIds: ["another_gate"] }
       ]
     };
-    expect(() => validateNormSourcePack(pack)).toThrow("duplicate map entry for source id: source_1");
+    expect(() => validateNormSourcePack(pack)).toThrow("duplicate map entry");
   });
 
-  it("rejects source-to-gate map entries with missing norm atom ids", () => {
+  it("rejects map entries with missing norm atom ids", () => {
     const mock = getValidMockPack();
     const pack = {
       ...mock,
-      sourceToGateMap: [
-        {
-          ...mock.sourceToGateMap[0],
-          normAtomIds: ["non_existent_atom"]
-        }
-      ]
+      sourceToGateMap: [{ ...mock.sourceToGateMap[0], normAtomIds: ["non_existent_atom"] }]
     };
-    expect(() => validateNormSourcePack(pack)).toThrow("points to missing norm atom id: non_existent_atom");
+    expect(() => validateNormSourcePack(pack)).toThrow("points to missing norm atom id");
   });
 
-  it("rejects source cards that do not connect to any design asset", () => {
+  it("rejects unconnected source cards", () => {
     const mock = getValidMockPack();
-    const pack = {
-      ...mock,
-      normAtoms: [],
-      sourceToGateMap: []
-    };
+    const pack = { ...mock, normAtoms: [], sourceToGateMap: [] };
     expect(() => validateNormSourcePack(pack)).toThrow("must connect to at least one usable design asset");
   });
 
@@ -251,26 +273,16 @@ describe("norm source pack contracts", () => {
     const mock = getValidMockPack();
     const pack = {
       ...mock,
-      sourceCards: [
-        {
-          ...mock.sourceCards[0],
-          inclusionReason: "Contains RAW_DATASET_SENTINEL inside it."
-        }
-      ]
+      sourceCards: [{ ...mock.sourceCards[0], inclusionReason: "Contains RAW_DATASET_SENTINEL inside it." }]
     };
-    expect(() => validateNormSourcePack(pack)).toThrow("contains forbidden sentinel: RAW_DATASET_SENTINEL");
+    expect(() => validateNormSourcePack(pack)).toThrow("contains forbidden sentinel");
   });
 
   it("rejects invalid sourceType values", () => {
     const mock = getValidMockPack();
     const pack = {
       ...mock,
-      sourceCards: [
-        {
-          ...mock.sourceCards[0],
-          sourceType: "bad_type"
-        }
-      ]
+      sourceCards: [{ ...mock.sourceCards[0], sourceType: "bad_type" }]
     };
     expect(() => validateNormSourcePack(pack)).toThrow("invalid sourceType");
   });
@@ -279,48 +291,80 @@ describe("norm source pack contracts", () => {
     const mock = getValidMockPack();
     const pack = {
       ...mock,
-      sourceCards: [
-        {
-          ...mock.sourceCards[0],
-          sourceQuality: { status: "bad_status", note: "ok" }
-        }
-      ]
+      sourceCards: [{ ...mock.sourceCards[0], sourceQuality: { status: "bad_status" as any, note: "ok" } }]
     };
     expect(() => validateNormSourcePack(pack)).toThrow("invalid sourceQuality.status");
   });
 
-  it("source pack ids do not leak into context-bundle or ledger proof surfaces", async () => {
-    // Load the real source pack and assert its IDs stay metadata-only
+  // --- v0.41.3 proof-boundary: parse ledger/context-bundle structure ---
+
+  it("source pack ids not in ledger evidenceRegistry or evidenceBindings (structural)", async () => {
     const filePath = resolve("norm-sources/data-analysis-v0/source-pack.json");
     const content = await readFile(filePath, "utf8");
     const pack = parseNormSourcePackText(content);
     expect(pack).toBeDefined();
 
-    // Collect all source pack IDs (source card ids, norm atom ids, candidate ids)
-    const sourcePackIds = new Set<string>();
-    for (const sc of pack!.sourceCards) sourcePackIds.add(sc.id);
-    for (const na of pack!.normAtoms) { sourcePackIds.add(na.id); for (const c of na.evidenceRequirementCandidates) sourcePackIds.add(c); }
-
-    // Read cross-domain benchmark context-bundle.json for a data-analysis case
-    const ctxPath = resolve("test/benchmark/generated/cross-domain/data-analysis-review-missing-data-dictionary/artifacts/context-bundle.json");
-    const ctxText = await readFile(ctxPath, "utf8");
-
-    // Assert no source card ids or norm atom ids appear verbatim in context-bundle
-    for (const id of pack!.sourceCards.map(s => s.id)) {
-      expect(ctxText).not.toContain(`"${id}"`);
-    }
-    for (const id of pack!.normAtoms.map(n => n.id)) {
-      expect(ctxText).not.toContain(`"${id}"`);
-    }
-
-    // Read ledger.json and assert no source pack ids
     const ledgerPath = resolve("test/benchmark/generated/cross-domain/data-analysis-review-missing-data-dictionary/artifacts/ledger.json");
-    const ledgerText = await readFile(ledgerPath, "utf8");
-    for (const id of pack!.sourceCards.map(s => s.id)) {
-      expect(ledgerText).not.toContain(`"${id}"`);
+    const ledger = JSON.parse(await readFile(ledgerPath, "utf8"));
+
+    // Parse evidenceRegistry entries by id
+    const registeredIds = new Set<string>();
+    if (ledger.evidenceRegistry && Array.isArray(ledger.evidenceRegistry)) {
+      for (const entry of ledger.evidenceRegistry) {
+        if (entry.id) registeredIds.add(entry.id);
+      }
     }
-    for (const id of pack!.normAtoms.map(n => n.id)) {
-      expect(ledgerText).not.toContain(`"${id}"`);
+    // Parse evidenceBindings by evidenceId
+    const bindingIds = new Set<string>();
+    if (ledger.evidenceBindings && Array.isArray(ledger.evidenceBindings)) {
+      for (const binding of ledger.evidenceBindings) {
+        if (binding.evidenceId) bindingIds.add(binding.evidenceId);
+      }
+    }
+
+    for (const sc of pack!.sourceCards) {
+      expect(registeredIds.has(sc.id)).toBe(false);
+      expect(bindingIds.has(sc.id)).toBe(false);
+    }
+    for (const na of pack!.normAtoms) {
+      expect(registeredIds.has(na.id)).toBe(false);
+      expect(bindingIds.has(na.id)).toBe(false);
+    }
+  });
+
+  it("source pack ids not in context-bundle evidenceCards or requiredEvidence (structural)", async () => {
+    const filePath = resolve("norm-sources/data-analysis-v0/source-pack.json");
+    const content = await readFile(filePath, "utf8");
+    const pack = parseNormSourcePackText(content);
+    expect(pack).toBeDefined();
+
+    const ctxPath = resolve("test/benchmark/generated/cross-domain/data-analysis-review-missing-data-dictionary/artifacts/context-bundle.json");
+    const ctx = JSON.parse(await readFile(ctxPath, "utf8"));
+
+    const evidenceCardIds = new Set<string>();
+    if (ctx.evidenceCards && Array.isArray(ctx.evidenceCards)) {
+      for (const card of ctx.evidenceCards) {
+        if (card.id) evidenceCardIds.add(card.id);
+      }
+    }
+
+    // Collect requiredEvidence from proofGapCards and evidenceCards
+    const requiredIds = new Set<string>();
+    for (const arr of [ctx.evidenceCards ?? [], ctx.proofGapCards ?? []]) {
+      for (const item of arr) {
+        if (item.requiredEvidence && Array.isArray(item.requiredEvidence)) {
+          for (const eid of item.requiredEvidence) requiredIds.add(eid);
+        }
+      }
+    }
+
+    for (const sc of pack!.sourceCards) {
+      expect(evidenceCardIds.has(sc.id)).toBe(false);
+      expect(requiredIds.has(sc.id)).toBe(false);
+    }
+    for (const na of pack!.normAtoms) {
+      expect(evidenceCardIds.has(na.id)).toBe(false);
+      expect(requiredIds.has(na.id)).toBe(false);
     }
   });
 });

@@ -1,23 +1,16 @@
-# v0.41 Goal: Data-analysis Norm Source Pack v0
+# v0.41.3 Goal: Norm Source Final Cleanup
 
-NormProof v0.41 should establish a data-analysis Norm Source Pack v0.
+NormProof v0.41.3 should finish the remaining Norm Source Pack cleanup before any source expansion work.
 
-This milestone is not a runtime proof change.
+This milestone fixes the exact source type enum, active milestone documentation, source authority calibration, and missing regression tests.
 
-The goal is to create a compact, auditable source asset that explains where data-analysis norms come from and how they can become future NormProof norm atoms, evidence requirements, gate candidates, verifier candidates, and benchmark case ideas.
+This is not a runtime proof change.
 
-1. Core Purpose
+1. Purpose
 
-Build a curated data-analysis norm source pack that contains:
+Make the data-analysis Norm Source Pack contract precise and stable enough to use as the base for future data-analysis source expansion.
 
-- source cards
-- norm atoms
-- source-to-gate mapping
-- gap analysis against current data-analysis-review-v0
-- contract validators
-- focused tests
-
-The pack must help future versions upgrade data-analysis-review-v0 without relying on subjective rule invention.
+This version must close the remaining issues from v0.41.2.
 
 2. Hard Boundaries
 
@@ -39,7 +32,7 @@ Do not change benchmark expected totals.
 
 Do not change data-analysis-review-v0 proof behavior.
 
-Do not add a runtime verifier.
+Do not add runtime verifier behavior.
 
 Do not add a new norm pack version that affects current benchmark behavior.
 
@@ -49,141 +42,118 @@ Do not write source pack data into ledger evidenceRegistry or evidenceBindings.
 
 Do not let source cards, norm atoms, or source-to-gate mapping close obligations.
 
-Do not add a server, daemon, database, UI, or network service.
+Do not add a server, daemon, database, UI, network service, or heavy dependency.
 
-Do not add heavy dependencies.
+Do not introduce user reserved wording in file names or file contents.
 
-Do not add files or content that violate user specified banned wording constraints.
+3. Required Repairs
 
-3. Source Pack Scope
+3.1 Use exact sourceType enum.
 
-Focus only on data-analysis.
+Replace the current sourceType enum with this exact set:
 
-Create a small v0 pack with a curated set of authoritative public sources.
+- formal_standard
+- official_guideline
+- professional_society_statement
+- peer_reviewed_paper
+- industry_framework
+- tool_documentation
+- textbook_or_course
+- internal_case
 
-Prefer sources that can support at least one of:
+Reject old sourceType values.
 
-- data-analysis process stages
-- data quality checks
-- tabular data structure
-- dataset metadata and provenance
-- reproducible analysis
-- statistical practice
-- model evaluation
-- claim-to-evidence traceability
-- limitations and assumptions
+Update all real source cards and tests.
 
-Each accepted source must map to at least one norm atom, evidence requirement candidate, gate candidate, verifier candidate, or benchmark case idea.
+Suggested migration:
 
-Reject sources that only provide generic advice and cannot be converted into NormProof design assets.
+- ASA Statement on Statistical Significance and P-Values: professional_society_statement
+- FAIR Guiding Principles: peer_reviewed_paper
+- IEEE reproducible research source: peer_reviewed_paper if kept, with needs_verification quality status
 
-4. Required Data Structures
+3.2 Calibrate sourceAuthorityLevel.
 
-Add contract definitions and validators for:
+Keep S0 to S4.
 
-Source card:
+Apply the intended meaning consistently:
 
-- id
-- title
-- sourceType
-- authorityLevel
-- maintainerOrAuthor
-- locator
-- domainScope
-- coveredStages
-- acceptedUse
-- limitations
-- inclusionReason
+- S0: formal standard or formal specification
+- S1: professional society statement or official guideline
+- S2: peer-reviewed methodology paper
+- S3: widely used industry framework or tool documentation
+- S4: internal project case or curated empirical case
 
-Norm atom:
+Update real source cards where needed.
 
-- id
-- domain
-- sourceIds
-- stage
-- statement
-- appliesTo
-- doesNotApplyTo
-- evidenceRequirementCandidates
-- verifiability
-- humanReviewRequired
-- gateCandidateIds
-- benchmarkCaseIdeaIds
-- currentPackGap
+Suggested calibration:
 
-Source-to-gate map entry:
+- ASA Statement: S1
+- FAIR Guiding Principles: S2
+- IEEE reproducible research source: S2 only if kept as peer-reviewed paper, otherwise use the closest correct level with needs_verification note
 
-- sourceId
-- normAtomIds
-- evidenceRequirementCandidateIds
-- gateCandidateIds
-- verifierCandidateIds
-- benchmarkCaseIdeaIds
-- currentPackGap
+3.3 Keep sourceQuality object.
 
-Use compact metadata only.
+Keep sourceQuality shape:
 
-Do not include long copied source text.
+- status
+- note
 
-Do not include raw report bodies.
+Allowed status values:
 
-Do not include raw dataset content.
+- verified
+- needs_verification
+- provisional
 
-Do not include raw command output.
+Require non-empty compact note.
 
-5. Suggested Files
+Keep IEEE source as needs_verification unless title and locator are verified in this task.
 
-Keep the implementation small and localized.
+3.4 Update versions.
 
-Suggested areas:
+Set Norm Source Pack contract version to 0.41.3.
 
-- src/contracts/norm-sources
-- norm-sources/data-analysis-v0
-- test/contracts
-- test/fixtures/norm-sources
-- README.md only if concise documentation is useful
-- GOAL.md
+Set source-pack.json version to 0.41.3.
 
-Use clearer names if existing project conventions point to a better location.
+Set gap-analysis.json version to 0.41.3.
 
-6. Required Tests
+Keep GOAL.md as this v0.41.3 milestone document.
 
-Add tests proving:
+3.5 Add missing regression tests.
 
-- valid source cards are accepted
-- unknown fields are rejected
-- duplicate ids are rejected
-- empty ids and empty required strings are rejected
-- invalid authority levels are rejected
-- invalid verifiability values are rejected
-- missing source linkage in norm atoms is rejected
-- source-to-gate map entries cannot point to missing source ids
-- source-to-gate map entries cannot point to missing norm atom ids
-- accepted sources must connect to at least one usable design asset
+Add explicit tests proving:
+
+- legacy authorityLevel is rejected as unknown
+- A0, A1, A2, A3, and A4 are rejected for sourceAuthorityLevel
+- empty sourceQuality.note is rejected
+- old sourceType values are rejected
+- every exact sourceType value is accepted
+- valid source packs using sourceAuthorityLevel are accepted
+- invalid sourceAuthorityLevel is rejected
+- invalid sourceQuality status is rejected
+- source linkage checks still work
+- source-to-gate linkage checks still work
 - raw content sentinels are rejected
-- source pack data is compact metadata only
-- source pack data is not written into ledger evidenceRegistry
-- source pack data is not written into ledger evidenceBindings
-- benchmark totals remain stable
 
-7. Gap Analysis
+3.6 Strengthen proof-boundary test.
 
-Add a concise data-analysis gap analysis.
+Parse generated ledger.json and context-bundle.json as JSON.
 
-It should explain:
+Check source pack ids are absent from proof evidence surfaces by structure, not only by raw text search.
 
-- what current data-analysis-review-v0 already covers
-- which source-backed norm atoms are not yet represented
-- which gaps are candidates for a future data-analysis norm pack upgrade
-- which candidates are machine-verifiable
-- which candidates require human review
-- which benchmark cases should be added later
+At minimum check:
 
-Keep it concise and tied to the source pack data.
+- ledger evidenceRegistry
+- ledger evidenceBindings
+- ledger proof gap required evidence fields if present
+- context bundle required evidence fields if present
 
-8. Verification
+Prefer checking all generated cross-domain data-analysis-review cases if this is simple.
 
-Before claiming completion, run:
+Keep benchmark total assertions unchanged.
+
+4. Verification
+
+Before completion, run:
 
 - npm run typecheck
 - npm test
@@ -194,8 +164,10 @@ Before claiming completion, run:
 
 All commands must pass.
 
-If any command fails, the milestone is not complete.
+If any command fails, fix it and rerun the required verification list.
 
-9. Commit
+5. Commit
 
-If and only if all requirements are implemented and all checks pass, commit the work with a concise v0.41 message.
+Commit only after all required repairs are implemented and all verification commands pass.
+
+Use a concise v0.41.3 final cleanup commit message.

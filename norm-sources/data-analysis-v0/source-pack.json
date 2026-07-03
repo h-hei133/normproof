@@ -1,11 +1,11 @@
 {
-  "version": "0.41.2",
+  "version": "0.41.3",
   "sourceCards": [
     {
       "id": "asa_p_values_2016",
       "title": "ASA Statement on Statistical Significance and P-Values",
-      "sourceType": "scientific_guideline",
-      "sourceAuthorityLevel": "S2",
+      "sourceType": "professional_society_statement",
+      "sourceAuthorityLevel": "S1",
       "maintainerOrAuthor": "American Statistical Association (ASA)",
       "locator": "https://doi.org/10.1080/00031305.2016.1154108",
       "domainScope": "statistical_inference",
@@ -21,7 +21,7 @@
     {
       "id": "fair_data_principles_2016",
       "title": "FAIR Guiding Principles for scientific data management and stewardship",
-      "sourceType": "standard",
+      "sourceType": "peer_reviewed_paper",
       "sourceAuthorityLevel": "S2",
       "maintainerOrAuthor": "Wilkinson et al. / Force11",
       "locator": "https://doi.org/10.1038/sdata.2016.18",
@@ -38,7 +38,7 @@
     {
       "id": "ieee_reproducible_research_2020",
       "title": "IEEE Best Practices for Reproducible Research in Computational Science",
-      "sourceType": "standard",
+      "sourceType": "peer_reviewed_paper",
       "sourceAuthorityLevel": "S2",
       "maintainerOrAuthor": "IEEE Computational Science and Engineering",
       "locator": "https://doi.org/10.1109/MCSE.2020.3000000",
