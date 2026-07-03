@@ -1,11 +1,11 @@
 {
-  "version": "0.41",
+  "version": "0.41.2",
   "sourceCards": [
     {
       "id": "asa_p_values_2016",
       "title": "ASA Statement on Statistical Significance and P-Values",
       "sourceType": "scientific_guideline",
-      "authorityLevel": "S2",
+      "sourceAuthorityLevel": "S2",
       "maintainerOrAuthor": "American Statistical Association (ASA)",
       "locator": "https://doi.org/10.1080/00031305.2016.1154108",
       "domainScope": "statistical_inference",
@@ -13,13 +13,16 @@
       "acceptedUse": "Guiding correct interpretation of statistical claims, rejecting claims based on arbitrary p-value thresholds without context.",
       "limitations": "Does not provide a recipe for running calculations, only qualitative guidelines for statistical interpretation.",
       "inclusionReason": "Establishes that statistical claims must not rely solely on p-values, mapping directly to claim-to-evidence validation.",
-      "sourceQuality": "confirmed"
+      "sourceQuality": {
+        "status": "verified",
+        "note": "Source has stable locator, identifiable author, and accepted public provenance."
+      }
     },
     {
       "id": "fair_data_principles_2016",
       "title": "FAIR Guiding Principles for scientific data management and stewardship",
       "sourceType": "standard",
-      "authorityLevel": "S2",
+      "sourceAuthorityLevel": "S2",
       "maintainerOrAuthor": "Wilkinson et al. / Force11",
       "locator": "https://doi.org/10.1038/sdata.2016.18",
       "domainScope": "data_stewardship",
@@ -27,13 +30,16 @@
       "acceptedUse": "Validating metadata completeness, accessibility, and unique persistent identifiers for data analysis inputs.",
       "limitations": "High-level principles that require domain-specific schema implementations to become machine-verifiable.",
       "inclusionReason": "Underpins requirements for dataset declarations, data dictionaries, and provenance tracking.",
-      "sourceQuality": "confirmed"
+      "sourceQuality": {
+        "status": "verified",
+        "note": "Source has stable locator, identifiable author, and accepted public provenance."
+      }
     },
     {
       "id": "ieee_reproducible_research_2020",
       "title": "IEEE Best Practices for Reproducible Research in Computational Science",
       "sourceType": "standard",
-      "authorityLevel": "S2",
+      "sourceAuthorityLevel": "S2",
       "maintainerOrAuthor": "IEEE Computational Science and Engineering",
       "locator": "https://doi.org/10.1109/MCSE.2020.3000000",
       "domainScope": "computational_reproducibility",
@@ -41,7 +47,10 @@
       "acceptedUse": "Enforcing capturing complete execution environments, execution steps, and verification commands.",
       "limitations": "Focuses on computation, not statistical logic or claim validity.",
       "inclusionReason": "Provides basis for analysis steps and reproducibility verification.",
-      "sourceQuality": "confirmed"
+      "sourceQuality": {
+        "status": "needs_verification",
+        "note": "IEEE MCSE DOI placeholder; title and locator not confirmed against IEEE Xplore index."
+      }
     }
   ],
   "normAtoms": [

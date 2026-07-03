@@ -1,6 +1,6 @@
 {
   "domain": "data-analysis",
-  "version": "0.41",
+  "version": "0.41.2",
   "currentCoverage": {
     "profile": "data-analysis-review-v0",
     "description": "Currently covers basic data analysis provenance reviews: dataset pointer declaration, data dictionary presence, missing value policy declaration, reproducibility check, claim-to-data tracing, and causal claim validations.",

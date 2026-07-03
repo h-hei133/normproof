@@ -15,7 +15,7 @@ function getValidMockPack() {
         id: "source_1",
         title: "Test Source",
         sourceType: "standard",
-        authorityLevel: "S2",
+        sourceAuthorityLevel: "S2",
         maintainerOrAuthor: "Test Author",
         locator: "https://example.com",
         domainScope: "test_domain",
@@ -23,7 +23,7 @@ function getValidMockPack() {
         acceptedUse: "Testing purposes",
         limitations: "None",
         inclusionReason: "Test mapping requirement",
-        sourceQuality: "confirmed" as const,
+        sourceQuality: { status: "verified" as const, note: "Test source note." },
       }
     ],
     normAtoms: [
@@ -145,7 +145,7 @@ describe("norm source pack contracts", () => {
       sourceCards: [
         {
           ...mock.sourceCards[0],
-          authorityLevel: "invalid"
+          sourceAuthorityLevel: "invalid"
         }
       ]
     };
@@ -282,10 +282,45 @@ describe("norm source pack contracts", () => {
       sourceCards: [
         {
           ...mock.sourceCards[0],
-          sourceQuality: "bad_quality"
+          sourceQuality: { status: "bad_status", note: "ok" }
         }
       ]
     };
-    expect(() => validateNormSourcePack(pack)).toThrow("invalid sourceQuality");
+    expect(() => validateNormSourcePack(pack)).toThrow("invalid sourceQuality.status");
+  });
+
+  it("source pack ids do not leak into context-bundle or ledger proof surfaces", async () => {
+    // Load the real source pack and assert its IDs stay metadata-only
+    const filePath = resolve("norm-sources/data-analysis-v0/source-pack.json");
+    const content = await readFile(filePath, "utf8");
+    const pack = parseNormSourcePackText(content);
+    expect(pack).toBeDefined();
+
+    // Collect all source pack IDs (source card ids, norm atom ids, candidate ids)
+    const sourcePackIds = new Set<string>();
+    for (const sc of pack!.sourceCards) sourcePackIds.add(sc.id);
+    for (const na of pack!.normAtoms) { sourcePackIds.add(na.id); for (const c of na.evidenceRequirementCandidates) sourcePackIds.add(c); }
+
+    // Read cross-domain benchmark context-bundle.json for a data-analysis case
+    const ctxPath = resolve("test/benchmark/generated/cross-domain/data-analysis-review-missing-data-dictionary/artifacts/context-bundle.json");
+    const ctxText = await readFile(ctxPath, "utf8");
+
+    // Assert no source card ids or norm atom ids appear verbatim in context-bundle
+    for (const id of pack!.sourceCards.map(s => s.id)) {
+      expect(ctxText).not.toContain(`"${id}"`);
+    }
+    for (const id of pack!.normAtoms.map(n => n.id)) {
+      expect(ctxText).not.toContain(`"${id}"`);
+    }
+
+    // Read ledger.json and assert no source pack ids
+    const ledgerPath = resolve("test/benchmark/generated/cross-domain/data-analysis-review-missing-data-dictionary/artifacts/ledger.json");
+    const ledgerText = await readFile(ledgerPath, "utf8");
+    for (const id of pack!.sourceCards.map(s => s.id)) {
+      expect(ledgerText).not.toContain(`"${id}"`);
+    }
+    for (const id of pack!.normAtoms.map(n => n.id)) {
+      expect(ledgerText).not.toContain(`"${id}"`);
+    }
   });
 });
