@@ -1,23 +1,16 @@
-# v0.44 Goal: Gate-mediated Host Feedback Loop Contract
+# v0.44.1 Goal: Host Feedback Contract Invariant Cleanup
 
-NormProof v0.44 should define the contract for feeding unfinished work back to the host during task execution.
+NormProof v0.44.1 should tighten the host feedback loop contract added in v0.44.
 
-This milestone moves NormProof toward an interactive gate feedback loop.
+This milestone fixes contract edge cases only.
 
-This is not a runtime enforcement change.
+This is not active loop execution.
 
 1. Purpose
 
-Define how NormProof can evaluate an in-progress host step, identify open obligations, and return structured feedback that tells the host what to fix before final completion.
+Make the host feedback contract safer before it is used by project development profiles.
 
-This version should answer:
-
-- what the host sends during a step
-- what NormProof returns when work is incomplete
-- how missing evidence is described
-- how repair instructions are represented
-- how the host can resume after repair
-- how loop state is tracked without changing current proof truth
+This version should clarify when a host may finalize, when repair instructions are required, when human approval is required, and how loop state must match feedback items.
 
 2. Hard Boundaries
 
@@ -43,6 +36,8 @@ Do not add active host loop execution.
 
 Do not add active runtime verifier behavior.
 
+Do not add project-development profile behavior.
+
 Do not let feedback loop metadata become proof evidence.
 
 Do not write feedback loop metadata into ledger evidenceRegistry or evidenceBindings.
@@ -53,179 +48,117 @@ Do not add a server, daemon, database, UI, network service, or heavy dependency.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Contract
+3. Required Repairs
 
-Add a compact TypeScript contract for gate-mediated host feedback.
+3.1 Contract version
 
-Suggested path:
+Set HOST_FEEDBACK_CONTRACT_VERSION to 0.44.1.
 
-- src/contracts/proof/host-feedback-contracts.ts
+Update fixtures and tests to use 0.44.1.
 
-Export it from the central contracts index.
+3.2 Finalization invariant
 
-The contract should define:
+GateFeedbackPacket must reject canFinalize true when any blocking item is not satisfied.
 
-- HostStepRequest
-- HostStepIntent
-- HostStepEvidenceSummary
-- GateFeedbackPacket
-- GateFeedbackItem
-- RepairInstruction
-- LoopStateSnapshot
-- HostResumePolicy
-- FeedbackSeverity
-- FeedbackStatus
-
-4. HostStepRequest
-
-HostStepRequest must include:
-
-- requestId
-- runId
-- loopId
-- stepIndex
-- intent
-- taskText
-- allowsMutation
-- evidenceSummary
-- openObligationIds
-- hostClaim
-- createdAt
-
-HostStepRequest must not include raw command output, raw file bodies, raw dataset rows, raw paper bodies, or final answer bodies.
-
-5. GateFeedbackPacket
-
-GateFeedbackPacket must include:
-
-- packetId
-- requestId
-- runId
-- loopId
-- status
-- items
-- loopState
-- resumePolicy
-- noRuntimeProofBehavior
-
-Status values:
-
-- continue_allowed
-- repair_required
-- human_review_required
-- blocked
-
-noRuntimeProofBehavior must be true.
-
-6. GateFeedbackItem
-
-Each feedback item must include:
-
-- id
-- obligationId
-- severity
-- status
-- reasonCode
-- message
-- missingEvidenceIds
-- suggestedRepairInstructionIds
-- blockingUntilResolved
-- source
-
-Severity values:
-
-- blocking
-- warning
-- human_review
-- info
-
-Item status values:
+This includes blocking items with status:
 
 - open
-- satisfied
 - blocked
 - deferred
 
-7. RepairInstruction
+A blocking item may allow finalization only when its status is satisfied.
 
-Each repair instruction must include:
+3.3 Status invariants
 
-- id
-- obligationId
-- instruction
-- expectedEvidenceIds
-- allowedActions
-- forbiddenActions
-- resumeHint
-- requiresHumanApproval
+Tighten status rules:
 
-Repair instructions must be compact and deterministic.
+- continue_allowed requires no open item and no blocked item
+- continue_allowed requires canFinalize true unless only non-blocking deferred items remain
+- repair_required requires at least one open item
+- repair_required requires at least one open item with a repair instruction
+- human_review_required requires at least one open human_review item
+- human_review_required requires resumePolicy.humanApprovalRequired true
+- blocked requires at least one blocked item
+- blocked requires resumePolicy.resumeAllowed false
+- blocked requires canFinalize false
 
-8. LoopStateSnapshot
+3.4 Repair instruction invariants
 
-LoopStateSnapshot must include:
+Every open item with severity blocking or warning must include at least one suggestedRepairInstructionId.
 
-- loopId
-- iteration
-- satisfiedObligationIds
-- openObligationIds
-- blockedObligationIds
-- deferredObligationIds
-- lastFeedbackPacketId
-- canFinalize
+Every suggested repair instruction id must exist.
 
-canFinalize must be false when any blocking feedback item is open.
+Every suggested repair instruction must point to the same obligationId as the feedback item.
 
-9. HostResumePolicy
+Every repair instruction expectedEvidenceIds entry must be compact.
 
-HostResumePolicy must include:
+Every repair instruction allowedActions and forbiddenActions entry must be compact.
 
-- resumeAllowed
-- nextExpectedAction
-- requiredEvidenceBeforeRetry
-- maxRetryHint
-- humanApprovalRequired
+3.5 Loop state consistency
 
-10. Required Tests
+LoopStateSnapshot must match feedback items:
 
-Add tests proving:
+- open item obligationIds must appear in openObligationIds
+- blocked item obligationIds must appear in blockedObligationIds
+- deferred item obligationIds must appear in deferredObligationIds
+- satisfied item obligationIds must appear in satisfiedObligationIds
 
-- a valid HostStepRequest validates
+If an obligation appears in blockedObligationIds, canFinalize must be false.
+
+3.6 Time format
+
+HostStepRequest.createdAt must be an ISO timestamp string with a timezone marker.
+
+Reject invalid createdAt strings.
+
+3.7 Fixture update
+
+Update test/fixtures/host-feedback/project-development-missing-test-evidence.json to version 0.44.1.
+
+Keep it metadata-only.
+
+Keep the same story:
+
+- host partial claim
+- missing deterministic test evidence
+- repair_required feedback
+- repair instruction asks for compact verification evidence
+- canFinalize false
+
+4. Required Tests
+
+Add or update tests proving:
+
+- contract version is 0.44.1
+- valid HostStepRequest validates
+- HostStepRequest rejects invalid createdAt
 - HostStepRequest rejects raw content sentinel strings
 - HostStepRequest rejects unknown fields
 - GateFeedbackPacket validates
 - GateFeedbackPacket requires noRuntimeProofBehavior true
 - GateFeedbackPacket rejects unknown fields
-- blocking open feedback makes loopState.canFinalize false
-- continue_allowed requires no blocking open items
-- repair_required requires at least one open item
-- human_review_required requires at least one human_review item
-- blocked requires at least one blocked item
+- canFinalize true is rejected when any blocking item is open
+- canFinalize true is rejected when any blocking item is blocked
+- canFinalize true is rejected when any blocking item is deferred
+- continue_allowed rejects open items
+- continue_allowed rejects blocked items
+- repair_required requires an open item
+- repair_required requires an open item with a repair instruction
+- human_review_required requires an open human_review item
+- human_review_required requires humanApprovalRequired true
+- blocked requires a blocked item
+- blocked requires resumeAllowed false
+- blocked requires canFinalize false
 - repair instruction ids referenced by items exist
-- missing evidence ids are compact identifiers, not raw content
+- repair instruction obligationId must match the item obligationId
+- loop state obligation lists match item statuses
+- missing evidence ids are compact identifiers
+- fixture validates
 - feedback loop contract exports from central contracts index
 - software benchmark totals remain stable
 - cross-domain benchmark totals remain stable
 
-11. Metadata-only Fixture
-
-Add a small fixture for one in-progress project development task.
-
-Suggested path:
-
-- test/fixtures/host-feedback/project-development-missing-test-evidence.json
-
-The fixture should show:
-
-- host made a partial completion claim
-- typecheck or test evidence is missing
-- feedback packet returns repair_required
-- repair instruction asks for deterministic test evidence
-- canFinalize is false
-
-This fixture must not affect current benchmark totals.
-
-12. Verification
+5. Verification
 
 Before completion, run:
 
@@ -240,8 +173,8 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-13. Commit
+6. Commit
 
-Commit only after all required contract work is implemented and all verification commands pass.
+Commit only after all required repairs are implemented and all verification commands pass.
 
-Use a concise v0.44 host feedback loop contract commit message.
+Use a concise v0.44.1 host feedback contract invariant cleanup commit message.
