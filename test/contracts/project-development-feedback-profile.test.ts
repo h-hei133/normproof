@@ -1,6 +1,7 @@
-import { readFile, readdir } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { expectFeedbackMetadataExcluded } from "./proof-surface-fixture.js";
 import {
   PROJECT_DEVELOPMENT_FEEDBACK_PROFILE_ID,
   parseProjectDevelopmentFeedbackProfileText,
@@ -8,7 +9,6 @@ import {
 } from "../../src/contracts/proof/project-development-feedback-profile-contracts.js";
 import { HOST_FEEDBACK_CONTRACT_VERSION } from "../../src/contracts/proof/host-feedback-contracts.js";
 
-const repoRoot = resolve(".");
 const profilePath = "norm-packs/project-development-v0/feedback-profile.json";
 const rawCommandOutputSentinel = String.fromCodePoint(
   82, 65, 87, 95, 67, 79, 77, 77, 65, 78, 68, 95, 79, 85, 84, 80, 85, 84, 95, 83, 69, 78, 84, 73, 78, 69, 76
@@ -17,32 +17,6 @@ const rawCommandOutputSentinel = String.fromCodePoint(
 async function readProfile() {
   const text = await readFile(resolve(profilePath), "utf8");
   return parseProjectDevelopmentFeedbackProfileText(text);
-}
-
-function collectRequiredEvidence(value: unknown, output: Set<string>): void {
-  if (Array.isArray(value)) {
-    for (const item of value) collectRequiredEvidence(item, output);
-    return;
-  }
-  if (typeof value !== "object" || value === null) return;
-  for (const [key, nested] of Object.entries(value)) {
-    if (key === "requiredEvidence") {
-      if (typeof nested === "string") output.add(nested);
-      if (Array.isArray(nested)) {
-        for (const item of nested) {
-          if (typeof item === "string") output.add(item);
-        }
-      }
-    }
-    collectRequiredEvidence(nested, output);
-  }
-}
-
-async function generatedArtifactDirs(root: string): Promise<string[]> {
-  const entries = await readdir(root, { withFileTypes: true }).catch((error: unknown) => {
-    throw new Error(`Expected tracked generated artifacts at ${root}; run benchmark commands explicitly if they are missing. Cause: ${String(error)}`);
-  });
-  return entries.filter((entry) => entry.isDirectory()).map((entry) => join(root, entry.name, "artifacts")).sort();
 }
 
 describe("v0.45 - project development feedback profile", () => {
@@ -157,7 +131,7 @@ describe("v0.45 - project development feedback profile", () => {
     expect(() => validateProjectDevelopmentFeedbackProfile(bad)).toThrow("severity must match target obligation");
   });
 
-  it("does not enter tracked benchmark ledger or context-bundle proof surfaces", async () => {
+  it("does not enter tracked ledger or context-bundle proof surfaces", async () => {
     const profile = await readProfile();
     const forbiddenIds = new Set([
       profile.profileId,
@@ -166,42 +140,6 @@ describe("v0.45 - project development feedback profile", () => {
       ...profile.feedbackTemplates.map((template) => template.id)
     ]);
 
-    const artifactDirs = [
-      ...(await generatedArtifactDirs(resolve("test/benchmark/generated/cases"))),
-      ...(await generatedArtifactDirs(resolve("test/benchmark/generated/cross-domain")))
-    ];
-    expect(artifactDirs.length).toBeGreaterThan(0);
-
-    for (const artifactDir of artifactDirs) {
-      const ledger = JSON.parse(await readFile(join(artifactDir, "ledger.json"), "utf8")) as {
-        evidenceRegistry?: { items?: Array<{ id?: string }> };
-        evidenceBindings?: Array<{ evidenceId?: string; evidenceIds?: string[] }>;
-      };
-      const ledgerSurfaceIds = new Set([
-        ...(ledger.evidenceRegistry?.items ?? []).map((item) => item.id).filter((id): id is string => typeof id === "string"),
-        ...(ledger.evidenceBindings ?? []).flatMap((binding) => [
-          ...(typeof binding.evidenceId === "string" ? [binding.evidenceId] : []),
-          ...(binding.evidenceIds ?? [])
-        ])
-      ]);
-
-      const contextBundle = JSON.parse(await readFile(join(artifactDir, "context-bundle.json"), "utf8")) as {
-        evidenceCards?: Array<{ evidenceId?: string; closesOrSupportsIds?: string[] }>;
-      };
-      const requiredEvidence = new Set<string>();
-      collectRequiredEvidence(contextBundle, requiredEvidence);
-      const evidenceCardSurfaceIds = new Set(
-        (contextBundle.evidenceCards ?? []).flatMap((card) => [
-          ...(typeof card.evidenceId === "string" ? [card.evidenceId] : []),
-          ...(card.closesOrSupportsIds ?? [])
-        ])
-      );
-
-      for (const forbiddenId of forbiddenIds) {
-        expect(ledgerSurfaceIds.has(forbiddenId), `${artifactDir} ledger ${forbiddenId}`).toBe(false);
-        expect(evidenceCardSurfaceIds.has(forbiddenId), `${artifactDir} context evidenceCards ${forbiddenId}`).toBe(false);
-        expect(requiredEvidence.has(forbiddenId), `${artifactDir} context requiredEvidence ${forbiddenId}`).toBe(false);
-      }
-    }
+    await expectFeedbackMetadataExcluded(forbiddenIds);
   });
 });

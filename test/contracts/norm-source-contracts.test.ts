@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { readFile, readdir } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import {
+  collectFeedbackMetadataProofSurfaceIds,
+  readFeedbackMetadataProofSurfaceFixture
+} from "./proof-surface-fixture.js";
 import {
   parseDataAnalysisReviewV1ProposalText,
   validateDataAnalysisReviewV1Proposal,
@@ -45,25 +49,6 @@ async function readRealReviewV1Proposal() {
   return parsed!;
 }
 
-function collectRequiredEvidence(value: unknown, output: Set<string>): void {
-  if (Array.isArray(value)) {
-    for (const item of value) collectRequiredEvidence(item, output);
-    return;
-  }
-  if (typeof value !== "object" || value === null) return;
-  for (const [key, nested] of Object.entries(value)) {
-    if (key === "requiredEvidence") {
-      if (typeof nested === "string") output.add(nested);
-      if (Array.isArray(nested)) {
-        for (const item of nested) {
-          if (typeof item === "string") output.add(item);
-        }
-      }
-    }
-    collectRequiredEvidence(nested, output);
-  }
-}
-
 function collectProposalSurfaceIds(proposal: { profileId: string; proposedObligations: Array<{ id: string }>; gateDesign: Array<{ id: string }>; benchmarkExpansionPlan: { caseIdeas: Array<{ id: string }> } }): Set<string> {
   return new Set([
     proposal.profileId,
@@ -71,25 +56,6 @@ function collectProposalSurfaceIds(proposal: { profileId: string; proposedObliga
     ...proposal.gateDesign.map((gate) => gate.id),
     ...proposal.benchmarkExpansionPlan.caseIdeas.map((idea) => idea.id)
   ]);
-}
-
-async function dataAnalysisReviewArtifactDirs(): Promise<string[]> {
-  const root = resolve("test/benchmark/generated/cross-domain");
-  const entries = await readdir(root, { withFileTypes: true }).catch((error: unknown) => {
-    throw new Error(
-      `Expected tracked cross-domain benchmark artifacts at ${root}; run npm run benchmark:cross-domain explicitly if they are missing. Cause: ${String(error)}`
-    );
-  });
-  const artifactDirs = entries
-    .filter((entry) => entry.isDirectory() && entry.name.startsWith("data-analysis-review-"))
-    .map((entry) => join(root, entry.name, "artifacts"))
-    .sort();
-  if (artifactDirs.length < 8) {
-    throw new Error(
-      `Expected at least 8 tracked data-analysis-review generated artifact directories at ${root}; found ${artifactDirs.length}. Run npm run benchmark:cross-domain explicitly to refresh them.`
-    );
-  }
-  return artifactDirs;
 }
 
 function getValidMockPack() {
@@ -336,37 +302,16 @@ describe("norm source pack contracts", () => {
     expect(() => validateDataAnalysisReviewV1Proposal(proposal, sourcePack)).toThrow("does not target obligation");
   });
 
-  it("proposal ids stay out of proof evidence surfaces across generated data-analysis-review cases", async () => {
+  it("proposal ids stay out of tracked proof evidence surfaces", async () => {
     const proposal = await readRealReviewV1Proposal();
     const proposalSurfaceIds = collectProposalSurfaceIds(proposal);
-    const artifactDirs = await dataAnalysisReviewArtifactDirs();
-    expect(artifactDirs.length).toBeGreaterThanOrEqual(8);
+    const fixture = await readFeedbackMetadataProofSurfaceFixture();
+    const { ledgerSurfaceIds, evidenceCardSurfaceIds, requiredEvidence } = collectFeedbackMetadataProofSurfaceIds(fixture);
 
-    for (const artifactDir of artifactDirs) {
-      const ledger = JSON.parse(await readFile(join(artifactDir, "ledger.json"), "utf8"));
-      const contextBundle = JSON.parse(await readFile(join(artifactDir, "context-bundle.json"), "utf8"));
-      const registeredIds = new Set<string>();
-      for (const item of ledger.evidenceRegistry?.items ?? []) {
-        if (typeof item.id === "string") registeredIds.add(item.id);
-      }
-      const bindingIds = new Set<string>();
-      for (const binding of ledger.evidenceBindings ?? []) {
-        if (typeof binding.evidenceId === "string") bindingIds.add(binding.evidenceId);
-      }
-      const evidenceCardIds = new Set<string>();
-      for (const card of contextBundle.evidenceCards ?? []) {
-        if (typeof card.id === "string") evidenceCardIds.add(card.id);
-        if (typeof card.evidenceId === "string") evidenceCardIds.add(card.evidenceId);
-      }
-      const requiredIds = new Set<string>();
-      collectRequiredEvidence(contextBundle, requiredIds);
-
-      for (const proposalId of proposalSurfaceIds) {
-        expect(registeredIds.has(proposalId)).toBe(false);
-        expect(bindingIds.has(proposalId)).toBe(false);
-        expect(evidenceCardIds.has(proposalId)).toBe(false);
-        expect(requiredIds.has(proposalId)).toBe(false);
-      }
+    for (const proposalId of proposalSurfaceIds) {
+      expect(ledgerSurfaceIds.has(proposalId)).toBe(false);
+      expect(evidenceCardSurfaceIds.has(proposalId)).toBe(false);
+      expect(requiredEvidence.has(proposalId)).toBe(false);
     }
   });
 
@@ -617,31 +562,14 @@ describe("norm source pack contracts", () => {
     const pack = parseNormSourcePackText(content);
     expect(pack).toBeDefined();
 
-    const ledgerPath = resolve("test/benchmark/generated/cross-domain/data-analysis-review-missing-data-dictionary/artifacts/ledger.json");
-    const ledger = JSON.parse(await readFile(ledgerPath, "utf8"));
-
-    // Parse evidenceRegistry entries by id
-    const registeredIds = new Set<string>();
-    if (ledger.evidenceRegistry && Array.isArray(ledger.evidenceRegistry)) {
-      for (const entry of ledger.evidenceRegistry) {
-        if (entry.id) registeredIds.add(entry.id);
-      }
-    }
-    // Parse evidenceBindings by evidenceId
-    const bindingIds = new Set<string>();
-    if (ledger.evidenceBindings && Array.isArray(ledger.evidenceBindings)) {
-      for (const binding of ledger.evidenceBindings) {
-        if (binding.evidenceId) bindingIds.add(binding.evidenceId);
-      }
-    }
+    const fixture = await readFeedbackMetadataProofSurfaceFixture();
+    const { ledgerSurfaceIds } = collectFeedbackMetadataProofSurfaceIds(fixture);
 
     for (const sc of pack!.sourceCards) {
-      expect(registeredIds.has(sc.id)).toBe(false);
-      expect(bindingIds.has(sc.id)).toBe(false);
+      expect(ledgerSurfaceIds.has(sc.id)).toBe(false);
     }
     for (const na of pack!.normAtoms) {
-      expect(registeredIds.has(na.id)).toBe(false);
-      expect(bindingIds.has(na.id)).toBe(false);
+      expect(ledgerSurfaceIds.has(na.id)).toBe(false);
     }
   });
 
@@ -651,70 +579,32 @@ describe("norm source pack contracts", () => {
     const pack = parseNormSourcePackText(content);
     expect(pack).toBeDefined();
 
-    const ctxPath = resolve("test/benchmark/generated/cross-domain/data-analysis-review-missing-data-dictionary/artifacts/context-bundle.json");
-    const ctx = JSON.parse(await readFile(ctxPath, "utf8"));
-
-    const evidenceCardIds = new Set<string>();
-    if (ctx.evidenceCards && Array.isArray(ctx.evidenceCards)) {
-      for (const card of ctx.evidenceCards) {
-        if (card.id) evidenceCardIds.add(card.id);
-      }
-    }
-
-    // Collect requiredEvidence from proofGapCards and evidenceCards
-    const requiredIds = new Set<string>();
-    for (const arr of [ctx.evidenceCards ?? [], ctx.proofGapCards ?? []]) {
-      for (const item of arr) {
-        if (item.requiredEvidence && Array.isArray(item.requiredEvidence)) {
-          for (const eid of item.requiredEvidence) requiredIds.add(eid);
-        }
-      }
-    }
+    const fixture = await readFeedbackMetadataProofSurfaceFixture();
+    const { evidenceCardSurfaceIds, requiredEvidence } = collectFeedbackMetadataProofSurfaceIds(fixture);
 
     for (const sc of pack!.sourceCards) {
-      expect(evidenceCardIds.has(sc.id)).toBe(false);
-      expect(requiredIds.has(sc.id)).toBe(false);
+      expect(evidenceCardSurfaceIds.has(sc.id)).toBe(false);
+      expect(requiredEvidence.has(sc.id)).toBe(false);
     }
     for (const na of pack!.normAtoms) {
-      expect(evidenceCardIds.has(na.id)).toBe(false);
-      expect(requiredIds.has(na.id)).toBe(false);
+      expect(evidenceCardSurfaceIds.has(na.id)).toBe(false);
+      expect(requiredEvidence.has(na.id)).toBe(false);
     }
   });
 
-  it("source pack ids stay out of proof evidence surfaces across generated data-analysis-review cases", async () => {
+  it("source pack ids stay out of tracked proof evidence surfaces", async () => {
     const pack = await readRealSourcePack();
     const sourcePackIds = new Set([
       ...pack.sourceCards.map((source) => source.id),
       ...pack.normAtoms.map((atom) => atom.id)
     ]);
-    const artifactDirs = await dataAnalysisReviewArtifactDirs();
-    expect(artifactDirs.length).toBeGreaterThanOrEqual(8);
+    const fixture = await readFeedbackMetadataProofSurfaceFixture();
+    const { ledgerSurfaceIds, evidenceCardSurfaceIds, requiredEvidence } = collectFeedbackMetadataProofSurfaceIds(fixture);
 
-    for (const artifactDir of artifactDirs) {
-      const ledger = JSON.parse(await readFile(join(artifactDir, "ledger.json"), "utf8"));
-      const contextBundle = JSON.parse(await readFile(join(artifactDir, "context-bundle.json"), "utf8"));
-      const registeredIds = new Set<string>();
-      for (const item of ledger.evidenceRegistry?.items ?? []) {
-        if (typeof item.id === "string") registeredIds.add(item.id);
-      }
-      const bindingIds = new Set<string>();
-      for (const binding of ledger.evidenceBindings ?? []) {
-        if (typeof binding.evidenceId === "string") bindingIds.add(binding.evidenceId);
-      }
-      const evidenceCardIds = new Set<string>();
-      for (const card of contextBundle.evidenceCards ?? []) {
-        if (typeof card.id === "string") evidenceCardIds.add(card.id);
-        if (typeof card.evidenceId === "string") evidenceCardIds.add(card.evidenceId);
-      }
-      const requiredIds = new Set<string>();
-      collectRequiredEvidence(contextBundle, requiredIds);
-
-      for (const sourcePackId of sourcePackIds) {
-        expect(registeredIds.has(sourcePackId)).toBe(false);
-        expect(bindingIds.has(sourcePackId)).toBe(false);
-        expect(evidenceCardIds.has(sourcePackId)).toBe(false);
-        expect(requiredIds.has(sourcePackId)).toBe(false);
-      }
+    for (const sourcePackId of sourcePackIds) {
+      expect(ledgerSurfaceIds.has(sourcePackId)).toBe(false);
+      expect(evidenceCardSurfaceIds.has(sourcePackId)).toBe(false);
+      expect(requiredEvidence.has(sourcePackId)).toBe(false);
     }
   });
 });

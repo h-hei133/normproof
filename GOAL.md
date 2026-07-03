@@ -1,25 +1,18 @@
-# v0.49 Goal: Host Feedback Loop Harness
+# v0.50 Goal: CI Failure Cleanup
 
-NormProof v0.49 should add a pure host feedback loop harness for project development feedback.
+NormProof v0.50 should fix the current CI failures before any adapter boundary work.
 
-This milestone extends the v0.48.1 two-step exchange into a test-level multi-step loop.
+This milestone is a stability cleanup patch.
 
 This is not active loop execution.
 
 1. Purpose
 
-Show a deterministic multi-step host feedback loop:
+Restore CI health after the project development feedback test work and direction docs commit.
 
-- step 1 has typecheck, test, and benchmark evidence missing
-- NormProof returns repair_required feedback
-- step 2 fixes only typecheck evidence
-- NormProof returns repair_required feedback again for the remaining test and benchmark evidence
-- step 3 fixes all requested verification evidence
-- NormProof returns continue_allowed feedback
+The likely failure is that some contract tests read test/benchmark/generated artifacts during npm test, but that directory is ignored and does not exist in a clean CI checkout.
 
-The goal is to model repeated host repair attempts without connecting to runtime execution.
-
-The harness must stay pure and test-only in effect.
+This version should make npm test pass in a clean checkout without requiring benchmark commands to run first.
 
 2. Hard Boundaries
 
@@ -47,207 +40,136 @@ Do not add active runtime verifier behavior.
 
 Do not add active project-development enforcement.
 
-Do not add file scanning in the harness.
+Do not add file scanning in builders or harnesses.
 
-Do not execute commands in the harness.
+Do not execute commands inside contract tests as hidden setup.
 
-Do not read or write files in the harness.
+Do not read ignored generated benchmark artifacts from contract tests.
 
-Do not let harness metadata become proof evidence.
+Do not let feedback metadata become proof evidence.
 
-Do not write harness metadata into ledger evidenceRegistry or evidenceBindings.
-
-Do not let harness-produced packet ids, item ids, repair ids, profile ids, template ids, or loop ids close current obligations.
+Do not write feedback metadata into ledger evidenceRegistry or evidenceBindings.
 
 Do not add a server, daemon, database, UI, network service, or heavy dependency.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Harness
+3. CI Failure Investigation
 
-Add a pure loop harness.
+Inspect the current CI failure if logs are available.
+
+Confirm whether npm test fails before benchmark commands run.
+
+Confirm whether failures come from project development feedback contract tests reading:
+
+- test/benchmark/generated/cases
+- test/benchmark/generated/cross-domain
+
+If CI logs are not accessible, proceed with the cleanup below because the repository currently ignores test/benchmark/generated.
+
+4. Required Cleanup
+
+4.1 Remove ignored generated artifact dependency from contract tests.
+
+Update project development feedback contract tests so they no longer read test/benchmark/generated.
+
+Affected tests likely include:
+
+- test/contracts/project-development-feedback-profile.test.ts
+- test/contracts/project-development-feedback-packet-fixture.test.ts
+- test/contracts/project-development-feedback-packet-builder.test.ts
+- test/contracts/project-development-feedback-exchange-harness.test.ts
+- test/contracts/project-development-feedback-loop-harness.test.ts
+
+Remove local helpers that read generated artifact directories from these contract tests.
+
+Do not replace them with benchmark runner execution.
+
+4.2 Add a tracked proof surface fixture.
+
+Add a small tracked fixture for proof surface exclusion tests.
 
 Suggested path:
 
-- src/contracts/proof/project-development-feedback/loop-harness.ts
+- test/fixtures/proof-surfaces/feedback-metadata-exclusion/ledger.json
+- test/fixtures/proof-surfaces/feedback-metadata-exclusion/context-bundle.json
 
-Add central export if consistent with existing proof contract exports.
+The fixture must be minimal and stable.
 
-The harness should expose:
+The fixture should include normal non-feedback evidence ids.
 
-- PROJECT_DEVELOPMENT_FEEDBACK_LOOP_HARNESS_VERSION
-- ProjectDevelopmentFeedbackLoopInput
-- ProjectDevelopmentFeedbackLoopResult
-- runProjectDevelopmentFeedbackLoop
+The fixture must not include project development feedback profile ids, template ids, packet ids, item ids, repair ids, request ids, run ids, loop ids, harness versions, or builder versions.
 
-Use loop harness version 0.49.
+4.3 Use the tracked fixture in contract tests.
 
-Input shape:
+Update proof surface exclusion tests to read the tracked fixture instead of ignored generated benchmark artifacts.
 
-- loopHarnessVersion
-- profile
-- requests
-- packetIdPrefix
-- firstIteration
-- maxRetryHint
+Each test should keep checking the same forbidden ids as before, but against the tracked fixture.
 
-Result shape:
+The tests must still check:
 
-- loopHarnessVersion
-- packets
-- terminalStatus
-- finalCanFinalize
+- ledger evidenceRegistry
+- ledger evidenceBindings
+- context bundle evidenceCards
+- context bundle requiredEvidence
 
-4. Required Loop Rules
+4.4 Keep benchmark totals stable.
 
-The harness must reject:
+Keep benchmark total assertions where they already use tracked summary files.
 
-- loopHarnessVersion other than 0.49
-- invalid profile
-- fewer than two requests
-- invalid request
-- requests with different runId
-- requests with different loopId
-- request stepIndex that does not strictly increase
-- request createdAt order that goes backward
-- a request after a continue_allowed packet has already been produced
-- a request with open obligations but no applicable repair template
-- a final request that still produces repair_required
-- invalid packet output
+Do not change expected totals:
 
-5. Template Selection Rules
+- software total 6, proven 2, not proven 3, failed 1
+- cross-domain total 23, proven 4, not proven 18, failed 1
 
-The loop harness must select repair templates automatically.
+4.5 Update direction docs only where necessary.
 
-For each request, use project development profile feedback templates whose:
+The direction docs are already in the repository.
 
-- obligationId is in request.openObligationIds
-- every missingEvidenceId is present in request.evidenceSummary with present false and status missing
+Do not rewrite them broadly.
 
-If selected templates are not empty:
+Update the implementation plan only if it still says v0.50 is document fixation.
 
-- call buildProjectDevelopmentFeedbackPacket
-- status must be repair_required
-- canFinalize must be false
+v0.50 should now be CI failure cleanup.
 
-If selected templates are empty and request.openObligationIds is empty:
+Keep v0.51 and later planning aligned with adapter boundary, evidence handoff, adapter shell harness, and self-development dry run.
 
-- produce continue_allowed packet
-- canFinalize must be true
-- items must be empty
-- repairInstructions must be empty
+5. Required Tests
 
-If selected templates are empty and request.openObligationIds is not empty:
+Add or update tests proving:
 
-- reject with a clear error
+- npm test no longer depends on test/benchmark/generated
+- project development feedback contract tests do not import or run benchmark runners as hidden setup
+- proof surface exclusion still checks ledger evidenceRegistry
+- proof surface exclusion still checks ledger evidenceBindings
+- proof surface exclusion still checks context bundle evidenceCards
+- proof surface exclusion still checks context bundle requiredEvidence
+- tracked proof surface fixture validates the exclusion checks
+- benchmark totals remain stable
+- direction docs still exist under docs/architecture/normproof_direction_docs_v049
+- direction docs index links the expected files
+- implementation plan identifies v0.50 as CI failure cleanup if updated
 
-6. Packet Rules
+6. Verification
 
-Packet ids must be deterministic:
+Before completion, run from a clean checkout state if possible:
 
-- packetIdPrefix plus iteration number is acceptable
-
-Repair packets must be produced by buildProjectDevelopmentFeedbackPacket.
-
-Continue packet must be constructed by the loop harness and must validate with validateGateFeedbackPacket.
-
-Continue packet must have:
-
-- status continue_allowed
-- noRuntimeProofBehavior true
-- items empty
-- repairInstructions empty
-- loopState.openObligationIds empty
-- loopState.blockedObligationIds empty
-- loopState.deferredObligationIds empty
-- loopState.canFinalize true
-- resumePolicy.resumeAllowed true
-- resumePolicy.nextExpectedAction finalize_or_continue
-- resumePolicy.requiredEvidenceBeforeRetry empty
-- resumePolicy.humanApprovalRequired false
-
-7. Required Test Scenario
-
-Use the existing v0.46 fixture as step 1.
-
-The loop test should read:
-
-- norm-packs/project-development-v0/feedback-profile.json
-- test/fixtures/project-development-feedback/missing-verification-evidence-packet.json
-
-Create step 2 in the test by copying the fixture hostStepRequest and changing compact metadata:
-
-- requestId changes
-- stepIndex increases
-- typecheck evidence is present
-- test evidence remains missing
-- benchmark evidence remains missing
-- typecheck_evidence_present is removed from openObligationIds
-- test_evidence_present and benchmark_evidence_present remain open
-
-Create step 3 in the test by copying step 2 and changing compact metadata:
-
-- requestId changes again
-- stepIndex increases again
-- test evidence is present
-- benchmark evidence is present
-- openObligationIds is empty
-
-Do not write new fixtures unless tests become clearer with a small fixture.
-
-8. Required Tests
-
-Add tests proving:
-
-- project development feedback profile validates
-- v0.46 fixture still validates
-- loop harness version is 0.49
-- exchange harness version remains 0.48.1
-- builder version remains 0.47
-- profile version remains 0.45
-- host feedback contract version remains 0.44.1
-- loop harness exports from central contracts index
-- step 1 packet is repair_required with three feedback items
-- step 1 packet requires typecheck, test, and benchmark evidence
-- step 2 packet is repair_required with two feedback items
-- step 2 packet no longer requires typecheck evidence
-- step 2 packet still requires test and benchmark evidence
-- step 3 packet is continue_allowed
-- step 3 packet has canFinalize true
-- step 3 packet has no feedback items
-- step 3 packet has no repair instructions
-- finalCanFinalize is true
-- terminalStatus is continue_allowed
-- requests must share runId
-- requests must share loopId
-- request stepIndex must strictly increase
-- request createdAt order must not go backward
-- no request may appear after continue_allowed
-- open obligations without applicable repair templates are rejected
-- final request that still produces repair_required is rejected
-- loop harness and fixture ids do not enter ledger evidenceRegistry or evidenceBindings
-- loop harness and fixture ids do not enter context bundle evidenceCards or requiredEvidence fields
-- no contract test imports or runs benchmark runners as hidden setup
-- software benchmark totals remain stable
-- cross-domain benchmark totals remain stable
-
-9. Verification
-
-Before completion, run:
-
+- npm ci
 - npm run typecheck
 - npm test
-- npm run benchmark:cross-domain
 - npm run benchmark:run
+- npm run benchmark:cross-domain
 - git diff --check
 - git diff --cached --check
+
+Also run a targeted check proving test/benchmark/generated is absent or not needed before npm test.
 
 All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-10. Commit
+7. Commit
 
-Commit only after all required loop harness work is implemented and all verification commands pass.
+Commit only after all required cleanup is implemented and all verification commands pass.
 
-Use a concise v0.49 host feedback loop harness commit message.
+Use a concise v0.50 CI failure cleanup commit message.

@@ -1,0 +1,20 @@
+{
+  "evidenceCards": [
+    {
+      "evidenceId": "software_context_card",
+      "closesOrSupportsIds": [
+        "software_context_support"
+      ]
+    }
+  ],
+  "requiredEvidence": [
+    "software_required_evidence"
+  ],
+  "sections": [
+    {
+      "requiredEvidence": [
+        "software_nested_required_evidence"
+      ]
+    }
+  ]
+}

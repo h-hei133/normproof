@@ -21,7 +21,7 @@
 - 04_target_design.md
   - 描述 Host Feedback Loop 的目标设计、数据流、核心对象和状态变化。
 - 05_next_implementation_plan.md
-  - 给出 v0.50 之后的实现计划，重点从文档固定走向 adapter boundary。
+  - 给出 v0.50 之后的实现计划，先恢复 CI 健康，再走向 adapter boundary。
 - 06_agent_execution_rules.md
   - 给 agent 使用的执行规范、验收清单、漂移检查。
 

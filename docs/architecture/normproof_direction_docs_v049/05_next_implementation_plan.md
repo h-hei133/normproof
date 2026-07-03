@@ -6,22 +6,23 @@
 
 重点应该从 test-level loop harness 走向 host adapter boundary。
 
-## v0.50：Document set adoption
+## v0.50：CI failure cleanup
 
-目标：把这组方向文档纳入项目。
+目标：先恢复 CI 健康，移除 contract tests 对 ignored generated benchmark artifacts 的依赖。
 
 建议动作：
 
-- 新增 docs/project-development-feedback/ 下的文档集。
+- 将 project development feedback proof-surface exclusion tests 改为读取 tracked fixture。
+- 不在 contract tests 中运行 benchmark runner 作为 hidden setup。
 - 保持文档不参与 proof evidence。
-- 增加一个轻量测试，确认关键文档存在。
+- 增加轻量测试，确认 clean checkout 不需要 test/benchmark/generated。
 - 不改 runtime。
 - 不改 benchmark totals。
 
 验收标准：
 
-- 文档说明方向、原则、当前状态、目标设计、后续计划。
-- 文档不写入 ledger 或 context bundle proof surfaces。
+- npm test 不依赖 ignored generated benchmark artifacts。
+- feedback metadata 不写入 ledger 或 context bundle proof surfaces。
 - benchmark totals 不变。
 
 ## v0.51：Host Feedback Adapter Boundary Contract
@@ -116,12 +117,12 @@
 
 ## 当前最推荐的下一步
 
-先做 v0.50 document set adoption。
+先做 v0.50 CI failure cleanup。
 
 原因：
 
-- 用户已经指出方向容易走一步看一步。
-- v0.49 已经有足够技术基础。
-- 如果不先固定文档，v0.51 之后很容易继续漂移。
+- 当前 CI 需要先恢复健康。
+- v0.49 已经有足够 test-level loop harness 基础。
+- v0.51 之后再进入 adapter boundary，避免在红 CI 上继续扩展。
 
-v0.50 不应该新增大能力，只应该把方向固定下来。
+v0.50 不应该新增大能力，只应该完成 CI cleanup 并保持 v0.51 之后方向不变。

@@ -1,0 +1,23 @@
+{
+  "evidenceRegistry": {
+    "items": [
+      {
+        "id": "software_evidence_alpha"
+      },
+      {
+        "id": "software_evidence_beta"
+      }
+    ]
+  },
+  "evidenceBindings": [
+    {
+      "evidenceId": "software_evidence_alpha"
+    },
+    {
+      "evidenceIds": [
+        "software_evidence_beta",
+        "software_verification_result"
+      ]
+    }
+  ]
+}
