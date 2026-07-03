@@ -1,7 +1,7 @@
 {
   "hostStepRequest": {
     "contract": "normproof.host-feedback-loop",
-    "version": "0",
+    "version": "0.44.1",
     "requestId": "request-project-development-1",
     "runId": "run-project-development-1",
     "loopId": "loop-project-development-1",
@@ -39,7 +39,7 @@
   },
   "gateFeedbackPacket": {
     "contract": "normproof.host-feedback-loop",
-    "version": "0",
+    "version": "0.44.1",
     "packetId": "packet-project-development-1",
     "requestId": "request-project-development-1",
     "runId": "run-project-development-1",

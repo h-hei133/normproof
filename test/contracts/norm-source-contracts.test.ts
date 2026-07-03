@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, access } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { runCrossDomainBenchmark } from "../benchmark/runners/cross-domain-runner.js";
 import {
   parseDataAnalysisReviewV1ProposalText,
   validateDataAnalysisReviewV1Proposal,
@@ -75,6 +76,11 @@ function collectProposalSurfaceIds(proposal: { profileId: string; proposedObliga
 
 async function dataAnalysisReviewArtifactDirs(): Promise<string[]> {
   const root = resolve("test/benchmark/generated/cross-domain");
+  try {
+    await access(root);
+  } catch {
+    await runCrossDomainBenchmark();
+  }
   const entries = await readdir(root, { withFileTypes: true });
   return entries
     .filter((entry) => entry.isDirectory() && entry.name.startsWith("data-analysis-review-"))

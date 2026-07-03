@@ -123,11 +123,16 @@ async function readJson(path: string): Promise<unknown> {
   return JSON.parse(await readFile(join(repoRoot, path), "utf8")) as unknown;
 }
 
-describe("v0.44 - Host Feedback Loop contract", () => {
+describe("v0.44.1 - Host Feedback Loop contract", () => {
   it("validates a compact HostStepRequest", () => {
     expect(validateHostStepRequest(validHostStepRequest())).toEqual(validHostStepRequest());
   });
 
+  it("rejects HostStepRequest without timezone marker in createdAt", () => {
+    const bad = validHostStepRequest();
+    bad.createdAt = "2026-07-03T00:00:00"; // missing timezone marker
+    expect(() => validateHostStepRequest(bad)).toThrow("ISO timestamp string with a timezone marker");
+  });
   it("rejects HostStepRequest raw content sentinel strings", () => {
     const bad = validHostStepRequest();
     bad.hostClaim.summary = rawCommandOutputSentinel;
@@ -170,16 +175,43 @@ describe("v0.44 - Host Feedback Loop contract", () => {
     expect(() => validateGateFeedbackPacket({ ...validGateFeedbackPacket(), evidenceRegistry: {} })).toThrow("unknown field");
   });
 
-  it("rejects canFinalize true while a blocking feedback item is open", () => {
+  it("rejects canFinalize true when any blocking item is not satisfied", () => {
     const bad = validGateFeedbackPacket();
     bad.loopState.canFinalize = true;
-    expect(() => validateGateFeedbackPacket(bad)).toThrow("canFinalize");
+    bad.items[0].status = "blocked"; // blocked blocking item must prevent finalization
+    expect(() => validateGateFeedbackPacket(bad)).toThrow("canFinalize must be false");
+  });
+
+  it("requires loopState list consistency with item statuses", () => {
+    const bad = validGateFeedbackPacket();
+    bad.loopState.openObligationIds = []; // open item test_evidence_present is not in list
+    expect(() => validateGateFeedbackPacket(bad)).toThrow("openObligationIds");
+  });
+
+  it("rejects canFinalize true when blockedObligationIds is non-empty", () => {
+    const bad = validGateFeedbackPacket();
+    bad.items[0].status = "satisfied";
+    bad.loopState.satisfiedObligationIds = ["test_evidence_present"];
+    bad.loopState.blockedObligationIds = ["test_evidence_present"];
+    bad.loopState.openObligationIds = [];
+    bad.loopState.canFinalize = true; // blocked obligation exists but canFinalize is true
+    expect(() => validateGateFeedbackPacket(bad)).toThrow("blockedObligationIds");
   });
 
   it("requires continue_allowed packets to have no open blocking items", () => {
     const bad = validGateFeedbackPacket();
     bad.status = "continue_allowed";
     expect(() => validateGateFeedbackPacket(bad)).toThrow("continue_allowed");
+  });
+
+  it("requires continue_allowed to have canFinalize true when no non-blocking deferred items remain", () => {
+    const bad = validGateFeedbackPacket();
+    bad.status = "continue_allowed";
+    bad.items[0].status = "satisfied";
+    bad.loopState.openObligationIds = [];
+    bad.loopState.satisfiedObligationIds = ["test_evidence_present"];
+    bad.loopState.canFinalize = false; // no deferred items, so canFinalize must be true
+    expect(() => validateGateFeedbackPacket(bad)).toThrow("continue_allowed requires canFinalize true");
   });
 
   it("requires repair_required packets to include at least one open item", () => {
@@ -193,16 +225,59 @@ describe("v0.44 - Host Feedback Loop contract", () => {
     expect(() => validateGateFeedbackPacket(bad)).toThrow("repair_required");
   });
 
+  it("requires repair_required to have at least one open item with a repair instruction", () => {
+    const bad = validGateFeedbackPacket();
+    bad.items[0].severity = "info";
+    bad.items[0].suggestedRepairInstructionIds = []; // open item has no repair instructions
+    expect(() => validateGateFeedbackPacket(bad)).toThrow("repair_required requires at least one open item with a repair instruction");
+  });
+
   it("requires human_review_required packets to include a human review item", () => {
     const bad = validGateFeedbackPacket();
     bad.status = "human_review_required";
     expect(() => validateGateFeedbackPacket(bad)).toThrow("human_review");
   });
 
+  it("requires human_review_required to have humanApprovalRequired true", () => {
+    const bad = validGateFeedbackPacket();
+    bad.status = "human_review_required";
+    bad.items[0].severity = "human_review";
+    bad.items[0].status = "open";
+    bad.resumePolicy.humanApprovalRequired = false; // must be true
+    expect(() => validateGateFeedbackPacket(bad)).toThrow("human_review_required requires");
+  });
+
   it("requires blocked packets to include at least one blocked item", () => {
     const bad = validGateFeedbackPacket();
     bad.status = "blocked";
     expect(() => validateGateFeedbackPacket(bad)).toThrow("blocked item");
+  });
+
+  it("requires blocked to have resumeAllowed false", () => {
+    const bad = validGateFeedbackPacket();
+    bad.status = "blocked";
+    bad.items[0].status = "blocked";
+    bad.loopState.blockedObligationIds = ["test_evidence_present"];
+    bad.loopState.openObligationIds = [];
+    bad.resumePolicy.resumeAllowed = true; // must be false
+    expect(() => validateGateFeedbackPacket(bad)).toThrow("blocked requires");
+  });
+
+  it("requires open blocking or warning items to have suggested repair instructions", () => {
+    const bad = validGateFeedbackPacket();
+    bad.items.push({
+      id: "item-2",
+      obligationId: "test_evidence_present",
+      severity: "warning",
+      status: "open",
+      reasonCode: "warning_item",
+      message: "Warning message.",
+      missingEvidenceIds: [],
+      suggestedRepairInstructionIds: [], // missing suggested instruction ids
+      blockingUntilResolved: false,
+      source: "gate"
+    });
+    expect(() => validateGateFeedbackPacket(bad)).toThrow("open blocking/warning item");
   });
 
   it("rejects repair instruction references that do not exist", () => {

@@ -1,5 +1,5 @@
 export const HOST_FEEDBACK_CONTRACT_NAME = "normproof.host-feedback-loop";
-export const HOST_FEEDBACK_CONTRACT_VERSION = "0";
+export const HOST_FEEDBACK_CONTRACT_VERSION = "0.44.1";
 
 export type HostStepIntent = "progress_update" | "repair_attempt" | "finalization_attempt";
 export type HostStepEvidenceAuthority = "A0" | "A1" | "A2" | "A3" | "A4";
@@ -225,6 +225,16 @@ function requireStr(value: unknown, name: string): string {
   return value;
 }
 
+const ISO_TIMESTAMP_WITH_TZ = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+function requireIsoTimestampWithTz(value: unknown, name: string): string {
+  const str = requireStr(value, name);
+  if (!ISO_TIMESTAMP_WITH_TZ.test(str)) {
+    throw new Error(`${name} must be an ISO timestamp string with a timezone marker`);
+  }
+  return str;
+}
+
 function requireCompactText(value: unknown, name: string, maxLength = 2_000): string {
   const text = requireStr(value, name);
   if (text.length > maxLength) throw new Error(`${name} must be compact`);
@@ -365,6 +375,11 @@ function assertFeedbackPacketConsistency(packet: GateFeedbackPacket): void {
 
   const repairInstructionById = new Map(packet.repairInstructions.map((instruction) => [instruction.id, instruction]));
   for (const item of packet.items) {
+    if (item.status === "open" && (item.severity === "blocking" || item.severity === "warning")) {
+      if (item.suggestedRepairInstructionIds.length === 0) {
+        throw new Error(`GateFeedbackPacket open blocking/warning item ${item.id} must include suggested repair instruction ids`);
+      }
+    }
     for (const instructionId of item.suggestedRepairInstructionIds) {
       const instruction = repairInstructionById.get(instructionId);
       if (!instruction) {
@@ -376,21 +391,72 @@ function assertFeedbackPacketConsistency(packet: GateFeedbackPacket): void {
     }
   }
 
-  const hasOpenBlockingItem = packet.items.some((item) => item.severity === "blocking" && item.status === "open");
-  if (hasOpenBlockingItem && packet.loopState.canFinalize) {
-    throw new Error("GateFeedbackPacket loopState.canFinalize must be false while blocking feedback items are open");
+  const hasUnsatisfiedBlockingItem = packet.items.some((item) => item.severity === "blocking" && item.status !== "satisfied");
+  if (hasUnsatisfiedBlockingItem && packet.loopState.canFinalize) {
+    throw new Error("GateFeedbackPacket loopState.canFinalize must be false when any blocking item is not satisfied");
   }
-  if (packet.status === "continue_allowed" && hasOpenBlockingItem) {
-    throw new Error("GateFeedbackPacket continue_allowed requires no open blocking items");
+
+  for (const item of packet.items) {
+    if (item.status === "open" && !packet.loopState.openObligationIds.includes(item.obligationId)) {
+      throw new Error(`GateFeedbackPacket loopState.openObligationIds must include obligationId ${item.obligationId} for open item ${item.id}`);
+    }
+    if (item.status === "blocked" && !packet.loopState.blockedObligationIds.includes(item.obligationId)) {
+      throw new Error(`GateFeedbackPacket loopState.blockedObligationIds must include obligationId ${item.obligationId} for blocked item ${item.id}`);
+    }
+    if (item.status === "deferred" && !packet.loopState.deferredObligationIds.includes(item.obligationId)) {
+      throw new Error(`GateFeedbackPacket loopState.deferredObligationIds must include obligationId ${item.obligationId} for deferred item ${item.id}`);
+    }
+    if (item.status === "satisfied" && !packet.loopState.satisfiedObligationIds.includes(item.obligationId)) {
+      throw new Error(`GateFeedbackPacket loopState.satisfiedObligationIds must include obligationId ${item.obligationId} for satisfied item ${item.id}`);
+    }
   }
-  if (packet.status === "repair_required" && !packet.items.some((item) => item.status === "open")) {
-    throw new Error("GateFeedbackPacket repair_required requires at least one open item");
+
+  if (packet.loopState.blockedObligationIds.length > 0 && packet.loopState.canFinalize) {
+    throw new Error("GateFeedbackPacket loopState.canFinalize must be false when blockedObligationIds is not empty");
   }
-  if (packet.status === "human_review_required" && !packet.items.some((item) => item.severity === "human_review")) {
-    throw new Error("GateFeedbackPacket human_review_required requires at least one human_review item");
+
+  if (packet.status === "continue_allowed") {
+    if (packet.items.some((item) => item.status === "open" || item.status === "blocked")) {
+      throw new Error("GateFeedbackPacket continue_allowed requires no open or blocked items");
+    }
+    if (!packet.loopState.canFinalize) {
+      const unsatisfiedItems = packet.items.filter((item) => item.status !== "satisfied");
+      const onlyNonBlockingDeferred = unsatisfiedItems.length > 0 && unsatisfiedItems.every((item) => item.status === "deferred" && item.severity !== "blocking");
+      if (!onlyNonBlockingDeferred) {
+        throw new Error("GateFeedbackPacket continue_allowed requires canFinalize true unless only non-blocking deferred items remain");
+      }
+    }
   }
-  if (packet.status === "blocked" && !packet.items.some((item) => item.status === "blocked")) {
-    throw new Error("GateFeedbackPacket blocked requires at least one blocked item");
+  if (packet.status === "repair_required") {
+    const hasOpenItem = packet.items.some((item) => item.status === "open");
+    if (!hasOpenItem) {
+      throw new Error("GateFeedbackPacket repair_required requires at least one open item");
+    }
+    const hasOpenWithInstruction = packet.items.some((item) => item.status === "open" && item.suggestedRepairInstructionIds.length > 0);
+    if (!hasOpenWithInstruction) {
+      throw new Error("GateFeedbackPacket repair_required requires at least one open item with a repair instruction");
+    }
+  }
+  if (packet.status === "human_review_required") {
+    const hasOpenHumanReviewItem = packet.items.some((item) => item.severity === "human_review" && item.status === "open");
+    if (!hasOpenHumanReviewItem) {
+      throw new Error("GateFeedbackPacket human_review_required requires at least one open human_review item");
+    }
+    if (!packet.resumePolicy.humanApprovalRequired) {
+      throw new Error("GateFeedbackPacket human_review_required requires resumePolicy.humanApprovalRequired true");
+    }
+  }
+  if (packet.status === "blocked") {
+    const hasBlockedItem = packet.items.some((item) => item.status === "blocked");
+    if (!hasBlockedItem) {
+      throw new Error("GateFeedbackPacket blocked requires at least one blocked item");
+    }
+    if (packet.resumePolicy.resumeAllowed) {
+      throw new Error("GateFeedbackPacket blocked requires resumePolicy.resumeAllowed false");
+    }
+    if (packet.loopState.canFinalize) {
+      throw new Error("GateFeedbackPacket blocked requires canFinalize false");
+    }
   }
 }
 
@@ -417,7 +483,7 @@ export function validateHostStepRequest(data: unknown): HostStepRequest {
     evidenceSummary,
     openObligationIds: requireCompactIdArray(obj.openObligationIds, "HostStepRequest.openObligationIds"),
     hostClaim: validateHostClaim(obj.hostClaim),
-    createdAt: requireStr(obj.createdAt, "HostStepRequest.createdAt")
+    createdAt: requireIsoTimestampWithTz(obj.createdAt, "HostStepRequest.createdAt")
   };
   const json = JSON.stringify(request);
   if (json.length > 100_000) throw new Error("HostStepRequest must be compact");
