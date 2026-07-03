@@ -185,6 +185,20 @@ export {
 } from "./proof/host-feedback-contracts.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_PROFILE_VERSION,
+  PROJECT_DEVELOPMENT_FEEDBACK_PROFILE_ID,
+  type ProjectDevelopmentFeedbackProfileStatus,
+  type ProjectDevelopmentCurrentEnforcement,
+  type ProjectDevelopmentFeedbackObligation,
+  type ProjectDevelopmentFeedbackEvidenceRequirement,
+  type ProjectDevelopmentFeedbackTemplate,
+  type ProjectDevelopmentFeedbackActivationPolicy,
+  type ProjectDevelopmentFeedbackProfile,
+  validateProjectDevelopmentFeedbackProfile,
+  parseProjectDevelopmentFeedbackProfileText
+} from "./proof/project-development-feedback-profile-contracts.js";
+
+export {
   type TraceEventType,
   type TraceStatus,
   type TraceSource,

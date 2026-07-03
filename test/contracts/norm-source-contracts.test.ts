@@ -100,7 +100,7 @@ function getValidMockPack() {
         id: "source_1",
         title: "Test Source",
         sourceType: "formal_standard",
-        sourceAuthorityLevel: "S2",
+        sourceAuthorityLevel: "S0",
         maintainerOrAuthor: "Test Author",
         locator: "https://example.com",
         domainScope: "test_domain",

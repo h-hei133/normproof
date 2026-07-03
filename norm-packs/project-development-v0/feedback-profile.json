@@ -1,0 +1,369 @@
+{
+  "profileVersion": "0.45",
+  "profileId": "project-development-feedback-v0",
+  "domain": "project-development",
+  "status": "profile_only",
+  "hostFeedbackContractVersion": "0.44.1",
+  "noRuntimeProofBehavior": true,
+  "currentBenchmarkTotalsUnchanged": true,
+  "obligations": [
+    {
+      "id": "goal_understood",
+      "severity": "human_review",
+      "description": "The project task goal is summarized as compact metadata before completion.",
+      "evidenceRequirementIds": ["goal_summary"],
+      "feedbackTemplateIds": [],
+      "machineCheckCandidate": false,
+      "humanReviewRequired": true,
+      "currentEnforcement": "none"
+    },
+    {
+      "id": "scope_bounded",
+      "severity": "human_review",
+      "description": "The project task scope and excluded work are summarized as compact metadata.",
+      "evidenceRequirementIds": ["scope_note"],
+      "feedbackTemplateIds": [],
+      "machineCheckCandidate": false,
+      "humanReviewRequired": true,
+      "currentEnforcement": "none"
+    },
+    {
+      "id": "changed_files_declared",
+      "severity": "warning",
+      "description": "Changed files are declared as a compact summary.",
+      "evidenceRequirementIds": ["changed_files_summary"],
+      "feedbackTemplateIds": [],
+      "machineCheckCandidate": true,
+      "humanReviewRequired": false,
+      "currentEnforcement": "none"
+    },
+    {
+      "id": "contract_impact_checked",
+      "severity": "warning",
+      "description": "Contract impact is declared as compact metadata.",
+      "evidenceRequirementIds": ["contract_impact_note"],
+      "feedbackTemplateIds": ["missing_contract_impact_note"],
+      "machineCheckCandidate": false,
+      "humanReviewRequired": true,
+      "currentEnforcement": "none"
+    },
+    {
+      "id": "test_plan_declared",
+      "severity": "warning",
+      "description": "The test plan is declared as compact metadata.",
+      "evidenceRequirementIds": ["test_plan_note"],
+      "feedbackTemplateIds": [],
+      "machineCheckCandidate": false,
+      "humanReviewRequired": true,
+      "currentEnforcement": "none"
+    },
+    {
+      "id": "typecheck_evidence_present",
+      "severity": "blocking",
+      "description": "Typecheck command and exit code evidence are present as compact metadata.",
+      "evidenceRequirementIds": ["typecheck_command", "typecheck_exit_code"],
+      "feedbackTemplateIds": ["missing_typecheck_evidence"],
+      "machineCheckCandidate": true,
+      "humanReviewRequired": false,
+      "currentEnforcement": "none"
+    },
+    {
+      "id": "test_evidence_present",
+      "severity": "blocking",
+      "description": "Test command and exit code evidence are present as compact metadata.",
+      "evidenceRequirementIds": ["test_command", "test_exit_code"],
+      "feedbackTemplateIds": ["missing_test_evidence"],
+      "machineCheckCandidate": true,
+      "humanReviewRequired": false,
+      "currentEnforcement": "none"
+    },
+    {
+      "id": "benchmark_evidence_present",
+      "severity": "blocking",
+      "description": "Benchmark command and exit code evidence are present as compact metadata when benchmark verification applies.",
+      "evidenceRequirementIds": ["benchmark_command", "benchmark_exit_code"],
+      "feedbackTemplateIds": ["missing_benchmark_evidence"],
+      "machineCheckCandidate": true,
+      "humanReviewRequired": false,
+      "currentEnforcement": "none"
+    },
+    {
+      "id": "public_artifact_impact_checked",
+      "severity": "warning",
+      "description": "Public artifact impact is declared as compact metadata.",
+      "evidenceRequirementIds": ["public_artifact_impact_note"],
+      "feedbackTemplateIds": ["missing_public_artifact_impact_note"],
+      "machineCheckCandidate": false,
+      "humanReviewRequired": true,
+      "currentEnforcement": "none"
+    },
+    {
+      "id": "proof_surface_unchanged_or_declared",
+      "severity": "warning",
+      "description": "Proof surface impact is absent or declared as compact metadata.",
+      "evidenceRequirementIds": ["proof_surface_note"],
+      "feedbackTemplateIds": ["missing_proof_surface_note"],
+      "machineCheckCandidate": false,
+      "humanReviewRequired": true,
+      "currentEnforcement": "none"
+    },
+    {
+      "id": "diff_reviewed",
+      "severity": "human_review",
+      "description": "Diff review is summarized as compact metadata.",
+      "evidenceRequirementIds": ["diff_review_note"],
+      "feedbackTemplateIds": [],
+      "machineCheckCandidate": false,
+      "humanReviewRequired": true,
+      "currentEnforcement": "none"
+    },
+    {
+      "id": "known_notes_reported",
+      "severity": "warning",
+      "description": "Known notes are reported as compact metadata.",
+      "evidenceRequirementIds": ["known_notes"],
+      "feedbackTemplateIds": ["missing_known_notes"],
+      "machineCheckCandidate": false,
+      "humanReviewRequired": true,
+      "currentEnforcement": "none"
+    },
+    {
+      "id": "commit_readiness_declared",
+      "severity": "warning",
+      "description": "Commit readiness is declared as compact metadata.",
+      "evidenceRequirementIds": ["commit_readiness_note"],
+      "feedbackTemplateIds": ["missing_commit_readiness_note"],
+      "machineCheckCandidate": false,
+      "humanReviewRequired": true,
+      "currentEnforcement": "none"
+    }
+  ],
+  "evidenceRequirements": [
+    {
+      "id": "goal_summary",
+      "evidenceKind": "summary",
+      "authority": "A1",
+      "compactOnly": true,
+      "rawContentAllowed": false,
+      "description": "Compact statement of the task goal."
+    },
+    {
+      "id": "scope_note",
+      "evidenceKind": "note",
+      "authority": "A1",
+      "compactOnly": true,
+      "rawContentAllowed": false,
+      "description": "Compact statement of included and excluded work."
+    },
+    {
+      "id": "changed_files_summary",
+      "evidenceKind": "summary",
+      "authority": "A0",
+      "compactOnly": true,
+      "rawContentAllowed": false,
+      "description": "Compact list or count of changed files."
+    },
+    {
+      "id": "contract_impact_note",
+      "evidenceKind": "note",
+      "authority": "A3",
+      "compactOnly": true,
+      "rawContentAllowed": false,
+      "description": "Compact declaration of contract impact."
+    },
+    {
+      "id": "test_plan_note",
+      "evidenceKind": "note",
+      "authority": "A3",
+      "compactOnly": true,
+      "rawContentAllowed": false,
+      "description": "Compact declaration of planned validation."
+    },
+    {
+      "id": "typecheck_command",
+      "evidenceKind": "command",
+      "authority": "A0",
+      "compactOnly": true,
+      "rawContentAllowed": false,
+      "description": "Command name used for typecheck evidence."
+    },
+    {
+      "id": "typecheck_exit_code",
+      "evidenceKind": "exit_code",
+      "authority": "A0",
+      "compactOnly": true,
+      "rawContentAllowed": false,
+      "description": "Exit code summary for typecheck evidence."
+    },
+    {
+      "id": "test_command",
+      "evidenceKind": "command",
+      "authority": "A0",
+      "compactOnly": true,
+      "rawContentAllowed": false,
+      "description": "Command name used for test evidence."
+    },
+    {
+      "id": "test_exit_code",
+      "evidenceKind": "exit_code",
+      "authority": "A0",
+      "compactOnly": true,
+      "rawContentAllowed": false,
+      "description": "Exit code summary for test evidence."
+    },
+    {
+      "id": "benchmark_command",
+      "evidenceKind": "command",
+      "authority": "A0",
+      "compactOnly": true,
+      "rawContentAllowed": false,
+      "description": "Command name used for benchmark evidence."
+    },
+    {
+      "id": "benchmark_exit_code",
+      "evidenceKind": "exit_code",
+      "authority": "A0",
+      "compactOnly": true,
+      "rawContentAllowed": false,
+      "description": "Exit code summary for benchmark evidence."
+    },
+    {
+      "id": "public_artifact_impact_note",
+      "evidenceKind": "note",
+      "authority": "A3",
+      "compactOnly": true,
+      "rawContentAllowed": false,
+      "description": "Compact declaration of public artifact impact."
+    },
+    {
+      "id": "proof_surface_note",
+      "evidenceKind": "note",
+      "authority": "A3",
+      "compactOnly": true,
+      "rawContentAllowed": false,
+      "description": "Compact declaration of proof surface impact."
+    },
+    {
+      "id": "diff_review_note",
+      "evidenceKind": "note",
+      "authority": "A3",
+      "compactOnly": true,
+      "rawContentAllowed": false,
+      "description": "Compact summary of diff review."
+    },
+    {
+      "id": "known_notes",
+      "evidenceKind": "note",
+      "authority": "A3",
+      "compactOnly": true,
+      "rawContentAllowed": false,
+      "description": "Compact known notes summary."
+    },
+    {
+      "id": "commit_readiness_note",
+      "evidenceKind": "note",
+      "authority": "A3",
+      "compactOnly": true,
+      "rawContentAllowed": false,
+      "description": "Compact commit readiness declaration."
+    }
+  ],
+  "feedbackTemplates": [
+    {
+      "id": "missing_typecheck_evidence",
+      "obligationId": "typecheck_evidence_present",
+      "severity": "blocking",
+      "reasonCode": "missing_typecheck_evidence",
+      "message": "Typecheck command or exit code evidence is missing.",
+      "missingEvidenceIds": ["typecheck_command", "typecheck_exit_code"],
+      "repairInstruction": "Run the typecheck command and attach compact command plus exit code metadata.",
+      "resumeHint": "Retry after compact typecheck evidence is present.",
+      "requiresHumanApproval": false
+    },
+    {
+      "id": "missing_test_evidence",
+      "obligationId": "test_evidence_present",
+      "severity": "blocking",
+      "reasonCode": "missing_test_evidence",
+      "message": "Test command or exit code evidence is missing.",
+      "missingEvidenceIds": ["test_command", "test_exit_code"],
+      "repairInstruction": "Run the test command and attach compact command plus exit code metadata.",
+      "resumeHint": "Retry after compact test evidence is present.",
+      "requiresHumanApproval": false
+    },
+    {
+      "id": "missing_benchmark_evidence",
+      "obligationId": "benchmark_evidence_present",
+      "severity": "blocking",
+      "reasonCode": "missing_benchmark_evidence",
+      "message": "Benchmark command or exit code evidence is missing.",
+      "missingEvidenceIds": ["benchmark_command", "benchmark_exit_code"],
+      "repairInstruction": "Run the benchmark command and attach compact command plus exit code metadata.",
+      "resumeHint": "Retry after compact benchmark evidence is present.",
+      "requiresHumanApproval": false
+    },
+    {
+      "id": "missing_contract_impact_note",
+      "obligationId": "contract_impact_checked",
+      "severity": "warning",
+      "reasonCode": "contract_impact_not_declared",
+      "message": "Contract impact has not been declared.",
+      "missingEvidenceIds": ["contract_impact_note"],
+      "repairInstruction": "Add a compact contract impact note.",
+      "resumeHint": "Continue after the contract impact note is present.",
+      "requiresHumanApproval": true
+    },
+    {
+      "id": "missing_public_artifact_impact_note",
+      "obligationId": "public_artifact_impact_checked",
+      "severity": "warning",
+      "reasonCode": "public_artifact_impact_not_declared",
+      "message": "Public artifact impact has not been declared.",
+      "missingEvidenceIds": ["public_artifact_impact_note"],
+      "repairInstruction": "Add a compact public artifact impact note.",
+      "resumeHint": "Continue after the public artifact impact note is present.",
+      "requiresHumanApproval": true
+    },
+    {
+      "id": "missing_proof_surface_note",
+      "obligationId": "proof_surface_unchanged_or_declared",
+      "severity": "warning",
+      "reasonCode": "proof_surface_note_missing",
+      "message": "Proof surface impact note is missing.",
+      "missingEvidenceIds": ["proof_surface_note"],
+      "repairInstruction": "Add a compact proof surface note.",
+      "resumeHint": "Continue after the proof surface note is present.",
+      "requiresHumanApproval": true
+    },
+    {
+      "id": "missing_known_notes",
+      "obligationId": "known_notes_reported",
+      "severity": "warning",
+      "reasonCode": "known_notes_missing",
+      "message": "Known notes are missing.",
+      "missingEvidenceIds": ["known_notes"],
+      "repairInstruction": "Add compact known notes.",
+      "resumeHint": "Continue after known notes are present.",
+      "requiresHumanApproval": true
+    },
+    {
+      "id": "missing_commit_readiness_note",
+      "obligationId": "commit_readiness_declared",
+      "severity": "warning",
+      "reasonCode": "commit_readiness_not_declared",
+      "message": "Commit readiness is not declared.",
+      "missingEvidenceIds": ["commit_readiness_note"],
+      "repairInstruction": "Add a compact commit readiness declaration.",
+      "resumeHint": "Continue after commit readiness is declared.",
+      "requiresHumanApproval": true
+    }
+  ],
+  "activationPolicy": {
+    "metadataOnly": true,
+    "activeProjectDevelopmentEnforcement": false,
+    "futureHostFeedbackLoopIntegrationRequired": true,
+    "compactEvidencePointersOnly": true,
+    "currentBenchmarkTotalsUnchanged": true,
+    "note": "This profile is metadata-only. Future use requires explicit host feedback loop integration and compact evidence pointers. Current benchmark totals remain unchanged."
+  }
+}

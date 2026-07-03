@@ -1,16 +1,18 @@
-# v0.44.2 Goal: Host Feedback Test Cleanup
+# v0.45 Goal: Project Development Feedback Profile Seed
 
-NormProof v0.44.2 should clean up the v0.44.1 host feedback contract tests and remove unrelated test side effects.
+NormProof v0.45 should add a metadata-only project development feedback profile.
 
-This milestone is a test and cleanup patch.
+This milestone starts applying the host feedback contract to NormProof project development tasks.
 
 This is not active loop execution.
 
 1. Purpose
 
-Tighten test coverage for host feedback invariants and keep contract tests free of unrelated benchmark generation side effects.
+Define how project development work can produce structured host feedback before final completion.
 
-This version should make the v0.44.1 host feedback cleanup easier to trust before project development feedback profiles are added.
+This profile should describe common project development obligations, required compact evidence, and feedback templates that can later be used by a host feedback loop.
+
+This version should help NormProof move toward self-development support without changing current proof truth.
 
 2. Hard Boundaries
 
@@ -36,104 +38,239 @@ Do not add active host loop execution.
 
 Do not add active runtime verifier behavior.
 
-Do not add project-development profile behavior.
+Do not add active project-development enforcement.
 
-Do not let feedback loop metadata become proof evidence.
+Do not let feedback profile metadata become proof evidence.
 
-Do not write feedback loop metadata into ledger evidenceRegistry or evidenceBindings.
+Do not write feedback profile metadata into ledger evidenceRegistry or evidenceBindings.
 
-Do not let feedback packets close obligations.
+Do not let feedback profile obligations close current obligations.
 
 Do not add a server, daemon, database, UI, network service, or heavy dependency.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Cleanup
+3. Residual Cleanup
 
-3.1 Keep contract behavior stable.
+Fix the old norm source mock authority mismatch.
 
-Do not change HOST_FEEDBACK_CONTRACT_VERSION unless contract behavior or shape changes.
+The mock source pack in norm source contract tests must not pair sourceType formal_standard with sourceAuthorityLevel S2.
 
-Expected value remains 0.44.1.
+Use S0 for formal_standard, or change the mock sourceType to a type whose expected authority is S2.
 
-Do not change the host feedback fixture version unless the contract version changes.
+Prefer the smallest clear edit.
 
-3.2 Add explicit canFinalize tests.
+4. Required Profile Artifact
 
-Add focused tests proving canFinalize true is rejected for each blocking item status:
+Add a compact metadata-only project development feedback profile.
 
-- open
-- blocked
-- deferred
+Suggested path:
 
-Keep the existing implementation if it already rejects all three.
+- norm-packs/project-development-v0/feedback-profile.json
 
-3.3 Add explicit continue_allowed tests.
+The artifact must include:
 
-Add focused tests proving continue_allowed rejects:
+- profileVersion
+- profileId
+- domain
+- status
+- hostFeedbackContractVersion
+- noRuntimeProofBehavior
+- currentBenchmarkTotalsUnchanged
+- obligations
+- evidenceRequirements
+- feedbackTemplates
+- activationPolicy
 
-- any open item
-- any blocked item
+Use profileVersion 0.45.
 
-Keep the existing implementation if it already rejects both.
+Use profileId project-development-feedback-v0.
 
-3.4 Remove unrelated benchmark generation side effect.
+Use domain project-development.
 
-Remove the cross-domain benchmark runner import and auto-run behavior from norm source contract tests.
+Use status profile_only.
 
-Contract tests must not generate benchmark artifacts as a hidden fallback.
+Use hostFeedbackContractVersion 0.44.1.
 
-If generated artifacts are missing, the test should fail with a clear message or use existing tracked artifacts only.
+Set noRuntimeProofBehavior to true.
 
-Do not alter benchmark truth or expected totals.
+Set currentBenchmarkTotalsUnchanged to true.
 
-3.5 Keep host feedback fixture stable.
+5. Obligations
 
-Keep test/fixtures/host-feedback/project-development-missing-test-evidence.json metadata-only.
+Add project development obligations for common NormProof development tasks.
 
-Keep the same story:
+At minimum include:
 
-- host partial claim
-- missing deterministic test evidence
-- repair_required feedback
-- repair instruction asks for compact verification evidence
-- canFinalize false
+- goal_understood
+- scope_bounded
+- changed_files_declared
+- contract_impact_checked
+- test_plan_declared
+- typecheck_evidence_present
+- test_evidence_present
+- benchmark_evidence_present
+- public_artifact_impact_checked
+- proof_surface_unchanged_or_declared
+- diff_reviewed
+- known_notes_reported
+- commit_readiness_declared
 
-4. Required Tests
+Each obligation must include:
+
+- id
+- severity
+- description
+- evidenceRequirementIds
+- feedbackTemplateIds
+- machineCheckCandidate
+- humanReviewRequired
+- currentEnforcement
+
+Severity values:
+
+- blocking
+- warning
+- human_review
+- info
+
+currentEnforcement must be none for every obligation.
+
+Use blocking only for compact deterministic evidence candidates.
+
+Use warning or human_review for judgment-heavy obligations.
+
+6. Evidence Requirements
+
+Add compact evidence requirements.
+
+At minimum include:
+
+- goal_summary
+- scope_note
+- changed_files_summary
+- contract_impact_note
+- test_plan_note
+- typecheck_command
+- typecheck_exit_code
+- test_command
+- test_exit_code
+- benchmark_command
+- benchmark_exit_code
+- public_artifact_impact_note
+- proof_surface_note
+- diff_review_note
+- known_notes
+- commit_readiness_note
+
+Each evidence requirement must include:
+
+- id
+- evidenceKind
+- authority
+- compactOnly
+- rawContentAllowed
+- description
+
+compactOnly must be true.
+
+rawContentAllowed must be false.
+
+7. Feedback Templates
+
+Add feedback templates that can produce GateFeedbackPacket items later.
+
+Each template must include:
+
+- id
+- obligationId
+- severity
+- reasonCode
+- message
+- missingEvidenceIds
+- repairInstruction
+- resumeHint
+- requiresHumanApproval
+
+Templates must be compact.
+
+Templates must not include raw command output, raw file body, raw diff body, final answer body, dataset rows, or paper body.
+
+Include templates for at least:
+
+- missing typecheck evidence
+- missing test evidence
+- missing benchmark evidence
+- undeclared contract impact
+- undeclared public artifact impact
+- missing proof surface note
+- missing known notes
+- commit readiness not declared
+
+8. Activation Policy
+
+Add activationPolicy explaining:
+
+- this profile is metadata-only
+- no active project-development enforcement exists in this milestone
+- future use requires explicit host feedback loop integration
+- future use requires compact evidence pointers, not raw content
+- current benchmark totals remain unchanged
+
+9. Required Contract Support
+
+Add a parser or validator for the project development feedback profile.
+
+Keep it compact.
+
+Export it from the central contracts index only if that matches existing contract organization.
+
+The validator must reject:
+
+- unknown top-level fields
+- unknown obligation fields
+- unknown evidence requirement fields
+- unknown feedback template fields
+- unknown severity values
+- currentEnforcement values other than none
+- noRuntimeProofBehavior values other than true
+- currentBenchmarkTotalsUnchanged values other than true
+- rawContentAllowed values other than false
+- compactOnly values other than true
+- feedback template evidence ids that do not exist
+- feedback template obligation ids that do not exist
+- obligation evidenceRequirementIds that do not exist
+- obligation feedbackTemplateIds that do not exist
+- duplicate ids
+- raw content sentinel strings
+
+10. Required Tests
 
 Add or update tests proving:
 
-- HOST_FEEDBACK_CONTRACT_VERSION remains 0.44.1 unless contract behavior changes
-- valid HostStepRequest validates
-- HostStepRequest rejects invalid createdAt
-- HostStepRequest rejects raw content sentinel strings
-- HostStepRequest rejects unknown fields
-- GateFeedbackPacket validates
-- GateFeedbackPacket requires noRuntimeProofBehavior true
-- GateFeedbackPacket rejects unknown fields
-- canFinalize true is rejected when a blocking item is open
-- canFinalize true is rejected when a blocking item is blocked
-- canFinalize true is rejected when a blocking item is deferred
-- continue_allowed rejects an open item
-- continue_allowed rejects a blocked item
-- repair_required requires an open item
-- repair_required requires an open item with a repair instruction
-- human_review_required requires an open human_review item
-- human_review_required requires humanApprovalRequired true
-- blocked requires a blocked item
-- blocked requires resumeAllowed false
-- blocked requires canFinalize false
-- repair instruction ids referenced by items exist
-- repair instruction obligationId must match the item obligationId
-- loop state obligation lists match item statuses
-- missing evidence ids are compact identifiers
-- host feedback fixture validates
-- feedback loop contract exports from central contracts index
-- norm source contract tests do not import or run benchmark runners as fallback setup
+- old mock authority mismatch is fixed
+- project development feedback profile validates
+- profileVersion is 0.45
+- profileId is project-development-feedback-v0
+- domain is project-development
+- status is profile_only
+- hostFeedbackContractVersion is 0.44.1
+- noRuntimeProofBehavior is true
+- currentBenchmarkTotalsUnchanged is true
+- every obligation currentEnforcement is none
+- every obligation evidenceRequirementIds exists
+- every obligation feedbackTemplateIds exists
+- every feedback template obligationId exists
+- every feedback template missingEvidenceIds exists
+- every evidence requirement is compactOnly true
+- every evidence requirement rawContentAllowed false
+- raw content sentinel strings are rejected
+- profile ids do not enter ledger evidenceRegistry or evidenceBindings
+- profile ids do not enter context bundle evidenceCards or requiredEvidence fields
 - software benchmark totals remain stable
 - cross-domain benchmark totals remain stable
 
-5. Verification
+11. Verification
 
 Before completion, run:
 
@@ -148,8 +285,8 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-6. Commit
+12. Commit
 
-Commit only after all required cleanup is implemented and all verification commands pass.
+Commit only after all required profile work is implemented and all verification commands pass.
 
-Use a concise v0.44.2 host feedback test cleanup commit message.
+Use a concise v0.45 project development feedback profile commit message.

@@ -82,7 +82,7 @@ describe("software sidecar benchmark", () => {
     try {
       const summary = await runSoftwareSidecarBenchmark({ outputDir });
 
-      expect(summary.totalCaseCount).toBeGreaterThanOrEqual(6);
+      expect(summary.totalCaseCount).toBe(6);
       expect(summary.provenCount).toBe(2);
       expect(summary.notProvenCount).toBe(3);
       expect(summary.failedCount).toBe(1);
