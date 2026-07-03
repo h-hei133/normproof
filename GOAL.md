@@ -1,16 +1,16 @@
-# v0.44.1 Goal: Host Feedback Contract Invariant Cleanup
+# v0.44.2 Goal: Host Feedback Test Cleanup
 
-NormProof v0.44.1 should tighten the host feedback loop contract added in v0.44.
+NormProof v0.44.2 should clean up the v0.44.1 host feedback contract tests and remove unrelated test side effects.
 
-This milestone fixes contract edge cases only.
+This milestone is a test and cleanup patch.
 
 This is not active loop execution.
 
 1. Purpose
 
-Make the host feedback contract safer before it is used by project development profiles.
+Tighten test coverage for host feedback invariants and keep contract tests free of unrelated benchmark generation side effects.
 
-This version should clarify when a host may finalize, when repair instructions are required, when human approval is required, and how loop state must match feedback items.
+This version should make the v0.44.1 host feedback cleanup easier to trust before project development feedback profiles are added.
 
 2. Hard Boundaries
 
@@ -48,74 +48,48 @@ Do not add a server, daemon, database, UI, network service, or heavy dependency.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Repairs
+3. Required Cleanup
 
-3.1 Contract version
+3.1 Keep contract behavior stable.
 
-Set HOST_FEEDBACK_CONTRACT_VERSION to 0.44.1.
+Do not change HOST_FEEDBACK_CONTRACT_VERSION unless contract behavior or shape changes.
 
-Update fixtures and tests to use 0.44.1.
+Expected value remains 0.44.1.
 
-3.2 Finalization invariant
+Do not change the host feedback fixture version unless the contract version changes.
 
-GateFeedbackPacket must reject canFinalize true when any blocking item is not satisfied.
+3.2 Add explicit canFinalize tests.
 
-This includes blocking items with status:
+Add focused tests proving canFinalize true is rejected for each blocking item status:
 
 - open
 - blocked
 - deferred
 
-A blocking item may allow finalization only when its status is satisfied.
+Keep the existing implementation if it already rejects all three.
 
-3.3 Status invariants
+3.3 Add explicit continue_allowed tests.
 
-Tighten status rules:
+Add focused tests proving continue_allowed rejects:
 
-- continue_allowed requires no open item and no blocked item
-- continue_allowed requires canFinalize true unless only non-blocking deferred items remain
-- repair_required requires at least one open item
-- repair_required requires at least one open item with a repair instruction
-- human_review_required requires at least one open human_review item
-- human_review_required requires resumePolicy.humanApprovalRequired true
-- blocked requires at least one blocked item
-- blocked requires resumePolicy.resumeAllowed false
-- blocked requires canFinalize false
+- any open item
+- any blocked item
 
-3.4 Repair instruction invariants
+Keep the existing implementation if it already rejects both.
 
-Every open item with severity blocking or warning must include at least one suggestedRepairInstructionId.
+3.4 Remove unrelated benchmark generation side effect.
 
-Every suggested repair instruction id must exist.
+Remove the cross-domain benchmark runner import and auto-run behavior from norm source contract tests.
 
-Every suggested repair instruction must point to the same obligationId as the feedback item.
+Contract tests must not generate benchmark artifacts as a hidden fallback.
 
-Every repair instruction expectedEvidenceIds entry must be compact.
+If generated artifacts are missing, the test should fail with a clear message or use existing tracked artifacts only.
 
-Every repair instruction allowedActions and forbiddenActions entry must be compact.
+Do not alter benchmark truth or expected totals.
 
-3.5 Loop state consistency
+3.5 Keep host feedback fixture stable.
 
-LoopStateSnapshot must match feedback items:
-
-- open item obligationIds must appear in openObligationIds
-- blocked item obligationIds must appear in blockedObligationIds
-- deferred item obligationIds must appear in deferredObligationIds
-- satisfied item obligationIds must appear in satisfiedObligationIds
-
-If an obligation appears in blockedObligationIds, canFinalize must be false.
-
-3.6 Time format
-
-HostStepRequest.createdAt must be an ISO timestamp string with a timezone marker.
-
-Reject invalid createdAt strings.
-
-3.7 Fixture update
-
-Update test/fixtures/host-feedback/project-development-missing-test-evidence.json to version 0.44.1.
-
-Keep it metadata-only.
+Keep test/fixtures/host-feedback/project-development-missing-test-evidence.json metadata-only.
 
 Keep the same story:
 
@@ -129,7 +103,7 @@ Keep the same story:
 
 Add or update tests proving:
 
-- contract version is 0.44.1
+- HOST_FEEDBACK_CONTRACT_VERSION remains 0.44.1 unless contract behavior changes
 - valid HostStepRequest validates
 - HostStepRequest rejects invalid createdAt
 - HostStepRequest rejects raw content sentinel strings
@@ -137,11 +111,11 @@ Add or update tests proving:
 - GateFeedbackPacket validates
 - GateFeedbackPacket requires noRuntimeProofBehavior true
 - GateFeedbackPacket rejects unknown fields
-- canFinalize true is rejected when any blocking item is open
-- canFinalize true is rejected when any blocking item is blocked
-- canFinalize true is rejected when any blocking item is deferred
-- continue_allowed rejects open items
-- continue_allowed rejects blocked items
+- canFinalize true is rejected when a blocking item is open
+- canFinalize true is rejected when a blocking item is blocked
+- canFinalize true is rejected when a blocking item is deferred
+- continue_allowed rejects an open item
+- continue_allowed rejects a blocked item
 - repair_required requires an open item
 - repair_required requires an open item with a repair instruction
 - human_review_required requires an open human_review item
@@ -153,8 +127,9 @@ Add or update tests proving:
 - repair instruction obligationId must match the item obligationId
 - loop state obligation lists match item statuses
 - missing evidence ids are compact identifiers
-- fixture validates
+- host feedback fixture validates
 - feedback loop contract exports from central contracts index
+- norm source contract tests do not import or run benchmark runners as fallback setup
 - software benchmark totals remain stable
 - cross-domain benchmark totals remain stable
 
@@ -175,6 +150,6 @@ If any command fails, fix it and rerun the required verification list.
 
 6. Commit
 
-Commit only after all required repairs are implemented and all verification commands pass.
+Commit only after all required cleanup is implemented and all verification commands pass.
 
-Use a concise v0.44.1 host feedback contract invariant cleanup commit message.
+Use a concise v0.44.2 host feedback test cleanup commit message.

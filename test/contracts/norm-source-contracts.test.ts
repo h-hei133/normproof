@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { readFile, readdir, access } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { runCrossDomainBenchmark } from "../benchmark/runners/cross-domain-runner.js";
 import {
   parseDataAnalysisReviewV1ProposalText,
   validateDataAnalysisReviewV1Proposal,
@@ -76,16 +75,21 @@ function collectProposalSurfaceIds(proposal: { profileId: string; proposedObliga
 
 async function dataAnalysisReviewArtifactDirs(): Promise<string[]> {
   const root = resolve("test/benchmark/generated/cross-domain");
-  try {
-    await access(root);
-  } catch {
-    await runCrossDomainBenchmark();
-  }
-  const entries = await readdir(root, { withFileTypes: true });
-  return entries
+  const entries = await readdir(root, { withFileTypes: true }).catch((error: unknown) => {
+    throw new Error(
+      `Expected tracked cross-domain benchmark artifacts at ${root}; run npm run benchmark:cross-domain explicitly if they are missing. Cause: ${String(error)}`
+    );
+  });
+  const artifactDirs = entries
     .filter((entry) => entry.isDirectory() && entry.name.startsWith("data-analysis-review-"))
     .map((entry) => join(root, entry.name, "artifacts"))
     .sort();
+  if (artifactDirs.length < 8) {
+    throw new Error(
+      `Expected at least 8 tracked data-analysis-review generated artifact directories at ${root}; found ${artifactDirs.length}. Run npm run benchmark:cross-domain explicitly to refresh them.`
+    );
+  }
+  return artifactDirs;
 }
 
 function getValidMockPack() {
@@ -139,6 +143,14 @@ function getValidMockPack() {
 }
 
 describe("norm source pack contracts", () => {
+  it("does not import or run benchmark runners as fallback setup", async () => {
+    const source = await readFile(resolve("test/contracts/norm-source-contracts.test.ts"), "utf8");
+    const runnerImport = ["../benchmark/runners", "cross-domain-runner.js"].join("/");
+    const runnerFunction = ["run", "Cross", "Domain", "Benchmark"].join("");
+    expect(source).not.toContain(runnerImport);
+    expect(source).not.toContain(runnerFunction);
+  });
+
   it("accepts a valid mock source pack", () => {
     const pack = validateNormSourcePack(getValidMockPack());
     expect(pack.version).toBe(NORM_SOURCE_PACK_CONTRACT_VERSION);

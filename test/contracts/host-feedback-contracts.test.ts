@@ -182,6 +182,30 @@ describe("v0.44.1 - Host Feedback Loop contract", () => {
     expect(() => validateGateFeedbackPacket(bad)).toThrow("canFinalize must be false");
   });
 
+  it.each([
+    {
+      itemStatus: "open",
+      loopStateKey: "openObligationIds"
+    },
+    {
+      itemStatus: "blocked",
+      loopStateKey: "blockedObligationIds"
+    },
+    {
+      itemStatus: "deferred",
+      loopStateKey: "deferredObligationIds"
+    }
+  ] as const)("rejects canFinalize true when a blocking item is $itemStatus", ({ itemStatus, loopStateKey }) => {
+    const bad = validGateFeedbackPacket();
+    bad.items[0].status = itemStatus;
+    bad.loopState.openObligationIds = [];
+    bad.loopState.blockedObligationIds = [];
+    bad.loopState.deferredObligationIds = [];
+    bad.loopState[loopStateKey] = ["test_evidence_present"];
+    bad.loopState.canFinalize = true;
+    expect(() => validateGateFeedbackPacket(bad)).toThrow("canFinalize must be false");
+  });
+
   it("requires loopState list consistency with item statuses", () => {
     const bad = validGateFeedbackPacket();
     bad.loopState.openObligationIds = []; // open item test_evidence_present is not in list
@@ -202,6 +226,29 @@ describe("v0.44.1 - Host Feedback Loop contract", () => {
     const bad = validGateFeedbackPacket();
     bad.status = "continue_allowed";
     expect(() => validateGateFeedbackPacket(bad)).toThrow("continue_allowed");
+  });
+
+  it.each([
+    {
+      itemStatus: "open",
+      loopStateKey: "openObligationIds"
+    },
+    {
+      itemStatus: "blocked",
+      loopStateKey: "blockedObligationIds"
+    }
+  ] as const)("requires continue_allowed packets to have no $itemStatus items", ({ itemStatus, loopStateKey }) => {
+    const bad = validGateFeedbackPacket();
+    bad.status = "continue_allowed";
+    bad.items[0].severity = "info";
+    bad.items[0].status = itemStatus;
+    bad.items[0].blockingUntilResolved = false;
+    bad.items[0].suggestedRepairInstructionIds = [];
+    bad.loopState.openObligationIds = [];
+    bad.loopState.blockedObligationIds = [];
+    bad.loopState[loopStateKey] = ["test_evidence_present"];
+    bad.loopState.canFinalize = false;
+    expect(() => validateGateFeedbackPacket(bad)).toThrow("continue_allowed requires no open or blocked items");
   });
 
   it("requires continue_allowed to have canFinalize true when no non-blocking deferred items remain", () => {
