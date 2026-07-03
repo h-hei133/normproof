@@ -1,0 +1,42 @@
+# NormProof Host Feedback 文档索引
+
+状态：v0.49 之后
+用途：固定接下来一段开发方向，避免继续走一步看一步。
+
+这组文档回答四个问题：
+
+1. NormProof 现在到底要解决什么问题。
+2. 哪些原则不能被后续实现破坏。
+3. v0.44 到 v0.49 已经完成了什么，还没有完成什么。
+4. 接下来应该怎样从 test-level harness 走向 host feedback adapter，而不是继续堆 metadata。
+
+## 文档列表
+
+- 01_direction_and_scope.md
+  - 定义主方向、阶段边界、近期目标和非目标。
+- 02_principles_and_boundaries.md
+  - 固定 Truth surface、Evidence authority、metadata-only 边界、禁止事项。
+- 03_current_state_v049.md
+  - 汇总 v0.44 到 v0.49 当前项目状态、关键 artifact、已完成能力和缺口。
+- 04_target_design.md
+  - 描述 Host Feedback Loop 的目标设计、数据流、核心对象和状态变化。
+- 05_next_implementation_plan.md
+  - 给出 v0.50 之后的实现计划，重点从文档固定走向 adapter boundary。
+- 06_agent_execution_rules.md
+  - 给 agent 使用的执行规范、验收清单、漂移检查。
+
+## 推荐阅读顺序
+
+先读 01 和 02，确定方向与边界。
+
+再读 03，确认当前状态。
+
+然后读 04，理解目标设计。
+
+最后读 05 和 06，用来拆后续任务。
+
+## 当前一句话结论
+
+NormProof 已经从 post-hoc sidecar review 的合同层，推进到 project development feedback 的 test-level multi-step loop harness。
+
+下一阶段不应该继续扩 metadata，而应该固定 host feedback adapter boundary：host 如何提交 step，NormProof 如何返回 repair packet，host 如何带 compact evidence 继续下一步。
