@@ -1,16 +1,16 @@
-# v0.41.4 Goal: Exact Source Type Enum
+# v0.42 Goal: Data-analysis Source Expansion
 
-NormProof v0.41.4 should finish the Norm Source Pack cleanup by enforcing the exact sourceType enum required by v0.41.3.
+NormProof v0.42 should expand the data-analysis Norm Source Pack from a small seed into a stronger source-backed design base.
 
-This milestone is a tiny contract and test repair.
+This milestone expands metadata, norm atoms, mappings, and gap analysis only.
 
 This is not a runtime proof change.
 
 1. Purpose
 
-Replace the remaining mixed sourceType enum with the exact sourceType enum used by the active Norm Source Pack direction.
+Add a compact set of authoritative data-analysis sources that cover the missing parts of the data-analysis workflow.
 
-After this milestone, v0.41.x cleanup should be considered complete unless verification reveals a new issue.
+The goal is to make future data-analysis Norm Pack upgrades source-backed instead of opinion-backed.
 
 2. Hard Boundaries
 
@@ -46,9 +46,25 @@ Do not add a server, daemon, database, UI, network service, or heavy dependency.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Repair
+3. Required Expansion
 
-3.1 Replace sourceType enum with this exact set:
+3.1 Add source cards.
+
+Expand norm-sources/data-analysis-v0/source-pack.json with compact source cards for the following areas:
+
+- data-analysis process model
+- data mining process model
+- tabular data structure
+- data quality dimensions
+- web data metadata and provenance
+- validation split and data leakage
+- model evaluation metric selection
+- feature engineering and transformation traceability
+- limitations and assumption reporting
+
+Prefer stable public sources with clear author, locator, scope, and sourceQuality note.
+
+Use the existing sourceType enum only:
 
 - formal_standard
 - official_guideline
@@ -59,55 +75,100 @@ Do not introduce user reserved wording in file names or file contents.
 - textbook_or_course
 - internal_case
 
-Remove these old sourceType values from the contract and tests:
+Use sourceAuthorityLevel S0 to S4 consistently.
 
-- standard
-- authoritative_reference
-- regulatory_requirement
-- industry_practice
-- academic_research
-- institutional_policy
-- scientific_guideline
+Keep each source card compact.
 
-3.2 Update tests.
+Do not copy long source text.
 
-Update the valid sourceType test so it accepts only the exact 8 values.
+3.2 Add norm atoms.
 
-Add or keep tests proving old values are rejected.
+Add source-backed norm atoms for at least these gaps:
 
-Keep the existing regression tests for:
+- analysis_task_type_declared
+- data_understanding_completed
+- variable_roles_declared
+- tabular_structure_declared
+- data_quality_dimensions_checked
+- preprocessing_steps_logged
+- feature_transformation_rationale_present
+- validation_design_declared
+- leakage_risk_checked
+- evaluation_metric_matches_task
+- limitations_and_assumptions_declared
+- claim_to_artifact_traceability
 
-- legacy authorityLevel rejection
-- A0 to A4 rejection
-- empty sourceQuality.note rejection
-- invalid sourceAuthorityLevel rejection
-- invalid sourceQuality status rejection
-- source linkage checks
-- source-to-gate linkage checks
-- raw content sentinel rejection
-- structural proof-boundary checks
+Each norm atom must include:
 
-3.3 Update real source pack if needed.
+- sourceIds
+- stage
+- statement
+- appliesTo
+- doesNotApplyTo
+- evidenceRequirementCandidates
+- verifiability
+- humanReviewRequired
+- gateCandidateIds
+- benchmarkCaseIdeaIds
+- currentPackGap
 
-The current real source cards should remain:
+3.3 Expand source-to-gate mapping.
 
-- ASA Statement: professional_society_statement, S1
-- FAIR Guiding Principles: peer_reviewed_paper, S2
-- IEEE reproducible research source: peer_reviewed_paper, S2, needs_verification
+Every new source card must map to at least one usable design asset.
 
-Do not add new sources in this milestone.
+Every new norm atom must be connected to at least one source.
 
-3.4 Update versions.
+Every gate candidate id must be compact and stable.
 
-Set Norm Source Pack contract version to 0.41.4.
+Every benchmark case idea id must be compact and stable.
 
-Set source-pack.json version to 0.41.4.
+3.4 Update gap analysis.
 
-Set gap-analysis.json version to 0.41.4.
+Update norm-sources/data-analysis-v0/gap-analysis.json.
 
-Keep GOAL.md as this v0.41.4 milestone document.
+It must explain:
 
-4. Verification
+- what current data-analysis-review-v0 covers
+- which new source-backed norm atoms are not yet represented
+- which gaps are future blocking gate candidates
+- which gaps should stay warning or human review
+- which evidence candidates should be considered in a later Norm Pack upgrade
+- which benchmark cases should be added later
+
+Keep it compact.
+
+State clearly that v0.42 implements no new obligations and no runtime proof behavior.
+
+3.5 Update versions.
+
+Set Norm Source Pack contract version to 0.42 only if contract validation shape changes.
+
+If contract shape does not change, keep the contract version unchanged.
+
+Set source-pack.json version to 0.42.
+
+Set gap-analysis.json version to 0.42.
+
+Keep GOAL.md as this v0.42 milestone document.
+
+4. Required Tests
+
+Add or update tests proving:
+
+- real expanded source-pack.json validates
+- source card count is at least 8
+- norm atom count is at least 12
+- every source card has a compact sourceQuality note
+- every source card connects to at least one design asset
+- every norm atom links to existing source ids
+- every source-to-gate map entry points only to existing source ids and norm atom ids
+- old sourceType values remain rejected
+- raw content sentinels remain rejected
+- source pack ids remain absent from proof evidence surfaces
+- software benchmark totals remain stable
+- cross-domain benchmark totals remain stable
+
+5. Verification
 
 Before completion, run:
 
@@ -122,8 +183,8 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-5. Commit
+6. Commit
 
-Commit only after all required repairs are implemented and all verification commands pass.
+Commit only after all required expansion is implemented and all verification commands pass.
 
-Use a concise v0.41.4 exact sourceType enum commit message.
+Use a concise v0.42 data-analysis source expansion commit message.

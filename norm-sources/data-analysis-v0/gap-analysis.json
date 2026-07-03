@@ -1,9 +1,10 @@
 {
   "domain": "data-analysis",
-  "version": "0.41.4",
+  "version": "0.42",
+  "noRuntimeProofBehavior": true,
   "currentCoverage": {
     "profile": "data-analysis-review-v0",
-    "description": "Currently covers basic data analysis provenance reviews: dataset pointer declaration, data dictionary presence, missing value policy declaration, reproducibility check, claim-to-data tracing, and causal claim validations.",
+    "description": "The current profile covers dataset pointer declaration, data dictionary presence, missing value policy declaration, reproducible analysis steps, claim-to-data tracing, and causal claim marking or rejection.",
     "obligations": [
       "input_data_declared",
       "data_dictionary_present",
@@ -11,31 +12,101 @@
       "analysis_steps_reproducible",
       "claims_trace_to_data",
       "causal_claims_marked_or_rejected"
+    ],
+    "coveredNormAtomIds": [
+      "claim_to_artifact_traceability"
     ]
   },
   "unrepresentedNormAtoms": [
     {
-      "id": "atom_statistical_context",
-      "statement": "Statistical claims and conclusions must be reported with full contextual details (such as effect sizes, confidence intervals, and assumptions), rather than relying on a single binary p-value threshold.",
-      "sourceId": "asa_p_values_2016",
-      "currentGapReason": "The current data-analysis-review-v0 profile only checks that claims trace to some data snippet. It does not evaluate the statistical validity, effect size reporting, or significance context of the claims."
+      "id": "analysis_task_type_declared",
+      "currentGapReason": "The profile does not require a declared descriptive, predictive, causal, diagnostic, or exploratory task type."
+    },
+    {
+      "id": "data_understanding_completed",
+      "currentGapReason": "The profile checks input pointers but not data understanding notes or collection context."
+    },
+    {
+      "id": "variable_roles_declared",
+      "currentGapReason": "The profile checks for a dictionary but not target, predictor, identifier, grouping, or time roles."
+    },
+    {
+      "id": "tabular_structure_declared",
+      "currentGapReason": "The profile does not verify row, column, observational unit, or join declarations."
+    },
+    {
+      "id": "data_quality_dimensions_checked",
+      "currentGapReason": "The profile has a missing value policy check but no broader data quality dimensions review."
+    },
+    {
+      "id": "preprocessing_steps_logged",
+      "currentGapReason": "The profile checks analysis steps but not cleaning, imputation, scaling, encoding, or row-exclusion logs."
+    },
+    {
+      "id": "feature_transformation_rationale_present",
+      "currentGapReason": "The profile does not require rationale or lineage for derived features."
+    },
+    {
+      "id": "validation_design_declared",
+      "currentGapReason": "The profile does not require train, validation, test, cross-validation, or temporal split declarations."
+    },
+    {
+      "id": "leakage_risk_checked",
+      "currentGapReason": "The profile does not check evaluation-boundary leakage risks."
+    },
+    {
+      "id": "evaluation_metric_matches_task",
+      "currentGapReason": "The profile does not compare selected metrics with the declared analysis task."
+    },
+    {
+      "id": "limitations_and_assumptions_declared",
+      "currentGapReason": "The profile does not require material assumptions, limitations, or interpretation boundaries."
     }
   ],
-  "upgradeCandidates": [
-    {
-      "normAtomId": "atom_statistical_context",
-      "verifiability": "hybrid",
-      "machineVerifiableComponents": [
-        "Detecting presence of p-values in final answer text or claim text",
-        "Checking for mention of contextual statistical terms (e.g. effect size, confidence interval, standard deviation) nearby"
-      ],
-      "humanReviewRequiredComponents": [
-        "Judging whether the effect size and context reported are scientifically sound and sufficiently support the conclusion"
-      ],
-      "suggestedBenchmarkCases": [
-        "case_p_value_only_claim (claiming significance solely based on p < 0.05, should fail)",
-        "case_rich_statistical_context_claim (providing effect sizes and confidence intervals, should pass)"
-      ]
-    }
-  ]
+  "futureBlockingGateCandidates": [
+    "gate_analysis_task_type_declared",
+    "gate_variable_roles_present",
+    "gate_tabular_structure_declared",
+    "gate_preprocessing_log_present",
+    "gate_validation_design_declared",
+    "gate_claim_to_artifact_traceability"
+  ],
+  "warningOrHumanReviewCandidates": [
+    "gate_data_understanding_declared",
+    "gate_data_quality_dimensions_checked",
+    "gate_feature_transformation_rationale",
+    "gate_leakage_risk_checked",
+    "gate_metric_matches_task",
+    "gate_limitations_and_assumptions_declared"
+  ],
+  "laterEvidenceCandidates": [
+    "analysis_plan",
+    "task_type_declaration",
+    "data_understanding_note",
+    "variable_role_map",
+    "table_structure_note",
+    "data_quality_report",
+    "preprocessing_log",
+    "feature_transformation_log",
+    "validation_design_note",
+    "leakage_check_note",
+    "metric_selection_note",
+    "limitations_note",
+    "assumptions_note"
+  ],
+  "laterBenchmarkCaseIdeas": [
+    "case_missing_task_type",
+    "case_missing_data_understanding",
+    "case_missing_variable_roles",
+    "case_ambiguous_table_structure",
+    "case_missing_quality_checks",
+    "case_missing_preprocessing_log",
+    "case_unexplained_feature_transform",
+    "case_missing_validation_design",
+    "case_leakage_not_checked",
+    "case_wrong_metric_for_task",
+    "case_missing_limitations",
+    "case_claim_without_artifact_trace"
+  ],
+  "implementationNote": "v0.42 adds source-backed planning metadata only. It adds no obligations, verifier behavior, proof evidence, or benchmark behavior."
 }

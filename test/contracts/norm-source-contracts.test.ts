@@ -75,8 +75,59 @@ describe("norm source pack contracts", () => {
     const content = await readFile(filePath, "utf8");
     const parsed = parseNormSourcePackText(content);
     expect(parsed).toBeDefined();
-    expect(parsed?.version).toBe(NORM_SOURCE_PACK_CONTRACT_VERSION);
-    expect(parsed?.sourceCards.length).toBeGreaterThan(0);
+    expect(parsed?.version).toBe("0.42");
+    expect(parsed?.sourceCards.length).toBeGreaterThanOrEqual(8);
+    expect(parsed?.normAtoms.length).toBeGreaterThanOrEqual(12);
+  });
+
+  it("validates v0.42 data-analysis source pack coverage and linkage", async () => {
+    const filePath = resolve("norm-sources/data-analysis-v0/source-pack.json");
+    const content = await readFile(filePath, "utf8");
+    const parsed = parseNormSourcePackText(content);
+    expect(parsed).toBeDefined();
+    const pack = parsed!;
+    const sourceIds = new Set(pack.sourceCards.map((source) => source.id));
+    const normAtomIds = new Set(pack.normAtoms.map((atom) => atom.id));
+    const mappedSourceIds = new Set(pack.sourceToGateMap.map((entry) => entry.sourceId));
+    const mappedNormAtomIds = new Set(pack.sourceToGateMap.flatMap((entry) => entry.normAtomIds));
+
+    for (const source of pack.sourceCards) {
+      expect(source.sourceQuality.note.trim().length).toBeGreaterThan(0);
+      expect(mappedSourceIds.has(source.id)).toBe(true);
+    }
+    for (const atom of pack.normAtoms) {
+      expect(atom.sourceIds.length).toBeGreaterThan(0);
+      for (const sourceId of atom.sourceIds) {
+        expect(sourceIds.has(sourceId)).toBe(true);
+      }
+      expect(atom.gateCandidateIds.length).toBeGreaterThan(0);
+      expect(atom.benchmarkCaseIdeaIds.length).toBeGreaterThan(0);
+      expect(mappedNormAtomIds.has(atom.id)).toBe(true);
+    }
+    for (const entry of pack.sourceToGateMap) {
+      expect(sourceIds.has(entry.sourceId)).toBe(true);
+      expect(
+        entry.normAtomIds.length +
+        entry.evidenceRequirementCandidateIds.length +
+        entry.gateCandidateIds.length +
+        entry.verifierCandidateIds.length +
+        entry.benchmarkCaseIdeaIds.length
+      ).toBeGreaterThan(0);
+      for (const normAtomId of entry.normAtomIds) {
+        expect(normAtomIds.has(normAtomId)).toBe(true);
+      }
+    }
+  });
+
+  it("records v0.42 data-analysis gap analysis as non-runtime source planning", async () => {
+    const filePath = resolve("norm-sources/data-analysis-v0/gap-analysis.json");
+    const gapAnalysis = JSON.parse(await readFile(filePath, "utf8"));
+    expect(gapAnalysis.version).toBe("0.42");
+    expect(gapAnalysis.noRuntimeProofBehavior).toBe(true);
+    expect(gapAnalysis.futureBlockingGateCandidates.length).toBeGreaterThan(0);
+    expect(gapAnalysis.warningOrHumanReviewCandidates.length).toBeGreaterThan(0);
+    expect(gapAnalysis.laterEvidenceCandidates.length).toBeGreaterThan(0);
+    expect(gapAnalysis.laterBenchmarkCaseIdeas.length).toBeGreaterThan(0);
   });
 
   // --- v0.41.3 regression: old authorityLevel key rejected ---
