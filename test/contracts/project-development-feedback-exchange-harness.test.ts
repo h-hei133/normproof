@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import * as centralContracts from "../../src/contracts/index.js";
 import {
+  HOST_FEEDBACK_CONTRACT_VERSION,
   validateGateFeedbackPacket,
   validateHostStepRequest,
   type GateFeedbackPacket,
@@ -18,6 +19,7 @@ import {
   buildProjectDevelopmentFeedbackPacket
 } from "../../src/contracts/proof/project-development-feedback/packet-builder.js";
 import {
+  PROJECT_DEVELOPMENT_FEEDBACK_PROFILE_VERSION,
   parseProjectDevelopmentFeedbackProfileText,
   type ProjectDevelopmentFeedbackProfile
 } from "../../src/contracts/proof/project-development-feedback-profile-contracts.js";
@@ -114,7 +116,7 @@ async function generatedArtifactDirs(root: string): Promise<string[]> {
   return entries.filter((entry) => entry.isDirectory()).map((entry) => join(root, entry.name, "artifacts")).sort();
 }
 
-describe("v0.48 - project development feedback exchange harness", () => {
+describe("v0.48.1 - project development feedback exchange harness cleanup", () => {
   it("does not import or run benchmark runners as fallback setup", async () => {
     const source = await readFile(resolve("test/contracts/project-development-feedback-exchange-harness.test.ts"), "utf8");
     const runnerPath = ["benchmark", "runners"].join("/");
@@ -126,7 +128,10 @@ describe("v0.48 - project development feedback exchange harness", () => {
   });
 
   it("exports harness version and central contract surface", () => {
-    expect(PROJECT_DEVELOPMENT_FEEDBACK_EXCHANGE_HARNESS_VERSION).toBe("0.48");
+    expect(PROJECT_DEVELOPMENT_FEEDBACK_EXCHANGE_HARNESS_VERSION).toBe("0.48.1");
+    expect(PROJECT_DEVELOPMENT_FEEDBACK_PACKET_BUILDER_VERSION).toBe("0.47");
+    expect(PROJECT_DEVELOPMENT_FEEDBACK_PROFILE_VERSION).toBe("0.45");
+    expect(HOST_FEEDBACK_CONTRACT_VERSION).toBe("0.44.1");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_EXCHANGE_HARNESS_VERSION).toBe(
       PROJECT_DEVELOPMENT_FEEDBACK_EXCHANGE_HARNESS_VERSION
     );
@@ -175,9 +180,23 @@ describe("v0.48 - project development feedback exchange harness", () => {
     {
       name: "unsupported harnessVersion",
       update: (input: ProjectDevelopmentFeedbackExchangeInput) => {
-        input.harnessVersion = "0.47" as "0.48";
+        input.harnessVersion = "0.48" as "0.48.1";
       },
       message: "harnessVersion"
+    },
+    {
+      name: "continueIteration equal to repairIteration",
+      update: (input: ProjectDevelopmentFeedbackExchangeInput) => {
+        input.continueIteration = input.repairIteration;
+      },
+      message: "continueIteration"
+    },
+    {
+      name: "continueIteration less than repairIteration",
+      update: (input: ProjectDevelopmentFeedbackExchangeInput) => {
+        input.continueIteration = input.repairIteration - 1;
+      },
+      message: "continueIteration"
     },
     {
       name: "runId mismatch",
@@ -215,6 +234,13 @@ describe("v0.48 - project development feedback exchange harness", () => {
         input.repairedRequest.openObligationIds = ["typecheck_evidence_present"];
       },
       message: "repaired obligation"
+    },
+    {
+      name: "remaining unrelated open obligation",
+      update: (input: ProjectDevelopmentFeedbackExchangeInput) => {
+        input.repairedRequest.openObligationIds = ["contract_impact_checked"];
+      },
+      message: "open obligations"
     }
   ])("rejects repairedRequest with $name", async ({ update, message }) => {
     const profile = await readProfile();

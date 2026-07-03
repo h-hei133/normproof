@@ -1,23 +1,21 @@
-# v0.48 Goal: Host Feedback Exchange Harness
+# v0.48.1 Goal: Host Feedback Exchange Harness Cleanup
 
-NormProof v0.48 should add a pure host feedback exchange harness for project development feedback.
+NormProof v0.48.1 should tighten the v0.48 host feedback exchange harness.
 
-This milestone creates a test-level two-step exchange:
-
-- first host step has missing verification evidence
-- NormProof returns repair_required feedback
-- second host step has the requested compact evidence present
-- NormProof returns continue_allowed feedback
+This milestone is a small cleanup patch.
 
 This is not active loop execution.
 
 1. Purpose
 
-Move from one-shot packet construction toward a small deterministic exchange model.
+Make the two-step project development feedback exchange safer before any multi-step loop harness work.
 
-The goal is to show how a host can receive structured repair feedback, provide the requested evidence, and receive a follow-up packet that allows progress.
+This version fixes two remaining edge cases:
 
-This version must stay pure and test-only in effect. It must not connect to runtime execution.
+- continueIteration must be greater than repairIteration
+- continue_allowed with canFinalize true is only valid when no open obligations remain in the repaired request
+
+The harness remains pure and test-only in effect.
 
 2. Hard Boundaries
 
@@ -61,170 +59,97 @@ Do not add a server, daemon, database, UI, network service, or heavy dependency.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Harness
+3. Required Cleanup
 
-Add a pure harness.
+3.1 Harness version
 
-Suggested path:
+Set PROJECT_DEVELOPMENT_FEEDBACK_EXCHANGE_HARNESS_VERSION to 0.48.1.
 
-- src/contracts/proof/project-development-feedback/exchange-harness.ts
+Update tests and central export expectations.
 
-Add central export if consistent with existing proof contract exports.
+Do not change PROJECT_DEVELOPMENT_FEEDBACK_PACKET_BUILDER_VERSION.
 
-The harness should expose:
+Expected builder version remains 0.47.
 
-- PROJECT_DEVELOPMENT_FEEDBACK_EXCHANGE_HARNESS_VERSION
-- ProjectDevelopmentFeedbackExchangeInput
-- ProjectDevelopmentFeedbackExchangeResult
-- runProjectDevelopmentFeedbackExchange
+Do not change PROJECT_DEVELOPMENT_FEEDBACK_PROFILE_VERSION.
 
-Use harness version 0.48.
+Expected profile version remains 0.45.
 
-Input shape:
+Do not change HOST_FEEDBACK_CONTRACT_VERSION.
 
-- harnessVersion
-- profile
-- initialRequest
-- repairedRequest
-- sourceTemplateIds
-- repairPacketId
-- continuePacketId
-- repairIteration
-- continueIteration
-- maxRetryHint
+Expected host feedback contract version remains 0.44.1.
 
-Result shape:
+Do not change the v0.46 fixture version.
 
-- harnessVersion
-- repairPacket
-- continuePacket
-- requiredEvidenceIds
+3.2 Iteration invariant
 
-The harness must call or rely on existing validators:
+The harness must reject continueIteration when it is less than or equal to repairIteration.
 
-- validateHostStepRequest
-- validateProjectDevelopmentFeedbackProfile
-- validateGateFeedbackPacket
-- buildProjectDevelopmentFeedbackPacket
+The continue packet loopState.iteration must still come from continueIteration.
 
-4. Required Exchange Rules
+Add focused negative tests for:
 
-The harness must reject:
+- continueIteration equal to repairIteration
+- continueIteration less than repairIteration
 
-- harnessVersion other than 0.48
-- invalid profile
-- invalid initialRequest
-- invalid repairedRequest
-- empty sourceTemplateIds
-- duplicate sourceTemplateIds
-- unknown sourceTemplateIds
-- initialRequest source templates that cannot produce repair_required through the v0.47 builder
-- repairedRequest runId different from initialRequest runId
-- repairedRequest loopId different from initialRequest loopId
-- repairedRequest stepIndex not greater than initialRequest stepIndex
-- repairedRequest missing any required evidence from the repair packet
-- repairedRequest leaving selected repaired obligations open
-- invalid repair packet output
-- invalid continue packet output
+3.3 Remaining open obligation invariant
 
-5. Repair Packet Rules
+The v0.48 exchange harness is a finalization-ready two-step exchange.
 
-The first packet must be produced by buildProjectDevelopmentFeedbackPacket.
+After repairedRequest is validated:
 
-It must use:
+- selected repaired obligations must not remain open
+- no other open obligations may remain in repairedRequest.openObligationIds
+- continue_allowed canFinalize true is allowed only when repairedRequest.openObligationIds is empty
 
-- repairPacketId
-- initialRequest
-- profile
-- sourceTemplateIds
-- repairIteration
-- maxRetryHint
+If repairedRequest.openObligationIds is not empty, reject with a clear error.
 
-The repair packet must have:
+Do not add partial continue output in this patch.
 
-- status repair_required
-- noRuntimeProofBehavior true
-- loopState.canFinalize false
-- one open feedback item per selected source template
-- one repair instruction per selected source template
-- resumePolicy.requiredEvidenceBeforeRetry containing all missing evidence ids
+Do not add multi-step loop behavior in this patch.
 
-6. Continue Packet Rules
+3.4 Existing behavior must remain stable
 
-The second packet must be constructed by the harness after repairedRequest is validated.
+The first packet must still be produced by buildProjectDevelopmentFeedbackPacket.
 
-The continue packet must have:
+The first packet must still equal the v0.46 fixture gateFeedbackPacket.
 
-- packetId from continuePacketId
-- requestId from repairedRequest
-- runId from repairedRequest
-- loopId from repairedRequest
-- status continue_allowed
-- noRuntimeProofBehavior true
-- items empty
-- repairInstructions empty
-- loopState.satisfiedObligationIds from selected template obligation ids
-- loopState.openObligationIds empty
-- loopState.blockedObligationIds empty
-- loopState.deferredObligationIds empty
-- loopState.lastFeedbackPacketId from continuePacketId
-- loopState.canFinalize true
-- resumePolicy.resumeAllowed true
-- resumePolicy.nextExpectedAction finalize_or_continue
-- resumePolicy.requiredEvidenceBeforeRetry empty
-- resumePolicy.maxRetryHint from input
-- resumePolicy.humanApprovalRequired false
+The second packet must still be continue_allowed for the existing repaired request.
 
-The continue packet must validate with validateGateFeedbackPacket.
+The second packet must still validate with validateGateFeedbackPacket.
 
-7. Required Fixture Alignment
+4. Required Tests
 
-Use the existing v0.46 fixture as the first step.
-
-The harness test should read:
-
-- norm-packs/project-development-v0/feedback-profile.json
-- test/fixtures/project-development-feedback/missing-verification-evidence-packet.json
-
-Then create a repairedRequest in the test by copying the fixture hostStepRequest and changing only compact metadata:
-
-- requestId changes to project-development-request-2
-- stepIndex increases
-- evidence required by the repair packet is present
-- selected repaired obligations are removed from openObligationIds
-- hostClaim remains compact
-- createdAt remains an ISO timestamp with timezone marker
-
-Do not write this repairedRequest as a new fixture unless tests become clearer with a small fixture.
-
-8. Required Tests
-
-Add tests proving:
+Add or update tests proving:
 
 - project development feedback profile validates
 - v0.46 fixture still validates
-- harness version is 0.48
+- harness version is 0.48.1
+- builder version remains 0.47
+- profile version remains 0.45
+- host feedback contract version remains 0.44.1
 - harness exports from central contracts index
 - first exchange packet equals the v0.47 builder output for the v0.46 fixture
 - first exchange packet status is repair_required
 - first exchange packet canFinalize is false
 - second exchange packet status is continue_allowed
 - second exchange packet canFinalize is true
-- second exchange packet has no feedback items
-- second exchange packet has no repair instructions
 - second exchange packet validates with validateGateFeedbackPacket
 - requiredEvidenceIds equals the repair packet requiredEvidenceBeforeRetry
 - repairedRequest must keep the same runId and loopId
 - repairedRequest stepIndex must increase
+- continueIteration must be greater than repairIteration
 - repairedRequest must mark every required evidence id present
 - repairedRequest must remove selected repaired obligations from openObligationIds
+- repairedRequest must have no remaining open obligations for this two-step exchange
+- harness rejects remaining open obligations that were not selected source templates
 - harness and fixture ids do not enter ledger evidenceRegistry or evidenceBindings
 - harness and fixture ids do not enter context bundle evidenceCards or requiredEvidence fields
 - no contract test imports or runs benchmark runners as hidden setup
 - software benchmark totals remain stable
 - cross-domain benchmark totals remain stable
 
-9. Verification
+5. Verification
 
 Before completion, run:
 
@@ -239,8 +164,8 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-10. Commit
+6. Commit
 
-Commit only after all required harness work is implemented and all verification commands pass.
+Commit only after all required cleanup is implemented and all verification commands pass.
 
-Use a concise v0.48 host feedback exchange harness commit message.
+Use a concise v0.48.1 host feedback exchange harness cleanup commit message.

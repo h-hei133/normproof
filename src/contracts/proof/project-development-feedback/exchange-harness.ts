@@ -15,7 +15,7 @@ import {
   buildProjectDevelopmentFeedbackPacket
 } from "./packet-builder.js";
 
-export const PROJECT_DEVELOPMENT_FEEDBACK_EXCHANGE_HARNESS_VERSION = "0.48";
+export const PROJECT_DEVELOPMENT_FEEDBACK_EXCHANGE_HARNESS_VERSION = "0.48.1";
 
 export type ProjectDevelopmentFeedbackExchangeInput = {
   harnessVersion: typeof PROJECT_DEVELOPMENT_FEEDBACK_EXCHANGE_HARNESS_VERSION;
@@ -69,6 +69,10 @@ function assertRepairedRequest(
       throw new Error(`repairedRequest repaired obligation must not remain open: ${obligationId}`);
     }
   }
+
+  if (repairedRequest.openObligationIds.length > 0) {
+    throw new Error("repairedRequest open obligations must be empty for this two-step exchange");
+  }
 }
 
 export function runProjectDevelopmentFeedbackExchange(
@@ -80,6 +84,9 @@ export function runProjectDevelopmentFeedbackExchange(
   requireNonNegativeInteger(input.repairIteration, "repairIteration");
   requireNonNegativeInteger(input.continueIteration, "continueIteration");
   requireNonNegativeInteger(input.maxRetryHint, "maxRetryHint");
+  if (input.continueIteration <= input.repairIteration) {
+    throw new Error("continueIteration must be greater than repairIteration");
+  }
 
   const profile = validateProjectDevelopmentFeedbackProfile(input.profile);
   const initialRequest = validateHostStepRequest(input.initialRequest);
