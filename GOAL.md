@@ -1,16 +1,16 @@
-# v0.41.3 Goal: Norm Source Final Cleanup
+# v0.41.4 Goal: Exact Source Type Enum
 
-NormProof v0.41.3 should finish the remaining Norm Source Pack cleanup before any source expansion work.
+NormProof v0.41.4 should finish the Norm Source Pack cleanup by enforcing the exact sourceType enum required by v0.41.3.
 
-This milestone fixes the exact source type enum, active milestone documentation, source authority calibration, and missing regression tests.
+This milestone is a tiny contract and test repair.
 
 This is not a runtime proof change.
 
 1. Purpose
 
-Make the data-analysis Norm Source Pack contract precise and stable enough to use as the base for future data-analysis source expansion.
+Replace the remaining mixed sourceType enum with the exact sourceType enum used by the active Norm Source Pack direction.
 
-This version must close the remaining issues from v0.41.2.
+After this milestone, v0.41.x cleanup should be considered complete unless verification reveals a new issue.
 
 2. Hard Boundaries
 
@@ -46,11 +46,9 @@ Do not add a server, daemon, database, UI, network service, or heavy dependency.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Repairs
+3. Required Repair
 
-3.1 Use exact sourceType enum.
-
-Replace the current sourceType enum with this exact set:
+3.1 Replace sourceType enum with this exact set:
 
 - formal_standard
 - official_guideline
@@ -61,95 +59,53 @@ Replace the current sourceType enum with this exact set:
 - textbook_or_course
 - internal_case
 
-Reject old sourceType values.
+Remove these old sourceType values from the contract and tests:
 
-Update all real source cards and tests.
+- standard
+- authoritative_reference
+- regulatory_requirement
+- industry_practice
+- academic_research
+- institutional_policy
+- scientific_guideline
 
-Suggested migration:
+3.2 Update tests.
 
-- ASA Statement on Statistical Significance and P-Values: professional_society_statement
-- FAIR Guiding Principles: peer_reviewed_paper
-- IEEE reproducible research source: peer_reviewed_paper if kept, with needs_verification quality status
+Update the valid sourceType test so it accepts only the exact 8 values.
 
-3.2 Calibrate sourceAuthorityLevel.
+Add or keep tests proving old values are rejected.
 
-Keep S0 to S4.
+Keep the existing regression tests for:
 
-Apply the intended meaning consistently:
+- legacy authorityLevel rejection
+- A0 to A4 rejection
+- empty sourceQuality.note rejection
+- invalid sourceAuthorityLevel rejection
+- invalid sourceQuality status rejection
+- source linkage checks
+- source-to-gate linkage checks
+- raw content sentinel rejection
+- structural proof-boundary checks
 
-- S0: formal standard or formal specification
-- S1: professional society statement or official guideline
-- S2: peer-reviewed methodology paper
-- S3: widely used industry framework or tool documentation
-- S4: internal project case or curated empirical case
+3.3 Update real source pack if needed.
 
-Update real source cards where needed.
+The current real source cards should remain:
 
-Suggested calibration:
+- ASA Statement: professional_society_statement, S1
+- FAIR Guiding Principles: peer_reviewed_paper, S2
+- IEEE reproducible research source: peer_reviewed_paper, S2, needs_verification
 
-- ASA Statement: S1
-- FAIR Guiding Principles: S2
-- IEEE reproducible research source: S2 only if kept as peer-reviewed paper, otherwise use the closest correct level with needs_verification note
-
-3.3 Keep sourceQuality object.
-
-Keep sourceQuality shape:
-
-- status
-- note
-
-Allowed status values:
-
-- verified
-- needs_verification
-- provisional
-
-Require non-empty compact note.
-
-Keep IEEE source as needs_verification unless title and locator are verified in this task.
+Do not add new sources in this milestone.
 
 3.4 Update versions.
 
-Set Norm Source Pack contract version to 0.41.3.
+Set Norm Source Pack contract version to 0.41.4.
 
-Set source-pack.json version to 0.41.3.
+Set source-pack.json version to 0.41.4.
 
-Set gap-analysis.json version to 0.41.3.
+Set gap-analysis.json version to 0.41.4.
 
-Keep GOAL.md as this v0.41.3 milestone document.
-
-3.5 Add missing regression tests.
-
-Add explicit tests proving:
-
-- legacy authorityLevel is rejected as unknown
-- A0, A1, A2, A3, and A4 are rejected for sourceAuthorityLevel
-- empty sourceQuality.note is rejected
-- old sourceType values are rejected
-- every exact sourceType value is accepted
-- valid source packs using sourceAuthorityLevel are accepted
-- invalid sourceAuthorityLevel is rejected
-- invalid sourceQuality status is rejected
-- source linkage checks still work
-- source-to-gate linkage checks still work
-- raw content sentinels are rejected
-
-3.6 Strengthen proof-boundary test.
-
-Parse generated ledger.json and context-bundle.json as JSON.
-
-Check source pack ids are absent from proof evidence surfaces by structure, not only by raw text search.
-
-At minimum check:
-
-- ledger evidenceRegistry
-- ledger evidenceBindings
-- ledger proof gap required evidence fields if present
-- context bundle required evidence fields if present
-
-Prefer checking all generated cross-domain data-analysis-review cases if this is simple.
-
-Keep benchmark total assertions unchanged.
+Keep GOAL.md as this v0.41.4 milestone document.
 
 4. Verification
 
@@ -170,4 +126,4 @@ If any command fails, fix it and rerun the required verification list.
 
 Commit only after all required repairs are implemented and all verification commands pass.
 
-Use a concise v0.41.3 final cleanup commit message.
+Use a concise v0.41.4 exact sourceType enum commit message.

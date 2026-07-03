@@ -5,9 +5,9 @@ export type SourceQuality = {
   note: string;
 };
 
-export type SourceType = "standard" | "professional_society_statement" | "authoritative_reference" | "regulatory_requirement" | "industry_practice" | "academic_research" | "institutional_policy" | "peer_reviewed_paper";
+export type SourceType = "formal_standard" | "official_guideline" | "professional_society_statement" | "peer_reviewed_paper" | "industry_framework" | "tool_documentation" | "textbook_or_course" | "internal_case";
 
-export const NORM_SOURCE_PACK_CONTRACT_VERSION = "0.41.3";
+export const NORM_SOURCE_PACK_CONTRACT_VERSION = "0.41.4";
 
 export type SourceCard = {
   id: string;
@@ -142,8 +142,8 @@ function requireBoolean(value: unknown, path: string): boolean {
 }
 
 const VALID_SOURCE_TYPES: string[] = [
-  "standard", "professional_society_statement", "authoritative_reference",
-  "regulatory_requirement", "industry_practice", "academic_research", "institutional_policy", "peer_reviewed_paper"
+  "formal_standard", "official_guideline", "professional_society_statement",
+  "peer_reviewed_paper", "industry_framework", "tool_documentation", "textbook_or_course", "internal_case"
 ];
 
 function validateSourceQuality(value: unknown, path: string): SourceQuality {

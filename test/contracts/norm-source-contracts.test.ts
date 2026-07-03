@@ -8,9 +8,9 @@ import {
 } from "../../src/contracts/norm-sources/norm-source-contracts.js";
 
 const NEW_SOURCE_TYPES = [
-  "standard", "professional_society_statement", "authoritative_reference",
-  "regulatory_requirement", "industry_practice", "academic_research",
-  "institutional_policy", "peer_reviewed_paper"
+  "formal_standard", "official_guideline", "professional_society_statement",
+  "peer_reviewed_paper", "industry_framework", "tool_documentation",
+  "textbook_or_course", "internal_case"
 ];
 
 function getValidMockPack() {
@@ -20,7 +20,7 @@ function getValidMockPack() {
       {
         id: "source_1",
         title: "Test Source",
-        sourceType: "standard",
+        sourceType: "formal_standard",
         sourceAuthorityLevel: "S2",
         maintainerOrAuthor: "Test Author",
         locator: "https://example.com",
@@ -117,15 +117,19 @@ describe("norm source pack contracts", () => {
     expect(() => validateNormSourcePack(pack)).toThrow("must be a non-empty string");
   });
 
-  // --- v0.41.3 regression: old sourceType rejected ---
+  // --- v0.41.4 regression: old sourceType values rejected ---
 
-  it("rejects old sourceType 'scientific_guideline'", () => {
-    const mock = getValidMockPack();
-    const pack = {
-      ...mock,
-      sourceCards: [{ ...mock.sourceCards[0], sourceType: "scientific_guideline" }]
-    };
-    expect(() => validateNormSourcePack(pack)).toThrow("invalid sourceType");
+  it("rejects all old sourceType values", async () => {
+    const oldTypes = ["standard", "authoritative_reference", "regulatory_requirement",
+      "industry_practice", "academic_research", "institutional_policy", "scientific_guideline"];
+    for (const oldType of oldTypes) {
+      const mock = getValidMockPack();
+      const pack = {
+        ...mock,
+        sourceCards: [{ ...mock.sourceCards[0], sourceType: oldType }]
+      };
+      expect(() => validateNormSourcePack(pack)).toThrow("invalid sourceType");
+    }
   });
 
   // --- v0.41.3 regression: all 8 new sourceTypes accepted ---
