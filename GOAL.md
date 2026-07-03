@@ -1,20 +1,21 @@
-# v0.47 Goal: Project Development Feedback Packet Builder
+# v0.48 Goal: Host Feedback Exchange Harness
 
-NormProof v0.47 should add a pure project development feedback packet builder.
+NormProof v0.48 should add a pure host feedback exchange harness for project development feedback.
 
-This milestone moves from hand-written feedback packet fixtures toward deterministic packet construction.
+This milestone creates a test-level two-step exchange:
+
+- first host step has missing verification evidence
+- NormProof returns repair_required feedback
+- second host step has the requested compact evidence present
+- NormProof returns continue_allowed feedback
 
 This is not active loop execution.
 
 1. Purpose
 
-Build a GateFeedbackPacket from:
+Move from one-shot packet construction toward a small deterministic exchange model.
 
-- a validated HostStepRequest
-- the v0.45 project development feedback profile
-- selected feedback template ids
-
-The goal is to show how NormProof can turn an in-progress host state into structured repair feedback before final completion.
+The goal is to show how a host can receive structured repair feedback, provide the requested evidence, and receive a follow-up packet that allows progress.
 
 This version must stay pure and test-only in effect. It must not connect to runtime execution.
 
@@ -44,173 +45,186 @@ Do not add active runtime verifier behavior.
 
 Do not add active project-development enforcement.
 
-Do not add file scanning in the builder.
+Do not add file scanning in the harness.
 
-Do not execute commands in the builder.
+Do not execute commands in the harness.
 
-Do not read or write files in the builder.
+Do not read or write files in the harness.
 
-Do not let builder metadata become proof evidence.
+Do not let harness metadata become proof evidence.
 
-Do not write builder metadata into ledger evidenceRegistry or evidenceBindings.
+Do not write harness metadata into ledger evidenceRegistry or evidenceBindings.
 
-Do not let builder-produced packet ids, item ids, repair ids, profile ids, or template ids close current obligations.
+Do not let harness-produced packet ids, item ids, repair ids, profile ids, template ids, or exchange ids close current obligations.
 
 Do not add a server, daemon, database, UI, network service, or heavy dependency.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Builder
+3. Required Harness
 
-Add a pure builder.
+Add a pure harness.
 
 Suggested path:
 
-- src/contracts/proof/project-development-feedback-packet-builder.ts
+- src/contracts/proof/project-development-feedback/exchange-harness.ts
 
 Add central export if consistent with existing proof contract exports.
 
-The builder should expose:
+The harness should expose:
 
-- PROJECT_DEVELOPMENT_FEEDBACK_PACKET_BUILDER_VERSION
-- ProjectDevelopmentFeedbackPacketBuildInput
-- buildProjectDevelopmentFeedbackPacket
+- PROJECT_DEVELOPMENT_FEEDBACK_EXCHANGE_HARNESS_VERSION
+- ProjectDevelopmentFeedbackExchangeInput
+- ProjectDevelopmentFeedbackExchangeResult
+- runProjectDevelopmentFeedbackExchange
 
-Use builder version 0.47.
+Use harness version 0.48.
 
 Input shape:
 
-- builderVersion
-- request
+- harnessVersion
 - profile
-- packetId
+- initialRequest
+- repairedRequest
 - sourceTemplateIds
-- iteration
+- repairPacketId
+- continuePacketId
+- repairIteration
+- continueIteration
 - maxRetryHint
 
-The builder must return a GateFeedbackPacket.
+Result shape:
 
-The builder must call or rely on existing validators:
+- harnessVersion
+- repairPacket
+- continuePacket
+- requiredEvidenceIds
+
+The harness must call or rely on existing validators:
 
 - validateHostStepRequest
 - validateProjectDevelopmentFeedbackProfile
 - validateGateFeedbackPacket
+- buildProjectDevelopmentFeedbackPacket
 
-4. Required Builder Rules
+4. Required Exchange Rules
 
-The builder must reject:
+The harness must reject:
 
-- builderVersion other than 0.47
+- harnessVersion other than 0.48
+- invalid profile
+- invalid initialRequest
+- invalid repairedRequest
 - empty sourceTemplateIds
 - duplicate sourceTemplateIds
 - unknown sourceTemplateIds
-- source templates whose obligationId is not open in request.openObligationIds
-- source templates whose missingEvidenceIds are not present as missing evidence in request.evidenceSummary
-- invalid request
-- invalid profile
-- invalid packet output
+- initialRequest source templates that cannot produce repair_required through the v0.47 builder
+- repairedRequest runId different from initialRequest runId
+- repairedRequest loopId different from initialRequest loopId
+- repairedRequest stepIndex not greater than initialRequest stepIndex
+- repairedRequest missing any required evidence from the repair packet
+- repairedRequest leaving selected repaired obligations open
+- invalid repair packet output
+- invalid continue packet output
 
-The builder must construct:
+5. Repair Packet Rules
 
-- packetId from input
-- requestId from request
-- runId from request
-- loopId from request
+The first packet must be produced by buildProjectDevelopmentFeedbackPacket.
+
+It must use:
+
+- repairPacketId
+- initialRequest
+- profile
+- sourceTemplateIds
+- repairIteration
+- maxRetryHint
+
+The repair packet must have:
+
 - status repair_required
 - noRuntimeProofBehavior true
-- one open feedback item per selected source template
-- one repair instruction per open feedback item
-- loopState.openObligationIds from selected template obligation ids
 - loopState.canFinalize false
+- one open feedback item per selected source template
+- one repair instruction per selected source template
+- resumePolicy.requiredEvidenceBeforeRetry containing all missing evidence ids
+
+6. Continue Packet Rules
+
+The second packet must be constructed by the harness after repairedRequest is validated.
+
+The continue packet must have:
+
+- packetId from continuePacketId
+- requestId from repairedRequest
+- runId from repairedRequest
+- loopId from repairedRequest
+- status continue_allowed
+- noRuntimeProofBehavior true
+- items empty
+- repairInstructions empty
+- loopState.satisfiedObligationIds from selected template obligation ids
+- loopState.openObligationIds empty
+- loopState.blockedObligationIds empty
+- loopState.deferredObligationIds empty
+- loopState.lastFeedbackPacketId from continuePacketId
+- loopState.canFinalize true
 - resumePolicy.resumeAllowed true
-- resumePolicy.nextExpectedAction provide_verification_evidence
-- resumePolicy.requiredEvidenceBeforeRetry as the union of selected template missingEvidenceIds
+- resumePolicy.nextExpectedAction finalize_or_continue
+- resumePolicy.requiredEvidenceBeforeRetry empty
 - resumePolicy.maxRetryHint from input
-- resumePolicy.humanApprovalRequired true if any selected template requiresHumanApproval is true
+- resumePolicy.humanApprovalRequired false
 
-5. Item and Repair Construction
+The continue packet must validate with validateGateFeedbackPacket.
 
-Each feedback item must derive from its source template:
+7. Required Fixture Alignment
 
-- obligationId
-- severity
-- reasonCode
-- message
-- missingEvidenceIds
+Use the existing v0.46 fixture as the first step.
 
-Each feedback item must use:
-
-- status open
-- blockingUntilResolved true when severity is blocking
-- source gate
-- at least one suggestedRepairInstructionId
-
-Each repair instruction must derive from its source template:
-
-- obligationId
-- instruction from repairInstruction
-- expectedEvidenceIds from missingEvidenceIds
-- resumeHint
-- requiresHumanApproval
-
-Each repair instruction must use compact allowedActions and forbiddenActions.
-
-For the three verification templates, use deterministic allowed actions:
-
-- missing_typecheck_evidence uses run_typecheck and attach_evidence_pointers
-- missing_test_evidence uses run_tests and attach_evidence_pointers
-- missing_benchmark_evidence uses run_benchmark and attach_evidence_pointers
-
-Use attach_raw_output as a forbidden action for these verification templates.
-
-6. Required Fixture Alignment
-
-Use the existing v0.46 fixture as the expected output target.
-
-The builder test should read:
+The harness test should read:
 
 - norm-packs/project-development-v0/feedback-profile.json
 - test/fixtures/project-development-feedback/missing-verification-evidence-packet.json
 
-Then build a packet from:
+Then create a repairedRequest in the test by copying the fixture hostStepRequest and changing only compact metadata:
 
-- fixture.hostStepRequest
-- profile
-- fixture.sourceTemplateIds
-- fixture.gateFeedbackPacket.packetId
-- fixture.gateFeedbackPacket.loopState.iteration
-- fixture.gateFeedbackPacket.resumePolicy.maxRetryHint
+- requestId changes to project-development-request-2
+- stepIndex increases
+- evidence required by the repair packet is present
+- selected repaired obligations are removed from openObligationIds
+- hostClaim remains compact
+- createdAt remains an ISO timestamp with timezone marker
 
-The built packet must equal fixture.gateFeedbackPacket.
+Do not write this repairedRequest as a new fixture unless tests become clearer with a small fixture.
 
-Do not rewrite the fixture unless required by a legitimate validator rule.
-
-7. Required Tests
+8. Required Tests
 
 Add tests proving:
 
 - project development feedback profile validates
 - v0.46 fixture still validates
-- builder version is 0.47
-- builder output equals the v0.46 fixture gateFeedbackPacket
-- builder output validates with validateGateFeedbackPacket
-- builder rejects empty sourceTemplateIds
-- builder rejects duplicate sourceTemplateIds
-- builder rejects unknown sourceTemplateIds
-- builder rejects source templates whose obligationId is not open in request.openObligationIds
-- builder rejects source templates whose missingEvidenceIds are not missing in request.evidenceSummary
-- builder preserves requestId, runId, and loopId
-- builder produces repair_required
-- builder produces canFinalize false
-- builder produces one repair instruction per selected template
-- builder resumePolicy.requiredEvidenceBeforeRetry contains all selected missing evidence ids
-- builder and fixture ids do not enter ledger evidenceRegistry or evidenceBindings
-- builder and fixture ids do not enter context bundle evidenceCards or requiredEvidence fields
+- harness version is 0.48
+- harness exports from central contracts index
+- first exchange packet equals the v0.47 builder output for the v0.46 fixture
+- first exchange packet status is repair_required
+- first exchange packet canFinalize is false
+- second exchange packet status is continue_allowed
+- second exchange packet canFinalize is true
+- second exchange packet has no feedback items
+- second exchange packet has no repair instructions
+- second exchange packet validates with validateGateFeedbackPacket
+- requiredEvidenceIds equals the repair packet requiredEvidenceBeforeRetry
+- repairedRequest must keep the same runId and loopId
+- repairedRequest stepIndex must increase
+- repairedRequest must mark every required evidence id present
+- repairedRequest must remove selected repaired obligations from openObligationIds
+- harness and fixture ids do not enter ledger evidenceRegistry or evidenceBindings
+- harness and fixture ids do not enter context bundle evidenceCards or requiredEvidence fields
 - no contract test imports or runs benchmark runners as hidden setup
 - software benchmark totals remain stable
 - cross-domain benchmark totals remain stable
 
-8. Verification
+9. Verification
 
 Before completion, run:
 
@@ -225,8 +239,8 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-9. Commit
+10. Commit
 
-Commit only after all required builder work is implemented and all verification commands pass.
+Commit only after all required harness work is implemented and all verification commands pass.
 
-Use a concise v0.47 project development feedback packet builder commit message.
+Use a concise v0.48 host feedback exchange harness commit message.

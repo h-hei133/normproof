@@ -205,6 +205,13 @@ export {
 } from "./proof/project-development-feedback/packet-builder.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_EXCHANGE_HARNESS_VERSION,
+  type ProjectDevelopmentFeedbackExchangeInput,
+  type ProjectDevelopmentFeedbackExchangeResult,
+  runProjectDevelopmentFeedbackExchange
+} from "./proof/project-development-feedback/exchange-harness.js";
+
+export {
   type TraceEventType,
   type TraceStatus,
   type TraceSource,
