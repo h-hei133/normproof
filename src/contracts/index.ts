@@ -168,6 +168,23 @@ export {
 } from "./proof/gate-run-record-contracts.js";
 
 export {
+  HOST_FEEDBACK_CONTRACT_NAME,
+  HOST_FEEDBACK_CONTRACT_VERSION,
+  type HostStepIntent,
+  type HostStepEvidenceSummary,
+  type HostStepRequest,
+  type FeedbackStatus,
+  type FeedbackSeverity,
+  type GateFeedbackItem,
+  type RepairInstruction,
+  type LoopStateSnapshot,
+  type HostResumePolicy,
+  type GateFeedbackPacket,
+  validateHostStepRequest,
+  validateGateFeedbackPacket
+} from "./proof/host-feedback-contracts.js";
+
+export {
   type TraceEventType,
   type TraceStatus,
   type TraceSource,

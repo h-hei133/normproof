@@ -1,18 +1,23 @@
-# v0.43 Goal: Data-analysis Review v1 Design Proposal
+# v0.44 Goal: Gate-mediated Host Feedback Loop Contract
 
-NormProof v0.43 should compile the v0.42.1 data-analysis source-backed norm atoms into a proposed data-analysis-review-v1 design.
+NormProof v0.44 should define the contract for feeding unfinished work back to the host during task execution.
 
-This milestone creates a metadata-only design proposal.
+This milestone moves NormProof toward an interactive gate feedback loop.
 
-This is not a runtime proof change.
+This is not a runtime enforcement change.
 
 1. Purpose
 
-Turn the curated data-analysis source pack into a concrete v1 design proposal.
+Define how NormProof can evaluate an in-progress host step, identify open obligations, and return structured feedback that tells the host what to fix before final completion.
 
-The proposal should define which source-backed norm atoms become candidate obligations, which stay warnings, which require human review, and which can be checked by deterministic evidence later.
+This version should answer:
 
-This version must not enforce v1 behavior.
+- what the host sends during a step
+- what NormProof returns when work is incomplete
+- how missing evidence is described
+- how repair instructions are represented
+- how the host can resume after repair
+- how loop state is tracked without changing current proof truth
 
 2. Hard Boundaries
 
@@ -34,228 +39,193 @@ Do not change benchmark expected totals.
 
 Do not change data-analysis-review-v0 proof behavior.
 
-Do not add runtime verifier behavior.
+Do not add active host loop execution.
 
-Do not add active data-analysis-review-v1 enforcement.
+Do not add active runtime verifier behavior.
 
-Do not let proposal data become proof evidence.
+Do not let feedback loop metadata become proof evidence.
 
-Do not write proposal data into ledger evidenceRegistry or evidenceBindings.
+Do not write feedback loop metadata into ledger evidenceRegistry or evidenceBindings.
 
-Do not let proposal obligations close current obligations.
+Do not let feedback packets close obligations.
 
 Do not add a server, daemon, database, UI, network service, or heavy dependency.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Design Artifact
+3. Required Contract
 
-Add a compact metadata-only proposal for data-analysis-review-v1.
+Add a compact TypeScript contract for gate-mediated host feedback.
 
 Suggested path:
 
-- norm-sources/data-analysis-v0/review-v1-proposal.json
+- src/contracts/proof/host-feedback-contracts.ts
 
-Use a clear schema in TypeScript contract code if needed.
+Export it from the central contracts index.
 
-The proposal must include:
+The contract should define:
 
-- proposalVersion
-- sourcePackVersion
-- profileId
+- HostStepRequest
+- HostStepIntent
+- HostStepEvidenceSummary
+- GateFeedbackPacket
+- GateFeedbackItem
+- RepairInstruction
+- LoopStateSnapshot
+- HostResumePolicy
+- FeedbackSeverity
+- FeedbackStatus
+
+4. HostStepRequest
+
+HostStepRequest must include:
+
+- requestId
+- runId
+- loopId
+- stepIndex
+- intent
+- taskText
+- allowsMutation
+- evidenceSummary
+- openObligationIds
+- hostClaim
+- createdAt
+
+HostStepRequest must not include raw command output, raw file bodies, raw dataset rows, raw paper bodies, or final answer bodies.
+
+5. GateFeedbackPacket
+
+GateFeedbackPacket must include:
+
+- packetId
+- requestId
+- runId
+- loopId
 - status
-- proposedObligations
-- severityPolicy
-- evidenceRequirements
-- gateDesign
-- humanReviewPolicy
-- benchmarkExpansionPlan
-- migrationNotes
+- items
+- loopState
+- resumePolicy
 - noRuntimeProofBehavior
 
-Use proposalVersion 0.43.
+Status values:
 
-Use sourcePackVersion 0.42.1.
+- continue_allowed
+- repair_required
+- human_review_required
+- blocked
 
-Use profileId data-analysis-review-v1.
+noRuntimeProofBehavior must be true.
 
-Use status proposal_only.
+6. GateFeedbackItem
 
-Set noRuntimeProofBehavior to true.
-
-4. Proposed Obligations
-
-Create proposed obligations from the v0.42.1 norm atoms.
-
-Each proposed obligation must include:
+Each feedback item must include:
 
 - id
-- normAtomId
-- sourceIds
+- obligationId
 - severity
-- rationale
-- evidenceRequirementIds
-- gateCandidateId
-- verifiability
-- humanReviewRequired
-- currentV0Coverage
-- migrationRisk
-- benchmarkCaseIdeaIds
+- status
+- reasonCode
+- message
+- missingEvidenceIds
+- suggestedRepairInstructionIds
+- blockingUntilResolved
+- source
 
 Severity values:
 
 - blocking
 - warning
 - human_review
+- info
 
-Verifiability values:
+Item status values:
 
-- machine_verifiable
-- hybrid
-- human_review
+- open
+- satisfied
+- blocked
+- deferred
 
-Migration risk values:
+7. RepairInstruction
 
-- low
-- medium
-- high
-
-Use conservative severity.
-
-Candidate blocking obligations should only be those likely to be deterministic later, such as:
-
-- analysis_task_type_declared
-- variable_roles_declared
-- tabular_structure_declared
-- preprocessing_steps_logged
-- validation_design_declared
-- claim_to_artifact_traceability
-
-Candidate warning or human review obligations should include:
-
-- data_understanding_completed
-- data_quality_dimensions_checked
-- feature_transformation_rationale_present
-- leakage_risk_checked
-- evaluation_metric_matches_task
-- statistical_claim_context_declared
-- limitations_and_assumptions_declared
-
-5. Evidence Requirements
-
-Define proposed evidence requirements for v1.
-
-Each evidence requirement must include:
-
-- id
-- description
-- acceptedEvidenceKinds
-- deterministicCheckCandidate
-- humanReviewNeeded
-- currentV0Equivalent
-
-Evidence requirement ids should align with the source pack candidates where possible.
-
-At minimum include:
-
-- analysis_plan
-- task_type_declaration
-- data_understanding_note
-- variable_role_map
-- table_structure_note
-- data_quality_report
-- preprocessing_log
-- feature_transformation_log
-- validation_design_note
-- leakage_check_note
-- metric_selection_note
-- statistical_claim_context_note
-- limitations_note
-- assumptions_note
-- claim_map
-- calculation_artifact
-
-6. Gate Design
-
-Define proposed gates for v1.
-
-Each gate must include:
+Each repair instruction must include:
 
 - id
 - obligationId
-- gateType
-- expectedEvidenceRequirementIds
-- failureMode
-- repairInstructionTemplate
-- enforcementStage
+- instruction
+- expectedEvidenceIds
+- allowedActions
+- forbiddenActions
+- resumeHint
+- requiresHumanApproval
 
-Gate types:
+Repair instructions must be compact and deterministic.
 
-- deterministic_presence
-- deterministic_linkage
-- hybrid_review
-- human_review
+8. LoopStateSnapshot
 
-Enforcement stages:
+LoopStateSnapshot must include:
 
-- proposed_only
-- future_warning
-- future_blocking
+- loopId
+- iteration
+- satisfiedObligationIds
+- openObligationIds
+- blockedObligationIds
+- deferredObligationIds
+- lastFeedbackPacketId
+- canFinalize
 
-All v0.43 gates must have enforcementStage proposed_only.
+canFinalize must be false when any blocking feedback item is open.
 
-7. Benchmark Expansion Plan
+9. HostResumePolicy
 
-Define benchmark case ideas for v1.
+HostResumePolicy must include:
 
-Each benchmark case idea must include:
+- resumeAllowed
+- nextExpectedAction
+- requiredEvidenceBeforeRetry
+- maxRetryHint
+- humanApprovalRequired
 
-- id
-- targetObligationId
-- expectedFutureSeverity
-- shouldPassWhen
-- shouldFailWhen
-- requiredArtifacts
-- notes
+10. Required Tests
 
-Do not add active benchmark cases in this milestone unless they are proposal-only fixtures that do not affect current benchmark totals.
+Add tests proving:
 
-8. Migration Notes
-
-Add migration notes explaining:
-
-- v0 remains unchanged
-- v1 is proposal-only
-- which obligations can be implemented first
-- which obligations need human review design first
-- which obligations need new deterministic evidence before enforcement
-- which benchmark cases should be added before enforcement
-
-9. Required Tests
-
-Add or update tests proving:
-
-- review-v1 proposal validates
-- proposalVersion is 0.43
-- sourcePackVersion is 0.42.1
-- profileId is data-analysis-review-v1
-- status is proposal_only
-- noRuntimeProofBehavior is true
-- every proposed obligation points to an existing v0.42.1 norm atom
-- every proposed obligation source id exists in the source pack
-- every proposed obligation evidenceRequirementIds exist in the proposal
-- every gate points to an existing proposed obligation
-- every gate uses enforcementStage proposed_only
-- every benchmark case idea points to an existing proposed obligation
-- at least 6 proposed obligations are present
-- at least 4 proposed blocking obligations are present
-- at least 4 warning or human review obligations are present
-- proposal ids do not enter ledger evidenceRegistry or evidenceBindings
-- proposal ids do not enter context bundle evidenceCards or requiredEvidence fields
+- a valid HostStepRequest validates
+- HostStepRequest rejects raw content sentinel strings
+- HostStepRequest rejects unknown fields
+- GateFeedbackPacket validates
+- GateFeedbackPacket requires noRuntimeProofBehavior true
+- GateFeedbackPacket rejects unknown fields
+- blocking open feedback makes loopState.canFinalize false
+- continue_allowed requires no blocking open items
+- repair_required requires at least one open item
+- human_review_required requires at least one human_review item
+- blocked requires at least one blocked item
+- repair instruction ids referenced by items exist
+- missing evidence ids are compact identifiers, not raw content
+- feedback loop contract exports from central contracts index
 - software benchmark totals remain stable
 - cross-domain benchmark totals remain stable
 
-10. Verification
+11. Metadata-only Fixture
+
+Add a small fixture for one in-progress project development task.
+
+Suggested path:
+
+- test/fixtures/host-feedback/project-development-missing-test-evidence.json
+
+The fixture should show:
+
+- host made a partial completion claim
+- typecheck or test evidence is missing
+- feedback packet returns repair_required
+- repair instruction asks for deterministic test evidence
+- canFinalize is false
+
+This fixture must not affect current benchmark totals.
+
+12. Verification
 
 Before completion, run:
 
@@ -270,8 +240,8 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-11. Commit
+13. Commit
 
-Commit only after all required design work is implemented and all verification commands pass.
+Commit only after all required contract work is implemented and all verification commands pass.
 
-Use a concise v0.43 data-analysis-review-v1 proposal commit message.
+Use a concise v0.44 host feedback loop contract commit message.
