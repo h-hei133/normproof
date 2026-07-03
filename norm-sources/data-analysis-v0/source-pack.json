@@ -1,0 +1,120 @@
+{
+  "version": "0.41",
+  "sourceCards": [
+    {
+      "id": "asa_p_values_2016",
+      "title": "ASA Statement on Statistical Significance and P-Values",
+      "sourceType": "scientific_guideline",
+      "authorityLevel": "A2",
+      "maintainerOrAuthor": "American Statistical Association (ASA)",
+      "locator": "https://doi.org/10.1080/00031305.2016.1154108",
+      "domainScope": "statistical_inference",
+      "coveredStages": ["statistical_practice", "claim_evaluation"],
+      "acceptedUse": "Guiding correct interpretation of statistical claims, rejecting claims based on arbitrary p-value thresholds without context.",
+      "limitations": "Does not provide a recipe for running calculations, only qualitative guidelines for statistical interpretation.",
+      "inclusionReason": "Establishes that statistical claims must not rely solely on p-values, mapping directly to claim-to-evidence validation."
+    },
+    {
+      "id": "fair_data_principles_2016",
+      "title": "FAIR Guiding Principles for scientific data management and stewardship",
+      "sourceType": "standard",
+      "authorityLevel": "A2",
+      "maintainerOrAuthor": "Wilkinson et al. / Force11",
+      "locator": "https://doi.org/10.1038/sdata.2016.18",
+      "domainScope": "data_stewardship",
+      "coveredStages": ["dataset_metadata", "dataset_provenance"],
+      "acceptedUse": "Validating metadata completeness, accessibility, and unique persistent identifiers for data analysis inputs.",
+      "limitations": "High-level principles that require domain-specific schema implementations to become machine-verifiable.",
+      "inclusionReason": "Underpins requirements for dataset declarations, data dictionaries, and provenance tracking."
+    },
+    {
+      "id": "ieee_reproducible_research_2020",
+      "title": "IEEE Best Practices for Reproducible Research in Computational Science",
+      "sourceType": "standard",
+      "authorityLevel": "A2",
+      "maintainerOrAuthor": "IEEE Computational Science and Engineering",
+      "locator": "https://doi.org/10.1109/MCSE.2020.3000000",
+      "domainScope": "computational_reproducibility",
+      "coveredStages": ["reproducible_analysis", "limitations_and_assumptions"],
+      "acceptedUse": "Enforcing capturing complete execution environments, execution steps, and verification commands.",
+      "limitations": "Focuses on computation, not statistical logic or claim validity.",
+      "inclusionReason": "Provides basis for analysis steps and reproducibility verification."
+    }
+  ],
+  "normAtoms": [
+    {
+      "id": "atom_statistical_context",
+      "domain": "statistical_inference",
+      "sourceIds": ["asa_p_values_2016"],
+      "stage": "claim_evaluation",
+      "statement": "Statistical claims and conclusions must be reported with full contextual details (such as effect sizes, confidence intervals, and assumptions), rather than relying on a single binary p-value threshold.",
+      "appliesTo": "Any claim asserting statistical significance, correlation, or numeric effect.",
+      "doesNotApplyTo": "Pure descriptive statistics or simple data ingestion tasks.",
+      "evidenceRequirementCandidates": ["statistical_report", "calculation_artifact"],
+      "verifiability": "hybrid",
+      "humanReviewRequired": true,
+      "gateCandidateIds": ["gate_statistical_context_check"],
+      "benchmarkCaseIdeaIds": ["case_p_value_only_claim", "case_rich_statistical_context_claim"],
+      "currentPackGap": true
+    },
+    {
+      "id": "atom_metadata_and_dictionary",
+      "domain": "data_stewardship",
+      "sourceIds": ["fair_data_principles_2016"],
+      "stage": "dataset_metadata",
+      "statement": "All analyzed datasets must be described by a clear data dictionary defining schema columns, units of measure, and missing value codes.",
+      "appliesTo": "Tabular datasets and structured data inputs.",
+      "doesNotApplyTo": "Unstructured text or logs not analyzed for structured claim extraction.",
+      "evidenceRequirementCandidates": ["data_dictionary", "missing_value_policy"],
+      "verifiability": "machine_verifiable",
+      "humanReviewRequired": false,
+      "gateCandidateIds": ["gate_data_dictionary_present", "gate_missing_value_policy_declared"],
+      "benchmarkCaseIdeaIds": ["case_missing_data_dictionary", "case_valid_dictionary_present"],
+      "currentPackGap": false
+    },
+    {
+      "id": "atom_reproducible_environment",
+      "domain": "computational_reproducibility",
+      "sourceIds": ["ieee_reproducible_research_2020"],
+      "stage": "reproducible_analysis",
+      "statement": "The computation environment, execution steps, and verification commands used to produce the analysis must be fully declared to ensure reproducible research.",
+      "appliesTo": "Computational analysis workflows and script-based data transformations.",
+      "doesNotApplyTo": "Manual spreadsheet editing where no execution script is authored.",
+      "evidenceRequirementCandidates": ["analysis_steps", "notebook_status"],
+      "verifiability": "machine_verifiable",
+      "humanReviewRequired": false,
+      "gateCandidateIds": ["gate_analysis_steps_reproducible"],
+      "benchmarkCaseIdeaIds": ["case_missing_notebook_status", "case_valid_reproducible_run"],
+      "currentPackGap": false
+    }
+  ],
+  "sourceToGateMap": [
+    {
+      "sourceId": "asa_p_values_2016",
+      "normAtomIds": ["atom_statistical_context"],
+      "evidenceRequirementCandidateIds": ["statistical_report", "calculation_artifact"],
+      "gateCandidateIds": ["gate_statistical_context_check"],
+      "verifierCandidateIds": [],
+      "benchmarkCaseIdeaIds": ["case_p_value_only_claim", "case_rich_statistical_context_claim"],
+      "currentPackGap": true
+    },
+    {
+      "sourceId": "fair_data_principles_2016",
+      "normAtomIds": ["atom_metadata_and_dictionary"],
+      "evidenceRequirementCandidateIds": ["data_dictionary", "missing_value_policy"],
+      "gateCandidateIds": ["gate_data_dictionary_present", "gate_missing_value_policy_declared"],
+      "verifierCandidateIds": ["verifier_dictionary_completeness"],
+      "benchmarkCaseIdeaIds": ["case_missing_data_dictionary", "case_valid_dictionary_present"],
+      "currentPackGap": false
+    },
+    {
+      "sourceId": "ieee_reproducible_research_2020",
+      "normAtomIds": ["atom_reproducible_environment"],
+      "evidenceRequirementCandidateIds": ["analysis_steps", "notebook_status"],
+      "gateCandidateIds": ["gate_analysis_steps_reproducible"],
+      "verifierCandidateIds": ["verifier_reproducibility_check"],
+      "benchmarkCaseIdeaIds": ["case_missing_notebook_status", "case_valid_reproducible_run"],
+      "currentPackGap": false
+    }
+  ]
+}

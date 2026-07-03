@@ -1,179 +1,201 @@
-# v0.40 Goal: Task Workspace and Context Selection v0
+# v0.41 Goal: Data-analysis Norm Source Pack v0
 
-Purpose:
+NormProof v0.41 should establish a data-analysis Norm Source Pack v0.
 
-Add Task Workspace and Context Selection v0.
-This version makes workspace boundaries, available artifacts, and selected compact context explicit and testable.
-It must not change proof truth.
+This milestone is not a runtime proof change.
 
-Core rule:
+The goal is to create a compact, auditable source asset that explains where data-analysis norms come from and how they can become future NormProof norm atoms, evidence requirements, gate candidates, verifier candidates, and benchmark case ideas.
 
-Context selection is projection metadata only.
-It may decide what compact cards are useful for a host or reviewer, but it must not become proof evidence, close obligations, or change terminal verdicts.
+1. Core Purpose
 
-Do not change:
+Build a curated data-analysis norm source pack that contains:
 
-- RunInputs
-- sidecar input shape
-- sidecar result shape
-- public artifact paths
-- verdict semantics
-- ledger semantics
-- proof gap semantics
-- closure rule semantics
-- evidence registry semantics
-- evidence binding semantics
-- norm pack obligation semantics
-- Norm Pack Registry semantics
-- Norm Pack Selection semantics
-- Gate Run Record semantics
-- Task Intermediate Representation semantics
-- Artifact Requirement Compiler semantics
-- Gate Engine semantics
-- context bundle proof behavior
-- NormReviewResult proof behavior
-- Trace Store proof behavior
-- Audit Replay behavior
-- Benchmark Metrics behavior
-- Feedback-to-Norm Proposal behavior
-- benchmark verdict totals
-- generated artifact meaning
+- source cards
+- norm atoms
+- source-to-gate mapping
+- gap analysis against current data-analysis-review-v0
+- contract validators
+- focused tests
 
-1. Add Task Workspace contract.
+The pack must help future versions upgrade data-analysis-review-v0 without relying on subjective rule invention.
 
-Required:
+2. Hard Boundaries
 
-- add a compact Task Workspace contract and validator
-- contract must include contract name, version, workspace id, root policy, allowed path prefixes, denied path prefixes, artifact index, and compact metadata
-- artifact index entries must include artifact id, kind, relative path, required flag, present flag, status, and compact reason
-- statuses must be explicit
-- artifact kinds must be explicit
-- validation must reject unknown fields
-- validation must reject empty strings
-- validation must reject duplicate artifact ids
-- validation must reject absolute paths
-- validation must reject parent-directory traversal
-- validation must reject denied prefixes
-- validation must reject raw evidence body, raw command output, raw report body, raw diff content, adapter internals, and large free text
+Do not change RunInputs.
 
-2. Add Context Selection contract.
+Do not change sidecar input shape.
 
-Required:
+Do not change sidecar result shape.
 
-- add a compact Context Selection contract and validator
-- contract must include contract name, version, selection id, workspace id, strategy id, budget, selected cards, omitted cards, and summary counts
-- selected card entries must include card id, source artifact id, reason code, priority, estimated bytes, and compact title
-- omitted card entries must include card id, source artifact id, reason code, estimated bytes, and compact title
-- reason codes must be explicit
-- priorities must be explicit
-- summary counts must be derived from selected and omitted entries
-- validation must reject unknown fields
-- validation must reject empty strings
-- validation must reject duplicate card ids
-- validation must reject invalid reason codes
-- validation must reject invalid priorities
-- validation must reject summary count mismatch
-- validation must reject raw content sentinel strings
-- selection output must stay compact
+Do not change verdict semantics.
 
-3. Add deterministic context selector.
+Do not change ledger semantics.
 
-Required:
+Do not change proof gap semantics.
 
-- build selector from existing compact artifacts and proof gap metadata
-- prioritize terminal blocking proof gaps
-- then prioritize requested repair evidence
-- then prioritize failed or missing required artifacts
-- then include compact gate diagnostics when available
-- enforce deterministic ordering
-- enforce budget using estimated bytes only
-- omitted cards must preserve why they were omitted
-- selector must not read raw evidence content
-- selector must not read raw report body
-- selector must not read raw command output
-- selector must not import adapters, runtime, benchmark code, or proof internals incorrectly
-- selector must not use wall clock fallback
+Do not change repair request semantics.
 
-4. Integrate as metadata only.
+Do not change benchmark expected totals.
 
-Required:
+Do not change data-analysis-review-v0 proof behavior.
 
-- attach Task Workspace and Context Selection metadata only where existing internal metadata already supports it
-- if a new public artifact path would be required, do not add it in this version
-- metadata must not appear in ledger evidenceRegistry
-- metadata must not appear in ledger evidenceBindings
-- metadata must not change verdict, proof gaps, closure results, gate results, or repair requests
-- tests must prove removing or changing this metadata cannot turn not proven into proven
+Do not add a runtime verifier.
 
-5. Tests.
+Do not add a new norm pack version that affects current benchmark behavior.
 
-Required:
+Do not let source pack data become proof evidence.
 
-- contract tests for valid Task Workspace
-- negative Task Workspace tests for unknown fields, empty strings, duplicate artifact ids, absolute paths, parent traversal, denied prefixes, invalid status, invalid kind, and raw sentinel text
-- contract tests for valid Context Selection
-- negative Context Selection tests for unknown fields, empty strings, duplicate card ids, invalid reason code, invalid priority, count mismatch, and raw sentinel text
-- selector tests for deterministic ordering, budget behavior, omitted cards, terminal blocking priority, repair evidence priority, and metadata-only behavior
-- boundary tests proving contracts and selector do not import forbidden layers
-- proof-boundary test proving workspace and context selection metadata cannot close a blocking obligation
-- benchmark tests proving existing totals remain unchanged
-- public-surface guard remains active
+Do not write source pack data into ledger evidenceRegistry or evidenceBindings.
 
-6. Keep benchmark behavior unchanged.
+Do not let source cards, norm atoms, or source-to-gate mapping close obligations.
 
-Required:
+Do not add a server, daemon, database, UI, or network service.
 
-- software benchmark totals remain 2 proven, 3 not proven, 1 failed
-- cross-domain benchmark totals remain 4 proven, 18 not proven, 1 failed
-- selected norm pack ids remain unchanged for all cross-domain cases
-- tracked benchmark outputs may change only for compact metadata generated by existing commands and explicitly tested
-- generated artifact meaning must remain unchanged
+Do not add heavy dependencies.
 
-7. Allowed changes.
+Do not add files or content that violate user specified banned wording constraints.
 
-Allowed:
+3. Source Pack Scope
 
+Focus only on data-analysis.
+
+Create a small v0 pack with a curated set of authoritative public sources.
+
+Prefer sources that can support at least one of:
+
+- data-analysis process stages
+- data quality checks
+- tabular data structure
+- dataset metadata and provenance
+- reproducible analysis
+- statistical practice
+- model evaluation
+- claim-to-evidence traceability
+- limitations and assumptions
+
+Each accepted source must map to at least one norm atom, evidence requirement candidate, gate candidate, verifier candidate, or benchmark case idea.
+
+Reject sources that only provide generic advice and cannot be converted into NormProof design assets.
+
+4. Required Data Structures
+
+Add contract definitions and validators for:
+
+Source card:
+
+- id
+- title
+- sourceType
+- authorityLevel
+- maintainerOrAuthor
+- locator
+- domainScope
+- coveredStages
+- acceptedUse
+- limitations
+- inclusionReason
+
+Norm atom:
+
+- id
+- domain
+- sourceIds
+- stage
+- statement
+- appliesTo
+- doesNotApplyTo
+- evidenceRequirementCandidates
+- verifiability
+- humanReviewRequired
+- gateCandidateIds
+- benchmarkCaseIdeaIds
+- currentPackGap
+
+Source-to-gate map entry:
+
+- sourceId
+- normAtomIds
+- evidenceRequirementCandidateIds
+- gateCandidateIds
+- verifierCandidateIds
+- benchmarkCaseIdeaIds
+- currentPackGap
+
+Use compact metadata only.
+
+Do not include long copied source text.
+
+Do not include raw report bodies.
+
+Do not include raw dataset content.
+
+Do not include raw command output.
+
+5. Suggested Files
+
+Keep the implementation small and localized.
+
+Suggested areas:
+
+- src/contracts/norm-sources
+- norm-sources/data-analysis-v0
+- test/contracts
+- test/fixtures/norm-sources
+- README.md only if concise documentation is useful
 - GOAL.md
-- README.md only if current behavior needs a tiny metadata note
-- STRUCTURE.md only if a new folder is added
-- src/contracts/**
-- src/engine/**
-- src/runtime/** only for metadata plumbing that does not change public paths or verdicts
-- test/**
 
-Not allowed:
+Use clearer names if existing project conventions point to a better location.
 
-- product execution work
-- model-based classification
-- raw evidence reads for context selection
-- raw report reads for context selection
-- raw command output reads for context selection
-- sidecar input or result shape changes
-- public artifact rename
-- benchmark total changes
-- new dependency
-- heavy custom tool
-- database, daemon, UI, server, or network service work
-- files or content containing user-specified reserved wording
+6. Required Tests
 
-8. Verification.
+Add tests proving:
 
-Run before completion:
+- valid source cards are accepted
+- unknown fields are rejected
+- duplicate ids are rejected
+- empty ids and empty required strings are rejected
+- invalid authority levels are rejected
+- invalid verifiability values are rejected
+- missing source linkage in norm atoms is rejected
+- source-to-gate map entries cannot point to missing source ids
+- source-to-gate map entries cannot point to missing norm atom ids
+- accepted sources must connect to at least one usable design asset
+- raw content sentinels are rejected
+- source pack data is compact metadata only
+- source pack data is not written into ledger evidenceRegistry
+- source pack data is not written into ledger evidenceBindings
+- benchmark totals remain stable
 
-npm run typecheck
-npm test
-npm run benchmark:cross-domain
-npm run benchmark:run
-git diff --check
-git diff --cached --check
+7. Gap Analysis
 
-Then verify GitHub Actions and report exact run ids:
+Add a concise data-analysis gap analysis.
 
-gh workflow run CI --ref main
-gh run watch
-gh run list --limit 5
-gh run view
+It should explain:
 
-If any check fails, fix it and rerun the full local verification list.
-Commit only after every item is complete and all checks pass.
-Use a concise commit message for v0.40 task workspace and context selection.
+- what current data-analysis-review-v0 already covers
+- which source-backed norm atoms are not yet represented
+- which gaps are candidates for a future data-analysis norm pack upgrade
+- which candidates are machine-verifiable
+- which candidates require human review
+- which benchmark cases should be added later
+
+Keep it concise and tied to the source pack data.
+
+8. Verification
+
+Before claiming completion, run:
+
+- npm run typecheck
+- npm test
+- npm run benchmark:cross-domain
+- npm run benchmark:run
+- git diff --check
+- git diff --cached --check
+
+All commands must pass.
+
+If any command fails, the milestone is not complete.
+
+9. Commit
+
+If and only if all requirements are implemented and all checks pass, commit the work with a concise v0.41 message.

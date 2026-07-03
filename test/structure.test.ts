@@ -40,6 +40,7 @@ const EXPECTED_CONTRACT_DIRS = [
   "artifacts",
   "base",
   "evaluation",
+  "norm-sources",
   "proof",
   "sidecar"
 ];

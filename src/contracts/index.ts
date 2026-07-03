@@ -113,6 +113,15 @@ export {
 } from "./proof/citation-map-contracts.js";
 
 export {
+  NORM_SOURCE_PACK_CONTRACT_VERSION,
+  type SourceCard,
+  type NormAtom,
+  type SourceToGateMapEntry,
+  type NormSourcePack,
+  validateNormSourcePack,
+  parseNormSourcePackText
+} from "./norm-sources/norm-source-contracts.js";
+export {
   type GateType,
   type GateSeverity,
   type GateStatus,

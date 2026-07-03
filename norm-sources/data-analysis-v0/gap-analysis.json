@@ -1,0 +1,41 @@
+{
+  "domain": "data-analysis",
+  "version": "0.41",
+  "currentCoverage": {
+    "profile": "data-analysis-review-v0",
+    "description": "Currently covers basic data analysis provenance reviews: dataset pointer declaration, data dictionary presence, missing value policy declaration, reproducibility check, claim-to-data tracing, and causal claim validations.",
+    "obligations": [
+      "input_data_declared",
+      "data_dictionary_present",
+      "missing_value_policy_declared",
+      "analysis_steps_reproducible",
+      "claims_trace_to_data",
+      "causal_claims_marked_or_rejected"
+    ]
+  },
+  "unrepresentedNormAtoms": [
+    {
+      "id": "atom_statistical_context",
+      "statement": "Statistical claims and conclusions must be reported with full contextual details (such as effect sizes, confidence intervals, and assumptions), rather than relying on a single binary p-value threshold.",
+      "sourceId": "asa_p_values_2016",
+      "currentGapReason": "The current data-analysis-review-v0 profile only checks that claims trace to some data snippet. It does not evaluate the statistical validity, effect size reporting, or significance context of the claims."
+    }
+  ],
+  "upgradeCandidates": [
+    {
+      "normAtomId": "atom_statistical_context",
+      "verifiability": "hybrid",
+      "machineVerifiableComponents": [
+        "Detecting presence of p-values in final answer text or claim text",
+        "Checking for mention of contextual statistical terms (e.g. effect size, confidence interval, standard deviation) nearby"
+      ],
+      "humanReviewRequiredComponents": [
+        "Judging whether the effect size and context reported are scientificially sound and sufficiently support the conclusion"
+      ],
+      "suggestedBenchmarkCases": [
+        "case_p_value_only_claim (claiming significance solely based on p < 0.05, should fail)",
+        "case_rich_statistical_context_claim (providing effect sizes and confidence intervals, should pass)"
+      ]
+    }
+  ]
+}
