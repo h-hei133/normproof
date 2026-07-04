@@ -219,6 +219,26 @@ export {
 } from "./proof/project-development-feedback/loop-harness.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_ADAPTER_BOUNDARY_VERSION,
+  type HostFeedbackSessionStatus,
+  type HostFeedbackEvidencePointerStatus,
+  type HostFeedbackSession,
+  type HostFeedbackStepSubmission,
+  type HostFeedbackStepResult,
+  type HostFeedbackRetrySubmission,
+  type HostFeedbackEvidencePointer,
+  validateHostFeedbackSession,
+  validateHostFeedbackStepSubmission,
+  validateHostFeedbackStepResult,
+  validateHostFeedbackRetrySubmission,
+  validateHostFeedbackEvidencePointer,
+  parseHostFeedbackSessionText,
+  parseHostFeedbackStepSubmissionText,
+  parseHostFeedbackStepResultText,
+  parseHostFeedbackRetrySubmissionText
+} from "./proof/project-development-feedback/adapter-boundary-contracts.js";
+
+export {
   type TraceEventType,
   type TraceStatus,
   type TraceSource,

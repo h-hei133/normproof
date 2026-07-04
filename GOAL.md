@@ -1,18 +1,35 @@
-# v0.50 Goal: CI Failure Cleanup
+# v0.51 Goal: Host Feedback Adapter Boundary Contract
 
-NormProof v0.50 should fix the current CI failures before any adapter boundary work.
+NormProof v0.51 should add the host feedback adapter boundary contract.
 
-This milestone is a stability cleanup patch.
+This milestone defines how an external host-facing adapter submits compact step state to NormProof and receives feedback packets.
 
 This is not active loop execution.
 
 1. Purpose
 
-Restore CI health after the project development feedback test work and direction docs commit.
+The project now has:
 
-The likely failure is that some contract tests read test/benchmark/generated artifacts during npm test, but that directory is ignored and does not exist in a clean CI checkout.
+- host feedback contracts
+- project development feedback profile
+- packet fixture
+- packet builder
+- exchange harness
+- loop harness
+- direction docs
+- CI cleanup
 
-This version should make npm test pass in a clean checkout without requiring benchmark commands to run first.
+The next missing piece is the adapter boundary.
+
+This version should define the metadata-only envelope around:
+
+- a feedback session
+- a host step submission
+- a feedback step result
+- a retry or continuation submission
+- compact evidence pointers
+
+The goal is to make the external interaction shape explicit without connecting it to runtime execution.
 
 2. Hard Boundaries
 
@@ -40,121 +57,296 @@ Do not add active runtime verifier behavior.
 
 Do not add active project-development enforcement.
 
-Do not add file scanning in builders or harnesses.
+Do not execute commands inside adapter boundary code.
 
-Do not execute commands inside contract tests as hidden setup.
+Do not scan files inside adapter boundary code.
+
+Do not read or write project files inside adapter boundary code.
+
+Do not let adapter boundary metadata become proof evidence.
+
+Do not write adapter boundary metadata into ledger evidenceRegistry or evidenceBindings.
+
+Do not let session ids, submission ids, result ids, evidence pointer ids, feedback packet ids, item ids, repair ids, profile ids, template ids, builder versions, harness versions, or adapter boundary versions close current obligations.
 
 Do not read ignored generated benchmark artifacts from contract tests.
 
-Do not let feedback metadata become proof evidence.
-
-Do not write feedback metadata into ledger evidenceRegistry or evidenceBindings.
+Do not run benchmark runners as hidden setup in contract tests.
 
 Do not add a server, daemon, database, UI, network service, or heavy dependency.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. CI Failure Investigation
+3. Required Contract
 
-Inspect the current CI failure if logs are available.
-
-Confirm whether npm test fails before benchmark commands run.
-
-Confirm whether failures come from project development feedback contract tests reading:
-
-- test/benchmark/generated/cases
-- test/benchmark/generated/cross-domain
-
-If CI logs are not accessible, proceed with the cleanup below because the repository currently ignores test/benchmark/generated.
-
-4. Required Cleanup
-
-4.1 Remove ignored generated artifact dependency from contract tests.
-
-Update project development feedback contract tests so they no longer read test/benchmark/generated.
-
-Affected tests likely include:
-
-- test/contracts/project-development-feedback-profile.test.ts
-- test/contracts/project-development-feedback-packet-fixture.test.ts
-- test/contracts/project-development-feedback-packet-builder.test.ts
-- test/contracts/project-development-feedback-exchange-harness.test.ts
-- test/contracts/project-development-feedback-loop-harness.test.ts
-
-Remove local helpers that read generated artifact directories from these contract tests.
-
-Do not replace them with benchmark runner execution.
-
-4.2 Add a tracked proof surface fixture.
-
-Add a small tracked fixture for proof surface exclusion tests.
+Add a metadata-only adapter boundary contract.
 
 Suggested path:
 
-- test/fixtures/proof-surfaces/feedback-metadata-exclusion/ledger.json
-- test/fixtures/proof-surfaces/feedback-metadata-exclusion/context-bundle.json
+- src/contracts/proof/project-development-feedback/adapter-boundary-contracts.ts
 
-The fixture must be minimal and stable.
+Add central export if consistent with existing contract exports.
 
-The fixture should include normal non-feedback evidence ids.
+Expose:
 
-The fixture must not include project development feedback profile ids, template ids, packet ids, item ids, repair ids, request ids, run ids, loop ids, harness versions, or builder versions.
+- PROJECT_DEVELOPMENT_FEEDBACK_ADAPTER_BOUNDARY_VERSION
+- HostFeedbackSession
+- HostFeedbackStepSubmission
+- HostFeedbackStepResult
+- HostFeedbackRetrySubmission
+- HostFeedbackEvidencePointer
+- validateHostFeedbackSession
+- validateHostFeedbackStepSubmission
+- validateHostFeedbackStepResult
+- validateHostFeedbackRetrySubmission
+- validateHostFeedbackEvidencePointer
+- parseHostFeedbackSessionText
+- parseHostFeedbackStepSubmissionText
+- parseHostFeedbackStepResultText
+- parseHostFeedbackRetrySubmissionText
 
-4.3 Use the tracked fixture in contract tests.
+Use adapter boundary version 0.51.
 
-Update proof surface exclusion tests to read the tracked fixture instead of ignored generated benchmark artifacts.
+4. Required Shapes
 
-Each test should keep checking the same forbidden ids as before, but against the tracked fixture.
+4.1 HostFeedbackSession
 
-The tests must still check:
+Required fields:
+
+- boundaryVersion
+- sessionId
+- runId
+- loopId
+- profileId
+- profileVersion
+- hostFeedbackContractVersion
+- status
+- createdAt
+- noRuntimeProofBehavior
+
+Allowed status values:
+
+- open
+- terminal
+- abandoned
+
+Rules:
+
+- boundaryVersion must be 0.51
+- profileId must be project-development-feedback-v0
+- profileVersion must be 0.45
+- hostFeedbackContractVersion must be 0.44.1
+- noRuntimeProofBehavior must be true
+- createdAt must be ISO timestamp with timezone marker
+
+4.2 HostFeedbackEvidencePointer
+
+Required fields:
+
+- evidenceId
+- kind
+- authority
+- present
+- status
+- compactSummary
+- rawContentAllowed
+
+Allowed authority values:
+
+- A0
+- A1
+- A2
+- A3
+- A4
+
+Allowed status values:
+
+- present
+- missing
+- unavailable
+
+Rules:
+
+- evidenceId must be compact
+- compactSummary must be compact
+- rawContentAllowed must be false
+- present true requires status present
+- present false requires status missing or unavailable
+- blocking evidence pointers should not rely only on A3 or A4 in tests
+
+4.3 HostFeedbackStepSubmission
+
+Required fields:
+
+- boundaryVersion
+- submissionId
+- sessionId
+- submissionIndex
+- request
+- evidencePointers
+- createdAt
+- noRuntimeProofBehavior
+
+Rules:
+
+- boundaryVersion must be 0.51
+- request must validate with validateHostStepRequest
+- all evidencePointers must validate
+- request.runId must match session.runId when validated with session
+- request.loopId must match session.loopId when validated with session
+- submissionIndex must be a non-negative integer
+- createdAt must be ISO timestamp with timezone marker
+- noRuntimeProofBehavior must be true
+
+4.4 HostFeedbackStepResult
+
+Required fields:
+
+- boundaryVersion
+- resultId
+- sessionId
+- submissionId
+- submissionIndex
+- packet
+- terminal
+- resumeAllowed
+- requiredEvidenceBeforeRetry
+- createdAt
+- noRuntimeProofBehavior
+
+Rules:
+
+- boundaryVersion must be 0.51
+- packet must validate with validateGateFeedbackPacket
+- requiredEvidenceBeforeRetry must equal packet.resumePolicy.requiredEvidenceBeforeRetry
+- resumeAllowed must equal packet.resumePolicy.resumeAllowed
+- terminal must be true only when packet.status is continue_allowed or blocked
+- createdAt must be ISO timestamp with timezone marker
+- noRuntimeProofBehavior must be true
+
+4.5 HostFeedbackRetrySubmission
+
+Required fields:
+
+- boundaryVersion
+- retrySubmissionId
+- sessionId
+- previousResultId
+- submission
+- satisfiesEvidenceIds
+- createdAt
+- noRuntimeProofBehavior
+
+Rules:
+
+- boundaryVersion must be 0.51
+- submission must validate as HostFeedbackStepSubmission
+- satisfiesEvidenceIds must be compact and unique
+- satisfiesEvidenceIds should be drawn from the previous result requiredEvidenceBeforeRetry in tests
+- createdAt must be ISO timestamp with timezone marker
+- noRuntimeProofBehavior must be true
+
+5. Validator Rules
+
+All validators must reject:
+
+- unknown fields
+- missing required fields
+- invalid versions
+- invalid status values
+- invalid authority values
+- invalid ISO timestamps
+- raw content sentinel strings
+- rawContentAllowed true
+- non-compact ids
+- duplicate evidence pointer ids
+- duplicate satisfiesEvidenceIds
+- mismatched sessionId
+- mismatched runId
+- mismatched loopId
+
+Use existing host feedback validators instead of duplicating GateFeedbackPacket and HostStepRequest validation logic.
+
+6. Required Fixtures
+
+Add small tracked fixtures if useful.
+
+Suggested path:
+
+- test/fixtures/project-development-feedback/adapter-boundary/valid-session.json
+- test/fixtures/project-development-feedback/adapter-boundary/valid-step-submission.json
+- test/fixtures/project-development-feedback/adapter-boundary/valid-step-result.json
+- test/fixtures/project-development-feedback/adapter-boundary/valid-retry-submission.json
+
+Fixtures must be compact.
+
+Fixtures must not include raw command output, raw file bodies, raw diffs, raw dataset rows, raw paper bodies, or final answer bodies.
+
+Fixtures may reuse the existing v0.46 missing verification evidence request and packet shape where useful.
+
+7. Required Tests
+
+Add focused tests proving:
+
+- valid session validates
+- valid evidence pointer validates
+- valid step submission validates
+- valid step result validates
+- valid retry submission validates
+- parse text helpers work
+- central export exists
+- unknown fields rejected
+- raw content sentinel rejected
+- rawContentAllowed true rejected
+- invalid boundaryVersion rejected
+- invalid createdAt rejected
+- invalid authority rejected
+- duplicate evidence pointer ids rejected
+- duplicate satisfiesEvidenceIds rejected
+- session runId mismatch rejected
+- session loopId mismatch rejected
+- requiredEvidenceBeforeRetry mismatch rejected
+- resumeAllowed mismatch rejected
+- terminal status invariant enforced
+- adapter boundary metadata excluded from tracked proof surface fixture
+- tests do not read ignored generated benchmark artifacts
+- tests do not import or run benchmark runners as hidden setup
+- benchmark totals remain stable
+- direction docs still identify v0.51 as Host Feedback Adapter Boundary Contract
+
+8. Proof Surface Exclusion
+
+Use the tracked proof surface fixture added in v0.50.
+
+Do not read test/benchmark/generated.
+
+Forbidden ids should include:
+
+- adapter boundary version
+- session id
+- submission id
+- result id
+- retry submission id
+- evidence pointer ids
+- request id
+- run id
+- loop id
+- packet id
+- feedback item ids
+- repair instruction ids
+- profile id
+
+Verify absence from:
 
 - ledger evidenceRegistry
 - ledger evidenceBindings
 - context bundle evidenceCards
 - context bundle requiredEvidence
 
-4.4 Keep benchmark totals stable.
+9. Verification
 
-Keep benchmark total assertions where they already use tracked summary files.
+Before completion, run:
 
-Do not change expected totals:
-
-- software total 6, proven 2, not proven 3, failed 1
-- cross-domain total 23, proven 4, not proven 18, failed 1
-
-4.5 Update direction docs only where necessary.
-
-The direction docs are already in the repository.
-
-Do not rewrite them broadly.
-
-Update the implementation plan only if it still says v0.50 is document fixation.
-
-v0.50 should now be CI failure cleanup.
-
-Keep v0.51 and later planning aligned with adapter boundary, evidence handoff, adapter shell harness, and self-development dry run.
-
-5. Required Tests
-
-Add or update tests proving:
-
-- npm test no longer depends on test/benchmark/generated
-- project development feedback contract tests do not import or run benchmark runners as hidden setup
-- proof surface exclusion still checks ledger evidenceRegistry
-- proof surface exclusion still checks ledger evidenceBindings
-- proof surface exclusion still checks context bundle evidenceCards
-- proof surface exclusion still checks context bundle requiredEvidence
-- tracked proof surface fixture validates the exclusion checks
-- benchmark totals remain stable
-- direction docs still exist under docs/architecture/normproof_direction_docs_v049
-- direction docs index links the expected files
-- implementation plan identifies v0.50 as CI failure cleanup if updated
-
-6. Verification
-
-Before completion, run from a clean checkout state if possible:
-
-- npm ci
 - npm run typecheck
 - npm test
 - npm run benchmark:run
@@ -162,14 +354,12 @@ Before completion, run from a clean checkout state if possible:
 - git diff --check
 - git diff --cached --check
 
-Also run a targeted check proving test/benchmark/generated is absent or not needed before npm test.
-
 All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-7. Commit
+10. Commit
 
-Commit only after all required cleanup is implemented and all verification commands pass.
+Commit only after all required adapter boundary contract work is implemented and all verification commands pass.
 
-Use a concise v0.50 CI failure cleanup commit message.
+Use a concise v0.51 host feedback adapter boundary contract commit message.

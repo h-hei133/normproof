@@ -1,0 +1,12 @@
+{
+  "boundaryVersion": "0.51",
+  "sessionId": "project-development-session-1",
+  "runId": "project-development-run-1",
+  "loopId": "project-development-loop-1",
+  "profileId": "project-development-feedback-v0",
+  "profileVersion": "0.45",
+  "hostFeedbackContractVersion": "0.44.1",
+  "status": "open",
+  "createdAt": "2026-07-03T00:00:00.000Z",
+  "noRuntimeProofBehavior": true
+}
