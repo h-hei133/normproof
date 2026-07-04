@@ -207,6 +207,16 @@ describe("v0.51 - project development feedback adapter boundary contracts", () =
     expect(retry.satisfiesEvidenceIds).toEqual(result.requiredEvidenceBeforeRetry);
   });
 
+  it("keeps valid retry fixture hostClaim summary accurate after compact evidence is present", async () => {
+    const session = validateHostFeedbackSession(await readAdapterFixture<HostFeedbackSession>("valid-session.json"));
+    const result = validateHostFeedbackStepResult(await readAdapterFixture<HostFeedbackStepResult>("valid-step-result.json"), session);
+    const retry = validateHostFeedbackRetrySubmission(await readAdapterFixture<HostFeedbackRetrySubmission>("valid-retry-submission.json"), session, result);
+
+    expect(retry.submission.request.evidenceSummary.filter((entry) => retry.satisfiesEvidenceIds.includes(entry.evidenceId)).every((entry) => entry.present)).toBe(true);
+    expect(retry.submission.request.hostClaim.summary).toContain("compact verification evidence");
+    expect(retry.submission.request.hostClaim.summary).not.toContain("missing");
+  });
+
   it("keeps continue_allowed terminal invariants synchronized", async () => {
     const source = await readSourceFixture();
     const session = validSession(source);
@@ -233,6 +243,65 @@ describe("v0.51 - project development feedback adapter boundary contracts", () =
     };
 
     expect(validateHostFeedbackStepResult(result, session, submission).terminal).toBe(true);
+  });
+
+  it.each([
+    {
+      name: "missing evidence pointer",
+      mutate: (submission: HostFeedbackStepSubmission) => {
+        submission.evidencePointers = submission.evidencePointers.slice(1);
+      },
+      message: "evidencePointers"
+    },
+    {
+      name: "extra evidence pointer",
+      mutate: (submission: HostFeedbackStepSubmission) => {
+        submission.evidencePointers.push({
+          evidenceId: "extra_evidence",
+          kind: "command",
+          authority: "A0",
+          present: true,
+          status: "present",
+          compactSummary: "extra compact pointer",
+          rawContentAllowed: false
+        });
+      },
+      message: "evidencePointers"
+    },
+    {
+      name: "pointer present mismatch",
+      mutate: (submission: HostFeedbackStepSubmission) => {
+        submission.evidencePointers[0]!.present = !submission.request.evidenceSummary[0]!.present;
+      },
+      message: "present"
+    },
+    {
+      name: "pointer status mismatch",
+      mutate: (submission: HostFeedbackStepSubmission) => {
+        submission.evidencePointers[0]!.status = submission.request.evidenceSummary[0]!.status === "present" ? "missing" : "present";
+      },
+      message: "status"
+    },
+    {
+      name: "pointer authority mismatch",
+      mutate: (submission: HostFeedbackStepSubmission) => {
+        submission.evidencePointers[0]!.authority = "A1";
+      },
+      message: "authority"
+    },
+    {
+      name: "pointer kind mismatch",
+      mutate: (submission: HostFeedbackStepSubmission) => {
+        submission.evidencePointers[0]!.kind = "runtime";
+      },
+      message: "kind"
+    }
+  ])("rejects $name against request evidence summary", async ({ mutate, message }) => {
+    const source = await readSourceFixture();
+    const session = validSession(source);
+    const submission = validSubmission(source, session);
+    mutate(submission);
+    expect(() => validateHostFeedbackStepSubmission(submission, session)).toThrow(message);
   });
 
   it.each([

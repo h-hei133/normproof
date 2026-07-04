@@ -1,0 +1,35 @@
+{
+  "handoffVersion": "0.52",
+  "bundleId": "project-development-handoff-partial-1",
+  "sessionId": "project-development-session-1",
+  "runId": "project-development-run-1",
+  "loopId": "project-development-loop-1",
+  "sourceResultId": "project-development-result-1",
+  "sourcePacketId": "project-development-packet-1",
+  "items": [
+    {
+      "evidenceId": "typecheck_command",
+      "authority": "A0",
+      "kind": "command",
+      "present": true,
+      "status": "present",
+      "compactSummary": "typecheck command metadata present",
+      "pointer": "handoff-typecheck-command",
+      "rawContentAllowed": false,
+      "satisfiesRepairInstructionIds": ["repair-missing-typecheck-evidence"]
+    },
+    {
+      "evidenceId": "typecheck_exit_code",
+      "authority": "A0",
+      "kind": "command",
+      "present": true,
+      "status": "present",
+      "compactSummary": "typecheck exit code metadata present",
+      "pointer": "handoff-typecheck-exit-code",
+      "rawContentAllowed": false,
+      "satisfiesRepairInstructionIds": ["repair-missing-typecheck-evidence"]
+    }
+  ],
+  "createdAt": "2026-07-04T00:01:00.000Z",
+  "noRuntimeProofBehavior": true
+}

@@ -1,8 +1,8 @@
-# v0.51 Goal: Host Feedback Adapter Boundary Contract
+# v0.52 Goal: Evidence Handoff Contract
 
-NormProof v0.51 should add the host feedback adapter boundary contract.
+NormProof v0.52 should add the evidence handoff contract for project development feedback.
 
-This milestone defines how an external host-facing adapter submits compact step state to NormProof and receives feedback packets.
+This milestone defines how compact evidence returned by the host satisfies evidence requested by a repair packet.
 
 This is not active loop execution.
 
@@ -16,20 +16,18 @@ The project now has:
 - packet builder
 - exchange harness
 - loop harness
-- direction docs
-- CI cleanup
+- adapter boundary contract
 
-The next missing piece is the adapter boundary.
+The next missing piece is evidence handoff.
 
-This version should define the metadata-only envelope around:
+v0.51 defines how the host submits a step and receives a feedback packet.
 
-- a feedback session
-- a host step submission
-- a feedback step result
-- a retry or continuation submission
-- compact evidence pointers
+v0.52 should define how the host returns compact evidence after a repair packet and how NormProof determines whether the expected evidence ids are satisfied.
 
-The goal is to make the external interaction shape explicit without connecting it to runtime execution.
+This version should also clean up two v0.51 notes:
+
+- step submission validation should be able to enforce evidencePointers coverage against request.evidenceSummary
+- retry fixture hostClaim summary should no longer say verification evidence is missing after evidence is present
 
 2. Hard Boundaries
 
@@ -57,17 +55,21 @@ Do not add active runtime verifier behavior.
 
 Do not add active project-development enforcement.
 
-Do not execute commands inside adapter boundary code.
+Do not execute commands inside evidence handoff code.
 
-Do not scan files inside adapter boundary code.
+Do not scan files inside evidence handoff code.
 
-Do not read or write project files inside adapter boundary code.
+Do not read or write project files inside evidence handoff code.
 
-Do not let adapter boundary metadata become proof evidence.
+Do not validate real command output.
 
-Do not write adapter boundary metadata into ledger evidenceRegistry or evidenceBindings.
+Do not validate real git diff.
 
-Do not let session ids, submission ids, result ids, evidence pointer ids, feedback packet ids, item ids, repair ids, profile ids, template ids, builder versions, harness versions, or adapter boundary versions close current obligations.
+Do not let evidence handoff metadata become proof evidence.
+
+Do not write evidence handoff metadata into ledger evidenceRegistry or evidenceBindings.
+
+Do not let handoff ids, handoff item ids, satisfaction ids, session ids, submission ids, result ids, evidence pointer ids, feedback packet ids, item ids, repair ids, profile ids, template ids, adapter boundary versions, or evidence handoff versions close current obligations.
 
 Do not read ignored generated benchmark artifacts from contract tests.
 
@@ -79,77 +81,44 @@ Do not introduce user reserved wording in file names or file contents.
 
 3. Required Contract
 
-Add a metadata-only adapter boundary contract.
+Add a metadata-only evidence handoff contract.
 
 Suggested path:
 
-- src/contracts/proof/project-development-feedback/adapter-boundary-contracts.ts
+- src/contracts/proof/project-development-feedback/evidence-handoff-contracts.ts
 
 Add central export if consistent with existing contract exports.
 
 Expose:
 
-- PROJECT_DEVELOPMENT_FEEDBACK_ADAPTER_BOUNDARY_VERSION
-- HostFeedbackSession
-- HostFeedbackStepSubmission
-- HostFeedbackStepResult
-- HostFeedbackRetrySubmission
-- HostFeedbackEvidencePointer
-- validateHostFeedbackSession
-- validateHostFeedbackStepSubmission
-- validateHostFeedbackStepResult
-- validateHostFeedbackRetrySubmission
-- validateHostFeedbackEvidencePointer
-- parseHostFeedbackSessionText
-- parseHostFeedbackStepSubmissionText
-- parseHostFeedbackStepResultText
-- parseHostFeedbackRetrySubmissionText
+- PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_HANDOFF_VERSION
+- EvidenceHandoffBundle
+- EvidenceHandoffItem
+- RepairEvidenceSatisfaction
+- EvidenceHandoffValidationResult
+- validateEvidenceHandoffBundle
+- validateEvidenceHandoffItem
+- evaluateRepairEvidenceSatisfaction
+- validateEvidenceHandoffAgainstResult
+- parseEvidenceHandoffBundleText
 
-Use adapter boundary version 0.51.
+Use evidence handoff version 0.52.
 
 4. Required Shapes
 
-4.1 HostFeedbackSession
-
-Required fields:
-
-- boundaryVersion
-- sessionId
-- runId
-- loopId
-- profileId
-- profileVersion
-- hostFeedbackContractVersion
-- status
-- createdAt
-- noRuntimeProofBehavior
-
-Allowed status values:
-
-- open
-- terminal
-- abandoned
-
-Rules:
-
-- boundaryVersion must be 0.51
-- profileId must be project-development-feedback-v0
-- profileVersion must be 0.45
-- hostFeedbackContractVersion must be 0.44.1
-- noRuntimeProofBehavior must be true
-- createdAt must be ISO timestamp with timezone marker
-
-4.2 HostFeedbackEvidencePointer
+4.1 EvidenceHandoffItem
 
 Required fields:
 
 - evidenceId
-- kind
 - authority
+- kind
 - present
 - status
 - compactSummary
+- pointer
 - rawContentAllowed
+- satisfiesRepairInstructionIds
 
 Allowed authority values:
 
@@ -168,153 +137,201 @@ Allowed status values:
 Rules:
 
 - evidenceId must be compact
+- kind must be compact
 - compactSummary must be compact
+- pointer must be compact
 - rawContentAllowed must be false
 - present true requires status present
 - present false requires status missing or unavailable
-- blocking evidence pointers should not rely only on A3 or A4 in tests
+- satisfiesRepairInstructionIds must be compact and unique
+- blocking repair evidence should not rely only on A3 or A4 in tests
 
-4.3 HostFeedbackStepSubmission
+4.2 EvidenceHandoffBundle
 
 Required fields:
 
-- boundaryVersion
-- submissionId
+- handoffVersion
+- bundleId
 - sessionId
-- submissionIndex
-- request
-- evidencePointers
+- runId
+- loopId
+- sourceResultId
+- sourcePacketId
+- items
 - createdAt
 - noRuntimeProofBehavior
 
 Rules:
 
-- boundaryVersion must be 0.51
-- request must validate with validateHostStepRequest
-- all evidencePointers must validate
-- request.runId must match session.runId when validated with session
-- request.loopId must match session.loopId when validated with session
-- submissionIndex must be a non-negative integer
+- handoffVersion must be 0.52
+- items must validate
+- item evidenceId values must be unique
 - createdAt must be ISO timestamp with timezone marker
 - noRuntimeProofBehavior must be true
+- bundle must be compact
+- bundle must reject raw content sentinel strings
 
-4.4 HostFeedbackStepResult
+4.3 RepairEvidenceSatisfaction
 
 Required fields:
 
-- boundaryVersion
-- resultId
-- sessionId
-- submissionId
-- submissionIndex
-- packet
-- terminal
-- resumeAllowed
-- requiredEvidenceBeforeRetry
-- createdAt
+- repairInstructionId
+- expectedEvidenceIds
+- providedEvidenceIds
+- missingEvidenceIds
+- satisfied
+
+Rules:
+
+- expectedEvidenceIds must be compact and unique
+- providedEvidenceIds must be compact and unique
+- missingEvidenceIds must equal expected ids not provided by present handoff items
+- satisfied is true only when missingEvidenceIds is empty
+
+4.4 EvidenceHandoffValidationResult
+
+Required fields:
+
+- handoffVersion
+- bundleId
+- sourceResultId
+- sourcePacketId
+- satisfactions
+- allRequiredEvidenceSatisfied
+- providedEvidenceIds
+- missingEvidenceIds
 - noRuntimeProofBehavior
 
 Rules:
 
-- boundaryVersion must be 0.51
-- packet must validate with validateGateFeedbackPacket
-- requiredEvidenceBeforeRetry must equal packet.resumePolicy.requiredEvidenceBeforeRetry
-- resumeAllowed must equal packet.resumePolicy.resumeAllowed
-- terminal must be true only when packet.status is continue_allowed or blocked
-- createdAt must be ISO timestamp with timezone marker
+- allRequiredEvidenceSatisfied is true only when all satisfactions are satisfied
+- providedEvidenceIds is the unique union of present handoff item evidence ids used for source packet repair instructions
+- missingEvidenceIds is the unique union of all missing evidence ids
 - noRuntimeProofBehavior must be true
 
-4.5 HostFeedbackRetrySubmission
+5. Required Evaluation Behavior
 
-Required fields:
+evaluateRepairEvidenceSatisfaction should take:
 
-- boundaryVersion
-- retrySubmissionId
-- sessionId
-- previousResultId
-- submission
-- satisfiesEvidenceIds
-- createdAt
-- noRuntimeProofBehavior
+- repair instruction expectedEvidenceIds
+- handoff items
 
-Rules:
+It should return RepairEvidenceSatisfaction.
 
-- boundaryVersion must be 0.51
-- submission must validate as HostFeedbackStepSubmission
-- satisfiesEvidenceIds must be compact and unique
-- satisfiesEvidenceIds should be drawn from the previous result requiredEvidenceBeforeRetry in tests
-- createdAt must be ISO timestamp with timezone marker
-- noRuntimeProofBehavior must be true
+An evidence id is provided only when:
 
-5. Validator Rules
+- a handoff item has the same evidenceId
+- present is true
+- status is present
+- rawContentAllowed is false
+- the item satisfies the repair instruction id
 
-All validators must reject:
+validateEvidenceHandoffAgainstResult should take:
 
-- unknown fields
-- missing required fields
-- invalid versions
-- invalid status values
-- invalid authority values
-- invalid ISO timestamps
-- raw content sentinel strings
+- EvidenceHandoffBundle
+- HostFeedbackStepResult
+
+It should return EvidenceHandoffValidationResult.
+
+It must reject:
+
+- sourceResultId mismatch
+- sourcePacketId mismatch
+- runId mismatch
+- loopId mismatch
+- sessionId mismatch
+- handoff item that references unknown repairInstructionId
+- handoff item evidenceId not requested by its referenced repair instruction
+- duplicate handoff item evidenceId
 - rawContentAllowed true
-- non-compact ids
-- duplicate evidence pointer ids
-- duplicate satisfiesEvidenceIds
-- mismatched sessionId
-- mismatched runId
-- mismatched loopId
+- raw content sentinel strings
 
-Use existing host feedback validators instead of duplicating GateFeedbackPacket and HostStepRequest validation logic.
+It must evaluate every repair instruction in the source packet.
 
-6. Required Fixtures
+It must not require unrelated evidence ids.
 
-Add small tracked fixtures if useful.
+6. v0.51 Cleanup Requirements
+
+6.1 Evidence pointer coverage
+
+Tighten HostFeedbackStepSubmission validation.
+
+When validateHostFeedbackStepSubmission receives a session, it should also enforce evidence pointer coverage against request.evidenceSummary:
+
+- every request.evidenceSummary evidenceId must have exactly one evidence pointer
+- every evidence pointer evidenceId must exist in request.evidenceSummary
+- evidence pointer present must match request evidenceSummary present
+- evidence pointer status must match request evidenceSummary status when status values overlap
+- evidence pointer authority must match request evidenceSummary authority
+- evidence pointer kind must match request evidenceSummary sourceKind
+
+Add tests for missing pointer, extra pointer, present mismatch, status mismatch, authority mismatch, and kind mismatch.
+
+6.2 Retry fixture summary
+
+Update the v0.51 valid retry submission fixture so the repaired request hostClaim summary accurately says compact verification evidence is present.
+
+Do not change the fixture structure except for required consistency.
+
+7. Required Fixtures
+
+Add compact tracked fixtures if useful.
 
 Suggested path:
 
-- test/fixtures/project-development-feedback/adapter-boundary/valid-session.json
-- test/fixtures/project-development-feedback/adapter-boundary/valid-step-submission.json
-- test/fixtures/project-development-feedback/adapter-boundary/valid-step-result.json
-- test/fixtures/project-development-feedback/adapter-boundary/valid-retry-submission.json
+- test/fixtures/project-development-feedback/evidence-handoff/valid-handoff-bundle.json
+- test/fixtures/project-development-feedback/evidence-handoff/partial-handoff-bundle.json
+
+The valid bundle should satisfy all repair instructions from the existing v0.51 valid step result.
+
+The partial bundle should satisfy only typecheck evidence and leave test and benchmark evidence missing.
 
 Fixtures must be compact.
 
 Fixtures must not include raw command output, raw file bodies, raw diffs, raw dataset rows, raw paper bodies, or final answer bodies.
 
-Fixtures may reuse the existing v0.46 missing verification evidence request and packet shape where useful.
-
-7. Required Tests
+8. Required Tests
 
 Add focused tests proving:
 
-- valid session validates
-- valid evidence pointer validates
-- valid step submission validates
-- valid step result validates
-- valid retry submission validates
-- parse text helpers work
+- evidence handoff version is 0.52
+- valid handoff item validates
+- valid handoff bundle validates
+- parse handoff bundle text works
+- valid handoff against v0.51 step result produces allRequiredEvidenceSatisfied true
+- valid handoff missingEvidenceIds is empty
+- partial handoff against v0.51 step result produces allRequiredEvidenceSatisfied false
+- partial handoff missingEvidenceIds includes test and benchmark evidence ids
+- repair instruction satisfaction detects missing evidence
+- handoff rejects unknown fields
+- handoff rejects invalid version
+- handoff rejects invalid createdAt
+- handoff rejects invalid authority
+- handoff rejects rawContentAllowed true
+- handoff rejects raw content sentinel strings
+- handoff rejects duplicate item evidence ids
+- handoff rejects sourceResultId mismatch
+- handoff rejects sourcePacketId mismatch
+- handoff rejects runId mismatch
+- handoff rejects loopId mismatch
+- handoff rejects sessionId mismatch
+- handoff rejects unknown repairInstructionId
+- handoff rejects evidenceId not requested by referenced repair instruction
+- v0.51 step submission rejects missing evidence pointer
+- v0.51 step submission rejects extra evidence pointer
+- v0.51 step submission rejects pointer present mismatch
+- v0.51 step submission rejects pointer status mismatch
+- v0.51 step submission rejects pointer authority mismatch
+- v0.51 step submission rejects pointer kind mismatch
+- v0.51 retry fixture summary is accurate after evidence is present
 - central export exists
-- unknown fields rejected
-- raw content sentinel rejected
-- rawContentAllowed true rejected
-- invalid boundaryVersion rejected
-- invalid createdAt rejected
-- invalid authority rejected
-- duplicate evidence pointer ids rejected
-- duplicate satisfiesEvidenceIds rejected
-- session runId mismatch rejected
-- session loopId mismatch rejected
-- requiredEvidenceBeforeRetry mismatch rejected
-- resumeAllowed mismatch rejected
-- terminal status invariant enforced
-- adapter boundary metadata excluded from tracked proof surface fixture
+- evidence handoff metadata excluded from tracked proof surface fixture
 - tests do not read ignored generated benchmark artifacts
 - tests do not import or run benchmark runners as hidden setup
 - benchmark totals remain stable
-- direction docs still identify v0.51 as Host Feedback Adapter Boundary Contract
+- direction docs still identify v0.52 as Evidence Handoff Contract
 
-8. Proof Surface Exclusion
+9. Proof Surface Exclusion
 
 Use the tracked proof surface fixture added in v0.50.
 
@@ -322,18 +339,18 @@ Do not read test/benchmark/generated.
 
 Forbidden ids should include:
 
-- adapter boundary version
+- evidence handoff version
+- handoff bundle ids
+- handoff item evidence ids
+- repair satisfaction ids
 - session id
-- submission id
-- result id
-- retry submission id
-- evidence pointer ids
-- request id
+- source result id
+- source packet id
 - run id
 - loop id
-- packet id
-- feedback item ids
 - repair instruction ids
+- feedback item ids
+- adapter boundary version
 - profile id
 
 Verify absence from:
@@ -343,7 +360,7 @@ Verify absence from:
 - context bundle evidenceCards
 - context bundle requiredEvidence
 
-9. Verification
+10. Verification
 
 Before completion, run:
 
@@ -358,8 +375,8 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-10. Commit
+11. Commit
 
-Commit only after all required adapter boundary contract work is implemented and all verification commands pass.
+Commit only after all required evidence handoff contract work and v0.51 cleanup work are implemented and all verification commands pass.
 
-Use a concise v0.51 host feedback adapter boundary contract commit message.
+Use a concise v0.52 evidence handoff contract commit message.

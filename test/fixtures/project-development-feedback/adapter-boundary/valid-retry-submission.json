@@ -80,7 +80,7 @@
       "hostClaim": {
         "completionClaimed": false,
         "claimStatus": "partial",
-        "summary": "Changed files are present, but compact verification evidence is missing."
+        "summary": "Changed files and compact verification evidence are present."
       },
       "createdAt": "2026-07-03T00:01:00.000Z"
     },

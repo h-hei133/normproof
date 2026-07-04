@@ -239,6 +239,20 @@ export {
 } from "./proof/project-development-feedback/adapter-boundary-contracts.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_HANDOFF_VERSION,
+  type EvidenceHandoffItemStatus,
+  type EvidenceHandoffItem,
+  type EvidenceHandoffBundle,
+  type RepairEvidenceSatisfaction,
+  type EvidenceHandoffValidationResult,
+  validateEvidenceHandoffItem,
+  validateEvidenceHandoffBundle,
+  evaluateRepairEvidenceSatisfaction,
+  validateEvidenceHandoffAgainstResult,
+  parseEvidenceHandoffBundleText
+} from "./proof/project-development-feedback/evidence-handoff-contracts.js";
+
+export {
   type TraceEventType,
   type TraceStatus,
   type TraceSource,

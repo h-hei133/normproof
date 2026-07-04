@@ -250,6 +250,31 @@ function sameIds(left: string[], right: string[]): boolean {
   return left.length === right.length && left.every((item, index) => item === right[index]);
 }
 
+function assertEvidencePointerCoverage(submission: HostFeedbackStepSubmission): void {
+  const expected = new Map(submission.request.evidenceSummary.map((entry) => [entry.evidenceId, entry]));
+  for (const entry of submission.request.evidenceSummary) {
+    if (!submission.evidencePointers.some((pointer) => pointer.evidenceId === entry.evidenceId)) {
+      throw new Error(`HostFeedbackStepSubmission.evidencePointers missing pointer for ${entry.evidenceId}`);
+    }
+  }
+  for (const pointer of submission.evidencePointers) {
+    const entry = expected.get(pointer.evidenceId);
+    if (!entry) throw new Error(`HostFeedbackStepSubmission.evidencePointers unexpected pointer for ${pointer.evidenceId}`);
+    if (pointer.present !== entry.present) {
+      throw new Error(`HostFeedbackStepSubmission.evidencePointers present mismatch for ${pointer.evidenceId}`);
+    }
+    if ((entry.status === "present" || entry.status === "missing") && pointer.status !== entry.status) {
+      throw new Error(`HostFeedbackStepSubmission.evidencePointers status mismatch for ${pointer.evidenceId}`);
+    }
+    if (pointer.authority !== entry.authority) {
+      throw new Error(`HostFeedbackStepSubmission.evidencePointers authority mismatch for ${pointer.evidenceId}`);
+    }
+    if (pointer.kind !== entry.sourceKind) {
+      throw new Error(`HostFeedbackStepSubmission.evidencePointers kind mismatch for ${pointer.evidenceId}`);
+    }
+  }
+}
+
 export function validateHostFeedbackSession(data: unknown): HostFeedbackSession {
   const obj = requireObj(data, "HostFeedbackSession");
   rejectUnknown(obj, SESSION_KEYS, "HostFeedbackSession");
@@ -330,6 +355,7 @@ export function validateHostFeedbackStepSubmission(data: unknown, session?: Host
     if (submission.sessionId !== session.sessionId) throw new Error("HostFeedbackStepSubmission.sessionId must match session");
     if (submission.request.runId !== session.runId) throw new Error("HostFeedbackStepSubmission request.runId must match session.runId");
     if (submission.request.loopId !== session.loopId) throw new Error("HostFeedbackStepSubmission request.loopId must match session.loopId");
+    assertEvidencePointerCoverage(submission);
   }
   assertCompactEnvelope(submission, "HostFeedbackStepSubmission");
   return submission;
