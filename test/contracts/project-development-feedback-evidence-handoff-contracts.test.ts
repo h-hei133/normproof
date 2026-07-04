@@ -276,5 +276,6 @@ describe("v0.52 - project development feedback evidence handoff contracts", () =
     expect(direction).toContain("## v0.52：Evidence Handoff Contract");
     expect(direction).toContain("## v0.53：Adapter Shell Test Harness");
     expect(direction).toContain("## v0.54：Self-Development Dogfood Scenario");
+    expect(direction).toContain("## v0.55：Active Integration Decision Gate");
   });
 });

@@ -1,8 +1,10 @@
-# v0.54 Goal: Self-Development Dogfood Scenario
+# v0.55 Goal: Active Integration Decision Gate
 
-NormProof v0.54 should add a self-development dogfood scenario for project development feedback.
+NormProof v0.55 should add an active integration decision gate for project development feedback.
 
-This milestone proves that the adapter shell can model a NormProof project development task using compact metadata only.
+This milestone decides whether the project is ready to move toward active integration design.
+
+This is not active integration.
 
 This is not active loop execution.
 
@@ -19,26 +21,22 @@ The project now has:
 - adapter boundary contract
 - evidence handoff contract
 - adapter shell harness
+- self-development dogfood scenario
 
-The next step is to dogfood the flow on a NormProof project development task.
+The next step is not to connect runtime.
 
-The scenario should model:
+The next step is to add a decision gate that answers:
 
-- a host claims a project development step is partially done
-- changed files metadata is present
-- typecheck evidence is missing
-- test evidence is missing
-- benchmark evidence is missing
-- NormProof returns repair_required
-- host returns compact typecheck evidence
-- NormProof still returns repair_required for test and benchmark evidence
-- host returns compact test and benchmark evidence
-- NormProof returns continue_allowed
-- finalCanFinalize is true
+- are the contract layers complete enough to design active integration
+- are benchmark totals stable
+- did the dogfood scenario prove the intended feedback path
+- did feedback metadata stay out of proof surfaces
+- are docs aligned with the next integration phase
+- are runtime boundaries still closed
 
-This version should also fix the remaining v0.53.1 note:
+This version should also fix the remaining v0.54 note:
 
-- add a test that reads the real direction docs file and verifies v0.54 is Self-Development Dogfood Scenario
+- dogfood proof-surface exclusion should include all generated request ids, not only the initial request id
 
 2. Hard Boundaries
 
@@ -66,219 +64,245 @@ Do not add active runtime verifier behavior.
 
 Do not add active project-development enforcement.
 
-Do not execute commands inside dogfood scenario code.
+Do not execute commands inside decision gate code.
 
-Do not scan files inside dogfood scenario code.
+Do not scan files inside decision gate code.
 
-Do not read or write project files inside dogfood scenario code.
+Do not read or write project files inside decision gate code.
 
 Do not validate real command output.
 
 Do not validate real git diff.
 
-Do not call real CI.
+Do not call real Continuous Integration.
 
-Do not let dogfood scenario metadata become proof evidence.
+Do not let decision gate metadata become proof evidence.
 
-Do not write dogfood scenario metadata into ledger evidenceRegistry or evidenceBindings.
+Do not write decision gate metadata into ledger evidenceRegistry or evidenceBindings.
 
 Do not read ignored generated benchmark artifacts from contract tests.
 
 Do not run benchmark runners as hidden setup in contract tests.
 
-Do not add a server, daemon, database, UI, network service, or heavy dependency.
+Do not add a server, daemon, database, User Interface, network service, or heavy dependency.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Scenario Module
+3. Required Decision Gate Module
 
-Add a pure self-development dogfood scenario module.
+Add a pure active integration decision gate module.
 
 Suggested path:
 
-- src/contracts/proof/project-development-feedback/self-development-dogfood-scenario.ts
+- src/contracts/proof/project-development-feedback/active-integration-decision-gate.ts
 
 Add central export if consistent with existing contract exports.
 
 Expose:
 
-- PROJECT_DEVELOPMENT_FEEDBACK_DOGFOOD_SCENARIO_VERSION
-- ProjectDevelopmentDogfoodScenarioInput
-- ProjectDevelopmentDogfoodScenarioResult
-- runProjectDevelopmentDogfoodScenario
+- PROJECT_DEVELOPMENT_FEEDBACK_ACTIVE_INTEGRATION_DECISION_VERSION
+- ActiveIntegrationDecisionStatus
+- ProjectDevelopmentActiveIntegrationDecisionInput
+- ProjectDevelopmentActiveIntegrationDecisionResult
+- runProjectDevelopmentActiveIntegrationDecisionGate
 
-Use scenario version 0.54.
+Use decision version 0.55.
 
 4. Required Input Shape
 
-ProjectDevelopmentDogfoodScenarioInput should include:
+ProjectDevelopmentActiveIntegrationDecisionInput should include:
 
-- scenarioVersion
+- decisionVersion
 - profile
 - session
-- initialSubmission
-- typecheckHandoffBundle
-- finalHandoffBundle
-- packetIdPrefix
-- resultIdPrefix
-- firstIteration
-- maxRetryHint
-
-Rules:
-
-- scenarioVersion must be 0.54
-- profile must validate with validateProjectDevelopmentFeedbackProfile
-- session must validate with validateHostFeedbackSession
-- session status must be open
-- initialSubmission must validate with validateHostFeedbackStepSubmission using session
-- typecheckHandoffBundle must validate as EvidenceHandoffBundle
-- finalHandoffBundle must validate as EvidenceHandoffBundle
-- packetIdPrefix and resultIdPrefix must be compact non-empty strings
-- firstIteration must be non-negative integer
-- maxRetryHint must be non-negative integer
-
-5. Required Result Shape
-
-ProjectDevelopmentDogfoodScenarioResult should include:
-
-- scenarioVersion
-- shellResult
-- scenarioSummary
+- dogfoodResult
+- softwareBenchmarkTotals
+- crossDomainBenchmarkTotals
+- proofSurfaceCheck
+- documentationCheck
+- boundaryCheck
+- sourceTemplateIds
+- createdAt
 - noRuntimeProofBehavior
 
-scenarioSummary should include:
+Rules:
 
-- initialStatus
-- afterTypecheckStatus
-- finalStatus
-- finalCanFinalize
-- satisfiedEvidenceIds
-- remainingMissingEvidenceIds
+- decisionVersion must be 0.55
+- profile must validate with validateProjectDevelopmentFeedbackProfile
+- session must validate with validateHostFeedbackSession
+- dogfoodResult must be from v0.54 dogfood scenario
+- softwareBenchmarkTotals must equal total 6, proven 2, notProven 3, failed 1
+- crossDomainBenchmarkTotals must equal total 23, proven 4, notProven 18, failed 1
+- proofSurfaceCheck must declare that all expected metadata ids were checked and excluded
+- documentationCheck must declare v0.54 and v0.55 docs alignment
+- boundaryCheck must declare no active runtime, no active verifier, no ledger proof write, and no hidden benchmark setup
+- sourceTemplateIds must be compact and unique
+- createdAt must be ISO timestamp with timezone marker
+- noRuntimeProofBehavior must be true
+
+5. Required Supporting Shapes
+
+Benchmark totals shape:
+
+- totalCaseCount
+- provenCount
+- notProvenCount
+- failedCount
+
+ProofSurfaceCheck shape:
+
+- checked
+- checkedSurfaceNames
+- forbiddenIdsChecked
+- generatedRequestIdsIncluded
+- noRuntimeProofBehavior
 
 Rules:
 
-- initialStatus must be repair_required
-- afterTypecheckStatus must be repair_required
-- finalStatus must be continue_allowed
-- finalCanFinalize must be true
-- satisfiedEvidenceIds must include typecheck, test, and benchmark command plus exit code evidence ids
-- remainingMissingEvidenceIds must be empty at the end
+- checked must be true
+- checkedSurfaceNames must include ledger evidenceRegistry, ledger evidenceBindings, context bundle evidenceCards, context bundle requiredEvidence
+- forbiddenIdsChecked must be non-empty
+- generatedRequestIdsIncluded must be true
 - noRuntimeProofBehavior must be true
 
-6. Required Scenario Behavior
+DocumentationCheck shape:
 
-The scenario should:
+- checked
+- checkedPath
+- v054DogfoodPresent
+- v055DecisionGatePresent
+- noRuntimeProofBehavior
 
-1. Validate input.
-2. Build a second submission from the initial submission and typecheck handoff bundle.
-3. Build a third submission from the second submission and final handoff bundle.
-4. Keep all data compact metadata only.
-5. Mark handoff evidence as present in the next submission request evidenceSummary.
-6. Sync evidencePointers with the request evidenceSummary.
-7. Keep open obligations after typecheck as test_evidence_present and benchmark_evidence_present.
-8. Clear open obligations after final handoff.
-9. Run runProjectDevelopmentFeedbackAdapterShell.
-10. Return the shell result and scenario summary.
+Rules:
 
-Do not mutate input objects.
+- checked must be true
+- checkedPath must be docs/architecture/normproof_direction_docs_v049/05_next_implementation_plan.md
+- v054DogfoodPresent must be true
+- v055DecisionGatePresent must be true
+- noRuntimeProofBehavior must be true
 
-Do not execute commands.
+BoundaryCheck shape:
 
-Do not read files.
+- activeRuntimeAdded
+- activeVerifierAdded
+- ledgerProofWriteAdded
+- hiddenBenchmarkSetupAdded
+- networkServiceAdded
+- noRuntimeProofBehavior
 
-Do not create proof evidence.
+Rules:
 
-7. Required Compact Scenario Details
+- all added flags must be false
+- noRuntimeProofBehavior must be true
 
-Initial submission should model a NormProof project development task:
+6. Required Result Shape
 
-- changed_files present
-- typecheck_command missing
-- typecheck_exit_code missing
-- test_command missing
-- test_exit_code missing
-- benchmark_command missing
-- benchmark_exit_code missing
-- open obligations include typecheck_evidence_present, test_evidence_present, benchmark_evidence_present
+ProjectDevelopmentActiveIntegrationDecisionResult should include:
 
-Typecheck handoff should provide:
+- decisionVersion
+- status
+- canProceedToActiveIntegrationDesign
+- satisfiedGateIds
+- openGateIds
+- blockingReasons
+- deferredReasons
+- requiredBeforeActiveIntegration
+- noRuntimeProofBehavior
 
-- typecheck_command
-- typecheck_exit_code
+Allowed status values:
 
-Final handoff should provide:
+- ready_for_active_integration_design
+- deferred
+- blocked
 
-- test_command
-- test_exit_code
-- benchmark_command
-- benchmark_exit_code
+Rules:
 
-No fixture or scenario text may include raw command output, raw file bodies, raw diffs, raw dataset rows, raw paper bodies, or final answer bodies.
+- canProceedToActiveIntegrationDesign is true only when status is ready_for_active_integration_design
+- ready status requires no blockingReasons and no openGateIds
+- blocked status requires at least one blockingReason
+- deferred status requires at least one deferredReason
+- requiredBeforeActiveIntegration must be empty only for ready status
+- noRuntimeProofBehavior must be true
 
-8. Required Fixtures
+7. Required Gate Checks
 
-Add compact tracked fixtures if useful.
+The decision gate should check:
 
-Suggested path:
+- contract profile is valid
+- session is valid
+- dogfood scenario version is 0.54
+- dogfood scenario initialStatus is repair_required
+- dogfood scenario afterTypecheckStatus is repair_required
+- dogfood scenario finalStatus is continue_allowed
+- dogfood finalCanFinalize is true
+- dogfood remainingMissingEvidenceIds is empty
+- dogfood satisfiedEvidenceIds include typecheck_command, typecheck_exit_code, test_command, test_exit_code, benchmark_command, benchmark_exit_code
+- software benchmark totals are stable
+- cross-domain benchmark totals are stable
+- proof surface check is complete
+- generated request ids are included in proof surface check
+- documentation check is complete
+- boundary check confirms no active runtime behavior
+- sourceTemplateIds are present and unique
 
-- test/fixtures/project-development-feedback/self-development-dogfood/initial-submission.json
-- test/fixtures/project-development-feedback/self-development-dogfood/typecheck-handoff-bundle.json
-- test/fixtures/project-development-feedback/self-development-dogfood/final-handoff-bundle.json
+8. v0.54 Cleanup Requirement
 
-Fixtures may reuse existing v0.51 and v0.52 fixture structure.
+Update dogfood proof-surface exclusion test so forbidden ids include every request id generated by the shell result:
 
-Fixtures must remain compact metadata only.
+- initial request id
+- after typecheck request id
+- final request id
 
-9. Required Rejections
+Suggested implementation in tests:
 
-The scenario must reject:
+- use shellResult.stepResults packet request ids
+- keep initialSubmission request id if already checked
 
-- invalid scenarioVersion
-- invalid profile
-- invalid session
-- session status not open
-- invalid initial submission
-- typecheck handoff with non-typecheck evidence
-- final handoff missing test evidence
-- final handoff missing benchmark evidence
-- handoff source mismatch
-- handoff session mismatch
-- handoff run mismatch
-- handoff loop mismatch
-- final status not continue_allowed
-- finalCanFinalize false
+Do not change dogfood scenario behavior for this cleanup.
 
-10. Required Tests
+9. Required Tests
 
 Add focused tests proving:
 
-- scenario version is 0.54
+- decision version is 0.55
 - central export exists
-- compact self-development dogfood scenario returns repair_required, repair_required, continue_allowed
-- first packet requires typecheck, test, and benchmark evidence
-- after typecheck handoff, typecheck evidence is satisfied
-- after typecheck handoff, test and benchmark evidence are still missing
-- final handoff satisfies test and benchmark evidence
-- final status is continue_allowed
-- finalCanFinalize is true
-- scenario summary has remainingMissingEvidenceIds empty
-- invalid scenarioVersion rejected
-- session status not open rejected
-- invalid initial submission rejected
-- typecheck handoff with non-typecheck evidence rejected
-- final handoff missing test evidence rejected
-- final handoff missing benchmark evidence rejected
-- handoff source mismatch rejected
-- handoff session mismatch rejected
-- handoff run mismatch rejected
-- handoff loop mismatch rejected
-- final status invariant enforced
-- direction docs file identifies v0.54 as Self-Development Dogfood Scenario
-- direction docs file still identifies v0.53 as Adapter Shell Test Harness
-- dogfood scenario metadata excluded from tracked proof surface fixture
+- ready dogfood input produces ready_for_active_integration_design
+- canProceedToActiveIntegrationDesign is true for ready result
+- satisfiedGateIds includes dogfood, benchmark, proof surface, docs, and boundary gates
+- invalid decisionVersion rejected
+- invalid session rejected
+- dogfood finalStatus not continue_allowed produces blocked
+- dogfood finalCanFinalize false produces blocked
+- dogfood missing remaining evidence produces blocked
+- missing typecheck evidence in satisfiedEvidenceIds produces blocked
+- software benchmark total mismatch produces blocked
+- cross-domain benchmark total mismatch produces blocked
+- proofSurfaceCheck checked false produces blocked
+- generatedRequestIdsIncluded false produces blocked
+- documentationCheck checked false produces blocked
+- documentationCheck missing v0.55 produces blocked
+- boundaryCheck activeRuntimeAdded true produces blocked
+- boundaryCheck activeVerifierAdded true produces blocked
+- sourceTemplateIds empty rejected
+- duplicate sourceTemplateIds rejected
+- dogfood proof-surface exclusion includes all generated request ids
+- direction docs file identifies v0.55 as Active Integration Decision Gate
+- direction docs file still identifies v0.54 as Self-Development Dogfood Scenario
+- decision gate metadata excluded from tracked proof surface fixture
 - tests do not read ignored generated benchmark artifacts
 - tests do not import or run benchmark runners as hidden setup
 - benchmark totals remain stable
+
+10. Direction Docs
+
+Update docs only if needed.
+
+The direction docs should identify:
+
+- v0.54 as Self-Development Dogfood Scenario
+- v0.55 as Active Integration Decision Gate
+
+Do not broadly rewrite docs.
 
 11. Proof Surface Exclusion
 
@@ -288,14 +312,15 @@ Do not read test/benchmark/generated.
 
 Forbidden ids should include:
 
+- active integration decision version
 - dogfood scenario version
 - adapter shell version
 - adapter boundary version
 - evidence handoff version
 - profile id
 - session id
-- submission ids
-- request ids
+- sourceTemplateIds
+- dogfood generated request ids
 - shell step result ids
 - handoff bundle ids
 - handoff item evidence ids
@@ -304,7 +329,7 @@ Forbidden ids should include:
 - loop id
 - feedback item ids
 - repair instruction ids
-- source template ids
+- decision status gate ids
 
 Verify absence from:
 
@@ -330,6 +355,6 @@ If any command fails, fix it and rerun the required verification list.
 
 13. Commit
 
-Commit only after all required dogfood scenario work and direction docs test cleanup are implemented and all verification commands pass.
+Commit only after all required decision gate work and v0.54 cleanup work are implemented and all verification commands pass.
 
-Use a concise v0.54 self-development dogfood scenario commit message.
+Use a concise v0.55 active integration decision gate commit message.

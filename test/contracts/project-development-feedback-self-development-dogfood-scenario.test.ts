@@ -225,6 +225,7 @@ describe("v0.54 - self-development dogfood scenario", () => {
       ...["missing_typecheck_evidence", "missing_test_evidence", "missing_benchmark_evidence"],
       input.initialSubmission.submissionId,
       input.initialSubmission.request.requestId,
+      ...result.shellResult.stepResults.map((entry) => entry.packet.requestId),
       input.typecheckHandoffBundle.bundleId,
       input.finalHandoffBundle.bundleId,
       ...input.typecheckHandoffBundle.items.map((item) => item.evidenceId),

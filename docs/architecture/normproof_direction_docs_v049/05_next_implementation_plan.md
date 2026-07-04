@@ -69,6 +69,17 @@
 验收标准：
 - 完成 NormProof 自我开发任务的模拟验证，跑通完整的证据补全流程。
 
+## v0.55：Active Integration Decision Gate
+
+目标：在进入 active integration design 前做合同层决策。
+
+建议动作与重点：
+- 检查 dogfood 三步结果、benchmark totals、proof-surface exclusion、direction docs、runtime boundary metadata。
+- 仍然只消费 compact metadata，不接 runtime，不读取真实 git diff，不调用真实执行。
+
+验收标准：
+- 所有合同层 gate satisfied 时返回 ready_for_active_integration_design；关键 gate 缺失时返回 blocked。
+
 ## 当前最推荐的下一步
 
 先做 v0.50 CI failure cleanup。

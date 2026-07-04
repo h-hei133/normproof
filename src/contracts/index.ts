@@ -267,6 +267,14 @@ export {
 } from "./proof/project-development-feedback/self-development-dogfood-scenario.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_ACTIVE_INTEGRATION_DECISION_VERSION,
+  type ActiveIntegrationDecisionStatus,
+  type ProjectDevelopmentActiveIntegrationDecisionInput,
+  type ProjectDevelopmentActiveIntegrationDecisionResult,
+  runProjectDevelopmentActiveIntegrationDecisionGate
+} from "./proof/project-development-feedback/active-integration-decision-gate.js";
+
+export {
   type TraceEventType,
   type TraceStatus,
   type TraceSource,
