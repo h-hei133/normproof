@@ -253,6 +253,13 @@ export {
 } from "./proof/project-development-feedback/evidence-handoff-contracts.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_ADAPTER_SHELL_VERSION,
+  type ProjectDevelopmentFeedbackAdapterShellInput,
+  type ProjectDevelopmentFeedbackAdapterShellResult,
+  runProjectDevelopmentFeedbackAdapterShell
+} from "./proof/project-development-feedback/adapter-shell-harness.js";
+
+export {
   type TraceEventType,
   type TraceStatus,
   type TraceSource,

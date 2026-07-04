@@ -1,8 +1,8 @@
-# v0.52 Goal: Evidence Handoff Contract
+# v0.53 Goal: Adapter Shell Test Harness
 
-NormProof v0.52 should add the evidence handoff contract for project development feedback.
+NormProof v0.53 should add the project development adapter shell test harness.
 
-This milestone defines how compact evidence returned by the host satisfies evidence requested by a repair packet.
+This milestone connects the v0.51 adapter boundary, v0.52 evidence handoff, and v0.49 loop harness in one deterministic test-level shell.
 
 This is not active loop execution.
 
@@ -17,17 +17,23 @@ The project now has:
 - exchange harness
 - loop harness
 - adapter boundary contract
+- evidence handoff contract
 
-The next missing piece is evidence handoff.
+The next missing piece is a test-level shell that proves these pieces can work together.
 
-v0.51 defines how the host submits a step and receives a feedback packet.
+The shell should model:
 
-v0.52 should define how the host returns compact evidence after a repair packet and how NormProof determines whether the expected evidence ids are satisfied.
+- host submits step
+- NormProof returns feedback packet
+- host returns compact evidence handoff
+- host submits next step
+- NormProof continues
+- final packet becomes continue_allowed
 
-This version should also clean up two v0.51 notes:
+This version should also clean up two v0.52 notes:
 
-- step submission validation should be able to enforce evidencePointers coverage against request.evidenceSummary
-- retry fixture hostClaim summary should no longer say verification evidence is missing after evidence is present
+- direction docs check should read the actual direction docs file, not only GOAL.md
+- handoff validation in the shell should check handoff items against the next submission request and evidence pointers
 
 2. Hard Boundaries
 
@@ -55,21 +61,21 @@ Do not add active runtime verifier behavior.
 
 Do not add active project-development enforcement.
 
-Do not execute commands inside evidence handoff code.
+Do not execute commands inside adapter shell code.
 
-Do not scan files inside evidence handoff code.
+Do not scan files inside adapter shell code.
 
-Do not read or write project files inside evidence handoff code.
+Do not read or write project files inside adapter shell code.
 
 Do not validate real command output.
 
 Do not validate real git diff.
 
-Do not let evidence handoff metadata become proof evidence.
+Do not let adapter shell metadata become proof evidence.
 
-Do not write evidence handoff metadata into ledger evidenceRegistry or evidenceBindings.
+Do not write adapter shell metadata into ledger evidenceRegistry or evidenceBindings.
 
-Do not let handoff ids, handoff item ids, satisfaction ids, session ids, submission ids, result ids, evidence pointer ids, feedback packet ids, item ids, repair ids, profile ids, template ids, adapter boundary versions, or evidence handoff versions close current obligations.
+Do not let shell ids, shell result ids, handoff ids, handoff item ids, session ids, submission ids, feedback packet ids, item ids, repair ids, profile ids, template ids, adapter boundary versions, evidence handoff versions, or shell versions close current obligations.
 
 Do not read ignored generated benchmark artifacts from contract tests.
 
@@ -79,259 +85,225 @@ Do not add a server, daemon, database, UI, network service, or heavy dependency.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Contract
+3. Required Harness
 
-Add a metadata-only evidence handoff contract.
+Add a pure adapter shell test harness.
 
 Suggested path:
 
-- src/contracts/proof/project-development-feedback/evidence-handoff-contracts.ts
+- src/contracts/proof/project-development-feedback/adapter-shell-harness.ts
 
 Add central export if consistent with existing contract exports.
 
 Expose:
 
-- PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_HANDOFF_VERSION
-- EvidenceHandoffBundle
-- EvidenceHandoffItem
-- RepairEvidenceSatisfaction
-- EvidenceHandoffValidationResult
-- validateEvidenceHandoffBundle
-- validateEvidenceHandoffItem
-- evaluateRepairEvidenceSatisfaction
-- validateEvidenceHandoffAgainstResult
-- parseEvidenceHandoffBundleText
+- PROJECT_DEVELOPMENT_FEEDBACK_ADAPTER_SHELL_VERSION
+- ProjectDevelopmentFeedbackAdapterShellInput
+- ProjectDevelopmentFeedbackAdapterShellResult
+- runProjectDevelopmentFeedbackAdapterShell
 
-Use evidence handoff version 0.52.
+Use shell version 0.53.
 
-4. Required Shapes
+4. Required Input Shape
 
-4.1 EvidenceHandoffItem
+ProjectDevelopmentFeedbackAdapterShellInput should include:
 
-Required fields:
-
-- evidenceId
-- authority
-- kind
-- present
-- status
-- compactSummary
-- pointer
-- rawContentAllowed
-- satisfiesRepairInstructionIds
-
-Allowed authority values:
-
-- A0
-- A1
-- A2
-- A3
-- A4
-
-Allowed status values:
-
-- present
-- missing
-- unavailable
+- shellVersion
+- profile
+- session
+- submissions
+- handoffBundles
+- packetIdPrefix
+- resultIdPrefix
+- firstIteration
+- maxRetryHint
 
 Rules:
 
-- evidenceId must be compact
-- kind must be compact
-- compactSummary must be compact
-- pointer must be compact
-- rawContentAllowed must be false
-- present true requires status present
-- present false requires status missing or unavailable
-- satisfiesRepairInstructionIds must be compact and unique
-- blocking repair evidence should not rely only on A3 or A4 in tests
+- shellVersion must be 0.53
+- session must validate with validateHostFeedbackSession
+- profile must validate with validateProjectDevelopmentFeedbackProfile
+- submissions must contain at least two items
+- every submission must validate with validateHostFeedbackStepSubmission using the session
+- handoffBundles length must equal submissions length minus one
+- firstIteration must be non-negative integer
+- maxRetryHint must be non-negative integer
+- packetIdPrefix and resultIdPrefix must be compact non-empty strings
+- session status must be open
 
-4.2 EvidenceHandoffBundle
+5. Required Result Shape
 
-Required fields:
+ProjectDevelopmentFeedbackAdapterShellResult should include:
 
-- handoffVersion
-- bundleId
-- sessionId
-- runId
-- loopId
-- sourceResultId
-- sourcePacketId
-- items
-- createdAt
+- shellVersion
+- stepResults
+- handoffResults
+- terminalStatus
+- finalCanFinalize
 - noRuntimeProofBehavior
 
 Rules:
 
-- handoffVersion must be 0.52
-- items must validate
-- item evidenceId values must be unique
-- createdAt must be ISO timestamp with timezone marker
-- noRuntimeProofBehavior must be true
-- bundle must be compact
-- bundle must reject raw content sentinel strings
-
-4.3 RepairEvidenceSatisfaction
-
-Required fields:
-
-- repairInstructionId
-- expectedEvidenceIds
-- providedEvidenceIds
-- missingEvidenceIds
-- satisfied
-
-Rules:
-
-- expectedEvidenceIds must be compact and unique
-- providedEvidenceIds must be compact and unique
-- missingEvidenceIds must equal expected ids not provided by present handoff items
-- satisfied is true only when missingEvidenceIds is empty
-
-4.4 EvidenceHandoffValidationResult
-
-Required fields:
-
-- handoffVersion
-- bundleId
-- sourceResultId
-- sourcePacketId
-- satisfactions
-- allRequiredEvidenceSatisfied
-- providedEvidenceIds
-- missingEvidenceIds
-- noRuntimeProofBehavior
-
-Rules:
-
-- allRequiredEvidenceSatisfied is true only when all satisfactions are satisfied
-- providedEvidenceIds is the unique union of present handoff item evidence ids used for source packet repair instructions
-- missingEvidenceIds is the unique union of all missing evidence ids
+- stepResults must contain one HostFeedbackStepResult per submission
+- handoffResults must contain one EvidenceHandoffValidationResult per handoff bundle
+- terminalStatus must equal the final step result packet status
+- finalCanFinalize must equal the final step result packet loopState.canFinalize
 - noRuntimeProofBehavior must be true
 
-5. Required Evaluation Behavior
+6. Required Shell Behavior
 
-evaluateRepairEvidenceSatisfaction should take:
+The shell should:
 
-- repair instruction expectedEvidenceIds
-- handoff items
+1. Validate session and profile.
+2. Validate all submissions through the v0.51 adapter boundary.
+3. Run the v0.49 project development feedback loop using submissions mapped to HostStepRequest.
+4. Wrap each loop packet into a HostFeedbackStepResult.
+5. Validate each step result through the v0.51 adapter boundary.
+6. Validate each handoff bundle against the previous step result through the v0.52 evidence handoff contract.
+7. Check that every provided handoff evidence id appears in the next submission request evidenceSummary as present with status present.
+8. Check that every provided handoff evidence id appears in the next submission evidencePointers as present with status present.
+9. Check that next submission evidence metadata matches handoff item kind and authority.
+10. Return terminalStatus and finalCanFinalize from the final step result.
 
-It should return RepairEvidenceSatisfaction.
+Do not mutate input objects.
 
-An evidence id is provided only when:
+Do not execute commands.
 
-- a handoff item has the same evidenceId
-- present is true
-- status is present
-- rawContentAllowed is false
-- the item satisfies the repair instruction id
+Do not read files.
 
-validateEvidenceHandoffAgainstResult should take:
+Do not create proof evidence.
 
-- EvidenceHandoffBundle
-- HostFeedbackStepResult
+7. Required Shell Scenario
 
-It should return EvidenceHandoffValidationResult.
+Tests should prove a three-step project development flow:
 
-It must reject:
+Step 1:
 
-- sourceResultId mismatch
-- sourcePacketId mismatch
-- runId mismatch
-- loopId mismatch
-- sessionId mismatch
-- handoff item that references unknown repairInstructionId
-- handoff item evidenceId not requested by its referenced repair instruction
-- duplicate handoff item evidenceId
-- rawContentAllowed true
-- raw content sentinel strings
+- typecheck evidence missing
+- test evidence missing
+- benchmark evidence missing
+- shell returns repair_required
 
-It must evaluate every repair instruction in the source packet.
+Handoff 1:
 
-It must not require unrelated evidence ids.
+- only typecheck command and exit code evidence are present
 
-6. v0.51 Cleanup Requirements
+Step 2:
 
-6.1 Evidence pointer coverage
+- typecheck evidence present
+- test evidence missing
+- benchmark evidence missing
+- shell returns repair_required
 
-Tighten HostFeedbackStepSubmission validation.
+Handoff 2:
 
-When validateHostFeedbackStepSubmission receives a session, it should also enforce evidence pointer coverage against request.evidenceSummary:
+- test command and exit code evidence are present
+- benchmark command and exit code evidence are present
 
-- every request.evidenceSummary evidenceId must have exactly one evidence pointer
-- every evidence pointer evidenceId must exist in request.evidenceSummary
-- evidence pointer present must match request evidenceSummary present
-- evidence pointer status must match request evidenceSummary status when status values overlap
-- evidence pointer authority must match request evidenceSummary authority
-- evidence pointer kind must match request evidenceSummary sourceKind
+Step 3:
 
-Add tests for missing pointer, extra pointer, present mismatch, status mismatch, authority mismatch, and kind mismatch.
+- typecheck evidence present
+- test evidence present
+- benchmark evidence present
+- open obligations empty
+- shell returns continue_allowed
+- finalCanFinalize true
 
-6.2 Retry fixture summary
+Use existing profile, v0.46 fixture, v0.51 adapter boundary fixtures, and v0.52 handoff fixture patterns where useful.
 
-Update the v0.51 valid retry submission fixture so the repaired request hostClaim summary accurately says compact verification evidence is present.
+Add new compact tracked fixtures only if they make the shell test clearer.
 
-Do not change the fixture structure except for required consistency.
+8. Required Rejections
 
-7. Required Fixtures
+The shell must reject:
 
-Add compact tracked fixtures if useful.
+- invalid shellVersion
+- invalid session
+- invalid profile
+- fewer than two submissions
+- handoffBundles length mismatch
+- session status not open
+- submission sessionId mismatch
+- submission runId mismatch
+- submission loopId mismatch
+- non-increasing submissionIndex
+- non-increasing request stepIndex
+- request createdAt order moving backward
+- handoff sourceResultId mismatch
+- handoff sourcePacketId mismatch
+- handoff runId mismatch
+- handoff loopId mismatch
+- handoff sessionId mismatch
+- handoff evidence not present in next submission request
+- handoff evidence not present in next submission evidencePointers
+- handoff evidence authority mismatch with next submission
+- handoff evidence kind mismatch with next submission
+- request after continue_allowed
+- final step still repair_required
 
-Suggested path:
+9. v0.52 Cleanup Requirements
 
-- test/fixtures/project-development-feedback/evidence-handoff/valid-handoff-bundle.json
-- test/fixtures/project-development-feedback/evidence-handoff/partial-handoff-bundle.json
+9.1 Direction docs check
 
-The valid bundle should satisfy all repair instructions from the existing v0.51 valid step result.
+Update the v0.52 or v0.53 tests so the direction docs check reads:
 
-The partial bundle should satisfy only typecheck evidence and leave test and benchmark evidence missing.
+- docs/architecture/normproof_direction_docs_v049/05_next_implementation_plan.md
 
-Fixtures must be compact.
+It should verify:
 
-Fixtures must not include raw command output, raw file bodies, raw diffs, raw dataset rows, raw paper bodies, or final answer bodies.
+- v0.52 is Evidence Handoff Contract
+- v0.53 is Adapter Shell Test Harness
 
-8. Required Tests
+Do not rely only on GOAL.md for this check.
+
+9.2 Handoff to submission consistency
+
+The v0.53 shell must check that handoff items are reflected in the next submission request and evidence pointers.
+
+This resolves the remaining v0.52 note that evidence handoff did not yet connect kind and authority back to the next submission.
+
+10. Required Tests
 
 Add focused tests proving:
 
-- evidence handoff version is 0.52
-- valid handoff item validates
-- valid handoff bundle validates
-- parse handoff bundle text works
-- valid handoff against v0.51 step result produces allRequiredEvidenceSatisfied true
-- valid handoff missingEvidenceIds is empty
-- partial handoff against v0.51 step result produces allRequiredEvidenceSatisfied false
-- partial handoff missingEvidenceIds includes test and benchmark evidence ids
-- repair instruction satisfaction detects missing evidence
-- handoff rejects unknown fields
-- handoff rejects invalid version
-- handoff rejects invalid createdAt
-- handoff rejects invalid authority
-- handoff rejects rawContentAllowed true
-- handoff rejects raw content sentinel strings
-- handoff rejects duplicate item evidence ids
-- handoff rejects sourceResultId mismatch
-- handoff rejects sourcePacketId mismatch
-- handoff rejects runId mismatch
-- handoff rejects loopId mismatch
-- handoff rejects sessionId mismatch
-- handoff rejects unknown repairInstructionId
-- handoff rejects evidenceId not requested by referenced repair instruction
-- v0.51 step submission rejects missing evidence pointer
-- v0.51 step submission rejects extra evidence pointer
-- v0.51 step submission rejects pointer present mismatch
-- v0.51 step submission rejects pointer status mismatch
-- v0.51 step submission rejects pointer authority mismatch
-- v0.51 step submission rejects pointer kind mismatch
-- v0.51 retry fixture summary is accurate after evidence is present
+- shell version is 0.53
 - central export exists
-- evidence handoff metadata excluded from tracked proof surface fixture
+- deterministic three-step shell returns repair_required, repair_required, continue_allowed
+- first step result requires typecheck, test, and benchmark evidence
+- first handoff result satisfies only typecheck evidence
+- second step result no longer requires typecheck evidence
+- second step result still requires test and benchmark evidence
+- second handoff result satisfies test and benchmark evidence
+- final step result is continue_allowed
+- finalCanFinalize is true
+- invalid shellVersion rejected
+- fewer than two submissions rejected
+- handoffBundles length mismatch rejected
+- session status not open rejected
+- submission sessionId mismatch rejected
+- submission runId mismatch rejected
+- submission loopId mismatch rejected
+- non-increasing submissionIndex rejected
+- non-increasing request stepIndex rejected
+- createdAt moving backward rejected
+- handoff sourceResultId mismatch rejected
+- handoff sourcePacketId mismatch rejected
+- handoff runId mismatch rejected
+- handoff loopId mismatch rejected
+- handoff sessionId mismatch rejected
+- handoff evidence missing from next request rejected
+- handoff evidence missing from next evidence pointer rejected
+- handoff evidence authority mismatch rejected
+- handoff evidence kind mismatch rejected
+- request after continue_allowed rejected
+- final repair_required rejected
+- direction docs identify v0.52 and v0.53 correctly
+- adapter shell metadata excluded from tracked proof surface fixture
 - tests do not read ignored generated benchmark artifacts
 - tests do not import or run benchmark runners as hidden setup
 - benchmark totals remain stable
-- direction docs still identify v0.52 as Evidence Handoff Contract
 
-9. Proof Surface Exclusion
+11. Proof Surface Exclusion
 
 Use the tracked proof surface fixture added in v0.50.
 
@@ -339,19 +311,22 @@ Do not read test/benchmark/generated.
 
 Forbidden ids should include:
 
+- adapter shell version
+- adapter boundary version
 - evidence handoff version
+- session id
+- submission ids
+- shell step result ids
 - handoff bundle ids
 - handoff item evidence ids
-- repair satisfaction ids
-- session id
-- source result id
-- source packet id
+- packet ids
+- request ids
 - run id
 - loop id
-- repair instruction ids
 - feedback item ids
-- adapter boundary version
+- repair instruction ids
 - profile id
+- source template ids
 
 Verify absence from:
 
@@ -360,7 +335,7 @@ Verify absence from:
 - context bundle evidenceCards
 - context bundle requiredEvidence
 
-10. Verification
+12. Verification
 
 Before completion, run:
 
@@ -375,8 +350,8 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-11. Commit
+13. Commit
 
-Commit only after all required evidence handoff contract work and v0.51 cleanup work are implemented and all verification commands pass.
+Commit only after all required adapter shell harness work and v0.52 cleanup work are implemented and all verification commands pass.
 
-Use a concise v0.52 evidence handoff contract commit message.
+Use a concise v0.53 adapter shell test harness commit message.

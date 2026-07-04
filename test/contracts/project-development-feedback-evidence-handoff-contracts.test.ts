@@ -272,8 +272,8 @@ describe("v0.52 - project development feedback evidence handoff contracts", () =
   });
 
   it("keeps direction docs on v0.52 evidence handoff", async () => {
-    const goal = await readFile(resolve("GOAL.md"), "utf8");
-    expect(goal).toContain("v0.52 Goal: Evidence Handoff Contract");
-    expect(goal).toContain("evidence handoff contract");
+    const direction = await readFile(resolve("docs/architecture/normproof_direction_docs_v049/05_next_implementation_plan.md"), "utf8");
+    expect(direction).toContain("## v0.52：Evidence Handoff Contract");
+    expect(direction).toContain("## v0.53：Adapter Shell Test Harness");
   });
 });
