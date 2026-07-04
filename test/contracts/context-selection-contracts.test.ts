@@ -90,8 +90,19 @@ describe("v0.40 - Context Selection contract", () => {
 
   it("rejects selected byte totals that exceed budget maxBytes", () => {
     const bad = validSelection();
-    bad.budget.maxBytes = 100;
-    bad.budget.usedBytes = 120;
+    bad.selectedCards.push({
+      cardId: "repair-evidence",
+      sourceArtifactId: "repair_artifact",
+      reasonCode: "repair_evidence",
+      priority: "high",
+      estimatedBytes: 96,
+      title: "repair evidence needed"
+    });
+    bad.budget.maxBytes = 200;
+    bad.budget.usedBytes = 216;
+    bad.summary.totalCards = 3;
+    bad.summary.selectedCount = 2;
+    bad.summary.selectedBytes = 216;
     expect(() => validateContextSelection(bad)).toThrow(/budget|maxBytes/);
   });
 
