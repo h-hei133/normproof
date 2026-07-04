@@ -275,6 +275,14 @@ export {
 } from "./proof/project-development-feedback/active-integration-decision-gate.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_ACTIVE_INTEGRATION_DESIGN_PROPOSAL_VERSION,
+  type ActiveIntegrationDesignProposalStatus,
+  type ProjectDevelopmentActiveIntegrationDesignProposalInput,
+  type ProjectDevelopmentActiveIntegrationDesignProposalResult,
+  buildProjectDevelopmentActiveIntegrationDesignProposal
+} from "./proof/project-development-feedback/active-integration-design-proposal/index.js";
+
+export {
   type TraceEventType,
   type TraceStatus,
   type TraceSource,

@@ -356,6 +356,7 @@ describe("v0.55 - active integration decision gate", () => {
     const direction = await readFile(resolve("docs/architecture/normproof_direction_docs_v049/05_next_implementation_plan.md"), "utf8");
     expect(direction).toContain("## v0.54：Self-Development Dogfood Scenario");
     expect(direction).toContain("## v0.55：Active Integration Decision Gate");
+    expect(direction).toContain("## v0.56：Active Integration Design Proposal");
   });
 
   it("does not enter tracked ledger or context-bundle proof surfaces", async () => {

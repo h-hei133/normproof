@@ -80,14 +80,17 @@
 验收标准：
 - 所有合同层 gate satisfied 时返回 ready_for_active_integration_design；关键 gate 缺失时返回 blocked。
 
+## v0.56：Active Integration Design Proposal
+
+目标：把 v0.55 ready decision 转成 active integration design proposal。
+
+建议动作与重点：
+- 声明 design-only scope、compact adapter input/output、forbidden runtime actions、proof-surface exclusion、human approval policy、ordered implementation stages。
+- 仍然不接 runtime，不执行命令，不读取真实 git diff，不写 ledger proof surface。
+
+验收标准：
+- ready decision 和完整 design policy 产生 design_ready；缺失关键 design gate 时返回 blocked。
+
 ## 当前最推荐的下一步
 
-先做 v0.50 CI failure cleanup。
-
-原因：
-
-- 当前 CI 需要先恢复健康。
-- v0.49 已经有足够 test-level loop harness 基础。
-- v0.51 之后再进入 adapter boundary，避免在红 CI 上继续扩展。
-
-v0.50 不应该新增大能力，只应该完成 CI cleanup 并保持 v0.51 之后方向不变。
+完成 v0.56 后，再评估是否进入受控 scaffold 设计；本文档不授权 runtime integration。
