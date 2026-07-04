@@ -283,6 +283,20 @@ export {
 } from "./proof/project-development-feedback/active-integration-design-proposal/index.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_HOST_ADAPTER_INVOCATION_VERSION,
+  type HostAdapterObservationKind,
+  type HostAdapterInvocationStatus,
+  type HostAdapterCapabilityDeclaration,
+  type HostAdapterInvocation,
+  type HostAdapterObservation,
+  type HostAdapterObservationBatch,
+  type HostAdapterSubmissionMapping,
+  type ProjectDevelopmentHostAdapterInvocationInput,
+  type ProjectDevelopmentHostAdapterInvocationResult,
+  validateProjectDevelopmentHostAdapterInvocation
+} from "./proof/project-development-feedback/host-adapter-invocation-contracts/index.js";
+
+export {
   type TraceEventType,
   type TraceStatus,
   type TraceSource,

@@ -91,6 +91,17 @@
 验收标准：
 - ready decision 和完整 design policy 产生 design_ready；缺失关键 design gate 时返回 blocked。
 
+## v0.57：Host Adapter Invocation Contract
+
+目标：定义 future host adapter 可提交 compact observations 的 invocation contract。
+
+建议动作与重点：
+- 声明 compact-only capability、intended adapter action、metadata-only observation batch、submission mapping。
+- 仍然不接 runtime，不执行命令，不扫描文件，不读取真实 git diff，不写 ledger proof surface。
+
+验收标准：
+- design_ready proposal 和完整 compact invocation contract 产生 invocation_ready；缺失关键 contract gate 时返回 blocked。
+
 ## 当前最推荐的下一步
 
-完成 v0.56 后，再评估是否进入受控 scaffold 设计；本文档不授权 runtime integration。
+完成 v0.57 后，再评估是否进入受控 scaffold 设计；本文档不授权 runtime integration。
