@@ -1,8 +1,8 @@
-# v0.55 Goal: Active Integration Decision Gate
+# v0.55.1 Goal: Active Integration Decision Gate Test Cleanup
 
-NormProof v0.55 should add an active integration decision gate for project development feedback.
+NormProof v0.55.1 should add focused test cleanup for the v0.55 active integration decision gate.
 
-This milestone decides whether the project is ready to move toward active integration design.
+This is a tiny cleanup patch.
 
 This is not active integration.
 
@@ -10,33 +10,19 @@ This is not active loop execution.
 
 1. Purpose
 
-The project now has:
+v0.55 added the active integration decision gate and it was accepted.
 
-- host feedback contracts
-- project development feedback profile
-- packet fixture
-- packet builder
-- exchange harness
-- loop harness
-- adapter boundary contract
-- evidence handoff contract
-- adapter shell harness
-- self-development dogfood scenario
+One small test coverage note remains:
 
-The next step is not to connect runtime.
+- boundaryCheck already checks ledgerProofWriteAdded, hiddenBenchmarkSetupAdded, and networkServiceAdded
+- tests only explicitly covered activeRuntimeAdded and activeVerifierAdded
+- v0.55.1 should add explicit blocked-case tests for the remaining boundary flags
 
-The next step is to add a decision gate that answers:
+Do not add new gate behavior.
 
-- are the contract layers complete enough to design active integration
-- are benchmark totals stable
-- did the dogfood scenario prove the intended feedback path
-- did feedback metadata stay out of proof surfaces
-- are docs aligned with the next integration phase
-- are runtime boundaries still closed
+Do not add runtime integration.
 
-This version should also fix the remaining v0.54 note:
-
-- dogfood proof-surface exclusion should include all generated request ids, not only the initial request id
+Keep the decision version at 0.55.
 
 2. Hard Boundaries
 
@@ -88,257 +74,76 @@ Do not add a server, daemon, database, User Interface, network service, or heavy
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Decision Gate Module
+3. Required Cleanup
 
-Add a pure active integration decision gate module.
+Update the existing v0.55 decision gate tests.
 
-Suggested path:
+Suggested file:
 
-- src/contracts/proof/project-development-feedback/active-integration-decision-gate.ts
+- test/contracts/project-development-feedback-active-integration-decision-gate.test.ts
 
-Add central export if consistent with existing contract exports.
+Add explicit blocked-case tests for:
 
-Expose:
+- boundaryCheck.ledgerProofWriteAdded true
+- boundaryCheck.hiddenBenchmarkSetupAdded true
+- boundaryCheck.networkServiceAdded true
+- boundaryCheck.noRuntimeProofBehavior false
 
-- PROJECT_DEVELOPMENT_FEEDBACK_ACTIVE_INTEGRATION_DECISION_VERSION
-- ActiveIntegrationDecisionStatus
-- ProjectDevelopmentActiveIntegrationDecisionInput
-- ProjectDevelopmentActiveIntegrationDecisionResult
-- runProjectDevelopmentActiveIntegrationDecisionGate
+Each case should produce:
 
-Use decision version 0.55.
+- status blocked
+- canProceedToActiveIntegrationDesign false
+- openGateIds includes runtime_boundaries_closed
+- blockingReasons non-empty
+- requiredBeforeActiveIntegration non-empty
 
-4. Required Input Shape
+4. Version Handling
 
-ProjectDevelopmentActiveIntegrationDecisionInput should include:
+Keep PROJECT_DEVELOPMENT_FEEDBACK_ACTIVE_INTEGRATION_DECISION_VERSION as 0.55.
 
-- decisionVersion
-- profile
-- session
-- dogfoodResult
-- softwareBenchmarkTotals
-- crossDomainBenchmarkTotals
-- proofSurfaceCheck
-- documentationCheck
-- boundaryCheck
-- sourceTemplateIds
-- createdAt
-- noRuntimeProofBehavior
+Do not bump to 0.55.1.
 
-Rules:
+This is a commit-level cleanup, not a new capability version.
 
-- decisionVersion must be 0.55
-- profile must validate with validateProjectDevelopmentFeedbackProfile
-- session must validate with validateHostFeedbackSession
-- dogfoodResult must be from v0.54 dogfood scenario
-- softwareBenchmarkTotals must equal total 6, proven 2, notProven 3, failed 1
-- crossDomainBenchmarkTotals must equal total 23, proven 4, notProven 18, failed 1
-- proofSurfaceCheck must declare that all expected metadata ids were checked and excluded
-- documentationCheck must declare v0.54 and v0.55 docs alignment
-- boundaryCheck must declare no active runtime, no active verifier, no ledger proof write, and no hidden benchmark setup
-- sourceTemplateIds must be compact and unique
-- createdAt must be ISO timestamp with timezone marker
-- noRuntimeProofBehavior must be true
+5. Deferred Status
 
-5. Required Supporting Shapes
+Do not add deferred behavior in this patch.
 
-Benchmark totals shape:
+Keep current behavior:
 
-- totalCaseCount
-- provenCount
-- notProvenCount
-- failedCount
+- ready when all gates pass
+- blocked when any critical gate fails
 
-ProofSurfaceCheck shape:
+It is acceptable that deferred remains a type-only future option for now.
 
-- checked
-- checkedSurfaceNames
-- forbiddenIdsChecked
-- generatedRequestIdsIncluded
-- noRuntimeProofBehavior
+6. Required Tests
 
-Rules:
+Add or update focused tests proving:
 
-- checked must be true
-- checkedSurfaceNames must include ledger evidenceRegistry, ledger evidenceBindings, context bundle evidenceCards, context bundle requiredEvidence
-- forbiddenIdsChecked must be non-empty
-- generatedRequestIdsIncluded must be true
-- noRuntimeProofBehavior must be true
-
-DocumentationCheck shape:
-
-- checked
-- checkedPath
-- v054DogfoodPresent
-- v055DecisionGatePresent
-- noRuntimeProofBehavior
-
-Rules:
-
-- checked must be true
-- checkedPath must be docs/architecture/normproof_direction_docs_v049/05_next_implementation_plan.md
-- v054DogfoodPresent must be true
-- v055DecisionGatePresent must be true
-- noRuntimeProofBehavior must be true
-
-BoundaryCheck shape:
-
-- activeRuntimeAdded
-- activeVerifierAdded
-- ledgerProofWriteAdded
-- hiddenBenchmarkSetupAdded
-- networkServiceAdded
-- noRuntimeProofBehavior
-
-Rules:
-
-- all added flags must be false
-- noRuntimeProofBehavior must be true
-
-6. Required Result Shape
-
-ProjectDevelopmentActiveIntegrationDecisionResult should include:
-
-- decisionVersion
-- status
-- canProceedToActiveIntegrationDesign
-- satisfiedGateIds
-- openGateIds
-- blockingReasons
-- deferredReasons
-- requiredBeforeActiveIntegration
-- noRuntimeProofBehavior
-
-Allowed status values:
-
-- ready_for_active_integration_design
-- deferred
-- blocked
-
-Rules:
-
-- canProceedToActiveIntegrationDesign is true only when status is ready_for_active_integration_design
-- ready status requires no blockingReasons and no openGateIds
-- blocked status requires at least one blockingReason
-- deferred status requires at least one deferredReason
-- requiredBeforeActiveIntegration must be empty only for ready status
-- noRuntimeProofBehavior must be true
-
-7. Required Gate Checks
-
-The decision gate should check:
-
-- contract profile is valid
-- session is valid
-- dogfood scenario version is 0.54
-- dogfood scenario initialStatus is repair_required
-- dogfood scenario afterTypecheckStatus is repair_required
-- dogfood scenario finalStatus is continue_allowed
-- dogfood finalCanFinalize is true
-- dogfood remainingMissingEvidenceIds is empty
-- dogfood satisfiedEvidenceIds include typecheck_command, typecheck_exit_code, test_command, test_exit_code, benchmark_command, benchmark_exit_code
-- software benchmark totals are stable
-- cross-domain benchmark totals are stable
-- proof surface check is complete
-- generated request ids are included in proof surface check
-- documentation check is complete
-- boundary check confirms no active runtime behavior
-- sourceTemplateIds are present and unique
-
-8. v0.54 Cleanup Requirement
-
-Update dogfood proof-surface exclusion test so forbidden ids include every request id generated by the shell result:
-
-- initial request id
-- after typecheck request id
-- final request id
-
-Suggested implementation in tests:
-
-- use shellResult.stepResults packet request ids
-- keep initialSubmission request id if already checked
-
-Do not change dogfood scenario behavior for this cleanup.
-
-9. Required Tests
-
-Add focused tests proving:
-
-- decision version is 0.55
-- central export exists
-- ready dogfood input produces ready_for_active_integration_design
-- canProceedToActiveIntegrationDesign is true for ready result
-- satisfiedGateIds includes dogfood, benchmark, proof surface, docs, and boundary gates
-- invalid decisionVersion rejected
-- invalid session rejected
-- dogfood finalStatus not continue_allowed produces blocked
-- dogfood finalCanFinalize false produces blocked
-- dogfood missing remaining evidence produces blocked
-- missing typecheck evidence in satisfiedEvidenceIds produces blocked
-- software benchmark total mismatch produces blocked
-- cross-domain benchmark total mismatch produces blocked
-- proofSurfaceCheck checked false produces blocked
-- generatedRequestIdsIncluded false produces blocked
-- documentationCheck checked false produces blocked
-- documentationCheck missing v0.55 produces blocked
-- boundaryCheck activeRuntimeAdded true produces blocked
-- boundaryCheck activeVerifierAdded true produces blocked
-- sourceTemplateIds empty rejected
-- duplicate sourceTemplateIds rejected
-- dogfood proof-surface exclusion includes all generated request ids
-- direction docs file identifies v0.55 as Active Integration Decision Gate
-- direction docs file still identifies v0.54 as Self-Development Dogfood Scenario
-- decision gate metadata excluded from tracked proof surface fixture
+- decision version remains 0.55
+- ready path still returns ready_for_active_integration_design
+- ledgerProofWriteAdded true produces blocked
+- hiddenBenchmarkSetupAdded true produces blocked
+- networkServiceAdded true produces blocked
+- boundaryCheck noRuntimeProofBehavior false produces blocked
+- activeRuntimeAdded and activeVerifierAdded blocked tests remain covered
+- failed boundary checks keep deferredReasons empty
 - tests do not read ignored generated benchmark artifacts
 - tests do not import or run benchmark runners as hidden setup
 - benchmark totals remain stable
+- direction docs still identify v0.55 as Active Integration Decision Gate
 
-10. Direction Docs
+7. Proof Surface
 
-Update docs only if needed.
+No new proof surface fixture is required.
 
-The direction docs should identify:
+Keep existing proof-surface exclusion tests passing.
 
-- v0.54 as Self-Development Dogfood Scenario
-- v0.55 as Active Integration Decision Gate
-
-Do not broadly rewrite docs.
-
-11. Proof Surface Exclusion
-
-Use the tracked proof surface fixture added in v0.50.
+Do not weaken forbidden id coverage.
 
 Do not read test/benchmark/generated.
 
-Forbidden ids should include:
-
-- active integration decision version
-- dogfood scenario version
-- adapter shell version
-- adapter boundary version
-- evidence handoff version
-- profile id
-- session id
-- sourceTemplateIds
-- dogfood generated request ids
-- shell step result ids
-- handoff bundle ids
-- handoff item evidence ids
-- packet ids
-- run id
-- loop id
-- feedback item ids
-- repair instruction ids
-- decision status gate ids
-
-Verify absence from:
-
-- ledger evidenceRegistry
-- ledger evidenceBindings
-- context bundle evidenceCards
-- context bundle requiredEvidence
-
-12. Verification
+8. Verification
 
 Before completion, run:
 
@@ -353,8 +158,8 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-13. Commit
+9. Commit
 
-Commit only after all required decision gate work and v0.54 cleanup work are implemented and all verification commands pass.
+Commit only after all required test cleanup work is implemented and all verification commands pass.
 
-Use a concise v0.55 active integration decision gate commit message.
+Use a concise v0.55.1 active integration decision gate test cleanup commit message.

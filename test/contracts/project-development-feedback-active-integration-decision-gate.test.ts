@@ -299,6 +299,34 @@ describe("v0.55 - active integration decision gate", () => {
         input.boundaryCheck.activeVerifierAdded = true;
       },
       openGate: "runtime_boundaries_closed"
+    },
+    {
+      name: "boundaryCheck ledgerProofWriteAdded true",
+      mutate: (input: ProjectDevelopmentActiveIntegrationDecisionInput) => {
+        input.boundaryCheck.ledgerProofWriteAdded = true;
+      },
+      openGate: "runtime_boundaries_closed"
+    },
+    {
+      name: "boundaryCheck hiddenBenchmarkSetupAdded true",
+      mutate: (input: ProjectDevelopmentActiveIntegrationDecisionInput) => {
+        input.boundaryCheck.hiddenBenchmarkSetupAdded = true;
+      },
+      openGate: "runtime_boundaries_closed"
+    },
+    {
+      name: "boundaryCheck networkServiceAdded true",
+      mutate: (input: ProjectDevelopmentActiveIntegrationDecisionInput) => {
+        input.boundaryCheck.networkServiceAdded = true;
+      },
+      openGate: "runtime_boundaries_closed"
+    },
+    {
+      name: "boundaryCheck noRuntimeProofBehavior false",
+      mutate: (input: ProjectDevelopmentActiveIntegrationDecisionInput) => {
+        input.boundaryCheck.noRuntimeProofBehavior = false as any;
+      },
+      openGate: "runtime_boundaries_closed"
     }
   ])("blocks when $name", async ({ mutate, openGate }) => {
     const input = await baseInput();
@@ -309,7 +337,19 @@ describe("v0.55 - active integration decision gate", () => {
     expect(result.canProceedToActiveIntegrationDesign).toBe(false);
     expect(result.openGateIds).toContain(openGate);
     expect(result.blockingReasons.length).toBeGreaterThan(0);
+    expect(result.deferredReasons).toEqual([]);
     expect(result.requiredBeforeActiveIntegration.length).toBeGreaterThan(0);
+  });
+  it("does not import or run benchmark runners as fallback setup", async () => {
+    const source = await readFile(resolve("test/contracts/project-development-feedback-active-integration-decision-gate.test.ts"), "utf8");
+    const generatedPath = ["test", "benchmark", "generated"].join("/");
+    const runnerPath = ["benchmark", "runners"].join("/");
+    const crossDomainRunner = ["run", "Cross", "Domain", "Benchmark"].join("");
+    const softwareRunner = ["run", "Software", "Sidecar", "Benchmark"].join("");
+    expect(source).not.toContain(generatedPath);
+    expect(source).not.toContain(runnerPath);
+    expect(source).not.toContain(crossDomainRunner);
+    expect(source).not.toContain(softwareRunner);
   });
 
   it("keeps direction docs on v0.54 and v0.55 milestones", async () => {
