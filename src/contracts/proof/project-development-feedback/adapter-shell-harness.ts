@@ -43,8 +43,8 @@ export type ProjectDevelopmentFeedbackAdapterShellInput = {
 export type ProjectDevelopmentFeedbackAdapterShellResult = {
   shellVersion: typeof PROJECT_DEVELOPMENT_FEEDBACK_ADAPTER_SHELL_VERSION;
   sessionId: string;
-  results: HostFeedbackStepResult[];
-  handoffValidations: EvidenceHandoffValidationResult[];
+  stepResults: HostFeedbackStepResult[];
+  handoffResults: EvidenceHandoffValidationResult[];
   loopResult: ProjectDevelopmentFeedbackLoopResult;
   terminalStatus: FeedbackStatus;
   finalCanFinalize: boolean;
@@ -143,7 +143,7 @@ export function runProjectDevelopmentFeedbackAdapterShell(
     maxRetryHint: input.maxRetryHint
   });
 
-  const results = loopResult.packets.map((packet, index) => validateHostFeedbackStepResult({
+  const stepResults = loopResult.packets.map((packet, index) => validateHostFeedbackStepResult({
     boundaryVersion: PROJECT_DEVELOPMENT_FEEDBACK_ADAPTER_BOUNDARY_VERSION,
     resultId: `${input.resultIdPrefix}${input.firstIteration + index}`,
     sessionId: session.sessionId,
@@ -157,22 +157,22 @@ export function runProjectDevelopmentFeedbackAdapterShell(
     noRuntimeProofBehavior: true
   }, session, submissions[index]));
 
-  const handoffValidations: EvidenceHandoffValidationResult[] = [];
+  const handoffResults: EvidenceHandoffValidationResult[] = [];
   for (const [index, handoff] of handoffBundles.entries()) {
-    const result = results[index]!;
+    const result = stepResults[index]!;
     if (result.packet.status === "continue_allowed") {
       throw new Error("continue_allowed must not be followed by another request");
     }
     const validation = validateEvidenceHandoffAgainstResult(handoff, result);
     assertHandoffItemInNextSubmission(handoff, submissions[index + 1]!);
-    handoffValidations.push(validation);
+    handoffResults.push(validation);
   }
 
   return {
     shellVersion: PROJECT_DEVELOPMENT_FEEDBACK_ADAPTER_SHELL_VERSION,
     sessionId: session.sessionId,
-    results,
-    handoffValidations,
+    stepResults,
+    handoffResults,
     loopResult,
     terminalStatus: loopResult.terminalStatus,
     finalCanFinalize: loopResult.finalCanFinalize,

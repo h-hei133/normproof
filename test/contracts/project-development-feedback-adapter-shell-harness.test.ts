@@ -9,6 +9,7 @@ import {
   type HostFeedbackStepSubmission
 } from "../../src/contracts/proof/project-development-feedback/adapter-boundary-contracts.js";
 import {
+  PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_HANDOFF_VERSION,
   type EvidenceHandoffBundle
 } from "../../src/contracts/proof/project-development-feedback/evidence-handoff-contracts.js";
 import {
@@ -154,11 +155,11 @@ describe("v0.53 - project development feedback adapter shell harness", () => {
   it("runs a three-step compact adapter shell flow to continue_allowed", async () => {
     const result = runProjectDevelopmentFeedbackAdapterShell(await baseInput());
     expect(result.shellVersion).toBe(PROJECT_DEVELOPMENT_FEEDBACK_ADAPTER_SHELL_VERSION);
-    expect(result.results.map((entry) => entry.packet.status)).toEqual(["repair_required", "repair_required", "continue_allowed"]);
-    expect(result.handoffValidations).toHaveLength(2);
-    expect(result.handoffValidations[0]!.providedEvidenceIds).toEqual(["typecheck_command", "typecheck_exit_code"]);
-    expect(result.handoffValidations[0]!.missingEvidenceIds).toEqual(["test_command", "test_exit_code", "benchmark_command", "benchmark_exit_code"]);
-    expect(result.handoffValidations[1]!.allRequiredEvidenceSatisfied).toBe(true);
+    expect(result.stepResults.map((entry) => entry.packet.status)).toEqual(["repair_required", "repair_required", "continue_allowed"]);
+    expect(result.handoffResults).toHaveLength(2);
+    expect(result.handoffResults[0]!.providedEvidenceIds).toEqual(["typecheck_command", "typecheck_exit_code"]);
+    expect(result.handoffResults[0]!.missingEvidenceIds).toEqual(["test_command", "test_exit_code", "benchmark_command", "benchmark_exit_code"]);
+    expect(result.handoffResults[1]!.allRequiredEvidenceSatisfied).toBe(true);
     expect(result.terminalStatus).toBe("continue_allowed");
     expect(result.finalCanFinalize).toBe(true);
   });
@@ -312,16 +313,21 @@ describe("v0.53 - project development feedback adapter shell harness", () => {
     const forbiddenIds = new Set([
       PROJECT_DEVELOPMENT_FEEDBACK_ADAPTER_SHELL_VERSION,
       PROJECT_DEVELOPMENT_FEEDBACK_ADAPTER_BOUNDARY_VERSION,
+      PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_HANDOFF_VERSION,
+      input.profile.profileId,
+      ...["missing_typecheck_evidence", "missing_test_evidence", "missing_benchmark_evidence"],
       input.session.sessionId,
       input.session.runId,
       input.session.loopId,
       ...input.submissions.map((submission) => submission.submissionId),
+      ...input.submissions.map((submission) => submission.request.requestId),
       ...input.handoffBundles.map((bundle) => bundle.bundleId),
       ...input.handoffBundles.flatMap((bundle) => bundle.items.map((item) => item.evidenceId)),
-      ...result.results.map((entry) => entry.resultId),
-      ...result.results.map((entry) => entry.packet.packetId),
-      ...result.results.flatMap((entry) => entry.packet.repairInstructions.map((repair) => repair.id)),
-      ...result.handoffValidations.flatMap((validation) => validation.satisfactions.map((satisfaction) => satisfaction.repairInstructionId))
+      ...result.stepResults.map((entry) => entry.resultId),
+      ...result.stepResults.map((entry) => entry.packet.packetId),
+      ...result.stepResults.flatMap((entry) => entry.packet.items.map((item) => item.id)),
+      ...result.stepResults.flatMap((entry) => entry.packet.repairInstructions.map((repair) => repair.id)),
+      ...result.handoffResults.flatMap((validation) => validation.satisfactions.map((satisfaction) => satisfaction.repairInstructionId))
     ]);
     await expectFeedbackMetadataExcluded(forbiddenIds);
   });
