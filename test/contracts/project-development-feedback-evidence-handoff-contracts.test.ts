@@ -275,5 +275,6 @@ describe("v0.52 - project development feedback evidence handoff contracts", () =
     const direction = await readFile(resolve("docs/architecture/normproof_direction_docs_v049/05_next_implementation_plan.md"), "utf8");
     expect(direction).toContain("## v0.52：Evidence Handoff Contract");
     expect(direction).toContain("## v0.53：Adapter Shell Test Harness");
+    expect(direction).toContain("## v0.54：Self-Development Dogfood Scenario");
   });
 });

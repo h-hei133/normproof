@@ -1,0 +1,57 @@
+{
+  "handoffVersion": "0.52",
+  "bundleId": "project-development-dogfood-handoff-final",
+  "sessionId": "project-development-session-1",
+  "runId": "project-development-run-1",
+  "loopId": "project-development-loop-1",
+  "sourceResultId": "project-development-dogfood-result-2",
+  "sourcePacketId": "project-development-dogfood-packet-2",
+  "items": [
+    {
+      "evidenceId": "test_command",
+      "authority": "A0",
+      "kind": "command",
+      "present": true,
+      "status": "present",
+      "compactSummary": "test command metadata present",
+      "pointer": "dogfood-test-command",
+      "rawContentAllowed": false,
+      "satisfiesRepairInstructionIds": ["repair-missing-test-evidence"]
+    },
+    {
+      "evidenceId": "test_exit_code",
+      "authority": "A0",
+      "kind": "command",
+      "present": true,
+      "status": "present",
+      "compactSummary": "test exit code metadata present",
+      "pointer": "dogfood-test-exit-code",
+      "rawContentAllowed": false,
+      "satisfiesRepairInstructionIds": ["repair-missing-test-evidence"]
+    },
+    {
+      "evidenceId": "benchmark_command",
+      "authority": "A0",
+      "kind": "command",
+      "present": true,
+      "status": "present",
+      "compactSummary": "benchmark command metadata present",
+      "pointer": "dogfood-benchmark-command",
+      "rawContentAllowed": false,
+      "satisfiesRepairInstructionIds": ["repair-missing-benchmark-evidence"]
+    },
+    {
+      "evidenceId": "benchmark_exit_code",
+      "authority": "A0",
+      "kind": "command",
+      "present": true,
+      "status": "present",
+      "compactSummary": "benchmark exit code metadata present",
+      "pointer": "dogfood-benchmark-exit-code",
+      "rawContentAllowed": false,
+      "satisfiesRepairInstructionIds": ["repair-missing-benchmark-evidence"]
+    }
+  ],
+  "createdAt": "2026-07-04T00:01:30.000Z",
+  "noRuntimeProofBehavior": true
+}

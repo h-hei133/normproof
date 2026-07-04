@@ -260,6 +260,13 @@ export {
 } from "./proof/project-development-feedback/adapter-shell-harness.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_DOGFOOD_SCENARIO_VERSION,
+  type ProjectDevelopmentDogfoodScenarioInput,
+  type ProjectDevelopmentDogfoodScenarioResult,
+  runProjectDevelopmentDogfoodScenario
+} from "./proof/project-development-feedback/self-development-dogfood-scenario.js";
+
+export {
   type TraceEventType,
   type TraceStatus,
   type TraceSource,

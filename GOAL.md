@@ -1,25 +1,44 @@
-# v0.53.1 Goal: Adapter Shell Harness Cleanup
+# v0.54 Goal: Self-Development Dogfood Scenario
 
-NormProof v0.53.1 should clean up the v0.53 adapter shell harness contract surface before v0.54.
+NormProof v0.54 should add a self-development dogfood scenario for project development feedback.
 
-This is a small cleanup patch.
+This milestone proves that the adapter shell can model a NormProof project development task using compact metadata only.
 
 This is not active loop execution.
 
 1. Purpose
 
-v0.53 added the adapter shell test harness and connected:
+The project now has:
 
-- v0.51 adapter boundary
-- v0.52 evidence handoff
-- v0.49 loop harness
+- host feedback contracts
+- project development feedback profile
+- packet fixture
+- packet builder
+- exchange harness
+- loop harness
+- adapter boundary contract
+- evidence handoff contract
+- adapter shell harness
 
-The implementation is accepted, but two cleanup notes remain:
+The next step is to dogfood the flow on a NormProof project development task.
 
-- result shape names should be clearer and match the intended contract wording
-- proof-surface exclusion should also include profileId and sourceTemplateIds
+The scenario should model:
 
-v0.53.1 should fix only these issues.
+- a host claims a project development step is partially done
+- changed files metadata is present
+- typecheck evidence is missing
+- test evidence is missing
+- benchmark evidence is missing
+- NormProof returns repair_required
+- host returns compact typecheck evidence
+- NormProof still returns repair_required for test and benchmark evidence
+- host returns compact test and benchmark evidence
+- NormProof returns continue_allowed
+- finalCanFinalize is true
+
+This version should also fix the remaining v0.53.1 note:
+
+- add a test that reads the real direction docs file and verifies v0.54 is Self-Development Dogfood Scenario
 
 2. Hard Boundaries
 
@@ -47,19 +66,21 @@ Do not add active runtime verifier behavior.
 
 Do not add active project-development enforcement.
 
-Do not execute commands inside adapter shell code.
+Do not execute commands inside dogfood scenario code.
 
-Do not scan files inside adapter shell code.
+Do not scan files inside dogfood scenario code.
 
-Do not read or write project files inside adapter shell code.
+Do not read or write project files inside dogfood scenario code.
 
 Do not validate real command output.
 
 Do not validate real git diff.
 
-Do not let adapter shell metadata become proof evidence.
+Do not call real CI.
 
-Do not write adapter shell metadata into ledger evidenceRegistry or evidenceBindings.
+Do not let dogfood scenario metadata become proof evidence.
+
+Do not write dogfood scenario metadata into ledger evidenceRegistry or evidenceBindings.
 
 Do not read ignored generated benchmark artifacts from contract tests.
 
@@ -69,97 +90,230 @@ Do not add a server, daemon, database, UI, network service, or heavy dependency.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Cleanup
+3. Required Scenario Module
 
-3.1 Result shape naming
+Add a pure self-development dogfood scenario module.
 
-Update ProjectDevelopmentFeedbackAdapterShellResult to use clearer field names:
+Suggested path:
 
-- stepResults instead of results
-- handoffResults instead of handoffValidations
+- src/contracts/proof/project-development-feedback/self-development-dogfood-scenario.ts
 
-Keep the meaning unchanged.
+Add central export if consistent with existing contract exports.
 
-stepResults must contain one HostFeedbackStepResult per submission.
+Expose:
 
-handoffResults must contain one EvidenceHandoffValidationResult per handoff bundle.
+- PROJECT_DEVELOPMENT_FEEDBACK_DOGFOOD_SCENARIO_VERSION
+- ProjectDevelopmentDogfoodScenarioInput
+- ProjectDevelopmentDogfoodScenarioResult
+- runProjectDevelopmentDogfoodScenario
 
-terminalStatus must still equal the final step result packet status.
+Use scenario version 0.54.
 
-finalCanFinalize must still equal the final step result packet loopState.canFinalize.
+4. Required Input Shape
 
-noRuntimeProofBehavior must remain true.
+ProjectDevelopmentDogfoodScenarioInput should include:
 
-Update tests and central usage accordingly.
+- scenarioVersion
+- profile
+- session
+- initialSubmission
+- typecheckHandoffBundle
+- finalHandoffBundle
+- packetIdPrefix
+- resultIdPrefix
+- firstIteration
+- maxRetryHint
 
-Do not keep duplicate aliases unless there is a strong reason.
+Rules:
 
-3.2 Version handling
+- scenarioVersion must be 0.54
+- profile must validate with validateProjectDevelopmentFeedbackProfile
+- session must validate with validateHostFeedbackSession
+- session status must be open
+- initialSubmission must validate with validateHostFeedbackStepSubmission using session
+- typecheckHandoffBundle must validate as EvidenceHandoffBundle
+- finalHandoffBundle must validate as EvidenceHandoffBundle
+- packetIdPrefix and resultIdPrefix must be compact non-empty strings
+- firstIteration must be non-negative integer
+- maxRetryHint must be non-negative integer
 
-Keep PROJECT_DEVELOPMENT_FEEDBACK_ADAPTER_SHELL_VERSION as 0.53.
+5. Required Result Shape
 
-Do not bump the shell version to 0.53.1 unless existing project convention requires it.
+ProjectDevelopmentDogfoodScenarioResult should include:
 
-If project convention requires a bump, explain it in tests and keep all older dependent versions unchanged.
+- scenarioVersion
+- shellResult
+- scenarioSummary
+- noRuntimeProofBehavior
 
-The preferred behavior is:
+scenarioSummary should include:
 
-- shell version remains 0.53
-- cleanup is commit-level only
+- initialStatus
+- afterTypecheckStatus
+- finalStatus
+- finalCanFinalize
+- satisfiedEvidenceIds
+- remainingMissingEvidenceIds
 
-3.3 Proof-surface exclusion
+Rules:
 
-Update adapter shell proof-surface exclusion tests to include:
+- initialStatus must be repair_required
+- afterTypecheckStatus must be repair_required
+- finalStatus must be continue_allowed
+- finalCanFinalize must be true
+- satisfiedEvidenceIds must include typecheck, test, and benchmark command plus exit code evidence ids
+- remainingMissingEvidenceIds must be empty at the end
+- noRuntimeProofBehavior must be true
 
-- profile.profileId
-- sourceTemplateIds from the v0.46 fixture or source scenario data
-- adapter shell version
-- adapter boundary version
-- evidence handoff version
-- session id
-- submission ids
-- step result ids
-- handoff bundle ids
-- handoff item evidence ids
-- packet ids
-- request ids
-- run id
-- loop id
-- feedback item ids
-- repair instruction ids
+6. Required Scenario Behavior
+
+The scenario should:
+
+1. Validate input.
+2. Build a second submission from the initial submission and typecheck handoff bundle.
+3. Build a third submission from the second submission and final handoff bundle.
+4. Keep all data compact metadata only.
+5. Mark handoff evidence as present in the next submission request evidenceSummary.
+6. Sync evidencePointers with the request evidenceSummary.
+7. Keep open obligations after typecheck as test_evidence_present and benchmark_evidence_present.
+8. Clear open obligations after final handoff.
+9. Run runProjectDevelopmentFeedbackAdapterShell.
+10. Return the shell result and scenario summary.
+
+Do not mutate input objects.
+
+Do not execute commands.
+
+Do not read files.
+
+Do not create proof evidence.
+
+7. Required Compact Scenario Details
+
+Initial submission should model a NormProof project development task:
+
+- changed_files present
+- typecheck_command missing
+- typecheck_exit_code missing
+- test_command missing
+- test_exit_code missing
+- benchmark_command missing
+- benchmark_exit_code missing
+- open obligations include typecheck_evidence_present, test_evidence_present, benchmark_evidence_present
+
+Typecheck handoff should provide:
+
+- typecheck_command
+- typecheck_exit_code
+
+Final handoff should provide:
+
+- test_command
+- test_exit_code
+- benchmark_command
+- benchmark_exit_code
+
+No fixture or scenario text may include raw command output, raw file bodies, raw diffs, raw dataset rows, raw paper bodies, or final answer bodies.
+
+8. Required Fixtures
+
+Add compact tracked fixtures if useful.
+
+Suggested path:
+
+- test/fixtures/project-development-feedback/self-development-dogfood/initial-submission.json
+- test/fixtures/project-development-feedback/self-development-dogfood/typecheck-handoff-bundle.json
+- test/fixtures/project-development-feedback/self-development-dogfood/final-handoff-bundle.json
+
+Fixtures may reuse existing v0.51 and v0.52 fixture structure.
+
+Fixtures must remain compact metadata only.
+
+9. Required Rejections
+
+The scenario must reject:
+
+- invalid scenarioVersion
+- invalid profile
+- invalid session
+- session status not open
+- invalid initial submission
+- typecheck handoff with non-typecheck evidence
+- final handoff missing test evidence
+- final handoff missing benchmark evidence
+- handoff source mismatch
+- handoff session mismatch
+- handoff run mismatch
+- handoff loop mismatch
+- final status not continue_allowed
+- finalCanFinalize false
+
+10. Required Tests
+
+Add focused tests proving:
+
+- scenario version is 0.54
+- central export exists
+- compact self-development dogfood scenario returns repair_required, repair_required, continue_allowed
+- first packet requires typecheck, test, and benchmark evidence
+- after typecheck handoff, typecheck evidence is satisfied
+- after typecheck handoff, test and benchmark evidence are still missing
+- final handoff satisfies test and benchmark evidence
+- final status is continue_allowed
+- finalCanFinalize is true
+- scenario summary has remainingMissingEvidenceIds empty
+- invalid scenarioVersion rejected
+- session status not open rejected
+- invalid initial submission rejected
+- typecheck handoff with non-typecheck evidence rejected
+- final handoff missing test evidence rejected
+- final handoff missing benchmark evidence rejected
+- handoff source mismatch rejected
+- handoff session mismatch rejected
+- handoff run mismatch rejected
+- handoff loop mismatch rejected
+- final status invariant enforced
+- direction docs file identifies v0.54 as Self-Development Dogfood Scenario
+- direction docs file still identifies v0.53 as Adapter Shell Test Harness
+- dogfood scenario metadata excluded from tracked proof surface fixture
+- tests do not read ignored generated benchmark artifacts
+- tests do not import or run benchmark runners as hidden setup
+- benchmark totals remain stable
+
+11. Proof Surface Exclusion
 
 Use the tracked proof surface fixture added in v0.50.
 
 Do not read test/benchmark/generated.
 
-3.4 Direction docs
+Forbidden ids should include:
 
-Do not broadly rewrite docs.
+- dogfood scenario version
+- adapter shell version
+- adapter boundary version
+- evidence handoff version
+- profile id
+- session id
+- submission ids
+- request ids
+- shell step result ids
+- handoff bundle ids
+- handoff item evidence ids
+- packet ids
+- run id
+- loop id
+- feedback item ids
+- repair instruction ids
+- source template ids
 
-If necessary, keep docs aligned with v0.53 Adapter Shell Test Harness and v0.54 Self-Development Dogfood Scenario.
+Verify absence from:
 
-4. Required Tests
+- ledger evidenceRegistry
+- ledger evidenceBindings
+- context bundle evidenceCards
+- context bundle requiredEvidence
 
-Update focused tests proving:
-
-- central export still works
-- shell version remains 0.53
-- result uses stepResults
-- result uses handoffResults
-- result no longer exposes old ambiguous fields if removed
-- deterministic three-step shell still returns repair_required, repair_required, continue_allowed
-- first handoff result still satisfies only typecheck evidence
-- second handoff result still satisfies test and benchmark evidence
-- finalCanFinalize remains true
-- proof-surface exclusion includes profileId
-- proof-surface exclusion includes sourceTemplateIds
-- tests do not read ignored generated benchmark artifacts
-- tests do not import or run benchmark runners as hidden setup
-- benchmark totals remain stable
-- direction docs still identify v0.53 as Adapter Shell Test Harness
-- direction docs still identify v0.54 as Self-Development Dogfood Scenario
-
-5. Verification
+12. Verification
 
 Before completion, run:
 
@@ -174,8 +328,8 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-6. Commit
+13. Commit
 
-Commit only after all required cleanup work is implemented and all verification commands pass.
+Commit only after all required dogfood scenario work and direction docs test cleanup are implemented and all verification commands pass.
 
-Use a concise v0.53.1 adapter shell cleanup commit message.
+Use a concise v0.54 self-development dogfood scenario commit message.
