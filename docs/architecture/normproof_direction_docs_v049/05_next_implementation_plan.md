@@ -27,93 +27,47 @@
 
 ## v0.51：Host Feedback Adapter Boundary Contract
 
-目标：定义 adapter 与 feedback loop 的边界合同。
+目标：定义 host 与 NormProof 的外部交互 envelope。
 
-建议新增对象：
-
-- HostStepSubmission
-- HostFeedbackResponse
-- HostRetrySubmission
-- AdapterEvidenceSummary
-- AdapterLoopSessionSnapshot
-
-重点：
-
-- 不接 runtime。
-- 不执行 command。
-- 不扫描文件。
-- 只定义 shape 和 validators。
-- 证明可以包住 HostStepRequest 和 GateFeedbackPacket。
+建议动作与重点：
+- 说明 host 如何提交 step，NormProof 如何返回 feedback packet，host 如何继续下一步。
+- 仍然 metadata-only，不接 runtime。
 
 验收标准：
+- 接口能清晰定义交互边界，包住 Step 提交与 Feedback 返回的数据流。
 
-- Adapter boundary 可以表达 submit step、receive feedback、retry step。
-- Boundary metadata 不进入 proof surface。
-- Unknown fields rejected。
-- Raw content sentinel rejected。
+## v0.52：Evidence Handoff Contract
 
-## v0.52：Adapter Boundary Harness
+目标：定义 host 修复 evidence 的 compact handoff 语义。
 
-目标：用 test-level harness 连接 adapter contract 与 v0.49 loop harness。
-
-流程：
-
-1. HostStepSubmission 输入。
-2. Adapter boundary 转为 HostStepRequest。
-3. Loop harness 生成 packet。
-4. HostRetrySubmission 输入。
-5. Loop harness 继续推进。
+建议动作与重点：
+- 说明 repair packet 要求的 expected evidence ids 如何由 handoff bundle 满足。
+- 不执行命令，不验证真实输出真假，不写 ledger proof surface。
 
 验收标准：
+- Handoff bundle 能在不触发真实执行的情况下匹配并解除相应的 expected evidence ids 阻断。
 
-- 三步 repair loop 仍成立。
-- Adapter boundary 不决定 terminal truth。
-- Loop harness 输出仍通过 validateGateFeedbackPacket。
+## v0.53：Adapter Shell Test Harness
 
-## v0.53：Self-hosted Project Development Dry Run
+目标：将 adapter boundary、evidence handoff、v0.49 loop harness 串成 test-level shell。
 
-目标：用 NormProof 自己的开发任务模拟一次 host feedback loop。
-
-样例场景：
-
-- agent 改 contract。
-- 缺 typecheck evidence。
-- 缺 test evidence。
-- 缺 benchmark evidence。
-- feedback packet 要求补证据。
-- agent 补 compact evidence 后继续。
+建议动作与重点：
+- 跑通 submit step、repair feedback、evidence handoff、next step、continue_allowed。
+- 不接 production runtime。
 
 验收标准：
+- 跑通完整的多步反馈修复循环。
 
-- dry run 是 fixture/test-level。
-- 不触发 active runtime。
-- 不把 feedback 当 proof。
+## v0.54：Self-Development Dogfood Scenario
 
-## v0.54：Host Resume Protocol
+目标：用 NormProof 自己的项目开发任务做 dry-run 场景。
 
-目标：定义 host 收到 feedback 后怎样继续。
+建议动作与重点：
+- 表达缺 typecheck/test/benchmark evidence、逐步补证据、最终 continue_allowed。
+- 仍然 compact metadata only，不读取真实 git diff，不接真实 CI。
 
-需要明确：
-
-- repair instruction 如何映射到 host action。
-- allowedActions 和 forbiddenActions 如何解释。
-- retry step 如何携带 compact evidence。
-- human approval 如何阻断自动继续。
-
-## v0.55：Active Integration Decision Gate
-
-目标：判断是否可以进入 active integration。
-
-进入条件：
-
-- 文档已固定。
-- Adapter boundary 已稳定。
-- Test harness 覆盖 repair loop。
-- No proof-surface pollution。
-- Benchmark totals 稳定。
-- Failure mode 清楚。
-
-如果条件不满足，不进入 active integration。
+验收标准：
+- 完成 NormProof 自我开发任务的模拟验证，跑通完整的证据补全流程。
 
 ## 当前最推荐的下一步
 
