@@ -320,6 +320,27 @@ describe("v0.56 - active integration design proposal", () => {
       issue: "runtime_actions_forbidden"
     },
     {
+      name: "missing file scan forbidden action",
+      mutate: (input: ProjectDevelopmentActiveIntegrationDesignProposalInput) => {
+        input.forbiddenRuntimeActions = input.forbiddenRuntimeActions.filter((action) => action !== "file_scan");
+      },
+      issue: "runtime_actions_forbidden"
+    },
+    {
+      name: "missing file write forbidden action",
+      mutate: (input: ProjectDevelopmentActiveIntegrationDesignProposalInput) => {
+        input.forbiddenRuntimeActions = input.forbiddenRuntimeActions.filter((action) => action !== "file_write");
+      },
+      issue: "runtime_actions_forbidden"
+    },
+    {
+      name: "missing real diff validation forbidden action",
+      mutate: (input: ProjectDevelopmentActiveIntegrationDesignProposalInput) => {
+        input.forbiddenRuntimeActions = input.forbiddenRuntimeActions.filter((action) => action !== "real_diff_validation");
+      },
+      issue: "runtime_actions_forbidden"
+    },
+    {
       name: "incomplete proofSurfaceExclusionPolicy",
       mutate: (input: ProjectDevelopmentActiveIntegrationDesignProposalInput) => {
         input.proofSurfaceExclusionPolicy.excludesContextRequiredEvidence = false;
@@ -382,13 +403,24 @@ describe("v0.56 - active integration design proposal", () => {
     expect(result.requiredBeforeImplementation.length).toBeGreaterThan(0);
   });
 
+  it("does not import or run benchmark runners as fallback setup", async () => {
+    const source = await readFile(resolve("test/contracts/project-development-feedback-active-integration-design-proposal.test.ts"), "utf8");
+    const generatedPath = ["test", "benchmark", "generated"].join("/");
+    const runnerPath = ["benchmark", "runners"].join("/");
+    const crossDomainRunner = ["run", "Cross", "Domain", "Benchmark"].join("");
+    const softwareRunner = ["run", "Software", "Sidecar", "Benchmark"].join("");
+    expect(source).not.toContain(generatedPath);
+    expect(source).not.toContain(runnerPath);
+    expect(source).not.toContain(crossDomainRunner);
+    expect(source).not.toContain(softwareRunner);
+  });
+
   it("keeps direction docs on v0.55 and v0.56 milestones", async () => {
     const direction = await readFile(resolve("docs/architecture/normproof_direction_docs_v049/05_next_implementation_plan.md"), "utf8");
     expect(direction).toContain("## v0.55：Active Integration Decision Gate");
     expect(direction).toContain("## v0.56：Active Integration Design Proposal");
     expect(direction).not.toContain("先做 v0.50 CI failure cleanup");
   });
-
   it("does not enter tracked ledger or context-bundle proof surfaces", async () => {
     const input = baseInput();
     const result = buildProjectDevelopmentActiveIntegrationDesignProposal(input);

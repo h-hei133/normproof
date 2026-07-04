@@ -1,8 +1,8 @@
-# v0.56 Goal: Active Integration Design Proposal
+# v0.56.1 Goal: Active Integration Design Proposal Test Cleanup
 
-NormProof v0.56 should add an active integration design proposal for project development feedback.
+NormProof v0.56.1 should add focused test cleanup for the v0.56 active integration design proposal.
 
-This milestone turns the v0.55 decision gate result into a verifiable design proposal.
+This is a tiny cleanup patch.
 
 This is not active integration.
 
@@ -10,33 +10,19 @@ This is not active loop execution.
 
 1. Purpose
 
-The project now has:
+v0.56 added the active integration design proposal and it was accepted.
 
-- host feedback contracts
-- project development feedback profile
-- packet fixture
-- packet builder
-- exchange harness
-- loop harness
-- adapter boundary contract
-- evidence handoff contract
-- adapter shell harness
-- self-development dogfood scenario
-- active integration decision gate
+One small test coverage note remains:
 
-The next step is not to connect runtime.
+- forbiddenRuntimeActions already checks file_scan, file_write, and real_diff_validation
+- tests explicitly covered command_execution, ledger_proof_write, hidden_benchmark_setup, and network_service
+- v0.56.1 should add explicit blocked-case tests for the remaining forbidden runtime actions
 
-The next step is to define the design boundary for future controlled active integration.
+Do not add new proposal behavior.
 
-The design proposal should answer:
+Do not add runtime integration.
 
-- what active integration is allowed to design
-- what active integration is not allowed to do
-- what compact adapter inputs are allowed
-- what compact adapter outputs are allowed
-- what must stay outside proof surfaces
-- what must require explicit human approval
-- what must be completed before implementation scaffold work begins
+Keep the proposal version at 0.56.
 
 2. Hard Boundaries
 
@@ -88,275 +74,75 @@ Do not add a server, daemon, database, User Interface, network service, or heavy
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Design Proposal Module
+3. Required Cleanup
 
-Add a pure active integration design proposal module.
+Update the existing v0.56 design proposal tests.
 
-Suggested path:
+Suggested file:
 
-- src/contracts/proof/project-development-feedback/active-integration-design-proposal.ts
+- test/contracts/project-development-feedback-active-integration-design-proposal.test.ts
 
-Add central export if consistent with existing contract exports.
+Add explicit blocked-case tests for missing:
 
-Expose:
+- file_scan
+- file_write
+- real_diff_validation
 
-- PROJECT_DEVELOPMENT_FEEDBACK_ACTIVE_INTEGRATION_DESIGN_PROPOSAL_VERSION
-- ActiveIntegrationDesignProposalStatus
-- ProjectDevelopmentActiveIntegrationDesignProposalInput
-- ProjectDevelopmentActiveIntegrationDesignProposalResult
-- buildProjectDevelopmentActiveIntegrationDesignProposal
+Each case should produce:
 
-Use proposal version 0.56.
+- status blocked
+- openDesignIssueIds includes runtime_actions_forbidden
+- requiredBeforeImplementation non-empty
 
-4. Required Input Shape
+4. Version Handling
 
-ProjectDevelopmentActiveIntegrationDesignProposalInput should include:
+Keep PROJECT_DEVELOPMENT_FEEDBACK_ACTIVE_INTEGRATION_DESIGN_PROPOSAL_VERSION as 0.56.
 
-- proposalVersion
-- decisionResult
-- scope
-- allowedAdapterInputs
-- allowedAdapterOutputs
-- forbiddenRuntimeActions
-- proofSurfaceExclusionPolicy
-- humanApprovalPolicy
-- implementationStages
-- createdAt
-- noRuntimeProofBehavior
+Do not bump to 0.56.1.
 
-Rules:
+This is a commit-level cleanup, not a new capability version.
 
-- proposalVersion must be 0.56
-- decisionResult must be from v0.55 active integration decision gate
-- decisionResult status must be ready_for_active_integration_design
-- decisionResult canProceedToActiveIntegrationDesign must be true
-- scope must be metadata-only
-- allowedAdapterInputs must be compact and non-empty
-- allowedAdapterOutputs must be compact and non-empty
-- forbiddenRuntimeActions must include command execution, file scan, file write, real diff validation, ledger proof write, hidden benchmark setup, network service
-- proofSurfaceExclusionPolicy must declare that proposal metadata is excluded from ledger and context bundle proof surfaces
-- humanApprovalPolicy must declare which future actions require explicit human approval
-- implementationStages must be compact, ordered, and non-empty
-- createdAt must be ISO timestamp with timezone marker
-- noRuntimeProofBehavior must be true
+5. No Behavior Change
 
-5. Required Supporting Shapes
+Do not change active integration design proposal implementation unless necessary for tests.
 
-Scope shape:
+Do not add deferred behavior.
 
-- mode
-- domain
-- allowedPurpose
-- disallowedPurpose
-- noRuntimeProofBehavior
+Do not change proposal status values.
 
-Rules:
+Do not change proposal result shape.
 
-- mode must be design_only
-- domain must be project-development
-- allowedPurpose must be compact and non-empty
-- disallowedPurpose must be compact and non-empty
-- noRuntimeProofBehavior must be true
+Do not change required stages.
 
-Allowed adapter input shape:
+Do not change required forbidden runtime actions.
 
-- inputId
-- kind
-- authority
-- compactSummary
-- rawContentAllowed
-- noRuntimeProofBehavior
+6. Required Tests
 
-Rules:
+Add or update focused tests proving:
 
-- inputId must be compact
-- kind must be compact
-- authority must be A0, A1, A2, A3, or A4
-- compactSummary must be compact
-- rawContentAllowed must be false
-- noRuntimeProofBehavior must be true
-
-Allowed adapter output shape:
-
-- outputId
-- kind
-- mapsTo
-- compactSummary
-- rawContentAllowed
-- noRuntimeProofBehavior
-
-Rules:
-
-- outputId must be compact
-- kind must be compact
-- mapsTo must be HostFeedbackStepSubmission, EvidenceHandoffBundle, or DecisionGateInput
-- compactSummary must be compact
-- rawContentAllowed must be false
-- noRuntimeProofBehavior must be true
-
-ProofSurfaceExclusionPolicy shape:
-
-- excludesLedgerEvidenceRegistry
-- excludesLedgerEvidenceBindings
-- excludesContextEvidenceCards
-- excludesContextRequiredEvidence
-- forbiddenMetadataIds
-- noRuntimeProofBehavior
-
-Rules:
-
-- all exclusion booleans must be true
-- forbiddenMetadataIds must be compact and non-empty
-- noRuntimeProofBehavior must be true
-
-HumanApprovalPolicy shape:
-
-- requiredForRuntimeExecution
-- requiredForLedgerWrite
-- requiredForNetworkService
-- requiredForBenchmarkExpectationChange
-- requiredForRunInputsChange
-- noRuntimeProofBehavior
-
-Rules:
-
-- all required flags must be true
-- noRuntimeProofBehavior must be true
-
-Implementation stage shape:
-
-- stageId
-- order
-- title
-- allowedWork
-- forbiddenWork
-- exitGate
-- noRuntimeProofBehavior
-
-Rules:
-
-- stageId must be compact
-- order must be positive integer
-- stages must have strictly increasing order
-- title must be compact
-- allowedWork must be compact and non-empty
-- forbiddenWork must be compact and non-empty
-- exitGate must be compact
-- noRuntimeProofBehavior must be true
-
-6. Required Result Shape
-
-ProjectDevelopmentActiveIntegrationDesignProposalResult should include:
-
-- proposalVersion
-- status
-- proposalId
-- acceptedDecisionVersion
-- designGateIds
-- openDesignIssueIds
-- requiredBeforeImplementation
-- noRuntimeProofBehavior
-
-Allowed status values:
-
-- design_ready
-- blocked
-
-Rules:
-
-- design_ready requires no openDesignIssueIds
-- design_ready requires requiredBeforeImplementation non-empty
-- blocked requires at least one openDesignIssueId
-- acceptedDecisionVersion must be 0.55
-- noRuntimeProofBehavior must be true
-
-7. Required Proposal Checks
-
-The builder should check:
-
-- decisionResult is ready_for_active_integration_design
-- decisionResult canProceedToActiveIntegrationDesign is true
-- scope is design_only
-- allowed adapter inputs are compact and rawContentAllowed false
-- allowed adapter outputs are compact and rawContentAllowed false
-- forbiddenRuntimeActions covers all required forbidden actions
-- proofSurfaceExclusionPolicy covers all four proof surfaces
-- proofSurfaceExclusionPolicy forbiddenMetadataIds includes proposal version and proposal id
-- humanApprovalPolicy requires approval for runtime execution, ledger write, network service, benchmark expectation change, and RunInputs change
-- implementationStages are ordered
-- implementationStages include at least design, replay, readiness, and controlled scaffold stages
-- noRuntimeProofBehavior is true throughout
-
-8. Direction Docs
-
-Update direction docs if needed.
-
-The direction docs should identify:
-
-- v0.55 as Active Integration Decision Gate
-- v0.56 as Active Integration Design Proposal
-
-Do not broadly rewrite docs.
-
-Remove or adjust stale next-step text if it still says an older completed version is the current next step.
-
-9. Required Tests
-
-Add focused tests proving:
-
-- proposal version is 0.56
-- central export exists
-- ready decision input produces design_ready
-- blocked decision input produces blocked
-- decisionResult canProceedToActiveIntegrationDesign false produces blocked
-- scope mode not design_only produces blocked
-- rawContentAllowed true in allowed input rejected
-- rawContentAllowed true in allowed output rejected
-- missing command execution in forbiddenRuntimeActions produces blocked
-- missing ledger proof write in forbiddenRuntimeActions produces blocked
-- missing hidden benchmark setup in forbiddenRuntimeActions produces blocked
-- missing network service in forbiddenRuntimeActions produces blocked
-- incomplete proofSurfaceExclusionPolicy produces blocked
-- forbiddenMetadataIds missing proposal version produces blocked
-- forbiddenMetadataIds missing proposal id produces blocked
-- incomplete humanApprovalPolicy produces blocked
-- unordered implementation stages rejected
-- missing replay stage produces blocked
-- missing readiness stage produces blocked
-- missing controlled scaffold stage produces blocked
-- direction docs file identifies v0.56 as Active Integration Design Proposal
-- direction docs file still identifies v0.55 as Active Integration Decision Gate
-- design proposal metadata excluded from tracked proof surface fixture
+- proposal version remains 0.56
+- ready path still returns design_ready
+- missing file_scan in forbiddenRuntimeActions produces blocked
+- missing file_write in forbiddenRuntimeActions produces blocked
+- missing real_diff_validation in forbiddenRuntimeActions produces blocked
+- existing missing command_execution, ledger_proof_write, hidden_benchmark_setup, and network_service tests remain covered
+- blocked runtime action cases keep openDesignIssueIds containing runtime_actions_forbidden
 - tests do not read ignored generated benchmark artifacts
 - tests do not import or run benchmark runners as hidden setup
 - benchmark totals remain stable
+- direction docs still identify v0.56 as Active Integration Design Proposal
 
-10. Proof Surface Exclusion
+7. Proof Surface
 
-Use the tracked proof surface fixture added in v0.50.
+No new proof surface fixture is required.
+
+Keep existing proof-surface exclusion tests passing.
+
+Do not weaken forbidden id coverage.
 
 Do not read test/benchmark/generated.
 
-Forbidden ids should include:
-
-- active integration design proposal version
-- active integration decision version
-- proposal id
-- design gate ids
-- open design issue ids
-- adapter input ids
-- adapter output ids
-- implementation stage ids
-- proof surface forbidden metadata ids
-
-Verify absence from:
-
-- ledger evidenceRegistry
-- ledger evidenceBindings
-- context bundle evidenceCards
-- context bundle requiredEvidence
-
-11. Verification
+8. Verification
 
 Before completion, run:
 
@@ -371,8 +157,8 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-12. Commit
+9. Commit
 
-Commit only after all required design proposal work is implemented and all verification commands pass.
+Commit only after all required test cleanup work is implemented and all verification commands pass.
 
-Use a concise v0.56 active integration design proposal commit message.
+Use a concise v0.56.1 active integration design proposal test cleanup commit message.
