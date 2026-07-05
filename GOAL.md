@@ -1,8 +1,8 @@
-# v0.62.1 Goal: Controlled Scaffold Runtime Boundary Cleanup
+# v0.63 Goal: Controlled Scaffold Host Resume Projection
 
-NormProof v0.62.1 should clean up the v0.62 controlled scaffold runtime run.
+NormProof v0.63 should add a policy-owned host resume projection for the controlled scaffold runtime run.
 
-This is a tiny cleanup patch.
+This is the next step after v0.62 runtime-owned in-memory run.
 
 This is not production runtime integration.
 
@@ -12,16 +12,19 @@ This does not add a runtime verifier.
 
 1. Purpose
 
-v0.62 added an in-memory runtime-owned controlled scaffold run and it was accepted with cleanup notes.
+v0.62 added an in-memory runtime-owned controlled scaffold run.
 
-Two cleanup notes remain:
+v0.63 should add the smallest policy-owned projection that turns a blocked runtime scaffold run into host-facing repair instructions.
 
-- the runtime-to-intake import exception must stay single-file and tightly guarded
-- top-level runtime gate checks should be ordered before downstream intake and scaffold derivation in source code
+This version should answer:
 
-v0.62.1 should fix these without adding new runtime behavior.
+- can a blocked runtime scaffold run produce compact host resume instructions
+- can runtime, intake, and scaffold gate failures map to stable repair action kinds
+- can a ready runtime scaffold run produce no resume work
+- can resume metadata stay outside proof surfaces
+- can policy projection avoid filesystem, command, runtime execution, and proof artifact writes
 
-Keep the runtime run version at 0.62.
+This is policy-owned projection only.
 
 2. Hard Boundaries
 
@@ -51,11 +54,11 @@ Do not add active runtime verifier behavior.
 
 Do not add active project-development enforcement.
 
-Do not execute commands inside runtime run code.
+Do not execute commands inside resume projection code.
 
-Do not scan directories inside runtime run code.
+Do not scan directories inside resume projection code.
 
-Do not read or write project files inside runtime run code.
+Do not read or write project files inside resume projection code.
 
 Do not write verdict.json.
 
@@ -71,9 +74,9 @@ Do not validate real git diff.
 
 Do not call real Continuous Integration.
 
-Do not let runtime run metadata become proof evidence.
+Do not let resume metadata become proof evidence.
 
-Do not write runtime run metadata into ledger evidenceRegistry or evidenceBindings.
+Do not write resume metadata into ledger evidenceRegistry or evidenceBindings.
 
 Do not read ignored generated benchmark artifacts from tests.
 
@@ -83,106 +86,207 @@ Do not add a server, daemon, database, interface layer, network service, or heav
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Cleanup
+3. Required Policy Projection Module
 
-Update GOAL.md to this v0.62.1 goal and include it in the commit.
+Add a pure policy-owned resume projection module.
 
-Keep PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION as 0.62.
+Suggested path:
 
-Do not bump to 0.62.1.
+- src/policy/project-development-feedback/controlled-scaffold-resume.ts
 
-This is a commit-level cleanup, not a new capability version.
+Add exports only if consistent with existing policy exports.
 
-4. Runtime Source Cleanup
+Expose:
 
-Update the existing runtime run only if needed.
+- PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RESUME_VERSION
+- ControlledScaffoldResumeStatus
+- ControlledScaffoldResumeActionKind
+- ControlledScaffoldResumeInstruction
+- ControlledScaffoldResumeInput
+- ControlledScaffoldResumeResult
+- buildControlledScaffoldHostResume
 
-Suggested file:
+Use resume version 0.63.
 
-- src/runtime/project-development-feedback/controlled-scaffold-run.ts
+4. Required Input Shape
 
-Required behavior:
+ControlledScaffoldResumeInput should include:
 
-- keep result shape unchanged
-- keep status values unchanged
-- keep runtime gate ids unchanged
-- keep acceptedIntakeVersion 0.61
-- keep acceptedScaffoldVersion 0.60
-- keep intakeResult and scaffoldResult in the result
-- keep in-memory behavior only
+- resumeVersion
+- runtimeRunResult
+- createdAt
+- noRuntimeProofBehavior
 
-Required source order:
+Rules:
 
-- create runtimeGateIds, openRuntimeIssueIds, and blockingReasons before downstream derivation
-- evaluate runtimeRunVersion gate before downstream derivation
-- evaluate createdAt gate before downstream derivation
-- evaluate top-level noRuntimeProofBehavior gate before downstream derivation
-- derive intakeResult only after those top-level runtime gates are evaluated
-- derive scaffoldResult only after intakeResult is available
+- resumeVersion must be 0.63
+- runtimeRunResult must be a v0.62 controlled scaffold runtime run result
+- createdAt must be ISO timestamp with timezone marker
+- noRuntimeProofBehavior must be true
 
-Do not change behavior beyond this ordering cleanup unless tests reveal a real issue.
+5. Required Result Shape
 
-5. Architecture Boundary Cleanup
+ControlledScaffoldResumeResult should include:
 
-Tighten the existing architecture-boundary guard.
+- resumeVersion
+- status
+- acceptedRuntimeRunVersion
+- resumeInstructionIds
+- instructions
+- openResumeIssueIds
+- blockingReasons
+- sourceRuntimeGateIds
+- sourceIntakeGateIds
+- sourceScaffoldGateIds
+- noRuntimeProofBehavior
 
-Suggested file:
+Allowed status values:
 
-- test/core/architecture-boundaries.test.ts
+- no_resume_needed
+- resume_ready
+- blocked
 
-Add or update tests proving:
+Rules:
 
-- src/runtime generally must not import src/adapters
-- the only allowed runtime file importing adapter intake is src/runtime/project-development-feedback/controlled-scaffold-run.ts
-- that file may import only src/adapters/project-development-feedback/controlled-scaffold-intake/index.js from adapters
-- no other runtime file may import adapters
-- the exception text is specific to v0.62 controlled scaffold runtime run
-- the exception does not allow broader adapter imports
+- no_resume_needed requires runtimeRunResult.status runtime_scaffold_ready
+- resume_ready requires runtimeRunResult.status blocked and at least one instruction
+- blocked requires invalid resume input or noRuntimeProofBehavior false
+- acceptedRuntimeRunVersion must be 0.62
+- noRuntimeProofBehavior must be true
 
-6. Runtime Tests
+6. Required Instruction Shape
 
-Update focused runtime tests.
+ControlledScaffoldResumeInstruction should include:
 
-Suggested file:
+- instructionId
+- actionKind
+- sourceGateId
+- compactSummary
+- retryAllowed
+- rawContentAllowed
+- noRuntimeProofBehavior
 
-- test/runtime/project-development-feedback-controlled-scaffold-run.test.ts
+Rules:
 
-Add or update tests proving:
+- instructionId must be compact
+- sourceGateId must be compact
+- compactSummary must be compact
+- retryAllowed must be true unless the issue is non-repairable
+- rawContentAllowed must be false
+- noRuntimeProofBehavior must be true
 
-- runtime run version remains 0.62
-- valid input still produces runtime_scaffold_ready
-- result still preserves intakeResult
-- result still preserves scaffoldResult
-- source evaluates top-level runtime gates before downstream intake and scaffold derivation
-- bad runtimeRunVersion still produces blocked with runtime_run_version
-- invalid createdAt still produces blocked with runtime_created_at
-- top-level noRuntimeProofBehavior false still produces blocked with runtime_no_runtime_proof_behavior
-- intake blocked still produces blocked with intake_ready
-- scaffold blocked still produces blocked with scaffold_ready
-- runtime source still has no command, file access, or public proof artifact behavior
+Allowed action kinds:
+
+- repair_runtime_envelope
+- repair_host_envelope
+- repair_readiness_result
+- repair_invocation_input
+- repair_replay_input
+- repair_observation_batch
+- repair_scaffold_mapping
+- repair_no_runtime_proof_behavior
+- repair_scaffold_input
+
+7. Required Gate Mapping
+
+Map source gate ids to action kinds:
+
+- runtime_run_version maps to repair_runtime_envelope
+- runtime_created_at maps to repair_runtime_envelope
+- runtime_no_runtime_proof_behavior maps to repair_no_runtime_proof_behavior
+- intake_ready maps to repair_host_envelope
+- intake_scaffold_input_present maps to repair_scaffold_input
+- intake_no_runtime_proof_behavior maps to repair_no_runtime_proof_behavior
+- scaffold_ready maps to repair_scaffold_input
+- scaffold_no_runtime_proof_behavior maps to repair_no_runtime_proof_behavior
+- host_envelope_compact maps to repair_host_envelope
+- readiness_ready maps to repair_readiness_result
+- invocation_ready maps to repair_invocation_input
+- replay_ready maps to repair_replay_input
+- scaffold_mode_controlled_metadata_only maps to repair_scaffold_input
+- observation_batch_compact maps to repair_observation_batch
+- scaffold_mapping_compact maps to repair_scaffold_mapping
+- no_runtime_proof_behavior maps to repair_no_runtime_proof_behavior
+
+Unknown source gate ids should map to repair_scaffold_input and stay compact.
+
+8. Required Tests
+
+Add focused tests proving:
+
+- resume version is 0.63
+- runtime_scaffold_ready produces no_resume_needed with no instructions
+- blocked runtime_run_version produces resume_ready with repair_runtime_envelope
+- blocked runtime_created_at produces resume_ready with repair_runtime_envelope
+- blocked runtime_no_runtime_proof_behavior produces resume_ready with repair_no_runtime_proof_behavior
+- blocked intake_ready produces resume_ready with repair_host_envelope
+- blocked scaffold_ready produces resume_ready with repair_scaffold_input
+- blocked observation_batch_compact produces resume_ready with repair_observation_batch
+- blocked scaffold_mapping_compact produces resume_ready with repair_scaffold_mapping
+- unknown source gate maps to repair_scaffold_input
+- instruction ids are compact and unique
+- instruction rawContentAllowed is always false
+- bad resumeVersion rejected
+- invalid createdAt rejected
+- top-level noRuntimeProofBehavior false produces blocked
+- resume projection does not write public proof artifacts
+- resume projection does not read or write project files
 - tests do not read ignored generated benchmark artifacts
 - tests do not import or run benchmark runners as hidden setup
 - benchmark totals remain stable
-- runtime run metadata remains excluded from tracked proof surface fixture
-- runtime run does not mutate input
+- resume metadata excluded from tracked proof surface fixture
+- resume projection does not mutate input
 
-7. Proof Surface
+9. Direction Docs
 
-No new proof surface fixture is required.
+Update direction docs with v0.63.
 
-Keep existing proof-surface exclusion tests passing.
+The direction docs should identify:
 
-Do not weaken forbidden id coverage.
-
-Do not read test/benchmark/generated.
-
-8. Direction Docs
+- v0.62 as Controlled Scaffold Runtime Run
+- v0.63 as Controlled Scaffold Host Resume Projection
 
 Do not broadly rewrite docs.
 
-Only update direction docs if needed to clarify that v0.62.1 is cleanup and does not authorize production runtime integration.
+Make clear v0.63 is policy-owned host resume projection.
 
-9. Verification
+Make clear it does not execute commands, scan directories, read project files, write public proof artifacts, or authorize production runtime integration.
+
+10. Proof Surface Exclusion
+
+Use the tracked proof surface fixture added in v0.50.
+
+Do not read test/benchmark/generated.
+
+Forbidden ids should include:
+
+- controlled scaffold resume version
+- controlled scaffold runtime run version
+- controlled scaffold intake version
+- controlled active integration scaffold version
+- resume instruction ids
+- open resume issue ids
+- blocking reason ids
+- source runtime gate ids
+- source intake gate ids
+- source scaffold gate ids
+- envelope id
+- observation batch id
+- observation ids
+- mapping id
+- invocation id
+- session id
+- run id
+- loop id
+
+Verify absence from:
+
+- ledger evidenceRegistry
+- ledger evidenceBindings
+- context bundle evidenceCards
+- context bundle requiredEvidence
+
+11. Verification
 
 Before completion, run:
 
@@ -197,10 +301,10 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-10. Commit
+12. Commit
 
-Commit only after all required cleanup work is implemented and all verification commands pass.
+Commit only after all required resume projection work is implemented and all verification commands pass.
 
 The final worktree and index must be clean after commit.
 
-Use a concise v0.62.1 controlled scaffold runtime boundary cleanup commit message.
+Use a concise v0.63 controlled scaffold host resume projection commit message.

@@ -165,6 +165,18 @@
 验收标准：
 - valid runtime run 产生 runtime_scaffold_ready；intake 或 scaffold 缺失关键 gate 时产生 blocked；本文档不授权 production runtime integration。
 
+## v0.63：Controlled Scaffold Host Resume Projection
+
+目标：增加 policy-owned host resume projection，把 v0.62 blocked runtime scaffold run 投影为 compact host-facing repair instructions。
+
+建议动作与重点：
+- runtime_scaffold_ready 产生 no_resume_needed，instructions 为空。
+- blocked runtime result 根据 runtime、intake 和 scaffold source gate ids 产生 stable repair action kinds。
+- 仍然不执行命令，不扫描目录，不读取项目文件，不写 public proof artifact，不写 verdict.json、ledger.json 或 context-bundle.json。
+
+验收标准：
+- ready runtime result 产生 no_resume_needed；blocked runtime result 产生 resume_ready 和 compact instructions；本文档不授权 production runtime integration。
+
 ## 当前最推荐的下一步
 
-完成 v0.62 后，再评估是否扩大 runtime-owned in-memory orchestration 的合同覆盖面；本文档不授权 runtime integration；本文档不授权 production runtime integration。
+完成 v0.63 后，再评估是否扩大 policy-owned host resume projection 的合同覆盖面；本文档不授权 runtime integration；本文档不授权 production runtime integration。
