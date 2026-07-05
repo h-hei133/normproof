@@ -44,6 +44,15 @@ function extractImports(content: string): string[] {
 }
 
 describe("architecture boundary tests", () => {
+  it("keeps the controlled scaffold runtime adapter exception exact", async () => {
+    const source = await readFile("test/core/architecture-boundaries.test.ts", "utf8");
+    const broadSkip = ["if (f === controlledScaffoldRuntimeRunPath)", "continue;"].join(" ");
+
+    expect(source).not.toContain(broadSkip);
+    expect(source).toContain("allowedControlledScaffoldRuntimeAdapterImport");
+    expect(source).toContain("../../adapters/project-development-feedback/controlled-scaffold-intake/index.js");
+  });
+
   it("enforces layer ownership and forbidden imports", async () => {
     const srcRoot = resolve("src");
 
@@ -132,11 +141,17 @@ describe("architecture boundary tests", () => {
     const policyFiles = await getFilesRecursively(join(srcRoot, "policy"));
 
     const controlledScaffoldRuntimeRunPath = join(srcRoot, "runtime", "project-development-feedback", "controlled-scaffold-run.ts");
+    const allowedControlledScaffoldRuntimeAdapterImport = "../../adapters/project-development-feedback/controlled-scaffold-intake/index.js";
 
     // src/runtime must not import adapters except the v0.62 in-memory controlled scaffold run,
     // which composes the v0.61 adapter-owned compact intake by contract.
     for (const f of runtimeFiles) {
-      if (f === controlledScaffoldRuntimeRunPath) continue;
+      if (f === controlledScaffoldRuntimeRunPath) {
+        const imports = extractImports(await readFile(f, "utf8"));
+        const adapterImports = imports.filter((path) => /\badapters\b/.test(path));
+        expect(adapterImports).toEqual([allowedControlledScaffoldRuntimeAdapterImport]);
+        continue;
+      }
       await checkForbiddenImport(f, /\badapters\b/g, "Runtime must not import adapters");
     }
 

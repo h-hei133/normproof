@@ -1,8 +1,8 @@
-# v0.62 Goal: Controlled Scaffold Runtime Run
+# v0.62.1 Goal: Controlled Scaffold Runtime Boundary Cleanup
 
-NormProof v0.62 should add an in-memory runtime-owned controlled scaffold run.
+NormProof v0.62.1 should clean up the v0.62 controlled scaffold runtime run.
 
-This is the next step after v0.61 adapter-owned compact intake.
+This is a tiny cleanup patch.
 
 This is not production runtime integration.
 
@@ -12,20 +12,16 @@ This does not add a runtime verifier.
 
 1. Purpose
 
-v0.61 added adapter-owned compact intake that normalizes a compact host envelope into a v0.60 scaffold input.
+v0.62 added an in-memory runtime-owned controlled scaffold run and it was accepted with cleanup notes.
 
-v0.62 should add the smallest runtime-owned run shell that accepts a v0.61 intake input, calls the adapter intake builder, calls the v0.60 scaffold, and returns a safe runtime-level result.
+Two cleanup notes remain:
 
-This version should answer:
+- the runtime-to-intake import exception must stay single-file and tightly guarded
+- top-level runtime gate checks should be ordered before downstream intake and scaffold derivation in source code
 
-- can runtime compose adapter intake and scaffold without owning external state
-- can runtime return a deterministic scaffold run result
-- can runtime preserve intake and scaffold gate outcomes
-- can runtime report blocked status without writing proof artifacts
-- can runtime keep all metadata outside proof surfaces
-- can runtime avoid filesystem, command, and Continuous Integration behavior
+v0.62.1 should fix these without adding new runtime behavior.
 
-This is runtime-owned orchestration only.
+Keep the runtime run version at 0.62.
 
 2. Hard Boundaries
 
@@ -87,162 +83,106 @@ Do not add a server, daemon, database, interface layer, network service, or heav
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Runtime Run Module
+3. Required Cleanup
 
-Add a pure in-memory runtime run module.
+Update GOAL.md to this v0.62.1 goal and include it in the commit.
 
-Suggested path:
+Keep PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION as 0.62.
+
+Do not bump to 0.62.1.
+
+This is a commit-level cleanup, not a new capability version.
+
+4. Runtime Source Cleanup
+
+Update the existing runtime run only if needed.
+
+Suggested file:
 
 - src/runtime/project-development-feedback/controlled-scaffold-run.ts
 
-Add exports only if consistent with existing runtime exports.
+Required behavior:
 
-Expose:
+- keep result shape unchanged
+- keep status values unchanged
+- keep runtime gate ids unchanged
+- keep acceptedIntakeVersion 0.61
+- keep acceptedScaffoldVersion 0.60
+- keep intakeResult and scaffoldResult in the result
+- keep in-memory behavior only
 
-- PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION
-- ControlledScaffoldRuntimeRunStatus
-- ControlledScaffoldRuntimeRunInput
-- ControlledScaffoldRuntimeRunResult
-- runControlledScaffoldRuntimeRun
+Required source order:
 
-Use runtime run version 0.62.
+- create runtimeGateIds, openRuntimeIssueIds, and blockingReasons before downstream derivation
+- evaluate runtimeRunVersion gate before downstream derivation
+- evaluate createdAt gate before downstream derivation
+- evaluate top-level noRuntimeProofBehavior gate before downstream derivation
+- derive intakeResult only after those top-level runtime gates are evaluated
+- derive scaffoldResult only after intakeResult is available
 
-4. Required Input Shape
+Do not change behavior beyond this ordering cleanup unless tests reveal a real issue.
 
-ControlledScaffoldRuntimeRunInput should include:
+5. Architecture Boundary Cleanup
 
-- runtimeRunVersion
-- intakeInput
-- createdAt
-- noRuntimeProofBehavior
+Tighten the existing architecture-boundary guard.
 
-Rules:
+Suggested file:
 
-- runtimeRunVersion must be 0.62
-- intakeInput must be v0.61 controlled scaffold adapter intake input
-- createdAt must be ISO timestamp with timezone marker
-- noRuntimeProofBehavior must be true
+- test/core/architecture-boundaries.test.ts
 
-5. Required Result Shape
+Add or update tests proving:
 
-ControlledScaffoldRuntimeRunResult should include:
+- src/runtime generally must not import src/adapters
+- the only allowed runtime file importing adapter intake is src/runtime/project-development-feedback/controlled-scaffold-run.ts
+- that file may import only src/adapters/project-development-feedback/controlled-scaffold-intake/index.js from adapters
+- no other runtime file may import adapters
+- the exception text is specific to v0.62 controlled scaffold runtime run
+- the exception does not allow broader adapter imports
 
-- runtimeRunVersion
-- status
-- acceptedIntakeVersion
-- acceptedScaffoldVersion
-- intakeResult
-- scaffoldResult
-- runtimeGateIds
-- openRuntimeIssueIds
-- blockingReasons
-- noRuntimeProofBehavior
+6. Runtime Tests
 
-Allowed status values:
+Update focused runtime tests.
 
-- runtime_scaffold_ready
-- blocked
+Suggested file:
 
-Rules:
+- test/runtime/project-development-feedback-controlled-scaffold-run.test.ts
 
-- runtime_scaffold_ready requires intake_ready and scaffold_ready
-- blocked requires at least one blocking reason
-- acceptedIntakeVersion must be 0.61
-- acceptedScaffoldVersion must be 0.60
-- noRuntimeProofBehavior must be true
+Add or update tests proving:
 
-6. Required Gate Checks
-
-The runtime run should check:
-
-- runtimeRunVersion is 0.62
-- intake input builds an intake_ready result
-- intake result includes scaffoldInput
-- scaffoldInput produces scaffold_ready
-- noRuntimeProofBehavior is true throughout
-- runtime run does not mutate input
-
-Blocking conditions:
-
-- bad runtime run version
-- invalid createdAt
-- top-level noRuntimeProofBehavior false
-- intake result blocked
-- scaffold result blocked
-- intake result noRuntimeProofBehavior false
-- scaffold result noRuntimeProofBehavior false
-
-7. Required Tests
-
-Add focused tests proving:
-
-- runtime run version is 0.62
-- valid v0.61 intake input produces runtime_scaffold_ready
-- result includes acceptedIntakeVersion 0.61
-- result includes acceptedScaffoldVersion 0.60
-- result preserves intakeResult
-- result preserves scaffoldResult
-- bad runtimeRunVersion rejected
-- invalid createdAt rejected
-- top-level noRuntimeProofBehavior false produces blocked
-- intake blocked produces blocked
-- scaffold blocked produces blocked
-- runtime run does not write public proof artifacts
-- runtime run does not read or write project files
+- runtime run version remains 0.62
+- valid input still produces runtime_scaffold_ready
+- result still preserves intakeResult
+- result still preserves scaffoldResult
+- source evaluates top-level runtime gates before downstream intake and scaffold derivation
+- bad runtimeRunVersion still produces blocked with runtime_run_version
+- invalid createdAt still produces blocked with runtime_created_at
+- top-level noRuntimeProofBehavior false still produces blocked with runtime_no_runtime_proof_behavior
+- intake blocked still produces blocked with intake_ready
+- scaffold blocked still produces blocked with scaffold_ready
+- runtime source still has no command, file access, or public proof artifact behavior
 - tests do not read ignored generated benchmark artifacts
 - tests do not import or run benchmark runners as hidden setup
 - benchmark totals remain stable
-- runtime run metadata excluded from tracked proof surface fixture
+- runtime run metadata remains excluded from tracked proof surface fixture
 - runtime run does not mutate input
 
-8. Direction Docs
+7. Proof Surface
 
-Update direction docs with v0.62.
+No new proof surface fixture is required.
 
-The direction docs should identify:
+Keep existing proof-surface exclusion tests passing.
 
-- v0.61 as Controlled Scaffold Adapter Intake
-- v0.62 as Controlled Scaffold Runtime Run
-
-Do not broadly rewrite docs.
-
-Make clear v0.62 is in-memory runtime-owned orchestration.
-
-Make clear it does not execute commands, scan directories, read project files, write public proof artifacts, or authorize production runtime integration.
-
-9. Proof Surface Exclusion
-
-Use the tracked proof surface fixture added in v0.50.
+Do not weaken forbidden id coverage.
 
 Do not read test/benchmark/generated.
 
-Forbidden ids should include:
+8. Direction Docs
 
-- controlled scaffold runtime run version
-- controlled scaffold intake version
-- controlled active integration scaffold version
-- runtime run gate ids
-- open runtime issue ids
-- blocking reason ids
-- intake gate ids
-- scaffold gate ids
-- envelope id
-- observation batch id
-- observation ids
-- mapping id
-- invocation id
-- session id
-- run id
-- loop id
+Do not broadly rewrite docs.
 
-Verify absence from:
+Only update direction docs if needed to clarify that v0.62.1 is cleanup and does not authorize production runtime integration.
 
-- ledger evidenceRegistry
-- ledger evidenceBindings
-- context bundle evidenceCards
-- context bundle requiredEvidence
-
-10. Verification
+9. Verification
 
 Before completion, run:
 
@@ -257,10 +197,10 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-11. Commit
+10. Commit
 
-Commit only after all required runtime run work is implemented and all verification commands pass.
+Commit only after all required cleanup work is implemented and all verification commands pass.
 
 The final worktree and index must be clean after commit.
 
-Use a concise v0.62 controlled scaffold runtime run commit message.
+Use a concise v0.62.1 controlled scaffold runtime boundary cleanup commit message.

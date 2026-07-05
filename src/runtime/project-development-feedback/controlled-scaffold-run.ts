@@ -62,8 +62,6 @@ function addGate(
 }
 
 export function runControlledScaffoldRuntimeRun(input: ControlledScaffoldRuntimeRunInput): ControlledScaffoldRuntimeRunResult {
-  const intakeResult = buildControlledScaffoldInputFromAdapterIntake(input.intakeInput);
-  const scaffoldResult = runProjectDevelopmentControlledActiveIntegrationScaffold(intakeResult.scaffoldInput);
   const runtimeGateIds: string[] = [];
   const openRuntimeIssueIds: string[] = [];
   const blockingReasons: string[] = [];
@@ -83,6 +81,9 @@ export function runControlledScaffoldRuntimeRun(input: ControlledScaffoldRuntime
     openRuntimeIssueIds,
     blockingReasons
   );
+  const intakeResult = buildControlledScaffoldInputFromAdapterIntake(input.intakeInput);
+  const scaffoldResult = runProjectDevelopmentControlledActiveIntegrationScaffold(intakeResult.scaffoldInput);
+
   addGate(intakeResult.status === "intake_ready", RUNTIME_GATES.intakeReady, runtimeGateIds, openRuntimeIssueIds, blockingReasons);
   addGate(
     intakeResult.scaffoldInput !== undefined,

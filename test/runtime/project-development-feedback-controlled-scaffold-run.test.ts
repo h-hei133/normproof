@@ -446,6 +446,27 @@ describe("v0.62 - controlled scaffold runtime run", () => {
     expect(source).not.toContain("context-bundle.json");
   });
 
+  it("orders top-level runtime gates before downstream intake and scaffold derivation in source", async () => {
+    const source = await readFile(resolve("src/runtime/project-development-feedback/controlled-scaffold-run.ts"), "utf8");
+    const runtimeGateIdsIndex = source.indexOf("const runtimeGateIds: string[] = [];");
+    const openRuntimeIssueIdsIndex = source.indexOf("const openRuntimeIssueIds: string[] = [];");
+    const blockingReasonsIndex = source.indexOf("const blockingReasons: string[] = [];");
+    const runtimeRunVersionGateIndex = source.indexOf("RUNTIME_GATES.runtimeRunVersion");
+    const runtimeCreatedAtGateIndex = source.indexOf("RUNTIME_GATES.runtimeCreatedAt");
+    const runtimeNoRuntimeProofBehaviorGateIndex = source.indexOf("RUNTIME_GATES.runtimeNoRuntimeProofBehavior");
+    const intakeResultIndex = source.indexOf("const intakeResult = buildControlledScaffoldInputFromAdapterIntake");
+    const scaffoldResultIndex = source.indexOf("const scaffoldResult = runProjectDevelopmentControlledActiveIntegrationScaffold");
+
+    expect(runtimeGateIdsIndex).toBeGreaterThan(-1);
+    expect(openRuntimeIssueIdsIndex).toBeGreaterThan(runtimeGateIdsIndex);
+    expect(blockingReasonsIndex).toBeGreaterThan(openRuntimeIssueIdsIndex);
+    expect(runtimeRunVersionGateIndex).toBeGreaterThan(blockingReasonsIndex);
+    expect(runtimeCreatedAtGateIndex).toBeGreaterThan(runtimeRunVersionGateIndex);
+    expect(runtimeNoRuntimeProofBehaviorGateIndex).toBeGreaterThan(runtimeCreatedAtGateIndex);
+    expect(intakeResultIndex).toBeGreaterThan(runtimeNoRuntimeProofBehaviorGateIndex);
+    expect(scaffoldResultIndex).toBeGreaterThan(intakeResultIndex);
+  });
+
   it("does not enter tracked ledger or context-bundle proof surfaces", async () => {
     const input = await runtimeInput();
     const result = runControlledScaffoldRuntimeRun(input);
