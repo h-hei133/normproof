@@ -42,8 +42,10 @@ import {
 import { type ProjectDevelopmentFeedbackProfile } from "../../src/contracts/proof/project-development-feedback-profile-contracts.js";
 import {
   PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_INTAKE_VERSION,
-  buildControlledScaffoldInputFromAdapterIntake,
   type ControlledScaffoldIntakeInput
+} from "../../src/contracts/proof/project-development-feedback/controlled-scaffold-intake-contracts/index.js";
+import {
+  buildControlledScaffoldInputFromAdapterIntake
 } from "../../src/adapters/project-development-feedback/controlled-scaffold-intake/index.js";
 import { expectFeedbackMetadataExcluded } from "../contracts/proof-surface-fixture.js";
 

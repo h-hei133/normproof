@@ -83,6 +83,13 @@ const CONTROLLED_SCAFFOLD_TEST_SOURCES = [
   resolve("test/adapters/project-development-feedback-controlled-scaffold-dry-run-packet.test.ts"),
   resolve("test/adapters/project-development-feedback-controlled-scaffold-review-summary.test.ts")
 ] as const;
+const CONTROLLED_SCAFFOLD_TEST_CONTRACT_IMPORTS = [
+  "../../src/contracts/proof/project-development-feedback/controlled-scaffold-intake-contracts/index.js",
+  "../../src/contracts/proof/project-development-feedback/controlled-scaffold-runtime-run-contracts/index.js",
+  "../../src/contracts/proof/project-development-feedback/controlled-scaffold-resume-contracts/index.js",
+  "../../src/contracts/proof/project-development-feedback/controlled-scaffold-dry-run-packet-contracts/index.js",
+  "../../src/contracts/proof/project-development-feedback/controlled-scaffold-review-summary-contracts/index.js"
+] as const;
 
 describe("architecture boundary tests", () => {
   it("keeps the controlled scaffold runtime adapter exception exact", async () => {
@@ -128,6 +135,32 @@ describe("architecture boundary tests", () => {
       );
     });
 
+    it("keeps controlled scaffold adapter implementation imports out of DTO ownership", async () => {
+      const packetImports = extractImports(await readFile(CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_SOURCE, "utf8"));
+      const summaryImports = extractImports(await readFile(CONTROLLED_SCAFFOLD_REVIEW_SUMMARY_SOURCE, "utf8"));
+
+      expect(packetImports).not.toContain("../../../policy/project-development-feedback/controlled-scaffold-resume.js");
+      expect(summaryImports).not.toContain("../../../policy/project-development-feedback/controlled-scaffold-resume.js");
+      expect(summaryImports).not.toContain("../controlled-scaffold-dry-run-packet/index.js");
+    });
+
+    it("keeps controlled scaffold test implementation imports builder-only", async () => {
+      const importBlockPattern = /import\s*\{([\s\S]*?)\}\s*from\s*"([^"]+)";/g;
+      const shapeOrVersionPattern =
+        /PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_(?:INTAKE|RUNTIME_RUN|RESUME|DRY_RUN_PACKET|REVIEW_SUMMARY)_VERSION|type ControlledScaffold/;
+
+      for (const sourcePath of CONTROLLED_SCAFFOLD_TEST_SOURCES) {
+        const source = await readFile(sourcePath, "utf8");
+        const implementationImports = [...source.matchAll(importBlockPattern)].filter((match) =>
+          /(?:adapters|policy|runtime)\/project-development-feedback\/controlled-scaffold-/.test(match[2])
+        );
+
+        for (const implementationImport of implementationImports) {
+          expect(implementationImport[1]).not.toMatch(shapeOrVersionPattern);
+        }
+      }
+    });
+
     it("keeps host projection sources free of command, file, and public proof artifact behavior", async () => {
       for (const sourcePath of CONTROLLED_SCAFFOLD_HOST_PROJECTION_SOURCES) {
         const source = await readFile(sourcePath, "utf8");
@@ -146,6 +179,14 @@ describe("architecture boundary tests", () => {
         expect(source).not.toMatch(/benchmark\/runners/);
         expect(source).not.toMatch(/runSoftwareSidecarBenchmark/);
         expect(source).not.toMatch(/runCrossDomainBenchmark/);
+      }
+    });
+
+    it("keeps controlled scaffold tests importing stable DTO surfaces from contracts", async () => {
+      const combinedSource = (await Promise.all(CONTROLLED_SCAFFOLD_TEST_SOURCES.map((sourcePath) => readFile(sourcePath, "utf8")))).join("\n");
+
+      for (const contractImport of CONTROLLED_SCAFFOLD_TEST_CONTRACT_IMPORTS) {
+        expect(combinedSource).toContain(contractImport);
       }
     });
 

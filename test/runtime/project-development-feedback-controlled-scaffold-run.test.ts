@@ -41,15 +41,20 @@ import {
 import { type ProjectDevelopmentFeedbackProfile } from "../../src/contracts/proof/project-development-feedback-profile-contracts.js";
 import {
   PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_INTAKE_VERSION,
-  buildControlledScaffoldInputFromAdapterIntake,
   type ControlledScaffoldIntakeInput
+} from "../../src/contracts/proof/project-development-feedback/controlled-scaffold-intake-contracts/index.js";
+import {
+  buildControlledScaffoldInputFromAdapterIntake
 } from "../../src/adapters/project-development-feedback/controlled-scaffold-intake/index.js";
 import {
-  PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION,
-  runControlledScaffoldRuntimeRun,
-  type ControlledScaffoldRuntimeRunInput
+  PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION
+} from "../../src/contracts/proof/project-development-feedback/controlled-scaffold-runtime-run-contracts/index.js";
+import {
+  runControlledScaffoldRuntimeRun
 } from "../../src/runtime/project-development-feedback/controlled-scaffold-run.js";
 import { expectFeedbackMetadataExcluded } from "../contracts/proof-surface-fixture.js";
+
+type ControlledScaffoldRuntimeRunInput = Parameters<typeof runControlledScaffoldRuntimeRun>[0];
 
 const dogfoodFixtureDir = "test/fixtures/project-development-feedback/self-development-dogfood";
 const expectedEventKinds: ActiveIntegrationReplayEventKind[] = [

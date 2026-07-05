@@ -7,20 +7,26 @@ import {
 } from "../../src/contracts/proof/project-development-feedback/controlled-scaffold-runtime-run-contracts/index.js";
 import {
   PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_VERSION,
-  buildControlledScaffoldDryRunPacket,
   type ControlledScaffoldDryRunPacketInput,
   type ControlledScaffoldDryRunPacketResult
+} from "../../src/contracts/proof/project-development-feedback/controlled-scaffold-dry-run-packet-contracts/index.js";
+import {
+  buildControlledScaffoldDryRunPacket
 } from "../../src/adapters/project-development-feedback/controlled-scaffold-dry-run-packet/index.js";
 import {
   PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_REVIEW_SUMMARY_VERSION,
-  buildControlledScaffoldReviewSummary,
   type ControlledScaffoldReviewSummaryInput
+} from "../../src/contracts/proof/project-development-feedback/controlled-scaffold-review-summary-contracts/index.js";
+import {
+  buildControlledScaffoldReviewSummary
 } from "../../src/adapters/project-development-feedback/controlled-scaffold-review-summary/index.js";
 import {
   PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RESUME_VERSION,
-  buildControlledScaffoldHostResume,
   type ControlledScaffoldResumeInput,
   type ControlledScaffoldResumeResult
+} from "../../src/contracts/proof/project-development-feedback/controlled-scaffold-resume-contracts/index.js";
+import {
+  buildControlledScaffoldHostResume
 } from "../../src/policy/project-development-feedback/controlled-scaffold-resume.js";
 import { expectFeedbackMetadataExcluded } from "../contracts/proof-surface-fixture.js";
 

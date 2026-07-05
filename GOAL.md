@@ -1,8 +1,8 @@
-# v0.66.1 Goal: Controlled Scaffold Contract Shape Extraction
+# v0.66.2 Goal: Controlled Scaffold Adapter Import Boundary Cleanup
 
-NormProof v0.66.1 should extract stable controlled scaffold Data Transfer Object shapes and version constants into contract ownership.
+NormProof v0.66.2 should clean up controlled scaffold adapter import boundaries after v0.66.1 contract shape extraction.
 
-This is the second cleanup step in the v0.66 structure cleanup series.
+This is the third cleanup step in the v0.66 structure cleanup series.
 
 This is not a feature version.
 
@@ -14,11 +14,11 @@ This does not add a runtime verifier.
 
 1. Purpose
 
-v0.66.0 documented the controlled scaffold structure cleanup plan.
+v0.66.1 moved stable controlled scaffold Data Transfer Object shapes and version constants into contracts.
 
-v0.66.1 should move stable controlled scaffold Data Transfer Object shapes and version constants into contracts.
+v0.66.2 should lock controlled scaffold adapter import boundaries so host-facing adapter modules consume contract-owned shapes instead of implementation-layer Data Transfer Object imports.
 
-This version should prepare later import cleanup without changing behavior.
+This version should prepare v0.66.3 runtime adapter exception removal.
 
 Do not remove the current runtime-to-intake adapter exception in this version.
 
@@ -86,132 +86,66 @@ Do not add prohibited infrastructure categories or large packages.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Contract Modules
+3. Required Adapter Boundary Cleanup
 
-Add contract-owned modules for stable controlled scaffold shapes.
+Controlled scaffold adapter modules must not import policy implementation modules for stable Data Transfer Object shapes or version constants.
 
-Suggested files:
+Controlled scaffold adapter modules must not import sibling adapter implementation modules for stable Data Transfer Object shapes or version constants.
 
-- src/contracts/proof/project-development-feedback/controlled-scaffold-intake-contracts/index.ts
-- src/contracts/proof/project-development-feedback/controlled-scaffold-resume-contracts/index.ts
-- src/contracts/proof/project-development-feedback/controlled-scaffold-dry-run-packet-contracts/index.ts
-- src/contracts/proof/project-development-feedback/controlled-scaffold-review-summary-contracts/index.ts
+Controlled scaffold adapter modules should import stable shapes and version constants from contracts.
 
-Each module should own only stable version constants and Data Transfer Object shapes.
+Target modules:
 
-No builder behavior should move into these modules unless it is already contract-safe metadata shape construction.
+- src/adapters/project-development-feedback/controlled-scaffold-intake/index.ts
+- src/adapters/project-development-feedback/controlled-scaffold-dry-run-packet/index.ts
+- src/adapters/project-development-feedback/controlled-scaffold-review-summary/index.ts
 
-Contract modules must not import runtime.
+Rules:
 
-Contract modules must not import policy.
+- intake adapter keeps using intake contracts for intake shapes and version
+- dry run packet adapter keeps using packet and resume contracts for packet and resume shapes
+- review summary adapter keeps using summary, packet, and resume contracts for summary, packet, and resume shapes
+- adapters may still import contract-safe functions when they already owned that behavior
+- adapters must not import policy resume module for Data Transfer Object shapes or version constants
+- review summary adapter must not import dry run packet adapter implementation for Data Transfer Object shapes or version constants
+- do not change builder behavior
+- do not change status behavior
+- do not change gate ids
+- do not change hostAction values
+- do not change compactSummary behavior
+- do not change result shapes
 
-Contract modules must not import adapters.
+4. Required Test Import Cleanup
 
-Contract modules must not import core.
+Where tests only need stable Data Transfer Object shapes or version constants, import them from contracts.
 
-Contract modules may import other contract modules and safe utility types only when needed.
+Where tests directly exercise a builder, keep importing the builder from its implementation module.
 
-4. Required Intake Contract Extraction
+Do not hide product behavior in test helpers.
 
-Move stable intake version and shapes into contract ownership:
+Do not move test fixtures in this version.
 
-- PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_INTAKE_VERSION
-- ControlledScaffoldIntakeStatus
-- ControlledScaffoldHostEnvelope
-- ControlledScaffoldIntakeInput
-- ControlledScaffoldIntakeResult
+Test fixture consolidation is reserved for v0.66.4.
 
-Update the existing intake adapter to import these from contracts and re-export them if needed for current import compatibility.
-
-Do not change buildControlledScaffoldInputFromAdapterIntake behavior.
-
-Do not change intake gate ids.
-
-Do not change intake result shape.
-
-5. Required Resume Contract Extraction
-
-Move stable resume version and shapes into contract ownership:
-
-- PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RESUME_VERSION
-- ControlledScaffoldResumeStatus
-- ControlledScaffoldResumeActionKind
-- ControlledScaffoldResumeInstruction
-- ControlledScaffoldResumeInput
-- ControlledScaffoldResumeResult
-
-Update the existing resume policy module to import these from contracts and re-export them if needed for current import compatibility.
-
-Do not change buildControlledScaffoldHostResume behavior.
-
-Do not change action kinds.
-
-Do not change gate mapping.
-
-Do not change resume result shape.
-
-6. Required Dry Run Packet Contract Extraction
-
-Move stable dry run packet version and shapes into contract ownership:
-
-- PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_VERSION
-- ControlledScaffoldDryRunPacketStatus
-- ControlledScaffoldDryRunPacketInput
-- ControlledScaffoldDryRunPacketResult
-
-Update the existing dry run packet adapter to import these from contracts and re-export them if needed for current import compatibility.
-
-Do not change buildControlledScaffoldDryRunPacket behavior.
-
-Do not change packet gate ids.
-
-Do not change dry run packet result shape.
-
-7. Required Review Summary Contract Extraction
-
-Move stable review summary version and shapes into contract ownership:
-
-- PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_REVIEW_SUMMARY_VERSION
-- ControlledScaffoldReviewSummaryStatus
-- ControlledScaffoldReviewHostAction
-- ControlledScaffoldReviewSummaryInput
-- ControlledScaffoldReviewSummaryResult
-
-Update the existing review summary adapter to import these from contracts and re-export them if needed for current import compatibility.
-
-Do not change buildControlledScaffoldReviewSummary behavior.
-
-Do not change hostAction values.
-
-Do not change review summary result shape.
-
-8. Required Barrel Exports
-
-Update src/contracts/index.ts to export the new controlled scaffold contract modules.
-
-Keep existing public exports working.
-
-Do not remove existing implementation module exports unless all current tests and imports remain valid.
-
-9. Required Boundary Guards
+5. Required Boundary Guards
 
 Update architecture-boundary tests.
 
 They should prove:
 
-- new controlled scaffold contract modules do not import runtime
-- new controlled scaffold contract modules do not import policy
-- new controlled scaffold contract modules do not import adapters
-- new controlled scaffold contract modules do not import core
-- resume policy imports controlled scaffold resume types from contracts
-- dry run packet adapter imports controlled scaffold dry run packet types from contracts
-- review summary adapter imports controlled scaffold review summary types from contracts
+- controlled scaffold adapter modules do not import policy implementation modules for Data Transfer Object shapes or version constants
+- controlled scaffold review summary adapter does not import dry run packet adapter implementation for Data Transfer Object shapes or version constants
+- controlled scaffold implementation modules import stable Data Transfer Object shapes from contract modules
+- new controlled scaffold contract modules still do not import runtime
+- new controlled scaffold contract modules still do not import policy
+- new controlled scaffold contract modules still do not import adapters
+- new controlled scaffold contract modules still do not import core
 - current runtime-to-intake adapter exception remains exact for this version
 - implementation modules keep source behavior unchanged
 
 Do not weaken existing architecture-boundary tests.
 
-10. Required Tests
+6. Required Tests
 
 Update focused tests proving:
 
@@ -223,24 +157,26 @@ Update focused tests proving:
 - existing resume behavior remains unchanged
 - existing dry run packet behavior remains unchanged
 - existing review summary behavior remains unchanged
-- contract modules export expected version constants and Data Transfer Object shapes
+- contract module exports still work from src/contracts/index.ts
 - source behavior checks still pass
 - proof-surface exclusion tests still pass
 - benchmark totals remain stable
 - tests do not read ignored generated benchmark artifacts
 - tests do not import or run benchmark runners as hidden setup
 
-11. Structure Documentation
+7. Structure Documentation
 
 Update STRUCTURE.md minimally.
 
-Mark v0.66.1 as the active contract shape extraction step.
+Mark v0.66.2 as the active adapter import boundary cleanup step.
 
-Keep the v0.66.2 through v0.66.5 plan intact.
+Keep the v0.66.3 through v0.66.5 plan intact.
 
-Record that v0.66.1 preserves behavior and only moves stable shapes and version constants into contract ownership.
+Record that v0.66.2 preserves behavior and only locks controlled scaffold adapter import boundaries.
 
-12. Verification
+Record that runtime-to-intake adapter exception remains until v0.66.3.
+
+8. Verification
 
 Before completion, run:
 
@@ -255,10 +191,10 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-13. Commit
+9. Commit
 
-Commit only after all required contract shape extraction work is complete and all verification commands pass.
+Commit only after all required adapter import boundary cleanup work is complete and all verification commands pass.
 
 The final worktree and index must be clean after commit.
 
-Use a concise v0.66.1 controlled scaffold contract shape extraction commit message.
+Use a concise v0.66.2 controlled scaffold adapter import boundary cleanup commit message.
