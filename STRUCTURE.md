@@ -105,6 +105,52 @@ unchanged.
 4. `v0.36.3`: completed runtime, adapters, and core boundary cleanup while preserving ownership and proof truth.
 5. `v0.36.4`: completed pi-shadow adapter grouping, engine test grouping, benchmark runner and assertion grouping, proof input compatibility lock, and final structure lock.
 
+## v0.66 Controlled Scaffold Structure Cleanup
+
+v0.66 starts the controlled scaffold structure cleanup line. v0.66.0 is inventory and
+boundary planning only. v0.66.0 does not move implementation code and does not change
+behavior.
+
+The v0.60 through v0.65 controlled scaffold chain is:
+
+- v0.60 controlled active integration scaffold.
+- v0.61 controlled scaffold intake.
+- v0.62 controlled scaffold runtime run.
+- v0.63 controlled scaffold host resume projection.
+- v0.64 controlled scaffold dry run packet.
+- v0.65 controlled scaffold review summary.
+
+Final controlled scaffold structure target:
+
+- contracts own stable DTO shapes and version constants.
+- policy owns resume projection decisions only.
+- runtime owns in-memory orchestration only.
+- adapters own host-facing packaging only.
+- tests mirror stable source ownership.
+- test helpers must not become hidden product owners.
+
+Planned v0.66 cleanup order:
+
+1. `v0.66.0 structure inventory and boundary plan`: record current ownership and add
+   boundary guards without moving implementation code.
+2. `v0.66.1 contract shape extraction`: move stable controlled scaffold DTO shapes and
+   version constants into contract ownership.
+3. `v0.66.2 adapter import boundary cleanup`: remove adapter-owned DTO imports from
+   consumers after contract extraction.
+4. `v0.66.3 runtime adapter exception removal`: remove the current runtime-to-intake
+   adapter exception once runtime consumes contract-owned shapes.
+5. `v0.66.4 controlled scaffold test fixture consolidation`: consolidate repeated test
+   fixtures under stable source ownership.
+6. `v0.66.5 final structure lock`: lock the final structure with boundary tests.
+
+later v0.66 work must preserve behavior, public artifact names, benchmark totals, and proof-surface exclusions.
+software benchmark totals stay 6/2/3/1.
+cross-domain benchmark totals stay 23/4/18/1.
+
+The current runtime-to-intake adapter exception remains exact for v0.66.0. Later
+v0.66 versions should remove temporary implementation-layer DTO imports after contract
+extraction, not by widening policy, runtime, adapter, or contract ownership.
+
 ## Current Structure Inventory
 
 | Area | Current issue | Cleanup risk | Planned version | Allowed cleanup type | Forbidden cleanup type |

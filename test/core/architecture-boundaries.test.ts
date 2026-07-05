@@ -43,6 +43,28 @@ function extractImports(content: string): string[] {
   return imports;
 }
 
+const CONTROLLED_SCAFFOLD_RUNTIME_RUN_SOURCE = resolve("src/runtime/project-development-feedback/controlled-scaffold-run.ts");
+const CONTROLLED_SCAFFOLD_ALLOWED_RUNTIME_ADAPTER_IMPORT =
+  "../../adapters/project-development-feedback/controlled-scaffold-intake/index.js";
+const CONTROLLED_SCAFFOLD_RESUME_SOURCE = resolve("src/policy/project-development-feedback/controlled-scaffold-resume.ts");
+const CONTROLLED_SCAFFOLD_CONTRACT_SOURCES = [
+  resolve("src/contracts/proof/project-development-feedback/controlled-active-integration-scaffold/index.ts"),
+  resolve("src/contracts/proof/project-development-feedback/controlled-scaffold-runtime-run-contracts/index.ts")
+] as const;
+const CONTROLLED_SCAFFOLD_HOST_PROJECTION_SOURCES = [
+  CONTROLLED_SCAFFOLD_RESUME_SOURCE,
+  resolve("src/adapters/project-development-feedback/controlled-scaffold-dry-run-packet/index.ts"),
+  resolve("src/adapters/project-development-feedback/controlled-scaffold-review-summary/index.ts")
+] as const;
+const CONTROLLED_SCAFFOLD_TEST_SOURCES = [
+  resolve("test/contracts/project-development-feedback-controlled-active-integration-scaffold.test.ts"),
+  resolve("test/adapters/project-development-feedback-controlled-scaffold-intake.test.ts"),
+  resolve("test/runtime/project-development-feedback-controlled-scaffold-run.test.ts"),
+  resolve("test/policy/project-development-feedback-controlled-scaffold-resume.test.ts"),
+  resolve("test/adapters/project-development-feedback-controlled-scaffold-dry-run-packet.test.ts"),
+  resolve("test/adapters/project-development-feedback-controlled-scaffold-review-summary.test.ts")
+] as const;
+
 describe("architecture boundary tests", () => {
   it("keeps the controlled scaffold runtime adapter exception exact", async () => {
     const source = await readFile("test/core/architecture-boundaries.test.ts", "utf8");
@@ -51,6 +73,50 @@ describe("architecture boundary tests", () => {
     expect(source).not.toContain(broadSkip);
     expect(source).toContain("allowedControlledScaffoldRuntimeAdapterImport");
     expect(source).toContain("../../adapters/project-development-feedback/controlled-scaffold-intake/index.js");
+  });
+
+  describe("controlled scaffold structure guard", () => {
+    it("keeps current ownership imports locked during v0.66 inventory", async () => {
+      const runtimeImports = extractImports(await readFile(CONTROLLED_SCAFFOLD_RUNTIME_RUN_SOURCE, "utf8"));
+      expect(runtimeImports.filter((path) => /\badapters\b/.test(path))).toEqual([
+        CONTROLLED_SCAFFOLD_ALLOWED_RUNTIME_ADAPTER_IMPORT
+      ]);
+
+      const policyImports = extractImports(await readFile(CONTROLLED_SCAFFOLD_RESUME_SOURCE, "utf8"));
+      expect(policyImports.some((path) => /\badapters\b/.test(path))).toBe(false);
+      expect(policyImports.some((path) => /(^|\/|\.\.\/)runtime\//.test(path))).toBe(false);
+
+      for (const contractSourcePath of CONTROLLED_SCAFFOLD_CONTRACT_SOURCES) {
+        const contractImports = extractImports(await readFile(contractSourcePath, "utf8"));
+        expect(contractImports.some((path) => /\badapters\b/.test(path))).toBe(false);
+        expect(contractImports.some((path) => /\bpolicy\b/.test(path))).toBe(false);
+        expect(contractImports.some((path) => /(^|\/|\.\.\/)runtime\//.test(path))).toBe(false);
+      }
+    });
+
+    it("keeps host projection sources free of command, file, and public proof artifact behavior", async () => {
+      for (const sourcePath of CONTROLLED_SCAFFOLD_HOST_PROJECTION_SOURCES) {
+        const source = await readFile(sourcePath, "utf8");
+        expect(source).not.toMatch(/\b(readFile|writeFile|mkdir|readdir|stat|rm|rename)\b/);
+        expect(source).not.toMatch(/\b(exec|spawn|fork|execFile)\b/);
+        expect(source).not.toContain("verdict.json");
+        expect(source).not.toContain("ledger.json");
+        expect(source).not.toContain("context-bundle.json");
+      }
+    });
+
+    it("keeps controlled scaffold tests from using generated benchmark artifacts or benchmark runner setup", async () => {
+      for (const sourcePath of CONTROLLED_SCAFFOLD_TEST_SOURCES) {
+        const source = await readFile(sourcePath, "utf8");
+        expect(source).not.toMatch(/test\/benchmark\/generated/);
+        expect(source).not.toMatch(/benchmark\/runners/);
+        expect(source).not.toMatch(/runSoftwareSidecarBenchmark/);
+        expect(source).not.toMatch(/runCrossDomainBenchmark/);
+      }
+    });
+
+    // v0.66.1-v0.66.3 should remove temporary implementation-layer DTO imports
+    // after stable controlled scaffold DTO shapes move into contract ownership.
   });
 
   it("enforces layer ownership and forbidden imports", async () => {

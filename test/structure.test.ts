@@ -187,6 +187,48 @@ describe("structure baseline", () => {
     }
   });
 
+  it("documents the v0.66 controlled scaffold structure cleanup plan", async () => {
+    const structure = await readFile("STRUCTURE.md", "utf8");
+    const cleanupOrder = [
+      "v0.66.0 structure inventory and boundary plan",
+      "v0.66.1 contract shape extraction",
+      "v0.66.2 adapter import boundary cleanup",
+      "v0.66.3 runtime adapter exception removal",
+      "v0.66.4 controlled scaffold test fixture consolidation",
+      "v0.66.5 final structure lock"
+    ];
+
+    for (const requiredText of [
+      "v0.66 Controlled Scaffold Structure Cleanup",
+      "v0.60 through v0.65 controlled scaffold chain",
+      "controlled active integration scaffold",
+      "controlled scaffold intake",
+      "controlled scaffold runtime run",
+      "controlled scaffold host resume projection",
+      "controlled scaffold dry run packet",
+      "controlled scaffold review summary",
+      "contracts own stable DTO shapes and version constants",
+      "policy owns resume projection decisions only",
+      "runtime owns in-memory orchestration only",
+      "adapters own host-facing packaging only",
+      "tests mirror stable source ownership",
+      "test helpers must not become hidden product owners",
+      "v0.66.0 does not move implementation code",
+      "later v0.66 work must preserve behavior, public artifact names, benchmark totals, and proof-surface exclusions",
+      "software benchmark totals stay 6/2/3/1",
+      "cross-domain benchmark totals stay 23/4/18/1"
+    ]) {
+      expect(structure).toContain(requiredText);
+    }
+
+    let previousIndex = -1;
+    for (const cleanupStep of cleanupOrder) {
+      const currentIndex = structure.indexOf(cleanupStep);
+      expect(currentIndex).toBeGreaterThan(previousIndex);
+      previousIndex = currentIndex;
+    }
+  });
+
   it("keeps top-level source and test directories within the cleanup baseline", async () => {
     expect(await directoryNames("src")).toEqual(EXPECTED_SRC_DIRS);
     expect(await directoryNames("test")).toEqual(EXPECTED_TEST_DIRS);
