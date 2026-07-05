@@ -1,8 +1,7 @@
 import {
   PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_INTAKE_VERSION,
-  buildControlledScaffoldInputFromAdapterIntake,
   type ControlledScaffoldIntakeInput
-} from "../../adapters/project-development-feedback/controlled-scaffold-intake/index.js";
+} from "../../contracts/proof/project-development-feedback/controlled-scaffold-intake-contracts/index.js";
 import {
   PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_ACTIVE_INTEGRATION_SCAFFOLD_VERSION,
   runProjectDevelopmentControlledActiveIntegrationScaffold
@@ -12,6 +11,9 @@ import {
   type ControlledScaffoldRuntimeRunResult,
   type ControlledScaffoldRuntimeRunStatus
 } from "../../contracts/proof/project-development-feedback/controlled-scaffold-runtime-run-contracts/index.js";
+import {
+  buildControlledScaffoldInputFromAdapterIntake
+} from "./controlled-scaffold-intake.js";
 
 export {
   PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION,

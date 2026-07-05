@@ -44,8 +44,10 @@ function extractImports(content: string): string[] {
 }
 
 const CONTROLLED_SCAFFOLD_RUNTIME_RUN_SOURCE = resolve("src/runtime/project-development-feedback/controlled-scaffold-run.ts");
-const CONTROLLED_SCAFFOLD_ALLOWED_RUNTIME_ADAPTER_IMPORT =
-  "../../adapters/project-development-feedback/controlled-scaffold-intake/index.js";
+const CONTROLLED_SCAFFOLD_RUNTIME_INTAKE_SOURCE = resolve("src/runtime/project-development-feedback/controlled-scaffold-intake.ts");
+const CONTROLLED_SCAFFOLD_RUNTIME_INTAKE_IMPORT = "./controlled-scaffold-intake.js";
+const CONTROLLED_SCAFFOLD_ADAPTER_INTAKE_RUNTIME_IMPORT =
+  "../../../runtime/project-development-feedback/controlled-scaffold-intake.js";
 const CONTROLLED_SCAFFOLD_INTAKE_SOURCE = resolve("src/adapters/project-development-feedback/controlled-scaffold-intake/index.ts");
 const CONTROLLED_SCAFFOLD_RESUME_SOURCE = resolve("src/policy/project-development-feedback/controlled-scaffold-resume.ts");
 const CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_SOURCE = resolve(
@@ -56,6 +58,8 @@ const CONTROLLED_SCAFFOLD_REVIEW_SUMMARY_SOURCE = resolve(
 );
 const CONTROLLED_SCAFFOLD_INTAKE_CONTRACT_IMPORT =
   "../../../contracts/proof/project-development-feedback/controlled-scaffold-intake-contracts/index.js";
+const CONTROLLED_SCAFFOLD_RUNTIME_INTAKE_CONTRACT_IMPORT =
+  "../../contracts/proof/project-development-feedback/controlled-scaffold-intake-contracts/index.js";
 const CONTROLLED_SCAFFOLD_RESUME_CONTRACT_IMPORT =
   "../../contracts/proof/project-development-feedback/controlled-scaffold-resume-contracts/index.js";
 const CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_CONTRACT_IMPORT =
@@ -75,6 +79,12 @@ const CONTROLLED_SCAFFOLD_HOST_PROJECTION_SOURCES = [
   CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_SOURCE,
   CONTROLLED_SCAFFOLD_REVIEW_SUMMARY_SOURCE
 ] as const;
+const CONTROLLED_SCAFFOLD_NO_SOURCE_BEHAVIOR_SOURCES = [
+  CONTROLLED_SCAFFOLD_RUNTIME_RUN_SOURCE,
+  CONTROLLED_SCAFFOLD_RUNTIME_INTAKE_SOURCE,
+  CONTROLLED_SCAFFOLD_INTAKE_SOURCE,
+  ...CONTROLLED_SCAFFOLD_HOST_PROJECTION_SOURCES
+] as const;
 const CONTROLLED_SCAFFOLD_TEST_SOURCES = [
   resolve("test/contracts/project-development-feedback-controlled-active-integration-scaffold.test.ts"),
   resolve("test/adapters/project-development-feedback-controlled-scaffold-intake.test.ts"),
@@ -92,21 +102,25 @@ const CONTROLLED_SCAFFOLD_TEST_CONTRACT_IMPORTS = [
 ] as const;
 
 describe("architecture boundary tests", () => {
-  it("keeps the controlled scaffold runtime adapter exception exact", async () => {
+  it("keeps the controlled scaffold runtime adapter exception removed", async () => {
     const source = await readFile("test/core/architecture-boundaries.test.ts", "utf8");
     const broadSkip = ["if (f === controlledScaffoldRuntimeRunPath)", "continue;"].join(" ");
+    const obsoleteAllowlistName = ["allowedControlledScaffold", "RuntimeAdapterImport"].join("");
+    const obsoleteAdapterImport = ["../../", "adapters/project-development-feedback/controlled-scaffold-intake/index.js"].join("");
+    const runtimeImports = extractImports(await readFile(CONTROLLED_SCAFFOLD_RUNTIME_RUN_SOURCE, "utf8"));
 
     expect(source).not.toContain(broadSkip);
-    expect(source).toContain("allowedControlledScaffoldRuntimeAdapterImport");
-    expect(source).toContain("../../adapters/project-development-feedback/controlled-scaffold-intake/index.js");
+    expect(source).not.toContain(obsoleteAllowlistName);
+    expect(source).not.toContain(obsoleteAdapterImport);
+    expect(runtimeImports.some((path) => /\badapters\b/.test(path))).toBe(false);
+    expect(runtimeImports).toContain(CONTROLLED_SCAFFOLD_RUNTIME_INTAKE_IMPORT);
   });
 
   describe("controlled scaffold structure guard", () => {
     it("keeps current ownership imports locked during v0.66 inventory", async () => {
       const runtimeImports = extractImports(await readFile(CONTROLLED_SCAFFOLD_RUNTIME_RUN_SOURCE, "utf8"));
-      expect(runtimeImports.filter((path) => /\badapters\b/.test(path))).toEqual([
-        CONTROLLED_SCAFFOLD_ALLOWED_RUNTIME_ADAPTER_IMPORT
-      ]);
+      expect(runtimeImports.some((path) => /\badapters\b/.test(path))).toBe(false);
+      expect(runtimeImports).toContain(CONTROLLED_SCAFFOLD_RUNTIME_INTAKE_IMPORT);
 
       const policyImports = extractImports(await readFile(CONTROLLED_SCAFFOLD_RESUME_SOURCE, "utf8"));
       expect(policyImports.some((path) => /\badapters\b/.test(path))).toBe(false);
@@ -121,6 +135,12 @@ describe("architecture boundary tests", () => {
     });
 
     it("keeps implementation modules importing controlled scaffold DTO shapes from contracts", async () => {
+      expect(extractImports(await readFile(CONTROLLED_SCAFFOLD_RUNTIME_RUN_SOURCE, "utf8"))).toContain(
+        CONTROLLED_SCAFFOLD_RUNTIME_INTAKE_CONTRACT_IMPORT
+      );
+      expect(extractImports(await readFile(CONTROLLED_SCAFFOLD_RUNTIME_INTAKE_SOURCE, "utf8"))).toContain(
+        CONTROLLED_SCAFFOLD_RUNTIME_INTAKE_CONTRACT_IMPORT
+      );
       expect(extractImports(await readFile(CONTROLLED_SCAFFOLD_INTAKE_SOURCE, "utf8"))).toContain(
         CONTROLLED_SCAFFOLD_INTAKE_CONTRACT_IMPORT
       );
@@ -136,9 +156,12 @@ describe("architecture boundary tests", () => {
     });
 
     it("keeps controlled scaffold adapter implementation imports out of DTO ownership", async () => {
+      const intakeImports = extractImports(await readFile(CONTROLLED_SCAFFOLD_INTAKE_SOURCE, "utf8"));
       const packetImports = extractImports(await readFile(CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_SOURCE, "utf8"));
       const summaryImports = extractImports(await readFile(CONTROLLED_SCAFFOLD_REVIEW_SUMMARY_SOURCE, "utf8"));
 
+      expect(intakeImports).toContain(CONTROLLED_SCAFFOLD_ADAPTER_INTAKE_RUNTIME_IMPORT);
+      expect(intakeImports).not.toContain("../../../policy/project-development-feedback/controlled-scaffold-resume.js");
       expect(packetImports).not.toContain("../../../policy/project-development-feedback/controlled-scaffold-resume.js");
       expect(summaryImports).not.toContain("../../../policy/project-development-feedback/controlled-scaffold-resume.js");
       expect(summaryImports).not.toContain("../controlled-scaffold-dry-run-packet/index.js");
@@ -162,7 +185,7 @@ describe("architecture boundary tests", () => {
     });
 
     it("keeps host projection sources free of command, file, and public proof artifact behavior", async () => {
-      for (const sourcePath of CONTROLLED_SCAFFOLD_HOST_PROJECTION_SOURCES) {
+      for (const sourcePath of CONTROLLED_SCAFFOLD_NO_SOURCE_BEHAVIOR_SOURCES) {
         const source = await readFile(sourcePath, "utf8");
         expect(source).not.toMatch(/\b(readFile|writeFile|mkdir|readdir|stat|rm|rename)\b/);
         expect(source).not.toMatch(/\b(exec|spawn|fork|execFile)\b/);
@@ -281,18 +304,8 @@ describe("architecture boundary tests", () => {
     const runtimeFiles = await getFilesRecursively(join(srcRoot, "runtime"));
     const policyFiles = await getFilesRecursively(join(srcRoot, "policy"));
 
-    const controlledScaffoldRuntimeRunPath = join(srcRoot, "runtime", "project-development-feedback", "controlled-scaffold-run.ts");
-    const allowedControlledScaffoldRuntimeAdapterImport = "../../adapters/project-development-feedback/controlled-scaffold-intake/index.js";
-
-    // src/runtime must not import adapters except the v0.62 in-memory controlled scaffold run,
-    // which composes the v0.61 adapter-owned compact intake by contract.
+    // src/runtime must not import adapters.
     for (const f of runtimeFiles) {
-      if (f === controlledScaffoldRuntimeRunPath) {
-        const imports = extractImports(await readFile(f, "utf8"));
-        const adapterImports = imports.filter((path) => /\badapters\b/.test(path));
-        expect(adapterImports).toEqual([allowedControlledScaffoldRuntimeAdapterImport]);
-        continue;
-      }
       await checkForbiddenImport(f, /\badapters\b/g, "Runtime must not import adapters");
     }
 

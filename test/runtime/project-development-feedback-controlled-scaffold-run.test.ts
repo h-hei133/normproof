@@ -45,7 +45,7 @@ import {
 } from "../../src/contracts/proof/project-development-feedback/controlled-scaffold-intake-contracts/index.js";
 import {
   buildControlledScaffoldInputFromAdapterIntake
-} from "../../src/adapters/project-development-feedback/controlled-scaffold-intake/index.js";
+} from "../../src/runtime/project-development-feedback/controlled-scaffold-intake.js";
 import {
   PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION
 } from "../../src/contracts/proof/project-development-feedback/controlled-scaffold-runtime-run-contracts/index.js";

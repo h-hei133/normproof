@@ -110,8 +110,10 @@ unchanged.
 v0.66 starts the controlled scaffold structure cleanup line. v0.66.0 was inventory and
 boundary planning only. v0.66.0 does not move implementation code.
 v0.66.1 preserves behavior and only moves stable shapes and version constants into contract ownership.
-v0.66.2 is the active adapter import boundary cleanup step.
+v0.66.3 is the active runtime adapter exception removal step.
 v0.66.2 preserves behavior and only locks controlled scaffold adapter import boundaries.
+v0.66.3 preserves behavior and only removes the controlled scaffold runtime adapter exception.
+runtime no longer imports adapters after v0.66.3.
 
 The v0.60 through v0.65 controlled scaffold chain is:
 
@@ -149,8 +151,8 @@ later v0.66 work must preserve behavior, public artifact names, benchmark totals
 software benchmark totals stay 6/2/3/1.
 cross-domain benchmark totals stay 23/4/18/1.
 
-The current runtime-to-intake adapter exception remains exact through v0.66.2 and remains
-until v0.66.3. Later v0.66 versions should remove temporary implementation-layer DTO
+The previous runtime-to-intake adapter exception remains documented through v0.66.2 and is
+removed in v0.66.3. Later v0.66 versions should remove temporary implementation-layer DTO
 imports after contract extraction, not by widening policy, runtime, adapter, or contract
 ownership.
 
