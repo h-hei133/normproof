@@ -14,6 +14,9 @@ import {
   type HostFeedbackSession,
   type HostFeedbackStepResult,
   type HostFeedbackStepSubmission,
+  type HostResumeProtocolResult,
+  type HostResumeResponseEnvelope,
+  type HostResumeSessionEnvelope,
   type HostResumePolicy,
   type HostStepRequest,
   type LoopStateSnapshot,
@@ -53,6 +56,9 @@ type _HostFeedbackSessionExport = HasExport<HostFeedbackSession>;
 type _HostFeedbackStepSubmissionExport = HasExport<HostFeedbackStepSubmission>;
 type _HostFeedbackStepResultExport = HasExport<HostFeedbackStepResult>;
 type _HostFeedbackRetrySubmissionExport = HasExport<HostFeedbackRetrySubmission>;
+type _HostResumeSessionEnvelopeExport = HasExport<HostResumeSessionEnvelope>;
+type _HostResumeResponseEnvelopeExport = HasExport<HostResumeResponseEnvelope>;
+type _HostResumeProtocolResultExport = HasExport<HostResumeProtocolResult>;
 type _EvidenceHandoffBundleExport = HasExport<EvidenceHandoffBundle>;
 type _ProjectDevelopmentSourceBackedDogfoodScenarioV2ResultExport = HasExport<ProjectDevelopmentSourceBackedDogfoodScenarioV2Result>;
 type _ProjectDevelopmentActiveIntegrationDecisionResultExport = HasExport<ProjectDevelopmentActiveIntegrationDecisionResult>;
@@ -84,6 +90,7 @@ const REQUIRED_SECTIONS = [
   "Active Integration Decision Capability",
   "Active Integration Design Proposal Capability",
   "Host Adapter Invocation Capability",
+  "Host Resume Protocol Capability",
   "Active Integration Replay Capability",
   "Runtime Safety Readiness Capability",
   "Controlled Scaffold Capability Chain",
@@ -117,6 +124,7 @@ const IMPLEMENTED_CAPABILITIES = [
   "ProjectDevelopmentActiveIntegrationDecisionGate",
   "ProjectDevelopmentActiveIntegrationDesignProposal",
   "ProjectDevelopmentHostAdapterInvocationContract",
+  "ProjectDevelopmentHostResumeProtocolContract",
   "ProjectDevelopmentActiveIntegrationReplayHarness",
   "ProjectDevelopmentRuntimeSafetyReadinessGate",
   "ProjectDevelopmentControlledActiveIntegrationScaffold",
@@ -132,7 +140,6 @@ const IMPLEMENTED_CAPABILITIES = [
 
 const NOT_IMPLEMENTED_CAPABILITIES = [
   "production active runtime loop",
-  "real host resume protocol",
   "real command execution adapter",
   "real file scanning adapter",
   "real file reading adapter",
@@ -259,6 +266,10 @@ describe("v0.67 - project-development feedback capability map", () => {
       "runProjectDevelopmentActiveIntegrationDecisionGate",
       "buildProjectDevelopmentActiveIntegrationDesignProposal",
       "validateProjectDevelopmentHostAdapterInvocation",
+      "validateHostResumeSessionEnvelope",
+      "validateHostResumeInstructionEnvelope",
+      "validateHostResumeResponseEnvelope",
+      "projectHostResumeProtocolResult",
       "runProjectDevelopmentActiveIntegrationReplayHarness",
       "runProjectDevelopmentRuntimeSafetyReadinessGate",
       "runProjectDevelopmentControlledActiveIntegrationScaffold",
@@ -277,6 +288,7 @@ describe("v0.67 - project-development feedback capability map", () => {
     expect(centralContracts.PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_VERSION).toBe("0.70");
     expect(centralContracts.PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_AUDIT_VERSION).toBe("0.71");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_SOURCE_BACKED_DOGFOOD_SCENARIO_V2_VERSION).toBe("0.71");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_HOST_RESUME_PROTOCOL_VERSION).toBe("0.72");
   });
 
   it("keeps the project-development feedback profile owning path corrected and present", async () => {

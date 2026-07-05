@@ -99,6 +99,12 @@ Allowed current levels: `proof-runtime`, `contract-level`, `test-harness`, `meta
 | --- | --- | --- | --- | --- | --- | --- |
 | ProjectDevelopmentHostAdapterInvocationContract | `src/contracts/proof/project-development-feedback/host-adapter-invocation-contracts/index.ts` | contract-level | implemented | Not a real host adapter invocation. | Invocation metadata is not proof evidence. | Reuse the validator for observation-batch contracts. |
 
+## Host Resume Protocol Capability
+
+| Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
+| --- | --- | --- | --- | --- | --- | --- |
+| ProjectDevelopmentHostResumeProtocolContract | `src/contracts/proof/project-development-feedback/host-resume-protocol-contracts/index.ts`, `test/contracts/project-development-feedback-host-resume-protocol-contracts.test.ts` | contract-level | implemented | Not production active runtime loop execution. | Resume protocol metadata is not proof evidence. | Reuse the validators, parsers, and pure projection for compact host resume metadata only. |
+
 ## Active Integration Replay Capability
 
 | Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
@@ -142,7 +148,6 @@ Allowed current levels: `proof-runtime`, `contract-level`, `test-harness`, `meta
 | Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
 | --- | --- | --- | --- | --- | --- | --- |
 | production active runtime loop | none | not-implemented | not implemented | No production active runtime loop exists. | No proof-surface role. | Build only after an approved contract expands runtime ownership. |
-| real host resume protocol | none | not-implemented | not implemented | No real host resume protocol exists. | No proof-surface role. | Keep using metadata-only resume projection until a contract changes. |
 | real command execution adapter | none | not-implemented | not implemented | No real command execution adapter exists for project-development feedback. | No proof-surface role. | Do not treat adapter-shell harnesses as command execution. |
 | real file scanning adapter | none | not-implemented | not implemented | No real file scanning adapter exists for project-development feedback. | No proof-surface role. | Keep file state outside controlled scaffold metadata. |
 | real file reading adapter | none | not-implemented | not implemented | No real file reading adapter exists for project-development feedback. | No proof-surface role. | Evidence content loading remains owned by existing proof paths. |

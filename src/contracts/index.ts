@@ -335,6 +335,28 @@ export {
 } from "./proof/project-development-feedback/host-adapter-invocation-contracts/index.js";
 
 export {
+  HOST_RESUME_PROTOCOL_CONTRACT_NAME,
+  PROJECT_DEVELOPMENT_FEEDBACK_HOST_RESUME_PROTOCOL_VERSION,
+  type HostResumeResponseStatus,
+  type HostResumeResponseItemStatus,
+  type HostResumeProtocolResultStatus,
+  type HostResumeSessionEnvelope,
+  type HostResumeInstructionEnvelope,
+  type HostResumeResponseItem,
+  type HostResumeResponseEnvelope,
+  type HostResumeProtocolResult,
+  validateHostResumeSessionEnvelope,
+  validateHostResumeInstructionEnvelope,
+  validateHostResumeResponseEnvelope,
+  validateHostResumeProtocolResult,
+  parseHostResumeSessionEnvelopeText,
+  parseHostResumeInstructionEnvelopeText,
+  parseHostResumeResponseEnvelopeText,
+  parseHostResumeProtocolResultText,
+  projectHostResumeProtocolResult
+} from "./proof/project-development-feedback/host-resume-protocol-contracts/index.js";
+
+export {
   PROJECT_DEVELOPMENT_FEEDBACK_ACTIVE_INTEGRATION_REPLAY_HARNESS_VERSION,
   type ActiveIntegrationReplayStatus,
   type ActiveIntegrationReplayEventKind,
