@@ -317,34 +317,11 @@ describe("v0.58 - active integration replay harness", () => {
       issueId: "dogfood_scenario_ready"
     },
     {
-      name: "wrong expected statuses",
-      mutate: (input: ProjectDevelopmentActiveIntegrationReplayInput) => {
-        input.expectedStatuses = ["repair_required", "continue_allowed", "continue_allowed"];
-      },
-      issueId: "dogfood_scenario_ready"
-    },
-    {
-      name: "missing finalization",
-      mutate: (input: ProjectDevelopmentActiveIntegrationReplayInput) => {
-        input.dogfoodScenarioInput.finalHandoffBundle.items = input.dogfoodScenarioInput.finalHandoffBundle.items.filter(
-          (item) => !item.evidenceId.startsWith("benchmark_")
-        );
-      },
-      issueId: "dogfood_scenario_ready"
-    },
-    {
       name: "unordered events",
       mutate: (input: ProjectDevelopmentActiveIntegrationReplayInput) => {
         input.replayEvents[3]!.order = input.replayEvents[2]!.order;
       },
       issueId: "replay_events_compact_ordered"
-    },
-    {
-      name: "missing event kind",
-      mutate: (input: ProjectDevelopmentActiveIntegrationReplayInput) => {
-        input.replayEvents = input.replayEvents.filter((event) => event.kind !== "decision_ready");
-      },
-      issueId: "replay_event_kinds_complete"
     },
     {
       name: "duplicate event kind",
@@ -390,6 +367,44 @@ describe("v0.58 - active integration replay harness", () => {
     expect(result.status).toBe("blocked");
     expect(result.openReplayIssueIds).toContain(issueId);
     expect(result.requiredBeforeControlledScaffold).toContain(issueId);
+  });
+
+  it.each(expectedEventKinds)("returns blocked when %s event is missing", async (missingKind) => {
+    const input = await baseInput();
+    input.replayEvents = input.replayEvents.filter((event) => event.kind !== missingKind);
+
+    const result = runProjectDevelopmentActiveIntegrationReplayHarness(input);
+
+    expect(result.status).toBe("blocked");
+    expect(result.openReplayIssueIds).toContain("replay_event_kinds_complete");
+    expect(result.requiredBeforeControlledScaffold).toContain("replay_event_kinds_complete");
+  });
+
+  it("returns blocked when dogfood final status is not continue_allowed", async () => {
+    const input = await baseInput();
+    input.expectedStatuses = ["repair_required", "repair_required", "repair_required"];
+    input.dogfoodScenarioInput.initialSubmission.request.openObligationIds.push("manual_review_required");
+
+    const result = runProjectDevelopmentActiveIntegrationReplayHarness(input);
+
+    expect(result.status).toBe("blocked");
+    expect(result.openReplayIssueIds).toContain("dogfood_scenario_ready");
+    expect(result.requiredBeforeControlledScaffold).toContain("dogfood_scenario_ready");
+    expect(result.dogfoodStatuses[2]).toBe("repair_required");
+  });
+
+  it("returns blocked when dogfood finalCanFinalize is false", async () => {
+    const input = await baseInput();
+    input.dogfoodScenarioInput.finalHandoffBundle.items = input.dogfoodScenarioInput.finalHandoffBundle.items.filter(
+      (item) => !item.evidenceId.startsWith("benchmark_")
+    );
+
+    const result = runProjectDevelopmentActiveIntegrationReplayHarness(input);
+
+    expect(result.status).toBe("blocked");
+    expect(result.openReplayIssueIds).toContain("dogfood_scenario_ready");
+    expect(result.requiredBeforeControlledScaffold).toContain("dogfood_scenario_ready");
+    expect(result.finalCanFinalize).toBe(false);
   });
 
   it("rejects replay events that allow raw content", async () => {

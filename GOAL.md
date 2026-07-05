@@ -1,8 +1,8 @@
-# v0.58 Goal: Active Integration Replay Harness
+# v0.58.1 Goal: Active Integration Replay Harness Test Cleanup
 
-NormProof v0.58 should add an active integration replay harness for project development feedback.
+NormProof v0.58.1 should add focused test cleanup for the v0.58 active integration replay harness.
 
-This milestone proves that the v0.56 design proposal and v0.57 host adapter invocation contract can be replayed through the existing compact feedback path.
+This is a tiny cleanup patch.
 
 This is not active integration.
 
@@ -10,33 +10,18 @@ This is not active loop execution.
 
 1. Purpose
 
-The project now has:
+v0.58 added the active integration replay harness and it was accepted.
 
-- host feedback contracts
-- project development feedback profile
-- packet builder
-- exchange harness
-- loop harness
-- adapter boundary contract
-- evidence handoff contract
-- adapter shell harness
-- self-development dogfood scenario
-- active integration decision gate
-- active integration design proposal
-- host adapter invocation contract
+Two small test coverage notes remain:
 
-The next step is not to connect runtime.
+- every required replay event kind should have an explicit missing-kind blocked test
+- dogfood final status and finalCanFinalize blocked behavior should be tested as separate focused cases
 
-The next step is to add a pure replay harness that checks a compact event sequence.
+v0.58.1 should fix these without adding new replay harness behavior.
 
-The replay harness should answer:
+Do not add runtime integration.
 
-- can a design_ready proposal be accepted
-- can an invocation_ready adapter contract be accepted
-- can compact replay events preserve session, run, and loop identity
-- can replay steps connect invocation metadata to existing dogfood feedback shell behavior
-- can replay prove repair_required, repair_required, continue_allowed without real execution
-- can replay metadata stay outside proof surfaces
+Keep the replay harness version at 0.58.
 
 2. Hard Boundaries
 
@@ -88,69 +73,17 @@ Do not add a server, daemon, database, User Interface, network service, or heavy
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Replay Harness Module
+3. Required Cleanup
 
-Add a pure active integration replay harness module.
+Update GOAL.md to this v0.58.1 goal and include it in the commit.
 
-Suggested path:
+Update the existing v0.58 replay harness tests.
 
-- src/contracts/proof/project-development-feedback/active-integration-replay-harness/index.ts
+Suggested test file:
 
-Add central export if consistent with existing contract exports.
+- test/contracts/project-development-feedback-active-integration-replay-harness.test.ts
 
-Expose:
-
-- PROJECT_DEVELOPMENT_FEEDBACK_ACTIVE_INTEGRATION_REPLAY_HARNESS_VERSION
-- ActiveIntegrationReplayStatus
-- ActiveIntegrationReplayEventKind
-- ActiveIntegrationReplayEvent
-- ProjectDevelopmentActiveIntegrationReplayInput
-- ProjectDevelopmentActiveIntegrationReplayResult
-- runProjectDevelopmentActiveIntegrationReplayHarness
-
-Use replay harness version 0.58.
-
-4. Required Input Shape
-
-ProjectDevelopmentActiveIntegrationReplayInput should include:
-
-- replayVersion
-- designProposalResult
-- invocationInput
-- dogfoodScenarioInput
-- replayEvents
-- expectedStatuses
-- createdAt
-- noRuntimeProofBehavior
-
-Rules:
-
-- replayVersion must be 0.58
-- designProposalResult must be from v0.56 and status design_ready
-- invocationInput must validate with v0.57 host adapter invocation contract and produce invocation_ready
-- dogfoodScenarioInput must validate through existing self-development dogfood scenario behavior
-- replayEvents must be compact, ordered, and non-empty
-- expectedStatuses must be repair_required, repair_required, continue_allowed
-- createdAt must be ISO timestamp with timezone marker
-- noRuntimeProofBehavior must be true
-
-5. Required Event Shape
-
-ActiveIntegrationReplayEvent should include:
-
-- eventId
-- order
-- kind
-- sessionId
-- runId
-- loopId
-- relatedId
-- compactSummary
-- rawContentAllowed
-- createdAt
-- noRuntimeProofBehavior
-
-Allowed event kinds:
+Add explicit missing-kind blocked tests for every required replay event kind:
 
 - design_proposal_ready
 - adapter_invocation_ready
@@ -161,95 +94,47 @@ Allowed event kinds:
 - dogfood_final_continue
 - decision_ready
 
-Rules:
+Each case should produce:
 
-- eventId must be compact
-- order must be positive integer
-- event order must strictly increase
-- kind must be one of the allowed event kinds
-- sessionId, runId, and loopId must match the invocation input and dogfood scenario session
-- relatedId must be compact
-- compactSummary must be compact
-- rawContentAllowed must be false
-- createdAt must be ISO timestamp with timezone marker
-- noRuntimeProofBehavior must be true
-- every required event kind must appear exactly once
+- status blocked
+- openReplayIssueIds includes replay_event_kinds_complete
+- requiredBeforeControlledScaffold includes replay_event_kinds_complete
 
-6. Required Result Shape
+Also split dogfood final behavior into focused tests:
 
-ProjectDevelopmentActiveIntegrationReplayResult should include:
+- dogfood final status not continue_allowed produces blocked with dogfood_scenario_ready
+- dogfood finalCanFinalize false produces blocked with dogfood_scenario_ready
 
-- replayVersion
-- status
-- acceptedDesignProposalVersion
-- acceptedInvocationVersion
-- eventIds
-- replayGateIds
-- openReplayIssueIds
-- dogfoodStatuses
-- finalCanFinalize
-- requiredBeforeControlledScaffold
-- noRuntimeProofBehavior
+It is acceptable to create these dogfood failures by mutating compact fixture input, as long as no real command execution or file scan is added.
 
-Allowed status values:
+4. Version Handling
 
-- replay_ready
-- blocked
+Keep PROJECT_DEVELOPMENT_FEEDBACK_ACTIVE_INTEGRATION_REPLAY_HARNESS_VERSION as 0.58.
 
-Rules:
+Do not bump to 0.58.1.
 
-- replay_ready requires no openReplayIssueIds
-- blocked requires at least one openReplayIssueId
-- acceptedDesignProposalVersion must be 0.56
-- acceptedInvocationVersion must be 0.57
-- dogfoodStatuses must be repair_required, repair_required, continue_allowed
-- finalCanFinalize must be true for replay_ready
-- requiredBeforeControlledScaffold must be non-empty for replay_ready
-- noRuntimeProofBehavior must be true
+This is a commit-level cleanup, not a new capability version.
 
-7. Required Replay Checks
+5. No Behavior Change
 
-The harness should check:
+Do not change active integration replay harness implementation unless tests reveal a real issue.
 
-- design proposal is design_ready
-- invocation validation returns invocation_ready
-- replay events are compact and ordered
-- replay events include all required event kinds exactly once
-- replay event sessionId, runId, and loopId match invocation input and dogfood session
-- dogfood scenario returns repair_required, repair_required, continue_allowed
-- dogfood finalCanFinalize is true
-- replay does not execute commands
-- replay does not scan files
-- replay does not read real diff
-- replay does not write ledger proof surface
-- replay metadata remains excluded from proof surfaces
-- noRuntimeProofBehavior is true throughout
+Do not add new status values.
 
-8. Direction Docs
+Do not change result shape.
 
-Update direction docs if needed.
+Do not change required replay event kinds.
 
-The direction docs should identify:
+Do not change dogfood expected statuses.
 
-- v0.57 as Host Adapter Invocation Contract
-- v0.58 as Active Integration Replay Harness
+Do not change requiredBeforeControlledScaffold behavior.
 
-Do not broadly rewrite docs.
+6. Required Tests
 
-Do not authorize runtime integration.
+Add or update focused tests proving:
 
-9. Required Tests
-
-Add focused tests proving:
-
-- replay harness version is 0.58
-- central export exists
-- design_ready proposal plus invocation_ready input plus valid dogfood scenario produces replay_ready
-- blocked design proposal produces blocked
-- invocation input that validates to blocked produces blocked
-- bad replay version rejected
-- unordered replay events rejected
-- duplicate replay event kind rejected
+- replay harness version remains 0.58
+- ready path still returns replay_ready
 - missing design_proposal_ready event produces blocked
 - missing adapter_invocation_ready event produces blocked
 - missing observation_batch_ready event produces blocked
@@ -258,51 +143,28 @@ Add focused tests proving:
 - missing dogfood_after_typecheck_repair event produces blocked
 - missing dogfood_final_continue event produces blocked
 - missing decision_ready event produces blocked
-- replay event session mismatch produces blocked
-- replay event run mismatch produces blocked
-- replay event loop mismatch produces blocked
-- replay event rawContentAllowed true rejected
+- duplicate replay event kind remains covered
+- unordered replay event remains covered
+- replay event rawContentAllowed true remains rejected
 - dogfood final status not continue_allowed produces blocked
 - dogfood finalCanFinalize false produces blocked
-- replay result requiredBeforeControlledScaffold is non-empty for replay_ready
-- direction docs file identifies v0.58 as Active Integration Replay Harness
-- direction docs file still identifies v0.57 as Host Adapter Invocation Contract
-- replay metadata excluded from tracked proof surface fixture
 - tests do not read ignored generated benchmark artifacts
 - tests do not import or run benchmark runners as hidden setup
 - benchmark totals remain stable
+- direction docs still identify v0.58 as Active Integration Replay Harness
 - replay harness does not mutate input
 
-10. Proof Surface Exclusion
+7. Proof Surface
 
-Use the tracked proof surface fixture added in v0.50.
+No new proof surface fixture is required.
+
+Keep existing proof-surface exclusion tests passing.
+
+Do not weaken forbidden id coverage.
 
 Do not read test/benchmark/generated.
 
-Forbidden ids should include:
-
-- active integration replay harness version
-- active integration design proposal version
-- host adapter invocation version
-- replay event ids
-- replay event related ids
-- replay gate ids
-- open replay issue ids
-- invocation id
-- observation batch id
-- submission mapping id
-- session id
-- run id
-- loop id
-
-Verify absence from:
-
-- ledger evidenceRegistry
-- ledger evidenceBindings
-- context bundle evidenceCards
-- context bundle requiredEvidence
-
-11. Verification
+8. Verification
 
 Before completion, run:
 
@@ -317,10 +179,10 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-12. Commit
+9. Commit
 
-Commit only after all required replay harness work is implemented and all verification commands pass.
+Commit only after all required test cleanup work is implemented and all verification commands pass.
 
 The final worktree and index must be clean after commit.
 
-Use a concise v0.58 active integration replay harness commit message.
+Use a concise v0.58.1 active integration replay harness test cleanup commit message.
