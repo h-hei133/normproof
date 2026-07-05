@@ -1,8 +1,8 @@
-# v0.66.0 Goal: Controlled Scaffold Structure Inventory And Boundary Plan
+# v0.66.1 Goal: Controlled Scaffold Contract Shape Extraction
 
-NormProof v0.66.0 should start the controlled scaffold structure cleanup line.
+NormProof v0.66.1 should extract stable controlled scaffold Data Transfer Object shapes and version constants into contract ownership.
 
-This is the first cleanup step in the v0.66 structure cleanup series.
+This is the second cleanup step in the v0.66 structure cleanup series.
 
 This is not a feature version.
 
@@ -14,22 +14,17 @@ This does not add a runtime verifier.
 
 1. Purpose
 
-v0.60 through v0.65 added a stable controlled scaffold chain:
+v0.66.0 documented the controlled scaffold structure cleanup plan.
 
-- controlled active integration scaffold
-- controlled scaffold intake
-- controlled scaffold runtime run
-- controlled scaffold host resume projection
-- controlled scaffold dry run packet
-- controlled scaffold review summary
+v0.66.1 should move stable controlled scaffold Data Transfer Object shapes and version constants into contracts.
 
-The chain is now accepted, but the structure baseline still needs a current inventory and cleanup plan for this chain.
+This version should prepare later import cleanup without changing behavior.
 
-v0.66.0 should document the current controlled scaffold ownership, record the structure cleanup plan, and add lightweight boundary guards for the upcoming cleanup work.
+Do not remove the current runtime-to-intake adapter exception in this version.
 
-Do not move implementation code in this version.
+Do not change builder behavior in this version.
 
-Do not change behavior in this version.
+Do not change result shapes in this version.
 
 2. Hard Boundaries
 
@@ -91,91 +86,161 @@ Do not add prohibited infrastructure categories or large packages.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Documentation Update
+3. Required Contract Modules
 
-Update STRUCTURE.md.
+Add contract-owned modules for stable controlled scaffold shapes.
 
-Add a v0.66 controlled scaffold structure cleanup section.
+Suggested files:
 
-The section must record:
+- src/contracts/proof/project-development-feedback/controlled-scaffold-intake-contracts/index.ts
+- src/contracts/proof/project-development-feedback/controlled-scaffold-resume-contracts/index.ts
+- src/contracts/proof/project-development-feedback/controlled-scaffold-dry-run-packet-contracts/index.ts
+- src/contracts/proof/project-development-feedback/controlled-scaffold-review-summary-contracts/index.ts
 
-- v0.60 through v0.65 controlled scaffold chain exists
-- contracts should own stable DTO shapes and version constants
-- policy should own resume projection decisions only
-- runtime should own in-memory orchestration only
-- adapters should own host-facing packaging only
-- tests should mirror stable source ownership
-- test helpers must not become hidden product owners
+Each module should own only stable version constants and Data Transfer Object shapes.
 
-Record the planned v0.66 cleanup order:
+No builder behavior should move into these modules unless it is already contract-safe metadata shape construction.
 
-- v0.66.0 structure inventory and boundary plan
-- v0.66.1 contract shape extraction
-- v0.66.2 adapter import boundary cleanup
-- v0.66.3 runtime adapter exception removal
-- v0.66.4 controlled scaffold test fixture consolidation
-- v0.66.5 final structure lock
+Contract modules must not import runtime.
 
-Record that v0.66.0 does not move implementation code.
+Contract modules must not import policy.
 
-Record that later v0.66 work must preserve behavior, public artifact names, benchmark totals, and proof-surface exclusions.
+Contract modules must not import adapters.
 
-4. Required Boundary Guard Update
+Contract modules must not import core.
+
+Contract modules may import other contract modules and safe utility types only when needed.
+
+4. Required Intake Contract Extraction
+
+Move stable intake version and shapes into contract ownership:
+
+- PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_INTAKE_VERSION
+- ControlledScaffoldIntakeStatus
+- ControlledScaffoldHostEnvelope
+- ControlledScaffoldIntakeInput
+- ControlledScaffoldIntakeResult
+
+Update the existing intake adapter to import these from contracts and re-export them if needed for current import compatibility.
+
+Do not change buildControlledScaffoldInputFromAdapterIntake behavior.
+
+Do not change intake gate ids.
+
+Do not change intake result shape.
+
+5. Required Resume Contract Extraction
+
+Move stable resume version and shapes into contract ownership:
+
+- PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RESUME_VERSION
+- ControlledScaffoldResumeStatus
+- ControlledScaffoldResumeActionKind
+- ControlledScaffoldResumeInstruction
+- ControlledScaffoldResumeInput
+- ControlledScaffoldResumeResult
+
+Update the existing resume policy module to import these from contracts and re-export them if needed for current import compatibility.
+
+Do not change buildControlledScaffoldHostResume behavior.
+
+Do not change action kinds.
+
+Do not change gate mapping.
+
+Do not change resume result shape.
+
+6. Required Dry Run Packet Contract Extraction
+
+Move stable dry run packet version and shapes into contract ownership:
+
+- PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_VERSION
+- ControlledScaffoldDryRunPacketStatus
+- ControlledScaffoldDryRunPacketInput
+- ControlledScaffoldDryRunPacketResult
+
+Update the existing dry run packet adapter to import these from contracts and re-export them if needed for current import compatibility.
+
+Do not change buildControlledScaffoldDryRunPacket behavior.
+
+Do not change packet gate ids.
+
+Do not change dry run packet result shape.
+
+7. Required Review Summary Contract Extraction
+
+Move stable review summary version and shapes into contract ownership:
+
+- PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_REVIEW_SUMMARY_VERSION
+- ControlledScaffoldReviewSummaryStatus
+- ControlledScaffoldReviewHostAction
+- ControlledScaffoldReviewSummaryInput
+- ControlledScaffoldReviewSummaryResult
+
+Update the existing review summary adapter to import these from contracts and re-export them if needed for current import compatibility.
+
+Do not change buildControlledScaffoldReviewSummary behavior.
+
+Do not change hostAction values.
+
+Do not change review summary result shape.
+
+8. Required Barrel Exports
+
+Update src/contracts/index.ts to export the new controlled scaffold contract modules.
+
+Keep existing public exports working.
+
+Do not remove existing implementation module exports unless all current tests and imports remain valid.
+
+9. Required Boundary Guards
 
 Update architecture-boundary tests.
 
-Suggested file:
+They should prove:
 
-- test/core/architecture-boundaries.test.ts
-
-Add a focused controlled scaffold structure guard section.
-
-For v0.66.0, the guard should document current known boundaries without moving code.
-
-It should verify:
-
-- controlled scaffold runtime-to-intake adapter exception remains exact
-- policy still must not import runtime
-- policy still must not import adapters
-- contracts still must not import runtime
-- contracts still must not import policy
-- contracts still must not import adapters
-- controlled scaffold review summary source still has no command, file access, or public proof artifact behavior
-- controlled scaffold dry run packet source still has no command, file access, or public proof artifact behavior
-- controlled scaffold resume source still has no command, file access, or public proof artifact behavior
-
-Add explicit comments or assertions that later v0.66 versions will remove temporary implementation-layer DTO imports after contract extraction.
+- new controlled scaffold contract modules do not import runtime
+- new controlled scaffold contract modules do not import policy
+- new controlled scaffold contract modules do not import adapters
+- new controlled scaffold contract modules do not import core
+- resume policy imports controlled scaffold resume types from contracts
+- dry run packet adapter imports controlled scaffold dry run packet types from contracts
+- review summary adapter imports controlled scaffold review summary types from contracts
+- current runtime-to-intake adapter exception remains exact for this version
+- implementation modules keep source behavior unchanged
 
 Do not weaken existing architecture-boundary tests.
 
-5. Required Tests
+10. Required Tests
 
-Update or add focused tests proving:
+Update focused tests proving:
 
-- STRUCTURE.md mentions v0.66.0
-- STRUCTURE.md lists v0.66.1 through v0.66.5 cleanup order
-- STRUCTURE.md records that v0.66.0 does not move implementation code
-- STRUCTURE.md records that contracts should own stable DTO shapes and version constants
-- architecture-boundary tests still protect policy from importing runtime
-- architecture-boundary tests still protect policy from importing adapters
-- architecture-boundary tests still protect contracts from importing runtime, policy, and adapters
-- existing runtime-to-intake adapter exception remains exact for now
-- no product behavior changed
+- intake version remains 0.61
+- resume version remains 0.63
+- dry run packet version remains 0.64
+- review summary version remains 0.65
+- existing intake behavior remains unchanged
+- existing resume behavior remains unchanged
+- existing dry run packet behavior remains unchanged
+- existing review summary behavior remains unchanged
+- contract modules export expected version constants and Data Transfer Object shapes
+- source behavior checks still pass
+- proof-surface exclusion tests still pass
 - benchmark totals remain stable
 - tests do not read ignored generated benchmark artifacts
 - tests do not import or run benchmark runners as hidden setup
 
-6. Direction Docs
+11. Structure Documentation
 
-Update direction docs only if needed.
+Update STRUCTURE.md minimally.
 
-If updated, keep it minimal.
+Mark v0.66.1 as the active contract shape extraction step.
 
-The direction docs should say v0.66 starts controlled scaffold structure cleanup and v0.66.0 is inventory plus boundary plan only.
+Keep the v0.66.2 through v0.66.5 plan intact.
 
-Do not authorize production runtime integration.
+Record that v0.66.1 preserves behavior and only moves stable shapes and version constants into contract ownership.
 
-7. Verification
+12. Verification
 
 Before completion, run:
 
@@ -190,10 +255,10 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-8. Commit
+13. Commit
 
-Commit only after all required structure inventory and boundary guard work is complete and all verification commands pass.
+Commit only after all required contract shape extraction work is complete and all verification commands pass.
 
 The final worktree and index must be clean after commit.
 
-Use a concise v0.66.0 controlled scaffold structure inventory commit message.
+Use a concise v0.66.1 controlled scaffold contract shape extraction commit message.

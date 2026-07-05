@@ -46,15 +46,34 @@ function extractImports(content: string): string[] {
 const CONTROLLED_SCAFFOLD_RUNTIME_RUN_SOURCE = resolve("src/runtime/project-development-feedback/controlled-scaffold-run.ts");
 const CONTROLLED_SCAFFOLD_ALLOWED_RUNTIME_ADAPTER_IMPORT =
   "../../adapters/project-development-feedback/controlled-scaffold-intake/index.js";
+const CONTROLLED_SCAFFOLD_INTAKE_SOURCE = resolve("src/adapters/project-development-feedback/controlled-scaffold-intake/index.ts");
 const CONTROLLED_SCAFFOLD_RESUME_SOURCE = resolve("src/policy/project-development-feedback/controlled-scaffold-resume.ts");
+const CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_SOURCE = resolve(
+  "src/adapters/project-development-feedback/controlled-scaffold-dry-run-packet/index.ts"
+);
+const CONTROLLED_SCAFFOLD_REVIEW_SUMMARY_SOURCE = resolve(
+  "src/adapters/project-development-feedback/controlled-scaffold-review-summary/index.ts"
+);
+const CONTROLLED_SCAFFOLD_INTAKE_CONTRACT_IMPORT =
+  "../../../contracts/proof/project-development-feedback/controlled-scaffold-intake-contracts/index.js";
+const CONTROLLED_SCAFFOLD_RESUME_CONTRACT_IMPORT =
+  "../../contracts/proof/project-development-feedback/controlled-scaffold-resume-contracts/index.js";
+const CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_CONTRACT_IMPORT =
+  "../../../contracts/proof/project-development-feedback/controlled-scaffold-dry-run-packet-contracts/index.js";
+const CONTROLLED_SCAFFOLD_REVIEW_SUMMARY_CONTRACT_IMPORT =
+  "../../../contracts/proof/project-development-feedback/controlled-scaffold-review-summary-contracts/index.js";
 const CONTROLLED_SCAFFOLD_CONTRACT_SOURCES = [
   resolve("src/contracts/proof/project-development-feedback/controlled-active-integration-scaffold/index.ts"),
-  resolve("src/contracts/proof/project-development-feedback/controlled-scaffold-runtime-run-contracts/index.ts")
+  resolve("src/contracts/proof/project-development-feedback/controlled-scaffold-runtime-run-contracts/index.ts"),
+  resolve("src/contracts/proof/project-development-feedback/controlled-scaffold-intake-contracts/index.ts"),
+  resolve("src/contracts/proof/project-development-feedback/controlled-scaffold-resume-contracts/index.ts"),
+  resolve("src/contracts/proof/project-development-feedback/controlled-scaffold-dry-run-packet-contracts/index.ts"),
+  resolve("src/contracts/proof/project-development-feedback/controlled-scaffold-review-summary-contracts/index.ts")
 ] as const;
 const CONTROLLED_SCAFFOLD_HOST_PROJECTION_SOURCES = [
   CONTROLLED_SCAFFOLD_RESUME_SOURCE,
-  resolve("src/adapters/project-development-feedback/controlled-scaffold-dry-run-packet/index.ts"),
-  resolve("src/adapters/project-development-feedback/controlled-scaffold-review-summary/index.ts")
+  CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_SOURCE,
+  CONTROLLED_SCAFFOLD_REVIEW_SUMMARY_SOURCE
 ] as const;
 const CONTROLLED_SCAFFOLD_TEST_SOURCES = [
   resolve("test/contracts/project-development-feedback-controlled-active-integration-scaffold.test.ts"),
@@ -92,6 +111,21 @@ describe("architecture boundary tests", () => {
         expect(contractImports.some((path) => /\bpolicy\b/.test(path))).toBe(false);
         expect(contractImports.some((path) => /(^|\/|\.\.\/)runtime\//.test(path))).toBe(false);
       }
+    });
+
+    it("keeps implementation modules importing controlled scaffold DTO shapes from contracts", async () => {
+      expect(extractImports(await readFile(CONTROLLED_SCAFFOLD_INTAKE_SOURCE, "utf8"))).toContain(
+        CONTROLLED_SCAFFOLD_INTAKE_CONTRACT_IMPORT
+      );
+      expect(extractImports(await readFile(CONTROLLED_SCAFFOLD_RESUME_SOURCE, "utf8"))).toContain(
+        CONTROLLED_SCAFFOLD_RESUME_CONTRACT_IMPORT
+      );
+      expect(extractImports(await readFile(CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_SOURCE, "utf8"))).toContain(
+        CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_CONTRACT_IMPORT
+      );
+      expect(extractImports(await readFile(CONTROLLED_SCAFFOLD_REVIEW_SUMMARY_SOURCE, "utf8"))).toContain(
+        CONTROLLED_SCAFFOLD_REVIEW_SUMMARY_CONTRACT_IMPORT
+      );
     });
 
     it("keeps host projection sources free of command, file, and public proof artifact behavior", async () => {
@@ -238,7 +272,7 @@ describe("architecture boundary tests", () => {
 
     // src/contracts must not import src/runtime
     for (const f of contractsFiles) {
-      await checkForbiddenImport(f, /\bruntime\b/g, "Contracts must not import runtime");
+      await checkForbiddenImport(f, /(^|\/|\.\.\/)runtime\//g, "Contracts must not import runtime");
     }
 
     // src/contracts must not import src/core

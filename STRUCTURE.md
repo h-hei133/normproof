@@ -107,9 +107,10 @@ unchanged.
 
 ## v0.66 Controlled Scaffold Structure Cleanup
 
-v0.66 starts the controlled scaffold structure cleanup line. v0.66.0 is inventory and
-boundary planning only. v0.66.0 does not move implementation code and does not change
-behavior.
+v0.66 starts the controlled scaffold structure cleanup line. v0.66.0 was inventory and
+boundary planning only. v0.66.0 does not move implementation code.
+v0.66.1 is the active contract shape extraction step.
+v0.66.1 preserves behavior and only moves stable shapes and version constants into contract ownership.
 
 The v0.60 through v0.65 controlled scaffold chain is:
 

@@ -6,9 +6,6 @@ import {
 import {
   PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_ACTIVE_INTEGRATION_SCAFFOLD_VERSION,
   runProjectDevelopmentControlledActiveIntegrationScaffold,
-  type ControlledScaffoldMapping,
-  type ControlledScaffoldMode,
-  type ControlledScaffoldObservationBatch,
   type ProjectDevelopmentControlledActiveIntegrationScaffoldInput
 } from "../../../contracts/proof/project-development-feedback/controlled-active-integration-scaffold/index.js";
 import {
@@ -16,40 +13,20 @@ import {
   validateProjectDevelopmentHostAdapterInvocation,
   type ProjectDevelopmentHostAdapterInvocationInput
 } from "../../../contracts/proof/project-development-feedback/host-adapter-invocation-contracts/index.js";
+import {
+  PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_INTAKE_VERSION,
+  type ControlledScaffoldHostEnvelope,
+  type ControlledScaffoldIntakeInput,
+  type ControlledScaffoldIntakeResult
+} from "../../../contracts/proof/project-development-feedback/controlled-scaffold-intake-contracts/index.js";
 
-export const PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_INTAKE_VERSION = "0.61";
-
-export type ControlledScaffoldIntakeStatus = "intake_ready" | "blocked";
-
-export type ControlledScaffoldHostEnvelope = {
-  envelopeId: string;
-  readinessResult: ProjectDevelopmentControlledActiveIntegrationScaffoldInput["readinessResult"];
-  invocationInput: ProjectDevelopmentHostAdapterInvocationInput;
-  replayInput: ProjectDevelopmentActiveIntegrationReplayInput;
-  scaffoldMode: ControlledScaffoldMode;
-  observationBatch: ControlledScaffoldObservationBatch;
-  scaffoldMapping: ControlledScaffoldMapping;
-  createdAt: string;
-  noRuntimeProofBehavior: boolean;
-};
-
-export type ControlledScaffoldIntakeInput = {
-  intakeVersion: typeof PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_INTAKE_VERSION;
-  hostEnvelope: ControlledScaffoldHostEnvelope;
-  createdAt: string;
-  noRuntimeProofBehavior: boolean;
-};
-
-export type ControlledScaffoldIntakeResult = {
-  intakeVersion: typeof PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_INTAKE_VERSION;
-  status: ControlledScaffoldIntakeStatus;
-  envelopeId: string;
-  scaffoldInput: ProjectDevelopmentControlledActiveIntegrationScaffoldInput;
-  intakeGateIds: string[];
-  openIntakeIssueIds: string[];
-  blockingReasons: string[];
-  noRuntimeProofBehavior: true;
-};
+export {
+  PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_INTAKE_VERSION,
+  type ControlledScaffoldHostEnvelope,
+  type ControlledScaffoldIntakeInput,
+  type ControlledScaffoldIntakeResult,
+  type ControlledScaffoldIntakeStatus
+} from "../../../contracts/proof/project-development-feedback/controlled-scaffold-intake-contracts/index.js";
 
 const COMPACT_IDENTIFIER = /^[a-z][a-z0-9_-]*$/;
 const ISO_TIMESTAMP_WITH_TZ = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;

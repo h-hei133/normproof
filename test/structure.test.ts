@@ -214,6 +214,8 @@ describe("structure baseline", () => {
       "tests mirror stable source ownership",
       "test helpers must not become hidden product owners",
       "v0.66.0 does not move implementation code",
+      "v0.66.1 is the active contract shape extraction step",
+      "v0.66.1 preserves behavior and only moves stable shapes and version constants into contract ownership",
       "later v0.66 work must preserve behavior, public artifact names, benchmark totals, and proof-surface exclusions",
       "software benchmark totals stay 6/2/3/1",
       "cross-domain benchmark totals stay 23/4/18/1"
