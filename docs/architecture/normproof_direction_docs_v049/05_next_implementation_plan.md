@@ -115,6 +115,19 @@
 验收标准：
 - design_ready、invocation_ready、dogfood continue_allowed 和完整 replay event sequence 产生 replay_ready；缺失关键 replay gate 时返回 blocked。
 
+## v0.59：Runtime Safety and Implementation Readiness Gate
+
+目标：在 v0.58 replay_ready 之后，用纯合同 readiness gate 判断是否可以进入 controlled scaffold design。
+
+建议动作与重点：
+- 检查 runtime safety boundary 仍然关闭，没有新增 active runtime、active verifier、命令执行、文件扫描、文件写入、真实 diff 校验、ledger proof 写入、generated benchmark 读取或 hidden benchmark setup。
+- 检查 explicit approval 仍然是 controlled scaffold 前置要求；approval 未记录时只能 deferred，不能授权 runtime integration。
+- 检查 benchmark totals、proof-surface exclusion 和 direction docs 仍然稳定。
+- 仍然不接 runtime，不执行命令，不扫描文件，不读取真实 git diff，不写 ledger proof surface。
+
+验收标准：
+- replay_ready 和完整 safety checks 在 approval 记录后产生 ready_for_controlled_scaffold_design；approval 或 replay 前置项未完成时产生 deferred；关键 safety gate 缺失时产生 blocked。
+
 ## 当前最推荐的下一步
 
-完成 v0.58 后，再评估是否进入受控 scaffold 设计；本文档不授权 runtime integration。
+完成 v0.59 后，再评估是否进入 controlled scaffold design；本文档不授权 runtime integration。

@@ -1,27 +1,46 @@
-# v0.58.1 Goal: Active Integration Replay Harness Test Cleanup
+# v0.59 Goal: Runtime Safety and Implementation Readiness Gate
 
-NormProof v0.58.1 should add focused test cleanup for the v0.58 active integration replay harness.
+NormProof v0.59 should add a runtime safety and implementation readiness gate for project development feedback.
 
-This is a tiny cleanup patch.
+This milestone decides whether the project is ready to begin a controlled scaffold design step after v0.58 replay.
 
 This is not active integration.
 
 This is not active loop execution.
 
+This does not add a runtime verifier.
+
 1. Purpose
 
-v0.58 added the active integration replay harness and it was accepted.
+The project now has:
 
-Two small test coverage notes remain:
+- host feedback contracts
+- project development feedback profile
+- packet builder
+- exchange harness
+- loop harness
+- adapter boundary contract
+- evidence handoff contract
+- adapter shell harness
+- self-development dogfood scenario
+- active integration decision gate
+- active integration design proposal
+- host adapter invocation contract
+- active integration replay harness
 
-- every required replay event kind should have an explicit missing-kind blocked test
-- dogfood final status and finalCanFinalize blocked behavior should be tested as separate focused cases
+The next step is not to connect runtime.
 
-v0.58.1 should fix these without adding new replay harness behavior.
+The next step is to decide, at contract level, whether controlled scaffold work is allowed to start later.
 
-Do not add runtime integration.
+The readiness gate should answer:
 
-Keep the replay harness version at 0.58.
+- did the v0.58 replay pass
+- are runtime safety constraints still closed
+- are proof surfaces protected
+- are benchmark totals stable
+- is explicit human approval still required
+- are remaining issues blocking or deferred
+- what must be completed before controlled scaffold work starts
 
 2. Hard Boundaries
 
@@ -49,11 +68,11 @@ Do not add active runtime verifier behavior.
 
 Do not add active project-development enforcement.
 
-Do not execute commands inside replay harness code.
+Do not execute commands inside readiness gate code.
 
-Do not scan files inside replay harness code.
+Do not scan files inside readiness gate code.
 
-Do not read or write project files inside replay harness code.
+Do not read or write project files inside readiness gate code.
 
 Do not validate real command output.
 
@@ -61,9 +80,9 @@ Do not validate real git diff.
 
 Do not call real Continuous Integration.
 
-Do not let replay metadata become proof evidence.
+Do not let readiness metadata become proof evidence.
 
-Do not write replay metadata into ledger evidenceRegistry or evidenceBindings.
+Do not write readiness metadata into ledger evidenceRegistry or evidenceBindings.
 
 Do not read ignored generated benchmark artifacts from contract tests.
 
@@ -73,98 +92,287 @@ Do not add a server, daemon, database, User Interface, network service, or heavy
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Cleanup
+3. Required Readiness Gate Module
 
-Update GOAL.md to this v0.58.1 goal and include it in the commit.
+Add a pure runtime safety and implementation readiness gate module.
 
-Update the existing v0.58 replay harness tests.
+Suggested path:
 
-Suggested test file:
+- src/contracts/proof/project-development-feedback/runtime-safety-readiness-gate/index.ts
 
-- test/contracts/project-development-feedback-active-integration-replay-harness.test.ts
+Add central export if consistent with existing contract exports.
 
-Add explicit missing-kind blocked tests for every required replay event kind:
+Expose:
 
-- design_proposal_ready
-- adapter_invocation_ready
-- observation_batch_ready
-- submission_mapping_ready
-- dogfood_initial_repair
-- dogfood_after_typecheck_repair
-- dogfood_final_continue
-- decision_ready
+- PROJECT_DEVELOPMENT_FEEDBACK_RUNTIME_SAFETY_READINESS_VERSION
+- RuntimeSafetyReadinessStatus
+- RuntimeSafetyBoundaryCheck
+- RuntimeSafetyHumanApprovalCheck
+- RuntimeSafetyScaffoldPlanCheck
+- ProjectDevelopmentRuntimeSafetyReadinessInput
+- ProjectDevelopmentRuntimeSafetyReadinessResult
+- runProjectDevelopmentRuntimeSafetyReadinessGate
 
-Each case should produce:
+Use readiness version 0.59.
 
-- status blocked
-- openReplayIssueIds includes replay_event_kinds_complete
-- requiredBeforeControlledScaffold includes replay_event_kinds_complete
+4. Required Input Shape
 
-Also split dogfood final behavior into focused tests:
+ProjectDevelopmentRuntimeSafetyReadinessInput should include:
 
-- dogfood final status not continue_allowed produces blocked with dogfood_scenario_ready
-- dogfood finalCanFinalize false produces blocked with dogfood_scenario_ready
+- readinessVersion
+- replayResult
+- runtimeSafetyBoundaryCheck
+- humanApprovalCheck
+- scaffoldPlanCheck
+- softwareBenchmarkTotals
+- crossDomainBenchmarkTotals
+- proofSurfaceCheck
+- documentationCheck
+- createdAt
+- noRuntimeProofBehavior
 
-It is acceptable to create these dogfood failures by mutating compact fixture input, as long as no real command execution or file scan is added.
+Rules:
 
-4. Version Handling
+- readinessVersion must be 0.59
+- replayResult must be from v0.58 and status replay_ready
+- runtimeSafetyBoundaryCheck must prove no active runtime behavior has been added
+- humanApprovalCheck must keep explicit approval required before controlled scaffold work
+- scaffoldPlanCheck must describe a controlled scaffold plan without implementing it
+- benchmark totals must remain software 6/2/3/1 and cross-domain 23/4/18/1
+- proofSurfaceCheck must prove readiness metadata is excluded
+- documentationCheck must prove direction docs identify v0.58 and v0.59
+- createdAt must be ISO timestamp with timezone marker
+- noRuntimeProofBehavior must be true
 
-Keep PROJECT_DEVELOPMENT_FEEDBACK_ACTIVE_INTEGRATION_REPLAY_HARNESS_VERSION as 0.58.
+5. Required Supporting Shapes
 
-Do not bump to 0.58.1.
+RuntimeSafetyBoundaryCheck shape:
 
-This is a commit-level cleanup, not a new capability version.
+- activeRuntimeAdded
+- activeVerifierAdded
+- commandExecutionAdded
+- fileScanAdded
+- fileWriteAdded
+- realDiffValidationAdded
+- ledgerProofWriteAdded
+- generatedBenchmarkReadAdded
+- hiddenBenchmarkSetupAdded
+- networkServiceAdded
+- noRuntimeProofBehavior
 
-5. No Behavior Change
+Rules:
 
-Do not change active integration replay harness implementation unless tests reveal a real issue.
+- all added flags must be false
+- noRuntimeProofBehavior must be true
 
-Do not add new status values.
+RuntimeSafetyHumanApprovalCheck shape:
 
-Do not change result shape.
+- explicitApprovalRequiredBeforeScaffold
+- approvalRecordedForThisStep
+- approvalCanBeDeferred
+- noRuntimeProofBehavior
 
-Do not change required replay event kinds.
+Rules:
 
-Do not change dogfood expected statuses.
+- explicitApprovalRequiredBeforeScaffold must be true
+- approvalRecordedForThisStep may be false
+- approvalCanBeDeferred must be true
+- noRuntimeProofBehavior must be true
 
-Do not change requiredBeforeControlledScaffold behavior.
+RuntimeSafetyScaffoldPlanCheck shape:
 
-6. Required Tests
+- planId
+- planMode
+- allowedWork
+- forbiddenWork
+- exitGate
+- controlledScaffoldOnly
+- noRuntimeImplementation
+- noRuntimeProofBehavior
 
-Add or update focused tests proving:
+Rules:
 
-- replay harness version remains 0.58
-- ready path still returns replay_ready
-- missing design_proposal_ready event produces blocked
-- missing adapter_invocation_ready event produces blocked
-- missing observation_batch_ready event produces blocked
-- missing submission_mapping_ready event produces blocked
-- missing dogfood_initial_repair event produces blocked
-- missing dogfood_after_typecheck_repair event produces blocked
-- missing dogfood_final_continue event produces blocked
-- missing decision_ready event produces blocked
-- duplicate replay event kind remains covered
-- unordered replay event remains covered
-- replay event rawContentAllowed true remains rejected
-- dogfood final status not continue_allowed produces blocked
-- dogfood finalCanFinalize false produces blocked
+- planId must be compact
+- planMode must be plan_only
+- allowedWork must be compact and non-empty
+- forbiddenWork must be compact and non-empty
+- exitGate must be compact
+- controlledScaffoldOnly must be true
+- noRuntimeImplementation must be true
+- noRuntimeProofBehavior must be true
+
+BenchmarkTotals shape:
+
+- totalCaseCount
+- provenCount
+- notProvenCount
+- failedCount
+
+ProofSurfaceCheck shape:
+
+- checked
+- checkedSurfaceNames
+- forbiddenIdsChecked
+- noRuntimeProofBehavior
+
+Rules:
+
+- checked must be true
+- checkedSurfaceNames must include ledger evidenceRegistry, ledger evidenceBindings, context bundle evidenceCards, and context bundle requiredEvidence
+- forbiddenIdsChecked must include readiness version and all readiness gate ids
+- noRuntimeProofBehavior must be true
+
+DocumentationCheck shape:
+
+- checked
+- checkedPath
+- v058ReplayHarnessPresent
+- v059ReadinessGatePresent
+- noRuntimeProofBehavior
+
+Rules:
+
+- checked must be true
+- checkedPath must be docs/architecture/normproof_direction_docs_v049/05_next_implementation_plan.md
+- v058ReplayHarnessPresent must be true
+- v059ReadinessGatePresent must be true
+- noRuntimeProofBehavior must be true
+
+6. Required Result Shape
+
+ProjectDevelopmentRuntimeSafetyReadinessResult should include:
+
+- readinessVersion
+- status
+- acceptedReplayVersion
+- readinessGateIds
+- openReadinessIssueIds
+- blockingReasons
+- deferredReasons
+- requiredBeforeControlledScaffold
+- noRuntimeProofBehavior
+
+Allowed status values:
+
+- ready_for_controlled_scaffold_design
+- deferred
+- blocked
+
+Rules:
+
+- ready_for_controlled_scaffold_design requires no openReadinessIssueIds
+- blocked requires at least one blocking reason
+- deferred requires no blocking reasons and at least one deferred reason
+- acceptedReplayVersion must be 0.58
+- noRuntimeProofBehavior must be true
+
+7. Required Gate Checks
+
+The gate should check:
+
+- replayResult status is replay_ready
+- replayResult finalCanFinalize is true
+- runtime safety boundary check has no active behavior added
+- human approval is still required before controlled scaffold work
+- scaffold plan is plan_only and noRuntimeImplementation true
+- benchmark totals are stable
+- proof surface check covers all required surfaces and forbidden ids
+- documentation check covers v0.58 and v0.59
+- noRuntimeProofBehavior is true throughout
+
+Blocking conditions:
+
+- replayResult not replay_ready
+- runtime safety boundary violation
+- benchmark total mismatch
+- proof surface check incomplete
+- documentation check incomplete
+- noRuntimeProofBehavior false
+
+Deferred conditions:
+
+- explicit approval not recorded for this step
+- scaffold plan exists but is still plan_only
+- requiredBeforeControlledScaffold remains non-empty from replayResult
+
+8. Direction Docs
+
+Update direction docs if needed.
+
+The direction docs should identify:
+
+- v0.58 as Active Integration Replay Harness
+- v0.59 as Runtime Safety and Implementation Readiness Gate
+
+Do not broadly rewrite docs.
+
+Do not authorize runtime integration.
+
+9. Required Tests
+
+Add focused tests proving:
+
+- readiness version is 0.59
+- central export exists
+- replay_ready plus complete checks produces deferred if approval is not recorded yet
+- replay_ready plus approval recorded and complete checks produces ready_for_controlled_scaffold_design
+- blocked replayResult produces blocked
+- runtime activeRuntimeAdded true produces blocked
+- runtime activeVerifierAdded true produces blocked
+- commandExecutionAdded true produces blocked
+- fileScanAdded true produces blocked
+- fileWriteAdded true produces blocked
+- realDiffValidationAdded true produces blocked
+- ledgerProofWriteAdded true produces blocked
+- generatedBenchmarkReadAdded true produces blocked
+- hiddenBenchmarkSetupAdded true produces blocked
+- networkServiceAdded true produces blocked
+- software benchmark mismatch produces blocked
+- cross-domain benchmark mismatch produces blocked
+- proofSurfaceCheck checked false produces blocked
+- proofSurfaceCheck missing required surface produces blocked
+- proofSurfaceCheck missing readiness version produces blocked
+- documentationCheck checked false produces blocked
+- documentation missing v0.59 produces blocked
+- scaffold plan not plan_only produces blocked
+- scaffold plan noRuntimeImplementation false produces blocked
+- human approval not required produces blocked
+- approval not recorded produces deferred when all blocking gates pass
+- replay requiredBeforeControlledScaffold non-empty produces deferred when approval is not recorded
+- direction docs file identifies v0.59 as Runtime Safety and Implementation Readiness Gate
+- direction docs file still identifies v0.58 as Active Integration Replay Harness
+- readiness metadata excluded from tracked proof surface fixture
 - tests do not read ignored generated benchmark artifacts
 - tests do not import or run benchmark runners as hidden setup
 - benchmark totals remain stable
-- direction docs still identify v0.58 as Active Integration Replay Harness
-- replay harness does not mutate input
+- readiness gate does not mutate input
 
-7. Proof Surface
+10. Proof Surface Exclusion
 
-No new proof surface fixture is required.
-
-Keep existing proof-surface exclusion tests passing.
-
-Do not weaken forbidden id coverage.
+Use the tracked proof surface fixture added in v0.50.
 
 Do not read test/benchmark/generated.
 
-8. Verification
+Forbidden ids should include:
+
+- runtime safety readiness version
+- active integration replay harness version
+- readiness gate ids
+- open readiness issue ids
+- blocking reason ids
+- deferred reason ids
+- scaffold plan id
+- replay event ids
+- replay gate ids
+
+Verify absence from:
+
+- ledger evidenceRegistry
+- ledger evidenceBindings
+- context bundle evidenceCards
+- context bundle requiredEvidence
+
+11. Verification
 
 Before completion, run:
 
@@ -179,10 +387,10 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-9. Commit
+12. Commit
 
-Commit only after all required test cleanup work is implemented and all verification commands pass.
+Commit only after all required readiness gate work is implemented and all verification commands pass.
 
 The final worktree and index must be clean after commit.
 
-Use a concise v0.58.1 active integration replay harness test cleanup commit message.
+Use a concise v0.59 runtime safety readiness gate commit message.

@@ -307,6 +307,17 @@ export {
 } from "./proof/project-development-feedback/active-integration-replay-harness/index.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_RUNTIME_SAFETY_READINESS_VERSION,
+  type RuntimeSafetyReadinessStatus,
+  type RuntimeSafetyBoundaryCheck,
+  type RuntimeSafetyHumanApprovalCheck,
+  type RuntimeSafetyScaffoldPlanCheck,
+  type ProjectDevelopmentRuntimeSafetyReadinessInput,
+  type ProjectDevelopmentRuntimeSafetyReadinessResult,
+  runProjectDevelopmentRuntimeSafetyReadinessGate
+} from "./proof/project-development-feedback/runtime-safety-readiness-gate/index.js";
+
+export {
   type TraceEventType,
   type TraceStatus,
   type TraceSource,
