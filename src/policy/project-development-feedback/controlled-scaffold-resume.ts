@@ -1,7 +1,7 @@
 import {
   PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION,
   type ControlledScaffoldRuntimeRunResult
-} from "../../runtime/project-development-feedback/controlled-scaffold-run.js";
+} from "../../contracts/proof/project-development-feedback/controlled-scaffold-runtime-run-contracts/index.js";
 
 export const PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RESUME_VERSION = "0.63" as const;
 
@@ -63,6 +63,7 @@ export type ControlledScaffoldResumeInstruction = {
   actionKind: ControlledScaffoldResumeActionKind;
   sourceGateIds: string[];
   compactSummary: string;
+  retryAllowed: true;
   rawContentAllowed: false;
   noRuntimeProofBehavior: true;
 };
@@ -78,10 +79,14 @@ export type ControlledScaffoldResumeResult = {
   resumeVersion: typeof PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RESUME_VERSION;
   status: ControlledScaffoldResumeStatus;
   acceptedRuntimeRunVersion: typeof PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION;
+  resumeInstructionIds: ControlledScaffoldResumeActionKind[];
   instructions: ControlledScaffoldResumeInstruction[];
   resumeGateIds: string[];
   openResumeIssueIds: string[];
   blockingReasons: string[];
+  sourceRuntimeGateIds: string[];
+  sourceIntakeGateIds: string[];
+  sourceScaffoldGateIds: string[];
   noRuntimeProofBehavior: true;
 };
 
@@ -115,12 +120,22 @@ function unique(values: string[]): string[] {
   return [...new Set(values)];
 }
 
-function collectSourceGateIds(result: ControlledScaffoldRuntimeRunResult): string[] {
+function collectRuntimeGateIds(result: ControlledScaffoldRuntimeRunResult): string[] {
   return unique([
     ...result.openRuntimeIssueIds,
-    ...result.blockingReasons,
+    ...result.blockingReasons
+  ]);
+}
+
+function collectIntakeGateIds(result: ControlledScaffoldRuntimeRunResult): string[] {
+  return unique([
     ...result.intakeResult.openIntakeIssueIds,
-    ...result.intakeResult.blockingReasons,
+    ...result.intakeResult.blockingReasons
+  ]);
+}
+
+function collectScaffoldGateIds(result: ControlledScaffoldRuntimeRunResult): string[] {
+  return unique([
     ...result.scaffoldResult.openScaffoldIssueIds,
     ...result.scaffoldResult.blockingReasons
   ]);
@@ -168,6 +183,7 @@ function buildInstructions(sourceGateIds: string[]): ControlledScaffoldResumeIns
       actionKind,
       sourceGateIds: unique(mappedGateIds),
       compactSummary: compactSummaryFor(actionKind),
+      retryAllowed: true,
       rawContentAllowed: false,
       noRuntimeProofBehavior: true
     }];
@@ -198,25 +214,37 @@ export function buildControlledScaffoldHostResume(input: ControlledScaffoldResum
       resumeVersion: PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RESUME_VERSION,
       status: "blocked",
       acceptedRuntimeRunVersion: PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION,
+      resumeInstructionIds: [],
       instructions: [],
       resumeGateIds,
       openResumeIssueIds,
       blockingReasons,
+      sourceRuntimeGateIds: [],
+      sourceIntakeGateIds: [],
+      sourceScaffoldGateIds: [],
       noRuntimeProofBehavior: true
     };
   }
 
-  const sourceGateIds = collectSourceGateIds(input.runtimeRunResult);
+  const sourceRuntimeGateIds = collectRuntimeGateIds(input.runtimeRunResult);
+  const sourceIntakeGateIds = collectIntakeGateIds(input.runtimeRunResult);
+  const sourceScaffoldGateIds = collectScaffoldGateIds(input.runtimeRunResult);
+  const sourceGateIds = unique([...sourceRuntimeGateIds, ...sourceIntakeGateIds, ...sourceScaffoldGateIds]);
   const instructions = input.runtimeRunResult.status === "blocked" ? buildInstructions(sourceGateIds) : [];
+  const resumeInstructionIds = instructions.map((instruction) => instruction.instructionId);
 
   return {
     resumeVersion: PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RESUME_VERSION,
     status: input.runtimeRunResult.status === "runtime_scaffold_ready" ? "no_resume_needed" : "resume_ready",
     acceptedRuntimeRunVersion: PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION,
+    resumeInstructionIds,
     instructions,
     resumeGateIds,
     openResumeIssueIds,
     blockingReasons,
+    sourceRuntimeGateIds,
+    sourceIntakeGateIds,
+    sourceScaffoldGateIds,
     noRuntimeProofBehavior: true
   };
 }

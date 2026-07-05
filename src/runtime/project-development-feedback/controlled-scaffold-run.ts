@@ -1,16 +1,23 @@
 import {
   PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_INTAKE_VERSION,
   buildControlledScaffoldInputFromAdapterIntake,
-  type ControlledScaffoldIntakeInput,
-  type ControlledScaffoldIntakeResult
+  type ControlledScaffoldIntakeInput
 } from "../../adapters/project-development-feedback/controlled-scaffold-intake/index.js";
 import {
   PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_ACTIVE_INTEGRATION_SCAFFOLD_VERSION,
-  runProjectDevelopmentControlledActiveIntegrationScaffold,
-  type ProjectDevelopmentControlledActiveIntegrationScaffoldResult
+  runProjectDevelopmentControlledActiveIntegrationScaffold
 } from "../../contracts/proof/project-development-feedback/controlled-active-integration-scaffold/index.js";
+import {
+  PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION,
+  type ControlledScaffoldRuntimeRunResult,
+  type ControlledScaffoldRuntimeRunStatus
+} from "../../contracts/proof/project-development-feedback/controlled-scaffold-runtime-run-contracts/index.js";
 
-export const PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION = "0.62" as const;
+export {
+  PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION,
+  type ControlledScaffoldRuntimeRunResult,
+  type ControlledScaffoldRuntimeRunStatus
+} from "../../contracts/proof/project-development-feedback/controlled-scaffold-runtime-run-contracts/index.js";
 
 const ISO_TIMESTAMP_WITH_TZ = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
@@ -25,26 +32,11 @@ const RUNTIME_GATES = {
   scaffoldNoRuntimeProofBehavior: "scaffold_no_runtime_proof_behavior"
 } as const;
 
-export type ControlledScaffoldRuntimeRunStatus = "runtime_scaffold_ready" | "blocked";
-
 export type ControlledScaffoldRuntimeRunInput = {
   runtimeRunVersion: typeof PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION;
   intakeInput: ControlledScaffoldIntakeInput;
   createdAt: string;
   noRuntimeProofBehavior: boolean;
-};
-
-export type ControlledScaffoldRuntimeRunResult = {
-  runtimeRunVersion: typeof PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION;
-  status: ControlledScaffoldRuntimeRunStatus;
-  acceptedIntakeVersion: typeof PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_INTAKE_VERSION;
-  acceptedScaffoldVersion: typeof PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_ACTIVE_INTEGRATION_SCAFFOLD_VERSION;
-  intakeResult: ControlledScaffoldIntakeResult;
-  scaffoldResult: ProjectDevelopmentControlledActiveIntegrationScaffoldResult;
-  runtimeGateIds: string[];
-  openRuntimeIssueIds: string[];
-  blockingReasons: string[];
-  noRuntimeProofBehavior: true;
 };
 
 function addGate(

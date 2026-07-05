@@ -330,6 +330,14 @@ export {
 } from "./proof/project-development-feedback/controlled-active-integration-scaffold/index.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION,
+  type ControlledScaffoldRuntimeRunStatus,
+  type ControlledScaffoldRuntimeRunSourceIntakeResult,
+  type ControlledScaffoldRuntimeRunSourceScaffoldResult,
+  type ControlledScaffoldRuntimeRunResult
+} from "./proof/project-development-feedback/controlled-scaffold-runtime-run-contracts/index.js";
+
+export {
   type TraceEventType,
   type TraceStatus,
   type TraceSource,

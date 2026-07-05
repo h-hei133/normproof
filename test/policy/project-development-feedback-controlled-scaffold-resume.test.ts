@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION,
   type ControlledScaffoldRuntimeRunResult
-} from "../../src/runtime/project-development-feedback/controlled-scaffold-run.js";
+} from "../../src/contracts/proof/project-development-feedback/controlled-scaffold-runtime-run-contracts/index.js";
 import {
   PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RESUME_VERSION,
   buildControlledScaffoldHostResume,
@@ -29,7 +29,14 @@ function runtimeResult(overrides: Partial<ControlledScaffoldRuntimeRunResult> = 
       scaffoldInput: {
         scaffoldVersion: "0.60",
         readinessResult: {} as ControlledScaffoldRuntimeRunResult["intakeResult"]["scaffoldInput"]["readinessResult"],
-        invocationInput: {} as ControlledScaffoldRuntimeRunResult["intakeResult"]["scaffoldInput"]["invocationInput"],
+        invocationInput: {
+          invocation: {
+            invocationId: "host_adapter_invocation_v057",
+            sessionId: "host_feedback_session_v063",
+            runId: "host_feedback_run_v063",
+            loopId: "host_feedback_loop_v063"
+          }
+        } as ControlledScaffoldRuntimeRunResult["intakeResult"]["scaffoldInput"]["invocationInput"],
         replayInput: {} as ControlledScaffoldRuntimeRunResult["intakeResult"]["scaffoldInput"]["replayInput"],
         scaffoldMode: "controlled_metadata_only",
         observationBatch: {
@@ -117,7 +124,11 @@ describe("v0.63 - controlled scaffold host resume projection", () => {
       resumeVersion: PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RESUME_VERSION,
       status: "no_resume_needed",
       acceptedRuntimeRunVersion: PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION,
+      resumeInstructionIds: [],
       instructions: [],
+      sourceRuntimeGateIds: [],
+      sourceIntakeGateIds: [],
+      sourceScaffoldGateIds: [],
       openResumeIssueIds: [],
       blockingReasons: [],
       noRuntimeProofBehavior: true
@@ -189,9 +200,30 @@ describe("v0.63 - controlled scaffold host resume projection", () => {
     for (const instruction of result.instructions) {
       expect(instruction.instructionId).toMatch(/^[a-z][a-z0-9_]*$/);
       expect(instruction.sourceGateIds.length).toBeGreaterThan(0);
+      expect(instruction.retryAllowed).toBe(true);
       expect(instruction.rawContentAllowed).toBe(false);
       expect(instruction.noRuntimeProofBehavior).toBe(true);
     }
+    expect(result.resumeInstructionIds).toEqual(result.instructions.map((instruction) => instruction.instructionId));
+    expect(result.sourceRuntimeGateIds).toEqual([
+      "runtime_run_version",
+      "runtime_created_at",
+      "runtime_no_runtime_proof_behavior",
+      "intake_ready",
+      "host_envelope_compact",
+      "readiness_ready",
+      "invocation_ready",
+      "replay_ready",
+      "observation_batch_compact",
+      "scaffold_mapping_compact",
+      "scaffold_ready",
+      "intake_scaffold_input_present",
+      "scaffold_mode_controlled_metadata_only",
+      "no_runtime_proof_behavior",
+      "unknown_gate"
+    ]);
+    expect(result.sourceIntakeGateIds).toEqual(["host_envelope_compact"]);
+    expect(result.sourceScaffoldGateIds).toEqual(["scaffold_mode_controlled_metadata_only"]);
     expect(new Set(result.instructions.map((instruction) => instruction.instructionId)).size).toBe(result.instructions.length);
     expect(result.instructions.find((instruction) => instruction.actionKind === "repair_runtime_envelope")?.sourceGateIds).toEqual([
       "runtime_run_version",
@@ -257,9 +289,24 @@ describe("v0.63 - controlled scaffold host resume projection", () => {
       ...result.resumeGateIds,
       ...result.openResumeIssueIds,
       ...result.blockingReasons,
+      ...result.resumeInstructionIds,
+      ...result.sourceRuntimeGateIds,
+      ...result.sourceIntakeGateIds,
+      ...result.sourceScaffoldGateIds,
       ...result.instructions.map((instruction) => instruction.instructionId),
       ...result.instructions.map((instruction) => instruction.actionKind),
-      ...result.instructions.flatMap((instruction) => instruction.sourceGateIds)
+      ...result.instructions.flatMap((instruction) => instruction.sourceGateIds),
+      input.runtimeRunResult.runtimeRunVersion,
+      input.runtimeRunResult.acceptedIntakeVersion,
+      input.runtimeRunResult.acceptedScaffoldVersion,
+      input.runtimeRunResult.intakeResult.envelopeId,
+      input.runtimeRunResult.intakeResult.scaffoldInput.observationBatch.batchId,
+      ...input.runtimeRunResult.intakeResult.scaffoldInput.observationBatch.observations.map((observation) => observation.observationId),
+      input.runtimeRunResult.intakeResult.scaffoldInput.scaffoldMapping.mappingId,
+      input.runtimeRunResult.intakeResult.scaffoldInput.invocationInput.invocation.invocationId,
+      input.runtimeRunResult.intakeResult.scaffoldInput.invocationInput.invocation.sessionId,
+      input.runtimeRunResult.intakeResult.scaffoldInput.invocationInput.invocation.runId,
+      input.runtimeRunResult.intakeResult.scaffoldInput.invocationInput.invocation.loopId
     ]);
 
     await expectFeedbackMetadataExcluded(forbiddenIds);

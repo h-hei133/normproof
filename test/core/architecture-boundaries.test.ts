@@ -190,6 +190,11 @@ describe("architecture boundary tests", () => {
       await checkForbiddenImport(f, /\badapters\b/g, "Policy must not import adapters");
     }
 
+    // src/policy must not import src/runtime
+    for (const f of policyFiles) {
+      await checkForbiddenImport(f, /(^|\/|\.\.\/)runtime\//g, "Policy must not import runtime");
+    }
+
     // pi-shadow adapter check file must not directly import norm-engine, proof-ledger, or enforcement policy
     const shadowCheckRunPath = join(srcRoot, "adapters", "pi-shadow", "check", "check-run.ts");
     await checkForbiddenImport(
