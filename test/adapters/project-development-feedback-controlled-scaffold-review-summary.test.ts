@@ -463,6 +463,7 @@ describe("v0.65 - controlled scaffold host review summary", () => {
       runtimeRunResult.acceptedIntakeVersion,
       runtimeRunResult.acceptedScaffoldVersion,
       result.summaryId,
+      packet.packetId,
       ...result.summaryGateIds,
       ...result.openSummaryIssueIds,
       ...result.blockingReasons,
