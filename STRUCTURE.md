@@ -110,10 +110,12 @@ unchanged.
 v0.66 starts the controlled scaffold structure cleanup line. v0.66.0 was inventory and
 boundary planning only. v0.66.0 does not move implementation code.
 v0.66.1 preserves behavior and only moves stable shapes and version constants into contract ownership.
-v0.66.3 is the active runtime adapter exception removal step.
+v0.66.4 is the active test fixture consolidation step.
 v0.66.2 preserves behavior and only locks controlled scaffold adapter import boundaries.
 v0.66.3 preserves behavior and only removes the controlled scaffold runtime adapter exception.
 runtime no longer imports adapters after v0.66.3.
+v0.66.4 preserves behavior and only consolidates controlled scaffold test fixtures.
+test fixtures must remain thin data builders and must not become hidden product owners.
 
 The v0.60 through v0.65 controlled scaffold chain is:
 

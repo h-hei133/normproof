@@ -1,8 +1,8 @@
-# v0.66.3 Goal: Controlled Scaffold Runtime Adapter Exception Removal
+# v0.66.4 Goal: Controlled Scaffold Test Fixture Consolidation
 
-NormProof v0.66.3 should remove the controlled scaffold runtime-to-intake adapter exception after v0.66.1 contract shape extraction and v0.66.2 adapter import boundary cleanup.
+NormProof v0.66.4 should consolidate repeated controlled scaffold test fixtures after v0.66.3 runtime adapter exception removal.
 
-This is the fourth cleanup step in the v0.66 structure cleanup series.
+This is the fifth cleanup step in the v0.66 structure cleanup series.
 
 This is not a feature version.
 
@@ -18,17 +18,17 @@ v0.66.1 moved stable controlled scaffold Data Transfer Object shapes and version
 
 v0.66.2 locked controlled scaffold adapter import boundaries.
 
-v0.66.3 should remove the remaining runtime import of the controlled scaffold intake adapter.
+v0.66.3 removed the runtime adapter exception.
 
-After v0.66.3, runtime must not import adapters.
+v0.66.4 should consolidate repeated controlled scaffold test fixture construction without changing product behavior.
 
-Runtime should consume contract-owned shapes and runtime-owned in-memory intake orchestration.
+The goal is to reduce duplicate test data setup while keeping tests explicit and trustworthy.
 
-Adapters may keep compatibility exports by calling runtime-owned orchestration when appropriate.
-
-Do not change builder behavior in this version.
+Do not change product source behavior in this version.
 
 Do not change result shapes in this version.
+
+Do not move production builders in this version.
 
 2. Hard Boundaries
 
@@ -90,53 +90,64 @@ Do not add prohibited infrastructure categories or large packages.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Runtime Boundary Cleanup
+3. Required Test Fixture Consolidation
 
-Remove the runtime import of the controlled scaffold intake adapter.
+Add a thin controlled scaffold test fixture module.
 
-Current runtime file to clean:
+Suggested file:
 
-- src/runtime/project-development-feedback/controlled-scaffold-run.ts
+- test/fixtures/project-development-feedback/controlled-scaffold.ts
 
-After cleanup, runtime source must not import any path containing src/adapters or an adapters path segment.
+The fixture module may provide stable baseline builders for:
 
-Suggested approach:
-
-- move the pure controlled scaffold intake builder behavior into runtime-owned code
-- keep the existing adapter intake module as a compatibility surface if current imports need it
-- adapter intake may re-export or call the runtime-owned pure builder
-- runtime run should import the runtime-owned pure builder and contract-owned intake shapes
-- contract-owned shapes and version constants remain in contracts
-
-Do not change the public builder name unless all current imports remain valid.
-
-Do not change buildControlledScaffoldInputFromAdapterIntake behavior.
-
-Do not change runControlledScaffoldRuntimeRun behavior.
-
-Do not change intake gates.
-
-Do not change runtime gates.
-
-Do not change status behavior.
-
-Do not change result shapes.
-
-4. Required Adapter Compatibility
-
-The existing intake adapter import surface should keep working unless all current tests and imports are safely updated.
-
-Suggested file to keep compatible:
-
-- src/adapters/project-development-feedback/controlled-scaffold-intake/index.ts
+- controlled scaffold intake input
+- controlled scaffold runtime run input
+- controlled scaffold resume input
+- controlled scaffold dry run packet input
+- controlled scaffold review summary input
+- clone utility if useful
 
 Rules:
 
-- adapter intake module may import runtime-owned pure builder
-- adapter intake module may re-export contract-owned intake shapes and version constants
-- adapter intake module must not add file access, command execution, or public proof artifact behavior
-- adapter intake module must not own runtime orchestration
-- adapter intake module must not decide proof truth
+- fixture builders only construct plain test objects
+- fixture builders may accept overrides
+- fixture builders must not decide expected status behavior
+- fixture builders must not duplicate gate evaluation logic
+- fixture builders must not call product builders
+- fixture builders must not call runtime run, resume, packet, or summary builders
+- fixture builders must not import adapter, policy, or runtime implementation modules
+- fixture builders should import stable Data Transfer Object shapes and version constants from contracts
+- fixture builders must not read files
+- fixture builders must not execute commands
+- fixture builders must not read benchmark generated outputs
+- fixture builders must not import benchmark runners
+- fixture builders must not write public proof artifacts
+
+4. Required Test Updates
+
+Update controlled scaffold tests to use the shared fixture builders where they currently repeat baseline object construction.
+
+Target tests may include:
+
+- test/adapters/project-development-feedback-controlled-scaffold-intake.test.ts
+- test/runtime/project-development-feedback-controlled-scaffold-run.test.ts
+- test/policy/project-development-feedback-controlled-scaffold-resume.test.ts
+- test/adapters/project-development-feedback-controlled-scaffold-dry-run-packet.test.ts
+- test/adapters/project-development-feedback-controlled-scaffold-review-summary.test.ts
+
+Keep tests explicit.
+
+Keep builder imports in tests that directly exercise builders.
+
+Do not move assertions into fixtures.
+
+Do not hide product behavior in fixtures.
+
+Do not weaken any existing assertions.
+
+Do not change proof-surface forbidden id coverage.
+
+Do not change benchmark total assertions.
 
 5. Required Boundary Guards
 
@@ -144,19 +155,18 @@ Update architecture-boundary tests.
 
 They should prove:
 
-- no runtime source file imports adapters
-- the previous controlled scaffold runtime adapter exception is removed
-- architecture-boundary test no longer contains an allowed runtime adapter import exception
-- controlled scaffold runtime run imports contract-owned intake shapes
-- controlled scaffold runtime run imports runtime-owned intake orchestration
-- controlled scaffold intake adapter keeps compatibility exports without adding source behavior
-- policy still does not import runtime
-- policy still does not import adapters
-- contracts still do not import runtime
-- contracts still do not import policy
-- contracts still do not import adapters
-- contracts still do not import core
+- controlled scaffold fixture module imports stable Data Transfer Object shapes from contracts
+- controlled scaffold fixture module does not import adapters
+- controlled scaffold fixture module does not import policy
+- controlled scaffold fixture module does not import runtime
+- controlled scaffold fixture module does not import benchmark runners
+- controlled scaffold fixture module does not read ignored generated benchmark artifacts
+- controlled scaffold fixture module does not contain command execution
+- controlled scaffold fixture module does not contain file access
+- controlled scaffold fixture module does not contain public proof artifact writes
+- runtime still does not import adapters
 - controlled scaffold adapter import boundary cleanup from v0.66.2 remains locked
+- controlled scaffold runtime adapter exception removal from v0.66.3 remains locked
 
 Do not weaken existing architecture-boundary tests.
 
@@ -174,7 +184,8 @@ Update focused tests proving:
 - existing resume behavior remains unchanged
 - existing dry run packet behavior remains unchanged
 - existing review summary behavior remains unchanged
-- contract module exports still work from src/contracts/index.ts
+- fixture builders return fresh objects when needed
+- fixture builders allow local test overrides without mutating shared baselines
 - source behavior checks still pass
 - proof-surface exclusion tests still pass
 - benchmark totals remain stable
@@ -185,13 +196,13 @@ Update focused tests proving:
 
 Update STRUCTURE.md minimally.
 
-Mark v0.66.3 as the active runtime adapter exception removal step.
+Mark v0.66.4 as the active controlled scaffold test fixture consolidation step.
 
-Keep the v0.66.4 through v0.66.5 plan intact.
+Keep the v0.66.5 final structure lock plan intact.
 
-Record that runtime no longer imports adapters after v0.66.3.
+Record that v0.66.4 preserves behavior and only consolidates repeated controlled scaffold test fixture construction.
 
-Record that v0.66.3 preserves behavior and only removes the controlled scaffold runtime adapter exception.
+Record that test fixtures must remain thin data builders and must not become hidden product owners.
 
 8. Verification
 
@@ -210,8 +221,8 @@ If any command fails, fix it and rerun the required verification list.
 
 9. Commit
 
-Commit only after all required runtime adapter exception removal work is complete and all verification commands pass.
+Commit only after all required test fixture consolidation work is complete and all verification commands pass.
 
 The final worktree and index must be clean after commit.
 
-Use a concise v0.66.3 controlled scaffold runtime adapter exception removal commit message.
+Use a concise v0.66.4 controlled scaffold test fixture consolidation commit message.

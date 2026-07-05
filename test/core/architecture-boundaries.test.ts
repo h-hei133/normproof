@@ -56,6 +56,7 @@ const CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_SOURCE = resolve(
 const CONTROLLED_SCAFFOLD_REVIEW_SUMMARY_SOURCE = resolve(
   "src/adapters/project-development-feedback/controlled-scaffold-review-summary/index.ts"
 );
+const CONTROLLED_SCAFFOLD_FIXTURE_SOURCE = resolve("test/fixtures/project-development-feedback/controlled-scaffold.ts");
 const CONTROLLED_SCAFFOLD_INTAKE_CONTRACT_IMPORT =
   "../../../contracts/proof/project-development-feedback/controlled-scaffold-intake-contracts/index.js";
 const CONTROLLED_SCAFFOLD_RUNTIME_INTAKE_CONTRACT_IMPORT =
@@ -83,7 +84,8 @@ const CONTROLLED_SCAFFOLD_NO_SOURCE_BEHAVIOR_SOURCES = [
   CONTROLLED_SCAFFOLD_RUNTIME_RUN_SOURCE,
   CONTROLLED_SCAFFOLD_RUNTIME_INTAKE_SOURCE,
   CONTROLLED_SCAFFOLD_INTAKE_SOURCE,
-  ...CONTROLLED_SCAFFOLD_HOST_PROJECTION_SOURCES
+  ...CONTROLLED_SCAFFOLD_HOST_PROJECTION_SOURCES,
+  CONTROLLED_SCAFFOLD_FIXTURE_SOURCE
 ] as const;
 const CONTROLLED_SCAFFOLD_TEST_SOURCES = [
   resolve("test/contracts/project-development-feedback-controlled-active-integration-scaffold.test.ts"),
@@ -211,6 +213,23 @@ describe("architecture boundary tests", () => {
       for (const contractImport of CONTROLLED_SCAFFOLD_TEST_CONTRACT_IMPORTS) {
         expect(combinedSource).toContain(contractImport);
       }
+    });
+
+    it("keeps controlled scaffold fixtures as thin contract-only data builders", async () => {
+      const fixtureSource = await readFile(CONTROLLED_SCAFFOLD_FIXTURE_SOURCE, "utf8");
+      const fixtureImports = extractImports(fixtureSource);
+
+      expect(fixtureImports.length).toBeGreaterThan(0);
+      expect(fixtureImports.every((path) => path.includes("/contracts/"))).toBe(true);
+      expect(fixtureImports.some((path) => /(^|\/|\.\.\/)(adapters|policy|runtime|core)\//.test(path))).toBe(false);
+      expect(fixtureSource).not.toMatch(/\b(readFile|writeFile|mkdir|readdir|stat|rm|rename)\b/);
+      expect(fixtureSource).not.toMatch(/\b(exec|spawn|fork|execFile)\b/);
+      expect(fixtureSource).not.toMatch(/\b(buildControlledScaffold|runControlledScaffold|runProjectDevelopment|validateProjectDevelopment)\b/);
+      expect(fixtureSource).not.toMatch(/test\/benchmark\/generated/);
+      expect(fixtureSource).not.toMatch(/benchmark\/runners/);
+      expect(fixtureSource).not.toContain("verdict.json");
+      expect(fixtureSource).not.toContain("ledger.json");
+      expect(fixtureSource).not.toContain("context-bundle.json");
     });
 
     // v0.66.1-v0.66.3 should remove temporary implementation-layer DTO imports

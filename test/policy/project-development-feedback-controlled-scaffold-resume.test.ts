@@ -2,8 +2,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION,
-  type ControlledScaffoldRuntimeRunResult
+  PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION
 } from "../../src/contracts/proof/project-development-feedback/controlled-scaffold-runtime-run-contracts/index.js";
 import {
   PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RESUME_VERSION,
@@ -12,93 +11,12 @@ import {
 import {
   buildControlledScaffoldHostResume
 } from "../../src/policy/project-development-feedback/controlled-scaffold-resume.js";
+import {
+  clone,
+  controlledScaffoldResumeInput as resumeInput,
+  controlledScaffoldRuntimeRunResult as runtimeResult
+} from "../fixtures/project-development-feedback/controlled-scaffold.js";
 import { expectFeedbackMetadataExcluded } from "../contracts/proof-surface-fixture.js";
-
-function clone<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
-}
-
-function runtimeResult(overrides: Partial<ControlledScaffoldRuntimeRunResult> = {}): ControlledScaffoldRuntimeRunResult {
-  return {
-    runtimeRunVersion: PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION,
-    status: "runtime_scaffold_ready",
-    acceptedIntakeVersion: "0.61",
-    acceptedScaffoldVersion: "0.60",
-    intakeResult: {
-      intakeVersion: "0.61",
-      status: "intake_ready",
-      envelopeId: "controlled_scaffold_resume_envelope_v063",
-      scaffoldInput: {
-        scaffoldVersion: "0.60",
-        readinessResult: {} as ControlledScaffoldRuntimeRunResult["intakeResult"]["scaffoldInput"]["readinessResult"],
-        invocationInput: {
-          invocation: {
-            invocationId: "host_adapter_invocation_v057",
-            sessionId: "host_feedback_session_v063",
-            runId: "host_feedback_run_v063",
-            loopId: "host_feedback_loop_v063"
-          }
-        } as ControlledScaffoldRuntimeRunResult["intakeResult"]["scaffoldInput"]["invocationInput"],
-        replayInput: {} as ControlledScaffoldRuntimeRunResult["intakeResult"]["scaffoldInput"]["replayInput"],
-        scaffoldMode: "controlled_metadata_only",
-        observationBatch: {
-          batchId: "controlled_scaffold_resume_observation_batch_v063",
-          invocationId: "host_adapter_invocation_v057",
-          sessionId: "host_feedback_session_v063",
-          runId: "host_feedback_run_v063",
-          loopId: "host_feedback_loop_v063",
-          observations: [],
-          rawContentAllowed: false,
-          createdAt: "2026-07-05T03:01:00.000Z",
-          noRuntimeProofBehavior: true
-        },
-        scaffoldMapping: {
-          mappingId: "controlled_scaffold_resume_mapping_v063",
-          batchId: "controlled_scaffold_resume_observation_batch_v063",
-          target: "ReplayInput",
-          observationIds: [],
-          outputSummary: "controlled scaffold resume compact mapping",
-          rawContentAllowed: false,
-          noRuntimeProofBehavior: true
-        },
-        createdAt: "2026-07-05T03:01:01.000Z",
-        noRuntimeProofBehavior: true
-      },
-      intakeGateIds: ["intake_ready"],
-      openIntakeIssueIds: [],
-      blockingReasons: [],
-      noRuntimeProofBehavior: true
-    },
-    scaffoldResult: {
-      scaffoldVersion: "0.60",
-      status: "scaffold_ready",
-      acceptedReadinessVersion: "0.59",
-      acceptedInvocationVersion: "0.57",
-      acceptedReplayVersion: "0.58",
-      scaffoldGateIds: ["scaffold_ready"],
-      openScaffoldIssueIds: [],
-      blockingReasons: [],
-      observationIds: [],
-      mappingId: "controlled_scaffold_resume_mapping_v063",
-      noRuntimeProofBehavior: true
-    },
-    runtimeGateIds: ["runtime_run_version", "runtime_created_at", "runtime_no_runtime_proof_behavior"],
-    openRuntimeIssueIds: [],
-    blockingReasons: [],
-    noRuntimeProofBehavior: true,
-    ...overrides
-  };
-}
-
-function resumeInput(overrides: Partial<ControlledScaffoldResumeInput> = {}): ControlledScaffoldResumeInput {
-  return {
-    resumeVersion: PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RESUME_VERSION,
-    runtimeRunResult: runtimeResult(),
-    createdAt: "2026-07-05T03:01:02.000Z",
-    noRuntimeProofBehavior: true,
-    ...overrides
-  };
-}
 
 describe("v0.63 - controlled scaffold host resume projection", () => {
   it("does not import or run benchmark runners as fallback setup", async () => {
