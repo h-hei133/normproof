@@ -141,6 +141,18 @@
 验收标准：
 - ready readiness、invocation_ready、replay_ready 和完整 compact scaffold metadata 产生 scaffold_ready；缺失关键 scaffold gate 时产生 blocked；本文档不授权 production runtime integration。
 
+## v0.61：Controlled Scaffold Adapter Intake
+
+目标：增加 adapter-owned compact intake，把 compact host envelope 规范化为 v0.60 controlled scaffold input。
+
+建议动作与重点：
+- 只接受 compact envelope、controlled_metadata_only scaffold mode、compact observations 和 metadata-only mapping。
+- 检查 readiness result、v0.57 invocation input、v0.58 replay input 和 v0.60 scaffold input 都保持 ready。
+- 仍然不执行命令，不扫描目录，不读取项目文件，不读取真实 git diff，不写 ledger proof surface。
+
+验收标准：
+- valid compact intake 产生 intake_ready，返回的 scaffold input 可由 v0.60 产生 scaffold_ready；缺失关键 intake gate 时产生 blocked；本文档不授权 production runtime integration。
+
 ## 当前最推荐的下一步
 
-完成 v0.60 后，再评估是否扩大 controlled scaffold 的合同覆盖面；本文档不授权 runtime integration；本文档不授权 production runtime integration。
+完成 v0.61 后，再评估是否扩大 adapter-owned compact intake 的合同覆盖面；本文档不授权 runtime integration；本文档不授权 production runtime integration。
