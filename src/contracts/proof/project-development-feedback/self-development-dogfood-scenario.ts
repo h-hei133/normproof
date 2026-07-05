@@ -1,4 +1,19 @@
 import {
+  type NormSourcePack,
+  validateNormSourcePack
+} from "../../norm-sources/norm-source-contracts.js";
+import {
+  PROJECT_DEVELOPMENT_FEEDBACK_CONTEXT_BUDGET_VERSION,
+  buildProjectDevelopmentFeedbackContextPacket,
+  type FeedbackDeltaKind
+} from "./context-budget-contracts/index.js";
+import {
+  PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_AUDIT_VERSION,
+  PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_VERSION,
+  auditProjectDevelopmentProfileSourceAlignmentLinks,
+  type ProjectDevelopmentProfileSourceAlignmentProposal
+} from "./profile-source-alignment-contracts/index.js";
+import {
   type FeedbackStatus,
   type HostStepEvidenceSummary
 } from "../host-feedback-contracts.js";
@@ -24,6 +39,7 @@ import {
 } from "./evidence-handoff-contracts.js";
 
 export const PROJECT_DEVELOPMENT_FEEDBACK_DOGFOOD_SCENARIO_VERSION = "0.54";
+export const PROJECT_DEVELOPMENT_FEEDBACK_SOURCE_BACKED_DOGFOOD_SCENARIO_V2_VERSION = "0.71" as const;
 
 const TYPECHECK_EVIDENCE_IDS = ["typecheck_command", "typecheck_exit_code"] as const;
 const TEST_EVIDENCE_IDS = ["test_command", "test_exit_code"] as const;
@@ -57,9 +73,44 @@ export type ProjectDevelopmentDogfoodScenarioResult = {
   noRuntimeProofBehavior: true;
 };
 
+export type ProjectDevelopmentSourceBackedDogfoodScenarioV2Status = "passed" | "failed";
+
+export type ProjectDevelopmentSourceBackedDogfoodScenarioV2Input = {
+  scenarioVersion: typeof PROJECT_DEVELOPMENT_FEEDBACK_SOURCE_BACKED_DOGFOOD_SCENARIO_V2_VERSION;
+  sourcePack: NormSourcePack;
+  alignment: ProjectDevelopmentProfileSourceAlignmentProposal;
+  dogfoodScenarioInput: ProjectDevelopmentDogfoodScenarioInput;
+  contextPacketIdPrefix: string;
+  stableContextId: string;
+  maxCompactBytes: number;
+};
+
+export type ProjectDevelopmentSourceBackedDogfoodScenarioV2Result = {
+  scenarioVersion: typeof PROJECT_DEVELOPMENT_FEEDBACK_SOURCE_BACKED_DOGFOOD_SCENARIO_V2_VERSION;
+  status: ProjectDevelopmentSourceBackedDogfoodScenarioV2Status;
+  sourcePackVersion: string;
+  alignmentVersion: typeof PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_VERSION;
+  alignmentAuditVersion: typeof PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_AUDIT_VERSION;
+  contextBudgetVersion: typeof PROJECT_DEVELOPMENT_FEEDBACK_CONTEXT_BUDGET_VERSION;
+  stepStatuses: FeedbackStatus[];
+  contextDeltaKinds: FeedbackDeltaKind[];
+  finalCanFinalize: boolean;
+  satisfiedEvidenceIds: string[];
+  remainingMissingEvidenceIds: string[];
+  currentBehaviorUnchanged: true;
+  proofSurfaceBehaviorUnchanged: true;
+  noRuntimeProofBehavior: true;
+};
+
 function requireVersion(version: string): void {
   if (version !== PROJECT_DEVELOPMENT_FEEDBACK_DOGFOOD_SCENARIO_VERSION) {
     throw new Error(`scenarioVersion must be ${PROJECT_DEVELOPMENT_FEEDBACK_DOGFOOD_SCENARIO_VERSION}`);
+  }
+}
+
+function requireSourceBackedVersion(version: string): void {
+  if (version !== PROJECT_DEVELOPMENT_FEEDBACK_SOURCE_BACKED_DOGFOOD_SCENARIO_V2_VERSION) {
+    throw new Error(`scenarioVersion must be ${PROJECT_DEVELOPMENT_FEEDBACK_SOURCE_BACKED_DOGFOOD_SCENARIO_V2_VERSION}`);
   }
 }
 
@@ -172,6 +223,35 @@ function assertScenarioInvariants(result: ProjectDevelopmentFeedbackAdapterShell
   if (remainingMissingEvidenceIds.length > 0) throw new Error("final status invariant requires no remaining missing evidence");
 }
 
+function changedEvidenceIdsForStep(result: ProjectDevelopmentDogfoodScenarioResult, stepIndex: number): string[] {
+  if (stepIndex === 0) {
+    return uniqueInOrder(result.shellResult.stepResults[0]!.packet.items.flatMap((item) => item.missingEvidenceIds));
+  }
+  return uniqueInOrder(result.shellResult.handoffResults[stepIndex - 1]?.providedEvidenceIds ?? []);
+}
+
+function failedSourceBackedResult(
+  sourcePackVersion: string,
+  alignmentVersion: typeof PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_VERSION
+): ProjectDevelopmentSourceBackedDogfoodScenarioV2Result {
+  return {
+    scenarioVersion: PROJECT_DEVELOPMENT_FEEDBACK_SOURCE_BACKED_DOGFOOD_SCENARIO_V2_VERSION,
+    status: "failed",
+    sourcePackVersion,
+    alignmentVersion,
+    alignmentAuditVersion: PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_AUDIT_VERSION,
+    contextBudgetVersion: PROJECT_DEVELOPMENT_FEEDBACK_CONTEXT_BUDGET_VERSION,
+    stepStatuses: [],
+    contextDeltaKinds: [],
+    finalCanFinalize: false,
+    satisfiedEvidenceIds: [],
+    remainingMissingEvidenceIds: [],
+    currentBehaviorUnchanged: true,
+    proofSurfaceBehaviorUnchanged: true,
+    noRuntimeProofBehavior: true
+  };
+}
+
 export function runProjectDevelopmentDogfoodScenario(
   input: ProjectDevelopmentDogfoodScenarioInput
 ): ProjectDevelopmentDogfoodScenarioResult {
@@ -235,6 +315,80 @@ export function runProjectDevelopmentDogfoodScenario(
       satisfiedEvidenceIds: uniqueInOrder(shellResult.handoffResults.flatMap((handoff) => handoff.providedEvidenceIds)),
       remainingMissingEvidenceIds
     },
+    noRuntimeProofBehavior: true
+  };
+}
+
+export function runProjectDevelopmentSourceBackedDogfoodScenarioV2(
+  input: ProjectDevelopmentSourceBackedDogfoodScenarioV2Input
+): ProjectDevelopmentSourceBackedDogfoodScenarioV2Result {
+  requireSourceBackedVersion(input.scenarioVersion);
+  requireCompactText(input.contextPacketIdPrefix, "contextPacketIdPrefix");
+  requireCompactText(input.stableContextId, "stableContextId");
+  requireNonNegativeInteger(input.maxCompactBytes, "maxCompactBytes");
+
+  const profile = validateProjectDevelopmentFeedbackProfile(input.dogfoodScenarioInput.profile);
+  const sourcePack = validateNormSourcePack(input.sourcePack);
+  const audit = auditProjectDevelopmentProfileSourceAlignmentLinks({
+    alignment: input.alignment,
+    sourcePack,
+    profile
+  });
+  if (audit.status !== "passed") {
+    return failedSourceBackedResult(sourcePack.version, PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_VERSION);
+  }
+
+  let dogfoodResult: ProjectDevelopmentDogfoodScenarioResult;
+  try {
+    dogfoodResult = runProjectDevelopmentDogfoodScenario(input.dogfoodScenarioInput);
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("final status invariant")) {
+      return failedSourceBackedResult(sourcePack.version, PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_VERSION);
+    }
+    throw error;
+  }
+
+  const contextPackets = dogfoodResult.shellResult.stepResults.map((stepResult, index) => buildProjectDevelopmentFeedbackContextPacket({
+    contextBudgetVersion: PROJECT_DEVELOPMENT_FEEDBACK_CONTEXT_BUDGET_VERSION,
+    gateFeedbackPacket: stepResult.packet,
+    contextPacketId: `${input.contextPacketIdPrefix}${index + 1}`,
+    stableContextId: input.stableContextId,
+    profileId: profile.profileId,
+    profileVersion: profile.profileVersion,
+    deltaKind: index === 0 ? "initial-delta" : "retry-delta",
+    ...(index === 0 ? {} : { previousPacketId: dogfoodResult.shellResult.stepResults[index - 1]!.packet.packetId }),
+    stepIndex: stepResult.submissionIndex,
+    changedEvidenceIds: changedEvidenceIdsForStep(dogfoodResult, index),
+    omittedContextNotes: [],
+    maxCompactBytes: input.maxCompactBytes,
+    createdAt: stepResult.createdAt
+  }));
+  const stepStatuses = dogfoodResult.shellResult.stepResults.map((entry) => entry.packet.status);
+  const contextDeltaKinds = contextPackets.map((packet) => packet.delta.deltaKind);
+  const expectedStatuses = ["repair_required", "repair_required", "continue_allowed"] as const;
+  const expectedDeltaKinds = ["initial-delta", "retry-delta", "retry-delta"] as const;
+  const status =
+    stepStatuses.join("|") === expectedStatuses.join("|") &&
+    contextDeltaKinds.join("|") === expectedDeltaKinds.join("|") &&
+    dogfoodResult.scenarioSummary.finalCanFinalize === true &&
+    dogfoodResult.scenarioSummary.remainingMissingEvidenceIds.length === 0
+      ? "passed"
+      : "failed";
+
+  return {
+    scenarioVersion: PROJECT_DEVELOPMENT_FEEDBACK_SOURCE_BACKED_DOGFOOD_SCENARIO_V2_VERSION,
+    status,
+    sourcePackVersion: sourcePack.version,
+    alignmentVersion: PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_VERSION,
+    alignmentAuditVersion: audit.auditVersion,
+    contextBudgetVersion: PROJECT_DEVELOPMENT_FEEDBACK_CONTEXT_BUDGET_VERSION,
+    stepStatuses,
+    contextDeltaKinds,
+    finalCanFinalize: dogfoodResult.scenarioSummary.finalCanFinalize,
+    satisfiedEvidenceIds: dogfoodResult.scenarioSummary.satisfiedEvidenceIds,
+    remainingMissingEvidenceIds: dogfoodResult.scenarioSummary.remainingMissingEvidenceIds,
+    currentBehaviorUnchanged: true,
+    proofSurfaceBehaviorUnchanged: true,
     noRuntimeProofBehavior: true
   };
 }

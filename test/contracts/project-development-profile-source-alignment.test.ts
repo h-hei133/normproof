@@ -4,7 +4,10 @@ import {
   PROJECT_DEVELOPMENT_FEEDBACK_CONTEXT_BUDGET_VERSION,
   PROJECT_DEVELOPMENT_FEEDBACK_PROFILE_ID,
   PROJECT_DEVELOPMENT_FEEDBACK_PROFILE_VERSION,
+  PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_AUDIT_VERSION,
   type ProjectDevelopmentProfileSourceAlignmentProposal,
+  type ProjectDevelopmentProfileSourceAlignmentAuditResult,
+  auditProjectDevelopmentProfileSourceAlignmentLinks,
   parseProjectDevelopmentFeedbackProfileText,
   parseProjectDevelopmentProfileSourceAlignmentText
 } from "../../src/contracts/index.js";
@@ -46,12 +49,24 @@ function expectCapabilityStatus(map: string, capabilityName: string, status: "im
   expect(map, `${capabilityName} must be marked ${status}`).toMatch(pattern);
 }
 
+function clone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
 async function readAlignment(): Promise<ProjectDevelopmentProfileSourceAlignmentProposal> {
   return parseProjectDevelopmentProfileSourceAlignmentText(await readFile(ALIGNMENT_PATH, "utf8"));
 }
 
 async function readJson(path: string): Promise<Record<string, unknown>> {
   return JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
+}
+
+async function readSourcePack() {
+  return validateNormSourcePack(parseNormSourcePackText(await readFile(SOURCE_PACK_PATH, "utf8")));
+}
+
+async function readProfile() {
+  return parseProjectDevelopmentFeedbackProfileText(await readFile(PROFILE_PATH, "utf8"));
 }
 
 describe("v0.70 - project-development profile source alignment", () => {
@@ -83,40 +98,86 @@ describe("v0.70 - project-development profile source alignment", () => {
     expect(alignment.profileVersion).toBe(profile.profileVersion);
   });
 
-  it("keeps every mapped source atom, source id, profile obligation, evidence id, and template id valid", async () => {
-    const sourcePack = validateNormSourcePack(parseNormSourcePackText(await readFile(SOURCE_PACK_PATH, "utf8")));
-    const profile = parseProjectDevelopmentFeedbackProfileText(await readFile(PROFILE_PATH, "utf8"));
+  it("audits every mapped source atom, source id, profile obligation, evidence id, and template id", async () => {
+    const sourcePack = await readSourcePack();
+    const profile = await readProfile();
     const alignment = await readAlignment();
-    const sourceAtomById = new Map(sourcePack.normAtoms.map((atom) => [atom.id, atom]));
-    const sourceIds = new Set(sourcePack.sourceCards.map((source) => source.id));
-    const obligationIds = new Set(profile.obligations.map((obligation) => obligation.id));
-    const evidenceIds = new Set(profile.evidenceRequirements.map((requirement) => requirement.id));
-    const templateIds = new Set(profile.feedbackTemplates.map((template) => template.id));
+    const audit = auditProjectDevelopmentProfileSourceAlignmentLinks({ alignment, sourcePack, profile });
 
-    for (const entry of alignment.alignmentEntries) {
-      const atom = sourceAtomById.get(entry.sourceAtomId);
-      expect(atom, `source atom ${entry.sourceAtomId}`).toBeDefined();
-      for (const sourceId of entry.sourceIds) {
-        expect(sourceIds.has(sourceId), `${entry.id} source ${sourceId}`).toBe(true);
-        expect(atom?.sourceIds.includes(sourceId), `${entry.id} atom source ${sourceId}`).toBe(true);
-      }
-      for (const obligationId of entry.profileObligationIds) {
-        expect(obligationIds.has(obligationId), `${entry.id} profile obligation ${obligationId}`).toBe(true);
-      }
-      for (const evidenceId of entry.evidenceRequirementIds) {
-        expect(evidenceIds.has(evidenceId), `${entry.id} evidence ${evidenceId}`).toBe(true);
-      }
-      for (const templateId of entry.feedbackTemplateIds) {
-        expect(templateIds.has(templateId), `${entry.id} template ${templateId}`).toBe(true);
-      }
-      expect(entry.currentBehaviorUnchanged).toBe(true);
-      expect(entry.proofSurfaceBehaviorUnchanged).toBe(true);
+    expect(audit).toMatchObject({
+      auditVersion: PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_AUDIT_VERSION,
+      status: "passed",
+      missingSourceAtomIds: [],
+      missingSourceIds: [],
+      missingProfileObligationIds: [],
+      missingEvidenceRequirementIds: [],
+      missingFeedbackTemplateIds: [],
+      currentBehaviorUnchanged: true,
+      proofSurfaceBehaviorUnchanged: true,
+      noRuntimeProofBehavior: true
+    });
+    expect(audit.checkedAlignmentEntryIds).toEqual(alignment.alignmentEntries.map((entry) => entry.id));
+    for (const sourceAtomId of REQUIRED_SOURCE_ATOM_IDS) {
+      expect(audit.checkedSourceAtomIds).toContain(sourceAtomId);
     }
+  });
 
-    for (const atomId of alignment.unmappedSourceAtomIds) expect(sourceAtomById.has(atomId), `unmapped source atom ${atomId}`).toBe(true);
-    for (const obligationId of alignment.unmappedProfileObligationIds) {
-      expect(obligationIds.has(obligationId), `unmapped profile obligation ${obligationId}`).toBe(true);
+  it.each([
+    {
+      name: "missing source atom id",
+      mutate: (alignment: ProjectDevelopmentProfileSourceAlignmentProposal) => {
+        alignment.alignmentEntries[0]!.sourceAtomId = "missing-source-atom";
+      },
+      missingKey: "missingSourceAtomIds",
+      expectedId: "missing-source-atom"
+    },
+    {
+      name: "missing source id",
+      mutate: (alignment: ProjectDevelopmentProfileSourceAlignmentProposal) => {
+        alignment.alignmentEntries[0]!.sourceIds = ["missing-source-id"];
+      },
+      missingKey: "missingSourceIds",
+      expectedId: "missing-source-id"
+    },
+    {
+      name: "missing profile obligation id",
+      mutate: (alignment: ProjectDevelopmentProfileSourceAlignmentProposal) => {
+        alignment.alignmentEntries[0]!.profileObligationIds = ["missing-obligation-id"];
+      },
+      missingKey: "missingProfileObligationIds",
+      expectedId: "missing-obligation-id"
+    },
+    {
+      name: "missing evidence requirement id",
+      mutate: (alignment: ProjectDevelopmentProfileSourceAlignmentProposal) => {
+        alignment.alignmentEntries[0]!.evidenceRequirementIds = ["missing-evidence-id"];
+      },
+      missingKey: "missingEvidenceRequirementIds",
+      expectedId: "missing-evidence-id"
+    },
+    {
+      name: "missing feedback template id",
+      mutate: (alignment: ProjectDevelopmentProfileSourceAlignmentProposal) => {
+        alignment.alignmentEntries[0]!.feedbackTemplateIds = ["missing-template-id"];
+      },
+      missingKey: "missingFeedbackTemplateIds",
+      expectedId: "missing-template-id"
     }
+  ] as const)("returns failed for $name without throwing", async ({ mutate, missingKey, expectedId }) => {
+    const alignment = clone(await readAlignment());
+    mutate(alignment);
+
+    const audit = auditProjectDevelopmentProfileSourceAlignmentLinks({
+      alignment,
+      sourcePack: await readSourcePack(),
+      profile: await readProfile()
+    });
+
+    expect(audit.status).toBe("failed");
+    expect(audit[missingKey as keyof ProjectDevelopmentProfileSourceAlignmentAuditResult]).toContain(expectedId);
+    expect(audit.currentBehaviorUnchanged).toBe(true);
+    expect(audit.proofSurfaceBehaviorUnchanged).toBe(true);
+    expect(audit.noRuntimeProofBehavior).toBe(true);
   });
 
   it("covers every required source atom through entries or explicit unmapped ids", async () => {
@@ -172,8 +233,10 @@ describe("v0.70 - project-development profile source alignment", () => {
     const crossDomainSummary = await readJson(CROSS_DOMAIN_BENCHMARK_SUMMARY_PATH);
 
     expectCapabilityStatus(map, "project-development profile source alignment", "implemented");
+    expectCapabilityStatus(map, "project-development profile source alignment link audit", "implemented");
     expectCapabilityStatus(map, "software-development source pack", "implemented");
     expect(map).toContain(ALIGNMENT_PATH);
+    expect(PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_AUDIT_VERSION).toBe("0.71");
     expect(PROJECT_DEVELOPMENT_FEEDBACK_CONTEXT_BUDGET_VERSION).toBe("0.68");
     expect(structure).toContain("v0.66 controlled scaffold structure cleanup is complete");
     expect(architectureBoundaryTest).toContain("controlled scaffold final structure lock");

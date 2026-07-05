@@ -23,7 +23,9 @@ import {
   type ProjectDevelopmentControlledActiveIntegrationScaffoldResult,
   type ProjectDevelopmentFeedbackContextPacket,
   type ProjectDevelopmentFeedbackProfile,
+  type ProjectDevelopmentProfileSourceAlignmentAuditResult,
   type ProjectDevelopmentProfileSourceAlignmentProposal,
+  type ProjectDevelopmentSourceBackedDogfoodScenarioV2Result,
   type ProjectDevelopmentHostAdapterInvocationResult,
   type ProjectDevelopmentRuntimeSafetyReadinessResult,
   type RepairInstruction
@@ -45,12 +47,14 @@ type _LoopStateSnapshotExport = HasExport<LoopStateSnapshot>;
 type _HostResumePolicyExport = HasExport<HostResumePolicy>;
 type _ProjectDevelopmentFeedbackProfileExport = HasExport<ProjectDevelopmentFeedbackProfile>;
 type _ProjectDevelopmentProfileSourceAlignmentProposalExport = HasExport<ProjectDevelopmentProfileSourceAlignmentProposal>;
+type _ProjectDevelopmentProfileSourceAlignmentAuditResultExport = HasExport<ProjectDevelopmentProfileSourceAlignmentAuditResult>;
 type _ProjectDevelopmentFeedbackContextPacketExport = HasExport<ProjectDevelopmentFeedbackContextPacket>;
 type _HostFeedbackSessionExport = HasExport<HostFeedbackSession>;
 type _HostFeedbackStepSubmissionExport = HasExport<HostFeedbackStepSubmission>;
 type _HostFeedbackStepResultExport = HasExport<HostFeedbackStepResult>;
 type _HostFeedbackRetrySubmissionExport = HasExport<HostFeedbackRetrySubmission>;
 type _EvidenceHandoffBundleExport = HasExport<EvidenceHandoffBundle>;
+type _ProjectDevelopmentSourceBackedDogfoodScenarioV2ResultExport = HasExport<ProjectDevelopmentSourceBackedDogfoodScenarioV2Result>;
 type _ProjectDevelopmentActiveIntegrationDecisionResultExport = HasExport<ProjectDevelopmentActiveIntegrationDecisionResult>;
 type _ProjectDevelopmentActiveIntegrationDesignProposalResultExport =
   HasExport<ProjectDevelopmentActiveIntegrationDesignProposalResult>;
@@ -109,6 +113,7 @@ const IMPLEMENTED_CAPABILITIES = [
   "EvidenceHandoffBundle",
   "ProjectDevelopmentFeedbackAdapterShell",
   "ProjectDevelopmentDogfoodScenario",
+  "ProjectDevelopmentSourceBackedDogfoodScenarioV2",
   "ProjectDevelopmentActiveIntegrationDecisionGate",
   "ProjectDevelopmentActiveIntegrationDesignProposal",
   "ProjectDevelopmentHostAdapterInvocationContract",
@@ -121,7 +126,8 @@ const IMPLEMENTED_CAPABILITIES = [
   "ControlledScaffoldDryRunPacket",
   "ControlledScaffoldReviewSummary",
   "software-development source pack",
-  "project-development profile source alignment"
+  "project-development profile source alignment",
+  "project-development profile source alignment link audit"
 ] as const;
 
 const NOT_IMPLEMENTED_CAPABILITIES = [
@@ -236,6 +242,7 @@ describe("v0.67 - project-development feedback capability map", () => {
       "validateProjectDevelopmentFeedbackProfile",
       "validateProjectDevelopmentProfileSourceAlignment",
       "parseProjectDevelopmentProfileSourceAlignmentText",
+      "auditProjectDevelopmentProfileSourceAlignmentLinks",
       "validateProjectDevelopmentFeedbackContextPacket",
       "buildProjectDevelopmentFeedbackContextPacket",
       "buildProjectDevelopmentFeedbackPacket",
@@ -248,6 +255,7 @@ describe("v0.67 - project-development feedback capability map", () => {
       "validateEvidenceHandoffBundle",
       "runProjectDevelopmentFeedbackAdapterShell",
       "runProjectDevelopmentDogfoodScenario",
+      "runProjectDevelopmentSourceBackedDogfoodScenarioV2",
       "runProjectDevelopmentActiveIntegrationDecisionGate",
       "buildProjectDevelopmentActiveIntegrationDesignProposal",
       "validateProjectDevelopmentHostAdapterInvocation",
@@ -267,6 +275,8 @@ describe("v0.67 - project-development feedback capability map", () => {
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_REVIEW_SUMMARY_VERSION).toBe("0.65");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_CONTEXT_BUDGET_VERSION).toBe("0.68");
     expect(centralContracts.PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_VERSION).toBe("0.70");
+    expect(centralContracts.PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_AUDIT_VERSION).toBe("0.71");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_SOURCE_BACKED_DOGFOOD_SCENARIO_V2_VERSION).toBe("0.71");
   });
 
   it("keeps the project-development feedback profile owning path corrected and present", async () => {

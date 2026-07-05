@@ -1,10 +1,10 @@
-# v0.70 Goal: Project Development Profile Source Alignment
+# v0.71 Goal: Source-backed Dogfood Scenario v2
 
-NormProof v0.70 should align the software-development source pack with the existing project-development feedback profile.
+NormProof v0.71 should add a source-backed project-development dogfood scenario that combines the existing feedback loop, software-development source alignment, and context budget policy.
 
-This milestone creates an alignment proposal between source-backed software-development atoms and existing project-development feedback obligations.
+This milestone creates a test-level scenario and a pure alignment link audit.
 
-This is an alignment and test milestone.
+This is a contract, source-alignment, and test-harness milestone.
 
 This is not a runtime proof change.
 
@@ -16,17 +16,27 @@ This does not add a runtime verifier.
 
 1. Purpose
 
+v0.67 locked the capability map.
+
+v0.68 added the context budget and compact delta contract.
+
 v0.69 and v0.69.1 added the software-development source pack.
 
-The next step is to show how source-backed software-development atoms connect to the existing project-development feedback profile.
+v0.70 added a proposal-only alignment between software-development source atoms and the existing project-development feedback profile.
 
-This milestone should not change enforcement.
+v0.71 should connect these pieces in a source-backed dogfood scenario v2.
 
-This milestone should not change project-development feedback profile behavior.
+This milestone should also strengthen the v0.70 alignment by adding a pure link audit that validates cross-file ids when parsed objects are provided by tests.
 
-This milestone should not change packet builder, exchange harness, loop harness, adapter boundary, evidence handoff, adapter shell, dogfood scenario, context budget policy, or controlled scaffold behavior.
+The link audit must not read files.
 
-The goal is to create a compact alignment proposal that can support future profile work without changing current behavior.
+The link audit must not call runtime.
+
+The link audit must not call policy.
+
+The link audit must not call adapters.
+
+The link audit must not write artifacts.
 
 2. Hard Boundaries
 
@@ -55,6 +65,8 @@ Do not change project-development feedback profile behavior.
 Do not change controlled scaffold result shapes.
 
 Do not change context budget result semantics.
+
+Do not change profile source alignment result semantics except adding pure audit output.
 
 Do not add production runtime integration.
 
@@ -88,13 +100,15 @@ Do not let source-pack metadata become proof evidence.
 
 Do not let alignment metadata become proof evidence.
 
+Do not let dogfood v2 metadata become proof evidence.
+
 Do not let context budget metadata become proof evidence.
 
 Do not let feedback metadata become proof evidence.
 
 Do not let controlled scaffold metadata become proof evidence.
 
-Do not write source-pack, alignment, context budget, feedback, or scaffold metadata into ledger evidenceRegistry or evidenceBindings.
+Do not write source-pack, alignment, dogfood v2, context budget, feedback, or scaffold metadata into ledger evidenceRegistry or evidenceBindings.
 
 Do not read ignored generated benchmark artifacts from tests.
 
@@ -104,170 +118,164 @@ Do not add a server, daemon, data store service, user interface, network service
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Alignment Proposal
+3. Required Alignment Link Audit
 
-Add a compact alignment proposal under norm-sources/software-development-v0.
+Add a pure alignment link audit for v0.70 profile source alignment.
 
-Use a JSON file.
+It may live beside the v0.70 alignment contract.
 
-The alignment proposal should connect software-development norm atoms to the existing project-development feedback profile.
+It should accept already parsed objects:
 
-The proposal should include:
+- ProjectDevelopmentProfileSourceAlignmentProposal
+- NormSourcePack
+- ProjectDevelopmentFeedbackProfile
 
-- alignmentVersion
-- sourcePackVersion
-- profileId
-- profileVersion
+It should return a compact result object.
+
+Required result fields:
+
+- auditVersion
 - status
-- alignmentEntries
-- unmappedSourceAtomIds
-- unmappedProfileObligationIds
-- migrationNotes
-- noRuntimeProofBehavior
-
-Use status proposal_only.
-
-Use noRuntimeProofBehavior true.
-
-Do not make this proposal active enforcement.
-
-4. Required Alignment Entry Shape
-
-Each alignment entry should include:
-
-- id
-- sourceAtomId
-- sourceIds
-- profileObligationIds
-- evidenceRequirementIds
-- feedbackTemplateIds
-- coverageStatus
-- severityMatch
-- migrationRisk
+- checkedAlignmentEntryIds
+- checkedSourceAtomIds
+- checkedSourceIds
+- checkedProfileObligationIds
+- checkedEvidenceRequirementIds
+- checkedFeedbackTemplateIds
+- missingSourceAtomIds
+- missingSourceIds
+- missingProfileObligationIds
+- missingEvidenceRequirementIds
+- missingFeedbackTemplateIds
 - currentBehaviorUnchanged
 - proofSurfaceBehaviorUnchanged
-- notes
+- noRuntimeProofBehavior
 
-Allowed coverageStatus values:
+Use auditVersion 0.71.
 
-- covered
-- partial
-- gap
+Allowed status values:
 
-Allowed severityMatch values:
+- passed
+- failed
 
-- matches
-- narrower_than_profile
-- broader_than_profile
-- no_current_profile_target
+The audit must not throw for normal missing ids.
 
-Allowed migrationRisk values:
+The audit should return failed with missing id arrays.
 
-- low
-- medium
-- high
+The audit should throw only for invalid shape inputs that fail existing validators.
 
-Each entry must keep currentBehaviorUnchanged true.
+The audit must stay pure and metadata-only.
 
-Each entry must keep proofSurfaceBehaviorUnchanged true.
+4. Required Dogfood Scenario v2
 
-5. Required Coverage
+Add a project-development dogfood scenario v2 under contracts or test-harness ownership.
 
-The alignment proposal must cover at least these software-development atom ids:
+It should reuse existing contracts and helpers where possible.
 
-- task_goal_declared
-- scope_non_goals_declared
-- changed_files_declared
-- contract_impact_checked
-- architecture_boundary_checked
-- verification_plan_declared
-- typecheck_evidence_present
-- test_evidence_present
-- benchmark_evidence_present
-- ci_evidence_present
-- security_impact_checked
-- proof_surface_impact_checked
-- public_artifact_impact_checked
-- known_notes_declared
-- commit_readiness_checked
+It must not replace the v0.54 dogfood scenario.
 
-The alignment proposal must map existing project-development feedback obligations where possible.
+It must not replace adapter shell harness.
 
-It should include these profile obligation ids when present:
+It must not replace context budget contract.
 
-- goal_understood
-- scope_bounded
-- changed_files_declared
-- contract_impact_checked
-- test_plan_declared
-- typecheck_evidence_present
-- test_evidence_present
-- benchmark_evidence_present
-- public_artifact_impact_checked
-- proof_surface_unchanged_or_declared
-- diff_reviewed
-- known_notes_reported
-- commit_readiness_declared
+It must not replace source alignment proposal.
 
-Unmapped source atoms and unmapped profile obligations must be listed explicitly.
+It should connect:
 
-6. Required Validation
+- existing project-development feedback profile
+- software-development source pack
+- profile source alignment proposal
+- alignment link audit
+- existing GateFeedbackPacket flow
+- existing evidence handoff ideas
+- context budget packet projection
 
-Add focused tests that validate the alignment proposal against the existing software-development source pack and existing project-development feedback profile.
+The scenario should prove a compact three-step process:
 
-Prefer tests over new product behavior.
+Step 1:
 
-A small contract validator is allowed only if it stays under contracts and does not import runtime, policy, adapters, or core.
+- host has a partial development claim
+- typecheck evidence is missing
+- test evidence is missing
+- benchmark evidence is missing
+- proof-surface or known-notes metadata is not yet declared where required
+- output remains repair_required
+- context packet uses initial-delta
 
-Validation must prove:
+Step 2:
 
-- alignment proposal exists
-- alignmentVersion is 0.70
-- status is proposal_only
-- noRuntimeProofBehavior is true
-- sourcePackVersion matches the software-development source pack version
-- profileId and profileVersion match the existing project-development feedback profile
-- every sourceAtomId exists in the software-development source pack
-- every source id exists in the software-development source pack
-- every mapped profile obligation id exists in the project-development feedback profile
-- every mapped evidence requirement id exists in the project-development feedback profile
-- every mapped feedback template id exists in the project-development feedback profile
-- every required source atom id appears in either alignmentEntries or unmappedSourceAtomIds
-- unmappedProfileObligationIds only contains existing profile obligation ids
-- currentBehaviorUnchanged is true for every alignment entry
-- proofSurfaceBehaviorUnchanged is true for every alignment entry
-- proposal metadata is not proof evidence
+- typecheck evidence is present
+- some metadata is declared
+- test and benchmark evidence remain missing
+- output remains repair_required
+- context packet uses retry-delta
 
-7. Capability Map Update
+Step 3:
 
-Update the capability map minimally.
+- typecheck, test, and benchmark evidence are present
+- required compact metadata is declared
+- output becomes continue_allowed
+- context packet uses retry-delta
+- final canFinalize is true
 
-Add project-development profile source alignment as implemented with source-pack level or contract-level depending on the implementation.
+5. Required Dogfood v2 Result
 
-Keep software-development source pack implemented.
+Add a compact result shape with:
 
-Keep database-development, academic-research, and reverse-research source packs not implemented.
+- scenarioVersion
+- status
+- sourcePackVersion
+- alignmentVersion
+- alignmentAuditVersion
+- contextBudgetVersion
+- stepStatuses
+- contextDeltaKinds
+- finalCanFinalize
+- satisfiedEvidenceIds
+- remainingMissingEvidenceIds
+- currentBehaviorUnchanged
+- proofSurfaceBehaviorUnchanged
+- noRuntimeProofBehavior
 
-Keep production active runtime loop, real host resume protocol, real command execution adapter, real file scanning adapter, real file reading adapter, real diff validation adapter, real Continuous Integration invocation, runtime verifier for controlled scaffold, feedback metadata as proof evidence, and controlled scaffold metadata as proof evidence marked as not implemented.
+Use scenarioVersion 0.71.
 
-8. Required Tests
+Allowed status values:
+
+- passed
+- failed
+
+The happy path should return passed.
+
+Any missing alignment audit should return failed.
+
+Any final repair_required should return failed.
+
+Any context packet validation failure should return failed or throw only for invalid fixture shape.
+
+6. Required Tests
 
 Add focused tests proving:
 
-- alignment proposal validates
-- required source atom ids are covered or explicitly unmapped
-- mapped profile ids exist
-- mapped evidence ids exist
-- mapped template ids exist
-- unmapped ids are explicit
-- proposal says current behavior unchanged
-- proposal says proof-surface behavior unchanged
-- proposal metadata is not proof evidence
-- capability map marks project-development profile source alignment as implemented
-- software-development source pack remains implemented
-- database-development, academic-research, and reverse-research source packs remain not implemented
+- alignment link audit passes for current v0.70 alignment, software-development source pack, and project-development feedback profile
+- alignment link audit returns failed for a missing source atom id
+- alignment link audit returns failed for a missing source id
+- alignment link audit returns failed for a missing profile obligation id
+- alignment link audit returns failed for a missing evidence requirement id
+- alignment link audit returns failed for a missing feedback template id
+- audit output keeps currentBehaviorUnchanged true
+- audit output keeps proofSurfaceBehaviorUnchanged true
+- audit output keeps noRuntimeProofBehavior true
+- dogfood scenario v2 returns passed on happy path
+- dogfood scenario v2 statuses are repair_required, repair_required, continue_allowed
+- dogfood scenario v2 context delta kinds are initial-delta, retry-delta, retry-delta
+- dogfood scenario v2 finalCanFinalize is true
+- dogfood scenario v2 has no remaining missing evidence on happy path
+- dogfood scenario v2 uses source alignment and context budget versions
+- dogfood scenario v2 metadata is not proof evidence
+- existing v0.54 dogfood scenario remains unchanged
 - existing project-development feedback profile behavior remains unchanged
 - context budget version remains 0.68
+- profile source alignment version remains 0.70
 - v0.66 controlled scaffold structure lock remains complete
 - architecture-boundary tests remain strong
 - software benchmark totals remain stable
@@ -275,7 +283,23 @@ Add focused tests proving:
 - tests do not read ignored generated benchmark artifacts
 - tests do not run benchmark runners as hidden setup
 
-9. Existing Boundaries To Preserve
+7. Capability Map Update
+
+Update the capability map minimally.
+
+Add source-backed dogfood scenario v2 as implemented with test-harness level.
+
+Add profile source alignment link audit as implemented with contract-level or metadata-only level.
+
+Keep software-development source pack implemented.
+
+Keep project-development profile source alignment implemented.
+
+Keep database-development, academic-research, and reverse-research source packs not implemented.
+
+Keep production active runtime loop, real host resume protocol, real command execution adapter, real file scanning adapter, real file reading adapter, real diff validation adapter, real Continuous Integration invocation, runtime verifier for controlled scaffold, feedback metadata as proof evidence, and controlled scaffold metadata as proof evidence marked as not implemented.
+
+8. Existing Boundaries To Preserve
 
 Keep the v0.66 final structure lock intact.
 
@@ -299,7 +323,7 @@ controlled scaffold fixtures must not call product builders.
 
 controlled scaffold fixtures must not contain file access, command execution, generated benchmark reads, benchmark runner imports, or public proof artifact writes.
 
-10. Verification
+9. Verification
 
 Before completion, run:
 
@@ -314,8 +338,8 @@ All commands must pass.
 
 If any command fails, fix it and rerun the full verification list.
 
-11. Commit
+10. Commit
 
 Commit only after all required work is implemented and all verification commands pass.
 
-Use a concise v0.70 profile source alignment commit message.
+Use a concise v0.71 source-backed dogfood commit message.

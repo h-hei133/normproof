@@ -1,6 +1,17 @@
+import {
+  type NormSourcePack,
+  validateNormSourcePack
+} from "../../../norm-sources/norm-source-contracts.js";
+import {
+  type ProjectDevelopmentFeedbackProfile,
+  validateProjectDevelopmentFeedbackProfile
+} from "../../project-development-feedback-profile-contracts.js";
+
 export const PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_VERSION = "0.70" as const;
+export const PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_AUDIT_VERSION = "0.71" as const;
 
 export type ProjectDevelopmentProfileSourceAlignmentStatus = "proposal_only";
+export type ProjectDevelopmentProfileSourceAlignmentAuditStatus = "passed" | "failed";
 export type ProjectDevelopmentProfileSourceAlignmentCoverageStatus = "covered" | "partial" | "gap";
 export type ProjectDevelopmentProfileSourceAlignmentSeverityMatch =
   | "matches"
@@ -34,6 +45,31 @@ export type ProjectDevelopmentProfileSourceAlignmentProposal = {
   unmappedSourceAtomIds: string[];
   unmappedProfileObligationIds: string[];
   migrationNotes: string[];
+  noRuntimeProofBehavior: true;
+};
+
+export type ProjectDevelopmentProfileSourceAlignmentAuditInput = {
+  alignment: ProjectDevelopmentProfileSourceAlignmentProposal;
+  sourcePack: NormSourcePack;
+  profile: ProjectDevelopmentFeedbackProfile;
+};
+
+export type ProjectDevelopmentProfileSourceAlignmentAuditResult = {
+  auditVersion: typeof PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_AUDIT_VERSION;
+  status: ProjectDevelopmentProfileSourceAlignmentAuditStatus;
+  checkedAlignmentEntryIds: string[];
+  checkedSourceAtomIds: string[];
+  checkedSourceIds: string[];
+  checkedProfileObligationIds: string[];
+  checkedEvidenceRequirementIds: string[];
+  checkedFeedbackTemplateIds: string[];
+  missingSourceAtomIds: string[];
+  missingSourceIds: string[];
+  missingProfileObligationIds: string[];
+  missingEvidenceRequirementIds: string[];
+  missingFeedbackTemplateIds: string[];
+  currentBehaviorUnchanged: true;
+  proofSurfaceBehaviorUnchanged: true;
   noRuntimeProofBehavior: true;
 };
 
@@ -126,6 +162,14 @@ function rejectDuplicateIds(ids: string[], name: string): void {
   }
 }
 
+function uniqueInOrder(values: string[]): string[] {
+  return [...new Set(values)];
+}
+
+function missingFrom(ids: string[], knownIds: ReadonlySet<string>): string[] {
+  return uniqueInOrder(ids.filter((id) => !knownIds.has(id)));
+}
+
 function validateAlignmentEntry(value: unknown, index: number): ProjectDevelopmentProfileSourceAlignmentEntry {
   const name = `ProjectDevelopmentProfileSourceAlignment.alignmentEntries[${index}]`;
   const obj = requireObj(value, name);
@@ -204,4 +248,67 @@ export function validateProjectDevelopmentProfileSourceAlignment(value: unknown)
 
 export function parseProjectDevelopmentProfileSourceAlignmentText(text: string): ProjectDevelopmentProfileSourceAlignmentProposal {
   return validateProjectDevelopmentProfileSourceAlignment(JSON.parse(text) as unknown);
+}
+
+export function auditProjectDevelopmentProfileSourceAlignmentLinks(
+  input: ProjectDevelopmentProfileSourceAlignmentAuditInput
+): ProjectDevelopmentProfileSourceAlignmentAuditResult {
+  const alignment = validateProjectDevelopmentProfileSourceAlignment(input.alignment);
+  const sourcePack = validateNormSourcePack(input.sourcePack);
+  const profile = validateProjectDevelopmentFeedbackProfile(input.profile);
+
+  const sourceAtomById = new Map(sourcePack.normAtoms.map((atom) => [atom.id, atom]));
+  const sourceIds = new Set(sourcePack.sourceCards.map((source) => source.id));
+  const profileObligationIds = new Set(profile.obligations.map((obligation) => obligation.id));
+  const evidenceRequirementIds = new Set(profile.evidenceRequirements.map((requirement) => requirement.id));
+  const feedbackTemplateIds = new Set(profile.feedbackTemplates.map((template) => template.id));
+
+  const checkedAlignmentEntryIds = alignment.alignmentEntries.map((entry) => entry.id);
+  const checkedSourceAtomIds = uniqueInOrder([
+    ...alignment.alignmentEntries.map((entry) => entry.sourceAtomId),
+    ...alignment.unmappedSourceAtomIds
+  ]);
+  const checkedSourceIds = uniqueInOrder(alignment.alignmentEntries.flatMap((entry) => entry.sourceIds));
+  const checkedProfileObligationIds = uniqueInOrder([
+    ...alignment.alignmentEntries.flatMap((entry) => entry.profileObligationIds),
+    ...alignment.unmappedProfileObligationIds
+  ]);
+  const checkedEvidenceRequirementIds = uniqueInOrder(alignment.alignmentEntries.flatMap((entry) => entry.evidenceRequirementIds));
+  const checkedFeedbackTemplateIds = uniqueInOrder(alignment.alignmentEntries.flatMap((entry) => entry.feedbackTemplateIds));
+  const missingSourceIds = uniqueInOrder(
+    alignment.alignmentEntries.flatMap((entry) => {
+      const atom = sourceAtomById.get(entry.sourceAtomId);
+      return entry.sourceIds.filter((sourceId) => !sourceIds.has(sourceId) || (atom !== undefined && !atom.sourceIds.includes(sourceId)));
+    })
+  );
+
+  const missingSourceAtomIds = missingFrom(checkedSourceAtomIds, new Set(sourceAtomById.keys()));
+  const missingProfileObligationIds = missingFrom(checkedProfileObligationIds, profileObligationIds);
+  const missingEvidenceRequirementIds = missingFrom(checkedEvidenceRequirementIds, evidenceRequirementIds);
+  const missingFeedbackTemplateIds = missingFrom(checkedFeedbackTemplateIds, feedbackTemplateIds);
+  const missingCount =
+    missingSourceAtomIds.length +
+    missingSourceIds.length +
+    missingProfileObligationIds.length +
+    missingEvidenceRequirementIds.length +
+    missingFeedbackTemplateIds.length;
+
+  return {
+    auditVersion: PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_AUDIT_VERSION,
+    status: missingCount === 0 ? "passed" : "failed",
+    checkedAlignmentEntryIds,
+    checkedSourceAtomIds,
+    checkedSourceIds,
+    checkedProfileObligationIds,
+    checkedEvidenceRequirementIds,
+    checkedFeedbackTemplateIds,
+    missingSourceAtomIds,
+    missingSourceIds,
+    missingProfileObligationIds,
+    missingEvidenceRequirementIds,
+    missingFeedbackTemplateIds,
+    currentBehaviorUnchanged: true,
+    proofSurfaceBehaviorUnchanged: true,
+    noRuntimeProofBehavior: true
+  };
 }

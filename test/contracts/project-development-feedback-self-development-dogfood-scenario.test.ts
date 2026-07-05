@@ -3,6 +3,18 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import * as centralContracts from "../../src/contracts/index.js";
 import {
+  PROJECT_DEVELOPMENT_FEEDBACK_CONTEXT_BUDGET_VERSION,
+  PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_AUDIT_VERSION,
+  PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_VERSION,
+  parseProjectDevelopmentProfileSourceAlignmentText,
+  type ProjectDevelopmentProfileSourceAlignmentProposal
+} from "../../src/contracts/index.js";
+import {
+  parseNormSourcePackText,
+  validateNormSourcePack,
+  type NormSourcePack
+} from "../../src/contracts/norm-sources/norm-source-contracts.js";
+import {
   PROJECT_DEVELOPMENT_FEEDBACK_ADAPTER_BOUNDARY_VERSION,
   type HostFeedbackSession,
   type HostFeedbackStepSubmission
@@ -12,8 +24,11 @@ import {
 } from "../../src/contracts/proof/project-development-feedback/adapter-shell-harness.js";
 import {
   PROJECT_DEVELOPMENT_FEEDBACK_DOGFOOD_SCENARIO_VERSION,
+  PROJECT_DEVELOPMENT_FEEDBACK_SOURCE_BACKED_DOGFOOD_SCENARIO_V2_VERSION,
   runProjectDevelopmentDogfoodScenario,
-  type ProjectDevelopmentDogfoodScenarioInput
+  runProjectDevelopmentSourceBackedDogfoodScenarioV2,
+  type ProjectDevelopmentDogfoodScenarioInput,
+  type ProjectDevelopmentSourceBackedDogfoodScenarioV2Input
 } from "../../src/contracts/proof/project-development-feedback/self-development-dogfood-scenario.js";
 import {
   PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_HANDOFF_VERSION,
@@ -23,6 +38,8 @@ import { type ProjectDevelopmentFeedbackProfile } from "../../src/contracts/proo
 import { expectFeedbackMetadataExcluded } from "./proof-surface-fixture.js";
 
 const dogfoodFixtureDir = "test/fixtures/project-development-feedback/self-development-dogfood";
+const sourcePackPath = "norm-sources/software-development-v0/source-pack.json";
+const alignmentPath = "norm-sources/software-development-v0/project-development-profile-source-alignment.json";
 
 async function readJson<T>(path: string): Promise<T> {
   return JSON.parse(await readFile(resolve(path), "utf8")) as T;
@@ -47,6 +64,18 @@ async function baseInput(): Promise<ProjectDevelopmentDogfoodScenarioInput> {
   };
 }
 
+async function sourceBackedInput(): Promise<ProjectDevelopmentSourceBackedDogfoodScenarioV2Input> {
+  return {
+    scenarioVersion: PROJECT_DEVELOPMENT_FEEDBACK_SOURCE_BACKED_DOGFOOD_SCENARIO_V2_VERSION,
+    sourcePack: validateNormSourcePack(parseNormSourcePackText(await readFile(resolve(sourcePackPath), "utf8"))),
+    alignment: parseProjectDevelopmentProfileSourceAlignmentText(await readFile(resolve(alignmentPath), "utf8")),
+    dogfoodScenarioInput: await baseInput(),
+    contextPacketIdPrefix: "project-development-source-backed-context-",
+    stableContextId: "project-development-source-backed-stable-context",
+    maxCompactBytes: 16_000
+  };
+}
+
 describe("v0.54 - self-development dogfood scenario", () => {
   it("does not import or run benchmark runners as fallback setup", async () => {
     const source = await readFile(resolve("test/contracts/project-development-feedback-self-development-dogfood-scenario.test.ts"), "utf8");
@@ -62,8 +91,13 @@ describe("v0.54 - self-development dogfood scenario", () => {
 
   it("exports dogfood scenario version and central contract surface", () => {
     expect(PROJECT_DEVELOPMENT_FEEDBACK_DOGFOOD_SCENARIO_VERSION).toBe("0.54");
+    expect(PROJECT_DEVELOPMENT_FEEDBACK_SOURCE_BACKED_DOGFOOD_SCENARIO_V2_VERSION).toBe("0.71");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_DOGFOOD_SCENARIO_VERSION).toBe(PROJECT_DEVELOPMENT_FEEDBACK_DOGFOOD_SCENARIO_VERSION);
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_SOURCE_BACKED_DOGFOOD_SCENARIO_V2_VERSION).toBe(
+      PROJECT_DEVELOPMENT_FEEDBACK_SOURCE_BACKED_DOGFOOD_SCENARIO_V2_VERSION
+    );
     expect(centralContracts.runProjectDevelopmentDogfoodScenario).toBe(runProjectDevelopmentDogfoodScenario);
+    expect(centralContracts.runProjectDevelopmentSourceBackedDogfoodScenarioV2).toBe(runProjectDevelopmentSourceBackedDogfoodScenarioV2);
   });
 
   it("runs the compact self-development dogfood scenario to continue_allowed", async () => {
@@ -118,6 +152,49 @@ describe("v0.54 - self-development dogfood scenario", () => {
     expect(final!.packet.status).toBe("continue_allowed");
     expect(final!.packet.loopState.openObligationIds).toEqual([]);
     expect(final!.packet.loopState.canFinalize).toBe(true);
+  });
+
+  it("runs source-backed dogfood scenario v2 through alignment audit and context deltas", async () => {
+    const input = await sourceBackedInput();
+    const result = runProjectDevelopmentSourceBackedDogfoodScenarioV2(input);
+
+    expect(result).toEqual({
+      scenarioVersion: PROJECT_DEVELOPMENT_FEEDBACK_SOURCE_BACKED_DOGFOOD_SCENARIO_V2_VERSION,
+      status: "passed",
+      sourcePackVersion: input.sourcePack.version,
+      alignmentVersion: PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_VERSION,
+      alignmentAuditVersion: PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_AUDIT_VERSION,
+      contextBudgetVersion: PROJECT_DEVELOPMENT_FEEDBACK_CONTEXT_BUDGET_VERSION,
+      stepStatuses: ["repair_required", "repair_required", "continue_allowed"],
+      contextDeltaKinds: ["initial-delta", "retry-delta", "retry-delta"],
+      finalCanFinalize: true,
+      satisfiedEvidenceIds: [
+        "typecheck_command",
+        "typecheck_exit_code",
+        "test_command",
+        "test_exit_code",
+        "benchmark_command",
+        "benchmark_exit_code"
+      ],
+      remainingMissingEvidenceIds: [],
+      currentBehaviorUnchanged: true,
+      proofSurfaceBehaviorUnchanged: true,
+      noRuntimeProofBehavior: true
+    });
+  });
+
+  it("returns failed when source alignment audit reports missing ids", async () => {
+    const input = await sourceBackedInput();
+    input.alignment = clone(input.alignment);
+    input.alignment.alignmentEntries[0]!.sourceAtomId = "missing-source-atom";
+
+    const result = runProjectDevelopmentSourceBackedDogfoodScenarioV2(input);
+
+    expect(result.status).toBe("failed");
+    expect(result.stepStatuses).toEqual([]);
+    expect(result.contextDeltaKinds).toEqual([]);
+    expect(result.finalCanFinalize).toBe(false);
+    expect(result.remainingMissingEvidenceIds).toEqual([]);
   });
 
   it.each([
@@ -238,6 +315,35 @@ describe("v0.54 - self-development dogfood scenario", () => {
       ...result.shellResult.handoffResults.flatMap((validation) => validation.satisfactions.map((satisfaction) => satisfaction.repairInstructionId))
     ]);
     await expectFeedbackMetadataExcluded(forbiddenIds);
+  });
+
+  it("keeps source-backed dogfood v2 metadata out of tracked proof surfaces", async () => {
+    const input = await sourceBackedInput();
+    const result = runProjectDevelopmentSourceBackedDogfoodScenarioV2(input);
+    const sourcePack: NormSourcePack = input.sourcePack;
+    const alignment: ProjectDevelopmentProfileSourceAlignmentProposal = input.alignment;
+
+    await expectFeedbackMetadataExcluded([
+      result.scenarioVersion,
+      result.sourcePackVersion,
+      result.alignmentVersion,
+      result.alignmentAuditVersion,
+      result.contextBudgetVersion,
+      input.dogfoodScenarioInput.profile.profileId,
+      input.stableContextId,
+      `${input.contextPacketIdPrefix}1`,
+      `${input.contextPacketIdPrefix}2`,
+      `${input.contextPacketIdPrefix}3`,
+      ...sourcePack.sourceCards.map((source) => source.id),
+      ...sourcePack.normAtoms.map((atom) => atom.id),
+      ...sourcePack.sourceToGateMap.flatMap((entry) => entry.gateCandidateIds),
+      ...alignment.alignmentEntries.map((entry) => entry.id),
+      ...alignment.alignmentEntries.map((entry) => entry.sourceAtomId),
+      ...alignment.alignmentEntries.flatMap((entry) => entry.sourceIds),
+      ...alignment.alignmentEntries.flatMap((entry) => entry.profileObligationIds),
+      ...alignment.alignmentEntries.flatMap((entry) => entry.evidenceRequirementIds),
+      ...alignment.alignmentEntries.flatMap((entry) => entry.feedbackTemplateIds)
+    ]);
   });
 
   it("keeps stored benchmark totals stable", async () => {

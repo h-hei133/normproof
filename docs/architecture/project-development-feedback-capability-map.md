@@ -79,6 +79,7 @@ Allowed current levels: `proof-runtime`, `contract-level`, `test-harness`, `meta
 | Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
 | --- | --- | --- | --- | --- | --- | --- |
 | ProjectDevelopmentDogfoodScenario | `src/contracts/proof/project-development-feedback/self-development-dogfood-scenario.ts`, `test/fixtures/project-development-feedback/self-development-dogfood/*` | test-harness | implemented | Not active self-modifying execution. | Dogfood metadata is not proof evidence. | Reuse for fixture-backed feedback scenario tests. |
+| ProjectDevelopmentSourceBackedDogfoodScenarioV2 | `src/contracts/proof/project-development-feedback/self-development-dogfood-scenario.ts`, `test/contracts/project-development-feedback-self-development-dogfood-scenario.test.ts` | test-harness | implemented | Not active self-modifying execution. | Source-backed dogfood metadata is not proof evidence. | Reuse for source pack, alignment audit, feedback flow, and context delta contract tests. |
 
 ## Active Integration Decision Capability
 
@@ -134,6 +135,7 @@ Allowed current levels: `proof-runtime`, `contract-level`, `test-harness`, `meta
 | NormSourcePack | `src/contracts/norm-sources/norm-source-contracts.ts`, `test/contracts/norm-source-contracts.test.ts` | source-pack | implemented | Not full domain source packs beyond current contracts. | Source-pack metadata declares norm sources; it does not satisfy evidence obligations by itself. | Reuse source cards, norm atoms, and source-to-gate map contracts. |
 | software-development source pack | `norm-sources/software-development-v0/source-pack.json`, `norm-sources/software-development-v0/gap-analysis.md`, `test/contracts/software-development-source-pack.test.ts` | source-pack | implemented | Not project-development feedback enforcement. | Source-pack metadata is not proof evidence and does not change profile behavior. | Reuse the existing NormSourcePack contract for source-backed software-development atoms. |
 | project-development profile source alignment | `src/contracts/proof/project-development-feedback/profile-source-alignment-contracts/index.ts`, `norm-sources/software-development-v0/project-development-profile-source-alignment.json`, `test/contracts/project-development-profile-source-alignment.test.ts` | contract-level | implemented | Not project-development feedback enforcement. | Alignment metadata is not proof evidence and does not change profile behavior. | Reuse the proposal to compare source atoms with current profile metadata before future profile work. |
+| project-development profile source alignment link audit | `src/contracts/proof/project-development-feedback/profile-source-alignment-contracts/index.ts`, `test/contracts/project-development-profile-source-alignment.test.ts` | contract-level | implemented | Not project-development feedback enforcement. | Audit metadata is not proof evidence and does not change profile behavior. | Reuse to check source atom, source id, obligation, evidence, and template links on parsed objects. |
 
 ## Explicitly Not Implemented Capabilities
 

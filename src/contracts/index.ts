@@ -200,14 +200,19 @@ export {
 
 export {
   PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_VERSION,
+  PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_AUDIT_VERSION,
   type ProjectDevelopmentProfileSourceAlignmentStatus,
+  type ProjectDevelopmentProfileSourceAlignmentAuditStatus,
   type ProjectDevelopmentProfileSourceAlignmentCoverageStatus,
   type ProjectDevelopmentProfileSourceAlignmentSeverityMatch,
   type ProjectDevelopmentProfileSourceAlignmentMigrationRisk,
   type ProjectDevelopmentProfileSourceAlignmentEntry,
   type ProjectDevelopmentProfileSourceAlignmentProposal,
+  type ProjectDevelopmentProfileSourceAlignmentAuditInput,
+  type ProjectDevelopmentProfileSourceAlignmentAuditResult,
   validateProjectDevelopmentProfileSourceAlignment,
-  parseProjectDevelopmentProfileSourceAlignmentText
+  parseProjectDevelopmentProfileSourceAlignmentText,
+  auditProjectDevelopmentProfileSourceAlignmentLinks
 } from "./proof/project-development-feedback/profile-source-alignment-contracts/index.js";
 
 export {
@@ -289,9 +294,14 @@ export {
 
 export {
   PROJECT_DEVELOPMENT_FEEDBACK_DOGFOOD_SCENARIO_VERSION,
+  PROJECT_DEVELOPMENT_FEEDBACK_SOURCE_BACKED_DOGFOOD_SCENARIO_V2_VERSION,
   type ProjectDevelopmentDogfoodScenarioInput,
   type ProjectDevelopmentDogfoodScenarioResult,
-  runProjectDevelopmentDogfoodScenario
+  type ProjectDevelopmentSourceBackedDogfoodScenarioV2Status,
+  type ProjectDevelopmentSourceBackedDogfoodScenarioV2Input,
+  type ProjectDevelopmentSourceBackedDogfoodScenarioV2Result,
+  runProjectDevelopmentDogfoodScenario,
+  runProjectDevelopmentSourceBackedDogfoodScenarioV2
 } from "./proof/project-development-feedback/self-development-dogfood-scenario.js";
 
 export {
