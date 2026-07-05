@@ -23,6 +23,7 @@ import {
   type ProjectDevelopmentControlledActiveIntegrationScaffoldResult,
   type ProjectDevelopmentFeedbackContextPacket,
   type ProjectDevelopmentFeedbackProfile,
+  type ProjectDevelopmentProfileSourceAlignmentProposal,
   type ProjectDevelopmentHostAdapterInvocationResult,
   type ProjectDevelopmentRuntimeSafetyReadinessResult,
   type RepairInstruction
@@ -43,6 +44,7 @@ type _RepairInstructionExport = HasExport<RepairInstruction>;
 type _LoopStateSnapshotExport = HasExport<LoopStateSnapshot>;
 type _HostResumePolicyExport = HasExport<HostResumePolicy>;
 type _ProjectDevelopmentFeedbackProfileExport = HasExport<ProjectDevelopmentFeedbackProfile>;
+type _ProjectDevelopmentProfileSourceAlignmentProposalExport = HasExport<ProjectDevelopmentProfileSourceAlignmentProposal>;
 type _ProjectDevelopmentFeedbackContextPacketExport = HasExport<ProjectDevelopmentFeedbackContextPacket>;
 type _HostFeedbackSessionExport = HasExport<HostFeedbackSession>;
 type _HostFeedbackStepSubmissionExport = HasExport<HostFeedbackStepSubmission>;
@@ -118,7 +120,8 @@ const IMPLEMENTED_CAPABILITIES = [
   "ControlledScaffoldResume",
   "ControlledScaffoldDryRunPacket",
   "ControlledScaffoldReviewSummary",
-  "software-development source pack"
+  "software-development source pack",
+  "project-development profile source alignment"
 ] as const;
 
 const NOT_IMPLEMENTED_CAPABILITIES = [
@@ -231,6 +234,8 @@ describe("v0.67 - project-development feedback capability map", () => {
       "validateHostStepRequest",
       "validateGateFeedbackPacket",
       "validateProjectDevelopmentFeedbackProfile",
+      "validateProjectDevelopmentProfileSourceAlignment",
+      "parseProjectDevelopmentProfileSourceAlignmentText",
       "validateProjectDevelopmentFeedbackContextPacket",
       "buildProjectDevelopmentFeedbackContextPacket",
       "buildProjectDevelopmentFeedbackPacket",
@@ -261,6 +266,7 @@ describe("v0.67 - project-development feedback capability map", () => {
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_VERSION).toBe("0.64");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_REVIEW_SUMMARY_VERSION).toBe("0.65");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_CONTEXT_BUDGET_VERSION).toBe("0.68");
+    expect(centralContracts.PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_VERSION).toBe("0.70");
   });
 
   it("keeps the project-development feedback profile owning path corrected and present", async () => {

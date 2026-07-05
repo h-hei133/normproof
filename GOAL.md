@@ -1,10 +1,10 @@
-# v0.69.1 Goal: Software Source Pack Required Atom Completion
+# v0.70 Goal: Project Development Profile Source Alignment
 
-NormProof v0.69.1 should complete the v0.69 software-development source pack by adding the two required norm atoms that were missed.
+NormProof v0.70 should align the software-development source pack with the existing project-development feedback profile.
 
-This is a focused cleanup milestone.
+This milestone creates an alignment proposal between source-backed software-development atoms and existing project-development feedback obligations.
 
-This is a source-pack and test milestone.
+This is an alignment and test milestone.
 
 This is not a runtime proof change.
 
@@ -16,16 +16,17 @@ This does not add a runtime verifier.
 
 1. Purpose
 
-v0.69 added the software-development source pack and gap analysis.
+v0.69 and v0.69.1 added the software-development source pack.
 
-Review found that two required atom topics from the v0.69 goal were missing:
+The next step is to show how source-backed software-development atoms connect to the existing project-development feedback profile.
 
-- proof surface impact checked
-- known notes declared
+This milestone should not change enforcement.
 
-v0.69.1 should add these missing atoms, update mappings, update gap analysis, and strengthen tests so this cannot regress.
+This milestone should not change project-development feedback profile behavior.
 
-This milestone must stay narrow.
+This milestone should not change packet builder, exchange harness, loop harness, adapter boundary, evidence handoff, adapter shell, dogfood scenario, context budget policy, or controlled scaffold behavior.
+
+The goal is to create a compact alignment proposal that can support future profile work without changing current behavior.
 
 2. Hard Boundaries
 
@@ -85,13 +86,15 @@ Do not call real Continuous Integration.
 
 Do not let source-pack metadata become proof evidence.
 
+Do not let alignment metadata become proof evidence.
+
 Do not let context budget metadata become proof evidence.
 
 Do not let feedback metadata become proof evidence.
 
 Do not let controlled scaffold metadata become proof evidence.
 
-Do not write source-pack, context budget, feedback, or scaffold metadata into ledger evidenceRegistry or evidenceBindings.
+Do not write source-pack, alignment, context budget, feedback, or scaffold metadata into ledger evidenceRegistry or evidenceBindings.
 
 Do not read ignored generated benchmark artifacts from tests.
 
@@ -101,85 +104,168 @@ Do not add a server, daemon, data store service, user interface, network service
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Source Pack Fix
+3. Required Alignment Proposal
 
-Update norm-sources/software-development-v0/source-pack.json.
+Add a compact alignment proposal under norm-sources/software-development-v0.
 
-Add these missing norm atoms:
+Use a JSON file.
 
-- proof_surface_impact_checked
-- known_notes_declared
+The alignment proposal should connect software-development norm atoms to the existing project-development feedback profile.
 
-Each atom must include all fields required by the existing NormSourcePack contract:
+The proposal should include:
+
+- alignmentVersion
+- sourcePackVersion
+- profileId
+- profileVersion
+- status
+- alignmentEntries
+- unmappedSourceAtomIds
+- unmappedProfileObligationIds
+- migrationNotes
+- noRuntimeProofBehavior
+
+Use status proposal_only.
+
+Use noRuntimeProofBehavior true.
+
+Do not make this proposal active enforcement.
+
+4. Required Alignment Entry Shape
+
+Each alignment entry should include:
 
 - id
-- domain
+- sourceAtomId
 - sourceIds
-- stage
-- statement
-- appliesTo
-- doesNotApplyTo
-- evidenceRequirementCandidates
-- verifiability
-- humanReviewRequired
-- gateCandidateIds
-- benchmarkCaseIdeaIds
-- currentPackGap
+- profileObligationIds
+- evidenceRequirementIds
+- feedbackTemplateIds
+- coverageStatus
+- severityMatch
+- migrationRisk
+- currentBehaviorUnchanged
+- proofSurfaceBehaviorUnchanged
+- notes
 
-Both atoms must keep currentPackGap true.
+Allowed coverageStatus values:
 
-Both atoms must be source-backed by existing source cards if possible.
+- covered
+- partial
+- gap
 
-If an existing source card is enough, do not add a new source card.
+Allowed severityMatch values:
 
-If a new source card is necessary, keep it compact and contract-valid.
+- matches
+- narrower_than_profile
+- broader_than_profile
+- no_current_profile_target
 
-4. Required Mapping Fix
+Allowed migrationRisk values:
 
-Update sourceToGateMap so every added atom is reachable from at least one source mapping.
+- low
+- medium
+- high
 
-Every added atom source id must exist in sourceCards.
+Each entry must keep currentBehaviorUnchanged true.
 
-Every sourceToGateMap source id must exist in sourceCards.
+Each entry must keep proofSurfaceBehaviorUnchanged true.
 
-Every sourceToGateMap norm atom id must exist in normAtoms.
+5. Required Coverage
 
-5. Required Gap Analysis Fix
+The alignment proposal must cover at least these software-development atom ids:
 
-Update norm-sources/software-development-v0/gap-analysis.md.
+- task_goal_declared
+- scope_non_goals_declared
+- changed_files_declared
+- contract_impact_checked
+- architecture_boundary_checked
+- verification_plan_declared
+- typecheck_evidence_present
+- test_evidence_present
+- benchmark_evidence_present
+- ci_evidence_present
+- security_impact_checked
+- proof_surface_impact_checked
+- public_artifact_impact_checked
+- known_notes_declared
+- commit_readiness_checked
 
-It must mention proof surface impact and known notes.
+The alignment proposal must map existing project-development feedback obligations where possible.
 
-It must still say:
+It should include these profile obligation ids when present:
 
-- enforcement unchanged
-- project-development feedback profile behavior unchanged
-- source-pack metadata is not proof evidence
-- future alignment only
+- goal_understood
+- scope_bounded
+- changed_files_declared
+- contract_impact_checked
+- test_plan_declared
+- typecheck_evidence_present
+- test_evidence_present
+- benchmark_evidence_present
+- public_artifact_impact_checked
+- proof_surface_unchanged_or_declared
+- diff_reviewed
+- known_notes_reported
+- commit_readiness_declared
 
-It must not imply enforcement is active.
+Unmapped source atoms and unmapped profile obligations must be listed explicitly.
 
-It must not imply source-pack metadata can satisfy proof obligations.
+6. Required Validation
 
-6. Required Tests
+Add focused tests that validate the alignment proposal against the existing software-development source pack and existing project-development feedback profile.
 
-Update focused tests proving:
+Prefer tests over new product behavior.
 
-- proof_surface_impact_checked exists
-- known_notes_declared exists
-- both added atoms have currentPackGap true
-- both added atoms have source ids that exist in sourceCards
-- both added atoms are reachable from sourceToGateMap
-- required atom id list includes both added atoms
-- source pack still validates with the existing NormSourcePack contract
-- source pack still has at least 8 source cards
-- source pack still has at least 12 norm atoms
-- gap analysis mentions proof surface impact and known notes
-- gap analysis still says enforcement unchanged
-- gap analysis still says project-development feedback profile behavior unchanged
-- gap analysis still says source-pack metadata is not proof evidence
-- capability map still marks software-development source pack as implemented
-- capability map still keeps database-development, academic-research, and reverse-research source packs as not implemented
+A small contract validator is allowed only if it stays under contracts and does not import runtime, policy, adapters, or core.
+
+Validation must prove:
+
+- alignment proposal exists
+- alignmentVersion is 0.70
+- status is proposal_only
+- noRuntimeProofBehavior is true
+- sourcePackVersion matches the software-development source pack version
+- profileId and profileVersion match the existing project-development feedback profile
+- every sourceAtomId exists in the software-development source pack
+- every source id exists in the software-development source pack
+- every mapped profile obligation id exists in the project-development feedback profile
+- every mapped evidence requirement id exists in the project-development feedback profile
+- every mapped feedback template id exists in the project-development feedback profile
+- every required source atom id appears in either alignmentEntries or unmappedSourceAtomIds
+- unmappedProfileObligationIds only contains existing profile obligation ids
+- currentBehaviorUnchanged is true for every alignment entry
+- proofSurfaceBehaviorUnchanged is true for every alignment entry
+- proposal metadata is not proof evidence
+
+7. Capability Map Update
+
+Update the capability map minimally.
+
+Add project-development profile source alignment as implemented with source-pack level or contract-level depending on the implementation.
+
+Keep software-development source pack implemented.
+
+Keep database-development, academic-research, and reverse-research source packs not implemented.
+
+Keep production active runtime loop, real host resume protocol, real command execution adapter, real file scanning adapter, real file reading adapter, real diff validation adapter, real Continuous Integration invocation, runtime verifier for controlled scaffold, feedback metadata as proof evidence, and controlled scaffold metadata as proof evidence marked as not implemented.
+
+8. Required Tests
+
+Add focused tests proving:
+
+- alignment proposal validates
+- required source atom ids are covered or explicitly unmapped
+- mapped profile ids exist
+- mapped evidence ids exist
+- mapped template ids exist
+- unmapped ids are explicit
+- proposal says current behavior unchanged
+- proposal says proof-surface behavior unchanged
+- proposal metadata is not proof evidence
+- capability map marks project-development profile source alignment as implemented
+- software-development source pack remains implemented
+- database-development, academic-research, and reverse-research source packs remain not implemented
 - existing project-development feedback profile behavior remains unchanged
 - context budget version remains 0.68
 - v0.66 controlled scaffold structure lock remains complete
@@ -189,15 +275,7 @@ Update focused tests proving:
 - tests do not read ignored generated benchmark artifacts
 - tests do not run benchmark runners as hidden setup
 
-7. Capability Map
-
-Do not broadly rewrite the capability map.
-
-Keep software-development source pack implemented.
-
-Keep database-development, academic-research, and reverse-research source packs not implemented.
-
-8. Existing Boundaries To Preserve
+9. Existing Boundaries To Preserve
 
 Keep the v0.66 final structure lock intact.
 
@@ -221,7 +299,7 @@ controlled scaffold fixtures must not call product builders.
 
 controlled scaffold fixtures must not contain file access, command execution, generated benchmark reads, benchmark runner imports, or public proof artifact writes.
 
-9. Verification
+10. Verification
 
 Before completion, run:
 
@@ -236,8 +314,8 @@ All commands must pass.
 
 If any command fails, fix it and rerun the full verification list.
 
-10. Commit
+11. Commit
 
 Commit only after all required work is implemented and all verification commands pass.
 
-Use a concise v0.69.1 required atoms commit message.
+Use a concise v0.70 profile source alignment commit message.

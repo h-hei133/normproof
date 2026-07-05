@@ -199,6 +199,18 @@ export {
 } from "./proof/project-development-feedback-profile-contracts.js";
 
 export {
+  PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_VERSION,
+  type ProjectDevelopmentProfileSourceAlignmentStatus,
+  type ProjectDevelopmentProfileSourceAlignmentCoverageStatus,
+  type ProjectDevelopmentProfileSourceAlignmentSeverityMatch,
+  type ProjectDevelopmentProfileSourceAlignmentMigrationRisk,
+  type ProjectDevelopmentProfileSourceAlignmentEntry,
+  type ProjectDevelopmentProfileSourceAlignmentProposal,
+  validateProjectDevelopmentProfileSourceAlignment,
+  parseProjectDevelopmentProfileSourceAlignmentText
+} from "./proof/project-development-feedback/profile-source-alignment-contracts/index.js";
+
+export {
   PROJECT_DEVELOPMENT_FEEDBACK_PACKET_BUILDER_VERSION,
   type ProjectDevelopmentFeedbackPacketBuildInput,
   buildProjectDevelopmentFeedbackPacket
