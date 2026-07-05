@@ -1,6 +1,6 @@
-# Goal: Current Implementation System Map
+# Goal: Current Implementation System Map Cleanup
 
-NormProof needs a current implementation system map.
+NormProof needs a cleanup pass for the current implementation system map.
 
 This is a documentation and verification task.
 
@@ -8,140 +8,107 @@ This is not a feature version.
 
 Do not assign a new project version number.
 
-The goal is to inspect the current repository implementation and produce one durable architecture document that explains what already exists, how the pieces connect, what each layer owns, and what is explicitly not implemented.
+The goal is to expand the existing implementation system map so it covers wider sidecar runtime implementation areas that were only summarized in the first system map.
 
 1. Purpose
 
-Create a clear implementation map for the current project.
+The current system map already covers the project-development feedback chain and proof boundaries.
 
-The document should help future agents understand the existing system before making changes.
+This cleanup should add missing wider implementation areas:
 
-It should prevent duplicate work.
+- task manifest workflow
+- command line workflows
+- capture and verification paths
+- sidecar file command path
+- context bundle implementation
+- data-analysis review norm pack
+- paper-writing review norm pack
+- claim map contract
+- citation map contract
+- generic claim binding behavior
+- norm review result artifact
+- feedback-to-norm proposal artifact
+- enforcement policy
+- repair request behavior
+- open obligations summary
+- context cost telemetry
+- artifact validation metadata
 
-It should separate proven implementation from proposal-only, source-pack, metadata-only, and test-harness layers.
+The document should stay current-state only.
 
-It should describe current behavior, not future plans.
+2. Required Document Update
 
-2. Required Document
-
-Create one new document:
+Update:
 
 docs/architecture/current-implementation-system-map.md
 
-The document should include these sections:
+Add or expand sections for:
 
-- Project identity
-- Proof truth surfaces
-- Core sidecar proof kernel
-- Run input and sidecar boundaries
-- Evidence authority model
-- Host feedback loop implementation
-- Project-development feedback profile
-- Packet builder
-- Exchange harness
-- Loop harness
-- Adapter boundary contracts
-- Evidence handoff contracts
-- Adapter shell harness
-- Self-development dogfood scenario
-- Active integration decision and design chain
-- Controlled scaffold chain
-- Context budget and compact delta policy
-- Norm source contracts
-- Data-analysis source pack
-- Software-development source pack
-- Project-development profile source alignment
-- Alignment link audit
-- Source-backed dogfood scenario v2
-- Capability map status
-- Tests and benchmark guards
-- What is explicitly not implemented
-- Safe next-use rules
+- Task manifest workflow
+- Command line and file-run workflow
+- Capture and verification adapters
+- Sidecar file command path
+- Context bundle implementation
+- Review norm packs
+- Claim and citation metadata contracts
+- Generic claim binding behavior
+- Norm review and advisory artifacts
+- Enforcement, repair, and open obligations
+- Context cost telemetry and artifact validation
 
 3. Required Accuracy
 
-Use the current repository files as the source of truth.
+Use current repository files as source of truth.
 
-Do not rely on memory alone.
-
-Inspect README.md, STRUCTURE.md, GOAL.md, docs under docs/architecture, source files under src/contracts, src/policy, src/runtime, src/adapters, norm-packs, norm-sources, test fixtures, and focused tests.
+Inspect README.md, package scripts, sidecar contracts, runtime files, adapter files, engine files, core files, norm packs, context bundle contracts, claim map contracts, citation map contracts, tests, and tracked benchmark summaries.
 
 The document must distinguish:
 
 - proof-runtime behavior
 - contract-level behavior
-- metadata-only behavior
-- test-harness behavior
-- source-pack behavior
-- proposal-only behavior
-- documentation-lock behavior
+- adapter-owned input and output behavior
+- diagnostics and audit artifacts
+- advisory artifacts
+- compact context behavior
+- review-only norm behavior
 - not-implemented behavior
 
-4. Required Implementation Coverage
+4. Required Coverage Details
 
-The document must cover at least these existing pieces:
+The document must explain:
 
-- RunInputs frozen shape
-- verdict and ledger as proof truth surfaces
-- host claim is not proof
-- evidence authority A0 through A4
-- blocking obligations cannot be satisfied by host final answer alone
-- HostStepRequest
-- GateFeedbackPacket
-- ProjectDevelopmentFeedbackProfile
-- ProjectDevelopmentFeedbackPacketBuilder
-- ProjectDevelopmentFeedbackExchangeHarness
-- ProjectDevelopmentFeedbackLoopHarness
-- HostFeedbackSession
-- HostFeedbackStepSubmission
-- HostFeedbackStepResult
-- HostFeedbackRetrySubmission
-- EvidenceHandoffBundle
-- ProjectDevelopmentFeedbackAdapterShell
-- ProjectDevelopmentDogfoodScenario
-- active integration decision gate
-- active integration design proposal
-- host adapter invocation contract
-- active integration replay harness
-- runtime safety readiness gate
-- controlled active integration scaffold
-- controlled scaffold intake
-- controlled scaffold runtime run
-- controlled scaffold resume
-- controlled scaffold dry run packet
-- controlled scaffold review summary
-- context budget policy
-- project-development profile source alignment
-- profile source alignment link audit
-- source-backed dogfood scenario v2
-- data-analysis source pack
-- software-development source pack
-- capability map guard
+- task.json manifest role
+- manifest-based run initialization
+- before capture
+- after capture
+- verification capture
+- check run
+- legacy workflow support
+- no-mutation workflow
+- controlled mutation workflow
+- sidecar input validation
+- sidecar output validation
+- stable artifact paths
+- process exit code versus proof verdict
+- evidence pointer containment and denied path behavior
+- lazy evidence content loading
+- context bundle blocking-only mode
+- context bundle full-cards mode
+- raw content exclusion in context bundle
+- claim map compact contract
+- citation map compact contract
+- claim binding to evidence pointers
+- data-analysis-review-v0 review-only behavior
+- paper-writing-review-v0 review-only behavior
+- norm-review-result as audit artifact
+- feedback-to-norm-proposal as advisory artifact
+- enforcement result as diagnostic and blocking policy output
+- open-obligations-summary as diagnostic output
+- repair request next-action behavior
+- context cost telemetry as approximate deterministic accounting
+- artifact validation metadata as contract validation output
 
-5. Explicitly Not Implemented Section
-
-The document must list current non-implemented areas clearly.
-
-Include at least:
-
-- production active runtime loop
-- real host resume protocol
-- real command execution adapter
-- real file scanning adapter
-- real file reading adapter
-- real diff validation adapter
-- real Continuous Integration invocation
-- runtime verifier for controlled scaffold
-- feedback metadata as proof evidence
-- controlled scaffold metadata as proof evidence
-- source-pack metadata as proof evidence
-- alignment metadata as proof evidence
-- dogfood v2 metadata as proof evidence
-- full database-development source pack
-- full academic-research source pack
-- full reverse-research source pack
-
-6. Boundaries
+5. Boundaries
 
 Do not change product behavior.
 
@@ -149,7 +116,11 @@ Do not change contracts.
 
 Do not change validators.
 
-Do not change fixtures unless a test requires only a document path update.
+Do not change runtime behavior.
+
+Do not change adapters.
+
+Do not change fixtures unless a documentation test requires only a document path update.
 
 Do not change benchmark expected totals.
 
@@ -167,19 +138,11 @@ Do not change proof gap semantics.
 
 Do not change repair request semantics.
 
-Do not add production runtime integration.
+Do not add production project-development feedback integration.
 
 Do not add active host loop execution.
 
-Do not add active runtime verifier behavior.
-
 Do not add active project-development enforcement.
-
-Do not execute commands inside product code.
-
-Do not scan directories inside product code.
-
-Do not read or write project files inside product code.
 
 Do not write verdict.json.
 
@@ -195,28 +158,37 @@ Do not validate real git diff.
 
 Do not call real Continuous Integration.
 
-Do not add a server, daemon, data store service, user interface, network service, or heavy dependency.
+Do not introduce user specified reserved terms in file names or file contents.
 
-Do not introduce user reserved wording in file names or file contents.
+6. Required Tests
 
-7. Required Tests
-
-Add or update focused documentation tests only if the repository already has a suitable docs or capability-map test pattern.
+Update focused documentation tests.
 
 Tests should prove:
 
-- the new document exists
-- the document names the main implemented surfaces
-- the document names proof truth surfaces
-- the document names metadata-only and test-harness boundaries
-- the document names source-pack and proposal-only boundaries
-- the document names explicitly not implemented areas
-- the document does not imply source-pack, alignment, dogfood, context budget, feedback, or scaffold metadata is proof evidence
+- the updated document keeps all existing required sections
+- the updated document names task manifest workflow
+- the updated document names command line and file-run workflow
+- the updated document names capture and verification paths
+- the updated document names sidecar file command path
+- the updated document names context bundle implementation
+- the updated document names data-analysis review norm pack
+- the updated document names paper-writing review norm pack
+- the updated document names claim map contract
+- the updated document names citation map contract
+- the updated document names generic claim binding behavior
+- the updated document names norm review result artifact
+- the updated document names feedback-to-norm proposal artifact
+- the updated document names enforcement, repair, and open obligations
+- the updated document names context cost telemetry and artifact validation metadata
+- the document still names proof truth surfaces
+- the document still names explicitly not implemented areas
+- the document still does not imply metadata artifacts are proof evidence
 - benchmark totals remain stable
 - tests do not read ignored generated benchmark artifacts
 - tests do not run benchmark runners as hidden setup
 
-8. Verification
+7. Verification
 
 Before completion, run:
 
@@ -231,8 +203,8 @@ All commands must pass.
 
 If any command fails, fix it and rerun the full verification list.
 
-9. Commit
+8. Commit
 
-Commit only after the document and any focused tests are complete and all verification commands pass.
+Commit only after the document and focused tests are complete and all verification commands pass.
 
-Use a concise documentation commit message.
+Use a concise documentation cleanup commit message.

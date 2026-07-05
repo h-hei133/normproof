@@ -11,7 +11,18 @@ const REQUIRED_SECTIONS = [
   "Proof Truth Surfaces",
   "Core Sidecar Proof Kernel",
   "Run Input And Sidecar Boundaries",
+  "Task Manifest Workflow",
+  "Command Line And File-run Workflow",
+  "Capture And Verification Adapters",
+  "Sidecar File Command Path",
   "Evidence Authority Model",
+  "Context Bundle Implementation",
+  "Review Norm Packs",
+  "Claim And Citation Metadata Contracts",
+  "Generic Claim Binding Behavior",
+  "Norm Review And Advisory Artifacts",
+  "Enforcement Repair And Open Obligations",
+  "Context Cost Telemetry And Artifact Validation",
   "Host Feedback Loop Implementation",
   "Project-development Feedback Profile",
   "Packet Builder",
@@ -106,7 +117,47 @@ const METADATA_PROOF_BOUNDARIES = [
   "dogfood v2 metadata is not proof evidence",
   "context budget metadata is not proof evidence",
   "feedback metadata is not proof evidence",
-  "controlled scaffold metadata is not proof evidence"
+  "controlled scaffold metadata is not proof evidence",
+  "context bundle metadata is not proof evidence",
+  "norm-review-result metadata is not proof evidence",
+  "feedback-to-norm-proposal metadata is not proof evidence",
+  "sidecar-result metadata is not proof evidence"
+] as const;
+
+const SIDECAR_RUNTIME_COVERAGE = [
+  "task.json manifest workflow",
+  "manifest-based run initialization",
+  "before capture",
+  "after capture",
+  "verification capture",
+  "check run",
+  "legacy workflow support",
+  "no-mutation workflow",
+  "controlled mutation workflow",
+  "command line workflow",
+  "file-run workflow",
+  "sidecar file command path",
+  "sidecar input validation",
+  "sidecar output validation",
+  "process exit code is not proof verdict",
+  "evidence pointer containment",
+  "denied path behavior",
+  "lazy evidence content loading",
+  "context bundle blocking-only mode",
+  "context bundle full-cards mode",
+  "raw content exclusion in context bundle",
+  "data-analysis-review-v0 review-only behavior",
+  "paper-writing-review-v0 review-only behavior",
+  "claim map compact contract",
+  "citation map compact contract",
+  "generic claim binding behavior",
+  "norm-review-result audit artifact",
+  "feedback-to-norm-proposal advisory artifact",
+  "enforcement result diagnostic output",
+  "repair request next-action behavior",
+  "open-obligations-summary diagnostic output",
+  "context cost telemetry approximate deterministic accounting",
+  "artifact validation metadata contract validation output"
 ] as const;
 
 const RESERVED_TERM_CODE_POINTS = [
@@ -158,6 +209,14 @@ describe("current implementation system map", () => {
 
     for (const boundary of METADATA_PROOF_BOUNDARIES) {
       expect(map).toContain(boundary);
+    }
+  });
+
+  it("documents the wider sidecar runtime cleanup coverage", async () => {
+    const map = await readFile(SYSTEM_MAP_PATH, "utf8");
+
+    for (const requiredText of SIDECAR_RUNTIME_COVERAGE) {
+      expect(map).toContain(requiredText);
     }
   });
 

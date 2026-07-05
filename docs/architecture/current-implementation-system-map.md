@@ -50,7 +50,7 @@ The current proof truth surfaces are `verdict.json` and `ledger.json`.
 
 `src/core/proof-ledger.ts`, `src/core/evidence-registry.ts`, `src/core/evidence-binding.ts`, `src/core/proof-gaps.ts`, and `src/core/verdict-aggregator.ts` own the proof accounting mechanics. `src/contracts/artifacts/artifact-contracts.ts` validates public artifact shapes and locked artifact names.
 
-feedback metadata is not proof evidence. controlled scaffold metadata is not proof evidence. source-pack metadata is not proof evidence. alignment metadata is not proof evidence. context budget metadata is not proof evidence. dogfood v2 metadata is not proof evidence.
+feedback metadata is not proof evidence. controlled scaffold metadata is not proof evidence. source-pack metadata is not proof evidence. alignment metadata is not proof evidence. context budget metadata is not proof evidence. dogfood v2 metadata is not proof evidence. context bundle metadata is not proof evidence. norm-review-result metadata is not proof evidence. feedback-to-norm-proposal metadata is not proof evidence. sidecar-result metadata is not proof evidence.
 
 ## Core Sidecar Proof Kernel
 
@@ -106,6 +106,90 @@ Stable public artifact paths remain:
 - `feedback-to-norm-proposal.json`
 - `sidecar-result.json`
 
+## Task Manifest Workflow
+
+The task manifest workflow is current adapter-owned input behavior plus proof-runtime consumption.
+
+Owning files:
+
+- `src/manifest/task-manifest.ts`
+- `src/adapters/pi-shadow/cli/init-run.ts`
+- `src/runtime/check-run.ts`
+- `src/contracts/artifacts/artifact-contracts.ts`
+- `test/manifest/task-manifest.test.ts`
+
+The `task.json manifest workflow` keeps run configuration in the run directory instead of relying only on flags. The manifest records task id, mode, goal, workspace, mutation allowance, verification commands, path constraints, and enforcement mode. Manifest parsing is contract-like input validation; it does not decide terminal proof truth.
+
+The `manifest-based run initialization` path is `npm run run:init`. It creates a run directory with task text, `task.json`, and run metadata. The runtime later reads that manifest as A1-style run configuration, compiles obligations from the selected norm profile, and still derives proof from evidence pointers, verdict, and ledger.
+
+Current supported workflow shapes include:
+
+- `no-mutation workflow`: mutation is disallowed; changed-file evidence is used to prove no new file mutation when required.
+- `controlled mutation workflow`: mutation is allowed by manifest or flag, but changed files, diff, verification command, and verification exit-code evidence remain required for proof.
+- `legacy workflow support`: older run directories without a full manifest can still be checked through compatibility paths and flags, but this does not expand `RunInputs`.
+
+## Command Line And File-run Workflow
+
+The command line workflow is adapter-owned. It is current product behavior, but adapters do not decide terminal truth.
+
+Current package scripts name the public command surfaces:
+
+- `npm run run:init`
+- `npm run capture:before`
+- `npm run capture:after`
+- `npm run verify`
+- `npm run verify:manifest`
+- `npm run dev`
+- `npm run sidecar:run`
+- `npm run repair:plan`
+- `npm run validate:artifacts`
+- `npm run summary:open`
+
+The `file-run workflow` has two current paths:
+
+- `pi-shadow` run-directory workflow: initialize a run directory, capture before state, let the host or human perform work, capture after state, capture verification, then run check.
+- sidecar file command path: pass a sidecar input JSON file and output directory to the host-neutral sidecar-file adapter.
+
+`process exit code is not proof verdict`. Exit code `0` means the command ran and produced a valid sidecar proof result, including `proven`, `not_proven`, or `failed`. Exit code `1` means invalid input, invalid contract shape, missing/unreadable input, output write failure, or unexpected runtime error. Exit code `2` means blocking enforcement explicitly blocked. `verdict.json` and `ledger.json` remain proof truth.
+
+## Capture And Verification Adapters
+
+Capture and verification adapters are adapter-owned input and output behavior for the current sidecar proof path.
+
+Owning files:
+
+- `src/adapters/pi-shadow/capture/capture.ts`
+- `src/adapters/pi-shadow/capture/verification-capture.ts`
+- `src/adapters/pi-shadow/cli/verify.ts`
+- `src/adapters/pi-shadow/cli/verify-manifest.ts`
+- `src/adapters/pi-shadow/check/check-run.ts`
+
+The `before capture` path records starting git state and changed-file related evidence. The `after capture` path records ending git state and changed-file/diff related evidence. These adapters gather deterministic evidence pointers and files for later proof evaluation, but they do not close obligations.
+
+The `verification capture` path records verification command, command text, exit code, output, and verification run metadata as evidence files. Current proof rules may inspect command and exit-code evidence, while raw command output remains bounded evidence content and must not be copied into compact sidecar result or context bundle output.
+
+The `check run` path reads run-directory inputs, builds evidence pointers with presence, byte size, content-loaded flags, and read errors, calls runtime check flow, and writes public artifacts. It delegates proof semantics to runtime, core, engine, policy, and contract validators.
+
+## Sidecar File Command Path
+
+The sidecar file command path is host-neutral adapter behavior.
+
+Owning files:
+
+- `src/adapters/sidecar-file/cli.ts`
+- `src/contracts/sidecar/sidecar-contracts.ts`
+- `src/contracts/sidecar/sidecar-result-contracts.ts`
+- `src/runtime/sidecar-check-run.ts`
+- `test/runtime/sidecar-cli.test.ts`
+
+The command reads a sidecar input JSON file, validates the sidecar contract, resolves evidence pointers relative to the input file directory, runs `runSidecarCheck`, validates output, and writes artifacts to the requested output directory.
+
+`sidecar input validation` rejects unknown or invalid fields before runtime execution. `sidecar output validation` checks verdict, ledger, enforcement, open obligations, artifact paths, validation metadata, telemetry, host claim accounting, and errors.
+
+Evidence paths are containment checked. `evidence pointer containment` means a sidecar evidence path must resolve under the input file directory. `denied path behavior` preserves denial as an evidence read failure or proof gap; it is not converted to empty content.
+
+`lazy evidence content loading` remains scoped to proof rules. Evidence pointers carry metadata first. Content is loaded only when a closure or validator needs text inspection, and failed reads remain explicit.
+
 ## Evidence Authority Model
 
 Evidence authority levels are part of the current contract surface:
@@ -121,6 +205,128 @@ Evidence authority levels are part of the current contract surface:
 `src/core/evidence-binding.ts` ranks authority for binding. `src/engine/gates/gate-engine.ts` also enforces authority-specific gate behavior, including A2 requirements for blocking human review. `test/core/norm-profile.test.ts`, `test/core/proof-ledger.test.ts`, and gate tests protect these boundaries.
 
 Blocking obligations that require deterministic or tool evidence must be backed by `A0` or `A1` evidence unless the profile explicitly defines a different authority. A3 and A4 may explain or summarize, but they do not replace stronger evidence.
+
+## Context Bundle Implementation
+
+The context bundle implementation is compact context behavior, not proof truth.
+
+Owning files:
+
+- `src/contracts/artifacts/context-bundle-contracts.ts`
+- `src/runtime/context-bundle.ts`
+- `test/runtime/context-bundle.test.ts`
+- `test/runtime/sidecar-check-run.test.ts`
+
+The context bundle is generated after verdict, ledger, enforcement, open-obligations summary, report, and trace artifacts exist. It projects terminal status, terminal blocking gaps, open and failed obligation cards, proof gap cards, evidence cards, claim cards, omitted context notes, next action request, and cost telemetry into compact form.
+
+`context bundle blocking-only mode` is the default external bundle mode. It keeps terminal blockers, evidence related to blockers, next action request, and omission notes. `context bundle full-cards mode` remains available when callers need every compact card.
+
+`raw content exclusion in context bundle` is enforced by the contract: raw carrier fields are rejected, compact strings are sanitized and capped, and evidence cards use pointer metadata rather than raw bodies. `context-bundle.json` is not a proof source for terminal verdicts.
+
+## Review Norm Packs
+
+Review norm packs are current proof-runtime declarations plus review-only closure behavior.
+
+Owning files:
+
+- `norm-packs/data-analysis-review-v0/profile.json`
+- `norm-packs/data-analysis-review-v0/README.md`
+- `norm-packs/paper-writing-review-v0/profile.json`
+- `norm-packs/paper-writing-review-v0/README.md`
+- `src/engine/proof/closures/data-analysis-review.ts`
+- `src/engine/proof/closures/paper-writing-review.ts`
+- `test/engine/proof/data-analysis-review.test.ts`
+- `test/engine/proof/paper-writing-review.test.ts`
+
+`data-analysis-review-v0 review-only behavior` checks whether data analysis completion claims are backed by explicit evidence pointers and compact review artifacts. It does not perform analysis, calculate new results, generate conclusions, or use model opinion as proof.
+
+`paper-writing-review-v0 review-only behavior` checks explicit evidence pointers and compact metadata for writing review. It does not write papers, perform external literature search, judge scientific truth, judge writing quality, or decide acceptance.
+
+Both review packs use compact metadata and evidence pointers. Raw report bodies, command output, diff content, final-answer bodies, paper bodies, and raw dataset rows must not be copied into compact sidecar result or context bundle outputs.
+
+## Claim And Citation Metadata Contracts
+
+Claim and citation metadata contracts are `contract-level`.
+
+Owning files:
+
+- `src/contracts/proof/claim-map-contracts.ts`
+- `src/contracts/proof/citation-map-contracts.ts`
+- `test/contracts/claim-map-contracts.test.ts`
+- `test/contracts/citation-map-contracts.test.ts`
+
+The `claim map compact contract` currently uses version `1`. It validates compact claims with ids, compact text, claim type, domain, required evidence ids, provided evidence ids, and support status. It rejects raw-content carrier fields and unsupported versions.
+
+The `citation map compact contract` currently uses version `1`. It validates compact citation ids and their claim id links. Citation metadata is useful for review linking, but citation lists alone do not prove claim support.
+
+## Generic Claim Binding Behavior
+
+Generic claim binding behavior is `proof-runtime` support for review packs.
+
+Owning files:
+
+- `src/core/claim-binding.ts`
+- `src/core/proof-ledger.ts`
+- `src/runtime/context-bundle.ts`
+- `test/core/claim-binding.test.ts`
+
+`generic claim binding behavior` maps claim-map required evidence ids to evidence pointers and produces claim binding records and claim-related proof gaps. Claim text is not proof. `supportStatus` is not proof without required evidence ids. Context bundle claim cards and next-action requested claim ids are compact projections of this binding state, not proof evidence.
+
+## Norm Review And Advisory Artifacts
+
+Norm review and advisory artifacts are diagnostics and advisory artifacts, not proof truth.
+
+Owning files:
+
+- `src/engine/artifacts/norm-review-result.ts`
+- `src/contracts/artifacts/norm-review-result-contracts.ts`
+- `src/engine/advisory/feedback-to-norm-proposal-builder.ts`
+- `src/contracts/advisory/feedback-to-norm-proposal-contracts.ts`
+- `test/engine/artifacts/norm-review-result.test.ts`
+- `test/engine/advisory/feedback-to-norm-proposal.test.ts`
+
+The `norm-review-result audit artifact` records task IR summary, gate summary, artifact requirement summary, proof summary, trace event ids, and optional compact workspace/context selection metadata. It is written as `norm-review-result.json` through sidecar output paths and is not proof evidence.
+
+The `feedback-to-norm-proposal advisory artifact` records candidate norm changes and rejected signals from proof gaps or feedback signals. It requires human approval before any real norm change and does not mutate norm packs.
+
+## Enforcement Repair And Open Obligations
+
+Enforcement, repair, and open obligations are policy and diagnostic projections from proof truth.
+
+Owning files:
+
+- `src/policy/enforcement-policy.ts`
+- `src/policy/repair-plan.ts`
+- `src/core/open-obligations-summary.ts`
+- `src/adapters/pi-shadow/cli/repair-plan.ts`
+- `src/adapters/pi-shadow/cli/open-obligations-summary-cli.ts`
+- `test/policy/enforcement-policy.test.ts`
+- `test/policy/repair-plan.test.ts`
+- `test/core/open-obligations-summary.test.ts`
+
+`enforcement result diagnostic output` records source verdict, mode, whether blocking would happen, whether blocking did happen, open blocking obligations, proof gap summary, and exit-code policy. It can affect process exit behavior, but it is not the proof verdict.
+
+`repair request next-action behavior` comes from proof gaps, repair plan generation, and context bundle next action projection. It asks for concrete missing evidence or rerun behavior without treating the repair request as proof.
+
+`open-obligations-summary diagnostic output` records open blocking obligation count, next evidence needed, top proof gaps, repair item summaries, enforcement mode, and artifact paths. It is a diagnostic artifact, not terminal proof truth.
+
+## Context Cost Telemetry And Artifact Validation
+
+Context cost telemetry and artifact validation are deterministic accounting and contract validation output.
+
+Owning files:
+
+- `src/runtime/sidecar-check-run.ts`
+- `src/contracts/sidecar/sidecar-contracts.ts`
+- `src/contracts/artifacts/artifact-contracts.ts`
+- `src/adapters/pi-shadow/validation/validate-artifacts.ts`
+- `test/contracts/sidecar-contracts.test.ts`
+- `test/contracts/artifact-contracts.test.ts`
+- `test/runtime/sidecar-check-run.test.ts`
+
+`context cost telemetry approximate deterministic accounting` is derived from task text bytes, evidence pointer metadata bytes, declared evidence content bytes, proof artifact write sizes, obligation counts, and proof gap counts. It records report, ledger, and context bundle artifact byte fields. Telemetry does not read raw evidence content and does not change the terminal verdict.
+
+`artifact validation metadata contract validation output` records validation results for public artifacts such as ledger, enforcement, open obligations, repair plan, task manifest, and verification runs. Validation metadata is a contract-health record. It does not replace verdict or ledger truth.
 
 ## Host Feedback Loop Implementation
 
