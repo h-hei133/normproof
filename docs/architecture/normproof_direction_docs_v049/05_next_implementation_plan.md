@@ -128,6 +128,19 @@
 验收标准：
 - replay_ready 和完整 safety checks 在 approval 记录后产生 ready_for_controlled_scaffold_design；approval 或 replay 前置项未完成时产生 deferred；关键 safety gate 缺失时产生 blocked。
 
+## v0.60：Minimal Controlled Active Integration Scaffold
+
+目标：在 v0.59 ready_for_controlled_scaffold_design 之后，增加最小 controlled scaffold，把 readiness result、v0.57 invocation input、v0.58 replay input 和 compact observation metadata 串成 implementation-shaped but metadata-only 的纯合同结果。
+
+建议动作与重点：
+- 只接受 controlled_metadata_only scaffold mode、compact observations 和 metadata-only mapping。
+- 检查 observation batch 的 invocationId、sessionId、runId、loopId 与 invocation input 一致。
+- 检查 mapping 只引用 batch 中存在的 observation ids，且 raw content 不进入 scaffold。
+- 仍然不执行命令，不扫描文件，不读取真实 git diff，不写 ledger proof surface。
+
+验收标准：
+- ready readiness、invocation_ready、replay_ready 和完整 compact scaffold metadata 产生 scaffold_ready；缺失关键 scaffold gate 时产生 blocked；本文档不授权 production runtime integration。
+
 ## 当前最推荐的下一步
 
-完成 v0.59 后，再评估是否进入 controlled scaffold design；本文档不授权 runtime integration。
+完成 v0.60 后，再评估是否扩大 controlled scaffold 的合同覆盖面；本文档不授权 runtime integration；本文档不授权 production runtime integration。

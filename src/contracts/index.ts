@@ -318,6 +318,18 @@ export {
 } from "./proof/project-development-feedback/runtime-safety-readiness-gate/index.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_ACTIVE_INTEGRATION_SCAFFOLD_VERSION,
+  type ControlledActiveIntegrationScaffoldStatus,
+  type ControlledScaffoldMode,
+  type ControlledScaffoldObservation,
+  type ControlledScaffoldObservationBatch,
+  type ControlledScaffoldMapping,
+  type ProjectDevelopmentControlledActiveIntegrationScaffoldInput,
+  type ProjectDevelopmentControlledActiveIntegrationScaffoldResult,
+  runProjectDevelopmentControlledActiveIntegrationScaffold
+} from "./proof/project-development-feedback/controlled-active-integration-scaffold/index.js";
+
+export {
   type TraceEventType,
   type TraceStatus,
   type TraceSource,
