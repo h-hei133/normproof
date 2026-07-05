@@ -1,9 +1,11 @@
 export const PROJECT_DEVELOPMENT_FEEDBACK_HOST_RESUME_PROTOCOL_VERSION = "0.72" as const;
+export const PROJECT_DEVELOPMENT_FEEDBACK_HOST_RESUME_RESPONSE_CONSISTENCY_AUDIT_VERSION = "0.73" as const;
 export const HOST_RESUME_PROTOCOL_CONTRACT_NAME = "ProjectDevelopmentHostResumeProtocol" as const;
 
 export type HostResumeResponseStatus = "completed" | "partially_completed" | "declined" | "blocked";
 export type HostResumeResponseItemStatus = "satisfied" | "partially_satisfied" | "declined" | "blocked";
 export type HostResumeProtocolResultStatus = "resume_completed" | "resume_partial" | "resume_declined" | "resume_blocked";
+export type HostResumeResponseConsistencyAuditStatus = "passed" | "failed";
 
 export type HostResumeSessionEnvelope = {
   contract: typeof HOST_RESUME_PROTOCOL_CONTRACT_NAME;
@@ -64,6 +66,20 @@ export type HostResumeProtocolResult = {
   remainingInstructionIds: string[];
   declinedInstructionIds: string[];
   blockedInstructionIds: string[];
+  currentBehaviorUnchanged: true;
+  proofSurfaceBehaviorUnchanged: true;
+  noRuntimeProofBehavior: true;
+};
+
+export type HostResumeResponseConsistencyAuditResult = {
+  auditVersion: typeof PROJECT_DEVELOPMENT_FEEDBACK_HOST_RESUME_RESPONSE_CONSISTENCY_AUDIT_VERSION;
+  status: HostResumeResponseConsistencyAuditStatus;
+  responseId: string;
+  resumeSessionId: string;
+  responseStatus: HostResumeResponseStatus;
+  observedItemStatuses: HostResumeResponseItemStatus[];
+  inconsistentInstructionIds: string[];
+  notes: string[];
   currentBehaviorUnchanged: true;
   proofSurfaceBehaviorUnchanged: true;
   noRuntimeProofBehavior: true;
@@ -563,4 +579,76 @@ export function projectHostResumeProtocolResult(
     proofSurfaceBehaviorUnchanged: true,
     noRuntimeProofBehavior: true
   });
+}
+
+export function auditHostResumeResponseConsistency(
+  sessionData: unknown,
+  responseData: unknown
+): HostResumeResponseConsistencyAuditResult {
+  const session = validateHostResumeSessionEnvelope(sessionData);
+  const response = validateHostResumeResponseEnvelope(responseData, session);
+  const observedItemStatuses = uniqueInOrder(response.items.map((item) => item.itemStatus)) as HostResumeResponseItemStatus[];
+  const satisfiedInstructionIds = uniqueInOrder(
+    response.items.filter((item) => item.itemStatus === "satisfied").map((item) => item.instructionId)
+  );
+  const partiallySatisfiedInstructionIds = uniqueInOrder(
+    response.items.filter((item) => item.itemStatus === "partially_satisfied").map((item) => item.instructionId)
+  );
+  const blockedInstructionIds = uniqueInOrder(
+    response.items.filter((item) => item.itemStatus === "blocked").map((item) => item.instructionId)
+  );
+  const declinedInstructionIds = uniqueInOrder(
+    response.items.filter((item) => item.itemStatus === "declined").map((item) => item.instructionId)
+  );
+  const satisfiedSet = new Set(satisfiedInstructionIds);
+  const allInstructionsSatisfied = session.instructionIds.every((instructionId) => satisfiedSet.has(instructionId));
+  const inconsistentInstructionIds = new Set<string>();
+  const notes: string[] = [];
+
+  if (response.responseStatus === "completed" && !allInstructionsSatisfied) {
+    for (const instructionId of session.instructionIds) {
+      if (!satisfiedSet.has(instructionId)) inconsistentInstructionIds.add(instructionId);
+    }
+    notes.push("completed responseStatus requires every session instruction to be satisfied");
+  }
+
+  if (
+    response.responseStatus === "partially_completed" &&
+    satisfiedInstructionIds.length === 0 &&
+    partiallySatisfiedInstructionIds.length === 0
+  ) {
+    for (const instructionId of session.instructionIds) inconsistentInstructionIds.add(instructionId);
+    notes.push("partially_completed responseStatus requires a satisfied or partially_satisfied item");
+  }
+
+  if (response.responseStatus === "declined" && (satisfiedInstructionIds.length > 0 || blockedInstructionIds.length > 0)) {
+    for (const instructionId of satisfiedInstructionIds) inconsistentInstructionIds.add(instructionId);
+    for (const instructionId of blockedInstructionIds) inconsistentInstructionIds.add(instructionId);
+    notes.push("declined responseStatus must not include satisfied or blocked items");
+  }
+
+  if (response.responseStatus === "blocked") {
+    if (blockedInstructionIds.length === 0) {
+      for (const instructionId of response.respondedInstructionIds) inconsistentInstructionIds.add(instructionId);
+      notes.push("blocked responseStatus requires at least one blocked item");
+    }
+    if (allInstructionsSatisfied) {
+      for (const instructionId of session.instructionIds) inconsistentInstructionIds.add(instructionId);
+      notes.push("blocked responseStatus must not also satisfy every session instruction");
+    }
+  }
+
+  return {
+    auditVersion: PROJECT_DEVELOPMENT_FEEDBACK_HOST_RESUME_RESPONSE_CONSISTENCY_AUDIT_VERSION,
+    status: inconsistentInstructionIds.size === 0 ? "passed" : "failed",
+    responseId: response.responseId,
+    resumeSessionId: response.resumeSessionId,
+    responseStatus: response.responseStatus,
+    observedItemStatuses,
+    inconsistentInstructionIds: uniqueInOrder([...inconsistentInstructionIds]),
+    notes,
+    currentBehaviorUnchanged: true,
+    proofSurfaceBehaviorUnchanged: true,
+    noRuntimeProofBehavior: true
+  };
 }

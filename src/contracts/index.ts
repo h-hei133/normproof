@@ -336,15 +336,18 @@ export {
 
 export {
   HOST_RESUME_PROTOCOL_CONTRACT_NAME,
+  PROJECT_DEVELOPMENT_FEEDBACK_HOST_RESUME_RESPONSE_CONSISTENCY_AUDIT_VERSION,
   PROJECT_DEVELOPMENT_FEEDBACK_HOST_RESUME_PROTOCOL_VERSION,
   type HostResumeResponseStatus,
   type HostResumeResponseItemStatus,
   type HostResumeProtocolResultStatus,
+  type HostResumeResponseConsistencyAuditStatus,
   type HostResumeSessionEnvelope,
   type HostResumeInstructionEnvelope,
   type HostResumeResponseItem,
   type HostResumeResponseEnvelope,
   type HostResumeProtocolResult,
+  type HostResumeResponseConsistencyAuditResult,
   validateHostResumeSessionEnvelope,
   validateHostResumeInstructionEnvelope,
   validateHostResumeResponseEnvelope,
@@ -353,8 +356,26 @@ export {
   parseHostResumeInstructionEnvelopeText,
   parseHostResumeResponseEnvelopeText,
   parseHostResumeProtocolResultText,
-  projectHostResumeProtocolResult
+  projectHostResumeProtocolResult,
+  auditHostResumeResponseConsistency
 } from "./proof/project-development-feedback/host-resume-protocol-contracts/index.js";
+
+export {
+  HOST_OBSERVATION_INTAKE_CONTRACT_NAME,
+  PROJECT_DEVELOPMENT_FEEDBACK_HOST_OBSERVATION_INTAKE_VERSION,
+  type HostObservationIntakeStatus,
+  type HostObservationKind,
+  type HostObservationAuthority,
+  type HostObservationStatus,
+  type HostObservationLinkAuditStatus,
+  type HostObservationItem,
+  type HostObservationIntakeEnvelope,
+  type HostObservationLinkAuditResult,
+  validateHostObservationItem,
+  validateHostObservationIntakeEnvelope,
+  parseHostObservationIntakeEnvelopeText,
+  auditHostObservationIntakeLinks
+} from "./proof/project-development-feedback/host-observation-intake-contracts/index.js";
 
 export {
   PROJECT_DEVELOPMENT_FEEDBACK_ACTIVE_INTEGRATION_REPLAY_HARNESS_VERSION,

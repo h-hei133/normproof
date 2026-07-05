@@ -14,7 +14,10 @@ import {
   type HostFeedbackSession,
   type HostFeedbackStepResult,
   type HostFeedbackStepSubmission,
+  type HostObservationIntakeEnvelope,
+  type HostObservationLinkAuditResult,
   type HostResumeProtocolResult,
+  type HostResumeResponseConsistencyAuditResult,
   type HostResumeResponseEnvelope,
   type HostResumeSessionEnvelope,
   type HostResumePolicy,
@@ -59,6 +62,9 @@ type _HostFeedbackRetrySubmissionExport = HasExport<HostFeedbackRetrySubmission>
 type _HostResumeSessionEnvelopeExport = HasExport<HostResumeSessionEnvelope>;
 type _HostResumeResponseEnvelopeExport = HasExport<HostResumeResponseEnvelope>;
 type _HostResumeProtocolResultExport = HasExport<HostResumeProtocolResult>;
+type _HostResumeResponseConsistencyAuditResultExport = HasExport<HostResumeResponseConsistencyAuditResult>;
+type _HostObservationIntakeEnvelopeExport = HasExport<HostObservationIntakeEnvelope>;
+type _HostObservationLinkAuditResultExport = HasExport<HostObservationLinkAuditResult>;
 type _EvidenceHandoffBundleExport = HasExport<EvidenceHandoffBundle>;
 type _ProjectDevelopmentSourceBackedDogfoodScenarioV2ResultExport = HasExport<ProjectDevelopmentSourceBackedDogfoodScenarioV2Result>;
 type _ProjectDevelopmentActiveIntegrationDecisionResultExport = HasExport<ProjectDevelopmentActiveIntegrationDecisionResult>;
@@ -125,6 +131,8 @@ const IMPLEMENTED_CAPABILITIES = [
   "ProjectDevelopmentActiveIntegrationDesignProposal",
   "ProjectDevelopmentHostAdapterInvocationContract",
   "ProjectDevelopmentHostResumeProtocolContract",
+  "ProjectDevelopmentHostResumeResponseConsistencyAudit",
+  "ProjectDevelopmentHostObservationIntakeContract",
   "ProjectDevelopmentActiveIntegrationReplayHarness",
   "ProjectDevelopmentRuntimeSafetyReadinessGate",
   "ProjectDevelopmentControlledActiveIntegrationScaffold",
@@ -270,6 +278,11 @@ describe("v0.67 - project-development feedback capability map", () => {
       "validateHostResumeInstructionEnvelope",
       "validateHostResumeResponseEnvelope",
       "projectHostResumeProtocolResult",
+      "auditHostResumeResponseConsistency",
+      "validateHostObservationItem",
+      "validateHostObservationIntakeEnvelope",
+      "parseHostObservationIntakeEnvelopeText",
+      "auditHostObservationIntakeLinks",
       "runProjectDevelopmentActiveIntegrationReplayHarness",
       "runProjectDevelopmentRuntimeSafetyReadinessGate",
       "runProjectDevelopmentControlledActiveIntegrationScaffold",
@@ -289,6 +302,8 @@ describe("v0.67 - project-development feedback capability map", () => {
     expect(centralContracts.PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_AUDIT_VERSION).toBe("0.71");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_SOURCE_BACKED_DOGFOOD_SCENARIO_V2_VERSION).toBe("0.71");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_HOST_RESUME_PROTOCOL_VERSION).toBe("0.72");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_HOST_RESUME_RESPONSE_CONSISTENCY_AUDIT_VERSION).toBe("0.73");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_HOST_OBSERVATION_INTAKE_VERSION).toBe("0.73");
   });
 
   it("keeps the project-development feedback profile owning path corrected and present", async () => {

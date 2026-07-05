@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import * as centralContracts from "../../src/contracts/index.js";
 import {
   HOST_RESUME_PROTOCOL_CONTRACT_NAME,
+  PROJECT_DEVELOPMENT_FEEDBACK_HOST_RESUME_RESPONSE_CONSISTENCY_AUDIT_VERSION,
   PROJECT_DEVELOPMENT_FEEDBACK_HOST_RESUME_PROTOCOL_VERSION,
+  auditHostResumeResponseConsistency,
   parseHostResumeResponseEnvelopeText,
   projectHostResumeProtocolResult,
   validateHostResumeInstructionEnvelope,
@@ -123,6 +125,8 @@ describe("v0.72 - project development feedback host resume protocol contracts", 
     expect(centralContracts.validateHostResumeInstructionEnvelope).toBe(validateHostResumeInstructionEnvelope);
     expect(centralContracts.validateHostResumeResponseEnvelope).toBe(validateHostResumeResponseEnvelope);
     expect(centralContracts.projectHostResumeProtocolResult).toBe(projectHostResumeProtocolResult);
+    expect(centralContracts.auditHostResumeResponseConsistency).toBe(auditHostResumeResponseConsistency);
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_HOST_RESUME_RESPONSE_CONSISTENCY_AUDIT_VERSION).toBe("0.73");
   });
 
   it("validates a host resume session envelope", () => {
@@ -338,6 +342,79 @@ describe("v0.72 - project development feedback host resume protocol contracts", 
       status: "resume_blocked",
       blockedInstructionIds: ["resume_tests"]
     });
+  });
+
+  it("audits response status and item status consistency without changing validation semantics", () => {
+    expect(auditHostResumeResponseConsistency(session(), response("completed", satisfiedItems))).toMatchObject({
+      auditVersion: PROJECT_DEVELOPMENT_FEEDBACK_HOST_RESUME_RESPONSE_CONSISTENCY_AUDIT_VERSION,
+      status: "passed",
+      responseId: "resume_response_completed",
+      resumeSessionId: "resume_session_v072",
+      responseStatus: "completed",
+      observedItemStatuses: ["satisfied"],
+      inconsistentInstructionIds: []
+    });
+
+    const partialCompletedResponse = response("completed", [satisfiedItems[0]!]);
+    expect(validateHostResumeResponseEnvelope(partialCompletedResponse, session()).responseStatus).toBe("completed");
+    expect(auditHostResumeResponseConsistency(session(), partialCompletedResponse)).toMatchObject({
+      status: "failed",
+      inconsistentInstructionIds: ["resume_tests", "resume_benchmark"]
+    });
+
+    const completedWithPartialItem = response("completed", [
+      satisfiedItems[0]!,
+      {
+        instructionId: "resume_tests",
+        itemStatus: "partially_satisfied",
+        declaredEvidenceIds: ["test_command"],
+        note: "test command metadata is present without exit code",
+        rawContentAllowed: false
+      }
+    ]);
+    expect(validateHostResumeResponseEnvelope(completedWithPartialItem, session()).responseStatus).toBe("completed");
+    expect(auditHostResumeResponseConsistency(session(), completedWithPartialItem)).toMatchObject({
+      status: "failed",
+      inconsistentInstructionIds: ["resume_tests", "resume_benchmark"]
+    });
+  });
+
+  it.each([
+    {
+      name: "partially_completed without satisfied or partially_satisfied item",
+      candidate: response("partially_completed", [
+        {
+          instructionId: "resume_typecheck",
+          itemStatus: "declined",
+          declaredEvidenceIds: [],
+          note: "host declined this instruction",
+          rawContentAllowed: false
+        }
+      ]),
+      inconsistentInstructionIds: ["resume_typecheck", "resume_tests", "resume_benchmark"]
+    },
+    {
+      name: "declined with a satisfied item",
+      candidate: response("declined", [satisfiedItems[0]!]),
+      inconsistentInstructionIds: ["resume_typecheck"]
+    },
+    {
+      name: "blocked without a blocked item",
+      candidate: response("blocked", [satisfiedItems[0]!]),
+      inconsistentInstructionIds: ["resume_typecheck"]
+    },
+    {
+      name: "blocked while every instruction is satisfied",
+      candidate: response("blocked", satisfiedItems),
+      inconsistentInstructionIds: ["resume_typecheck", "resume_tests", "resume_benchmark"]
+    }
+  ])("reports failed consistency for $name", ({ candidate, inconsistentInstructionIds }) => {
+    const audit = auditHostResumeResponseConsistency(session(), candidate);
+    expect(audit.status).toBe("failed");
+    expect(audit.inconsistentInstructionIds).toEqual(inconsistentInstructionIds);
+    expect(audit.currentBehaviorUnchanged).toBe(true);
+    expect(audit.proofSurfaceBehaviorUnchanged).toBe(true);
+    expect(audit.noRuntimeProofBehavior).toBe(true);
   });
 
   it("keeps host resume protocol metadata out of proof evidence surfaces", async () => {

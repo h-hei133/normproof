@@ -1,8 +1,8 @@
-# v0.72 Goal: Host Resume Protocol Contract
+# v0.73 Goal: Host Observation Intake Contract
 
-NormProof v0.72 should add a real host resume protocol contract for project-development feedback.
+NormProof v0.73 should add a host observation intake contract for project-development feedback and tighten v0.72 host resume response consistency.
 
-This milestone defines the compact contract boundary for host resume interaction.
+This milestone defines how a future host can return compact observation metadata after a resume request.
 
 This is a contract and test milestone.
 
@@ -24,129 +24,154 @@ This does not add a runtime verifier.
 
 1. Purpose
 
-The current project-development feedback chain has metadata-only resume projection and controlled scaffold resume packaging.
+v0.72 added the host resume protocol contract.
 
-The capability map still marks real host resume protocol as not implemented.
+The next step is to define a compact observation intake contract that can carry host-declared observation metadata back to NormProof.
 
-v0.72 should define a compact host resume protocol contract that allows a future host to receive resume instructions and return compact resume responses.
+The observation intake contract must not collect real evidence.
 
-This contract must not execute the resume.
+The observation intake contract must not execute commands.
 
-This contract must not collect real evidence.
+The observation intake contract must not scan files.
 
-This contract must not write proof artifacts.
+The observation intake contract must not read files.
 
-This contract must not satisfy proof obligations by itself.
+The observation intake contract must not validate real diff content.
 
-2. Required Contract
+The observation intake contract must not call Continuous Integration.
 
-Add a host resume protocol contract under project-development feedback contracts.
+The observation intake contract must not write proof artifacts.
+
+The observation intake contract must not satisfy proof obligations by itself.
+
+This milestone should also fix the v0.72 cleanup note by adding a pure response consistency audit for HostResumeResponseEnvelope responseStatus and itemStatus combinations.
+
+2. Required v0.72 Cleanup
+
+Add a pure host resume response consistency audit.
+
+It should accept:
+
+- HostResumeSessionEnvelope
+- HostResumeResponseEnvelope
+
+It should return a compact result object.
+
+Required result fields:
+
+- auditVersion
+- status
+- responseId
+- resumeSessionId
+- responseStatus
+- observedItemStatuses
+- inconsistentInstructionIds
+- notes
+- currentBehaviorUnchanged
+- proofSurfaceBehaviorUnchanged
+- noRuntimeProofBehavior
+
+Use auditVersion 0.73.
+
+Allowed status values:
+
+- passed
+- failed
+
+The audit should fail when:
+
+- responseStatus completed does not satisfy every session instruction
+- responseStatus partially_completed has no satisfied or partially_satisfied item
+- responseStatus declined has any satisfied or blocked item
+- responseStatus blocked has no blocked item
+- responseStatus blocked also satisfies every instruction
+
+The audit must not change v0.72 validation semantics.
+
+The audit must not reject normal contract states.
+
+It only reports consistency.
+
+3. Required Host Observation Intake Contract
+
+Add a host observation intake contract under project-development feedback contracts.
 
 Use a stable grouped path under src/contracts/proof/project-development-feedback.
 
 The contract should include:
 
-- version constant 0.72
-- host resume session envelope
-- host resume instruction envelope
-- host resume response envelope
-- host resume response item
-- host resume protocol result
+- version constant 0.73
+- host observation intake envelope
+- host observation item
+- host observation link audit result
 - parser and validator functions
+- pure link audit from observation items to host resume instructions
 - central export from src/contracts/index.ts
 
-The contract should reuse existing compact ids where possible.
+4. Required Observation Intake Shape
 
-It should be compatible with current HostFeedbackSession, HostFeedbackStepResult, ControlledScaffoldResume, and ControlledScaffoldReviewSummary metadata.
-
-3. Required Shape
-
-The host resume session envelope should include:
+The host observation intake envelope should include:
 
 - contract
 - version
+- intakeId
 - resumeSessionId
-- sessionId
-- runId
-- loopId
-- sourceResultId
-- sourcePacketId
-- sourceSummaryId
-- instructionIds
-- createdAt
-- noRuntimeProofBehavior
-
-The host resume instruction envelope should include:
-
-- instructionId
-- actionKind
-- expectedEvidenceIds
-- reason
-- blocking
-- rawContentAllowed
-
-The host resume response envelope should include:
-
-- contract
-- version
 - responseId
-- resumeSessionId
 - sessionId
 - runId
 - loopId
-- respondedInstructionIds
-- responseStatus
-- items
+- observationStatus
+- observations
 - createdAt
 - currentBehaviorUnchanged
 - proofSurfaceBehaviorUnchanged
 - noRuntimeProofBehavior
 
-Allowed responseStatus values:
+Allowed observationStatus values:
 
-- completed
-- partially_completed
+- submitted
+- partial
 - declined
 - blocked
 
-Each response item should include:
+Each observation item should include:
 
+- observationId
 - instructionId
-- itemStatus
+- observationKind
 - declaredEvidenceIds
-- note
+- authority
+- status
+- pointer
+- summary
 - rawContentAllowed
 
-Allowed itemStatus values:
+Allowed observationKind values:
 
-- satisfied
-- partially_satisfied
+- changed_files_declared
+- verification_command_declared
+- verification_exit_code_declared
+- artifact_pointer_declared
+- diff_pointer_declared
+- ci_status_pointer_declared
+- human_approval_pointer_declared
+
+Allowed authority values:
+
+- A0
+- A1
+- A2
+- A3
+- A4
+
+Allowed status values:
+
+- present
+- missing
 - declined
 - blocked
 
-The host resume protocol result should include:
-
-- contract
-- version
-- resultId
-- responseId
-- status
-- satisfiedInstructionIds
-- remainingInstructionIds
-- declinedInstructionIds
-- blockedInstructionIds
-- currentBehaviorUnchanged
-- proofSurfaceBehaviorUnchanged
-- noRuntimeProofBehavior
-
-Allowed result status values:
-
-- resume_completed
-- resume_partial
-- resume_declined
-- resume_blocked
-
-4. Validation Rules
+5. Validation Rules
 
 Validators must reject:
 
@@ -155,17 +180,19 @@ Validators must reject:
 - duplicate ids
 - invalid compact ids
 - invalid status values
-- mismatched resumeSessionId
-- response item instruction ids not declared by the session
-- respondedInstructionIds not declared by the session
-- declaredEvidenceIds that are empty when itemStatus is satisfied
+- invalid observation kinds
+- invalid authority values
+- observation item instruction ids not declared by the host resume session
+- declaredEvidenceIds that are empty when status is present
+- pointer that is empty when status is present
 - rawContentAllowed true
 - raw content carrier field names
+- raw content sentinels
 - false currentBehaviorUnchanged
 - false proofSurfaceBehaviorUnchanged
 - false noRuntimeProofBehavior
 
-Normal declined or blocked host responses should validate as valid contract states.
+Normal declined, missing, or blocked observations should validate as valid contract states.
 
 The validator must not read files.
 
@@ -177,32 +204,57 @@ The validator must not call adapters.
 
 The validator must not write artifacts.
 
-5. Required Pure Projection
+6. Required Observation Link Audit
 
-Add a pure function that evaluates a host resume response against a host resume session envelope.
+Add a pure function that audits host observation intake against a host resume session and optional host resume response.
 
-The function should return a host resume protocol result.
+It should return:
 
-It should be deterministic.
+- auditVersion
+- status
+- intakeId
+- resumeSessionId
+- satisfiedInstructionIds
+- missingInstructionIds
+- declinedInstructionIds
+- blockedInstructionIds
+- observationIds
+- evidenceIds
+- currentBehaviorUnchanged
+- proofSurfaceBehaviorUnchanged
+- noRuntimeProofBehavior
 
-It should not throw for normal declined, partial, or blocked responses.
+Use auditVersion 0.73.
+
+Allowed status values:
+
+- passed
+- partial
+- declined
+- blocked
+- failed
+
+The audit should mark:
+
+- passed when every session instruction has at least one present observation
+- partial when some instructions have present observations and some are still missing
+- declined when every submitted observation is declined
+- blocked when any observation is blocked and not every instruction is satisfied
+- failed when intake/session/response ids are inconsistent
+
+The audit must not throw for normal partial, declined, or blocked intake.
 
 It should throw only for invalid contract shape.
 
-It should mark status as:
-
-- resume_completed when every instruction is satisfied
-- resume_partial when some instructions remain
-- resume_declined when all responded items are declined
-- resume_blocked when any item is blocked and none complete all instructions
-
-6. Capability Map Update
+7. Capability Map Update
 
 Update the capability map minimally.
 
-Move real host resume protocol out of the not implemented table only if the implemented row clearly says contract-level.
+Add host observation intake contract as implemented with contract-level.
 
-Add host resume protocol contract as implemented.
+Add host resume response consistency audit as implemented with contract-level.
+
+Keep host resume protocol contract implemented.
 
 Keep production active runtime loop not implemented.
 
@@ -222,30 +274,40 @@ Keep feedback metadata as proof evidence not implemented.
 
 Keep controlled scaffold metadata as proof evidence not implemented.
 
-7. Required Tests
+8. Required Tests
 
 Add focused tests proving:
 
-- valid host resume session envelope validates
-- valid instruction envelope validates
-- valid completed response validates
-- valid partial response validates
-- valid declined response validates
-- valid blocked response validates
-- response item instruction ids must exist in the session
-- respondedInstructionIds must exist in the session
-- duplicate ids are rejected
+- host resume response consistency audit passes for completed matching all instructions
+- host resume response consistency audit fails for completed with partial items
+- host resume response consistency audit fails for blocked without blocked item
+- host resume response consistency audit does not change existing host resume response validation
+- valid host observation intake envelope validates
+- valid changed files observation validates
+- valid verification command observation validates
+- valid verification exit code observation validates
+- valid artifact pointer observation validates
+- valid diff pointer observation validates
+- valid Continuous Integration status pointer observation validates
+- valid human approval pointer observation validates
+- partial, declined, and blocked observation states validate
+- observation item instruction ids must exist in the session
+- duplicate observation ids are rejected
+- duplicate declared evidence ids are rejected
 - unknown fields are rejected
 - raw content carrier field names are rejected
+- raw content sentinels are rejected
 - rawContentAllowed true is rejected
 - false behavior unchanged flags are rejected
 - false noRuntimeProofBehavior is rejected
-- pure projection returns resume_completed
-- pure projection returns resume_partial
-- pure projection returns resume_declined
-- pure projection returns resume_blocked
-- host resume protocol metadata is not proof evidence
-- capability map marks host resume protocol contract implemented
+- observation link audit returns passed
+- observation link audit returns partial
+- observation link audit returns declined
+- observation link audit returns blocked
+- observation link audit returns failed for inconsistent ids
+- host observation intake metadata is not proof evidence
+- capability map marks host observation intake contract implemented
+- capability map marks host resume response consistency audit implemented
 - production active runtime loop remains not implemented
 - real command execution adapter remains not implemented
 - real file scanning adapter remains not implemented
@@ -257,13 +319,13 @@ Add focused tests proving:
 - tests do not read ignored generated benchmark artifacts
 - tests do not run benchmark runners as hidden setup
 
-8. Boundaries
+9. Boundaries
 
 Do not change product behavior.
 
 Do not change proof runtime behavior.
 
-Do not change existing validators except adding the new contract validator.
+Do not change existing validators except adding the new host resume audit and new observation intake validator.
 
 Do not change existing project-development feedback profile behavior.
 
@@ -303,7 +365,7 @@ Do not introduce user specified reserved terms in file names or file contents.
 
 Do not add heavy dependency.
 
-9. Verification
+10. Verification
 
 Before completion, run:
 
@@ -318,8 +380,8 @@ All commands must pass.
 
 If any command fails, fix it and rerun the full verification list.
 
-10. Commit
+11. Commit
 
 Commit only after all required work is implemented and all verification commands pass.
 
-Use a concise v0.72 host resume protocol commit message.
+Use a concise v0.73 host observation intake commit message.
