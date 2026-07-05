@@ -1,8 +1,8 @@
-# v0.63.1 Goal: Controlled Scaffold Host Resume Projection Cleanup
+# v0.64 Goal: Controlled Scaffold Host Dry Run Packet
 
-NormProof v0.63.1 should clean up the v0.63 controlled scaffold host resume projection.
+NormProof v0.64 should add an adapter-owned host dry run packet for the controlled scaffold chain.
 
-This is a tiny cleanup patch.
+This is the next step after v0.63 policy-owned host resume projection.
 
 This is not production runtime integration.
 
@@ -12,18 +12,21 @@ This does not add a runtime verifier.
 
 1. Purpose
 
-v0.63 added policy-owned host resume projection and it was accepted with required cleanup notes.
+v0.62 added an in-memory runtime-owned controlled scaffold run.
 
-Four cleanup notes remain:
+v0.63 added policy-owned host resume projection.
 
-- resume result shape should expose resumeInstructionIds
-- resume result shape should expose sourceRuntimeGateIds, sourceIntakeGateIds, and sourceScaffoldGateIds
-- resume instructions should include retryAllowed
-- policy should not directly import runtime modules
+v0.64 should add the smallest adapter-owned dry run packet that packages runtime and resume results into compact host-facing metadata.
 
-v0.63.1 should fix these without adding new resume behavior.
+This version should answer:
 
-Keep the resume version at 0.63.
+- can the host receive a deterministic dry run packet
+- can ready and blocked controlled scaffold outcomes be packaged without proof artifact writes
+- can resume instructions be carried without raw content
+- can packet metadata stay outside proof surfaces
+- can adapter dry run behavior avoid command execution, project file access, and production runtime integration
+
+This is adapter-owned dry run packaging only.
 
 2. Hard Boundaries
 
@@ -53,11 +56,11 @@ Do not add active runtime verifier behavior.
 
 Do not add active project-development enforcement.
 
-Do not execute commands inside resume projection code.
+Do not execute commands inside dry run packet code.
 
-Do not scan directories inside resume projection code.
+Do not scan directories inside dry run packet code.
 
-Do not read or write project files inside resume projection code.
+Do not read or write project files inside dry run packet code.
 
 Do not write verdict.json.
 
@@ -73,9 +76,9 @@ Do not validate real git diff.
 
 Do not call real Continuous Integration.
 
-Do not let resume metadata become proof evidence.
+Do not let dry run packet metadata become proof evidence.
 
-Do not write resume metadata into ledger evidenceRegistry or evidenceBindings.
+Do not write dry run packet metadata into ledger evidenceRegistry or evidenceBindings.
 
 Do not read ignored generated benchmark artifacts from tests.
 
@@ -85,125 +88,159 @@ Do not add a server, daemon, database, interface layer, network service, or heav
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Cleanup
+3. Required Adapter Packet Module
 
-Update GOAL.md to this v0.63.1 goal and include it in the commit.
+Add a pure adapter-owned dry run packet module.
 
-Keep PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RESUME_VERSION as 0.63.
+Suggested path:
 
-Do not bump to 0.63.1.
+- src/adapters/project-development-feedback/controlled-scaffold-dry-run-packet/index.ts
 
-This is a commit-level cleanup, not a new capability version.
+Add exports only if consistent with existing adapter exports.
 
-4. Result Shape Cleanup
+Expose:
 
-Update the existing resume projection result shape.
+- PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_VERSION
+- ControlledScaffoldDryRunPacketStatus
+- ControlledScaffoldDryRunPacketInput
+- ControlledScaffoldDryRunPacketResult
+- buildControlledScaffoldDryRunPacket
 
-Suggested file:
+Use dry run packet version 0.64.
 
-- src/policy/project-development-feedback/controlled-scaffold-resume.ts
+4. Required Input Shape
 
-ControlledScaffoldResumeResult must include:
+ControlledScaffoldDryRunPacketInput should include:
 
-- resumeVersion
-- status
-- acceptedRuntimeRunVersion
-- resumeInstructionIds
-- instructions
-- resumeGateIds
-- openResumeIssueIds
-- blockingReasons
-- sourceRuntimeGateIds
-- sourceIntakeGateIds
-- sourceScaffoldGateIds
+- packetVersion
+- runtimeRunResult
+- resumeResult
+- packetId
+- createdAt
 - noRuntimeProofBehavior
 
 Rules:
 
-- resumeInstructionIds must equal instructions mapped to instructionId
-- sourceRuntimeGateIds must contain unique runtime open and blocking gate ids
-- sourceIntakeGateIds must contain unique intake open and blocking gate ids
-- sourceScaffoldGateIds must contain unique scaffold open and blocking gate ids
-- source gate arrays must stay compact and deterministic
-- status values remain no_resume_needed, resume_ready, blocked
-- no_resume_needed still requires no instructions
-- resume_ready still requires blocked runtime result and at least one instruction
-- blocked still means invalid resume input or noRuntimeProofBehavior false
-
-5. Instruction Shape Cleanup
-
-Update ControlledScaffoldResumeInstruction.
-
-It must include:
-
-- instructionId
-- actionKind
-- sourceGateIds
-- compactSummary
-- retryAllowed
-- rawContentAllowed
-- noRuntimeProofBehavior
-
-Rules:
-
-- keep aggregated sourceGateIds array
-- do not create one instruction per gate
-- retryAllowed must be true for all current action kinds
-- rawContentAllowed must be false
+- packetVersion must be 0.64
+- runtimeRunResult must be a v0.62 controlled scaffold runtime run result
+- resumeResult must be a v0.63 controlled scaffold resume result
+- packetId must be compact
+- createdAt must be ISO timestamp with timezone marker
 - noRuntimeProofBehavior must be true
-- instruction ids must stay compact and unique
 
-6. Policy Boundary Cleanup
+5. Required Result Shape
 
-Remove direct policy import of runtime module.
+ControlledScaffoldDryRunPacketResult should include:
 
-Policy must not import from src/runtime.
+- packetVersion
+- status
+- packetId
+- acceptedRuntimeRunVersion
+- acceptedResumeVersion
+- runtimeStatus
+- resumeStatus
+- packetGateIds
+- openPacketIssueIds
+- blockingReasons
+- resumeInstructionIds
+- dryRunSummary
+- noRuntimeProofBehavior
 
-Allowed approach:
+Allowed status values:
 
-- move or duplicate only the minimal runtime run version constant and structural source result type into contracts
-- make runtime and policy depend on that contract-level shape
-- keep runtime result behavior unchanged
-- keep policy projection behavior unchanged
+- dry_run_ready
+- blocked
 
-Add or update architecture tests proving:
+Rules:
 
-- src/policy must not import src/runtime
-- src/policy must not import src/adapters
-- controlled scaffold resume policy imports contracts, core, or utils only
-- existing runtime-to-intake single-file exception remains unchanged and exact
+- dry_run_ready requires valid packet input
+- blocked requires at least one blocking reason
+- acceptedRuntimeRunVersion must be 0.62
+- acceptedResumeVersion must be 0.63
+- resumeInstructionIds must equal resumeResult.resumeInstructionIds
+- dryRunSummary must be compact
+- noRuntimeProofBehavior must be true
 
-Do not weaken existing architecture-boundary tests.
+6. Required Gate Checks
+
+The packet builder should check:
+
+- packetVersion is 0.64
+- packetId is compact
+- createdAt is ISO timestamp with timezone marker
+- top-level noRuntimeProofBehavior is true
+- runtimeRunResult.runtimeRunVersion is 0.62
+- resumeResult.resumeVersion is 0.63
+- runtime and resume statuses are compatible
+- resume instructions do not allow raw content
+- noRuntimeProofBehavior is true throughout
+
+Compatibility rules:
+
+- runtime_scaffold_ready must pair with no_resume_needed
+- blocked runtime result may pair with resume_ready or blocked
+- blocked runtime result with resume_ready must have at least one resumeInstructionId
+- blocked runtime result with blocked resume is allowed
+- runtime_scaffold_ready must not pair with resume_ready
+- runtime_scaffold_ready must not pair with blocked resume
+
+Blocking conditions:
+
+- bad packet version
+- noncompact packetId
+- invalid createdAt
+- top-level noRuntimeProofBehavior false
+- runtime version mismatch
+- resume version mismatch
+- incompatible runtime and resume statuses
+- resume instruction ids mismatch
+- resume instruction rawContentAllowed true
+- nested noRuntimeProofBehavior false
 
 7. Required Tests
 
-Update focused tests proving:
+Add focused tests proving:
 
-- resume version remains 0.63
-- runtime_scaffold_ready still produces no_resume_needed with no instructions
-- blocked runtime result still produces resume_ready
-- resumeInstructionIds equal instruction ids
-- sourceRuntimeGateIds are exposed and unique
-- sourceIntakeGateIds are exposed and unique
-- sourceScaffoldGateIds are exposed and unique
-- instructions include retryAllowed true
-- instruction rawContentAllowed is always false
-- instruction noRuntimeProofBehavior is always true
-- unknown source gate still maps to repair_scaffold_input
-- bad resumeVersion still rejects
-- invalid createdAt still rejects
-- top-level noRuntimeProofBehavior false still produces blocked
-- policy source does not import runtime
-- policy source does not import adapters
-- resume projection does not write public proof artifacts
-- resume projection does not read or write project files
+- dry run packet version is 0.64
+- ready runtime plus no_resume_needed resume produces dry_run_ready
+- blocked runtime plus resume_ready produces dry_run_ready with resumeInstructionIds
+- blocked runtime plus blocked resume produces dry_run_ready
+- bad packetVersion rejected
+- noncompact packetId produces blocked
+- invalid createdAt rejected
+- top-level noRuntimeProofBehavior false produces blocked
+- runtime version mismatch produces blocked
+- resume version mismatch produces blocked
+- runtime_scaffold_ready plus resume_ready produces blocked
+- runtime_scaffold_ready plus blocked resume produces blocked
+- blocked runtime plus no_resume_needed produces blocked
+- resume instruction ids mismatch produces blocked
+- resume instruction rawContentAllowed true produces blocked
+- nested noRuntimeProofBehavior false produces blocked
+- dry run packet source does not write public proof artifacts
+- dry run packet source does not read or write project files
 - tests do not read ignored generated benchmark artifacts
 - tests do not import or run benchmark runners as hidden setup
 - benchmark totals remain stable
-- resume metadata excluded from tracked proof surface fixture
-- resume projection does not mutate input
+- dry run packet metadata excluded from tracked proof surface fixture
+- dry run packet does not mutate input
 
-8. Proof Surface Exclusion
+8. Direction Docs
+
+Update direction docs with v0.64.
+
+The direction docs should identify:
+
+- v0.63 as Controlled Scaffold Host Resume Projection
+- v0.64 as Controlled Scaffold Host Dry Run Packet
+
+Do not broadly rewrite docs.
+
+Make clear v0.64 is adapter-owned dry run packaging.
+
+Make clear it does not execute commands, scan directories, read project files, write public proof artifacts, or authorize production runtime integration.
+
+9. Proof Surface Exclusion
 
 Use the tracked proof surface fixture added in v0.50.
 
@@ -211,13 +248,16 @@ Do not read test/benchmark/generated.
 
 Forbidden ids should include:
 
-- controlled scaffold resume version
+- controlled scaffold dry run packet version
 - controlled scaffold runtime run version
+- controlled scaffold resume version
 - controlled scaffold intake version
 - controlled active integration scaffold version
-- resume instruction ids
-- open resume issue ids
+- packet id
+- packet gate ids
+- open packet issue ids
 - blocking reason ids
+- resume instruction ids
 - source runtime gate ids
 - source intake gate ids
 - source scaffold gate ids
@@ -237,13 +277,19 @@ Verify absence from:
 - context bundle evidenceCards
 - context bundle requiredEvidence
 
-9. Direction Docs
+10. Architecture Boundaries
 
-Do not broadly rewrite docs.
+Do not weaken existing architecture-boundary tests.
 
-Only update direction docs if needed to clarify that v0.63.1 is cleanup and does not authorize production runtime integration.
+Adapter module may import runtime, policy, and contracts only as allowed by current structure rules.
 
-10. Verification
+Policy must not import runtime.
+
+Policy must not import adapters.
+
+Runtime-to-intake single-file exception must remain exact.
+
+11. Verification
 
 Before completion, run:
 
@@ -258,10 +304,10 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-11. Commit
+12. Commit
 
-Commit only after all required cleanup work is implemented and all verification commands pass.
+Commit only after all required dry run packet work is implemented and all verification commands pass.
 
 The final worktree and index must be clean after commit.
 
-Use a concise v0.63.1 controlled scaffold host resume projection cleanup commit message.
+Use a concise v0.64 controlled scaffold host dry run packet commit message.

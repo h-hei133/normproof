@@ -177,6 +177,20 @@
 验收标准：
 - ready runtime result 产生 no_resume_needed；blocked runtime result 产生 resume_ready 和 compact instructions；本文档不授权 production runtime integration。
 
+## v0.64：Controlled Scaffold Host Dry Run Packet
+
+目标：增加 adapter-owned dry run packaging，把 v0.62 runtime run result 和 v0.63 resume result 包装为 compact host-facing dry run packet。
+
+建议动作与重点：
+- ready runtime result 加 no_resume_needed resume result 产生 dry_run_ready。
+- blocked runtime result 加 resume_ready 或 blocked resume result 产生 dry_run_ready。
+- 不匹配的 runtime/resume status pair 产生 blocked。
+- 携带 resumeInstructionIds，但拒绝 raw content allowed instruction。
+- 仍然不执行命令，不扫描目录，不读取项目文件，不写 public proof artifact，不写 verdict.json、ledger.json 或 context-bundle.json。
+
+验收标准：
+- 合法 runtime/resume pair 产生 dry_run_ready；不合法 pair 或 metadata-only 约束缺失时产生 blocked；本文档不授权 production runtime integration。
+
 ## 当前最推荐的下一步
 
-完成 v0.63 后，再评估是否扩大 policy-owned host resume projection 的合同覆盖面；本文档不授权 runtime integration；本文档不授权 production runtime integration。
+完成 v0.64 后，再评估是否扩大 controlled scaffold host dry run packet 的合同覆盖面；本文档不授权 runtime integration；本文档不授权 production runtime integration。
