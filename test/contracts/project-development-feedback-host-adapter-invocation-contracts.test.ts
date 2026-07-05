@@ -351,14 +351,31 @@ describe("v0.57 - host adapter invocation contract", () => {
       PROJECT_DEVELOPMENT_FEEDBACK_HOST_ADAPTER_INVOCATION_VERSION,
       PROJECT_DEVELOPMENT_FEEDBACK_ACTIVE_INTEGRATION_DESIGN_PROPOSAL_VERSION,
       input.invocation.invocationId,
+      input.invocation.sessionId,
+      input.invocation.runId,
+      input.invocation.loopId,
       input.capabilityDeclaration.adapterId,
       input.observationBatch.batchId,
+      input.observationBatch.sessionId,
+      input.observationBatch.runId,
+      input.observationBatch.loopId,
       input.submissionMapping.mappingId,
       ...input.capabilityDeclaration.supportedObservationKinds,
       ...input.observationBatch.observations.map((observation) => observation.observationId),
       ...result.contractGateIds,
       ...result.openContractIssueIds
     ]);
+    const invocationScopeIds = [
+      input.invocation.sessionId,
+      input.invocation.runId,
+      input.invocation.loopId,
+      input.observationBatch.sessionId,
+      input.observationBatch.runId,
+      input.observationBatch.loopId
+    ];
+    for (const invocationScopeId of invocationScopeIds) {
+      expect(forbiddenIds.has(invocationScopeId), `forbidden metadata includes ${invocationScopeId}`).toBe(true);
+    }
     await expectFeedbackMetadataExcluded(forbiddenIds);
   });
 
