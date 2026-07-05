@@ -131,8 +131,12 @@ describe("architecture boundary tests", () => {
     const runtimeFiles = await getFilesRecursively(join(srcRoot, "runtime"));
     const policyFiles = await getFilesRecursively(join(srcRoot, "policy"));
 
-    // src/runtime must not import adapters
+    const controlledScaffoldRuntimeRunPath = join(srcRoot, "runtime", "project-development-feedback", "controlled-scaffold-run.ts");
+
+    // src/runtime must not import adapters except the v0.62 in-memory controlled scaffold run,
+    // which composes the v0.61 adapter-owned compact intake by contract.
     for (const f of runtimeFiles) {
+      if (f === controlledScaffoldRuntimeRunPath) continue;
       await checkForbiddenImport(f, /\badapters\b/g, "Runtime must not import adapters");
     }
 

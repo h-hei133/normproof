@@ -153,6 +153,18 @@
 验收标准：
 - valid compact intake 产生 intake_ready，返回的 scaffold input 可由 v0.60 产生 scaffold_ready；缺失关键 intake gate 时产生 blocked；本文档不授权 production runtime integration。
 
+## v0.62：Controlled Scaffold Runtime Run
+
+目标：增加 runtime-owned in-memory run，从 v0.61 Controlled Scaffold Adapter Intake 编排到 v0.60 Controlled Active Integration Scaffold。
+
+建议动作与重点：
+- 输入只接受 v0.61 compact intake input，输出保留 intakeResult 和 scaffoldResult。
+- 只有 intake_ready 和 scaffold_ready 同时成立时才产生 runtime_scaffold_ready。
+- 仍然不执行命令，不扫描目录，不读取项目文件，不写 public proof artifact，不写 verdict.json、ledger.json 或 context-bundle.json。
+
+验收标准：
+- valid runtime run 产生 runtime_scaffold_ready；intake 或 scaffold 缺失关键 gate 时产生 blocked；本文档不授权 production runtime integration。
+
 ## 当前最推荐的下一步
 
-完成 v0.61 后，再评估是否扩大 adapter-owned compact intake 的合同覆盖面；本文档不授权 runtime integration；本文档不授权 production runtime integration。
+完成 v0.62 后，再评估是否扩大 runtime-owned in-memory orchestration 的合同覆盖面；本文档不授权 runtime integration；本文档不授权 production runtime integration。
