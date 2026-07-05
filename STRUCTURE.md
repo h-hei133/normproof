@@ -107,15 +107,7 @@ unchanged.
 
 ## v0.66 Controlled Scaffold Structure Cleanup
 
-v0.66 starts the controlled scaffold structure cleanup line. v0.66.0 was inventory and
-boundary planning only. v0.66.0 does not move implementation code.
-v0.66.1 preserves behavior and only moves stable shapes and version constants into contract ownership.
-v0.66.4 is the active test fixture consolidation step.
-v0.66.2 preserves behavior and only locks controlled scaffold adapter import boundaries.
-v0.66.3 preserves behavior and only removes the controlled scaffold runtime adapter exception.
-runtime no longer imports adapters after v0.66.3.
-v0.66.4 preserves behavior and only consolidates controlled scaffold test fixtures.
-test fixtures must remain thin data builders and must not become hidden product owners.
+v0.66 controlled scaffold structure cleanup is complete.
 
 The v0.60 through v0.65 controlled scaffold chain is:
 
@@ -132,31 +124,21 @@ Final controlled scaffold structure target:
 - policy owns resume projection decisions only.
 - runtime owns in-memory orchestration only.
 - adapters own host-facing packaging only.
-- tests mirror stable source ownership.
-- test helpers must not become hidden product owners.
+- fixtures are thin data builders only.
 
-Planned v0.66 cleanup order:
+Completed v0.66 cleanup order:
 
-1. `v0.66.0 structure inventory and boundary plan`: record current ownership and add
-   boundary guards without moving implementation code.
-2. `v0.66.1 contract shape extraction`: move stable controlled scaffold DTO shapes and
-   version constants into contract ownership.
-3. `v0.66.2 adapter import boundary cleanup`: remove adapter-owned DTO imports from
-   consumers after contract extraction.
-4. `v0.66.3 runtime adapter exception removal`: remove the current runtime-to-intake
-   adapter exception once runtime consumes contract-owned shapes.
-5. `v0.66.4 controlled scaffold test fixture consolidation`: consolidate repeated test
-   fixtures under stable source ownership.
-6. `v0.66.5 final structure lock`: lock the final structure with boundary tests.
+1. `v0.66.0 structure inventory and boundary plan`: completed structure inventory and boundary planning without moving implementation code.
+2. `v0.66.1 contract shape extraction`: completed contract shape extraction for stable DTO shapes and version constants.
+3. `v0.66.2 adapter import boundary cleanup`: completed controlled scaffold adapter import boundary cleanup.
+4. `v0.66.3 runtime adapter exception removal`: completed controlled scaffold runtime adapter exception removal.
+5. `v0.66.4 controlled scaffold test fixture consolidation`: completed controlled scaffold test fixture consolidation.
+6. `v0.66.5 final structure lock`: completed the final structure lock with boundary tests.
 
-later v0.66 work must preserve behavior, public artifact names, benchmark totals, and proof-surface exclusions.
+runtime no longer imports adapters after v0.66.3.
+behavior, public artifact names, benchmark totals, and proof-surface exclusions remain preserved.
 software benchmark totals stay 6/2/3/1.
 cross-domain benchmark totals stay 23/4/18/1.
-
-The previous runtime-to-intake adapter exception remains documented through v0.66.2 and is
-removed in v0.66.3. Later v0.66 versions should remove temporary implementation-layer DTO
-imports after contract extraction, not by widening policy, runtime, adapter, or contract
-ownership.
 
 ## Current Structure Inventory
 

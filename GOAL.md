@@ -1,8 +1,8 @@
-# v0.66.4 Goal: Controlled Scaffold Test Fixture Consolidation
+# v0.66.5 Goal: Controlled Scaffold Final Structure Lock
 
-NormProof v0.66.4 should consolidate repeated controlled scaffold test fixtures after v0.66.3 runtime adapter exception removal.
+NormProof v0.66.5 should finish the controlled scaffold structure cleanup line.
 
-This is the fifth cleanup step in the v0.66 structure cleanup series.
+This is the final cleanup step in the v0.66 structure cleanup series.
 
 This is not a feature version.
 
@@ -20,15 +20,19 @@ v0.66.2 locked controlled scaffold adapter import boundaries.
 
 v0.66.3 removed the runtime adapter exception.
 
-v0.66.4 should consolidate repeated controlled scaffold test fixture construction without changing product behavior.
+v0.66.4 consolidated controlled scaffold test fixtures.
 
-The goal is to reduce duplicate test data setup while keeping tests explicit and trustworthy.
+v0.66.5 should finish the structure cleanup line by locking the final state.
+
+This version should clean up remaining transition-era documentation and comments, strengthen final boundary naming, and mark v0.66 as complete.
 
 Do not change product source behavior in this version.
 
 Do not change result shapes in this version.
 
 Do not move production builders in this version.
+
+Do not move test fixtures in this version unless needed for final lock clarity.
 
 2. Hard Boundaries
 
@@ -90,90 +94,73 @@ Do not add prohibited infrastructure categories or large packages.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Test Fixture Consolidation
+3. Required Structure Documentation Final Lock
 
-Add a thin controlled scaffold test fixture module.
+Update STRUCTURE.md.
 
-Suggested file:
+Rewrite the v0.66 controlled scaffold structure cleanup section into final completed state.
 
-- test/fixtures/project-development-feedback/controlled-scaffold.ts
+The section must:
 
-The fixture module may provide stable baseline builders for:
+- say v0.66 controlled scaffold structure cleanup is complete
+- list v0.66.0 through v0.66.5 in order
+- record what each v0.66 step completed
+- remove active step wording
+- keep the final controlled scaffold structure target
+- record that runtime no longer imports adapters
+- record that contracts own stable Data Transfer Object shapes and version constants
+- record that policy owns resume projection decisions only
+- record that adapters own host-facing packaging only
+- record that fixtures are thin data builders only
+- record that behavior, public artifact names, benchmark totals, and proof-surface exclusions remain preserved
 
-- controlled scaffold intake input
-- controlled scaffold runtime run input
-- controlled scaffold resume input
-- controlled scaffold dry run packet input
-- controlled scaffold review summary input
-- clone utility if useful
+Keep the current structure inventory section.
 
-Rules:
+Do not broadly rewrite unrelated sections.
 
-- fixture builders only construct plain test objects
-- fixture builders may accept overrides
-- fixture builders must not decide expected status behavior
-- fixture builders must not duplicate gate evaluation logic
-- fixture builders must not call product builders
-- fixture builders must not call runtime run, resume, packet, or summary builders
-- fixture builders must not import adapter, policy, or runtime implementation modules
-- fixture builders should import stable Data Transfer Object shapes and version constants from contracts
-- fixture builders must not read files
-- fixture builders must not execute commands
-- fixture builders must not read benchmark generated outputs
-- fixture builders must not import benchmark runners
-- fixture builders must not write public proof artifacts
-
-4. Required Test Updates
-
-Update controlled scaffold tests to use the shared fixture builders where they currently repeat baseline object construction.
-
-Target tests may include:
-
-- test/adapters/project-development-feedback-controlled-scaffold-intake.test.ts
-- test/runtime/project-development-feedback-controlled-scaffold-run.test.ts
-- test/policy/project-development-feedback-controlled-scaffold-resume.test.ts
-- test/adapters/project-development-feedback-controlled-scaffold-dry-run-packet.test.ts
-- test/adapters/project-development-feedback-controlled-scaffold-review-summary.test.ts
-
-Keep tests explicit.
-
-Keep builder imports in tests that directly exercise builders.
-
-Do not move assertions into fixtures.
-
-Do not hide product behavior in fixtures.
-
-Do not weaken any existing assertions.
-
-Do not change proof-surface forbidden id coverage.
-
-Do not change benchmark total assertions.
-
-5. Required Boundary Guards
+4. Required Architecture Boundary Final Lock
 
 Update architecture-boundary tests.
 
-They should prove:
+They should prove the final v0.66 state:
 
-- controlled scaffold fixture module imports stable Data Transfer Object shapes from contracts
-- controlled scaffold fixture module does not import adapters
-- controlled scaffold fixture module does not import policy
-- controlled scaffold fixture module does not import runtime
-- controlled scaffold fixture module does not import benchmark runners
-- controlled scaffold fixture module does not read ignored generated benchmark artifacts
-- controlled scaffold fixture module does not contain command execution
-- controlled scaffold fixture module does not contain file access
-- controlled scaffold fixture module does not contain public proof artifact writes
-- runtime still does not import adapters
-- controlled scaffold adapter import boundary cleanup from v0.66.2 remains locked
-- controlled scaffold runtime adapter exception removal from v0.66.3 remains locked
+- runtime source files do not import adapters
+- contracts do not import runtime
+- contracts do not import policy
+- contracts do not import adapters
+- contracts do not import core
+- policy does not import runtime
+- policy does not import adapters
+- controlled scaffold implementation modules import stable Data Transfer Object shapes from contracts
+- controlled scaffold adapters do not import policy implementation modules for stable Data Transfer Object shapes or version constants
+- review summary adapter does not import dry run packet adapter implementation for stable Data Transfer Object shapes or version constants
+- controlled scaffold tests import stable Data Transfer Object shapes from contracts
+- controlled scaffold test implementation imports remain builder-only
+- controlled scaffold fixtures import contracts only
+- controlled scaffold fixtures do not import adapters
+- controlled scaffold fixtures do not import policy
+- controlled scaffold fixtures do not import runtime
+- controlled scaffold fixtures do not import core
+- controlled scaffold fixtures do not call product builders
+- controlled scaffold fixtures do not contain file access
+- controlled scaffold fixtures do not contain command execution
+- controlled scaffold fixtures do not read ignored generated benchmark artifacts
+- controlled scaffold fixtures do not import benchmark runners
+- controlled scaffold fixtures do not contain public proof artifact writes
+
+Remove or update old comments that describe unfinished v0.66 cleanup.
+
+Name the controlled scaffold guard as final structure lock rather than in-progress inventory.
 
 Do not weaken existing architecture-boundary tests.
 
-6. Required Tests
+5. Required Test Coverage
 
 Update focused tests proving:
 
+- v0.66 structure section is complete
+- v0.66.0 through v0.66.5 appear in order
+- v0.66 section contains no active step wording
 - intake version remains 0.61
 - runtime run version remains 0.62
 - resume version remains 0.63
@@ -184,27 +171,31 @@ Update focused tests proving:
 - existing resume behavior remains unchanged
 - existing dry run packet behavior remains unchanged
 - existing review summary behavior remains unchanged
-- fixture builders return fresh objects when needed
-- fixture builders allow local test overrides without mutating shared baselines
+- fixture builders still return fresh objects when needed
+- fixture builders still allow local test overrides without mutating shared baselines
 - source behavior checks still pass
 - proof-surface exclusion tests still pass
 - benchmark totals remain stable
 - tests do not read ignored generated benchmark artifacts
 - tests do not import or run benchmark runners as hidden setup
 
-7. Structure Documentation
+6. Scope
 
-Update STRUCTURE.md minimally.
+Allowed files are documentation and tests unless a tiny source export cleanup is required by tests.
 
-Mark v0.66.4 as the active controlled scaffold test fixture consolidation step.
+Expected files:
 
-Keep the v0.66.5 final structure lock plan intact.
+- GOAL.md
+- STRUCTURE.md
+- test/core/architecture-boundaries.test.ts
+- test/structure.test.ts
+- controlled scaffold tests only if needed for final lock assertions
 
-Record that v0.66.4 preserves behavior and only consolidates repeated controlled scaffold test fixture construction.
+Do not change controlled scaffold product behavior.
 
-Record that test fixtures must remain thin data builders and must not become hidden product owners.
+Do not change runtime, adapter, policy, or contract implementation unless a test proves a real final lock issue.
 
-8. Verification
+7. Verification
 
 Before completion, run:
 
@@ -219,10 +210,10 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-9. Commit
+8. Commit
 
-Commit only after all required test fixture consolidation work is complete and all verification commands pass.
+Commit only after all final structure lock work is complete and all verification commands pass.
 
 The final worktree and index must be clean after commit.
 
-Use a concise v0.66.4 controlled scaffold test fixture consolidation commit message.
+Use a concise v0.66.5 controlled scaffold final structure lock commit message.

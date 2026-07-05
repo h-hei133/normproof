@@ -187,8 +187,13 @@ describe("structure baseline", () => {
     }
   });
 
-  it("documents the v0.66 controlled scaffold structure cleanup plan", async () => {
+  it("documents the v0.66 controlled scaffold structure cleanup final state", async () => {
     const structure = await readFile("STRUCTURE.md", "utf8");
+    const sectionStart = structure.indexOf("## v0.66 Controlled Scaffold Structure Cleanup");
+    const sectionEnd = structure.indexOf("## Current Structure Inventory", sectionStart);
+    expect(sectionStart).toBeGreaterThanOrEqual(0);
+    expect(sectionEnd).toBeGreaterThan(sectionStart);
+    const section = structure.slice(sectionStart, sectionEnd);
     const cleanupOrder = [
       "v0.66.0 structure inventory and boundary plan",
       "v0.66.1 contract shape extraction",
@@ -200,6 +205,7 @@ describe("structure baseline", () => {
 
     for (const requiredText of [
       "v0.66 Controlled Scaffold Structure Cleanup",
+      "v0.66 controlled scaffold structure cleanup is complete",
       "v0.60 through v0.65 controlled scaffold chain",
       "controlled active integration scaffold",
       "controlled scaffold intake",
@@ -211,17 +217,15 @@ describe("structure baseline", () => {
       "policy owns resume projection decisions only",
       "runtime owns in-memory orchestration only",
       "adapters own host-facing packaging only",
-      "tests mirror stable source ownership",
-      "test helpers must not become hidden product owners",
-      "v0.66.0 does not move implementation code",
-      "v0.66.1 preserves behavior and only moves stable shapes and version constants into contract ownership",
-      "v0.66.4 is the active test fixture consolidation step",
-      "v0.66.2 preserves behavior and only locks controlled scaffold adapter import boundaries",
-      "v0.66.3 preserves behavior and only removes the controlled scaffold runtime adapter exception",
+      "fixtures are thin data builders only",
+      "completed structure inventory and boundary planning without moving implementation code",
+      "completed contract shape extraction for stable DTO shapes and version constants",
+      "completed controlled scaffold adapter import boundary cleanup",
+      "completed controlled scaffold runtime adapter exception removal",
       "runtime no longer imports adapters after v0.66.3",
-      "v0.66.4 preserves behavior and only consolidates controlled scaffold test fixtures",
-      "test fixtures must remain thin data builders and must not become hidden product owners",
-      "later v0.66 work must preserve behavior, public artifact names, benchmark totals, and proof-surface exclusions",
+      "completed controlled scaffold test fixture consolidation",
+      "completed the final structure lock with boundary tests",
+      "behavior, public artifact names, benchmark totals, and proof-surface exclusions remain preserved",
       "software benchmark totals stay 6/2/3/1",
       "cross-domain benchmark totals stay 23/4/18/1"
     ]) {
@@ -234,6 +238,9 @@ describe("structure baseline", () => {
       expect(currentIndex).toBeGreaterThan(previousIndex);
       previousIndex = currentIndex;
     }
+    expect(section).not.toMatch(/\bactive (?:test fixture consolidation )?step\b/i);
+    expect(section).not.toMatch(/\bPlanned v0\.66 cleanup order\b/);
+    expect(section).not.toMatch(/\blater v0\.66 work\b/i);
   });
 
   it("keeps top-level source and test directories within the cleanup baseline", async () => {

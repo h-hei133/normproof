@@ -118,8 +118,8 @@ describe("architecture boundary tests", () => {
     expect(runtimeImports).toContain(CONTROLLED_SCAFFOLD_RUNTIME_INTAKE_IMPORT);
   });
 
-  describe("controlled scaffold structure guard", () => {
-    it("keeps current ownership imports locked during v0.66 inventory", async () => {
+  describe("controlled scaffold final structure lock", () => {
+    it("keeps final controlled scaffold ownership imports locked", async () => {
       const runtimeImports = extractImports(await readFile(CONTROLLED_SCAFFOLD_RUNTIME_RUN_SOURCE, "utf8"));
       expect(runtimeImports.some((path) => /\badapters\b/.test(path))).toBe(false);
       expect(runtimeImports).toContain(CONTROLLED_SCAFFOLD_RUNTIME_INTAKE_IMPORT);
@@ -132,6 +132,7 @@ describe("architecture boundary tests", () => {
         const contractImports = extractImports(await readFile(contractSourcePath, "utf8"));
         expect(contractImports.some((path) => /\badapters\b/.test(path))).toBe(false);
         expect(contractImports.some((path) => /\bpolicy\b/.test(path))).toBe(false);
+        expect(contractImports.some((path) => /\bcore\b/.test(path))).toBe(false);
         expect(contractImports.some((path) => /(^|\/|\.\.\/)runtime\//.test(path))).toBe(false);
       }
     });
@@ -232,8 +233,6 @@ describe("architecture boundary tests", () => {
       expect(fixtureSource).not.toContain("context-bundle.json");
     });
 
-    // v0.66.1-v0.66.3 should remove temporary implementation-layer DTO imports
-    // after stable controlled scaffold DTO shapes move into contract ownership.
   });
 
   it("enforces layer ownership and forbidden imports", async () => {
