@@ -11,7 +11,8 @@ const RESUME_GATES = {
   resumeVersion: "resume_version",
   resumeCreatedAt: "resume_created_at",
   resumeNoRuntimeProofBehavior: "resume_no_runtime_proof_behavior",
-  runtimeRunResultAccepted: "runtime_run_result_accepted"
+  runtimeRunResultAccepted: "runtime_run_result_accepted",
+  resumeInstructionAvailable: "resume_instruction_available"
 } as const;
 
 const ACTION_ORDER: ControlledScaffoldResumeActionKind[] = [
@@ -232,6 +233,24 @@ export function buildControlledScaffoldHostResume(input: ControlledScaffoldResum
   const sourceGateIds = unique([...sourceRuntimeGateIds, ...sourceIntakeGateIds, ...sourceScaffoldGateIds]);
   const instructions = input.runtimeRunResult.status === "blocked" ? buildInstructions(sourceGateIds) : [];
   const resumeInstructionIds = instructions.map((instruction) => instruction.instructionId);
+
+  if (input.runtimeRunResult.status === "blocked" && instructions.length === 0) {
+    addGate(false, RESUME_GATES.resumeInstructionAvailable, resumeGateIds, openResumeIssueIds, blockingReasons);
+    return {
+      resumeVersion: PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RESUME_VERSION,
+      status: "blocked",
+      acceptedRuntimeRunVersion: PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION,
+      resumeInstructionIds: [],
+      instructions: [],
+      resumeGateIds,
+      openResumeIssueIds,
+      blockingReasons,
+      sourceRuntimeGateIds,
+      sourceIntakeGateIds,
+      sourceScaffoldGateIds,
+      noRuntimeProofBehavior: true
+    };
+  }
 
   return {
     resumeVersion: PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RESUME_VERSION,

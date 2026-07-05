@@ -135,6 +135,25 @@ describe("v0.63 - controlled scaffold host resume projection", () => {
     });
   });
 
+  it("returns blocked instead of resume_ready for blocked runtime result with no source gates", () => {
+    const input = resumeInput({
+      runtimeRunResult: runtimeResult({
+        status: "blocked"
+      })
+    });
+
+    const result = buildControlledScaffoldHostResume(input);
+
+    expect(result.status).toBe("blocked");
+    expect(result.openResumeIssueIds).toContain("resume_instruction_available");
+    expect(result.blockingReasons).toContain("resume_instruction_available");
+    expect(result.resumeInstructionIds).toEqual([]);
+    expect(result.instructions).toEqual([]);
+    expect(result.sourceRuntimeGateIds).toEqual([]);
+    expect(result.sourceIntakeGateIds).toEqual([]);
+    expect(result.sourceScaffoldGateIds).toEqual([]);
+  });
+
   it("maps blocked source gate ids to compact unique host-facing instructions", () => {
     const input = resumeInput({
       runtimeRunResult: runtimeResult({
