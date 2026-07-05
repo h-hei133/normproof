@@ -444,6 +444,13 @@ describe("v0.60 - controlled active integration scaffold", () => {
       issueId: "observation_batch_compact"
     },
     {
+      name: "observation batch raw content allowed",
+      mutate: (input) => {
+        input.observationBatch.rawContentAllowed = true;
+      },
+      issueId: "observation_batch_compact"
+    },
+    {
       name: "duplicate observation ids",
       mutate: (input) => {
         input.observationBatch.observations[1]!.observationId = input.observationBatch.observations[0]!.observationId;
@@ -468,6 +475,13 @@ describe("v0.60 - controlled active integration scaffold", () => {
       name: "mapping unknown observation id",
       mutate: (input) => {
         input.scaffoldMapping.observationIds = ["missing_observation"];
+      },
+      issueId: "scaffold_mapping_compact"
+    },
+    {
+      name: "mapping batchId mismatch",
+      mutate: (input) => {
+        input.scaffoldMapping.batchId = "other_batch";
       },
       issueId: "scaffold_mapping_compact"
     },

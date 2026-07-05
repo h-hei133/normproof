@@ -1,31 +1,29 @@
-# v0.60 Goal: Minimal Controlled Active Integration Scaffold
+# v0.60.1 Goal: Controlled Active Integration Scaffold Test Cleanup
 
-NormProof v0.60 should add a minimal controlled active integration scaffold for project development feedback.
+NormProof v0.60.1 should add focused test cleanup for the v0.60 minimal controlled active integration scaffold.
 
-This milestone is the first implementation-shaped scaffold after v0.59 readiness.
+This is a tiny cleanup patch.
 
-It is still not production runtime.
+This is not production runtime.
 
-It is still not active loop execution.
+This is not active loop execution.
 
-It does not add a runtime verifier.
+This does not add a runtime verifier.
 
 1. Purpose
 
-v0.59 proved that the project can decide, at contract level, whether controlled scaffold work may begin.
+v0.60 added the minimal controlled active integration scaffold and it was accepted.
 
-v0.60 should add the smallest controlled scaffold that wires existing compact contracts together.
+Two small test coverage notes remain:
 
-The scaffold should answer:
+- observationBatch.rawContentAllowed true should have an explicit blocked test
+- scaffoldMapping.batchId mismatch should have an explicit blocked test
 
-- can a readiness result allow controlled scaffold use
-- can a host adapter invocation input be accepted
-- can compact observations be accepted without executing anything
-- can compact observations be mapped into existing replay and readiness checks
-- can the scaffold return a deterministic result without real runtime behavior
-- can scaffold metadata stay outside proof surfaces
+v0.60.1 should fix these without adding new scaffold behavior.
 
-This is the first implementation-shaped step, not another design-only contract.
+Do not add production runtime integration.
+
+Keep the scaffold version at 0.60.
 
 2. Hard Boundaries
 
@@ -46,8 +44,6 @@ Do not change repair request semantics.
 Do not change benchmark expected totals.
 
 Do not change data-analysis-review-v0 proof behavior.
-
-Do not add production runtime integration.
 
 Do not add active host loop execution.
 
@@ -75,274 +71,95 @@ Do not read ignored generated benchmark artifacts from contract tests.
 
 Do not run benchmark runners as hidden setup in contract tests.
 
-Do not add a server, daemon, database, User Interface, network service, or heavy dependency.
+Do not add a server, daemon, database, interface layer, network service, or heavy dependency.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Scaffold Module
+3. Required Cleanup
 
-Add a pure minimal controlled active integration scaffold module.
+Update GOAL.md to this v0.60.1 goal and include it in the commit.
 
-Suggested path:
+Update the existing v0.60 scaffold tests.
 
-- src/contracts/proof/project-development-feedback/controlled-active-integration-scaffold/index.ts
+Suggested test file:
 
-Add central export if consistent with existing contract exports.
+- test/contracts/project-development-feedback-controlled-active-integration-scaffold.test.ts
 
-Expose:
+Add explicit blocked tests for:
 
-- PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_ACTIVE_INTEGRATION_SCAFFOLD_VERSION
-- ControlledActiveIntegrationScaffoldStatus
-- ControlledScaffoldMode
-- ControlledScaffoldObservation
-- ControlledScaffoldObservationBatch
-- ControlledScaffoldMapping
-- ProjectDevelopmentControlledActiveIntegrationScaffoldInput
-- ProjectDevelopmentControlledActiveIntegrationScaffoldResult
-- runProjectDevelopmentControlledActiveIntegrationScaffold
+- observationBatch.rawContentAllowed true
+- scaffoldMapping.batchId mismatch
 
-Use scaffold version 0.60.
+Each case should produce:
 
-4. Required Input Shape
+- status blocked
+- openScaffoldIssueIds contains the expected gate id
+- blockingReasons contains the expected gate id
 
-ProjectDevelopmentControlledActiveIntegrationScaffoldInput should include:
+Expected gate ids:
 
-- scaffoldVersion
-- readinessResult
-- invocationInput
-- replayInput
-- scaffoldMode
-- observationBatch
-- scaffoldMapping
-- createdAt
-- noRuntimeProofBehavior
+- observationBatch.rawContentAllowed true should open observation_batch_compact
+- scaffoldMapping.batchId mismatch should open scaffold_mapping_compact
 
-Rules:
+4. Version Handling
 
-- scaffoldVersion must be 0.60
-- readinessResult must be from v0.59 and status ready_for_controlled_scaffold_design
-- invocationInput must validate with v0.57 host adapter invocation contract and produce invocation_ready
-- replayInput must validate with v0.58 active integration replay harness and produce replay_ready
-- scaffoldMode must be controlled_metadata_only
-- observationBatch must be compact, non-empty, and rawContentAllowed false
-- scaffoldMapping must map only known compact observation ids
-- createdAt must be ISO timestamp with timezone marker
-- noRuntimeProofBehavior must be true
+Keep PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_ACTIVE_INTEGRATION_SCAFFOLD_VERSION as 0.60.
 
-5. Required Supporting Shapes
+Do not bump to 0.60.1.
 
-ControlledScaffoldMode values:
+This is a commit-level cleanup, not a new capability version.
 
-- controlled_metadata_only
+5. No Behavior Change
 
-ControlledScaffoldObservation shape:
+Do not change controlled active integration scaffold implementation unless tests reveal a real issue.
 
-- observationId
-- kind
-- authority
-- present
-- status
-- compactSummary
-- pointer
-- rawContentAllowed
-- createdAt
-- noRuntimeProofBehavior
+Do not add new status values.
 
-Rules:
+Do not change result shape.
 
-- observationId must be compact
-- kind must match v0.57 host adapter observation kinds
-- authority must be A0, A1, A2, A3, or A4
-- present and status must agree
-- compactSummary must be compact
-- pointer must be compact
-- rawContentAllowed must be false
-- createdAt must be ISO timestamp with timezone marker
-- noRuntimeProofBehavior must be true
+Do not change scaffold gate ids.
 
-ControlledScaffoldObservationBatch shape:
+Do not change blocking behavior.
 
-- batchId
-- invocationId
-- sessionId
-- runId
-- loopId
-- observations
-- rawContentAllowed
-- createdAt
-- noRuntimeProofBehavior
+Do not change observation kind handling.
 
-Rules:
+Do not change mapping target handling.
 
-- batchId must be compact
-- invocationId, sessionId, runId, and loopId must match invocationInput
-- observations must be non-empty
-- observation ids must be unique
-- rawContentAllowed must be false
-- noRuntimeProofBehavior must be true
+Do not change benchmark totals.
 
-ControlledScaffoldMapping shape:
+6. Required Tests
 
-- mappingId
-- batchId
-- target
-- observationIds
-- outputSummary
-- rawContentAllowed
-- noRuntimeProofBehavior
+Add or update focused tests proving:
 
-Allowed target values:
-
-- HostFeedbackStepSubmission
-- EvidenceHandoffBundle
-- ReplayInput
-
-Rules:
-
-- mappingId must be compact
-- batchId must match observationBatch
-- target must be allowed
-- observationIds must be non-empty
-- every observationId must exist in observationBatch
-- outputSummary must be compact
-- rawContentAllowed must be false
-- noRuntimeProofBehavior must be true
-
-6. Required Result Shape
-
-ProjectDevelopmentControlledActiveIntegrationScaffoldResult should include:
-
-- scaffoldVersion
-- status
-- acceptedReadinessVersion
-- acceptedInvocationVersion
-- acceptedReplayVersion
-- scaffoldGateIds
-- openScaffoldIssueIds
-- blockingReasons
-- observationIds
-- mappingId
-- noRuntimeProofBehavior
-
-Allowed status values:
-
-- scaffold_ready
-- blocked
-
-Rules:
-
-- scaffold_ready requires no openScaffoldIssueIds
-- blocked requires at least one blocking reason
-- acceptedReadinessVersion must be 0.59
-- acceptedInvocationVersion must be 0.57
-- acceptedReplayVersion must be 0.58
-- noRuntimeProofBehavior must be true
-
-7. Required Gate Checks
-
-The scaffold should check:
-
-- readinessResult is ready_for_controlled_scaffold_design
-- readinessResult has no blockingReasons, deferredReasons, or openReadinessIssueIds
-- invocationInput validates to invocation_ready
-- replayInput validates to replay_ready
-- scaffoldMode is controlled_metadata_only
-- observationBatch is compact and matches invocation identity
-- scaffoldMapping maps only known observation ids
-- rawContentAllowed is false throughout
-- noRuntimeProofBehavior is true throughout
-
-Blocking conditions:
-
-- readinessResult not ready
-- readinessResult has open, blocking, or deferred issues
-- invocationInput not invocation_ready
-- replayInput not replay_ready
-- scaffoldMode not controlled_metadata_only
-- observationBatch identity mismatch
-- duplicate observation ids
-- observation rawContentAllowed true
-- mapping unknown observation id
-- mapping rawContentAllowed true
-- noRuntimeProofBehavior false
-
-8. Direction Docs
-
-Update direction docs with v0.60.
-
-The direction docs should identify:
-
-- v0.59 as Runtime Safety and Implementation Readiness Gate
-- v0.60 as Minimal Controlled Active Integration Scaffold
-
-Do not broadly rewrite docs.
-
-Do not authorize production runtime integration.
-
-Make clear v0.60 is implementation-shaped but metadata-only.
-
-9. Required Tests
-
-Add focused tests proving:
-
-- scaffold version is 0.60
-- central export exists
-- ready readiness plus invocation_ready plus replay_ready plus compact observations produces scaffold_ready
-- readinessResult deferred produces blocked
-- readinessResult blocked produces blocked
-- readinessResult with openReadinessIssueIds produces blocked
-- invocationInput that validates to blocked produces blocked
-- replayInput that validates to blocked produces blocked
-- scaffoldMode not controlled_metadata_only produces blocked
-- observationBatch invocationId mismatch produces blocked
-- observationBatch sessionId mismatch produces blocked
-- observationBatch runId mismatch produces blocked
-- observationBatch loopId mismatch produces blocked
-- duplicate observation ids rejected
-- observation rawContentAllowed true rejected
-- observation present and status mismatch rejected
-- mapping unknown observation id produces blocked
-- mapping rawContentAllowed true rejected
-- noRuntimeProofBehavior false produces blocked
-- direction docs file identifies v0.60 as Minimal Controlled Active Integration Scaffold
-- direction docs file still identifies v0.59 as Runtime Safety and Implementation Readiness Gate
-- scaffold metadata excluded from tracked proof surface fixture
+- scaffold version remains 0.60
+- ready path still returns scaffold_ready
+- observationBatch.rawContentAllowed true produces blocked
+- scaffoldMapping.batchId mismatch produces blocked
+- existing readiness blocked tests remain covered
+- existing invocation blocked tests remain covered
+- existing replay blocked tests remain covered
+- existing observation identity mismatch tests remain covered
+- existing duplicate observation id test remains covered
+- existing observation item rawContentAllowed test remains covered
+- existing mapping unknown observation id test remains covered
+- existing mapping rawContentAllowed test remains covered
 - tests do not read ignored generated benchmark artifacts
 - tests do not import or run benchmark runners as hidden setup
 - benchmark totals remain stable
+- direction docs still identify v0.60 as Minimal Controlled Active Integration Scaffold
 - scaffold does not mutate input
 
-10. Proof Surface Exclusion
+7. Proof Surface
 
-Use the tracked proof surface fixture added in v0.50.
+No new proof surface fixture is required.
+
+Keep existing proof-surface exclusion tests passing.
+
+Do not weaken forbidden id coverage.
 
 Do not read test/benchmark/generated.
 
-Forbidden ids should include:
-
-- controlled active integration scaffold version
-- runtime safety readiness version
-- active integration replay harness version
-- host adapter invocation version
-- scaffold gate ids
-- open scaffold issue ids
-- blocking reason ids
-- observation batch id
-- observation ids
-- mapping id
-- invocation id
-- session id
-- run id
-- loop id
-
-Verify absence from:
-
-- ledger evidenceRegistry
-- ledger evidenceBindings
-- context bundle evidenceCards
-- context bundle requiredEvidence
-
-11. Verification
+8. Verification
 
 Before completion, run:
 
@@ -357,10 +174,10 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-12. Commit
+9. Commit
 
-Commit only after all required scaffold work is implemented and all verification commands pass.
+Commit only after all required test cleanup work is implemented and all verification commands pass.
 
 The final worktree and index must be clean after commit.
 
-Use a concise v0.60 minimal controlled active integration scaffold commit message.
+Use a concise v0.60.1 controlled active integration scaffold test cleanup commit message.
