@@ -320,6 +320,36 @@
       "currentPackGap": true
     },
     {
+      "id": "proof_surface_impact_checked",
+      "domain": "software-development",
+      "sourceIds": ["arc42_architecture_template", "iso_iec_ieee_12207_lifecycle"],
+      "stage": "proof surface",
+      "statement": "Proof surface impact should be checked before changing evidence registries, bindings, proof gaps, verdicts, or proof artifacts.",
+      "appliesTo": "Changes touching proof-owned outputs, evidence surfaces, or artifact semantics.",
+      "doesNotApplyTo": "Source-pack metadata additions that remain outside proof evidence surfaces.",
+      "evidenceRequirementCandidates": ["proof_surface_impact_note"],
+      "verifiability": "hybrid",
+      "humanReviewRequired": false,
+      "gateCandidateIds": ["project_feedback_proof_surface_impact_checked"],
+      "benchmarkCaseIdeaIds": ["software_proof_surface_impact_missing"],
+      "currentPackGap": true
+    },
+    {
+      "id": "known_notes_declared",
+      "domain": "software-development",
+      "sourceIds": ["github_pull_request_review_docs", "arc42_architecture_template"],
+      "stage": "commit readiness",
+      "statement": "Known notes should be declared before completion when gaps, limitations, or follow-up risks remain.",
+      "appliesTo": "Tasks with final reports, commits, releases, or known residual risks.",
+      "doesNotApplyTo": "Tasks with no remaining notes and no requested completion report.",
+      "evidenceRequirementCandidates": ["known_notes"],
+      "verifiability": "hybrid",
+      "humanReviewRequired": false,
+      "gateCandidateIds": ["project_feedback_known_notes_declared"],
+      "benchmarkCaseIdeaIds": ["software_known_notes_missing"],
+      "currentPackGap": true
+    },
+    {
       "id": "commit_readiness_checked",
       "domain": "software-development",
       "sourceIds": ["github_actions_ci_docs", "arc42_architecture_template"],
@@ -352,30 +382,37 @@
         "architecture_boundary_checked",
         "verification_plan_declared",
         "benchmark_evidence_present",
-        "public_artifact_impact_checked"
+        "public_artifact_impact_checked",
+        "proof_surface_impact_checked"
       ],
       "evidenceRequirementCandidateIds": [
         "contract_impact_note",
         "architecture_boundary_check",
         "verification_plan",
-        "public_artifact_impact_note"
+        "public_artifact_impact_note",
+        "proof_surface_impact_note"
       ],
       "gateCandidateIds": [
         "project_feedback_contract_impact_checked",
         "project_feedback_architecture_boundary_checked",
-        "project_feedback_verification_plan_declared"
+        "project_feedback_verification_plan_declared",
+        "project_feedback_proof_surface_impact_checked"
       ],
       "verifierCandidateIds": ["future_software_source_pack_validator"],
-      "benchmarkCaseIdeaIds": ["software_contract_impact_missing", "software_verification_plan_missing"],
+      "benchmarkCaseIdeaIds": [
+        "software_contract_impact_missing",
+        "software_verification_plan_missing",
+        "software_proof_surface_impact_missing"
+      ],
       "currentPackGap": true
     },
     {
       "sourceId": "github_pull_request_review_docs",
-      "normAtomIds": ["changed_files_declared"],
-      "evidenceRequirementCandidateIds": ["changed_files"],
-      "gateCandidateIds": ["project_feedback_changed_files_declared"],
+      "normAtomIds": ["changed_files_declared", "known_notes_declared"],
+      "evidenceRequirementCandidateIds": ["changed_files", "known_notes"],
+      "gateCandidateIds": ["project_feedback_changed_files_declared", "project_feedback_known_notes_declared"],
       "verifierCandidateIds": ["future_software_source_pack_validator"],
-      "benchmarkCaseIdeaIds": ["software_changed_files_missing"],
+      "benchmarkCaseIdeaIds": ["software_changed_files_missing", "software_known_notes_missing"],
       "currentPackGap": true
     },
     {
@@ -420,18 +457,24 @@
         "architecture_boundary_checked",
         "benchmark_evidence_present",
         "public_artifact_impact_checked",
+        "proof_surface_impact_checked",
+        "known_notes_declared",
         "commit_readiness_checked"
       ],
       "evidenceRequirementCandidateIds": [
         "architecture_boundary_check",
         "verification_command",
         "public_artifact_impact_note",
+        "proof_surface_impact_note",
+        "known_notes",
         "git_status"
       ],
       "gateCandidateIds": [
         "project_feedback_architecture_boundary_checked",
         "missing_benchmark_evidence",
         "project_feedback_public_artifact_impact_checked",
+        "project_feedback_proof_surface_impact_checked",
+        "project_feedback_known_notes_declared",
         "project_feedback_commit_readiness_checked"
       ],
       "verifierCandidateIds": ["future_software_source_pack_validator"],
@@ -439,6 +482,8 @@
         "software_architecture_boundary_missing",
         "software_benchmark_evidence_missing",
         "software_public_artifact_impact_missing",
+        "software_proof_surface_impact_missing",
+        "software_known_notes_missing",
         "software_commit_readiness_missing"
       ],
       "currentPackGap": true

@@ -41,8 +41,15 @@ const REQUIRED_ATOM_IDS = [
   "benchmark_evidence_present",
   "ci_evidence_present",
   "security_impact_checked",
+  "proof_surface_impact_checked",
   "public_artifact_impact_checked",
+  "known_notes_declared",
   "commit_readiness_checked"
+] as const;
+
+const V0_69_1_REQUIRED_ATOM_IDS = [
+  "proof_surface_impact_checked",
+  "known_notes_declared"
 ] as const;
 
 async function readSoftwareSourcePack() {
@@ -113,6 +120,24 @@ describe("v0.69 - software-development norm source pack", () => {
     }
   });
 
+  it("keeps v0.69.1 required atoms source-backed, mapped, and gap-marked", async () => {
+    const pack = await readSoftwareSourcePack();
+    const sourceIds = new Set(pack.sourceCards.map((source) => source.id));
+    const mappedAtomIds = new Set(pack.sourceToGateMap.flatMap((entry) => entry.normAtomIds));
+    const atomById = new Map(pack.normAtoms.map((atom) => [atom.id, atom]));
+
+    for (const atomId of V0_69_1_REQUIRED_ATOM_IDS) {
+      const atom = atomById.get(atomId);
+      expect(atom, `v0.69.1 atom ${atomId}`).toBeDefined();
+      expect(atom?.currentPackGap).toBe(true);
+      expect(atom?.sourceIds.length).toBeGreaterThan(0);
+      for (const sourceId of atom?.sourceIds ?? []) {
+        expect(sourceIds.has(sourceId), `${atomId} source ${sourceId}`).toBe(true);
+      }
+      expect(mappedAtomIds.has(atomId), `mapped v0.69.1 atom ${atomId}`).toBe(true);
+    }
+  });
+
   it("keeps the gap analysis explicit about unchanged enforcement and proof boundaries", async () => {
     const analysis = await readFile(GAP_ANALYSIS_PATH, "utf8");
 
@@ -120,6 +145,8 @@ describe("v0.69 - software-development norm source pack", () => {
     expect(analysis).toContain("project-development feedback profile behavior unchanged");
     expect(analysis).toContain("source-pack metadata is not proof evidence");
     expect(analysis).toContain("future alignment only");
+    expect(analysis).toContain("proof surface impact");
+    expect(analysis).toContain("known notes");
     expect(analysis).toContain(SOURCE_PACK_PATH);
   });
 
