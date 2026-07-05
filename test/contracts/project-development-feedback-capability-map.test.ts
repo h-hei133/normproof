@@ -1,0 +1,289 @@
+import { readFile } from "node:fs/promises";
+import { describe, expect, it } from "vitest";
+import * as centralContracts from "../../src/contracts/index.js";
+import {
+  type ControlledScaffoldDryRunPacketInput,
+  type ControlledScaffoldIntakeInput,
+  type ControlledScaffoldResumeInput,
+  type ControlledScaffoldReviewSummaryInput,
+  type ControlledScaffoldRuntimeRunResult,
+  type EvidenceHandoffBundle,
+  type GateFeedbackItem,
+  type GateFeedbackPacket,
+  type HostFeedbackRetrySubmission,
+  type HostFeedbackSession,
+  type HostFeedbackStepResult,
+  type HostFeedbackStepSubmission,
+  type HostResumePolicy,
+  type HostStepRequest,
+  type LoopStateSnapshot,
+  type NormSourcePack,
+  type ProjectDevelopmentActiveIntegrationDecisionResult,
+  type ProjectDevelopmentActiveIntegrationDesignProposalResult,
+  type ProjectDevelopmentControlledActiveIntegrationScaffoldResult,
+  type ProjectDevelopmentFeedbackProfile,
+  type ProjectDevelopmentHostAdapterInvocationResult,
+  type ProjectDevelopmentRuntimeSafetyReadinessResult,
+  type RepairInstruction
+} from "../../src/contracts/index.js";
+
+const CAPABILITY_MAP_PATH = "docs/architecture/project-development-feedback-capability-map.md";
+const THIS_TEST_PATH = "test/contracts/project-development-feedback-capability-map.test.ts";
+const STRUCTURE_PATH = "STRUCTURE.md";
+const ARCHITECTURE_BOUNDARY_TEST_PATH = "test/core/architecture-boundaries.test.ts";
+const SOFTWARE_BENCHMARK_SUMMARY_PATH = "test/benchmark/summary.json";
+const CROSS_DOMAIN_BENCHMARK_SUMMARY_PATH = "test/benchmark/cross-domain/summary.json";
+
+type HasExport<T> = T;
+type _HostStepRequestExport = HasExport<HostStepRequest>;
+type _GateFeedbackPacketExport = HasExport<GateFeedbackPacket>;
+type _GateFeedbackItemExport = HasExport<GateFeedbackItem>;
+type _RepairInstructionExport = HasExport<RepairInstruction>;
+type _LoopStateSnapshotExport = HasExport<LoopStateSnapshot>;
+type _HostResumePolicyExport = HasExport<HostResumePolicy>;
+type _ProjectDevelopmentFeedbackProfileExport = HasExport<ProjectDevelopmentFeedbackProfile>;
+type _HostFeedbackSessionExport = HasExport<HostFeedbackSession>;
+type _HostFeedbackStepSubmissionExport = HasExport<HostFeedbackStepSubmission>;
+type _HostFeedbackStepResultExport = HasExport<HostFeedbackStepResult>;
+type _HostFeedbackRetrySubmissionExport = HasExport<HostFeedbackRetrySubmission>;
+type _EvidenceHandoffBundleExport = HasExport<EvidenceHandoffBundle>;
+type _ProjectDevelopmentActiveIntegrationDecisionResultExport = HasExport<ProjectDevelopmentActiveIntegrationDecisionResult>;
+type _ProjectDevelopmentActiveIntegrationDesignProposalResultExport =
+  HasExport<ProjectDevelopmentActiveIntegrationDesignProposalResult>;
+type _ProjectDevelopmentHostAdapterInvocationResultExport = HasExport<ProjectDevelopmentHostAdapterInvocationResult>;
+type _ProjectDevelopmentRuntimeSafetyReadinessResultExport = HasExport<ProjectDevelopmentRuntimeSafetyReadinessResult>;
+type _ProjectDevelopmentControlledActiveIntegrationScaffoldResultExport =
+  HasExport<ProjectDevelopmentControlledActiveIntegrationScaffoldResult>;
+type _ControlledScaffoldIntakeInputExport = HasExport<ControlledScaffoldIntakeInput>;
+type _ControlledScaffoldRuntimeRunResultExport = HasExport<ControlledScaffoldRuntimeRunResult>;
+type _ControlledScaffoldResumeInputExport = HasExport<ControlledScaffoldResumeInput>;
+type _ControlledScaffoldDryRunPacketInputExport = HasExport<ControlledScaffoldDryRunPacketInput>;
+type _ControlledScaffoldReviewSummaryInputExport = HasExport<ControlledScaffoldReviewSummaryInput>;
+type _NormSourcePackExport = HasExport<NormSourcePack>;
+
+const REQUIRED_SECTIONS = [
+  "Proof Kernel Capabilities",
+  "Project-development Feedback Contract Capabilities",
+  "Project-development Feedback Profile Capabilities",
+  "Packet Builder Capability",
+  "Exchange Harness Capability",
+  "Loop Harness Capability",
+  "Adapter Boundary Capability",
+  "Evidence Handoff Capability",
+  "Adapter Shell Capability",
+  "Self-development Dogfood Capability",
+  "Active Integration Decision Capability",
+  "Active Integration Design Proposal Capability",
+  "Host Adapter Invocation Capability",
+  "Active Integration Replay Capability",
+  "Runtime Safety Readiness Capability",
+  "Controlled Scaffold Capability Chain",
+  "Controlled Scaffold Structure Lock",
+  "Norm Source Capability",
+  "Explicitly Not Implemented Capabilities"
+] as const;
+
+const IMPLEMENTED_CAPABILITIES = [
+  "HostStepRequest",
+  "GateFeedbackPacket",
+  "GateFeedbackItem",
+  "RepairInstruction",
+  "LoopStateSnapshot",
+  "HostResumePolicy",
+  "ProjectDevelopmentFeedbackProfile",
+  "ProjectDevelopmentFeedbackPacketBuilder",
+  "ProjectDevelopmentFeedbackExchangeHarness",
+  "ProjectDevelopmentFeedbackLoopHarness",
+  "HostFeedbackSession",
+  "HostFeedbackStepSubmission",
+  "HostFeedbackStepResult",
+  "HostFeedbackRetrySubmission",
+  "EvidenceHandoffBundle",
+  "ProjectDevelopmentFeedbackAdapterShell",
+  "ProjectDevelopmentDogfoodScenario",
+  "ProjectDevelopmentActiveIntegrationDecisionGate",
+  "ProjectDevelopmentActiveIntegrationDesignProposal",
+  "ProjectDevelopmentHostAdapterInvocationContract",
+  "ProjectDevelopmentActiveIntegrationReplayHarness",
+  "ProjectDevelopmentRuntimeSafetyReadinessGate",
+  "ProjectDevelopmentControlledActiveIntegrationScaffold",
+  "ControlledScaffoldIntake",
+  "ControlledScaffoldRuntimeRun",
+  "ControlledScaffoldResume",
+  "ControlledScaffoldDryRunPacket",
+  "ControlledScaffoldReviewSummary"
+] as const;
+
+const NOT_IMPLEMENTED_CAPABILITIES = [
+  "production active runtime loop",
+  "real host resume protocol",
+  "real command execution adapter",
+  "real file scanning adapter",
+  "real file reading adapter",
+  "real diff validation adapter",
+  "real Continuous Integration invocation",
+  "runtime verifier for controlled scaffold",
+  "feedback metadata as proof evidence",
+  "controlled scaffold metadata as proof evidence",
+  "full software-development source pack",
+  "full database-development source pack",
+  "full academic-research source pack",
+  "full reverse-research source pack",
+  "explicit Key-Value Cache friendly context policy"
+] as const;
+
+const ALLOWED_LEVELS = [
+  "proof-runtime",
+  "contract-level",
+  "test-harness",
+  "metadata-only",
+  "source-pack",
+  "documentation-lock",
+  "not-implemented"
+] as const;
+
+const FORBIDDEN_WORDING = [
+  [100, 101, 118, 101, 108, 111, 112, 109, 101, 110, 116, 45, 111, 110, 108, 121],
+  [114, 111, 117, 116, 101],
+  [21442, 32771],
+  [23398, 20064],
+  [20854, 20182, 20179, 24211, 21517]
+].map((codePoints) => String.fromCodePoint(...codePoints));
+
+const RAW_CONTENT_SENTINELS = [
+  [82, 65, 87, 95, 67, 79, 77, 77, 65, 78, 68, 95, 79, 85, 84, 80, 85, 84, 95, 83, 69, 78, 84, 73, 78, 69, 76],
+  [72, 79, 83, 84, 95, 70, 73, 78, 65, 76, 95, 65, 78, 83, 87, 69, 82, 95, 83, 69, 78, 84, 73, 78, 69, 76],
+  [82, 65, 87, 95, 70, 73, 76, 69, 95, 66, 79, 68, 89, 95, 83, 69, 78, 84, 73, 78, 69, 76],
+  [82, 65, 87, 95, 68, 65, 84, 65, 83, 69, 84, 95, 82, 79, 87, 83, 95, 83, 69, 78, 84, 73, 78, 69, 76],
+  [82, 65, 87, 95, 80, 65, 80, 69, 82, 95, 66, 79, 68, 89, 95, 83, 69, 78, 84, 73, 78, 69, 76]
+].map((codePoints) => String.fromCodePoint(...codePoints));
+
+const FORBIDDEN_TEST_SETUP_PATTERNS = [
+  ["test", "benchmark", "generated"].join("/"),
+  ["benchmark", "runners"].join("/"),
+  ["runSoftware", "SidecarBenchmark"].join(""),
+  ["runCross", "DomainBenchmark"].join("")
+] as const;
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function expectCapabilityStatus(map: string, capabilityName: string, implementedStatus: "implemented" | "not implemented") {
+  const pattern = new RegExp(`\\|\\s*${escapeRegExp(capabilityName)}\\s*\\|[^\\n]+\\|\\s*${implementedStatus}\\s*\\|`);
+  expect(map, `${capabilityName} must be marked ${implementedStatus}`).toMatch(pattern);
+}
+
+async function readJson(path: string): Promise<Record<string, unknown>> {
+  return JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
+}
+
+describe("v0.67 - project-development feedback capability map", () => {
+  it("documents every required capability map section with the compact table contract", async () => {
+    const map = await readFile(CAPABILITY_MAP_PATH, "utf8");
+    const tableHeader =
+      "| Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |";
+
+    for (const section of REQUIRED_SECTIONS) {
+      expect(map).toContain(`## ${section}`);
+    }
+    expect(map).toContain(tableHeader);
+
+    for (const level of ALLOWED_LEVELS) {
+      expect(map).toContain(`| ${level} |`);
+    }
+  });
+
+  it("marks existing project-development feedback capabilities as implemented", async () => {
+    const map = await readFile(CAPABILITY_MAP_PATH, "utf8");
+
+    for (const capability of IMPLEMENTED_CAPABILITIES) {
+      expectCapabilityStatus(map, capability, "implemented");
+    }
+  });
+
+  it("marks explicit duplicate-work targets as not implemented", async () => {
+    const map = await readFile(CAPABILITY_MAP_PATH, "utf8");
+
+    for (const capability of NOT_IMPLEMENTED_CAPABILITIES) {
+      expectCapabilityStatus(map, capability, "not implemented");
+    }
+  });
+
+  it("keeps capability map text free of reserved wording and raw content sentinels", async () => {
+    const map = await readFile(CAPABILITY_MAP_PATH, "utf8");
+
+    for (const forbidden of FORBIDDEN_WORDING) {
+      expect(map.includes(forbidden), `${CAPABILITY_MAP_PATH} must not contain reserved wording`).toBe(false);
+    }
+    for (const sentinel of RAW_CONTENT_SENTINELS) {
+      expect(map.includes(sentinel), `${CAPABILITY_MAP_PATH} must not contain raw content sentinel text`).toBe(false);
+    }
+  });
+
+  it("keeps key existing capability exports available from the central contract surface", () => {
+    const expectedValueExports = [
+      "validateHostStepRequest",
+      "validateGateFeedbackPacket",
+      "validateProjectDevelopmentFeedbackProfile",
+      "buildProjectDevelopmentFeedbackPacket",
+      "runProjectDevelopmentFeedbackExchange",
+      "runProjectDevelopmentFeedbackLoop",
+      "validateHostFeedbackSession",
+      "validateHostFeedbackStepSubmission",
+      "validateHostFeedbackStepResult",
+      "validateHostFeedbackRetrySubmission",
+      "validateEvidenceHandoffBundle",
+      "runProjectDevelopmentFeedbackAdapterShell",
+      "runProjectDevelopmentDogfoodScenario",
+      "runProjectDevelopmentActiveIntegrationDecisionGate",
+      "buildProjectDevelopmentActiveIntegrationDesignProposal",
+      "validateProjectDevelopmentHostAdapterInvocation",
+      "runProjectDevelopmentActiveIntegrationReplayHarness",
+      "runProjectDevelopmentRuntimeSafetyReadinessGate",
+      "runProjectDevelopmentControlledActiveIntegrationScaffold",
+      "validateNormSourcePack"
+    ] as const;
+
+    for (const exportName of expectedValueExports) {
+      expect(centralContracts[exportName]).toBeDefined();
+    }
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_INTAKE_VERSION).toBe("0.61");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION).toBe("0.62");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RESUME_VERSION).toBe("0.63");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_VERSION).toBe("0.64");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_REVIEW_SUMMARY_VERSION).toBe("0.65");
+  });
+
+  it("keeps v0.66 structure lock and architecture-boundary guards intact", async () => {
+    const structure = await readFile(STRUCTURE_PATH, "utf8");
+    const architectureBoundaryTest = await readFile(ARCHITECTURE_BOUNDARY_TEST_PATH, "utf8");
+
+    expect(structure).toContain("v0.66 controlled scaffold structure cleanup is complete");
+    expect(structure).toContain("Completed v0.66 cleanup order");
+    expect(structure).toContain("behavior, public artifact names, benchmark totals, and proof-surface exclusions remain preserved");
+    expect(architectureBoundaryTest).toContain("controlled scaffold final structure lock");
+    expect(architectureBoundaryTest).toContain("Runtime must not import adapters");
+    expect(architectureBoundaryTest).toContain("Contracts must not import core");
+    expect(architectureBoundaryTest).toContain("Policy must not import runtime");
+  });
+
+  it("keeps benchmark totals stable without hidden benchmark setup", async () => {
+    const softwareSummary = await readJson(SOFTWARE_BENCHMARK_SUMMARY_PATH);
+    const crossDomainSummary = await readJson(CROSS_DOMAIN_BENCHMARK_SUMMARY_PATH);
+    const capabilityTestSource = await readFile(THIS_TEST_PATH, "utf8");
+
+    expect(softwareSummary.totalCaseCount).toBe(6);
+    expect(softwareSummary.provenCount).toBe(2);
+    expect(softwareSummary.notProvenCount).toBe(3);
+    expect(softwareSummary.failedCount).toBe(1);
+    expect(crossDomainSummary.totalCaseCount).toBe(23);
+    expect(crossDomainSummary.provenCount).toBe(4);
+    expect(crossDomainSummary.notProvenCount).toBe(18);
+    expect(crossDomainSummary.failedCount).toBe(1);
+
+    for (const pattern of FORBIDDEN_TEST_SETUP_PATTERNS) {
+      expect(capabilityTestSource).not.toContain(pattern);
+    }
+  });
+});

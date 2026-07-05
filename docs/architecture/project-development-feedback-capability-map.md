@@ -1,0 +1,146 @@
+# Project-development Feedback Capability Map
+
+This compact map records the current capability surface. It is a duplicate-work guard, not a product behavior change.
+
+Allowed current levels: `proof-runtime`, `contract-level`, `test-harness`, `metadata-only`, `source-pack`, `documentation-lock`, `not-implemented`.
+
+## Proof Kernel Capabilities
+
+| Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
+| --- | --- | --- | --- | --- | --- | --- |
+| Completion proof kernel | `src/core/*`, `src/engine/proof/*`, `src/runtime/check-run-flow.ts` | proof-runtime | implemented | Does not execute host work. | Evidence-owned verdicts remain separate from host claims and feedback metadata. | Reuse verdict, ledger, proof gap, and closure owners instead of rebuilding completion proof. |
+
+## Project-development Feedback Contract Capabilities
+
+| Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
+| --- | --- | --- | --- | --- | --- | --- |
+| HostStepRequest | `src/contracts/proof/host-feedback-contracts.ts` | contract-level | implemented | Not a host execution protocol. | Request metadata is not proof evidence. | Reuse the exported type and validator for compact host step metadata. |
+| GateFeedbackPacket | `src/contracts/proof/host-feedback-contracts.ts` | contract-level | implemented | Not a runtime verifier. | Packet metadata is not proof evidence. | Reuse the exported type and validator for gate feedback payloads. |
+| GateFeedbackItem | `src/contracts/proof/host-feedback-contracts.ts` | contract-level | implemented | Not a proof gap replacement. | Item metadata cannot satisfy obligations. | Reuse inside `GateFeedbackPacket` instead of inventing a new item shape. |
+| RepairInstruction | `src/contracts/proof/host-feedback-contracts.ts` | contract-level | implemented | Not an automatic repair executor. | Instructions request evidence pointers only. | Reuse for repair guidance without adding execution behavior. |
+| LoopStateSnapshot | `src/contracts/proof/host-feedback-contracts.ts` | contract-level | implemented | Not a persistent runtime loop state. | Snapshot metadata is not terminal truth. | Reuse for compact loop status projection. |
+| HostResumePolicy | `src/contracts/proof/host-feedback-contracts.ts` | contract-level | implemented | Not a real host resume protocol. | Resume policy metadata is advisory only. | Reuse for declared retry expectations. |
+
+## Project-development Feedback Profile Capabilities
+
+| Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
+| --- | --- | --- | --- | --- | --- | --- |
+| ProjectDevelopmentFeedbackProfile | `src/contracts/proof/project-development-feedback-profile-contracts.ts`, `norm-packs/project-development-feedback-v0.json` | contract-level | implemented | Not active project-development enforcement. | Profile declarations do not replace deterministic evidence. | Reuse the current profile id, version, and validator. |
+
+## Packet Builder Capability
+
+| Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
+| --- | --- | --- | --- | --- | --- | --- |
+| ProjectDevelopmentFeedbackPacketBuilder | `src/contracts/proof/project-development-feedback/packet-builder.ts` | metadata-only | implemented | Not a runtime verifier or host executor. | Built packets remain metadata and do not satisfy proof obligations. | Reuse `buildProjectDevelopmentFeedbackPacket` for compact packet projection. |
+
+## Exchange Harness Capability
+
+| Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
+| --- | --- | --- | --- | --- | --- | --- |
+| ProjectDevelopmentFeedbackExchangeHarness | `src/contracts/proof/project-development-feedback/exchange-harness.ts` | test-harness | implemented | Not production active runtime loop. | Harness output is not proof evidence. | Reuse for deterministic contract tests and simulated exchange checks. |
+
+## Loop Harness Capability
+
+| Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
+| --- | --- | --- | --- | --- | --- | --- |
+| ProjectDevelopmentFeedbackLoopHarness | `src/contracts/proof/project-development-feedback/loop-harness.ts` | test-harness | implemented | Not production active runtime loop. | Harness loop state is not terminal truth. | Reuse for bounded contract-level loop scenarios. |
+
+## Adapter Boundary Capability
+
+| Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
+| --- | --- | --- | --- | --- | --- | --- |
+| HostFeedbackSession | `src/contracts/proof/project-development-feedback/adapter-boundary-contracts.ts` | contract-level | implemented | Not a host process session. | Session metadata is not proof evidence. | Reuse for host feedback boundary payloads. |
+| HostFeedbackStepSubmission | `src/contracts/proof/project-development-feedback/adapter-boundary-contracts.ts` | contract-level | implemented | Not a command submission executor. | Submission metadata is not proof evidence. | Reuse for compact step submission contracts. |
+| HostFeedbackStepResult | `src/contracts/proof/project-development-feedback/adapter-boundary-contracts.ts` | contract-level | implemented | Not a verifier result. | Step result metadata is not proof evidence. | Reuse for host response metadata. |
+| HostFeedbackRetrySubmission | `src/contracts/proof/project-development-feedback/adapter-boundary-contracts.ts` | contract-level | implemented | Not a real retry protocol. | Retry metadata is not proof evidence. | Reuse for declared retry payloads. |
+
+## Evidence Handoff Capability
+
+| Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
+| --- | --- | --- | --- | --- | --- | --- |
+| EvidenceHandoffBundle | `src/contracts/proof/project-development-feedback/evidence-handoff-contracts.ts` | contract-level | implemented | Not an evidence reader. | Bundle items reference evidence; they do not carry proof content. | Reuse for compact evidence handoff and satisfaction checks. |
+
+## Adapter Shell Capability
+
+| Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
+| --- | --- | --- | --- | --- | --- | --- |
+| ProjectDevelopmentFeedbackAdapterShell | `src/contracts/proof/project-development-feedback/adapter-shell-harness.ts` | test-harness | implemented | Not a real command execution adapter. | Shell result metadata is not proof evidence. | Reuse for deterministic adapter-shell contract tests only. |
+
+## Self-development Dogfood Capability
+
+| Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
+| --- | --- | --- | --- | --- | --- | --- |
+| ProjectDevelopmentDogfoodScenario | `src/contracts/proof/project-development-feedback/self-development-dogfood-scenario.ts`, `test/fixtures/project-development-feedback/self-development-dogfood/*` | test-harness | implemented | Not active self-modifying execution. | Dogfood metadata is not proof evidence. | Reuse for fixture-backed feedback scenario tests. |
+
+## Active Integration Decision Capability
+
+| Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
+| --- | --- | --- | --- | --- | --- | --- |
+| ProjectDevelopmentActiveIntegrationDecisionGate | `src/contracts/proof/project-development-feedback/active-integration-decision-gate.ts` | metadata-only | implemented | Not active project-development enforcement. | Decision metadata does not close proof obligations. | Reuse for readiness decision projection. |
+
+## Active Integration Design Proposal Capability
+
+| Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
+| --- | --- | --- | --- | --- | --- | --- |
+| ProjectDevelopmentActiveIntegrationDesignProposal | `src/contracts/proof/project-development-feedback/active-integration-design-proposal/index.ts` | metadata-only | implemented | Not production integration. | Proposal metadata is not proof evidence. | Reuse for describing proposed integration design only. |
+
+## Host Adapter Invocation Capability
+
+| Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
+| --- | --- | --- | --- | --- | --- | --- |
+| ProjectDevelopmentHostAdapterInvocationContract | `src/contracts/proof/project-development-feedback/host-adapter-invocation-contracts/index.ts` | contract-level | implemented | Not a real host adapter invocation. | Invocation metadata is not proof evidence. | Reuse the validator for observation-batch contracts. |
+
+## Active Integration Replay Capability
+
+| Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
+| --- | --- | --- | --- | --- | --- | --- |
+| ProjectDevelopmentActiveIntegrationReplayHarness | `src/contracts/proof/project-development-feedback/active-integration-replay-harness/index.ts` | test-harness | implemented | Not active loop execution. | Replay metadata is not proof evidence. | Reuse for deterministic replay of declared events. |
+
+## Runtime Safety Readiness Capability
+
+| Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
+| --- | --- | --- | --- | --- | --- | --- |
+| ProjectDevelopmentRuntimeSafetyReadinessGate | `src/contracts/proof/project-development-feedback/runtime-safety-readiness-gate/index.ts` | metadata-only | implemented | Not a runtime verifier. | Readiness metadata is not proof evidence. | Reuse for safety readiness projection before any active integration work. |
+
+## Controlled Scaffold Capability Chain
+
+| Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
+| --- | --- | --- | --- | --- | --- | --- |
+| ProjectDevelopmentControlledActiveIntegrationScaffold | `src/contracts/proof/project-development-feedback/controlled-active-integration-scaffold/index.ts` | metadata-only | implemented | Not production runtime integration. | Scaffold metadata is not proof evidence. | Reuse the scaffold contract and harness for controlled projection only. |
+| ControlledScaffoldIntake | `src/contracts/proof/project-development-feedback/controlled-scaffold-intake-contracts/index.ts`, `src/adapters/project-development-feedback/controlled-scaffold-intake/index.ts` | metadata-only | implemented | Not real file scanning adapter. | Intake metadata is not proof evidence. | Reuse current intake shape and version. |
+| ControlledScaffoldRuntimeRun | `src/contracts/proof/project-development-feedback/controlled-scaffold-runtime-run-contracts/index.ts`, `src/runtime/project-development-feedback/controlled-scaffold-run.ts` | metadata-only | implemented | Not production active runtime loop. | Runtime-run metadata is not proof evidence. | Reuse in-memory controlled scaffold orchestration only. |
+| ControlledScaffoldResume | `src/contracts/proof/project-development-feedback/controlled-scaffold-resume-contracts/index.ts`, `src/policy/project-development-feedback/controlled-scaffold-resume.ts` | metadata-only | implemented | Not real host resume protocol. | Resume metadata is not proof evidence. | Reuse policy-owned resume projection only. |
+| ControlledScaffoldDryRunPacket | `src/contracts/proof/project-development-feedback/controlled-scaffold-dry-run-packet-contracts/index.ts`, `src/adapters/project-development-feedback/controlled-scaffold-dry-run-packet/index.ts` | metadata-only | implemented | Not public proof artifact output. | Packet metadata is not proof evidence. | Reuse host-facing packaging only. |
+| ControlledScaffoldReviewSummary | `src/contracts/proof/project-development-feedback/controlled-scaffold-review-summary-contracts/index.ts`, `src/adapters/project-development-feedback/controlled-scaffold-review-summary/index.ts` | metadata-only | implemented | Not terminal verdict projection. | Review summary metadata is not proof evidence. | Reuse host-facing summary packaging only. |
+
+## Controlled Scaffold Structure Lock
+
+| Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
+| --- | --- | --- | --- | --- | --- | --- |
+| v0.66 controlled scaffold final structure lock | `STRUCTURE.md`, `test/core/architecture-boundaries.test.ts`, `test/structure.test.ts` | documentation-lock | implemented | Not a new capability implementation. | Structure documentation does not alter proof behavior. | Preserve contracts, policy, runtime, adapters, and fixture ownership. |
+
+## Norm Source Capability
+
+| Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
+| --- | --- | --- | --- | --- | --- | --- |
+| NormSourcePack | `src/contracts/norm-sources/norm-source-contracts.ts`, `test/contracts/norm-source-contracts.test.ts` | source-pack | implemented | Not full domain source packs beyond current contracts. | Source-pack metadata declares norm sources; it does not satisfy evidence obligations by itself. | Reuse source cards, norm atoms, and source-to-gate map contracts. |
+
+## Explicitly Not Implemented Capabilities
+
+| Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
+| --- | --- | --- | --- | --- | --- | --- |
+| production active runtime loop | none | not-implemented | not implemented | No production active runtime loop exists. | No proof-surface role. | Build only after an approved contract expands runtime ownership. |
+| real host resume protocol | none | not-implemented | not implemented | No real host resume protocol exists. | No proof-surface role. | Keep using metadata-only resume projection until a contract changes. |
+| real command execution adapter | none | not-implemented | not implemented | No real command execution adapter exists for project-development feedback. | No proof-surface role. | Do not treat adapter-shell harnesses as command execution. |
+| real file scanning adapter | none | not-implemented | not implemented | No real file scanning adapter exists for project-development feedback. | No proof-surface role. | Keep file state outside controlled scaffold metadata. |
+| real file reading adapter | none | not-implemented | not implemented | No real file reading adapter exists for project-development feedback. | No proof-surface role. | Evidence content loading remains owned by existing proof paths. |
+| real diff validation adapter | none | not-implemented | not implemented | No real diff validation adapter exists for project-development feedback. | No proof-surface role. | Keep diff truth in deterministic evidence and existing verifiers. |
+| real Continuous Integration invocation | none | not-implemented | not implemented | No real Continuous Integration invocation exists. | No proof-surface role. | Keep verification evidence as pointers unless a future contract changes. |
+| runtime verifier for controlled scaffold | none | not-implemented | not implemented | No runtime verifier for controlled scaffold exists. | No proof-surface role. | Keep controlled scaffold as metadata-only. |
+| feedback metadata as proof evidence | none | not-implemented | not implemented | Feedback metadata must not satisfy obligations. | Feedback metadata is excluded from proof evidence. | Bind proof only through evidence pointers and owned proof logic. |
+| controlled scaffold metadata as proof evidence | none | not-implemented | not implemented | Controlled scaffold metadata must not satisfy obligations. | Controlled scaffold metadata is excluded from proof evidence. | Keep scaffold outputs out of ledger evidence bindings. |
+| full software-development source pack | none | not-implemented | not implemented | No full software-development source pack exists. | No proof-surface role. | Extend norm source contracts before adding a pack. |
+| full database-development source pack | none | not-implemented | not implemented | No full database-development source pack exists. | No proof-surface role. | Extend norm source contracts before adding a pack. |
+| full academic-research source pack | none | not-implemented | not implemented | No full academic-research source pack exists. | No proof-surface role. | Extend norm source contracts before adding a pack. |
+| full reverse-research source pack | none | not-implemented | not implemented | No full reverse-research source pack exists. | No proof-surface role. | Extend norm source contracts before adding a pack. |
+| explicit Key-Value Cache friendly context policy | none | not-implemented | not implemented | No explicit Key-Value Cache friendly context policy exists. | No proof-surface role. | Keep context policy work separate from proof evidence contracts. |

@@ -1,10 +1,10 @@
-# v0.66.5 Goal: Controlled Scaffold Final Structure Lock
+# v0.67 Goal: Capability Map and Duplicate Work Guard
 
-NormProof v0.66.5 should finish the controlled scaffold structure cleanup line.
+NormProof v0.67 should record the current completed capability surface and add tests that prevent future work from treating completed contract-level capabilities as missing.
 
-This is the final cleanup step in the v0.66 structure cleanup series.
+This milestone is a documentation and guard milestone.
 
-This is not a feature version.
+This is not a runtime proof change.
 
 This is not production runtime integration.
 
@@ -14,25 +14,11 @@ This does not add a runtime verifier.
 
 1. Purpose
 
-v0.66.1 moved stable controlled scaffold Data Transfer Object shapes and version constants into contracts.
+The project already has a large set of project-development feedback capabilities.
 
-v0.66.2 locked controlled scaffold adapter import boundaries.
+This milestone should make the current capability state explicit so later milestones do not rebuild existing pieces or conflict with established boundaries.
 
-v0.66.3 removed the runtime adapter exception.
-
-v0.66.4 consolidated controlled scaffold test fixtures.
-
-v0.66.5 should finish the structure cleanup line by locking the final state.
-
-This version should clean up remaining transition-era documentation and comments, strengthen final boundary naming, and mark v0.66 as complete.
-
-Do not change product source behavior in this version.
-
-Do not change result shapes in this version.
-
-Do not move production builders in this version.
-
-Do not move test fixtures in this version unless needed for final lock clarity.
+The goal is to document what exists, what level it exists at, and what is still not implemented.
 
 2. Hard Boundaries
 
@@ -53,6 +39,10 @@ Do not change repair request semantics.
 Do not change benchmark expected totals.
 
 Do not change data-analysis-review-v0 proof behavior.
+
+Do not change project-development feedback result semantics.
+
+Do not change controlled scaffold result shapes.
 
 Do not add production runtime integration.
 
@@ -82,120 +72,164 @@ Do not validate real git diff.
 
 Do not call real Continuous Integration.
 
+Do not let feedback metadata become proof evidence.
+
 Do not let controlled scaffold metadata become proof evidence.
 
-Do not write controlled scaffold metadata into ledger evidenceRegistry or evidenceBindings.
+Do not write feedback or scaffold metadata into ledger evidenceRegistry or evidenceBindings.
 
 Do not read ignored generated benchmark artifacts from tests.
 
 Do not run benchmark runners as hidden setup in tests.
 
-Do not add prohibited infrastructure categories or large packages.
+Do not add a server, daemon, database, user interface, network service, or heavy dependency.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Structure Documentation Final Lock
+3. Required Capability Map
 
-Update STRUCTURE.md.
+Add a compact capability map document under docs/architecture.
 
-Rewrite the v0.66 controlled scaffold structure cleanup section into final completed state.
+The document must describe the current project capability state without adding new product behavior.
 
-The section must:
+It must include these sections:
 
-- say v0.66 controlled scaffold structure cleanup is complete
-- list v0.66.0 through v0.66.5 in order
-- record what each v0.66 step completed
-- remove active step wording
-- keep the final controlled scaffold structure target
-- record that runtime no longer imports adapters
-- record that contracts own stable Data Transfer Object shapes and version constants
-- record that policy owns resume projection decisions only
-- record that adapters own host-facing packaging only
-- record that fixtures are thin data builders only
-- record that behavior, public artifact names, benchmark totals, and proof-surface exclusions remain preserved
+- proof kernel capabilities
+- project-development feedback contract capabilities
+- project-development feedback profile capabilities
+- packet builder capability
+- exchange harness capability
+- loop harness capability
+- adapter boundary capability
+- evidence handoff capability
+- adapter shell capability
+- self-development dogfood capability
+- active integration decision capability
+- active integration design proposal capability
+- host adapter invocation capability
+- active integration replay capability
+- runtime safety readiness capability
+- controlled scaffold capability chain
+- controlled scaffold structure lock
+- norm source capability
+- explicitly not implemented capabilities
 
-Keep the current structure inventory section.
+For each section, record:
 
-Do not broadly rewrite unrelated sections.
+- capability name
+- owning files
+- current level
+- implemented status
+- not implemented scope
+- proof-surface boundary
+- next-safe-use note
 
-4. Required Architecture Boundary Final Lock
+Use these current levels only:
 
-Update architecture-boundary tests.
+- proof-runtime
+- contract-level
+- test-harness
+- metadata-only
+- source-pack
+- documentation-lock
+- not-implemented
 
-They should prove the final v0.66 state:
+4. Required Existing Capability Inventory
 
-- runtime source files do not import adapters
-- contracts do not import runtime
-- contracts do not import policy
-- contracts do not import adapters
-- contracts do not import core
-- policy does not import runtime
-- policy does not import adapters
-- controlled scaffold implementation modules import stable Data Transfer Object shapes from contracts
-- controlled scaffold adapters do not import policy implementation modules for stable Data Transfer Object shapes or version constants
-- review summary adapter does not import dry run packet adapter implementation for stable Data Transfer Object shapes or version constants
-- controlled scaffold tests import stable Data Transfer Object shapes from contracts
-- controlled scaffold test implementation imports remain builder-only
-- controlled scaffold fixtures import contracts only
-- controlled scaffold fixtures do not import adapters
-- controlled scaffold fixtures do not import policy
-- controlled scaffold fixtures do not import runtime
-- controlled scaffold fixtures do not import core
-- controlled scaffold fixtures do not call product builders
-- controlled scaffold fixtures do not contain file access
-- controlled scaffold fixtures do not contain command execution
-- controlled scaffold fixtures do not read ignored generated benchmark artifacts
-- controlled scaffold fixtures do not import benchmark runners
-- controlled scaffold fixtures do not contain public proof artifact writes
+The capability map must clearly say the following are already implemented and must not be rebuilt under new names:
 
-Remove or update old comments that describe unfinished v0.66 cleanup.
+- HostStepRequest
+- GateFeedbackPacket
+- GateFeedbackItem
+- RepairInstruction
+- LoopStateSnapshot
+- HostResumePolicy
+- ProjectDevelopmentFeedbackProfile
+- ProjectDevelopmentFeedbackPacketBuilder
+- ProjectDevelopmentFeedbackExchangeHarness
+- ProjectDevelopmentFeedbackLoopHarness
+- HostFeedbackSession
+- HostFeedbackStepSubmission
+- HostFeedbackStepResult
+- HostFeedbackRetrySubmission
+- EvidenceHandoffBundle
+- ProjectDevelopmentFeedbackAdapterShell
+- ProjectDevelopmentDogfoodScenario
+- ProjectDevelopmentActiveIntegrationDecisionGate
+- ProjectDevelopmentActiveIntegrationDesignProposal
+- ProjectDevelopmentHostAdapterInvocationContract
+- ProjectDevelopmentActiveIntegrationReplayHarness
+- ProjectDevelopmentRuntimeSafetyReadinessGate
+- ProjectDevelopmentControlledActiveIntegrationScaffold
+- ControlledScaffoldIntake
+- ControlledScaffoldRuntimeRun
+- ControlledScaffoldResume
+- ControlledScaffoldDryRunPacket
+- ControlledScaffoldReviewSummary
 
-Name the controlled scaffold guard as final structure lock rather than in-progress inventory.
+5. Required Not Implemented Inventory
 
-Do not weaken existing architecture-boundary tests.
+The capability map must clearly say the following are not currently implemented:
 
-5. Required Test Coverage
+- production active runtime loop
+- real host resume protocol
+- real command execution adapter
+- real file scanning adapter
+- real file reading adapter
+- real diff validation adapter
+- real Continuous Integration invocation
+- runtime verifier for controlled scaffold
+- feedback metadata as proof evidence
+- controlled scaffold metadata as proof evidence
+- full software-development source pack
+- full database-development source pack
+- full academic-research source pack
+- full reverse-research source pack
+- explicit Key-Value Cache friendly context policy
 
-Update focused tests proving:
+6. Required Tests
 
-- v0.66 structure section is complete
-- v0.66.0 through v0.66.5 appear in order
-- v0.66 section contains no active step wording
-- intake version remains 0.61
-- runtime run version remains 0.62
-- resume version remains 0.63
-- dry run packet version remains 0.64
-- review summary version remains 0.65
-- existing intake behavior remains unchanged
-- existing runtime run behavior remains unchanged
-- existing resume behavior remains unchanged
-- existing dry run packet behavior remains unchanged
-- existing review summary behavior remains unchanged
-- fixture builders still return fresh objects when needed
-- fixture builders still allow local test overrides without mutating shared baselines
-- source behavior checks still pass
-- proof-surface exclusion tests still pass
-- benchmark totals remain stable
+Add focused tests proving:
+
+- the capability map exists
+- the capability map has every required section
+- the capability map marks existing capabilities as implemented
+- the capability map marks not implemented capabilities as not implemented
+- the capability map does not contain user reserved wording
+- the capability map does not contain raw content sentinels
+- key existing capability exports still exist from the central contract surface
+- v0.66 controlled scaffold structure lock remains complete
+- architecture-boundary tests remain strong
+- software benchmark totals remain stable
+- cross-domain benchmark totals remain stable
 - tests do not read ignored generated benchmark artifacts
-- tests do not import or run benchmark runners as hidden setup
+- tests do not run benchmark runners as hidden setup
 
-6. Scope
+7. Existing Boundaries To Preserve
 
-Allowed files are documentation and tests unless a tiny source export cleanup is required by tests.
+Keep the v0.66 final structure lock intact.
 
-Expected files:
+runtime source files must not import adapters.
 
-- GOAL.md
-- STRUCTURE.md
-- test/core/architecture-boundaries.test.ts
-- test/structure.test.ts
-- controlled scaffold tests only if needed for final lock assertions
+contracts must not import runtime.
 
-Do not change controlled scaffold product behavior.
+contracts must not import policy.
 
-Do not change runtime, adapter, policy, or contract implementation unless a test proves a real final lock issue.
+contracts must not import adapters.
 
-7. Verification
+contracts must not import core.
+
+policy must not import runtime.
+
+policy must not import adapters.
+
+controlled scaffold fixtures must import contracts only.
+
+controlled scaffold fixtures must not call product builders.
+
+controlled scaffold fixtures must not contain file access, command execution, generated benchmark reads, benchmark runner imports, or public proof artifact writes.
+
+8. Verification
 
 Before completion, run:
 
@@ -208,12 +242,10 @@ Before completion, run:
 
 All commands must pass.
 
-If any command fails, fix it and rerun the required verification list.
+If any command fails, fix it and rerun the full verification list.
 
-8. Commit
+9. Commit
 
-Commit only after all final structure lock work is complete and all verification commands pass.
+Commit only after all required work is implemented and all verification commands pass.
 
-The final worktree and index must be clean after commit.
-
-Use a concise v0.66.5 controlled scaffold final structure lock commit message.
+Use a concise v0.67 capability map commit message.
