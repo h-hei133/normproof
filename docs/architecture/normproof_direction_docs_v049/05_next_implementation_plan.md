@@ -191,6 +191,20 @@
 验收标准：
 - 合法 runtime/resume pair 产生 dry_run_ready；不合法 pair 或 metadata-only 约束缺失时产生 blocked；本文档不授权 production runtime integration。
 
+## v0.65：Controlled Scaffold Host Review Summary
+
+目标：增加 adapter-owned review summary packaging，把 v0.62 runtime run result、v0.63 resume result 和 v0.64 dry run packet result 包装为 compact host-facing review summary。
+
+建议动作与重点：
+- ready runtime result、no_resume_needed resume result 和 dry_run_ready packet 产生 no_action_needed summary。
+- blocked runtime result、resume_ready resume result 和 dry_run_ready packet 产生 show_resume_instructions summary。
+- blocked runtime result、blocked resume result 和 dry_run_ready packet 产生 show_resume_blockers summary。
+- blocked dry run packet 在包含 packet issue 或 blocking reason 时产生 inspect_packet_blockers summary。
+- 仍然不执行命令，不扫描目录，不读取项目文件，不写 public proof artifact，不写 verdict.json、ledger.json 或 context-bundle.json。
+
+验收标准：
+- 合法 runtime/resume/packet outcome 产生 review_summary_ready；不一致的版本、status、instruction id 或 metadata-only 约束缺失时产生 blocked；本文档不授权 production runtime integration。
+
 ## 当前最推荐的下一步
 
-完成 v0.64 后，再评估是否扩大 controlled scaffold host dry run packet 的合同覆盖面；本文档不授权 runtime integration；本文档不授权 production runtime integration。
+完成 v0.65 后，再评估是否扩大 controlled scaffold host review summary 的合同覆盖面；本文档不授权 runtime integration；本文档不授权 production runtime integration。

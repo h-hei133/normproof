@@ -1,8 +1,8 @@
-# v0.64.1 Goal: Controlled Scaffold Host Dry Run Packet Cleanup
+# v0.65 Goal: Controlled Scaffold Host Review Summary
 
-NormProof v0.64.1 should clean up the v0.64 controlled scaffold host dry run packet.
+NormProof v0.65 should add an adapter-owned host review summary for the controlled scaffold chain.
 
-This is a tiny cleanup patch.
+This is the next step after v0.64 adapter-owned dry run packet.
 
 This is not production runtime integration.
 
@@ -12,17 +12,23 @@ This does not add a runtime verifier.
 
 1. Purpose
 
-v0.64 added adapter-owned dry run packet packaging and it was accepted with cleanup notes.
+v0.62 added an in-memory runtime-owned controlled scaffold run.
 
-Three cleanup notes remain:
+v0.63 added policy-owned host resume projection.
 
-- blocked runtime result with resume_ready must require at least one resume instruction
-- explicit tests should cover runtime version mismatch, resume version mismatch, and top-level noRuntimeProofBehavior false
-- dry run packet proof-surface exclusion should include the full controlled scaffold id set
+v0.64 added adapter-owned host dry run packet packaging.
 
-v0.64.1 should fix these without adding new dry run packet behavior.
+v0.65 should add the smallest adapter-owned review summary that packages runtime, resume, and dry run packet outcomes into compact host-facing review metadata.
 
-Keep the dry run packet version at 0.64.
+This version should answer:
+
+- can the host receive a deterministic review summary
+- can ready, resume-needed, resume-blocked, and packet-blocked outcomes be summarized
+- can resume instructions and packet blockers be surfaced without raw content
+- can review summary metadata stay outside proof surfaces
+- can review summary behavior avoid command execution, project file access, and production runtime integration
+
+This is adapter-owned review summary packaging only.
 
 2. Hard Boundaries
 
@@ -52,11 +58,11 @@ Do not add active runtime verifier behavior.
 
 Do not add active project-development enforcement.
 
-Do not execute commands inside dry run packet code.
+Do not execute commands inside review summary code.
 
-Do not scan directories inside dry run packet code.
+Do not scan directories inside review summary code.
 
-Do not read or write project files inside dry run packet code.
+Do not read or write project files inside review summary code.
 
 Do not write verdict.json.
 
@@ -72,9 +78,9 @@ Do not validate real git diff.
 
 Do not call real Continuous Integration.
 
-Do not let dry run packet metadata become proof evidence.
+Do not let review summary metadata become proof evidence.
 
-Do not write dry run packet metadata into ledger evidenceRegistry or evidenceBindings.
+Do not write review summary metadata into ledger evidenceRegistry or evidenceBindings.
 
 Do not read ignored generated benchmark artifacts from tests.
 
@@ -84,89 +90,211 @@ Do not add a server, daemon, database, interface layer, network service, or heav
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Cleanup
+3. Required Adapter Summary Module
 
-Update GOAL.md to this v0.64.1 goal and include it in the commit.
+Add a pure adapter-owned review summary module.
 
-Keep PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_VERSION as 0.64.
+Suggested path:
 
-Do not bump to 0.64.1.
+- src/adapters/project-development-feedback/controlled-scaffold-review-summary/index.ts
 
-This is a commit-level cleanup, not a new capability version.
+Add exports only if consistent with existing adapter exports.
 
-4. Dry Run Packet Gate Cleanup
+Expose:
 
-Update the existing dry run packet builder.
+- PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_REVIEW_SUMMARY_VERSION
+- ControlledScaffoldReviewSummaryStatus
+- ControlledScaffoldReviewHostAction
+- ControlledScaffoldReviewSummaryInput
+- ControlledScaffoldReviewSummaryResult
+- buildControlledScaffoldReviewSummary
 
-Suggested file:
+Use review summary version 0.65.
 
-- src/adapters/project-development-feedback/controlled-scaffold-dry-run-packet/index.ts
+4. Required Input Shape
 
-Add a compact packet gate for resume instruction availability.
+ControlledScaffoldReviewSummaryInput should include:
 
-Suggested gate id:
-
-- resume_instruction_available
+- summaryVersion
+- runtimeRunResult
+- resumeResult
+- dryRunPacketResult
+- summaryId
+- createdAt
+- noRuntimeProofBehavior
 
 Rules:
 
-- blocked runtime result with resume_ready must have at least one resumeInstructionId
-- blocked runtime result with resume_ready must have at least one instruction
-- if either list is empty, result must be blocked
-- openPacketIssueIds must contain resume_instruction_available
-- blockingReasons must contain resume_instruction_available
-- ready runtime plus no_resume_needed remains dry_run_ready with no instructions
-- blocked runtime plus blocked resume remains allowed
-- existing action kinds and resume mapping must not change
-- existing packet result shape must not change
-- dryRunSummary behavior may stay as is
+- summaryVersion must be 0.65
+- runtimeRunResult must be a v0.62 controlled scaffold runtime run result
+- resumeResult must be a v0.63 controlled scaffold resume result
+- dryRunPacketResult must be a v0.64 controlled scaffold dry run packet result
+- summaryId must be compact
+- createdAt must be ISO timestamp with timezone marker
+- noRuntimeProofBehavior must be true
 
-5. Required Tests
+5. Required Result Shape
 
-Update focused dry run packet tests.
+ControlledScaffoldReviewSummaryResult should include:
 
-Suggested file:
+- summaryVersion
+- status
+- summaryId
+- acceptedRuntimeRunVersion
+- acceptedResumeVersion
+- acceptedDryRunPacketVersion
+- runtimeStatus
+- resumeStatus
+- dryRunPacketStatus
+- hostAction
+- summaryGateIds
+- openSummaryIssueIds
+- blockingReasons
+- packetIssueIds
+- resumeInstructionIds
+- compactSummary
+- rawContentAllowed
+- noRuntimeProofBehavior
 
-- test/adapters/project-development-feedback-controlled-scaffold-dry-run-packet.test.ts
+Allowed status values:
 
-Add or update tests proving:
+- review_summary_ready
+- blocked
 
-- dry run packet version remains 0.64
-- blocked runtime plus resume_ready with empty resumeInstructionIds and empty instructions produces blocked
-- blocked result opens resume_instruction_available
-- ready runtime plus no_resume_needed still produces dry_run_ready
-- blocked runtime plus valid resume_ready still produces dry_run_ready
-- blocked runtime plus blocked resume still produces dry_run_ready
+Allowed hostAction values:
+
+- no_action_needed
+- show_resume_instructions
+- show_resume_blockers
+- inspect_packet_blockers
+
+Rules:
+
+- review_summary_ready requires valid summary input
+- blocked requires at least one blocking reason
+- acceptedRuntimeRunVersion must be 0.62
+- acceptedResumeVersion must be 0.63
+- acceptedDryRunPacketVersion must be 0.64
+- packetIssueIds must equal dryRunPacketResult.openPacketIssueIds
+- resumeInstructionIds must equal resumeResult.resumeInstructionIds
+- compactSummary must be compact
+- rawContentAllowed must be false
+- noRuntimeProofBehavior must be true
+
+6. Host Action Rules
+
+Derive hostAction from packet, runtime, and resume status.
+
+Rules:
+
+- dry_run_ready plus runtime_scaffold_ready plus no_resume_needed maps to no_action_needed
+- dry_run_ready plus blocked runtime plus resume_ready maps to show_resume_instructions
+- dry_run_ready plus blocked runtime plus blocked resume maps to show_resume_blockers
+- blocked dry run packet maps to inspect_packet_blockers
+- any inconsistent status combination maps to blocked
+
+7. Required Gate Checks
+
+The summary builder should check:
+
+- summaryVersion is 0.65
+- summaryId is compact
+- createdAt is ISO timestamp with timezone marker
+- top-level noRuntimeProofBehavior is true
+- runtimeRunResult.runtimeRunVersion is 0.62
+- resumeResult.resumeVersion is 0.63
+- dryRunPacketResult.packetVersion is 0.64
+- dryRunPacketResult.runtimeStatus equals runtimeRunResult.status
+- dryRunPacketResult.resumeStatus equals resumeResult.status
+- dryRunPacketResult.resumeInstructionIds equals resumeResult.resumeInstructionIds
+- dryRunPacketResult.status is compatible with hostAction
+- blocked dry run packet has at least one packet issue or blocking reason
+- resume_ready has at least one resumeInstructionId
+- resume instructions do not allow raw content
+- noRuntimeProofBehavior is true throughout
+
+Blocking conditions:
+
+- bad summary version
+- noncompact summaryId
+- invalid createdAt
+- top-level noRuntimeProofBehavior false
+- runtime version mismatch
+- resume version mismatch
+- dry run packet version mismatch
+- runtime status mismatch
+- resume status mismatch
+- resume instruction ids mismatch
+- blocked packet with no packet issue and no blocking reason
+- resume_ready with empty resumeInstructionIds
+- resume instruction rawContentAllowed true
+- nested noRuntimeProofBehavior false
+- unsupported hostAction derivation
+
+8. Required Tests
+
+Add focused tests proving:
+
+- review summary version is 0.65
+- dry_run_ready plus ready runtime plus no_resume_needed produces review_summary_ready with no_action_needed
+- dry_run_ready plus blocked runtime plus resume_ready produces review_summary_ready with show_resume_instructions
+- dry_run_ready plus blocked runtime plus blocked resume produces review_summary_ready with show_resume_blockers
+- blocked dry run packet produces review_summary_ready with inspect_packet_blockers
+- bad summaryVersion rejected
+- noncompact summaryId produces blocked
+- invalid createdAt rejected
 - top-level noRuntimeProofBehavior false produces blocked
 - runtime version mismatch produces blocked
 - resume version mismatch produces blocked
-- existing mismatched runtime and resume status tests remain covered
-- existing resumeInstructionIds mismatch test remains covered
-- existing raw content allowed instruction test remains covered
-- existing nested noRuntimeProofBehavior false test remains covered
-- dry run packet source still has no command, file access, or public proof artifact behavior
+- dry run packet version mismatch produces blocked
+- runtime status mismatch produces blocked
+- resume status mismatch produces blocked
+- resume instruction ids mismatch produces blocked
+- blocked packet with no packet issue and no blocking reason produces blocked
+- resume_ready with empty resumeInstructionIds produces blocked
+- resume instruction rawContentAllowed true produces blocked
+- nested noRuntimeProofBehavior false produces blocked
+- review summary source does not write public proof artifacts
+- review summary source does not read or write project files
 - tests do not read ignored generated benchmark artifacts
 - tests do not import or run benchmark runners as hidden setup
 - benchmark totals remain stable
-- dry run packet metadata remains excluded from tracked proof surface fixture
-- dry run packet does not mutate input
+- review summary metadata excluded from tracked proof surface fixture
+- review summary does not mutate input
 
-6. Proof Surface Exclusion
+9. Direction Docs
+
+Update direction docs with v0.65.
+
+The direction docs should identify:
+
+- v0.64 as Controlled Scaffold Host Dry Run Packet
+- v0.65 as Controlled Scaffold Host Review Summary
+
+Do not broadly rewrite docs.
+
+Make clear v0.65 is adapter-owned review summary packaging.
+
+Make clear it does not execute commands, scan directories, read project files, write public proof artifacts, or authorize production runtime integration.
+
+10. Proof Surface Exclusion
 
 Use the tracked proof surface fixture added in v0.50.
 
 Do not read test/benchmark/generated.
 
-Expand the existing forbidden id set.
-
 Forbidden ids should include:
 
+- controlled scaffold review summary version
 - controlled scaffold dry run packet version
 - controlled scaffold runtime run version
 - controlled scaffold resume version
 - controlled scaffold intake version
 - controlled active integration scaffold version
+- summary id
 - packet id
+- summary gate ids
+- open summary issue ids
 - packet gate ids
 - open packet issue ids
 - blocking reason ids
@@ -190,9 +318,11 @@ Verify absence from:
 - context bundle evidenceCards
 - context bundle requiredEvidence
 
-7. Architecture Boundaries
+11. Architecture Boundaries
 
 Do not weaken existing architecture-boundary tests.
+
+Adapter module may import contracts and policy modules only as allowed by current structure rules.
 
 Policy must not import runtime.
 
@@ -200,13 +330,7 @@ Policy must not import adapters.
 
 Runtime-to-intake single-file exception must remain exact.
 
-8. Direction Docs
-
-Do not broadly rewrite docs.
-
-Only update direction docs if needed to clarify that v0.64.1 is cleanup and does not authorize production runtime integration.
-
-9. Verification
+12. Verification
 
 Before completion, run:
 
@@ -221,10 +345,10 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-10. Commit
+13. Commit
 
-Commit only after all required cleanup work is implemented and all verification commands pass.
+Commit only after all required review summary work is implemented and all verification commands pass.
 
 The final worktree and index must be clean after commit.
 
-Use a concise v0.64.1 controlled scaffold dry run packet cleanup commit message.
+Use a concise v0.65 controlled scaffold host review summary commit message.
