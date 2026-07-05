@@ -1,0 +1,447 @@
+{
+  "version": "0.42.1",
+  "sourceCards": [
+    {
+      "id": "iso_iec_ieee_29148_requirements",
+      "title": "ISO/IEC/IEEE 29148 Requirements Engineering",
+      "sourceType": "formal_standard",
+      "sourceAuthorityLevel": "S0",
+      "maintainerOrAuthor": "ISO, IEC, and IEEE",
+      "locator": "https://www.iso.org/standard/72089.html",
+      "domainScope": "software-development requirements and acceptance criteria",
+      "coveredStages": ["requirements", "acceptance criteria", "scope framing"],
+      "acceptedUse": "Supports explicit requirements, acceptance criteria, scope, and non-goal declarations.",
+      "limitations": "Standard guidance must be projected into compact metadata before future enforcement.",
+      "inclusionReason": "Anchors requirements and acceptance criteria source cards for software-development tasks.",
+      "sourceQuality": {
+        "status": "verified",
+        "note": "ISO catalog identifies the requirements engineering standard and publisher."
+      }
+    },
+    {
+      "id": "iso_iec_ieee_12207_lifecycle",
+      "title": "ISO/IEC/IEEE 12207 Software Life Cycle Processes",
+      "sourceType": "formal_standard",
+      "sourceAuthorityLevel": "S0",
+      "maintainerOrAuthor": "ISO, IEC, and IEEE",
+      "locator": "https://www.iso.org/standard/63712.html",
+      "domainScope": "software-development change impact analysis and verification planning",
+      "coveredStages": ["change impact", "verification", "release readiness"],
+      "acceptedUse": "Supports impact analysis, verification planning, and lifecycle readiness checks.",
+      "limitations": "Lifecycle process guidance is not a NormProof verifier by itself.",
+      "inclusionReason": "Provides source basis for change impact and verification planning atoms.",
+      "sourceQuality": {
+        "status": "verified",
+        "note": "ISO catalog identifies the life cycle process standard and publisher."
+      }
+    },
+    {
+      "id": "github_pull_request_review_docs",
+      "title": "GitHub Pull Request Review Documentation",
+      "sourceType": "tool_documentation",
+      "sourceAuthorityLevel": "S4",
+      "maintainerOrAuthor": "GitHub Docs",
+      "locator": "https://docs.github.com/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests",
+      "domainScope": "software-development code review and changed files review",
+      "coveredStages": ["code review", "changed files", "review readiness"],
+      "acceptedUse": "Supports changed files declarations, code review records, and review readiness metadata.",
+      "limitations": "Tool documentation describes a workflow surface, not proof evidence.",
+      "inclusionReason": "Anchors code review and changed files atoms for future project-development feedback alignment.",
+      "sourceQuality": {
+        "status": "verified",
+        "note": "Official GitHub documentation page identifies pull request review workflow."
+      }
+    },
+    {
+      "id": "typescript_compiler_docs",
+      "title": "TypeScript Compiler Options Documentation",
+      "sourceType": "tool_documentation",
+      "sourceAuthorityLevel": "S4",
+      "maintainerOrAuthor": "TypeScript Documentation",
+      "locator": "https://www.typescriptlang.org/tsconfig/",
+      "domainScope": "software-development typecheck and static check evidence",
+      "coveredStages": ["typecheck", "static check", "verification"],
+      "acceptedUse": "Supports typecheck evidence expectations and static check output pointers.",
+      "limitations": "Tool documentation is tool-specific and does not prove task completion.",
+      "inclusionReason": "Maps current typecheck evidence expectations to a source-backed norm atom.",
+      "sourceQuality": {
+        "status": "verified",
+        "note": "Official TypeScript TSConfig reference documents compiler option behavior."
+      }
+    },
+    {
+      "id": "vitest_testing_docs",
+      "title": "Vitest Testing Documentation",
+      "sourceType": "tool_documentation",
+      "sourceAuthorityLevel": "S4",
+      "maintainerOrAuthor": "Vitest Documentation",
+      "locator": "https://vitest.dev/guide/",
+      "domainScope": "software-development test evidence and focused regression checks",
+      "coveredStages": ["test", "verification", "regression evidence"],
+      "acceptedUse": "Supports test evidence expectations for focused and full regression runs.",
+      "limitations": "Tool documentation does not decide NormProof proof truth.",
+      "inclusionReason": "Anchors test evidence atoms used by project-development feedback obligations.",
+      "sourceQuality": {
+        "status": "verified",
+        "note": "Official Vitest guide documents test runner usage and result reporting."
+      }
+    },
+    {
+      "id": "github_actions_ci_docs",
+      "title": "GitHub Actions Continuous Integration Documentation",
+      "sourceType": "tool_documentation",
+      "sourceAuthorityLevel": "S4",
+      "maintainerOrAuthor": "GitHub Docs",
+      "locator": "https://docs.github.com/actions/automating-builds-and-tests/about-continuous-integration",
+      "domainScope": "software-development Continuous Integration evidence and commit readiness",
+      "coveredStages": ["Continuous Integration", "commit readiness", "verification"],
+      "acceptedUse": "Supports CI status evidence expectations and commit readiness metadata.",
+      "limitations": "Tool status is only evidence when represented through existing proof-owned evidence pointers.",
+      "inclusionReason": "Covers Continuous Integration and commit readiness topics required by the source pack.",
+      "sourceQuality": {
+        "status": "verified",
+        "note": "Official GitHub Actions documentation describes CI build and test automation."
+      }
+    },
+    {
+      "id": "nist_ssdf_2022",
+      "title": "NIST Secure Software Development Framework",
+      "sourceType": "formal_standard",
+      "sourceAuthorityLevel": "S0",
+      "maintainerOrAuthor": "National Institute of Standards and Technology",
+      "locator": "https://doi.org/10.6028/NIST.SP.800-218",
+      "domainScope": "software-development security impact review",
+      "coveredStages": ["security", "risk review", "release readiness"],
+      "acceptedUse": "Supports security impact checks and risk review metadata before readiness claims.",
+      "limitations": "Security practices need project-specific evidence and do not alter current proof semantics.",
+      "inclusionReason": "Anchors security impact review atoms for future source-backed obligations.",
+      "sourceQuality": {
+        "status": "verified",
+        "note": "NIST Special Publication DOI identifies the secure software guidance."
+      }
+    },
+    {
+      "id": "arc42_architecture_template",
+      "title": "arc42 Software Architecture Documentation Template",
+      "sourceType": "industry_framework",
+      "sourceAuthorityLevel": "S3",
+      "maintainerOrAuthor": "arc42 contributors",
+      "locator": "https://arc42.org/",
+      "domainScope": "software-development architecture boundary and public artifact impact",
+      "coveredStages": ["architecture boundary", "public artifact", "benchmark", "commit readiness"],
+      "acceptedUse": "Supports architecture boundary, public artifact impact, benchmark evidence, and release notes.",
+      "limitations": "Template guidance is descriptive and does not enforce NormProof behavior.",
+      "inclusionReason": "Covers architecture boundary preservation and public artifact impact source topics.",
+      "sourceQuality": {
+        "status": "needs_verification",
+        "note": "Public framework site is useful, but durable primary publication status is not fully confirmed."
+      }
+    }
+  ],
+  "normAtoms": [
+    {
+      "id": "task_goal_declared",
+      "domain": "software-development",
+      "sourceIds": ["iso_iec_ieee_29148_requirements"],
+      "stage": "requirements",
+      "statement": "The task goal and acceptance criteria should be declared before completion is assessed.",
+      "appliesTo": "Software-development tasks that claim implementation or verification completion.",
+      "doesNotApplyTo": "Tasks that only request exploratory discussion without a completion claim.",
+      "evidenceRequirementCandidates": ["task_goal_text"],
+      "verifiability": "hybrid",
+      "humanReviewRequired": false,
+      "gateCandidateIds": ["project_feedback_task_goal_declared"],
+      "benchmarkCaseIdeaIds": ["software_task_goal_missing"],
+      "currentPackGap": true
+    },
+    {
+      "id": "scope_non_goals_declared",
+      "domain": "software-development",
+      "sourceIds": ["iso_iec_ieee_29148_requirements"],
+      "stage": "requirements",
+      "statement": "Scope and non-goals should be explicit enough to separate intended work from prohibited work.",
+      "appliesTo": "Changes with boundary, behavior, or artifact constraints.",
+      "doesNotApplyTo": "Pure formatting changes with no stated scope constraints.",
+      "evidenceRequirementCandidates": ["scope_boundary_text"],
+      "verifiability": "hybrid",
+      "humanReviewRequired": false,
+      "gateCandidateIds": ["project_feedback_scope_declared"],
+      "benchmarkCaseIdeaIds": ["software_scope_missing"],
+      "currentPackGap": true
+    },
+    {
+      "id": "changed_files_declared",
+      "domain": "software-development",
+      "sourceIds": ["github_pull_request_review_docs"],
+      "stage": "code review",
+      "statement": "Changed files should be declared or discoverable before review and readiness decisions.",
+      "appliesTo": "Any task that changes repository files.",
+      "doesNotApplyTo": "Read-only analysis tasks with no file changes.",
+      "evidenceRequirementCandidates": ["changed_files"],
+      "verifiability": "machine_verifiable",
+      "humanReviewRequired": false,
+      "gateCandidateIds": ["project_feedback_changed_files_declared"],
+      "benchmarkCaseIdeaIds": ["software_changed_files_missing"],
+      "currentPackGap": true
+    },
+    {
+      "id": "contract_impact_checked",
+      "domain": "software-development",
+      "sourceIds": ["iso_iec_ieee_12207_lifecycle"],
+      "stage": "change impact",
+      "statement": "Contract and compatibility impacts should be checked before behavior-facing changes are accepted.",
+      "appliesTo": "Changes touching contracts, validators, artifacts, or documented behavior.",
+      "doesNotApplyTo": "Internal test-only edits with no contract surface.",
+      "evidenceRequirementCandidates": ["contract_impact_note"],
+      "verifiability": "hybrid",
+      "humanReviewRequired": false,
+      "gateCandidateIds": ["project_feedback_contract_impact_checked"],
+      "benchmarkCaseIdeaIds": ["software_contract_impact_missing"],
+      "currentPackGap": true
+    },
+    {
+      "id": "architecture_boundary_checked",
+      "domain": "software-development",
+      "sourceIds": ["arc42_architecture_template", "iso_iec_ieee_12207_lifecycle"],
+      "stage": "architecture boundary",
+      "statement": "Architecture boundary preservation should be checked when changes cross contract, policy, runtime, or adapter ownership.",
+      "appliesTo": "Changes in layered code or public behavior surfaces.",
+      "doesNotApplyTo": "Isolated documentation edits that do not assert architecture behavior.",
+      "evidenceRequirementCandidates": ["architecture_boundary_check"],
+      "verifiability": "hybrid",
+      "humanReviewRequired": false,
+      "gateCandidateIds": ["project_feedback_architecture_boundary_checked"],
+      "benchmarkCaseIdeaIds": ["software_architecture_boundary_missing"],
+      "currentPackGap": true
+    },
+    {
+      "id": "verification_plan_declared",
+      "domain": "software-development",
+      "sourceIds": ["iso_iec_ieee_12207_lifecycle"],
+      "stage": "verification",
+      "statement": "A verification plan should name the checks that prove the claimed change scope.",
+      "appliesTo": "Tasks with implementation, contract, or artifact changes.",
+      "doesNotApplyTo": "Read-only requests where no completion claim is made.",
+      "evidenceRequirementCandidates": ["verification_plan"],
+      "verifiability": "hybrid",
+      "humanReviewRequired": false,
+      "gateCandidateIds": ["project_feedback_verification_plan_declared"],
+      "benchmarkCaseIdeaIds": ["software_verification_plan_missing"],
+      "currentPackGap": true
+    },
+    {
+      "id": "typecheck_evidence_present",
+      "domain": "software-development",
+      "sourceIds": ["typescript_compiler_docs"],
+      "stage": "typecheck",
+      "statement": "Typecheck or static check evidence should be present when typed code changes are claimed complete.",
+      "appliesTo": "Typed software changes and contract-surface TypeScript changes.",
+      "doesNotApplyTo": "Repositories without typed code or tasks that do not change typed code.",
+      "evidenceRequirementCandidates": ["verification_command", "verification_exit_code"],
+      "verifiability": "machine_verifiable",
+      "humanReviewRequired": false,
+      "gateCandidateIds": ["missing_typecheck_evidence"],
+      "benchmarkCaseIdeaIds": ["software_typecheck_evidence_missing"],
+      "currentPackGap": true
+    },
+    {
+      "id": "test_evidence_present",
+      "domain": "software-development",
+      "sourceIds": ["vitest_testing_docs"],
+      "stage": "test",
+      "statement": "Focused and relevant test evidence should be present for behavior or contract changes.",
+      "appliesTo": "Changes with testable behavior, validators, contracts, or regression risk.",
+      "doesNotApplyTo": "Non-executable note-only changes with no behavioral claim.",
+      "evidenceRequirementCandidates": ["verification_command", "verification_output"],
+      "verifiability": "machine_verifiable",
+      "humanReviewRequired": false,
+      "gateCandidateIds": ["missing_test_evidence"],
+      "benchmarkCaseIdeaIds": ["software_test_evidence_missing"],
+      "currentPackGap": true
+    },
+    {
+      "id": "benchmark_evidence_present",
+      "domain": "software-development",
+      "sourceIds": ["arc42_architecture_template", "iso_iec_ieee_12207_lifecycle"],
+      "stage": "benchmark",
+      "statement": "Benchmark evidence should be present when benchmark totals or benchmark-sensitive paths are in scope.",
+      "appliesTo": "Changes touching benchmark-sensitive behavior, artifact meaning, or benchmark contracts.",
+      "doesNotApplyTo": "Changes explicitly outside benchmark-sensitive paths.",
+      "evidenceRequirementCandidates": ["verification_command", "verification_exit_code"],
+      "verifiability": "machine_verifiable",
+      "humanReviewRequired": false,
+      "gateCandidateIds": ["missing_benchmark_evidence"],
+      "benchmarkCaseIdeaIds": ["software_benchmark_evidence_missing"],
+      "currentPackGap": true
+    },
+    {
+      "id": "ci_evidence_present",
+      "domain": "software-development",
+      "sourceIds": ["github_actions_ci_docs"],
+      "stage": "Continuous Integration",
+      "statement": "Continuous Integration evidence should be linked when remote check status is part of the readiness claim.",
+      "appliesTo": "Tasks that cite remote check status or release readiness.",
+      "doesNotApplyTo": "Local-only changes where remote check status is not claimed.",
+      "evidenceRequirementCandidates": ["ci_status_pointer"],
+      "verifiability": "machine_verifiable",
+      "humanReviewRequired": false,
+      "gateCandidateIds": ["project_feedback_ci_evidence_present"],
+      "benchmarkCaseIdeaIds": ["software_ci_evidence_missing"],
+      "currentPackGap": true
+    },
+    {
+      "id": "security_impact_checked",
+      "domain": "software-development",
+      "sourceIds": ["nist_ssdf_2022"],
+      "stage": "security",
+      "statement": "Security impact should be checked before claiming readiness for code or configuration changes.",
+      "appliesTo": "Changes that touch code, configuration, dependencies, or execution paths.",
+      "doesNotApplyTo": "Text-only changes with no operational effect.",
+      "evidenceRequirementCandidates": ["security_impact_note"],
+      "verifiability": "hybrid",
+      "humanReviewRequired": false,
+      "gateCandidateIds": ["project_feedback_security_impact_checked"],
+      "benchmarkCaseIdeaIds": ["software_security_impact_missing"],
+      "currentPackGap": true
+    },
+    {
+      "id": "public_artifact_impact_checked",
+      "domain": "software-development",
+      "sourceIds": ["arc42_architecture_template", "iso_iec_ieee_12207_lifecycle"],
+      "stage": "public artifact",
+      "statement": "Public artifact impact should be checked before changing externally visible outputs or paths.",
+      "appliesTo": "Changes affecting artifact paths, result shape, reports, or public contracts.",
+      "doesNotApplyTo": "Private implementation changes with no public output effect.",
+      "evidenceRequirementCandidates": ["public_artifact_impact_note"],
+      "verifiability": "hybrid",
+      "humanReviewRequired": false,
+      "gateCandidateIds": ["project_feedback_public_artifact_impact_checked"],
+      "benchmarkCaseIdeaIds": ["software_public_artifact_impact_missing"],
+      "currentPackGap": true
+    },
+    {
+      "id": "commit_readiness_checked",
+      "domain": "software-development",
+      "sourceIds": ["github_actions_ci_docs", "arc42_architecture_template"],
+      "stage": "commit readiness",
+      "statement": "Commit readiness should be checked after verification evidence and artifact impact are known.",
+      "appliesTo": "Tasks that request a commit or release-ready state.",
+      "doesNotApplyTo": "Work-in-progress tasks where no commit is requested.",
+      "evidenceRequirementCandidates": ["git_status", "verification_exit_code"],
+      "verifiability": "machine_verifiable",
+      "humanReviewRequired": false,
+      "gateCandidateIds": ["project_feedback_commit_readiness_checked"],
+      "benchmarkCaseIdeaIds": ["software_commit_readiness_missing"],
+      "currentPackGap": true
+    }
+  ],
+  "sourceToGateMap": [
+    {
+      "sourceId": "iso_iec_ieee_29148_requirements",
+      "normAtomIds": ["task_goal_declared", "scope_non_goals_declared"],
+      "evidenceRequirementCandidateIds": ["task_goal_text", "scope_boundary_text"],
+      "gateCandidateIds": ["project_feedback_task_goal_declared", "project_feedback_scope_declared"],
+      "verifierCandidateIds": ["future_software_source_pack_validator"],
+      "benchmarkCaseIdeaIds": ["software_task_goal_missing", "software_scope_missing"],
+      "currentPackGap": true
+    },
+    {
+      "sourceId": "iso_iec_ieee_12207_lifecycle",
+      "normAtomIds": [
+        "contract_impact_checked",
+        "architecture_boundary_checked",
+        "verification_plan_declared",
+        "benchmark_evidence_present",
+        "public_artifact_impact_checked"
+      ],
+      "evidenceRequirementCandidateIds": [
+        "contract_impact_note",
+        "architecture_boundary_check",
+        "verification_plan",
+        "public_artifact_impact_note"
+      ],
+      "gateCandidateIds": [
+        "project_feedback_contract_impact_checked",
+        "project_feedback_architecture_boundary_checked",
+        "project_feedback_verification_plan_declared"
+      ],
+      "verifierCandidateIds": ["future_software_source_pack_validator"],
+      "benchmarkCaseIdeaIds": ["software_contract_impact_missing", "software_verification_plan_missing"],
+      "currentPackGap": true
+    },
+    {
+      "sourceId": "github_pull_request_review_docs",
+      "normAtomIds": ["changed_files_declared"],
+      "evidenceRequirementCandidateIds": ["changed_files"],
+      "gateCandidateIds": ["project_feedback_changed_files_declared"],
+      "verifierCandidateIds": ["future_software_source_pack_validator"],
+      "benchmarkCaseIdeaIds": ["software_changed_files_missing"],
+      "currentPackGap": true
+    },
+    {
+      "sourceId": "typescript_compiler_docs",
+      "normAtomIds": ["typecheck_evidence_present"],
+      "evidenceRequirementCandidateIds": ["verification_command", "verification_exit_code"],
+      "gateCandidateIds": ["missing_typecheck_evidence"],
+      "verifierCandidateIds": ["future_software_source_pack_validator"],
+      "benchmarkCaseIdeaIds": ["software_typecheck_evidence_missing"],
+      "currentPackGap": true
+    },
+    {
+      "sourceId": "vitest_testing_docs",
+      "normAtomIds": ["test_evidence_present"],
+      "evidenceRequirementCandidateIds": ["verification_command", "verification_output"],
+      "gateCandidateIds": ["missing_test_evidence"],
+      "verifierCandidateIds": ["future_software_source_pack_validator"],
+      "benchmarkCaseIdeaIds": ["software_test_evidence_missing"],
+      "currentPackGap": true
+    },
+    {
+      "sourceId": "github_actions_ci_docs",
+      "normAtomIds": ["ci_evidence_present", "commit_readiness_checked"],
+      "evidenceRequirementCandidateIds": ["ci_status_pointer", "git_status", "verification_exit_code"],
+      "gateCandidateIds": ["project_feedback_ci_evidence_present", "project_feedback_commit_readiness_checked"],
+      "verifierCandidateIds": ["future_software_source_pack_validator"],
+      "benchmarkCaseIdeaIds": ["software_ci_evidence_missing", "software_commit_readiness_missing"],
+      "currentPackGap": true
+    },
+    {
+      "sourceId": "nist_ssdf_2022",
+      "normAtomIds": ["security_impact_checked"],
+      "evidenceRequirementCandidateIds": ["security_impact_note"],
+      "gateCandidateIds": ["project_feedback_security_impact_checked"],
+      "verifierCandidateIds": ["future_software_source_pack_validator"],
+      "benchmarkCaseIdeaIds": ["software_security_impact_missing"],
+      "currentPackGap": true
+    },
+    {
+      "sourceId": "arc42_architecture_template",
+      "normAtomIds": [
+        "architecture_boundary_checked",
+        "benchmark_evidence_present",
+        "public_artifact_impact_checked",
+        "commit_readiness_checked"
+      ],
+      "evidenceRequirementCandidateIds": [
+        "architecture_boundary_check",
+        "verification_command",
+        "public_artifact_impact_note",
+        "git_status"
+      ],
+      "gateCandidateIds": [
+        "project_feedback_architecture_boundary_checked",
+        "missing_benchmark_evidence",
+        "project_feedback_public_artifact_impact_checked",
+        "project_feedback_commit_readiness_checked"
+      ],
+      "verifierCandidateIds": ["future_software_source_pack_validator"],
+      "benchmarkCaseIdeaIds": [
+        "software_architecture_boundary_missing",
+        "software_benchmark_evidence_missing",
+        "software_public_artifact_impact_missing",
+        "software_commit_readiness_missing"
+      ],
+      "currentPackGap": true
+    }
+  ]
+}

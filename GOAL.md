@@ -1,10 +1,10 @@
-# v0.68 Goal: Context Budget and Delta Feedback Policy
+# v0.69 Goal: Software Development Norm Source Pack v0
 
-NormProof v0.68 should add a compact context budget policy for project-development feedback.
+NormProof v0.69 should add a source-backed software development norm source pack.
 
-This milestone turns the existing compact metadata discipline into an explicit contract-level policy.
+This milestone creates a source-pack foundation for project-development feedback.
 
-This is a contract and test milestone.
+This is a source-pack and test milestone.
 
 This is not a runtime proof change.
 
@@ -16,33 +16,19 @@ This does not add a runtime verifier.
 
 1. Purpose
 
-NormProof already uses compact metadata in HostStepRequest, GateFeedbackPacket, adapter boundary submissions, evidence handoff bundles, adapter observations, and controlled scaffold metadata.
+Project-development feedback already has contracts, packet building, exchange and loop harnesses, adapter boundary contracts, evidence handoff, adapter shell, dogfood scenario, context budget policy, and controlled scaffold metadata-only capabilities.
 
-v0.68 should make this context discipline explicit.
+The missing part is a software-development source pack that explains the source basis for project-development norms.
 
-The goal is to support Key-Value Cache friendly host feedback by separating stable context from per-step delta metadata.
+v0.69 should add a compact source-backed software development pack and gap analysis.
 
-The contract should help future host integrations avoid resending large stable context on every step.
+The source pack must support future alignment with the existing project-development feedback profile.
 
-The contract must not replace HostStepRequest.
+The source pack must not change current project-development feedback behavior.
 
-The contract must not replace GateFeedbackPacket.
+The source pack must not become proof evidence.
 
-The contract must not replace EvidenceHandoffBundle.
-
-The contract must not become proof evidence.
-
-2. Small Cleanup From v0.67
-
-Fix the ProjectDevelopmentFeedbackProfile owning file path in the v0.67 capability map.
-
-The path should point to the existing project-development feedback profile file.
-
-Add or update a focused test so this path must exist.
-
-Do not otherwise rewrite the capability map.
-
-3. Hard Boundaries
+2. Hard Boundaries
 
 Do not change RunInputs.
 
@@ -64,7 +50,11 @@ Do not change data-analysis-review-v0 proof behavior.
 
 Do not change project-development feedback result semantics.
 
+Do not change project-development feedback profile behavior.
+
 Do not change controlled scaffold result shapes.
+
+Do not change context budget result semantics.
 
 Do not add production runtime integration.
 
@@ -94,13 +84,15 @@ Do not validate real git diff.
 
 Do not call real Continuous Integration.
 
+Do not let source-pack metadata become proof evidence.
+
 Do not let context budget metadata become proof evidence.
 
 Do not let feedback metadata become proof evidence.
 
 Do not let controlled scaffold metadata become proof evidence.
 
-Do not write context budget, feedback, or scaffold metadata into ledger evidenceRegistry or evidenceBindings.
+Do not write source-pack, context budget, feedback, or scaffold metadata into ledger evidenceRegistry or evidenceBindings.
 
 Do not read ignored generated benchmark artifacts from tests.
 
@@ -110,120 +102,133 @@ Do not add a server, daemon, data store service, user interface, network service
 
 Do not introduce user reserved wording in file names or file contents.
 
-4. Required Contract
+3. Required Source Pack
 
-Add a project-development feedback context budget contract under contracts.
+Add a software-development source pack under norm-sources.
 
-The contract should define stable context and per-step delta shapes.
+Use the existing NormSourcePack contract unless a tiny contract-compatible extension is required.
 
-Use a version constant for v0.68.
+Prefer no contract extension.
 
-Required shape concepts:
+The source pack should include:
 
-- ContextBudgetPolicy
-- StableContextReference
-- FeedbackDeltaSummary
-- OmittedContextNote
-- ProjectDevelopmentFeedbackContextPacket
+- version
+- sourceCards
+- normAtoms
+- sourceToGateMap
 
-The context packet should reference existing feedback objects instead of replacing them.
+Use source authority and source quality fields consistently with existing norm source contracts.
 
-It should be able to reference:
+The pack should include at least 8 source cards.
 
-- profile id
-- profile version
-- host feedback contract version
-- previous packet id
-- current packet id
-- request id
-- run id
-- loop id
-- step index
-- open obligation ids
-- changed evidence ids
-- repair instruction ids
-- omitted context notes
-- max compact bytes
-- rawContentAllowed false
-- noRuntimeProofBehavior true
+The pack should include at least 12 norm atoms.
 
-The contract must validate:
+The pack should cover these areas:
 
-- known version only
-- compact identifiers
-- ISO timestamp with timezone marker
-- allowed current levels or modes only
-- no unknown fields
-- no duplicate ids
-- rawContentAllowed must be false
-- noRuntimeProofBehavior must be true
-- stable context id is present
-- current packet id is present
-- previous packet id is required when delta kind is retry_delta
-- changed evidence ids are compact
-- omitted context notes are compact
-- JSON size stays compact
-- raw content sentinel text is rejected
+- requirements and acceptance criteria
+- change impact analysis
+- code review
+- verification planning
+- typecheck or static check evidence
+- test evidence
+- build or benchmark evidence
+- Continuous Integration evidence
+- security impact review
+- architecture boundary preservation
+- public artifact impact
+- release or commit readiness
 
-5. Required Builder Or Projection
+4. Required Norm Atoms
 
-Add a small pure builder or projection if useful.
+Include source-backed norm atoms that can later align with existing project-development feedback obligations.
 
-It may take an existing GateFeedbackPacket plus compact context inputs and return ProjectDevelopmentFeedbackContextPacket.
+Required atom topics:
 
-It must not read files.
+- task goal declared
+- scope and non-goals declared
+- changed files declared
+- contract impact checked
+- architecture boundary checked
+- verification plan declared
+- typecheck evidence present
+- test evidence present
+- benchmark evidence present
+- security impact checked
+- proof surface impact checked
+- public artifact impact checked
+- known notes declared
+- commit readiness declared
 
-It must not execute commands.
+Each norm atom must include:
 
-It must not call runtime.
+- id
+- domain
+- sourceIds
+- stage
+- statement
+- appliesTo
+- doesNotApplyTo
+- evidenceRequirementCandidates
+- verifiability
+- humanReviewRequired
+- gateCandidateIds
+- benchmarkCaseIdeaIds
+- currentPackGap
 
-It must not write artifacts.
+5. Required Gap Analysis
 
-It must not decide proof truth.
+Add a compact gap analysis file in the same software-development source pack directory.
 
-It must not mutate input packets.
+The gap analysis should explain:
 
-6. Required Tests
+- which existing project-development feedback obligations are already covered by source-backed atoms
+- which existing obligations are partially covered
+- which planned topics are still gaps
+- why this milestone does not change enforcement
+- why this source pack does not become proof evidence
+- how future profile alignment can use the pack without changing current behavior
+
+The gap analysis should mention existing project-development feedback obligations by id where useful.
+
+6. Capability Map Update
+
+Update the capability map minimally.
+
+Add software-development source pack as implemented with source-pack level.
+
+Remove full software-development source pack from the not implemented table.
+
+Keep full database-development source pack, full academic-research source pack, and full reverse-research source pack marked as not implemented.
+
+Keep production active runtime loop, real host resume protocol, real command execution adapter, real file scanning adapter, real file reading adapter, real diff validation adapter, real Continuous Integration invocation, runtime verifier for controlled scaffold, feedback metadata as proof evidence, and controlled scaffold metadata as proof evidence marked as not implemented.
+
+7. Required Tests
 
 Add focused tests proving:
 
-- the context budget version is exported
-- valid context packet validates
-- retry_delta requires previous packet id
-- initial_delta does not require previous packet id
-- unknown fields are rejected
-- duplicate changed evidence ids are rejected
-- duplicate repair instruction ids are rejected
-- rawContentAllowed true is rejected
-- noRuntimeProofBehavior false is rejected
-- raw content sentinel text is rejected
-- oversized packet is rejected
-- builder or projection reuses existing GateFeedbackPacket identity fields
-- builder or projection does not mutate input
-- central contract surface exports the new version, validator, and types
-- v0.67 capability map profile path is corrected and exists
-- v0.67 capability map still marks explicit Key-Value Cache friendly context policy as not implemented only if this milestone intentionally leaves it incomplete
-- if this milestone completes the explicit policy, update that not implemented row to implemented with the correct owning files and level
+- the software-development source pack exists
+- the source pack validates with the existing NormSourcePack contract
+- the source pack has at least 8 source cards
+- the source pack has at least 12 norm atoms
+- every norm atom source id exists in sourceCards
+- every sourceToGateMap source id exists in sourceCards
+- required atom topics are present
+- source authority and source quality fields are present
+- gap analysis exists
+- gap analysis names covered, partial, and gap states
+- gap analysis says enforcement is unchanged
+- source-pack metadata is not proof evidence
+- capability map marks software-development source pack as implemented
+- capability map no longer marks full software-development source pack as not implemented
+- capability map keeps database-development, academic-research, and reverse-research source packs as not implemented
+- existing project-development feedback profile behavior remains unchanged
+- context budget version remains 0.68
 - v0.66 controlled scaffold structure lock remains complete
 - architecture-boundary tests remain strong
 - software benchmark totals remain stable
 - cross-domain benchmark totals remain stable
 - tests do not read ignored generated benchmark artifacts
 - tests do not run benchmark runners as hidden setup
-
-7. Capability Map Update
-
-Update the v0.67 capability map minimally.
-
-Fix the incorrect project-development feedback profile path.
-
-Add a Context Budget Policy capability row.
-
-If the new context budget contract is completed, move explicit Key-Value Cache friendly context policy out of the not implemented table or change that row so it no longer says not implemented.
-
-The updated map must keep all previous implemented capability rows.
-
-The updated map must keep production active runtime loop, real host resume protocol, real command execution adapter, real file scanning adapter, real file reading adapter, real diff validation adapter, real Continuous Integration invocation, runtime verifier for controlled scaffold, feedback metadata as proof evidence, controlled scaffold metadata as proof evidence, full software-development source pack, full database-development source pack, full academic-research source pack, and full reverse-research source pack marked as not implemented.
 
 8. Existing Boundaries To Preserve
 
@@ -268,4 +273,4 @@ If any command fails, fix it and rerun the full verification list.
 
 Commit only after all required work is implemented and all verification commands pass.
 
-Use a concise v0.68 context budget commit message.
+Use a concise v0.69 software source pack commit message.

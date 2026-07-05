@@ -117,7 +117,8 @@ const IMPLEMENTED_CAPABILITIES = [
   "ControlledScaffoldRuntimeRun",
   "ControlledScaffoldResume",
   "ControlledScaffoldDryRunPacket",
-  "ControlledScaffoldReviewSummary"
+  "ControlledScaffoldReviewSummary",
+  "software-development source pack"
 ] as const;
 
 const NOT_IMPLEMENTED_CAPABILITIES = [
@@ -131,7 +132,6 @@ const NOT_IMPLEMENTED_CAPABILITIES = [
   "runtime verifier for controlled scaffold",
   "feedback metadata as proof evidence",
   "controlled scaffold metadata as proof evidence",
-  "full software-development source pack",
   "full database-development source pack",
   "full academic-research source pack",
   "full reverse-research source pack"

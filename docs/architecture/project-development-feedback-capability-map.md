@@ -132,6 +132,7 @@ Allowed current levels: `proof-runtime`, `contract-level`, `test-harness`, `meta
 | Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
 | --- | --- | --- | --- | --- | --- | --- |
 | NormSourcePack | `src/contracts/norm-sources/norm-source-contracts.ts`, `test/contracts/norm-source-contracts.test.ts` | source-pack | implemented | Not full domain source packs beyond current contracts. | Source-pack metadata declares norm sources; it does not satisfy evidence obligations by itself. | Reuse source cards, norm atoms, and source-to-gate map contracts. |
+| software-development source pack | `norm-sources/software-development-v0/source-pack.json`, `norm-sources/software-development-v0/gap-analysis.md`, `test/contracts/software-development-source-pack.test.ts` | source-pack | implemented | Not project-development feedback enforcement. | Source-pack metadata is not proof evidence and does not change profile behavior. | Reuse the existing NormSourcePack contract for source-backed software-development atoms. |
 
 ## Explicitly Not Implemented Capabilities
 
@@ -147,7 +148,6 @@ Allowed current levels: `proof-runtime`, `contract-level`, `test-harness`, `meta
 | runtime verifier for controlled scaffold | none | not-implemented | not implemented | No runtime verifier for controlled scaffold exists. | No proof-surface role. | Keep controlled scaffold as metadata-only. |
 | feedback metadata as proof evidence | none | not-implemented | not implemented | Feedback metadata must not satisfy obligations. | Feedback metadata is excluded from proof evidence. | Bind proof only through evidence pointers and owned proof logic. |
 | controlled scaffold metadata as proof evidence | none | not-implemented | not implemented | Controlled scaffold metadata must not satisfy obligations. | Controlled scaffold metadata is excluded from proof evidence. | Keep scaffold outputs out of ledger evidence bindings. |
-| full software-development source pack | none | not-implemented | not implemented | No full software-development source pack exists. | No proof-surface role. | Extend norm source contracts before adding a pack. |
 | full database-development source pack | none | not-implemented | not implemented | No full database-development source pack exists. | No proof-surface role. | Extend norm source contracts before adding a pack. |
 | full academic-research source pack | none | not-implemented | not implemented | No full academic-research source pack exists. | No proof-surface role. | Extend norm source contracts before adding a pack. |
 | full reverse-research source pack | none | not-implemented | not implemented | No full reverse-research source pack exists. | No proof-surface role. | Extend norm source contracts before adding a pack. |
