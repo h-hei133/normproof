@@ -362,20 +362,45 @@ export {
 
 export {
   HOST_OBSERVATION_INTAKE_CONTRACT_NAME,
+  PROJECT_DEVELOPMENT_FEEDBACK_HOST_OBSERVATION_INTAKE_CONSISTENCY_AUDIT_VERSION,
   PROJECT_DEVELOPMENT_FEEDBACK_HOST_OBSERVATION_INTAKE_VERSION,
   type HostObservationIntakeStatus,
   type HostObservationKind,
   type HostObservationAuthority,
   type HostObservationStatus,
   type HostObservationLinkAuditStatus,
+  type HostObservationIntakeConsistencyAuditStatus,
   type HostObservationItem,
   type HostObservationIntakeEnvelope,
   type HostObservationLinkAuditResult,
+  type HostObservationIntakeConsistencyAuditResult,
   validateHostObservationItem,
   validateHostObservationIntakeEnvelope,
   parseHostObservationIntakeEnvelopeText,
-  auditHostObservationIntakeLinks
+  auditHostObservationIntakeLinks,
+  auditHostObservationIntakeConsistency
 } from "./proof/project-development-feedback/host-observation-intake-contracts/index.js";
+
+export {
+  WORKSPACE_OBSERVATION_DESIGN_CONTRACT_NAME,
+  PROJECT_DEVELOPMENT_FEEDBACK_WORKSPACE_OBSERVATION_DESIGN_VERSION,
+  type WorkspaceObservationItemKind,
+  type WorkspaceObservationInventoryStatus,
+  type WorkspaceObservationDeniedReason,
+  type WorkspaceObservationDryRunStatus,
+  type WorkspaceObservationPolicy,
+  type WorkspaceObservationRequest,
+  type WorkspaceObservationInventoryItem,
+  type WorkspaceObservationDryRunResult,
+  validateWorkspaceObservationPolicy,
+  validateWorkspaceObservationRequest,
+  validateWorkspaceObservationInventoryItem,
+  validateWorkspaceObservationDryRunResult,
+  parseWorkspaceObservationPolicyText,
+  parseWorkspaceObservationRequestText,
+  parseWorkspaceObservationDryRunResultText,
+  auditWorkspaceObservationDryRun
+} from "./proof/project-development-feedback/workspace-observation-design-contracts/index.js";
 
 export {
   PROJECT_DEVELOPMENT_FEEDBACK_ACTIVE_INTEGRATION_REPLAY_HARNESS_VERSION,

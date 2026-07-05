@@ -15,6 +15,7 @@ import {
   type HostFeedbackStepResult,
   type HostFeedbackStepSubmission,
   type HostObservationIntakeEnvelope,
+  type HostObservationIntakeConsistencyAuditResult,
   type HostObservationLinkAuditResult,
   type HostResumeProtocolResult,
   type HostResumeResponseConsistencyAuditResult,
@@ -34,7 +35,11 @@ import {
   type ProjectDevelopmentSourceBackedDogfoodScenarioV2Result,
   type ProjectDevelopmentHostAdapterInvocationResult,
   type ProjectDevelopmentRuntimeSafetyReadinessResult,
-  type RepairInstruction
+  type RepairInstruction,
+  type WorkspaceObservationDryRunResult,
+  type WorkspaceObservationInventoryItem,
+  type WorkspaceObservationPolicy,
+  type WorkspaceObservationRequest
 } from "../../src/contracts/index.js";
 
 const CAPABILITY_MAP_PATH = "docs/architecture/project-development-feedback-capability-map.md";
@@ -65,6 +70,11 @@ type _HostResumeProtocolResultExport = HasExport<HostResumeProtocolResult>;
 type _HostResumeResponseConsistencyAuditResultExport = HasExport<HostResumeResponseConsistencyAuditResult>;
 type _HostObservationIntakeEnvelopeExport = HasExport<HostObservationIntakeEnvelope>;
 type _HostObservationLinkAuditResultExport = HasExport<HostObservationLinkAuditResult>;
+type _HostObservationIntakeConsistencyAuditResultExport = HasExport<HostObservationIntakeConsistencyAuditResult>;
+type _WorkspaceObservationPolicyExport = HasExport<WorkspaceObservationPolicy>;
+type _WorkspaceObservationRequestExport = HasExport<WorkspaceObservationRequest>;
+type _WorkspaceObservationInventoryItemExport = HasExport<WorkspaceObservationInventoryItem>;
+type _WorkspaceObservationDryRunResultExport = HasExport<WorkspaceObservationDryRunResult>;
 type _EvidenceHandoffBundleExport = HasExport<EvidenceHandoffBundle>;
 type _ProjectDevelopmentSourceBackedDogfoodScenarioV2ResultExport = HasExport<ProjectDevelopmentSourceBackedDogfoodScenarioV2Result>;
 type _ProjectDevelopmentActiveIntegrationDecisionResultExport = HasExport<ProjectDevelopmentActiveIntegrationDecisionResult>;
@@ -133,6 +143,9 @@ const IMPLEMENTED_CAPABILITIES = [
   "ProjectDevelopmentHostResumeProtocolContract",
   "ProjectDevelopmentHostResumeResponseConsistencyAudit",
   "ProjectDevelopmentHostObservationIntakeContract",
+  "ProjectDevelopmentHostObservationIntakeConsistencyAudit",
+  "ProjectDevelopmentWorkspaceObservationDesignContract",
+  "ProjectDevelopmentWorkspaceObservationDryRunAudit",
   "ProjectDevelopmentActiveIntegrationReplayHarness",
   "ProjectDevelopmentRuntimeSafetyReadinessGate",
   "ProjectDevelopmentControlledActiveIntegrationScaffold",
@@ -283,6 +296,14 @@ describe("v0.67 - project-development feedback capability map", () => {
       "validateHostObservationIntakeEnvelope",
       "parseHostObservationIntakeEnvelopeText",
       "auditHostObservationIntakeLinks",
+      "auditHostObservationIntakeConsistency",
+      "validateWorkspaceObservationPolicy",
+      "validateWorkspaceObservationRequest",
+      "validateWorkspaceObservationInventoryItem",
+      "validateWorkspaceObservationDryRunResult",
+      "parseWorkspaceObservationPolicyText",
+      "parseWorkspaceObservationRequestText",
+      "auditWorkspaceObservationDryRun",
       "runProjectDevelopmentActiveIntegrationReplayHarness",
       "runProjectDevelopmentRuntimeSafetyReadinessGate",
       "runProjectDevelopmentControlledActiveIntegrationScaffold",
@@ -304,6 +325,8 @@ describe("v0.67 - project-development feedback capability map", () => {
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_HOST_RESUME_PROTOCOL_VERSION).toBe("0.72");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_HOST_RESUME_RESPONSE_CONSISTENCY_AUDIT_VERSION).toBe("0.73");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_HOST_OBSERVATION_INTAKE_VERSION).toBe("0.73");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_HOST_OBSERVATION_INTAKE_CONSISTENCY_AUDIT_VERSION).toBe("0.74");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_WORKSPACE_OBSERVATION_DESIGN_VERSION).toBe("0.74");
   });
 
   it("keeps the project-development feedback profile owning path corrected and present", async () => {

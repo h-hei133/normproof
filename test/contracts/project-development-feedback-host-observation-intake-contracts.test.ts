@@ -10,7 +10,9 @@ import {
 } from "../../src/contracts/proof/project-development-feedback/host-resume-protocol-contracts/index.js";
 import {
   HOST_OBSERVATION_INTAKE_CONTRACT_NAME,
+  PROJECT_DEVELOPMENT_FEEDBACK_HOST_OBSERVATION_INTAKE_CONSISTENCY_AUDIT_VERSION,
   PROJECT_DEVELOPMENT_FEEDBACK_HOST_OBSERVATION_INTAKE_VERSION,
+  auditHostObservationIntakeConsistency,
   auditHostObservationIntakeLinks,
   parseHostObservationIntakeEnvelopeText,
   validateHostObservationIntakeEnvelope,
@@ -153,6 +155,8 @@ describe("v0.73 - project development feedback host observation intake contracts
     expect(centralContracts.validateHostObservationItem).toBe(validateHostObservationItem);
     expect(centralContracts.validateHostObservationIntakeEnvelope).toBe(validateHostObservationIntakeEnvelope);
     expect(centralContracts.auditHostObservationIntakeLinks).toBe(auditHostObservationIntakeLinks);
+    expect(centralContracts.auditHostObservationIntakeConsistency).toBe(auditHostObservationIntakeConsistency);
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_HOST_OBSERVATION_INTAKE_CONSISTENCY_AUDIT_VERSION).toBe("0.74");
   });
 
   it("validates all supported observation kinds, authorities, and statuses as compact metadata", () => {
@@ -362,6 +366,93 @@ describe("v0.73 - project development feedback host observation intake contracts
       satisfiedInstructionIds: [],
       missingInstructionIds: ["resume_typecheck", "resume_tests", "resume_benchmark"]
     });
+  });
+
+  it("audits observation status and item status consistency without changing validation semantics", () => {
+    expect(auditHostObservationIntakeConsistency(session(), intake(allPresentObservations, "submitted"))).toMatchObject({
+      auditVersion: PROJECT_DEVELOPMENT_FEEDBACK_HOST_OBSERVATION_INTAKE_CONSISTENCY_AUDIT_VERSION,
+      status: "passed",
+      intakeId: "host_observation_intake_v073",
+      resumeSessionId: "resume_session_v073",
+      observationStatus: "submitted",
+      observedItemStatuses: ["present"],
+      inconsistentObservationIds: []
+    });
+
+    const submittedWithoutPresent = intake([
+      observation("obs_missing", "resume_typecheck", {
+        status: "missing",
+        declaredEvidenceIds: [],
+        pointer: ""
+      })
+    ], "submitted");
+    expect(validateHostObservationIntakeEnvelope(submittedWithoutPresent, session()).observationStatus).toBe("submitted");
+    expect(auditHostObservationIntakeConsistency(session(), submittedWithoutPresent)).toMatchObject({
+      status: "failed",
+      inconsistentObservationIds: ["obs_missing"]
+    });
+
+    const blockedWithoutBlocked = intake([
+      observation("obs_missing_blocked_status", "resume_tests", {
+        status: "missing",
+        declaredEvidenceIds: [],
+        pointer: ""
+      })
+    ], "blocked");
+    expect(validateHostObservationIntakeEnvelope(blockedWithoutBlocked, session()).observationStatus).toBe("blocked");
+    expect(auditHostObservationIntakeConsistency(session(), blockedWithoutBlocked)).toMatchObject({
+      status: "failed",
+      inconsistentObservationIds: ["obs_missing_blocked_status"]
+    });
+  });
+
+  it.each([
+    {
+      name: "partial without present observations",
+      candidate: intake([
+        observation("obs_declined_partial", "resume_typecheck", {
+          status: "declined",
+          declaredEvidenceIds: [],
+          pointer: ""
+        })
+      ], "partial"),
+      inconsistentObservationIds: ["obs_declined_partial"]
+    },
+    {
+      name: "declined with a present observation",
+      candidate: intake([allPresentObservations[0]!], "declined"),
+      inconsistentObservationIds: ["obs_typecheck"]
+    },
+    {
+      name: "declined with a blocked observation",
+      candidate: intake([
+        observation("obs_blocked_declined_status", "resume_tests", {
+          status: "blocked",
+          declaredEvidenceIds: [],
+          pointer: ""
+        })
+      ], "declined"),
+      inconsistentObservationIds: ["obs_blocked_declined_status"]
+    },
+    {
+      name: "blocked while every instruction has present observations",
+      candidate: intake([
+        ...allPresentObservations,
+        observation("obs_blocked_extra", "resume_tests", {
+          status: "blocked",
+          declaredEvidenceIds: [],
+          pointer: ""
+        })
+      ], "blocked"),
+      inconsistentObservationIds: ["obs_typecheck", "obs_tests", "obs_benchmark"]
+    }
+  ])("reports failed consistency for $name", ({ candidate, inconsistentObservationIds }) => {
+    const audit = auditHostObservationIntakeConsistency(session(), candidate);
+    expect(audit.status).toBe("failed");
+    expect(audit.inconsistentObservationIds).toEqual(inconsistentObservationIds);
+    expect(audit.currentBehaviorUnchanged).toBe(true);
+    expect(audit.proofSurfaceBehaviorUnchanged).toBe(true);
+    expect(audit.noRuntimeProofBehavior).toBe(true);
   });
 
   it("keeps host observation intake metadata out of proof evidence surfaces", async () => {

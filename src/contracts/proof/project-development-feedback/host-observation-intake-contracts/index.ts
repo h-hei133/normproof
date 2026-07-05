@@ -6,6 +6,7 @@ import {
 } from "../host-resume-protocol-contracts/index.js";
 
 export const PROJECT_DEVELOPMENT_FEEDBACK_HOST_OBSERVATION_INTAKE_VERSION = "0.73" as const;
+export const PROJECT_DEVELOPMENT_FEEDBACK_HOST_OBSERVATION_INTAKE_CONSISTENCY_AUDIT_VERSION = "0.74" as const;
 export const HOST_OBSERVATION_INTAKE_CONTRACT_NAME = "ProjectDevelopmentHostObservationIntake" as const;
 
 export type HostObservationIntakeStatus = "submitted" | "partial" | "declined" | "blocked";
@@ -20,6 +21,7 @@ export type HostObservationKind =
 export type HostObservationAuthority = "A0" | "A1" | "A2" | "A3" | "A4";
 export type HostObservationStatus = "present" | "missing" | "declined" | "blocked";
 export type HostObservationLinkAuditStatus = "passed" | "partial" | "declined" | "blocked" | "failed";
+export type HostObservationIntakeConsistencyAuditStatus = "passed" | "failed";
 
 export type HostObservationItem = {
   observationId: string;
@@ -61,6 +63,20 @@ export type HostObservationLinkAuditResult = {
   blockedInstructionIds: string[];
   observationIds: string[];
   evidenceIds: string[];
+  currentBehaviorUnchanged: true;
+  proofSurfaceBehaviorUnchanged: true;
+  noRuntimeProofBehavior: true;
+};
+
+export type HostObservationIntakeConsistencyAuditResult = {
+  auditVersion: typeof PROJECT_DEVELOPMENT_FEEDBACK_HOST_OBSERVATION_INTAKE_CONSISTENCY_AUDIT_VERSION;
+  status: HostObservationIntakeConsistencyAuditStatus;
+  intakeId: string;
+  resumeSessionId: string;
+  observationStatus: HostObservationIntakeStatus;
+  observedItemStatuses: HostObservationStatus[];
+  inconsistentObservationIds: string[];
+  notes: string[];
   currentBehaviorUnchanged: true;
   proofSurfaceBehaviorUnchanged: true;
   noRuntimeProofBehavior: true;
@@ -453,6 +469,65 @@ export function auditHostObservationIntakeLinks(
     blockedInstructionIds,
     observationIds,
     evidenceIds,
+    currentBehaviorUnchanged: true,
+    proofSurfaceBehaviorUnchanged: true,
+    noRuntimeProofBehavior: true
+  };
+}
+
+export function auditHostObservationIntakeConsistency(
+  sessionData: unknown,
+  intakeData: unknown
+): HostObservationIntakeConsistencyAuditResult {
+  const session = validateHostResumeSessionEnvelope(sessionData);
+  const intake = validateHostObservationIntakeEnvelope(intakeData, session);
+  const observedItemStatuses = uniqueInOrder(intake.observations.map((item) => item.status)) as HostObservationStatus[];
+  const presentObservations = intake.observations.filter((item) => item.status === "present");
+  const blockedObservations = intake.observations.filter((item) => item.status === "blocked");
+  const presentInstructionIds = new Set(presentObservations.map((item) => item.instructionId));
+  const everyInstructionPresent = session.instructionIds.every((instructionId) => presentInstructionIds.has(instructionId));
+  const inconsistentObservationIds = new Set<string>();
+  const notes: string[] = [];
+
+  if (intake.observationStatus === "submitted" && presentObservations.length === 0) {
+    for (const observation of intake.observations) inconsistentObservationIds.add(observation.observationId);
+    notes.push("submitted observationStatus requires at least one present observation");
+  }
+
+  if (intake.observationStatus === "partial" && presentObservations.length === 0) {
+    for (const observation of intake.observations) inconsistentObservationIds.add(observation.observationId);
+    notes.push("partial observationStatus requires at least one present observation");
+  }
+
+  if (intake.observationStatus === "declined") {
+    for (const observation of intake.observations) {
+      if (observation.status === "present" || observation.status === "blocked") {
+        inconsistentObservationIds.add(observation.observationId);
+      }
+    }
+    if (inconsistentObservationIds.size > 0) notes.push("declined observationStatus must not include present or blocked observations");
+  }
+
+  if (intake.observationStatus === "blocked") {
+    if (blockedObservations.length === 0) {
+      for (const observation of intake.observations) inconsistentObservationIds.add(observation.observationId);
+      notes.push("blocked observationStatus requires at least one blocked observation");
+    }
+    if (everyInstructionPresent) {
+      for (const observation of presentObservations) inconsistentObservationIds.add(observation.observationId);
+      notes.push("blocked observationStatus must not also include present observations for every session instruction");
+    }
+  }
+
+  return {
+    auditVersion: PROJECT_DEVELOPMENT_FEEDBACK_HOST_OBSERVATION_INTAKE_CONSISTENCY_AUDIT_VERSION,
+    status: inconsistentObservationIds.size === 0 ? "passed" : "failed",
+    intakeId: intake.intakeId,
+    resumeSessionId: intake.resumeSessionId,
+    observationStatus: intake.observationStatus,
+    observedItemStatuses,
+    inconsistentObservationIds: uniqueInOrder([...inconsistentObservationIds]),
+    notes,
     currentBehaviorUnchanged: true,
     proofSurfaceBehaviorUnchanged: true,
     noRuntimeProofBehavior: true
