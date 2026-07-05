@@ -102,6 +102,19 @@
 验收标准：
 - design_ready proposal 和完整 compact invocation contract 产生 invocation_ready；缺失关键 contract gate 时返回 blocked。
 
+## v0.58：Active Integration Replay Harness
+
+目标：用纯合同 replay harness 串接 v0.56 design_ready proposal、v0.57 invocation_ready input、既有 dogfood 场景和 compact replay events。
+
+建议动作与重点：
+- 检查 replay events compact、非空、有序，并覆盖每个 required event kind 一次。
+- 检查 replay event 的 sessionId、runId、loopId 同 invocation input 和 dogfood session 一致。
+- 证明 dogfood 状态仍是 repair_required、repair_required、continue_allowed，且 finalCanFinalize 为 true。
+- 仍然不接 runtime，不执行命令，不扫描文件，不读取真实 git diff，不写 ledger proof surface。
+
+验收标准：
+- design_ready、invocation_ready、dogfood continue_allowed 和完整 replay event sequence 产生 replay_ready；缺失关键 replay gate 时返回 blocked。
+
 ## 当前最推荐的下一步
 
-完成 v0.57 后，再评估是否进入受控 scaffold 设计；本文档不授权 runtime integration。
+完成 v0.58 后，再评估是否进入受控 scaffold 设计；本文档不授权 runtime integration。

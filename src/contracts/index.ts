@@ -297,6 +297,16 @@ export {
 } from "./proof/project-development-feedback/host-adapter-invocation-contracts/index.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_ACTIVE_INTEGRATION_REPLAY_HARNESS_VERSION,
+  type ActiveIntegrationReplayStatus,
+  type ActiveIntegrationReplayEventKind,
+  type ActiveIntegrationReplayEvent,
+  type ProjectDevelopmentActiveIntegrationReplayInput,
+  type ProjectDevelopmentActiveIntegrationReplayResult,
+  runProjectDevelopmentActiveIntegrationReplayHarness
+} from "./proof/project-development-feedback/active-integration-replay-harness/index.js";
+
+export {
   type TraceEventType,
   type TraceStatus,
   type TraceSource,
