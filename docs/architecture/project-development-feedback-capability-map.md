@@ -25,7 +25,15 @@ Allowed current levels: `proof-runtime`, `contract-level`, `test-harness`, `meta
 
 | Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
 | --- | --- | --- | --- | --- | --- | --- |
-| ProjectDevelopmentFeedbackProfile | `src/contracts/proof/project-development-feedback-profile-contracts.ts`, `norm-packs/project-development-feedback-v0.json` | contract-level | implemented | Not active project-development enforcement. | Profile declarations do not replace deterministic evidence. | Reuse the current profile id, version, and validator. |
+| ProjectDevelopmentFeedbackProfile | `src/contracts/proof/project-development-feedback-profile-contracts.ts`, `norm-packs/project-development-v0/feedback-profile.json` | contract-level | implemented | Not active project-development enforcement. | Profile declarations do not replace deterministic evidence. | Reuse the current profile id, version, and validator. |
+
+## Context Budget Policy Capability
+
+| Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
+| --- | --- | --- | --- | --- | --- | --- |
+| ContextBudgetPolicy | `src/contracts/proof/project-development-feedback/context-budget-policy-contracts/index.ts` | contract-level | implemented | Not active project-development enforcement. | Context budget metadata does not satisfy proof obligations. | Reuse `validateProjectDevelopmentFeedbackContextPacket` for stable-reference plus compact-delta packets. |
+| ProjectDevelopmentFeedbackContextPacket | `src/contracts/proof/project-development-feedback/context-budget-policy-contracts/index.ts` | contract-level | implemented | Not a runtime verifier or host executor. | Context packet fields are compact metadata only. | Reuse `buildProjectDevelopmentFeedbackContextPacket` when projecting from an existing gate feedback packet. |
+| explicit Key-Value Cache friendly context policy | `src/contracts/proof/project-development-feedback/context-budget-policy-contracts/index.ts`, `test/contracts/project-development-feedback-context-budget-contracts.test.ts` | contract-level | implemented | Not proof evidence and not active project-development enforcement. | Stable context references and per-step deltas remain metadata. | Keep stable context referenced by id and send only compact delta fields per step. |
 
 ## Packet Builder Capability
 
@@ -143,4 +151,3 @@ Allowed current levels: `proof-runtime`, `contract-level`, `test-harness`, `meta
 | full database-development source pack | none | not-implemented | not implemented | No full database-development source pack exists. | No proof-surface role. | Extend norm source contracts before adding a pack. |
 | full academic-research source pack | none | not-implemented | not implemented | No full academic-research source pack exists. | No proof-surface role. | Extend norm source contracts before adding a pack. |
 | full reverse-research source pack | none | not-implemented | not implemented | No full reverse-research source pack exists. | No proof-surface role. | Extend norm source contracts before adding a pack. |
-| explicit Key-Value Cache friendly context policy | none | not-implemented | not implemented | No explicit Key-Value Cache friendly context policy exists. | No proof-surface role. | Keep context policy work separate from proof evidence contracts. |

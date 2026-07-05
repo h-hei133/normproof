@@ -21,6 +21,7 @@ import {
   type ProjectDevelopmentActiveIntegrationDecisionResult,
   type ProjectDevelopmentActiveIntegrationDesignProposalResult,
   type ProjectDevelopmentControlledActiveIntegrationScaffoldResult,
+  type ProjectDevelopmentFeedbackContextPacket,
   type ProjectDevelopmentFeedbackProfile,
   type ProjectDevelopmentHostAdapterInvocationResult,
   type ProjectDevelopmentRuntimeSafetyReadinessResult,
@@ -42,6 +43,7 @@ type _RepairInstructionExport = HasExport<RepairInstruction>;
 type _LoopStateSnapshotExport = HasExport<LoopStateSnapshot>;
 type _HostResumePolicyExport = HasExport<HostResumePolicy>;
 type _ProjectDevelopmentFeedbackProfileExport = HasExport<ProjectDevelopmentFeedbackProfile>;
+type _ProjectDevelopmentFeedbackContextPacketExport = HasExport<ProjectDevelopmentFeedbackContextPacket>;
 type _HostFeedbackSessionExport = HasExport<HostFeedbackSession>;
 type _HostFeedbackStepSubmissionExport = HasExport<HostFeedbackStepSubmission>;
 type _HostFeedbackStepResultExport = HasExport<HostFeedbackStepResult>;
@@ -65,6 +67,7 @@ const REQUIRED_SECTIONS = [
   "Proof Kernel Capabilities",
   "Project-development Feedback Contract Capabilities",
   "Project-development Feedback Profile Capabilities",
+  "Context Budget Policy Capability",
   "Packet Builder Capability",
   "Exchange Harness Capability",
   "Loop Harness Capability",
@@ -91,6 +94,9 @@ const IMPLEMENTED_CAPABILITIES = [
   "LoopStateSnapshot",
   "HostResumePolicy",
   "ProjectDevelopmentFeedbackProfile",
+  "ContextBudgetPolicy",
+  "ProjectDevelopmentFeedbackContextPacket",
+  "explicit Key-Value Cache friendly context policy",
   "ProjectDevelopmentFeedbackPacketBuilder",
   "ProjectDevelopmentFeedbackExchangeHarness",
   "ProjectDevelopmentFeedbackLoopHarness",
@@ -128,8 +134,7 @@ const NOT_IMPLEMENTED_CAPABILITIES = [
   "full software-development source pack",
   "full database-development source pack",
   "full academic-research source pack",
-  "full reverse-research source pack",
-  "explicit Key-Value Cache friendly context policy"
+  "full reverse-research source pack"
 ] as const;
 
 const ALLOWED_LEVELS = [
@@ -226,6 +231,8 @@ describe("v0.67 - project-development feedback capability map", () => {
       "validateHostStepRequest",
       "validateGateFeedbackPacket",
       "validateProjectDevelopmentFeedbackProfile",
+      "validateProjectDevelopmentFeedbackContextPacket",
+      "buildProjectDevelopmentFeedbackContextPacket",
       "buildProjectDevelopmentFeedbackPacket",
       "runProjectDevelopmentFeedbackExchange",
       "runProjectDevelopmentFeedbackLoop",
@@ -253,6 +260,16 @@ describe("v0.67 - project-development feedback capability map", () => {
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RESUME_VERSION).toBe("0.63");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_VERSION).toBe("0.64");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_REVIEW_SUMMARY_VERSION).toBe("0.65");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_CONTEXT_BUDGET_VERSION).toBe("0.68");
+  });
+
+  it("keeps the project-development feedback profile owning path corrected and present", async () => {
+    const map = await readFile(CAPABILITY_MAP_PATH, "utf8");
+    const correctedProfilePath = "norm-packs/project-development-v0/feedback-profile.json";
+
+    expect(map).toContain(correctedProfilePath);
+    await expect(readFile(correctedProfilePath, "utf8")).resolves.toContain("project-development-feedback-v0");
+    expect(map).not.toContain("norm-packs/project-development-feedback-v0.json");
   });
 
   it("keeps v0.66 structure lock and architecture-boundary guards intact", async () => {

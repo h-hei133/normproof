@@ -205,6 +205,22 @@ export {
 } from "./proof/project-development-feedback/packet-builder.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_CONTEXT_BUDGET_VERSION,
+  type ContextBudgetCurrentLevel,
+  type ContextStableMode,
+  type ContextDeltaMode,
+  type FeedbackDeltaKind,
+  type ContextBudgetPolicy,
+  type StableContextReference,
+  type FeedbackDeltaSummary,
+  type OmittedContextNote,
+  type ProjectDevelopmentFeedbackContextPacket,
+  type ProjectDevelopmentFeedbackContextPacketBuildInput,
+  validateProjectDevelopmentFeedbackContextPacket,
+  buildProjectDevelopmentFeedbackContextPacket
+} from "./proof/project-development-feedback/context-budget-policy-contracts/index.js";
+
+export {
   PROJECT_DEVELOPMENT_FEEDBACK_EXCHANGE_HARNESS_VERSION,
   type ProjectDevelopmentFeedbackExchangeInput,
   type ProjectDevelopmentFeedbackExchangeResult,

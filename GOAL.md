@@ -1,8 +1,10 @@
-# v0.67 Goal: Capability Map and Duplicate Work Guard
+# v0.68 Goal: Context Budget and Delta Feedback Policy
 
-NormProof v0.67 should record the current completed capability surface and add tests that prevent future work from treating completed contract-level capabilities as missing.
+NormProof v0.68 should add a compact context budget policy for project-development feedback.
 
-This milestone is a documentation and guard milestone.
+This milestone turns the existing compact metadata discipline into an explicit contract-level policy.
+
+This is a contract and test milestone.
 
 This is not a runtime proof change.
 
@@ -14,13 +16,33 @@ This does not add a runtime verifier.
 
 1. Purpose
 
-The project already has a large set of project-development feedback capabilities.
+NormProof already uses compact metadata in HostStepRequest, GateFeedbackPacket, adapter boundary submissions, evidence handoff bundles, adapter observations, and controlled scaffold metadata.
 
-This milestone should make the current capability state explicit so later milestones do not rebuild existing pieces or conflict with established boundaries.
+v0.68 should make this context discipline explicit.
 
-The goal is to document what exists, what level it exists at, and what is still not implemented.
+The goal is to support Key-Value Cache friendly host feedback by separating stable context from per-step delta metadata.
 
-2. Hard Boundaries
+The contract should help future host integrations avoid resending large stable context on every step.
+
+The contract must not replace HostStepRequest.
+
+The contract must not replace GateFeedbackPacket.
+
+The contract must not replace EvidenceHandoffBundle.
+
+The contract must not become proof evidence.
+
+2. Small Cleanup From v0.67
+
+Fix the ProjectDevelopmentFeedbackProfile owning file path in the v0.67 capability map.
+
+The path should point to the existing project-development feedback profile file.
+
+Add or update a focused test so this path must exist.
+
+Do not otherwise rewrite the capability map.
+
+3. Hard Boundaries
 
 Do not change RunInputs.
 
@@ -72,132 +94,116 @@ Do not validate real git diff.
 
 Do not call real Continuous Integration.
 
+Do not let context budget metadata become proof evidence.
+
 Do not let feedback metadata become proof evidence.
 
 Do not let controlled scaffold metadata become proof evidence.
 
-Do not write feedback or scaffold metadata into ledger evidenceRegistry or evidenceBindings.
+Do not write context budget, feedback, or scaffold metadata into ledger evidenceRegistry or evidenceBindings.
 
 Do not read ignored generated benchmark artifacts from tests.
 
 Do not run benchmark runners as hidden setup in tests.
 
-Do not add a server, daemon, database, user interface, network service, or heavy dependency.
+Do not add a server, daemon, data store service, user interface, network service, or heavy dependency.
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Capability Map
+4. Required Contract
 
-Add a compact capability map document under docs/architecture.
+Add a project-development feedback context budget contract under contracts.
 
-The document must describe the current project capability state without adding new product behavior.
+The contract should define stable context and per-step delta shapes.
 
-It must include these sections:
+Use a version constant for v0.68.
 
-- proof kernel capabilities
-- project-development feedback contract capabilities
-- project-development feedback profile capabilities
-- packet builder capability
-- exchange harness capability
-- loop harness capability
-- adapter boundary capability
-- evidence handoff capability
-- adapter shell capability
-- self-development dogfood capability
-- active integration decision capability
-- active integration design proposal capability
-- host adapter invocation capability
-- active integration replay capability
-- runtime safety readiness capability
-- controlled scaffold capability chain
-- controlled scaffold structure lock
-- norm source capability
-- explicitly not implemented capabilities
+Required shape concepts:
 
-For each section, record:
+- ContextBudgetPolicy
+- StableContextReference
+- FeedbackDeltaSummary
+- OmittedContextNote
+- ProjectDevelopmentFeedbackContextPacket
 
-- capability name
-- owning files
-- current level
-- implemented status
-- not implemented scope
-- proof-surface boundary
-- next-safe-use note
+The context packet should reference existing feedback objects instead of replacing them.
 
-Use these current levels only:
+It should be able to reference:
 
-- proof-runtime
-- contract-level
-- test-harness
-- metadata-only
-- source-pack
-- documentation-lock
-- not-implemented
+- profile id
+- profile version
+- host feedback contract version
+- previous packet id
+- current packet id
+- request id
+- run id
+- loop id
+- step index
+- open obligation ids
+- changed evidence ids
+- repair instruction ids
+- omitted context notes
+- max compact bytes
+- rawContentAllowed false
+- noRuntimeProofBehavior true
 
-4. Required Existing Capability Inventory
+The contract must validate:
 
-The capability map must clearly say the following are already implemented and must not be rebuilt under new names:
+- known version only
+- compact identifiers
+- ISO timestamp with timezone marker
+- allowed current levels or modes only
+- no unknown fields
+- no duplicate ids
+- rawContentAllowed must be false
+- noRuntimeProofBehavior must be true
+- stable context id is present
+- current packet id is present
+- previous packet id is required when delta kind is retry_delta
+- changed evidence ids are compact
+- omitted context notes are compact
+- JSON size stays compact
+- raw content sentinel text is rejected
 
-- HostStepRequest
-- GateFeedbackPacket
-- GateFeedbackItem
-- RepairInstruction
-- LoopStateSnapshot
-- HostResumePolicy
-- ProjectDevelopmentFeedbackProfile
-- ProjectDevelopmentFeedbackPacketBuilder
-- ProjectDevelopmentFeedbackExchangeHarness
-- ProjectDevelopmentFeedbackLoopHarness
-- HostFeedbackSession
-- HostFeedbackStepSubmission
-- HostFeedbackStepResult
-- HostFeedbackRetrySubmission
-- EvidenceHandoffBundle
-- ProjectDevelopmentFeedbackAdapterShell
-- ProjectDevelopmentDogfoodScenario
-- ProjectDevelopmentActiveIntegrationDecisionGate
-- ProjectDevelopmentActiveIntegrationDesignProposal
-- ProjectDevelopmentHostAdapterInvocationContract
-- ProjectDevelopmentActiveIntegrationReplayHarness
-- ProjectDevelopmentRuntimeSafetyReadinessGate
-- ProjectDevelopmentControlledActiveIntegrationScaffold
-- ControlledScaffoldIntake
-- ControlledScaffoldRuntimeRun
-- ControlledScaffoldResume
-- ControlledScaffoldDryRunPacket
-- ControlledScaffoldReviewSummary
+5. Required Builder Or Projection
 
-5. Required Not Implemented Inventory
+Add a small pure builder or projection if useful.
 
-The capability map must clearly say the following are not currently implemented:
+It may take an existing GateFeedbackPacket plus compact context inputs and return ProjectDevelopmentFeedbackContextPacket.
 
-- production active runtime loop
-- real host resume protocol
-- real command execution adapter
-- real file scanning adapter
-- real file reading adapter
-- real diff validation adapter
-- real Continuous Integration invocation
-- runtime verifier for controlled scaffold
-- feedback metadata as proof evidence
-- controlled scaffold metadata as proof evidence
-- full software-development source pack
-- full database-development source pack
-- full academic-research source pack
-- full reverse-research source pack
-- explicit Key-Value Cache friendly context policy
+It must not read files.
+
+It must not execute commands.
+
+It must not call runtime.
+
+It must not write artifacts.
+
+It must not decide proof truth.
+
+It must not mutate input packets.
 
 6. Required Tests
 
 Add focused tests proving:
 
-- the capability map exists
-- the capability map has every required section
-- the capability map marks existing capabilities as implemented
-- the capability map marks not implemented capabilities as not implemented
-- the capability map does not contain user reserved wording
-- the capability map does not contain raw content sentinels
-- key existing capability exports still exist from the central contract surface
+- the context budget version is exported
+- valid context packet validates
+- retry_delta requires previous packet id
+- initial_delta does not require previous packet id
+- unknown fields are rejected
+- duplicate changed evidence ids are rejected
+- duplicate repair instruction ids are rejected
+- rawContentAllowed true is rejected
+- noRuntimeProofBehavior false is rejected
+- raw content sentinel text is rejected
+- oversized packet is rejected
+- builder or projection reuses existing GateFeedbackPacket identity fields
+- builder or projection does not mutate input
+- central contract surface exports the new version, validator, and types
+- v0.67 capability map profile path is corrected and exists
+- v0.67 capability map still marks explicit Key-Value Cache friendly context policy as not implemented only if this milestone intentionally leaves it incomplete
+- if this milestone completes the explicit policy, update that not implemented row to implemented with the correct owning files and level
 - v0.66 controlled scaffold structure lock remains complete
 - architecture-boundary tests remain strong
 - software benchmark totals remain stable
@@ -205,7 +211,21 @@ Add focused tests proving:
 - tests do not read ignored generated benchmark artifacts
 - tests do not run benchmark runners as hidden setup
 
-7. Existing Boundaries To Preserve
+7. Capability Map Update
+
+Update the v0.67 capability map minimally.
+
+Fix the incorrect project-development feedback profile path.
+
+Add a Context Budget Policy capability row.
+
+If the new context budget contract is completed, move explicit Key-Value Cache friendly context policy out of the not implemented table or change that row so it no longer says not implemented.
+
+The updated map must keep all previous implemented capability rows.
+
+The updated map must keep production active runtime loop, real host resume protocol, real command execution adapter, real file scanning adapter, real file reading adapter, real diff validation adapter, real Continuous Integration invocation, runtime verifier for controlled scaffold, feedback metadata as proof evidence, controlled scaffold metadata as proof evidence, full software-development source pack, full database-development source pack, full academic-research source pack, and full reverse-research source pack marked as not implemented.
+
+8. Existing Boundaries To Preserve
 
 Keep the v0.66 final structure lock intact.
 
@@ -229,7 +249,7 @@ controlled scaffold fixtures must not call product builders.
 
 controlled scaffold fixtures must not contain file access, command execution, generated benchmark reads, benchmark runner imports, or public proof artifact writes.
 
-8. Verification
+9. Verification
 
 Before completion, run:
 
@@ -244,8 +264,8 @@ All commands must pass.
 
 If any command fails, fix it and rerun the full verification list.
 
-9. Commit
+10. Commit
 
 Commit only after all required work is implemented and all verification commands pass.
 
-Use a concise v0.67 capability map commit message.
+Use a concise v0.68 context budget commit message.
