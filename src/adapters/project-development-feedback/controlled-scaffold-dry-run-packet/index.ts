@@ -48,6 +48,7 @@ const PACKET_GATES = {
   runtimeRunResultAccepted: "runtime_run_result_accepted",
   resumeResultAccepted: "resume_result_accepted",
   dryRunStatusPairAllowed: "dry_run_status_pair_allowed",
+  resumeInstructionAvailable: "resume_instruction_available",
   resumeInstructionIdsMatch: "resume_instruction_ids_match",
   resumeInstructionRawContentExcluded: "resume_instruction_raw_content_excluded",
   noRuntimeProofBehavior: "no_runtime_proof_behavior"
@@ -90,6 +91,13 @@ function statusPairAllowed(
   return (runtimeStatus === "runtime_scaffold_ready" && resumeStatus === "no_resume_needed")
     || (runtimeStatus === "blocked" && resumeStatus === "resume_ready")
     || (runtimeStatus === "blocked" && resumeStatus === "blocked");
+}
+
+function resumeInstructionAvailable(input: ControlledScaffoldDryRunPacketInput): boolean {
+  if (input.runtimeRunResult.status !== "blocked" || input.resumeResult.status !== "resume_ready") {
+    return true;
+  }
+  return input.resumeResult.resumeInstructionIds.length > 0 && input.resumeResult.instructions.length > 0;
 }
 
 function resumeInstructionIdsMatch(result: ControlledScaffoldResumeResult): boolean {
@@ -144,6 +152,13 @@ export function buildControlledScaffoldDryRunPacket(
   addGate(
     statusPairAllowed(input.runtimeRunResult.status, input.resumeResult.status),
     PACKET_GATES.dryRunStatusPairAllowed,
+    packetGateIds,
+    openPacketIssueIds,
+    blockingReasons
+  );
+  addGate(
+    resumeInstructionAvailable(input),
+    PACKET_GATES.resumeInstructionAvailable,
     packetGateIds,
     openPacketIssueIds,
     blockingReasons

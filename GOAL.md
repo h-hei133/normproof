@@ -1,8 +1,8 @@
-# v0.64 Goal: Controlled Scaffold Host Dry Run Packet
+# v0.64.1 Goal: Controlled Scaffold Host Dry Run Packet Cleanup
 
-NormProof v0.64 should add an adapter-owned host dry run packet for the controlled scaffold chain.
+NormProof v0.64.1 should clean up the v0.64 controlled scaffold host dry run packet.
 
-This is the next step after v0.63 policy-owned host resume projection.
+This is a tiny cleanup patch.
 
 This is not production runtime integration.
 
@@ -12,21 +12,17 @@ This does not add a runtime verifier.
 
 1. Purpose
 
-v0.62 added an in-memory runtime-owned controlled scaffold run.
+v0.64 added adapter-owned dry run packet packaging and it was accepted with cleanup notes.
 
-v0.63 added policy-owned host resume projection.
+Three cleanup notes remain:
 
-v0.64 should add the smallest adapter-owned dry run packet that packages runtime and resume results into compact host-facing metadata.
+- blocked runtime result with resume_ready must require at least one resume instruction
+- explicit tests should cover runtime version mismatch, resume version mismatch, and top-level noRuntimeProofBehavior false
+- dry run packet proof-surface exclusion should include the full controlled scaffold id set
 
-This version should answer:
+v0.64.1 should fix these without adding new dry run packet behavior.
 
-- can the host receive a deterministic dry run packet
-- can ready and blocked controlled scaffold outcomes be packaged without proof artifact writes
-- can resume instructions be carried without raw content
-- can packet metadata stay outside proof surfaces
-- can adapter dry run behavior avoid command execution, project file access, and production runtime integration
-
-This is adapter-owned dry run packaging only.
+Keep the dry run packet version at 0.64.
 
 2. Hard Boundaries
 
@@ -88,163 +84,80 @@ Do not add a server, daemon, database, interface layer, network service, or heav
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Adapter Packet Module
+3. Required Cleanup
 
-Add a pure adapter-owned dry run packet module.
+Update GOAL.md to this v0.64.1 goal and include it in the commit.
 
-Suggested path:
+Keep PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_VERSION as 0.64.
+
+Do not bump to 0.64.1.
+
+This is a commit-level cleanup, not a new capability version.
+
+4. Dry Run Packet Gate Cleanup
+
+Update the existing dry run packet builder.
+
+Suggested file:
 
 - src/adapters/project-development-feedback/controlled-scaffold-dry-run-packet/index.ts
 
-Add exports only if consistent with existing adapter exports.
+Add a compact packet gate for resume instruction availability.
 
-Expose:
+Suggested gate id:
 
-- PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_VERSION
-- ControlledScaffoldDryRunPacketStatus
-- ControlledScaffoldDryRunPacketInput
-- ControlledScaffoldDryRunPacketResult
-- buildControlledScaffoldDryRunPacket
-
-Use dry run packet version 0.64.
-
-4. Required Input Shape
-
-ControlledScaffoldDryRunPacketInput should include:
-
-- packetVersion
-- runtimeRunResult
-- resumeResult
-- packetId
-- createdAt
-- noRuntimeProofBehavior
+- resume_instruction_available
 
 Rules:
 
-- packetVersion must be 0.64
-- runtimeRunResult must be a v0.62 controlled scaffold runtime run result
-- resumeResult must be a v0.63 controlled scaffold resume result
-- packetId must be compact
-- createdAt must be ISO timestamp with timezone marker
-- noRuntimeProofBehavior must be true
-
-5. Required Result Shape
-
-ControlledScaffoldDryRunPacketResult should include:
-
-- packetVersion
-- status
-- packetId
-- acceptedRuntimeRunVersion
-- acceptedResumeVersion
-- runtimeStatus
-- resumeStatus
-- packetGateIds
-- openPacketIssueIds
-- blockingReasons
-- resumeInstructionIds
-- dryRunSummary
-- noRuntimeProofBehavior
-
-Allowed status values:
-
-- dry_run_ready
-- blocked
-
-Rules:
-
-- dry_run_ready requires valid packet input
-- blocked requires at least one blocking reason
-- acceptedRuntimeRunVersion must be 0.62
-- acceptedResumeVersion must be 0.63
-- resumeInstructionIds must equal resumeResult.resumeInstructionIds
-- dryRunSummary must be compact
-- noRuntimeProofBehavior must be true
-
-6. Required Gate Checks
-
-The packet builder should check:
-
-- packetVersion is 0.64
-- packetId is compact
-- createdAt is ISO timestamp with timezone marker
-- top-level noRuntimeProofBehavior is true
-- runtimeRunResult.runtimeRunVersion is 0.62
-- resumeResult.resumeVersion is 0.63
-- runtime and resume statuses are compatible
-- resume instructions do not allow raw content
-- noRuntimeProofBehavior is true throughout
-
-Compatibility rules:
-
-- runtime_scaffold_ready must pair with no_resume_needed
-- blocked runtime result may pair with resume_ready or blocked
 - blocked runtime result with resume_ready must have at least one resumeInstructionId
-- blocked runtime result with blocked resume is allowed
-- runtime_scaffold_ready must not pair with resume_ready
-- runtime_scaffold_ready must not pair with blocked resume
+- blocked runtime result with resume_ready must have at least one instruction
+- if either list is empty, result must be blocked
+- openPacketIssueIds must contain resume_instruction_available
+- blockingReasons must contain resume_instruction_available
+- ready runtime plus no_resume_needed remains dry_run_ready with no instructions
+- blocked runtime plus blocked resume remains allowed
+- existing action kinds and resume mapping must not change
+- existing packet result shape must not change
+- dryRunSummary behavior may stay as is
 
-Blocking conditions:
+5. Required Tests
 
-- bad packet version
-- noncompact packetId
-- invalid createdAt
-- top-level noRuntimeProofBehavior false
-- runtime version mismatch
-- resume version mismatch
-- incompatible runtime and resume statuses
-- resume instruction ids mismatch
-- resume instruction rawContentAllowed true
-- nested noRuntimeProofBehavior false
+Update focused dry run packet tests.
 
-7. Required Tests
+Suggested file:
 
-Add focused tests proving:
+- test/adapters/project-development-feedback-controlled-scaffold-dry-run-packet.test.ts
 
-- dry run packet version is 0.64
-- ready runtime plus no_resume_needed resume produces dry_run_ready
-- blocked runtime plus resume_ready produces dry_run_ready with resumeInstructionIds
-- blocked runtime plus blocked resume produces dry_run_ready
-- bad packetVersion rejected
-- noncompact packetId produces blocked
-- invalid createdAt rejected
+Add or update tests proving:
+
+- dry run packet version remains 0.64
+- blocked runtime plus resume_ready with empty resumeInstructionIds and empty instructions produces blocked
+- blocked result opens resume_instruction_available
+- ready runtime plus no_resume_needed still produces dry_run_ready
+- blocked runtime plus valid resume_ready still produces dry_run_ready
+- blocked runtime plus blocked resume still produces dry_run_ready
 - top-level noRuntimeProofBehavior false produces blocked
 - runtime version mismatch produces blocked
 - resume version mismatch produces blocked
-- runtime_scaffold_ready plus resume_ready produces blocked
-- runtime_scaffold_ready plus blocked resume produces blocked
-- blocked runtime plus no_resume_needed produces blocked
-- resume instruction ids mismatch produces blocked
-- resume instruction rawContentAllowed true produces blocked
-- nested noRuntimeProofBehavior false produces blocked
-- dry run packet source does not write public proof artifacts
-- dry run packet source does not read or write project files
+- existing mismatched runtime and resume status tests remain covered
+- existing resumeInstructionIds mismatch test remains covered
+- existing raw content allowed instruction test remains covered
+- existing nested noRuntimeProofBehavior false test remains covered
+- dry run packet source still has no command, file access, or public proof artifact behavior
 - tests do not read ignored generated benchmark artifacts
 - tests do not import or run benchmark runners as hidden setup
 - benchmark totals remain stable
-- dry run packet metadata excluded from tracked proof surface fixture
+- dry run packet metadata remains excluded from tracked proof surface fixture
 - dry run packet does not mutate input
 
-8. Direction Docs
-
-Update direction docs with v0.64.
-
-The direction docs should identify:
-
-- v0.63 as Controlled Scaffold Host Resume Projection
-- v0.64 as Controlled Scaffold Host Dry Run Packet
-
-Do not broadly rewrite docs.
-
-Make clear v0.64 is adapter-owned dry run packaging.
-
-Make clear it does not execute commands, scan directories, read project files, write public proof artifacts, or authorize production runtime integration.
-
-9. Proof Surface Exclusion
+6. Proof Surface Exclusion
 
 Use the tracked proof surface fixture added in v0.50.
 
 Do not read test/benchmark/generated.
+
+Expand the existing forbidden id set.
 
 Forbidden ids should include:
 
@@ -277,11 +190,9 @@ Verify absence from:
 - context bundle evidenceCards
 - context bundle requiredEvidence
 
-10. Architecture Boundaries
+7. Architecture Boundaries
 
 Do not weaken existing architecture-boundary tests.
-
-Adapter module may import runtime, policy, and contracts only as allowed by current structure rules.
 
 Policy must not import runtime.
 
@@ -289,7 +200,13 @@ Policy must not import adapters.
 
 Runtime-to-intake single-file exception must remain exact.
 
-11. Verification
+8. Direction Docs
+
+Do not broadly rewrite docs.
+
+Only update direction docs if needed to clarify that v0.64.1 is cleanup and does not authorize production runtime integration.
+
+9. Verification
 
 Before completion, run:
 
@@ -304,10 +221,10 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-12. Commit
+10. Commit
 
-Commit only after all required dry run packet work is implemented and all verification commands pass.
+Commit only after all required cleanup work is implemented and all verification commands pass.
 
 The final worktree and index must be clean after commit.
 
-Use a concise v0.64 controlled scaffold host dry run packet commit message.
+Use a concise v0.64.1 controlled scaffold dry run packet cleanup commit message.

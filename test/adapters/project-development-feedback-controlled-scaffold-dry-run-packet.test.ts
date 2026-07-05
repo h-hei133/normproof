@@ -51,7 +51,7 @@ function runtimeResult(overrides: Partial<ControlledScaffoldRuntimeRunResult> = 
           sessionId: "host_feedback_session_v064",
           runId: "host_feedback_run_v064",
           loopId: "host_feedback_loop_v064",
-          observations: [],
+          observations: [{ observationId: "controlled_scaffold_dry_run_observation_v064" }],
           rawContentAllowed: false,
           createdAt: "2026-07-05T04:01:00.000Z",
           noRuntimeProofBehavior: true
@@ -186,6 +186,22 @@ describe("v0.64 - controlled scaffold host dry run packet", () => {
     expect(result.resumeInstructionIds).toEqual(["repair_runtime_envelope"]);
   });
 
+  it("returns blocked for blocked runtime with resume_ready but no resume instructions", () => {
+    const runtimeRunResult = blockedRuntimeResult();
+    const resume = resumeResult(runtimeRunResult, {
+      resumeInstructionIds: [],
+      instructions: []
+    } as Partial<ControlledScaffoldResumeResult>);
+
+    const result = buildControlledScaffoldDryRunPacket(packetInput({ runtimeRunResult, resumeResult: resume }));
+
+    expect(result.status).toBe("blocked");
+    expect(result.resumeStatus).toBe("resume_ready");
+    expect(result.resumeInstructionIds).toEqual([]);
+    expect(result.openPacketIssueIds).toContain("resume_instruction_available");
+    expect(result.blockingReasons).toContain("resume_instruction_available");
+  });
+
   it("returns dry_run_ready for blocked runtime with blocked resume", () => {
     const runtimeRunResult = runtimeResult({ status: "blocked" });
     const resume = resumeResult(runtimeRunResult);
@@ -211,6 +227,45 @@ describe("v0.64 - controlled scaffold host dry run packet", () => {
     expect(result.status).toBe("blocked");
     expect(result.openPacketIssueIds).toContain("dry_run_status_pair_allowed");
     expect(result.blockingReasons).toContain("dry_run_status_pair_allowed");
+  });
+
+  it("returns blocked when top-level noRuntimeProofBehavior is false", () => {
+    const result = buildControlledScaffoldDryRunPacket(packetInput({
+      noRuntimeProofBehavior: false
+    }));
+
+    expect(result.status).toBe("blocked");
+    expect(result.openPacketIssueIds).toContain("no_runtime_proof_behavior");
+    expect(result.blockingReasons).toContain("no_runtime_proof_behavior");
+  });
+
+  it("returns blocked when runtime version is not accepted", () => {
+    const runtimeRunResult = {
+      ...runtimeResult(),
+      runtimeRunVersion: "0.61"
+    } as unknown as ControlledScaffoldRuntimeRunResult;
+
+    const result = buildControlledScaffoldDryRunPacket(packetInput({
+      runtimeRunResult,
+      resumeResult: resumeResult(runtimeResult())
+    }));
+
+    expect(result.status).toBe("blocked");
+    expect(result.openPacketIssueIds).toContain("runtime_run_result_accepted");
+    expect(result.blockingReasons).toContain("runtime_run_result_accepted");
+  });
+
+  it("returns blocked when resume version is not accepted", () => {
+    const result = buildControlledScaffoldDryRunPacket(packetInput({
+      resumeResult: {
+        ...resumeResult(runtimeResult()),
+        resumeVersion: "0.62"
+      } as unknown as ControlledScaffoldResumeResult
+    }));
+
+    expect(result.status).toBe("blocked");
+    expect(result.openPacketIssueIds).toContain("resume_result_accepted");
+    expect(result.blockingReasons).toContain("resume_result_accepted");
   });
 
   it("returns blocked when resumeInstructionIds differ from the resume result", () => {
@@ -306,19 +361,46 @@ describe("v0.64 - controlled scaffold host dry run packet", () => {
 
   it("does not enter tracked proof surfaces", async () => {
     const runtimeRunResult = blockedRuntimeResult();
+    const resume = resumeResult(runtimeRunResult);
     const result = buildControlledScaffoldDryRunPacket(packetInput({
       runtimeRunResult,
-      resumeResult: resumeResult(runtimeRunResult)
+      resumeResult: resume
     }));
+    const inputRuntimeVersions = {
+      intakeVersion: runtimeRunResult.acceptedIntakeVersion,
+      scaffoldVersion: runtimeRunResult.acceptedScaffoldVersion
+    };
     const forbiddenIds = new Set([
       PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_VERSION,
       PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RUNTIME_RUN_VERSION,
       PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_RESUME_VERSION,
+      inputRuntimeVersions.intakeVersion,
+      inputRuntimeVersions.scaffoldVersion,
       result.packetId,
       ...result.packetGateIds,
       ...result.openPacketIssueIds,
       ...result.blockingReasons,
-      ...result.resumeInstructionIds
+      ...result.resumeInstructionIds,
+      ...runtimeRunResult.runtimeGateIds,
+      ...runtimeRunResult.openRuntimeIssueIds,
+      ...runtimeRunResult.blockingReasons,
+      ...runtimeRunResult.intakeResult.intakeGateIds,
+      ...runtimeRunResult.intakeResult.openIntakeIssueIds,
+      ...runtimeRunResult.intakeResult.blockingReasons,
+      ...runtimeRunResult.scaffoldResult.scaffoldGateIds,
+      ...runtimeRunResult.scaffoldResult.openScaffoldIssueIds,
+      ...runtimeRunResult.scaffoldResult.blockingReasons,
+      ...resume.sourceRuntimeGateIds,
+      ...resume.sourceIntakeGateIds,
+      ...resume.sourceScaffoldGateIds,
+      runtimeRunResult.intakeResult.envelopeId,
+      runtimeRunResult.intakeResult.scaffoldInput.observationBatch.batchId,
+      ...runtimeRunResult.intakeResult.scaffoldInput.observationBatch.observations.map((observation) => observation.observationId),
+      runtimeRunResult.intakeResult.scaffoldInput.scaffoldMapping.mappingId,
+      runtimeRunResult.intakeResult.scaffoldInput.invocationInput.invocation.invocationId,
+      runtimeRunResult.intakeResult.scaffoldInput.invocationInput.invocation.sessionId,
+      runtimeRunResult.intakeResult.scaffoldInput.invocationInput.invocation.runId,
+      runtimeRunResult.intakeResult.scaffoldInput.invocationInput.invocation.loopId
     ]);
 
     await expectFeedbackMetadataExcluded(forbiddenIds);
