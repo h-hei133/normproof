@@ -381,8 +381,14 @@ describe("v0.59 - runtime safety readiness gate", () => {
       ...result.blockingReasons,
       ...result.deferredReasons,
       ...input.replayResult.eventIds,
+      ...input.replayResult.replayGateIds,
+      input.scaffoldPlanCheck.planId,
       ...input.proofSurfaceCheck.forbiddenIdsChecked
     ]);
+    expect(forbiddenIds.has(input.scaffoldPlanCheck.planId)).toBe(true);
+    for (const replayGateId of input.replayResult.replayGateIds) {
+      expect(forbiddenIds.has(replayGateId)).toBe(true);
+    }
     await expectFeedbackMetadataExcluded(forbiddenIds);
   });
 
