@@ -1,8 +1,8 @@
-# v0.61 Goal: Controlled Scaffold Adapter Intake
+# v0.61.1 Goal: Controlled Scaffold Adapter Intake Test Cleanup
 
-NormProof v0.61 should add adapter-owned compact intake for the v0.60 controlled active integration scaffold.
+NormProof v0.61.1 should add focused test cleanup for the v0.61 controlled scaffold adapter intake.
 
-This is the first step from contracts-only scaffold toward adapter boundary implementation.
+This is a tiny cleanup patch.
 
 This is not production runtime.
 
@@ -12,20 +12,18 @@ This does not add a runtime verifier.
 
 1. Purpose
 
-v0.60 added a minimal controlled active integration scaffold under contracts.
+v0.61 added adapter-owned compact intake and it was accepted.
 
-v0.61 should add the smallest adapter-owned intake layer that receives a compact host envelope and normalizes it into the existing v0.60 scaffold input.
+Two small adapter-intake coverage notes remain:
 
-This version should answer:
+- observationBatch.rawContentAllowed true should have an explicit v0.61 intake blocked test
+- scaffoldMapping.batchId mismatch should have an explicit v0.61 intake blocked test
 
-- can adapter-owned intake accept a compact host envelope
-- can intake preserve session, run, loop, and invocation identity
-- can intake reject raw content and unsafe capability flags
-- can intake build a scaffold input without deciding proof truth
-- can the built scaffold input pass v0.60 and produce scaffold_ready
-- can intake metadata stay outside proof surfaces
+v0.61.1 should fix these without adding new intake behavior.
 
-This is not another contract-only milestone.
+Do not add production runtime integration.
+
+Keep the intake version at 0.61.
 
 2. Hard Boundaries
 
@@ -79,194 +77,94 @@ Do not add a server, daemon, database, interface layer, network service, or heav
 
 Do not introduce user reserved wording in file names or file contents.
 
-3. Required Adapter Intake Module
+3. Required Cleanup
 
-Add a pure adapter-owned compact intake module.
+Update GOAL.md to this v0.61.1 goal and include it in the commit.
 
-Suggested path:
+Update the existing v0.61 adapter intake tests.
 
-- src/adapters/project-development-feedback/controlled-scaffold-intake/index.ts
+Suggested test file:
 
-Add exports only if consistent with existing adapter exports.
+- test/adapters/project-development-feedback-controlled-scaffold-intake.test.ts
 
-Expose:
+Add explicit blocked tests for:
 
-- PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_INTAKE_VERSION
-- ControlledScaffoldIntakeStatus
-- ControlledScaffoldHostEnvelope
-- ControlledScaffoldIntakeInput
-- ControlledScaffoldIntakeResult
-- buildControlledScaffoldInputFromAdapterIntake
+- observationBatch.rawContentAllowed true
+- scaffoldMapping.batchId mismatch
 
-Use intake version 0.61.
+Each case should produce:
 
-4. Required Input Shape
+- status blocked
+- openIntakeIssueIds contains the expected gate id
+- blockingReasons contains the expected gate id
 
-ControlledScaffoldIntakeInput should include:
+Expected gate ids:
 
-- intakeVersion
-- hostEnvelope
-- createdAt
-- noRuntimeProofBehavior
+- observationBatch.rawContentAllowed true should open observation_batch_compact
+- scaffoldMapping.batchId mismatch should open scaffold_mapping_compact
 
-ControlledScaffoldHostEnvelope should include:
+4. Version Handling
 
-- envelopeId
-- readinessResult
-- invocationInput
-- replayInput
-- scaffoldMode
-- observationBatch
-- scaffoldMapping
-- createdAt
-- noRuntimeProofBehavior
+Keep PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_INTAKE_VERSION as 0.61.
 
-Rules:
+Do not bump to 0.61.1.
 
-- intakeVersion must be 0.61
-- envelopeId must be compact
-- readinessResult must be v0.59 ready_for_controlled_scaffold_design
-- invocationInput must validate with v0.57 host adapter invocation contract
-- replayInput must validate with v0.58 active integration replay harness
-- scaffoldMode must be controlled_metadata_only
-- observationBatch and scaffoldMapping must match v0.60 scaffold expectations
-- createdAt values must be ISO timestamps with timezone markers
-- noRuntimeProofBehavior must be true throughout
+This is a commit-level cleanup, not a new capability version.
 
-5. Required Result Shape
+5. No Behavior Change
 
-ControlledScaffoldIntakeResult should include:
+Do not change controlled scaffold adapter intake implementation unless tests reveal a real issue.
 
-- intakeVersion
-- status
-- envelopeId
-- scaffoldInput
-- intakeGateIds
-- openIntakeIssueIds
-- blockingReasons
-- noRuntimeProofBehavior
+Do not add new status values.
 
-Allowed status values:
+Do not change result shape.
 
-- intake_ready
-- blocked
+Do not change intake gate ids.
 
-Rules:
+Do not change blocking behavior.
 
-- intake_ready requires no openIntakeIssueIds
-- blocked requires at least one blocking reason
-- scaffoldInput must be a ProjectDevelopmentControlledActiveIntegrationScaffoldInput
-- scaffoldInput.scaffoldVersion must remain 0.60
-- noRuntimeProofBehavior must be true
+Do not change scaffold input shape.
 
-6. Required Gate Checks
+Do not change observation kind handling.
 
-The intake should check:
+Do not change mapping target handling.
 
-- host envelope is compact
-- readiness result is ready and has no open, blocking, or deferred issues
-- invocation input validates to invocation_ready
-- replay input validates to replay_ready
-- scaffold mode is controlled_metadata_only
-- observation batch identity matches invocation input
-- scaffold mapping only points to known observations
-- rawContentAllowed is false throughout
-- noRuntimeProofBehavior is true throughout
+Do not change benchmark totals.
 
-Blocking conditions:
+6. Required Tests
 
-- bad intake version
-- invalid timestamp
-- noncompact envelope id
-- readiness not ready
-- invocation validation blocked
-- replay validation blocked
-- scaffold mode wrong
-- observation batch identity mismatch
-- duplicate observation ids
-- raw content allowed
-- mapping unknown observation id
-- noRuntimeProofBehavior false
+Add or update focused tests proving:
 
-7. Required Tests
-
-Add focused tests proving:
-
-- intake version is 0.61
-- valid compact envelope returns intake_ready
-- returned scaffoldInput can be passed to v0.60 scaffold and produce scaffold_ready
-- bad intake version rejected
-- invalid createdAt rejected
-- noncompact envelope id produces blocked
-- readiness deferred produces blocked
-- readiness blocked produces blocked
-- invocation input blocked produces blocked
-- replay input blocked produces blocked
-- scaffold mode wrong produces blocked
-- observation batch invocationId mismatch produces blocked
-- observation batch sessionId mismatch produces blocked
-- observation batch runId mismatch produces blocked
-- observation batch loopId mismatch produces blocked
-- duplicate observation ids produces blocked
-- observation rawContentAllowed true produces blocked
-- observation present and status mismatch produces blocked
-- mapping unknown observation id produces blocked
-- mapping rawContentAllowed true produces blocked
-- noRuntimeProofBehavior false produces blocked
+- intake version remains 0.61
+- ready path still returns intake_ready
+- returned scaffoldInput still produces scaffold_ready in v0.60 scaffold
+- observationBatch.rawContentAllowed true produces blocked
+- scaffoldMapping.batchId mismatch produces blocked
+- existing readiness blocked tests remain covered
+- existing invocation blocked tests remain covered
+- existing replay blocked tests remain covered
+- existing observation identity mismatch tests remain covered
+- existing duplicate observation id test remains covered
+- existing observation item rawContentAllowed test remains covered
+- existing mapping unknown observation id test remains covered
+- existing mapping rawContentAllowed test remains covered
 - tests do not read ignored generated benchmark artifacts
 - tests do not import or run benchmark runners as hidden setup
 - benchmark totals remain stable
-- intake metadata excluded from tracked proof surface fixture
+- direction docs still identify v0.61 as Controlled Scaffold Adapter Intake
 - intake does not mutate input
 
-8. Direction Docs
+7. Proof Surface
 
-Update direction docs with v0.61.
+No new proof surface fixture is required.
 
-The direction docs should identify:
+Keep existing proof-surface exclusion tests passing.
 
-- v0.60 as Minimal Controlled Active Integration Scaffold
-- v0.61 as Controlled Scaffold Adapter Intake
-
-Do not broadly rewrite docs.
-
-Make clear v0.61 is adapter-owned compact intake.
-
-Make clear it still does not execute commands, scan directories, read project files, or authorize production runtime integration.
-
-9. Proof Surface Exclusion
-
-Use the tracked proof surface fixture added in v0.50.
+Do not weaken forbidden id coverage.
 
 Do not read test/benchmark/generated.
 
-Forbidden ids should include:
-
-- controlled scaffold intake version
-- controlled active integration scaffold version
-- runtime safety readiness version
-- host adapter invocation version
-- active integration replay harness version
-- envelope id
-- intake gate ids
-- open intake issue ids
-- blocking reason ids
-- observation batch id
-- observation ids
-- mapping id
-- invocation id
-- session id
-- run id
-- loop id
-
-Verify absence from:
-
-- ledger evidenceRegistry
-- ledger evidenceBindings
-- context bundle evidenceCards
-- context bundle requiredEvidence
-
-10. Verification
+8. Verification
 
 Before completion, run:
 
@@ -281,10 +179,10 @@ All commands must pass.
 
 If any command fails, fix it and rerun the required verification list.
 
-11. Commit
+9. Commit
 
-Commit only after all required adapter intake work is implemented and all verification commands pass.
+Commit only after all required test cleanup work is implemented and all verification commands pass.
 
 The final worktree and index must be clean after commit.
 
-Use a concise v0.61 controlled scaffold adapter intake commit message.
+Use a concise v0.61.1 controlled scaffold adapter intake test cleanup commit message.

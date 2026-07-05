@@ -461,6 +461,13 @@ describe("v0.61 - controlled scaffold adapter intake", () => {
       issueId: "observation_batch_compact"
     },
     {
+      name: "observation batch raw content allowed",
+      mutate: (input) => {
+        input.hostEnvelope.observationBatch.rawContentAllowed = true;
+      },
+      issueId: "observation_batch_compact"
+    },
+    {
       name: "duplicate observation ids",
       mutate: (input) => {
         input.hostEnvelope.observationBatch.observations[1]!.observationId =
@@ -486,6 +493,13 @@ describe("v0.61 - controlled scaffold adapter intake", () => {
       name: "mapping unknown observation id",
       mutate: (input) => {
         input.hostEnvelope.scaffoldMapping.observationIds = ["missing_observation"];
+      },
+      issueId: "scaffold_mapping_compact"
+    },
+    {
+      name: "mapping batchId mismatch",
+      mutate: (input) => {
+        input.hostEnvelope.scaffoldMapping.batchId = "other_batch";
       },
       issueId: "scaffold_mapping_compact"
     },
