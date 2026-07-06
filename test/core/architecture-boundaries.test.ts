@@ -354,7 +354,7 @@ describe("architecture boundary tests", () => {
 
     // src/contracts must not import src/policy
     for (const f of contractsFiles) {
-      await checkForbiddenImport(f, /\bpolicy\b/g, "Contracts must not import policy");
+      await checkForbiddenImport(f, /(^|\/|\.\.\/)policy\//g, "Contracts must not import policy");
     }
 
     // src/policy must not import src/adapters
@@ -402,7 +402,7 @@ describe("architecture boundary tests", () => {
     `;
     const imports = extractImports(badCode);
     const coreRegex = /\bcore\b/;
-    const policyRegex = /\bpolicy\b/;
+    const policyRegex = /(^|\/|\.\.\/)policy\//;
     
     expect(imports.some(path => coreRegex.test(path))).toBe(true);
     expect(imports.some(path => policyRegex.test(path))).toBe(true);
@@ -419,7 +419,7 @@ describe("architecture boundary tests", () => {
   it("catches policy imports in contracts layer", () => {
     const badCode = `import { something } from "../policy/forbidden.js";`;
     const imports = extractImports(badCode);
-    const policyRegex = /\bpolicy\b/;
+    const policyRegex = /(^|\/|\.\.\/)policy\//;
 
     expect(imports.some(path => policyRegex.test(path))).toBe(true);
   });

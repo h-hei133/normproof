@@ -34,7 +34,7 @@ const REQUIRED_SECTIONS = [
   "Self-development Dogfood Scenario",
   "Active Integration Decision And Design Chain",
   "Controlled Scaffold Chain",
-  "Project-development Metadata Chain v0.72-v0.80",
+  "Project-development Metadata Chain v0.72-v0.81",
   "Context Budget And Compact Delta Policy",
   "Norm Source Contracts",
   "Data-analysis Source Pack",
@@ -110,6 +110,9 @@ const REQUIRED_IMPLEMENTED_SURFACES = [
   "ProjectDevelopmentDeterministicDiffEvidencePolicyContract",
   "ProjectDevelopmentDeterministicDiffEvidenceReadinessBuilder",
   "ProjectDevelopmentDeterministicDiffEvidencePolicyAudit",
+  "ProjectDevelopmentVerificationCommandObservationPolicyContract",
+  "ProjectDevelopmentVerificationCommandObservationReadinessBuilder",
+  "ProjectDevelopmentVerificationCommandObservationPolicyAudit",
   "ProjectDevelopmentProfileSourceAlignmentProposal",
   "ProjectDevelopmentProfileSourceAlignmentAuditResult",
   "ProjectDevelopmentSourceBackedDogfoodScenarioV2"
@@ -154,7 +157,7 @@ const METADATA_PROOF_BOUNDARIES = [
 ] as const;
 
 const METADATA_CHAIN_COVERAGE = [
-  "The v0.72 through v0.80 chain is the current project-development feedback metadata chain",
+  "The v0.72 through v0.81 chain is the current project-development feedback metadata chain",
   "ProjectDevelopmentHostResumeProtocolContract",
   "ProjectDevelopmentHostResumeResponseConsistencyAudit",
   "ProjectDevelopmentHostObservationIntakeContract",
@@ -176,9 +179,14 @@ const METADATA_CHAIN_COVERAGE = [
   "ProjectDevelopmentDeterministicDiffEvidencePolicyContract",
   "ProjectDevelopmentDeterministicDiffEvidenceReadinessBuilder",
   "ProjectDevelopmentDeterministicDiffEvidencePolicyAudit",
+  "ProjectDevelopmentVerificationCommandObservationPolicyContract",
+  "ProjectDevelopmentVerificationCommandObservationReadinessBuilder",
+  "ProjectDevelopmentVerificationCommandObservationPolicyAudit",
   "finalCanFinalize",
   "metadata verifier cannot finalize completion",
   "metadata cannot validate real diff",
+  "metadata cannot execute command",
+  "metadata cannot validate command output",
   "metadata cannot close obligations",
   "metadata cannot finalize completion"
 ] as const;
@@ -186,7 +194,7 @@ const METADATA_CHAIN_COVERAGE = [
 const CURRENT_PROGRESS_COVERAGE = [
   "proof kernel and sidecar runtime are the stable core",
   "review norm packs exist for the current software, data-analysis review, and paper-writing review domains",
-  "project-development feedback metadata chain is now extended through the deterministic diff evidence policy contract",
+  "project-development feedback metadata chain is now extended through the verification command observation policy contract",
   "benchmark totals remain stable at software `6/2/3/1` and cross-domain `23/4/18/1`",
   "production host resume runtime integration is not implemented",
   "proof-runtime controlled scaffold verifier is not implemented",
@@ -196,13 +204,13 @@ const CURRENT_PROGRESS_COVERAGE = [
 ] as const;
 
 const NEXT_DIRECTION_COVERAGE = [
-  "verification command observation policy contract",
-  "reuse the v0.80 diff readiness result as compact verification-readiness metadata",
+  "Continuous Integration status pointer policy contract",
+  "reuse the v0.81 command observation readiness result as compact Continuous Integration status-readiness metadata",
   "no file body reading",
   "no proof artifact writing",
   "no obligation closure",
-  "future file reader adapter only after verification command observation policy is locked",
-  "future command execution adapter only after verification command observation policy is locked",
+  "future file reader adapter only after Continuous Integration status pointer policy is locked",
+  "future command execution adapter only after verification command observation policy is consumed by proof-owned binding",
   "future diff validation adapter only after deterministic diff evidence policy is consumed by proof-owned binding",
   "future Continuous Integration status adapter only after declared status pointers are isolated",
   "production active runtime loop only after adapter safety and proof-owned handoff are complete"

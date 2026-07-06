@@ -47,6 +47,10 @@ import {
   type DeterministicDiffPointerDescriptor,
   type DeterministicDiffReadinessResult,
   type DeterministicDiffPolicyAuditResult,
+  type VerificationCommandObservationPolicy,
+  type VerificationCommandObservationDescriptor,
+  type VerificationCommandReadinessResult,
+  type VerificationCommandPolicyAuditResult,
   type ReadOnlyWorkspaceInventoryAdapterPolicy,
   type ReadOnlyWorkspaceInventoryAdapterRequest,
   type ReadOnlyWorkspaceInventoryAdapterResult,
@@ -124,6 +128,10 @@ type _DeterministicDiffEvidencePolicyExport = HasExport<DeterministicDiffEvidenc
 type _DeterministicDiffPointerDescriptorExport = HasExport<DeterministicDiffPointerDescriptor>;
 type _DeterministicDiffReadinessResultExport = HasExport<DeterministicDiffReadinessResult>;
 type _DeterministicDiffPolicyAuditResultExport = HasExport<DeterministicDiffPolicyAuditResult>;
+type _VerificationCommandObservationPolicyExport = HasExport<VerificationCommandObservationPolicy>;
+type _VerificationCommandObservationDescriptorExport = HasExport<VerificationCommandObservationDescriptor>;
+type _VerificationCommandReadinessResultExport = HasExport<VerificationCommandReadinessResult>;
+type _VerificationCommandPolicyAuditResultExport = HasExport<VerificationCommandPolicyAuditResult>;
 type _ControlledScaffoldIntakeInputExport = HasExport<ControlledScaffoldIntakeInput>;
 type _ControlledScaffoldRuntimeRunResultExport = HasExport<ControlledScaffoldRuntimeRunResult>;
 type _ControlledScaffoldResumeInputExport = HasExport<ControlledScaffoldResumeInput>;
@@ -204,6 +212,9 @@ const IMPLEMENTED_CAPABILITIES = [
   "deterministic diff evidence policy contract",
   "deterministic diff evidence readiness builder",
   "deterministic diff evidence policy audit",
+  "verification command observation policy contract",
+  "verification command observation readiness builder",
+  "verification command observation policy audit",
   "ControlledScaffoldIntake",
   "ControlledScaffoldRuntimeRun",
   "ControlledScaffoldResume",

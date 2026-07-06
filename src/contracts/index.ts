@@ -565,6 +565,33 @@ export {
 } from "./proof/project-development-feedback/deterministic-diff-evidence-policy-contracts/index.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_VERIFICATION_COMMAND_OBSERVATION_POLICY_VERSION,
+  VERIFICATION_COMMAND_OBSERVATION_POLICY_CONTRACT_NAME,
+  type VerificationCommandObservationReadinessStatus,
+  type VerificationCommandObservationPolicyAuditStatus,
+  type VerificationCommandClass,
+  type VerificationCommandObservationStatus,
+  type VerificationCommandDescriptorReadinessStatus,
+  type VerificationCommandBlockedReason,
+  type VerificationCommandExpectedAuthority,
+  type VerificationCommandPointerKind,
+  type VerificationCommandObservationPolicy,
+  type VerificationCommandObservationDescriptor,
+  type VerificationCommandReadinessResult,
+  type VerificationCommandPolicyAuditResult,
+  validateVerificationCommandObservationPolicy,
+  validateVerificationCommandObservationDescriptor,
+  validateVerificationCommandReadinessResult,
+  validateVerificationCommandPolicyAuditResult,
+  parseVerificationCommandObservationPolicyText,
+  parseVerificationCommandObservationDescriptorText,
+  parseVerificationCommandReadinessResultText,
+  parseVerificationCommandPolicyAuditResultText,
+  buildVerificationCommandReadiness,
+  auditVerificationCommandObservationPolicy
+} from "./proof/project-development-feedback/verification-command-observation-policy-contracts/index.js";
+
+export {
   PROJECT_DEVELOPMENT_FEEDBACK_ACTIVE_INTEGRATION_REPLAY_HARNESS_VERSION,
   type ActiveIntegrationReplayStatus,
   type ActiveIntegrationReplayEventKind,
