@@ -158,6 +158,7 @@ Allowed current levels: `proof-runtime`, `contract-level`, `test-harness`, `meta
 | Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
 | --- | --- | --- | --- | --- | --- | --- |
 | production active runtime loop | none | not-implemented | not implemented | No production active runtime loop exists. | No proof-surface role. | Build only after an approved contract expands runtime ownership. |
+| read-only workspace inventory adapter contract | none | not-implemented | not implemented | No read-only workspace inventory adapter contract exists yet. | No proof-surface role. | Next direction after v0.76: define compact inventory pointer metadata with path containment, no file body reading, no proof artifact writing, and no obligation closure. |
 | real command execution adapter | none | not-implemented | not implemented | No real command execution adapter exists for project-development feedback. | No proof-surface role. | Do not treat adapter-shell harnesses as command execution. |
 | real file scanning adapter | none | not-implemented | not implemented | No real file scanning adapter exists for project-development feedback. | No proof-surface role. | Keep file state outside controlled scaffold metadata. |
 | real file reading adapter | none | not-implemented | not implemented | No real file reading adapter exists for project-development feedback. | No proof-surface role. | Evidence content loading remains owned by existing proof paths. |

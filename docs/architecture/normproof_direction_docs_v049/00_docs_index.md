@@ -3,6 +3,8 @@
 状态：v0.49 之后
 用途：固定接下来一段开发方向，避免继续走一步看一步。
 
+Historical status note as of 2026-07-06: this v0.49 document set is retained as an old planning snapshot. Several planned items in this set have since been completed or superseded by later project-development feedback metadata work. Use `docs/architecture/current-implementation-system-map.md` and `docs/architecture/project-development-feedback-capability-map.md` for the current technical solution status.
+
 这组文档回答四个问题：
 
 1. NormProof 现在到底要解决什么问题。

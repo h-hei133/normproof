@@ -50,7 +50,7 @@ The current proof truth surfaces are `verdict.json` and `ledger.json`.
 
 `src/core/proof-ledger.ts`, `src/core/evidence-registry.ts`, `src/core/evidence-binding.ts`, `src/core/proof-gaps.ts`, and `src/core/verdict-aggregator.ts` own the proof accounting mechanics. `src/contracts/artifacts/artifact-contracts.ts` validates public artifact shapes and locked artifact names.
 
-feedback metadata is not proof evidence. controlled scaffold metadata is not proof evidence. source-pack metadata is not proof evidence. alignment metadata is not proof evidence. context budget metadata is not proof evidence. dogfood v2 metadata is not proof evidence. context bundle metadata is not proof evidence. norm-review-result metadata is not proof evidence. feedback-to-norm-proposal metadata is not proof evidence. sidecar-result metadata is not proof evidence.
+feedback metadata is not proof evidence. controlled scaffold metadata is not proof evidence. source-pack metadata is not proof evidence. alignment metadata is not proof evidence. context budget metadata is not proof evidence. dogfood v2 metadata is not proof evidence. bridge plan metadata is not proof evidence. pointer descriptor metadata is not proof evidence. metadata verifier output is not proof evidence. context bundle metadata is not proof evidence. norm-review-result metadata is not proof evidence. feedback-to-norm-proposal metadata is not proof evidence. sidecar-result metadata is not proof evidence. metadata verifier cannot finalize completion.
 
 ## Core Sidecar Proof Kernel
 
@@ -527,6 +527,26 @@ Current resume behavior:
 
 Controlled scaffold tests also guard that runtime and policy source do not access project files, do not execute commands, and do not mention public proof artifact output names.
 
+## Project-development Metadata Chain v0.72-v0.76
+
+The v0.72 through v0.76 chain is the current project-development feedback metadata chain. It is `contract-level`, `metadata-only`, and `test-harness`; it is not production active runtime loop behavior and it is not proof evidence.
+
+| Capability | Version | Owning files | Level | Current boundary |
+| --- | --- | --- | --- | --- |
+| `ProjectDevelopmentHostResumeProtocolContract` | `0.72` | `src/contracts/proof/project-development-feedback/host-resume-protocol-contracts/index.ts`, `test/contracts/project-development-feedback-host-resume-protocol-contracts.test.ts` | contract-level | Validates compact resume session, instruction, response, and projected result metadata. It is not a real host resume protocol. |
+| `ProjectDevelopmentHostResumeResponseConsistencyAudit` | `0.73` | `src/contracts/proof/project-development-feedback/host-resume-protocol-contracts/index.ts`, `test/contracts/project-development-feedback-host-resume-protocol-contracts.test.ts` | contract-level | Audits response status and item-status consistency without becoming a runtime verifier. |
+| `ProjectDevelopmentHostObservationIntakeContract` | `0.73` | `src/contracts/proof/project-development-feedback/host-observation-intake-contracts/index.ts`, `test/contracts/project-development-feedback-host-observation-intake-contracts.test.ts` | contract-level | Validates compact host-declared observations and evidence ids. It does not execute commands, scan files, read files, validate diffs, or invoke Continuous Integration. |
+| `ProjectDevelopmentHostObservationIntakeConsistencyAudit` | `0.74` | `src/contracts/proof/project-development-feedback/host-observation-intake-contracts/index.ts`, `test/contracts/project-development-feedback-host-observation-intake-contracts.test.ts` | contract-level | Audits observation status and item-status consistency without rejecting normal metadata states. |
+| `ProjectDevelopmentWorkspaceObservationDesignContract` | `0.74` | `src/contracts/proof/project-development-feedback/workspace-observation-design-contracts/index.ts`, `test/contracts/project-development-feedback-workspace-observation-design-contracts.test.ts` | contract-level | Defines compact policy, request, inventory item, and dry-run result metadata. It does not read workspace state. |
+| `ProjectDevelopmentWorkspaceObservationDryRunAudit` | `0.74` | `src/contracts/proof/project-development-feedback/workspace-observation-design-contracts/index.ts`, `test/contracts/project-development-feedback-workspace-observation-design-contracts.test.ts` | metadata-only | Checks declared inventory metadata against declared policy and request metadata. It is not a real workspace adapter. |
+| `ProjectDevelopmentEvidenceAdapterBridgePlanContract` | `0.75` | `src/contracts/proof/project-development-feedback/evidence-adapter-bridge-plan-contracts/index.ts`, `test/contracts/project-development-feedback-evidence-adapter-bridge-plan-contracts.test.ts` | contract-level | Validates compact proposed evidence pointer plan metadata. It does not bind proof evidence. |
+| `ProjectDevelopmentEvidenceAdapterBridgePlanBuilder` | `0.75` | `src/contracts/proof/project-development-feedback/evidence-adapter-bridge-plan-contracts/index.ts`, `test/contracts/project-development-feedback-evidence-adapter-bridge-plan-contracts.test.ts` | metadata-only | Projects host observation and workspace dry-run metadata into future evidence pointer plans. Ready items still require future sidecar evidence before proof binding. |
+| `ProjectDevelopmentEvidenceAdapterBridgePlanAudit` | `0.75` | `src/contracts/proof/project-development-feedback/evidence-adapter-bridge-plan-contracts/index.ts`, `test/contracts/project-development-feedback-evidence-adapter-bridge-plan-contracts.test.ts` | metadata-only | Checks bridge plan consistency and authority compatibility before any future proof-owned evidence handoff. |
+| `ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAudit` | `0.76` | `src/contracts/proof/project-development-feedback/evidence-adapter-bridge-plan-contracts/index.ts`, `test/contracts/project-development-feedback-evidence-adapter-bridge-plan-contracts.test.ts` | metadata-only | Checks pointer descriptor role, pointer kind, and target-link metadata. Pointer descriptor metadata is not proof evidence. |
+| `ControlledScaffoldMetadataVerifier` | `0.76` | `src/contracts/proof/project-development-feedback/controlled-scaffold-metadata-verifier-contracts/index.ts`, `test/contracts/project-development-feedback-controlled-scaffold-metadata-verifier-contracts.test.ts` | metadata-only | Verifies compact metadata links across resume, observation, workspace dry-run, bridge, and pointer descriptor metadata. `finalCanFinalize` remains false. |
+
+The controlled scaffold metadata verifier can return `verified`, `partial`, `blocked`, or `failed` metadata status. None of those statuses is a terminal proof verdict. The verifier does not write `verdict.json`, does not write `ledger.json`, does not write `context-bundle.json`, does not close obligations, and cannot finalize completion.
+
 ## Context Budget And Compact Delta Policy
 
 The context budget and compact delta policy is `contract-level`.
@@ -725,12 +745,54 @@ Benchmark totals are locked by tracked summaries and focused tests:
 
 Documentation and contract tests that check these totals read tracked summary JSON files. They must not read ignored generated benchmark artifacts and must not run benchmark runners as hidden setup.
 
+## Current Project Progress
+
+Current progress:
+
+- proof kernel and sidecar runtime are the stable core.
+- review norm packs exist for the current software, data-analysis review, and paper-writing review domains.
+- project-development feedback metadata chain is now closed through verifier.
+- the chain from host feedback contracts through packet builder, exchange harness, loop harness, adapter boundary, evidence handoff, adapter shell, dogfood scenarios, source packs, alignment, host resume, host observation, workspace dry-run, evidence bridge, pointer descriptor audit, and controlled scaffold metadata verifier remains non-proof metadata unless a future proof-owned handoff changes that boundary.
+- benchmark totals remain stable at software `6/2/3/1` and cross-domain `23/4/18/1`.
+
+Still not implemented:
+
+- real production active loop is not implemented.
+- real command execution adapter is not implemented.
+- real file scanning adapter is not implemented.
+- real file reading adapter is not implemented.
+- real diff validation adapter is not implemented.
+- real Continuous Integration invocation is not implemented.
+- feedback metadata as proof evidence is not implemented.
+- controlled scaffold metadata as proof evidence is not implemented.
+- full database-development source pack is not implemented.
+- full academic-research source pack is not implemented.
+- full reverse-research source pack is not implemented.
+
+## Next Direction
+
+The safest next implementation direction after the v0.72 through v0.76 metadata chain is a read-only workspace inventory adapter contract. This direction is not implemented in this documentation task.
+
+Direction constraints:
+
+- define safety policy for path containment before any adapter behavior.
+- record inventory metadata only.
+- no file body reading.
+- no proof artifact writing.
+- no obligation closure.
+- future file reader adapter only after inventory safety is locked.
+- future command execution adapter only after evidence pointer handoff is proof-owned.
+- future diff validation adapter only after deterministic diff evidence policy exists.
+- future Continuous Integration status adapter only after declared status pointers are isolated.
+- production active runtime loop only after adapter safety and proof-owned handoff are complete.
+
 ## What Is Explicitly Not Implemented
 
 These are current `not-implemented` areas:
 
 - production active runtime loop
 - real host resume protocol
+- read-only workspace inventory adapter contract
 - real command execution adapter
 - real file scanning adapter
 - real file reading adapter
@@ -743,6 +805,8 @@ These are current `not-implemented` areas:
 - alignment metadata as proof evidence
 - dogfood v2 metadata as proof evidence
 - context budget metadata as proof evidence
+- metadata verifier output as proof evidence
+- metadata verifier completion finalization
 - full database-development source pack
 - full academic-research source pack
 - full reverse-research source pack

@@ -186,6 +186,7 @@ const IMPLEMENTED_CAPABILITIES = [
 
 const NOT_IMPLEMENTED_CAPABILITIES = [
   "production active runtime loop",
+  "read-only workspace inventory adapter contract",
   "real command execution adapter",
   "real file scanning adapter",
   "real file reading adapter",
@@ -244,7 +245,7 @@ async function readJson(path: string): Promise<Record<string, unknown>> {
   return JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
 }
 
-describe("v0.67 - project-development feedback capability map", () => {
+describe("project-development feedback capability map", () => {
   it("documents every required capability map section with the compact table contract", async () => {
     const map = await readFile(CAPABILITY_MAP_PATH, "utf8");
     const tableHeader =
@@ -274,6 +275,11 @@ describe("v0.67 - project-development feedback capability map", () => {
     for (const capability of NOT_IMPLEMENTED_CAPABILITIES) {
       expectCapabilityStatus(map, capability, "not implemented");
     }
+    expect(map).toContain("Next direction after v0.76");
+    expect(map).toContain("no file body reading");
+    expect(map).toContain("no proof artifact writing");
+    expect(map).toContain("no obligation closure");
+    expect(map).toContain("Metadata verifier output is not proof evidence and cannot finalize completion");
   });
 
   it("keeps capability map text free of reserved wording and raw content sentinels", async () => {

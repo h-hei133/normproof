@@ -34,6 +34,7 @@ const REQUIRED_SECTIONS = [
   "Self-development Dogfood Scenario",
   "Active Integration Decision And Design Chain",
   "Controlled Scaffold Chain",
+  "Project-development Metadata Chain v0.72-v0.76",
   "Context Budget And Compact Delta Policy",
   "Norm Source Contracts",
   "Data-analysis Source Pack",
@@ -43,6 +44,8 @@ const REQUIRED_SECTIONS = [
   "Source-backed Dogfood Scenario V2",
   "Capability Map Status",
   "Tests And Benchmark Guards",
+  "Current Project Progress",
+  "Next Direction",
   "What Is Explicitly Not Implemented",
   "Safe Next-use Rules"
 ] as const;
@@ -78,6 +81,17 @@ const REQUIRED_IMPLEMENTED_SURFACES = [
   "ProjectDevelopmentActiveIntegrationDecisionGate",
   "ProjectDevelopmentActiveIntegrationDesignProposal",
   "ProjectDevelopmentHostAdapterInvocationContract",
+  "ProjectDevelopmentHostResumeProtocolContract",
+  "ProjectDevelopmentHostResumeResponseConsistencyAudit",
+  "ProjectDevelopmentHostObservationIntakeContract",
+  "ProjectDevelopmentHostObservationIntakeConsistencyAudit",
+  "ProjectDevelopmentWorkspaceObservationDesignContract",
+  "ProjectDevelopmentWorkspaceObservationDryRunAudit",
+  "ProjectDevelopmentEvidenceAdapterBridgePlanContract",
+  "ProjectDevelopmentEvidenceAdapterBridgePlanBuilder",
+  "ProjectDevelopmentEvidenceAdapterBridgePlanAudit",
+  "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAudit",
+  "ControlledScaffoldMetadataVerifier",
   "ProjectDevelopmentActiveIntegrationReplayHarness",
   "ProjectDevelopmentRuntimeSafetyReadinessGate",
   "ProjectDevelopmentControlledActiveIntegrationScaffold",
@@ -94,6 +108,7 @@ const REQUIRED_IMPLEMENTED_SURFACES = [
 const NOT_IMPLEMENTED_AREAS = [
   "production active runtime loop",
   "real host resume protocol",
+  "read-only workspace inventory adapter contract",
   "real command execution adapter",
   "real file scanning adapter",
   "real file reading adapter",
@@ -106,6 +121,8 @@ const NOT_IMPLEMENTED_AREAS = [
   "alignment metadata as proof evidence",
   "dogfood v2 metadata as proof evidence",
   "context budget metadata as proof evidence",
+  "metadata verifier output as proof evidence",
+  "metadata verifier completion finalization",
   "full database-development source pack",
   "full academic-research source pack",
   "full reverse-research source pack"
@@ -116,12 +133,55 @@ const METADATA_PROOF_BOUNDARIES = [
   "alignment metadata is not proof evidence",
   "dogfood v2 metadata is not proof evidence",
   "context budget metadata is not proof evidence",
+  "bridge plan metadata is not proof evidence",
+  "pointer descriptor metadata is not proof evidence",
+  "metadata verifier output is not proof evidence",
   "feedback metadata is not proof evidence",
   "controlled scaffold metadata is not proof evidence",
   "context bundle metadata is not proof evidence",
   "norm-review-result metadata is not proof evidence",
   "feedback-to-norm-proposal metadata is not proof evidence",
   "sidecar-result metadata is not proof evidence"
+] as const;
+
+const METADATA_CHAIN_COVERAGE = [
+  "The v0.72 through v0.76 chain is the current project-development feedback metadata chain",
+  "ProjectDevelopmentHostResumeProtocolContract",
+  "ProjectDevelopmentHostResumeResponseConsistencyAudit",
+  "ProjectDevelopmentHostObservationIntakeContract",
+  "ProjectDevelopmentHostObservationIntakeConsistencyAudit",
+  "ProjectDevelopmentWorkspaceObservationDesignContract",
+  "ProjectDevelopmentWorkspaceObservationDryRunAudit",
+  "ProjectDevelopmentEvidenceAdapterBridgePlanContract",
+  "ProjectDevelopmentEvidenceAdapterBridgePlanBuilder",
+  "ProjectDevelopmentEvidenceAdapterBridgePlanAudit",
+  "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAudit",
+  "ControlledScaffoldMetadataVerifier",
+  "finalCanFinalize",
+  "metadata verifier cannot finalize completion"
+] as const;
+
+const CURRENT_PROGRESS_COVERAGE = [
+  "proof kernel and sidecar runtime are the stable core",
+  "review norm packs exist for the current software, data-analysis review, and paper-writing review domains",
+  "project-development feedback metadata chain is now closed through verifier",
+  "benchmark totals remain stable at software `6/2/3/1` and cross-domain `23/4/18/1`",
+  "real production active loop is not implemented",
+  "feedback metadata as proof evidence is not implemented",
+  "controlled scaffold metadata as proof evidence is not implemented"
+] as const;
+
+const NEXT_DIRECTION_COVERAGE = [
+  "read-only workspace inventory adapter contract",
+  "safety policy for path containment",
+  "no file body reading",
+  "no proof artifact writing",
+  "no obligation closure",
+  "future file reader adapter only after inventory safety is locked",
+  "future command execution adapter only after evidence pointer handoff is proof-owned",
+  "future diff validation adapter only after deterministic diff evidence policy exists",
+  "future Continuous Integration status adapter only after declared status pointers are isolated",
+  "production active runtime loop only after adapter safety and proof-owned handoff are complete"
 ] as const;
 
 const SIDECAR_RUNTIME_COVERAGE = [
@@ -209,6 +269,26 @@ describe("current implementation system map", () => {
 
     for (const boundary of METADATA_PROOF_BOUNDARIES) {
       expect(map).toContain(boundary);
+    }
+    expect(map).toContain("metadata verifier cannot finalize completion");
+  });
+
+  it("documents the v0.72 through v0.76 project-development metadata chain", async () => {
+    const map = await readFile(SYSTEM_MAP_PATH, "utf8");
+
+    for (const requiredText of METADATA_CHAIN_COVERAGE) {
+      expect(map).toContain(requiredText);
+    }
+  });
+
+  it("documents current progress and the safe next direction", async () => {
+    const map = await readFile(SYSTEM_MAP_PATH, "utf8");
+
+    for (const requiredText of CURRENT_PROGRESS_COVERAGE) {
+      expect(map).toContain(requiredText);
+    }
+    for (const requiredText of NEXT_DIRECTION_COVERAGE) {
+      expect(map).toContain(requiredText);
     }
   });
 
