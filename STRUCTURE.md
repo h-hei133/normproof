@@ -90,8 +90,8 @@ policy metadata, verification command observation policy metadata, and Continuou
 status pointer policy metadata. It does not implement real command execution, real file scanning, real file reading, real diff validation, or real Continuous Integration invocation.
 
 v0.83 begins minimal real observed workspace path metadata with a read-only inventory adapter. v0.84
-adds selected evidence reading after v0.83 inventory acceptance. v0.85 adds a proof-owned evidence binding candidate rule over v0.79-v0.84 compact metadata. These surfaces return compact
-metadata, byte counts, selected-read metadata, hash metadata, and candidate metadata only. They do
+adds selected evidence reading after v0.83 inventory acceptance. v0.85 adds a proof-owned evidence binding candidate rule over v0.79-v0.84 compact metadata. v0.86 adds a minimal active host feedback loop over v0.83-v0.85 metadata. These surfaces return compact
+metadata, byte counts, selected-read metadata, hash metadata, candidate metadata, and feedback metadata only. They do
 not perform bulk file reading, execute commands, validate real diff content, invoke Continuous
 Integration, bind proof evidence, write ledger, close obligations, or finalize completion.
 
@@ -101,9 +101,9 @@ report.md, run-trace.jsonl, context-bundle.json, norm-review-result.json,
 feedback-to-norm-proposal.json, and sidecar-result.json stay non-truth projection, diagnostic,
 audit, advisory, or command-envelope artifacts.
 
-The next documented direction is a minimal active host feedback loop. It is not real Continuous
+The next documented direction is a proof-owned binding dry run. It is not real Continuous
 Integration invocation, command execution, real diff validation, ledger writing, or obligation
-closure. selected-read metadata, candidate metadata, and hashes are not proof evidence.
+closure. selected-read metadata, candidate metadata, feedback metadata, and hashes are not proof evidence.
 
 ## File Naming And Split Rules
 

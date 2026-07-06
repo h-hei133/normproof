@@ -217,6 +217,7 @@ const IMPLEMENTED_CAPABILITIES = [
   "minimal real read-only workspace inventory adapter",
   "selected evidence reader adapter",
   "proof-owned evidence binding candidate rule",
+  "minimal active host feedback loop",
   "proof-owned evidence pointer handoff contract",
   "proof-owned evidence pointer handoff builder",
   "proof-owned evidence pointer handoff audit",
@@ -351,7 +352,7 @@ describe("project-development feedback capability map", () => {
     expect(map).toContain("not command execution");
     expect(map).toContain("proof-owned evidence binding");
     expect(map).toContain("not ledger writing");
-    expect(map).toContain("minimal active host feedback loop");
+    expect(map).toContain("proof-owned binding dry run");
   });
 
   it("keeps capability map text free of reserved wording and raw content sentinels", async () => {

@@ -495,7 +495,7 @@ describe("v0.80 - project development feedback deterministic diff evidence polic
       expectCapabilityStatus(capabilityMap, capability, "not implemented");
     }
 
-    expect(systemMap).toContain("v0.72-v0.85");
+    expect(systemMap).toContain("v0.72-v0.86");
     expect(systemMap).toContain("ProjectDevelopmentProofOwnedEvidencePointerHandoffUpstreamConsistencyAudit");
     expect(systemMap).toContain("ProjectDevelopmentDeterministicDiffEvidencePolicyContract");
     expect(systemMap).toContain("ProjectDevelopmentDeterministicDiffEvidenceReadinessBuilder");

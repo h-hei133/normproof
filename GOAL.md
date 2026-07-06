@@ -1,8 +1,8 @@
-# v0.85 Goal: Proof-Owned Evidence Binding Candidate Rule
+# v0.86 Goal: Minimal Active Host Feedback Loop
 
-NormProof v0.85 should add a proof-owned evidence binding candidate rule for project-development feedback.
+NormProof v0.86 should add a minimal active host feedback loop for project-development feedback.
 
-This milestone consumes real observed adapter output from v0.83 and v0.84.
+This milestone connects the real observed-state chain from v0.83 through v0.85.
 
 It does not bind proof evidence.
 
@@ -14,117 +14,151 @@ It does not finalize completion.
 
 ## Purpose
 
-v0.83 observes real workspace path metadata.
+v0.83 observes requested workspace path metadata.
 
-v0.84 reads selected evidence files and returns compact byte and hash metadata.
+v0.84 reads selected evidence and returns compact byte and hash metadata.
 
-v0.85 should decide which selected evidence outputs are eligible to become proof-owned binding candidates.
+v0.85 classifies selected-read metadata into proof-owned binding candidates.
 
-A candidate is not proof evidence.
+v0.86 should turn those candidate results into host-facing loop decisions.
 
-A candidate only explains whether a selected evidence pointer is ready for future proof-owned binding review, waiting for evidence, blocked by policy, or failed metadata checks.
+The loop should produce compact feedback that tells the host whether to repair, continue, or stop.
 
 ## Required Implementation
 
-Add a focused contract under project-development feedback contracts.
+Add a focused adapter-level loop.
 
 Suggested source path:
 
-src/contracts/proof/project-development-feedback/proof-owned-evidence-binding-candidate-contracts/index.ts
+src/adapters/project-development-feedback/minimal-active-host-feedback-loop/index.ts
 
 Suggested test path:
 
-test/contracts/project-development-feedback-proof-owned-evidence-binding-candidate-contracts.test.ts
+test/adapters/project-development-feedback-minimal-active-host-feedback-loop.test.ts
 
-Export the new public surface from src/contracts/index.ts.
+Suggested fixture path:
 
-Reuse existing validators where possible.
+test/fixtures/project-development-feedback/minimal-active-host-feedback-loop/
 
-Expected inputs:
+Reuse existing v0.83, v0.84, and v0.85 functions.
 
-- v0.79 proof-owned handoff metadata
-- v0.80 diff policy readiness metadata
-- v0.81 command observation readiness metadata
-- v0.82 Continuous Integration status readiness metadata
-- v0.83 inventory result metadata
-- v0.84 selected evidence read result metadata
+Do not duplicate inventory reading, selected evidence reading, or candidate classification logic.
 
-Expected output:
+Expected loop input:
 
-- candidate policy
-- candidate descriptor
-- candidate result
-- candidate audit
-- validators
-- parsers
-- pure builder
-- pure audit
+- loopRunId
+- workspaceBasePath
+- hostStepId
+- hostStepKind
+- requestedPaths
+- selectedEvidenceRequests
+- inventoryPolicy
+- inventoryRequest
+- selectedEvidencePolicy
+- bindingCandidatePolicy
+- upstreamMetadata
+- createdAt
 
-Candidate statuses:
+Allowed hostStepKind values:
 
-- ready_for_binding_review
-- waiting_for_evidence
-- blocked_by_policy
-- failed_metadata_check
+- work_step
+- repair_step
+- finalization_attempt
 
-Required safety flags:
+Expected loop output:
 
-- canBindNow false
+- loopResultId
+- loopRunId
+- hostStepId
+- status
+- nextAction
+- inventoryResultId
+- selectedReadResultId
+- candidateResultId
+- repairItems
+- continueAllowed
+- finalizationAllowed false
+- canBindToProof false
 - canWriteLedger false
 - canCloseObligations false
 - rawContentAllowed false
-- selectedReadHashIsProof false
-- currentBehaviorUnchanged true
-- proofSurfaceBehaviorUnchanged true
-- noRuntimeProofBehavior true
+
+Allowed status values:
+
+- continue_allowed
+- repair_required
+- blocked
+- failed
+
+Allowed nextAction values:
+
+- continue
+- repair
+- stop
 
 ## Required Rules
 
-A candidate may be ready only when:
+Return continue_allowed when every candidate is ready_for_binding_review.
 
-- source handoff metadata is ready
-- selected evidence read status is accepted
-- selected evidence hash metadata is present
-- inventory source link matches
-- target evidence id matches expected input
-- authority is A0 or A1
-- no raw content is present
-- all boundary flags are safe
+Return repair_required when any candidate is waiting_for_evidence.
 
-A candidate must wait when:
+Return blocked when any candidate is blocked_by_policy.
 
-- selected evidence is missing
-- selected evidence is oversized
-- upstream metadata is waiting
-- required selected read metadata is absent
+Return failed when any candidate is failed_metadata_check or any compact input validation fails.
 
-A candidate must be blocked when:
+Return blocked for finalization_attempt unless there are no waiting, blocked, or failed candidates.
 
-- selected evidence is denied
-- selected evidence kind is not allowed
-- inventory item is not accepted
-- authority is A2, A3, or A4
-- policy blocks the candidate
+Repair items should be compact and actionable:
 
-A candidate must fail when:
+- missing selected evidence
+- oversized selected evidence
+- denied selected evidence
+- source link mismatch
+- target evidence mismatch
+- authority not allowed
+- hash mismatch
+- unsafe metadata
 
-- selected evidence has hash mismatch
-- source links do not match
-- duplicate candidate ids exist
-- duplicate target evidence ids exist
-- unsafe metadata appears
-- raw content appears
-- boundary flags are unsafe
+The loop must not return raw file content.
+
+The loop must not return snippets.
+
+The loop must not execute commands.
+
+The loop must not invoke Continuous Integration.
+
+The loop must not validate real diff content.
+
+## Tests
+
+Add focused tests for:
+
+- real fixture work_step returns repair_required when selected evidence is missing
+- real fixture repair_step returns continue_allowed after selected evidence is available
+- finalization_attempt is blocked while any blocker remains
+- hash mismatch returns failed
+- denied selected evidence returns blocked
+- A2, A3, A4 authority returns blocked
+- raw content is never returned
+- verdict.json, ledger.json, and context-bundle.json are not written
+- v0.83 inventory adapter is actually used
+- v0.84 selected evidence reader is actually used
+- v0.85 candidate builder and audit are actually used
+- capability map and system map are aligned
+- benchmark totals remain stable
+- new files and content avoid user specified reserved terms
 
 ## Documentation Updates
 
 Update current implementation system map.
 
-Add v0.85 to the project-development chain.
+Add v0.86 to the project-development chain.
 
 Update capability map.
 
-Mark proof-owned evidence binding candidate rule implemented.
+Mark minimal active host feedback loop implemented.
+
+Keep production active runtime loop not implemented.
 
 Keep proof-owned evidence binding not implemented.
 
@@ -132,54 +166,25 @@ Keep ledger writing not implemented.
 
 Keep obligation closure not implemented.
 
-Keep production active runtime loop not implemented.
-
-Update the next direction to minimal active host feedback loop.
+Update the next direction to proof-owned binding dry run.
 
 Update README.md and STRUCTURE.md only if needed.
 
-## Tests
-
-Add tests for:
-
-- valid policy, descriptor, result, audit, parsers
-- central exports
-- builder ready, waiting, blocked, failed
-- audit passed, partial, blocked, failed
-- accepted selected evidence creates ready candidate
-- missing selected evidence creates waiting candidate
-- denied selected evidence creates blocked candidate
-- hash mismatch creates failed candidate
-- A2, A3, A4 authority cannot be ready
-- duplicate candidate ids fail
-- duplicate target evidence ids fail
-- raw content is rejected
-- proof claim text is rejected
-- unsafe flags are rejected
-- selected-read hash is not proof evidence
-- capability map and system map are aligned
-- benchmark totals remain stable
-- new files and content avoid user specified reserved terms
-
 ## Boundaries
 
-Do not add a real proof binding layer.
+Do not add a production active runtime loop.
 
-Do not write verdict.json.
+Do not add command execution.
 
-Do not write ledger.json.
+Do not add Continuous Integration invocation.
 
-Do not write context-bundle.json.
+Do not add real diff validation.
 
-Do not read additional files.
+Do not add proof-owned evidence binding.
 
-Do not execute commands.
+Do not write proof artifacts.
 
-Do not invoke Continuous Integration.
-
-Do not validate real diff content.
-
-Do not change v0.83 or v0.84 behavior.
+Do not change v0.83, v0.84, or v0.85 semantics.
 
 Do not add large dependency.
 
