@@ -12,6 +12,7 @@ export const PROJECT_DEVELOPMENT_EVIDENCE_ADAPTER_BRIDGE_PLAN_CONTRACT_NAME =
   "project_development_evidence_adapter_bridge_plan" as const;
 export const PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_PLAN_VERSION = "0.75" as const;
 export const PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_PLAN_AUDIT_VERSION = "0.75" as const;
+export const PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_POINTER_DESCRIPTOR_AUDIT_VERSION = "0.76" as const;
 
 export type ProjectDevelopmentEvidenceAdapterBridgeObservationLinkAuditStatus =
   | "passed"
@@ -46,6 +47,13 @@ export type ProjectDevelopmentEvidenceAdapterBridgeProofBindingPolicy =
   | "future_sidecar_evidence_required";
 export type ProjectDevelopmentEvidenceAdapterBridgePlanStatus = "ready" | "partial" | "blocked" | "failed";
 export type ProjectDevelopmentEvidenceAdapterBridgeAuditStatus = "passed" | "partial" | "blocked" | "failed";
+export type ProjectDevelopmentEvidenceAdapterBridgePointerRole =
+  | "workspace_inventory_item"
+  | "artifact_metadata"
+  | "external_status_metadata"
+  | "human_approval_metadata"
+  | "not_applicable";
+export type ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditStatus = "passed" | "partial" | "blocked" | "failed";
 
 export type ProjectDevelopmentEvidenceAdapterBridgeInput = {
   contract: typeof PROJECT_DEVELOPMENT_EVIDENCE_ADAPTER_BRIDGE_PLAN_CONTRACT_NAME;
@@ -111,6 +119,33 @@ export type ProjectDevelopmentEvidenceAdapterBridgeAuditResult = {
   noRuntimeProofBehavior: true;
 };
 
+export type ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor = {
+  descriptorId: string;
+  bridgeItemId: string;
+  sourceObservationId: string;
+  pointerKind: ProjectDevelopmentEvidenceAdapterBridgePointerKind;
+  pointerRole: ProjectDevelopmentEvidenceAdapterBridgePointerRole;
+  pointerId: string;
+  targetInventoryItemId: string;
+  targetArtifactId: string;
+  targetExternalStatusId: string;
+  targetHumanApprovalId: string;
+  rawContentAllowed: false;
+};
+
+export type ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult = {
+  auditVersion: typeof PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_POINTER_DESCRIPTOR_AUDIT_VERSION;
+  status: ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditStatus;
+  checkedDescriptorIds: string[];
+  missingDescriptorBridgeItemIds: string[];
+  mismatchedPointerKindIds: string[];
+  invalidPointerRoleIds: string[];
+  unlinkedTargetIds: string[];
+  currentBehaviorUnchanged: true;
+  proofSurfaceBehaviorUnchanged: true;
+  noRuntimeProofBehavior: true;
+};
+
 const COMPACT_IDENTIFIER = /^[a-z][a-z0-9_-]*$/;
 const ISO_TIMESTAMP_WITH_TZ = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
 
@@ -170,6 +205,31 @@ const AUDIT_KEYS = new Set([
   "unacceptedInventoryItemIds",
   "authorityMismatchItemIds",
   "invalidProofBindingItemIds",
+  "currentBehaviorUnchanged",
+  "proofSurfaceBehaviorUnchanged",
+  "noRuntimeProofBehavior"
+]);
+const POINTER_DESCRIPTOR_KEYS = new Set([
+  "descriptorId",
+  "bridgeItemId",
+  "sourceObservationId",
+  "pointerKind",
+  "pointerRole",
+  "pointerId",
+  "targetInventoryItemId",
+  "targetArtifactId",
+  "targetExternalStatusId",
+  "targetHumanApprovalId",
+  "rawContentAllowed"
+]);
+const POINTER_DESCRIPTOR_AUDIT_KEYS = new Set([
+  "auditVersion",
+  "status",
+  "checkedDescriptorIds",
+  "missingDescriptorBridgeItemIds",
+  "mismatchedPointerKindIds",
+  "invalidPointerRoleIds",
+  "unlinkedTargetIds",
   "currentBehaviorUnchanged",
   "proofSurfaceBehaviorUnchanged",
   "noRuntimeProofBehavior"
@@ -241,6 +301,19 @@ const VALID_PROOF_BINDING_POLICIES: ProjectDevelopmentEvidenceAdapterBridgeProof
 ];
 const VALID_PLAN_STATUSES: ProjectDevelopmentEvidenceAdapterBridgePlanStatus[] = ["ready", "partial", "blocked", "failed"];
 const VALID_AUDIT_STATUSES: ProjectDevelopmentEvidenceAdapterBridgeAuditStatus[] = ["passed", "partial", "blocked", "failed"];
+const VALID_POINTER_ROLES: ProjectDevelopmentEvidenceAdapterBridgePointerRole[] = [
+  "workspace_inventory_item",
+  "artifact_metadata",
+  "external_status_metadata",
+  "human_approval_metadata",
+  "not_applicable"
+];
+const VALID_POINTER_DESCRIPTOR_AUDIT_STATUSES: ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditStatus[] = [
+  "passed",
+  "partial",
+  "blocked",
+  "failed"
+];
 
 function requireObj(value: unknown, name: string): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error(`${name} must be object`);
@@ -313,6 +386,16 @@ function requireVersion(value: unknown, name: string): typeof PROJECT_DEVELOPMEN
 function requireAuditVersion(value: unknown, name: string): typeof PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_PLAN_AUDIT_VERSION {
   if (value !== PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_PLAN_AUDIT_VERSION) throw new Error(`${name} has unsupported auditVersion`);
   return PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_PLAN_AUDIT_VERSION;
+}
+
+function requirePointerDescriptorAuditVersion(
+  value: unknown,
+  name: string
+): typeof PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_POINTER_DESCRIPTOR_AUDIT_VERSION {
+  if (value !== PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_POINTER_DESCRIPTOR_AUDIT_VERSION) {
+    throw new Error(`${name} has unsupported auditVersion`);
+  }
+  return PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_POINTER_DESCRIPTOR_AUDIT_VERSION;
 }
 
 function requireIsoTimestampWithTz(value: unknown, name: string): string {
@@ -613,6 +696,98 @@ export function validateProjectDevelopmentEvidenceAdapterBridgePlanAuditResult(
       "ProjectDevelopmentEvidenceAdapterBridgeAuditResult.proofSurfaceBehaviorUnchanged"
     ),
     noRuntimeProofBehavior: requireTrue(obj.noRuntimeProofBehavior, "ProjectDevelopmentEvidenceAdapterBridgeAuditResult.noRuntimeProofBehavior")
+  };
+}
+
+export function validateProjectDevelopmentEvidenceAdapterBridgePointerDescriptor(
+  data: unknown
+): ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor {
+  const obj = requireObj(data, "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor");
+  assertCompactEnvelope(obj, "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor");
+  rejectUnknown(obj, POINTER_DESCRIPTOR_KEYS, "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor");
+  return {
+    descriptorId: requireCompactId(obj.descriptorId, "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor.descriptorId"),
+    bridgeItemId: requireCompactId(obj.bridgeItemId, "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor.bridgeItemId"),
+    sourceObservationId: requireCompactId(obj.sourceObservationId, "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor.sourceObservationId"),
+    pointerKind: requireEnum<ProjectDevelopmentEvidenceAdapterBridgePointerKind>(
+      obj.pointerKind,
+      VALID_POINTER_KINDS,
+      "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor.pointerKind"
+    ),
+    pointerRole: requireEnum<ProjectDevelopmentEvidenceAdapterBridgePointerRole>(
+      obj.pointerRole,
+      VALID_POINTER_ROLES,
+      "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor.pointerRole"
+    ),
+    pointerId: requireCompactId(obj.pointerId, "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor.pointerId"),
+    targetInventoryItemId: requireOptionalCompactId(
+      obj.targetInventoryItemId,
+      "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor.targetInventoryItemId"
+    ),
+    targetArtifactId: requireOptionalCompactId(
+      obj.targetArtifactId,
+      "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor.targetArtifactId"
+    ),
+    targetExternalStatusId: requireOptionalCompactId(
+      obj.targetExternalStatusId,
+      "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor.targetExternalStatusId"
+    ),
+    targetHumanApprovalId: requireOptionalCompactId(
+      obj.targetHumanApprovalId,
+      "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor.targetHumanApprovalId"
+    ),
+    rawContentAllowed: requireFalse(obj.rawContentAllowed, "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor.rawContentAllowed")
+  };
+}
+
+export function validateProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult(
+  data: unknown
+): ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult {
+  const obj = requireObj(data, "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult");
+  assertCompactEnvelope(obj, "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult");
+  rejectUnknown(obj, POINTER_DESCRIPTOR_AUDIT_KEYS, "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult");
+  return {
+    auditVersion: requirePointerDescriptorAuditVersion(
+      obj.auditVersion,
+      "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult.auditVersion"
+    ),
+    status: requireEnum<ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditStatus>(
+      obj.status,
+      VALID_POINTER_DESCRIPTOR_AUDIT_STATUSES,
+      "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult.status"
+    ),
+    checkedDescriptorIds: requireCompactIdArray(
+      obj.checkedDescriptorIds,
+      "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult.checkedDescriptorIds"
+    ),
+    missingDescriptorBridgeItemIds: requireCompactIdArray(
+      obj.missingDescriptorBridgeItemIds,
+      "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult.missingDescriptorBridgeItemIds"
+    ),
+    mismatchedPointerKindIds: requireCompactIdArray(
+      obj.mismatchedPointerKindIds,
+      "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult.mismatchedPointerKindIds"
+    ),
+    invalidPointerRoleIds: requireCompactIdArray(
+      obj.invalidPointerRoleIds,
+      "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult.invalidPointerRoleIds"
+    ),
+    unlinkedTargetIds: requireCompactIdArray(
+      obj.unlinkedTargetIds,
+      "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult.unlinkedTargetIds"
+    ),
+    currentBehaviorUnchanged: requireTrue(
+      obj.currentBehaviorUnchanged,
+      "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult.currentBehaviorUnchanged"
+    ),
+    proofSurfaceBehaviorUnchanged: requireTrue(
+      obj.proofSurfaceBehaviorUnchanged,
+      "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult.proofSurfaceBehaviorUnchanged"
+    ),
+    noRuntimeProofBehavior: requireTrue(
+      obj.noRuntimeProofBehavior,
+      "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult.noRuntimeProofBehavior"
+    )
   };
 }
 
@@ -949,6 +1124,120 @@ export function auditProjectDevelopmentEvidenceAdapterBridgePlan(
     unacceptedInventoryItemIds: uniqueInOrder(unacceptedInventoryItemIds),
     authorityMismatchItemIds: uniqueInOrder(authorityMismatchItemIds),
     invalidProofBindingItemIds: uniqueInOrder(invalidProofBindingItemIds),
+    currentBehaviorUnchanged: true,
+    proofSurfaceBehaviorUnchanged: true,
+    noRuntimeProofBehavior: true
+  });
+}
+
+function expectedPointerRoleForKind(kind: ProjectDevelopmentEvidenceAdapterBridgePointerKind): ProjectDevelopmentEvidenceAdapterBridgePointerRole {
+  switch (kind) {
+    case "workspace_inventory_pointer":
+      return "workspace_inventory_item";
+    case "artifact_pointer":
+    case "diff_pointer":
+      return "artifact_metadata";
+    case "external_status_pointer":
+      return "external_status_metadata";
+    case "human_approval_pointer":
+      return "human_approval_metadata";
+    case "verification_command_status":
+    case "verification_exit_code_status":
+      return "not_applicable";
+  }
+}
+
+function descriptorMissingRequiredTarget(descriptor: ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor): boolean {
+  if (descriptor.pointerKind === "workspace_inventory_pointer") return descriptor.targetInventoryItemId === "";
+  if (descriptor.pointerKind === "artifact_pointer" || descriptor.pointerKind === "diff_pointer") return descriptor.targetArtifactId === "";
+  if (descriptor.pointerKind === "external_status_pointer") return descriptor.targetExternalStatusId === "";
+  if (descriptor.pointerKind === "human_approval_pointer") return descriptor.targetHumanApprovalId === "";
+  return false;
+}
+
+export function auditProjectDevelopmentEvidenceAdapterBridgePointerDescriptors(
+  plan: ProjectDevelopmentEvidenceAdapterBridgePlanResult,
+  descriptors: ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor[],
+  workspaceDryRunResult: WorkspaceObservationDryRunResult,
+  inventoryItems: WorkspaceObservationInventoryItem[]
+): ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult {
+  const bridgeItemsById = new Map(plan.items.map((item) => [item.bridgeItemId, item]));
+  const descriptorByBridgeItemId = new Map<string, ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor>();
+  const checkedDescriptorIds: string[] = [];
+  const missingDescriptorBridgeItemIds: string[] = [];
+  const mismatchedPointerKindIds: string[] = [];
+  const invalidPointerRoleIds: string[] = [];
+  const unlinkedTargetIds: string[] = [];
+  const inventoryIds = new Set(inventoryItems.map((item) => item.itemId));
+  const dryRunInventoryIds = new Set(workspaceDryRunResult.inventoryItemIds);
+
+  for (const descriptorData of descriptors) {
+    const descriptorId =
+      typeof descriptorData.descriptorId === "string" && COMPACT_IDENTIFIER.test(descriptorData.descriptorId)
+        ? descriptorData.descriptorId
+        : "invalid_descriptor";
+    if (descriptorData.rawContentAllowed !== false) {
+      invalidPointerRoleIds.push(descriptorId);
+      continue;
+    }
+    let descriptor: ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor;
+    try {
+      descriptor = validateProjectDevelopmentEvidenceAdapterBridgePointerDescriptor(descriptorData);
+    } catch {
+      invalidPointerRoleIds.push(descriptorId);
+      continue;
+    }
+    checkedDescriptorIds.push(descriptor.descriptorId);
+    descriptorByBridgeItemId.set(descriptor.bridgeItemId, descriptor);
+    const bridgeItem = bridgeItemsById.get(descriptor.bridgeItemId);
+    if (!bridgeItem) {
+      missingDescriptorBridgeItemIds.push(descriptor.bridgeItemId);
+      continue;
+    }
+    if (descriptor.pointerKind !== bridgeItem.evidencePointerKind) {
+      mismatchedPointerKindIds.push(descriptor.descriptorId);
+    }
+    if (descriptor.pointerRole !== expectedPointerRoleForKind(descriptor.pointerKind) || descriptorMissingRequiredTarget(descriptor)) {
+      invalidPointerRoleIds.push(descriptor.descriptorId);
+    }
+    if (
+      descriptor.pointerKind === "workspace_inventory_pointer" &&
+      descriptor.targetInventoryItemId !== "" &&
+      (!inventoryIds.has(descriptor.targetInventoryItemId) || !dryRunInventoryIds.has(descriptor.targetInventoryItemId))
+    ) {
+      unlinkedTargetIds.push(descriptor.targetInventoryItemId);
+    }
+  }
+
+  for (const item of plan.items) {
+    if (!descriptorByBridgeItemId.has(item.bridgeItemId)) {
+      missingDescriptorBridgeItemIds.push(item.bridgeItemId);
+    }
+  }
+
+  const uniqueMissing = uniqueInOrder(missingDescriptorBridgeItemIds);
+  const missingWaitingOnly =
+    uniqueMissing.length > 0 &&
+    uniqueMissing.every((bridgeItemId) => bridgeItemsById.get(bridgeItemId)?.readinessStatus === "waiting");
+  const hasFailure =
+    uniqueInOrder(mismatchedPointerKindIds).length > 0 ||
+    uniqueInOrder(invalidPointerRoleIds).length > 0 ||
+    uniqueInOrder(unlinkedTargetIds).length > 0 ||
+    uniqueMissing.some((bridgeItemId) => bridgeItemsById.get(bridgeItemId)?.readinessStatus !== "waiting");
+  const status: ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditStatus = hasFailure
+    ? "failed"
+    : missingWaitingOnly
+      ? "partial"
+      : "passed";
+
+  return validateProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult({
+    auditVersion: PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_POINTER_DESCRIPTOR_AUDIT_VERSION,
+    status,
+    checkedDescriptorIds: uniqueInOrder(checkedDescriptorIds),
+    missingDescriptorBridgeItemIds: uniqueMissing,
+    mismatchedPointerKindIds: uniqueInOrder(mismatchedPointerKindIds),
+    invalidPointerRoleIds: uniqueInOrder(invalidPointerRoleIds),
+    unlinkedTargetIds: uniqueInOrder(unlinkedTargetIds),
     currentBehaviorUnchanged: true,
     proofSurfaceBehaviorUnchanged: true,
     noRuntimeProofBehavior: true

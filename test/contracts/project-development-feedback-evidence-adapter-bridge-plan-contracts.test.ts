@@ -6,7 +6,9 @@ import {
   PROJECT_DEVELOPMENT_EVIDENCE_ADAPTER_BRIDGE_PLAN_CONTRACT_NAME,
   PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_PLAN_AUDIT_VERSION,
   PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_PLAN_VERSION,
+  PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_POINTER_DESCRIPTOR_AUDIT_VERSION,
   auditProjectDevelopmentEvidenceAdapterBridgePlan,
+  auditProjectDevelopmentEvidenceAdapterBridgePointerDescriptors,
   buildProjectDevelopmentEvidenceAdapterBridgePlan,
   parseProjectDevelopmentEvidenceAdapterBridgePlanAuditResultText,
   parseProjectDevelopmentEvidenceAdapterBridgePlanInputText,
@@ -14,10 +16,14 @@ import {
   validateProjectDevelopmentEvidenceAdapterBridgePlanAuditResult,
   validateProjectDevelopmentEvidenceAdapterBridgePlanInput,
   validateProjectDevelopmentEvidenceAdapterBridgePlanItem,
+  validateProjectDevelopmentEvidenceAdapterBridgePointerDescriptor,
+  validateProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult,
   validateProjectDevelopmentEvidenceAdapterBridgePlanResult,
   type ProjectDevelopmentEvidenceAdapterBridgeAuditResult,
   type ProjectDevelopmentEvidenceAdapterBridgeInput,
   type ProjectDevelopmentEvidenceAdapterBridgeItem,
+  type ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor,
+  type ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult,
   type ProjectDevelopmentEvidenceAdapterBridgePlanResult
 } from "../../src/contracts/proof/project-development-feedback/evidence-adapter-bridge-plan-contracts/index.js";
 import {
@@ -158,6 +164,43 @@ function bridgeAudit(
   };
 }
 
+function pointerDescriptor(
+  overrides: Partial<ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor> = {}
+): ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor {
+  return {
+    descriptorId: "descriptor_typecheck_command",
+    bridgeItemId: "bridge_item_typecheck_command",
+    sourceObservationId: "obs_typecheck_command",
+    pointerKind: "verification_command_status",
+    pointerRole: "not_applicable",
+    pointerId: "item_typecheck_command",
+    targetInventoryItemId: "",
+    targetArtifactId: "",
+    targetExternalStatusId: "",
+    targetHumanApprovalId: "",
+    rawContentAllowed: false,
+    ...overrides
+  };
+}
+
+function pointerDescriptorAudit(
+  overrides: Partial<ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult> = {}
+): ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult {
+  return {
+    auditVersion: PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_POINTER_DESCRIPTOR_AUDIT_VERSION,
+    status: "passed",
+    checkedDescriptorIds: ["descriptor_typecheck_command"],
+    missingDescriptorBridgeItemIds: [],
+    mismatchedPointerKindIds: [],
+    invalidPointerRoleIds: [],
+    unlinkedTargetIds: [],
+    currentBehaviorUnchanged: true,
+    proofSurfaceBehaviorUnchanged: true,
+    noRuntimeProofBehavior: true,
+    ...overrides
+  };
+}
+
 function observation(
   observationId: string,
   declaredEvidenceIds: string[],
@@ -274,6 +317,7 @@ describe("v0.75 - project development feedback evidence adapter bridge plan cont
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_PLAN_VERSION).toBe(
       PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_PLAN_VERSION
     );
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_POINTER_DESCRIPTOR_AUDIT_VERSION).toBe("0.76");
     expect(centralContracts.validateProjectDevelopmentEvidenceAdapterBridgePlanInput).toBe(
       validateProjectDevelopmentEvidenceAdapterBridgePlanInput
     );
@@ -286,8 +330,17 @@ describe("v0.75 - project development feedback evidence adapter bridge plan cont
     expect(centralContracts.validateProjectDevelopmentEvidenceAdapterBridgePlanAuditResult).toBe(
       validateProjectDevelopmentEvidenceAdapterBridgePlanAuditResult
     );
+    expect(centralContracts.validateProjectDevelopmentEvidenceAdapterBridgePointerDescriptor).toBe(
+      validateProjectDevelopmentEvidenceAdapterBridgePointerDescriptor
+    );
+    expect(centralContracts.validateProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult).toBe(
+      validateProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult
+    );
     expect(centralContracts.buildProjectDevelopmentEvidenceAdapterBridgePlan).toBe(buildProjectDevelopmentEvidenceAdapterBridgePlan);
     expect(centralContracts.auditProjectDevelopmentEvidenceAdapterBridgePlan).toBe(auditProjectDevelopmentEvidenceAdapterBridgePlan);
+    expect(centralContracts.auditProjectDevelopmentEvidenceAdapterBridgePointerDescriptors).toBe(
+      auditProjectDevelopmentEvidenceAdapterBridgePointerDescriptors
+    );
   });
 
   it("validates bridge input, item, result, and audit result as compact metadata", () => {
@@ -295,6 +348,10 @@ describe("v0.75 - project development feedback evidence adapter bridge plan cont
     expect(validateProjectDevelopmentEvidenceAdapterBridgePlanItem(bridgeItem()).bridgeItemId).toBe("bridge_item_typecheck_command");
     expect(validateProjectDevelopmentEvidenceAdapterBridgePlanResult(bridgePlan()).bridgePlanId).toBe("bridge_plan_v075");
     expect(validateProjectDevelopmentEvidenceAdapterBridgePlanAuditResult(bridgeAudit()).bridgePlanId).toBe("bridge_plan_v075");
+    expect(validateProjectDevelopmentEvidenceAdapterBridgePointerDescriptor(pointerDescriptor()).descriptorId).toBe("descriptor_typecheck_command");
+    expect(validateProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult(pointerDescriptorAudit()).checkedDescriptorIds).toEqual([
+      "descriptor_typecheck_command"
+    ]);
   });
 
   it("validates every supported pointer kind, readiness, blocked reason, policy, and authority value", () => {
@@ -363,6 +420,57 @@ describe("v0.75 - project development feedback evidence adapter bridge plan cont
     expect(parseProjectDevelopmentEvidenceAdapterBridgePlanInputText(JSON.stringify(bridgeInput())).bridgeInputId).toBe("bridge_input_v075");
     expect(parseProjectDevelopmentEvidenceAdapterBridgePlanResultText(JSON.stringify(bridgePlan())).bridgePlanId).toBe("bridge_plan_v075");
     expect(parseProjectDevelopmentEvidenceAdapterBridgePlanAuditResultText(JSON.stringify(bridgeAudit())).bridgePlanId).toBe("bridge_plan_v075");
+  });
+
+  it("validates pointer descriptor roles as compact metadata", () => {
+    expect(
+      validateProjectDevelopmentEvidenceAdapterBridgePointerDescriptor(
+        pointerDescriptor({
+          descriptorId: "descriptor_workspace_inventory",
+          bridgeItemId: "bridge_item_workspace_inventory",
+          pointerKind: "workspace_inventory_pointer",
+          pointerRole: "workspace_inventory_item",
+          pointerId: "item_src_index",
+          targetInventoryItemId: "item_src_index"
+        })
+      ).pointerRole
+    ).toBe("workspace_inventory_item");
+    expect(
+      validateProjectDevelopmentEvidenceAdapterBridgePointerDescriptor(
+        pointerDescriptor({
+          descriptorId: "descriptor_artifact",
+          bridgeItemId: "bridge_item_artifact",
+          pointerKind: "artifact_pointer",
+          pointerRole: "artifact_metadata",
+          pointerId: "artifact_report",
+          targetArtifactId: "artifact_report"
+        })
+      ).pointerRole
+    ).toBe("artifact_metadata");
+    expect(
+      validateProjectDevelopmentEvidenceAdapterBridgePointerDescriptor(
+        pointerDescriptor({
+          descriptorId: "descriptor_external",
+          bridgeItemId: "bridge_item_external",
+          pointerKind: "external_status_pointer",
+          pointerRole: "external_status_metadata",
+          pointerId: "status_ci",
+          targetExternalStatusId: "status_ci"
+        })
+      ).pointerRole
+    ).toBe("external_status_metadata");
+    expect(
+      validateProjectDevelopmentEvidenceAdapterBridgePointerDescriptor(
+        pointerDescriptor({
+          descriptorId: "descriptor_human",
+          bridgeItemId: "bridge_item_human",
+          pointerKind: "human_approval_pointer",
+          pointerRole: "human_approval_metadata",
+          pointerId: "approval_release",
+          targetHumanApprovalId: "approval_release"
+        })
+      ).pointerRole
+    ).toBe("human_approval_metadata");
   });
 
   it.each([
@@ -517,9 +625,113 @@ describe("v0.75 - project development feedback evidence adapter bridge plan cont
           bridgeItem({ note: "metadata is proof evidence for the obligation" })
         ),
       message: "proof evidence"
+    },
+    {
+      name: "pointer descriptor rawContentAllowed true",
+      validate: () => validateProjectDevelopmentEvidenceAdapterBridgePointerDescriptor({ ...pointerDescriptor(), rawContentAllowed: true }),
+      message: "rawContentAllowed"
+    },
+    {
+      name: "pointer descriptor invalid role",
+      validate: () =>
+        validateProjectDevelopmentEvidenceAdapterBridgePointerDescriptor(
+          pointerDescriptor({ pointerRole: "workspace_file" as ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor["pointerRole"] })
+        ),
+      message: "pointerRole"
     }
   ])("rejects $name", ({ validate, message }) => {
     expect(validate).toThrow(message);
+  });
+
+  it("audits pointer descriptors as passed, partial, and failed", () => {
+    const plan = bridgePlan({
+      items: [
+        bridgeItem(),
+        bridgeItem({
+          bridgeItemId: "bridge_item_workspace_inventory",
+          sourceObservationId: "obs_workspace_inventory",
+          sourceInventoryItemId: "item_src_index",
+          proposedEvidenceId: "changed_files_summary",
+          evidencePointerKind: "workspace_inventory_pointer"
+        })
+      ],
+      readyEvidenceIds: ["typecheck_command", "changed_files_summary"],
+      sourceObservationIds: ["obs_typecheck_command", "obs_workspace_inventory"],
+      sourceInventoryItemIds: ["item_typecheck_command", "item_src_index"]
+    });
+    const passed = auditProjectDevelopmentEvidenceAdapterBridgePointerDescriptors(plan, [
+      pointerDescriptor(),
+      pointerDescriptor({
+        descriptorId: "descriptor_workspace_inventory",
+        bridgeItemId: "bridge_item_workspace_inventory",
+        sourceObservationId: "obs_workspace_inventory",
+        pointerKind: "workspace_inventory_pointer",
+        pointerRole: "workspace_inventory_item",
+        pointerId: "item_src_index",
+        targetInventoryItemId: "item_src_index"
+      })
+    ], dryRun({ acceptedItemIds: ["item_src_index"], inventoryItemIds: ["item_src_index"] }), [inventory("item_src_index")]);
+    const partial = auditProjectDevelopmentEvidenceAdapterBridgePointerDescriptors(
+      bridgePlan({
+        status: "partial",
+        items: [
+          bridgeItem(),
+          bridgeItem({
+            bridgeItemId: "bridge_item_waiting",
+            sourceObservationId: "pending_waiting",
+            sourceInventoryItemId: "pending_inventory",
+            proposedEvidenceId: "test_exit_code",
+            readinessStatus: "waiting",
+            blockedReason: "missing_observation",
+            proofBindingPolicy: "pointer_plan_only"
+          })
+        ],
+        readyEvidenceIds: ["typecheck_command"],
+        waitingEvidenceIds: ["test_exit_code"]
+      }),
+      [pointerDescriptor()],
+      dryRun(),
+      [inventory("item_typecheck_command")]
+    );
+    const mismatch = auditProjectDevelopmentEvidenceAdapterBridgePointerDescriptors(plan, [
+      pointerDescriptor({ pointerKind: "artifact_pointer" })
+    ], dryRun(), [inventory("item_typecheck_command")]);
+    const missingInventoryTarget = auditProjectDevelopmentEvidenceAdapterBridgePointerDescriptors(plan, [
+      pointerDescriptor({
+        descriptorId: "descriptor_workspace_inventory",
+        bridgeItemId: "bridge_item_workspace_inventory",
+        sourceObservationId: "obs_workspace_inventory",
+        pointerKind: "workspace_inventory_pointer",
+        pointerRole: "workspace_inventory_item",
+        pointerId: "item_missing",
+        targetInventoryItemId: "item_missing"
+      })
+    ], dryRun({ acceptedItemIds: [], inventoryItemIds: [] }), []);
+    const rawDescriptor = auditProjectDevelopmentEvidenceAdapterBridgePointerDescriptors(plan, [
+      { ...pointerDescriptor(), rawContentAllowed: true } as unknown as ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor
+    ], dryRun(), [inventory("item_typecheck_command")]);
+
+    expect(passed).toMatchObject({
+      auditVersion: PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_POINTER_DESCRIPTOR_AUDIT_VERSION,
+      status: "passed",
+      checkedDescriptorIds: ["descriptor_typecheck_command", "descriptor_workspace_inventory"]
+    });
+    expect(partial).toMatchObject({
+      status: "partial",
+      missingDescriptorBridgeItemIds: ["bridge_item_waiting"]
+    });
+    expect(mismatch).toMatchObject({
+      status: "failed",
+      mismatchedPointerKindIds: ["descriptor_typecheck_command"]
+    });
+    expect(missingInventoryTarget).toMatchObject({
+      status: "failed",
+      unlinkedTargetIds: ["item_missing"]
+    });
+    expect(rawDescriptor).toMatchObject({
+      status: "failed",
+      invalidPointerRoleIds: ["descriptor_typecheck_command"]
+    });
   });
 
   it("builds a ready pointer plan without changing proof behavior", () => {
@@ -794,7 +1006,8 @@ describe("v0.75 - project development feedback evidence adapter bridge plan cont
       "typecheck_command",
       "typecheck_exit_code",
       "item_typecheck_command",
-      "item_typecheck_exit_code"
+      "item_typecheck_exit_code",
+      "descriptor_typecheck_command"
     ]);
   });
 });

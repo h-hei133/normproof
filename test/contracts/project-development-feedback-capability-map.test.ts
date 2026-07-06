@@ -32,6 +32,11 @@ import {
   type ProjectDevelopmentEvidenceAdapterBridgeAuditResult,
   type ProjectDevelopmentEvidenceAdapterBridgeInput,
   type ProjectDevelopmentEvidenceAdapterBridgePlanResult,
+  type ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor,
+  type ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult,
+  type ProjectDevelopmentControlledScaffoldMetadataVerifierInput,
+  type ProjectDevelopmentControlledScaffoldMetadataVerifierIssue,
+  type ProjectDevelopmentControlledScaffoldMetadataVerifierResult,
   type ProjectDevelopmentFeedbackProfile,
   type ProjectDevelopmentProfileSourceAlignmentAuditResult,
   type ProjectDevelopmentProfileSourceAlignmentProposal,
@@ -66,6 +71,15 @@ type _ProjectDevelopmentFeedbackContextPacketExport = HasExport<ProjectDevelopme
 type _ProjectDevelopmentEvidenceAdapterBridgeInputExport = HasExport<ProjectDevelopmentEvidenceAdapterBridgeInput>;
 type _ProjectDevelopmentEvidenceAdapterBridgePlanResultExport = HasExport<ProjectDevelopmentEvidenceAdapterBridgePlanResult>;
 type _ProjectDevelopmentEvidenceAdapterBridgeAuditResultExport = HasExport<ProjectDevelopmentEvidenceAdapterBridgeAuditResult>;
+type _ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorExport = HasExport<ProjectDevelopmentEvidenceAdapterBridgePointerDescriptor>;
+type _ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResultExport =
+  HasExport<ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult>;
+type _ProjectDevelopmentControlledScaffoldMetadataVerifierInputExport =
+  HasExport<ProjectDevelopmentControlledScaffoldMetadataVerifierInput>;
+type _ProjectDevelopmentControlledScaffoldMetadataVerifierIssueExport =
+  HasExport<ProjectDevelopmentControlledScaffoldMetadataVerifierIssue>;
+type _ProjectDevelopmentControlledScaffoldMetadataVerifierResultExport =
+  HasExport<ProjectDevelopmentControlledScaffoldMetadataVerifierResult>;
 type _HostFeedbackSessionExport = HasExport<HostFeedbackSession>;
 type _HostFeedbackStepSubmissionExport = HasExport<HostFeedbackStepSubmission>;
 type _HostFeedbackStepResultExport = HasExport<HostFeedbackStepResult>;
@@ -155,9 +169,11 @@ const IMPLEMENTED_CAPABILITIES = [
   "ProjectDevelopmentEvidenceAdapterBridgePlanContract",
   "ProjectDevelopmentEvidenceAdapterBridgePlanBuilder",
   "ProjectDevelopmentEvidenceAdapterBridgePlanAudit",
+  "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAudit",
   "ProjectDevelopmentActiveIntegrationReplayHarness",
   "ProjectDevelopmentRuntimeSafetyReadinessGate",
   "ProjectDevelopmentControlledActiveIntegrationScaffold",
+  "ControlledScaffoldMetadataVerifier",
   "ControlledScaffoldIntake",
   "ControlledScaffoldRuntimeRun",
   "ControlledScaffoldResume",
@@ -175,7 +191,6 @@ const NOT_IMPLEMENTED_CAPABILITIES = [
   "real file reading adapter",
   "real diff validation adapter",
   "real Continuous Integration invocation",
-  "runtime verifier for controlled scaffold",
   "feedback metadata as proof evidence",
   "controlled scaffold metadata as proof evidence",
   "full database-development source pack",
@@ -322,6 +337,15 @@ describe("v0.67 - project-development feedback capability map", () => {
       "parseProjectDevelopmentEvidenceAdapterBridgePlanAuditResultText",
       "buildProjectDevelopmentEvidenceAdapterBridgePlan",
       "auditProjectDevelopmentEvidenceAdapterBridgePlan",
+      "validateProjectDevelopmentEvidenceAdapterBridgePointerDescriptor",
+      "validateProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult",
+      "auditProjectDevelopmentEvidenceAdapterBridgePointerDescriptors",
+      "validateProjectDevelopmentControlledScaffoldMetadataVerifierInput",
+      "validateProjectDevelopmentControlledScaffoldMetadataVerifierIssue",
+      "validateProjectDevelopmentControlledScaffoldMetadataVerifierResult",
+      "parseProjectDevelopmentControlledScaffoldMetadataVerifierInputText",
+      "parseProjectDevelopmentControlledScaffoldMetadataVerifierResultText",
+      "verifyProjectDevelopmentControlledScaffoldMetadata",
       "runProjectDevelopmentActiveIntegrationReplayHarness",
       "runProjectDevelopmentRuntimeSafetyReadinessGate",
       "runProjectDevelopmentControlledActiveIntegrationScaffold",
@@ -347,6 +371,8 @@ describe("v0.67 - project-development feedback capability map", () => {
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_WORKSPACE_OBSERVATION_DESIGN_VERSION).toBe("0.74");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_PLAN_VERSION).toBe("0.75");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_PLAN_AUDIT_VERSION).toBe("0.75");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_POINTER_DESCRIPTOR_AUDIT_VERSION).toBe("0.76");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_METADATA_VERIFIER_VERSION).toBe("0.76");
   });
 
   it("keeps the project-development feedback profile owning path corrected and present", async () => {
