@@ -403,6 +403,34 @@ export {
 } from "./proof/project-development-feedback/workspace-observation-design-contracts/index.js";
 
 export {
+  PROJECT_DEVELOPMENT_EVIDENCE_ADAPTER_BRIDGE_PLAN_CONTRACT_NAME,
+  PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_PLAN_VERSION,
+  PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_PLAN_AUDIT_VERSION,
+  type ProjectDevelopmentEvidenceAdapterBridgeObservationLinkAuditStatus,
+  type ProjectDevelopmentEvidenceAdapterBridgeWorkspaceDryRunStatus,
+  type ProjectDevelopmentEvidenceAdapterBridgePointerKind,
+  type ProjectDevelopmentEvidenceAdapterBridgeExpectedAuthority,
+  type ProjectDevelopmentEvidenceAdapterBridgeReadinessStatus,
+  type ProjectDevelopmentEvidenceAdapterBridgeBlockedReason,
+  type ProjectDevelopmentEvidenceAdapterBridgeProofBindingPolicy,
+  type ProjectDevelopmentEvidenceAdapterBridgePlanStatus,
+  type ProjectDevelopmentEvidenceAdapterBridgeAuditStatus,
+  type ProjectDevelopmentEvidenceAdapterBridgeInput,
+  type ProjectDevelopmentEvidenceAdapterBridgeItem,
+  type ProjectDevelopmentEvidenceAdapterBridgePlanResult,
+  type ProjectDevelopmentEvidenceAdapterBridgeAuditResult,
+  validateProjectDevelopmentEvidenceAdapterBridgePlanInput,
+  validateProjectDevelopmentEvidenceAdapterBridgePlanItem,
+  validateProjectDevelopmentEvidenceAdapterBridgePlanResult,
+  validateProjectDevelopmentEvidenceAdapterBridgePlanAuditResult,
+  parseProjectDevelopmentEvidenceAdapterBridgePlanInputText,
+  parseProjectDevelopmentEvidenceAdapterBridgePlanResultText,
+  parseProjectDevelopmentEvidenceAdapterBridgePlanAuditResultText,
+  buildProjectDevelopmentEvidenceAdapterBridgePlan,
+  auditProjectDevelopmentEvidenceAdapterBridgePlan
+} from "./proof/project-development-feedback/evidence-adapter-bridge-plan-contracts/index.js";
+
+export {
   PROJECT_DEVELOPMENT_FEEDBACK_ACTIVE_INTEGRATION_REPLAY_HARNESS_VERSION,
   type ActiveIntegrationReplayStatus,
   type ActiveIntegrationReplayEventKind,

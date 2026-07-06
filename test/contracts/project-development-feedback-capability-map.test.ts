@@ -29,6 +29,9 @@ import {
   type ProjectDevelopmentActiveIntegrationDesignProposalResult,
   type ProjectDevelopmentControlledActiveIntegrationScaffoldResult,
   type ProjectDevelopmentFeedbackContextPacket,
+  type ProjectDevelopmentEvidenceAdapterBridgeAuditResult,
+  type ProjectDevelopmentEvidenceAdapterBridgeInput,
+  type ProjectDevelopmentEvidenceAdapterBridgePlanResult,
   type ProjectDevelopmentFeedbackProfile,
   type ProjectDevelopmentProfileSourceAlignmentAuditResult,
   type ProjectDevelopmentProfileSourceAlignmentProposal,
@@ -60,6 +63,9 @@ type _ProjectDevelopmentFeedbackProfileExport = HasExport<ProjectDevelopmentFeed
 type _ProjectDevelopmentProfileSourceAlignmentProposalExport = HasExport<ProjectDevelopmentProfileSourceAlignmentProposal>;
 type _ProjectDevelopmentProfileSourceAlignmentAuditResultExport = HasExport<ProjectDevelopmentProfileSourceAlignmentAuditResult>;
 type _ProjectDevelopmentFeedbackContextPacketExport = HasExport<ProjectDevelopmentFeedbackContextPacket>;
+type _ProjectDevelopmentEvidenceAdapterBridgeInputExport = HasExport<ProjectDevelopmentEvidenceAdapterBridgeInput>;
+type _ProjectDevelopmentEvidenceAdapterBridgePlanResultExport = HasExport<ProjectDevelopmentEvidenceAdapterBridgePlanResult>;
+type _ProjectDevelopmentEvidenceAdapterBridgeAuditResultExport = HasExport<ProjectDevelopmentEvidenceAdapterBridgeAuditResult>;
 type _HostFeedbackSessionExport = HasExport<HostFeedbackSession>;
 type _HostFeedbackStepSubmissionExport = HasExport<HostFeedbackStepSubmission>;
 type _HostFeedbackStepResultExport = HasExport<HostFeedbackStepResult>;
@@ -146,6 +152,9 @@ const IMPLEMENTED_CAPABILITIES = [
   "ProjectDevelopmentHostObservationIntakeConsistencyAudit",
   "ProjectDevelopmentWorkspaceObservationDesignContract",
   "ProjectDevelopmentWorkspaceObservationDryRunAudit",
+  "ProjectDevelopmentEvidenceAdapterBridgePlanContract",
+  "ProjectDevelopmentEvidenceAdapterBridgePlanBuilder",
+  "ProjectDevelopmentEvidenceAdapterBridgePlanAudit",
   "ProjectDevelopmentActiveIntegrationReplayHarness",
   "ProjectDevelopmentRuntimeSafetyReadinessGate",
   "ProjectDevelopmentControlledActiveIntegrationScaffold",
@@ -304,6 +313,15 @@ describe("v0.67 - project-development feedback capability map", () => {
       "parseWorkspaceObservationPolicyText",
       "parseWorkspaceObservationRequestText",
       "auditWorkspaceObservationDryRun",
+      "validateProjectDevelopmentEvidenceAdapterBridgePlanInput",
+      "validateProjectDevelopmentEvidenceAdapterBridgePlanItem",
+      "validateProjectDevelopmentEvidenceAdapterBridgePlanResult",
+      "validateProjectDevelopmentEvidenceAdapterBridgePlanAuditResult",
+      "parseProjectDevelopmentEvidenceAdapterBridgePlanInputText",
+      "parseProjectDevelopmentEvidenceAdapterBridgePlanResultText",
+      "parseProjectDevelopmentEvidenceAdapterBridgePlanAuditResultText",
+      "buildProjectDevelopmentEvidenceAdapterBridgePlan",
+      "auditProjectDevelopmentEvidenceAdapterBridgePlan",
       "runProjectDevelopmentActiveIntegrationReplayHarness",
       "runProjectDevelopmentRuntimeSafetyReadinessGate",
       "runProjectDevelopmentControlledActiveIntegrationScaffold",
@@ -327,6 +345,8 @@ describe("v0.67 - project-development feedback capability map", () => {
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_HOST_OBSERVATION_INTAKE_VERSION).toBe("0.73");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_HOST_OBSERVATION_INTAKE_CONSISTENCY_AUDIT_VERSION).toBe("0.74");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_WORKSPACE_OBSERVATION_DESIGN_VERSION).toBe("0.74");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_PLAN_VERSION).toBe("0.75");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_PLAN_AUDIT_VERSION).toBe("0.75");
   });
 
   it("keeps the project-development feedback profile owning path corrected and present", async () => {

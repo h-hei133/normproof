@@ -1,8 +1,8 @@
-# v0.74 Goal: Read-only Workspace Observation Design
+# v0.75 Goal: Evidence Adapter Bridge Plan
 
-NormProof v0.74 should add a read-only workspace observation design contract for project-development feedback and tighten v0.73 host observation intake consistency.
+NormProof v0.75 should add an evidence adapter bridge plan contract for project-development feedback.
 
-This milestone defines compact metadata shapes for a future workspace observation adapter.
+This milestone defines how compact host observation metadata can be projected into future evidence pointer plan metadata.
 
 This is a contract, metadata, and test milestone.
 
@@ -22,198 +22,203 @@ This does not add Continuous Integration invocation.
 
 This does not add a runtime verifier.
 
+This does not write proof artifacts.
+
+This does not make metadata into proof evidence.
+
 1. Purpose
+
+v0.72 added host resume protocol metadata.
 
 v0.73 added host observation intake metadata.
 
-The next safe step is to define how future workspace observation metadata should look before any real adapter exists.
+v0.74 added workspace observation design and dry-run metadata.
 
-The workspace observation design contract must not scan directories.
+The next safe step is to define a bridge plan from these metadata surfaces into future evidence pointer plan metadata.
 
-The workspace observation design contract must not read files.
+The bridge plan must not collect evidence.
 
-The workspace observation design contract must not execute commands.
+The bridge plan must not read files.
 
-The workspace observation design contract must not validate real diff content.
+The bridge plan must not scan directories.
 
-The workspace observation design contract must not call Continuous Integration.
+The bridge plan must not execute commands.
 
-The workspace observation design contract must not write proof artifacts.
+The bridge plan must not validate real diff content.
 
-The workspace observation design contract must not satisfy proof obligations by itself.
+The bridge plan must not call Continuous Integration.
 
-This milestone should also add a pure host observation intake consistency audit for observationStatus and item status combinations.
+The bridge plan must not write verdict.json.
 
-2. Required v0.73 Cleanup
+The bridge plan must not write ledger.json.
 
-Add a pure host observation intake consistency audit.
+The bridge plan must not satisfy proof obligations by itself.
 
-It should accept:
+2. Required Contract
 
-- HostResumeSessionEnvelope
-- HostObservationIntakeEnvelope
-
-It should return a compact result object.
-
-Required result fields:
-
-- auditVersion
-- status
-- intakeId
-- resumeSessionId
-- observationStatus
-- observedItemStatuses
-- inconsistentObservationIds
-- notes
-- currentBehaviorUnchanged
-- proofSurfaceBehaviorUnchanged
-- noRuntimeProofBehavior
-
-Use auditVersion 0.74.
-
-Allowed status values:
-
-- passed
-- failed
-
-The audit should fail when:
-
-- observationStatus submitted has no present observation
-- observationStatus partial has no present observation
-- observationStatus declined has any present or blocked observation
-- observationStatus blocked has no blocked observation
-- observationStatus blocked also has present observations for every session instruction
-
-The audit must not change v0.73 validation semantics.
-
-The audit must not reject normal contract states.
-
-It only reports consistency.
-
-3. Required Workspace Observation Design Contract
-
-Add a workspace observation design contract under project-development feedback contracts.
+Add an evidence adapter bridge plan contract under project-development feedback contracts.
 
 Use a stable grouped path under src/contracts/proof/project-development-feedback.
 
 The contract should include:
 
-- version constant 0.74
-- workspace observation policy
-- workspace observation request
-- workspace observation inventory item
-- workspace observation dry-run result
+- version constant 0.75
+- bridge plan input
+- bridge plan item
+- bridge plan result
+- bridge plan audit result
 - parser and validator functions
-- pure dry-run audit
+- pure bridge plan builder
+- pure bridge plan audit
 - central export from src/contracts/index.ts
 
-4. Required Policy Shape
+3. Required Bridge Input Shape
 
-The workspace observation policy should include:
-
-- contract
-- version
-- policyId
-- workspaceRootId
-- allowedPathPatterns
-- deniedPathPatterns
-- maxInventoryItems
-- maxMetadataBytes
-- pathContainmentRequired
-- rawContentAllowed
-- currentBehaviorUnchanged
-- proofSurfaceBehaviorUnchanged
-- noRuntimeProofBehavior
-
-5. Required Request Shape
-
-The workspace observation request should include:
+The bridge input should include:
 
 - contract
 - version
-- requestId
-- intakeId
+- bridgeInputId
 - resumeSessionId
-- sessionId
-- runId
-- loopId
-- requestedPaths
+- intakeId
+- workspaceDryRunResultId
+- observationLinkAuditStatus
+- workspaceDryRunStatus
+- requestedEvidenceIds
 - createdAt
 - currentBehaviorUnchanged
 - proofSurfaceBehaviorUnchanged
 - noRuntimeProofBehavior
 
-6. Required Inventory Item Shape
+Allowed observationLinkAuditStatus values:
 
-Each inventory item should include:
+- passed
+- partial
+- declined
+- blocked
+- failed
 
-- itemId
-- requestedPath
-- normalizedPath
-- itemKind
-- exists
-- declaredSizeBytes
-- hash
-- status
-- deniedReason
-- rawContentAllowed
-
-Allowed itemKind values:
-
-- file
-- directory
-- missing
-- unknown
-
-Allowed status values:
-
-- accepted
-- denied
-- missing
-- oversized
-- unknown
-
-Allowed deniedReason values:
-
-- none
-- path_escape
-- denied_pattern
-- too_many_items
-- metadata_too_large
-- unsupported_kind
-
-The hash field is compact metadata only.
-
-It must not require reading real file content in this milestone.
-
-7. Required Dry-run Result Shape
-
-The workspace observation dry-run result should include:
-
-- contract
-- version
-- resultId
-- requestId
-- policyId
-- status
-- acceptedItemIds
-- deniedItemIds
-- missingItemIds
-- oversizedItemIds
-- unknownItemIds
-- inventoryItemIds
-- currentBehaviorUnchanged
-- proofSurfaceBehaviorUnchanged
-- noRuntimeProofBehavior
-
-Allowed result status values:
+Allowed workspaceDryRunStatus values:
 
 - passed
 - partial
 - denied
 - failed
 
-8. Validation Rules
+4. Required Bridge Item Shape
+
+Each bridge plan item should include:
+
+- bridgeItemId
+- sourceObservationId
+- sourceInventoryItemId
+- proposedEvidenceId
+- evidencePointerKind
+- expectedAuthority
+- readinessStatus
+- blockedReason
+- proofBindingPolicy
+- note
+- rawContentAllowed
+
+Allowed evidencePointerKind values:
+
+- verification_command_status
+- verification_exit_code_status
+- artifact_pointer
+- diff_pointer
+- workspace_inventory_pointer
+- human_approval_pointer
+- external_status_pointer
+
+Allowed expectedAuthority values:
+
+- A0
+- A1
+- A2
+- A3
+- A4
+
+Allowed readinessStatus values:
+
+- ready
+- waiting
+- blocked
+- failed
+
+Allowed blockedReason values:
+
+- none
+- missing_observation
+- observation_not_present
+- workspace_dry_run_not_passed
+- inventory_item_not_accepted
+- authority_mismatch
+- duplicate_evidence_id
+- unsupported_pointer_kind
+- unlinked_observation
+- metadata_not_compact
+
+Allowed proofBindingPolicy values:
+
+- pointer_plan_only
+- future_sidecar_evidence_required
+
+5. Required Bridge Plan Result Shape
+
+The bridge plan result should include:
+
+- contract
+- version
+- bridgePlanId
+- bridgeInputId
+- status
+- items
+- readyEvidenceIds
+- waitingEvidenceIds
+- blockedEvidenceIds
+- failedEvidenceIds
+- sourceObservationIds
+- sourceInventoryItemIds
+- currentBehaviorUnchanged
+- proofSurfaceBehaviorUnchanged
+- noRuntimeProofBehavior
+
+Allowed status values:
+
+- ready
+- partial
+- blocked
+- failed
+
+6. Required Bridge Audit Shape
+
+The bridge plan audit result should include:
+
+- auditVersion
+- status
+- bridgePlanId
+- checkedBridgeItemIds
+- checkedEvidenceIds
+- duplicateEvidenceIds
+- unlinkedObservationIds
+- unacceptedInventoryItemIds
+- authorityMismatchItemIds
+- invalidProofBindingItemIds
+- currentBehaviorUnchanged
+- proofSurfaceBehaviorUnchanged
+- noRuntimeProofBehavior
+
+Use auditVersion 0.75.
+
+Allowed audit status values:
+
+- passed
+- partial
+- blocked
+- failed
+
+7. Validation Rules
 
 Validators must reject:
 
@@ -221,28 +226,25 @@ Validators must reject:
 - missing required fields
 - duplicate ids
 - invalid compact ids
-- invalid itemKind values
 - invalid status values
-- invalid deniedReason values
-- empty allowedPathPatterns
-- maxInventoryItems less than 1
-- maxMetadataBytes less than 1
-- pathContainmentRequired false
+- invalid evidencePointerKind values
+- invalid authority values
+- invalid readinessStatus values
+- invalid blockedReason values
+- invalid proofBindingPolicy values
 - rawContentAllowed true
-- requested paths with traversal segments
-- requested paths starting with absolute path markers
-- normalized paths with traversal segments
-- normalized paths starting with absolute path markers
-- accepted items with deniedReason not none
-- denied items with deniedReason none
-- missing items with exists true
+- ready item with blockedReason not none
+- ready item without proposedEvidenceId
+- ready item with proofBindingPolicy pointer_plan_only only when note claims proof evidence
+- failed item with blockedReason none
+- duplicate proposedEvidenceIds inside a bridge plan result
 - false currentBehaviorUnchanged
 - false proofSurfaceBehaviorUnchanged
 - false noRuntimeProofBehavior
 - raw content carrier field names
 - raw content sentinels
 
-Normal denied, missing, oversized, or unknown items should validate as valid contract states.
+Normal waiting, blocked, or failed bridge items should validate as valid contract states.
 
 The validator must not read files.
 
@@ -256,44 +258,80 @@ The validator must not call adapters.
 
 The validator must not write artifacts.
 
-9. Required Dry-run Audit
+8. Required Pure Bridge Plan Builder
 
-Add a pure function that audits a workspace observation request, policy, and declared inventory items.
+Add a pure function that builds a bridge plan result from:
 
-It should return a workspace observation dry-run result.
+- bridge input
+- host observation intake envelope
+- host observation link audit result
+- workspace observation dry-run result
+- workspace observation inventory items
 
-It should not read files.
+The function should only inspect passed compact metadata.
 
 It should not inspect the real filesystem.
 
-It should only evaluate declared compact metadata.
+It should not read files.
 
-The audit should mark:
+It should not execute commands.
 
-- passed when all inventory items are accepted and within limits
-- partial when some items are accepted and some are non-accepted
-- denied when all items are denied
-- failed when ids or limits are inconsistent
+It should not call runtime.
 
-The audit should fail when:
+It should not call adapters.
 
-- request and policy versions mismatch
-- inventory count exceeds maxInventoryItems
-- inventory metadata bytes exceed maxMetadataBytes
-- an item path does not match the requested paths
-- an accepted item violates policy patterns
-- a denied item lacks denied reason
-- duplicate inventory ids exist
+The builder should mark:
+
+- ready when observation is present and linked, workspace dry-run passed or partial, linked inventory item is accepted, expected authority is compatible, and proposed evidence id is unique
+- waiting when requested evidence has no present observation yet
+- blocked when observation is blocked, dry-run denied, inventory item denied, or authority is incompatible
+- failed when link audit failed, workspace dry-run failed, duplicate evidence ids exist, or observation ids cannot be linked
+
+The builder output is only an evidence pointer plan.
+
+It must not write ledger evidence bindings.
+
+It must not close obligations.
+
+It must not mark proof complete.
+
+9. Required Pure Bridge Audit
+
+Add a pure audit for the bridge plan result.
+
+The audit should check:
+
+- every bridge item id is unique
+- every proposedEvidenceId is unique
+- every ready item has future_sidecar_evidence_required policy
+- no item claims proof evidence
+- source observation ids are linked to the intake
+- source inventory item ids are linked to the dry-run inventory
+- accepted inventory is required for workspace inventory pointer items
+- blocked items have a blocked reason
+- failed items have a blocked reason
+- metadata flags remain true
+
+The audit should return:
+
+- passed when every item is ready and no issue exists
+- partial when some items are ready and some are waiting
+- blocked when any item is blocked and no failed issue exists
+- failed when duplicate ids, unlinked ids, invalid proof binding, or compact metadata issues exist
 
 10. Capability Map Update
 
 Update the capability map minimally.
 
-Add workspace observation design contract as implemented with contract-level.
+Add evidence adapter bridge plan contract as implemented with contract-level.
 
-Add workspace observation dry-run audit as implemented with metadata-only or contract-level.
+Add evidence adapter bridge plan builder as implemented with metadata-only.
 
-Add host observation intake consistency audit as implemented with contract-level.
+Add evidence adapter bridge audit as implemented with metadata-only.
+
+Keep workspace observation design contract implemented.
+
+Keep workspace observation dry-run audit implemented.
 
 Keep host observation intake contract implemented.
 
@@ -321,41 +359,44 @@ Keep controlled scaffold metadata as proof evidence not implemented.
 
 Add focused tests proving:
 
-- host observation intake consistency audit passes for submitted with present observations
-- host observation intake consistency audit fails for submitted without present observations
-- host observation intake consistency audit fails for blocked without blocked observation
-- host observation intake consistency audit does not change v0.73 validation semantics
-- valid workspace observation policy validates
-- valid workspace observation request validates
-- valid accepted inventory item validates
-- valid denied inventory item validates
-- valid missing inventory item validates
-- valid oversized inventory item validates
-- valid unknown inventory item validates
+- valid bridge input validates
+- valid bridge plan item validates
+- valid bridge plan result validates
+- valid bridge audit result validates
+- parser functions validate JSON text
 - unknown fields are rejected
 - duplicate ids are rejected
 - invalid compact ids are rejected
-- invalid itemKind values are rejected
-- invalid status values are rejected
-- invalid deniedReason values are rejected
-- path traversal is rejected
-- absolute path markers are rejected
-- pathContainmentRequired false is rejected
+- invalid evidencePointerKind values are rejected
+- invalid authority values are rejected
+- invalid readinessStatus values are rejected
+- invalid blockedReason values are rejected
+- invalid proofBindingPolicy values are rejected
 - rawContentAllowed true is rejected
+- ready item with blockedReason not none is rejected
+- ready item without proposedEvidenceId is rejected
+- failed item with blockedReason none is rejected
+- duplicate proposedEvidenceIds are rejected
 - raw content carrier field names are rejected
 - raw content sentinels are rejected
 - false behavior unchanged flags are rejected
 - false noRuntimeProofBehavior is rejected
-- dry-run audit returns passed
-- dry-run audit returns partial
-- dry-run audit returns denied
-- dry-run audit returns failed for too many items
-- dry-run audit returns failed for metadata too large
-- dry-run audit returns failed for unrequested item path
-- workspace observation metadata is not proof evidence
-- capability map marks workspace observation design contract implemented
-- capability map marks workspace observation dry-run audit implemented
-- capability map marks host observation intake consistency audit implemented
+- bridge builder returns ready
+- bridge builder returns partial
+- bridge builder returns blocked for denied inventory
+- bridge builder returns blocked for incompatible authority
+- bridge builder returns failed for failed observation link audit
+- bridge builder returns failed for failed workspace dry-run
+- bridge audit returns passed
+- bridge audit returns partial
+- bridge audit returns blocked
+- bridge audit returns failed for duplicate evidence ids
+- bridge audit returns failed for unlinked observation ids
+- bridge audit returns failed for unaccepted inventory item ids
+- evidence adapter bridge metadata is not proof evidence
+- capability map marks evidence adapter bridge plan contract implemented
+- capability map marks evidence adapter bridge plan builder implemented
+- capability map marks evidence adapter bridge audit implemented
 - production active runtime loop remains not implemented
 - real command execution adapter remains not implemented
 - real file scanning adapter remains not implemented
@@ -363,6 +404,8 @@ Add focused tests proving:
 - real diff validation adapter remains not implemented
 - real Continuous Integration invocation remains not implemented
 - runtime verifier for controlled scaffold remains not implemented
+- feedback metadata as proof evidence remains not implemented
+- controlled scaffold metadata as proof evidence remains not implemented
 - benchmark totals remain stable
 - tests do not read ignored generated benchmark artifacts
 - tests do not run benchmark runners as hidden setup
@@ -373,13 +416,19 @@ Do not change product behavior.
 
 Do not change proof runtime behavior.
 
-Do not change existing validators except adding the new host observation audit and new workspace observation design validator.
+Do not change existing validators except adding the new bridge validators.
 
 Do not change existing project-development feedback profile behavior.
 
 Do not change context budget semantics.
 
 Do not change controlled scaffold semantics.
+
+Do not change host resume protocol semantics.
+
+Do not change host observation intake semantics.
+
+Do not change workspace observation design semantics.
 
 Do not change RunInputs.
 
@@ -438,4 +487,4 @@ If any command fails, fix it and rerun the full verification list.
 
 Commit only after all required work is implemented and all verification commands pass.
 
-Use a concise v0.74 workspace observation design commit message.
+Use a concise v0.75 evidence adapter bridge commit message.
