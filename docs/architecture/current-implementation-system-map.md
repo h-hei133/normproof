@@ -7,11 +7,14 @@ Current behavior is sourced from `README.md`, `STRUCTURE.md`, `GOAL.md`, the pro
 Status vocabulary used below:
 
 - `proof-runtime`: current runtime or engine behavior that contributes to terminal proof truth.
+- `adapter`: external-state or file-system-facing integration layer that gathers inputs or writes artifacts without deciding terminal proof truth.
 - `contract-level`: DTO shape, version constant, parser, validator, or barrel export behavior.
+- `adapter-level`: implemented adapter behavior that observes a narrow external state boundary without expanding proof evidence binding.
 - `metadata-only`: compact metadata that is useful for review or planning but has no proof-runtime effect.
 - `test-harness`: deterministic test helper or replay harness, not production active execution.
 - `source-pack`: source cards, norm atoms, and source-to-gate maps.
 - `proposal-only`: candidate alignment or future pack design that does not change current behavior.
+- `policy`: enforcement, repair, or resume projection decision layer that does not own external state.
 - `documentation-lock`: documented structure or capability boundary guarded by tests.
 - `not-implemented`: named capability that does not exist in the current implementation.
 
@@ -50,7 +53,7 @@ The current proof truth surfaces are `verdict.json` and `ledger.json`.
 
 `src/core/proof-ledger.ts`, `src/core/evidence-registry.ts`, `src/core/evidence-binding.ts`, `src/core/proof-gaps.ts`, and `src/core/verdict-aggregator.ts` own the proof accounting mechanics. `src/contracts/artifacts/artifact-contracts.ts` validates public artifact shapes and locked artifact names.
 
-feedback metadata is not proof evidence. controlled scaffold metadata is not proof evidence. source-pack metadata is not proof evidence. alignment metadata is not proof evidence. context budget metadata is not proof evidence. dogfood v2 metadata is not proof evidence. bridge plan metadata is not proof evidence. pointer descriptor metadata is not proof evidence. metadata verifier output is not proof evidence. context bundle metadata is not proof evidence. norm-review-result metadata is not proof evidence. feedback-to-norm-proposal metadata is not proof evidence. sidecar-result metadata is not proof evidence. metadata verifier cannot finalize completion.
+project-development feedback metadata is not proof evidence. selected-read metadata is not proof evidence. selected-read hash metadata is not proof evidence. candidate metadata is not proof evidence. feedback metadata is not proof evidence. dry-run metadata is not proof evidence. hash metadata is not proof evidence. controlled scaffold metadata is not proof evidence. source-pack metadata is not proof evidence. alignment metadata is not proof evidence. context budget metadata is not proof evidence. dogfood v2 metadata is not proof evidence. bridge plan metadata is not proof evidence. pointer descriptor metadata is not proof evidence. metadata verifier output is not proof evidence. context bundle metadata is not proof evidence. norm-review-result metadata is not proof evidence. feedback-to-norm-proposal metadata is not proof evidence. sidecar-result metadata is not proof evidence. metadata verifier cannot finalize completion.
 
 ## Core Sidecar Proof Kernel
 
@@ -529,7 +532,7 @@ Controlled scaffold tests also guard that runtime and policy source do not acces
 
 ## Project-development Metadata And Observed-state Chain v0.72-v0.87
 
-The v0.72 through v0.82 chain is the current project-development feedback metadata chain. v0.83 is the first minimal real observed-state milestone after v0.82, v0.84 adds selected evidence reading after v0.83 inventory acceptance, v0.85 adds a proof-owned evidence binding candidate rule over compact upstream metadata, v0.86 adds a minimal active host feedback loop over v0.83-v0.85 metadata, and v0.87 adds a proof-owned binding dry run over v0.85 candidate metadata and v0.86 feedback metadata. The chain is `contract-level`, `metadata-only`, `test-harness`, and `adapter-level`; it is not production active runtime loop behavior and it is not proof evidence.
+The v0.72 through v0.82 chain is the broader project-development feedback metadata chain. The v0.77 through v0.87 current technical solution starts at the read-only inventory contract boundary and now includes v0.83 through v0.87 as a limited real observed-state chain: requested path metadata observation, selected evidence reading, binding candidate classification, host-facing feedback loop, and binding dry run. v0.83 is the first minimal real observed-state milestone after v0.82, v0.84 adds selected evidence reading after v0.83 inventory acceptance, v0.85 adds a proof-owned evidence binding candidate rule over compact upstream metadata, v0.86 adds a minimal active host feedback loop over v0.83-v0.85 metadata, and v0.87 adds a proof-owned binding dry run over v0.85 candidate metadata and v0.86 feedback metadata. The chain is `contract-level`, `metadata-only`, `test-harness`, and `adapter-level`; it is not production active runtime loop behavior, it is not proof-owned evidence binding, and it is not proof evidence.
 
 | Capability | Version | Owning files | Level | Current boundary |
 | --- | --- | --- | --- | --- |
@@ -776,8 +779,9 @@ Current progress:
 
 - proof kernel and sidecar runtime are the stable core.
 - review norm packs exist for the current software, data-analysis review, and paper-writing review domains.
-- project-development feedback now has v0.87 proof-owned binding dry run coverage after the v0.86 minimal active host feedback loop, the v0.85 proof-owned evidence binding candidate rule, the v0.84 selected evidence reader adapter, and the v0.83 minimal real read-only workspace inventory adapter.
-- the chain from host feedback contracts through packet builder, exchange harness, loop harness, adapter boundary, evidence handoff, adapter shell, dogfood scenarios, source packs, alignment, host resume, host observation, workspace dry-run, evidence bridge, pointer descriptor audit, controlled scaffold metadata verifier, read-only inventory metadata, dry-run harness metadata, handoff metadata, diff policy metadata, command observation metadata, Continuous Integration status metadata, v0.83 requested-path workspace metadata, v0.84 selected-read metadata, v0.85 candidate metadata, v0.86 feedback metadata, and v0.87 dry-run metadata remains non-proof metadata unless a future proof-owned binding contract changes that boundary.
+- project-development feedback now has v0.77 through v0.87 current technical solution coverage, including v0.87 proof-owned binding dry run coverage after the v0.86 minimal active host feedback loop, the v0.85 proof-owned evidence binding candidate rule, the v0.84 selected evidence reader adapter, and the v0.83 minimal real read-only workspace inventory adapter.
+- the v0.83 through v0.87 limited real observed-state chain covers requested path metadata observation, selected evidence reading, binding candidate classification, host-facing feedback loop, and binding dry run, while still not providing proof-owned evidence binding.
+- the chain from host feedback contracts through packet builder, exchange harness, loop harness, adapter boundary, evidence handoff, adapter shell, dogfood scenarios, source packs, alignment, host resume, host observation, workspace dry-run, evidence bridge, pointer descriptor audit, controlled scaffold metadata verifier, read-only inventory metadata, dry-run harness metadata, handoff metadata, diff policy metadata, command observation metadata, Continuous Integration status metadata, v0.83 requested-path workspace metadata, v0.84 selected-read metadata, selected-read hash metadata, v0.85 candidate metadata, v0.86 feedback metadata, v0.87 dry-run metadata, and hash metadata remains non-proof metadata unless a future proof-owned binding contract changes that boundary.
 - benchmark totals remain stable at software `6/2/3/1` and cross-domain `23/4/18/1`.
 
 Still not implemented:
@@ -786,13 +790,21 @@ Still not implemented:
 - proof-runtime controlled scaffold verifier is not implemented.
 - production active runtime loop is not implemented.
 - proof-owned evidence binding is not implemented.
+- ledger writing from project-development feedback is not implemented.
+- obligation closure from project-development feedback is not implemented.
 - real command execution adapter is not implemented.
+- real command output validation is not implemented.
 - real file scanning adapter is not implemented.
 - real file reading adapter is not implemented.
 - real diff validation adapter is not implemented.
 - real Continuous Integration invocation is not implemented.
+- real Continuous Integration log reading is not implemented.
+- real Continuous Integration output validation is not implemented.
 - feedback metadata as proof evidence is not implemented.
+- selected-read hash metadata as proof evidence is not implemented.
+- candidate metadata as proof evidence is not implemented.
 - controlled scaffold metadata as proof evidence is not implemented.
+- dry-run metadata as proof evidence is not implemented.
 - source-pack metadata as proof evidence is not implemented.
 - alignment metadata as proof evidence is not implemented.
 - dogfood v2 metadata as proof evidence is not implemented.
@@ -812,7 +824,10 @@ Direction constraints:
 - consume v0.87 dry-run metadata, v0.86 feedback metadata, and v0.85 candidate metadata as compact planning metadata only.
 - proof-owned binding approval gate remains non-binding until proof-owned evidence binding is separately approved.
 - not real Continuous Integration invocation.
+- not real Continuous Integration log reading.
+- not real Continuous Integration output validation.
 - not command execution.
+- not real command output validation.
 - not real diff validation.
 - not proof evidence binding.
 - not ledger writing.
@@ -836,13 +851,21 @@ These are current `not-implemented` areas:
 - proof-owned evidence binding
 - ledger writing
 - obligation closure
+- ledger writing from project-development feedback
+- obligation closure from project-development feedback
 - real command execution adapter
+- real command output validation
 - real file scanning adapter
 - real file reading adapter
 - real diff validation adapter
 - real Continuous Integration invocation
+- real Continuous Integration log reading
+- real Continuous Integration output validation
 - feedback metadata as proof evidence
+- selected-read hash metadata as proof evidence
+- candidate metadata as proof evidence
 - controlled scaffold metadata as proof evidence
+- dry-run metadata as proof evidence
 - source-pack metadata as proof evidence
 - alignment metadata as proof evidence
 - dogfood v2 metadata as proof evidence

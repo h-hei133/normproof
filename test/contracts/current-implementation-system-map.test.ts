@@ -55,12 +55,14 @@ const REQUIRED_SECTIONS = [
 
 const REQUIRED_LEVELS = [
   "proof-runtime",
+  "adapter",
   "adapter-level",
   "contract-level",
   "metadata-only",
   "test-harness",
   "source-pack",
   "proposal-only",
+  "policy",
   "documentation-lock",
   "not-implemented"
 ] as const;
@@ -137,13 +139,21 @@ const NOT_IMPLEMENTED_AREAS = [
   "proof-owned evidence binding",
   "ledger writing",
   "obligation closure",
+  "ledger writing from project-development feedback",
+  "obligation closure from project-development feedback",
   "real command execution adapter",
+  "real command output validation",
   "real file scanning adapter",
   "real file reading adapter",
   "real diff validation adapter",
   "real Continuous Integration invocation",
+  "real Continuous Integration log reading",
+  "real Continuous Integration output validation",
   "feedback metadata as proof evidence",
+  "selected-read hash metadata as proof evidence",
+  "candidate metadata as proof evidence",
   "controlled scaffold metadata as proof evidence",
+  "dry-run metadata as proof evidence",
   "source-pack metadata as proof evidence",
   "alignment metadata as proof evidence",
   "dogfood v2 metadata as proof evidence",
@@ -156,6 +166,12 @@ const NOT_IMPLEMENTED_AREAS = [
 ] as const;
 
 const METADATA_PROOF_BOUNDARIES = [
+  "project-development feedback metadata is not proof evidence",
+  "selected-read metadata is not proof evidence",
+  "selected-read hash metadata is not proof evidence",
+  "candidate metadata is not proof evidence",
+  "dry-run metadata is not proof evidence",
+  "hash metadata is not proof evidence",
   "source-pack metadata is not proof evidence",
   "alignment metadata is not proof evidence",
   "dogfood v2 metadata is not proof evidence",
@@ -172,6 +188,9 @@ const METADATA_PROOF_BOUNDARIES = [
 ] as const;
 
 const METADATA_CHAIN_COVERAGE = [
+  "v0.77 through v0.87 current technical solution",
+  "limited real observed-state chain: requested path metadata observation, selected evidence reading, binding candidate classification, host-facing feedback loop, and binding dry run",
+  "it is not proof-owned evidence binding",
   "v0.83 is the first minimal real observed-state milestone after v0.82",
   "v0.84 adds selected evidence reading after v0.83 inventory acceptance",
   "v0.85 adds a proof-owned evidence binding candidate rule over compact upstream metadata",
@@ -219,6 +238,7 @@ const METADATA_CHAIN_COVERAGE = [
   "metadata cannot invoke Continuous Integration",
   "metadata cannot read Continuous Integration logs",
   "metadata cannot validate Continuous Integration output",
+  "metadata cannot write ledger",
   "metadata cannot close obligations",
   "metadata cannot finalize completion"
 ] as const;
@@ -226,13 +246,23 @@ const METADATA_CHAIN_COVERAGE = [
 const CURRENT_PROGRESS_COVERAGE = [
   "proof kernel and sidecar runtime are the stable core",
   "review norm packs exist for the current software, data-analysis review, and paper-writing review domains",
-  "project-development feedback now has v0.87 proof-owned binding dry run coverage after the v0.86 minimal active host feedback loop, the v0.85 proof-owned evidence binding candidate rule, the v0.84 selected evidence reader adapter, and the v0.83 minimal real read-only workspace inventory adapter",
+  "project-development feedback now has v0.77 through v0.87 current technical solution coverage",
+  "project-development feedback now has v0.77 through v0.87 current technical solution coverage, including v0.87 proof-owned binding dry run coverage after the v0.86 minimal active host feedback loop, the v0.85 proof-owned evidence binding candidate rule, the v0.84 selected evidence reader adapter, and the v0.83 minimal real read-only workspace inventory adapter",
+  "the v0.83 through v0.87 limited real observed-state chain covers requested path metadata observation, selected evidence reading, binding candidate classification, host-facing feedback loop, and binding dry run, while still not providing proof-owned evidence binding",
   "benchmark totals remain stable at software `6/2/3/1` and cross-domain `23/4/18/1`",
   "production host resume runtime integration is not implemented",
   "proof-runtime controlled scaffold verifier is not implemented",
   "production active runtime loop is not implemented",
+  "ledger writing from project-development feedback is not implemented",
+  "obligation closure from project-development feedback is not implemented",
+  "real command output validation is not implemented",
+  "real Continuous Integration log reading is not implemented",
+  "real Continuous Integration output validation is not implemented",
   "feedback metadata as proof evidence is not implemented",
+  "selected-read hash metadata as proof evidence is not implemented",
+  "candidate metadata as proof evidence is not implemented",
   "controlled scaffold metadata as proof evidence is not implemented",
+  "dry-run metadata as proof evidence is not implemented",
   "source-pack metadata as proof evidence is not implemented",
   "alignment metadata as proof evidence is not implemented",
   "dogfood v2 metadata as proof evidence is not implemented",
@@ -243,9 +273,13 @@ const CURRENT_PROGRESS_COVERAGE = [
 
 const NEXT_DIRECTION_COVERAGE = [
   "proof-owned binding approval gate",
+  "compact planning metadata only",
   "consume v0.87 dry-run metadata, v0.86 feedback metadata, and v0.85 candidate metadata as compact planning metadata only",
   "not real Continuous Integration invocation",
+  "not real Continuous Integration log reading",
+  "not real Continuous Integration output validation",
   "not command execution",
+  "not real command output validation",
   "not real diff validation",
   "not proof evidence binding",
   "not ledger writing",
@@ -308,8 +342,10 @@ const README_CURRENT_SOLUTION_COVERAGE = [
   "adapter-level",
   "policy",
   "documentation-lock",
+  "v0.77 through v0.87 project-development feedback work is the current technical solution chain",
+  "v0.83 through v0.87 form a limited real observed-state chain",
   "verdict.json and ledger.json remain the proof truth surfaces",
-  "report.md, run-trace.jsonl, context-bundle.json, norm-review-result.json, feedback-to-norm-proposal.json, and sidecar-result.json are not proof truth surfaces",
+  "report.md, run-trace.jsonl, context-bundle.json, norm-review-result.json, feedback-to-norm-proposal.json, sidecar-result.json, project-development feedback metadata, selected-read metadata, candidate metadata, feedback metadata, dry-run metadata, and hash metadata are not proof evidence",
   "RunInputs remains frozen to runId, taskText, taskAllowsMutation, and evidences",
   "Public artifact paths remain unchanged",
   "software benchmark total remains 6/2/3/1",
@@ -320,32 +356,50 @@ const README_CURRENT_SOLUTION_COVERAGE = [
   "v0.77 through v0.82 project-development feedback work is the current metadata chain",
   "proof-owned binding dry run",
   "proof-owned binding approval gate",
-  "not real Continuous Integration invocation"
+  "not real Continuous Integration invocation",
+  "not real command output validation",
+  "not real Continuous Integration log reading",
+  "not real Continuous Integration output validation",
+  "not a production active runtime loop"
 ] as const;
 
 const STRUCTURE_CURRENT_SOLUTION_COVERAGE = [
   "Current Technical Solution Documentation Lock",
+  "adapter-level",
+  "v0.77 through v0.87 is the current technical solution chain",
+  "v0.83 through v0.87 form a limited real observed-state chain",
   "v0.77 through v0.82 project-development feedback work is a metadata chain",
   "v0.85",
   "v0.86",
   "v0.87",
   "does not implement real command execution, real file scanning, real file reading, real diff validation, or real Continuous Integration invocation",
+  "read Continuous Integration logs, validate Continuous Integration output",
   "metadata cannot write ledger, close obligations, or finalize completion",
   "verdict.json and ledger.json stay the proof truth surfaces",
   "proof-owned binding dry run",
-  "proof-owned binding approval gate"
+  "proof-owned binding approval gate",
+  "compact planning metadata only",
+  "real command output validation",
+  "real Continuous Integration log reading",
+  "real Continuous Integration output validation",
+  "not proof evidence binding"
 ] as const;
 
 const LEGACY_INDEX_CURRENT_STATUS_COVERAGE = [
   "old planning snapshot",
-  "v0.77 through v0.82 metadata chain",
+  "v0.77 through v0.87 current technical solution chain",
+  "v0.83 through v0.87 是 limited real observed-state chain",
   "v0.84 selected evidence reader adapter",
   "v0.85 proof-owned evidence binding candidate rule",
   "v0.86 minimal active host feedback loop",
   "v0.87 proof-owned binding dry run",
   "proof-owned binding dry run",
   "proof-owned binding approval gate",
-  "not real Continuous Integration invocation"
+  "not real Continuous Integration invocation",
+  "real command output validation",
+  "real Continuous Integration log reading",
+  "real Continuous Integration output validation",
+  "not production active runtime loop"
 ] as const;
 
 const RESERVED_TERM_CODE_POINTS = [

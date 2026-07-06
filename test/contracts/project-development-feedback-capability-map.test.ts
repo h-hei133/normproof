@@ -250,12 +250,18 @@ const NOT_IMPLEMENTED_CAPABILITIES = [
   "ledger writing",
   "obligation closure",
   "real command execution adapter",
+  "real command output validation",
   "real file scanning adapter",
   "real file reading adapter",
   "real diff validation adapter",
   "real Continuous Integration invocation",
+  "real Continuous Integration log reading",
+  "real Continuous Integration output validation",
   "feedback metadata as proof evidence",
+  "selected-read hash metadata as proof evidence",
+  "candidate metadata as proof evidence",
   "controlled scaffold metadata as proof evidence",
+  "dry-run metadata as proof evidence",
   "source-pack metadata as proof evidence",
   "alignment metadata as proof evidence",
   "dogfood v2 metadata as proof evidence",
@@ -352,10 +358,16 @@ describe("project-development feedback capability map", () => {
     expect(map).toContain("Metadata verifier output is not proof evidence and cannot finalize completion");
     expect(map).toContain("Continuous Integration status pointer policy contract");
     expect(map).toContain("not real Continuous Integration invocation");
+    expect(map).toContain("not real Continuous Integration log reading");
+    expect(map).toContain("not real Continuous Integration output validation");
     expect(map).toContain("not command execution");
+    expect(map).toContain("not real command output validation");
     expect(map).toContain("proof-owned evidence binding");
     expect(map).toContain("not ledger writing");
     expect(map).toContain("proof-owned binding dry run");
+    expect(map).toContain("selected-read hash metadata as proof evidence");
+    expect(map).toContain("candidate metadata as proof evidence");
+    expect(map).toContain("dry-run metadata as proof evidence");
   });
 
   it("keeps capability map text free of reserved wording and raw content sentinels", async () => {
