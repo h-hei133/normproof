@@ -642,6 +642,32 @@ export {
 } from "./proof/project-development-feedback/proof-owned-shadow-binding-record-contracts/index.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_SHADOW_LEDGER_BINDING_INTEGRATION_VERSION,
+  SHADOW_LEDGER_BINDING_INTEGRATION_CONTRACT_NAME,
+  type ShadowLedgerBindingItemStatus,
+  type ShadowLedgerBindingResultStatus,
+  type ShadowLedgerBindingAuditStatus,
+  type ShadowLedgerBindingReasonCode,
+  type ShadowLedgerBindingPolicy,
+  type ShadowObligationProjection,
+  type ShadowLedgerBindingItem,
+  type ShadowLedgerBindingResult,
+  type ShadowLedgerBindingAuditResult,
+  validateShadowLedgerBindingPolicy,
+  validateShadowObligationProjection,
+  validateShadowLedgerBindingItem,
+  validateShadowLedgerBindingResult,
+  validateShadowLedgerBindingAuditResult,
+  parseShadowLedgerBindingPolicyText,
+  parseShadowObligationProjectionText,
+  parseShadowLedgerBindingItemText,
+  parseShadowLedgerBindingResultText,
+  parseShadowLedgerBindingAuditResultText,
+  buildShadowLedgerBindingResult,
+  auditShadowLedgerBinding
+} from "./proof/project-development-feedback/shadow-ledger-binding-integration-contracts/index.js";
+
+export {
   PROJECT_DEVELOPMENT_FEEDBACK_DETERMINISTIC_DIFF_EVIDENCE_POLICY_VERSION,
   DETERMINISTIC_DIFF_EVIDENCE_POLICY_CONTRACT_NAME,
   type DeterministicDiffEvidenceReadinessStatus,

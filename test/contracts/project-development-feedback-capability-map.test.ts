@@ -61,6 +61,10 @@ import {
   type ReadOnlyWorkspaceInventoryItem,
   type ReadOnlyWorkspaceInventorySafetyAuditResult,
   type ProjectDevelopmentRuntimeSafetyReadinessResult,
+  type ShadowLedgerBindingAuditResult,
+  type ShadowLedgerBindingPolicy,
+  type ShadowLedgerBindingResult,
+  type ShadowObligationProjection,
   type RepairInstruction,
   type WorkspaceObservationDryRunResult,
   type WorkspaceObservationInventoryItem,
@@ -125,6 +129,10 @@ type _ProjectDevelopmentActiveIntegrationDesignProposalResultExport =
   HasExport<ProjectDevelopmentActiveIntegrationDesignProposalResult>;
 type _ProjectDevelopmentHostAdapterInvocationResultExport = HasExport<ProjectDevelopmentHostAdapterInvocationResult>;
 type _ProjectDevelopmentRuntimeSafetyReadinessResultExport = HasExport<ProjectDevelopmentRuntimeSafetyReadinessResult>;
+type _ShadowLedgerBindingPolicyExport = HasExport<ShadowLedgerBindingPolicy>;
+type _ShadowObligationProjectionExport = HasExport<ShadowObligationProjection>;
+type _ShadowLedgerBindingResultExport = HasExport<ShadowLedgerBindingResult>;
+type _ShadowLedgerBindingAuditResultExport = HasExport<ShadowLedgerBindingAuditResult>;
 type _ProjectDevelopmentControlledActiveIntegrationScaffoldResultExport =
   HasExport<ProjectDevelopmentControlledActiveIntegrationScaffoldResult>;
 type _ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResultExport = HasExport<ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult>;
@@ -222,6 +230,7 @@ const IMPLEMENTED_CAPABILITIES = [
   "proof-owned binding approval gate",
   "proof-owned shadow binding record",
   "shadow binding builder",
+  "shadow ledger binding integration",
   "proof-owned evidence pointer handoff contract",
   "proof-owned evidence pointer handoff builder",
   "proof-owned evidence pointer handoff audit",
@@ -476,6 +485,18 @@ describe("project-development feedback capability map", () => {
       "parseProofOwnedBindingDryRunAuditResultText",
       "buildProofOwnedBindingDryRunResult",
       "auditProofOwnedBindingDryRun",
+      "validateShadowLedgerBindingPolicy",
+      "validateShadowObligationProjection",
+      "validateShadowLedgerBindingItem",
+      "validateShadowLedgerBindingResult",
+      "validateShadowLedgerBindingAuditResult",
+      "parseShadowLedgerBindingPolicyText",
+      "parseShadowObligationProjectionText",
+      "parseShadowLedgerBindingItemText",
+      "parseShadowLedgerBindingResultText",
+      "parseShadowLedgerBindingAuditResultText",
+      "buildShadowLedgerBindingResult",
+      "auditShadowLedgerBinding",
       "runProjectDevelopmentActiveIntegrationReplayHarness",
       "runProjectDevelopmentRuntimeSafetyReadinessGate",
       "runProjectDevelopmentControlledActiveIntegrationScaffold",
@@ -516,6 +537,7 @@ describe("project-development feedback capability map", () => {
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_READ_ONLY_WORKSPACE_INVENTORY_ADAPTER_VERSION).toBe("0.77");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_CONTINUOUS_INTEGRATION_STATUS_POINTER_POLICY_VERSION).toBe("0.82");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_BINDING_CANDIDATE_VERSION).toBe("0.85");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_SHADOW_LEDGER_BINDING_INTEGRATION_VERSION).toBe("0.90");
   });
 
   it("keeps the project-development feedback profile owning path corrected and present", async () => {
