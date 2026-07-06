@@ -577,11 +577,11 @@ describe("v0.82 - project development feedback Continuous Integration status poi
       expectCapabilityStatus(capabilityMap, capability, "not implemented");
     }
 
-    expect(systemMap).toContain("v0.72-v0.82");
+    expect(systemMap).toContain("v0.72-v0.83");
     expect(systemMap).toContain("ProjectDevelopmentContinuousIntegrationStatusPointerPolicyContract");
     expect(systemMap).toContain("ProjectDevelopmentContinuousIntegrationStatusReadinessBuilder");
     expect(systemMap).toContain("ProjectDevelopmentContinuousIntegrationStatusPolicyAudit");
-    expect(systemMap).toContain("proof-owned evidence binding readiness rule");
+    expect(systemMap).toContain("selected evidence reader adapter");
     expect(systemMap).toContain("metadata cannot invoke Continuous Integration");
     expect(systemMap).toContain("metadata cannot read Continuous Integration logs");
     expect(systemMap).toContain("metadata cannot validate Continuous Integration output");

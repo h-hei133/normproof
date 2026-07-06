@@ -3,7 +3,7 @@
 状态：v0.49 之后
 用途：固定接下来一段开发方向，避免继续走一步看一步。
 
-Historical status note as of 2026-07-06: this v0.49 document set is retained as an old planning snapshot. Several planned items in this set have since been completed or superseded by later project-development feedback metadata work, including the v0.77 through v0.82 metadata chain. Use `docs/architecture/current-implementation-system-map.md` and `docs/architecture/project-development-feedback-capability-map.md` for the current technical solution status.
+Historical status note as of 2026-07-06: this v0.49 document set is retained as an old planning snapshot. Several planned items in this set have since been completed or superseded by later project-development feedback work, including the v0.77 through v0.82 metadata chain and v0.83 minimal real read-only workspace inventory adapter. Use `docs/architecture/current-implementation-system-map.md` and `docs/architecture/project-development-feedback-capability-map.md` for the current technical solution status.
 
 这组文档回答四个问题：
 
@@ -39,8 +39,8 @@ Historical status note as of 2026-07-06: this v0.49 document set is retained as 
 
 ## 当前一句话结论
 
-NormProof 的当前公开实现是 detachable sidecar proof kernel plus review benchmarks；project-development feedback 已推进到 v0.77 through v0.82 metadata chain，但仍不是 production active runtime loop 或 proof evidence.
+NormProof 的当前公开实现是 detachable sidecar proof kernel plus review benchmarks；project-development feedback 已推进到 v0.83 minimal real read-only workspace inventory adapter，但仍不是 production active runtime loop 或 proof evidence.
 
-当前下一方向以 `docs/architecture/current-implementation-system-map.md` 为准：proof-owned evidence binding readiness rule。该方向不是 real Continuous Integration invocation，不是 command execution，不是 proof evidence binding，不是 ledger writing，也不是 obligation closure。
+当前下一方向以 `docs/architecture/current-implementation-system-map.md` 为准：selected evidence reader adapter。该方向不是 real Continuous Integration invocation，不是 command execution，不是 real diff validation，不是 proof evidence binding，不是 ledger writing，也不是 obligation closure。
 
 Current boundary note: not real Continuous Integration invocation, not command execution, not proof evidence binding, not ledger writing, and not obligation closure.

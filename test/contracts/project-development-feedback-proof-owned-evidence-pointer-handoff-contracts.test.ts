@@ -815,7 +815,7 @@ describe("v0.79 - project development feedback proof-owned evidence pointer hand
       expectCapabilityStatus(capabilityMap, capability, "not implemented");
     }
 
-    expect(systemMap).toContain("v0.72-v0.82");
+    expect(systemMap).toContain("v0.72-v0.83");
     expect(systemMap).toContain("ProjectDevelopmentProofOwnedEvidencePointerHandoffContract");
     expect(systemMap).toContain("ProjectDevelopmentProofOwnedEvidencePointerHandoffBuilder");
     expect(systemMap).toContain("ProjectDevelopmentProofOwnedEvidencePointerHandoffAudit");

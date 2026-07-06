@@ -763,8 +763,9 @@ describe("v0.78 - project development feedback read-only workspace inventory ada
       expectCapabilityStatus(capabilityMap, capability, "not implemented");
     }
 
-    expect(systemMap).toContain("v0.72-v0.82");
+    expect(systemMap).toContain("v0.72-v0.83");
     expect(systemMap).toContain("ProjectDevelopmentReadOnlyWorkspaceInventoryAdapterDryRunHarness");
+    expect(systemMap).toContain("ProjectDevelopmentReadOnlyWorkspaceInventoryAdapter");
     expect(systemMap).toContain("deterministic diff evidence policy contract");
     expect(systemMap).toContain("metadata cannot close obligations");
     expect(systemMap).toContain("metadata cannot finalize completion");

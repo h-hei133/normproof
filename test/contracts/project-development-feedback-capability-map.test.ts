@@ -214,6 +214,7 @@ const IMPLEMENTED_CAPABILITIES = [
   "read-only workspace inventory adapter contract",
   "read-only workspace inventory adapter safety audit",
   "read-only workspace inventory adapter dry-run harness",
+  "minimal real read-only workspace inventory adapter",
   "proof-owned evidence pointer handoff contract",
   "proof-owned evidence pointer handoff builder",
   "proof-owned evidence pointer handoff audit",
@@ -261,6 +262,7 @@ const NOT_IMPLEMENTED_CAPABILITIES = [
 
 const ALLOWED_LEVELS = [
   "proof-runtime",
+  "adapter-level",
   "contract-level",
   "test-harness",
   "metadata-only",
@@ -346,7 +348,7 @@ describe("project-development feedback capability map", () => {
     expect(map).toContain("not command execution");
     expect(map).toContain("not proof evidence binding");
     expect(map).toContain("not ledger writing");
-    expect(map).toContain("proof-owned evidence binding readiness rule");
+    expect(map).toContain("selected evidence reader adapter");
   });
 
   it("keeps capability map text free of reserved wording and raw content sentinels", async () => {
