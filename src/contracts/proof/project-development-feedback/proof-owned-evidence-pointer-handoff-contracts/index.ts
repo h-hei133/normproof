@@ -32,6 +32,7 @@ import {
 } from "../read-only-workspace-inventory-adapter-harness/index.js";
 
 export const PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_POINTER_HANDOFF_VERSION = "0.79" as const;
+export const PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_POINTER_HANDOFF_UPSTREAM_CONSISTENCY_AUDIT_VERSION = "0.80" as const;
 export const PROOF_OWNED_EVIDENCE_POINTER_HANDOFF_CONTRACT_NAME =
   "ProjectDevelopmentProofOwnedEvidencePointerHandoffContract" as const;
 
@@ -139,6 +140,30 @@ export type ProofOwnedEvidencePointerHandoffAuditResult = {
   noRuntimeProofBehavior: true;
 };
 
+export type ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditStatus = "passed" | "partial" | "blocked" | "failed";
+
+export type ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult = {
+  auditVersion: typeof PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_POINTER_HANDOFF_UPSTREAM_CONSISTENCY_AUDIT_VERSION;
+  status: ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditStatus;
+  handoffRequestId: string;
+  handoffResultId: string;
+  inventoryHarnessResultId: string;
+  bridgePlanId: string;
+  checkedHandoffItemIds: string[];
+  checkedProjectionItemIds: string[];
+  checkedBridgeItemIds: string[];
+  requestMismatchIds: string[];
+  statusMismatchIds: string[];
+  unlinkedProjectionItemIds: string[];
+  unlinkedBridgeItemIds: string[];
+  unsafeBoundaryFlagIds: string[];
+  unsafeMetadataIds: string[];
+  notes: string[];
+  currentBehaviorUnchanged: true;
+  proofSurfaceBehaviorUnchanged: true;
+  noRuntimeProofBehavior: true;
+};
+
 const COMPACT_IDENTIFIER = /^[a-z][a-z0-9_-]*$/;
 const ISO_TIMESTAMP_WITH_TZ = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
 
@@ -219,9 +244,31 @@ const AUDIT_KEYS = new Set([
   "proofSurfaceBehaviorUnchanged",
   "noRuntimeProofBehavior"
 ]);
+const UPSTREAM_AUDIT_KEYS = new Set([
+  "auditVersion",
+  "status",
+  "handoffRequestId",
+  "handoffResultId",
+  "inventoryHarnessResultId",
+  "bridgePlanId",
+  "checkedHandoffItemIds",
+  "checkedProjectionItemIds",
+  "checkedBridgeItemIds",
+  "requestMismatchIds",
+  "statusMismatchIds",
+  "unlinkedProjectionItemIds",
+  "unlinkedBridgeItemIds",
+  "unsafeBoundaryFlagIds",
+  "unsafeMetadataIds",
+  "notes",
+  "currentBehaviorUnchanged",
+  "proofSurfaceBehaviorUnchanged",
+  "noRuntimeProofBehavior"
+]);
 
 const VALID_RESULT_STATUSES = new Set<ProofOwnedEvidencePointerHandoffStatus>(["ready", "partial", "blocked", "failed"]);
 const VALID_AUDIT_STATUSES = new Set<ProofOwnedEvidencePointerHandoffAuditStatus>(["passed", "partial", "blocked", "failed"]);
+const VALID_UPSTREAM_AUDIT_STATUSES = new Set<ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditStatus>(["passed", "partial", "blocked", "failed"]);
 const VALID_ITEM_STATUSES = new Set<ProofOwnedEvidencePointerHandoffItemStatus>([
   "ready_for_proof_owner",
   "waiting_for_adapter",
@@ -413,6 +460,17 @@ function requireVersion(value: unknown, name: string): typeof PROJECT_DEVELOPMEN
     throw new Error(`${name} must be ${PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_POINTER_HANDOFF_VERSION}`);
   }
   return PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_POINTER_HANDOFF_VERSION;
+}
+
+function requireUpstreamAuditVersion(
+  value: unknown,
+  name: string
+): typeof PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_POINTER_HANDOFF_UPSTREAM_CONSISTENCY_AUDIT_VERSION {
+  const version = requireStr(value, name);
+  if (version !== PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_POINTER_HANDOFF_UPSTREAM_CONSISTENCY_AUDIT_VERSION) {
+    throw new Error(`${name} must be ${PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_POINTER_HANDOFF_UPSTREAM_CONSISTENCY_AUDIT_VERSION}`);
+  }
+  return PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_POINTER_HANDOFF_UPSTREAM_CONSISTENCY_AUDIT_VERSION;
 }
 
 function requireContract(value: unknown, name: string): typeof PROOF_OWNED_EVIDENCE_POINTER_HANDOFF_CONTRACT_NAME {
@@ -655,6 +713,58 @@ export function validateProofOwnedEvidencePointerHandoffAuditResult(data: unknow
   };
 }
 
+export function validateProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult(data: unknown): ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult {
+  const obj = requireObj(data, "ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult");
+  assertCompactEnvelope(obj, "ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult");
+  rejectUnknown(obj, UPSTREAM_AUDIT_KEYS, "ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult");
+  return {
+    auditVersion: requireUpstreamAuditVersion(obj.auditVersion, "ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult.auditVersion"),
+    status: requireEnum<ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditStatus>(
+      obj.status,
+      VALID_UPSTREAM_AUDIT_STATUSES,
+      "ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult.status"
+    ),
+    handoffRequestId: requireCompactId(obj.handoffRequestId, "ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult.handoffRequestId"),
+    handoffResultId: requireCompactId(obj.handoffResultId, "ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult.handoffResultId"),
+    inventoryHarnessResultId: requireCompactId(
+      obj.inventoryHarnessResultId,
+      "ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult.inventoryHarnessResultId"
+    ),
+    bridgePlanId: requireCompactId(obj.bridgePlanId, "ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult.bridgePlanId"),
+    checkedHandoffItemIds: requireCompactIdArray(
+      obj.checkedHandoffItemIds,
+      "ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult.checkedHandoffItemIds"
+    ),
+    checkedProjectionItemIds: requireCompactIdArray(
+      obj.checkedProjectionItemIds,
+      "ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult.checkedProjectionItemIds"
+    ),
+    checkedBridgeItemIds: requireCompactIdArray(
+      obj.checkedBridgeItemIds,
+      "ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult.checkedBridgeItemIds"
+    ),
+    requestMismatchIds: requireCompactIdArray(obj.requestMismatchIds, "ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult.requestMismatchIds"),
+    statusMismatchIds: requireCompactIdArray(obj.statusMismatchIds, "ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult.statusMismatchIds"),
+    unlinkedProjectionItemIds: requireCompactIdArray(
+      obj.unlinkedProjectionItemIds,
+      "ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult.unlinkedProjectionItemIds"
+    ),
+    unlinkedBridgeItemIds: requireCompactIdArray(obj.unlinkedBridgeItemIds, "ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult.unlinkedBridgeItemIds"),
+    unsafeBoundaryFlagIds: requireCompactIdArray(
+      obj.unsafeBoundaryFlagIds,
+      "ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult.unsafeBoundaryFlagIds"
+    ),
+    unsafeMetadataIds: requireCompactIdArray(obj.unsafeMetadataIds, "ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult.unsafeMetadataIds"),
+    notes: requireSafeNotes(obj.notes, "ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult.notes"),
+    currentBehaviorUnchanged: requireTrue(obj.currentBehaviorUnchanged, "ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult.currentBehaviorUnchanged"),
+    proofSurfaceBehaviorUnchanged: requireTrue(
+      obj.proofSurfaceBehaviorUnchanged,
+      "ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult.proofSurfaceBehaviorUnchanged"
+    ),
+    noRuntimeProofBehavior: requireTrue(obj.noRuntimeProofBehavior, "ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult.noRuntimeProofBehavior")
+  };
+}
+
 export function parseProofOwnedEvidencePointerHandoffRequestText(text: string): ProofOwnedEvidencePointerHandoffRequest {
   return validateProofOwnedEvidencePointerHandoffRequest(parseJsonText(text, "ProofOwnedEvidencePointerHandoffRequest"));
 }
@@ -669,6 +779,12 @@ export function parseProofOwnedEvidencePointerHandoffResultText(text: string): P
 
 export function parseProofOwnedEvidencePointerHandoffAuditResultText(text: string): ProofOwnedEvidencePointerHandoffAuditResult {
   return validateProofOwnedEvidencePointerHandoffAuditResult(parseJsonText(text, "ProofOwnedEvidencePointerHandoffAuditResult"));
+}
+
+export function parseProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResultText(text: string): ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult {
+  return validateProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult(
+    parseJsonText(text, "ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult")
+  );
 }
 
 function requestMismatch(
@@ -1091,6 +1207,169 @@ export function auditProofOwnedEvidencePointerHandoff(
     invalidProofOwnerItemIds: uniqueInOrder(invalidProofOwnerItemIds),
     unsafeMetadataIds: uniqueInOrder([...unsafeMetadataIds, ...duplicateHandoffItemIds, ...shapeErrorIds]),
     notes: uniqueInOrder(notes.length > 0 ? notes : ["compact_handoff_metadata_only"]),
+    currentBehaviorUnchanged: true,
+    proofSurfaceBehaviorUnchanged: true,
+    noRuntimeProofBehavior: true
+  });
+}
+
+function failedUpstreamAuditFromUnknown(requestData: unknown, resultData: unknown, unsafeMetadataIds: string[]): ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult {
+  const requestId = (requestData && typeof requestData === "object" && typeof (requestData as Record<string, unknown>).handoffRequestId === "string")
+    ? (requestData as Record<string, string>).handoffRequestId
+    : "unknown_handoff_request";
+  const resultId = (resultData && typeof resultData === "object" && typeof (resultData as Record<string, unknown>).handoffResultId === "string")
+    ? (resultData as Record<string, string>).handoffResultId
+    : "unknown_handoff_result";
+  return validateProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult({
+    auditVersion: PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_POINTER_HANDOFF_UPSTREAM_CONSISTENCY_AUDIT_VERSION,
+    status: "failed",
+    handoffRequestId: COMPACT_IDENTIFIER.test(requestId) ? requestId : "unknown_handoff_request",
+    handoffResultId: COMPACT_IDENTIFIER.test(resultId) ? resultId : "unknown_handoff_result",
+    inventoryHarnessResultId: "unknown_harness_result",
+    bridgePlanId: "unknown_bridge_plan",
+    checkedHandoffItemIds: [],
+    checkedProjectionItemIds: [],
+    checkedBridgeItemIds: [],
+    requestMismatchIds: [],
+    statusMismatchIds: [],
+    unlinkedProjectionItemIds: [],
+    unlinkedBridgeItemIds: [],
+    unsafeBoundaryFlagIds: ["contract_shape"],
+    unsafeMetadataIds: uniqueInOrder(unsafeMetadataIds.length > 0 ? unsafeMetadataIds : ["contract_shape"]),
+    notes: ["upstream_consistency_shape_invalid"],
+    currentBehaviorUnchanged: true,
+    proofSurfaceBehaviorUnchanged: true,
+    noRuntimeProofBehavior: true
+  });
+}
+
+export function auditProofOwnedEvidencePointerHandoffUpstreamConsistency(
+  requestData: unknown,
+  handoffResultData: unknown,
+  harnessResultData: unknown,
+  harnessAuditData: unknown,
+  inventorySafetyAuditData: unknown,
+  bridgePlanData: unknown,
+  bridgeAuditData: unknown,
+  pointerDescriptorAuditData: unknown,
+  metadataVerifierResultData: unknown
+): ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult {
+  let request: ProofOwnedEvidencePointerHandoffRequest;
+  let handoffResult: ProofOwnedEvidencePointerHandoffResult;
+  let harness: ReadOnlyWorkspaceInventoryAdapterHarnessResult;
+  let harnessAudit: ReadOnlyWorkspaceInventoryAdapterHarnessAuditResult;
+  let safety: ReadOnlyWorkspaceInventorySafetyAuditResult;
+  let bridgePlan: ProjectDevelopmentEvidenceAdapterBridgePlanResult;
+  let bridgeAudit: ProjectDevelopmentEvidenceAdapterBridgeAuditResult;
+  let pointerAudit: ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult;
+  let verifier: ProjectDevelopmentControlledScaffoldMetadataVerifierResult;
+  try {
+    request = validateProofOwnedEvidencePointerHandoffRequest(requestData);
+    handoffResult = validateProofOwnedEvidencePointerHandoffResult(handoffResultData);
+    harness = validateReadOnlyWorkspaceInventoryAdapterHarnessResult(harnessResultData);
+    harnessAudit = validateReadOnlyWorkspaceInventoryAdapterHarnessAuditResult(harnessAuditData);
+    safety = validateReadOnlyWorkspaceInventorySafetyAuditResult(inventorySafetyAuditData);
+    bridgePlan = validateProjectDevelopmentEvidenceAdapterBridgePlanResult(bridgePlanData);
+    bridgeAudit = validateProjectDevelopmentEvidenceAdapterBridgePlanAuditResult(bridgeAuditData);
+    pointerAudit = validateProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAuditResult(pointerDescriptorAuditData);
+    verifier = validateProjectDevelopmentControlledScaffoldMetadataVerifierResult(metadataVerifierResultData);
+  } catch (error) {
+    return failedUpstreamAuditFromUnknown(requestData, handoffResultData, [
+      "upstream_contract_shape_invalid",
+      error instanceof Error ? "shape_error" : "unknown_error"
+    ]);
+  }
+
+  const readyItems = handoffResult.items.filter((entry) => entry.handoffStatus === "ready_for_proof_owner");
+  const projectionIds = new Set(harness.projectionItems.map((entry) => entry.projectionItemId));
+  const bridgeItemIds = new Set(bridgePlan.items.map((entry) => entry.bridgeItemId));
+  const requestMismatchIds = [
+    ...(request.inventoryHarnessResultId !== harness.harnessResultId ? ["inventory_harness_result_id"] : []),
+    ...(request.bridgePlanId !== bridgePlan.bridgePlanId ? ["bridge_plan_id"] : []),
+    ...(request.metadataVerifierResultId !== verifier.verifierResultId ? ["metadata_verifier_result_id"] : []),
+    ...(request.workspaceDryRunResultId !== harness.workspaceDryRunResultId ? ["workspace_dry_run_result_id"] : []),
+    ...(handoffResult.handoffRequestId !== request.handoffRequestId ? ["handoff_request_id"] : [])
+  ];
+  const statusMismatchIds = [
+    ...(request.inventoryHarnessStatus !== harness.status ? ["inventory_harness_status"] : []),
+    ...(request.inventorySafetyAuditStatus !== safety.status ? ["inventory_safety_audit_status"] : []),
+    ...(request.bridgeAuditStatus !== bridgeAudit.status ? ["bridge_audit_status"] : []),
+    ...(request.pointerDescriptorAuditStatus !== pointerAudit.status ? ["pointer_descriptor_audit_status"] : []),
+    ...(request.metadataVerifierStatus !== verifier.status ? ["metadata_verifier_status"] : []),
+    ...(readyItems.length > 0 && harnessAudit.status !== "passed" ? ["harness_audit_ready_status"] : []),
+    ...(readyItems.length > 0 && safety.status !== "passed" ? ["safety_audit_ready_status"] : []),
+    ...(readyItems.length > 0 && bridgeAudit.status !== "passed" ? ["bridge_audit_ready_status"] : []),
+    ...(readyItems.length > 0 && pointerAudit.status !== "passed" ? ["pointer_descriptor_ready_status"] : []),
+    ...(readyItems.length > 0 && verifier.status !== "verified" ? ["metadata_verifier_ready_status"] : [])
+  ];
+  const unlinkedProjectionItemIds = uniqueInOrder([
+    ...handoffResult.items.filter((entry) => !projectionIds.has(entry.sourceProjectionItemId)).map((entry) => entry.sourceProjectionItemId),
+    ...readyItems.filter((entry) => harnessAudit.missingProjectionItemIds.includes(entry.sourceProjectionItemId)).map((entry) => entry.sourceProjectionItemId)
+  ]);
+  const unlinkedBridgeItemIds = uniqueInOrder(handoffResult.items.filter((entry) => !bridgeItemIds.has(entry.sourceBridgeItemId)).map((entry) => entry.sourceBridgeItemId));
+  const unsafeBoundaryFlagIds = uniqueInOrder([
+    ...(handoffResult.canBindToProof !== false ? ["result_can_bind_to_proof"] : []),
+    ...(handoffResult.canWriteLedger !== false ? ["result_can_write_ledger"] : []),
+    ...(handoffResult.canCloseObligations !== false ? ["result_can_close_obligations"] : []),
+    ...handoffResult.items
+      .filter((entry) => entry.proofOwnerRequired !== true || entry.ledgerWriteAllowed !== false || entry.obligationClosureAllowed !== false || entry.rawContentAllowed !== false)
+      .map((entry) => entry.handoffItemId)
+  ]);
+  const duplicateReadyEvidenceIds = readyItems.filter((entry) => bridgeAudit.duplicateEvidenceIds.includes(entry.targetEvidenceId)).map((entry) => entry.targetEvidenceId);
+  const unsafeMetadataIds = uniqueInOrder([
+    ...scanUnsafeClaims(
+      [requestData, handoffResultData, harnessResultData, harnessAuditData, inventorySafetyAuditData, bridgePlanData, bridgeAuditData, pointerDescriptorAuditData, metadataVerifierResultData],
+      "handoff_upstream"
+    ),
+    ...(!metadataFlagsUnchanged(requestData) ||
+    !metadataFlagsUnchanged(handoffResultData) ||
+    !metadataFlagsUnchanged(harnessResultData) ||
+    !metadataFlagsUnchanged(harnessAuditData) ||
+    !metadataFlagsUnchanged(inventorySafetyAuditData) ||
+    !metadataFlagsUnchanged(bridgePlanData) ||
+    !metadataFlagsUnchanged(bridgeAuditData) ||
+    !metadataFlagsUnchanged(pointerDescriptorAuditData) ||
+    !metadataFlagsUnchanged(metadataVerifierResultData)
+      ? ["metadata_flags"]
+      : []),
+    ...duplicateReadyEvidenceIds.map((entry) => `duplicate_${entry}`)
+  ]);
+  const upstreamFailed = [harness.status, harnessAudit.status, safety.status, bridgeAudit.status, pointerAudit.status, verifier.status].includes("failed") || handoffResult.status === "failed";
+  const upstreamBlocked = [harness.status, harnessAudit.status, safety.status, bridgeAudit.status, pointerAudit.status, verifier.status].includes("blocked") || handoffResult.status === "blocked";
+  const failed =
+    upstreamFailed ||
+    requestMismatchIds.length > 0 ||
+    statusMismatchIds.length > 0 ||
+    unlinkedProjectionItemIds.length > 0 ||
+    unlinkedBridgeItemIds.length > 0 ||
+    unsafeBoundaryFlagIds.length > 0 ||
+    unsafeMetadataIds.length > 0;
+  const onlyWaitingItems = handoffResult.items.length > 0 && handoffResult.items.every((entry) => entry.handoffStatus === "waiting_for_adapter");
+  const status: ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditStatus = failed
+    ? "failed"
+    : upstreamBlocked
+      ? "blocked"
+      : onlyWaitingItems || [harness.status, harnessAudit.status, safety.status, bridgeAudit.status, pointerAudit.status, verifier.status].includes("partial") || handoffResult.status === "partial"
+        ? "partial"
+        : "passed";
+
+  return validateProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult({
+    auditVersion: PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_POINTER_HANDOFF_UPSTREAM_CONSISTENCY_AUDIT_VERSION,
+    status,
+    handoffRequestId: request.handoffRequestId,
+    handoffResultId: handoffResult.handoffResultId,
+    inventoryHarnessResultId: harness.harnessResultId,
+    bridgePlanId: bridgePlan.bridgePlanId,
+    checkedHandoffItemIds: handoffResult.items.map((entry) => entry.handoffItemId),
+    checkedProjectionItemIds: handoffResult.items.map((entry) => entry.sourceProjectionItemId),
+    checkedBridgeItemIds: handoffResult.items.map((entry) => entry.sourceBridgeItemId),
+    requestMismatchIds: uniqueInOrder(requestMismatchIds),
+    statusMismatchIds: uniqueInOrder(statusMismatchIds),
+    unlinkedProjectionItemIds,
+    unlinkedBridgeItemIds,
+    unsafeBoundaryFlagIds,
+    unsafeMetadataIds,
+    notes: [status === "passed" ? "upstream_metadata_consistent" : "upstream_metadata_requires_attention"],
     currentBehaviorUnchanged: true,
     proofSurfaceBehaviorUnchanged: true,
     noRuntimeProofBehavior: true

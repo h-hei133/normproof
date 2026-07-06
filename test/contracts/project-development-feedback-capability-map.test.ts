@@ -42,6 +42,11 @@ import {
   type ProjectDevelopmentProfileSourceAlignmentProposal,
   type ProjectDevelopmentSourceBackedDogfoodScenarioV2Result,
   type ProjectDevelopmentHostAdapterInvocationResult,
+  type ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult,
+  type DeterministicDiffEvidencePolicy,
+  type DeterministicDiffPointerDescriptor,
+  type DeterministicDiffReadinessResult,
+  type DeterministicDiffPolicyAuditResult,
   type ReadOnlyWorkspaceInventoryAdapterPolicy,
   type ReadOnlyWorkspaceInventoryAdapterRequest,
   type ReadOnlyWorkspaceInventoryAdapterResult,
@@ -114,6 +119,11 @@ type _ProjectDevelopmentHostAdapterInvocationResultExport = HasExport<ProjectDev
 type _ProjectDevelopmentRuntimeSafetyReadinessResultExport = HasExport<ProjectDevelopmentRuntimeSafetyReadinessResult>;
 type _ProjectDevelopmentControlledActiveIntegrationScaffoldResultExport =
   HasExport<ProjectDevelopmentControlledActiveIntegrationScaffoldResult>;
+type _ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResultExport = HasExport<ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult>;
+type _DeterministicDiffEvidencePolicyExport = HasExport<DeterministicDiffEvidencePolicy>;
+type _DeterministicDiffPointerDescriptorExport = HasExport<DeterministicDiffPointerDescriptor>;
+type _DeterministicDiffReadinessResultExport = HasExport<DeterministicDiffReadinessResult>;
+type _DeterministicDiffPolicyAuditResultExport = HasExport<DeterministicDiffPolicyAuditResult>;
 type _ControlledScaffoldIntakeInputExport = HasExport<ControlledScaffoldIntakeInput>;
 type _ControlledScaffoldRuntimeRunResultExport = HasExport<ControlledScaffoldRuntimeRunResult>;
 type _ControlledScaffoldResumeInputExport = HasExport<ControlledScaffoldResumeInput>;
@@ -190,6 +200,10 @@ const IMPLEMENTED_CAPABILITIES = [
   "proof-owned evidence pointer handoff contract",
   "proof-owned evidence pointer handoff builder",
   "proof-owned evidence pointer handoff audit",
+  "proof-owned evidence pointer handoff upstream consistency audit",
+  "deterministic diff evidence policy contract",
+  "deterministic diff evidence readiness builder",
+  "deterministic diff evidence policy audit",
   "ControlledScaffoldIntake",
   "ControlledScaffoldRuntimeRun",
   "ControlledScaffoldResume",

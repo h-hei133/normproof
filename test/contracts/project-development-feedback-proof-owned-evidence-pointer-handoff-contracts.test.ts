@@ -4,20 +4,25 @@ import * as centralContracts from "../../src/contracts/index.js";
 import {
   PROOF_OWNED_EVIDENCE_POINTER_HANDOFF_CONTRACT_NAME,
   PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_POINTER_HANDOFF_VERSION,
+  PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_POINTER_HANDOFF_UPSTREAM_CONSISTENCY_AUDIT_VERSION,
+  auditProofOwnedEvidencePointerHandoffUpstreamConsistency,
   auditProofOwnedEvidencePointerHandoff,
   buildProofOwnedEvidencePointerHandoff,
   parseProofOwnedEvidencePointerHandoffAuditResultText,
   parseProofOwnedEvidencePointerHandoffItemText,
   parseProofOwnedEvidencePointerHandoffRequestText,
   parseProofOwnedEvidencePointerHandoffResultText,
+  parseProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResultText,
   validateProofOwnedEvidencePointerHandoffAuditResult,
   validateProofOwnedEvidencePointerHandoffItem,
   validateProofOwnedEvidencePointerHandoffRequest,
   validateProofOwnedEvidencePointerHandoffResult,
+  validateProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult,
   type ProofOwnedEvidencePointerHandoffAuditResult,
   type ProofOwnedEvidencePointerHandoffItem,
   type ProofOwnedEvidencePointerHandoffRequest,
-  type ProofOwnedEvidencePointerHandoffResult
+  type ProofOwnedEvidencePointerHandoffResult,
+  type ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult
 } from "../../src/contracts/proof/project-development-feedback/proof-owned-evidence-pointer-handoff-contracts/index.js";
 import {
   PROJECT_DEVELOPMENT_EVIDENCE_ADAPTER_BRIDGE_PLAN_CONTRACT_NAME,
@@ -50,6 +55,7 @@ type _RequestExport = HasExport<ProofOwnedEvidencePointerHandoffRequest>;
 type _ItemExport = HasExport<ProofOwnedEvidencePointerHandoffItem>;
 type _ResultExport = HasExport<ProofOwnedEvidencePointerHandoffResult>;
 type _AuditExport = HasExport<ProofOwnedEvidencePointerHandoffAuditResult>;
+type _UpstreamAuditExport = HasExport<ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult>;
 
 const CAPABILITY_MAP_PATH = "docs/architecture/project-development-feedback-capability-map.md";
 const SYSTEM_MAP_PATH = "docs/architecture/current-implementation-system-map.md";
@@ -153,6 +159,33 @@ function auditResult(overrides: Partial<ProofOwnedEvidencePointerHandoffAuditRes
     invalidProofOwnerItemIds: [],
     unsafeMetadataIds: [],
     notes: ["compact_handoff_metadata_only"],
+    currentBehaviorUnchanged: true,
+    proofSurfaceBehaviorUnchanged: true,
+    noRuntimeProofBehavior: true,
+    ...overrides
+  };
+}
+
+function upstreamAuditResult(
+  overrides: Partial<ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult> = {}
+): ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult {
+  return {
+    auditVersion: PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_POINTER_HANDOFF_UPSTREAM_CONSISTENCY_AUDIT_VERSION,
+    status: "passed",
+    handoffRequestId: "handoff_request_v079",
+    handoffResultId: "handoff_result_v079",
+    inventoryHarnessResultId: "inventory_harness_result_v078",
+    bridgePlanId: "bridge_plan_v075",
+    checkedHandoffItemIds: ["handoff_item_bridge_item_src_index"],
+    checkedProjectionItemIds: ["projection_item_src_index"],
+    checkedBridgeItemIds: ["bridge_item_src_index"],
+    requestMismatchIds: [],
+    statusMismatchIds: [],
+    unlinkedProjectionItemIds: [],
+    unlinkedBridgeItemIds: [],
+    unsafeBoundaryFlagIds: [],
+    unsafeMetadataIds: [],
+    notes: ["upstream_metadata_consistent"],
     currentBehaviorUnchanged: true,
     proofSurfaceBehaviorUnchanged: true,
     noRuntimeProofBehavior: true,
@@ -378,8 +411,12 @@ describe("v0.79 - project development feedback proof-owned evidence pointer hand
     expect(centralContracts.validateProofOwnedEvidencePointerHandoffItem).toBe(validateProofOwnedEvidencePointerHandoffItem);
     expect(centralContracts.validateProofOwnedEvidencePointerHandoffResult).toBe(validateProofOwnedEvidencePointerHandoffResult);
     expect(centralContracts.validateProofOwnedEvidencePointerHandoffAuditResult).toBe(validateProofOwnedEvidencePointerHandoffAuditResult);
+    expect(centralContracts.validateProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult).toBe(
+      validateProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult
+    );
     expect(centralContracts.buildProofOwnedEvidencePointerHandoff).toBe(buildProofOwnedEvidencePointerHandoff);
     expect(centralContracts.auditProofOwnedEvidencePointerHandoff).toBe(auditProofOwnedEvidencePointerHandoff);
+    expect(centralContracts.auditProofOwnedEvidencePointerHandoffUpstreamConsistency).toBe(auditProofOwnedEvidencePointerHandoffUpstreamConsistency);
   });
 
   it("validates handoff request, item, result, audit, and JSON parsers", () => {
@@ -391,6 +428,8 @@ describe("v0.79 - project development feedback proof-owned evidence pointer hand
     expect(parseProofOwnedEvidencePointerHandoffItemText(JSON.stringify(item())).handoffItemId).toBe("handoff_item_bridge_item_src_index");
     expect(parseProofOwnedEvidencePointerHandoffResultText(JSON.stringify(result())).handoffResultId).toBe("handoff_result_v079");
     expect(parseProofOwnedEvidencePointerHandoffAuditResultText(JSON.stringify(auditResult())).status).toBe("passed");
+    expect(validateProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult(upstreamAuditResult()).status).toBe("passed");
+    expect(parseProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResultText(JSON.stringify(upstreamAuditResult())).status).toBe("passed");
   });
 
   it.each([
@@ -599,6 +638,158 @@ describe("v0.79 - project development feedback proof-owned evidence pointer hand
     });
   });
 
+  it("audits handoff upstream consistency across v0.78 through v0.76 metadata", () => {
+    const ready = build({ bridgePlan: { items: [bridgeItem({ evidencePointerKind: "diff_pointer" })] } });
+    expect(
+      auditProofOwnedEvidencePointerHandoffUpstreamConsistency(
+        request(),
+        ready,
+        harnessResult(),
+        harnessAudit(),
+        safetyAudit(),
+        bridgePlan({ items: [bridgeItem({ evidencePointerKind: "diff_pointer" })] }),
+        bridgeAudit(),
+        pointerDescriptorAudit(),
+        metadataVerifier()
+      )
+    ).toMatchObject({
+      status: "passed",
+      checkedHandoffItemIds: ["handoff_item_bridge_item_src_index"],
+      checkedProjectionItemIds: ["projection_item_src_index"],
+      checkedBridgeItemIds: ["bridge_item_src_index"]
+    });
+
+    const waiting = result({
+      status: "partial",
+      items: [item({ handoffStatus: "waiting_for_adapter", blockedReason: "projection_not_ready" })],
+      readyItemIds: [],
+      waitingItemIds: ["handoff_item_bridge_item_src_index"]
+    });
+    expect(
+      auditProofOwnedEvidencePointerHandoffUpstreamConsistency(
+        request({ inventoryHarnessStatus: "partial" }),
+        waiting,
+        harnessResult({ status: "partial" }),
+        harnessAudit({ status: "partial" }),
+        safetyAudit(),
+        bridgePlan(),
+        bridgeAudit(),
+        pointerDescriptorAudit(),
+        metadataVerifier()
+      )
+    ).toMatchObject({ status: "partial" });
+
+    expect(
+      auditProofOwnedEvidencePointerHandoffUpstreamConsistency(
+        request({ inventoryHarnessStatus: "blocked" }),
+        result({
+          status: "blocked",
+          items: [item({ handoffStatus: "blocked_by_policy", blockedReason: "harness_not_ready" })],
+          readyItemIds: [],
+          blockedItemIds: ["handoff_item_bridge_item_src_index"]
+        }),
+        harnessResult({ status: "blocked" }),
+        harnessAudit({ status: "blocked" }),
+        safetyAudit(),
+        bridgePlan(),
+        bridgeAudit(),
+        pointerDescriptorAudit(),
+        metadataVerifier()
+      )
+    ).toMatchObject({ status: "blocked" });
+
+    expect(
+      auditProofOwnedEvidencePointerHandoffUpstreamConsistency(
+        request({ inventoryHarnessResultId: "other_harness_result" }),
+        ready,
+        harnessResult(),
+        harnessAudit(),
+        safetyAudit(),
+        bridgePlan(),
+        bridgeAudit(),
+        pointerDescriptorAudit(),
+        metadataVerifier()
+      )
+    ).toMatchObject({
+      status: "failed",
+      requestMismatchIds: ["inventory_harness_result_id"]
+    });
+
+    expect(
+      auditProofOwnedEvidencePointerHandoffUpstreamConsistency(
+        request({ inventoryHarnessStatus: "partial" }),
+        ready,
+        harnessResult(),
+        harnessAudit(),
+        safetyAudit(),
+        bridgePlan(),
+        bridgeAudit(),
+        pointerDescriptorAudit(),
+        metadataVerifier()
+      )
+    ).toMatchObject({
+      status: "failed",
+      statusMismatchIds: ["inventory_harness_status"]
+    });
+
+    expect(
+      auditProofOwnedEvidencePointerHandoffUpstreamConsistency(
+        request(),
+        result({
+          items: [item({ sourceProjectionItemId: "projection_item_missing" })],
+          sourceProjectionItemIds: ["projection_item_missing"]
+        }),
+        harnessResult(),
+        harnessAudit(),
+        safetyAudit(),
+        bridgePlan(),
+        bridgeAudit(),
+        pointerDescriptorAudit(),
+        metadataVerifier()
+      )
+    ).toMatchObject({
+      status: "failed",
+      unlinkedProjectionItemIds: ["projection_item_missing"]
+    });
+
+    expect(
+      auditProofOwnedEvidencePointerHandoffUpstreamConsistency(
+        request(),
+        result({
+          items: [item({ sourceBridgeItemId: "bridge_item_missing" })],
+          sourceBridgeItemIds: ["bridge_item_missing"]
+        }),
+        harnessResult(),
+        harnessAudit(),
+        safetyAudit(),
+        bridgePlan(),
+        bridgeAudit(),
+        pointerDescriptorAudit(),
+        metadataVerifier()
+      )
+    ).toMatchObject({
+      status: "failed",
+      unlinkedBridgeItemIds: ["bridge_item_missing"]
+    });
+
+    expect(
+      auditProofOwnedEvidencePointerHandoffUpstreamConsistency(
+        request(),
+        { ...ready, items: [{ ...ready.items[0], rawContentAllowed: true }] },
+        harnessResult(),
+        harnessAudit(),
+        safetyAudit(),
+        bridgePlan(),
+        bridgeAudit(),
+        pointerDescriptorAudit(),
+        metadataVerifier()
+      )
+    ).toMatchObject({
+      status: "failed",
+      unsafeBoundaryFlagIds: ["contract_shape"]
+    });
+  });
+
   it("documents v0.79 handoff status while preserving not-implemented runtime gaps", async () => {
     const capabilityMap = await readFile(CAPABILITY_MAP_PATH, "utf8");
     const systemMap = await readFile(SYSTEM_MAP_PATH, "utf8");
@@ -608,6 +799,7 @@ describe("v0.79 - project development feedback proof-owned evidence pointer hand
     expectCapabilityStatus(capabilityMap, "proof-owned evidence pointer handoff contract", "implemented");
     expectCapabilityStatus(capabilityMap, "proof-owned evidence pointer handoff builder", "implemented");
     expectCapabilityStatus(capabilityMap, "proof-owned evidence pointer handoff audit", "implemented");
+    expectCapabilityStatus(capabilityMap, "proof-owned evidence pointer handoff upstream consistency audit", "implemented");
     for (const capability of [
       "production active runtime loop",
       "real command execution adapter",
@@ -623,7 +815,7 @@ describe("v0.79 - project development feedback proof-owned evidence pointer hand
       expectCapabilityStatus(capabilityMap, capability, "not implemented");
     }
 
-    expect(systemMap).toContain("v0.72-v0.79");
+    expect(systemMap).toContain("v0.72-v0.80");
     expect(systemMap).toContain("ProjectDevelopmentProofOwnedEvidencePointerHandoffContract");
     expect(systemMap).toContain("ProjectDevelopmentProofOwnedEvidencePointerHandoffBuilder");
     expect(systemMap).toContain("ProjectDevelopmentProofOwnedEvidencePointerHandoffAudit");

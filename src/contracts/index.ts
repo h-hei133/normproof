@@ -511,26 +511,58 @@ export {
 
 export {
   PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_POINTER_HANDOFF_VERSION,
+  PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_POINTER_HANDOFF_UPSTREAM_CONSISTENCY_AUDIT_VERSION,
   PROOF_OWNED_EVIDENCE_POINTER_HANDOFF_CONTRACT_NAME,
   type ProofOwnedEvidencePointerHandoffStatus,
   type ProofOwnedEvidencePointerHandoffAuditStatus,
+  type ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditStatus,
   type ProofOwnedEvidencePointerHandoffItemStatus,
   type ProofOwnedEvidencePointerHandoffBlockedReason,
   type ProofOwnedEvidencePointerHandoffRequest,
   type ProofOwnedEvidencePointerHandoffItem,
   type ProofOwnedEvidencePointerHandoffResult,
   type ProofOwnedEvidencePointerHandoffAuditResult,
+  type ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult,
   validateProofOwnedEvidencePointerHandoffRequest,
   validateProofOwnedEvidencePointerHandoffItem,
   validateProofOwnedEvidencePointerHandoffResult,
   validateProofOwnedEvidencePointerHandoffAuditResult,
+  validateProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult,
   parseProofOwnedEvidencePointerHandoffRequestText,
   parseProofOwnedEvidencePointerHandoffItemText,
   parseProofOwnedEvidencePointerHandoffResultText,
   parseProofOwnedEvidencePointerHandoffAuditResultText,
+  parseProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResultText,
   buildProofOwnedEvidencePointerHandoff,
-  auditProofOwnedEvidencePointerHandoff
+  auditProofOwnedEvidencePointerHandoff,
+  auditProofOwnedEvidencePointerHandoffUpstreamConsistency
 } from "./proof/project-development-feedback/proof-owned-evidence-pointer-handoff-contracts/index.js";
+
+export {
+  PROJECT_DEVELOPMENT_FEEDBACK_DETERMINISTIC_DIFF_EVIDENCE_POLICY_VERSION,
+  DETERMINISTIC_DIFF_EVIDENCE_POLICY_CONTRACT_NAME,
+  type DeterministicDiffEvidenceReadinessStatus,
+  type DeterministicDiffEvidencePolicyAuditStatus,
+  type DeterministicDiffPathStatus,
+  type DeterministicDiffDescriptorReadinessStatus,
+  type DeterministicDiffBlockedReason,
+  type DeterministicDiffExpectedAuthority,
+  type DeterministicDiffPointerKind,
+  type DeterministicDiffEvidencePolicy,
+  type DeterministicDiffPointerDescriptor,
+  type DeterministicDiffReadinessResult,
+  type DeterministicDiffPolicyAuditResult,
+  validateDeterministicDiffEvidencePolicy,
+  validateDeterministicDiffPointerDescriptor,
+  validateDeterministicDiffReadinessResult,
+  validateDeterministicDiffPolicyAuditResult,
+  parseDeterministicDiffEvidencePolicyText,
+  parseDeterministicDiffPointerDescriptorText,
+  parseDeterministicDiffReadinessResultText,
+  parseDeterministicDiffPolicyAuditResultText,
+  buildDeterministicDiffReadiness,
+  auditDeterministicDiffEvidencePolicy
+} from "./proof/project-development-feedback/deterministic-diff-evidence-policy-contracts/index.js";
 
 export {
   PROJECT_DEVELOPMENT_FEEDBACK_ACTIVE_INTEGRATION_REPLAY_HARNESS_VERSION,

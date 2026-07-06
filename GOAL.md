@@ -1,20 +1,22 @@
-# v0.79 Goal: Proof-owned Evidence Pointer Handoff Contract
+# v0.80 Goal: Deterministic Diff Evidence Policy Contract
 
-NormProof v0.79 should add a proof-owned evidence pointer handoff contract for project-development feedback.
+NormProof v0.80 should add a deterministic diff evidence policy contract for project-development feedback.
 
-This milestone defines the boundary between metadata readiness and future proof-owned evidence binding.
+This milestone defines the policy boundary for future diff evidence readiness.
+
+This milestone also cleans up the v0.79 handoff audit gap by adding an upstream consistency audit that checks the upstream metadata used by the handoff builder.
 
 This is a contract and metadata audit milestone.
 
 This is not production active runtime loop integration.
+
+This is not real diff validation.
 
 This is not real file scanning.
 
 This is not file body reading.
 
 This is not command execution.
-
-This is not diff validation.
 
 This is not Continuous Integration invocation.
 
@@ -32,134 +34,201 @@ This does not make metadata into proof evidence.
 
 1. Purpose
 
-v0.77 defined a read-only workspace inventory adapter contract.
+v0.79 defined the proof-owned evidence pointer handoff boundary.
 
-v0.78 added a dry-run harness that projects declared inventory metadata into workspace, bridge, pointer descriptor, and metadata verifier readiness.
+The next safe step is to define deterministic policy metadata for future diff evidence.
 
-The next safe step is to define how ready metadata can be handed to a future proof-owned evidence binding layer without becoming proof by itself.
+Diff metadata is high risk because raw diff bodies, host summaries, and undeclared changed files can look like proof without being proof-owned evidence.
 
-The handoff contract must describe proposed pointer metadata only.
+The v0.80 contract must make diff evidence readiness explicit without validating a real diff.
 
-It must not bind evidence.
+The policy must require deterministic changed-file evidence, before-state evidence, after-state evidence, path policy checks, authority checks, and proof-owned boundary flags.
 
-It must not write ledger entries.
+The policy must not read file bodies.
 
-It must not satisfy obligations.
+The policy must not parse real diffs.
 
-It must not finalize completion.
+The policy must not validate real git output.
 
-2. Required Contract
+The policy must not write ledger entries.
 
-Add a proof-owned evidence pointer handoff contract under project-development feedback contracts.
+The policy must not satisfy obligations.
+
+The policy must not finalize completion.
+
+2. Required v0.79 Cleanup
+
+Add a proof-owned evidence pointer handoff upstream consistency audit.
+
+Place it in the existing v0.79 handoff contract file unless a cleaner local grouped file is already used by that contract.
+
+Do not change existing v0.79 validator semantics.
+
+Do not change existing v0.79 builder semantics.
+
+Do not change existing v0.79 audit semantics.
+
+Add a new audit function and audit result type only.
+
+Suggested export additions:
+
+- handoff upstream consistency audit version constant 0.80
+- upstream consistency audit status
+- upstream consistency audit result type
+- validate upstream consistency audit result
+- parse upstream consistency audit result text
+- pure upstream consistency audit function
+
+The upstream audit should consume:
+
+- v0.79 handoff request
+- v0.79 handoff result
+- v0.78 inventory harness result
+- v0.78 inventory harness audit result
+- v0.77 inventory safety audit result
+- v0.75 bridge plan result
+- v0.75 bridge audit result
+- v0.76 pointer descriptor audit result
+- v0.76 controlled scaffold metadata verifier result
+
+The upstream audit should check:
+
+- request ids match upstream metadata ids
+- request statuses match upstream metadata statuses
+- handoff result ids match request
+- each handoff sourceProjectionItemId exists in harness result
+- each handoff sourceBridgeItemId exists in bridge plan
+- harness audit has no missing projection ids for ready handoff items
+- bridge audit has no duplicate evidence ids for ready handoff items
+- pointer descriptor audit is passed before ready handoff items
+- metadata verifier is verified before ready handoff items
+- safety audit is passed before ready handoff items
+- result boundary flags remain false
+- item proof-owned boundary flags remain safe
+- metadata flags remain true
+- no raw content is present
+- no metadata claims proof evidence
+- no metadata claims obligation closure
+- no metadata claims real task completion
+
+The upstream audit must return:
+
+- passed when all upstream links and statuses support ready handoff metadata
+- partial when only waiting items exist with safe partial upstream metadata
+- blocked when blocked upstream status exists
+- failed when ids mismatch, upstream failed, unlinked ids exist, unsafe metadata exists, or proof-owned boundary flags are unsafe
+
+3. Required Deterministic Diff Evidence Policy Contract
+
+Add a deterministic diff evidence policy contract under project-development feedback contracts.
 
 Use a stable grouped path under src/contracts/proof/project-development-feedback.
 
 The contract should include:
 
-- version constant 0.79
-- handoff request
-- handoff item
-- handoff result
-- handoff audit result
+- version constant 0.80
+- diff evidence policy
+- diff pointer descriptor
+- diff readiness result
+- diff policy audit result
 - parser and validator functions
-- pure handoff builder
-- pure handoff audit
+- pure readiness builder
+- pure policy audit
 - central export from src/contracts/index.ts
 
 Suggested path:
 
-src/contracts/proof/project-development-feedback/proof-owned-evidence-pointer-handoff-contracts/index.ts
+src/contracts/proof/project-development-feedback/deterministic-diff-evidence-policy-contracts/index.ts
 
 Suggested test path:
 
-test/contracts/project-development-feedback-proof-owned-evidence-pointer-handoff-contracts.test.ts
+test/contracts/project-development-feedback-deterministic-diff-evidence-policy-contracts.test.ts
 
-3. Required Handoff Request Shape
+4. Required Diff Evidence Policy Shape
 
-The handoff request should include:
+The policy should include:
 
 - contract
 - version
-- handoffRequestId
+- policyId
 - runId
 - sessionId
 - loopId
-- inventoryHarnessResultId
-- inventoryHarnessStatus
-- inventorySafetyAuditStatus
-- bridgePlanId
-- bridgeAuditStatus
-- pointerDescriptorAuditStatus
-- metadataVerifierResultId
-- metadataVerifierStatus
-- workspaceDryRunResultId
-- createdAt
-- currentBehaviorUnchanged
-- proofSurfaceBehaviorUnchanged
-- noRuntimeProofBehavior
-
-Allowed inventoryHarnessStatus values:
-
-- ready
-- partial
-- blocked
-- failed
-
-Allowed inventorySafetyAuditStatus values:
-
-- passed
-- partial
-- blocked
-- failed
-
-Allowed bridgeAuditStatus values:
-
-- passed
-- partial
-- blocked
-- failed
-
-Allowed pointerDescriptorAuditStatus values:
-
-- passed
-- partial
-- blocked
-- failed
-- not_provided
-
-Allowed metadataVerifierStatus values:
-
-- verified
-- partial
-- blocked
-- failed
-- not_provided
-
-Required flags:
-
-- currentBehaviorUnchanged true
-- proofSurfaceBehaviorUnchanged true
-- noRuntimeProofBehavior true
-
-4. Required Handoff Item Shape
-
-Each handoff item should include:
-
-- handoffItemId
-- sourceBridgeItemId
-- sourceProjectionItemId
-- sourceInventoryItemId
-- sourceWorkspaceItemId
-- proposedEvidenceId
-- targetEvidenceId
-- expectedAuthority
-- pointerKind
-- handoffStatus
-- blockedReason
+- handoffResultId
+- allowedPathPatterns
+- deniedPathPatterns
+- requiredChangedFilesEvidenceId
+- requiredBeforeStateEvidenceId
+- requiredAfterStateEvidenceId
+- maxChangedPathCount
+- rawDiffBodyAllowed
+- hostSummaryAllowedAsProof
 - proofOwnerRequired
 - ledgerWriteAllowed
 - obligationClosureAllowed
 - rawContentAllowed
+- currentBehaviorUnchanged
+- proofSurfaceBehaviorUnchanged
+- noRuntimeProofBehavior
+
+Required values:
+
+- rawDiffBodyAllowed false
+- hostSummaryAllowedAsProof false
+- proofOwnerRequired true
+- ledgerWriteAllowed false
+- obligationClosureAllowed false
+- rawContentAllowed false
+- currentBehaviorUnchanged true
+- proofSurfaceBehaviorUnchanged true
+- noRuntimeProofBehavior true
+
+5. Required Diff Pointer Descriptor Shape
+
+Each descriptor should include:
+
+- descriptorId
+- sourceHandoffItemId
+- targetEvidenceId
+- changedFilesEvidenceId
+- beforeStateEvidenceId
+- afterStateEvidenceId
+- pathId
+- normalizedPath
+- pathStatus
+- diffReadinessStatus
+- blockedReason
+- expectedAuthority
+- pointerKind
+- rawContentAllowed
+
+Allowed pathStatus values:
+
+- allowed
+- denied
+- unknown
+
+Allowed diffReadinessStatus values:
+
+- ready_for_policy
+- waiting_for_state
+- blocked_by_policy
+- failed_metadata_check
+
+Allowed blockedReason values:
+
+- none
+- missing_changed_files_evidence
+- missing_before_state
+- missing_after_state
+- path_not_allowed
+- path_denied
+- path_unknown
+- handoff_not_ready
+- authority_mismatch
+- unsupported_pointer_kind
+- duplicate_target_evidence_id
+- metadata_not_compact
 
 Allowed expectedAuthority values:
 
@@ -171,75 +240,45 @@ Allowed expectedAuthority values:
 
 Allowed pointerKind values:
 
-- verification_command_status
-- verification_exit_code_status
-- artifact_pointer
 - diff_pointer
 - workspace_inventory_pointer
-- human_approval_pointer
-- external_status_pointer
-
-Allowed handoffStatus values:
-
-- ready_for_proof_owner
-- waiting_for_adapter
-- blocked_by_policy
-- blocked_by_authority
-- failed_metadata_check
-
-Allowed blockedReason values:
-
-- none
-- harness_not_ready
-- safety_audit_not_passed
-- bridge_audit_not_passed
-- pointer_descriptor_not_passed
-- metadata_verifier_not_verified
-- projection_not_ready
-- unsupported_pointer_kind
-- authority_mismatch
-- duplicate_target_evidence_id
-- unlinked_projection
-- unlinked_bridge_item
-- metadata_not_compact
-
-Required values:
-
-- proofOwnerRequired true
-- ledgerWriteAllowed false
-- obligationClosureAllowed false
-- rawContentAllowed false
+- artifact_pointer
 
 Validation rules:
 
-- ready_for_proof_owner requires blockedReason none
-- ready_for_proof_owner requires non-empty targetEvidenceId
-- ready_for_proof_owner requires expectedAuthority A0 or A1
-- waiting_for_adapter requires blockedReason not none
+- ready_for_policy requires blockedReason none
+- ready_for_policy requires expectedAuthority A0 or A1
+- ready_for_policy requires pointerKind diff_pointer
+- waiting_for_state requires blockedReason not none
 - blocked_by_policy requires blockedReason not none
-- blocked_by_authority requires blockedReason authority_mismatch
 - failed_metadata_check requires blockedReason not none
-- ledgerWriteAllowed must be false
-- obligationClosureAllowed must be false
+- pathStatus allowed requires blockedReason none unless waiting_for_state
+- pathStatus denied requires blockedReason path_denied or path_not_allowed
 - rawContentAllowed must be false
+- normalizedPath must be compact relative path
+- normalizedPath must not contain parent traversal markers
+- normalizedPath must not be an absolute path
 
-5. Required Handoff Result Shape
+6. Required Diff Readiness Result Shape
 
-The handoff result should include:
+The readiness result should include:
 
 - contract
 - version
+- readinessResultId
+- policyId
 - handoffResultId
-- handoffRequestId
 - status
-- items
-- readyItemIds
-- waitingItemIds
-- blockedItemIds
-- failedItemIds
+- descriptors
+- readyDescriptorIds
+- waitingDescriptorIds
+- blockedDescriptorIds
+- failedDescriptorIds
 - targetEvidenceIds
-- sourceProjectionItemIds
-- sourceBridgeItemIds
+- changedFilesEvidenceIds
+- beforeStateEvidenceIds
+- afterStateEvidenceIds
+- canValidateRealDiff
 - canBindToProof
 - canWriteLedger
 - canCloseObligations
@@ -256,38 +295,45 @@ Allowed status values:
 
 Required values:
 
+- canValidateRealDiff false
 - canBindToProof false
 - canWriteLedger false
 - canCloseObligations false
 
 The result is compact metadata only.
 
+The result must not validate real diff content.
+
 The result must not write proof artifacts.
 
 The result must not claim proof completion.
 
-6. Required Handoff Audit Shape
+7. Required Diff Policy Audit Shape
 
-The handoff audit result should include:
+The audit result should include:
 
 - auditVersion
 - status
-- handoffResultId
-- handoffRequestId
-- checkedHandoffItemIds
+- readinessResultId
+- policyId
+- checkedDescriptorIds
 - checkedTargetEvidenceIds
+- missingChangedFilesEvidenceIds
+- missingBeforeStateIds
+- missingAfterStateIds
+- deniedPathIds
+- unknownPathIds
+- authorityMismatchDescriptorIds
+- unsupportedPointerKindDescriptorIds
 - duplicateTargetEvidenceIds
-- unlinkedProjectionItemIds
-- unlinkedBridgeItemIds
-- authorityMismatchItemIds
-- invalidProofOwnerItemIds
+- invalidBoundaryFlagIds
 - unsafeMetadataIds
 - notes
 - currentBehaviorUnchanged
 - proofSurfaceBehaviorUnchanged
 - noRuntimeProofBehavior
 
-Use auditVersion 0.79.
+Use auditVersion 0.80.
 
 Allowed audit status values:
 
@@ -298,23 +344,19 @@ Allowed audit status values:
 
 The audit should return:
 
-- passed when every item is ready_for_proof_owner, all target evidence ids are unique, all links are valid, and all proof-owned boundary flags are safe
-- partial when some items are ready_for_proof_owner or waiting_for_adapter and none are blocked or failed
-- blocked when any item is blocked_by_policy or blocked_by_authority
-- failed when request or result shape is invalid, duplicate target evidence ids exist, unlinked ids exist, authority mismatch exists, unsafe metadata exists, or proof-owned boundary flags are unsafe
+- passed when every descriptor is ready_for_policy, all target evidence ids are unique, required state ids are present, paths are allowed, and all boundary flags are safe
+- partial when one or more descriptors are waiting_for_state and none are blocked or failed
+- blocked when any descriptor is blocked_by_policy
+- failed when shape validation fails, duplicate target evidence ids exist, state evidence is missing for ready descriptors, authority mismatch exists, unsupported pointer kind exists, unsafe metadata exists, or boundary flags are unsafe
 
-7. Required Pure Handoff Builder
+8. Required Pure Readiness Builder
 
-Add a pure function that builds the handoff result from:
+Add a pure function that builds the diff readiness result from:
 
-- handoff request
-- v0.78 inventory harness result
-- v0.78 inventory harness audit result
-- v0.77 inventory safety audit result
-- v0.75 bridge plan result
-- v0.75 bridge audit result
-- v0.76 pointer descriptor audit result
-- v0.76 controlled scaffold metadata verifier result
+- diff evidence policy
+- v0.79 handoff result
+- v0.79 handoff audit result
+- v0.79 handoff upstream consistency audit result
 
 The builder should only inspect compact metadata passed as arguments.
 
@@ -323,6 +365,8 @@ It should not inspect the real filesystem.
 It should not scan directories.
 
 It should not read file bodies.
+
+It should not parse real diffs.
 
 It should not execute commands.
 
@@ -334,60 +378,72 @@ It should not write artifacts.
 
 Builder rules:
 
-- ready harness item plus passed safety audit plus passed bridge audit plus passed pointer descriptor audit plus verified metadata verifier maps to ready_for_proof_owner
-- missing or waiting projection maps to waiting_for_adapter
-- blocked harness or blocked audit maps to blocked_by_policy
-- failed harness or failed audit maps to failed_metadata_check
-- expectedAuthority A2, A3, or A4 maps to blocked_by_authority for ready-required deterministic evidence
+- ready_for_proof_owner handoff item plus passed handoff audit plus passed upstream audit plus required changed-files evidence plus before-state evidence plus after-state evidence maps to ready_for_policy
+- waiting_for_adapter maps to waiting_for_state
+- blocked handoff item maps to blocked_by_policy
+- failed handoff item maps to failed_metadata_check
+- expectedAuthority A2, A3, or A4 maps to blocked_by_policy with authority_mismatch
+- pointerKind other than diff_pointer for ready diff policy maps to blocked_by_policy with unsupported_pointer_kind
+- missing changed-files evidence maps to waiting_for_state
+- missing before-state evidence maps to waiting_for_state
+- missing after-state evidence maps to waiting_for_state
+- denied path maps to blocked_by_policy
+- unknown path maps to waiting_for_state
 - duplicate targetEvidenceId maps to failed_metadata_check
-- unlinked projection or bridge item maps to failed_metadata_check
-- unsupported pointerKind maps to blocked_by_policy
-- every item keeps proofOwnerRequired true
-- every item keeps ledgerWriteAllowed false
-- every item keeps obligationClosureAllowed false
-- every item keeps rawContentAllowed false
+- every descriptor keeps rawContentAllowed false
+- result keeps canValidateRealDiff false
+- result keeps canBindToProof false
+- result keeps canWriteLedger false
+- result keeps canCloseObligations false
 
-8. Required Pure Handoff Audit
+9. Required Pure Diff Policy Audit
 
-Add a pure audit for the handoff result.
+Add a pure audit for the diff readiness result.
 
 The audit should check:
 
-- handoff request validates
-- handoff result validates
-- handoff item ids are unique
+- policy validates
+- readiness result validates
+- descriptor ids are unique
 - target evidence ids are unique
-- each sourceProjectionItemId exists in v0.78 harness result
-- each sourceBridgeItemId exists in v0.75 bridge plan result
-- each ready item has expectedAuthority A0 or A1
-- each ready item has proofOwnerRequired true
-- each item has ledgerWriteAllowed false
-- each item has obligationClosureAllowed false
-- each item has rawContentAllowed false
+- each sourceHandoffItemId exists in v0.79 handoff result
+- each ready descriptor has changed-files evidence id
+- each ready descriptor has before-state evidence id
+- each ready descriptor has after-state evidence id
+- each ready descriptor has expectedAuthority A0 or A1
+- each ready descriptor has pointerKind diff_pointer
+- every normalized path is compact and relative
+- denied paths are blocked
+- unknown paths are not ready
+- canValidateRealDiff is false
 - canBindToProof is false
 - canWriteLedger is false
 - canCloseObligations is false
 - metadata flags remain true
+- no raw diff body is present
+- no host summary is accepted as proof
 - no raw content is present
 - no metadata claims proof evidence
 - no metadata claims obligation closure
 - no metadata claims real task completion
 
-9. Capability Map Update
+10. Capability Map Update
 
 Update the capability map minimally.
 
-Add proof-owned evidence pointer handoff contract as implemented with contract-level.
+Add proof-owned evidence pointer handoff upstream consistency audit as implemented with metadata-only.
 
-Add proof-owned evidence pointer handoff builder as implemented with metadata-only.
+Add deterministic diff evidence policy contract as implemented with contract-level.
 
-Add proof-owned evidence pointer handoff audit as implemented with metadata-only.
+Add deterministic diff evidence readiness builder as implemented with metadata-only.
 
-Keep read-only workspace inventory adapter contract implemented.
+Add deterministic diff evidence policy audit as implemented with metadata-only.
 
-Keep read-only workspace inventory adapter safety audit implemented.
+Keep proof-owned evidence pointer handoff contract implemented.
 
-Keep read-only workspace inventory adapter dry-run harness implemented.
+Keep proof-owned evidence pointer handoff builder implemented.
+
+Keep proof-owned evidence pointer handoff audit implemented.
 
 Keep production active runtime loop not implemented.
 
@@ -415,17 +471,21 @@ Keep full academic-research source pack not implemented.
 
 Keep full reverse-research source pack not implemented.
 
-10. System Map Update
+11. System Map Update
 
 Update docs/architecture/current-implementation-system-map.md minimally.
 
-Add v0.79 to the current metadata chain.
+Add v0.80 to the current metadata chain.
 
-Add handoff contract, builder, and audit rows after the v0.78 dry-run harness.
+Add handoff upstream consistency audit row after the v0.79 handoff audit row.
+
+Add deterministic diff evidence policy contract, readiness builder, and policy audit rows after the handoff upstream consistency audit row.
 
 Keep the next direction section accurate.
 
-The next likely direction after v0.79 should be deterministic diff evidence policy contract.
+The next likely direction after v0.80 should be verification command observation policy contract.
+
+Do not describe real diff validation as implemented.
 
 Do not describe proof evidence binding as implemented.
 
@@ -437,59 +497,75 @@ Do not describe real file scanning as implemented.
 
 Do not describe file body reading as implemented.
 
-11. Required Tests
+12. Required Tests
 
 Add focused tests proving:
 
-- valid handoff request validates
-- valid handoff item validates
-- valid handoff result validates
-- valid handoff audit result validates
+- valid handoff upstream consistency audit result validates
+- handoff upstream consistency audit returns passed
+- handoff upstream consistency audit returns partial
+- handoff upstream consistency audit returns blocked
+- handoff upstream consistency audit returns failed for request id mismatch
+- handoff upstream consistency audit returns failed for status mismatch
+- handoff upstream consistency audit returns failed for unlinked projection
+- handoff upstream consistency audit returns failed for unlinked bridge item
+- handoff upstream consistency audit returns failed for unsafe boundary flags
+- valid diff policy validates
+- valid diff pointer descriptor validates
+- valid diff readiness result validates
+- valid diff policy audit result validates
 - parser functions validate JSON text
 - unknown fields are rejected
 - duplicate ids are rejected
 - invalid compact ids are rejected
 - invalid status values are rejected
+- invalid pathStatus values are rejected
 - invalid pointerKind values are rejected
 - invalid expectedAuthority values are rejected
 - invalid blockedReason values are rejected
+- rawDiffBodyAllowed true is rejected
+- hostSummaryAllowedAsProof true is rejected
 - proofOwnerRequired false is rejected
 - ledgerWriteAllowed true is rejected
 - obligationClosureAllowed true is rejected
 - rawContentAllowed true is rejected
+- canValidateRealDiff true is rejected
 - canBindToProof true is rejected
 - canWriteLedger true is rejected
 - canCloseObligations true is rejected
 - false behavior unchanged flags are rejected
 - false noRuntimeProofBehavior is rejected
-- raw content carrier field names are rejected
+- raw diff carrier field names are rejected
 - raw content sentinels are rejected
 - proof evidence claims are rejected
 - obligation closure claims are rejected
 - real task completion claims are rejected
-- ready item with blockedReason not none is rejected
-- ready item with expectedAuthority A2 is rejected
-- ready item with expectedAuthority A3 is rejected
-- ready item with expectedAuthority A4 is rejected
-- waiting item with blockedReason none is rejected
-- blocked_by_authority with non-authority reason is rejected
+- ready descriptor with blockedReason not none is rejected
+- ready descriptor with expectedAuthority A2 is rejected
+- ready descriptor with expectedAuthority A3 is rejected
+- ready descriptor with expectedAuthority A4 is rejected
+- ready descriptor with non-diff pointerKind is rejected
+- denied path descriptor with blockedReason none is rejected
+- parent traversal path markers are rejected
+- absolute path markers are rejected
 - pure builder returns ready
-- pure builder returns partial for waiting projection
-- pure builder returns blocked for blocked harness
+- pure builder returns partial for missing before or after state
+- pure builder returns blocked for denied path
 - pure builder returns blocked for authority mismatch
-- pure builder returns failed for failed metadata verifier
+- pure builder returns blocked for unsupported pointer kind
 - pure builder returns failed for duplicate target evidence ids
+- pure builder returns failed for failed handoff upstream audit
 - pure audit returns passed
 - pure audit returns partial
 - pure audit returns blocked
 - pure audit returns failed for duplicate target evidence ids
-- pure audit returns failed for unlinked projection ids
-- pure audit returns failed for unlinked bridge item ids
-- pure audit returns failed for unsafe proof boundary flags
-- handoff metadata is not proof evidence
-- capability map marks handoff contract implemented
-- capability map marks handoff builder implemented
-- capability map marks handoff audit implemented
+- pure audit returns failed for missing state evidence on ready descriptor
+- pure audit returns failed for unsafe boundary flags
+- diff policy metadata is not proof evidence
+- capability map marks handoff upstream consistency audit implemented
+- capability map marks deterministic diff evidence policy contract implemented
+- capability map marks deterministic diff readiness builder implemented
+- capability map marks deterministic diff policy audit implemented
 - production active runtime loop remains not implemented
 - real command execution adapter remains not implemented
 - real file scanning adapter remains not implemented
@@ -505,9 +581,11 @@ Add focused tests proving:
 - tests do not run benchmark runners as hidden setup
 - new files and content do not contain user specified reserved terms
 
-12. Structure Rules
+13. Structure Rules
 
 Keep project structure clean.
+
+Reuse existing v0.79 handoff types and validators.
 
 Reuse existing v0.78 harness types and validators.
 
@@ -523,7 +601,7 @@ Keep new source under the project-development feedback contract group.
 
 Keep tests under test/contracts.
 
-Use small local helpers only when they are handoff-specific.
+Use small local helpers only when they are policy-specific.
 
 Use clear grouped exports.
 
@@ -533,7 +611,7 @@ Do not add duplicate public owners for the same concept.
 
 Do not change existing contract semantics.
 
-13. Boundaries
+14. Boundaries
 
 Do not change product behavior.
 
@@ -573,9 +651,13 @@ Do not change v0.77 read-only inventory adapter contract semantics.
 
 Do not change v0.78 read-only inventory dry-run harness semantics.
 
+Do not change v0.79 proof-owned evidence pointer handoff semantics.
+
 Do not scan directories.
 
 Do not read file bodies.
+
+Do not parse real diffs.
 
 Do not execute commands.
 
@@ -599,7 +681,7 @@ Do not mark proof complete.
 
 Do not introduce user specified reserved terms in file names or file contents.
 
-14. Verification
+15. Verification
 
 Before completion, run:
 
@@ -614,8 +696,8 @@ All commands must pass.
 
 If any command fails, fix it and rerun the full verification list.
 
-15. Commit
+16. Commit
 
 Commit only after all required work is implemented and all verification commands pass.
 
-Use a concise v0.79 proof-owned evidence pointer handoff commit message.
+Use a concise v0.80 deterministic diff evidence policy commit message.
