@@ -166,6 +166,10 @@ Allowed current levels: `proof-runtime`, `contract-level`, `test-harness`, `meta
 | project-development profile source alignment | `src/contracts/proof/project-development-feedback/profile-source-alignment-contracts/index.ts`, `norm-sources/software-development-v0/project-development-profile-source-alignment.json`, `test/contracts/project-development-profile-source-alignment.test.ts` | contract-level | implemented | Not project-development feedback enforcement. | Alignment metadata is not proof evidence and does not change profile behavior. | Reuse the proposal to compare source atoms with current profile metadata before future profile work. |
 | project-development profile source alignment link audit | `src/contracts/proof/project-development-feedback/profile-source-alignment-contracts/index.ts`, `test/contracts/project-development-profile-source-alignment.test.ts` | contract-level | implemented | Not project-development feedback enforcement. | Audit metadata is not proof evidence and does not change profile behavior. | Reuse to check source atom, source id, obligation, evidence, and template links on parsed objects. |
 
+## Next Technical Direction
+
+Next technical direction: Continuous Integration status pointer policy contract. This is not real Continuous Integration invocation, not command execution, not proof evidence binding, not ledger writing, and not obligation closure. It should reuse v0.81 command observation readiness metadata as compact status-readiness metadata only.
+
 ## Explicitly Not Implemented Capabilities
 
 | Capability name | Owning files | Current level | Implemented status | Not implemented scope | Proof-surface boundary | Next-safe-use note |
@@ -180,6 +184,10 @@ Allowed current levels: `proof-runtime`, `contract-level`, `test-harness`, `meta
 | real Continuous Integration invocation | none | not-implemented | not implemented | No real Continuous Integration invocation exists. | No proof-surface role. | Keep verification evidence as pointers unless a future contract changes. |
 | feedback metadata as proof evidence | none | not-implemented | not implemented | Feedback metadata must not satisfy obligations. | Feedback metadata is excluded from proof evidence. | Bind proof only through evidence pointers and owned proof logic. |
 | controlled scaffold metadata as proof evidence | none | not-implemented | not implemented | Controlled scaffold metadata must not satisfy obligations. | Controlled scaffold metadata is excluded from proof evidence. | Keep scaffold outputs out of ledger evidence bindings. |
+| source-pack metadata as proof evidence | none | not-implemented | not implemented | Source-pack metadata must not satisfy obligations. | Source-pack metadata is excluded from proof evidence. | Use source packs for provenance and future norm planning only. |
+| alignment metadata as proof evidence | none | not-implemented | not implemented | Alignment metadata must not satisfy obligations. | Alignment metadata is excluded from proof evidence. | Use alignment audits for link checks only. |
+| dogfood v2 metadata as proof evidence | none | not-implemented | not implemented | Dogfood v2 metadata must not satisfy obligations. | Dogfood v2 metadata is excluded from proof evidence. | Use source-backed dogfood v2 as a test harness only. |
+| context budget metadata as proof evidence | none | not-implemented | not implemented | Context budget metadata must not satisfy obligations. | Context budget metadata is excluded from proof evidence. | Use context budget metadata for compact context planning only. |
 | metadata verifier output as proof evidence | none | not-implemented | not implemented | Metadata verifier output must not satisfy obligations. | Metadata verifier output is excluded from proof evidence. | Bind proof only through evidence pointers and owned proof logic. |
 | metadata verifier completion finalization | none | not-implemented | not implemented | Metadata verifier output cannot finalize completion. | No proof-surface role. | Keep completion finalization in verdict and ledger truth. |
 | full database-development source pack | none | not-implemented | not implemented | No full database-development source pack exists. | No proof-surface role. | Extend norm source contracts before adding a pack. |

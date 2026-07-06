@@ -560,7 +560,7 @@ The v0.72 through v0.81 chain is the current project-development feedback metada
 
 The controlled scaffold metadata verifier can return `verified`, `partial`, `blocked`, or `failed` metadata status. None of those statuses is a terminal proof verdict. The verifier does not write `verdict.json`, does not write `ledger.json`, does not write `context-bundle.json`, does not close obligations, and cannot finalize completion.
 
-The read-only workspace inventory adapter contract, safety audit, dry-run harness, proof-owned evidence pointer handoff contract, deterministic diff evidence policy contract, and verification command observation policy contract add a compact metadata boundary after v0.76. They do not change proof runtime behavior, sidecar shape, `RunInputs`, verdict semantics, ledger semantics, proof gaps, repair requests, context budget semantics, controlled scaffold semantics, host resume semantics, host observation semantics, workspace observation semantics, evidence bridge semantics, metadata verifier semantics, v0.77 inventory contract semantics, v0.78 harness semantics, v0.79 handoff semantics, or v0.80 diff policy semantics. Inventory metadata, safety audit metadata, harness metadata, handoff metadata, diff policy metadata, and command observation metadata are not proof evidence. metadata cannot validate real diff. metadata cannot execute command. metadata cannot validate command output. metadata cannot write ledger.
+The read-only workspace inventory adapter contract, safety audit, dry-run harness, proof-owned evidence pointer handoff contract, deterministic diff evidence policy contract, and verification command observation policy contract add a compact metadata boundary after v0.76. They do not change proof runtime behavior, sidecar shape, `RunInputs`, verdict semantics, ledger semantics, proof gaps, repair requests, context budget semantics, controlled scaffold semantics, host resume semantics, host observation semantics, workspace observation semantics, evidence bridge semantics, metadata verifier semantics, v0.77 inventory contract semantics, v0.78 harness semantics, v0.79 handoff semantics, or v0.80 diff policy semantics. Inventory metadata, safety audit metadata, harness metadata, handoff metadata, diff policy metadata, and command observation metadata are not proof evidence. metadata cannot validate real diff. metadata cannot execute command. metadata cannot validate command output. metadata cannot write ledger. metadata cannot close obligations. metadata cannot finalize completion.
 
 ## Context Budget And Compact Delta Policy
 
@@ -782,6 +782,12 @@ Still not implemented:
 - real Continuous Integration invocation is not implemented.
 - feedback metadata as proof evidence is not implemented.
 - controlled scaffold metadata as proof evidence is not implemented.
+- source-pack metadata as proof evidence is not implemented.
+- alignment metadata as proof evidence is not implemented.
+- dogfood v2 metadata as proof evidence is not implemented.
+- context budget metadata as proof evidence is not implemented.
+- metadata verifier output as proof evidence is not implemented.
+- metadata verifier completion finalization is not implemented.
 - full database-development source pack is not implemented.
 - full academic-research source pack is not implemented.
 - full reverse-research source pack is not implemented.
@@ -793,6 +799,10 @@ The safest next implementation direction after the v0.72 through v0.81 metadata 
 Direction constraints:
 
 - reuse the v0.81 command observation readiness result as compact Continuous Integration status-readiness metadata.
+- not real Continuous Integration invocation.
+- not command execution.
+- not proof evidence binding.
+- not ledger writing.
 - keep Continuous Integration status pointer policy metadata separate from proof evidence until a proof-owned binding rule consumes evidence pointers.
 - no file body reading.
 - no proof artifact writing.

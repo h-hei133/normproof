@@ -2,6 +2,9 @@ import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 
 const SYSTEM_MAP_PATH = "docs/architecture/current-implementation-system-map.md";
+const README_PATH = "README.md";
+const STRUCTURE_PATH = "STRUCTURE.md";
+const LEGACY_DIRECTION_INDEX_PATH = "docs/architecture/normproof_direction_docs_v049/00_docs_index.md";
 const THIS_TEST_PATH = "test/contracts/current-implementation-system-map.test.ts";
 const SOFTWARE_BENCHMARK_SUMMARY_PATH = "test/benchmark/summary.json";
 const CROSS_DOMAIN_BENCHMARK_SUMMARY_PATH = "test/benchmark/cross-domain/summary.json";
@@ -200,12 +203,22 @@ const CURRENT_PROGRESS_COVERAGE = [
   "proof-runtime controlled scaffold verifier is not implemented",
   "production active runtime loop is not implemented",
   "feedback metadata as proof evidence is not implemented",
-  "controlled scaffold metadata as proof evidence is not implemented"
+  "controlled scaffold metadata as proof evidence is not implemented",
+  "source-pack metadata as proof evidence is not implemented",
+  "alignment metadata as proof evidence is not implemented",
+  "dogfood v2 metadata as proof evidence is not implemented",
+  "context budget metadata as proof evidence is not implemented",
+  "metadata verifier output as proof evidence is not implemented",
+  "metadata verifier completion finalization is not implemented"
 ] as const;
 
 const NEXT_DIRECTION_COVERAGE = [
   "Continuous Integration status pointer policy contract",
   "reuse the v0.81 command observation readiness result as compact Continuous Integration status-readiness metadata",
+  "not real Continuous Integration invocation",
+  "not command execution",
+  "not proof evidence binding",
+  "not ledger writing",
   "no file body reading",
   "no proof artifact writing",
   "no obligation closure",
@@ -250,6 +263,44 @@ const SIDECAR_RUNTIME_COVERAGE = [
   "open-obligations-summary diagnostic output",
   "context cost telemetry approximate deterministic accounting",
   "artifact validation metadata contract validation output"
+] as const;
+
+const README_CURRENT_SOLUTION_COVERAGE = [
+  "Current Technical Solution Snapshot",
+  "detachable sidecar proof kernel plus review benchmarks",
+  "proof-runtime",
+  "contract-level",
+  "metadata-only",
+  "test-harness",
+  "source-pack",
+  "proposal-only",
+  "adapter",
+  "policy",
+  "documentation-lock",
+  "verdict.json and ledger.json remain the proof truth surfaces",
+  "report.md, run-trace.jsonl, context-bundle.json, norm-review-result.json, feedback-to-norm-proposal.json, and sidecar-result.json are not proof truth surfaces",
+  "RunInputs remains frozen to runId, taskText, taskAllowsMutation, and evidences",
+  "Public artifact paths remain unchanged",
+  "software benchmark total remains 6/2/3/1",
+  "cross-domain benchmark total remains 23/4/18/1",
+  "v0.77 through v0.81 project-development feedback work is the current metadata chain",
+  "Continuous Integration status pointer policy contract",
+  "not real Continuous Integration invocation"
+] as const;
+
+const STRUCTURE_CURRENT_SOLUTION_COVERAGE = [
+  "Current Technical Solution Documentation Lock",
+  "v0.77 through v0.81 project-development feedback work is a metadata chain",
+  "does not implement real command execution, real file scanning, real file reading, real diff validation, or real Continuous Integration invocation",
+  "metadata cannot write ledger, close obligations, or finalize completion",
+  "verdict.json and ledger.json stay the proof truth surfaces"
+] as const;
+
+const LEGACY_INDEX_CURRENT_STATUS_COVERAGE = [
+  "old planning snapshot",
+  "v0.77 through v0.81 metadata chain",
+  "Continuous Integration status pointer policy contract",
+  "not real Continuous Integration invocation"
 ] as const;
 
 const RESERVED_TERM_CODE_POINTS = [
@@ -307,7 +358,7 @@ describe("current implementation system map", () => {
     expect(map).toContain("metadata verifier cannot finalize completion");
   });
 
-  it("documents the v0.72 through v0.76 project-development metadata chain", async () => {
+  it("documents the v0.72 through v0.81 project-development metadata chain", async () => {
     const map = await readFile(SYSTEM_MAP_PATH, "utf8");
 
     for (const requiredText of METADATA_CHAIN_COVERAGE) {
@@ -331,6 +382,22 @@ describe("current implementation system map", () => {
 
     for (const requiredText of SIDECAR_RUNTIME_COVERAGE) {
       expect(map).toContain(requiredText);
+    }
+  });
+
+  it("keeps adjacent current technical solution docs aligned", async () => {
+    const readme = await readFile(README_PATH, "utf8");
+    const structure = await readFile(STRUCTURE_PATH, "utf8");
+    const legacyIndex = await readFile(LEGACY_DIRECTION_INDEX_PATH, "utf8");
+
+    for (const requiredText of README_CURRENT_SOLUTION_COVERAGE) {
+      expect(readme).toContain(requiredText);
+    }
+    for (const requiredText of STRUCTURE_CURRENT_SOLUTION_COVERAGE) {
+      expect(structure).toContain(requiredText);
+    }
+    for (const requiredText of LEGACY_INDEX_CURRENT_STATUS_COVERAGE) {
+      expect(legacyIndex).toContain(requiredText);
     }
   });
 

@@ -78,6 +78,25 @@ Public artifact names are contract names, not internal source names. Internal so
 shortened later only when directory context preserves meaning and the public artifact names stay
 unchanged.
 
+## Current Technical Solution Documentation Lock
+
+The current technical solution documentation must keep proof-runtime, contract-level,
+metadata-only, test-harness, source-pack, proposal-only, adapter, policy, and
+documentation-lock surfaces distinct.
+
+v0.77 through v0.81 project-development feedback work is a metadata chain. It covers read-only
+inventory metadata, dry-run harness metadata, proof-owned handoff metadata, deterministic diff
+policy metadata, and verification command observation policy metadata. It does not implement real command execution, real file scanning, real file reading, real diff validation, or real Continuous Integration invocation.
+
+metadata cannot validate real diff, execute command, or validate command output. metadata cannot write ledger, close obligations, or finalize completion. verdict.json and ledger.json stay the proof truth surfaces.
+report.md, run-trace.jsonl, context-bundle.json, norm-review-result.json,
+feedback-to-norm-proposal.json, and sidecar-result.json stay non-truth projection, diagnostic,
+audit, advisory, or command-envelope artifacts.
+
+The next documented direction is a Continuous Integration status pointer policy contract. It is not
+real Continuous Integration invocation, command execution, proof evidence binding, ledger writing,
+or obligation closure.
+
 ## File Naming And Split Rules
 
 - New source and test files must be necessary, short, lowercase kebab-case, and domain-neutral.

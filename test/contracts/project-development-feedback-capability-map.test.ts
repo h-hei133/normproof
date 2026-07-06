@@ -160,6 +160,7 @@ const REQUIRED_SECTIONS = [
   "Controlled Scaffold Capability Chain",
   "Controlled Scaffold Structure Lock",
   "Norm Source Capability",
+  "Next Technical Direction",
   "Explicitly Not Implemented Capabilities"
 ] as const;
 
@@ -236,6 +237,10 @@ const NOT_IMPLEMENTED_CAPABILITIES = [
   "real Continuous Integration invocation",
   "feedback metadata as proof evidence",
   "controlled scaffold metadata as proof evidence",
+  "source-pack metadata as proof evidence",
+  "alignment metadata as proof evidence",
+  "dogfood v2 metadata as proof evidence",
+  "context budget metadata as proof evidence",
   "metadata verifier output as proof evidence",
   "metadata verifier completion finalization",
   "full database-development source pack",
@@ -325,6 +330,11 @@ describe("project-development feedback capability map", () => {
     expect(map).toContain("no proof artifact writing");
     expect(map).toContain("no obligation closure");
     expect(map).toContain("Metadata verifier output is not proof evidence and cannot finalize completion");
+    expect(map).toContain("Continuous Integration status pointer policy contract");
+    expect(map).toContain("not real Continuous Integration invocation");
+    expect(map).toContain("not command execution");
+    expect(map).toContain("not proof evidence binding");
+    expect(map).toContain("not ledger writing");
   });
 
   it("keeps capability map text free of reserved wording and raw content sentinels", async () => {
