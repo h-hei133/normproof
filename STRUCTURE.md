@@ -89,9 +89,9 @@ inventory metadata, dry-run harness metadata, proof-owned handoff metadata, dete
 policy metadata, verification command observation policy metadata, and Continuous Integration
 status pointer policy metadata. It does not implement real command execution, real file scanning, real file reading, real diff validation, or real Continuous Integration invocation.
 
-v0.77 through v0.87 is the current technical solution chain. v0.83 through v0.87 form a limited real observed-state chain: requested path metadata observation, selected evidence reading, binding candidate classification, host-facing feedback loop, and binding dry run. v0.83 begins minimal real observed workspace path metadata with a read-only inventory adapter. v0.84
-adds selected evidence reading after v0.83 inventory acceptance. v0.85 adds a proof-owned evidence binding candidate rule over v0.79-v0.84 compact metadata. v0.86 adds a minimal active host feedback loop over v0.83-v0.85 metadata. v0.87 adds a proof-owned binding dry run over v0.85 candidate metadata and v0.86 feedback metadata. These surfaces return compact
-metadata, byte counts, selected-read metadata, selected-read hash metadata, hash metadata, candidate metadata, feedback metadata, and dry-run metadata only. They do
+v0.77 through v0.88 is the current technical solution chain. v0.83 through v0.87 form a limited real observed-state chain: requested path metadata observation, selected evidence reading, binding candidate classification, host-facing feedback loop, and binding dry run. v0.88 adds the final non-binding proof-owned binding approval gate before shadow binding record and builder work. v0.83 begins minimal real observed workspace path metadata with a read-only inventory adapter. v0.84
+adds selected evidence reading after v0.83 inventory acceptance. v0.85 adds a proof-owned evidence binding candidate rule over v0.79-v0.84 compact metadata. v0.86 adds a minimal active host feedback loop over v0.83-v0.85 metadata. v0.87 adds a proof-owned binding dry run over v0.85 candidate metadata and v0.86 feedback metadata. v0.88 consumes v0.87 dry-run result and audit metadata, v0.86 feedback metadata, and v0.85 candidate metadata for approval decisions. These surfaces return compact
+metadata, byte counts, selected-read metadata, selected-read hash metadata, hash metadata, candidate metadata, feedback metadata, dry-run metadata, and approval-gate metadata only. They do
 not perform bulk file reading, execute commands, validate real diff content, invoke Continuous
 Integration, read Continuous Integration logs, validate Continuous Integration output, bind proof evidence, write ledger, close obligations, or finalize completion.
 
@@ -101,9 +101,9 @@ report.md, run-trace.jsonl, context-bundle.json, norm-review-result.json,
 feedback-to-norm-proposal.json, and sidecar-result.json stay non-truth projection, diagnostic,
 audit, advisory, or command-envelope artifacts.
 
-The next documented direction is a proof-owned binding approval gate. It is compact planning metadata only. It is not proof evidence binding, ledger writing, obligation
+The next documented direction is shadow binding record and builder. It is compact planning metadata only. It is not proof evidence binding, ledger writing, obligation
 closure, command execution, real command output validation, real diff validation, real Continuous
-Integration invocation, real Continuous Integration log reading, real Continuous Integration output validation, or a production active runtime loop. selected-read metadata, selected-read hash metadata, candidate metadata, feedback metadata, dry-run metadata, and hashes are not proof evidence.
+Integration invocation, real Continuous Integration log reading, real Continuous Integration output validation, or a production active runtime loop. selected-read metadata, selected-read hash metadata, candidate metadata, feedback metadata, dry-run metadata, approval-gate metadata, and hashes are not proof evidence.
 
 ## File Naming And Split Rules
 

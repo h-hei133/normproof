@@ -595,6 +595,29 @@ export {
 } from "./proof/project-development-feedback/proof-owned-binding-dry-run-contracts/index.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_BINDING_APPROVAL_GATE_VERSION,
+  PROOF_OWNED_BINDING_APPROVAL_GATE_CONTRACT_NAME,
+  type ProofOwnedBindingApprovalDecision,
+  type ProofOwnedBindingApprovalGateResultStatus,
+  type ProofOwnedBindingApprovalGateAuditStatus,
+  type ProofOwnedBindingApprovalDecisionCode,
+  type ProofOwnedBindingApprovalGatePolicy,
+  type ProofOwnedBindingApprovalDecisionItem,
+  type ProofOwnedBindingApprovalGateResult,
+  type ProofOwnedBindingApprovalGateAuditResult,
+  validateProofOwnedBindingApprovalGatePolicy,
+  validateProofOwnedBindingApprovalDecisionItem,
+  validateProofOwnedBindingApprovalGateResult,
+  validateProofOwnedBindingApprovalGateAuditResult,
+  parseProofOwnedBindingApprovalGatePolicyText,
+  parseProofOwnedBindingApprovalDecisionItemText,
+  parseProofOwnedBindingApprovalGateResultText,
+  parseProofOwnedBindingApprovalGateAuditResultText,
+  buildProofOwnedBindingApprovalGateResult,
+  auditProofOwnedBindingApprovalGate
+} from "./proof/project-development-feedback/proof-owned-binding-approval-gate-contracts/index.js";
+
+export {
   PROJECT_DEVELOPMENT_FEEDBACK_DETERMINISTIC_DIFF_EVIDENCE_POLICY_VERSION,
   DETERMINISTIC_DIFF_EVIDENCE_POLICY_CONTRACT_NAME,
   type DeterministicDiffEvidenceReadinessStatus,

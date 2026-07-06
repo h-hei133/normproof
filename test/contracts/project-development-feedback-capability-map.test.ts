@@ -219,6 +219,7 @@ const IMPLEMENTED_CAPABILITIES = [
   "proof-owned evidence binding candidate rule",
   "minimal active host feedback loop",
   "proof-owned binding dry run",
+  "proof-owned binding approval gate",
   "proof-owned evidence pointer handoff contract",
   "proof-owned evidence pointer handoff builder",
   "proof-owned evidence pointer handoff audit",
