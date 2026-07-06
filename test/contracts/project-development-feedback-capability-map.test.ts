@@ -216,6 +216,7 @@ const IMPLEMENTED_CAPABILITIES = [
   "read-only workspace inventory adapter dry-run harness",
   "minimal real read-only workspace inventory adapter",
   "selected evidence reader adapter",
+  "proof-owned evidence binding candidate rule",
   "proof-owned evidence pointer handoff contract",
   "proof-owned evidence pointer handoff builder",
   "proof-owned evidence pointer handoff audit",
@@ -350,7 +351,7 @@ describe("project-development feedback capability map", () => {
     expect(map).toContain("not command execution");
     expect(map).toContain("proof-owned evidence binding");
     expect(map).toContain("not ledger writing");
-    expect(map).toContain("proof-owned evidence binding candidate rule");
+    expect(map).toContain("minimal active host feedback loop");
   });
 
   it("keeps capability map text free of reserved wording and raw content sentinels", async () => {
@@ -433,6 +434,16 @@ describe("project-development feedback capability map", () => {
       "parseReadOnlyWorkspaceInventoryAdapterResultText",
       "parseReadOnlyWorkspaceInventorySafetyAuditResultText",
       "auditReadOnlyWorkspaceInventoryAdapterSafety",
+      "validateProofOwnedEvidenceBindingCandidatePolicy",
+      "validateProofOwnedEvidenceBindingCandidateDescriptor",
+      "validateProofOwnedEvidenceBindingCandidateResult",
+      "validateProofOwnedEvidenceBindingCandidateAuditResult",
+      "parseProofOwnedEvidenceBindingCandidatePolicyText",
+      "parseProofOwnedEvidenceBindingCandidateDescriptorText",
+      "parseProofOwnedEvidenceBindingCandidateResultText",
+      "parseProofOwnedEvidenceBindingCandidateAuditResultText",
+      "buildProofOwnedEvidenceBindingCandidateResult",
+      "auditProofOwnedEvidenceBindingCandidates",
       "runProjectDevelopmentActiveIntegrationReplayHarness",
       "runProjectDevelopmentRuntimeSafetyReadinessGate",
       "runProjectDevelopmentControlledActiveIntegrationScaffold",
@@ -472,6 +483,7 @@ describe("project-development feedback capability map", () => {
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_METADATA_VERIFIER_VERSION).toBe("0.76");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_READ_ONLY_WORKSPACE_INVENTORY_ADAPTER_VERSION).toBe("0.77");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_CONTINUOUS_INTEGRATION_STATUS_POINTER_POLICY_VERSION).toBe("0.82");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_BINDING_CANDIDATE_VERSION).toBe("0.85");
   });
 
   it("keeps the project-development feedback profile owning path corrected and present", async () => {

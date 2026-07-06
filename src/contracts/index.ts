@@ -539,6 +539,33 @@ export {
 } from "./proof/project-development-feedback/proof-owned-evidence-pointer-handoff-contracts/index.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_BINDING_CANDIDATE_VERSION,
+  PROOF_OWNED_EVIDENCE_BINDING_CANDIDATE_CONTRACT_NAME,
+  type ProofOwnedEvidenceBindingCandidateAuthority,
+  type ProofOwnedEvidenceBindingCandidateEvidenceKind,
+  type ProofOwnedEvidenceBindingCandidatePointerKind,
+  type ProofOwnedEvidenceBindingCandidateHashStrategy,
+  type ProofOwnedEvidenceBindingCandidateStatus,
+  type ProofOwnedEvidenceBindingCandidateResultStatus,
+  type ProofOwnedEvidenceBindingCandidateAuditStatus,
+  type ProofOwnedEvidenceBindingCandidateBlockedReason,
+  type ProofOwnedEvidenceBindingCandidatePolicy,
+  type ProofOwnedEvidenceBindingCandidateDescriptor,
+  type ProofOwnedEvidenceBindingCandidateResult,
+  type ProofOwnedEvidenceBindingCandidateAuditResult,
+  validateProofOwnedEvidenceBindingCandidatePolicy,
+  validateProofOwnedEvidenceBindingCandidateDescriptor,
+  validateProofOwnedEvidenceBindingCandidateResult,
+  validateProofOwnedEvidenceBindingCandidateAuditResult,
+  parseProofOwnedEvidenceBindingCandidatePolicyText,
+  parseProofOwnedEvidenceBindingCandidateDescriptorText,
+  parseProofOwnedEvidenceBindingCandidateResultText,
+  parseProofOwnedEvidenceBindingCandidateAuditResultText,
+  buildProofOwnedEvidenceBindingCandidateResult,
+  auditProofOwnedEvidenceBindingCandidates
+} from "./proof/project-development-feedback/proof-owned-evidence-binding-candidate-contracts/index.js";
+
+export {
   PROJECT_DEVELOPMENT_FEEDBACK_DETERMINISTIC_DIFF_EVIDENCE_POLICY_VERSION,
   DETERMINISTIC_DIFF_EVIDENCE_POLICY_CONTRACT_NAME,
   type DeterministicDiffEvidenceReadinessStatus,

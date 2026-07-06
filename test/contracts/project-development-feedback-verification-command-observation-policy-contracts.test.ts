@@ -447,7 +447,7 @@ describe("v0.81 - project development feedback verification command observation 
       expectCapabilityStatus(capabilityMap, capability, "not implemented");
     }
 
-    expect(systemMap).toContain("v0.72-v0.84");
+    expect(systemMap).toContain("v0.72-v0.85");
     expect(systemMap).toContain("ProjectDevelopmentVerificationCommandObservationPolicyContract");
     expect(systemMap).toContain("ProjectDevelopmentVerificationCommandObservationReadinessBuilder");
     expect(systemMap).toContain("ProjectDevelopmentVerificationCommandObservationPolicyAudit");

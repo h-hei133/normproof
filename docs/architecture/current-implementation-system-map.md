@@ -527,9 +527,9 @@ Current resume behavior:
 
 Controlled scaffold tests also guard that runtime and policy source do not access project files, do not execute commands, and do not mention public proof artifact output names.
 
-## Project-development Metadata And Observed-state Chain v0.72-v0.84
+## Project-development Metadata And Observed-state Chain v0.72-v0.85
 
-The v0.72 through v0.82 chain is the current project-development feedback metadata chain. v0.83 is the first minimal real observed-state milestone after v0.82, and v0.84 adds selected evidence reading after v0.83 inventory acceptance. The chain is `contract-level`, `metadata-only`, `test-harness`, and `adapter-level`; it is not production active runtime loop behavior and it is not proof evidence.
+The v0.72 through v0.82 chain is the current project-development feedback metadata chain. v0.83 is the first minimal real observed-state milestone after v0.82, v0.84 adds selected evidence reading after v0.83 inventory acceptance, and v0.85 adds a proof-owned evidence binding candidate rule over compact upstream metadata. The chain is `contract-level`, `metadata-only`, `test-harness`, and `adapter-level`; it is not production active runtime loop behavior and it is not proof evidence.
 
 | Capability | Version | Owning files | Level | Current boundary |
 | --- | --- | --- | --- | --- |
@@ -562,10 +562,11 @@ The v0.72 through v0.82 chain is the current project-development feedback metada
 | `ProjectDevelopmentContinuousIntegrationStatusPolicyAudit` | `0.82` | `src/contracts/proof/project-development-feedback/continuous-integration-status-pointer-policy-contracts/index.ts`, `test/contracts/project-development-feedback-continuous-integration-status-pointer-policy-contracts.test.ts` | metadata-only | Checks compact status pointer links, provider id, run id, job id, check name, required evidence ids, log pointer metadata, artifact pointer metadata, authority, pointer kind, metadata flags, and boundary flags. Audit metadata is not proof evidence, metadata cannot invoke Continuous Integration, metadata cannot read Continuous Integration logs, and metadata cannot validate Continuous Integration output. |
 | `ProjectDevelopmentReadOnlyWorkspaceInventoryAdapter` | `0.83` | `src/adapters/project-development-feedback/read-only-workspace-inventory-adapter/index.ts`, `test/adapters/project-development-feedback-read-only-workspace-inventory-adapter.test.ts`, `test/fixtures/project-development-feedback/read-only-workspace-inventory/*` | adapter-level | Observes real requested path-level workspace metadata and returns a v0.77-valid inventory result. It does not read file bodies, parse diffs, execute commands, invoke Continuous Integration, bind proof evidence, write ledger, close obligations, or finalize completion. |
 | `ProjectDevelopmentSelectedEvidenceReaderAdapter` | `0.84` | `src/adapters/project-development-feedback/selected-evidence-reader-adapter/index.ts`, `test/adapters/project-development-feedback-selected-evidence-reader-adapter.test.ts`, `test/fixtures/project-development-feedback/selected-evidence-reader/*` | adapter-level | Consumes a v0.83 inventory result and reads only explicitly selected, policy-allowed, inventory-backed, size-bounded, path-contained evidence files. It does not perform bulk file reading, does not read directories, does not return raw content, does not bind proof evidence, does not write ledger, does not close obligations, and cannot finalize completion. |
+| `ProjectDevelopmentProofOwnedEvidenceBindingCandidateRule` | `0.85` | `src/contracts/proof/project-development-feedback/proof-owned-evidence-binding-candidate-contracts/index.ts`, `test/contracts/project-development-feedback-proof-owned-evidence-binding-candidate-contracts.test.ts` | contract-level | Consumes v0.79 handoff metadata, v0.80 diff readiness metadata, v0.81 command observation readiness metadata, v0.82 Continuous Integration status readiness metadata, v0.83 inventory metadata, and v0.84 selected-read metadata to produce binding review candidate metadata. Candidate metadata is not proof evidence. `canBindNow`, `canWriteLedger`, `canCloseObligations`, `rawContentAllowed`, and `selectedReadHashIsProof` remain false. |
 
 The controlled scaffold metadata verifier can return `verified`, `partial`, `blocked`, or `failed` metadata status. None of those statuses is a terminal proof verdict. The verifier does not write `verdict.json`, does not write `ledger.json`, does not write `context-bundle.json`, does not close obligations, and cannot finalize completion.
 
-The read-only workspace inventory adapter contract, safety audit, dry-run harness, proof-owned evidence pointer handoff contract, deterministic diff evidence policy contract, verification command observation policy contract, and Continuous Integration status pointer policy contract add a compact metadata boundary after v0.76. The v0.83 adapter starts minimal real observed workspace path metadata while still returning compact v0.77 inventory metadata only. The v0.84 adapter adds selected evidence read metadata, byte counts, and SHA-256 hash metadata after v0.83 inventory gates. They do not change proof runtime behavior, sidecar shape, `RunInputs`, verdict semantics, ledger semantics, proof gaps, repair requests, context budget semantics, controlled scaffold semantics, host resume semantics, host observation semantics, workspace observation semantics, evidence bridge semantics, metadata verifier semantics, v0.77 inventory contract semantics, v0.78 harness semantics, v0.79 handoff semantics, v0.80 diff policy semantics, v0.81 command observation semantics, v0.82 Continuous Integration status pointer policy semantics, or v0.83 inventory adapter semantics. Inventory metadata, safety audit metadata, harness metadata, handoff metadata, diff policy metadata, command observation metadata, Continuous Integration status metadata, v0.83 adapter metadata, v0.84 adapter metadata, and hash metadata are not proof evidence. metadata cannot validate real diff. metadata cannot execute command. metadata cannot validate command output. metadata cannot invoke Continuous Integration. metadata cannot read Continuous Integration logs. metadata cannot validate Continuous Integration output. metadata cannot write ledger. metadata cannot close obligations. metadata cannot finalize completion.
+The read-only workspace inventory adapter contract, safety audit, dry-run harness, proof-owned evidence pointer handoff contract, deterministic diff evidence policy contract, verification command observation policy contract, Continuous Integration status pointer policy contract, and proof-owned evidence binding candidate rule add a compact metadata boundary after v0.76. The v0.83 adapter starts minimal real observed workspace path metadata while still returning compact v0.77 inventory metadata only. The v0.84 adapter adds selected evidence read metadata, byte counts, and SHA-256 hash metadata after v0.83 inventory gates. The v0.85 candidate rule classifies selected-read metadata as ready for future binding review, waiting, blocked, or failed metadata only. They do not change proof runtime behavior, sidecar shape, `RunInputs`, verdict semantics, ledger semantics, proof gaps, repair requests, context budget semantics, controlled scaffold semantics, host resume semantics, host observation semantics, workspace observation semantics, evidence bridge semantics, metadata verifier semantics, v0.77 inventory contract semantics, v0.78 harness semantics, v0.79 handoff semantics, v0.80 diff policy semantics, v0.81 command observation semantics, v0.82 Continuous Integration status pointer policy semantics, v0.83 inventory adapter semantics, or v0.84 selected evidence reader adapter semantics. Inventory metadata, safety audit metadata, harness metadata, handoff metadata, diff policy metadata, command observation metadata, Continuous Integration status metadata, v0.83 adapter metadata, v0.84 adapter metadata, selected-read metadata, v0.85 candidate metadata, and hash metadata are not proof evidence. metadata cannot validate real diff. metadata cannot execute command. metadata cannot validate command output. metadata cannot invoke Continuous Integration. metadata cannot read Continuous Integration logs. metadata cannot validate Continuous Integration output. metadata cannot write ledger. metadata cannot close obligations. metadata cannot finalize completion.
 
 ## Context Budget And Compact Delta Policy
 
@@ -772,8 +773,8 @@ Current progress:
 
 - proof kernel and sidecar runtime are the stable core.
 - review norm packs exist for the current software, data-analysis review, and paper-writing review domains.
-- project-development feedback now has v0.84 selected evidence reader adapter coverage after the v0.83 minimal real read-only workspace inventory adapter.
-- the chain from host feedback contracts through packet builder, exchange harness, loop harness, adapter boundary, evidence handoff, adapter shell, dogfood scenarios, source packs, alignment, host resume, host observation, workspace dry-run, evidence bridge, pointer descriptor audit, controlled scaffold metadata verifier, read-only inventory metadata, dry-run harness metadata, handoff metadata, diff policy metadata, command observation metadata, Continuous Integration status metadata, v0.83 requested-path workspace metadata, and v0.84 selected-read metadata remains non-proof metadata unless a future proof-owned binding contract changes that boundary.
+- project-development feedback now has v0.85 proof-owned evidence binding candidate rule coverage after the v0.84 selected evidence reader adapter and the v0.83 minimal real read-only workspace inventory adapter.
+- the chain from host feedback contracts through packet builder, exchange harness, loop harness, adapter boundary, evidence handoff, adapter shell, dogfood scenarios, source packs, alignment, host resume, host observation, workspace dry-run, evidence bridge, pointer descriptor audit, controlled scaffold metadata verifier, read-only inventory metadata, dry-run harness metadata, handoff metadata, diff policy metadata, command observation metadata, Continuous Integration status metadata, v0.83 requested-path workspace metadata, v0.84 selected-read metadata, and v0.85 candidate metadata remains non-proof metadata unless a future proof-owned binding contract changes that boundary.
 - benchmark totals remain stable at software `6/2/3/1` and cross-domain `23/4/18/1`.
 
 Still not implemented:
@@ -801,12 +802,12 @@ Still not implemented:
 
 ## Next Direction
 
-The safest next implementation direction after the v0.84 selected evidence reader adapter is a proof-owned evidence binding candidate rule.
+The safest next implementation direction after the v0.85 proof-owned evidence binding candidate rule is a minimal active host feedback loop.
 
 Direction constraints:
 
-- consume the v0.84 selected evidence read result as compact adapter metadata only.
-- proof-owned evidence binding candidate rule is not implemented.
+- consume v0.85 candidate metadata as compact feedback metadata only.
+- minimal active host feedback loop remains bounded by contract-level feedback surfaces until proof-owned binding is separately approved.
 - not real Continuous Integration invocation.
 - not command execution.
 - not real diff validation.
@@ -816,11 +817,11 @@ Direction constraints:
 - no bulk file reading.
 - no proof artifact writing.
 - no obligation closure.
-- future general file reading adapter only after proof-owned binding candidate boundaries are locked.
-- future command execution adapter only after verification command observation policy is consumed by proof-owned binding.
-- future diff validation adapter only after deterministic diff evidence policy is consumed by proof-owned binding.
+- future general file reading adapter only after proof-owned binding boundaries are locked.
+- future command execution adapter only after verification command observation policy has an approved proof-owned consumer.
+- future diff validation adapter only after deterministic diff evidence policy has an approved proof-owned consumer.
 - future Continuous Integration status adapter only after declared status pointers are isolated.
-- production active runtime loop only after adapter safety and proof-owned handoff are complete.
+- production active runtime loop only after adapter safety, proof-owned handoff, and candidate metadata boundaries stay non-proof.
 
 ## What Is Explicitly Not Implemented
 

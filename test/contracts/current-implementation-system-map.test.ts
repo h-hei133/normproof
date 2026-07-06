@@ -37,7 +37,7 @@ const REQUIRED_SECTIONS = [
   "Self-development Dogfood Scenario",
   "Active Integration Decision And Design Chain",
   "Controlled Scaffold Chain",
-  "Project-development Metadata And Observed-state Chain v0.72-v0.84",
+  "Project-development Metadata And Observed-state Chain v0.72-v0.85",
   "Context Budget And Compact Delta Policy",
   "Norm Source Contracts",
   "Data-analysis Source Pack",
@@ -122,6 +122,7 @@ const REQUIRED_IMPLEMENTED_SURFACES = [
   "ProjectDevelopmentContinuousIntegrationStatusReadinessBuilder",
   "ProjectDevelopmentContinuousIntegrationStatusPolicyAudit",
   "ProjectDevelopmentSelectedEvidenceReaderAdapter",
+  "ProjectDevelopmentProofOwnedEvidenceBindingCandidateRule",
   "ProjectDevelopmentProfileSourceAlignmentProposal",
   "ProjectDevelopmentProfileSourceAlignmentAuditResult",
   "ProjectDevelopmentSourceBackedDogfoodScenarioV2"
@@ -169,6 +170,7 @@ const METADATA_PROOF_BOUNDARIES = [
 const METADATA_CHAIN_COVERAGE = [
   "v0.83 is the first minimal real observed-state milestone after v0.82",
   "v0.84 adds selected evidence reading after v0.83 inventory acceptance",
+  "v0.85 adds a proof-owned evidence binding candidate rule over compact upstream metadata",
   "ProjectDevelopmentHostResumeProtocolContract",
   "ProjectDevelopmentHostResumeResponseConsistencyAudit",
   "ProjectDevelopmentHostObservationIntakeContract",
@@ -198,7 +200,8 @@ const METADATA_CHAIN_COVERAGE = [
   "ProjectDevelopmentContinuousIntegrationStatusPolicyAudit",
   "ProjectDevelopmentReadOnlyWorkspaceInventoryAdapter",
   "ProjectDevelopmentSelectedEvidenceReaderAdapter",
-  "v0.83 adapter metadata, v0.84 adapter metadata, and hash metadata are not proof evidence",
+  "ProjectDevelopmentProofOwnedEvidenceBindingCandidateRule",
+  "v0.83 adapter metadata, v0.84 adapter metadata, selected-read metadata, v0.85 candidate metadata, and hash metadata are not proof evidence",
   "finalCanFinalize",
   "metadata verifier cannot finalize completion",
   "metadata cannot validate real diff",
@@ -214,7 +217,7 @@ const METADATA_CHAIN_COVERAGE = [
 const CURRENT_PROGRESS_COVERAGE = [
   "proof kernel and sidecar runtime are the stable core",
   "review norm packs exist for the current software, data-analysis review, and paper-writing review domains",
-  "project-development feedback now has v0.84 selected evidence reader adapter coverage after the v0.83 minimal real read-only workspace inventory adapter",
+  "project-development feedback now has v0.85 proof-owned evidence binding candidate rule coverage after the v0.84 selected evidence reader adapter and the v0.83 minimal real read-only workspace inventory adapter",
   "benchmark totals remain stable at software `6/2/3/1` and cross-domain `23/4/18/1`",
   "production host resume runtime integration is not implemented",
   "proof-runtime controlled scaffold verifier is not implemented",
@@ -230,9 +233,8 @@ const CURRENT_PROGRESS_COVERAGE = [
 ] as const;
 
 const NEXT_DIRECTION_COVERAGE = [
-  "proof-owned evidence binding candidate rule",
-  "consume the v0.84 selected evidence read result as compact adapter metadata only",
-  "proof-owned evidence binding candidate rule is not implemented",
+  "minimal active host feedback loop",
+  "consume v0.85 candidate metadata as compact feedback metadata only",
   "not real Continuous Integration invocation",
   "not command execution",
   "not real diff validation",
@@ -241,11 +243,11 @@ const NEXT_DIRECTION_COVERAGE = [
   "no bulk file reading",
   "no proof artifact writing",
   "no obligation closure",
-  "future general file reading adapter only after proof-owned binding candidate boundaries are locked",
-  "future command execution adapter only after verification command observation policy is consumed by proof-owned binding",
-  "future diff validation adapter only after deterministic diff evidence policy is consumed by proof-owned binding",
+  "future general file reading adapter only after proof-owned binding boundaries are locked",
+  "future command execution adapter only after verification command observation policy has an approved proof-owned consumer",
+  "future diff validation adapter only after deterministic diff evidence policy has an approved proof-owned consumer",
   "future Continuous Integration status adapter only after declared status pointers are isolated",
-  "production active runtime loop only after adapter safety and proof-owned handoff are complete"
+  "production active runtime loop only after adapter safety, proof-owned handoff, and candidate metadata boundaries stay non-proof"
 ] as const;
 
 const SIDECAR_RUNTIME_COVERAGE = [
@@ -305,25 +307,26 @@ const README_CURRENT_SOLUTION_COVERAGE = [
   "cross-domain benchmark total remains 23/4/18/1",
   "v0.84 adds selected evidence reading after v0.83 inventory acceptance",
   "v0.77 through v0.82 project-development feedback work is the current metadata chain",
-  "proof-owned evidence binding candidate rule",
+  "minimal active host feedback loop",
   "not real Continuous Integration invocation"
 ] as const;
 
 const STRUCTURE_CURRENT_SOLUTION_COVERAGE = [
   "Current Technical Solution Documentation Lock",
   "v0.77 through v0.82 project-development feedback work is a metadata chain",
-  "v0.84",
+  "v0.85",
   "does not implement real command execution, real file scanning, real file reading, real diff validation, or real Continuous Integration invocation",
   "metadata cannot write ledger, close obligations, or finalize completion",
   "verdict.json and ledger.json stay the proof truth surfaces",
-  "proof-owned evidence binding candidate rule"
+  "minimal active host feedback loop"
 ] as const;
 
 const LEGACY_INDEX_CURRENT_STATUS_COVERAGE = [
   "old planning snapshot",
   "v0.77 through v0.82 metadata chain",
   "v0.84 selected evidence reader adapter",
-  "proof-owned evidence binding candidate rule",
+  "v0.85 proof-owned evidence binding candidate rule",
+  "minimal active host feedback loop",
   "not real Continuous Integration invocation"
 ] as const;
 
