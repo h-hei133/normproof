@@ -527,9 +527,9 @@ Current resume behavior:
 
 Controlled scaffold tests also guard that runtime and policy source do not access project files, do not execute commands, and do not mention public proof artifact output names.
 
-## Project-development Metadata Chain v0.72-v0.76
+## Project-development Metadata Chain v0.72-v0.77
 
-The v0.72 through v0.76 chain is the current project-development feedback metadata chain. It is `contract-level`, `metadata-only`, and `test-harness`; it is not production active runtime loop behavior and it is not proof evidence.
+The v0.72 through v0.77 chain is the current project-development feedback metadata chain. It is `contract-level`, `metadata-only`, and `test-harness`; it is not production active runtime loop behavior and it is not proof evidence.
 
 | Capability | Version | Owning files | Level | Current boundary |
 | --- | --- | --- | --- | --- |
@@ -544,8 +544,12 @@ The v0.72 through v0.76 chain is the current project-development feedback metada
 | `ProjectDevelopmentEvidenceAdapterBridgePlanAudit` | `0.75` | `src/contracts/proof/project-development-feedback/evidence-adapter-bridge-plan-contracts/index.ts`, `test/contracts/project-development-feedback-evidence-adapter-bridge-plan-contracts.test.ts` | metadata-only | Checks bridge plan consistency and authority compatibility before any future proof-owned evidence handoff. |
 | `ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAudit` | `0.76` | `src/contracts/proof/project-development-feedback/evidence-adapter-bridge-plan-contracts/index.ts`, `test/contracts/project-development-feedback-evidence-adapter-bridge-plan-contracts.test.ts` | metadata-only | Checks pointer descriptor role, pointer kind, and target-link metadata. Pointer descriptor metadata is not proof evidence. |
 | `ControlledScaffoldMetadataVerifier` | `0.76` | `src/contracts/proof/project-development-feedback/controlled-scaffold-metadata-verifier-contracts/index.ts`, `test/contracts/project-development-feedback-controlled-scaffold-metadata-verifier-contracts.test.ts` | metadata-only | Verifies compact metadata links across resume, observation, workspace dry-run, bridge, and pointer descriptor metadata. `finalCanFinalize` remains false. |
+| `ProjectDevelopmentReadOnlyWorkspaceInventoryAdapterContract` | `0.77` | `src/contracts/proof/project-development-feedback/read-only-workspace-inventory-adapter-contracts/index.ts`, `test/contracts/project-development-feedback-read-only-workspace-inventory-adapter-contracts.test.ts` | contract-level | Defines compact read-only inventory policy, request, declared item, and result metadata. It does not scan directories, read file bodies, execute commands, validate diffs, invoke Continuous Integration, or write proof artifacts. |
+| `ProjectDevelopmentReadOnlyWorkspaceInventorySafetyAudit` | `0.77` | `src/contracts/proof/project-development-feedback/read-only-workspace-inventory-adapter-contracts/index.ts`, `test/contracts/project-development-feedback-read-only-workspace-inventory-adapter-contracts.test.ts` | metadata-only | Checks declared inventory metadata against declared policy and request metadata. It is not a proof-runtime verifier, metadata cannot close obligations, and metadata cannot finalize completion. |
 
 The controlled scaffold metadata verifier can return `verified`, `partial`, `blocked`, or `failed` metadata status. None of those statuses is a terminal proof verdict. The verifier does not write `verdict.json`, does not write `ledger.json`, does not write `context-bundle.json`, does not close obligations, and cannot finalize completion.
+
+The read-only workspace inventory adapter contract and safety audit add a compact metadata boundary after v0.76. They do not change proof runtime behavior, sidecar shape, `RunInputs`, verdict semantics, ledger semantics, proof gaps, repair requests, context budget semantics, controlled scaffold semantics, host resume semantics, host observation semantics, workspace observation semantics, evidence bridge semantics, or metadata verifier semantics. Inventory metadata and safety audit metadata are not proof evidence.
 
 ## Context Budget And Compact Delta Policy
 
@@ -751,8 +755,8 @@ Current progress:
 
 - proof kernel and sidecar runtime are the stable core.
 - review norm packs exist for the current software, data-analysis review, and paper-writing review domains.
-- project-development feedback metadata chain is now closed through verifier.
-- the chain from host feedback contracts through packet builder, exchange harness, loop harness, adapter boundary, evidence handoff, adapter shell, dogfood scenarios, source packs, alignment, host resume, host observation, workspace dry-run, evidence bridge, pointer descriptor audit, and controlled scaffold metadata verifier remains non-proof metadata unless a future proof-owned handoff changes that boundary.
+- project-development feedback metadata chain is now extended through the read-only workspace inventory adapter contract and safety audit.
+- the chain from host feedback contracts through packet builder, exchange harness, loop harness, adapter boundary, evidence handoff, adapter shell, dogfood scenarios, source packs, alignment, host resume, host observation, workspace dry-run, evidence bridge, pointer descriptor audit, controlled scaffold metadata verifier, and read-only inventory metadata remains non-proof metadata unless a future proof-owned handoff changes that boundary.
 - benchmark totals remain stable at software `6/2/3/1` and cross-domain `23/4/18/1`.
 
 Still not implemented:
@@ -771,11 +775,11 @@ Still not implemented:
 
 ## Next Direction
 
-The safest next implementation direction after the v0.72 through v0.76 metadata chain is a read-only workspace inventory adapter contract. This direction is not implemented in this documentation task.
+The safest next implementation direction after the v0.72 through v0.77 metadata chain is a read-only workspace inventory adapter dry-run harness.
 
 Direction constraints:
 
-- define safety policy for path containment before any adapter behavior.
+- reuse the v0.77 safety policy for path containment before any adapter behavior.
 - record inventory metadata only.
 - no file body reading.
 - no proof artifact writing.
@@ -791,7 +795,6 @@ Direction constraints:
 These are current `not-implemented` areas:
 
 - production active runtime loop
-- read-only workspace inventory adapter contract
 - real command execution adapter
 - real file scanning adapter
 - real file reading adapter

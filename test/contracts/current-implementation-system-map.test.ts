@@ -34,7 +34,7 @@ const REQUIRED_SECTIONS = [
   "Self-development Dogfood Scenario",
   "Active Integration Decision And Design Chain",
   "Controlled Scaffold Chain",
-  "Project-development Metadata Chain v0.72-v0.76",
+  "Project-development Metadata Chain v0.72-v0.77",
   "Context Budget And Compact Delta Policy",
   "Norm Source Contracts",
   "Data-analysis Source Pack",
@@ -100,6 +100,8 @@ const REQUIRED_IMPLEMENTED_SURFACES = [
   "ControlledScaffoldResume",
   "ControlledScaffoldDryRunPacket",
   "ControlledScaffoldReviewSummary",
+  "ProjectDevelopmentReadOnlyWorkspaceInventoryAdapterContract",
+  "ProjectDevelopmentReadOnlyWorkspaceInventorySafetyAudit",
   "ProjectDevelopmentProfileSourceAlignmentProposal",
   "ProjectDevelopmentProfileSourceAlignmentAuditResult",
   "ProjectDevelopmentSourceBackedDogfoodScenarioV2"
@@ -107,7 +109,6 @@ const REQUIRED_IMPLEMENTED_SURFACES = [
 
 const NOT_IMPLEMENTED_AREAS = [
   "production active runtime loop",
-  "read-only workspace inventory adapter contract",
   "real command execution adapter",
   "real file scanning adapter",
   "real file reading adapter",
@@ -143,7 +144,7 @@ const METADATA_PROOF_BOUNDARIES = [
 ] as const;
 
 const METADATA_CHAIN_COVERAGE = [
-  "The v0.72 through v0.76 chain is the current project-development feedback metadata chain",
+  "The v0.72 through v0.77 chain is the current project-development feedback metadata chain",
   "ProjectDevelopmentHostResumeProtocolContract",
   "ProjectDevelopmentHostResumeResponseConsistencyAudit",
   "ProjectDevelopmentHostObservationIntakeContract",
@@ -155,14 +156,18 @@ const METADATA_CHAIN_COVERAGE = [
   "ProjectDevelopmentEvidenceAdapterBridgePlanAudit",
   "ProjectDevelopmentEvidenceAdapterBridgePointerDescriptorAudit",
   "ControlledScaffoldMetadataVerifier",
+  "ProjectDevelopmentReadOnlyWorkspaceInventoryAdapterContract",
+  "ProjectDevelopmentReadOnlyWorkspaceInventorySafetyAudit",
   "finalCanFinalize",
-  "metadata verifier cannot finalize completion"
+  "metadata verifier cannot finalize completion",
+  "metadata cannot close obligations",
+  "metadata cannot finalize completion"
 ] as const;
 
 const CURRENT_PROGRESS_COVERAGE = [
   "proof kernel and sidecar runtime are the stable core",
   "review norm packs exist for the current software, data-analysis review, and paper-writing review domains",
-  "project-development feedback metadata chain is now closed through verifier",
+  "project-development feedback metadata chain is now extended through the read-only workspace inventory adapter contract and safety audit",
   "benchmark totals remain stable at software `6/2/3/1` and cross-domain `23/4/18/1`",
   "real production active loop is not implemented",
   "feedback metadata as proof evidence is not implemented",
@@ -170,8 +175,8 @@ const CURRENT_PROGRESS_COVERAGE = [
 ] as const;
 
 const NEXT_DIRECTION_COVERAGE = [
-  "read-only workspace inventory adapter contract",
-  "safety policy for path containment",
+  "read-only workspace inventory adapter dry-run harness",
+  "v0.77 safety policy for path containment",
   "no file body reading",
   "no proof artifact writing",
   "no obligation closure",

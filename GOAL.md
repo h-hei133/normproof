@@ -1,246 +1,480 @@
-# Goal: Current Technical Solution Documentation Refresh
+# v0.77 Goal: Read-only Workspace Inventory Adapter Contract
 
-NormProof needs a current technical solution documentation refresh across the project architecture layers.
+NormProof v0.77 should add a read-only workspace inventory adapter contract for project-development feedback.
 
-This is a documentation and verification task.
+This milestone defines a safe contract boundary for future workspace inventory metadata.
 
-This is not a feature version.
+This is a contract and test milestone.
 
-Do not assign a new project version number.
+This is not production active runtime loop integration.
 
-Do not change product behavior.
+This is not real file scanning.
 
-Do not change proof runtime behavior.
+This is not file body reading.
 
-Do not change contracts, validators, runtime code, adapters, fixtures, or benchmark logic unless a focused documentation test needs a minimal assertion update.
+This is not command execution.
+
+This is not diff validation.
+
+This is not Continuous Integration invocation.
+
+This does not write proof artifacts.
+
+This does not close obligations.
+
+This does not make metadata into proof evidence.
 
 1. Purpose
 
-Refresh the current technical solution documents after the v0.72 through v0.76 metadata-chain work.
+v0.72 through v0.76 closed the project-development feedback metadata chain through the controlled scaffold metadata verifier.
 
-The updated documentation should explain the current layered technical plan as it exists now.
+The next safe step is to define the contract boundary for read-only workspace inventory metadata.
 
-It should separate current implementation, metadata-only planning surfaces, test harnesses, source packs, and explicitly not implemented capabilities.
+The adapter contract must describe declared compact inventory metadata only.
 
-It should mark old planning material as historical when it has already been fulfilled.
+It must not inspect file bodies.
 
-It should not treat old planning material as current target behavior.
+It must not scan directories as product behavior in this milestone.
 
-2. Required Document Scope
+It must not execute commands.
 
-Inspect and update the current documentation set as needed:
+It must not validate real diffs.
 
-- README.md
-- STRUCTURE.md
-- GOAL.md
-- docs/architecture/current-implementation-system-map.md
-- docs/architecture/project-development-feedback-capability-map.md
-- docs/architecture existing direction and planning documents
-- src/contracts public exports
-- project-development feedback contracts
-- runtime and adapter boundary files
-- norm-packs
-- norm-sources
-- focused contract tests
+It must not call Continuous Integration.
 
-Main durable document to update:
+It must not write verdict.json.
 
-- docs/architecture/current-implementation-system-map.md
+It must not write ledger.json.
 
-Capability status document to update:
+It must not write context-bundle.json.
 
-- docs/architecture/project-development-feedback-capability-map.md
+It must not satisfy proof obligations.
 
-Structure document to update only if ownership or layer boundaries are stale:
+2. Required Contract
 
-- STRUCTURE.md
+Add a read-only workspace inventory adapter contract under project-development feedback contracts.
 
-README update only if public status is stale.
+Use a stable grouped path under src/contracts/proof/project-development-feedback.
 
-Old direction documents should not be rewritten into current target docs unless they need a short historical note.
+The contract should include:
 
-3. Required Current Coverage
+- version constant 0.77
+- adapter policy
+- adapter request
+- declared inventory item
+- adapter result
+- adapter safety audit result
+- parser and validator functions
+- pure safety audit
+- central export from src/contracts/index.ts
 
-The refreshed technical solution documentation must cover:
+Suggested path:
 
-- project identity
-- proof truth surfaces
-- sidecar proof kernel
-- RunInputs boundary
-- sidecar input and output boundary
-- task manifest workflow
-- command line and file-run workflow
-- capture and verification adapters
-- sidecar file command path
-- context bundle implementation
-- review norm packs
-- claim and citation metadata contracts
-- generic claim binding behavior
-- norm review and advisory artifacts
-- enforcement, repair, and open obligations
-- context cost telemetry
-- artifact validation metadata
-- project-development feedback profile
-- feedback packet builder
-- exchange harness
-- loop harness
-- adapter boundary contracts
-- evidence handoff contracts
-- adapter shell harness
-- self-development dogfood scenario
-- source-backed dogfood scenario v2
-- active integration decision and design chain
-- host adapter invocation contract
-- host resume protocol contract
-- host resume response consistency audit
-- host observation intake contract
-- host observation intake consistency audit
-- workspace observation design contract
-- workspace observation dry-run audit
-- evidence adapter bridge plan contract
-- evidence adapter bridge plan builder
-- evidence adapter bridge plan audit
-- bridge pointer descriptor audit
-- controlled scaffold metadata verifier
-- controlled scaffold chain
-- context budget and compact delta policy
-- norm source contracts
-- data-analysis source pack
-- software-development source pack
-- project-development profile source alignment
-- alignment link audit
-- capability map status
-- tests and benchmark guards
-- current project progress
-- safe next-use rules
+src/contracts/proof/project-development-feedback/read-only-workspace-inventory-adapter-contracts/index.ts
 
-4. Required Layer Separation
+Suggested test path:
 
-Clearly distinguish these layers:
+test/contracts/project-development-feedback-read-only-workspace-inventory-adapter-contracts.test.ts
 
-- proof-runtime
-- contract-level
-- metadata-only
-- test-harness
-- source-pack
-- proposal-only
-- documentation-lock
-- not-implemented
+3. Required Policy Shape
 
-The documentation must make these boundaries clear:
+The adapter policy should include:
 
-- verdict.json and ledger.json are proof truth surfaces
-- report.md is human projection
-- run-trace.jsonl is diagnostics
-- context-bundle.json is compact downstream context
-- norm-review-result.json is audit output
-- feedback-to-norm-proposal.json is advisory output
-- sidecar-result.json is command envelope
-- feedback metadata is not proof evidence
-- controlled scaffold metadata is not proof evidence
-- source-pack metadata is not proof evidence
-- alignment metadata is not proof evidence
-- context budget metadata is not proof evidence
-- dogfood metadata is not proof evidence
-- bridge plan metadata is not proof evidence
-- pointer descriptor metadata is not proof evidence
-- metadata verifier output is not proof evidence
-- metadata verifier cannot finalize completion
+- contract
+- version
+- policyId
+- workspaceRootId
+- allowedPathPatterns
+- deniedPathPatterns
+- maxInventoryItems
+- maxMetadataBytes
+- pathContainmentRequired
+- followSymlinksAllowed
+- fileBodyReadingAllowed
+- proofArtifactWritingAllowed
+- rawContentAllowed
+- currentBehaviorUnchanged
+- proofSurfaceBehaviorUnchanged
+- noRuntimeProofBehavior
 
-5. Required Current Project Progress Section
+Required policy values:
 
-Add or update a concise project progress section.
+- pathContainmentRequired must be true
+- followSymlinksAllowed must be false
+- fileBodyReadingAllowed must be false
+- proofArtifactWritingAllowed must be false
+- rawContentAllowed must be false
+- currentBehaviorUnchanged must be true
+- proofSurfaceBehaviorUnchanged must be true
+- noRuntimeProofBehavior must be true
 
-It should summarize:
+4. Required Request Shape
 
-- proof kernel and sidecar runtime are the stable core
-- review norm packs exist for current domains
-- project-development feedback metadata chain is now closed through verifier
-- real production active loop is not implemented
-- real command execution adapter is not implemented
-- real file scanning adapter is not implemented
-- real file reading adapter is not implemented
-- real diff validation adapter is not implemented
-- real Continuous Integration invocation is not implemented
-- feedback metadata as proof evidence is not implemented
-- controlled scaffold metadata as proof evidence is not implemented
-- full database-development source pack is not implemented
-- full academic-research source pack is not implemented
-- full reverse-research source pack is not implemented
+The adapter request should include:
 
-6. Required Next Direction Section
+- contract
+- version
+- requestId
+- runId
+- sessionId
+- loopId
+- policyId
+- workspaceObservationRequestId
+- requestedPaths
+- createdAt
+- currentBehaviorUnchanged
+- proofSurfaceBehaviorUnchanged
+- noRuntimeProofBehavior
 
-Add or update a concise next direction section.
+The request must use compact identifiers and compact path strings.
 
-It should describe the safest next implementation direction after the v0.72 through v0.76 chain:
+It must not contain raw file bodies.
 
-- read-only workspace inventory adapter contract
-- safety policy for path containment
-- no file body reading
-- no proof artifact writing
-- no obligation closure
-- future file reader adapter only after inventory safety is locked
-- future command execution adapter only after evidence pointer handoff is proof-owned
-- future diff validation adapter only after deterministic diff evidence policy exists
-- future Continuous Integration status adapter only after declared status pointers are isolated
-- production active runtime loop only after adapter safety and proof-owned handoff are complete
+It must not contain raw diff bodies.
 
-This section should be directional only.
+It must not contain command output.
 
-It must not authorize implementation of those future adapters in this task.
+5. Required Declared Inventory Item Shape
 
-7. Capability Map Requirements
+Each declared item should include:
 
-Update the capability map if needed so it reflects v0.76.
+- itemId
+- requestedPath
+- normalizedPath
+- itemKind
+- exists
+- declaredSizeBytes
+- hashStrategy
+- hashValue
+- status
+- deniedReason
+- rawContentAllowed
 
-It must include implemented rows for:
+Allowed itemKind values:
 
-- host resume protocol contract
-- host resume response consistency audit
-- host observation intake contract
-- host observation intake consistency audit
-- workspace observation design contract
-- workspace observation dry-run audit
-- evidence adapter bridge plan contract
-- evidence adapter bridge plan builder
-- evidence adapter bridge plan audit
-- bridge pointer descriptor audit
-- controlled scaffold metadata verifier
+- file
+- directory
+- symlink
+- unknown
 
-It must keep these not implemented rows:
+Allowed hashStrategy values:
 
-- production active runtime loop
-- real command execution adapter
-- real file scanning adapter
-- real file reading adapter
-- real diff validation adapter
-- real Continuous Integration invocation
-- feedback metadata as proof evidence
-- controlled scaffold metadata as proof evidence
-- full database-development source pack
-- full academic-research source pack
-- full reverse-research source pack
+- none
+- declared_sha256
+- declared_git_blob
+- declared_external
 
-8. Tests
+Allowed status values:
 
-Update focused documentation tests only if needed.
+- accepted
+- denied
+- missing
+- oversized
+- unknown
 
-Tests should prove:
+Allowed deniedReason values:
 
-- current implementation system map names the v0.72 through v0.76 chain
-- current implementation system map includes current project progress
-- current implementation system map includes next direction
-- proof truth surfaces remain verdict.json and ledger.json
-- metadata surfaces are not proof evidence
-- metadata verifier cannot finalize completion
-- capability map reflects v0.76 implemented rows
-- capability map keeps future real adapters not implemented
+- none
+- denied_pattern
+- path_escape
+- absolute_path
+- symlink_not_allowed
+- over_item_limit
+- over_metadata_limit
+- unsupported_kind
+- missing_policy
+- missing_request
+- unknown
+
+Validation rules:
+
+- accepted item requires deniedReason none
+- denied item requires deniedReason not none
+- missing item requires exists false
+- symlink item must not be accepted
+- rawContentAllowed must be false
+- declaredSizeBytes must be non-negative
+- hashValue must be empty when hashStrategy is none
+- requestedPath and normalizedPath must not contain parent traversal markers
+- requestedPath and normalizedPath must not be absolute paths
+- requestedPath and normalizedPath must be compact strings
+
+6. Required Adapter Result Shape
+
+The adapter result should include:
+
+- contract
+- version
+- resultId
+- requestId
+- policyId
+- status
+- items
+- acceptedItemIds
+- deniedItemIds
+- missingItemIds
+- oversizedItemIds
+- unknownItemIds
+- metadataByteEstimate
+- currentBehaviorUnchanged
+- proofSurfaceBehaviorUnchanged
+- noRuntimeProofBehavior
+
+Allowed result status values:
+
+- passed
+- partial
+- blocked
+- failed
+
+The result is compact metadata only.
+
+The result must not write proof artifacts.
+
+The result must not claim proof completion.
+
+7. Required Safety Audit Shape
+
+The safety audit result should include:
+
+- auditVersion
+- status
+- resultId
+- requestId
+- policyId
+- checkedItemIds
+- acceptedItemIds
+- deniedItemIds
+- missingItemIds
+- oversizedItemIds
+- unknownItemIds
+- policyViolationItemIds
+- pathEscapeItemIds
+- absolutePathItemIds
+- symlinkItemIds
+- overLimitItemIds
+- notes
+- currentBehaviorUnchanged
+- proofSurfaceBehaviorUnchanged
+- noRuntimeProofBehavior
+
+Use auditVersion 0.77.
+
+Allowed audit status values:
+
+- passed
+- partial
+- blocked
+- failed
+
+The audit should return:
+
+- passed when every item is accepted and all policy checks pass
+- partial when at least one item is accepted and some items are missing or unknown
+- blocked when denied, symlink, path escape, absolute path, or policy violation exists
+- failed when contract shape is invalid, ids mismatch, duplicate ids exist, metadata limits are exceeded, or unsafe raw metadata appears
+
+8. Validation Rules
+
+Validators must reject:
+
+- unknown fields
+- missing required fields
+- duplicate ids
+- invalid compact ids
+- invalid status values
+- invalid itemKind values
+- invalid hashStrategy values
+- invalid deniedReason values
+- rawContentAllowed true
+- followSymlinksAllowed true
+- fileBodyReadingAllowed true
+- proofArtifactWritingAllowed true
+- pathContainmentRequired false
+- false currentBehaviorUnchanged
+- false proofSurfaceBehaviorUnchanged
+- false noRuntimeProofBehavior
+- raw content carrier field names
+- raw content sentinels
+- message or note text claiming metadata is proof evidence
+- message or note text claiming obligations are closed
+- message or note text claiming real task completion
+- parent traversal path markers
+- absolute path markers
+- negative declaredSizeBytes
+- hashValue present when hashStrategy is none
+- accepted symlink items
+
+Normal denied, missing, oversized, or unknown item states should validate as valid contract states when their deniedReason and flags are consistent.
+
+9. Required Pure Safety Audit
+
+Add a pure function that checks policy, request, result, and declared inventory items.
+
+The function should only inspect compact metadata passed as arguments.
+
+It should not inspect the real filesystem.
+
+It should not read files.
+
+It should not scan directories.
+
+It should not execute commands.
+
+It should not call runtime.
+
+It should not call adapters.
+
+It should not write artifacts.
+
+It should check:
+
+- request policyId matches policy
+- result policyId and requestId match request and policy
+- item ids are unique
+- result item id buckets match item status
+- item count does not exceed maxInventoryItems
+- metadata byte estimate does not exceed maxMetadataBytes
+- every normalized path remains contained by string rules
+- denied patterns are respected by string rules
+- accepted item paths match allowed patterns by string rules
+- symlink items are not accepted
+- no raw content is present
+- metadata flags remain true
+- no metadata item claims proof evidence
+- no metadata item claims obligation closure
+- no metadata item claims real task completion
+
+10. Capability Map Update
+
+Update the capability map minimally.
+
+Add read-only workspace inventory adapter contract as implemented with contract-level.
+
+Add read-only workspace inventory adapter safety audit as implemented with metadata-only.
+
+Keep read-only workspace inventory adapter contract out of not implemented after this milestone.
+
+Keep production active runtime loop not implemented.
+
+Keep real command execution adapter not implemented.
+
+Keep real file scanning adapter not implemented.
+
+Keep real file reading adapter not implemented.
+
+Keep real diff validation adapter not implemented.
+
+Keep real Continuous Integration invocation not implemented.
+
+Keep feedback metadata as proof evidence not implemented.
+
+Keep controlled scaffold metadata as proof evidence not implemented.
+
+Keep full database-development source pack not implemented.
+
+Keep full academic-research source pack not implemented.
+
+Keep full reverse-research source pack not implemented.
+
+11. System Map Update
+
+Update docs/architecture/current-implementation-system-map.md minimally.
+
+Add v0.77 to the current metadata chain.
+
+Keep the next direction section accurate.
+
+The next likely direction after v0.77 should be a read-only workspace inventory adapter dry-run harness.
+
+Do not describe real file scanning as implemented.
+
+Do not describe file body reading as implemented.
+
+Do not describe proof evidence binding as implemented.
+
+12. Required Tests
+
+Add focused tests proving:
+
+- valid policy validates
+- valid request validates
+- valid declared item validates
+- valid result validates
+- valid audit result validates
+- parser functions validate JSON text
+- unknown fields are rejected
+- duplicate ids are rejected
+- invalid compact ids are rejected
+- invalid itemKind values are rejected
+- invalid hashStrategy values are rejected
+- invalid deniedReason values are rejected
+- rawContentAllowed true is rejected
+- followSymlinksAllowed true is rejected
+- fileBodyReadingAllowed true is rejected
+- proofArtifactWritingAllowed true is rejected
+- pathContainmentRequired false is rejected
+- false behavior unchanged flags are rejected
+- false noRuntimeProofBehavior is rejected
+- raw content carrier field names are rejected
+- raw content sentinels are rejected
+- proof evidence claims are rejected
+- obligation closure claims are rejected
+- real task completion claims are rejected
+- parent traversal path markers are rejected
+- absolute path markers are rejected
+- negative declaredSizeBytes is rejected
+- hashValue with hashStrategy none is rejected
+- accepted symlink item is rejected
+- denied item with deniedReason none is rejected
+- missing item with exists true is rejected
+- safety audit returns passed
+- safety audit returns partial
+- safety audit returns blocked for denied path
+- safety audit returns blocked for symlink item
+- safety audit returns blocked for path escape
+- safety audit returns failed for duplicate item ids
+- safety audit returns failed for id mismatch
+- safety audit returns failed for metadata byte limit
+- read-only workspace inventory metadata is not proof evidence
+- capability map marks read-only workspace inventory adapter contract implemented
+- capability map marks safety audit implemented
+- production active runtime loop remains not implemented
+- real command execution adapter remains not implemented
+- real file scanning adapter remains not implemented
+- real file reading adapter remains not implemented
+- real diff validation adapter remains not implemented
+- real Continuous Integration invocation remains not implemented
+- feedback metadata as proof evidence remains not implemented
+- controlled scaffold metadata as proof evidence remains not implemented
 - benchmark totals remain stable
 - tests do not read ignored generated benchmark artifacts
 - tests do not run benchmark runners as hidden setup
-- documentation does not contain user specified reserved terms
+- new files and content do not contain user specified reserved terms
 
-9. Boundaries
+13. Structure Rules
+
+Keep project structure clean.
+
+Reuse existing compact id, compact text, timestamp, raw content, unknown field, duplicate id, and behavior flag validation helpers where available.
+
+Do not recreate common validation helpers when existing utilities already cover the same rule.
+
+Keep new source under the project-development feedback contract group.
+
+Keep tests under test/contracts.
+
+Use small local helpers only when they are contract-specific.
+
+Use clear grouped exports.
+
+Do not add heavy dependency.
+
+Do not add duplicate public owners for the same concept.
+
+Do not change existing contract semantics.
+
+14. Boundaries
 
 Do not change product behavior.
 
@@ -274,13 +508,13 @@ Do not change workspace observation design semantics.
 
 Do not change evidence adapter bridge semantics.
 
-Do not change metadata verifier semantics.
+Do not change controlled scaffold metadata verifier semantics.
 
 Do not scan directories.
 
-Do not read files as product behavior.
+Do not read file bodies.
 
-Do not execute commands as product behavior.
+Do not execute commands.
 
 Do not validate real command output.
 
@@ -302,9 +536,7 @@ Do not mark proof complete.
 
 Do not introduce user specified reserved terms in file names or file contents.
 
-Do not add large new dependencies.
-
-10. Verification
+15. Verification
 
 Before completion, run:
 
@@ -319,8 +551,8 @@ All commands must pass.
 
 If any command fails, fix it and rerun the full verification list.
 
-11. Commit
+16. Commit
 
-Commit only after all required documentation and verification work is complete and all verification commands pass.
+Commit only after all required work is implemented and all verification commands pass.
 
-Use a concise documentation refresh commit message.
+Use a concise v0.77 read-only workspace inventory adapter contract commit message.

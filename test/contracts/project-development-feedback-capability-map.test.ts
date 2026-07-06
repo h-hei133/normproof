@@ -42,6 +42,11 @@ import {
   type ProjectDevelopmentProfileSourceAlignmentProposal,
   type ProjectDevelopmentSourceBackedDogfoodScenarioV2Result,
   type ProjectDevelopmentHostAdapterInvocationResult,
+  type ReadOnlyWorkspaceInventoryAdapterPolicy,
+  type ReadOnlyWorkspaceInventoryAdapterRequest,
+  type ReadOnlyWorkspaceInventoryAdapterResult,
+  type ReadOnlyWorkspaceInventoryItem,
+  type ReadOnlyWorkspaceInventorySafetyAuditResult,
   type ProjectDevelopmentRuntimeSafetyReadinessResult,
   type RepairInstruction,
   type WorkspaceObservationDryRunResult,
@@ -80,6 +85,11 @@ type _ProjectDevelopmentControlledScaffoldMetadataVerifierIssueExport =
   HasExport<ProjectDevelopmentControlledScaffoldMetadataVerifierIssue>;
 type _ProjectDevelopmentControlledScaffoldMetadataVerifierResultExport =
   HasExport<ProjectDevelopmentControlledScaffoldMetadataVerifierResult>;
+type _ReadOnlyWorkspaceInventoryAdapterPolicyExport = HasExport<ReadOnlyWorkspaceInventoryAdapterPolicy>;
+type _ReadOnlyWorkspaceInventoryAdapterRequestExport = HasExport<ReadOnlyWorkspaceInventoryAdapterRequest>;
+type _ReadOnlyWorkspaceInventoryItemExport = HasExport<ReadOnlyWorkspaceInventoryItem>;
+type _ReadOnlyWorkspaceInventoryAdapterResultExport = HasExport<ReadOnlyWorkspaceInventoryAdapterResult>;
+type _ReadOnlyWorkspaceInventorySafetyAuditResultExport = HasExport<ReadOnlyWorkspaceInventorySafetyAuditResult>;
 type _HostFeedbackSessionExport = HasExport<HostFeedbackSession>;
 type _HostFeedbackStepSubmissionExport = HasExport<HostFeedbackStepSubmission>;
 type _HostFeedbackStepResultExport = HasExport<HostFeedbackStepResult>;
@@ -174,6 +184,8 @@ const IMPLEMENTED_CAPABILITIES = [
   "ProjectDevelopmentRuntimeSafetyReadinessGate",
   "ProjectDevelopmentControlledActiveIntegrationScaffold",
   "ControlledScaffoldMetadataVerifier",
+  "read-only workspace inventory adapter contract",
+  "read-only workspace inventory adapter safety audit",
   "ControlledScaffoldIntake",
   "ControlledScaffoldRuntimeRun",
   "ControlledScaffoldResume",
@@ -186,7 +198,6 @@ const IMPLEMENTED_CAPABILITIES = [
 
 const NOT_IMPLEMENTED_CAPABILITIES = [
   "production active runtime loop",
-  "read-only workspace inventory adapter contract",
   "real command execution adapter",
   "real file scanning adapter",
   "real file reading adapter",
@@ -275,7 +286,6 @@ describe("project-development feedback capability map", () => {
     for (const capability of NOT_IMPLEMENTED_CAPABILITIES) {
       expectCapabilityStatus(map, capability, "not implemented");
     }
-    expect(map).toContain("Next direction after v0.76");
     expect(map).toContain("no file body reading");
     expect(map).toContain("no proof artifact writing");
     expect(map).toContain("no obligation closure");
@@ -352,6 +362,16 @@ describe("project-development feedback capability map", () => {
       "parseProjectDevelopmentControlledScaffoldMetadataVerifierInputText",
       "parseProjectDevelopmentControlledScaffoldMetadataVerifierResultText",
       "verifyProjectDevelopmentControlledScaffoldMetadata",
+      "validateReadOnlyWorkspaceInventoryAdapterPolicy",
+      "validateReadOnlyWorkspaceInventoryAdapterRequest",
+      "validateReadOnlyWorkspaceInventoryItem",
+      "validateReadOnlyWorkspaceInventoryAdapterResult",
+      "validateReadOnlyWorkspaceInventorySafetyAuditResult",
+      "parseReadOnlyWorkspaceInventoryAdapterPolicyText",
+      "parseReadOnlyWorkspaceInventoryAdapterRequestText",
+      "parseReadOnlyWorkspaceInventoryAdapterResultText",
+      "parseReadOnlyWorkspaceInventorySafetyAuditResultText",
+      "auditReadOnlyWorkspaceInventoryAdapterSafety",
       "runProjectDevelopmentActiveIntegrationReplayHarness",
       "runProjectDevelopmentRuntimeSafetyReadinessGate",
       "runProjectDevelopmentControlledActiveIntegrationScaffold",
@@ -379,6 +399,7 @@ describe("project-development feedback capability map", () => {
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_PLAN_AUDIT_VERSION).toBe("0.75");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_POINTER_DESCRIPTOR_AUDIT_VERSION).toBe("0.76");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_METADATA_VERIFIER_VERSION).toBe("0.76");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_READ_ONLY_WORKSPACE_INVENTORY_ADAPTER_VERSION).toBe("0.77");
   });
 
   it("keeps the project-development feedback profile owning path corrected and present", async () => {

@@ -457,6 +457,32 @@ export {
 } from "./proof/project-development-feedback/controlled-scaffold-metadata-verifier-contracts/index.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_READ_ONLY_WORKSPACE_INVENTORY_ADAPTER_VERSION,
+  READ_ONLY_WORKSPACE_INVENTORY_ADAPTER_CONTRACT_NAME,
+  type ReadOnlyWorkspaceInventoryItemKind,
+  type ReadOnlyWorkspaceInventoryItemStatus,
+  type ReadOnlyWorkspaceInventoryHashStrategy,
+  type ReadOnlyWorkspaceInventoryDeniedReason,
+  type ReadOnlyWorkspaceInventoryAdapterStatus,
+  type ReadOnlyWorkspaceInventorySafetyAuditStatus,
+  type ReadOnlyWorkspaceInventoryAdapterPolicy,
+  type ReadOnlyWorkspaceInventoryAdapterRequest,
+  type ReadOnlyWorkspaceInventoryItem,
+  type ReadOnlyWorkspaceInventoryAdapterResult,
+  type ReadOnlyWorkspaceInventorySafetyAuditResult,
+  validateReadOnlyWorkspaceInventoryAdapterPolicy,
+  validateReadOnlyWorkspaceInventoryAdapterRequest,
+  validateReadOnlyWorkspaceInventoryItem,
+  validateReadOnlyWorkspaceInventoryAdapterResult,
+  validateReadOnlyWorkspaceInventorySafetyAuditResult,
+  parseReadOnlyWorkspaceInventoryAdapterPolicyText,
+  parseReadOnlyWorkspaceInventoryAdapterRequestText,
+  parseReadOnlyWorkspaceInventoryAdapterResultText,
+  parseReadOnlyWorkspaceInventorySafetyAuditResultText,
+  auditReadOnlyWorkspaceInventoryAdapterSafety
+} from "./proof/project-development-feedback/read-only-workspace-inventory-adapter-contracts/index.js";
+
+export {
   PROJECT_DEVELOPMENT_FEEDBACK_ACTIVE_INTEGRATION_REPLAY_HARNESS_VERSION,
   type ActiveIntegrationReplayStatus,
   type ActiveIntegrationReplayEventKind,
