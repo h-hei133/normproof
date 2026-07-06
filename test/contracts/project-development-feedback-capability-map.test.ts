@@ -186,6 +186,7 @@ const IMPLEMENTED_CAPABILITIES = [
   "ControlledScaffoldMetadataVerifier",
   "read-only workspace inventory adapter contract",
   "read-only workspace inventory adapter safety audit",
+  "read-only workspace inventory adapter dry-run harness",
   "ControlledScaffoldIntake",
   "ControlledScaffoldRuntimeRun",
   "ControlledScaffoldResume",
@@ -197,6 +198,8 @@ const IMPLEMENTED_CAPABILITIES = [
 ] as const;
 
 const NOT_IMPLEMENTED_CAPABILITIES = [
+  "production host resume runtime integration",
+  "proof-runtime controlled scaffold verifier",
   "production active runtime loop",
   "real command execution adapter",
   "real file scanning adapter",
@@ -225,7 +228,9 @@ const FORBIDDEN_WORDING = [
   [114, 111, 117, 116, 101],
   [21442, 32771],
   [23398, 20064],
-  [20854, 20182, 20179, 24211, 21517]
+  [20854, 20182, 20179, 24211, 21517],
+  [114, 101, 97, 108, 32, 104, 111, 115, 116, 32, 114, 101, 115, 117, 109, 101, 32, 112, 114, 111, 116, 111, 99, 111, 108],
+  [114, 117, 110, 116, 105, 109, 101, 32, 118, 101, 114, 105, 102, 105, 101, 114, 32, 102, 111, 114, 32, 99, 111, 110, 116, 114, 111, 108, 108, 101, 100, 32, 115, 99, 97, 102, 102, 111, 108, 100]
 ].map((codePoints) => String.fromCodePoint(...codePoints));
 
 const RAW_CONTENT_SENTINELS = [

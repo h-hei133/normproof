@@ -483,6 +483,33 @@ export {
 } from "./proof/project-development-feedback/read-only-workspace-inventory-adapter-contracts/index.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_READ_ONLY_WORKSPACE_INVENTORY_ADAPTER_HARNESS_VERSION,
+  READ_ONLY_WORKSPACE_INVENTORY_ADAPTER_HARNESS_CONTRACT_NAME,
+  type ReadOnlyWorkspaceInventoryAdapterHarnessStatus,
+  type ReadOnlyWorkspaceInventoryAdapterHarnessAuditStatus,
+  type ReadOnlyWorkspaceInventoryAdapterWorkspaceObservationStatus,
+  type ReadOnlyWorkspaceInventoryAdapterWorkspaceDeniedReason,
+  type ReadOnlyWorkspaceInventoryAdapterBridgeReadinessHint,
+  type ReadOnlyWorkspaceInventoryAdapterPointerDescriptorTargetHint,
+  type ReadOnlyWorkspaceInventoryAdapterPointerDescriptorAuditStatus,
+  type ReadOnlyWorkspaceInventoryAdapterMetadataVerifierStatus,
+  type ReadOnlyWorkspaceInventoryAdapterHarnessInput,
+  type ReadOnlyWorkspaceInventoryAdapterProjectionItem,
+  type ReadOnlyWorkspaceInventoryAdapterHarnessResult,
+  type ReadOnlyWorkspaceInventoryAdapterHarnessAuditResult,
+  validateReadOnlyWorkspaceInventoryAdapterHarnessInput,
+  validateReadOnlyWorkspaceInventoryAdapterProjectionItem,
+  validateReadOnlyWorkspaceInventoryAdapterHarnessResult,
+  validateReadOnlyWorkspaceInventoryAdapterHarnessAuditResult,
+  parseReadOnlyWorkspaceInventoryAdapterHarnessInputText,
+  parseReadOnlyWorkspaceInventoryAdapterProjectionItemText,
+  parseReadOnlyWorkspaceInventoryAdapterHarnessResultText,
+  parseReadOnlyWorkspaceInventoryAdapterHarnessAuditResultText,
+  buildReadOnlyWorkspaceInventoryAdapterHarnessResult,
+  auditReadOnlyWorkspaceInventoryAdapterHarness
+} from "./proof/project-development-feedback/read-only-workspace-inventory-adapter-harness/index.js";
+
+export {
   PROJECT_DEVELOPMENT_FEEDBACK_ACTIVE_INTEGRATION_REPLAY_HARNESS_VERSION,
   type ActiveIntegrationReplayStatus,
   type ActiveIntegrationReplayEventKind,

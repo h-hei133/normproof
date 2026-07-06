@@ -527,9 +527,9 @@ Current resume behavior:
 
 Controlled scaffold tests also guard that runtime and policy source do not access project files, do not execute commands, and do not mention public proof artifact output names.
 
-## Project-development Metadata Chain v0.72-v0.77
+## Project-development Metadata Chain v0.72-v0.78
 
-The v0.72 through v0.77 chain is the current project-development feedback metadata chain. It is `contract-level`, `metadata-only`, and `test-harness`; it is not production active runtime loop behavior and it is not proof evidence.
+The v0.72 through v0.78 chain is the current project-development feedback metadata chain. It is `contract-level`, `metadata-only`, and `test-harness`; it is not production active runtime loop behavior and it is not proof evidence.
 
 | Capability | Version | Owning files | Level | Current boundary |
 | --- | --- | --- | --- | --- |
@@ -546,10 +546,11 @@ The v0.72 through v0.77 chain is the current project-development feedback metada
 | `ControlledScaffoldMetadataVerifier` | `0.76` | `src/contracts/proof/project-development-feedback/controlled-scaffold-metadata-verifier-contracts/index.ts`, `test/contracts/project-development-feedback-controlled-scaffold-metadata-verifier-contracts.test.ts` | metadata-only | Verifies compact metadata links across resume, observation, workspace dry-run, bridge, and pointer descriptor metadata. `finalCanFinalize` remains false. |
 | `ProjectDevelopmentReadOnlyWorkspaceInventoryAdapterContract` | `0.77` | `src/contracts/proof/project-development-feedback/read-only-workspace-inventory-adapter-contracts/index.ts`, `test/contracts/project-development-feedback-read-only-workspace-inventory-adapter-contracts.test.ts` | contract-level | Defines compact read-only inventory policy, request, declared item, and result metadata. It does not scan directories, read file bodies, execute commands, validate diffs, invoke Continuous Integration, or write proof artifacts. |
 | `ProjectDevelopmentReadOnlyWorkspaceInventorySafetyAudit` | `0.77` | `src/contracts/proof/project-development-feedback/read-only-workspace-inventory-adapter-contracts/index.ts`, `test/contracts/project-development-feedback-read-only-workspace-inventory-adapter-contracts.test.ts` | metadata-only | Checks declared inventory metadata against declared policy and request metadata. It is not a proof-runtime verifier, metadata cannot close obligations, and metadata cannot finalize completion. |
+| `ProjectDevelopmentReadOnlyWorkspaceInventoryAdapterDryRunHarness` | `0.78` | `src/contracts/proof/project-development-feedback/read-only-workspace-inventory-adapter-harness/index.ts`, `test/contracts/project-development-feedback-read-only-workspace-inventory-adapter-harness.test.ts` | metadata-only | Projects compact v0.77 inventory metadata through workspace observation, bridge readiness, pointer descriptor, and metadata verifier status. It does not scan directories, read file bodies, execute commands, validate diffs, invoke Continuous Integration, write proof artifacts, close obligations, or finalize completion. |
 
 The controlled scaffold metadata verifier can return `verified`, `partial`, `blocked`, or `failed` metadata status. None of those statuses is a terminal proof verdict. The verifier does not write `verdict.json`, does not write `ledger.json`, does not write `context-bundle.json`, does not close obligations, and cannot finalize completion.
 
-The read-only workspace inventory adapter contract and safety audit add a compact metadata boundary after v0.76. They do not change proof runtime behavior, sidecar shape, `RunInputs`, verdict semantics, ledger semantics, proof gaps, repair requests, context budget semantics, controlled scaffold semantics, host resume semantics, host observation semantics, workspace observation semantics, evidence bridge semantics, or metadata verifier semantics. Inventory metadata and safety audit metadata are not proof evidence.
+The read-only workspace inventory adapter contract, safety audit, and dry-run harness add a compact metadata boundary after v0.76. They do not change proof runtime behavior, sidecar shape, `RunInputs`, verdict semantics, ledger semantics, proof gaps, repair requests, context budget semantics, controlled scaffold semantics, host resume semantics, host observation semantics, workspace observation semantics, evidence bridge semantics, metadata verifier semantics, or v0.77 inventory contract semantics. Inventory metadata, safety audit metadata, and harness metadata are not proof evidence.
 
 ## Context Budget And Compact Delta Policy
 
@@ -755,13 +756,15 @@ Current progress:
 
 - proof kernel and sidecar runtime are the stable core.
 - review norm packs exist for the current software, data-analysis review, and paper-writing review domains.
-- project-development feedback metadata chain is now extended through the read-only workspace inventory adapter contract and safety audit.
-- the chain from host feedback contracts through packet builder, exchange harness, loop harness, adapter boundary, evidence handoff, adapter shell, dogfood scenarios, source packs, alignment, host resume, host observation, workspace dry-run, evidence bridge, pointer descriptor audit, controlled scaffold metadata verifier, and read-only inventory metadata remains non-proof metadata unless a future proof-owned handoff changes that boundary.
+- project-development feedback metadata chain is now extended through the read-only workspace inventory adapter dry-run harness.
+- the chain from host feedback contracts through packet builder, exchange harness, loop harness, adapter boundary, evidence handoff, adapter shell, dogfood scenarios, source packs, alignment, host resume, host observation, workspace dry-run, evidence bridge, pointer descriptor audit, controlled scaffold metadata verifier, read-only inventory metadata, and dry-run harness metadata remains non-proof metadata unless a future proof-owned handoff changes that boundary.
 - benchmark totals remain stable at software `6/2/3/1` and cross-domain `23/4/18/1`.
 
 Still not implemented:
 
-- real production active loop is not implemented.
+- production host resume runtime integration is not implemented.
+- proof-runtime controlled scaffold verifier is not implemented.
+- production active runtime loop is not implemented.
 - real command execution adapter is not implemented.
 - real file scanning adapter is not implemented.
 - real file reading adapter is not implemented.
@@ -775,16 +778,16 @@ Still not implemented:
 
 ## Next Direction
 
-The safest next implementation direction after the v0.72 through v0.77 metadata chain is a read-only workspace inventory adapter dry-run harness.
+The safest next implementation direction after the v0.72 through v0.78 metadata chain is a proof-owned evidence pointer handoff contract.
 
 Direction constraints:
 
-- reuse the v0.77 safety policy for path containment before any adapter behavior.
-- record inventory metadata only.
+- reuse the v0.78 dry-run harness output as compact readiness metadata.
+- keep handoff metadata separate from proof evidence until a proof-owned binding rule consumes evidence pointers.
 - no file body reading.
 - no proof artifact writing.
 - no obligation closure.
-- future file reader adapter only after inventory safety is locked.
+- future file reader adapter only after proof-owned handoff is locked.
 - future command execution adapter only after evidence pointer handoff is proof-owned.
 - future diff validation adapter only after deterministic diff evidence policy exists.
 - future Continuous Integration status adapter only after declared status pointers are isolated.
@@ -794,6 +797,8 @@ Direction constraints:
 
 These are current `not-implemented` areas:
 
+- production host resume runtime integration
+- proof-runtime controlled scaffold verifier
 - production active runtime loop
 - real command execution adapter
 - real file scanning adapter
@@ -812,7 +817,7 @@ These are current `not-implemented` areas:
 - full academic-research source pack
 - full reverse-research source pack
 
-The existing `pi-shadow` and sidecar-file adapters are the current sidecar proof-kernel adapter path for run directories, evidence pointers, artifact output, capture, and validation. They do not make the project-development feedback chain into a production active runtime loop. The "real command/file/diff/Continuous Integration" gaps above refer to the project-development feedback and controlled scaffold active chain.
+The existing `pi-shadow` and sidecar-file adapters are the current sidecar proof-kernel adapter path for run directories, evidence pointers, artifact output, capture, and validation. They do not make the project-development feedback chain into a production active runtime loop. The host-resume gap above is production runtime integration, not the v0.72 contract-level resume protocol. The controlled scaffold verifier gap above is proof-runtime verification, not the v0.76 metadata-only verifier. The "real command/file/diff/Continuous Integration" gaps above refer to the project-development feedback and controlled scaffold active chain.
 
 ## Safe Next-use Rules
 

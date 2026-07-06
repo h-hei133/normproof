@@ -34,7 +34,7 @@ const REQUIRED_SECTIONS = [
   "Self-development Dogfood Scenario",
   "Active Integration Decision And Design Chain",
   "Controlled Scaffold Chain",
-  "Project-development Metadata Chain v0.72-v0.77",
+  "Project-development Metadata Chain v0.72-v0.78",
   "Context Budget And Compact Delta Policy",
   "Norm Source Contracts",
   "Data-analysis Source Pack",
@@ -102,12 +102,15 @@ const REQUIRED_IMPLEMENTED_SURFACES = [
   "ControlledScaffoldReviewSummary",
   "ProjectDevelopmentReadOnlyWorkspaceInventoryAdapterContract",
   "ProjectDevelopmentReadOnlyWorkspaceInventorySafetyAudit",
+  "ProjectDevelopmentReadOnlyWorkspaceInventoryAdapterDryRunHarness",
   "ProjectDevelopmentProfileSourceAlignmentProposal",
   "ProjectDevelopmentProfileSourceAlignmentAuditResult",
   "ProjectDevelopmentSourceBackedDogfoodScenarioV2"
 ] as const;
 
 const NOT_IMPLEMENTED_AREAS = [
+  "production host resume runtime integration",
+  "proof-runtime controlled scaffold verifier",
   "production active runtime loop",
   "real command execution adapter",
   "real file scanning adapter",
@@ -144,7 +147,7 @@ const METADATA_PROOF_BOUNDARIES = [
 ] as const;
 
 const METADATA_CHAIN_COVERAGE = [
-  "The v0.72 through v0.77 chain is the current project-development feedback metadata chain",
+  "The v0.72 through v0.78 chain is the current project-development feedback metadata chain",
   "ProjectDevelopmentHostResumeProtocolContract",
   "ProjectDevelopmentHostResumeResponseConsistencyAudit",
   "ProjectDevelopmentHostObservationIntakeContract",
@@ -158,6 +161,7 @@ const METADATA_CHAIN_COVERAGE = [
   "ControlledScaffoldMetadataVerifier",
   "ProjectDevelopmentReadOnlyWorkspaceInventoryAdapterContract",
   "ProjectDevelopmentReadOnlyWorkspaceInventorySafetyAudit",
+  "ProjectDevelopmentReadOnlyWorkspaceInventoryAdapterDryRunHarness",
   "finalCanFinalize",
   "metadata verifier cannot finalize completion",
   "metadata cannot close obligations",
@@ -167,20 +171,22 @@ const METADATA_CHAIN_COVERAGE = [
 const CURRENT_PROGRESS_COVERAGE = [
   "proof kernel and sidecar runtime are the stable core",
   "review norm packs exist for the current software, data-analysis review, and paper-writing review domains",
-  "project-development feedback metadata chain is now extended through the read-only workspace inventory adapter contract and safety audit",
+  "project-development feedback metadata chain is now extended through the read-only workspace inventory adapter dry-run harness",
   "benchmark totals remain stable at software `6/2/3/1` and cross-domain `23/4/18/1`",
-  "real production active loop is not implemented",
+  "production host resume runtime integration is not implemented",
+  "proof-runtime controlled scaffold verifier is not implemented",
+  "production active runtime loop is not implemented",
   "feedback metadata as proof evidence is not implemented",
   "controlled scaffold metadata as proof evidence is not implemented"
 ] as const;
 
 const NEXT_DIRECTION_COVERAGE = [
-  "read-only workspace inventory adapter dry-run harness",
-  "v0.77 safety policy for path containment",
+  "proof-owned evidence pointer handoff contract",
+  "reuse the v0.78 dry-run harness output as compact readiness metadata",
   "no file body reading",
   "no proof artifact writing",
   "no obligation closure",
-  "future file reader adapter only after inventory safety is locked",
+  "future file reader adapter only after proof-owned handoff is locked",
   "future command execution adapter only after evidence pointer handoff is proof-owned",
   "future diff validation adapter only after deterministic diff evidence policy exists",
   "future Continuous Integration status adapter only after declared status pointers are isolated",
@@ -229,7 +235,9 @@ const RESERVED_TERM_CODE_POINTS = [
   [100, 97, 116, 97, 32, 115, 116, 111, 114, 101, 32, 115, 101, 114, 118, 105, 99, 101],
   [117, 115, 101, 114, 32, 105, 110, 116, 101, 114, 102, 97, 99, 101],
   [110, 101, 116, 119, 111, 114, 107, 32, 115, 101, 114, 118, 105, 99, 101],
-  [104, 101, 97, 118, 121, 32, 100, 101, 112, 101, 110, 100, 101, 110, 99, 121]
+  [104, 101, 97, 118, 121, 32, 100, 101, 112, 101, 110, 100, 101, 110, 99, 121],
+  [114, 101, 97, 108, 32, 104, 111, 115, 116, 32, 114, 101, 115, 117, 109, 101, 32, 112, 114, 111, 116, 111, 99, 111, 108],
+  [114, 117, 110, 116, 105, 109, 101, 32, 118, 101, 114, 105, 102, 105, 101, 114, 32, 102, 111, 114, 32, 99, 111, 110, 116, 114, 111, 108, 108, 101, 100, 32, 115, 99, 97, 102, 102, 111, 108, 100]
 ].map((codePoints) => String.fromCodePoint(...codePoints));
 
 const FORBIDDEN_TEST_SETUP_PATTERNS = [
@@ -305,9 +313,12 @@ describe("current implementation system map", () => {
 
   it("names explicitly not implemented areas", async () => {
     const map = await readFile(SYSTEM_MAP_PATH, "utf8");
+    const sectionStart = map.indexOf("## What Is Explicitly Not Implemented");
+    expect(sectionStart).toBeGreaterThanOrEqual(0);
+    const notImplementedSection = map.slice(sectionStart);
 
     for (const area of NOT_IMPLEMENTED_AREAS) {
-      expect(map).toContain(area);
+      expect(notImplementedSection).toContain(area);
     }
   });
 

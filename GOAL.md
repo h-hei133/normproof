@@ -1,10 +1,10 @@
-# v0.77 Goal: Read-only Workspace Inventory Adapter Contract
+# v0.78 Goal: Read-only Workspace Inventory Adapter Dry-run Harness
 
-NormProof v0.77 should add a read-only workspace inventory adapter contract for project-development feedback.
+NormProof v0.78 should add a read-only workspace inventory adapter dry-run harness for project-development feedback.
 
-This milestone defines a safe contract boundary for future workspace inventory metadata.
+This milestone connects v0.77 declared inventory metadata into the existing v0.74 through v0.76 metadata chain.
 
-This is a contract and test milestone.
+This is a metadata-only harness and test milestone.
 
 This is not production active runtime loop integration.
 
@@ -26,145 +26,111 @@ This does not make metadata into proof evidence.
 
 1. Purpose
 
-v0.72 through v0.76 closed the project-development feedback metadata chain through the controlled scaffold metadata verifier.
+v0.77 defined the read-only workspace inventory adapter contract and safety audit.
 
-The next safe step is to define the contract boundary for read-only workspace inventory metadata.
+The next safe step is to prove that declared inventory adapter metadata can be projected into the existing workspace observation, bridge plan, pointer descriptor, and metadata verifier chain.
 
-The adapter contract must describe declared compact inventory metadata only.
+The harness must consume compact metadata only.
 
-It must not inspect file bodies.
+The harness must not inspect the real filesystem.
 
-It must not scan directories as product behavior in this milestone.
+The harness must not scan directories.
 
-It must not execute commands.
+The harness must not read file bodies.
 
-It must not validate real diffs.
+The harness must not execute commands.
 
-It must not call Continuous Integration.
+The harness must not validate real diffs.
 
-It must not write verdict.json.
+The harness must not call Continuous Integration.
 
-It must not write ledger.json.
+The harness must not write verdict.json.
 
-It must not write context-bundle.json.
+The harness must not write ledger.json.
 
-It must not satisfy proof obligations.
+The harness must not write context-bundle.json.
 
-2. Required Contract
+The harness must not satisfy proof obligations.
 
-Add a read-only workspace inventory adapter contract under project-development feedback contracts.
+2. Required Harness
+
+Add a read-only workspace inventory adapter dry-run harness under project-development feedback contracts.
 
 Use a stable grouped path under src/contracts/proof/project-development-feedback.
 
-The contract should include:
+The harness should include:
 
-- version constant 0.77
-- adapter policy
-- adapter request
-- declared inventory item
-- adapter result
-- adapter safety audit result
+- version constant 0.78
+- harness input
+- projection item
+- harness result
+- harness audit result
 - parser and validator functions
-- pure safety audit
+- pure projection builder
+- pure harness audit
 - central export from src/contracts/index.ts
 
 Suggested path:
 
-src/contracts/proof/project-development-feedback/read-only-workspace-inventory-adapter-contracts/index.ts
+src/contracts/proof/project-development-feedback/read-only-workspace-inventory-adapter-harness/index.ts
 
 Suggested test path:
 
-test/contracts/project-development-feedback-read-only-workspace-inventory-adapter-contracts.test.ts
+test/contracts/project-development-feedback-read-only-workspace-inventory-adapter-harness.test.ts
 
-3. Required Policy Shape
+3. Required Harness Input Shape
 
-The adapter policy should include:
-
-- contract
-- version
-- policyId
-- workspaceRootId
-- allowedPathPatterns
-- deniedPathPatterns
-- maxInventoryItems
-- maxMetadataBytes
-- pathContainmentRequired
-- followSymlinksAllowed
-- fileBodyReadingAllowed
-- proofArtifactWritingAllowed
-- rawContentAllowed
-- currentBehaviorUnchanged
-- proofSurfaceBehaviorUnchanged
-- noRuntimeProofBehavior
-
-Required policy values:
-
-- pathContainmentRequired must be true
-- followSymlinksAllowed must be false
-- fileBodyReadingAllowed must be false
-- proofArtifactWritingAllowed must be false
-- rawContentAllowed must be false
-- currentBehaviorUnchanged must be true
-- proofSurfaceBehaviorUnchanged must be true
-- noRuntimeProofBehavior must be true
-
-4. Required Request Shape
-
-The adapter request should include:
+The harness input should include:
 
 - contract
 - version
-- requestId
+- harnessInputId
 - runId
 - sessionId
 - loopId
-- policyId
+- inventoryPolicyId
+- inventoryRequestId
+- inventoryResultId
+- inventorySafetyAuditStatus
+- workspaceObservationPolicyId
 - workspaceObservationRequestId
-- requestedPaths
+- bridgeInputId
+- bridgePlanId
+- verifierInputId
 - createdAt
 - currentBehaviorUnchanged
 - proofSurfaceBehaviorUnchanged
 - noRuntimeProofBehavior
 
-The request must use compact identifiers and compact path strings.
+Allowed inventorySafetyAuditStatus values:
 
-It must not contain raw file bodies.
+- passed
+- partial
+- blocked
+- failed
 
-It must not contain raw diff bodies.
+Required flags:
 
-It must not contain command output.
+- currentBehaviorUnchanged true
+- proofSurfaceBehaviorUnchanged true
+- noRuntimeProofBehavior true
 
-5. Required Declared Inventory Item Shape
+4. Required Projection Item Shape
 
-Each declared item should include:
+Each projection item should include:
 
-- itemId
-- requestedPath
-- normalizedPath
-- itemKind
-- exists
-- declaredSizeBytes
-- hashStrategy
-- hashValue
-- status
-- deniedReason
+- projectionItemId
+- sourceInventoryItemId
+- sourceRequestedPath
+- sourceNormalizedPath
+- workspaceInventoryItemId
+- workspaceObservationStatus
+- workspaceDeniedReason
+- bridgeReadinessHint
+- pointerDescriptorTargetHint
 - rawContentAllowed
 
-Allowed itemKind values:
-
-- file
-- directory
-- symlink
-- unknown
-
-Allowed hashStrategy values:
-
-- none
-- declared_sha256
-- declared_git_blob
-- declared_external
-
-Allowed status values:
+Allowed workspaceObservationStatus values:
 
 - accepted
 - denied
@@ -172,57 +138,64 @@ Allowed status values:
 - oversized
 - unknown
 
-Allowed deniedReason values:
+Allowed workspaceDeniedReason values:
 
 - none
-- denied_pattern
 - path_escape
-- absolute_path
-- symlink_not_allowed
-- over_item_limit
-- over_metadata_limit
+- denied_pattern
+- too_many_items
+- metadata_too_large
 - unsupported_kind
-- missing_policy
-- missing_request
-- unknown
+
+Allowed bridgeReadinessHint values:
+
+- ready_candidate
+- waiting_candidate
+- blocked_candidate
+- failed_candidate
+
+Allowed pointerDescriptorTargetHint values:
+
+- workspace_inventory_item
+- not_applicable
 
 Validation rules:
 
-- accepted item requires deniedReason none
-- denied item requires deniedReason not none
-- missing item requires exists false
-- symlink item must not be accepted
+- accepted projection requires workspaceDeniedReason none
+- denied projection requires workspaceDeniedReason not none
+- failed_candidate must not be paired with accepted
 - rawContentAllowed must be false
-- declaredSizeBytes must be non-negative
-- hashValue must be empty when hashStrategy is none
-- requestedPath and normalizedPath must not contain parent traversal markers
-- requestedPath and normalizedPath must not be absolute paths
-- requestedPath and normalizedPath must be compact strings
+- source paths must be compact relative paths
+- source ids and workspace ids must be compact identifiers
 
-6. Required Adapter Result Shape
+5. Required Harness Result Shape
 
-The adapter result should include:
+The harness result should include:
 
 - contract
 - version
-- resultId
-- requestId
-- policyId
+- harnessResultId
+- harnessInputId
 - status
-- items
-- acceptedItemIds
-- deniedItemIds
-- missingItemIds
-- oversizedItemIds
-- unknownItemIds
-- metadataByteEstimate
+- projectionItems
+- workspacePolicyId
+- workspaceRequestId
+- workspaceDryRunResultId
+- bridgePlanId
+- pointerDescriptorAuditStatus
+- metadataVerifierStatus
+- projectedWorkspaceItemIds
+- readyCandidateItemIds
+- waitingCandidateItemIds
+- blockedCandidateItemIds
+- failedCandidateItemIds
 - currentBehaviorUnchanged
 - proofSurfaceBehaviorUnchanged
 - noRuntimeProofBehavior
 
-Allowed result status values:
+Allowed status values:
 
-- passed
+- ready
 - partial
 - blocked
 - failed
@@ -233,32 +206,27 @@ The result must not write proof artifacts.
 
 The result must not claim proof completion.
 
-7. Required Safety Audit Shape
+6. Required Harness Audit Shape
 
-The safety audit result should include:
+The harness audit result should include:
 
 - auditVersion
 - status
-- resultId
-- requestId
-- policyId
-- checkedItemIds
-- acceptedItemIds
-- deniedItemIds
-- missingItemIds
-- oversizedItemIds
-- unknownItemIds
-- policyViolationItemIds
-- pathEscapeItemIds
-- absolutePathItemIds
-- symlinkItemIds
-- overLimitItemIds
+- harnessResultId
+- harnessInputId
+- checkedProjectionItemIds
+- checkedWorkspaceItemIds
+- missingProjectionItemIds
+- unlinkedInventoryItemIds
+- workspaceStatusMismatchIds
+- bridgeReadinessMismatchIds
+- unsafeMetadataIds
 - notes
 - currentBehaviorUnchanged
 - proofSurfaceBehaviorUnchanged
 - noRuntimeProofBehavior
 
-Use auditVersion 0.77.
+Use auditVersion 0.78.
 
 Allowed audit status values:
 
@@ -269,55 +237,33 @@ Allowed audit status values:
 
 The audit should return:
 
-- passed when every item is accepted and all policy checks pass
-- partial when at least one item is accepted and some items are missing or unknown
-- blocked when denied, symlink, path escape, absolute path, or policy violation exists
-- failed when contract shape is invalid, ids mismatch, duplicate ids exist, metadata limits are exceeded, or unsafe raw metadata appears
+- passed when safety audit passed, every projection is linked, and every projection is a ready candidate
+- partial when safety audit passed or partial and at least one projection is ready or waiting without blocked or failed items
+- blocked when safety audit blocked or any projection is blocked
+- failed when safety audit failed, ids mismatch, duplicate ids exist, unlinked inventory exists, workspace status mapping is inconsistent, unsafe metadata exists, or shape validation fails
 
-8. Validation Rules
+7. Required Pure Projection Builder
 
-Validators must reject:
+Add a pure function that builds the harness result from:
 
-- unknown fields
-- missing required fields
-- duplicate ids
-- invalid compact ids
-- invalid status values
-- invalid itemKind values
-- invalid hashStrategy values
-- invalid deniedReason values
-- rawContentAllowed true
-- followSymlinksAllowed true
-- fileBodyReadingAllowed true
-- proofArtifactWritingAllowed true
-- pathContainmentRequired false
-- false currentBehaviorUnchanged
-- false proofSurfaceBehaviorUnchanged
-- false noRuntimeProofBehavior
-- raw content carrier field names
-- raw content sentinels
-- message or note text claiming metadata is proof evidence
-- message or note text claiming obligations are closed
-- message or note text claiming real task completion
-- parent traversal path markers
-- absolute path markers
-- negative declaredSizeBytes
-- hashValue present when hashStrategy is none
-- accepted symlink items
+- harness input
+- v0.77 adapter policy
+- v0.77 adapter request
+- v0.77 adapter result
+- v0.77 safety audit result
+- v0.74 workspace observation policy
+- v0.74 workspace observation request
+- optional v0.75 bridge plan result
+- optional v0.76 pointer descriptor audit result
+- optional v0.76 controlled scaffold metadata verifier result
 
-Normal denied, missing, oversized, or unknown item states should validate as valid contract states when their deniedReason and flags are consistent.
-
-9. Required Pure Safety Audit
-
-Add a pure function that checks policy, request, result, and declared inventory items.
-
-The function should only inspect compact metadata passed as arguments.
+The builder should only inspect compact metadata passed as arguments.
 
 It should not inspect the real filesystem.
 
-It should not read files.
-
 It should not scan directories.
+
+It should not read file bodies.
 
 It should not execute commands.
 
@@ -327,33 +273,61 @@ It should not call adapters.
 
 It should not write artifacts.
 
-It should check:
+Mapping rules:
 
-- request policyId matches policy
-- result policyId and requestId match request and policy
-- item ids are unique
-- result item id buckets match item status
-- item count does not exceed maxInventoryItems
-- metadata byte estimate does not exceed maxMetadataBytes
-- every normalized path remains contained by string rules
-- denied patterns are respected by string rules
-- accepted item paths match allowed patterns by string rules
-- symlink items are not accepted
-- no raw content is present
+- accepted inventory item maps to accepted workspace observation item and ready_candidate
+- denied inventory item maps to denied workspace observation item and blocked_candidate
+- missing inventory item maps to missing workspace observation item and waiting_candidate
+- oversized inventory item maps to oversized workspace observation item and blocked_candidate
+- unknown inventory item maps to unknown workspace observation item and waiting_candidate
+- symlink_not_allowed maps to denied workspace observation item and blocked_candidate
+- path_escape maps to denied workspace observation item with path_escape
+- absolute_path maps to denied workspace observation item with path_escape
+- denied_pattern maps to denied workspace observation item with denied_pattern
+- over_item_limit maps to denied workspace observation item with too_many_items
+- over_metadata_limit maps to denied workspace observation item with metadata_too_large
+- unsupported_kind maps to unknown or denied workspace observation item with unsupported_kind
+
+Status rules:
+
+- failed when v0.77 safety audit failed
+- blocked when v0.77 safety audit blocked or any projection is blocked_candidate
+- partial when some projections are ready_candidate or waiting_candidate and none are blocked or failed
+- ready when every projection is ready_candidate and linked
+
+8. Required Pure Harness Audit
+
+Add a pure audit for the harness result.
+
+The audit should check:
+
+- harness input validates
+- harness result validates
+- projection item ids are unique
+- workspace item ids are unique
+- each sourceInventoryItemId exists in the v0.77 adapter result
+- each projected workspace item id exists in projectionItems
+- accepted inventory maps to accepted workspace status
+- denied inventory maps to denied workspace status
+- missing inventory maps to missing workspace status
+- oversized inventory maps to oversized workspace status
+- unknown inventory maps to unknown workspace status unless explicitly denied by unsupported kind
+- safety audit status matches harness status class
 - metadata flags remain true
-- no metadata item claims proof evidence
-- no metadata item claims obligation closure
-- no metadata item claims real task completion
+- no raw content is present
+- no metadata claims proof evidence
+- no metadata claims obligation closure
+- no metadata claims real task completion
 
-10. Capability Map Update
+9. Capability Map Update
 
 Update the capability map minimally.
 
-Add read-only workspace inventory adapter contract as implemented with contract-level.
+Add read-only workspace inventory adapter dry-run harness as implemented with metadata-only.
 
-Add read-only workspace inventory adapter safety audit as implemented with metadata-only.
+Keep read-only workspace inventory adapter contract implemented.
 
-Keep read-only workspace inventory adapter contract out of not implemented after this milestone.
+Keep read-only workspace inventory adapter safety audit implemented.
 
 Keep production active runtime loop not implemented.
 
@@ -377,15 +351,17 @@ Keep full academic-research source pack not implemented.
 
 Keep full reverse-research source pack not implemented.
 
-11. System Map Update
+10. System Map Update
 
 Update docs/architecture/current-implementation-system-map.md minimally.
 
-Add v0.77 to the current metadata chain.
+Add v0.78 to the current metadata chain.
+
+Add the dry-run harness row after the v0.77 contract and safety audit.
 
 Keep the next direction section accurate.
 
-The next likely direction after v0.77 should be a read-only workspace inventory adapter dry-run harness.
+The next likely direction after v0.78 should be proof-owned evidence pointer handoff contract.
 
 Do not describe real file scanning as implemented.
 
@@ -393,27 +369,24 @@ Do not describe file body reading as implemented.
 
 Do not describe proof evidence binding as implemented.
 
-12. Required Tests
+11. Required Tests
 
 Add focused tests proving:
 
-- valid policy validates
-- valid request validates
-- valid declared item validates
-- valid result validates
-- valid audit result validates
+- valid harness input validates
+- valid projection item validates
+- valid harness result validates
+- valid harness audit result validates
 - parser functions validate JSON text
 - unknown fields are rejected
 - duplicate ids are rejected
 - invalid compact ids are rejected
-- invalid itemKind values are rejected
-- invalid hashStrategy values are rejected
-- invalid deniedReason values are rejected
+- invalid status values are rejected
+- invalid projection status values are rejected
+- invalid denied reason values are rejected
+- invalid bridge readiness hints are rejected
+- invalid pointer descriptor target hints are rejected
 - rawContentAllowed true is rejected
-- followSymlinksAllowed true is rejected
-- fileBodyReadingAllowed true is rejected
-- proofArtifactWritingAllowed true is rejected
-- pathContainmentRequired false is rejected
 - false behavior unchanged flags are rejected
 - false noRuntimeProofBehavior is rejected
 - raw content carrier field names are rejected
@@ -423,22 +396,23 @@ Add focused tests proving:
 - real task completion claims are rejected
 - parent traversal path markers are rejected
 - absolute path markers are rejected
-- negative declaredSizeBytes is rejected
-- hashValue with hashStrategy none is rejected
-- accepted symlink item is rejected
-- denied item with deniedReason none is rejected
-- missing item with exists true is rejected
-- safety audit returns passed
-- safety audit returns partial
-- safety audit returns blocked for denied path
-- safety audit returns blocked for symlink item
-- safety audit returns blocked for path escape
-- safety audit returns failed for duplicate item ids
-- safety audit returns failed for id mismatch
-- safety audit returns failed for metadata byte limit
-- read-only workspace inventory metadata is not proof evidence
-- capability map marks read-only workspace inventory adapter contract implemented
-- capability map marks safety audit implemented
+- accepted projection with denied reason not none is rejected
+- denied projection with denied reason none is rejected
+- failed_candidate paired with accepted is rejected
+- pure builder returns ready
+- pure builder returns partial for missing or unknown items
+- pure builder returns blocked for denied item
+- pure builder returns blocked for oversized item
+- pure builder returns blocked for symlink_not_allowed item
+- pure builder returns failed for failed v0.77 safety audit
+- pure audit returns passed
+- pure audit returns partial
+- pure audit returns blocked
+- pure audit returns failed for duplicate projection ids
+- pure audit returns failed for unlinked inventory ids
+- pure audit returns failed for workspace status mismatch
+- dry-run harness metadata is not proof evidence
+- capability map marks dry-run harness implemented
 - production active runtime loop remains not implemented
 - real command execution adapter remains not implemented
 - real file scanning adapter remains not implemented
@@ -452,19 +426,25 @@ Add focused tests proving:
 - tests do not run benchmark runners as hidden setup
 - new files and content do not contain user specified reserved terms
 
-13. Structure Rules
+12. Structure Rules
 
 Keep project structure clean.
 
-Reuse existing compact id, compact text, timestamp, raw content, unknown field, duplicate id, and behavior flag validation helpers where available.
+Reuse existing v0.77 read-only inventory types and validators.
 
-Do not recreate common validation helpers when existing utilities already cover the same rule.
+Reuse existing v0.74 workspace observation types and validators.
+
+Reuse existing v0.75 bridge plan types and validators where useful.
+
+Reuse existing v0.76 metadata verifier types and validators where useful.
+
+Do not recreate common validation logic when an existing local contract validator can be called safely.
 
 Keep new source under the project-development feedback contract group.
 
 Keep tests under test/contracts.
 
-Use small local helpers only when they are contract-specific.
+Use small local helpers only when they are harness-specific.
 
 Use clear grouped exports.
 
@@ -474,7 +454,7 @@ Do not add duplicate public owners for the same concept.
 
 Do not change existing contract semantics.
 
-14. Boundaries
+13. Boundaries
 
 Do not change product behavior.
 
@@ -510,6 +490,8 @@ Do not change evidence adapter bridge semantics.
 
 Do not change controlled scaffold metadata verifier semantics.
 
+Do not change v0.77 read-only inventory adapter contract semantics.
+
 Do not scan directories.
 
 Do not read file bodies.
@@ -536,7 +518,7 @@ Do not mark proof complete.
 
 Do not introduce user specified reserved terms in file names or file contents.
 
-15. Verification
+14. Verification
 
 Before completion, run:
 
@@ -551,8 +533,8 @@ All commands must pass.
 
 If any command fails, fix it and rerun the full verification list.
 
-16. Commit
+15. Commit
 
 Commit only after all required work is implemented and all verification commands pass.
 
-Use a concise v0.77 read-only workspace inventory adapter contract commit message.
+Use a concise v0.78 dry-run harness commit message.
