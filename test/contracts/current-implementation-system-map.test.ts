@@ -37,7 +37,7 @@ const REQUIRED_SECTIONS = [
   "Self-development Dogfood Scenario",
   "Active Integration Decision And Design Chain",
   "Controlled Scaffold Chain",
-  "Project-development Metadata Chain v0.72-v0.81",
+  "Project-development Metadata Chain v0.72-v0.82",
   "Context Budget And Compact Delta Policy",
   "Norm Source Contracts",
   "Data-analysis Source Pack",
@@ -116,6 +116,9 @@ const REQUIRED_IMPLEMENTED_SURFACES = [
   "ProjectDevelopmentVerificationCommandObservationPolicyContract",
   "ProjectDevelopmentVerificationCommandObservationReadinessBuilder",
   "ProjectDevelopmentVerificationCommandObservationPolicyAudit",
+  "ProjectDevelopmentContinuousIntegrationStatusPointerPolicyContract",
+  "ProjectDevelopmentContinuousIntegrationStatusReadinessBuilder",
+  "ProjectDevelopmentContinuousIntegrationStatusPolicyAudit",
   "ProjectDevelopmentProfileSourceAlignmentProposal",
   "ProjectDevelopmentProfileSourceAlignmentAuditResult",
   "ProjectDevelopmentSourceBackedDogfoodScenarioV2"
@@ -160,7 +163,7 @@ const METADATA_PROOF_BOUNDARIES = [
 ] as const;
 
 const METADATA_CHAIN_COVERAGE = [
-  "The v0.72 through v0.81 chain is the current project-development feedback metadata chain",
+  "The v0.72 through v0.82 chain is the current project-development feedback metadata chain",
   "ProjectDevelopmentHostResumeProtocolContract",
   "ProjectDevelopmentHostResumeResponseConsistencyAudit",
   "ProjectDevelopmentHostObservationIntakeContract",
@@ -185,11 +188,17 @@ const METADATA_CHAIN_COVERAGE = [
   "ProjectDevelopmentVerificationCommandObservationPolicyContract",
   "ProjectDevelopmentVerificationCommandObservationReadinessBuilder",
   "ProjectDevelopmentVerificationCommandObservationPolicyAudit",
+  "ProjectDevelopmentContinuousIntegrationStatusPointerPolicyContract",
+  "ProjectDevelopmentContinuousIntegrationStatusReadinessBuilder",
+  "ProjectDevelopmentContinuousIntegrationStatusPolicyAudit",
   "finalCanFinalize",
   "metadata verifier cannot finalize completion",
   "metadata cannot validate real diff",
   "metadata cannot execute command",
   "metadata cannot validate command output",
+  "metadata cannot invoke Continuous Integration",
+  "metadata cannot read Continuous Integration logs",
+  "metadata cannot validate Continuous Integration output",
   "metadata cannot close obligations",
   "metadata cannot finalize completion"
 ] as const;
@@ -197,7 +206,7 @@ const METADATA_CHAIN_COVERAGE = [
 const CURRENT_PROGRESS_COVERAGE = [
   "proof kernel and sidecar runtime are the stable core",
   "review norm packs exist for the current software, data-analysis review, and paper-writing review domains",
-  "project-development feedback metadata chain is now extended through the verification command observation policy contract",
+  "project-development feedback metadata chain is now extended through the Continuous Integration status pointer policy contract",
   "benchmark totals remain stable at software `6/2/3/1` and cross-domain `23/4/18/1`",
   "production host resume runtime integration is not implemented",
   "proof-runtime controlled scaffold verifier is not implemented",
@@ -213,8 +222,8 @@ const CURRENT_PROGRESS_COVERAGE = [
 ] as const;
 
 const NEXT_DIRECTION_COVERAGE = [
-  "Continuous Integration status pointer policy contract",
-  "reuse the v0.81 command observation readiness result as compact Continuous Integration status-readiness metadata",
+  "proof-owned evidence binding readiness rule",
+  "consume the v0.82 Continuous Integration status readiness result as compact metadata only",
   "not real Continuous Integration invocation",
   "not command execution",
   "not proof evidence binding",
@@ -222,7 +231,7 @@ const NEXT_DIRECTION_COVERAGE = [
   "no file body reading",
   "no proof artifact writing",
   "no obligation closure",
-  "future file reader adapter only after Continuous Integration status pointer policy is locked",
+  "future file reader adapter only after proof-owned evidence binding readiness is locked",
   "future command execution adapter only after verification command observation policy is consumed by proof-owned binding",
   "future diff validation adapter only after deterministic diff evidence policy is consumed by proof-owned binding",
   "future Continuous Integration status adapter only after declared status pointers are isolated",
@@ -283,14 +292,14 @@ const README_CURRENT_SOLUTION_COVERAGE = [
   "Public artifact paths remain unchanged",
   "software benchmark total remains 6/2/3/1",
   "cross-domain benchmark total remains 23/4/18/1",
-  "v0.77 through v0.81 project-development feedback work is the current metadata chain",
-  "Continuous Integration status pointer policy contract",
+  "v0.77 through v0.82 project-development feedback work is the current metadata chain",
+  "proof-owned evidence binding readiness rule",
   "not real Continuous Integration invocation"
 ] as const;
 
 const STRUCTURE_CURRENT_SOLUTION_COVERAGE = [
   "Current Technical Solution Documentation Lock",
-  "v0.77 through v0.81 project-development feedback work is a metadata chain",
+  "v0.77 through v0.82 project-development feedback work is a metadata chain",
   "does not implement real command execution, real file scanning, real file reading, real diff validation, or real Continuous Integration invocation",
   "metadata cannot write ledger, close obligations, or finalize completion",
   "verdict.json and ledger.json stay the proof truth surfaces"
@@ -298,8 +307,8 @@ const STRUCTURE_CURRENT_SOLUTION_COVERAGE = [
 
 const LEGACY_INDEX_CURRENT_STATUS_COVERAGE = [
   "old planning snapshot",
-  "v0.77 through v0.81 metadata chain",
-  "Continuous Integration status pointer policy contract",
+  "v0.77 through v0.82 metadata chain",
+  "proof-owned evidence binding readiness rule",
   "not real Continuous Integration invocation"
 ] as const;
 
@@ -358,7 +367,7 @@ describe("current implementation system map", () => {
     expect(map).toContain("metadata verifier cannot finalize completion");
   });
 
-  it("documents the v0.72 through v0.81 project-development metadata chain", async () => {
+  it("documents the v0.72 through v0.82 project-development metadata chain", async () => {
     const map = await readFile(SYSTEM_MAP_PATH, "utf8");
 
     for (const requiredText of METADATA_CHAIN_COVERAGE) {

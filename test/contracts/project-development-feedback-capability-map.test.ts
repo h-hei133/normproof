@@ -51,6 +51,10 @@ import {
   type VerificationCommandObservationDescriptor,
   type VerificationCommandReadinessResult,
   type VerificationCommandPolicyAuditResult,
+  type ContinuousIntegrationStatusPointerPolicy,
+  type ContinuousIntegrationStatusPointerDescriptor,
+  type ContinuousIntegrationStatusReadinessResult,
+  type ContinuousIntegrationStatusPolicyAuditResult,
   type ReadOnlyWorkspaceInventoryAdapterPolicy,
   type ReadOnlyWorkspaceInventoryAdapterRequest,
   type ReadOnlyWorkspaceInventoryAdapterResult,
@@ -132,6 +136,10 @@ type _VerificationCommandObservationPolicyExport = HasExport<VerificationCommand
 type _VerificationCommandObservationDescriptorExport = HasExport<VerificationCommandObservationDescriptor>;
 type _VerificationCommandReadinessResultExport = HasExport<VerificationCommandReadinessResult>;
 type _VerificationCommandPolicyAuditResultExport = HasExport<VerificationCommandPolicyAuditResult>;
+type _ContinuousIntegrationStatusPointerPolicyExport = HasExport<ContinuousIntegrationStatusPointerPolicy>;
+type _ContinuousIntegrationStatusPointerDescriptorExport = HasExport<ContinuousIntegrationStatusPointerDescriptor>;
+type _ContinuousIntegrationStatusReadinessResultExport = HasExport<ContinuousIntegrationStatusReadinessResult>;
+type _ContinuousIntegrationStatusPolicyAuditResultExport = HasExport<ContinuousIntegrationStatusPolicyAuditResult>;
 type _ControlledScaffoldIntakeInputExport = HasExport<ControlledScaffoldIntakeInput>;
 type _ControlledScaffoldRuntimeRunResultExport = HasExport<ControlledScaffoldRuntimeRunResult>;
 type _ControlledScaffoldResumeInputExport = HasExport<ControlledScaffoldResumeInput>;
@@ -216,6 +224,9 @@ const IMPLEMENTED_CAPABILITIES = [
   "verification command observation policy contract",
   "verification command observation readiness builder",
   "verification command observation policy audit",
+  "Continuous Integration status pointer policy contract",
+  "Continuous Integration status readiness builder",
+  "Continuous Integration status policy audit",
   "ControlledScaffoldIntake",
   "ControlledScaffoldRuntimeRun",
   "ControlledScaffoldResume",
@@ -335,6 +346,7 @@ describe("project-development feedback capability map", () => {
     expect(map).toContain("not command execution");
     expect(map).toContain("not proof evidence binding");
     expect(map).toContain("not ledger writing");
+    expect(map).toContain("proof-owned evidence binding readiness rule");
   });
 
   it("keeps capability map text free of reserved wording and raw content sentinels", async () => {
@@ -420,6 +432,16 @@ describe("project-development feedback capability map", () => {
       "runProjectDevelopmentActiveIntegrationReplayHarness",
       "runProjectDevelopmentRuntimeSafetyReadinessGate",
       "runProjectDevelopmentControlledActiveIntegrationScaffold",
+      "validateContinuousIntegrationStatusPointerPolicy",
+      "validateContinuousIntegrationStatusPointerDescriptor",
+      "validateContinuousIntegrationStatusReadinessResult",
+      "validateContinuousIntegrationStatusPolicyAuditResult",
+      "parseContinuousIntegrationStatusPointerPolicyText",
+      "parseContinuousIntegrationStatusPointerDescriptorText",
+      "parseContinuousIntegrationStatusReadinessResultText",
+      "parseContinuousIntegrationStatusPolicyAuditResultText",
+      "buildContinuousIntegrationStatusReadiness",
+      "auditContinuousIntegrationStatusPointerPolicy",
       "validateNormSourcePack"
     ] as const;
 
@@ -445,6 +467,7 @@ describe("project-development feedback capability map", () => {
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_EVIDENCE_ADAPTER_BRIDGE_POINTER_DESCRIPTOR_AUDIT_VERSION).toBe("0.76");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_SCAFFOLD_METADATA_VERIFIER_VERSION).toBe("0.76");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_READ_ONLY_WORKSPACE_INVENTORY_ADAPTER_VERSION).toBe("0.77");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_CONTINUOUS_INTEGRATION_STATUS_POINTER_POLICY_VERSION).toBe("0.82");
   });
 
   it("keeps the project-development feedback profile owning path corrected and present", async () => {

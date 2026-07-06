@@ -592,6 +592,32 @@ export {
 } from "./proof/project-development-feedback/verification-command-observation-policy-contracts/index.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_CONTINUOUS_INTEGRATION_STATUS_POINTER_POLICY_VERSION,
+  CONTINUOUS_INTEGRATION_STATUS_POINTER_POLICY_CONTRACT_NAME,
+  type ContinuousIntegrationStatusReadinessStatus,
+  type ContinuousIntegrationStatusPolicyAuditStatus,
+  type ContinuousIntegrationStatusKind,
+  type ContinuousIntegrationStatusDescriptorReadinessStatus,
+  type ContinuousIntegrationStatusBlockedReason,
+  type ContinuousIntegrationStatusExpectedAuthority,
+  type ContinuousIntegrationStatusPointerKind,
+  type ContinuousIntegrationStatusPointerPolicy,
+  type ContinuousIntegrationStatusPointerDescriptor,
+  type ContinuousIntegrationStatusReadinessResult,
+  type ContinuousIntegrationStatusPolicyAuditResult,
+  validateContinuousIntegrationStatusPointerPolicy,
+  validateContinuousIntegrationStatusPointerDescriptor,
+  validateContinuousIntegrationStatusReadinessResult,
+  validateContinuousIntegrationStatusPolicyAuditResult,
+  parseContinuousIntegrationStatusPointerPolicyText,
+  parseContinuousIntegrationStatusPointerDescriptorText,
+  parseContinuousIntegrationStatusReadinessResultText,
+  parseContinuousIntegrationStatusPolicyAuditResultText,
+  buildContinuousIntegrationStatusReadiness,
+  auditContinuousIntegrationStatusPointerPolicy
+} from "./proof/project-development-feedback/continuous-integration-status-pointer-policy-contracts/index.js";
+
+export {
   PROJECT_DEVELOPMENT_FEEDBACK_ACTIVE_INTEGRATION_REPLAY_HARNESS_VERSION,
   type ActiveIntegrationReplayStatus,
   type ActiveIntegrationReplayEventKind,

@@ -94,14 +94,14 @@ The current layered solution is:
 
 - **proof-runtime**: the detachable sidecar proof kernel evaluates evidence pointers and derives proof results. verdict.json and ledger.json remain the proof truth surfaces.
 - **adapter**: existing `pi-shadow` and sidecar-file adapters own run directories, capture, evidence reading, verification capture, contract validation, and public artifact writes. Adapters do not decide terminal proof truth.
-- **contract-level**, **metadata-only**, and **test-harness**: v0.77 through v0.81 project-development feedback work is the current metadata chain. It covers read-only inventory metadata, dry-run harness metadata, proof-owned handoff metadata, deterministic diff policy metadata, and verification command observation policy metadata. This chain does not scan directories, read file bodies, execute commands, validate real diff content, validate command output, invoke Continuous Integration, bind proof evidence, write ledger, close obligations, or finalize completion.
+- **contract-level**, **metadata-only**, and **test-harness**: v0.77 through v0.82 project-development feedback work is the current metadata chain. It covers read-only inventory metadata, dry-run harness metadata, proof-owned handoff metadata, deterministic diff policy metadata, verification command observation policy metadata, and Continuous Integration status pointer policy metadata. This chain does not scan directories, read file bodies, execute commands, validate real diff content, validate command output, invoke Continuous Integration, read Continuous Integration logs, validate Continuous Integration output, bind proof evidence, write ledger, close obligations, or finalize completion.
 - **source-pack** and **proposal-only**: source packs, alignment proposals, dogfood scenarios, review results, and proposal outputs are planning or audit metadata. They are not proof evidence.
 - **policy**: enforcement, repair, and controlled scaffold resume policy keep proof truth in verdict and ledger surfaces.
 - **documentation-lock**: `docs/architecture/current-implementation-system-map.md`, `docs/architecture/project-development-feedback-capability-map.md`, `STRUCTURE.md`, and focused doc tests lock the current status.
 
 report.md, run-trace.jsonl, context-bundle.json, norm-review-result.json, feedback-to-norm-proposal.json, and sidecar-result.json are not proof truth surfaces. RunInputs remains frozen to runId, taskText, taskAllowsMutation, and evidences. Public artifact paths remain unchanged. The software benchmark total remains 6/2/3/1, and the cross-domain benchmark total remains 23/4/18/1.
 
-The next technical direction is a Continuous Integration status pointer policy contract. That direction is not real Continuous Integration invocation, not command execution, not proof evidence binding, not ledger writing, and not obligation closure.
+The next technical direction is a proof-owned evidence binding readiness rule. That direction is not real Continuous Integration invocation, not command execution, not proof evidence binding, not ledger writing, and not obligation closure.
 
 ## Software Benchmark
 

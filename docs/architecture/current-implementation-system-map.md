@@ -527,9 +527,9 @@ Current resume behavior:
 
 Controlled scaffold tests also guard that runtime and policy source do not access project files, do not execute commands, and do not mention public proof artifact output names.
 
-## Project-development Metadata Chain v0.72-v0.81
+## Project-development Metadata Chain v0.72-v0.82
 
-The v0.72 through v0.81 chain is the current project-development feedback metadata chain. It is `contract-level`, `metadata-only`, and `test-harness`; it is not production active runtime loop behavior and it is not proof evidence.
+The v0.72 through v0.82 chain is the current project-development feedback metadata chain. It is `contract-level`, `metadata-only`, and `test-harness`; it is not production active runtime loop behavior and it is not proof evidence.
 
 | Capability | Version | Owning files | Level | Current boundary |
 | --- | --- | --- | --- | --- |
@@ -557,10 +557,13 @@ The v0.72 through v0.81 chain is the current project-development feedback metada
 | `ProjectDevelopmentVerificationCommandObservationPolicyContract` | `0.81` | `src/contracts/proof/project-development-feedback/verification-command-observation-policy-contracts/index.ts`, `test/contracts/project-development-feedback-verification-command-observation-policy-contracts.test.ts` | contract-level | Defines compact future command observation policy and status pointer metadata. It does not execute commands, validate command output, bind proof evidence, write ledger, close obligations, or finalize completion. |
 | `ProjectDevelopmentVerificationCommandObservationReadinessBuilder` | `0.81` | `src/contracts/proof/project-development-feedback/verification-command-observation-policy-contracts/index.ts`, `test/contracts/project-development-feedback-verification-command-observation-policy-contracts.test.ts` | metadata-only | Projects v0.80 diff readiness metadata into `ready_for_policy`, waiting, blocked, or failed command observation readiness metadata. `canExecuteCommand`, `canValidateCommandOutput`, `canBindToProof`, `canWriteLedger`, and `canCloseObligations` remain false. |
 | `ProjectDevelopmentVerificationCommandObservationPolicyAudit` | `0.81` | `src/contracts/proof/project-development-feedback/verification-command-observation-policy-contracts/index.ts`, `test/contracts/project-development-feedback-verification-command-observation-policy-contracts.test.ts` | metadata-only | Checks compact command observation links, declared command ids, command text evidence ids, exit-code evidence ids, status evidence ids, output pointer ids, command class metadata, authority, pointer kind, and boundary flags. Audit metadata is not proof evidence, metadata cannot execute command, and metadata cannot validate command output. |
+| `ProjectDevelopmentContinuousIntegrationStatusPointerPolicyContract` | `0.82` | `src/contracts/proof/project-development-feedback/continuous-integration-status-pointer-policy-contracts/index.ts`, `test/contracts/project-development-feedback-continuous-integration-status-pointer-policy-contracts.test.ts` | contract-level | Defines compact future Continuous Integration status pointer policy metadata. It does not invoke Continuous Integration, read Continuous Integration logs, validate Continuous Integration output, bind proof evidence, write ledger, close obligations, or finalize completion. |
+| `ProjectDevelopmentContinuousIntegrationStatusReadinessBuilder` | `0.82` | `src/contracts/proof/project-development-feedback/continuous-integration-status-pointer-policy-contracts/index.ts`, `test/contracts/project-development-feedback-continuous-integration-status-pointer-policy-contracts.test.ts` | metadata-only | Projects v0.81 command observation readiness metadata into `ready_for_policy`, waiting, blocked, or failed Continuous Integration status readiness metadata. `canInvokeContinuousIntegration`, `canReadContinuousIntegrationLog`, `canValidateContinuousIntegrationOutput`, `canBindToProof`, `canWriteLedger`, and `canCloseObligations` remain false. |
+| `ProjectDevelopmentContinuousIntegrationStatusPolicyAudit` | `0.82` | `src/contracts/proof/project-development-feedback/continuous-integration-status-pointer-policy-contracts/index.ts`, `test/contracts/project-development-feedback-continuous-integration-status-pointer-policy-contracts.test.ts` | metadata-only | Checks compact status pointer links, provider id, run id, job id, check name, required evidence ids, log pointer metadata, artifact pointer metadata, authority, pointer kind, metadata flags, and boundary flags. Audit metadata is not proof evidence, metadata cannot invoke Continuous Integration, metadata cannot read Continuous Integration logs, and metadata cannot validate Continuous Integration output. |
 
 The controlled scaffold metadata verifier can return `verified`, `partial`, `blocked`, or `failed` metadata status. None of those statuses is a terminal proof verdict. The verifier does not write `verdict.json`, does not write `ledger.json`, does not write `context-bundle.json`, does not close obligations, and cannot finalize completion.
 
-The read-only workspace inventory adapter contract, safety audit, dry-run harness, proof-owned evidence pointer handoff contract, deterministic diff evidence policy contract, and verification command observation policy contract add a compact metadata boundary after v0.76. They do not change proof runtime behavior, sidecar shape, `RunInputs`, verdict semantics, ledger semantics, proof gaps, repair requests, context budget semantics, controlled scaffold semantics, host resume semantics, host observation semantics, workspace observation semantics, evidence bridge semantics, metadata verifier semantics, v0.77 inventory contract semantics, v0.78 harness semantics, v0.79 handoff semantics, or v0.80 diff policy semantics. Inventory metadata, safety audit metadata, harness metadata, handoff metadata, diff policy metadata, and command observation metadata are not proof evidence. metadata cannot validate real diff. metadata cannot execute command. metadata cannot validate command output. metadata cannot write ledger. metadata cannot close obligations. metadata cannot finalize completion.
+The read-only workspace inventory adapter contract, safety audit, dry-run harness, proof-owned evidence pointer handoff contract, deterministic diff evidence policy contract, verification command observation policy contract, and Continuous Integration status pointer policy contract add a compact metadata boundary after v0.76. They do not change proof runtime behavior, sidecar shape, `RunInputs`, verdict semantics, ledger semantics, proof gaps, repair requests, context budget semantics, controlled scaffold semantics, host resume semantics, host observation semantics, workspace observation semantics, evidence bridge semantics, metadata verifier semantics, v0.77 inventory contract semantics, v0.78 harness semantics, v0.79 handoff semantics, v0.80 diff policy semantics, or v0.81 command observation semantics. Inventory metadata, safety audit metadata, harness metadata, handoff metadata, diff policy metadata, command observation metadata, and Continuous Integration status metadata are not proof evidence. metadata cannot validate real diff. metadata cannot execute command. metadata cannot validate command output. metadata cannot invoke Continuous Integration. metadata cannot read Continuous Integration logs. metadata cannot validate Continuous Integration output. metadata cannot write ledger. metadata cannot close obligations. metadata cannot finalize completion.
 
 ## Context Budget And Compact Delta Policy
 
@@ -766,8 +769,8 @@ Current progress:
 
 - proof kernel and sidecar runtime are the stable core.
 - review norm packs exist for the current software, data-analysis review, and paper-writing review domains.
-- project-development feedback metadata chain is now extended through the verification command observation policy contract.
-- the chain from host feedback contracts through packet builder, exchange harness, loop harness, adapter boundary, evidence handoff, adapter shell, dogfood scenarios, source packs, alignment, host resume, host observation, workspace dry-run, evidence bridge, pointer descriptor audit, controlled scaffold metadata verifier, read-only inventory metadata, dry-run harness metadata, handoff metadata, diff policy metadata, and command observation metadata remains non-proof metadata unless a future proof-owned binding contract changes that boundary.
+- project-development feedback metadata chain is now extended through the Continuous Integration status pointer policy contract.
+- the chain from host feedback contracts through packet builder, exchange harness, loop harness, adapter boundary, evidence handoff, adapter shell, dogfood scenarios, source packs, alignment, host resume, host observation, workspace dry-run, evidence bridge, pointer descriptor audit, controlled scaffold metadata verifier, read-only inventory metadata, dry-run harness metadata, handoff metadata, diff policy metadata, command observation metadata, and Continuous Integration status metadata remains non-proof metadata unless a future proof-owned binding contract changes that boundary.
 - benchmark totals remain stable at software `6/2/3/1` and cross-domain `23/4/18/1`.
 
 Still not implemented:
@@ -794,20 +797,20 @@ Still not implemented:
 
 ## Next Direction
 
-The safest next implementation direction after the v0.72 through v0.81 metadata chain is a Continuous Integration status pointer policy contract.
+The safest next implementation direction after the v0.72 through v0.82 metadata chain is a proof-owned evidence binding readiness rule.
 
 Direction constraints:
 
-- reuse the v0.81 command observation readiness result as compact Continuous Integration status-readiness metadata.
+- consume the v0.82 Continuous Integration status readiness result as compact metadata only.
 - not real Continuous Integration invocation.
 - not command execution.
 - not proof evidence binding.
 - not ledger writing.
-- keep Continuous Integration status pointer policy metadata separate from proof evidence until a proof-owned binding rule consumes evidence pointers.
+- keep Continuous Integration status pointer policy metadata separate from proof evidence until a future approved proof-owned binding rule consumes evidence pointers.
 - no file body reading.
 - no proof artifact writing.
 - no obligation closure.
-- future file reader adapter only after Continuous Integration status pointer policy is locked.
+- future file reader adapter only after proof-owned evidence binding readiness is locked.
 - future command execution adapter only after verification command observation policy is consumed by proof-owned binding.
 - future diff validation adapter only after deterministic diff evidence policy is consumed by proof-owned binding.
 - future Continuous Integration status adapter only after declared status pointers are isolated.
