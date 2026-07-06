@@ -107,14 +107,12 @@ const REQUIRED_IMPLEMENTED_SURFACES = [
 
 const NOT_IMPLEMENTED_AREAS = [
   "production active runtime loop",
-  "real host resume protocol",
   "read-only workspace inventory adapter contract",
   "real command execution adapter",
   "real file scanning adapter",
   "real file reading adapter",
   "real diff validation adapter",
   "real Continuous Integration invocation",
-  "runtime verifier for controlled scaffold",
   "feedback metadata as proof evidence",
   "controlled scaffold metadata as proof evidence",
   "source-pack metadata as proof evidence",

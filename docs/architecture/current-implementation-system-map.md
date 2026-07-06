@@ -533,7 +533,7 @@ The v0.72 through v0.76 chain is the current project-development feedback metada
 
 | Capability | Version | Owning files | Level | Current boundary |
 | --- | --- | --- | --- | --- |
-| `ProjectDevelopmentHostResumeProtocolContract` | `0.72` | `src/contracts/proof/project-development-feedback/host-resume-protocol-contracts/index.ts`, `test/contracts/project-development-feedback-host-resume-protocol-contracts.test.ts` | contract-level | Validates compact resume session, instruction, response, and projected result metadata. It is not a real host resume protocol. |
+| `ProjectDevelopmentHostResumeProtocolContract` | `0.72` | `src/contracts/proof/project-development-feedback/host-resume-protocol-contracts/index.ts`, `test/contracts/project-development-feedback-host-resume-protocol-contracts.test.ts` | contract-level | Validates compact resume session, instruction, response, and projected result metadata. It is not production host resume runtime integration. |
 | `ProjectDevelopmentHostResumeResponseConsistencyAudit` | `0.73` | `src/contracts/proof/project-development-feedback/host-resume-protocol-contracts/index.ts`, `test/contracts/project-development-feedback-host-resume-protocol-contracts.test.ts` | contract-level | Audits response status and item-status consistency without becoming a runtime verifier. |
 | `ProjectDevelopmentHostObservationIntakeContract` | `0.73` | `src/contracts/proof/project-development-feedback/host-observation-intake-contracts/index.ts`, `test/contracts/project-development-feedback-host-observation-intake-contracts.test.ts` | contract-level | Validates compact host-declared observations and evidence ids. It does not execute commands, scan files, read files, validate diffs, or invoke Continuous Integration. |
 | `ProjectDevelopmentHostObservationIntakeConsistencyAudit` | `0.74` | `src/contracts/proof/project-development-feedback/host-observation-intake-contracts/index.ts`, `test/contracts/project-development-feedback-host-observation-intake-contracts.test.ts` | contract-level | Audits observation status and item-status consistency without rejecting normal metadata states. |
@@ -791,14 +791,12 @@ Direction constraints:
 These are current `not-implemented` areas:
 
 - production active runtime loop
-- real host resume protocol
 - read-only workspace inventory adapter contract
 - real command execution adapter
 - real file scanning adapter
 - real file reading adapter
 - real diff validation adapter
 - real Continuous Integration invocation
-- runtime verifier for controlled scaffold
 - feedback metadata as proof evidence
 - controlled scaffold metadata as proof evidence
 - source-pack metadata as proof evidence
