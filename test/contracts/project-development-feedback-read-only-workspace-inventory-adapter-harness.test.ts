@@ -763,9 +763,9 @@ describe("v0.78 - project development feedback read-only workspace inventory ada
       expectCapabilityStatus(capabilityMap, capability, "not implemented");
     }
 
-    expect(systemMap).toContain("v0.72-v0.78");
+    expect(systemMap).toContain("v0.72-v0.79");
     expect(systemMap).toContain("ProjectDevelopmentReadOnlyWorkspaceInventoryAdapterDryRunHarness");
-    expect(systemMap).toContain("proof-owned evidence pointer handoff contract");
+    expect(systemMap).toContain("deterministic diff evidence policy contract");
     expect(systemMap).toContain("metadata cannot close obligations");
     expect(systemMap).toContain("metadata cannot finalize completion");
     expect(systemMap).not.toContain("real file scanning is implemented");

@@ -510,6 +510,29 @@ export {
 } from "./proof/project-development-feedback/read-only-workspace-inventory-adapter-harness/index.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_POINTER_HANDOFF_VERSION,
+  PROOF_OWNED_EVIDENCE_POINTER_HANDOFF_CONTRACT_NAME,
+  type ProofOwnedEvidencePointerHandoffStatus,
+  type ProofOwnedEvidencePointerHandoffAuditStatus,
+  type ProofOwnedEvidencePointerHandoffItemStatus,
+  type ProofOwnedEvidencePointerHandoffBlockedReason,
+  type ProofOwnedEvidencePointerHandoffRequest,
+  type ProofOwnedEvidencePointerHandoffItem,
+  type ProofOwnedEvidencePointerHandoffResult,
+  type ProofOwnedEvidencePointerHandoffAuditResult,
+  validateProofOwnedEvidencePointerHandoffRequest,
+  validateProofOwnedEvidencePointerHandoffItem,
+  validateProofOwnedEvidencePointerHandoffResult,
+  validateProofOwnedEvidencePointerHandoffAuditResult,
+  parseProofOwnedEvidencePointerHandoffRequestText,
+  parseProofOwnedEvidencePointerHandoffItemText,
+  parseProofOwnedEvidencePointerHandoffResultText,
+  parseProofOwnedEvidencePointerHandoffAuditResultText,
+  buildProofOwnedEvidencePointerHandoff,
+  auditProofOwnedEvidencePointerHandoff
+} from "./proof/project-development-feedback/proof-owned-evidence-pointer-handoff-contracts/index.js";
+
+export {
   PROJECT_DEVELOPMENT_FEEDBACK_ACTIVE_INTEGRATION_REPLAY_HARNESS_VERSION,
   type ActiveIntegrationReplayStatus,
   type ActiveIntegrationReplayEventKind,

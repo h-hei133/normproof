@@ -527,9 +527,9 @@ Current resume behavior:
 
 Controlled scaffold tests also guard that runtime and policy source do not access project files, do not execute commands, and do not mention public proof artifact output names.
 
-## Project-development Metadata Chain v0.72-v0.78
+## Project-development Metadata Chain v0.72-v0.79
 
-The v0.72 through v0.78 chain is the current project-development feedback metadata chain. It is `contract-level`, `metadata-only`, and `test-harness`; it is not production active runtime loop behavior and it is not proof evidence.
+The v0.72 through v0.79 chain is the current project-development feedback metadata chain. It is `contract-level`, `metadata-only`, and `test-harness`; it is not production active runtime loop behavior and it is not proof evidence.
 
 | Capability | Version | Owning files | Level | Current boundary |
 | --- | --- | --- | --- | --- |
@@ -547,10 +547,13 @@ The v0.72 through v0.78 chain is the current project-development feedback metada
 | `ProjectDevelopmentReadOnlyWorkspaceInventoryAdapterContract` | `0.77` | `src/contracts/proof/project-development-feedback/read-only-workspace-inventory-adapter-contracts/index.ts`, `test/contracts/project-development-feedback-read-only-workspace-inventory-adapter-contracts.test.ts` | contract-level | Defines compact read-only inventory policy, request, declared item, and result metadata. It does not scan directories, read file bodies, execute commands, validate diffs, invoke Continuous Integration, or write proof artifacts. |
 | `ProjectDevelopmentReadOnlyWorkspaceInventorySafetyAudit` | `0.77` | `src/contracts/proof/project-development-feedback/read-only-workspace-inventory-adapter-contracts/index.ts`, `test/contracts/project-development-feedback-read-only-workspace-inventory-adapter-contracts.test.ts` | metadata-only | Checks declared inventory metadata against declared policy and request metadata. It is not a proof-runtime verifier, metadata cannot close obligations, and metadata cannot finalize completion. |
 | `ProjectDevelopmentReadOnlyWorkspaceInventoryAdapterDryRunHarness` | `0.78` | `src/contracts/proof/project-development-feedback/read-only-workspace-inventory-adapter-harness/index.ts`, `test/contracts/project-development-feedback-read-only-workspace-inventory-adapter-harness.test.ts` | metadata-only | Projects compact v0.77 inventory metadata through workspace observation, bridge readiness, pointer descriptor, and metadata verifier status. It does not scan directories, read file bodies, execute commands, validate diffs, invoke Continuous Integration, write proof artifacts, close obligations, or finalize completion. |
+| `ProjectDevelopmentProofOwnedEvidencePointerHandoffContract` | `0.79` | `src/contracts/proof/project-development-feedback/proof-owned-evidence-pointer-handoff-contracts/index.ts`, `test/contracts/project-development-feedback-proof-owned-evidence-pointer-handoff-contracts.test.ts` | contract-level | Defines compact request, item, result, and audit metadata for future proof-owned pointer binding. It does not bind evidence, write ledger, close obligations, or finalize completion. |
+| `ProjectDevelopmentProofOwnedEvidencePointerHandoffBuilder` | `0.79` | `src/contracts/proof/project-development-feedback/proof-owned-evidence-pointer-handoff-contracts/index.ts`, `test/contracts/project-development-feedback-proof-owned-evidence-pointer-handoff-contracts.test.ts` | metadata-only | Projects ready v0.78 harness and bridge metadata into `ready_for_proof_owner`, waiting, blocked, or failed handoff metadata. `canBindToProof`, `canWriteLedger`, and `canCloseObligations` remain false. |
+| `ProjectDevelopmentProofOwnedEvidencePointerHandoffAudit` | `0.79` | `src/contracts/proof/project-development-feedback/proof-owned-evidence-pointer-handoff-contracts/index.ts`, `test/contracts/project-development-feedback-proof-owned-evidence-pointer-handoff-contracts.test.ts` | metadata-only | Checks handoff ids, target evidence ids, projection links, bridge item links, authority, compactness, and proof-owned boundary flags. Audit metadata is not proof evidence. |
 
 The controlled scaffold metadata verifier can return `verified`, `partial`, `blocked`, or `failed` metadata status. None of those statuses is a terminal proof verdict. The verifier does not write `verdict.json`, does not write `ledger.json`, does not write `context-bundle.json`, does not close obligations, and cannot finalize completion.
 
-The read-only workspace inventory adapter contract, safety audit, and dry-run harness add a compact metadata boundary after v0.76. They do not change proof runtime behavior, sidecar shape, `RunInputs`, verdict semantics, ledger semantics, proof gaps, repair requests, context budget semantics, controlled scaffold semantics, host resume semantics, host observation semantics, workspace observation semantics, evidence bridge semantics, metadata verifier semantics, or v0.77 inventory contract semantics. Inventory metadata, safety audit metadata, and harness metadata are not proof evidence.
+The read-only workspace inventory adapter contract, safety audit, dry-run harness, and proof-owned evidence pointer handoff contract add a compact metadata boundary after v0.76. They do not change proof runtime behavior, sidecar shape, `RunInputs`, verdict semantics, ledger semantics, proof gaps, repair requests, context budget semantics, controlled scaffold semantics, host resume semantics, host observation semantics, workspace observation semantics, evidence bridge semantics, metadata verifier semantics, v0.77 inventory contract semantics, or v0.78 harness semantics. Inventory metadata, safety audit metadata, harness metadata, and handoff metadata are not proof evidence. metadata cannot write ledger.
 
 ## Context Budget And Compact Delta Policy
 
@@ -756,8 +759,8 @@ Current progress:
 
 - proof kernel and sidecar runtime are the stable core.
 - review norm packs exist for the current software, data-analysis review, and paper-writing review domains.
-- project-development feedback metadata chain is now extended through the read-only workspace inventory adapter dry-run harness.
-- the chain from host feedback contracts through packet builder, exchange harness, loop harness, adapter boundary, evidence handoff, adapter shell, dogfood scenarios, source packs, alignment, host resume, host observation, workspace dry-run, evidence bridge, pointer descriptor audit, controlled scaffold metadata verifier, read-only inventory metadata, and dry-run harness metadata remains non-proof metadata unless a future proof-owned handoff changes that boundary.
+- project-development feedback metadata chain is now extended through the proof-owned evidence pointer handoff contract.
+- the chain from host feedback contracts through packet builder, exchange harness, loop harness, adapter boundary, evidence handoff, adapter shell, dogfood scenarios, source packs, alignment, host resume, host observation, workspace dry-run, evidence bridge, pointer descriptor audit, controlled scaffold metadata verifier, read-only inventory metadata, dry-run harness metadata, and handoff metadata remains non-proof metadata unless a future proof-owned binding contract changes that boundary.
 - benchmark totals remain stable at software `6/2/3/1` and cross-domain `23/4/18/1`.
 
 Still not implemented:
@@ -778,16 +781,16 @@ Still not implemented:
 
 ## Next Direction
 
-The safest next implementation direction after the v0.72 through v0.78 metadata chain is a proof-owned evidence pointer handoff contract.
+The safest next implementation direction after the v0.72 through v0.79 metadata chain is a deterministic diff evidence policy contract.
 
 Direction constraints:
 
-- reuse the v0.78 dry-run harness output as compact readiness metadata.
-- keep handoff metadata separate from proof evidence until a proof-owned binding rule consumes evidence pointers.
+- reuse the v0.79 handoff result as compact pointer-readiness metadata.
+- keep deterministic diff policy metadata separate from proof evidence until a proof-owned binding rule consumes evidence pointers.
 - no file body reading.
 - no proof artifact writing.
 - no obligation closure.
-- future file reader adapter only after proof-owned handoff is locked.
+- future file reader adapter only after deterministic diff evidence policy is locked.
 - future command execution adapter only after evidence pointer handoff is proof-owned.
 - future diff validation adapter only after deterministic diff evidence policy exists.
 - future Continuous Integration status adapter only after declared status pointers are isolated.

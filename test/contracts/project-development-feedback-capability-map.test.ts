@@ -187,6 +187,9 @@ const IMPLEMENTED_CAPABILITIES = [
   "read-only workspace inventory adapter contract",
   "read-only workspace inventory adapter safety audit",
   "read-only workspace inventory adapter dry-run harness",
+  "proof-owned evidence pointer handoff contract",
+  "proof-owned evidence pointer handoff builder",
+  "proof-owned evidence pointer handoff audit",
   "ControlledScaffoldIntake",
   "ControlledScaffoldRuntimeRun",
   "ControlledScaffoldResume",
@@ -208,6 +211,8 @@ const NOT_IMPLEMENTED_CAPABILITIES = [
   "real Continuous Integration invocation",
   "feedback metadata as proof evidence",
   "controlled scaffold metadata as proof evidence",
+  "metadata verifier output as proof evidence",
+  "metadata verifier completion finalization",
   "full database-development source pack",
   "full academic-research source pack",
   "full reverse-research source pack"
