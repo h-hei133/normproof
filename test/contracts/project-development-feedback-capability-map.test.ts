@@ -220,6 +220,8 @@ const IMPLEMENTED_CAPABILITIES = [
   "minimal active host feedback loop",
   "proof-owned binding dry run",
   "proof-owned binding approval gate",
+  "proof-owned shadow binding record",
+  "shadow binding builder",
   "proof-owned evidence pointer handoff contract",
   "proof-owned evidence pointer handoff builder",
   "proof-owned evidence pointer handoff audit",
@@ -366,6 +368,8 @@ describe("project-development feedback capability map", () => {
     expect(map).toContain("proof-owned evidence binding");
     expect(map).toContain("not ledger writing");
     expect(map).toContain("proof-owned binding dry run");
+    expect(map).toContain("proof-owned shadow binding record");
+    expect(map).toContain("shadow ledger binding integration");
     expect(map).toContain("selected-read hash metadata as proof evidence");
     expect(map).toContain("candidate metadata as proof evidence");
     expect(map).toContain("dry-run metadata as proof evidence");

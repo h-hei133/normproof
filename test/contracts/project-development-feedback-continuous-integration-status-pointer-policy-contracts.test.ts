@@ -578,7 +578,7 @@ describe("v0.82 - project development feedback Continuous Integration status poi
       expectCapabilityStatus(capabilityMap, capability, "not implemented");
     }
 
-    expect(systemMap).toContain("v0.72-v0.88");
+    expect(systemMap).toContain("v0.72-v0.89");
     expect(systemMap).toContain("ProjectDevelopmentContinuousIntegrationStatusPointerPolicyContract");
     expect(systemMap).toContain("ProjectDevelopmentContinuousIntegrationStatusReadinessBuilder");
     expect(systemMap).toContain("ProjectDevelopmentContinuousIntegrationStatusPolicyAudit");

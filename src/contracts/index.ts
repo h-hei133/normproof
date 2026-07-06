@@ -618,6 +618,30 @@ export {
 } from "./proof/project-development-feedback/proof-owned-binding-approval-gate-contracts/index.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_SHADOW_BINDING_RECORD_VERSION,
+  PROOF_OWNED_SHADOW_BINDING_RECORD_CONTRACT_NAME,
+  type ProofOwnedShadowBindingRecordStatus,
+  type ProofOwnedShadowBindingResultStatus,
+  type ProofOwnedShadowBindingAuditStatus,
+  type ProofOwnedShadowBindingMode,
+  type ProofOwnedShadowBindingProofRole,
+  type ProofOwnedShadowBindingPolicy,
+  type ProofOwnedShadowBindingRecord,
+  type ProofOwnedShadowBindingResult,
+  type ProofOwnedShadowBindingAuditResult,
+  validateProofOwnedShadowBindingPolicy,
+  validateProofOwnedShadowBindingRecord,
+  validateProofOwnedShadowBindingResult,
+  validateProofOwnedShadowBindingAuditResult,
+  parseProofOwnedShadowBindingPolicyText,
+  parseProofOwnedShadowBindingRecordText,
+  parseProofOwnedShadowBindingResultText,
+  parseProofOwnedShadowBindingAuditResultText,
+  buildProofOwnedShadowBindingResult,
+  auditProofOwnedShadowBinding
+} from "./proof/project-development-feedback/proof-owned-shadow-binding-record-contracts/index.js";
+
+export {
   PROJECT_DEVELOPMENT_FEEDBACK_DETERMINISTIC_DIFF_EVIDENCE_POLICY_VERSION,
   DETERMINISTIC_DIFF_EVIDENCE_POLICY_CONTRACT_NAME,
   type DeterministicDiffEvidenceReadinessStatus,
