@@ -566,6 +566,35 @@ export {
 } from "./proof/project-development-feedback/proof-owned-evidence-binding-candidate-contracts/index.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_BINDING_DRY_RUN_VERSION,
+  PROOF_OWNED_BINDING_DRY_RUN_CONTRACT_NAME,
+  type ProofOwnedBindingDryRunFeedbackLoopStatus,
+  type ProofOwnedBindingDryRunFeedbackLoopNextAction,
+  type ProofOwnedBindingDryRunFeedbackLoopStepKind,
+  type ProofOwnedBindingDryRunFeedbackLoopAuditStatus,
+  type ProofOwnedBindingDryRunItemStatus,
+  type ProofOwnedBindingDryRunResultStatus,
+  type ProofOwnedBindingDryRunAuditStatus,
+  type ProofOwnedBindingDryRunExplanationCode,
+  type ProofOwnedBindingDryRunPolicy,
+  type ProofOwnedBindingDryRunFeedbackLoopResultShape,
+  type ProofOwnedBindingDryRunItem,
+  type ProofOwnedBindingDryRunResult,
+  type ProofOwnedBindingDryRunAuditResult,
+  validateProofOwnedBindingDryRunPolicy,
+  validateProofOwnedBindingDryRunFeedbackLoopResultShape,
+  validateProofOwnedBindingDryRunItem,
+  validateProofOwnedBindingDryRunResult,
+  validateProofOwnedBindingDryRunAuditResult,
+  parseProofOwnedBindingDryRunPolicyText,
+  parseProofOwnedBindingDryRunItemText,
+  parseProofOwnedBindingDryRunResultText,
+  parseProofOwnedBindingDryRunAuditResultText,
+  buildProofOwnedBindingDryRunResult,
+  auditProofOwnedBindingDryRun
+} from "./proof/project-development-feedback/proof-owned-binding-dry-run-contracts/index.js";
+
+export {
   PROJECT_DEVELOPMENT_FEEDBACK_DETERMINISTIC_DIFF_EVIDENCE_POLICY_VERSION,
   DETERMINISTIC_DIFF_EVIDENCE_POLICY_CONTRACT_NAME,
   type DeterministicDiffEvidenceReadinessStatus,

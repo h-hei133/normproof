@@ -37,7 +37,7 @@ const REQUIRED_SECTIONS = [
   "Self-development Dogfood Scenario",
   "Active Integration Decision And Design Chain",
   "Controlled Scaffold Chain",
-  "Project-development Metadata And Observed-state Chain v0.72-v0.86",
+  "Project-development Metadata And Observed-state Chain v0.72-v0.87",
   "Context Budget And Compact Delta Policy",
   "Norm Source Contracts",
   "Data-analysis Source Pack",
@@ -124,6 +124,7 @@ const REQUIRED_IMPLEMENTED_SURFACES = [
   "ProjectDevelopmentSelectedEvidenceReaderAdapter",
   "ProjectDevelopmentProofOwnedEvidenceBindingCandidateRule",
   "ProjectDevelopmentMinimalActiveHostFeedbackLoop",
+  "ProjectDevelopmentProofOwnedBindingDryRun",
   "ProjectDevelopmentProfileSourceAlignmentProposal",
   "ProjectDevelopmentProfileSourceAlignmentAuditResult",
   "ProjectDevelopmentSourceBackedDogfoodScenarioV2"
@@ -134,6 +135,8 @@ const NOT_IMPLEMENTED_AREAS = [
   "proof-runtime controlled scaffold verifier",
   "production active runtime loop",
   "proof-owned evidence binding",
+  "ledger writing",
+  "obligation closure",
   "real command execution adapter",
   "real file scanning adapter",
   "real file reading adapter",
@@ -173,6 +176,7 @@ const METADATA_CHAIN_COVERAGE = [
   "v0.84 adds selected evidence reading after v0.83 inventory acceptance",
   "v0.85 adds a proof-owned evidence binding candidate rule over compact upstream metadata",
   "v0.86 adds a minimal active host feedback loop over v0.83-v0.85 metadata",
+  "v0.87 adds a proof-owned binding dry run over v0.85 candidate metadata and v0.86 feedback metadata",
   "ProjectDevelopmentHostResumeProtocolContract",
   "ProjectDevelopmentHostResumeResponseConsistencyAudit",
   "ProjectDevelopmentHostObservationIntakeContract",
@@ -204,8 +208,9 @@ const METADATA_CHAIN_COVERAGE = [
   "ProjectDevelopmentSelectedEvidenceReaderAdapter",
   "ProjectDevelopmentProofOwnedEvidenceBindingCandidateRule",
   "ProjectDevelopmentMinimalActiveHostFeedbackLoop",
-  "v0.83 adapter metadata, v0.84 adapter metadata, selected-read metadata, v0.85 candidate metadata, v0.86 feedback metadata, repair item metadata, and hash metadata are not proof evidence",
-  "finalizationAllowed`, `canBindToProof`, `canWriteLedger`, `canCloseObligations`, and `rawContentAllowed` stay false",
+  "ProjectDevelopmentProofOwnedBindingDryRun",
+  "v0.83 adapter metadata, v0.84 adapter metadata, selected-read metadata, v0.85 candidate metadata, v0.86 feedback metadata, v0.87 dry-run metadata, repair item metadata, and hash metadata are not proof evidence",
+  "dryRunOnly`, `canBindToProof`, `canWriteLedger`, `canCloseObligations`, `finalProofBinding`, and `rawContentAllowed` stay locked",
   "finalCanFinalize",
   "metadata verifier cannot finalize completion",
   "metadata cannot validate real diff",
@@ -221,7 +226,7 @@ const METADATA_CHAIN_COVERAGE = [
 const CURRENT_PROGRESS_COVERAGE = [
   "proof kernel and sidecar runtime are the stable core",
   "review norm packs exist for the current software, data-analysis review, and paper-writing review domains",
-  "project-development feedback now has v0.86 minimal active host feedback loop coverage after the v0.85 proof-owned evidence binding candidate rule, the v0.84 selected evidence reader adapter, and the v0.83 minimal real read-only workspace inventory adapter",
+  "project-development feedback now has v0.87 proof-owned binding dry run coverage after the v0.86 minimal active host feedback loop, the v0.85 proof-owned evidence binding candidate rule, the v0.84 selected evidence reader adapter, and the v0.83 minimal real read-only workspace inventory adapter",
   "benchmark totals remain stable at software `6/2/3/1` and cross-domain `23/4/18/1`",
   "production host resume runtime integration is not implemented",
   "proof-runtime controlled scaffold verifier is not implemented",
@@ -237,8 +242,8 @@ const CURRENT_PROGRESS_COVERAGE = [
 ] as const;
 
 const NEXT_DIRECTION_COVERAGE = [
-  "proof-owned binding dry run",
-  "consume v0.86 feedback metadata and v0.85 candidate metadata as compact planning metadata only",
+  "proof-owned binding approval gate",
+  "consume v0.87 dry-run metadata, v0.86 feedback metadata, and v0.85 candidate metadata as compact planning metadata only",
   "not real Continuous Integration invocation",
   "not command execution",
   "not real diff validation",
@@ -311,8 +316,10 @@ const README_CURRENT_SOLUTION_COVERAGE = [
   "cross-domain benchmark total remains 23/4/18/1",
   "v0.84 adds selected evidence reading after v0.83 inventory acceptance",
   "v0.86 adds a minimal active host feedback loop",
+  "v0.87 adds a proof-owned binding dry run",
   "v0.77 through v0.82 project-development feedback work is the current metadata chain",
   "proof-owned binding dry run",
+  "proof-owned binding approval gate",
   "not real Continuous Integration invocation"
 ] as const;
 
@@ -321,10 +328,12 @@ const STRUCTURE_CURRENT_SOLUTION_COVERAGE = [
   "v0.77 through v0.82 project-development feedback work is a metadata chain",
   "v0.85",
   "v0.86",
+  "v0.87",
   "does not implement real command execution, real file scanning, real file reading, real diff validation, or real Continuous Integration invocation",
   "metadata cannot write ledger, close obligations, or finalize completion",
   "verdict.json and ledger.json stay the proof truth surfaces",
-  "proof-owned binding dry run"
+  "proof-owned binding dry run",
+  "proof-owned binding approval gate"
 ] as const;
 
 const LEGACY_INDEX_CURRENT_STATUS_COVERAGE = [
@@ -333,7 +342,9 @@ const LEGACY_INDEX_CURRENT_STATUS_COVERAGE = [
   "v0.84 selected evidence reader adapter",
   "v0.85 proof-owned evidence binding candidate rule",
   "v0.86 minimal active host feedback loop",
+  "v0.87 proof-owned binding dry run",
   "proof-owned binding dry run",
+  "proof-owned binding approval gate",
   "not real Continuous Integration invocation"
 ] as const;
 
