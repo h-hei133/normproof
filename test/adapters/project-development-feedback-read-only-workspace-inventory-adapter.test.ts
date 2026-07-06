@@ -480,15 +480,17 @@ describe("v0.83 - minimal real read-only workspace inventory adapter", () => {
     expect(outputPaths.map((path) => existsSync(path))).toEqual(before);
   });
 
-  it("documents the v0.83 boundary and keeps later adapter gaps open", async () => {
+  it("documents the v0.83 boundary and keeps proof-owned gaps open", async () => {
     const capabilityMap = await readFile(CAPABILITY_MAP_PATH, "utf8");
     const systemMap = await readFile(SYSTEM_MAP_PATH, "utf8");
     const softwareSummary = await readJson(SOFTWARE_BENCHMARK_SUMMARY_PATH);
     const crossDomainSummary = await readJson(CROSS_DOMAIN_BENCHMARK_SUMMARY_PATH);
 
     expectCapabilityStatus(capabilityMap, "minimal real read-only workspace inventory adapter", "implemented");
+    expectCapabilityStatus(capabilityMap, "selected evidence reader adapter", "implemented");
     for (const capability of [
       "production active runtime loop",
+      "proof-owned evidence binding",
       "real file scanning adapter",
       "real file reading adapter",
       "real command execution adapter",
@@ -506,7 +508,8 @@ describe("v0.83 - minimal real read-only workspace inventory adapter", () => {
     expect(systemMap).toContain("does not bind proof evidence");
     expect(systemMap).toContain("does not write ledger");
     expect(systemMap).toContain("does not close obligations");
-    expect(systemMap).not.toContain("selected evidence reader adapter is implemented");
+    expect(systemMap).toContain("proof-owned evidence binding candidate rule");
+    expect(systemMap).not.toContain("proof-owned evidence binding is implemented");
 
     expect(softwareSummary.totalCaseCount).toBe(6);
     expect(crossDomainSummary.totalCaseCount).toBe(23);

@@ -215,6 +215,7 @@ const IMPLEMENTED_CAPABILITIES = [
   "read-only workspace inventory adapter safety audit",
   "read-only workspace inventory adapter dry-run harness",
   "minimal real read-only workspace inventory adapter",
+  "selected evidence reader adapter",
   "proof-owned evidence pointer handoff contract",
   "proof-owned evidence pointer handoff builder",
   "proof-owned evidence pointer handoff audit",
@@ -242,6 +243,7 @@ const NOT_IMPLEMENTED_CAPABILITIES = [
   "production host resume runtime integration",
   "proof-runtime controlled scaffold verifier",
   "production active runtime loop",
+  "proof-owned evidence binding",
   "real command execution adapter",
   "real file scanning adapter",
   "real file reading adapter",
@@ -346,9 +348,9 @@ describe("project-development feedback capability map", () => {
     expect(map).toContain("Continuous Integration status pointer policy contract");
     expect(map).toContain("not real Continuous Integration invocation");
     expect(map).toContain("not command execution");
-    expect(map).toContain("not proof evidence binding");
+    expect(map).toContain("proof-owned evidence binding");
     expect(map).toContain("not ledger writing");
-    expect(map).toContain("selected evidence reader adapter");
+    expect(map).toContain("proof-owned evidence binding candidate rule");
   });
 
   it("keeps capability map text free of reserved wording and raw content sentinels", async () => {

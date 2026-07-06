@@ -89,10 +89,11 @@ inventory metadata, dry-run harness metadata, proof-owned handoff metadata, dete
 policy metadata, verification command observation policy metadata, and Continuous Integration
 status pointer policy metadata. It does not implement real command execution, real file scanning, real file reading, real diff validation, or real Continuous Integration invocation.
 
-v0.83 begins minimal real observed workspace path metadata with a read-only inventory adapter. It
-returns v0.77-valid compact metadata only. It does not read file bodies, execute commands, validate
-real diff content, invoke Continuous Integration, bind proof evidence, write ledger, close
-obligations, or finalize completion.
+v0.83 begins minimal real observed workspace path metadata with a read-only inventory adapter. v0.84
+adds selected evidence reading after v0.83 inventory acceptance. These adapters return compact
+metadata, byte counts, and hash metadata only. They do not perform bulk file reading, execute
+commands, validate real diff content, invoke Continuous Integration, bind proof evidence, write
+ledger, close obligations, or finalize completion.
 
 metadata cannot validate real diff, execute command, validate command output, invoke Continuous
 Integration, read Continuous Integration logs, or validate Continuous Integration output. metadata cannot write ledger, close obligations, or finalize completion. verdict.json and ledger.json stay the proof truth surfaces.
@@ -100,9 +101,9 @@ report.md, run-trace.jsonl, context-bundle.json, norm-review-result.json,
 feedback-to-norm-proposal.json, and sidecar-result.json stay non-truth projection, diagnostic,
 audit, advisory, or command-envelope artifacts.
 
-The next documented direction is a selected evidence reader adapter. It is not real Continuous
-Integration invocation, command execution, real diff validation, proof evidence binding, ledger
-writing, or obligation closure.
+The next documented direction is a proof-owned evidence binding candidate rule. It is not real
+Continuous Integration invocation, command execution, real diff validation, ledger writing, or
+obligation closure. Selected-read metadata and hashes are not proof evidence.
 
 ## File Naming And Split Rules
 
