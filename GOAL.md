@@ -1,117 +1,105 @@
-# Architecture Cleanup Stage 2: Contract Responsibility Extraction
+# Architecture Cleanup Stage 3: Project-development Feedback Adapter Orchestrator Cleanup
 
-Clean up the internal responsibility split created in Stage 1.
+Clean up project-development feedback adapter orchestration.
 
-This is a contract architecture cleanup step.
+This is an adapter architecture cleanup step.
 
 Keep behavior unchanged.
 
-Keep public exports compatible.
+Keep public outputs compatible.
 
 Keep proof truth unchanged.
 
 ## Goal
 
-Move real responsibility into the split contract files for the three Stage 1 target modules.
+Make the longest project-development feedback adapter entries easier to review by extracting stage composition, observed metadata flow, repair projection, blocked projection, and result assembly into focused internal modules.
 
-Stage 1 created compatible barrels and internal files.
+## Target Adapters
 
-Stage 2 should make those internal files meaningful instead of leaving most logic concentrated in validators.ts.
+Clean these adapter modules only:
 
-## Target Modules
-
-Clean these modules only:
-
-- src/contracts/proof/project-development-feedback/proof-owned-evidence-binding-candidate-contracts
-- src/contracts/proof/project-development-feedback/guarded-project-development-loop-entry-contracts
-- src/contracts/proof/project-development-feedback/guarded-project-development-command-entry-contracts
+- src/adapters/project-development-feedback/guarded-project-development-loop-entry
+- src/adapters/project-development-feedback/minimal-active-host-feedback-loop
 
 ## Required Internal Shape
 
-For each target module:
+Use focused files where practical:
 
-- index.ts is the public barrel only
-- types.ts owns exported types
-- constants.ts owns versions, contract names, key sets, enum sets, and stable constants
-- validators.ts owns validators and field-level validation helpers
-- parsers.ts owns parse functions
-- builders.ts owns builder functions
-- audits.ts owns audit functions
+- index.ts
+- input.ts
+- observed-metadata.ts
+- stages.ts
+- repairs.ts
+- blocked-reasons.ts
+- result.ts
 
-Avoid circular imports.
+Keep index.ts as the public adapter entry barrel or thin entry point.
 
-Avoid duplicating logic.
+Do not move adapter directories.
 
-Preserve existing public export names.
+Do not move tests into new directories.
 
-Preserve existing old import paths.
+Avoid duplicating existing contract logic.
+
+Reuse existing contract validators, builders, audits, and adapter helpers.
 
 ## Required Work
 
-1. Move exported types out of validators.ts into types.ts.
+1. Split guarded-project-development-loop-entry/index.ts into focused internal files.
 
-2. Move public version constants, contract name constants, stable key sets, enum sets, and fixed safety helpers into constants.ts where practical.
+2. Split minimal-active-host-feedback-loop/index.ts into focused internal files.
 
-3. Move parser functions into parsers.ts.
+3. Keep exported public functions and types compatible.
 
-4. Move builder functions into builders.ts.
+4. Preserve single-observation behavior.
 
-5. Move audit functions into audits.ts.
+5. Preserve existing output shapes.
 
-6. Keep validators.ts focused on validation and shared field helpers.
+6. Preserve repair and blocked reason behavior.
 
-7. Keep each index.ts as a clean barrel.
+7. Preserve shadow artifact behavior.
 
-8. Keep src/contracts/proof/project-development-feedback/index.ts working.
+8. Preserve failure fallback behavior.
 
-9. Keep src/contracts/index.ts working.
+9. Add focused adapter architecture tests.
 
-10. Update tests only as needed to prove behavior did not change.
+Prefer extending existing tests:
 
-11. Update docs minimally:
+- test/adapters/project-development-feedback-guarded-project-development-loop-entry.test.ts
+- test/adapters/project-development-feedback-minimal-active-host-feedback-loop.test.ts
 
-- docs/architecture/project-development-feedback-module-map.md
+Add a new test only if needed:
+
+test/adapters/project-development-feedback-adapter-architecture-cleanup.test.ts
+
+Test that:
+
+- old adapter imports still work
+- public exported functions still work
+- guarded loop output is unchanged on representative fixtures
+- minimal feedback output is unchanged on representative fixtures
+- single-observation behavior remains visible through stage ids
+- new internal adapter files do not import forbidden proof-writing or command-execution APIs
+- no package script changes are needed
+
+10. Update docs minimally:
+
+- STRUCTURE.md
 - docs/architecture/current-implementation-system-map.md
 - docs/architecture/project-development-feedback-capability-map.md
-- docs/architecture/project-architecture-cleanup-diagnosis.md if needed
-- STRUCTURE.md if needed
+- docs/architecture/project-development-feedback-module-map.md
 
-Document that Stage 2 extracts internal contract responsibilities while preserving public behavior.
-
-## Tests
-
-Extend or add focused tests to prove:
-
-- old module paths still expose the same key exports
-- domain barrel still exposes the same key exports
-- src/contracts/index.ts still exposes the same key exports
-- parser functions still parse the same valid JSON
-- validator functions still reject unsafe or invalid metadata
-- builder functions produce the same representative outputs
-- audit functions produce the same representative audit statuses
-- no target module imports adapters, runtime, engine, core, policy, or manifest
-- no JSON shape changes
-- no proof boundary changes
-
-Prefer extending:
-
-test/contracts/project-development-feedback-contract-architecture-cleanup.test.ts
-
-Add a new test only if the existing test becomes too large.
+Document that Stage 3 starts adapter orchestrator cleanup and preserves behavior.
 
 ## Boundaries
 
-Do not change JSON shapes.
+Do not change contract JSON shapes.
 
-Do not change validator behavior.
+Do not change adapter output shapes.
 
-Do not change parser behavior.
+Do not change public function names.
 
-Do not change builder behavior.
-
-Do not change audit behavior.
-
-Do not move adapter files.
+Do not move adapter directories.
 
 Do not move tests into new directories.
 
@@ -131,6 +119,12 @@ Do not write ledger.
 
 Do not close obligations.
 
+Do not execute host commands.
+
+Do not invoke Continuous Integration.
+
+Do not validate real diffs.
+
 Do not start production active runtime loop.
 
 Do not add large dependency.
@@ -140,7 +134,7 @@ Do not add large dependency.
 Run:
 
 - npm run typecheck
-- npm test -- test/contracts/project-development-feedback-contract-architecture-cleanup.test.ts
+- npm test -- test/adapters/project-development-feedback-guarded-project-development-loop-entry.test.ts test/adapters/project-development-feedback-minimal-active-host-feedback-loop.test.ts
 - npm test -- test/contracts/current-implementation-system-map.test.ts test/contracts/project-development-feedback-capability-map.test.ts
 - npm test
 - npm run benchmark:run

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -53,6 +53,7 @@ import {
 
 const FIXTURE_ROOT = resolve("test/fixtures/project-development-feedback/minimal-active-host-feedback-loop");
 const SOURCE_PATH = "src/adapters/project-development-feedback/minimal-active-host-feedback-loop/index.ts";
+const SOURCE_DIR = "src/adapters/project-development-feedback/minimal-active-host-feedback-loop";
 const THIS_TEST_PATH = "test/adapters/project-development-feedback-minimal-active-host-feedback-loop.test.ts";
 const CAPABILITY_MAP_PATH = "docs/architecture/project-development-feedback-capability-map.md";
 const SYSTEM_MAP_PATH = "docs/architecture/current-implementation-system-map.md";
@@ -61,6 +62,17 @@ const STRUCTURE_PATH = "STRUCTURE.md";
 const SOFTWARE_BENCHMARK_SUMMARY_PATH = "test/benchmark/summary.json";
 const CROSS_DOMAIN_BENCHMARK_SUMMARY_PATH = "test/benchmark/cross-domain/summary.json";
 const CREATED_AT = "2026-07-06T00:00:00.000Z";
+
+async function sourceFiles(): Promise<string[]> {
+  return (await readdir(SOURCE_DIR))
+    .filter((file) => file.endsWith(".ts"))
+    .map((file) => `${SOURCE_DIR}/${file}`)
+    .sort();
+}
+
+async function sourceText(): Promise<string> {
+  return (await Promise.all((await sourceFiles()).map((file) => readFile(file, "utf8")))).join("\n");
+}
 
 function textFromCodes(...codes: number[]): string {
   return String.fromCodePoint(...codes);
@@ -580,7 +592,7 @@ describe("v0.86 - minimal active host feedback loop adapter", () => {
     const result = await runMinimalActiveHostFeedbackLoop(
       inputForPath("repair_step", "src/index.ts", [selectedRequest(itemId, "src/index.ts")])
     );
-    const source = await readFile(SOURCE_PATH, "utf8");
+    const source = await sourceText();
 
     expect(source).toContain("observeReadOnlyWorkspaceInventory");
     expect(source).toContain("observeSelectedEvidenceReads");
@@ -622,7 +634,7 @@ describe("v0.86 - minimal active host feedback loop adapter", () => {
   });
 
   it("keeps new files free of blocked wording and raw carrier fields", async () => {
-    for (const file of [THIS_TEST_PATH, SOURCE_PATH]) {
+    for (const file of [THIS_TEST_PATH, ...(await sourceFiles())]) {
       const content = await readFile(file, "utf8");
       for (const forbidden of FORBIDDEN_TEXT) {
         expect(content).not.toContain(forbidden);
@@ -631,5 +643,17 @@ describe("v0.86 - minimal active host feedback loop adapter", () => {
         expect(content).not.toContain(`"${key}":`);
       }
     }
+  });
+
+  it("keeps adapter responsibilities split into focused internal files", async () => {
+    await expect(sourceFiles()).resolves.toEqual([
+      `${SOURCE_DIR}/blocked-reasons.ts`,
+      `${SOURCE_DIR}/index.ts`,
+      `${SOURCE_DIR}/input.ts`,
+      `${SOURCE_DIR}/observed-metadata.ts`,
+      `${SOURCE_DIR}/repairs.ts`,
+      `${SOURCE_DIR}/result.ts`,
+      `${SOURCE_DIR}/stages.ts`
+    ]);
   });
 });

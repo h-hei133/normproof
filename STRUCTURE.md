@@ -114,6 +114,11 @@ artifact names, proof semantics, and benchmark meaning.
 Architecture Cleanup Stage 2 extracts the v0.85, v0.92, and v0.93 internal contract responsibilities
 into their split `types.ts`, `constants.ts`, `parsers.ts`, `builders.ts`, `audits.ts`, and `validators.ts`
 files while preserving the same public barrels, JSON shapes, behavior, proof truth, and benchmark meaning.
+Architecture Cleanup Stage 3 starts project-development feedback adapter orchestrator cleanup for
+the v0.86 feedback loop adapter and v0.92 guarded loop entry adapter. It splits input,
+observed-metadata, stages, repairs, blocked-reasons, and result assembly into internal files while
+preserving the same public adapter entries, output shapes, single-observation behavior, proof truth,
+and benchmark meaning.
 The project-development feedback contract root has one explicit Stage 1 flat-count exception for
 the domain barrel while later bounded-area grouping is still pending.
 

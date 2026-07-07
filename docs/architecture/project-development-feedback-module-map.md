@@ -1,6 +1,6 @@
 # Project-development Feedback Module Map
 
-This map records the current project-development feedback contract architecture after Stage 2 cleanup extracted internal contract responsibilities for the v0.85 candidate, v0.92 guarded loop entry, and v0.93 guarded command entry modules. It is a maintenance index for contract ownership, export compatibility, and later file splitting. It does not authorize behavior changes, JSON shape changes, proof evidence binding, ledger writing, obligation closure, package script changes, or dependency additions.
+This map records the current project-development feedback contract and adapter architecture after Stage 3 cleanup split the v0.86 feedback loop adapter and v0.92 guarded loop entry adapter internals. It is a maintenance index for contract ownership, export compatibility, and later file splitting. It does not authorize behavior changes, JSON shape changes, proof evidence binding, ledger writing, obligation closure, package script changes, or dependency additions.
 
 `src/contracts/proof/project-development-feedback/index.ts` is the domain barrel for project-development feedback contract surfaces. Existing old module paths remain compatibility barrels, and `src/contracts/index.ts` remains the public compatibility surface.
 
@@ -40,6 +40,13 @@ Proof truth remains unchanged: `verdict.json` and `ledger.json` are proof truth 
 ## Binding Readiness
 
 - **Current files:**
+  - `src/adapters/project-development-feedback/minimal-active-host-feedback-loop/index.ts`
+  - `src/adapters/project-development-feedback/minimal-active-host-feedback-loop/input.ts`
+  - `src/adapters/project-development-feedback/minimal-active-host-feedback-loop/observed-metadata.ts`
+  - `src/adapters/project-development-feedback/minimal-active-host-feedback-loop/stages.ts`
+  - `src/adapters/project-development-feedback/minimal-active-host-feedback-loop/repairs.ts`
+  - `src/adapters/project-development-feedback/minimal-active-host-feedback-loop/blocked-reasons.ts`
+  - `src/adapters/project-development-feedback/minimal-active-host-feedback-loop/result.ts`
   - `src/contracts/proof/project-development-feedback/proof-owned-evidence-binding-candidate-contracts/index.ts`
   - `src/contracts/proof/project-development-feedback/proof-owned-evidence-binding-candidate-contracts/types.ts`
   - `src/contracts/proof/project-development-feedback/proof-owned-evidence-binding-candidate-contracts/constants.ts`
@@ -84,6 +91,13 @@ Proof truth remains unchanged: `verdict.json` and `ledger.json` are proof truth 
 ## Guarded Entry
 
 - **Current files:**
+  - `src/adapters/project-development-feedback/guarded-project-development-loop-entry/index.ts`
+  - `src/adapters/project-development-feedback/guarded-project-development-loop-entry/input.ts`
+  - `src/adapters/project-development-feedback/guarded-project-development-loop-entry/observed-metadata.ts`
+  - `src/adapters/project-development-feedback/guarded-project-development-loop-entry/stages.ts`
+  - `src/adapters/project-development-feedback/guarded-project-development-loop-entry/repairs.ts`
+  - `src/adapters/project-development-feedback/guarded-project-development-loop-entry/blocked-reasons.ts`
+  - `src/adapters/project-development-feedback/guarded-project-development-loop-entry/result.ts`
   - `src/contracts/proof/project-development-feedback/guarded-project-development-loop-entry-contracts/index.ts`
   - `src/contracts/proof/project-development-feedback/guarded-project-development-loop-entry-contracts/types.ts`
   - `src/contracts/proof/project-development-feedback/guarded-project-development-loop-entry-contracts/constants.ts`
@@ -200,4 +214,5 @@ Proof truth remains unchanged: `verdict.json` and `ledger.json` are proof truth 
 - `src/contracts/index.ts` remains a compatibility surface.
 - The split modules keep validator, parser, builder, and audit behavior unchanged.
 - Stage 2 places exported types in `types.ts`, stable constants in `constants.ts`, parse functions in `parsers.ts`, builder functions in `builders.ts`, audit functions in `audits.ts`, and validation logic plus shared field helpers in `validators.ts`.
+- Stage 3 keeps the v0.86 and v0.92 adapter `index.ts` files as old public entries while their input, observed metadata, stages, repairs, blocked reasons, and result assembly internals live in focused sibling files.
 - No package script, dependency, artifact name, proof truth surface, JSON shape, or proof semantic changes are part of this cleanup.

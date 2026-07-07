@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -82,7 +82,19 @@ import {
 
 const FIXTURE_ROOT = resolve("test/fixtures/project-development-feedback/minimal-active-host-feedback-loop");
 const SOURCE_PATH = "src/adapters/project-development-feedback/guarded-project-development-loop-entry/index.ts";
+const SOURCE_DIR = "src/adapters/project-development-feedback/guarded-project-development-loop-entry";
 const CREATED_AT = "2026-07-07T00:00:00.000Z";
+
+async function sourceFiles(): Promise<string[]> {
+  return (await readdir(SOURCE_DIR))
+    .filter((file) => file.endsWith(".ts"))
+    .map((file) => `${SOURCE_DIR}/${file}`)
+    .sort();
+}
+
+async function sourceText(): Promise<string> {
+  return (await Promise.all((await sourceFiles()).map((file) => readFile(file, "utf8")))).join("\n");
+}
 
 function sourceItemId(path: string): string {
   return `item_${path.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "")}_1`;
@@ -660,7 +672,7 @@ describe("project-development guarded loop entry adapter", () => {
   it("does not write proof artifacts, execute commands, invoke Continuous Integration, validate real diffs, or expose a public command", async () => {
     const itemId = sourceItemId("src/index.ts");
     await runGuardedProjectDevelopmentLoopEntry(inputForPath("repair_step", "src/index.ts", [selectedRequest(itemId, "src/index.ts")]));
-    const source = await readFile(SOURCE_PATH, "utf8");
+    const source = await sourceText();
 
     expect(existsSync(resolve(FIXTURE_ROOT, "verdict.json"))).toBe(false);
     expect(existsSync(resolve(FIXTURE_ROOT, "ledger.json"))).toBe(false);
@@ -673,5 +685,17 @@ describe("project-development guarded loop entry adapter", () => {
     expect(source).toContain("buildMinimalActiveHostFeedbackLoopResultFromObservedMetadata");
     expect(source).not.toContain("runMinimalActiveHostFeedbackLoop(");
     expect(source).toContain("buildProjectDevelopmentSidecarShadowBindingArtifactOutput");
+  });
+
+  it("keeps adapter responsibilities split into focused internal files", async () => {
+    await expect(sourceFiles()).resolves.toEqual([
+      `${SOURCE_DIR}/blocked-reasons.ts`,
+      `${SOURCE_DIR}/index.ts`,
+      `${SOURCE_DIR}/input.ts`,
+      `${SOURCE_DIR}/observed-metadata.ts`,
+      `${SOURCE_DIR}/repairs.ts`,
+      `${SOURCE_DIR}/result.ts`,
+      `${SOURCE_DIR}/stages.ts`
+    ]);
   });
 });
