@@ -274,6 +274,7 @@ const IMPLEMENTED_CAPABILITIES = [
   "guarded project-development public command entry",
   "Proof-owned Evidence Admission Set",
   "Controlled Proof Re-evaluation Integration",
+  "Narrow Public Self-development Workflow Command",
   "proof-owned evidence pointer handoff contract",
   "proof-owned evidence pointer handoff builder",
   "proof-owned evidence pointer handoff audit",
@@ -552,6 +553,15 @@ describe("project-development feedback capability map", () => {
       "buildControlledRunInputsAugmentation",
       "buildControlledProofReevaluationDelta",
       "auditControlledProofReevaluation",
+      "validateSelfDevelopmentWorkflowCommandPolicy",
+      "validateSelfDevelopmentWorkflowCommandInput",
+      "validateSelfDevelopmentWorkflowCommandResult",
+      "validateSelfDevelopmentWorkflowCommandAudit",
+      "parseSelfDevelopmentWorkflowCommandPolicyText",
+      "parseSelfDevelopmentWorkflowCommandInputText",
+      "parseSelfDevelopmentWorkflowCommandResultText",
+      "buildSelfDevelopmentWorkflowCommandResult",
+      "auditSelfDevelopmentWorkflowCommand",
       "validateShadowLedgerBindingPolicy",
       "validateShadowObligationProjection",
       "validateShadowLedgerBindingItem",
@@ -636,6 +646,7 @@ describe("project-development feedback capability map", () => {
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_COMMAND_ENTRY_VERSION).toBe("0.93");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_ADMISSION_SET_VERSION).toBe("0.97");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_PROOF_REEVALUATION_VERSION).toBe("0.98");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_SELF_DEVELOPMENT_WORKFLOW_COMMAND_VERSION).toBe("0.99");
   });
 
   it("keeps the project-development feedback profile owning path corrected and present", async () => {

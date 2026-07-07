@@ -178,6 +178,25 @@ Proof truth remains unchanged: `verdict.json` and `ledger.json` are proof truth 
 - **Cleanup risk:** High. This surface re-runs proof evaluation in preview form only. It must not patch ledger, write verdict.json, write ledger.json, write proof artifacts, close obligations by adapter logic, mutate baseline `RunInputs`, execute an agent, execute commands, validate command output, validate real diffs, or invoke Continuous Integration.
 - **Later split direction:** Group under `admission/controlled-proof-reevaluation` only after adjacent admission modules are grouped, with the current public barrel preserved.
 
+## Narrow Public Self-development Workflow Command
+
+- **Current files:**
+  - `src/contracts/proof/project-development-feedback/self-development-workflow-command-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/self-development-workflow-command-contracts/types.ts`
+  - `src/contracts/proof/project-development-feedback/self-development-workflow-command-contracts/constants.ts`
+  - `src/contracts/proof/project-development-feedback/self-development-workflow-command-contracts/validators.ts`
+  - `src/contracts/proof/project-development-feedback/self-development-workflow-command-contracts/parsers.ts`
+  - `src/contracts/proof/project-development-feedback/self-development-workflow-command-contracts/builders.ts`
+  - `src/contracts/proof/project-development-feedback/self-development-workflow-command-contracts/audits.ts`
+  - `src/adapters/project-development-feedback/self-development-workflow-command/index.ts`
+- **Current tests:**
+  - `test/contracts/project-development-feedback-self-development-workflow-command-contracts.test.ts`
+  - `test/adapters/project-development-feedback-self-development-workflow-command.test.ts`
+- **Public exports:** self-development workflow command policy, input, result, audit, proof boundary flags, validators, parsers, result builder, default policy, and audit.
+- **Package script:** `project-development:self-dev` reads one compact JSON input path and emits deterministic JSON to stdout.
+- **Cleanup risk:** High. This surface packages v0.94 through v0.98 behind explicit step modes only. It must not add proof logic, execute an agent, execute commands, patch ledger, write verdict.json, write ledger.json, write proof artifacts, close obligations by command logic, mutate baseline `RunInputs`, validate command output, validate real diffs, or invoke Continuous Integration.
+- **Later split direction:** Keep the public command envelope separate from proof-runtime owners; future hardening should preserve compatibility barrels and the single command script while keeping command output metadata outside proof evidence.
+
 ## Controlled Scaffold
 
 - **Current files:**

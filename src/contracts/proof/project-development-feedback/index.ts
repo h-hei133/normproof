@@ -38,6 +38,7 @@ export * from "./proof-owned-evidence-pointer-handoff-contracts/index.js";
 export * from "./proof-owned-shadow-binding-record-contracts/index.js";
 export * from "./read-only-workspace-inventory-adapter-contracts/index.js";
 export * from "./read-only-workspace-inventory-adapter-harness/index.js";
+export * from "./self-development-workflow-command-contracts/index.js";
 export * from "./runtime-admission-envelope-contracts/index.js";
 export * from "./runtime-safety-readiness-gate/index.js";
 export * from "./self-development-dogfood-scenario.js";

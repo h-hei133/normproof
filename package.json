@@ -20,7 +20,8 @@
     "virtual-host:run": "tsx src/adapters/virtual-host/virtual-runner.ts",
     "benchmark:run": "tsx test/benchmark/runners/runner.ts",
     "benchmark:cross-domain": "tsx test/benchmark/runners/cross-domain-runner.ts",
-    "project-development:guarded-loop": "tsx src/adapters/project-development-feedback/guarded-project-development-command-entry/index.ts"
+    "project-development:guarded-loop": "tsx src/adapters/project-development-feedback/guarded-project-development-command-entry/index.ts",
+    "project-development:self-dev": "tsx src/adapters/project-development-feedback/self-development-workflow-command/index.ts"
   },
   "devDependencies": {
     "@types/node": "^25.0.0",
