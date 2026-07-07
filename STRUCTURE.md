@@ -97,6 +97,8 @@ Integration, read Continuous Integration logs, validate Continuous Integration o
 
 v0.100 is v1 hardening and dogfood release for the existing v0.99 command surface. It adds chained dogfood coverage for `prepare_agent_work`, `intake_agent_result`, `admit_evidence`, blocked `reevaluate_proof`, and helper-injected `reevaluate_proof`, plus documentation locks for the v1 workflow and limits. It is not a new proof layer, not a new command mode, and not a dependency change.
 
+v1.0-rc1 is product hardening for the existing self-development workflow. It adds `docs/releases/v1.md`, `examples/self-development-v1/`, `docs/dogfood/v1-self-development-demo.md`, and focused release-surface doc tests. It keeps runtime, proof, command, package script, and contract behavior unchanged.
+
 metadata cannot validate real diff, execute command, validate command output, invoke Continuous
 Integration, read Continuous Integration logs, or validate Continuous Integration output. metadata cannot write ledger, close obligations, or finalize completion. verdict.json and ledger.json stay the proof truth surfaces.
 report.md, run-trace.jsonl, context-bundle.json, norm-review-result.json,

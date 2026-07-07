@@ -1,209 +1,199 @@
-# v0.100 Goal: v1 Hardening and Dogfood Release
+# v1.0-rc1 Goal: Product Hardening for Self-development Workflow
 
-NormProof v0.100 should harden the v1 project-development self-development workflow and prepare it for v1 release.
+NormProof v1.0-rc1 should turn the current self-development workflow candidate into a clear release candidate.
 
-This is a release-hardening step, not a new feature layer.
+This step is product hardening.
 
-Do not add new proof logic.
+Focus on release surface, examples, quickstart, and real dogfood documentation.
 
-Do not add new command modes.
+Keep existing proof behavior unchanged.
 
-Do not add new public artifact names.
+Keep existing public command behavior unchanged.
 
-Do not add dependencies.
+## Product Definition
 
-## Purpose
+NormProof v1 is an agent-assisted self-development proof workflow bridge.
 
-v0.99 added the public self-development command surface.
+It prepares agent work packets, accepts structured agent results, reconciles post-work observation metadata, admits selected evidence pointers for controlled preview input, and uses the existing proof runtime path for controlled proof preview.
 
-v0.100 should make the current workflow clear, tested, documented, and safe to dogfood.
+Agent work happens outside NormProof.
 
-The final v1 workflow should be:
+The proof truth surfaces remain verdict.json and ledger.json.
 
-prepare_agent_work
-then external agent works outside NormProof
-then intake_agent_result
-then admit_evidence
-then reevaluate_proof with explicit proof runtime helpers
+Self-development command output is not proof evidence.
 
-The command-line path can read compact JSON and emit deterministic JSON.
+Controlled preview metadata does not replace proof artifacts.
 
-The command-line path must not execute an agent.
+Admission does not make evidence proof.
 
-The command-line path must not execute host commands.
+Admission means the evidence pointer is allowed to be projected into controlled proof re-evaluation input.
 
-The command-line path must not write proof artifacts.
+Only the existing proof runtime can determine proof effect.
 
-The reevaluate_proof command-line path should remain blocked unless explicit proof runtime helpers are supplied by a caller.
-
-## Required Work
-
-Add v1 hardening coverage around the existing v0.93 through v0.99 chain.
-
-Do not create a new contract unless a very small release marker is clearly needed.
-
-Prefer tests and docs over new code.
-
-Keep file placement clean and near existing project-development feedback tests and docs.
-
-## Required Dogfood Fixture
+## Required Release Marker
 
 Add:
 
-test/adapters/project-development-feedback-self-development-workflow-dogfood.test.ts
+docs/releases/v1.md
 
-The fixture should cover the self-development workflow with compact deterministic metadata.
+The document should state:
 
-It should exercise:
+- NormProof Project-development Self-development Workflow v1
+- Release stage: v1.0-rc1
+- Public command: project-development:self-dev
+- Internal command surface: ProjectDevelopmentSelfDevelopmentWorkflowCommand v0.99
+- Supported modes: prepare_agent_work, intake_agent_result, admit_evidence, reevaluate_proof
+- Proof truth surfaces: verdict.json and ledger.json
+- Self-development command output is metadata
+- Controlled preview output is metadata
+- Agent work happens outside NormProof
+- Command-line reevaluate_proof stays blocked unless explicit proof runtime helpers are supplied by a caller
+- Known limits and safe boundaries
 
-- prepare_agent_work using the v0.99 command adapter
-- intake_agent_result using the v0.99 command adapter
-- admit_evidence using the v0.99 command adapter
-- reevaluate_proof blocked without explicit proof runtime helpers
-- reevaluate_proof completed with injected proof runtime helpers
+## Required Examples
 
-The fixture must verify:
+Add:
 
-- deterministic JSON output
-- command result status sequence
-- no proof artifact write
-- no ledger patch
-- no command execution
-- no agent execution
-- no baseline RunInputs mutation
-- proof boundary flags remain locked
-- integrated preview delta comes from proof result comparison
-- command-line text output remains stable for prepare_agent_work
+examples/self-development-v1/README.md
 
-Use existing helper shapes from v0.94 through v0.99 tests where practical.
+Add compact example files:
 
-Do not duplicate large fixture builders if existing test helpers can be moved safely.
+examples/self-development-v1/01-prepare-agent-work.input.json
+examples/self-development-v1/02-agent-result.example.json
+examples/self-development-v1/03-intake-agent-result.input.json
+examples/self-development-v1/04-admit-evidence.input.json
+examples/self-development-v1/05-reevaluate-proof.input.json
 
-If moving helpers would create churn, keep this dogfood test local and compact.
+The examples should be small, deterministic, and aligned with the v0.100 dogfood fixture.
 
-## Required Documentation
+The examples should show how to run each command with stdout redirection:
+
+npm run project-development:self-dev -- examples/self-development-v1/01-prepare-agent-work.input.json > examples/self-development-v1/out-01-prepared.json
+
+Use similar commands for intake, admit, and reevaluate.
+
+The example README should explain which fields normally come from the prior step.
+
+Keep examples compact enough to read.
+
+Keep JSON valid.
+
+## Required Dogfood Demo
+
+Add:
+
+docs/dogfood/v1-self-development-demo.md
+
+The demo should describe one realistic NormProof self-development task.
+
+Use a small task such as README wording, documentation lock update, or a small test-only change.
+
+The demo should show:
+
+- prepare_agent_work output purpose
+- agent prompt purpose
+- structured agent result shape
+- post-work observation purpose
+- admission purpose
+- controlled proof preview purpose
+- what is proven
+- what remains outside v1
+
+This is a documentation demo, not an automatic agent runner.
+
+## README Update
+
+Update README with a product-facing quickstart.
+
+The quickstart should include:
+
+- one sentence v1 definition
+- public command name
+- four modes
+- command input and output style
+- stdout recipe
+- examples directory
+- release marker link
+- dogfood demo link
+- proof truth surface statement
+- admission boundary statement
+- command-line reevaluate_proof blocked behavior
+
+Keep the existing technical chain summary, but make the v1 user path easier to find.
+
+## Documentation Updates
 
 Update:
 
-- README.md
 - STRUCTURE.md
 - docs/architecture/current-implementation-system-map.md
 - docs/architecture/project-development-feedback-capability-map.md
 - docs/architecture/project-development-feedback-module-map.md
 
-Add a clear v1 workflow section to README.
+Mark v1.0-rc1 as product hardening for the existing self-development workflow.
 
-The README must explain:
+Keep v0.94 through v0.100 behavior descriptions intact.
 
-- what project-development:self-dev does
-- the four explicit modes
-- the expected input and output style
-- that external agent work happens outside NormProof
-- that command-line reevaluate_proof blocks without explicit proof runtime helpers
-- that v0.98 preview can run only through a caller that supplies proof runtime helpers
-- that verdict.json and ledger.json remain the proof truth surfaces
-- that v0.99 command output is not proof evidence
-- that v0.98 preview metadata does not replace proof artifacts
+## Tests
 
-## Required Limits Section
+Add or update focused tests:
 
-Add a concise v1 limitations section.
+test/docs/v1-release-surface.test.ts
 
-State clearly:
+The test should verify:
 
-- no automatic agent execution
-- no shell command execution
-- no command output validation
-- no real diff validation
-- no Continuous Integration invocation
-- no proof artifact writing from the self-development command
-- no ledger patching
-- no obligation closure by command logic
-- no long-running background process
-- no production active runtime loop
+- docs/releases/v1.md exists
+- examples/self-development-v1/README.md exists
+- docs/dogfood/v1-self-development-demo.md exists
+- all five example JSON files parse
+- README mentions project-development:self-dev
+- README mentions all four modes
+- README explains command-line reevaluate_proof blocked behavior
+- README says verdict.json and ledger.json remain proof truth surfaces
+- release marker says v1.0-rc1
+- release marker says command output is metadata
+- release marker says admission does not make evidence proof
+- examples README includes stdout recipe
+- no extra project-development public script is added
 
-## Required Regression Tests
-
-Add or update tests so the suite locks:
-
-- package script project-development:self-dev exists
-- no extra project-development public scripts are added
-- v0.99 command adapter imports no agent execution APIs
-- v0.99 command adapter imports no command execution APIs
-- v0.99 command adapter imports no proof artifact writers
-- v0.99 command adapter imports no ledger patch writer
-- v0.99 command adapter imports no Continuous Integration APIs
-- README documents the four explicit modes
-- README documents the command-line reevaluate_proof blocked behavior
-- system map marks v0.100 as v1 hardening and dogfood release
-- capability map marks v1 self-development workflow as available with stated limits
-
-Use existing doc-lock test style.
-
-## Optional Release Marker
-
-If helpful, add a very small release marker in docs only.
-
-Do not add a new runtime contract for the marker.
-
-Do not add a new artifact.
-
-Do not change public proof output shape.
+Update existing doc-lock tests only where needed.
 
 ## Boundaries
 
-Do not change v0.99 behavior unless a test reveals a bug.
+This step should not change runtime behavior.
 
-Do not change v0.98 behavior.
+This step should not change proof behavior.
 
-Do not change v0.97 behavior.
+This step should not change command behavior.
 
-Do not change v0.96 behavior.
+This step should not add command modes.
 
-Do not change v0.95 behavior.
+This step should not add package scripts.
 
-Do not change v0.94 behavior.
+This step should not add dependencies.
 
-Do not change proof truth semantics.
+This step should not add proof artifact names.
 
-Do not change verdict.json or ledger.json artifact semantics.
+This step should not write proof artifacts.
 
-Do not add dependencies.
+This step should not patch ledger.
 
-Do not add new command modes.
+This step should not close obligations by command logic.
 
-Do not add new package scripts unless a test proves the existing script is wrong.
+This step should not execute agent.
 
-Do not execute agent.
+This step should not execute host commands.
 
-Do not execute host commands.
+This step should not add large dependency.
 
-Do not validate command output.
-
-Do not validate real diffs.
-
-Do not invoke Continuous Integration.
-
-Do not patch ledger.
-
-Do not write proof artifacts.
-
-Do not close obligations by command logic.
-
-Do not mutate baseline RunInputs.
-
-Do not start production active runtime loop.
-
-Do not add large dependency.
-
-Do not use user specified reserved words in file names or file contents.
+Avoid user specified reserved words in file names and file contents.
 
 ## Verification
 
 Run:
 
 - npm run typecheck
-- npm test -- test/contracts/project-development-feedback-self-development-workflow-command-contracts.test.ts test/adapters/project-development-feedback-self-development-workflow-command.test.ts
+- npm test -- test/docs/v1-release-surface.test.ts
 - npm test -- test/adapters/project-development-feedback-self-development-workflow-dogfood.test.ts
 - npm test -- test/contracts/current-implementation-system-map.test.ts test/contracts/project-development-feedback-capability-map.test.ts
 - npm test

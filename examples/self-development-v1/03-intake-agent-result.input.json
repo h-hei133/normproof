@@ -1,0 +1,271 @@
+{
+  "contract": "ProjectDevelopmentSelfDevelopmentWorkflowCommand",
+  "version": "0.99",
+  "commandId": "self_dev_intake_agent_result",
+  "mode": "intake_agent_result",
+  "payload": {
+    "packet": {
+      "contract": "ProjectDevelopmentAgentWorkPacket",
+      "version": "0.95",
+      "packetId": "agent_work_packet_a",
+      "sourceEnvelopeId": "runtime_envelope_a",
+      "sourceCommandRunId": "guarded_command_run_a",
+      "admissionStatus": "continue",
+      "nextAction": "continue",
+      "packetStatus": "ready_for_agent",
+      "taskSummary": "Return selected-read metadata.",
+      "allowedScope": [
+        "Metadata only."
+      ],
+      "forbiddenScope": [
+        "No proof artifacts."
+      ],
+      "repairInstructions": [],
+      "expectedResultContract": {
+        "contract": "ProjectDevelopmentAgentResultIntake",
+        "version": "0.96"
+      },
+      "requiredResultFields": [
+        "contract",
+        "version",
+        "resultId",
+        "packetId",
+        "status",
+        "summary",
+        "changedPaths",
+        "evidenceReturns",
+        "verificationClaims",
+        "blockedReasons",
+        "repairRequests",
+        "createdAt",
+        "currentBehaviorUnchanged",
+        "proofSurfaceBehaviorUnchanged",
+        "noRuntimeProofBehavior"
+      ],
+      "allowedResultStatuses": [
+        "completed",
+        "partially_completed",
+        "needs_repair",
+        "blocked",
+        "failed"
+      ],
+      "requiredEvidenceReturnIds": [
+        "typecheck_command"
+      ],
+      "allowedMutationPaths": [
+        "README.md"
+      ],
+      "requiredVerificationClaims": [
+        "typecheck_passed"
+      ],
+      "proofBoundary": {
+        "proofEvidence": false,
+        "agentOutputIsProof": false,
+        "canBindToProof": false,
+        "canWriteLedger": false,
+        "canCloseObligations": false,
+        "finalProofBinding": false,
+        "finalizationAllowed": false,
+        "canExecuteAgent": false,
+        "canExecuteCommand": false,
+        "canValidateCommandOutput": false,
+        "canValidateDiff": false,
+        "canInvokeContinuousIntegration": false,
+        "rawContentIncluded": false,
+        "rawContentAllowed": false,
+        "selectedReadHashIsProof": false,
+        "shadowBindingIsProofEvidence": false
+      },
+      "promptProjectionId": "agent_work_packet_a_prompt_projection",
+      "createdAt": "2026-07-07T00:00:00.000Z",
+      "currentBehaviorUnchanged": true,
+      "proofSurfaceBehaviorUnchanged": true,
+      "noRuntimeProofBehavior": true
+    },
+    "promptProjection": {
+      "contract": "ProjectDevelopmentAgentWorkPacket",
+      "version": "0.95",
+      "projectionId": "agent_work_packet_a_prompt_projection",
+      "packetId": "agent_work_packet_a",
+      "promptText": "Task summary:\nReturn selected-read metadata.\n\nCurrent admission status:\ncontinue\n\nNext action:\ncontinue\n\nAllowed scope:\n- Metadata only.\n\nForbidden scope:\n- No proof artifacts.\n\nRepair instructions:\n- none\n\nRequired result fields:\n- contract\n- version\n- resultId\n- packetId\n- status\n- summary\n- changedPaths\n- evidenceReturns\n- verificationClaims\n- blockedReasons\n- repairRequests\n- createdAt\n- currentBehaviorUnchanged\n- proofSurfaceBehaviorUnchanged\n- noRuntimeProofBehavior\n\nRequired evidence return ids:\n- typecheck_command\n\nAllowed mutation paths:\n- README.md\n\nRequired verification claims:\n- typecheck_passed\n\nProof boundary:\nPacket metadata, prompt text, and agent output are not proof evidence. The packet cannot bind proof, write ledger, close obligations, execute commands, validate command output, validate diffs, or invoke Continuous Integration.\n\nExpected result status values:\n- completed\n- partially_completed\n- needs_repair\n- blocked\n- failed",
+      "promptHashStrategy": "sha256",
+      "promptHashValue": "06536f33fed08234b664b2ecc764865243c3acbe921752a48b60bb07f0f6bd68",
+      "promptDerivedFromPacket": true,
+      "noExtraTaskSemantics": true,
+      "proofBoundary": {
+        "proofEvidence": false,
+        "agentOutputIsProof": false,
+        "canBindToProof": false,
+        "canWriteLedger": false,
+        "canCloseObligations": false,
+        "finalProofBinding": false,
+        "finalizationAllowed": false,
+        "canExecuteAgent": false,
+        "canExecuteCommand": false,
+        "canValidateCommandOutput": false,
+        "canValidateDiff": false,
+        "canInvokeContinuousIntegration": false,
+        "rawContentIncluded": false,
+        "rawContentAllowed": false,
+        "selectedReadHashIsProof": false,
+        "shadowBindingIsProofEvidence": false
+      },
+      "createdAt": "2026-07-07T00:00:00.000Z"
+    },
+    "agentResult": {
+      "contract": "ProjectDevelopmentAgentResultIntake",
+      "version": "0.96",
+      "resultId": "agent_result_a",
+      "packetId": "agent_work_packet_a",
+      "status": "completed",
+      "summary": "Metadata returned.",
+      "changedPaths": [
+        {
+          "changedPathId": "changed_readme",
+          "path": "README.md",
+          "claimStatus": "changed"
+        }
+      ],
+      "evidenceReturns": [
+        {
+          "evidenceReturnId": "return_typecheck",
+          "requiredEvidenceReturnId": "typecheck_command",
+          "targetEvidenceId": "evidence_typecheck",
+          "observedEvidenceId": "selected_typecheck",
+          "claimedPath": "README.md",
+          "claimStatus": "returned"
+        }
+      ],
+      "verificationClaims": [
+        {
+          "verificationClaimId": "claim_typecheck",
+          "requiredVerificationClaimId": "typecheck_passed",
+          "claimStatus": "passed",
+          "commandStatusPointerId": "return_typecheck",
+          "notes": []
+        }
+      ],
+      "blockedReasons": [],
+      "repairRequests": [],
+      "createdAt": "2026-07-07T00:00:00.000Z",
+      "currentBehaviorUnchanged": true,
+      "proofSurfaceBehaviorUnchanged": true,
+      "noRuntimeProofBehavior": true
+    },
+    "postWorkInventoryResult": {
+      "contract": "ProjectDevelopmentReadOnlyWorkspaceInventoryAdapterContract",
+      "version": "0.77",
+      "resultId": "inventory_result_a",
+      "requestId": "inventory_request_a",
+      "policyId": "inventory_policy_a",
+      "status": "passed",
+      "items": [
+        {
+          "itemId": "inventory_readme",
+          "requestedPath": "README.md",
+          "normalizedPath": "README.md",
+          "itemKind": "file",
+          "exists": true,
+          "declaredSizeBytes": 10,
+          "hashStrategy": "declared_sha256",
+          "hashValue": "abc",
+          "status": "accepted",
+          "deniedReason": "none",
+          "rawContentAllowed": false
+        }
+      ],
+      "acceptedItemIds": [
+        "inventory_readme"
+      ],
+      "deniedItemIds": [],
+      "missingItemIds": [],
+      "oversizedItemIds": [],
+      "unknownItemIds": [],
+      "metadataByteEstimate": 100,
+      "currentBehaviorUnchanged": true,
+      "proofSurfaceBehaviorUnchanged": true,
+      "noRuntimeProofBehavior": true
+    },
+    "postWorkSelectedReadResult": {
+      "contract": "ProjectDevelopmentSelectedEvidenceReaderAdapter",
+      "version": "0.84",
+      "resultId": "selected_read_result_a",
+      "adapterRunId": "selected_reader_run_a",
+      "policyId": "selected_reader_policy_a",
+      "inventoryResultId": "inventory_result_a",
+      "status": "passed",
+      "items": [
+        {
+          "itemId": "selected_typecheck",
+          "selectedEvidenceRequestId": "select_typecheck",
+          "sourceInventoryItemId": "inventory_readme",
+          "targetEvidenceId": "evidence_typecheck",
+          "requestedPath": "README.md",
+          "normalizedPath": "README.md",
+          "evidenceKind": "verification_status_file",
+          "expectedAuthority": "A0",
+          "exists": true,
+          "itemKind": "file",
+          "declaredSizeBytes": 10,
+          "readStatus": "accepted",
+          "deniedReason": "none",
+          "contentHashStrategy": "sha256",
+          "contentHashValue": "abc",
+          "metadataByteEstimate": 100,
+          "rawContentReturned": false,
+          "rawContentAllowed": false
+        }
+      ],
+      "acceptedItemIds": [
+        "selected_typecheck"
+      ],
+      "deniedItemIds": [],
+      "missingItemIds": [],
+      "oversizedItemIds": [],
+      "hashMismatchItemIds": [],
+      "unsupportedKindItemIds": [],
+      "metadataByteEstimate": 100,
+      "totalReadBytes": 10,
+      "canBindToProof": false,
+      "canWriteLedger": false,
+      "canCloseObligations": false,
+      "currentBehaviorUnchanged": true,
+      "proofSurfaceBehaviorUnchanged": true,
+      "noRuntimeProofBehavior": true
+    },
+    "intakeId": "agent_result_intake_a",
+    "reconciliationId": "post_work_reconciliation_a"
+  },
+  "policy": {
+    "contract": "ProjectDevelopmentSelfDevelopmentWorkflowCommand",
+    "version": "0.99",
+    "policyId": "self_development_workflow_command_policy",
+    "deterministicJson": true,
+    "requiresExplicitStepMode": true,
+    "allowedModes": [
+      "prepare_agent_work",
+      "intake_agent_result",
+      "admit_evidence",
+      "reevaluate_proof"
+    ],
+    "proofBoundary": {
+      "publicCommandOnly": true,
+      "stepModeOnly": true,
+      "proofEvidence": false,
+      "canExecuteAgent": false,
+      "canExecuteCommand": false,
+      "canPatchLedger": false,
+      "canWriteLedger": false,
+      "canWriteVerdict": false,
+      "canWriteProofArtifacts": false,
+      "canCloseObligationsByCommand": false,
+      "canMutateBaselineRunInputs": false,
+      "canValidateCommandOutput": false,
+      "canValidateDiff": false,
+      "canInvokeContinuousIntegration": false,
+      "rawContentIncluded": false,
+      "rawContentAllowed": false
+    }
+  },
+  "createdAt": "2026-07-07T00:00:00.000Z"
+}

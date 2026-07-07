@@ -88,6 +88,29 @@ Compatibility rules:
 - `RunInputs` remains frozen to `runId`, `taskText`, `taskAllowsMutation`, and `evidences`.
 - Existing `pi-shadow` check-run behavior remains supported.
 
+## v1 Self-development Quickstart
+
+NormProof v1 is an agent-assisted self-development proof workflow bridge.
+
+Public command: `project-development:self-dev`
+
+The command reads one compact JSON input file and writes deterministic JSON to stdout. It supports four explicit modes:
+
+1. `prepare_agent_work`
+2. `intake_agent_result`
+3. `admit_evidence`
+4. `reevaluate_proof`
+
+Run the first example and capture JSON stdout:
+
+```bash
+npm run --silent project-development:self-dev -- examples/self-development-v1/01-prepare-agent-work.input.json > examples/self-development-v1/out-01-prepared.json
+```
+
+Continue with the example inputs in `examples/self-development-v1/README.md`. The package-script invocation shape is `npm run project-development:self-dev -- <input.json>`; the quickstart recipes add `--silent` so redirected files contain JSON only. The release marker is `docs/releases/v1.md`, and the dogfood walkthrough is `docs/dogfood/v1-self-development-demo.md`.
+
+`verdict.json` and `ledger.json` remain proof truth surfaces. Admission does not make evidence proof; it only allows selected evidence pointers to be projected into controlled proof preview input. Self-development command output is metadata, and controlled preview output is metadata. The command-line `reevaluate_proof` stays blocked unless explicit proof runtime helpers are supplied by a caller.
+
 ## Current Technical Solution Snapshot
 
 The current layered solution is:

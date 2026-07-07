@@ -21,6 +21,7 @@ const EXPECTED_TEST_DIRS = [
   "benchmark",
   "contracts",
   "core",
+  "docs",
   "engine",
   "fixtures",
   "guard",
