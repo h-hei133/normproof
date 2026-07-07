@@ -2,34 +2,34 @@
 
 This report diagnoses the current NormProof architecture from the present repository layout, public documentation, package scripts, contract surfaces, adapter surfaces, and focused tests. It is a planning artifact only. It does not authorize source moves, package script changes, proof semantic changes, proof binding, ledger writing, obligation closure, or a production active runtime loop.
 
-NormProof's current architecture is already layered around contracts, core proof logic, engine execution, runtime orchestration, policy decisions, adapters, manifests, and tests. The recommended cleanup is therefore incremental modularization inside the existing ownership model, not a rewrite.
+NormProof's current architecture is already layered around contracts, core proof logic, engine execution, runtime orchestration, policy decisions, adapters, manifests, and tests. The current tree also already includes a project-development feedback domain barrel, several split contract modules, and split adapter internals for the minimal feedback loop and guarded loop entry. The recommended cleanup is therefore incremental modularization inside the existing ownership model, not broad replacement.
 
 ## Current Architecture Diagnosis
 
-1. **Project-development feedback contracts are too flat and too dense**
-   - **Location:** `src/contracts/proof/project-development-feedback`, especially single-file `index.ts` modules such as `proof-owned-evidence-binding-candidate-contracts/index.ts`.
-   - **Observed facts:** The project-development feedback contract area currently has 40 TypeScript files across 33 directories. A representative candidate contract file is 1,246 lines and combines type declarations, constants, validation helpers, parsers, builders, audits, and raw-content guards.
-   - **Harm:** Contract shape, validation, audit, and projection responsibilities are hard to review independently. Small changes risk accidental validator behavior drift because all helpers live in one local namespace.
+1. **Project-development feedback contracts remain the largest architecture pressure point**
+   - **Location:** `src/contracts/proof/project-development-feedback`.
+   - **Observed facts:** The project-development feedback contract subtree currently has 36 first-level directories, 9 root TypeScript files, and about 27,700 TypeScript lines. Several remaining single-file contract modules exceed 1,000 lines, including `proof-owned-evidence-pointer-handoff-contracts/index.ts`, `evidence-adapter-bridge-plan-contracts/index.ts`, `shadow-ledger-binding-integration-contracts/index.ts`, `proof-owned-binding-approval-gate-contracts/index.ts`, `continuous-integration-status-pointer-policy-contracts/index.ts`, `proof-owned-shadow-binding-record-contracts/index.ts`, `proof-owned-binding-dry-run-contracts/index.ts`, and `read-only-workspace-inventory-adapter-harness/index.ts`.
+   - **Harm:** Contract shape, validation, audit, and projection responsibilities are still hard to review independently in the unsplit modules. Small changes risk accidental validator behavior drift because too many helpers live in one local namespace.
    - **Risk level:** High.
-   - **Fix direction:** Keep public export names stable, but split large contract modules internally into `types.ts`, `constants.ts`, `validators.ts`, `parsers.ts`, `builders.ts`, and `audits.ts`, with each directory retaining an `index.ts` barrel.
+   - **Fix direction:** Continue the existing split pattern. Keep public export names stable, but split large contract modules internally into `types.ts`, `constants.ts`, `validators.ts`, `parsers.ts`, `builders.ts`, and `audits.ts`, with each directory retaining an `index.ts` barrel.
 
 2. **The central contract barrel is becoming a public surface bottleneck**
    - **Location:** `src/contracts/index.ts`.
-   - **Observed facts:** The central barrel is 996 lines and exports a very large list of project-development feedback functions and types alongside base, artifact, sidecar, norm-source, and proof contracts.
+   - **Observed facts:** The central barrel is now about 1,170 lines and exports a very large list of project-development feedback functions and types alongside base, artifact, sidecar, norm-source, and proof contracts. The project-development feedback domain barrel is much smaller and currently acts as the better local entry point.
    - **Harm:** Public API review becomes noisy. Feature additions require touching a global file, increasing conflict risk and making it harder to distinguish stable product contracts from metadata-only feedback contracts.
    - **Risk level:** High.
-   - **Fix direction:** Introduce domain barrels such as `src/contracts/proof/project-development-feedback/index.ts` and keep `src/contracts/index.ts` as a compatibility re-export surface. Future code should import from domain barrels unless it intentionally tests the whole public surface.
+   - **Fix direction:** Keep `src/contracts/proof/project-development-feedback/index.ts` as the local domain barrel and keep `src/contracts/index.ts` as a compatibility re-export surface. Future code should import from domain barrels unless it intentionally tests the whole public surface.
 
-3. **Project-development adapter orchestration is long and stage-coupled**
-   - **Location:** `src/adapters/project-development-feedback/guarded-project-development-loop-entry/index.ts` and `src/adapters/project-development-feedback/minimal-active-host-feedback-loop/index.ts`.
-   - **Observed facts:** Representative adapter entry files are 433 and 416 lines. The guarded loop entry composes inventory, selected reading, candidate classification, feedback, shadow binding, shadow ledger preview, artifact output metadata, stage summaries, blocked reasons, and repair items in one file.
-   - **Harm:** It is difficult to review which stage owns external observation, which stage only projects metadata, and which stage is forbidden from proof effects. The current code preserves boundaries, but its organization makes future expansion risky.
+3. **Remaining adapter hotspots are close to file and metadata observation boundaries**
+   - **Location:** `src/adapters/project-development-feedback/selected-evidence-reader-adapter/index.ts`, `src/adapters/project-development-feedback/read-only-workspace-inventory-adapter/index.ts`, `src/adapters/project-development-feedback/controlled-scaffold-review-summary/index.ts`, and `src/adapters/project-development-feedback/guarded-project-development-loop-entry/observed-metadata.ts`.
+   - **Observed facts:** The minimal feedback loop and guarded loop entry are already split internally. The remaining largest adapter file is `selected-evidence-reader-adapter/index.ts` at about 670 lines, with path containment, inventory matching, selected-read status assembly, byte counts, and hash metadata in one adapter module.
+   - **Harm:** These adapters sit near real file observation and metadata handoff. If they keep growing, it becomes harder to review which code reads external state, which code only projects metadata, and which code must stay out of proof evidence binding.
    - **Risk level:** High.
-   - **Fix direction:** Keep adapter behavior unchanged while extracting stage-local modules under each adapter directory: `input.ts`, `stages.ts`, `repairs.ts`, `audit.ts`, and `result.ts`. The entry `index.ts` should remain a thin orchestrator.
+   - **Fix direction:** Keep adapter behavior unchanged while extracting local helpers such as `input.ts`, `path-policy.ts`, `inventory-match.ts`, `hashing.ts`, `result.ts`, or `summary.ts` where a module has a clear single responsibility. Entry `index.ts` files should stay thin adapter orchestrators.
 
-4. **Tests mirror feature names but not internal source ownership**
+4. **Tests mirror capability chronology more than stable source ownership**
    - **Location:** `test/contracts` and `test/adapters`.
-   - **Observed facts:** There are 38 top-level project-development feedback contract test files directly under `test/contracts`, plus many project-development feedback adapter tests directly under `test/adapters`.
+   - **Observed facts:** There are 43 top-level project-development feedback contract test files directly under `test/contracts`, plus 15 project-development feedback adapter test files directly under `test/adapters`.
    - **Harm:** The test root has become a chronology-like list of capability names. It is harder to find all tests for observation, evidence handoff, binding readiness, guarded loop entry, or controlled scaffold metadata as one area.
    - **Risk level:** Medium-high.
    - **Fix direction:** After source grouping is stable, mirror the same feature subdirectories under `test/contracts/project-development-feedback` and `test/adapters/project-development-feedback`, while keeping current test names and assertions intact during migration.
@@ -93,6 +93,8 @@ src/
         binding-readiness/
         shadow-binding/
         guarded-entry/
+        agent-work/
+        admission/
         controlled-scaffold/
         source-alignment/
         harnesses/
@@ -127,6 +129,8 @@ src/
       selected-reading/
       feedback-loop/
       guarded-entry/
+      agent-work/
+      admission/
       controlled-scaffold/
       shadow-output/
   manifest/
@@ -140,6 +144,7 @@ test/
       shadow-binding/
       guarded-entry/
       controlled-scaffold/
+      admission/
   adapters/
     project-development-feedback/
       observation/
@@ -183,6 +188,8 @@ The proof truth surfaces remain unchanged: `verdict.json` and `ledger.json` are 
   - `binding-readiness`: candidate classification, dry-run, approval gate.
   - `shadow-binding`: shadow records, shadow ledger preview, sidecar shadow artifact metadata.
   - `guarded-entry`: guarded loop entry and guarded command entry DTOs.
+  - `agent-work`: runtime admission envelope, agent work packet, prompt projection, agent result intake, and post-work reconciliation DTOs.
+  - `admission`: proof-owned evidence admission set metadata for later controlled proof re-evaluation input.
   - `controlled-scaffold`: scaffold, intake, runtime-run, resume, metadata verifier, dry-run packet, review summary.
   - `source-alignment`: profile source alignment and link audit.
 - Inside each bounded subdomain, separate pure type declarations from validation, parsing, building, and audit functions.
@@ -260,9 +267,9 @@ The proof truth surfaces remain unchanged: `verdict.json` and `ledger.json` are 
 - Preserve existing tests during Phase 1.
 - After source grouping stabilizes, move project-development feedback tests under mirrored subdirectories.
 - Keep focused doc tests for `current-implementation-system-map.md` and `project-development-feedback-capability-map.md`.
-- Keep benchmark totals unchanged and do not rewrite fixtures as part of architecture cleanup.
+- Keep benchmark totals unchanged and do not regenerate fixtures as part of architecture cleanup.
 
-### Build And CI/CD Scripts
+### Build And Continuous Integration / Continuous Delivery Scripts
 
 - Keep `npm run typecheck`, `npm test`, `npm run benchmark:run`, and `npm run benchmark:cross-domain` as release-quality gates.
 - For cleanup-specific gates, also run focused architecture/doc tests and `git diff --check`.
@@ -276,8 +283,8 @@ The proof truth surfaces remain unchanged: `verdict.json` and `ledger.json` are 
 - **Scope:** 1 to 2 weeks. No behavior changes. No public artifact changes. No package script changes.
 - **Tasks:**
   - Create an architecture inventory for project-development feedback modules, exports, tests, and direct import paths.
-  - Add or update docs that map existing project-development feedback subdomains to current files.
-  - Identify 3 to 5 largest contract modules and propose internal splits without moving code yet.
+  - Refresh docs that map existing project-development feedback subdomains to current files.
+  - Identify 3 to 5 remaining largest contract modules and propose internal splits without moving code yet.
   - Add optional focused structure tests only if they lock current boundaries without forcing file moves.
 - **Benefits:** Reduces uncertainty before refactor. Establishes a shared map for reviewers.
 - **Risk control:** Keep all code in place. Avoid import changes. Use tests only as observational locks.
@@ -288,10 +295,10 @@ The proof truth surfaces remain unchanged: `verdict.json` and `ledger.json` are 
 
 ### Phase 2: Contract subdomain modularization
 
-- **Scope:** Split large project-development feedback contract modules internally while preserving public exports and validator behavior. Stage 1 has started this path with a project-development feedback module map, a domain barrel, and compatibility-barrel splits for the v0.85 candidate, v0.92 guarded loop entry, and v0.93 guarded command entry contract modules.
+- **Scope:** Split the remaining large project-development feedback contract modules internally while preserving public exports and validator behavior. The current tree already has a project-development feedback module map, a domain barrel, and split modules for selected candidate, guarded loop entry, guarded command entry, runtime admission envelope, agent work packet, agent result intake, and evidence admission set surfaces.
 - **Tasks:**
-  - Add domain barrel files for project-development feedback contracts.
-  - For one bounded subdomain at a time, split `index.ts` into `types.ts`, `constants.ts`, `validators.ts`, `parsers.ts`, `builders.ts`, and `audits.ts`.
+  - Choose one bounded subdomain at a time, starting with the largest unsplit files in evidence handoff, shadow binding, binding readiness, and readiness policies.
+  - Split `index.ts` into `types.ts`, `constants.ts`, `validators.ts`, `parsers.ts`, `builders.ts`, and `audits.ts` only where those responsibilities currently coexist.
   - Keep existing `index.ts` files as re-export barrels.
   - Update tests only for import paths if needed; do not weaken assertions.
   - Compare generated public export list before and after each split.
@@ -308,7 +315,8 @@ The proof truth surfaces remain unchanged: `verdict.json` and `ledger.json` are 
 
 - **Scope:** Thin adapter entry files and mirror tests to stable source ownership.
 - **Tasks:**
-  - Split guarded loop entry and minimal feedback loop adapter internals into input, stage, repair, audit, and result modules.
+  - Continue adapter cleanup where files remain large or IO-adjacent, starting with selected evidence reading and controlled scaffold summary packaging.
+  - Keep the already split minimal feedback loop and guarded loop entry adapter internals as the pattern for future adapter modules.
   - Group project-development feedback adapter tests under mirrored subdirectories.
   - Introduce command-wrapper modules only if approved, then update package scripts in a separate change.
   - Add dependency graph documentation or a small architecture audit command if existing tests are not enough.
@@ -324,13 +332,15 @@ The proof truth surfaces remain unchanged: `verdict.json` and `ledger.json` are 
 
 ## Key Refactor Examples
 
-### Example 1: Candidate contract module split
+### Example 1: Evidence handoff contract module split
 
 Current shape:
 
 ```text
 src/contracts/proof/project-development-feedback/
-  proof-owned-evidence-binding-candidate-contracts/
+  proof-owned-evidence-pointer-handoff-contracts/
+    index.ts
+  evidence-adapter-bridge-plan-contracts/
     index.ts
 ```
 
@@ -338,8 +348,16 @@ Recommended shape:
 
 ```text
 src/contracts/proof/project-development-feedback/
-  binding-readiness/
-    evidence-binding-candidate/
+  evidence-handoff/
+    pointer-handoff/
+      index.ts
+      types.ts
+      constants.ts
+      validators.ts
+      parsers.ts
+      builders.ts
+      audits.ts
+    bridge-plan/
       index.ts
       types.ts
       constants.ts
@@ -364,20 +382,26 @@ export * from "./audits.js";
 The old import path can remain as a compatibility barrel during migration:
 
 ```ts
-export * from "../binding-readiness/evidence-binding-candidate/index.js";
+export * from "../evidence-handoff/pointer-handoff/index.js";
 ```
 
 ### Example 2: Guarded adapter entry split
 
-Current shape:
+Current transitional shape:
 
 ```text
 src/adapters/project-development-feedback/
   guarded-project-development-loop-entry/
     index.ts
+    input.ts
+    observed-metadata.ts
+    stages.ts
+    repairs.ts
+    blocked-reasons.ts
+    result.ts
 ```
 
-Recommended shape:
+Recommended stable bounded shape:
 
 ```text
 src/adapters/project-development-feedback/
@@ -442,7 +466,7 @@ This should happen only after source grouping is stable. Test assertions should 
 
 - Keeps proof truth in `verdict.json` and `ledger.json` while making metadata-heavy feedback code easier to inspect.
 - Reduces risk from large contract files by separating types, validators, parsers, builders, and audits.
-- Preserves the existing layered architecture instead of replacing it with a rewrite.
+- Preserves the existing layered architecture instead of replacing it with a broad replacement.
 - Gives project-development feedback a bounded-module structure that matches its current capability chain.
 - Makes future adapter expansion safer by keeping external observation separate from terminal proof truth.
 - Improves test discoverability by aligning test layout with stable source ownership.
