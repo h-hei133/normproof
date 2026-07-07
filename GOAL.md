@@ -1,8 +1,8 @@
-# Architecture Cleanup Stage 1: Project-development Feedback Contract Architecture Cleanup
+# Architecture Cleanup Stage 2: Contract Responsibility Extraction
 
-Clean up the project-development feedback contract layer.
+Clean up the internal responsibility split created in Stage 1.
 
-This is a real architecture cleanup step.
+This is a contract architecture cleanup step.
 
 Keep behavior unchanged.
 
@@ -12,78 +12,92 @@ Keep proof truth unchanged.
 
 ## Goal
 
-Make project-development feedback contracts easier to review and maintain by introducing bounded contract modules and splitting the highest-pressure contract files.
+Move real responsibility into the split contract files for the three Stage 1 target modules.
+
+Stage 1 created compatible barrels and internal files.
+
+Stage 2 should make those internal files meaningful instead of leaving most logic concentrated in validators.ts.
+
+## Target Modules
+
+Clean these modules only:
+
+- src/contracts/proof/project-development-feedback/proof-owned-evidence-binding-candidate-contracts
+- src/contracts/proof/project-development-feedback/guarded-project-development-loop-entry-contracts
+- src/contracts/proof/project-development-feedback/guarded-project-development-command-entry-contracts
+
+## Required Internal Shape
+
+For each target module:
+
+- index.ts is the public barrel only
+- types.ts owns exported types
+- constants.ts owns versions, contract names, key sets, enum sets, and stable constants
+- validators.ts owns validators and field-level validation helpers
+- parsers.ts owns parse functions
+- builders.ts owns builder functions
+- audits.ts owns audit functions
+
+Avoid circular imports.
+
+Avoid duplicating logic.
+
+Preserve existing public export names.
+
+Preserve existing old import paths.
 
 ## Required Work
 
-1. Add a project-development feedback module map:
+1. Move exported types out of validators.ts into types.ts.
 
-docs/architecture/project-development-feedback-module-map.md
+2. Move public version constants, contract name constants, stable key sets, enum sets, and fixed safety helpers into constants.ts where practical.
 
-Map current contract files and tests into these bounded areas:
+3. Move parser functions into parsers.ts.
 
-- observation
-- evidence handoff
-- binding readiness
-- shadow binding
-- guarded entry
-- controlled scaffold
-- source alignment
-- harnesses
-- shared metadata
+4. Move builder functions into builders.ts.
 
-For each area, include current files, current tests, public exports, cleanup risk, and later split direction.
+5. Move audit functions into audits.ts.
 
-2. Add a project-development feedback contract domain barrel:
+6. Keep validators.ts focused on validation and shared field helpers.
 
-src/contracts/proof/project-development-feedback/index.ts
+7. Keep each index.ts as a clean barrel.
 
-It must re-export existing project-development feedback contract surfaces.
+8. Keep src/contracts/proof/project-development-feedback/index.ts working.
 
-Keep src/contracts/index.ts as the compatibility public surface.
+9. Keep src/contracts/index.ts working.
 
-No public export may be lost.
+10. Update tests only as needed to prove behavior did not change.
 
-3. Split these contract modules into smaller internal files while keeping old index.ts paths compatible:
+11. Update docs minimally:
 
-- src/contracts/proof/project-development-feedback/proof-owned-evidence-binding-candidate-contracts/index.ts
-- src/contracts/proof/project-development-feedback/guarded-project-development-loop-entry-contracts/index.ts
-- src/contracts/proof/project-development-feedback/guarded-project-development-command-entry-contracts/index.ts
-
-Use this internal shape where practical:
-
-- types.ts
-- constants.ts
-- validators.ts
-- parsers.ts
-- builders.ts
-- audits.ts
-- index.ts
-
-Keep each old index.ts as the public barrel for that module.
-
-4. Add export compatibility tests.
-
-Suggested test:
-
-test/contracts/project-development-feedback-contract-architecture-cleanup.test.ts
-
-Test that:
-
-- key exports from the three split modules still work from their old paths
-- key exports work from src/contracts/proof/project-development-feedback/index.ts
-- key exports still work from src/contracts/index.ts
-- validators, parsers, builders, and audits keep the same behavior on focused fixtures
-- the new domain barrel does not import adapters, runtime, engine, core, policy, or manifest
-
-5. Update docs minimally:
-
-- STRUCTURE.md
+- docs/architecture/project-development-feedback-module-map.md
 - docs/architecture/current-implementation-system-map.md
 - docs/architecture/project-development-feedback-capability-map.md
 - docs/architecture/project-architecture-cleanup-diagnosis.md if needed
+- STRUCTURE.md if needed
 
-Document that Stage 1 started contract architecture cleanup and preserved behavior.
+Document that Stage 2 extracts internal contract responsibilities while preserving public behavior.
+
+## Tests
+
+Extend or add focused tests to prove:
+
+- old module paths still expose the same key exports
+- domain barrel still exposes the same key exports
+- src/contracts/index.ts still exposes the same key exports
+- parser functions still parse the same valid JSON
+- validator functions still reject unsafe or invalid metadata
+- builder functions produce the same representative outputs
+- audit functions produce the same representative audit statuses
+- no target module imports adapters, runtime, engine, core, policy, or manifest
+- no JSON shape changes
+- no proof boundary changes
+
+Prefer extending:
+
+test/contracts/project-development-feedback-contract-architecture-cleanup.test.ts
+
+Add a new test only if the existing test becomes too large.
 
 ## Boundaries
 
@@ -99,7 +113,7 @@ Do not change audit behavior.
 
 Do not move adapter files.
 
-Do not move tests yet.
+Do not move tests into new directories.
 
 Do not change package.json.
 

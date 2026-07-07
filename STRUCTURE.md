@@ -111,6 +111,9 @@ adds `docs/architecture/project-development-feedback-module-map.md`, adds the do
 v0.93 contract `index.ts` paths as compatibility barrels. This cleanup preserves public exports,
 JSON shapes, validator behavior, parser behavior, builder behavior, audit behavior, package scripts,
 artifact names, proof semantics, and benchmark meaning.
+Architecture Cleanup Stage 2 extracts the v0.85, v0.92, and v0.93 internal contract responsibilities
+into their split `types.ts`, `constants.ts`, `parsers.ts`, `builders.ts`, `audits.ts`, and `validators.ts`
+files while preserving the same public barrels, JSON shapes, behavior, proof truth, and benchmark meaning.
 The project-development feedback contract root has one explicit Stage 1 flat-count exception for
 the domain barrel while later bounded-area grouping is still pending.
 

@@ -7,6 +7,13 @@ import * as commandEntryContracts from "../../src/contracts/proof/project-develo
 import * as loopEntryContracts from "../../src/contracts/proof/project-development-feedback/guarded-project-development-loop-entry-contracts/index.js";
 
 const CREATED_AT = "2026-07-07T00:00:00.000Z";
+const TARGET_MODULE_DIRS = [
+  "src/contracts/proof/project-development-feedback/proof-owned-evidence-binding-candidate-contracts",
+  "src/contracts/proof/project-development-feedback/guarded-project-development-loop-entry-contracts",
+  "src/contracts/proof/project-development-feedback/guarded-project-development-command-entry-contracts"
+] as const;
+
+const RESPONSIBILITY_FILES = ["types.ts", "constants.ts", "parsers.ts", "builders.ts", "audits.ts", "validators.ts"] as const;
 
 function loopPolicy(): loopEntryContracts.GuardedLoopEntryPolicy {
   return {
@@ -202,6 +209,32 @@ describe("project-development feedback contract architecture cleanup", () => {
     const importTargets = [...barrelSource.matchAll(/from\s+["']([^"']+)["']/g)].map((match) => match[1]);
     for (const target of importTargets) {
       expect(target).not.toMatch(/(^|\/|\.\.\/)(adapters|runtime|engine|core|policy|manifest)(\/|$)/);
+    }
+  });
+
+  it("keeps target split modules free from forbidden layer imports", async () => {
+    for (const dir of TARGET_MODULE_DIRS) {
+      for (const file of RESPONSIBILITY_FILES) {
+        const source = await readFile(`${dir}/${file}`, "utf8");
+        const importTargets = [...source.matchAll(/from\s+["']([^"']+)["']/g)].map((match) => match[1]);
+        for (const target of importTargets) {
+          expect(target, `${dir}/${file}`).not.toMatch(/(^|\/|\.\.\/)(adapters|runtime|engine|core|policy|manifest)(\/|$)/);
+        }
+      }
+    }
+  });
+
+  it("keeps Stage 2 responsibility in split files instead of validator re-export shells", async () => {
+    for (const dir of TARGET_MODULE_DIRS) {
+      for (const file of ["types.ts", "constants.ts", "parsers.ts", "builders.ts", "audits.ts"] as const) {
+        const source = await readFile(`${dir}/${file}`, "utf8");
+        expect(source, `${dir}/${file}`).not.toMatch(/export\s+(?:type\s+)?\{[\s\S]*\}\s+from\s+["']\.\/validators\.js["']/);
+      }
+
+      const validatorsSource = await readFile(`${dir}/validators.ts`, "utf8");
+      expect(validatorsSource, `${dir}/validators.ts`).not.toMatch(/^export function parse[A-Z][A-Za-z0-9_]*Text/m);
+      expect(validatorsSource, `${dir}/validators.ts`).not.toMatch(/^export function build(?:Proof|Guarded)[A-Za-z0-9_]*/m);
+      expect(validatorsSource, `${dir}/validators.ts`).not.toMatch(/^export function audit(?:Proof|Guarded)[A-Za-z0-9_]*/m);
     }
   });
 });

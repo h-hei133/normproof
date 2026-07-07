@@ -4,200 +4,37 @@ import {
   type GuardedLoopEntryAudit,
   type GuardedLoopEntryResult
 } from "../guarded-project-development-loop-entry-contracts/index.js";
+import {
+  AUDIT_KEYS,
+  COMPACT_IDENTIFIER,
+  GUARDED_PROJECT_DEVELOPMENT_COMMAND_ENTRY_CONTRACT_NAME,
+  INPUT_KEYS,
+  ISO_TIMESTAMP_WITH_TZ,
+  OUTPUT_KEYS,
+  PACKET_KEYS,
+  POLICY_KEYS,
+  PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_COMMAND_ENTRY_VERSION,
+  RAW_CONTENT_CARRIER_KEYS,
+  SUMMARY_KEYS
+} from "./constants.js";
+import type {
+  CommandSafetyFlags,
+  GuardedCommandEntryAudit,
+  GuardedCommandEntryAuditStatus,
+  GuardedCommandEntryBuildLoopOutput,
+  GuardedCommandEntryInput,
+  GuardedCommandEntryOutput,
+  GuardedCommandEntryOutputMode,
+  GuardedCommandEntryOutputSummary,
+  GuardedCommandEntryPacket,
+  GuardedCommandEntryPacketStatus,
+  GuardedCommandEntryPolicy,
+  RuntimeBoundaryFlags
+} from "./types.js";
 
-export const PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_COMMAND_ENTRY_VERSION = "0.93" as const;
-export const GUARDED_PROJECT_DEVELOPMENT_COMMAND_ENTRY_CONTRACT_NAME = "ProjectDevelopmentGuardedProjectDevelopmentCommandEntry" as const;
 
-export const guardedCommandEntryPolicy = "guardedCommandEntryPolicy" as const;
-export const guardedCommandEntryInput = "guardedCommandEntryInput" as const;
-export const guardedCommandEntryOutput = "guardedCommandEntryOutput" as const;
-export const guardedCommandEntryOutputSummary = "guardedCommandEntryOutputSummary" as const;
-export const guardedCommandEntryAudit = "guardedCommandEntryAudit" as const;
 
-export type GuardedCommandEntryOutputMode = "stdout_only" | "object_only";
-export type GuardedCommandEntryPacketStatus = "empty" | "repair_required" | "blocked";
-export type GuardedCommandEntryAuditStatus = "passed" | "failed";
-
-type CommandSafetyFlags = {
-  publicCommandEntry: true;
-  guardedEntryOnly: true;
-  commandOutputOnly: true;
-  proofEvidence: false;
-  canBindToProof: false;
-  canWriteLedger: false;
-  canCloseObligations: false;
-  finalProofBinding: false;
-  finalizationAllowed: false;
-  rawContentIncluded: false;
-  rawContentAllowed: false;
-  selectedReadHashIsProof: false;
-  shadowBindingIsProofEvidence: false;
-};
-
-type RuntimeBoundaryFlags = {
-  currentBehaviorUnchanged: true;
-  proofSurfaceBehaviorUnchanged: true;
-  noRuntimeProofBehavior: true;
-};
-
-export type GuardedCommandEntryPolicy = CommandSafetyFlags &
-  RuntimeBoundaryFlags & {
-    contract: typeof GUARDED_PROJECT_DEVELOPMENT_COMMAND_ENTRY_CONTRACT_NAME;
-    version: typeof PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_COMMAND_ENTRY_VERSION;
-    policyId: string;
-    deterministicJson: true;
-    requireSingleObservationFlow: true;
-    allowStdout: boolean;
-  };
-
-export type GuardedCommandEntryInput = {
-  contract: typeof GUARDED_PROJECT_DEVELOPMENT_COMMAND_ENTRY_CONTRACT_NAME;
-  version: typeof PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_COMMAND_ENTRY_VERSION;
-  commandRunId: string;
-  loopInput: Record<string, unknown>;
-  outputMode: GuardedCommandEntryOutputMode;
-  createdAt: string;
-};
-
-export type GuardedCommandEntryPacket = {
-  packetId: string;
-  status: GuardedCommandEntryPacketStatus;
-  reasonIds: string[];
-  itemIds: string[];
-  proofEvidence: false;
-  rawContentIncluded: false;
-};
-
-export type GuardedCommandEntryOutputSummary = {
-  summaryId: string;
-  commandRunId: string;
-  guardedStatus: GuardedLoopEntryResult["status"];
-  nextAction: GuardedLoopEntryResult["nextAction"];
-  shadowArtifactAvailable: boolean;
-  repairReasonIds: string[];
-  blockedReasonIds: string[];
-  auditFailureIds: string[];
-  stageResultIds: Record<string, string>;
-  singleObservationFlow: boolean;
-  proofSuccessClaimed: false;
-};
-
-export type GuardedCommandEntryOutput = CommandSafetyFlags &
-  RuntimeBoundaryFlags & {
-    contract: typeof GUARDED_PROJECT_DEVELOPMENT_COMMAND_ENTRY_CONTRACT_NAME;
-    version: typeof PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_COMMAND_ENTRY_VERSION;
-    commandRunId: string;
-    createdAt: string;
-    outputMode: GuardedCommandEntryOutputMode;
-    guardedLoopEntryResult: GuardedLoopEntryResult;
-    guardedLoopEntryAudit: GuardedLoopEntryAudit;
-    feedbackResult: Record<string, unknown>;
-    shadowArtifactName: string | null;
-    shadowArtifactText: string | null;
-    repairPacket: GuardedCommandEntryPacket;
-    blockedPacket: GuardedCommandEntryPacket;
-    summary: GuardedCommandEntryOutputSummary;
-    safety: CommandSafetyFlags & RuntimeBoundaryFlags;
-  };
-
-export type GuardedCommandEntryAudit = CommandSafetyFlags &
-  RuntimeBoundaryFlags & {
-    auditVersion: typeof PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_COMMAND_ENTRY_VERSION;
-    status: GuardedCommandEntryAuditStatus;
-    commandRunId: string;
-    policyId: string;
-    outputStatus: GuardedLoopEntryResult["status"] | "unknown";
-    invalidBoundaryFlagIds: string[];
-    auditFailureIds: string[];
-    rawContentCarrierIds: string[];
-    notes: string[];
-  };
-
-export type GuardedCommandEntryBuildLoopOutput = {
-  guardedLoopEntryResult: unknown;
-  guardedLoopEntryAudit: unknown;
-  feedbackResult: Record<string, unknown>;
-  shadowArtifactOutput?: {
-    artifactName?: unknown;
-    artifactText?: unknown;
-  };
-};
-
-const COMPACT_IDENTIFIER = /^[a-z][a-z0-9_-]*$/;
-const ISO_TIMESTAMP_WITH_TZ = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})$/;
-const RAW_CONTENT_CARRIER_KEYS = new Set(["rawContent", "rawText", "rawBody", "commandOutput", "diffContent", "fileBody", "evidenceContent"]);
-
-const POLICY_KEYS = new Set([
-  "contract",
-  "version",
-  "policyId",
-  "deterministicJson",
-  "requireSingleObservationFlow",
-  "allowStdout",
-  "publicCommandEntry",
-  "guardedEntryOnly",
-  "commandOutputOnly",
-  "proofEvidence",
-  "canBindToProof",
-  "canWriteLedger",
-  "canCloseObligations",
-  "finalProofBinding",
-  "finalizationAllowed",
-  "rawContentIncluded",
-  "rawContentAllowed",
-  "selectedReadHashIsProof",
-  "shadowBindingIsProofEvidence",
-  "currentBehaviorUnchanged",
-  "proofSurfaceBehaviorUnchanged",
-  "noRuntimeProofBehavior"
-]);
-
-const INPUT_KEYS = new Set(["contract", "version", "commandRunId", "loopInput", "outputMode", "createdAt"]);
-const PACKET_KEYS = new Set(["packetId", "status", "reasonIds", "itemIds", "proofEvidence", "rawContentIncluded"]);
-const SUMMARY_KEYS = new Set([
-  "summaryId",
-  "commandRunId",
-  "guardedStatus",
-  "nextAction",
-  "shadowArtifactAvailable",
-  "repairReasonIds",
-  "blockedReasonIds",
-  "auditFailureIds",
-  "stageResultIds",
-  "singleObservationFlow",
-  "proofSuccessClaimed"
-]);
-const OUTPUT_KEYS = new Set([
-  "contract",
-  "version",
-  "commandRunId",
-  "createdAt",
-  "outputMode",
-  "guardedLoopEntryResult",
-  "guardedLoopEntryAudit",
-  "feedbackResult",
-  "shadowArtifactName",
-  "shadowArtifactText",
-  "repairPacket",
-  "blockedPacket",
-  "summary",
-  "safety",
-  ...POLICY_KEYS
-]);
-const AUDIT_KEYS = new Set([
-  "auditVersion",
-  "status",
-  "commandRunId",
-  "policyId",
-  "outputStatus",
-  "invalidBoundaryFlagIds",
-  "auditFailureIds",
-  "rawContentCarrierIds",
-  "notes",
-  ...POLICY_KEYS
-]);
-
-function safetyFlags(): CommandSafetyFlags & RuntimeBoundaryFlags {
+export function safetyFlags(): CommandSafetyFlags & RuntimeBoundaryFlags {
   return {
     publicCommandEntry: true,
     guardedEntryOnly: true,
@@ -218,7 +55,7 @@ function safetyFlags(): CommandSafetyFlags & RuntimeBoundaryFlags {
   };
 }
 
-function requireObj(data: unknown, name: string): Record<string, unknown> {
+export function requireObj(data: unknown, name: string): Record<string, unknown> {
   if (typeof data !== "object" || data === null || Array.isArray(data)) throw new Error(`${name} must be object`);
   return data as Record<string, unknown>;
 }
@@ -326,7 +163,7 @@ function requireSafetyFlags(obj: Record<string, unknown>, name: string): Command
   };
 }
 
-function boundaryFlagsValidRaw(data: unknown): boolean {
+export function boundaryFlagsValidRaw(data: unknown): boolean {
   try {
     const obj = requireObj(data, "raw");
     requireSafetyFlags(obj, "raw");
@@ -337,7 +174,7 @@ function boundaryFlagsValidRaw(data: unknown): boolean {
   }
 }
 
-function scanRawContentCarriers(value: unknown, path = ""): string[] {
+export function scanRawContentCarriers(value: unknown, path = ""): string[] {
   if (Array.isArray(value)) return value.flatMap((entry, index) => scanRawContentCarriers(entry, `${path}[${index}]`));
   if (typeof value !== "object" || value === null) return [];
   return Object.entries(value as Record<string, unknown>).flatMap(([key, entry]) => {
@@ -347,28 +184,21 @@ function scanRawContentCarriers(value: unknown, path = ""): string[] {
   });
 }
 
-function unique(values: string[]): string[] {
+export function unique(values: string[]): string[] {
   return [...new Set(values)];
 }
 
-function safeId(value: unknown, fallback: string): string {
+export function safeId(value: unknown, fallback: string): string {
   return typeof value === "string" && COMPACT_IDENTIFIER.test(value) ? value : fallback;
 }
 
-function compactLabel(value: string): string {
+export function compactLabel(value: string): string {
   const normalized = value.replace(/[^A-Za-z0-9._:-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 120);
   return normalized.length > 0 ? normalized.replace(/[A-Z]/g, (match) => `_${match.toLowerCase()}`).replace(/^_+/, "") : "raw_content";
 }
 
-function parseJsonText(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch (error) {
-    throw new Error(error instanceof Error ? error.message : String(error));
-  }
-}
 
-function stageResultIds(result: GuardedLoopEntryResult): Record<string, string> {
+export function stageResultIds(result: GuardedLoopEntryResult): Record<string, string> {
   return Object.fromEntries(result.stageSummaries.map((stage) => [stage.stageName, stage.stageResultId]));
 }
 
@@ -377,7 +207,7 @@ function feedbackString(feedbackResult: Record<string, unknown>, key: string): s
   return typeof value === "string" ? value : "";
 }
 
-function singleObservationFlow(result: GuardedLoopEntryResult, feedbackResult: Record<string, unknown>): boolean {
+export function singleObservationFlow(result: GuardedLoopEntryResult, feedbackResult: Record<string, unknown>): boolean {
   const stages = stageResultIds(result);
   return (
     feedbackString(feedbackResult, "inventoryResultId") === stages.inventory &&
@@ -386,7 +216,7 @@ function singleObservationFlow(result: GuardedLoopEntryResult, feedbackResult: R
   );
 }
 
-function repairPacket(commandRunId: string, result: GuardedLoopEntryResult): GuardedCommandEntryPacket {
+export function repairPacket(commandRunId: string, result: GuardedLoopEntryResult): GuardedCommandEntryPacket {
   const reasonIds = result.status === "guarded_repair" ? unique(result.repairItems.map((item) => item.repairReason)) : [];
   return {
     packetId: `${commandRunId}_repair_packet`,
@@ -398,7 +228,7 @@ function repairPacket(commandRunId: string, result: GuardedLoopEntryResult): Gua
   };
 }
 
-function blockedPacket(commandRunId: string, result: GuardedLoopEntryResult): GuardedCommandEntryPacket {
+export function blockedPacket(commandRunId: string, result: GuardedLoopEntryResult): GuardedCommandEntryPacket {
   const reasonIds = result.status === "guarded_blocked" ? unique(result.blockedReasons.map((item) => item.blockedReason)) : [];
   return {
     packetId: `${commandRunId}_blocked_packet`,
@@ -410,7 +240,7 @@ function blockedPacket(commandRunId: string, result: GuardedLoopEntryResult): Gu
   };
 }
 
-function auditFailureIds(result: GuardedLoopEntryResult, audit: GuardedLoopEntryAudit): string[] {
+export function auditFailureIds(result: GuardedLoopEntryResult, audit: GuardedLoopEntryAudit): string[] {
   return unique([
     ...result.unsafeMetadataIds,
     ...result.rawContentCarrierIds,
@@ -700,107 +530,4 @@ export function validateGuardedCommandEntryAudit(data: unknown): GuardedCommandE
     notes: requireNotes(obj.notes, "GuardedCommandEntryAudit.notes"),
     ...requireSafetyFlags(obj, "GuardedCommandEntryAudit")
   };
-}
-
-export function buildGuardedCommandEntryOutput(policyData: unknown, inputData: unknown, loopOutputData: GuardedCommandEntryBuildLoopOutput): GuardedCommandEntryOutput {
-  validateGuardedCommandEntryPolicy(policyData);
-  const input = validateGuardedCommandEntryInput(inputData);
-  const guardedLoopEntryResult = validateGuardedLoopEntryResult(loopOutputData.guardedLoopEntryResult);
-  const guardedLoopEntryAudit = validateGuardedLoopEntryAudit(loopOutputData.guardedLoopEntryAudit);
-  const feedbackResult = requireObj(loopOutputData.feedbackResult, "GuardedCommandEntryBuildLoopOutput.feedbackResult");
-  const shadowArtifactName = typeof loopOutputData.shadowArtifactOutput?.artifactName === "string" ? loopOutputData.shadowArtifactOutput.artifactName : null;
-  const shadowArtifactText = typeof loopOutputData.shadowArtifactOutput?.artifactText === "string" ? loopOutputData.shadowArtifactOutput.artifactText : null;
-  const repair = repairPacket(input.commandRunId, guardedLoopEntryResult);
-  const blocked = blockedPacket(input.commandRunId, guardedLoopEntryResult);
-  const failures = auditFailureIds(guardedLoopEntryResult, guardedLoopEntryAudit);
-  const summary: GuardedCommandEntryOutputSummary = {
-    summaryId: `${input.commandRunId}_summary`,
-    commandRunId: input.commandRunId,
-    guardedStatus: guardedLoopEntryResult.status,
-    nextAction: guardedLoopEntryResult.nextAction,
-    shadowArtifactAvailable: shadowArtifactName !== null && shadowArtifactText !== null,
-    repairReasonIds: repair.reasonIds,
-    blockedReasonIds: blocked.reasonIds,
-    auditFailureIds: failures,
-    stageResultIds: stageResultIds(guardedLoopEntryResult),
-    singleObservationFlow: singleObservationFlow(guardedLoopEntryResult, feedbackResult),
-    proofSuccessClaimed: false
-  };
-  return validateGuardedCommandEntryOutput({
-    contract: GUARDED_PROJECT_DEVELOPMENT_COMMAND_ENTRY_CONTRACT_NAME,
-    version: PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_COMMAND_ENTRY_VERSION,
-    commandRunId: input.commandRunId,
-    createdAt: input.createdAt,
-    outputMode: input.outputMode,
-    guardedLoopEntryResult,
-    guardedLoopEntryAudit,
-    feedbackResult,
-    shadowArtifactName,
-    shadowArtifactText,
-    repairPacket: repair,
-    blockedPacket: blocked,
-    summary,
-    safety: safetyFlags(),
-    ...safetyFlags()
-  });
-}
-
-export function auditGuardedCommandEntryOutput(policyData: unknown, outputData: unknown): GuardedCommandEntryAudit {
-  const policyId = typeof policyData === "object" && policyData !== null ? safeId((policyData as Record<string, unknown>).policyId, "policy_invalid") : "policy_invalid";
-  const rawContentCarrierIds = scanRawContentCarriers(outputData).map(compactLabel);
-  const invalidBoundaryFlagIds = boundaryFlagsValidRaw(outputData) ? [] : ["guarded_command_entry_safety"];
-  try {
-    const policy = validateGuardedCommandEntryPolicy(policyData);
-    const output = validateGuardedCommandEntryOutput(outputData);
-    const auditFailureIds = unique([
-      ...output.summary.auditFailureIds,
-      ...(output.summary.singleObservationFlow ? [] : ["single_observation_flow"])
-    ]);
-    return validateGuardedCommandEntryAudit({
-      auditVersion: PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_COMMAND_ENTRY_VERSION,
-      status: invalidBoundaryFlagIds.length === 0 && rawContentCarrierIds.length === 0 && auditFailureIds.length === 0 ? "passed" : "failed",
-      commandRunId: output.commandRunId,
-      policyId: policy.policyId,
-      outputStatus: output.guardedLoopEntryResult.status,
-      invalidBoundaryFlagIds,
-      auditFailureIds,
-      rawContentCarrierIds,
-      notes: [],
-      ...safetyFlags()
-    });
-  } catch (error) {
-    const commandRunId = typeof outputData === "object" && outputData !== null ? safeId((outputData as Record<string, unknown>).commandRunId, "command_run_invalid") : "command_run_invalid";
-    return validateGuardedCommandEntryAudit({
-      auditVersion: PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_COMMAND_ENTRY_VERSION,
-      status: "failed",
-      commandRunId,
-      policyId,
-      outputStatus: "unknown",
-      invalidBoundaryFlagIds,
-      auditFailureIds: ["output_validation_failed"],
-      rawContentCarrierIds,
-      notes: [error instanceof Error ? error.message.slice(0, 200) : "output validation failed"],
-      ...safetyFlags()
-    });
-  }
-}
-
-export function parseGuardedCommandEntryPolicyText(text: string): GuardedCommandEntryPolicy {
-  return validateGuardedCommandEntryPolicy(parseJsonText(text));
-}
-
-export function parseGuardedCommandEntryInputText(text: string): GuardedCommandEntryInput {
-  return validateGuardedCommandEntryInput(parseJsonText(text));
-}
-
-export function parseGuardedCommandEntryOutputText(text: string): GuardedCommandEntryOutput {
-  return validateGuardedCommandEntryOutput(parseJsonText(text));
-}
-
-export function parseGuardedCommandEntryAuditText(text: string): GuardedCommandEntryAudit {
-  return validateGuardedCommandEntryAudit(parseJsonText(text));
-}
-
-export function stringifyGuardedCommandEntryOutput(output: unknown): string {
-  return `${JSON.stringify(validateGuardedCommandEntryOutput(output), null, 2)}\n`;
 }

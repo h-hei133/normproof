@@ -1,278 +1,44 @@
-export const PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_LOOP_ENTRY_VERSION = "0.92" as const;
-export const GUARDED_PROJECT_DEVELOPMENT_LOOP_ENTRY_CONTRACT_NAME = "ProjectDevelopmentGuardedProjectDevelopmentLoopEntry" as const;
+import {
+  AUDIT_KEYS,
+  BLOCKED_KEYS,
+  BLOCKED_REASONS,
+  BOUNDARY_KEYS,
+  COMPACT_IDENTIFIER,
+  GUARDED_PROJECT_DEVELOPMENT_LOOP_ENTRY_CONTRACT_NAME,
+  HOST_STEP_KINDS,
+  ISO_TIMESTAMP_WITH_TZ,
+  NEXT_ACTIONS,
+  POLICY_KEYS,
+  PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_LOOP_ENTRY_VERSION,
+  RAW_CONTENT_CARRIER_KEYS,
+  REPAIR_KEYS,
+  REPAIR_REASONS,
+  RESULT_KEYS,
+  STAGE_KEYS,
+  STAGE_NAME_SET,
+  STAGE_NAMES,
+  STATUSES
+} from "./constants.js";
+import type {
+  GuardedBoundaryFlags,
+  GuardedLoopEntryAudit,
+  GuardedLoopEntryAuditStatus,
+  GuardedLoopEntryBlockedReason,
+  GuardedLoopEntryBlockedReasonCode,
+  GuardedLoopEntryBuildInput,
+  GuardedLoopEntryHostStepKind,
+  GuardedLoopEntryNextAction,
+  GuardedLoopEntryPolicy,
+  GuardedLoopEntryRepairItem,
+  GuardedLoopEntryRepairReason,
+  GuardedLoopEntryResult,
+  GuardedLoopEntryStageName,
+  GuardedLoopEntryStageSummary,
+  GuardedLoopEntryStatus,
+  RuntimeBoundaryFlags
+} from "./types.js";
 
-export const guardedLoopEntryPolicy = "guardedLoopEntryPolicy" as const;
-export const guardedLoopEntryStageSummary = "guardedLoopEntryStageSummary" as const;
-export const guardedLoopEntryRepairItem = "guardedLoopEntryRepairItem" as const;
-export const guardedLoopEntryBlockedReason = "guardedLoopEntryBlockedReason" as const;
-export const guardedLoopEntryResult = "guardedLoopEntryResult" as const;
-export const guardedLoopEntryAudit = "guardedLoopEntryAudit" as const;
-
-const COMPACT_IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
-const ISO_TIMESTAMP_WITH_TZ = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})$/;
-const RAW_CONTENT_CARRIER_KEYS = new Set(["rawContent", "rawText", "rawBody", "commandOutput", "diffContent", "fileBody", "evidenceContent"]);
-
-export type GuardedLoopEntryStatus = "guarded_continue" | "guarded_repair" | "guarded_blocked" | "guarded_failed";
-export type GuardedLoopEntryNextAction = "continue" | "repair" | "stop";
-export type GuardedLoopEntryAuditStatus = "passed" | "failed";
-export type GuardedLoopEntryHostStepKind = "work_step" | "repair_step" | "finalization_attempt";
-export type GuardedLoopEntryStageName =
-  | "inventory"
-  | "selected_evidence_read"
-  | "binding_candidate"
-  | "feedback"
-  | "dry_run"
-  | "approval_gate"
-  | "shadow_binding"
-  | "shadow_ledger_binding"
-  | "sidecar_shadow_artifact";
-
-export type GuardedLoopEntryRepairReason =
-  | "missing_selected_evidence"
-  | "oversized_selected_evidence"
-  | "missing_selected_read_hash"
-  | "repair_feedback"
-  | "human_review_required"
-  | "stronger_evidence_required";
-
-export type GuardedLoopEntryBlockedReasonCode =
-  | "finalization_attempt"
-  | "candidate_blocked"
-  | "dry_run_rejected"
-  | "approval_rejected"
-  | "shadow_binding_blocked"
-  | "shadow_ledger_blocked"
-  | "proof_binding_unavailable"
-  | "ledger_writing_unavailable";
-
-type GuardedBoundaryFlags = {
-  guardedEntryOnly: true;
-  adapterLevelOnly: true;
-  publicCommandEntry: false;
-  canBindToProof: false;
-  canWriteLedger: false;
-  canCloseObligations: false;
-  finalProofBinding: false;
-  finalizationAllowed: false;
-  rawContentIncluded: false;
-  rawContentAllowed: false;
-  selectedReadHashIsProof: false;
-  shadowBindingIsProofEvidence: false;
-};
-
-type RuntimeBoundaryFlags = {
-  currentBehaviorUnchanged: true;
-  proofSurfaceBehaviorUnchanged: true;
-  noRuntimeProofBehavior: true;
-};
-
-export type GuardedLoopEntryPolicy = GuardedBoundaryFlags &
-  RuntimeBoundaryFlags & {
-    contract: typeof GUARDED_PROJECT_DEVELOPMENT_LOOP_ENTRY_CONTRACT_NAME;
-    version: typeof PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_LOOP_ENTRY_VERSION;
-    policyId: string;
-    requireFeedbackContinueAllowed: true;
-    requireReadyCandidate: true;
-    requireAcceptedDryRun: true;
-    requireApprovedApprovalGate: true;
-    requireReadyShadowBinding: true;
-    allowPartialShadowLedger: true;
-    requireValidSidecarArtifact: true;
-  };
-
-export type GuardedLoopEntryStageSummary = {
-  stageName: GuardedLoopEntryStageName;
-  stageResultId: string;
-  stageStatus: string;
-  auditStatus: string;
-  metadataOnly: true;
-  proofEvidence: false;
-  rawContentIncluded: false;
-  canBindToProof: false;
-  canWriteLedger: false;
-  canCloseObligations: false;
-};
-
-export type GuardedLoopEntryRepairItem = {
-  repairItemId: string;
-  stageName: GuardedLoopEntryStageName;
-  repairReason: GuardedLoopEntryRepairReason;
-  targetId: string;
-};
-
-export type GuardedLoopEntryBlockedReason = {
-  blockedReasonId: string;
-  stageName: GuardedLoopEntryStageName;
-  blockedReason: GuardedLoopEntryBlockedReasonCode;
-  targetId: string;
-};
-
-export type GuardedLoopEntryResult = GuardedBoundaryFlags &
-  RuntimeBoundaryFlags & {
-    contract: typeof GUARDED_PROJECT_DEVELOPMENT_LOOP_ENTRY_CONTRACT_NAME;
-    version: typeof PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_LOOP_ENTRY_VERSION;
-    resultId: string;
-    policyId: string;
-    loopRunId: string;
-    hostStepId: string;
-    hostStepKind: GuardedLoopEntryHostStepKind;
-    loopCreatedAt: string;
-    status: GuardedLoopEntryStatus;
-    nextAction: GuardedLoopEntryNextAction;
-    stageSummaries: GuardedLoopEntryStageSummary[];
-    repairItems: GuardedLoopEntryRepairItem[];
-    blockedReasons: GuardedLoopEntryBlockedReason[];
-    unsafeMetadataIds: string[];
-    rawContentCarrierIds: string[];
-    artifactSummaryMismatchIds: string[];
-    shadowArtifactAvailable: boolean;
-    guardBoundaries: GuardedBoundaryFlags;
-  };
-
-export type GuardedLoopEntryAudit = GuardedBoundaryFlags &
-  RuntimeBoundaryFlags & {
-    auditVersion: typeof PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_LOOP_ENTRY_VERSION;
-    status: GuardedLoopEntryAuditStatus;
-    resultId: string;
-    policyId: string;
-    checkedStageNames: GuardedLoopEntryStageName[];
-    statusMismatchIds: string[];
-    invalidBoundaryFlagIds: string[];
-    unsafeMetadataIds: string[];
-    rawContentCarrierIds: string[];
-    artifactSummaryMismatchIds: string[];
-    notes: string[];
-  };
-
-export type GuardedLoopEntryBuildInput = {
-  resultId: string;
-  loopRunId: string;
-  hostStepId: string;
-  hostStepKind: GuardedLoopEntryHostStepKind;
-  loopCreatedAt: string;
-  stageSummaries: GuardedLoopEntryStageSummary[];
-  repairItems?: GuardedLoopEntryRepairItem[];
-  blockedReasons?: GuardedLoopEntryBlockedReason[];
-  unsafeMetadataIds?: string[];
-  rawContentCarrierIds?: string[];
-  artifactSummaryMismatchIds?: string[];
-};
-
-const STAGE_NAMES: GuardedLoopEntryStageName[] = [
-  "inventory",
-  "selected_evidence_read",
-  "binding_candidate",
-  "feedback",
-  "dry_run",
-  "approval_gate",
-  "shadow_binding",
-  "shadow_ledger_binding",
-  "sidecar_shadow_artifact"
-];
-
-const STAGE_NAME_SET = new Set<string>(STAGE_NAMES);
-const HOST_STEP_KINDS = new Set<string>(["work_step", "repair_step", "finalization_attempt"]);
-const STATUSES = new Set<string>(["guarded_continue", "guarded_repair", "guarded_blocked", "guarded_failed"]);
-const NEXT_ACTIONS = new Set<string>(["continue", "repair", "stop"]);
-const REPAIR_REASONS = new Set<string>([
-  "missing_selected_evidence",
-  "oversized_selected_evidence",
-  "missing_selected_read_hash",
-  "repair_feedback",
-  "human_review_required",
-  "stronger_evidence_required"
-]);
-const BLOCKED_REASONS = new Set<string>([
-  "finalization_attempt",
-  "candidate_blocked",
-  "dry_run_rejected",
-  "approval_rejected",
-  "shadow_binding_blocked",
-  "shadow_ledger_blocked",
-  "proof_binding_unavailable",
-  "ledger_writing_unavailable"
-]);
-
-const BOUNDARY_KEYS = new Set([
-  "guardedEntryOnly",
-  "adapterLevelOnly",
-  "publicCommandEntry",
-  "canBindToProof",
-  "canWriteLedger",
-  "canCloseObligations",
-  "finalProofBinding",
-  "finalizationAllowed",
-  "rawContentIncluded",
-  "rawContentAllowed",
-  "selectedReadHashIsProof",
-  "shadowBindingIsProofEvidence"
-]);
-
-const POLICY_KEYS = new Set([
-  "contract",
-  "version",
-  "policyId",
-  "requireFeedbackContinueAllowed",
-  "requireReadyCandidate",
-  "requireAcceptedDryRun",
-  "requireApprovedApprovalGate",
-  "requireReadyShadowBinding",
-  "allowPartialShadowLedger",
-  "requireValidSidecarArtifact",
-  "currentBehaviorUnchanged",
-  "proofSurfaceBehaviorUnchanged",
-  "noRuntimeProofBehavior",
-  ...BOUNDARY_KEYS
-]);
-
-const STAGE_KEYS = new Set(["stageName", "stageResultId", "stageStatus", "auditStatus", "metadataOnly", "proofEvidence", "rawContentIncluded", "canBindToProof", "canWriteLedger", "canCloseObligations"]);
-const REPAIR_KEYS = new Set(["repairItemId", "stageName", "repairReason", "targetId"]);
-const BLOCKED_KEYS = new Set(["blockedReasonId", "stageName", "blockedReason", "targetId"]);
-
-const RESULT_KEYS = new Set([
-  "contract",
-  "version",
-  "resultId",
-  "policyId",
-  "loopRunId",
-  "hostStepId",
-  "hostStepKind",
-  "loopCreatedAt",
-  "status",
-  "nextAction",
-  "stageSummaries",
-  "repairItems",
-  "blockedReasons",
-  "unsafeMetadataIds",
-  "rawContentCarrierIds",
-  "artifactSummaryMismatchIds",
-  "shadowArtifactAvailable",
-  "guardBoundaries",
-  "currentBehaviorUnchanged",
-  "proofSurfaceBehaviorUnchanged",
-  "noRuntimeProofBehavior",
-  ...BOUNDARY_KEYS
-]);
-
-const AUDIT_KEYS = new Set([
-  "auditVersion",
-  "status",
-  "resultId",
-  "policyId",
-  "checkedStageNames",
-  "statusMismatchIds",
-  "invalidBoundaryFlagIds",
-  "unsafeMetadataIds",
-  "rawContentCarrierIds",
-  "artifactSummaryMismatchIds",
-  "notes",
-  "currentBehaviorUnchanged",
-  "proofSurfaceBehaviorUnchanged",
-  "noRuntimeProofBehavior",
-  ...BOUNDARY_KEYS
-]);
-
-function boundaryFlags(): GuardedBoundaryFlags & RuntimeBoundaryFlags {
+export function boundaryFlags(): GuardedBoundaryFlags & RuntimeBoundaryFlags {
   return {
     guardedEntryOnly: true,
     adapterLevelOnly: true,
@@ -292,7 +58,7 @@ function boundaryFlags(): GuardedBoundaryFlags & RuntimeBoundaryFlags {
   };
 }
 
-function guardOnlyFlags(): GuardedBoundaryFlags {
+export function guardOnlyFlags(): GuardedBoundaryFlags {
   const flags = boundaryFlags();
   return {
     guardedEntryOnly: flags.guardedEntryOnly,
@@ -310,7 +76,7 @@ function guardOnlyFlags(): GuardedBoundaryFlags {
   };
 }
 
-function requireObj(data: unknown, name: string): Record<string, unknown> {
+export function requireObj(data: unknown, name: string): Record<string, unknown> {
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error(`${name} must be object`);
   return data as Record<string, unknown>;
 }
@@ -450,30 +216,23 @@ function requireNotes(data: unknown, name: string): string[] {
   return data.map((entry, index) => requireCompactId(entry, `${name}[${index}]`));
 }
 
-function uniqueInOrder(values: string[]): string[] {
+export function uniqueInOrder(values: string[]): string[] {
   return [...new Set(values)];
 }
 
-function sanitizeNote(value: unknown): string {
+export function sanitizeNote(value: unknown): string {
   const text = value instanceof Error ? value.message : String(value);
   return text.replace(/[^A-Za-z0-9._:-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 120) || "guarded_loop_entry_error";
 }
 
-function parseJsonText(text: string, name: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new Error(`${name} must be valid JSON`);
-  }
-}
 
-function scanRawContentCarriers(value: unknown): boolean {
+export function scanRawContentCarriers(value: unknown): boolean {
   if (!value || typeof value !== "object") return false;
   if (Array.isArray(value)) return value.some((entry) => scanRawContentCarriers(entry));
   return Object.entries(value as Record<string, unknown>).some(([key, entry]) => RAW_CONTENT_CARRIER_KEYS.has(key) || scanRawContentCarriers(entry));
 }
 
-function boundaryFlagsValid(data: unknown): boolean {
+export function boundaryFlagsValid(data: unknown): boolean {
   try {
     requireGuardOnlyFlags(data, "guardBoundaries");
     return true;
@@ -482,11 +241,11 @@ function boundaryFlagsValid(data: unknown): boolean {
   }
 }
 
-function stageByName(stages: GuardedLoopEntryStageSummary[]): Map<GuardedLoopEntryStageName, GuardedLoopEntryStageSummary> {
+export function stageByName(stages: GuardedLoopEntryStageSummary[]): Map<GuardedLoopEntryStageName, GuardedLoopEntryStageSummary> {
   return new Map(stages.map((entry) => [entry.stageName, entry]));
 }
 
-function stageStatus(stages: Map<GuardedLoopEntryStageName, GuardedLoopEntryStageSummary>, stageName: GuardedLoopEntryStageName): string {
+export function stageStatus(stages: Map<GuardedLoopEntryStageName, GuardedLoopEntryStageSummary>, stageName: GuardedLoopEntryStageName): string {
   return stages.get(stageName)?.stageStatus ?? "missing";
 }
 
@@ -494,7 +253,7 @@ function auditStatus(stages: Map<GuardedLoopEntryStageName, GuardedLoopEntryStag
   return stages.get(stageName)?.auditStatus ?? "missing";
 }
 
-function statusFor(input: {
+export function statusFor(input: {
   hostStepKind: GuardedLoopEntryHostStepKind;
   stageSummaries: GuardedLoopEntryStageSummary[];
   repairItems: GuardedLoopEntryRepairItem[];
@@ -530,13 +289,13 @@ function statusFor(input: {
   return "guarded_continue";
 }
 
-function nextActionForStatus(status: GuardedLoopEntryStatus): GuardedLoopEntryNextAction {
+export function nextActionForStatus(status: GuardedLoopEntryStatus): GuardedLoopEntryNextAction {
   if (status === "guarded_continue") return "continue";
   if (status === "guarded_repair") return "repair";
   return "stop";
 }
 
-function validateStageArray(data: unknown): GuardedLoopEntryStageSummary[] {
+export function validateStageArray(data: unknown): GuardedLoopEntryStageSummary[] {
   if (!Array.isArray(data)) throw new Error("GuardedLoopEntryResult.stageSummaries must be array");
   const stages = data.map((entry, index) => validateGuardedLoopEntryStageSummary(entry, `GuardedLoopEntryResult.stageSummaries[${index}]`));
   const seen = new Set<GuardedLoopEntryStageName>();
@@ -680,7 +439,7 @@ function requireStageNameArray(data: unknown, name: string): GuardedLoopEntrySta
   return data.map((entry, index) => requireStageName(entry, `${name}[${index}]`));
 }
 
-function validateBuildInput(data: unknown): GuardedLoopEntryBuildInput {
+export function validateBuildInput(data: unknown): GuardedLoopEntryBuildInput {
   const obj = requireObj(data, "GuardedLoopEntryBuildInput");
   return {
     resultId: requireCompactId(obj.resultId, "GuardedLoopEntryBuildInput.resultId"),
@@ -696,159 +455,4 @@ function validateBuildInput(data: unknown): GuardedLoopEntryBuildInput {
     artifactSummaryMismatchIds:
       obj.artifactSummaryMismatchIds === undefined ? [] : requireCompactIdArray(obj.artifactSummaryMismatchIds, "GuardedLoopEntryBuildInput.artifactSummaryMismatchIds")
   };
-}
-
-export function buildGuardedLoopEntryResult(policyData: unknown, inputData: unknown): GuardedLoopEntryResult {
-  const policy = validateGuardedLoopEntryPolicy(policyData);
-  const input = validateBuildInput(inputData);
-  const normalizedInput = {
-    ...input,
-    repairItems: input.repairItems ?? [],
-    blockedReasons: input.blockedReasons ?? [],
-    unsafeMetadataIds: input.unsafeMetadataIds ?? [],
-    rawContentCarrierIds: input.rawContentCarrierIds ?? [],
-    artifactSummaryMismatchIds: input.artifactSummaryMismatchIds ?? []
-  };
-  const status = statusFor(normalizedInput);
-  return validateGuardedLoopEntryResult({
-    contract: GUARDED_PROJECT_DEVELOPMENT_LOOP_ENTRY_CONTRACT_NAME,
-    version: PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_LOOP_ENTRY_VERSION,
-    resultId: input.resultId,
-    policyId: policy.policyId,
-    loopRunId: input.loopRunId,
-    hostStepId: input.hostStepId,
-    hostStepKind: input.hostStepKind,
-    loopCreatedAt: input.loopCreatedAt,
-    status,
-    nextAction: nextActionForStatus(status),
-    stageSummaries: input.stageSummaries,
-    repairItems: normalizedInput.repairItems,
-    blockedReasons: normalizedInput.blockedReasons,
-    unsafeMetadataIds: normalizedInput.unsafeMetadataIds,
-    rawContentCarrierIds: normalizedInput.rawContentCarrierIds,
-    artifactSummaryMismatchIds: normalizedInput.artifactSummaryMismatchIds,
-    shadowArtifactAvailable: stageStatus(stageByName(input.stageSummaries), "sidecar_shadow_artifact") === "valid",
-    guardBoundaries: guardOnlyFlags(),
-    ...boundaryFlags()
-  });
-}
-
-function failedAudit(policyData: unknown, resultData: unknown, notes: string[]): GuardedLoopEntryAudit {
-  const policyId = typeof policyData === "object" && policyData !== null ? safeId((policyData as Record<string, unknown>).policyId, "policy_invalid") : "policy_invalid";
-  const resultId = typeof resultData === "object" && resultData !== null ? safeId((resultData as Record<string, unknown>).resultId, "result_invalid") : "result_invalid";
-  return validateGuardedLoopEntryAudit({
-    auditVersion: PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_LOOP_ENTRY_VERSION,
-    status: "failed",
-    resultId,
-    policyId,
-    checkedStageNames: [],
-    statusMismatchIds: [],
-    invalidBoundaryFlagIds: boundaryFlagsValid((resultData as Record<string, unknown> | undefined)?.guardBoundaries) ? [] : ["guarded_loop_entry_boundaries"],
-    unsafeMetadataIds: safeCompactArray((resultData as Record<string, unknown> | undefined)?.unsafeMetadataIds),
-    rawContentCarrierIds: safeCompactArray((resultData as Record<string, unknown> | undefined)?.rawContentCarrierIds),
-    artifactSummaryMismatchIds: safeCompactArray((resultData as Record<string, unknown> | undefined)?.artifactSummaryMismatchIds),
-    notes: uniqueInOrder(notes.map(sanitizeNote)),
-    ...boundaryFlags()
-  });
-}
-
-function safeId(value: unknown, fallback: string): string {
-  return typeof value === "string" && COMPACT_IDENTIFIER.test(value) ? value : fallback;
-}
-
-function safeCompactArray(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter((entry): entry is string => typeof entry === "string" && COMPACT_IDENTIFIER.test(entry));
-}
-
-export function auditGuardedLoopEntryResult(policyData: unknown, resultData: unknown): GuardedLoopEntryAudit {
-  let policy: GuardedLoopEntryPolicy;
-  const notes: string[] = [];
-  try {
-    policy = validateGuardedLoopEntryPolicy(policyData);
-  } catch (error) {
-    return failedAudit(policyData, resultData, [sanitizeNote(error)]);
-  }
-
-  const rawCarrierDetected = scanRawContentCarriers(resultData);
-  let resultShape: Record<string, unknown>;
-  try {
-    resultShape = requireObj(resultData, "GuardedLoopEntryResult");
-  } catch (error) {
-    return failedAudit(policyData, resultData, [sanitizeNote(error)]);
-  }
-
-  const invalidBoundaryFlagIds: string[] = [];
-  if (!boundaryFlagsValid(resultShape.guardBoundaries)) invalidBoundaryFlagIds.push("guarded_loop_entry_boundaries");
-  for (const key of BOUNDARY_KEYS) {
-    const expected = (guardOnlyFlags() as unknown as Record<string, unknown>)[key];
-    if (resultShape[key] !== expected) invalidBoundaryFlagIds.push("guarded_loop_entry_boundaries");
-  }
-
-  let checkedStageNames: GuardedLoopEntryStageName[] = [];
-  let statusMismatchIds: string[] = [];
-  let result: GuardedLoopEntryResult | undefined;
-  try {
-    result = validateGuardedLoopEntryResult(resultData);
-    checkedStageNames = result.stageSummaries.map((entry) => entry.stageName);
-  } catch (error) {
-    notes.push(sanitizeNote(error));
-    if (String(error).includes("status")) statusMismatchIds.push("guarded_status_mismatch");
-    if (String(error).includes("nextAction")) statusMismatchIds.push("guarded_next_action_mismatch");
-    try {
-      checkedStageNames = validateStageArray(resultShape.stageSummaries).map((entry) => entry.stageName);
-    } catch {
-      checkedStageNames = [];
-    }
-  }
-
-  const unsafeMetadataIds = safeCompactArray(resultShape.unsafeMetadataIds);
-  const rawContentCarrierIds = uniqueInOrder([...safeCompactArray(resultShape.rawContentCarrierIds), ...(rawCarrierDetected ? ["guarded_loop_entry_metadata"] : [])]);
-  const artifactSummaryMismatchIds = safeCompactArray(resultShape.artifactSummaryMismatchIds);
-  const failed =
-    invalidBoundaryFlagIds.length > 0 ||
-    statusMismatchIds.length > 0 ||
-    unsafeMetadataIds.length > 0 ||
-    rawContentCarrierIds.length > 0 ||
-    artifactSummaryMismatchIds.length > 0 ||
-    result === undefined;
-
-  return validateGuardedLoopEntryAudit({
-    auditVersion: PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_LOOP_ENTRY_VERSION,
-    status: failed ? "failed" : "passed",
-    resultId: safeId(resultShape.resultId, "result_invalid"),
-    policyId: policy.policyId,
-    checkedStageNames,
-    statusMismatchIds: uniqueInOrder(statusMismatchIds),
-    invalidBoundaryFlagIds: uniqueInOrder(invalidBoundaryFlagIds),
-    unsafeMetadataIds,
-    rawContentCarrierIds,
-    artifactSummaryMismatchIds,
-    notes: notes.length > 0 ? uniqueInOrder(notes) : ["guarded_loop_entry_metadata_only"],
-    ...boundaryFlags()
-  });
-}
-
-export function parseGuardedLoopEntryPolicyText(text: string): GuardedLoopEntryPolicy {
-  return validateGuardedLoopEntryPolicy(parseJsonText(text, "GuardedLoopEntryPolicy"));
-}
-
-export function parseGuardedLoopEntryStageSummaryText(text: string): GuardedLoopEntryStageSummary {
-  return validateGuardedLoopEntryStageSummary(parseJsonText(text, "GuardedLoopEntryStageSummary"));
-}
-
-export function parseGuardedLoopEntryRepairItemText(text: string): GuardedLoopEntryRepairItem {
-  return validateGuardedLoopEntryRepairItem(parseJsonText(text, "GuardedLoopEntryRepairItem"));
-}
-
-export function parseGuardedLoopEntryBlockedReasonText(text: string): GuardedLoopEntryBlockedReason {
-  return validateGuardedLoopEntryBlockedReason(parseJsonText(text, "GuardedLoopEntryBlockedReason"));
-}
-
-export function parseGuardedLoopEntryResultText(text: string): GuardedLoopEntryResult {
-  return validateGuardedLoopEntryResult(parseJsonText(text, "GuardedLoopEntryResult"));
-}
-
-export function parseGuardedLoopEntryAuditText(text: string): GuardedLoopEntryAudit {
-  return validateGuardedLoopEntryAudit(parseJsonText(text, "GuardedLoopEntryAudit"));
 }
