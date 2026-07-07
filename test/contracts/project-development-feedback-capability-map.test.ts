@@ -43,6 +43,7 @@ import {
   type ProjectDevelopmentSourceBackedDogfoodScenarioV2Result,
   type ProjectDevelopmentHostAdapterInvocationResult,
   type ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult,
+  type AdmittedEvidencePointer,
   type DeterministicDiffEvidencePolicy,
   type DeterministicDiffPointerDescriptor,
   type DeterministicDiffReadinessResult,
@@ -82,7 +83,12 @@ import {
   type WorkspaceObservationDryRunResult,
   type WorkspaceObservationInventoryItem,
   type WorkspaceObservationPolicy,
-  type WorkspaceObservationRequest
+  type WorkspaceObservationRequest,
+  type ProofOwnedEvidenceAdmissionAudit,
+  type ProofOwnedEvidenceAdmissionInput,
+  type ProofOwnedEvidenceAdmissionPolicy,
+  type ProofOwnedEvidenceAdmissionSet,
+  type RejectedEvidenceAdmissionItem
 } from "../../src/contracts/index.js";
 
 const CAPABILITY_MAP_PATH = "docs/architecture/project-development-feedback-capability-map.md";
@@ -162,6 +168,12 @@ type _GuardedCommandEntryAuditExport = HasExport<GuardedCommandEntryAudit>;
 type _ProjectDevelopmentControlledActiveIntegrationScaffoldResultExport =
   HasExport<ProjectDevelopmentControlledActiveIntegrationScaffoldResult>;
 type _ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResultExport = HasExport<ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult>;
+type _ProofOwnedEvidenceAdmissionPolicyExport = HasExport<ProofOwnedEvidenceAdmissionPolicy>;
+type _ProofOwnedEvidenceAdmissionInputExport = HasExport<ProofOwnedEvidenceAdmissionInput>;
+type _ProofOwnedEvidenceAdmissionSetExport = HasExport<ProofOwnedEvidenceAdmissionSet>;
+type _AdmittedEvidencePointerExport = HasExport<AdmittedEvidencePointer>;
+type _RejectedEvidenceAdmissionItemExport = HasExport<RejectedEvidenceAdmissionItem>;
+type _ProofOwnedEvidenceAdmissionAuditExport = HasExport<ProofOwnedEvidenceAdmissionAudit>;
 type _DeterministicDiffEvidencePolicyExport = HasExport<DeterministicDiffEvidencePolicy>;
 type _DeterministicDiffPointerDescriptorExport = HasExport<DeterministicDiffPointerDescriptor>;
 type _DeterministicDiffReadinessResultExport = HasExport<DeterministicDiffReadinessResult>;
@@ -260,6 +272,7 @@ const IMPLEMENTED_CAPABILITIES = [
   "sidecar shadow binding artifact output",
   "guarded project-development loop entry",
   "guarded project-development public command entry",
+  "Proof-owned Evidence Admission Set",
   "proof-owned evidence pointer handoff contract",
   "proof-owned evidence pointer handoff builder",
   "proof-owned evidence pointer handoff audit",
@@ -515,6 +528,17 @@ describe("project-development feedback capability map", () => {
       "parseProofOwnedBindingDryRunAuditResultText",
       "buildProofOwnedBindingDryRunResult",
       "auditProofOwnedBindingDryRun",
+      "validateProofOwnedEvidenceAdmissionPolicy",
+      "validateProofOwnedEvidenceAdmissionInput",
+      "validateProofOwnedEvidenceAdmissionSet",
+      "validateAdmittedEvidencePointer",
+      "validateRejectedEvidenceAdmissionItem",
+      "validateProofOwnedEvidenceAdmissionAudit",
+      "parseProofOwnedEvidenceAdmissionPolicyText",
+      "parseProofOwnedEvidenceAdmissionInputText",
+      "parseProofOwnedEvidenceAdmissionSetText",
+      "buildProofOwnedEvidenceAdmissionSet",
+      "auditProofOwnedEvidenceAdmissionSet",
       "validateShadowLedgerBindingPolicy",
       "validateShadowObligationProjection",
       "validateShadowLedgerBindingItem",
@@ -597,6 +621,7 @@ describe("project-development feedback capability map", () => {
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_SIDECAR_SHADOW_BINDING_ARTIFACT_VERSION).toBe("0.91");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_LOOP_ENTRY_VERSION).toBe("0.92");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_COMMAND_ENTRY_VERSION).toBe("0.93");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_ADMISSION_SET_VERSION).toBe("0.97");
   });
 
   it("keeps the project-development feedback profile owning path corrected and present", async () => {

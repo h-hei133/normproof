@@ -31,6 +31,7 @@ export * from "./packet-builder.js";
 export * from "./profile-source-alignment-contracts/index.js";
 export * from "./proof-owned-binding-approval-gate-contracts/index.js";
 export * from "./proof-owned-binding-dry-run-contracts/index.js";
+export * from "./proof-owned-evidence-admission-set-contracts/index.js";
 export * from "./proof-owned-evidence-binding-candidate-contracts/index.js";
 export * from "./proof-owned-evidence-pointer-handoff-contracts/index.js";
 export * from "./proof-owned-shadow-binding-record-contracts/index.js";

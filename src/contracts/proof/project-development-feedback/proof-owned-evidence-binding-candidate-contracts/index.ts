@@ -7,6 +7,7 @@ export type {
   ProofOwnedEvidenceBindingCandidateResultStatus,
   ProofOwnedEvidenceBindingCandidateAuditStatus,
   ProofOwnedEvidenceBindingCandidateBlockedReason,
+  SelectedEvidenceReaderItemShape,
   SelectedEvidenceReaderResultShape,
   ProofOwnedEvidenceBindingCandidatePolicy,
   ProofOwnedEvidenceBindingCandidateDescriptor,

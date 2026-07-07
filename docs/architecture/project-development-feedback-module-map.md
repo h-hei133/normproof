@@ -4,7 +4,7 @@ This map records the current project-development feedback contract and adapter a
 
 `src/contracts/proof/project-development-feedback/index.ts` is the domain barrel for project-development feedback contract surfaces. Existing old module paths remain compatibility barrels, and `src/contracts/index.ts` remains the public compatibility surface.
 
-Proof truth remains unchanged: `verdict.json` and `ledger.json` are proof truth surfaces. Project-development feedback metadata, source alignment metadata, scaffold metadata, shadow metadata, guarded command output, and runtime admission envelope metadata remain non-proof metadata.
+Proof truth remains unchanged: `verdict.json` and `ledger.json` are proof truth surfaces. Project-development feedback metadata, source alignment metadata, scaffold metadata, shadow metadata, guarded command output, runtime admission envelope metadata, admission set metadata, and admitted pointer metadata remain non-proof metadata.
 
 ## Observation
 
@@ -141,6 +141,24 @@ Proof truth remains unchanged: `verdict.json` and `ledger.json` are proof truth 
 - **Public exports:** guarded loop policy, stage, repair item, blocked reason, result, audit validators, parsers, builder, and audit; guarded command policy, input, output summary, output, audit validators, parsers, stringifier, builder, and audit; runtime admission envelope policy, input, envelope, summary, audit validators, parsers, builder, and audit; agent work packet policy, input, packet, prompt projection, audit validators, parsers, builders, and audit; agent result intake policy, structured result, intake, post-work reconciliation result, reconciliation audit validators, parsers, builders, and audit.
 - **Cleanup risk:** High. These surfaces aggregate many prior metadata stages and expose command output, runtime admission metadata, agent work packet metadata, prompt projection metadata, agent result intake metadata, or post-work reconciliation metadata; they must not become proof completion, command execution, agent execution, proof artifact writing, evidence admission, or proof evidence.
 - **Later split direction:** Group under `guarded-entry/loop`, `guarded-entry/command`, `guarded-entry/runtime-admission`, and `agent-work/packet-projection`, with compatibility barrels for current paths.
+
+## Admission Set
+
+- **Current files:**
+  - `src/contracts/proof/project-development-feedback/proof-owned-evidence-admission-set-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/proof-owned-evidence-admission-set-contracts/types.ts`
+  - `src/contracts/proof/project-development-feedback/proof-owned-evidence-admission-set-contracts/constants.ts`
+  - `src/contracts/proof/project-development-feedback/proof-owned-evidence-admission-set-contracts/validators.ts`
+  - `src/contracts/proof/project-development-feedback/proof-owned-evidence-admission-set-contracts/parsers.ts`
+  - `src/contracts/proof/project-development-feedback/proof-owned-evidence-admission-set-contracts/builders.ts`
+  - `src/contracts/proof/project-development-feedback/proof-owned-evidence-admission-set-contracts/audits.ts`
+  - `src/adapters/project-development-feedback/proof-owned-evidence-admission-set/index.ts`
+- **Current tests:**
+  - `test/contracts/project-development-feedback-proof-owned-evidence-admission-set-contracts.test.ts`
+  - `test/adapters/project-development-feedback-proof-owned-evidence-admission-set.test.ts`
+- **Public exports:** proof-owned evidence admission policy, input, set, admitted pointer, rejected item, audit validators, parsers, builder, default policy, and audit.
+- **Cleanup risk:** High. This surface names admission, but current output is metadata for later controlled proof re-evaluation input only. It must not mutate `RunInputs`, bind proof evidence, write ledger, close obligations, run proof re-evaluation, execute an agent, execute commands, validate command output, validate real diffs, or invoke Continuous Integration.
+- **Later split direction:** Group under `admission/evidence-admission-set` only after adjacent project-development feedback modules are grouped, with the current public barrel preserved.
 
 ## Controlled Scaffold
 
