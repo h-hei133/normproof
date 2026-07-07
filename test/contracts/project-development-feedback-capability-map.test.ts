@@ -65,6 +65,10 @@ import {
   type ShadowLedgerBindingPolicy,
   type ShadowLedgerBindingResult,
   type ShadowObligationProjection,
+  type SidecarShadowBindingArtifact,
+  type SidecarShadowBindingArtifactAuditResult,
+  type SidecarShadowBindingArtifactPolicy,
+  type SidecarShadowBindingArtifactSummary,
   type RepairInstruction,
   type WorkspaceObservationDryRunResult,
   type WorkspaceObservationInventoryItem,
@@ -133,6 +137,10 @@ type _ShadowLedgerBindingPolicyExport = HasExport<ShadowLedgerBindingPolicy>;
 type _ShadowObligationProjectionExport = HasExport<ShadowObligationProjection>;
 type _ShadowLedgerBindingResultExport = HasExport<ShadowLedgerBindingResult>;
 type _ShadowLedgerBindingAuditResultExport = HasExport<ShadowLedgerBindingAuditResult>;
+type _SidecarShadowBindingArtifactPolicyExport = HasExport<SidecarShadowBindingArtifactPolicy>;
+type _SidecarShadowBindingArtifactSummaryExport = HasExport<SidecarShadowBindingArtifactSummary>;
+type _SidecarShadowBindingArtifactExport = HasExport<SidecarShadowBindingArtifact>;
+type _SidecarShadowBindingArtifactAuditResultExport = HasExport<SidecarShadowBindingArtifactAuditResult>;
 type _ProjectDevelopmentControlledActiveIntegrationScaffoldResultExport =
   HasExport<ProjectDevelopmentControlledActiveIntegrationScaffoldResult>;
 type _ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResultExport = HasExport<ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult>;
@@ -231,6 +239,7 @@ const IMPLEMENTED_CAPABILITIES = [
   "proof-owned shadow binding record",
   "shadow binding builder",
   "shadow ledger binding integration",
+  "sidecar shadow binding artifact output",
   "proof-owned evidence pointer handoff contract",
   "proof-owned evidence pointer handoff builder",
   "proof-owned evidence pointer handoff audit",
@@ -258,6 +267,7 @@ const NOT_IMPLEMENTED_CAPABILITIES = [
   "production host resume runtime integration",
   "proof-runtime controlled scaffold verifier",
   "production active runtime loop",
+  "public command entry for project-development feedback",
   "proof-owned evidence binding",
   "ledger writing",
   "obligation closure",
@@ -497,6 +507,18 @@ describe("project-development feedback capability map", () => {
       "parseShadowLedgerBindingAuditResultText",
       "buildShadowLedgerBindingResult",
       "auditShadowLedgerBinding",
+      "validateSidecarShadowBindingArtifactPolicy",
+      "validateSidecarShadowBindingArtifactSummary",
+      "validateSidecarShadowBindingArtifactSafety",
+      "validateSidecarShadowBindingArtifact",
+      "validateSidecarShadowBindingArtifactAuditResult",
+      "parseSidecarShadowBindingArtifactPolicyText",
+      "parseSidecarShadowBindingArtifactSummaryText",
+      "parseSidecarShadowBindingArtifactText",
+      "parseSidecarShadowBindingArtifactAuditResultText",
+      "stringifySidecarShadowBindingArtifact",
+      "buildSidecarShadowBindingArtifact",
+      "auditSidecarShadowBindingArtifact",
       "runProjectDevelopmentActiveIntegrationReplayHarness",
       "runProjectDevelopmentRuntimeSafetyReadinessGate",
       "runProjectDevelopmentControlledActiveIntegrationScaffold",
@@ -538,6 +560,7 @@ describe("project-development feedback capability map", () => {
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_CONTINUOUS_INTEGRATION_STATUS_POINTER_POLICY_VERSION).toBe("0.82");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_BINDING_CANDIDATE_VERSION).toBe("0.85");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_SHADOW_LEDGER_BINDING_INTEGRATION_VERSION).toBe("0.90");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_SIDECAR_SHADOW_BINDING_ARTIFACT_VERSION).toBe("0.91");
   });
 
   it("keeps the project-development feedback profile owning path corrected and present", async () => {

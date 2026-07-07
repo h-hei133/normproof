@@ -668,6 +668,36 @@ export {
 } from "./proof/project-development-feedback/shadow-ledger-binding-integration-contracts/index.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_SIDECAR_SHADOW_BINDING_ARTIFACT_VERSION,
+  SIDECAR_SHADOW_BINDING_ARTIFACT_CONTRACT_NAME,
+  SIDECAR_SHADOW_BINDING_ARTIFACT_NAME,
+  sidecarShadowBindingArtifactPolicy,
+  sidecarShadowBindingArtifact,
+  sidecarShadowBindingArtifactSummary,
+  sidecarShadowBindingArtifactAudit,
+  type SidecarShadowBindingArtifactAuditStatus,
+  type SidecarShadowRecordBuckets,
+  type SidecarPreviewItemBuckets,
+  type SidecarShadowBindingArtifactPolicy,
+  type SidecarShadowBindingArtifactSummary,
+  type SidecarShadowBindingArtifactSafety,
+  type SidecarShadowBindingArtifact,
+  type SidecarShadowBindingArtifactAuditResult,
+  validateSidecarShadowBindingArtifactPolicy,
+  validateSidecarShadowBindingArtifactSummary,
+  validateSidecarShadowBindingArtifactSafety,
+  validateSidecarShadowBindingArtifact,
+  validateSidecarShadowBindingArtifactAuditResult,
+  parseSidecarShadowBindingArtifactPolicyText,
+  parseSidecarShadowBindingArtifactSummaryText,
+  parseSidecarShadowBindingArtifactText,
+  parseSidecarShadowBindingArtifactAuditResultText,
+  stringifySidecarShadowBindingArtifact,
+  buildSidecarShadowBindingArtifact,
+  auditSidecarShadowBindingArtifact
+} from "./proof/project-development-feedback/sidecar-shadow-binding-artifact-contracts/index.js";
+
+export {
   PROJECT_DEVELOPMENT_FEEDBACK_DETERMINISTIC_DIFF_EVIDENCE_POLICY_VERSION,
   DETERMINISTIC_DIFF_EVIDENCE_POLICY_CONTRACT_NAME,
   type DeterministicDiffEvidenceReadinessStatus,
