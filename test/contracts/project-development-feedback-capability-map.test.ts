@@ -273,6 +273,7 @@ const IMPLEMENTED_CAPABILITIES = [
   "guarded project-development loop entry",
   "guarded project-development public command entry",
   "Proof-owned Evidence Admission Set",
+  "Controlled Proof Re-evaluation Integration",
   "proof-owned evidence pointer handoff contract",
   "proof-owned evidence pointer handoff builder",
   "proof-owned evidence pointer handoff audit",
@@ -417,7 +418,7 @@ describe("project-development feedback capability map", () => {
     expect(map).toContain("not command execution");
     expect(map).toContain("not real command output validation");
     expect(map).toContain("proof-owned evidence binding");
-    expect(map).toContain("not ledger writing");
+    expect(map).toContain("not ledger patching");
     expect(map).toContain("proof-owned binding dry run");
     expect(map).toContain("proof-owned shadow binding record");
     expect(map).toContain("shadow ledger binding integration");
@@ -539,6 +540,18 @@ describe("project-development feedback capability map", () => {
       "parseProofOwnedEvidenceAdmissionSetText",
       "buildProofOwnedEvidenceAdmissionSet",
       "auditProofOwnedEvidenceAdmissionSet",
+      "validateControlledProofReevaluationPolicy",
+      "validateControlledProofReevaluationInput",
+      "validateControlledRunInputsAugmentation",
+      "validateControlledProofReevaluationResult",
+      "validateControlledProofReevaluationDelta",
+      "validateControlledProofReevaluationAudit",
+      "parseControlledProofReevaluationPolicyText",
+      "parseControlledProofReevaluationInputText",
+      "parseControlledProofReevaluationResultText",
+      "buildControlledRunInputsAugmentation",
+      "buildControlledProofReevaluationDelta",
+      "auditControlledProofReevaluation",
       "validateShadowLedgerBindingPolicy",
       "validateShadowObligationProjection",
       "validateShadowLedgerBindingItem",
@@ -622,6 +635,7 @@ describe("project-development feedback capability map", () => {
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_LOOP_ENTRY_VERSION).toBe("0.92");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_COMMAND_ENTRY_VERSION).toBe("0.93");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_ADMISSION_SET_VERSION).toBe("0.97");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_CONTROLLED_PROOF_REEVALUATION_VERSION).toBe("0.98");
   });
 
   it("keeps the project-development feedback profile owning path corrected and present", async () => {

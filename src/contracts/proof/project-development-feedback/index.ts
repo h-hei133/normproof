@@ -11,6 +11,7 @@ export * from "./context-budget-contracts/index.js";
 export * from "./context-budget-policy-contracts/index.js";
 export * from "./continuous-integration-status-pointer-policy-contracts/index.js";
 export * from "./controlled-active-integration-scaffold/index.js";
+export * from "./controlled-proof-reevaluation-contracts/index.js";
 export * from "./controlled-scaffold-dry-run-packet-contracts/index.js";
 export * from "./controlled-scaffold-intake-contracts/index.js";
 export * from "./controlled-scaffold-metadata-verifier-contracts/index.js";

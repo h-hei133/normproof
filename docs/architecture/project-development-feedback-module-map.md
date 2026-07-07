@@ -160,6 +160,24 @@ Proof truth remains unchanged: `verdict.json` and `ledger.json` are proof truth 
 - **Cleanup risk:** High. This surface names admission, but current output is metadata for later controlled proof re-evaluation input only. It must not mutate `RunInputs`, bind proof evidence, write ledger, close obligations, run proof re-evaluation, execute an agent, execute commands, validate command output, validate real diffs, or invoke Continuous Integration.
 - **Later split direction:** Group under `admission/evidence-admission-set` only after adjacent project-development feedback modules are grouped, with the current public barrel preserved.
 
+## Controlled Proof Re-evaluation Integration
+
+- **Current files:**
+  - `src/contracts/proof/project-development-feedback/controlled-proof-reevaluation-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/controlled-proof-reevaluation-contracts/types.ts`
+  - `src/contracts/proof/project-development-feedback/controlled-proof-reevaluation-contracts/constants.ts`
+  - `src/contracts/proof/project-development-feedback/controlled-proof-reevaluation-contracts/validators.ts`
+  - `src/contracts/proof/project-development-feedback/controlled-proof-reevaluation-contracts/parsers.ts`
+  - `src/contracts/proof/project-development-feedback/controlled-proof-reevaluation-contracts/builders.ts`
+  - `src/contracts/proof/project-development-feedback/controlled-proof-reevaluation-contracts/audits.ts`
+  - `src/runtime/project-development-feedback/controlled-proof-reevaluation/index.ts`
+- **Current tests:**
+  - `test/contracts/project-development-feedback-controlled-proof-reevaluation-contracts.test.ts`
+  - `test/runtime/project-development-feedback-controlled-proof-reevaluation.test.ts`
+- **Public exports:** controlled proof re-evaluation policy, input, augmentation, projected evidence input, result, delta, audit validators, parsers, augmentation builder, delta builder, default policy, and audit.
+- **Cleanup risk:** High. This surface re-runs proof evaluation in preview form only. It must not patch ledger, write verdict.json, write ledger.json, write proof artifacts, close obligations by adapter logic, mutate baseline `RunInputs`, execute an agent, execute commands, validate command output, validate real diffs, or invoke Continuous Integration.
+- **Later split direction:** Group under `admission/controlled-proof-reevaluation` only after adjacent admission modules are grouped, with the current public barrel preserved.
+
 ## Controlled Scaffold
 
 - **Current files:**

@@ -1,121 +1,124 @@
-# v0.97 Goal: Proof-owned Evidence Admission Set
+# v0.98 Goal: Controlled Proof Re-evaluation Integration
 
-NormProof v0.97 should add a proof-owned evidence admission set.
+NormProof v0.98 should add controlled proof re-evaluation integration for project-development admitted evidence.
 
 This is a v1-line main development step.
 
-It must consume v0.96 post-work reconciliation metadata.
+It must consume v0.97 proof-owned evidence admission set metadata.
 
-It must turn reconciled observed selected evidence into admitted evidence pointers for later controlled proof re-evaluation.
+It must convert admitted evidence pointers into a controlled RunInputs augmentation preview.
 
-It must not treat agent claims as proof.
+It must use the existing proof evaluation and ledger building path for integrated preview results.
 
-It must not mutate RunInputs.
+It must not patch ledger directly.
 
-It must not write ledger.
+It must not write proof artifacts.
 
-It must not close obligations.
-
-It must not run proof re-evaluation.
+It must not close obligations by adapter logic.
 
 ## Purpose
 
-v0.96 reconciles external agent claims with post-work observed metadata.
+v0.97 emits admitted evidence pointer metadata for later proof re-evaluation.
 
-v0.97 should decide which observed selected-read evidence items are eligible to enter a later controlled proof re-evaluation step.
+v0.98 should feed those admitted pointers into the existing proof path in a controlled preview flow.
 
-proof agent claims with post-work observed metadata.
+The key rule:
 
-v0.97 should decideAdmissionReady is only an input gate.
+admitted pointers do not close obligations by themselves.
 
-It is not admission by itself.
-
-Only observed selected-read accepted items can become admitted evidence pointers.
+Only existing proof evaluation can produce integrated verdict and ledger preview changes.
 
 ## Required Contract
 
 Add:
 
-src/contracts/proof/project-development-feedback/proof-owned-evidence-admission-set-contracts/index.ts
+src/contracts/proof/project-development-feedback/controlled-proof-reevaluation-contracts/index.ts
 
 Required version:
 
-0.97
+0.98
 
 Required contract name:
 
-ProjectDevelopmentProofOwnedEvidenceAdmissionSet
+ProjectDevelopmentControlledProofReevaluation
 
 Required top-level objects:
 
-- ProofOwnedEvidenceAdmissionPolicy
-- ProofOwnedEvidenceAdmissionInput
-- ProofOwnedEvidenceAdmissionSet
-- AdmittedEvidencePointer
-- RejectedEvidenceAdmissionItem
-- ProofOwnedEvidenceAdmissionAudit
+- ControlledProofReevaluationPolicy
+- ControlledProofReevaluationInput
+- ControlledRunInputsAugmentation
+- ControlledProofReevaluationResult
+- ControlledProofReevaluationDelta
+- ControlledProofReevaluationAudit
 
-Required admission decision values:
+Required status values:
 
-- admitted
-- rejected
-- needs_observation
+- integrated
+- no_change
+- blocked
 - failed
 
-Required admitted pointer fields:
+Required augmentation fields:
 
-- admittedEvidencePointerId
+- augmentationId
+- admissionSetId
+- baselineRunId
+- admittedEvidencePointerIds
+- projectedEvidenceInputs
+- mutatesBaselineRunInputs
+- writesArtifacts
+- closesObligations
+- createdAt
+
+Required projected evidence input fields:
+
+- projectedEvidenceInputId
+- sourceAdmittedEvidencePointerId
 - targetEvidenceId
-- sourceSelectedReadItemId
-- sourceEvidenceReturnId
 - normalizedPath
 - authority
-- byteSize
 - hashStrategy
 - hashValue
-- admissionReason
-- runInputsProjection
+- byteSize
+- projectionStatus
 
-Required rejected item fields:
-
-- rejectedAdmissionItemId
-- targetEvidenceId
-- sourceSelectedReadItemId
-- sourceEvidenceReturnId
-- reasonCode
-
-Required admission set fields:
+Required result fields:
 
 - contract
 - version
+- resultId
 - admissionSetId
-- reconciliationId
-- intakeId
-- packetId
-- agentResultId
-- admissionDecision
-- admittedEvidencePointers
-- rejectedAdmissionItems
-- admissionReadySource
+- baselineRunId
+- status
+- augmentation
+- baselineVerdictPreview
+- integratedVerdictPreview
+- baselineLedgerPreview
+- integratedLedgerPreview
+- delta
 - createdAt
 - proofBoundary
 - currentBehaviorUnchanged
 - proofSurfaceBehaviorUnchanged
-- noRuntimeProofBehavior
+- noArtifactWrite
+
+Required delta fields:
+
+- verdictChanged
+- newlySatisfiedObligationIds
+- stillUnsatisfiedObligationIds
+- newlyBoundEvidenceIds
+- rejectedProjectedEvidenceInputIds
+- notes
 
 Required proof boundary flags:
 
-- proofEvidence false
-- agentOutputIsProof false
-- observedMetadataIsProof false
 - admissionSetIsProof false
-- canBindToProof false
+- canPatchLedger false
 - canWriteLedger false
-- canCloseObligations false
-- finalProofBinding false
-- finalizationAllowed false
-- canMutateRunInputs false
-- canRunProofReevaluation false
+- canWriteVerdict false
+- canCloseObligationsByAdapter false
+- canMutateBaselineRunInputs false
 - canExecuteAgent false
 - canExecuteCommand false
 - canValidateCommandOutput false
@@ -128,167 +131,151 @@ Required proof boundary flags:
 
 Required functions:
 
-- validateProofOwnedEvidenceAdmissionPolicy
-- validateProofOwnedEvidenceAdmissionInput
-- validateProofOwnedEvidenceAdmissionSet
-- validateAdmittedEvidencePointer
-- validateRejectedEvidenceAdmissionItem
-- validateProofOwnedEvidenceAdmissionAudit
-- parseProofOwnedEvidenceAdmissionPolicyText
-- parseProofOwnedEvidenceAdmissionInputText
-- parseProofOwnedEvidenceAdmissionSetText
-- buildProofOwnedEvidenceAdmissionSet
-- auditProofOwnedEvidenceAdmissionSet
+- validateControlledProofReevaluationPolicy
+- validateControlledProofReevaluationInput
+- validateControlledRunInputsAugmentation
+- validateControlledProofReevaluationResult
+- validateControlledProofReevaluationDelta
+- validateControlledProofReevaluationAudit
+- parseControlledProofReevaluationPolicyText
+- parseControlledProofReevaluationInputText
+- parseControlledProofReevaluationResultText
+- buildControlledRunInputsAugmentation
+- buildControlledProofReevaluationDelta
+- auditControlledProofReevaluation
 
 Export the new contract from:
 
 - src/contracts/proof/project-development-feedback/index.ts
 - src/contracts/index.ts
 
-## Required Adapter
+## Required Integration Entry
 
 Add:
 
-src/adapters/project-development-feedback/proof-owned-evidence-admission-set/index.ts
+src/runtime/project-development-feedback/controlled-proof-reevaluation/index.ts
 
-Required adapter function:
+Required function:
 
-buildProjectDevelopmentProofOwnedEvidenceAdmissionSet(input)
+runProjectDevelopmentControlledProofReevaluation(input)
 
 Input should consume:
 
-- v0.96 PostWorkReconciliationResult
-- v0.96 AgentResultIntake
-- post-work selected evidence metadata
-- v0.85 candidate result
-- v0.88 approval gate result
-- v0.90 shadow ledger preview metadata
+- v0.97 ProofOwnedEvidenceAdmissionSet
+- baseline RunInputs
+- compiled obligations or existing proof evaluation input used by current proof path
+- existing proof evaluation function
+- existing ledger builder function
 - policy
-- admission set id
+- result id
+- augmentation id
 - createdAt
 
 Output should contain:
 
-- proof-owned evidence admission set
-- proof-owned evidence admission audit
+- controlled proof re-evaluation result
+- controlled proof re-evaluation audit
 
-The adapter should reuse:
+Reuse existing proof runtime and ledger builder functions.
 
-- v0.96 validators
-- v0.84 selected evidence read shape validator
-- v0.85 candidate validators
-- v0.88 approval gate validators
-- v0.90 shadow ledger preview validators
-- v0.97 builders and audit
+Do not create a new ledger writer.
 
-Do not duplicate prior validation logic.
+Do not create a new obligation closer.
 
-## Admission Rules
+Do not create a new proof engine.
 
-Agent claim is not proof.
+Do not write verdict.json.
 
-Agent output is not proof.
+Do not write ledger.json.
 
-Observed metadata is not proof by itself.
+## Re-evaluation Flow
 
-Reconciliation metadata is not proof.
+The flow must be:
 
-proofAdmissionReady is only a gate.
+- validate v0.97 admission set
+- reject if admission decision is not admitted
+- convert admittedEvidencePointers into projected evidence inputs
+- create controlled RunInputs augmentation preview
+- build integrated RunInputs value without mutating the baseline object
+- run existing proof evaluation on baseline RunInputs
+- run existing proof evaluation on integrated RunInputs
+- build baseline ledger preview using existing ledger builder
+- build integrated ledger preview using existing ledger builder
+- compute deterministic delta
+- return preview metadata and audit
 
-Admission can happen only when:
+## Core Rules
 
-- reconciliation status is accepted_for_review
-- reconciliation proofAdmissionReady is true
-- post-work selected evidence metadata status is passed
-- selected evidence item readStatus is accepted
-- selected evidence item rawContentReturned is false
-- selected evidence item rawContentAllowed is false
-- selected evidence item has targetEvidenceId
-- selected evidence item has contentHashStrategy
-- selected evidence item has contentHashValue
-- selected evidence item expectedAuthority is A0 or A1
-- source evidence return id is accepted by v0.96 reconciliation
-- targetEvidenceId matches the accepted selected evidence item
-- v0.85 candidate is ready
-- v0.88 approval gate is approved for shadow binding
-- v0.90 shadow ledger preview is ready or partial
+Admission set is not proof.
 
-Admission must reject items when:
+Admitted pointer is not obligation closure.
 
-- required observation is missing
-- reconciliation is not ready
-- selected evidence item is not accepted
-- selected evidence item authority is not A0 or A1
-- hash metadata is missing
-- targetEvidenceId does not match
-- source evidence return id is not accepted
-- candidate is not ready
-- approval gate is not approved
-- shadow ledger preview is rejected, blocked, or failed
+Projected evidence input is not proof by itself.
 
-## RunInputs Projection
+Ledger preview must come from existing ledger builder.
 
-runInputsProjection must be metadata only.
+Verdict preview must come from existing proof evaluation.
 
-It should state that the admitted pointer may be converted later into RunInputs evidence input by v0.98.
+Obligation delta must come from comparing baseline and integrated proof results.
 
-It must not mutate RunInputs.
+Adapter logic must not decide obligation closure.
 
-It must not write verdict.json.
+No direct ledger patching.
 
-It must not write ledger.json.
+No artifact writing.
 
-It must not close obligations.
+No command execution.
 
-It must not run proof re-evaluation.
+No agent execution.
 
-## E2E Fixture
+## Evidence Projection Rules
 
-Extend the deterministic fixture to cover:
+Each admitted pointer may produce one projected evidence input only when:
 
-v0.93 guarded command output
-to v0.94 runtime admission envelope
-to v0.95 agent work packet
-to v0.95 prompt projection
-to v0.96 structured agent result
-to v0.96 post-work reconciliation
-to v0.97 proof-owned evidence admission set
+- admission decision is admitted
+- admitted pointer has targetEvidenceId
+- admitted pointer has normalizedPath
+- admitted pointer authority is A0 or A1
+- admitted pointer has hashStrategy not none
+- admitted pointer has hashValue
+- admitted pointer runInputsProjection is metadata_only
+- admitted pointer runInputsProjection mutatesRunInputs is false
+- admitted pointer runInputsProjection writesLedger is false
+- admitted pointer runInputsProjection closesObligations is false
+- admitted pointer runInputsProjection runsProofReevaluation is false
 
-This fixture must not execute an agent.
+Projection must reject unsafe pointers.
 
-This fixture must not execute commands.
+Projection must preserve source pointer id.
 
-This fixture must not write proof artifacts.
+Projection must not read file body.
 
-This fixture must not mutate RunInputs.
+Projection must not add raw content.
 
 ## Tests
 
 Add focused tests:
 
-test/contracts/project-development-feedback-proof-owned-evidence-admission-set-contracts.test.ts
+test/contracts/project-development-feedback-controlled-proof-reevaluation-contracts.test.ts
 
-test/adapters/project-development-feedback-proof-owned-evidence-admission-set.test.ts
+test/runtime/project-development-feedback-controlled-proof-reevaluation.test.ts
 
 Test that:
 
-- validators accept valid policy, input, admission set, admitted pointer, rejected item, and audit
+- validators accept valid policy, input, augmentation, result, delta, and audit
 - parsers parse deterministic JSON
-- builder admits only accepted selected-read items matched by v0.96 accepted evidence returns
-- builder rejects when reconciliation proofAdmissionReady is false
-- builder rejects when selected-read status is missing, blocked, failed, or not passed
-- builder rejects when selected evidence item is not accepted
-- builder rejects when authority is not A0 or A1
-- builder rejects when hash metadata is missing
-- builder rejects when targetEvidenceId does not match
-- builder rejects when candidate is not ready
-- builder rejects when approval gate is not approved
-- builder rejects when shadow ledger preview is rejected, blocked, or failed
-- admitted pointer contains normalizedPath, authority, byteSize, hashStrategy, hashValue, and runInputsProjection
+- augmentation projects admitted pointers into controlled evidence inputs
+- augmentation does not mutate baseline RunInputs
+- non-admitted admission set returns blocked
+- unsafe admitted pointer projection is rejected
+- existing proof evaluation is called for baseline and integrated inputs
+- existing ledger builder is called for baseline and integrated previews
+- delta reports newly satisfied obligations only from integrated proof result comparison
+- result never writes verdict.json or ledger.json
 - all proof boundary flags stay false
 - audit fails unsafe boundary flags
-- adapter output is deterministic
-- adapter does not import runtime, engine, policy, manifest, command execution APIs, file artifact writers, proof artifact writers, RunInputs mutation APIs, or Continuous Integration APIs
+- integration output is deterministic
+- integration entry does not import command execution APIs, agent execution APIs, file artifact writers, proof artifact writers, or Continuous Integration APIs
 - public exports are available from the domain barrel and src/contracts/index.ts
 
 Update existing doc-lock tests only if required.
@@ -303,30 +290,37 @@ Update minimally:
 - docs/architecture/project-development-feedback-capability-map.md
 - docs/architecture/project-development-feedback-module-map.md
 
-Document v0.97 as Proof-owned Evidence Admission Set.
+Document v0.98 as Controlled Proof Re-evaluation Integration.
 
 State clearly:
 
-- v0.97 consumes v0.96 post-work reconciliation metadata
-- v0.97 emits admitted evidence pointer metadata
-- v0.97 does not treat agent output as proof
-- v0.97 does not treat observed metadata as proof by itself
-- v0.97 does not bind proof evidence
-- v0.97 does not mutate RunInputs
-- v0.97 does not write ledger
-- v0.97 does not close obligations
-- v0.97 does not run proof re-evaluation
-- next direction is Controlled Proof Re-evaluation Integration
+- v0.98 consumes v0.97 admitted evidence pointer metadata
+- v0.98 creates controlled RunInputs augmentation preview
+- v0.98 uses existing proof evaluation
+- v0.98 uses existing ledger builder for previews
+- v0.98 does not patch ledger
+- v0.98 does not write verdict.json
+- v0.98 does not write ledger.json
+- v0.98 does not close obligations by adapter logic
+- next direction is Narrow Public Self-development Workflow Command
+
+## Cleanup
+
+Overwrite GOAL.md cleanly with this v0.98 goal.
+
+Do not preserve older damaged goal text.
+
+Do not change unrelated architecture diagnosis files.
 
 ## Boundaries
+
+Do not change v0.97 behavior.
 
 Do not change v0.96 behavior.
 
 Do not change v0.95 behavior.
 
 Do not change v0.94 behavior.
-
-Do not change v0.93 behavior.
 
 Do not change package.json.
 
@@ -338,15 +332,13 @@ Do not change artifact names.
 
 Do not change verdict.json or ledger.json proof truth.
 
-Do not mutate RunInputs.
+Do not patch ledger.
 
-Do not bind proof evidence.
+Do not write proof artifacts.
 
-Do not write ledger.
+Do not close obligations by adapter logic.
 
-Do not close obligations.
-
-Do not run proof re-evaluation.
+Do not mutate baseline RunInputs.
 
 Do not execute agent.
 
@@ -369,8 +361,8 @@ Do not use user specified reserved words in file names or file contents.
 Run:
 
 - npm run typecheck
-- npm test -- test/contracts/project-development-feedback-agent-result-intake-contracts.test.ts
-- npm test -- test/contracts/project-development-feedback-proof-owned-evidence-admission-set-contracts.test.ts test/adapters/project-development-feedback-proof-owned-evidence-admission-set.test.ts
+- npm test -- test/contracts/project-development-feedback-proof-owned-evidence-admission-set-contracts.test.ts
+- npm test -- test/contracts/project-development-feedback-controlled-proof-reevaluation-contracts.test.ts test/runtime/project-development-feedback-controlled-proof-reevaluation.test.ts
 - npm test -- test/contracts/current-implementation-system-map.test.ts test/contracts/project-development-feedback-capability-map.test.ts
 - npm test
 - npm run benchmark:run
