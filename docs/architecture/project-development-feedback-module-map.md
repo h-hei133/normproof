@@ -4,7 +4,7 @@ This map records the current project-development feedback contract and adapter a
 
 `src/contracts/proof/project-development-feedback/index.ts` is the domain barrel for project-development feedback contract surfaces. Existing old module paths remain compatibility barrels, and `src/contracts/index.ts` remains the public compatibility surface.
 
-Proof truth remains unchanged: `verdict.json` and `ledger.json` are proof truth surfaces. Project-development feedback metadata, source alignment metadata, scaffold metadata, shadow metadata, and guarded command output remain non-proof metadata.
+Proof truth remains unchanged: `verdict.json` and `ledger.json` are proof truth surfaces. Project-development feedback metadata, source alignment metadata, scaffold metadata, shadow metadata, guarded command output, and runtime admission envelope metadata remain non-proof metadata.
 
 ## Observation
 
@@ -112,15 +112,25 @@ Proof truth remains unchanged: `verdict.json` and `ledger.json` are proof truth 
   - `src/contracts/proof/project-development-feedback/guarded-project-development-command-entry-contracts/parsers.ts`
   - `src/contracts/proof/project-development-feedback/guarded-project-development-command-entry-contracts/builders.ts`
   - `src/contracts/proof/project-development-feedback/guarded-project-development-command-entry-contracts/audits.ts`
+  - `src/adapters/project-development-feedback/runtime-admission-envelope/index.ts`
+  - `src/contracts/proof/project-development-feedback/runtime-admission-envelope-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/runtime-admission-envelope-contracts/types.ts`
+  - `src/contracts/proof/project-development-feedback/runtime-admission-envelope-contracts/constants.ts`
+  - `src/contracts/proof/project-development-feedback/runtime-admission-envelope-contracts/validators.ts`
+  - `src/contracts/proof/project-development-feedback/runtime-admission-envelope-contracts/parsers.ts`
+  - `src/contracts/proof/project-development-feedback/runtime-admission-envelope-contracts/builders.ts`
+  - `src/contracts/proof/project-development-feedback/runtime-admission-envelope-contracts/audits.ts`
 - **Current tests:**
   - `test/contracts/project-development-feedback-guarded-project-development-loop-entry-contracts.test.ts`
   - `test/contracts/project-development-feedback-guarded-project-development-command-entry-contracts.test.ts`
+  - `test/contracts/project-development-feedback-runtime-admission-envelope-contracts.test.ts`
   - `test/contracts/project-development-feedback-contract-architecture-cleanup.test.ts`
   - `test/adapters/project-development-feedback-guarded-project-development-loop-entry.test.ts`
   - `test/adapters/project-development-feedback-guarded-project-development-command-entry.test.ts`
-- **Public exports:** guarded loop policy, stage, repair item, blocked reason, result, audit validators, parsers, builder, and audit; guarded command policy, input, output summary, output, audit validators, parsers, stringifier, builder, and audit.
-- **Cleanup risk:** High. These surfaces aggregate many prior metadata stages and expose command output; they must not become proof completion, command execution, proof artifact writing, or proof evidence.
-- **Later split direction:** Group under `guarded-entry/loop` and `guarded-entry/command`, with compatibility barrels for current paths.
+  - `test/adapters/project-development-feedback-runtime-admission-envelope.test.ts`
+- **Public exports:** guarded loop policy, stage, repair item, blocked reason, result, audit validators, parsers, builder, and audit; guarded command policy, input, output summary, output, audit validators, parsers, stringifier, builder, and audit; runtime admission envelope policy, input, envelope, summary, audit validators, parsers, builder, and audit.
+- **Cleanup risk:** High. These surfaces aggregate many prior metadata stages and expose command output or runtime admission metadata; they must not become proof completion, command execution, proof artifact writing, or proof evidence.
+- **Later split direction:** Group under `guarded-entry/loop`, `guarded-entry/command`, and `guarded-entry/runtime-admission`, with compatibility barrels for current paths.
 
 ## Controlled Scaffold
 

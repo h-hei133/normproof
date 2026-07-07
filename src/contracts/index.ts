@@ -769,6 +769,40 @@ export {
 } from "./proof/project-development-feedback/guarded-project-development-command-entry-contracts/index.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_RUNTIME_ADMISSION_ENVELOPE_VERSION,
+  RUNTIME_ADMISSION_ENVELOPE_CONTRACT_NAME,
+  runtimeAdmissionEnvelopePolicy,
+  runtimeAdmissionEnvelopeInput,
+  runtimeAdmissionEnvelope,
+  runtimeAdmissionEnvelopeSummary,
+  runtimeAdmissionEnvelopeAudit,
+  type RuntimeAdmissionStatus,
+  type RuntimeAdmissionAuditStatus,
+  type RuntimeAdmissionHostAction,
+  type RuntimeAdmissionDeniedProofSignal,
+  type RuntimeAdmissionEnvelopeProofBoundary,
+  type RuntimeAdmissionRuntimeBoundary,
+  type RuntimeAdmissionEnvelopePolicy,
+  type RuntimeAdmissionEnvelopeInput,
+  type RuntimeAdmissionAllowedHostSignals,
+  type RuntimeAdmissionEnvelopeSummary,
+  type RuntimeAdmissionEnvelope,
+  type RuntimeAdmissionEnvelopeAudit,
+  validateRuntimeAdmissionEnvelopePolicy,
+  validateRuntimeAdmissionEnvelopeInput,
+  validateRuntimeAdmissionEnvelope,
+  validateRuntimeAdmissionEnvelopeSummary,
+  validateRuntimeAdmissionEnvelopeAudit,
+  parseRuntimeAdmissionEnvelopePolicyText,
+  parseRuntimeAdmissionEnvelopeInputText,
+  parseRuntimeAdmissionEnvelopeText,
+  parseRuntimeAdmissionEnvelopeSummaryText,
+  parseRuntimeAdmissionEnvelopeAuditText,
+  buildRuntimeAdmissionEnvelope,
+  auditRuntimeAdmissionEnvelope
+} from "./proof/project-development-feedback/runtime-admission-envelope-contracts/index.js";
+
+export {
   PROJECT_DEVELOPMENT_FEEDBACK_DETERMINISTIC_DIFF_EVIDENCE_POLICY_VERSION,
   DETERMINISTIC_DIFF_EVIDENCE_POLICY_CONTRACT_NAME,
   type DeterministicDiffEvidenceReadinessStatus,
