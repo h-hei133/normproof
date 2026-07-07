@@ -108,7 +108,33 @@ v0.97 Proof-owned Evidence Admission Set consumes v0.96 post-work reconciliation
 
 v0.98 Controlled Proof Re-evaluation Integration consumes v0.97 admitted evidence pointer metadata and creates a controlled RunInputs augmentation preview without mutating baseline RunInputs. The baseline and integrated verdict previews come from existing proof evaluation, and the baseline and integrated ledger previews come from the existing ledger builder. v0.98 does not patch ledger, write verdict.json, write ledger.json, write proof artifacts, close obligations by adapter logic, execute an agent, execute commands, validate command output, validate real diffs, invoke Continuous Integration, or start a production active runtime loop.
 
-v0.99 Narrow Public Self-development Workflow Command packages v0.94 through v0.98 surfaces behind explicit `prepare_agent_work`, `intake_agent_result`, `admit_evidence`, and `reevaluate_proof` step modes. It reads one compact JSON input and emits deterministic JSON command output. v0.99 adds no new proof logic and does not execute an agent, execute commands, write proof artifacts, patch ledger, close obligations by command logic, mutate baseline RunInputs, validate command output, validate real diffs, invoke Continuous Integration, or start a production active runtime loop. The next direction is v1 hardening and dogfood release.
+v0.99 Narrow Public Self-development Workflow Command packages v0.94 through v0.98 surfaces behind explicit `prepare_agent_work`, `intake_agent_result`, `admit_evidence`, and `reevaluate_proof` step modes. It reads one compact JSON input and emits deterministic JSON command output. v0.99 adds no new proof logic and does not execute an agent, execute commands, write proof artifacts, patch ledger, close obligations by command logic, mutate baseline RunInputs, validate command output, validate real diffs, invoke Continuous Integration, or start a production active runtime loop. v0.100 hardens this v1 workflow with dogfood coverage and documentation locks.
+
+## Project-development Self-development v1 Workflow
+
+`project-development:self-dev` exposes the current project-development self-development workflow as a narrow public command. It reads one compact JSON input file and writes deterministic JSON to stdout. The command packages existing v0.94 through v0.98 surfaces; it does not add proof logic and does not make command output proof evidence.
+
+The v1 workflow uses four explicit modes; external agent work happens outside NormProof between the first two modes:
+
+1. `prepare_agent_work` converts guarded command output into runtime admission metadata, an agent work packet, and a deterministic prompt projection.
+2. `intake_agent_result` reconciles structured agent result metadata with post-work observed metadata.
+3. `admit_evidence` emits proof-owned evidence admission metadata for later controlled proof preview input.
+4. `reevaluate_proof` runs the v0.98 controlled proof preview only when a caller supplies explicit proof runtime helpers.
+
+The command-line `reevaluate_proof` remains blocked without explicit proof runtime helpers. v0.98 preview can run only through a caller that supplies proof runtime helpers, and v0.98 preview metadata does not replace proof artifacts. `verdict.json` and `ledger.json` remain the proof truth surfaces. v0.99 command output is not proof evidence.
+
+### v1 Limitations
+
+- no automatic agent execution.
+- no shell command execution.
+- no command output validation.
+- no real diff validation.
+- no Continuous Integration invocation.
+- no proof artifact writing from the self-development command.
+- no ledger patching.
+- no obligation closure by command logic.
+- no long-running background process.
+- no production active runtime loop.
 
 ## Software Benchmark
 

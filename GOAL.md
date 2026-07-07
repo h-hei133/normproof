@@ -1,313 +1,158 @@
-# v0.99 Goal: Narrow Public Self-development Workflow Command
+# v0.100 Goal: v1 Hardening and Dogfood Release
 
-NormProof v0.99 should add a narrow public self-development workflow command.
+NormProof v0.100 should harden the v1 project-development self-development workflow and prepare it for v1 release.
 
-This is a v1-line main development step.
+This is a release-hardening step, not a new feature layer.
 
-It must package the existing v0.94 through v0.98 project-development chain behind a stable command surface.
+Do not add new proof logic.
 
-It must not add new proof logic.
+Do not add new command modes.
 
-It must not execute an agent.
+Do not add new public artifact names.
 
-It must not execute host commands.
-
-It must not patch ledger.
-
-It must not write proof artifacts.
-
-It must not close obligations by command logic.
+Do not add dependencies.
 
 ## Purpose
 
-v0.98 added controlled proof re-evaluation preview.
+v0.99 added the public self-development command surface.
 
-v0.99 should make the v1 project-development workflow usable from a public command.
+v0.100 should make the current workflow clear, tested, documented, and safe to dogfood.
 
-The command should read compact JSON input and emit deterministic JSON output.
+The final v1 workflow should be:
 
-The command should support explicit step modes only.
+prepare_agent_work
+then external agent works outside NormProof
+then intake_agent_result
+then admit_evidence
+then reevaluate_proof with explicit proof runtime helpers
 
-The command must not become a long-running background process.
+The command-line path can read compact JSON and emit deterministic JSON.
 
-The command must not become a fully automatic self-developer.
+The command-line path must not execute an agent.
 
-## Required Contract
+The command-line path must not execute host commands.
 
-Add:
+The command-line path must not write proof artifacts.
 
-src/contracts/proof/project-development-feedback/self-development-workflow-command-contracts/index.ts
+The reevaluate_proof command-line path should remain blocked unless explicit proof runtime helpers are supplied by a caller.
 
-Required version:
+## Required Work
 
-0.99
+Add v1 hardening coverage around the existing v0.93 through v0.99 chain.
 
-Required contract name:
+Do not create a new contract unless a very small release marker is clearly needed.
 
-ProjectDevelopmentSelfDevelopmentWorkflowCommand
+Prefer tests and docs over new code.
 
-Required top-level objects:
+Keep file placement clean and near existing project-development feedback tests and docs.
 
-- SelfDevelopmentWorkflowCommandPolicy
-- SelfDevelopmentWorkflowCommandInput
-- SelfDevelopmentWorkflowCommandResult
-- SelfDevelopmentWorkflowCommandAudit
-
-Required modes:
-
-- prepare_agent_work
-- intake_agent_result
-- admit_evidence
-- reevaluate_proof
-
-Required result status values:
-
-- prepared
-- reconciled
-- admitted
-- reevaluated
-- blocked
-- failed
-
-Required input fields:
-
-- contract
-- version
-- commandId
-- mode
-- payload
-- policy
-- createdAt
-
-Required result fields:
-
-- contract
-- version
-- commandId
-- mode
-- status
-- resultPayload
-- blockedReasonIds
-- createdAt
-- proofBoundary
-- currentBehaviorUnchanged
-- proofSurfaceBehaviorUnchanged
-- noArtifactWrite
-
-Required audit fields:
-
-- auditVersion
-- status
-- commandId
-- mode
-- policyId
-- blockedReasonIds
-- invalidBoundaryFlagIds
-- notes
-- proofBoundary
-- currentBehaviorUnchanged
-- proofSurfaceBehaviorUnchanged
-- noArtifactWrite
-
-Required proof boundary flags:
-
-- publicCommandOnly true
-- stepModeOnly true
-- proofEvidence false
-- canExecuteAgent false
-- canExecuteCommand false
-- canPatchLedger false
-- canWriteLedger false
-- canWriteVerdict false
-- canWriteProofArtifacts false
-- canCloseObligationsByCommand false
-- canMutateBaselineRunInputs false
-- canValidateCommandOutput false
-- canValidateDiff false
-- canInvokeContinuousIntegration false
-- rawContentIncluded false
-- rawContentAllowed false
-
-Required functions:
-
-- validateSelfDevelopmentWorkflowCommandPolicy
-- validateSelfDevelopmentWorkflowCommandInput
-- validateSelfDevelopmentWorkflowCommandResult
-- validateSelfDevelopmentWorkflowCommandAudit
-- parseSelfDevelopmentWorkflowCommandPolicyText
-- parseSelfDevelopmentWorkflowCommandInputText
-- parseSelfDevelopmentWorkflowCommandResultText
-- buildSelfDevelopmentWorkflowCommandResult
-- auditSelfDevelopmentWorkflowCommand
-
-Export the new contract from:
-
-- src/contracts/proof/project-development-feedback/index.ts
-- src/contracts/index.ts
-
-## Required Command Adapter
+## Required Dogfood Fixture
 
 Add:
 
-src/adapters/project-development-feedback/self-development-workflow-command/index.ts
+test/adapters/project-development-feedback-self-development-workflow-dogfood.test.ts
 
-Required functions:
+The fixture should cover the self-development workflow with compact deterministic metadata.
 
-- runProjectDevelopmentSelfDevelopmentWorkflowCommand(input)
-- runProjectDevelopmentSelfDevelopmentWorkflowCommandText(inputText)
-- main(args)
+It should exercise:
 
-The command should read one JSON input file path from args.
+- prepare_agent_work using the v0.99 command adapter
+- intake_agent_result using the v0.99 command adapter
+- admit_evidence using the v0.99 command adapter
+- reevaluate_proof blocked without explicit proof runtime helpers
+- reevaluate_proof completed with injected proof runtime helpers
 
-The command should write deterministic JSON to stdout.
+The fixture must verify:
 
-The command should not write files.
+- deterministic JSON output
+- command result status sequence
+- no proof artifact write
+- no ledger patch
+- no command execution
+- no agent execution
+- no baseline RunInputs mutation
+- proof boundary flags remain locked
+- integrated preview delta comes from proof result comparison
+- command-line text output remains stable for prepare_agent_work
 
-The command should not run shell commands.
+Use existing helper shapes from v0.94 through v0.99 tests where practical.
 
-The command should not execute an agent.
+Do not duplicate large fixture builders if existing test helpers can be moved safely.
 
-The command should not patch ledger.
+If moving helpers would create churn, keep this dogfood test local and compact.
 
-Add package script:
+## Required Documentation
 
-project-development:self-dev
+Update:
 
-## Mode Behavior
-
-Mode prepare_agent_work should consume:
-
-- v0.93 guarded command output
-- v0.94 runtime admission policy
-- v0.95 agent work packet policy
-- task summary
-- allowed mutation paths
-- required evidence return ids
-- required verification claims
-- ids and timestamps
-
-It should call existing v0.94 and v0.95 builders or adapters.
-
-It should output runtime admission envelope, agent work packet, prompt projection, and audits if available.
-
-Mode intake_agent_result should consume:
-
-- v0.95 agent work packet
-- v0.95 prompt projection
-- v0.96 structured agent result
-- post-work inventory metadata
-- post-work selected-read metadata
-- ids and timestamps
-
-It should call existing v0.96 adapter.
-
-It should output agent result intake, post-work reconciliation result, and audit.
-
-Mode admit_evidence should consume:
-
-- v0.96 reconciliation result
-- v0.96 intake
-- post-work selected-read metadata
-- v0.85 candidate result
-- v0.88 approval gate result
-- v0.90 shadow ledger preview result
-- ids and timestamps
-
-It should call existing v0.97 adapter.
-
-It should output proof-owned evidence admission set and audit.
-
-Mode reevaluate_proof should consume:
-
-- v0.97 admission set
-- baseline RunInputs
-- compiled obligations
-- task manifest
-- explicit proof runtime preview input packet or injected runtime helpers in tests
-
-It should call existing v0.98 runtime preview entry only when required proof runtime inputs are supplied.
-
-If required proof runtime inputs are missing, it should return blocked, not failed.
-
-## JSON Payload Rules
-
-Use discriminated payload shapes by mode.
-
-Validate payload strictly.
-
-Reject unknown mode.
-
-Reject missing payload.
-
-Reject raw content carriers.
-
-Reject unsafe proof boundary flags.
-
-Each mode should return only the output for that mode.
-
-Do not mix modes in one call.
-
-Do not run earlier steps implicitly unless explicitly required for prepare_agent_work.
-
-## Tests
-
-Add focused tests:
-
-test/contracts/project-development-feedback-self-development-workflow-command-contracts.test.ts
-
-test/adapters/project-development-feedback-self-development-workflow-command.test.ts
-
-Test that:
-
-- validators accept valid policy, input, result, and audit
-- parsers parse deterministic JSON
-- prepare_agent_work calls existing v0.94 and v0.95 surfaces
-- intake_agent_result calls existing v0.96 surface
-- admit_evidence calls existing v0.97 surface
-- reevaluate_proof blocks when explicit proof runtime inputs are missing
-- reevaluate_proof can call v0.98 preview entry with injected test helpers
-- unknown mode is blocked or failed deterministically
-- raw content carriers are rejected
-- all proof boundary flags stay locked
-- command text output is deterministic JSON
-- main reads one JSON file path and writes to stdout
-- command adapter does not import agent execution APIs, command execution APIs, file artifact writers, proof artifact writers, ledger patch writers, or Continuous Integration APIs
-- public exports are available from the domain barrel and src/contracts/index.ts
-- package script exists and points to the new command adapter
-
-Update existing doc-lock tests only if required.
-
-## Documentation Updates
-
-Update minimally:
-
-- STRUCTURE.md
 - README.md
+- STRUCTURE.md
 - docs/architecture/current-implementation-system-map.md
 - docs/architecture/project-development-feedback-capability-map.md
 - docs/architecture/project-development-feedback-module-map.md
 
-Document v0.99 as Narrow Public Self-development Workflow Command.
+Add a clear v1 workflow section to README.
+
+The README must explain:
+
+- what project-development:self-dev does
+- the four explicit modes
+- the expected input and output style
+- that external agent work happens outside NormProof
+- that command-line reevaluate_proof blocks without explicit proof runtime helpers
+- that v0.98 preview can run only through a caller that supplies proof runtime helpers
+- that verdict.json and ledger.json remain the proof truth surfaces
+- that v0.99 command output is not proof evidence
+- that v0.98 preview metadata does not replace proof artifacts
+
+## Required Limits Section
+
+Add a concise v1 limitations section.
 
 State clearly:
 
-- v0.99 exposes a public command for explicit step modes
-- v0.99 packages v0.94 through v0.98 surfaces
-- v0.99 does not add new proof logic
-- v0.99 does not execute agent
-- v0.99 does not execute commands
-- v0.99 does not write proof artifacts
-- v0.99 does not patch ledger
-- v0.99 does not close obligations by command logic
-- next direction is v1 hardening and dogfood release
+- no automatic agent execution
+- no shell command execution
+- no command output validation
+- no real diff validation
+- no Continuous Integration invocation
+- no proof artifact writing from the self-development command
+- no ledger patching
+- no obligation closure by command logic
+- no long-running background process
+- no production active runtime loop
 
-## Cleanup
+## Required Regression Tests
 
-Keep GOAL.md clean and current for v0.99.
+Add or update tests so the suite locks:
 
-Do not change unrelated architecture diagnosis files.
+- package script project-development:self-dev exists
+- no extra project-development public scripts are added
+- v0.99 command adapter imports no agent execution APIs
+- v0.99 command adapter imports no command execution APIs
+- v0.99 command adapter imports no proof artifact writers
+- v0.99 command adapter imports no ledger patch writer
+- v0.99 command adapter imports no Continuous Integration APIs
+- README documents the four explicit modes
+- README documents the command-line reevaluate_proof blocked behavior
+- system map marks v0.100 as v1 hardening and dogfood release
+- capability map marks v1 self-development workflow as available with stated limits
+
+Use existing doc-lock test style.
+
+## Optional Release Marker
+
+If helpful, add a very small release marker in docs only.
+
+Do not add a new runtime contract for the marker.
+
+Do not add a new artifact.
+
+Do not change public proof output shape.
 
 ## Boundaries
+
+Do not change v0.99 behavior unless a test reveals a bug.
 
 Do not change v0.98 behavior.
 
@@ -325,7 +170,9 @@ Do not change verdict.json or ledger.json artifact semantics.
 
 Do not add dependencies.
 
-Do not add more than the one required package script.
+Do not add new command modes.
+
+Do not add new package scripts unless a test proves the existing script is wrong.
 
 Do not execute agent.
 
@@ -356,8 +203,8 @@ Do not use user specified reserved words in file names or file contents.
 Run:
 
 - npm run typecheck
-- npm test -- test/contracts/project-development-feedback-controlled-proof-reevaluation-contracts.test.ts
 - npm test -- test/contracts/project-development-feedback-self-development-workflow-command-contracts.test.ts test/adapters/project-development-feedback-self-development-workflow-command.test.ts
+- npm test -- test/adapters/project-development-feedback-self-development-workflow-dogfood.test.ts
 - npm test -- test/contracts/current-implementation-system-map.test.ts test/contracts/project-development-feedback-capability-map.test.ts
 - npm test
 - npm run benchmark:run

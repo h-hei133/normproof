@@ -192,8 +192,12 @@ Proof truth remains unchanged: `verdict.json` and `ledger.json` are proof truth 
 - **Current tests:**
   - `test/contracts/project-development-feedback-self-development-workflow-command-contracts.test.ts`
   - `test/adapters/project-development-feedback-self-development-workflow-command.test.ts`
+  - `test/adapters/project-development-feedback-self-development-workflow-dogfood.test.ts`
+- **Current fixtures:**
+  - `test/fixtures/project-development-feedback/self-development-workflow-command.ts`
 - **Public exports:** self-development workflow command policy, input, result, audit, proof boundary flags, validators, parsers, result builder, default policy, and audit.
 - **Package script:** `project-development:self-dev` reads one compact JSON input path and emits deterministic JSON to stdout.
+- **v0.100 release-hardening note:** The dogfood test chains prepare, intake, admit, blocked re-evaluate, and helper-injected re-evaluate flows with compact deterministic metadata. It is test coverage only and does not add command modes or proof logic.
 - **Cleanup risk:** High. This surface packages v0.94 through v0.98 behind explicit step modes only. It must not add proof logic, execute an agent, execute commands, patch ledger, write verdict.json, write ledger.json, write proof artifacts, close obligations by command logic, mutate baseline `RunInputs`, validate command output, validate real diffs, or invoke Continuous Integration.
 - **Later split direction:** Keep the public command envelope separate from proof-runtime owners; future hardening should preserve compatibility barrels and the single command script while keeping command output metadata outside proof evidence.
 

@@ -275,6 +275,7 @@ const IMPLEMENTED_CAPABILITIES = [
   "Proof-owned Evidence Admission Set",
   "Controlled Proof Re-evaluation Integration",
   "Narrow Public Self-development Workflow Command",
+  "v1 self-development workflow",
   "proof-owned evidence pointer handoff contract",
   "proof-owned evidence pointer handoff builder",
   "proof-owned evidence pointer handoff audit",
@@ -400,6 +401,9 @@ describe("project-development feedback capability map", () => {
     for (const capability of IMPLEMENTED_CAPABILITIES) {
       expectCapabilityStatus(map, capability, "implemented");
     }
+    expect(map).toContain("available with stated limits");
+    expect(map).toContain("four explicit modes");
+    expect(map).toContain("command-line reevaluate_proof remains blocked without explicit proof runtime helpers");
   });
 
   it("marks explicit duplicate-work targets as not implemented", async () => {

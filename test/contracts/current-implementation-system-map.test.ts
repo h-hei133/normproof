@@ -315,6 +315,8 @@ const CURRENT_PROGRESS_COVERAGE = [
   "review norm packs exist for the current software, data-analysis review, and paper-writing review domains",
   "project-development feedback now has v0.77 through v0.99 current technical solution coverage",
   "project-development feedback now has v0.77 through v0.99 current technical solution coverage, including v0.99 Narrow Public Self-development Workflow Command metadata after v0.98 Controlled Proof Re-evaluation Integration preview metadata",
+  "v0.100 is v1 hardening and dogfood release for the existing v0.99 command surface",
+  "self-development workflow dogfood fixture covers prepare_agent_work, intake_agent_result, admit_evidence, blocked reevaluate_proof, and helper-injected reevaluate_proof",
   "the v0.83 through v0.87 limited real observed-state chain covers requested path metadata observation, selected evidence reading, binding candidate classification, host-facing feedback loop, and binding dry run; v0.88 adds the non-binding approval gate, v0.89 adds shadow binding record and builder metadata, v0.90 adds shadow ledger binding integration preview metadata, v0.91 adds sidecar-visible shadow binding artifact metadata, v0.92 adds guarded adapter-level loop entry metadata, v0.93 adds guarded public command output, v0.94 adds runtime admission envelope metadata, v0.95 adds JSON-first agent work packet metadata plus deterministic prompt projection, v0.96 adds structured agent result intake plus post-work observation reconciliation, v0.97 adds proof-owned evidence admission set metadata, v0.98 adds controlled proof re-evaluation preview metadata, and v0.99 adds explicit self-development workflow command step-mode metadata while still not providing proof-owned evidence binding",
   "benchmark totals remain stable at software `6/2/3/1` and cross-domain `23/4/18/1`",
   "production host resume runtime integration is not implemented",
@@ -446,7 +448,26 @@ const README_CURRENT_SOLUTION_COVERAGE = [
   "validate command output",
   "validate real diff content",
   "invoke Continuous Integration",
-  "production active runtime loop"
+  "production active runtime loop",
+  "Project-development Self-development v1 Workflow",
+  "`project-development:self-dev`",
+  "`prepare_agent_work`",
+  "`intake_agent_result`",
+  "`admit_evidence`",
+  "`reevaluate_proof`",
+  "external agent work happens outside NormProof",
+  "command-line `reevaluate_proof` remains blocked without explicit proof runtime helpers",
+  "v0.98 preview can run only through a caller that supplies proof runtime helpers",
+  "v0.99 command output is not proof evidence",
+  "v0.98 preview metadata does not replace proof artifacts",
+  "v1 Limitations",
+  "no automatic agent execution",
+  "no shell command execution",
+  "no proof artifact writing from the self-development command",
+  "no ledger patching",
+  "no obligation closure by command logic",
+  "no long-running background process",
+  "no production active runtime loop"
 ] as const;
 
 const STRUCTURE_CURRENT_SOLUTION_COVERAGE = [
