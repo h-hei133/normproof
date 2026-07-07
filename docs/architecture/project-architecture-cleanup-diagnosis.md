@@ -288,7 +288,7 @@ The proof truth surfaces remain unchanged: `verdict.json` and `ledger.json` are 
 
 ### Phase 2: Contract subdomain modularization
 
-- **Scope:** Split large project-development feedback contract modules internally while preserving public exports and validator behavior.
+- **Scope:** Split large project-development feedback contract modules internally while preserving public exports and validator behavior. Stage 1 has started this path with a project-development feedback module map, a domain barrel, and compatibility-barrel splits for the v0.85 candidate, v0.92 guarded loop entry, and v0.93 guarded command entry contract modules.
 - **Tasks:**
   - Add domain barrel files for project-development feedback contracts.
   - For one bounded subdomain at a time, split `index.ts` into `types.ts`, `constants.ts`, `validators.ts`, `parsers.ts`, `builders.ts`, and `audits.ts`.

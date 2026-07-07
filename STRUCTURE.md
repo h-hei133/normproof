@@ -105,6 +105,15 @@ The next documented direction is guarded project-development runtime integration
 closure, command execution, real command output validation, real diff validation, real Continuous
 Integration invocation, real Continuous Integration log reading, real Continuous Integration output validation, or a production active runtime loop. selected-read metadata, selected-read hash metadata, candidate metadata, feedback metadata, dry-run metadata, approval-gate metadata, shadow binding metadata, shadow ledger binding metadata, sidecar shadow binding artifact metadata, guarded loop entry metadata, guarded project-development public command output, and hashes are not proof evidence.
 
+Architecture Cleanup Stage 1 starts project-development feedback contract architecture cleanup. It
+adds `docs/architecture/project-development-feedback-module-map.md`, adds the domain barrel
+`src/contracts/proof/project-development-feedback/index.ts`, and keeps the old v0.85, v0.92, and
+v0.93 contract `index.ts` paths as compatibility barrels. This cleanup preserves public exports,
+JSON shapes, validator behavior, parser behavior, builder behavior, audit behavior, package scripts,
+artifact names, proof semantics, and benchmark meaning.
+The project-development feedback contract root has one explicit Stage 1 flat-count exception for
+the domain barrel while later bounded-area grouping is still pending.
+
 ## File Naming And Split Rules
 
 - New source and test files must be necessary, short, lowercase kebab-case, and domain-neutral.

@@ -1,0 +1,14 @@
+export type {
+  ProofOwnedEvidenceBindingCandidateAuthority,
+  ProofOwnedEvidenceBindingCandidateEvidenceKind,
+  ProofOwnedEvidenceBindingCandidatePointerKind,
+  ProofOwnedEvidenceBindingCandidateHashStrategy,
+  ProofOwnedEvidenceBindingCandidateStatus,
+  ProofOwnedEvidenceBindingCandidateResultStatus,
+  ProofOwnedEvidenceBindingCandidateAuditStatus,
+  ProofOwnedEvidenceBindingCandidateBlockedReason,
+  ProofOwnedEvidenceBindingCandidatePolicy,
+  ProofOwnedEvidenceBindingCandidateDescriptor,
+  ProofOwnedEvidenceBindingCandidateResult,
+  ProofOwnedEvidenceBindingCandidateAuditResult
+} from "./validators.js";

@@ -1,0 +1,202 @@
+# Project-development Feedback Module Map
+
+This map records the current project-development feedback contract architecture after Stage 1 cleanup started. It is a maintenance index for contract ownership, export compatibility, and later file splitting. It does not authorize behavior changes, JSON shape changes, proof evidence binding, ledger writing, obligation closure, package script changes, or dependency additions.
+
+`src/contracts/proof/project-development-feedback/index.ts` is the domain barrel for project-development feedback contract surfaces. Existing old module paths remain compatibility barrels, and `src/contracts/index.ts` remains the public compatibility surface.
+
+Proof truth remains unchanged: `verdict.json` and `ledger.json` are proof truth surfaces. Project-development feedback metadata, source alignment metadata, scaffold metadata, shadow metadata, and guarded command output remain non-proof metadata.
+
+## Observation
+
+- **Current files:**
+  - `src/contracts/proof/project-development-feedback/host-observation-intake-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/workspace-observation-design-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/read-only-workspace-inventory-adapter-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/read-only-workspace-inventory-adapter-harness/index.ts`
+- **Current tests:**
+  - `test/contracts/project-development-feedback-host-observation-intake-contracts.test.ts`
+  - `test/contracts/project-development-feedback-workspace-observation-design-contracts.test.ts`
+  - `test/contracts/project-development-feedback-read-only-workspace-inventory-adapter-contracts.test.ts`
+  - `test/contracts/project-development-feedback-read-only-workspace-inventory-adapter-harness.test.ts`
+  - `test/adapters/project-development-feedback-read-only-workspace-inventory-adapter.test.ts`
+- **Public exports:** host observation intake validators and audits; workspace observation policy, request, inventory item, and dry-run validators; read-only inventory policy, request, item, result, safety audit, parser, and dry-run harness builders.
+- **Cleanup risk:** Medium. These contracts are metadata-only but sit close to real workspace observation language. Splits must keep file body reading, proof artifact writing, and obligation closure excluded.
+- **Later split direction:** Group under `observation/host-intake`, `observation/workspace-design`, and `observation/inventory` with old module barrels preserved.
+
+## Evidence Handoff
+
+- **Current files:**
+  - `src/contracts/proof/project-development-feedback/evidence-handoff-contracts.ts`
+  - `src/contracts/proof/project-development-feedback/evidence-adapter-bridge-plan-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/proof-owned-evidence-pointer-handoff-contracts/index.ts`
+- **Current tests:**
+  - `test/contracts/project-development-feedback-evidence-handoff-contracts.test.ts`
+  - `test/contracts/project-development-feedback-evidence-adapter-bridge-plan-contracts.test.ts`
+  - `test/contracts/project-development-feedback-proof-owned-evidence-pointer-handoff-contracts.test.ts`
+- **Public exports:** evidence handoff bundle validators; bridge plan input, item, result, audit, pointer descriptor validators, parsers, builders, and audits; proof-owned pointer handoff validators and parsers.
+- **Cleanup risk:** High. This area names the boundary between metadata and future proof-owned handling. Public names must keep metadata outside proof evidence.
+- **Later split direction:** Group bridge planning, pointer descriptors, and proof-owner handoff into separate subdirectories while preserving old paths.
+
+## Binding Readiness
+
+- **Current files:**
+  - `src/contracts/proof/project-development-feedback/proof-owned-evidence-binding-candidate-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/proof-owned-evidence-binding-candidate-contracts/types.ts`
+  - `src/contracts/proof/project-development-feedback/proof-owned-evidence-binding-candidate-contracts/constants.ts`
+  - `src/contracts/proof/project-development-feedback/proof-owned-evidence-binding-candidate-contracts/validators.ts`
+  - `src/contracts/proof/project-development-feedback/proof-owned-evidence-binding-candidate-contracts/parsers.ts`
+  - `src/contracts/proof/project-development-feedback/proof-owned-evidence-binding-candidate-contracts/builders.ts`
+  - `src/contracts/proof/project-development-feedback/proof-owned-evidence-binding-candidate-contracts/audits.ts`
+  - `src/contracts/proof/project-development-feedback/proof-owned-binding-dry-run-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/proof-owned-binding-approval-gate-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/deterministic-diff-evidence-policy-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/verification-command-observation-policy-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/continuous-integration-status-pointer-policy-contracts/index.ts`
+- **Current tests:**
+  - `test/contracts/project-development-feedback-proof-owned-evidence-binding-candidate-contracts.test.ts`
+  - `test/contracts/project-development-feedback-proof-owned-binding-dry-run-contracts.test.ts`
+  - `test/contracts/project-development-feedback-proof-owned-binding-approval-gate-contracts.test.ts`
+  - `test/contracts/project-development-feedback-deterministic-diff-evidence-policy-contracts.test.ts`
+  - `test/contracts/project-development-feedback-verification-command-observation-policy-contracts.test.ts`
+  - `test/contracts/project-development-feedback-continuous-integration-status-pointer-policy-contracts.test.ts`
+  - `test/contracts/project-development-feedback-contract-architecture-cleanup.test.ts`
+- **Public exports:** candidate policy, descriptor, result, audit validators, parsers, builder, and audit; dry-run policy, item, result, audit validators, parsers, builder, and audit; approval gate validators and builder; diff, command observation, and Continuous Integration status readiness validators and audits.
+- **Cleanup risk:** High. Candidate metadata is intentionally not proof evidence. Split work must keep `canBindNow`, `canWriteLedger`, `canCloseObligations`, raw-content, and hash-as-proof flags locked as current behavior requires.
+- **Later split direction:** Move toward `binding-readiness/candidate`, `binding-readiness/dry-run`, `binding-readiness/approval`, and `binding-readiness/readiness-policies`.
+
+## Shadow Binding
+
+- **Current files:**
+  - `src/contracts/proof/project-development-feedback/proof-owned-shadow-binding-record-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/shadow-ledger-binding-integration-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/sidecar-shadow-binding-artifact-contracts/index.ts`
+- **Current tests:**
+  - `test/contracts/project-development-feedback-proof-owned-shadow-binding-record-contracts.test.ts`
+  - `test/contracts/project-development-feedback-shadow-ledger-binding-integration-contracts.test.ts`
+  - `test/contracts/project-development-feedback-sidecar-shadow-binding-artifact-contracts.test.ts`
+  - `test/adapters/project-development-feedback-shadow-binding-builder.test.ts`
+  - `test/adapters/project-development-feedback-shadow-ledger-binding-integration.test.ts`
+  - `test/adapters/project-development-feedback-sidecar-shadow-binding-artifact-output.test.ts`
+- **Public exports:** shadow binding record validators, shadow ledger binding policy and projection validators, sidecar shadow binding artifact validators, parsers, builders, stringifier, and audits.
+- **Cleanup risk:** High. Names are ledger-adjacent, but current output is preview or shadow metadata only.
+- **Later split direction:** Group record, ledger preview, and sidecar artifact metadata under `shadow-binding/record`, `shadow-binding/ledger-preview`, and `shadow-binding/artifact`.
+
+## Guarded Entry
+
+- **Current files:**
+  - `src/contracts/proof/project-development-feedback/guarded-project-development-loop-entry-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/guarded-project-development-loop-entry-contracts/types.ts`
+  - `src/contracts/proof/project-development-feedback/guarded-project-development-loop-entry-contracts/constants.ts`
+  - `src/contracts/proof/project-development-feedback/guarded-project-development-loop-entry-contracts/validators.ts`
+  - `src/contracts/proof/project-development-feedback/guarded-project-development-loop-entry-contracts/parsers.ts`
+  - `src/contracts/proof/project-development-feedback/guarded-project-development-loop-entry-contracts/builders.ts`
+  - `src/contracts/proof/project-development-feedback/guarded-project-development-loop-entry-contracts/audits.ts`
+  - `src/contracts/proof/project-development-feedback/guarded-project-development-command-entry-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/guarded-project-development-command-entry-contracts/types.ts`
+  - `src/contracts/proof/project-development-feedback/guarded-project-development-command-entry-contracts/constants.ts`
+  - `src/contracts/proof/project-development-feedback/guarded-project-development-command-entry-contracts/validators.ts`
+  - `src/contracts/proof/project-development-feedback/guarded-project-development-command-entry-contracts/parsers.ts`
+  - `src/contracts/proof/project-development-feedback/guarded-project-development-command-entry-contracts/builders.ts`
+  - `src/contracts/proof/project-development-feedback/guarded-project-development-command-entry-contracts/audits.ts`
+- **Current tests:**
+  - `test/contracts/project-development-feedback-guarded-project-development-loop-entry-contracts.test.ts`
+  - `test/contracts/project-development-feedback-guarded-project-development-command-entry-contracts.test.ts`
+  - `test/contracts/project-development-feedback-contract-architecture-cleanup.test.ts`
+  - `test/adapters/project-development-feedback-guarded-project-development-loop-entry.test.ts`
+  - `test/adapters/project-development-feedback-guarded-project-development-command-entry.test.ts`
+- **Public exports:** guarded loop policy, stage, repair item, blocked reason, result, audit validators, parsers, builder, and audit; guarded command policy, input, output summary, output, audit validators, parsers, stringifier, builder, and audit.
+- **Cleanup risk:** High. These surfaces aggregate many prior metadata stages and expose command output; they must not become proof completion, command execution, proof artifact writing, or proof evidence.
+- **Later split direction:** Group under `guarded-entry/loop` and `guarded-entry/command`, with compatibility barrels for current paths.
+
+## Controlled Scaffold
+
+- **Current files:**
+  - `src/contracts/proof/project-development-feedback/controlled-active-integration-scaffold/index.ts`
+  - `src/contracts/proof/project-development-feedback/controlled-scaffold-intake-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/controlled-scaffold-runtime-run-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/controlled-scaffold-resume-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/controlled-scaffold-dry-run-packet-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/controlled-scaffold-review-summary-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/controlled-scaffold-metadata-verifier-contracts/index.ts`
+- **Current tests:**
+  - `test/contracts/project-development-feedback-controlled-active-integration-scaffold.test.ts`
+  - `test/contracts/project-development-feedback-controlled-scaffold-contracts.test.ts`
+  - `test/contracts/project-development-feedback-controlled-scaffold-metadata-verifier-contracts.test.ts`
+  - `test/runtime/project-development-feedback-controlled-scaffold-run.test.ts`
+  - `test/policy/project-development-feedback-controlled-scaffold-resume.test.ts`
+  - `test/adapters/project-development-feedback-controlled-scaffold-intake.test.ts`
+  - `test/adapters/project-development-feedback-controlled-scaffold-dry-run-packet.test.ts`
+  - `test/adapters/project-development-feedback-controlled-scaffold-review-summary.test.ts`
+- **Public exports:** scaffold contracts, intake validators, runtime run validators, resume validators, dry-run packet validators, review summary validators, metadata verifier validators, parsers, and pure verifier.
+- **Cleanup risk:** Medium-high. The metadata verifier is metadata-only and cannot finalize completion.
+- **Later split direction:** Keep contracts, runtime run DTOs, policy projection DTOs, adapter packet DTOs, and metadata verifier DTOs separate.
+
+## Source Alignment
+
+- **Current files:**
+  - `src/contracts/proof/project-development-feedback/profile-source-alignment-contracts/index.ts`
+  - `src/contracts/norm-sources/norm-source-contracts.ts`
+  - `norm-sources/software-development-v0/source-pack.json`
+  - `norm-sources/software-development-v0/project-development-profile-source-alignment.json`
+- **Current tests:**
+  - `test/contracts/project-development-profile-source-alignment.test.ts`
+  - `test/contracts/software-development-source-pack.test.ts`
+  - `test/contracts/norm-source-contracts.test.ts`
+- **Public exports:** source alignment proposal validators, parser, link audit, source pack validators, and source pack parser.
+- **Cleanup risk:** Medium. Source packs and alignment audits guide profile work but do not satisfy evidence obligations.
+- **Later split direction:** Keep source pack contracts under `norm-sources` and alignment contracts under project-development feedback `source-alignment`.
+
+## Harnesses
+
+- **Current files:**
+  - `src/contracts/proof/project-development-feedback/exchange-harness.ts`
+  - `src/contracts/proof/project-development-feedback/loop-harness.ts`
+  - `src/contracts/proof/project-development-feedback/adapter-shell-harness.ts`
+  - `src/contracts/proof/project-development-feedback/self-development-dogfood-scenario.ts`
+  - `src/contracts/proof/project-development-feedback/active-integration-decision-gate.ts`
+  - `src/contracts/proof/project-development-feedback/active-integration-design-proposal/index.ts`
+  - `src/contracts/proof/project-development-feedback/active-integration-replay-harness/index.ts`
+  - `src/contracts/proof/project-development-feedback/runtime-safety-readiness-gate/index.ts`
+- **Current tests:**
+  - `test/contracts/project-development-feedback-exchange-harness.test.ts`
+  - `test/contracts/project-development-feedback-loop-harness.test.ts`
+  - `test/contracts/project-development-feedback-adapter-shell-harness.test.ts`
+  - `test/contracts/project-development-feedback-self-development-dogfood-scenario.test.ts`
+  - `test/contracts/project-development-feedback-active-integration-decision-gate.test.ts`
+  - `test/contracts/project-development-feedback-active-integration-design-proposal.test.ts`
+  - `test/contracts/project-development-feedback-active-integration-replay-harness.test.ts`
+  - `test/contracts/project-development-feedback-runtime-safety-readiness-gate.test.ts`
+- **Public exports:** exchange and loop harness runners, adapter shell runner, dogfood scenario runners, decision gate runner, design proposal builder, replay harness runner, and runtime safety readiness gate runner.
+- **Cleanup risk:** Medium. Harness outputs are deterministic metadata and must not be mistaken for production execution.
+- **Later split direction:** Group deterministic harness contracts under `harnesses/exchange`, `harnesses/loop`, `harnesses/adapter-shell`, `harnesses/dogfood`, and `harnesses/replay`.
+
+## Shared Metadata
+
+- **Current files:**
+  - `src/contracts/proof/host-feedback-contracts.ts`
+  - `src/contracts/proof/project-development-feedback-profile-contracts.ts`
+  - `src/contracts/proof/project-development-feedback/adapter-boundary-contracts.ts`
+  - `src/contracts/proof/project-development-feedback/context-budget-policy-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/context-budget-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/packet-builder.ts`
+  - `src/contracts/proof/project-development-feedback/host-adapter-invocation-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/host-resume-protocol-contracts/index.ts`
+- **Current tests:**
+  - `test/contracts/host-feedback-contracts.test.ts`
+  - `test/contracts/project-development-feedback-profile.test.ts`
+  - `test/contracts/project-development-feedback-adapter-boundary-contracts.test.ts`
+  - `test/contracts/project-development-feedback-context-budget-contracts.test.ts`
+  - `test/contracts/project-development-feedback-packet-builder.test.ts`
+  - `test/contracts/project-development-feedback-host-adapter-invocation-contracts.test.ts`
+  - `test/contracts/project-development-feedback-host-resume-protocol-contracts.test.ts`
+- **Public exports:** host feedback packet contracts, feedback profile validators, adapter boundary validators, context budget packet validators and builders, packet builder, host adapter invocation validators, and host resume metadata validators, parsers, projection, and audits.
+- **Cleanup risk:** Medium. These shared contracts are imported by many bounded areas, so path churn can ripple widely.
+- **Later split direction:** Keep shared contracts small and stable; only split after feature-specific areas stop depending on root-level shared files directly.
+
+## Stage 1 Compatibility Rules
+
+- Old module paths remain valid.
+- The domain barrel re-exports existing project-development feedback contract surfaces.
+- `src/contracts/index.ts` remains a compatibility surface.
+- The split modules keep validator, parser, builder, and audit behavior unchanged.
+- No package script, dependency, artifact name, proof truth surface, JSON shape, or proof semantic changes are part of Stage 1.

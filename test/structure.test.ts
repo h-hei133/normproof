@@ -33,7 +33,9 @@ const EXPECTED_TEST_DIRS = [
 
 const PREFERRED_FLAT_FILE_LIMIT = 8;
 
-const FLAT_DIRECTORY_EXCEPTIONS = {} as const;
+const FLAT_DIRECTORY_EXCEPTIONS = {
+  "src/contracts/proof/project-development-feedback": 9
+} as const;
 
 const EXPECTED_CONTRACT_DIRS = [
   "advisory",

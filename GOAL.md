@@ -1,266 +1,123 @@
-# v0.93 Goal: Guarded Project-development Public Command Entry
+# Architecture Cleanup Stage 1: Project-development Feedback Contract Architecture Cleanup
 
-NormProof v0.93 should add a guarded project-development public command entry.
+Clean up the project-development feedback contract layer.
 
-This milestone consumes v0.92 guarded loop entry metadata and exposes the narrowest safe public command for project-development feedback.
+This is a real architecture cleanup step.
 
-It must first reduce the v0.92 repeated observation risk by making the command flow use one consistent observed metadata set.
+Keep behavior unchanged.
 
-It does not bind proof evidence.
+Keep public exports compatible.
 
-It does not write ledger.
+Keep proof truth unchanged.
 
-It does not close obligations.
+## Goal
 
-It does not finalize completion.
+Make project-development feedback contracts easier to review and maintain by introducing bounded contract modules and splitting the highest-pressure contract files.
 
-## Purpose
+## Required Work
 
-v0.92 provides an adapter-level guarded loop entry.
+1. Add a project-development feedback module map:
 
-v0.93 should make that entry usable from a public command while preserving proof boundaries.
+docs/architecture/project-development-feedback-module-map.md
 
-The command should return:
+Map current contract files and tests into these bounded areas:
 
-- guarded loop result
-- guarded loop audit
-- feedback result
-- sidecar shadow artifact output when available
-- repair packet or blocked packet when needed
-
-The command output is still not proof evidence.
-
-## Required Implementation
-
-Add one public command entry and a small command input contract.
-
-Suggested contract path:
-
-src/contracts/proof/project-development-feedback/guarded-project-development-command-entry-contracts/index.ts
-
-Suggested command path:
-
-src/adapters/project-development-feedback/guarded-project-development-command-entry/index.ts
-
-Suggested contract test path:
-
-test/contracts/project-development-feedback-guarded-project-development-command-entry-contracts.test.ts
-
-Suggested command test path:
-
-test/adapters/project-development-feedback-guarded-project-development-command-entry.test.ts
-
-Export the contract public surface from src/contracts/index.ts.
-
-Add one package script for the public command.
-
-Suggested script name:
-
-project-development:guarded-loop
-
-Do not add more than one script.
-
-## Single Observation Requirement
-
-Do not keep the v0.92 repeated observation pattern as the command behavior.
-
-Refactor minimally so the public command uses one consistent observed metadata set for:
-
-- inventory
-- selected evidence read
-- binding candidate
-- feedback
-- dry run
-- approval gate
+- observation
+- evidence handoff
+- binding readiness
 - shadow binding
-- shadow ledger binding
-- sidecar shadow artifact
+- guarded entry
+- controlled scaffold
+- source alignment
+- harnesses
+- shared metadata
 
-Prefer adding a shared internal helper in the v0.92 adapter if needed.
+For each area, include current files, current tests, public exports, cleanup risk, and later split direction.
 
-Do not duplicate v0.83 through v0.92 logic.
+2. Add a project-development feedback contract domain barrel:
 
-## Expected Contract Surface
+src/contracts/proof/project-development-feedback/index.ts
 
-Implement:
+It must re-export existing project-development feedback contract surfaces.
 
-- guardedCommandEntryPolicy
-- guardedCommandEntryInput
-- guardedCommandEntryOutput
-- guardedCommandEntryOutputSummary
-- guardedCommandEntryAudit
-- validators
-- parsers
-- pure audit
+Keep src/contracts/index.ts as the compatibility public surface.
 
-Required input fields:
+No public export may be lost.
 
-- commandRunId
-- loopInput
-- outputMode
-- createdAt
+3. Split these contract modules into smaller internal files while keeping old index.ts paths compatible:
 
-Allowed outputMode values:
+- src/contracts/proof/project-development-feedback/proof-owned-evidence-binding-candidate-contracts/index.ts
+- src/contracts/proof/project-development-feedback/guarded-project-development-loop-entry-contracts/index.ts
+- src/contracts/proof/project-development-feedback/guarded-project-development-command-entry-contracts/index.ts
 
-- stdout_only
-- object_only
+Use this internal shape where practical:
 
-Required output fields:
+- types.ts
+- constants.ts
+- validators.ts
+- parsers.ts
+- builders.ts
+- audits.ts
+- index.ts
 
-- commandRunId
-- guardedLoopEntryResult
-- guardedLoopEntryAudit
-- feedbackResult
-- shadowArtifactName
-- shadowArtifactText
-- repairPacket
-- blockedPacket
-- summary
-- safety
+Keep each old index.ts as the public barrel for that module.
 
-Required safety flags:
+4. Add export compatibility tests.
 
-- publicCommandEntry true
-- guardedEntryOnly true
-- commandOutputOnly true
-- proofEvidence false
-- canBindToProof false
-- canWriteLedger false
-- canCloseObligations false
-- finalProofBinding false
-- finalizationAllowed false
-- rawContentIncluded false
-- rawContentAllowed false
-- selectedReadHashIsProof false
-- shadowBindingIsProofEvidence false
+Suggested test:
 
-## Command Behavior
+test/contracts/project-development-feedback-contract-architecture-cleanup.test.ts
 
-The command should read compact JSON input.
+Test that:
 
-It should emit deterministic JSON output.
+- key exports from the three split modules still work from their old paths
+- key exports work from src/contracts/proof/project-development-feedback/index.ts
+- key exports still work from src/contracts/index.ts
+- validators, parsers, builders, and audits keep the same behavior on focused fixtures
+- the new domain barrel does not import adapters, runtime, engine, core, policy, or manifest
 
-It may print to stdout.
+5. Update docs minimally:
 
-It must not write proof truth artifacts.
+- STRUCTURE.md
+- docs/architecture/current-implementation-system-map.md
+- docs/architecture/project-development-feedback-capability-map.md
+- docs/architecture/project-architecture-cleanup-diagnosis.md if needed
 
-It must not write verdict.json.
-
-It must not write ledger.json.
-
-It must not write context-bundle.json.
-
-It must not execute shell commands.
-
-It must not invoke Continuous Integration.
-
-It must not validate real diff content.
-
-It must not close obligations.
-
-It must not bind proof evidence.
-
-## Output Rules
-
-When guarded status is guarded_continue:
-
-- include shadowArtifactName
-- include shadowArtifactText
-- include empty repair packet
-- include empty blocked packet
-
-When guarded status is guarded_repair:
-
-- include repair packet
-- include repair reason ids
-- include shadow artifact only if safely available
-
-When guarded status is guarded_blocked:
-
-- include blocked packet
-- include blocked reason ids
-- include shadow artifact only if safely available
-
-When guarded status is guarded_failed:
-
-- include audit failure ids
-- do not claim proof success
-- do not include unsafe raw content
-
-## Tests
-
-Add focused tests for:
-
-- central exports
-- validators and parsers
-- command output audit passed and failed
-- public command returns deterministic JSON output for safe fixture input
-- command output contains guarded loop result and audit
-- command output contains sidecar shadow artifact text when available
-- repair packet is returned for missing selected evidence
-- blocked packet is returned for finalization attempt
-- failed output is returned for unsafe metadata
-- single observation behavior is enforced or documented by test-visible stage ids
-- no proof artifact writes
-- no shell command execution hooks
-- no Continuous Integration invocation
-- no real diff validation
-- no ledger writing
-- no obligation closure
-- package script added exactly once
-- existing package scripts preserved
-- selected-read hash is never proof evidence
-- shadow binding metadata is never proof evidence
-- capability map and system map are aligned
-- next direction is guarded project-development runtime integration design
-- benchmark totals remain stable
-- new files and content avoid user specified reserved terms
-
-## Documentation Updates
-
-Update current implementation system map.
-
-Add v0.93 to the project-development chain.
-
-Update capability map.
-
-Mark guarded project-development public command entry implemented.
-
-State clearly that v0.93 exposes a narrow public command entry.
-
-Keep proof-owned evidence binding not implemented.
-
-Keep ledger writing not implemented.
-
-Keep obligation closure not implemented.
-
-Keep production active runtime loop not implemented.
-
-Update the next direction to guarded project-development runtime integration design.
-
-Update README.md and STRUCTURE.md only if needed.
+Document that Stage 1 started contract architecture cleanup and preserved behavior.
 
 ## Boundaries
 
-Do not add real proof binding.
+Do not change JSON shapes.
 
-Do not write verdict.json.
+Do not change validator behavior.
 
-Do not write ledger.json.
+Do not change parser behavior.
 
-Do not write context-bundle.json.
+Do not change builder behavior.
 
-Do not execute shell commands.
+Do not change audit behavior.
 
-Do not invoke Continuous Integration.
+Do not move adapter files.
 
-Do not validate real diff content.
+Do not move tests yet.
 
-Do not read extra files beyond compact command input and existing selected evidence reader behavior.
+Do not change package.json.
 
-Do not add more than one package script.
+Do not add scripts.
 
-Do not change v0.83 through v0.92 semantics except the single observation refactor needed by this command.
+Do not add dependencies.
+
+Do not change artifact names.
+
+Do not change verdict.json or ledger.json proof truth.
+
+Do not bind proof evidence.
+
+Do not write ledger.
+
+Do not close obligations.
+
+Do not start production active runtime loop.
 
 Do not add large dependency.
 
@@ -269,10 +126,12 @@ Do not add large dependency.
 Run:
 
 - npm run typecheck
+- npm test -- test/contracts/project-development-feedback-contract-architecture-cleanup.test.ts
+- npm test -- test/contracts/current-implementation-system-map.test.ts test/contracts/project-development-feedback-capability-map.test.ts
 - npm test
 - npm run benchmark:run
 - npm run benchmark:cross-domain
 - git diff --check
 - git diff --cached --check
 
-Commit only after all checks pass.
+Commit after all checks pass.
