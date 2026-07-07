@@ -160,6 +160,17 @@ function requireHostActions(data: unknown, name: string): RuntimeAdmissionHostAc
   return data.map((entry, index) => requireHostAction(entry, `${name}[${index}]`));
 }
 
+function expectedHostActions(status: RuntimeAdmissionStatus): RuntimeAdmissionHostAction[] {
+  if (status === "continue") return ["continue_allowed"];
+  if (status === "repair") return ["repair_required"];
+  if (status === "blocked") return ["stop_required"];
+  return ["failure_review_required"];
+}
+
+function requireHostActionsForStatus(actions: RuntimeAdmissionHostAction[], status: RuntimeAdmissionStatus, name: string): void {
+  if (JSON.stringify(actions) !== JSON.stringify(expectedHostActions(status))) throw new Error(`${name} must match admissionStatus`);
+}
+
 function requireDeniedSignal(data: unknown, name: string): RuntimeAdmissionDeniedProofSignal {
   if ((DENIED_PROOF_SIGNALS as readonly unknown[]).includes(data)) return data as RuntimeAdmissionDeniedProofSignal;
   throw new Error(`${name} must be supported denied proof signal`);
@@ -315,6 +326,7 @@ export function validateRuntimeAdmissionEnvelope(data: unknown): RuntimeAdmissio
   const shadowArtifactAvailable = requireBoolean(obj.shadowArtifactAvailable, "RuntimeAdmissionEnvelope.shadowArtifactAvailable");
   const expectedAdmissionStatus = sourceGuardedStatus === "guarded_continue" ? "continue" : sourceGuardedStatus === "guarded_repair" ? "repair" : sourceGuardedStatus === "guarded_blocked" ? "blocked" : "failed";
   if (admissionStatus !== expectedAdmissionStatus) throw new Error("RuntimeAdmissionEnvelope.admissionStatus must match sourceGuardedStatus");
+  requireHostActionsForStatus(requiredHostActions, admissionStatus, "RuntimeAdmissionEnvelope.requiredHostActions");
   if (allowedHostSignals.admissionStatus !== admissionStatus) throw new Error("RuntimeAdmissionEnvelope.allowedHostSignals.admissionStatus mismatch");
   if (allowedHostSignals.nextAction !== nextAction) throw new Error("RuntimeAdmissionEnvelope.allowedHostSignals.nextAction mismatch");
   if (JSON.stringify(allowedHostSignals.repairIds) !== JSON.stringify(repairIds)) throw new Error("RuntimeAdmissionEnvelope.allowedHostSignals.repairIds mismatch");
@@ -322,6 +334,7 @@ export function validateRuntimeAdmissionEnvelope(data: unknown): RuntimeAdmissio
   if (JSON.stringify(allowedHostSignals.stageIds) !== JSON.stringify(stageIds)) throw new Error("RuntimeAdmissionEnvelope.allowedHostSignals.stageIds mismatch");
   if (allowedHostSignals.shadowArtifactAvailable !== shadowArtifactAvailable) throw new Error("RuntimeAdmissionEnvelope.allowedHostSignals.shadowArtifactAvailable mismatch");
   if (summary.admissionStatus !== admissionStatus) throw new Error("RuntimeAdmissionEnvelope.summary.admissionStatus mismatch");
+  requireHostActionsForStatus(summary.requiredHostActions, admissionStatus, "RuntimeAdmissionEnvelope.summary.requiredHostActions");
   if (summary.repairIdCount !== repairIds.length) throw new Error("RuntimeAdmissionEnvelope.summary.repairIdCount mismatch");
   if (summary.blockedIdCount !== blockedIds.length) throw new Error("RuntimeAdmissionEnvelope.summary.blockedIdCount mismatch");
   if (summary.stageIdCount !== Object.keys(stageIds).length) throw new Error("RuntimeAdmissionEnvelope.summary.stageIdCount mismatch");

@@ -368,4 +368,22 @@ describe("v0.94 - runtime admission envelope contracts", () => {
       })
     ).toThrow(/denied proof signals/);
   });
+
+  it("rejects required host actions that do not match admission status", () => {
+    const envelope = buildRuntimeAdmissionEnvelope(runtimePolicy(), runtimeInput());
+
+    expect(() =>
+      validateRuntimeAdmissionEnvelope({
+        ...envelope,
+        requiredHostActions: ["repair_required"],
+        summary: { ...envelope.summary, requiredHostActions: ["repair_required"] }
+      })
+    ).toThrow(/requiredHostActions must match admissionStatus/);
+    expect(() =>
+      validateRuntimeAdmissionEnvelope({
+        ...envelope,
+        summary: { ...envelope.summary, requiredHostActions: ["repair_required"] }
+      })
+    ).toThrow(/summary.requiredHostActions must match admissionStatus/);
+  });
 });

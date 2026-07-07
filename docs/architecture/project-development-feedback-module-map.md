@@ -120,17 +120,27 @@ Proof truth remains unchanged: `verdict.json` and `ledger.json` are proof truth 
   - `src/contracts/proof/project-development-feedback/runtime-admission-envelope-contracts/parsers.ts`
   - `src/contracts/proof/project-development-feedback/runtime-admission-envelope-contracts/builders.ts`
   - `src/contracts/proof/project-development-feedback/runtime-admission-envelope-contracts/audits.ts`
+  - `src/adapters/project-development-feedback/agent-work-packet/index.ts`
+  - `src/contracts/proof/project-development-feedback/agent-work-packet-contracts/index.ts`
+  - `src/contracts/proof/project-development-feedback/agent-work-packet-contracts/types.ts`
+  - `src/contracts/proof/project-development-feedback/agent-work-packet-contracts/constants.ts`
+  - `src/contracts/proof/project-development-feedback/agent-work-packet-contracts/validators.ts`
+  - `src/contracts/proof/project-development-feedback/agent-work-packet-contracts/parsers.ts`
+  - `src/contracts/proof/project-development-feedback/agent-work-packet-contracts/builders.ts`
+  - `src/contracts/proof/project-development-feedback/agent-work-packet-contracts/audits.ts`
 - **Current tests:**
   - `test/contracts/project-development-feedback-guarded-project-development-loop-entry-contracts.test.ts`
   - `test/contracts/project-development-feedback-guarded-project-development-command-entry-contracts.test.ts`
   - `test/contracts/project-development-feedback-runtime-admission-envelope-contracts.test.ts`
+  - `test/contracts/project-development-feedback-agent-work-packet-contracts.test.ts`
   - `test/contracts/project-development-feedback-contract-architecture-cleanup.test.ts`
   - `test/adapters/project-development-feedback-guarded-project-development-loop-entry.test.ts`
   - `test/adapters/project-development-feedback-guarded-project-development-command-entry.test.ts`
   - `test/adapters/project-development-feedback-runtime-admission-envelope.test.ts`
-- **Public exports:** guarded loop policy, stage, repair item, blocked reason, result, audit validators, parsers, builder, and audit; guarded command policy, input, output summary, output, audit validators, parsers, stringifier, builder, and audit; runtime admission envelope policy, input, envelope, summary, audit validators, parsers, builder, and audit.
-- **Cleanup risk:** High. These surfaces aggregate many prior metadata stages and expose command output or runtime admission metadata; they must not become proof completion, command execution, proof artifact writing, or proof evidence.
-- **Later split direction:** Group under `guarded-entry/loop`, `guarded-entry/command`, and `guarded-entry/runtime-admission`, with compatibility barrels for current paths.
+  - `test/adapters/project-development-feedback-agent-work-packet.test.ts`
+- **Public exports:** guarded loop policy, stage, repair item, blocked reason, result, audit validators, parsers, builder, and audit; guarded command policy, input, output summary, output, audit validators, parsers, stringifier, builder, and audit; runtime admission envelope policy, input, envelope, summary, audit validators, parsers, builder, and audit; agent work packet policy, input, packet, prompt projection, audit validators, parsers, builders, and audit.
+- **Cleanup risk:** High. These surfaces aggregate many prior metadata stages and expose command output, runtime admission metadata, agent work packet metadata, or prompt projection metadata; they must not become proof completion, command execution, agent execution, proof artifact writing, or proof evidence.
+- **Later split direction:** Group under `guarded-entry/loop`, `guarded-entry/command`, `guarded-entry/runtime-admission`, and `agent-work/packet-projection`, with compatibility barrels for current paths.
 
 ## Controlled Scaffold
 

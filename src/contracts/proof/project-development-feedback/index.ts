@@ -5,6 +5,7 @@ export * from "./active-integration-design-proposal/index.js";
 export * from "./active-integration-replay-harness/index.js";
 export * from "./adapter-boundary-contracts.js";
 export * from "./adapter-shell-harness.js";
+export * from "./agent-work-packet-contracts/index.js";
 export * from "./context-budget-contracts/index.js";
 export * from "./context-budget-policy-contracts/index.js";
 export * from "./continuous-integration-status-pointer-policy-contracts/index.js";
