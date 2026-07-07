@@ -321,6 +321,17 @@ describe("v0.95 - agent work packet contracts", () => {
     for (const status of packet.allowedResultStatuses) expect(first.promptText).toContain(status);
   });
 
+  it("rejects prompt projections whose hash does not match prompt text", () => {
+    const projection = buildAgentPromptProjection(buildAgentWorkPacket(agentPolicy(), agentInput()));
+
+    expect(() =>
+      validateAgentPromptProjection({
+        ...projection,
+        promptHashValue: "0".repeat(64)
+      })
+    ).toThrow("promptHashValue must match promptText");
+  });
+
   it("keeps all proof boundary flags false and fails audit for unsafe boundary flags", () => {
     const policy = agentPolicy();
     const packet = buildAgentWorkPacket(policy, agentInput());

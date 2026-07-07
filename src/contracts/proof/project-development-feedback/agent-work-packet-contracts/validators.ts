@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   AGENT_RESULT_STATUSES,
   AGENT_PACKET_STATUSES,
@@ -284,12 +285,15 @@ export function validateAgentPromptProjection(data: unknown): AgentPromptProject
   const promptHashValue = requireStr(obj.promptHashValue, "AgentPromptProjection.promptHashValue");
   if (!/^[a-f0-9]{64}$/.test(promptHashValue)) throw new Error("AgentPromptProjection.promptHashValue must be a sha256 hex digest");
   if (obj.promptHashStrategy !== "sha256") throw new Error("AgentPromptProjection.promptHashStrategy must be sha256");
+  const promptText = requireStr(obj.promptText, "AgentPromptProjection.promptText");
+  const expectedPromptHashValue = createHash("sha256").update(promptText, "utf8").digest("hex");
+  if (promptHashValue !== expectedPromptHashValue) throw new Error("AgentPromptProjection.promptHashValue must match promptText");
   return {
     contract: requireContract(obj.contract, "AgentPromptProjection.contract"),
     version: requireVersion(obj.version, "AgentPromptProjection.version"),
     projectionId: requireCompactId(obj.projectionId, "AgentPromptProjection.projectionId"),
     packetId: requireCompactId(obj.packetId, "AgentPromptProjection.packetId"),
-    promptText: requireStr(obj.promptText, "AgentPromptProjection.promptText"),
+    promptText,
     promptHashStrategy: "sha256",
     promptHashValue,
     promptDerivedFromPacket: requireTrue(obj.promptDerivedFromPacket, "AgentPromptProjection.promptDerivedFromPacket"),

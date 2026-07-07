@@ -16,13 +16,21 @@ export const RAW_CONTENT_CARRIER_KEYS = new Set(["rawContent", "rawText", "rawBo
 export const AGENT_PACKET_STATUSES = ["ready_for_agent", "repair_packet_ready", "blocked_packet", "failed_packet"] as const;
 export const AGENT_RESULT_STATUSES = ["completed", "partially_completed", "needs_repair", "blocked", "failed"] as const;
 export const REQUIRED_AGENT_RESULT_FIELDS = [
+  "contract",
+  "version",
+  "resultId",
+  "packetId",
   "status",
   "summary",
   "changedPaths",
   "evidenceReturns",
   "verificationClaims",
   "blockedReasons",
-  "repairRequests"
+  "repairRequests",
+  "createdAt",
+  "currentBehaviorUnchanged",
+  "proofSurfaceBehaviorUnchanged",
+  "noRuntimeProofBehavior"
 ] as const;
 
 export const PROOF_BOUNDARY_KEYS = new Set([

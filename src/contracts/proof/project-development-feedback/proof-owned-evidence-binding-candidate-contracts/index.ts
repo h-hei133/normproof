@@ -7,6 +7,7 @@ export type {
   ProofOwnedEvidenceBindingCandidateResultStatus,
   ProofOwnedEvidenceBindingCandidateAuditStatus,
   ProofOwnedEvidenceBindingCandidateBlockedReason,
+  SelectedEvidenceReaderResultShape,
   ProofOwnedEvidenceBindingCandidatePolicy,
   ProofOwnedEvidenceBindingCandidateDescriptor,
   ProofOwnedEvidenceBindingCandidateResult,
@@ -14,13 +15,16 @@ export type {
 } from "./types.js";
 export {
   PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_BINDING_CANDIDATE_VERSION,
-  PROOF_OWNED_EVIDENCE_BINDING_CANDIDATE_CONTRACT_NAME
+  PROOF_OWNED_EVIDENCE_BINDING_CANDIDATE_CONTRACT_NAME,
+  PROJECT_DEVELOPMENT_FEEDBACK_SELECTED_EVIDENCE_READER_ADAPTER_VERSION,
+  SELECTED_EVIDENCE_READER_ADAPTER_CONTRACT_NAME
 } from "./constants.js";
 export {
   validateProofOwnedEvidenceBindingCandidatePolicy,
   validateProofOwnedEvidenceBindingCandidateDescriptor,
   validateProofOwnedEvidenceBindingCandidateResult,
-  validateProofOwnedEvidenceBindingCandidateAuditResult
+  validateProofOwnedEvidenceBindingCandidateAuditResult,
+  validateSelectedEvidenceReaderResultShape
 } from "./validators.js";
 export {
   parseProofOwnedEvidenceBindingCandidatePolicyText,
