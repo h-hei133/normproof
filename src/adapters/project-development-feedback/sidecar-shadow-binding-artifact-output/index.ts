@@ -23,10 +23,12 @@ export type ProjectDevelopmentSidecarShadowBindingArtifactOutputInput = {
   shadowBindingAudit: ProofOwnedShadowBindingAuditResult;
   shadowLedgerBindingResult: ShadowLedgerBindingResult;
   shadowLedgerBindingAudit: ShadowLedgerBindingAuditResult;
+  artifactCreatedAt: string;
 };
 
 export type ProjectDevelopmentSidecarShadowBindingArtifactOutput = {
   artifactName: typeof import("../../../contracts/proof/project-development-feedback/sidecar-shadow-binding-artifact-contracts/index.js").SIDECAR_SHADOW_BINDING_ARTIFACT_NAME;
+  artifactCreatedAt: string;
   artifact: SidecarShadowBindingArtifact;
   artifactText: string;
   artifactAudit: SidecarShadowBindingArtifactAuditResult;
@@ -41,12 +43,14 @@ export function buildProjectDevelopmentSidecarShadowBindingArtifactOutput(
       input.shadowBindingResult,
       input.shadowBindingAudit,
       input.shadowLedgerBindingResult,
-      input.shadowLedgerBindingAudit
+      input.shadowLedgerBindingAudit,
+      input.artifactCreatedAt
     )
   );
   const artifactAudit = validateSidecarShadowBindingArtifactAuditResult(auditSidecarShadowBindingArtifact(input.policy, artifact));
   return {
     artifactName: artifact.artifactName,
+    artifactCreatedAt: artifact.artifactCreatedAt,
     artifact,
     artifactText: stringifySidecarShadowBindingArtifact(artifact),
     artifactAudit

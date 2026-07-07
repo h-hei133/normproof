@@ -308,7 +308,14 @@ function shadowLedgerBindingAudit(): ShadowLedgerBindingAuditResult {
 }
 
 function buildArtifact(): SidecarShadowBindingArtifact {
-  return buildSidecarShadowBindingArtifact(policy(), shadowBindingResult(), shadowBindingAudit(), shadowLedgerBindingResult(), shadowLedgerBindingAudit());
+  return buildSidecarShadowBindingArtifact(
+    policy(),
+    shadowBindingResult(),
+    shadowBindingAudit(),
+    shadowLedgerBindingResult(),
+    shadowLedgerBindingAudit(),
+    CREATED_AT
+  );
 }
 
 describe("v0.91 - sidecar shadow binding artifact contracts", () => {
@@ -327,6 +334,7 @@ describe("v0.91 - sidecar shadow binding artifact contracts", () => {
     const artifact = buildArtifact();
     expect(artifact.contract).toBe(SIDECAR_SHADOW_BINDING_ARTIFACT_CONTRACT_NAME);
     expect(artifact.artifactName).toBe(SIDECAR_SHADOW_BINDING_ARTIFACT_NAME);
+    expect(artifact.artifactCreatedAt).toBe(CREATED_AT);
     expect(artifact.summary.shadowRecordBuckets.readyRecordIds).toEqual(["shadow_record_a"]);
     expect(artifact.summary.previewItemBuckets.wouldSatisfyItemIds).toEqual(["shadow_ledger_item_a"]);
     expect(artifact.summary.wouldSatisfyObligationIds).toEqual(["obligation_git_status_after"]);
@@ -351,7 +359,7 @@ describe("v0.91 - sidecar shadow binding artifact contracts", () => {
 
     expect(validateSidecarShadowBindingArtifactPolicy(policy()).artifactOnly).toBe(true);
     expect(validateSidecarShadowBindingArtifactSummary(artifact.summary).previewItemBuckets.wouldSatisfyItemIds).toEqual(["shadow_ledger_item_a"]);
-    expect(validateSidecarShadowBindingArtifact(artifact).artifactName).toBe(SIDECAR_SHADOW_BINDING_ARTIFACT_NAME);
+    expect(validateSidecarShadowBindingArtifact(artifact).artifactCreatedAt).toBe(CREATED_AT);
     expect(validateSidecarShadowBindingArtifactAuditResult(audit).status).toBe("passed");
     expect(parseSidecarShadowBindingArtifactPolicyText(JSON.stringify(policy())).policyId).toBe("sidecar_shadow_binding_artifact_policy_v091");
     expect(parseSidecarShadowBindingArtifactSummaryText(JSON.stringify(artifact.summary)).wouldSatisfyObligationIds).toEqual(["obligation_git_status_after"]);
@@ -376,9 +384,14 @@ describe("v0.91 - sidecar shadow binding artifact contracts", () => {
         proofEvidence: true
       }
     };
+    const invalidTimestamp = {
+      ...artifact,
+      artifactCreatedAt: "not_an_iso_timestamp"
+    };
 
     expect(() => validateSidecarShadowBindingArtifact(driftedSummary)).toThrow(/wouldSatisfyObligationIds mismatch/);
     expect(() => validateSidecarShadowBindingArtifact(unsafe)).toThrow(/proofEvidence/);
+    expect(() => validateSidecarShadowBindingArtifact(invalidTimestamp)).toThrow(/artifactCreatedAt/);
   });
 
   it("audits summary drift, raw carriers, and proof-boundary flag violations", () => {

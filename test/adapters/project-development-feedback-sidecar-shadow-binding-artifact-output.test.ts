@@ -286,10 +286,13 @@ describe("project-development sidecar shadow binding artifact output adapter", (
       shadowBindingResult: shadowBindingResult(),
       shadowBindingAudit: shadowBindingAudit(),
       shadowLedgerBindingResult: shadowLedgerBindingResult(),
-      shadowLedgerBindingAudit: shadowLedgerBindingAudit()
+      shadowLedgerBindingAudit: shadowLedgerBindingAudit(),
+      artifactCreatedAt: CREATED_AT
     });
 
     expect(output.artifactName).toBe(SIDECAR_SHADOW_BINDING_ARTIFACT_NAME);
+    expect(output.artifactCreatedAt).toBe(CREATED_AT);
+    expect(output.artifact.artifactCreatedAt).toBe(CREATED_AT);
     expect(output.artifact.contract).toBe(SIDECAR_SHADOW_BINDING_ARTIFACT_CONTRACT_NAME);
     expect(output.artifact.summary.previewItemBuckets.wouldSatisfyItemIds).toEqual(["shadow_ledger_item_a"]);
     expect(output.artifactAudit.status).toBe("passed");
@@ -304,7 +307,8 @@ describe("project-development sidecar shadow binding artifact output adapter", (
         shadowBindingResult: { ...shadowBindingResult(), readyRecordIds: [] },
         shadowBindingAudit: shadowBindingAudit(),
         shadowLedgerBindingResult: shadowLedgerBindingResult(),
-        shadowLedgerBindingAudit: shadowLedgerBindingAudit()
+        shadowLedgerBindingAudit: shadowLedgerBindingAudit(),
+        artifactCreatedAt: CREATED_AT
       })
     ).toThrow(/readyRecordIds mismatch/);
   });

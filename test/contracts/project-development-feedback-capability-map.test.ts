@@ -69,6 +69,10 @@ import {
   type SidecarShadowBindingArtifactAuditResult,
   type SidecarShadowBindingArtifactPolicy,
   type SidecarShadowBindingArtifactSummary,
+  type GuardedLoopEntryAudit,
+  type GuardedLoopEntryPolicy,
+  type GuardedLoopEntryResult,
+  type GuardedLoopEntryStageSummary,
   type RepairInstruction,
   type WorkspaceObservationDryRunResult,
   type WorkspaceObservationInventoryItem,
@@ -141,6 +145,10 @@ type _SidecarShadowBindingArtifactPolicyExport = HasExport<SidecarShadowBindingA
 type _SidecarShadowBindingArtifactSummaryExport = HasExport<SidecarShadowBindingArtifactSummary>;
 type _SidecarShadowBindingArtifactExport = HasExport<SidecarShadowBindingArtifact>;
 type _SidecarShadowBindingArtifactAuditResultExport = HasExport<SidecarShadowBindingArtifactAuditResult>;
+type _GuardedLoopEntryPolicyExport = HasExport<GuardedLoopEntryPolicy>;
+type _GuardedLoopEntryStageSummaryExport = HasExport<GuardedLoopEntryStageSummary>;
+type _GuardedLoopEntryResultExport = HasExport<GuardedLoopEntryResult>;
+type _GuardedLoopEntryAuditExport = HasExport<GuardedLoopEntryAudit>;
 type _ProjectDevelopmentControlledActiveIntegrationScaffoldResultExport =
   HasExport<ProjectDevelopmentControlledActiveIntegrationScaffoldResult>;
 type _ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResultExport = HasExport<ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult>;
@@ -240,6 +248,7 @@ const IMPLEMENTED_CAPABILITIES = [
   "shadow binding builder",
   "shadow ledger binding integration",
   "sidecar shadow binding artifact output",
+  "guarded project-development loop entry",
   "proof-owned evidence pointer handoff contract",
   "proof-owned evidence pointer handoff builder",
   "proof-owned evidence pointer handoff audit",
@@ -389,6 +398,7 @@ describe("project-development feedback capability map", () => {
     expect(map).toContain("proof-owned binding dry run");
     expect(map).toContain("proof-owned shadow binding record");
     expect(map).toContain("shadow ledger binding integration");
+    expect(map).toContain("guarded project-development loop entry");
     expect(map).toContain("selected-read hash metadata as proof evidence");
     expect(map).toContain("candidate metadata as proof evidence");
     expect(map).toContain("dry-run metadata as proof evidence");
@@ -519,6 +529,12 @@ describe("project-development feedback capability map", () => {
       "stringifySidecarShadowBindingArtifact",
       "buildSidecarShadowBindingArtifact",
       "auditSidecarShadowBindingArtifact",
+      "validateGuardedLoopEntryPolicy",
+      "validateGuardedLoopEntryStageSummary",
+      "validateGuardedLoopEntryResult",
+      "validateGuardedLoopEntryAudit",
+      "buildGuardedLoopEntryResult",
+      "auditGuardedLoopEntryResult",
       "runProjectDevelopmentActiveIntegrationReplayHarness",
       "runProjectDevelopmentRuntimeSafetyReadinessGate",
       "runProjectDevelopmentControlledActiveIntegrationScaffold",
@@ -561,6 +577,7 @@ describe("project-development feedback capability map", () => {
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_BINDING_CANDIDATE_VERSION).toBe("0.85");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_SHADOW_LEDGER_BINDING_INTEGRATION_VERSION).toBe("0.90");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_SIDECAR_SHADOW_BINDING_ARTIFACT_VERSION).toBe("0.91");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_LOOP_ENTRY_VERSION).toBe("0.92");
   });
 
   it("keeps the project-development feedback profile owning path corrected and present", async () => {

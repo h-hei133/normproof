@@ -21,6 +21,7 @@ export const sidecarShadowBindingArtifactSummary = "sidecarShadowBindingArtifact
 export const sidecarShadowBindingArtifactAudit = "sidecarShadowBindingArtifactAudit" as const;
 
 const COMPACT_IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
+const ISO_TIMESTAMP_WITH_TZ = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})$/;
 const RAW_CONTENT_CARRIER_KEYS = new Set(["rawContent", "rawText", "rawBody", "commandOutput", "diffContent", "fileBody", "evidenceContent"]);
 
 export type SidecarShadowBindingArtifactAuditStatus = "passed" | "failed";
@@ -106,6 +107,7 @@ export type SidecarShadowBindingArtifact = BoundaryFlags &
     resultId: string;
     policyId: string;
     artifactName: typeof SIDECAR_SHADOW_BINDING_ARTIFACT_NAME;
+    artifactCreatedAt: string;
     shadowBindingResult: ProofOwnedShadowBindingResult;
     shadowBindingAudit: ProofOwnedShadowBindingAuditResult;
     shadowLedgerBindingResult: ShadowLedgerBindingResult;
@@ -218,6 +220,7 @@ const ARTIFACT_KEYS = new Set([
   "resultId",
   "policyId",
   "artifactName",
+  "artifactCreatedAt",
   "shadowBindingResult",
   "shadowBindingAudit",
   "shadowLedgerBindingResult",
@@ -289,6 +292,12 @@ function requireStr(data: unknown, name: string): string {
 function requireCompactId(data: unknown, name: string): string {
   const value = requireStr(data, name);
   if (!COMPACT_IDENTIFIER.test(value)) throw new Error(`${name} must be compact id`);
+  return value;
+}
+
+function requireIsoTimestamp(data: unknown, name: string): string {
+  const value = requireStr(data, name);
+  if (!ISO_TIMESTAMP_WITH_TZ.test(value) || Number.isNaN(Date.parse(value))) throw new Error(`${name} must be ISO timestamp`);
   return value;
 }
 
@@ -632,6 +641,7 @@ export function validateSidecarShadowBindingArtifact(data: unknown): SidecarShad
     resultId: requireCompactId(obj.resultId, "SidecarShadowBindingArtifact.resultId"),
     policyId: requireCompactId(obj.policyId, "SidecarShadowBindingArtifact.policyId"),
     artifactName: requireArtifactName(obj.artifactName, "SidecarShadowBindingArtifact.artifactName"),
+    artifactCreatedAt: requireIsoTimestamp(obj.artifactCreatedAt, "SidecarShadowBindingArtifact.artifactCreatedAt"),
     shadowBindingResult,
     shadowBindingAudit,
     shadowLedgerBindingResult,
@@ -695,7 +705,8 @@ export function buildSidecarShadowBindingArtifact(
   shadowBindingResultData: unknown,
   shadowBindingAuditData: unknown,
   shadowLedgerBindingResultData: unknown,
-  shadowLedgerBindingAuditData: unknown
+  shadowLedgerBindingAuditData: unknown,
+  artifactCreatedAtData: unknown
 ): SidecarShadowBindingArtifact {
   const policy = validateSidecarShadowBindingArtifactPolicy(policyData);
   const shadowBindingResult = validateProofOwnedShadowBindingResult(shadowBindingResultData);
@@ -708,6 +719,7 @@ export function buildSidecarShadowBindingArtifact(
     resultId: `${shadowLedgerBindingResult.resultId}_sidecar_shadow_artifact`,
     policyId: policy.policyId,
     artifactName: SIDECAR_SHADOW_BINDING_ARTIFACT_NAME,
+    artifactCreatedAt: requireIsoTimestamp(artifactCreatedAtData, "SidecarShadowBindingArtifact.artifactCreatedAt"),
     shadowBindingResult,
     shadowBindingAudit,
     shadowLedgerBindingResult,
