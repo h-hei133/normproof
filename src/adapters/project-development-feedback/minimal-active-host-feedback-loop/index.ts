@@ -4,7 +4,8 @@ import {
 import {
   observeSelectedEvidenceReads,
   type SelectedEvidenceReaderAdapterPolicy,
-  type SelectedEvidenceReaderRequest
+  type SelectedEvidenceReaderRequest,
+  type SelectedEvidenceReaderResult
 } from "../selected-evidence-reader-adapter/index.js";
 import {
   auditProofOwnedEvidenceBindingCandidates,
@@ -27,7 +28,8 @@ import {
 } from "../../../contracts/proof/project-development-feedback/proof-owned-evidence-pointer-handoff-contracts/index.js";
 import {
   type ReadOnlyWorkspaceInventoryAdapterPolicy,
-  type ReadOnlyWorkspaceInventoryAdapterRequest
+  type ReadOnlyWorkspaceInventoryAdapterRequest,
+  type ReadOnlyWorkspaceInventoryAdapterResult
 } from "../../../contracts/proof/project-development-feedback/read-only-workspace-inventory-adapter-contracts/index.js";
 import {
   type VerificationCommandReadinessResult
@@ -110,6 +112,13 @@ export type MinimalActiveHostFeedbackLoopResult = {
   currentBehaviorUnchanged: true;
   proofSurfaceBehaviorUnchanged: true;
   noRuntimeProofBehavior: true;
+};
+
+export type MinimalActiveHostFeedbackObservedMetadata = {
+  inventoryResult: ReadOnlyWorkspaceInventoryAdapterResult;
+  selectedReadResult: SelectedEvidenceReaderResult;
+  candidateResult: ProofOwnedEvidenceBindingCandidateResult;
+  candidateAuditStatus: ProofOwnedEvidenceBindingCandidateAuditStatus;
 };
 
 const COMPACT_IDENTIFIER = /^[a-z][a-z0-9_-]*$/;
@@ -237,6 +246,10 @@ function failedInputResult(input: MinimalActiveHostFeedbackLoopInput): MinimalAc
   ]);
 }
 
+export function buildMinimalActiveHostFeedbackLoopFailedResult(input: MinimalActiveHostFeedbackLoopInput): MinimalActiveHostFeedbackLoopResult {
+  return failedInputResult(input);
+}
+
 function repairReasonForCandidate(candidate: ProofOwnedEvidenceBindingCandidateDescriptor): MinimalActiveHostFeedbackRepairReason {
   switch (candidate.blockedReason) {
     case "selected_read_absent":
@@ -316,6 +329,37 @@ function nextActionForStatus(status: MinimalActiveHostFeedbackLoopStatus): Minim
   return "stop";
 }
 
+export function buildMinimalActiveHostFeedbackLoopResultFromObservedMetadata(
+  input: MinimalActiveHostFeedbackLoopInput,
+  observed: MinimalActiveHostFeedbackObservedMetadata
+): MinimalActiveHostFeedbackLoopResult {
+  let validated: ReturnType<typeof validateLoopInput>;
+  try {
+    validated = validateLoopInput(input);
+  } catch {
+    return failedInputResult(input);
+  }
+
+  try {
+    const status = deriveStatus(validated.hostStepKind, observed.candidateResult, observed.candidateAuditStatus);
+    const repairItems = repairItemsForCandidates(observed.candidateResult);
+    const feedbackRepairItems =
+      status === "continue_allowed"
+        ? []
+        : repairItems.length > 0
+          ? repairItems
+          : failedInputResult(input).repairItems;
+    return resultShell(input, status, nextActionForStatus(status), feedbackRepairItems, {
+      inventoryResultId: observed.inventoryResult.resultId,
+      selectedReadResultId: observed.selectedReadResult.resultId,
+      candidateResultId: observed.candidateResult.resultId,
+      candidateAuditStatus: observed.candidateAuditStatus
+    });
+  } catch {
+    return failedInputResult(input);
+  }
+}
+
 export async function runMinimalActiveHostFeedbackLoop(input: MinimalActiveHostFeedbackLoopInput): Promise<MinimalActiveHostFeedbackLoopResult> {
   let validated: ReturnType<typeof validateLoopInput>;
   try {
@@ -360,18 +404,10 @@ export async function runMinimalActiveHostFeedbackLoop(input: MinimalActiveHostF
       inventoryResult,
       selectedReadResult
     );
-    const status = deriveStatus(validated.hostStepKind, candidateResult, candidateAudit.status);
-    const repairItems = repairItemsForCandidates(candidateResult);
-    const feedbackRepairItems =
-      status === "continue_allowed"
-        ? []
-        : repairItems.length > 0
-          ? repairItems
-          : failedInputResult(input).repairItems;
-    return resultShell(input, status, nextActionForStatus(status), feedbackRepairItems, {
-      inventoryResultId: inventoryResult.resultId,
-      selectedReadResultId: selectedReadResult.resultId,
-      candidateResultId: candidateResult.resultId,
+    return buildMinimalActiveHostFeedbackLoopResultFromObservedMetadata(input, {
+      inventoryResult,
+      selectedReadResult,
+      candidateResult,
       candidateAuditStatus: candidateAudit.status
     });
   } catch {

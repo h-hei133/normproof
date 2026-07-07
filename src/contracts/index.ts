@@ -737,6 +737,38 @@ export {
 } from "./proof/project-development-feedback/guarded-project-development-loop-entry-contracts/index.js";
 
 export {
+  PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_COMMAND_ENTRY_VERSION,
+  GUARDED_PROJECT_DEVELOPMENT_COMMAND_ENTRY_CONTRACT_NAME,
+  guardedCommandEntryPolicy,
+  guardedCommandEntryInput,
+  guardedCommandEntryOutput,
+  guardedCommandEntryOutputSummary,
+  guardedCommandEntryAudit,
+  type GuardedCommandEntryOutputMode,
+  type GuardedCommandEntryPacketStatus,
+  type GuardedCommandEntryAuditStatus,
+  type GuardedCommandEntryPolicy,
+  type GuardedCommandEntryInput,
+  type GuardedCommandEntryPacket,
+  type GuardedCommandEntryOutputSummary,
+  type GuardedCommandEntryOutput,
+  type GuardedCommandEntryAudit,
+  type GuardedCommandEntryBuildLoopOutput,
+  validateGuardedCommandEntryPolicy,
+  validateGuardedCommandEntryInput,
+  validateGuardedCommandEntryOutput,
+  validateGuardedCommandEntryOutputSummary,
+  validateGuardedCommandEntryAudit,
+  parseGuardedCommandEntryPolicyText,
+  parseGuardedCommandEntryInputText,
+  parseGuardedCommandEntryOutputText,
+  parseGuardedCommandEntryAuditText,
+  stringifyGuardedCommandEntryOutput,
+  buildGuardedCommandEntryOutput,
+  auditGuardedCommandEntryOutput
+} from "./proof/project-development-feedback/guarded-project-development-command-entry-contracts/index.js";
+
+export {
   PROJECT_DEVELOPMENT_FEEDBACK_DETERMINISTIC_DIFF_EVIDENCE_POLICY_VERSION,
   DETERMINISTIC_DIFF_EVIDENCE_POLICY_CONTRACT_NAME,
   type DeterministicDiffEvidenceReadinessStatus,

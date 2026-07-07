@@ -73,6 +73,11 @@ import {
   type GuardedLoopEntryPolicy,
   type GuardedLoopEntryResult,
   type GuardedLoopEntryStageSummary,
+  type GuardedCommandEntryAudit,
+  type GuardedCommandEntryInput,
+  type GuardedCommandEntryOutput,
+  type GuardedCommandEntryOutputSummary,
+  type GuardedCommandEntryPolicy,
   type RepairInstruction,
   type WorkspaceObservationDryRunResult,
   type WorkspaceObservationInventoryItem,
@@ -149,6 +154,11 @@ type _GuardedLoopEntryPolicyExport = HasExport<GuardedLoopEntryPolicy>;
 type _GuardedLoopEntryStageSummaryExport = HasExport<GuardedLoopEntryStageSummary>;
 type _GuardedLoopEntryResultExport = HasExport<GuardedLoopEntryResult>;
 type _GuardedLoopEntryAuditExport = HasExport<GuardedLoopEntryAudit>;
+type _GuardedCommandEntryPolicyExport = HasExport<GuardedCommandEntryPolicy>;
+type _GuardedCommandEntryInputExport = HasExport<GuardedCommandEntryInput>;
+type _GuardedCommandEntryOutputSummaryExport = HasExport<GuardedCommandEntryOutputSummary>;
+type _GuardedCommandEntryOutputExport = HasExport<GuardedCommandEntryOutput>;
+type _GuardedCommandEntryAuditExport = HasExport<GuardedCommandEntryAudit>;
 type _ProjectDevelopmentControlledActiveIntegrationScaffoldResultExport =
   HasExport<ProjectDevelopmentControlledActiveIntegrationScaffoldResult>;
 type _ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResultExport = HasExport<ProofOwnedEvidencePointerHandoffUpstreamConsistencyAuditResult>;
@@ -249,6 +259,7 @@ const IMPLEMENTED_CAPABILITIES = [
   "shadow ledger binding integration",
   "sidecar shadow binding artifact output",
   "guarded project-development loop entry",
+  "guarded project-development public command entry",
   "proof-owned evidence pointer handoff contract",
   "proof-owned evidence pointer handoff builder",
   "proof-owned evidence pointer handoff audit",
@@ -276,7 +287,6 @@ const NOT_IMPLEMENTED_CAPABILITIES = [
   "production host resume runtime integration",
   "proof-runtime controlled scaffold verifier",
   "production active runtime loop",
-  "public command entry for project-development feedback",
   "proof-owned evidence binding",
   "ledger writing",
   "obligation closure",
@@ -535,6 +545,14 @@ describe("project-development feedback capability map", () => {
       "validateGuardedLoopEntryAudit",
       "buildGuardedLoopEntryResult",
       "auditGuardedLoopEntryResult",
+      "validateGuardedCommandEntryPolicy",
+      "validateGuardedCommandEntryInput",
+      "validateGuardedCommandEntryOutput",
+      "validateGuardedCommandEntryOutputSummary",
+      "validateGuardedCommandEntryAudit",
+      "buildGuardedCommandEntryOutput",
+      "auditGuardedCommandEntryOutput",
+      "stringifyGuardedCommandEntryOutput",
       "runProjectDevelopmentActiveIntegrationReplayHarness",
       "runProjectDevelopmentRuntimeSafetyReadinessGate",
       "runProjectDevelopmentControlledActiveIntegrationScaffold",
@@ -578,6 +596,7 @@ describe("project-development feedback capability map", () => {
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_SHADOW_LEDGER_BINDING_INTEGRATION_VERSION).toBe("0.90");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_SIDECAR_SHADOW_BINDING_ARTIFACT_VERSION).toBe("0.91");
     expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_LOOP_ENTRY_VERSION).toBe("0.92");
+    expect(centralContracts.PROJECT_DEVELOPMENT_FEEDBACK_GUARDED_PROJECT_DEVELOPMENT_COMMAND_ENTRY_VERSION).toBe("0.93");
   });
 
   it("keeps the project-development feedback profile owning path corrected and present", async () => {

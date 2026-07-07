@@ -56,7 +56,9 @@ import {
   type SelectedEvidenceReaderResult
 } from "../selected-evidence-reader-adapter/index.js";
 import {
-  runMinimalActiveHostFeedbackLoop,
+  buildMinimalActiveHostFeedbackLoopFailedResult,
+  buildMinimalActiveHostFeedbackLoopResultFromObservedMetadata,
+  type MinimalActiveHostFeedbackLoopInput,
   type MinimalActiveHostFeedbackLoopResult,
   type MinimalActiveHostFeedbackLoopUpstreamMetadata
 } from "../minimal-active-host-feedback-loop/index.js";
@@ -112,6 +114,24 @@ type StageParts = {
   rawContentCarrierIds: string[];
   artifactSummaryMismatchIds: string[];
 };
+
+function minimalFeedbackInput(input: GuardedProjectDevelopmentLoopEntryInput): MinimalActiveHostFeedbackLoopInput {
+  return {
+    loopRunId: input.loopRunId,
+    workspaceBasePath: input.workspaceBasePath,
+    hostStepId: input.hostStepId,
+    hostStepKind: input.hostStepKind,
+    requestedPaths: input.requestedPaths,
+    selectedEvidenceRequests: input.selectedEvidenceRequests,
+    inventoryPolicy: input.inventoryPolicy,
+    inventoryRequest: input.inventoryRequest,
+    selectedEvidencePolicy: input.selectedEvidencePolicy,
+    bindingCandidatePolicy: input.bindingCandidatePolicy,
+    upstreamMetadata: input.upstreamMetadata,
+    createdAt: input.loopCreatedAt,
+    maxInventoryItemBytes: input.maxInventoryItemBytes
+  };
+}
 
 function compactId(value: string): string {
   return value.replace(/[^A-Za-z0-9._:-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 120) || "guarded_loop_entry_item";
@@ -254,22 +274,8 @@ function failedOutput(
 }
 
 export async function runGuardedProjectDevelopmentLoopEntry(input: GuardedProjectDevelopmentLoopEntryInput): Promise<GuardedProjectDevelopmentLoopEntryOutput> {
-  const feedbackResult = await runMinimalActiveHostFeedbackLoop({
-    loopRunId: input.loopRunId,
-    workspaceBasePath: input.workspaceBasePath,
-    hostStepId: input.hostStepId,
-    hostStepKind: input.hostStepKind,
-    requestedPaths: input.requestedPaths,
-    selectedEvidenceRequests: input.selectedEvidenceRequests,
-    inventoryPolicy: input.inventoryPolicy,
-    inventoryRequest: input.inventoryRequest,
-    selectedEvidencePolicy: input.selectedEvidencePolicy,
-    bindingCandidatePolicy: input.bindingCandidatePolicy,
-    upstreamMetadata: input.upstreamMetadata,
-    createdAt: input.loopCreatedAt,
-    maxInventoryItemBytes: input.maxInventoryItemBytes
-  });
-
+  const feedbackInput = minimalFeedbackInput(input);
+  let feedbackResult = buildMinimalActiveHostFeedbackLoopFailedResult(feedbackInput);
   const stageSummaries: GuardedLoopEntryStageSummary[] = [];
 
   try {
@@ -313,6 +319,12 @@ export async function runGuardedProjectDevelopmentLoopEntry(input: GuardedProjec
       selectedReadResult
     );
     stageSummaries.push(stage("binding_candidate", candidateResult.resultId, candidateResult.status, candidateAudit.status));
+    feedbackResult = buildMinimalActiveHostFeedbackLoopResultFromObservedMetadata(feedbackInput, {
+      inventoryResult,
+      selectedReadResult,
+      candidateResult,
+      candidateAuditStatus: candidateAudit.status
+    });
     stageSummaries.push(stage("feedback", feedbackResult.loopResultId, feedbackResult.status, feedbackResult.status === "failed" ? "failed" : "passed"));
 
     const dryRunResult = buildProofOwnedBindingDryRunResult(input.dryRunPolicy, candidateResult, feedbackResult, input.loopCreatedAt);

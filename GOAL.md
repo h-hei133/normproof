@@ -1,10 +1,10 @@
-# v0.92 Goal: Guarded Project-development Loop Entry
+# v0.93 Goal: Guarded Project-development Public Command Entry
 
-NormProof v0.92 should add a guarded project-development loop entry.
+NormProof v0.93 should add a guarded project-development public command entry.
 
-This milestone consumes the current v0.83 through v0.91 project-development chain and returns one guarded host-facing loop result.
+This milestone consumes v0.92 guarded loop entry metadata and exposes the narrowest safe public command for project-development feedback.
 
-It should also address the v0.91 artifact timestamp gap by adding artifactCreatedAt to the sidecar shadow binding artifact surface.
+It must first reduce the v0.92 repeated observation risk by making the command flow use one consistent observed metadata set.
 
 It does not bind proof evidence.
 
@@ -14,155 +14,57 @@ It does not close obligations.
 
 It does not finalize completion.
 
-It does not add a public command.
-
 ## Purpose
 
-v0.83 observes requested workspace path metadata.
+v0.92 provides an adapter-level guarded loop entry.
 
-v0.84 reads selected evidence metadata and hash metadata.
+v0.93 should make that entry usable from a public command while preserving proof boundaries.
 
-v0.85 builds proof-owned evidence binding candidates.
+The command should return:
 
-v0.86 returns host-facing feedback.
+- guarded loop result
+- guarded loop audit
+- feedback result
+- sidecar shadow artifact output when available
+- repair packet or blocked packet when needed
 
-v0.87 runs proof-owned binding dry-run metadata.
-
-v0.88 makes shadow binding approval decisions.
-
-v0.89 builds shadow binding records.
-
-v0.90 builds shadow ledger binding preview metadata.
-
-v0.91 packages shadow binding metadata into a sidecar-visible artifact object and deterministic JSON text.
-
-v0.92 should provide one guarded adapter-level entry that orchestrates this chain and returns:
-
-- continue, repair, blocked, or failed host-facing status
-- repair or blocked packet when needed
-- shadow binding artifact output when the chain is safe enough
-- finalization blocked when proof binding is not available
+The command output is still not proof evidence.
 
 ## Required Implementation
 
-Add one contract surface and one adapter-level loop entry.
+Add one public command entry and a small command input contract.
 
 Suggested contract path:
 
-src/contracts/proof/project-development-feedback/guarded-project-development-loop-entry-contracts/index.ts
+src/contracts/proof/project-development-feedback/guarded-project-development-command-entry-contracts/index.ts
 
-Suggested adapter path:
+Suggested command path:
 
-src/adapters/project-development-feedback/guarded-project-development-loop-entry/index.ts
+src/adapters/project-development-feedback/guarded-project-development-command-entry/index.ts
 
 Suggested contract test path:
 
-test/contracts/project-development-feedback-guarded-project-development-loop-entry-contracts.test.ts
+test/contracts/project-development-feedback-guarded-project-development-command-entry-contracts.test.ts
 
-Suggested adapter test path:
+Suggested command test path:
 
-test/adapters/project-development-feedback-guarded-project-development-loop-entry.test.ts
+test/adapters/project-development-feedback-guarded-project-development-command-entry.test.ts
 
 Export the contract public surface from src/contracts/index.ts.
 
-Reuse existing v0.83 through v0.91 adapters, builders, validators, and audits.
+Add one package script for the public command.
 
-Do not duplicate shadow binding, shadow ledger, or sidecar artifact logic.
+Suggested script name:
 
-## v0.91 Cleanup
+project-development:guarded-loop
 
-Add artifactCreatedAt to the sidecar shadow binding artifact contract and adapter output.
+Do not add more than one script.
 
-Keep the artifact name stable:
+## Single Observation Requirement
 
-project-development-binding-shadow.json
+Do not keep the v0.92 repeated observation pattern as the command behavior.
 
-Update v0.91 tests only as needed.
-
-Do not change the artifact safety boundary.
-
-## Expected Contract Surface
-
-Implement:
-
-- guardedLoopEntryPolicy
-- guardedLoopEntryStageSummary
-- guardedLoopEntryRepairItem
-- guardedLoopEntryBlockedReason
-- guardedLoopEntryResult
-- guardedLoopEntryAudit
-- validators
-- parsers
-- pure audit
-
-Allowed result status values:
-
-- guarded_continue
-- guarded_repair
-- guarded_blocked
-- guarded_failed
-
-Allowed next action values:
-
-- continue
-- repair
-- stop
-
-Required flags:
-
-- guardedEntryOnly true
-- adapterLevelOnly true
-- publicCommandEntry false
-- canBindToProof false
-- canWriteLedger false
-- canCloseObligations false
-- finalProofBinding false
-- finalizationAllowed false
-- rawContentIncluded false
-- rawContentAllowed false
-- selectedReadHashIsProof false
-- shadowBindingIsProofEvidence false
-
-## Expected Adapter Surface
-
-Implement an adapter-level function that consumes one input object and returns a validated output object.
-
-Required input:
-
-- loopRunId
-- workspaceBasePath
-- hostStepId
-- hostStepKind
-- requestedPaths
-- selectedEvidenceRequests
-- inventoryPolicy
-- inventoryRequest
-- selectedEvidencePolicy
-- bindingCandidatePolicy
-- dryRunPolicy
-- approvalGatePolicy
-- shadowBindingPolicy
-- shadowLedgerPolicy
-- sidecarArtifactPolicy
-- obligationProjections
-- upstreamMetadata
-- artifactCreatedAt
-- loopCreatedAt
-
-Allowed host step kind values:
-
-- work_step
-- repair_step
-- finalization_attempt
-
-Required output:
-
-- guardedLoopEntryResult
-- guardedLoopEntryAudit
-- feedbackResult
-- shadowArtifactOutput when available
-
-The output should include compact stage ids and statuses for:
+Refactor minimally so the public command uses one consistent observed metadata set for:
 
 - inventory
 - selected evidence read
@@ -174,49 +76,116 @@ The output should include compact stage ids and statuses for:
 - shadow ledger binding
 - sidecar shadow artifact
 
-## Required Rules
+Prefer adding a shared internal helper in the v0.92 adapter if needed.
 
-Return guarded_continue when:
+Do not duplicate v0.83 through v0.92 logic.
 
-- host step is work_step or repair_step
-- feedback status is continue_allowed
-- candidate result is ready
-- dry run is accepted
-- approval allows shadow binding
-- shadow binding result is ready
-- shadow ledger binding result is ready or partial
-- sidecar shadow artifact validates
-- no unsafe metadata is present
+## Expected Contract Surface
 
-Return guarded_repair when:
+Implement:
 
-- selected evidence is missing
-- selected evidence is oversized
-- selected-read hash metadata is missing
-- feedback status is repair_required
-- approval requires human review
-- approval requires stronger evidence
+- guardedCommandEntryPolicy
+- guardedCommandEntryInput
+- guardedCommandEntryOutput
+- guardedCommandEntryOutputSummary
+- guardedCommandEntryAudit
+- validators
+- parsers
+- pure audit
 
-Return guarded_blocked when:
+Required input fields:
 
-- host step is finalization_attempt
-- candidate is blocked
-- dry run is rejected
-- approval is rejected
-- shadow binding is blocked
-- shadow ledger binding is blocked
-- proof binding is not available
-- ledger writing is not available
+- commandRunId
+- loopInput
+- outputMode
+- createdAt
 
-Return guarded_failed when:
+Allowed outputMode values:
 
-- any upstream validator fails
-- any audit fails due to unsafe metadata
-- raw content appears
-- proof binding claim appears
-- ledger writing claim appears
-- obligation closure claim appears
-- artifact summary does not match embedded results
+- stdout_only
+- object_only
+
+Required output fields:
+
+- commandRunId
+- guardedLoopEntryResult
+- guardedLoopEntryAudit
+- feedbackResult
+- shadowArtifactName
+- shadowArtifactText
+- repairPacket
+- blockedPacket
+- summary
+- safety
+
+Required safety flags:
+
+- publicCommandEntry true
+- guardedEntryOnly true
+- commandOutputOnly true
+- proofEvidence false
+- canBindToProof false
+- canWriteLedger false
+- canCloseObligations false
+- finalProofBinding false
+- finalizationAllowed false
+- rawContentIncluded false
+- rawContentAllowed false
+- selectedReadHashIsProof false
+- shadowBindingIsProofEvidence false
+
+## Command Behavior
+
+The command should read compact JSON input.
+
+It should emit deterministic JSON output.
+
+It may print to stdout.
+
+It must not write proof truth artifacts.
+
+It must not write verdict.json.
+
+It must not write ledger.json.
+
+It must not write context-bundle.json.
+
+It must not execute shell commands.
+
+It must not invoke Continuous Integration.
+
+It must not validate real diff content.
+
+It must not close obligations.
+
+It must not bind proof evidence.
+
+## Output Rules
+
+When guarded status is guarded_continue:
+
+- include shadowArtifactName
+- include shadowArtifactText
+- include empty repair packet
+- include empty blocked packet
+
+When guarded status is guarded_repair:
+
+- include repair packet
+- include repair reason ids
+- include shadow artifact only if safely available
+
+When guarded status is guarded_blocked:
+
+- include blocked packet
+- include blocked reason ids
+- include shadow artifact only if safely available
+
+When guarded status is guarded_failed:
+
+- include audit failure ids
+- do not claim proof success
+- do not include unsafe raw content
 
 ## Tests
 
@@ -224,24 +193,26 @@ Add focused tests for:
 
 - central exports
 - validators and parsers
-- audit passed and failed
-- v0.91 artifactCreatedAt cleanup
-- adapter returns guarded_continue with sidecar shadow artifact output on safe repair_step input
-- adapter returns guarded_repair for missing selected evidence
-- adapter returns guarded_blocked for finalization_attempt
-- adapter returns guarded_blocked for rejected approval
-- adapter returns guarded_failed for unsafe metadata
-- repair packet includes compact reason ids
-- blocked packet includes compact reason ids
-- sidecar shadow artifact text is deterministic
+- command output audit passed and failed
+- public command returns deterministic JSON output for safe fixture input
+- command output contains guarded loop result and audit
+- command output contains sidecar shadow artifact text when available
+- repair packet is returned for missing selected evidence
+- blocked packet is returned for finalization attempt
+- failed output is returned for unsafe metadata
+- single observation behavior is enforced or documented by test-visible stage ids
 - no proof artifact writes
-- no command execution hooks
-- no public command is added
-- package scripts remain unchanged
+- no shell command execution hooks
+- no Continuous Integration invocation
+- no real diff validation
+- no ledger writing
+- no obligation closure
+- package script added exactly once
+- existing package scripts preserved
 - selected-read hash is never proof evidence
 - shadow binding metadata is never proof evidence
 - capability map and system map are aligned
-- next direction is guarded project-development public command entry
+- next direction is guarded project-development runtime integration design
 - benchmark totals remain stable
 - new files and content avoid user specified reserved terms
 
@@ -249,15 +220,13 @@ Add focused tests for:
 
 Update current implementation system map.
 
-Add v0.92 to the project-development chain.
+Add v0.93 to the project-development chain.
 
 Update capability map.
 
-Mark guarded project-development loop entry implemented.
+Mark guarded project-development public command entry implemented.
 
-State clearly that v0.92 provides an adapter-level guarded entry.
-
-Keep public command entry not implemented.
+State clearly that v0.93 exposes a narrow public command entry.
 
 Keep proof-owned evidence binding not implemented.
 
@@ -267,7 +236,7 @@ Keep obligation closure not implemented.
 
 Keep production active runtime loop not implemented.
 
-Update the next direction to guarded project-development public command entry.
+Update the next direction to guarded project-development runtime integration design.
 
 Update README.md and STRUCTURE.md only if needed.
 
@@ -281,19 +250,17 @@ Do not write ledger.json.
 
 Do not write context-bundle.json.
 
-Do not execute commands.
+Do not execute shell commands.
 
 Do not invoke Continuous Integration.
 
 Do not validate real diff content.
 
-Do not read extra files beyond existing selected evidence reader behavior.
+Do not read extra files beyond compact command input and existing selected evidence reader behavior.
 
-Do not add a public command.
+Do not add more than one package script.
 
-Do not change package scripts.
-
-Do not change v0.83 through v0.91 semantics except the artifactCreatedAt cleanup.
+Do not change v0.83 through v0.92 semantics except the single observation refactor needed by this command.
 
 Do not add large dependency.
 

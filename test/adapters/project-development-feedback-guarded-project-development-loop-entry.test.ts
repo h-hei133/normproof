@@ -670,7 +670,8 @@ describe("project-development guarded loop entry adapter", () => {
     expect(source).not.toContain("package.json");
     expect(source).toContain("observeReadOnlyWorkspaceInventory");
     expect(source).toContain("observeSelectedEvidenceReads");
-    expect(source).toContain("runMinimalActiveHostFeedbackLoop");
+    expect(source).toContain("buildMinimalActiveHostFeedbackLoopResultFromObservedMetadata");
+    expect(source).not.toContain("runMinimalActiveHostFeedbackLoop(");
     expect(source).toContain("buildProjectDevelopmentSidecarShadowBindingArtifactOutput");
   });
 });
