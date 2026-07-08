@@ -319,6 +319,7 @@ const CURRENT_PROGRESS_COVERAGE = [
   "self-development workflow dogfood fixture covers prepare_agent_work, intake_agent_result, admit_evidence, blocked reevaluate_proof, helper-injected reevaluate_proof, and local preview reevaluate_proof",
   "v1.0-rc2 is product hardening for explicit safe local proof preview input on the existing self-development workflow release surface",
   "release marker, self-development examples, dogfood demo, README quickstart, and release-surface doc test exist for v1.0-rc2",
+  "v1.0-internal is release closure for single-maintainer internal use",
   "the v0.83 through v0.87 limited real observed-state chain covers requested path metadata observation, selected evidence reading, binding candidate classification, host-facing feedback loop, and binding dry run; v0.88 adds the non-binding approval gate, v0.89 adds shadow binding record and builder metadata, v0.90 adds shadow ledger binding integration preview metadata, v0.91 adds sidecar-visible shadow binding artifact metadata, v0.92 adds guarded adapter-level loop entry metadata, v0.93 adds guarded public command output, v0.94 adds runtime admission envelope metadata, v0.95 adds JSON-first agent work packet metadata plus deterministic prompt projection, v0.96 adds structured agent result intake plus post-work observation reconciliation, v0.97 adds proof-owned evidence admission set metadata, v0.98 adds controlled proof re-evaluation preview metadata, and v0.99 adds explicit self-development workflow command step-mode metadata while still not providing proof-owned evidence binding",
   "benchmark totals remain stable at software `6/2/3/1` and cross-domain `23/4/18/1`",
   "production host resume runtime integration is not implemented",
@@ -343,7 +344,7 @@ const CURRENT_PROGRESS_COVERAGE = [
 ] as const;
 
 const NEXT_DIRECTION_COVERAGE = [
-  "v1.0-rc2 Safe Local Proof Preview Path",
+  "v1.0-internal release closure",
   "local preview boundary",
   "Controlled Proof Re-evaluation Integration preview metadata",
   "packet, prompt, result intake, observation reconciliation, admission set, admitted pointer metadata, projected evidence input metadata, controlled proof re-evaluation preview metadata, self-development workflow command metadata, local preview output, and public command output metadata are not proof evidence",
@@ -501,6 +502,7 @@ const STRUCTURE_CURRENT_SOLUTION_COVERAGE = [
   "v0.98",
   "v0.99",
   "v1.0-rc2 adds explicit safe local proof preview input for `reevaluate_proof`",
+  "v1.0-internal records the internal release marker, recurring runbook, and first dogfood run gate",
   "does not implement real command execution, real file scanning, real file reading, real diff validation, or real Continuous Integration invocation",
   "read Continuous Integration logs, validate Continuous Integration output",
   "metadata cannot write ledger, close obligations, or finalize completion",

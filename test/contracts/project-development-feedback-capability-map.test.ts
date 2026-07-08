@@ -403,7 +403,8 @@ describe("project-development feedback capability map", () => {
     }
     expect(map).toContain("available with stated limits");
     expect(map).toContain("v1.0-rc2 is product hardening for explicit safe local proof preview input");
-    expect(map).toContain("release marker, examples, dogfood demo, README quickstart, release-surface doc test");
+    expect(map).toContain("v1.0-internal is release closure for single-maintainer internal use");
+    expect(map).toContain("internal marker, runbook, examples, dogfood demo, first-run record, README quickstart, release-surface doc tests");
     expect(map).toContain("four explicit modes");
     expect(map).toContain("command-line reevaluate_proof remains blocked when proof runtime helpers and local preview input are both missing");
     expect(map).toContain("admission, command output metadata, dogfood metadata, and v0.98 preview metadata stay outside proof evidence");

@@ -1,177 +1,156 @@
-# v1.0-rc2 Goal: Safe Local Proof Preview Path
+# v1.0-internal Goal: Release Closure
 
-NormProof v1.0-rc2 should make the self-development command able to run a controlled local proof preview from explicit local inputs.
+NormProof v1.0-internal should close the current self-development workflow for single-maintainer internal use.
 
-This step is product hardening with a small command capability improvement.
+This step is release closure.
 
-Keep the existing four command modes.
+It should prove that the existing v1.0-rc2 workflow is ready for internal self-development use.
 
-Keep the existing proof runtime as the source of verdict preview and ledger preview.
+Keep existing runtime behavior unchanged.
 
-Keep stdout as the command output surface.
+Keep existing proof behavior unchanged.
 
-Keep verdict.json and ledger.json as proof truth surfaces.
+Keep existing command behavior unchanged.
 
-## Product Need
+## Release Definition
 
-v1.0-rc1 made the release surface, examples, quickstart, and dogfood documentation clear.
+NormProof v1.0-internal is an agent-assisted self-development proof workflow bridge for single-maintainer internal use.
 
-The remaining product gap is reevaluate_proof.
+It prepares agent work packets, accepts structured agent results, reconciles post-work observation metadata, admits selected evidence pointers for controlled preview input, and runs controlled proof preview through existing proof runtime paths.
 
-The command-line reevaluate_proof path currently returns blocked unless proof runtime helpers are supplied by an embedding caller.
+Agent work happens outside NormProof.
 
-v1.0-rc2 should add a safe local preview path so a command-line user can provide explicit proof inputs and get a controlled preview JSON on stdout.
+The command does not execute agent work.
 
-## Required Behavior
+The command does not execute host commands.
 
-Extend reevaluate_proof payload support with an explicit local preview input.
+The command does not write proof artifacts.
 
-Use the existing reevaluate_proof mode.
+The command does not patch ledger.
 
-Add no new command mode.
+The proof truth surfaces remain verdict.json and ledger.json.
 
-The command should still return blocked when local preview input is missing.
+Self-development command output is metadata.
 
-When local preview input is present and valid, the command should:
+Controlled preview output is metadata.
 
-- create a safe local evidence reader
-- use existing proof evaluation
-- use existing ledger builder
-- call the existing v0.98 controlled proof preview entry
-- emit deterministic JSON to stdout
-- keep proof artifacts untouched
+Admission does not make evidence proof.
 
-## Required Local Preview Input
+Only the existing proof runtime can determine proof effect.
 
-Add a nested payload object named localPreviewInput.
-
-Required fields:
-
-- evidenceBaseDir
-- compiledObligations
-- task
-- readerPolicy
-
-readerPolicy fields:
-
-- allowFileRead
-- maxFileBytes
-- allowedRelativePaths
-
-Rules:
-
-- evidenceBaseDir must be a safe relative path
-- allowedRelativePaths must be explicit
-- file reading is allowed only when allowFileRead is true
-- reader must reject absolute paths
-- reader must reject parent traversal
-- reader must reject paths outside evidenceBaseDir
-- reader must reject paths not listed in allowedRelativePaths
-- reader must reject files above maxFileBytes
-- reader returns content only through the existing proof runtime reader interface
-- command output must not include raw file content
-
-## Required Code Placement
-
-Prefer small, focused files:
-
-src/adapters/project-development-feedback/self-development-local-proof-preview/index.ts
-
-This module should expose:
-
-- createSelfDevelopmentLocalProofPreviewReader
-- buildSelfDevelopmentLocalProofPreviewRuntime
-- validateSelfDevelopmentLocalProofPreviewInput
-
-Integrate it into:
-
-src/adapters/project-development-feedback/self-development-workflow-command/index.ts
-
-Only the reevaluate_proof branch should use the new local preview helper.
-
-Keep existing injected proofRuntime behavior.
-
-If injected proofRuntime is supplied, keep using it.
-
-If injected proofRuntime is absent and localPreviewInput is valid, build local helpers from localPreviewInput.
-
-If neither is supplied, keep the current blocked result.
-
-## Contract Updates
-
-Update the existing self-development workflow command contract carefully.
-
-Add optional localPreviewInput to ReevaluateProofPayload.
-
-Keep contract version unchanged unless existing project convention requires a small version note in docs.
-
-Update validators to accept localPreviewInput only under reevaluate_proof.
-
-Keep strict payload validation.
-
-Keep raw content carrier rejection.
-
-Keep proof boundary flags unchanged.
-
-## Tests
-
-Add focused tests:
-
-test/adapters/project-development-feedback-self-development-local-proof-preview.test.ts
-
-Update:
-
-test/adapters/project-development-feedback-self-development-workflow-command.test.ts
-test/adapters/project-development-feedback-self-development-workflow-dogfood.test.ts
-test/docs/v1-release-surface.test.ts
-
-Test that:
-
-- local preview reader accepts listed safe relative files under evidenceBaseDir
-- local preview reader rejects absolute paths
-- local preview reader rejects parent traversal
-- local preview reader rejects unlisted paths
-- local preview reader rejects oversized files
-- local preview reader does not expose raw content in command output
-- reevaluate_proof still blocks when helpers and localPreviewInput are missing
-- reevaluate_proof uses injected helpers when supplied
-- reevaluate_proof uses local helpers when localPreviewInput is supplied
-- baseline RunInputs is not mutated
-- existing proof evaluation and ledger builder are used
-- command output stays deterministic JSON
-- no proof artifacts are written
-- no ledger patching occurs
-- no agent execution APIs are imported
-- no host command execution APIs are imported
-- no extra package script is added
-
-## Examples
-
-Update:
-
-examples/self-development-v1/README.md
+## Required Internal Release Marker
 
 Add:
 
-examples/self-development-v1/06-reevaluate-proof-local-preview.input.json
+docs/releases/v1-internal.md
 
-The new example should show a successful local preview path with explicit localPreviewInput.
+The document should state:
 
-Keep the existing blocked example.
+- Status: v1.0 internal release
+- Audience: single-maintainer internal use
+- Public command: project-development:self-dev
+- Internal command surface: ProjectDevelopmentSelfDevelopmentWorkflowCommand v0.99
+- Supported workflow: prepare_agent_work, external agent, intake_agent_result, admit_evidence, reevaluate_proof with localPreviewInput
+- Proof truth surfaces: verdict.json and ledger.json
+- Self-development command output is metadata
+- Controlled preview output is metadata
+- Admission does not make evidence proof
+- First real dogfood run is required before future feature work
+- Not a general product release
+- Not an autonomous agent runner
+- Not a command executor
+- Not a proof artifact writer
 
-Add a stdout recipe:
+## Required Internal Runbook
 
-npm run --silent project-development:self-dev -- examples/self-development-v1/06-reevaluate-proof-local-preview.input.json > examples/self-development-v1/out-06-proof-preview.json
+Add:
 
-Use small safe example evidence under examples/self-development-v1/evidence/ if needed.
+docs/runbooks/internal-self-development-v1.md
 
-Keep example files compact and deterministic.
+The runbook should be concise and practical.
+
+It should describe the recurring internal workflow:
+
+- create a run directory under .normproof/self-dev/<run-id>
+- copy or create task-specific input JSON files
+- run prepare_agent_work and save 01-prepared.json
+- give promptProjection text to the external agent
+- save structured agent result as 02-agent-result.json
+- produce post-work inventory metadata through the existing read-only inventory flow
+- produce post-work selected-read metadata through the existing selected evidence reader flow
+- run intake_agent_result and save 03-reconciled.json
+- run admit_evidence and save 04-admitted.json
+- run reevaluate_proof with localPreviewInput and save 06-proof-preview.json
+- use preview delta before final sidecar proof review
+
+The runbook should explain that post-work observation remains a manual explicit input step in v1.0-internal.
+
+## Required First Run Record
+
+Add:
+
+docs/dogfood/runs/2026-07-08-v1-internal-first-run.md
+
+The run record should describe a real small NormProof internal task.
+
+Use a small documentation or test-lock task.
+
+Include:
+
+- task
+- allowed mutation paths
+- evidence returns
+- verification claims
+- prepare output location
+- agent prompt summary
+- agent result summary
+- post-work observation summary
+- admission result
+- local proof preview result
+- final decision
+- remaining manual checks
+
+The record should state that this is the first v1.0-internal dogfood run gate.
+
+## Required Safety Test
+
+Update:
+
+test/adapters/project-development-feedback-self-development-local-proof-preview.test.ts
+
+Add a symlink escape test.
+
+The test should create:
+
+- an evidence base directory
+- an outside file
+- an allowed relative path inside the base directory that is a symlink to the outside file
+
+The reader should deny the read.
+
+The test should verify outside file content is not returned.
+
+Accepted denial reason can be path_outside_base or file_unreadable.
+
+## README Update
+
+Add a short internal self-development quickstart near the existing v1 quickstart.
+
+It should say:
+
+- create a run directory under .normproof/self-dev
+- run prepare_agent_work
+- give prompt projection to the external agent
+- save structured agent result
+- run intake, admit, and local preview
+- use preview delta before final proof review
+
+Keep it short.
 
 ## Documentation Updates
 
 Update:
 
-- README.md
 - docs/releases/v1.md
 - docs/dogfood/v1-self-development-demo.md
 - STRUCTURE.md
@@ -179,35 +158,58 @@ Update:
 - docs/architecture/project-development-feedback-capability-map.md
 - docs/architecture/project-development-feedback-module-map.md
 
-Document v1.0-rc2 as Safe Local Proof Preview Path.
+Document v1.0-internal as release closure for single-maintainer internal use.
 
-State clearly:
+Keep v1.0-rc2 behavior descriptions intact.
 
-- reevaluate_proof still supports blocked behavior when local preview input is missing
-- reevaluate_proof can run local controlled preview when explicit safe local preview input is supplied
-- local preview reads only listed safe evidence files
-- preview output is metadata
-- preview output does not replace verdict.json or ledger.json
-- admission still does not make evidence proof
-- existing proof runtime determines proof effect
+## Tests
+
+Add:
+
+test/docs/v1-internal-release.test.ts
+
+The test should verify:
+
+- docs/releases/v1-internal.md exists
+- docs/runbooks/internal-self-development-v1.md exists
+- docs/dogfood/runs/2026-07-08-v1-internal-first-run.md exists
+- README includes the internal quickstart
+- internal release marker says v1.0 internal release
+- internal release marker states single-maintainer internal use
+- internal release marker states not a general product release
+- runbook includes the full internal loop
+- first run record includes admission result and local proof preview result
+- no extra project-development public script is added
+
+Update existing doc-lock tests only where needed.
 
 ## Boundaries
 
-This step may change reevaluate_proof command behavior only for explicit local preview input.
+This step should not add runtime behavior.
 
-Runtime proof semantics stay unchanged.
+This step should not add proof behavior.
 
-Proof artifact semantics stay unchanged.
+This step should not add command behavior.
 
-Command modes stay unchanged.
+This step should not add command modes.
 
-Package scripts stay unchanged.
+This step should not add package scripts.
 
-Dependencies stay unchanged.
+This step should not add dependencies.
 
-Proof artifact names stay unchanged.
+This step should not add proof artifact names.
 
-Self-development command still avoids agent execution, host command execution, command output validation, real diff validation, Continuous Integration invocation, proof artifact writing, ledger patching, and obligation closure by command logic.
+This step should not write proof artifacts.
+
+This step should not patch ledger.
+
+This step should not close obligations by command logic.
+
+This step should not execute agent.
+
+This step should not execute host commands.
+
+This step should not add large dependency.
 
 Avoid user specified reserved words in file names and file contents.
 
@@ -217,12 +219,13 @@ Run:
 
 - npm run typecheck
 - npm test -- test/adapters/project-development-feedback-self-development-local-proof-preview.test.ts
-- npm test -- test/adapters/project-development-feedback-self-development-workflow-command.test.ts test/adapters/project-development-feedback-self-development-workflow-dogfood.test.ts
-- npm test -- test/docs/v1-release-surface.test.ts
+- npm test -- test/docs/v1-release-surface.test.ts test/docs/v1-internal-release.test.ts
+- npm test -- test/adapters/project-development-feedback-self-development-workflow-dogfood.test.ts
 - npm test -- test/contracts/current-implementation-system-map.test.ts test/contracts/project-development-feedback-capability-map.test.ts
 - npm test
 - npm run benchmark:run
 - npm run benchmark:cross-domain
+- npm run --silent project-development:self-dev -- examples/self-development-v1/06-reevaluate-proof-local-preview.input.json > /tmp/normproof-v1-preview.json
 - git diff --check
 - git diff --cached --check
 

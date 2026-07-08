@@ -111,6 +111,12 @@ Continue with the example inputs in `examples/self-development-v1/README.md`. Th
 
 `verdict.json` and `ledger.json` remain proof truth surfaces. Admission does not make evidence proof; it only allows selected evidence pointers to be projected into controlled proof preview input. Self-development command output is metadata, and controlled preview output is metadata. The command-line `reevaluate_proof` stays blocked when neither injected proof runtime helpers nor explicit safe `localPreviewInput` are supplied. When `localPreviewInput` is supplied, the command can run a local controlled preview by reading only listed safe evidence files under `evidenceBaseDir`.
 
+## Internal Self-development Quickstart
+
+Create a run directory under `.normproof/self-dev`. Run `prepare_agent_work`. Give the prompt projection to the external agent. Save the structured agent result. Run intake, admit, and local preview. Use the preview delta before final proof review.
+
+The internal release marker is `docs/releases/v1-internal.md`, and the recurring workflow is `docs/runbooks/internal-self-development-v1.md`.
+
 ## Current Technical Solution Snapshot
 
 The current layered solution is:

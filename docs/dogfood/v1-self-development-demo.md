@@ -55,3 +55,7 @@ A completion claim is proven only when the existing proof runtime evaluates expl
 - Obligation closure by command logic.
 
 v1.0-rc2 hardens the product-facing path with explicit safe local proof preview input for `reevaluate_proof`. It does not add proof logic, command modes, package scripts, or dependencies, and it does not make preview output a proof truth surface.
+
+## v1.0-internal Run Gate
+
+`docs/dogfood/runs/2026-07-08-v1-internal-first-run.md` records the first v1.0-internal dogfood run gate for single-maintainer internal use. The run record keeps admission and local preview output as metadata and keeps final proof review separate from the self-development command.

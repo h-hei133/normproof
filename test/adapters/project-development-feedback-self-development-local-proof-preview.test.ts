@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -110,6 +110,35 @@ describe("project-development self-development local proof preview adapter", () 
       await expect(reader(pointer("oversized.txt", 5))).resolves.toMatchObject({ content: null, error: "file_too_large" });
       await expect(disabledReader(pointer("accepted.txt"))).resolves.toMatchObject({ content: null, error: "file_read_not_allowed" });
       await expect(readFile(join(baseDir, "oversized.txt"), "utf8")).resolves.toBe("12345");
+    });
+  });
+
+  it("rejects symlink escape paths without returning outside content", async () => {
+    await withLocalEvidence(async (baseDir) => {
+      const outsidePath = `${baseDir}-outside-secret.txt`;
+      try {
+        await writeFile(outsidePath, "OUTSIDE_SECRET_SHOULD_NOT_LEAK", "utf8");
+        await symlink(resolve(outsidePath), join(baseDir, "linked.txt"));
+        const input = validateSelfDevelopmentLocalProofPreviewInput({
+          evidenceBaseDir: baseDir,
+          compiledObligations: compiled(),
+          task: task(),
+          readerPolicy: {
+            allowFileRead: true,
+            maxFileBytes: 128,
+            allowedRelativePaths: ["linked.txt"]
+          }
+        });
+        const reader = createSelfDevelopmentLocalProofPreviewReader(input);
+
+        const result = await reader(pointer("linked.txt", 30));
+
+        expect(result).toMatchObject({ content: null });
+        expect(["path_outside_base", "file_unreadable"]).toContain(result.error);
+        expect(JSON.stringify(result)).not.toContain("OUTSIDE_SECRET_SHOULD_NOT_LEAK");
+      } finally {
+        await rm(outsidePath, { force: true });
+      }
     });
   });
 
