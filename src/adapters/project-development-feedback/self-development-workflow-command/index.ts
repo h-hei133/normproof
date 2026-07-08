@@ -45,6 +45,10 @@ import {
   runProjectDevelopmentControlledProofReevaluation,
   type ProjectDevelopmentControlledProofReevaluationRuntimeInput
 } from "../../../runtime/project-development-feedback/controlled-proof-reevaluation/index.js";
+import {
+  buildSelfDevelopmentLocalProofPreviewRuntime,
+  validateSelfDevelopmentLocalProofPreviewInput
+} from "../self-development-local-proof-preview/index.js";
 import type { CompiledObligationDocument } from "../../../engine/proof/compiled-obligations.js";
 import type { TaskManifest } from "../../../manifest/task-manifest.js";
 import type { RunInputs } from "../../../contracts/base/types.js";
@@ -174,7 +178,18 @@ async function runReevaluateProof(
   policy: SelfDevelopmentWorkflowCommandPolicy,
   options: ProjectDevelopmentSelfDevelopmentWorkflowCommandOptions
 ): Promise<SelfDevelopmentWorkflowCommandResult> {
-  if (!payload.compiledObligations || !payload.task || !options.proofRuntime) {
+  let proofRuntime = options.proofRuntime;
+  let compiledObligations = payload.compiledObligations;
+  let task = payload.task;
+
+  if (!proofRuntime && payload.localPreviewInput !== undefined) {
+    const localPreviewInput = validateSelfDevelopmentLocalProofPreviewInput(payload.localPreviewInput);
+    proofRuntime = buildSelfDevelopmentLocalProofPreviewRuntime(localPreviewInput);
+    compiledObligations = localPreviewInput.compiledObligations;
+    task = localPreviewInput.task;
+  }
+
+  if (!compiledObligations || !task || !proofRuntime) {
     return resultWithAudit(buildSelfDevelopmentWorkflowCommandResult({
       commandId: input.commandId,
       mode: input.mode,
@@ -191,11 +206,11 @@ async function runReevaluateProof(
   const output = await runProjectDevelopmentControlledProofReevaluation({
     admissionSet: payload.admissionSet as ProjectDevelopmentControlledProofReevaluationRuntimeInput["admissionSet"],
     baselineRunInputs: payload.baselineRunInputs as RunInputs,
-    compiledObligations: payload.compiledObligations as CompiledObligationDocument,
-    task: payload.task as TaskManifest,
-    reader: options.proofRuntime.reader,
-    evaluateProof: options.proofRuntime.evaluateProof,
-    buildLedger: options.proofRuntime.buildLedger,
+    compiledObligations: compiledObligations as CompiledObligationDocument,
+    task: task as TaskManifest,
+    reader: proofRuntime.reader,
+    evaluateProof: proofRuntime.evaluateProof,
+    buildLedger: proofRuntime.buildLedger,
     policy: payload.controlledProofReevaluationPolicy as ControlledProofReevaluationPolicy | undefined,
     resultId: payload.resultId,
     augmentationId: payload.augmentationId,

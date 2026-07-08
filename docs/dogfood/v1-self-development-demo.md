@@ -35,7 +35,7 @@ Post-work observation metadata records what was observed after work. It is used 
 
 Admission purpose is to allow reconciled selected evidence pointers to be projected into controlled proof preview input. Admission does not make evidence proof.
 
-Controlled proof preview purpose is to compare baseline and projected proof inputs through the existing proof runtime path when explicit proof runtime helpers are supplied by a caller. Preview output is metadata and does not replace proof artifacts.
+Controlled proof preview purpose is to compare baseline and projected proof inputs through the existing proof runtime path when explicit proof runtime helpers or explicit safe local preview input are supplied by a caller. Preview output is metadata and does not replace proof artifacts.
 
 ## What Is Proven
 
@@ -54,4 +54,4 @@ A completion claim is proven only when the existing proof runtime evaluates expl
 - Ledger patching.
 - Obligation closure by command logic.
 
-v1.0-rc1 hardens the product-facing path around existing behavior. It does not add proof logic, command modes, package scripts, or dependencies.
+v1.0-rc2 hardens the product-facing path with explicit safe local proof preview input for `reevaluate_proof`. It does not add proof logic, command modes, package scripts, or dependencies, and it does not make preview output a proof truth surface.

@@ -1,4 +1,6 @@
-import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import type { RunInputs } from "../../src/contracts/base/types.js";
@@ -24,6 +26,110 @@ import {
   task,
   verdict
 } from "../fixtures/project-development-feedback/self-development-workflow-command.js";
+
+function sha256(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function localPreviewTask() {
+  return {
+    ...task(),
+    verification: { required: true, commands: [["npm", "run", "typecheck"]] }
+  };
+}
+
+function localPreviewCompiled() {
+  return {
+    profile: { id: "project_development_preview", version: "0.1.0" },
+    obligations: [{
+      id: "verification_passed_if_required",
+      templateId: "verification_passed_if_required",
+      title: "Verification passed",
+      source: "norm-profile",
+      type: "verification",
+      severity: "blocking",
+      status: "missing",
+      reason: "Not evaluated.",
+      requiredWhen: "task.verification.commands.length > 0",
+      requiredEvidence: ["verification_command", "verification_output", "verification_exit_code"],
+      evidenceRefs: [],
+      requiredAuthority: "A0",
+      profile: { id: "project_development_preview", version: "0.1.0" },
+      closureId: "verification_passed"
+    }],
+    sourceSummary: { "norm-profile": 1 }
+  };
+}
+
+function localPreviewInput(baseDir: string) {
+  return {
+    evidenceBaseDir: baseDir,
+    compiledObligations: localPreviewCompiled(),
+    task: localPreviewTask(),
+    readerPolicy: {
+      allowFileRead: true,
+      maxFileBytes: 2048,
+      allowedRelativePaths: [
+        "verification-command.txt",
+        "verification-output.txt",
+        "verification-exit-code.txt"
+      ]
+    }
+  };
+}
+
+function localAdmittedPointers() {
+  const projection = {
+    projectionKind: "metadata_only",
+    mayConvertLater: true,
+    mutatesRunInputs: false,
+    writesVerdict: false,
+    writesLedger: false,
+    closesObligations: false,
+    runsProofReevaluation: false
+  };
+  return [
+    {
+      admittedEvidencePointerId: "admitted_verification_command",
+      targetEvidenceId: "verification_command",
+      sourceSelectedReadItemId: "selected_verification_command",
+      sourceEvidenceReturnId: "return_verification_command",
+      normalizedPath: "verification-command.txt",
+      authority: "A0",
+      byteSize: 17,
+      hashStrategy: "sha256",
+      hashValue: sha256("npm run typecheck"),
+      admissionReason: "accepted_observed_selected_read",
+      runInputsProjection: projection
+    },
+    {
+      admittedEvidencePointerId: "admitted_verification_output",
+      targetEvidenceId: "verification_output",
+      sourceSelectedReadItemId: "selected_verification_output",
+      sourceEvidenceReturnId: "return_verification_output",
+      normalizedPath: "verification-output.txt",
+      authority: "A0",
+      byteSize: 28,
+      hashStrategy: "sha256",
+      hashValue: sha256("LOCAL_OUTPUT_SHOULD_NOT_LEAK"),
+      admissionReason: "accepted_observed_selected_read",
+      runInputsProjection: projection
+    },
+    {
+      admittedEvidencePointerId: "admitted_verification_exit_code",
+      targetEvidenceId: "verification_exit_code",
+      sourceSelectedReadItemId: "selected_verification_exit_code",
+      sourceEvidenceReturnId: "return_verification_exit_code",
+      normalizedPath: "verification-exit-code.txt",
+      authority: "A0",
+      byteSize: 1,
+      hashStrategy: "sha256",
+      hashValue: sha256("0"),
+      admissionReason: "accepted_observed_selected_read",
+      runInputsProjection: projection
+    }
+  ];
+}
 
 function assertLockedBoundary(result: SelfDevelopmentWorkflowCommandResult): void {
   expect(result.noArtifactWrite).toBe(true);
@@ -90,13 +196,37 @@ describe("project-development self-development workflow dogfood", () => {
       }
     });
     const preview = reevaluated.resultPayload.controlledProofReevaluationResult as ControlledProofReevaluationResult;
+    const tmp = await mkdtemp("normproof-dogfood-local-preview-");
+    let localPreview: ControlledProofReevaluationResult | undefined;
+    let localReevaluated: SelfDevelopmentWorkflowCommandResult | undefined;
+    let localText = "";
+    try {
+      await writeFile(join(tmp, "verification-command.txt"), "npm run typecheck", "utf8");
+      await writeFile(join(tmp, "verification-output.txt"), "LOCAL_OUTPUT_SHOULD_NOT_LEAK", "utf8");
+      await writeFile(join(tmp, "verification-exit-code.txt"), "0", "utf8");
+      localText = await runProjectDevelopmentSelfDevelopmentWorkflowCommandText(JSON.stringify(commandInput("reevaluate_proof", {
+        admissionSet: {
+          ...(admitted.resultPayload.admissionSet as Record<string, unknown>),
+          admittedEvidencePointers: localAdmittedPointers()
+        },
+        baselineRunInputs: baseline,
+        resultId: "controlled_result_local",
+        augmentationId: "augmentation_local",
+        localPreviewInput: localPreviewInput(tmp)
+      })));
+      localReevaluated = JSON.parse(localText) as SelfDevelopmentWorkflowCommandResult;
+      localPreview = localReevaluated.resultPayload.controlledProofReevaluationResult as ControlledProofReevaluationResult;
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
 
     expect(preparedText).toBe(`${JSON.stringify(prepared, null, 2)}\n`);
-    expect([prepared.status, reconciled.status, admitted.status, blocked.status, reevaluated.status]).toEqual([
+    expect([prepared.status, reconciled.status, admitted.status, blocked.status, reevaluated.status, localReevaluated?.status]).toEqual([
       "prepared",
       "reconciled",
       "admitted",
       "blocked",
+      "reevaluated",
       "reevaluated"
     ]);
     expect(blocked.blockedReasonIds).toContain("proof_runtime_helpers_missing");
@@ -110,9 +240,17 @@ describe("project-development self-development workflow dogfood", () => {
     expect(proofInputs[0]).toEqual(baseline);
     expect(proofInputs[1]?.evidences?.evidence_typecheck).toMatchObject({ id: "evidence_typecheck", present: true });
     expect(ledgerCalls).toBe(2);
+    expect(localPreview?.status).toBe("integrated");
+    expect(localPreview?.delta).toMatchObject({
+      verdictChanged: true,
+      newlySatisfiedObligationIds: ["verification_passed"],
+      newlyBoundEvidenceIds: ["verification_command", "verification_output", "verification_exit_code"]
+    });
+    expect(localText).not.toContain("LOCAL_OUTPUT_SHOULD_NOT_LEAK");
     expect(JSON.stringify(baseline)).toBe(baselineSnapshot);
 
-    for (const result of [prepared, reconciled, admitted, blocked, reevaluated]) {
+    if (!localReevaluated) throw new Error("local preview result missing");
+    for (const result of [prepared, reconciled, admitted, blocked, reevaluated, localReevaluated]) {
       assertLockedBoundary(result);
     }
   });

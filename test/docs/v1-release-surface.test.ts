@@ -12,7 +12,8 @@ const EXAMPLE_JSON_PATHS = [
   "examples/self-development-v1/02-agent-result.example.json",
   "examples/self-development-v1/03-intake-agent-result.input.json",
   "examples/self-development-v1/04-admit-evidence.input.json",
-  "examples/self-development-v1/05-reevaluate-proof.input.json"
+  "examples/self-development-v1/05-reevaluate-proof.input.json",
+  "examples/self-development-v1/06-reevaluate-proof-local-preview.input.json"
 ] as const;
 
 const MODES = [
@@ -55,13 +56,14 @@ describe("v1 release surface", () => {
     expect(readme).toContain("docs/dogfood/v1-self-development-demo.md");
     expect(readme).toContain("`verdict.json` and `ledger.json` remain proof truth surfaces");
     expect(readme).toContain("Admission does not make evidence proof");
-    expect(readme).toContain("command-line `reevaluate_proof` stays blocked unless explicit proof runtime helpers are supplied by a caller");
+    expect(readme).toContain("command-line `reevaluate_proof` stays blocked when neither injected proof runtime helpers nor explicit safe `localPreviewInput` are supplied");
+    expect(readme).toContain("When `localPreviewInput` is supplied, the command can run a local controlled preview by reading only listed safe evidence files under `evidenceBaseDir`.");
   });
 
   it("documents the release marker boundaries", async () => {
     const release = await readText(RELEASE_MARKER_PATH);
 
-    expect(release).toContain("Release stage: v1.0-rc1");
+    expect(release).toContain("Release stage: v1.0-rc2");
     expect(release).toContain("Public command: `project-development:self-dev`");
     expect(release).toContain("Internal command surface: `ProjectDevelopmentSelfDevelopmentWorkflowCommand` v0.99");
     expect(release).toContain("Supported modes: `prepare_agent_work`, `intake_agent_result`, `admit_evidence`, `reevaluate_proof`");
@@ -70,7 +72,8 @@ describe("v1 release surface", () => {
     expect(release).toContain("Controlled preview output is metadata.");
     expect(release).toContain("Admission does not make evidence proof.");
     expect(release).toContain("Agent work happens outside NormProof.");
-    expect(release).toContain("Command-line `reevaluate_proof` stays blocked unless explicit proof runtime helpers are supplied by a caller.");
+    expect(release).toContain("Command-line `reevaluate_proof` stays blocked when neither explicit proof runtime helpers nor explicit safe `localPreviewInput` are supplied.");
+    expect(release).toContain("The local preview path reads only files listed in `readerPolicy.allowedRelativePaths` under a safe relative `evidenceBaseDir`.");
   });
 
   it("documents example recipes and prior-step fields", async () => {
@@ -80,8 +83,10 @@ describe("v1 release surface", () => {
     expect(examples).toContain("npm run --silent project-development:self-dev -- examples/self-development-v1/03-intake-agent-result.input.json > examples/self-development-v1/out-03-reconciled.json");
     expect(examples).toContain("npm run --silent project-development:self-dev -- examples/self-development-v1/04-admit-evidence.input.json > examples/self-development-v1/out-04-admitted.json");
     expect(examples).toContain("npm run --silent project-development:self-dev -- examples/self-development-v1/05-reevaluate-proof.input.json > examples/self-development-v1/out-05-blocked.json");
+    expect(examples).toContain("npm run --silent project-development:self-dev -- examples/self-development-v1/06-reevaluate-proof-local-preview.input.json > examples/self-development-v1/out-06-proof-preview.json");
     expect(examples).toContain("Fields that normally come from the prior step");
-    expect(examples).toContain("The final example is expected to return `blocked` from the command-line path");
+    expect(examples).toContain("The blocked example is expected to return `blocked` because neither injected proof runtime helpers nor explicit local preview input are supplied.");
+    expect(examples).toContain("`06-reevaluate-proof-local-preview.input.json`: command input for local controlled preview with explicit `localPreviewInput`.");
   });
 
   it("keeps the project-development public script surface unchanged", async () => {

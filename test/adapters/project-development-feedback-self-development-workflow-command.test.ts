@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -31,8 +32,113 @@ import {
   preparePayload,
   reevaluationPayload,
   selected,
+  task,
   verdict
 } from "../fixtures/project-development-feedback/self-development-workflow-command.js";
+
+function sha256(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function localPreviewTask() {
+  return {
+    ...task(),
+    verification: { required: true, commands: [["npm", "run", "typecheck"]] }
+  };
+}
+
+function localPreviewCompiled() {
+  return {
+    profile: { id: "project_development_preview", version: "0.1.0" },
+    obligations: [{
+      id: "verification_passed_if_required",
+      templateId: "verification_passed_if_required",
+      title: "Verification passed",
+      source: "norm-profile",
+      type: "verification",
+      severity: "blocking",
+      status: "missing",
+      reason: "Not evaluated.",
+      requiredWhen: "task.verification.commands.length > 0",
+      requiredEvidence: ["verification_command", "verification_output", "verification_exit_code"],
+      evidenceRefs: [],
+      requiredAuthority: "A0",
+      profile: { id: "project_development_preview", version: "0.1.0" },
+      closureId: "verification_passed"
+    }],
+    sourceSummary: { "norm-profile": 1 }
+  };
+}
+
+function localPreviewInput(baseDir: string) {
+  return {
+    evidenceBaseDir: baseDir,
+    compiledObligations: localPreviewCompiled(),
+    task: localPreviewTask(),
+    readerPolicy: {
+      allowFileRead: true,
+      maxFileBytes: 2048,
+      allowedRelativePaths: [
+        "verification-command.txt",
+        "verification-output.txt",
+        "verification-exit-code.txt"
+      ]
+    }
+  };
+}
+
+function localAdmittedPointers() {
+  const projection = {
+    projectionKind: "metadata_only",
+    mayConvertLater: true,
+    mutatesRunInputs: false,
+    writesVerdict: false,
+    writesLedger: false,
+    closesObligations: false,
+    runsProofReevaluation: false
+  };
+  return [
+    {
+      admittedEvidencePointerId: "admitted_verification_command",
+      targetEvidenceId: "verification_command",
+      sourceSelectedReadItemId: "selected_verification_command",
+      sourceEvidenceReturnId: "return_verification_command",
+      normalizedPath: "verification-command.txt",
+      authority: "A0",
+      byteSize: 17,
+      hashStrategy: "sha256",
+      hashValue: sha256("npm run typecheck"),
+      admissionReason: "accepted_observed_selected_read",
+      runInputsProjection: projection
+    },
+    {
+      admittedEvidencePointerId: "admitted_verification_output",
+      targetEvidenceId: "verification_output",
+      sourceSelectedReadItemId: "selected_verification_output",
+      sourceEvidenceReturnId: "return_verification_output",
+      normalizedPath: "verification-output.txt",
+      authority: "A0",
+      byteSize: 28,
+      hashStrategy: "sha256",
+      hashValue: sha256("LOCAL_OUTPUT_SHOULD_NOT_LEAK"),
+      admissionReason: "accepted_observed_selected_read",
+      runInputsProjection: projection
+    },
+    {
+      admittedEvidencePointerId: "admitted_verification_exit_code",
+      targetEvidenceId: "verification_exit_code",
+      sourceSelectedReadItemId: "selected_verification_exit_code",
+      sourceEvidenceReturnId: "return_verification_exit_code",
+      normalizedPath: "verification-exit-code.txt",
+      authority: "A0",
+      byteSize: 1,
+      hashStrategy: "sha256",
+      hashValue: sha256("0"),
+      admissionReason: "accepted_observed_selected_read",
+      runInputsProjection: projection
+    }
+  ];
+}
 
 describe("project-development self-development workflow command adapter", () => {
   it("prepare_agent_work calls existing v0.94 and v0.95 surfaces", async () => {
@@ -106,6 +212,78 @@ describe("project-development self-development workflow command adapter", () => 
     expect(preview.status).toBe("integrated");
     expect(proofCalls).toBe(2);
     expect(ledgerCalls).toBe(2);
+  });
+
+  it("reevaluate_proof keeps injected helpers first even when local preview input is present", async () => {
+    const admitted = await runProjectDevelopmentSelfDevelopmentWorkflowCommand(commandInput("admit_evidence", admissionPayload()));
+    const payload = {
+      ...reevaluationPayload(admitted.resultPayload.admissionSet),
+      admissionSet: {
+        ...(admitted.resultPayload.admissionSet as Record<string, unknown>),
+        admittedEvidencePointers: localAdmittedPointers()
+      },
+      localPreviewInput: localPreviewInput("missing-local-preview-path")
+    };
+    let proofCalls = 0;
+    let ledgerCalls = 0;
+
+    const reevaluated = await runProjectDevelopmentSelfDevelopmentWorkflowCommand(commandInput("reevaluate_proof", payload), {
+      proofRuntime: {
+        reader: async () => ({ content: null, error: "injected_reader_used" }),
+        evaluateProof: async (inputs): Promise<EvaluatedCompiledRun> => {
+          proofCalls += 1;
+          const hasProjectedEvidence = inputs.evidences?.verification_exit_code !== undefined;
+          return { verdict: hasProjectedEvidence ? verdict("proven", "satisfied") : verdict("not_proven", "missing"), compiledObligations: compiled() };
+        },
+        buildLedger: async (): Promise<ProofObligationLedger> => {
+          ledgerCalls += 1;
+          return ledger();
+        }
+      }
+    });
+
+    expect(reevaluated.status).toBe("reevaluated");
+    expect(proofCalls).toBe(2);
+    expect(ledgerCalls).toBe(2);
+  });
+
+  it("reevaluate_proof uses explicit local preview input and keeps output metadata-only", async () => {
+    const tmp = await mkdtemp("normproof-command-local-preview-");
+    try {
+      await writeFile(join(tmp, "verification-command.txt"), "npm run typecheck", "utf8");
+      await writeFile(join(tmp, "verification-output.txt"), "LOCAL_OUTPUT_SHOULD_NOT_LEAK", "utf8");
+      await writeFile(join(tmp, "verification-exit-code.txt"), "0", "utf8");
+      const admitted = await runProjectDevelopmentSelfDevelopmentWorkflowCommand(commandInput("admit_evidence", admissionPayload()));
+      const admissionSet = {
+        ...(admitted.resultPayload.admissionSet as Record<string, unknown>),
+        admittedEvidencePointers: localAdmittedPointers()
+      };
+      const baseline = baselineRunInputs();
+      const baselineSnapshot = JSON.stringify(baseline);
+      const payload = {
+        admissionSet,
+        baselineRunInputs: baseline,
+        resultId: "controlled_result_a",
+        augmentationId: "augmentation_a",
+        localPreviewInput: localPreviewInput(tmp)
+      };
+
+      const text = await runProjectDevelopmentSelfDevelopmentWorkflowCommandText(JSON.stringify(commandInput("reevaluate_proof", payload)));
+      const output = JSON.parse(text) as { status: string; resultPayload: Record<string, unknown> };
+      const preview = output.resultPayload.controlledProofReevaluationResult as { status: string; delta: Record<string, unknown> };
+
+      expect(output.status).toBe("reevaluated");
+      expect(preview.status).toBe("integrated");
+      expect(preview.delta).toMatchObject({
+        verdictChanged: true,
+        newlySatisfiedObligationIds: ["verification_passed"],
+        newlyBoundEvidenceIds: ["verification_command", "verification_output", "verification_exit_code"]
+      });
+      expect(text).not.toContain("LOCAL_OUTPUT_SHOULD_NOT_LEAK");
+      expect(JSON.stringify(baseline)).toBe(baselineSnapshot);
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
   });
 
   it("returns deterministic JSON text and main reads one input path to stdout", async () => {

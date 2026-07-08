@@ -402,11 +402,12 @@ describe("project-development feedback capability map", () => {
       expectCapabilityStatus(map, capability, "implemented");
     }
     expect(map).toContain("available with stated limits");
-    expect(map).toContain("v1.0-rc1 is product hardening for the existing release surface");
+    expect(map).toContain("v1.0-rc2 is product hardening for explicit safe local proof preview input");
     expect(map).toContain("release marker, examples, dogfood demo, README quickstart, release-surface doc test");
     expect(map).toContain("four explicit modes");
-    expect(map).toContain("command-line reevaluate_proof remains blocked without explicit proof runtime helpers");
+    expect(map).toContain("command-line reevaluate_proof remains blocked when proof runtime helpers and local preview input are both missing");
     expect(map).toContain("admission, command output metadata, dogfood metadata, and v0.98 preview metadata stay outside proof evidence");
+    expect(map).toContain("local preview output");
   });
 
   it("marks explicit duplicate-work targets as not implemented", async () => {

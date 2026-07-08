@@ -113,6 +113,7 @@ export const REEVALUATE_PROOF_PAYLOAD_KEYS = new Set([
   "baselineRunInputs",
   "compiledObligations",
   "task",
+  "localPreviewInput",
   "controlledProofReevaluationPolicy",
   "resultId",
   "augmentationId",

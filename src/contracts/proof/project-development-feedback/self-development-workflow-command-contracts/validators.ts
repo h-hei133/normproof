@@ -233,6 +233,7 @@ function validateReevaluatePayload(value: unknown): ReevaluateProofPayload {
     baselineRunInputs: requireObj(obj.baselineRunInputs, "SelfDevelopmentWorkflowCommandInput.payload.baselineRunInputs"),
     ...(obj.compiledObligations !== undefined ? { compiledObligations: optionalObject(obj.compiledObligations, "SelfDevelopmentWorkflowCommandInput.payload.compiledObligations") } : {}),
     ...(obj.task !== undefined ? { task: optionalObject(obj.task, "SelfDevelopmentWorkflowCommandInput.payload.task") } : {}),
+    ...(obj.localPreviewInput !== undefined ? { localPreviewInput: optionalObject(obj.localPreviewInput, "SelfDevelopmentWorkflowCommandInput.payload.localPreviewInput") } : {}),
     ...(obj.controlledProofReevaluationPolicy !== undefined ? { controlledProofReevaluationPolicy: optionalObject(obj.controlledProofReevaluationPolicy, "SelfDevelopmentWorkflowCommandInput.payload.controlledProofReevaluationPolicy") } : {}),
     resultId: requireCompactId(obj.resultId, "SelfDevelopmentWorkflowCommandInput.payload.resultId"),
     augmentationId: requireCompactId(obj.augmentationId, "SelfDevelopmentWorkflowCommandInput.payload.augmentationId"),

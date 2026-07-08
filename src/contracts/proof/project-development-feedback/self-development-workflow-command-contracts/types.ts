@@ -85,6 +85,7 @@ export type ReevaluateProofPayload = {
   baselineRunInputs: unknown;
   compiledObligations?: unknown;
   task?: unknown;
+  localPreviewInput?: unknown;
   controlledProofReevaluationPolicy?: unknown;
   resultId: string;
   augmentationId: string;

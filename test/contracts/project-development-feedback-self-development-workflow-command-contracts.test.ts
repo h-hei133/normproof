@@ -53,6 +53,37 @@ function preparePayload() {
   };
 }
 
+function localPreviewInput() {
+  return {
+    evidenceBaseDir: "examples/self-development-v1/evidence",
+    compiledObligations: { profile: { id: "profile_a", version: "0.1.0" }, obligations: [], sourceSummary: { "norm-profile": 0 } },
+    task: {
+      version: "0.5",
+      taskId: "task_a",
+      mode: "no-mutation",
+      goal: "Run proof preview.",
+      workspace: ".",
+      allowsMutation: false,
+      verification: { required: false, commands: [] }
+    },
+    readerPolicy: {
+      allowFileRead: true,
+      maxFileBytes: 4096,
+      allowedRelativePaths: ["verification-exit-code.txt"]
+    }
+  };
+}
+
+function reevaluatePayload() {
+  return {
+    admissionSet: { admissionSetId: "admission_set_a" },
+    baselineRunInputs: { runId: "run_1", taskText: "Run proof preview.", taskAllowsMutation: false, evidences: {} },
+    resultId: "controlled_result_a",
+    augmentationId: "augmentation_a",
+    localPreviewInput: localPreviewInput()
+  };
+}
+
 function input(overrides: Partial<SelfDevelopmentWorkflowCommandInput> = {}): SelfDevelopmentWorkflowCommandInput {
   return {
     contract: PROJECT_DEVELOPMENT_SELF_DEVELOPMENT_WORKFLOW_COMMAND_CONTRACT_NAME,
@@ -117,6 +148,35 @@ describe("project-development self-development workflow command contracts", () =
     expect(() => validateSelfDevelopmentWorkflowCommandInput({ ...input(), payload: undefined })).toThrow("payload");
     expect(() => validateSelfDevelopmentWorkflowCommandInput(input({ payload: { ...preparePayload(), extraKey: true } as SelfDevelopmentWorkflowCommandInput["payload"] }))).toThrow("extraKey");
     expect(() => validateSelfDevelopmentWorkflowCommandInput(input({ payload: { ...preparePayload(), rawContent: "not allowed" } as SelfDevelopmentWorkflowCommandInput["payload"] }))).toThrow("raw content");
+  });
+
+  it("accepts local preview input only under reevaluate_proof", () => {
+    const currentInput = input({ mode: "reevaluate_proof", payload: reevaluatePayload() as SelfDevelopmentWorkflowCommandInput["payload"] });
+    const validated = validateSelfDevelopmentWorkflowCommandInput(currentInput);
+
+    expect(validated.payload).toMatchObject({
+      resultId: "controlled_result_a",
+      localPreviewInput: {
+        evidenceBaseDir: "examples/self-development-v1/evidence",
+        readerPolicy: {
+          allowFileRead: true,
+          allowedRelativePaths: ["verification-exit-code.txt"]
+        }
+      }
+    });
+    expect(() => validateSelfDevelopmentWorkflowCommandInput(input({
+      payload: { ...preparePayload(), localPreviewInput: localPreviewInput() } as SelfDevelopmentWorkflowCommandInput["payload"]
+    }))).toThrow("localPreviewInput");
+    expect(() => validateSelfDevelopmentWorkflowCommandInput(input({
+      mode: "reevaluate_proof",
+      payload: {
+        ...reevaluatePayload(),
+        localPreviewInput: {
+          ...localPreviewInput(),
+          rawContent: "not allowed"
+        }
+      } as SelfDevelopmentWorkflowCommandInput["payload"]
+    }))).toThrow("raw content");
   });
 
   it("keeps public command proof boundaries locked", () => {
