@@ -1,33 +1,29 @@
-# v2.5 Goal: Repair Packet Flow
+# v2.5.1 Goal: Repair Packet Boundary Hardening
 
-Current task: add repair packet process records from repair_required gate results without automatic repair execution, agent injection, final proof, or proof artifact writes.
+Current task: harden v2.5 repair packet storage and binding without automatic repair execution, agent injection, final proof, or proof artifact writes.
 
 Goals:
 - Update GOAL.md as the active milestone document for this task.
-- Add repair packet building under src/runtime/agent-repair.
-- Build repair_packet from stored gate_result process records.
-- Include target checkpoint id.
-- Include target workspace revision.
-- Include missing evidence ids.
-- Include failed evidence ids when available.
-- Include concise agent-facing repair instructions.
-- Store repair_packet as a process record only.
-- Add /np repair as a controlled supervisor command.
-- /np repair should build and store a repair_packet when the latest gate requires repair.
-- /np repair should return a controlled error when repair is not needed or gate data is missing.
-- Keep /np verify and /np gate behavior unchanged.
+- Keep v2.5 repair packet behavior.
+- Keep /np repair connected to process records only.
+- Load the latest gate result by createdAt from gate meta.
+- Use file name as a tie breaker only when createdAt is equal or missing.
+- Bind repair packets to the checkpoint id from the selected gate result.
+- Use the matching checkpoint record for target workspace revision.
+- Return a controlled failed result if the matching checkpoint record is missing.
+- Store repair packet meta next to the repair packet.
+- Include open obligation ids, missing evidence ids, failed evidence ids, createdAt, and proof flags in repair meta.
+- Keep the public repair_packet contract unchanged.
 - Keep package.json unchanged.
 
 Allowed changes:
 - GOAL.md
 - src/runtime/agent-repair/**
 - src/runtime/agent-gate/**
-- src/runtime/verification/**
 - src/runtime/checkpoint/**
 - src/adapters/cli-supervisor/**
 - test/runtime/agent-repair/**
 - test/runtime/agent-gate/**
-- test/runtime/verification/**
 - test/runtime/checkpoint/**
 - test/adapters/cli-supervisor/**
 - docs/architecture/normproof-v2-plan/04-checkpoint-gate.md
@@ -47,49 +43,33 @@ Do not modify:
 - docs/releases/**
 - docs/runbooks/**
 
-Suggested files:
-- src/runtime/agent-repair/repair-packet-builder.ts
-- src/runtime/agent-repair/repair-store.ts
-- src/runtime/agent-repair/index.ts
-- test/runtime/agent-repair/repair-packet-builder.test.ts
-- test/runtime/agent-repair/repair-store.test.ts
-- test/adapters/cli-supervisor/supervisor-repair.test.ts
-
-Repair packet requirements:
-- Use existing v2 agent protocol repair_packet validator.
-- Accept only gate_result packets with repair_required status.
-- Reject continue_allowed gate results with a controlled failed result.
-- Bind repair_packet to run id, target checkpoint id, and target workspace revision.
-- Use latest checkpoint record for target workspace revision when available.
-- Include missing evidence ids from the gate result.
-- Include failed evidence ids when the gate store can provide them.
-- Include compact open obligation ids.
-- Include concise agent-facing instructions.
-- Store records under .normproof/runs/<run-id>/repair.
-- Do not embed stdout, stderr, diff bodies, or secret file bodies.
+Required fixes:
+- Update gate loading so latest gate selection uses gate meta createdAt.
+- Preserve deterministic ordering when createdAt values match.
+- Add a helper to read a checkpoint record by checkpoint id if an existing helper already fits.
+- Bind repair packet target checkpoint id to the selected gate result checkpoint id.
+- Bind repair packet target workspace revision to the matching checkpoint record.
+- Do not silently bind to a later checkpoint that was created after the gate result.
+- Store repair meta under .normproof/runs/<run-id>/repair.
+- Keep repair meta outside the public repair_packet contract.
+- Do not embed stdout, stderr, diff bodies, or secret file bodies in repair packet or repair meta.
 - Do not read secret files.
 - Do not scan workspace files.
 - Do not write verdict.json.
 - Do not write ledger.json.
 
-Supervisor integration requirements:
-- Add /np repair as a controlled command.
-- /np repair should load the latest stored gate result.
-- /np repair should build and store a repair_packet when the gate status is repair_required.
-- /np repair should show the repair packet path and summary.
-- /np repair should not send content to the agent process.
-- /np repair should not execute commands.
-- /np repair should not mark obligations closed.
-- /np repair should not write proof artifacts.
-- /np status should show last repair packet id when present.
-- Control lines must not be sent to the agent process.
-- Unknown /np commands must still return controlled errors.
+Suggested tests:
+- test/runtime/agent-gate/gate-result-builder.test.ts should prove latest gate loading uses createdAt, not file name order.
+- test/runtime/agent-repair/repair-store.test.ts should prove repair target uses the gate checkpoint record, not a later checkpoint.
+- test/runtime/agent-repair/repair-store.test.ts should prove missing matching checkpoint returns a controlled failed result.
+- test/runtime/agent-repair/repair-store.test.ts should prove repair meta stores open obligation ids and missing or failed evidence ids.
+- test/adapters/cli-supervisor/supervisor-repair.test.ts should keep /np repair behavior and status output unchanged.
 
 Requirements:
 - Keep file names short, stable, lowercase, and kebab-case.
 - Keep code small and testable.
 - Reuse existing v2 agent protocol validators.
-- Reuse existing checkpoint, verification, and gate helpers.
+- Reuse existing checkpoint, verification, gate, and repair helpers.
 - Reuse existing process record style.
 - Do not rebuild basic infrastructure unnecessarily.
 - Do not add package scripts.
@@ -100,7 +80,7 @@ Requirements:
 - Do not add final proof.
 - Do not write verdict.json.
 - Do not write ledger.json.
-- Do not treat repair packets, gate results, verification records, checkpoint records, observations, session state, dirty hashes, or metadata as proof truth.
+- Do not treat repair packets, repair meta, gate results, verification records, checkpoint records, observations, session state, dirty hashes, or metadata as proof truth.
 - Do not describe planned v2 behavior as implemented.
 - File names and file contents must not use forbidden temporary wording from the user instruction.
 - Use serena MCP and Superpowers Plugin effectively.
@@ -113,7 +93,6 @@ Verification:
 - npm test -- test/runtime/agent-gate/gate-result-builder.test.ts
 - npm test -- test/runtime/verification/verification-store.test.ts
 - npm test -- test/runtime/checkpoint/checkpoint-store.test.ts
-- npm test -- test/adapters/cli-supervisor/supervisor-verification.test.ts
 - npm test -- test/adapters/cli-supervisor/supervisor-repair.test.ts
 - npm test -- test/docs/v2-planning-docs.test.ts
 - npm test

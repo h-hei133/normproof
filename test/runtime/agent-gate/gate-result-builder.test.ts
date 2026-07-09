@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -9,7 +9,8 @@ import {
 } from "../../../src/contracts/v2/agent-protocol/index.js";
 import {
   buildAndStoreGateResult,
-  buildGateResult
+  buildGateResult,
+  loadLatestGateRecord
 } from "../../../src/runtime/agent-gate/gate-result-builder.js";
 
 const tempDirs: string[] = [];
@@ -89,5 +90,119 @@ describe("gate result builder", () => {
     if (stored.status !== "ok") return;
     const text = await readFile(stored.resultPath, "utf8");
     expect(validateGateResult(JSON.parse(text)).status).toBe("continue_allowed");
+  });
+
+  it("loads latest gate by meta createdAt, not file name order", async () => {
+    const workspace = await mkdtemp(join(tmpdir(), "np-gate-order-"));
+    tempDirs.push(workspace);
+    const runRoot = join(workspace, ".normproof", "runs", "run_order");
+    const gateDir = join(runRoot, "gate");
+    await mkdir(gateDir, { recursive: true });
+
+    const olderPacket = {
+      type: "normproof.gate_result",
+      version: AGENT_PROTOCOL_VERSION,
+      runId: "run_order",
+      checkpointId: "ckpt_z_later_name",
+      status: "continue_allowed",
+      missingEvidenceIds: [],
+      openObligationIds: []
+    };
+    const newerPacket = {
+      type: "normproof.gate_result",
+      version: AGENT_PROTOCOL_VERSION,
+      runId: "run_order",
+      checkpointId: "ckpt_a_earlier_name",
+      status: "repair_required",
+      missingEvidenceIds: ["typecheck"],
+      openObligationIds: ["failed_typecheck"]
+    };
+
+    // Alphabetically later file name, but older createdAt.
+    await writeFile(join(gateDir, "gate_z.json"), `${JSON.stringify(olderPacket, null, 2)}\n`, "utf8");
+    await writeFile(
+      join(gateDir, "gate_z.meta.json"),
+      `${JSON.stringify({
+        gateId: "gate_z",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        missingEvidenceIds: [],
+        failedEvidenceIds: [],
+        openObligationIds: [],
+        proofEvidence: false,
+        proofTruth: false
+      }, null, 2)}\n`,
+      "utf8"
+    );
+
+    // Alphabetically earlier file name, but later createdAt — must win.
+    await writeFile(join(gateDir, "gate_a.json"), `${JSON.stringify(newerPacket, null, 2)}\n`, "utf8");
+    await writeFile(
+      join(gateDir, "gate_a.meta.json"),
+      `${JSON.stringify({
+        gateId: "gate_a",
+        createdAt: "2026-06-01T00:00:00.000Z",
+        missingEvidenceIds: ["typecheck"],
+        failedEvidenceIds: ["typecheck"],
+        openObligationIds: ["failed_typecheck"],
+        proofEvidence: false,
+        proofTruth: false
+      }, null, 2)}\n`,
+      "utf8"
+    );
+
+    const latest = await loadLatestGateRecord(runRoot);
+    expect(latest).not.toBeNull();
+    expect(latest!.packet.checkpointId).toBe("ckpt_a_earlier_name");
+    expect(latest!.packet.status).toBe("repair_required");
+    expect(latest!.failedEvidenceIds).toContain("typecheck");
+  });
+
+  it("uses file name as tie-breaker when createdAt values match", async () => {
+    const workspace = await mkdtemp(join(tmpdir(), "np-gate-tie-"));
+    tempDirs.push(workspace);
+    const runRoot = join(workspace, ".normproof", "runs", "run_tie");
+    const gateDir = join(runRoot, "gate");
+    await mkdir(gateDir, { recursive: true });
+    const createdAt = "2026-03-01T12:00:00.000Z";
+
+    for (const [gateId, checkpointId] of [
+      ["gate_a", "ckpt_a"],
+      ["gate_b", "ckpt_b"]
+    ] as const) {
+      await writeFile(
+        join(gateDir, `${gateId}.json`),
+        `${JSON.stringify(
+          {
+            type: "normproof.gate_result",
+            version: AGENT_PROTOCOL_VERSION,
+            runId: "run_tie",
+            checkpointId,
+            status: "repair_required",
+            missingEvidenceIds: ["typecheck"],
+            openObligationIds: ["failed_typecheck"]
+          },
+          null,
+          2
+        )}\n`,
+        "utf8"
+      );
+      await writeFile(
+        join(gateDir, `${gateId}.meta.json`),
+        `${JSON.stringify({
+          gateId,
+          createdAt,
+          missingEvidenceIds: ["typecheck"],
+          failedEvidenceIds: ["typecheck"],
+          openObligationIds: ["failed_typecheck"],
+          proofEvidence: false,
+          proofTruth: false
+        }, null, 2)}\n`,
+        "utf8"
+      );
+    }
+
+    const latest = await loadLatestGateRecord(runRoot);
+    expect(latest).not.toBeNull();
+    expect(latest!.packet.checkpointId).toBe("ckpt_b");
   });
 });

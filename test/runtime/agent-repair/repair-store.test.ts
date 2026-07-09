@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
@@ -88,7 +88,7 @@ describe("repair store", () => {
     if (repair.status !== "ok") return;
     expect(repair.packet.targetCheckpointId).toBe(checkpoint.record.checkpointId);
     expect(repair.packet.targetWorkspaceRevision).toEqual(checkpoint.record.workspaceRevision);
-    expect(repair.resultPath).toContain(`${join("repair", repair.packet.repairPacketId)}.json`.replaceAll("\\", "/").split("/").pop() ? "repair" : "repair");
+    expect(repair.resultPath).toContain("repair");
 
     const reloaded = await readStoredRepairPacket(runRoot, repair.packet.repairPacketId);
     expect(validateRepairPacket(reloaded).status).toBe("ready");
@@ -96,6 +96,152 @@ describe("repair store", () => {
     expect(raw).not.toMatch(/"stdout"|"stderr"|diff --git/);
     expect(existsSync(join(runRoot, "verdict.json"))).toBe(false);
     expect(existsSync(join(runRoot, "ledger.json"))).toBe(false);
+  });
+
+  it("binds repair to the gate checkpoint record, not a later checkpoint", async () => {
+    const workspace = await createGitWorkspace();
+    const runRoot = join(workspace, ".normproof", "runs", "run_bind");
+
+    const gateCheckpoint = await createStoredCheckpoint({
+      runId: "run_bind",
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: HASH,
+      kind: "verification"
+    });
+    expect(gateCheckpoint.status).toBe("ok");
+    if (gateCheckpoint.status !== "ok") return;
+
+    await buildAndStoreGateResult({
+      runId: "run_bind",
+      checkpointId: gateCheckpoint.record.checkpointId,
+      requiredEvidenceIds: ["typecheck"],
+      verificationResults: [verification("typecheck", 2, gateCheckpoint.record.checkpointId)],
+      runRoot,
+      workspaceRoot: workspace
+    });
+
+    // Unrelated later checkpoint must not become the repair target.
+    await writeFile(join(workspace, "a.ts"), "export const later = 1;\n", "utf8");
+    const laterCheckpoint = await createStoredCheckpoint({
+      runId: "run_bind",
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: HASH,
+      kind: "turn_end"
+    });
+    expect(laterCheckpoint.status).toBe("ok");
+    if (laterCheckpoint.status !== "ok") return;
+    expect(laterCheckpoint.record.checkpointId).not.toBe(gateCheckpoint.record.checkpointId);
+
+    const repair = await buildAndStoreRepairFromLatestGate({
+      runId: "run_bind",
+      runRoot,
+      workspaceRoot: workspace
+    });
+    expect(repair.status).toBe("ok");
+    if (repair.status !== "ok") return;
+    expect(repair.packet.targetCheckpointId).toBe(gateCheckpoint.record.checkpointId);
+    expect(repair.packet.targetCheckpointId).not.toBe(laterCheckpoint.record.checkpointId);
+    expect(repair.packet.targetWorkspaceRevision).toEqual(gateCheckpoint.record.workspaceRevision);
+  });
+
+  it("returns controlled failure when matching checkpoint record is missing", async () => {
+    const workspace = await createGitWorkspace();
+    const runRoot = join(workspace, ".normproof", "runs", "run_missing_ckpt");
+    const gateDir = join(runRoot, "gate");
+    await mkdir(gateDir, { recursive: true });
+
+    const packet = {
+      type: "normproof.gate_result",
+      version: AGENT_PROTOCOL_VERSION,
+      runId: "run_missing_ckpt",
+      checkpointId: "ckpt_does_not_exist",
+      status: "repair_required",
+      missingEvidenceIds: ["typecheck"],
+      openObligationIds: ["failed_typecheck"]
+    };
+    await writeFile(join(gateDir, "gate_orphan.json"), `${JSON.stringify(packet, null, 2)}\n`, "utf8");
+    await writeFile(
+      join(gateDir, "gate_orphan.meta.json"),
+      `${JSON.stringify({
+        gateId: "gate_orphan",
+        createdAt: "2026-06-01T00:00:00.000Z",
+        missingEvidenceIds: ["typecheck"],
+        failedEvidenceIds: ["typecheck"],
+        openObligationIds: ["failed_typecheck"],
+        proofEvidence: false,
+        proofTruth: false
+      }, null, 2)}\n`,
+      "utf8"
+    );
+
+    const repair = await buildAndStoreRepairFromLatestGate({
+      runId: "run_missing_ckpt",
+      runRoot,
+      workspaceRoot: workspace
+    });
+    expect(repair.status).toBe("failed");
+    if (repair.status !== "failed") return;
+    expect(repair.reason).toBe("checkpoint_missing");
+    expect(existsSync(join(runRoot, "repair"))).toBe(false);
+  });
+
+  it("stores repair meta with open obligations and missing or failed evidence ids", async () => {
+    const workspace = await createGitWorkspace();
+    const runRoot = join(workspace, ".normproof", "runs", "run_meta");
+    const checkpoint = await createStoredCheckpoint({
+      runId: "run_meta",
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: HASH,
+      kind: "verification"
+    });
+    expect(checkpoint.status).toBe("ok");
+    if (checkpoint.status !== "ok") return;
+
+    await buildAndStoreGateResult({
+      runId: "run_meta",
+      checkpointId: checkpoint.record.checkpointId,
+      requiredEvidenceIds: ["typecheck", "unit_tests"],
+      verificationResults: [verification("typecheck", 2, checkpoint.record.checkpointId)],
+      runRoot,
+      workspaceRoot: workspace
+    });
+
+    const repair = await buildAndStoreRepairFromLatestGate({
+      runId: "run_meta",
+      runRoot,
+      workspaceRoot: workspace
+    });
+    expect(repair.status).toBe("ok");
+    if (repair.status !== "ok") return;
+
+    expect(repair.metaPath).toBe(
+      join(runRoot, "repair", `${repair.packet.repairPacketId}.meta.json`)
+    );
+    const meta = JSON.parse(await readFile(repair.metaPath, "utf8")) as {
+      openObligationIds: string[];
+      missingEvidenceIds: string[];
+      failedEvidenceIds: string[];
+      createdAt: string;
+      proofEvidence: boolean;
+      proofTruth: boolean;
+    };
+    expect(meta.failedEvidenceIds).toContain("typecheck");
+    expect(meta.missingEvidenceIds).toContain("unit_tests");
+    expect(meta.openObligationIds.length).toBeGreaterThan(0);
+    expect(typeof meta.createdAt).toBe("string");
+    expect(meta.createdAt.length).toBeGreaterThan(0);
+    expect(meta.proofEvidence).toBe(false);
+    expect(meta.proofTruth).toBe(false);
+
+    // Public packet must not carry meta side-channel fields.
+    const packet = JSON.parse(await readFile(repair.resultPath, "utf8")) as Record<string, unknown>;
+    expect(packet).not.toHaveProperty("openObligationIds");
+    expect(packet).not.toHaveProperty("failedEvidenceIds");
+    expect(packet).not.toHaveProperty("proofTruth");
+    expect(packet).not.toHaveProperty("createdAt");
   });
 
   it("fails when latest gate is continue_allowed or missing", async () => {

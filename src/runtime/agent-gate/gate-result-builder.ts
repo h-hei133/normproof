@@ -176,6 +176,10 @@ export type LoadedGateRecord = {
 /**
  * Load the latest stored gate_result packet and optional meta side-channel.
  */
+/**
+ * Load the latest stored gate_result packet and optional meta side-channel.
+ * Latest is selected by gate meta createdAt; file name is the tie-breaker only.
+ */
 export async function loadLatestGateRecord(runRoot: string): Promise<LoadedGateRecord | null> {
   const gateDir = join(resolve(runRoot), "gate");
   let entries: string[] = [];
@@ -187,11 +191,35 @@ export async function loadLatestGateRecord(runRoot: string): Promise<LoadedGateR
   if (entries.length === 0) {
     return null;
   }
-  entries.sort();
-  const latest = entries[entries.length - 1]!;
-  const resultPath = join(gateDir, latest);
+
+  type GateCandidate = { fileName: string; createdAt: string };
+  const candidates: GateCandidate[] = [];
+  for (const fileName of entries) {
+    const gateId = fileName.replace(/\.json$/, "");
+    const metaPath = join(gateDir, `${gateId}.meta.json`);
+    let createdAt = "";
+    try {
+      const meta = JSON.parse(await readFile(metaPath, "utf8")) as { createdAt?: unknown };
+      if (typeof meta.createdAt === "string") {
+        createdAt = meta.createdAt;
+      }
+    } catch {
+      // Missing or unreadable meta: rank by file name only.
+    }
+    candidates.push({ fileName, createdAt });
+  }
+
+  candidates.sort((a, b) => {
+    if (a.createdAt !== b.createdAt) {
+      return a.createdAt < b.createdAt ? -1 : 1;
+    }
+    return a.fileName < b.fileName ? -1 : a.fileName > b.fileName ? 1 : 0;
+  });
+
+  const latest = candidates[candidates.length - 1]!;
+  const resultPath = join(gateDir, latest.fileName);
   const packet = validateGateResult(JSON.parse(await readFile(resultPath, "utf8")));
-  const gateId = latest.replace(/\.json$/, "");
+  const gateId = latest.fileName.replace(/\.json$/, "");
   const metaPath = join(gateDir, `${gateId}.meta.json`);
   let missingEvidenceIds = [...packet.missingEvidenceIds];
   let failedEvidenceIds: string[] = [];
