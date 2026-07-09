@@ -1,0 +1,27 @@
+{
+  "package": "normproof-v2-plan",
+  "language": "en",
+  "supersedes": "docs/architecture/normproof-v2-planning-docs",
+  "documents": [
+    "INDEX.md",
+    "01-product-definition.md",
+    "02-v2-capabilities.md",
+    "03-terminal-agent-supervisor.md",
+    "04-checkpoint-gate.md",
+    "05-json-protocol-and-artifacts.md",
+    "06-development-plan.md",
+    "07-boundaries-and-decisions.md"
+  ],
+  "reading_order": [
+    "INDEX.md",
+    "01-product-definition.md",
+    "02-v2-capabilities.md",
+    "03-terminal-agent-supervisor.md",
+    "04-checkpoint-gate.md",
+    "05-json-protocol-and-artifacts.md",
+    "06-development-plan.md",
+    "07-boundaries-and-decisions.md"
+  ],
+  "product_decision": "terminal-first proof sidecar and agent supervisor",
+  "main_entry": "np attach <agent-cli>"
+}
