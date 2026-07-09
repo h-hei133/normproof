@@ -99,6 +99,8 @@ v0.100 is v1 hardening and dogfood release for the existing v0.99 command surfac
 
 v1.0-rc1 is product hardening for the existing self-development workflow. It adds `docs/releases/v1.md`, `examples/self-development-v1/`, `docs/dogfood/v1-self-development-demo.md`, and focused release-surface doc tests. v1.0-rc2 adds explicit safe local proof preview input for `reevaluate_proof` while keeping the same four command modes, package scripts, proof runtime semantics, and proof truth surfaces. v1.0-internal adds `docs/releases/v1-internal.md`, `docs/runbooks/internal-self-development-v1.md`, `docs/dogfood/runs/2026-07-08-v1-internal-first-run.md`, and a focused internal release doc test as release closure for single-maintainer internal use. v1.0-internal records the internal release marker, recurring runbook, and first dogfood run gate.
 
+v1.0 locks the planned v2 direction package at `docs/architecture/normproof-v2-planning-docs/` with `test/docs/v2-planning-docs.test.ts`. The current direction is a planned CLI-first proof sidecar and agent supervisor. The main entry direction is `np attach <agent-cli>`. This is a planned direction, not an implemented active supervisor. Proof truth surfaces remain `verdict.json` and `ledger.json`. Checkpoints, repair packets, preview output, and metadata are not proof truth.
+
 metadata cannot validate real diff, execute command, validate command output, invoke Continuous
 Integration, read Continuous Integration logs, or validate Continuous Integration output. metadata cannot write ledger, close obligations, or finalize completion. verdict.json and ledger.json stay the proof truth surfaces.
 report.md, run-trace.jsonl, context-bundle.json, norm-review-result.json,
