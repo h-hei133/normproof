@@ -1,0 +1,33 @@
+{
+  "package": "normproof-v2-planning-docs",
+  "documents": [
+    "00-v2-master-plan.md",
+    "01-product-definition.md",
+    "02-version-roadmap-v1-0-to-v1-100.md",
+    "03-cli-supervisor-attach-design.md",
+    "04-checkpoint-protocol.md",
+    "05-agent-json-protocol.md",
+    "06-observation-verification-evidence.md",
+    "07-gate-repair-loop.md",
+    "08-domain-profiles.md",
+    "09-implementation-phases-and-tests.md",
+    "10-v1-to-v2-migration.md",
+    "11-risks-non-goals-decision-log.md",
+    "INDEX.md"
+  ],
+  "primary_reading_order": [
+    "INDEX.md",
+    "00-v2-master-plan.md",
+    "01-product-definition.md",
+    "02-version-roadmap-v1-0-to-v1-100.md",
+    "03-cli-supervisor-attach-design.md",
+    "04-checkpoint-protocol.md",
+    "05-agent-json-protocol.md",
+    "06-observation-verification-evidence.md",
+    "07-gate-repair-loop.md",
+    "08-domain-profiles.md",
+    "09-implementation-phases-and-tests.md",
+    "10-v1-to-v2-migration.md",
+    "11-risks-non-goals-decision-log.md"
+  ]
+}
