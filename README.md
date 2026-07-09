@@ -119,9 +119,9 @@ The internal release marker is `docs/releases/v1-internal.md`, and the recurring
 
 ## Planned v2 Direction
 
-The current project direction is a planned CLI-first proof sidecar and agent supervisor. The main entry direction is `np attach <agent-cli>`. This is a planned direction, not an implemented active supervisor.
+The current project direction is a planned terminal-first proof sidecar and agent supervisor. The main entry direction is `np attach <agent-cli>`. This is a planned direction, not an implemented active supervisor.
 
-Planning package: `docs/architecture/normproof-v2-planning-docs/`. Proof truth surfaces remain `verdict.json` and `ledger.json`. Checkpoints, repair packets, preview output, and metadata are not proof truth.
+Planning package: `docs/architecture/normproof-v2-plan/`. Proof truth surfaces remain `verdict.json` and `ledger.json`. Checkpoints, repair packets, preview output, and metadata are not proof truth.
 
 ## Current Technical Solution Snapshot
 

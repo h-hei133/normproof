@@ -2,29 +2,26 @@ import { access, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const PACKAGE_DIR = "docs/architecture/normproof-v2-planning-docs";
+const PACKAGE_DIR = "docs/architecture/normproof-v2-plan";
 const MANIFEST_PATH = join(PACKAGE_DIR, "manifest.json");
 const INDEX_PATH = join(PACKAGE_DIR, "INDEX.md");
-const MASTER_PLAN_PATH = join(PACKAGE_DIR, "00-v2-master-plan.md");
 const PRODUCT_DEFINITION_PATH = join(PACKAGE_DIR, "01-product-definition.md");
+const DEVELOPMENT_PLAN_PATH = join(PACKAGE_DIR, "06-development-plan.md");
+const BOUNDARIES_PATH = join(PACKAGE_DIR, "07-boundaries-and-decisions.md");
 const SYSTEM_MAP_PATH = "docs/architecture/current-implementation-system-map.md";
 const README_PATH = "README.md";
 const STRUCTURE_PATH = "STRUCTURE.md";
+const OLD_PACKAGE_DIR = "docs/architecture/normproof-v2-planning-docs";
 
 const EXPECTED_PACKAGE_DOCUMENTS = [
-  "00-v2-master-plan.md",
+  "INDEX.md",
   "01-product-definition.md",
-  "02-version-roadmap-v1-0-to-v1-100.md",
-  "03-cli-supervisor-attach-design.md",
-  "04-checkpoint-protocol.md",
-  "05-agent-json-protocol.md",
-  "06-observation-verification-evidence.md",
-  "07-gate-repair-loop.md",
-  "08-domain-profiles.md",
-  "09-implementation-phases-and-tests.md",
-  "10-v1-to-v2-migration.md",
-  "11-risks-non-goals-decision-log.md",
-  "INDEX.md"
+  "02-v2-capabilities.md",
+  "03-terminal-agent-supervisor.md",
+  "04-checkpoint-gate.md",
+  "05-json-protocol-and-artifacts.md",
+  "06-development-plan.md",
+  "07-boundaries-and-decisions.md"
 ] as const;
 
 async function readText(path: string): Promise<string> {
@@ -36,15 +33,23 @@ async function expectFileExists(path: string): Promise<void> {
 }
 
 describe("v2 planning docs direction lock", () => {
-  it("publishes a complete v2 planning documentation package", async () => {
+  it("publishes a complete concise English v2 plan package", async () => {
     const manifestText = await readText(MANIFEST_PATH);
     const manifest = JSON.parse(manifestText) as {
       package: string;
+      language: string;
+      supersedes: string;
       documents: string[];
+      product_decision: string;
+      main_entry: string;
     };
 
-    expect(manifest.package).toBe("normproof-v2-planning-docs");
+    expect(manifest.package).toBe("normproof-v2-plan");
+    expect(manifest.language).toBe("en");
+    expect(manifest.supersedes).toBe(OLD_PACKAGE_DIR);
     expect(manifest.documents).toEqual([...EXPECTED_PACKAGE_DOCUMENTS]);
+    expect(manifest.product_decision).toBe("terminal-first proof sidecar and agent supervisor");
+    expect(manifest.main_entry).toBe("np attach <agent-cli>");
 
     for (const documentName of EXPECTED_PACKAGE_DOCUMENTS) {
       await expectFileExists(join(PACKAGE_DIR, documentName));
@@ -52,62 +57,85 @@ describe("v2 planning docs direction lock", () => {
     await expectFileExists(MANIFEST_PATH);
   });
 
-  it("locks the CLI-first direction and main entry as planned, not implemented", async () => {
+  it("locks the terminal-first direction and main entry as planned, not implemented", async () => {
     const index = await readText(INDEX_PATH);
-    const masterPlan = await readText(MASTER_PLAN_PATH);
     const productDefinition = await readText(PRODUCT_DEFINITION_PATH);
+    const boundaries = await readText(BOUNDARIES_PATH);
     const systemMap = await readText(SYSTEM_MAP_PATH);
     const readme = await readText(README_PATH);
     const structure = await readText(STRUCTURE_PATH);
 
     expect(index).toContain(
-      "CLI-first proof sidecar and agent supervisor for norm-governed development workflows."
+      "NormProof v2 is a terminal-first proof sidecar and agent supervisor for norm-governed development work."
     );
     expect(productDefinition).toContain(
-      "NormProof is a CLI-first proof sidecar and agent supervisor for norm-governed development workflows."
+      "NormProof v2 is a terminal-first proof sidecar and agent supervisor for norm-governed development work."
     );
     expect(index).toContain("np attach <agent-cli>");
-    expect(masterPlan).toContain("np attach <agent-cli>");
     expect(productDefinition).toContain("np attach <agent-cli>");
+    expect(boundaries).toContain(
+      "Planning documents must not describe planned v2 behavior as already implemented."
+    );
 
     for (const surface of [systemMap, readme, structure]) {
-      expect(surface).toContain("docs/architecture/normproof-v2-planning-docs");
-      expect(surface).toContain("CLI-first proof sidecar and agent supervisor");
+      expect(surface).toContain("docs/architecture/normproof-v2-plan");
+      expect(surface).toContain("terminal-first proof sidecar and agent supervisor");
       expect(surface).toContain("np attach <agent-cli>");
       expect(surface).toContain("planned direction");
       expect(surface).toContain("not an implemented active supervisor");
+      expect(surface).not.toContain("docs/architecture/normproof-v2-planning-docs/");
+      expect(surface).not.toContain("CLI-first proof sidecar and agent supervisor");
     }
   });
 
   it("locks proof truth surfaces and non-truth checkpoint, repair, preview, and metadata", async () => {
-    const masterPlan = await readText(MASTER_PLAN_PATH);
+    const productDefinition = await readText(PRODUCT_DEFINITION_PATH);
+    const boundaries = await readText(BOUNDARIES_PATH);
 
-    expect(masterPlan).toContain("`verdict.json`");
-    expect(masterPlan).toContain("`ledger.json`");
-    expect(masterPlan).toContain(
-      "最终仍然只由 `verdict.json` 和 `ledger.json` 表示 proof truth。checkpoint、repair packet、context summary、preview result 都不是 proof truth。"
-    );
-    expect(masterPlan).toContain("把 metadata 当 proof evidence");
+    expect(productDefinition).toContain("`verdict.json` and `ledger.json` remain the proof truth surfaces.");
+    expect(boundaries).toContain("Keep proof truth in `verdict.json` and `ledger.json`.");
+    expect(boundaries).toContain("Keep checkpoints and repair packets as process records, not truth surfaces.");
+    expect(boundaries).toContain("metadata as proof evidence");
+    expect(boundaries).toContain("checkpoint as proof truth");
+    expect(boundaries).toContain("repair packet as proof truth");
+    expect(boundaries).toContain("preview output as final proof");
   });
 
-  it("keeps package document titles aligned with the planning package roles", async () => {
+  it("locks the compact capability stages and rejects the old long version line as active plan", async () => {
+    const index = await readText(INDEX_PATH);
+    const developmentPlan = await readText(DEVELOPMENT_PLAN_PATH);
+
+    expect(index).toContain("v2.0 replaces and locks the planning package.");
+    expect(index).toContain("v2.1 defines contracts and storage shapes.");
+    expect(index).toContain("v2.2 introduces the terminal supervisor shell.");
+    expect(index).toContain("v2.3 adds checkpoint and workspace evidence capture.");
+    expect(index).toContain("v2.4 adds gate and repair packet flow.");
+    expect(developmentPlan).toContain("Add JSON protocol and checkpoint contracts");
+    expect(developmentPlan).toContain("Add terminal supervisor shell");
+    expect(developmentPlan).toContain("Add checkpoint and workspace evidence capture");
+    expect(developmentPlan).toContain("Add verification capture and gate result");
+    expect(developmentPlan).toContain("Add repair packet flow");
+    expect(index).toContain("long `v1.0` to `v1.100` line");
+    expect(index).toContain("This package uses a shorter line");
+    expect(developmentPlan).not.toContain("| v1.100 |");
+    expect(developmentPlan).not.toContain("v1.0 to v1.100");
+  });
+
+  it("keeps package document names aligned with the concise plan roles", async () => {
     const index = await readText(INDEX_PATH);
 
     for (const requiredText of [
-      "00-v2-master-plan.md",
       "01-product-definition.md",
-      "02-version-roadmap-v1-0-to-v1-100.md",
-      "03-cli-supervisor-attach-design.md",
-      "04-checkpoint-protocol.md",
-      "05-agent-json-protocol.md",
-      "06-observation-verification-evidence.md",
-      "07-gate-repair-loop.md",
-      "08-domain-profiles.md",
-      "09-implementation-phases-and-tests.md",
-      "10-v1-to-v2-migration.md",
-      "11-risks-non-goals-decision-log.md"
+      "02-v2-capabilities.md",
+      "03-terminal-agent-supervisor.md",
+      "04-checkpoint-gate.md",
+      "05-json-protocol-and-artifacts.md",
+      "06-development-plan.md",
+      "07-boundaries-and-decisions.md"
     ]) {
       expect(index).toContain(requiredText);
     }
+    expect(index).not.toContain("02-version-roadmap-v1-0-to-v1-100.md");
+    expect(index).not.toContain("00-v2-master-plan.md");
   });
 });
