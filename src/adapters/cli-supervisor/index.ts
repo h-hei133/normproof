@@ -16,7 +16,9 @@ export {
   markExiting,
   markLaunchFailed,
   recordControlMessage,
+  recordGateStatus,
   recordStoredCheckpoint,
+  recordVerification,
   type CreateSessionInput,
   type SessionCheckpointRef,
   type SessionStatus,
@@ -27,5 +29,6 @@ export {
   type AttachSupervisorOptions,
   type AttachedSupervisor,
   type SpawnAgentFn,
-  type SupervisorIo
+  type SupervisorIo,
+  type VerificationConfig
 } from "./supervisor.js";

@@ -128,8 +128,11 @@ describe("cli-supervisor stored checkpoints", () => {
 
     await waitFor(() => collected.text().includes("echo-agent ready"));
     await attached.writeUserLine("/np gate");
+    await waitFor(() => collected.text().includes("verification configuration is not configured"));
+    await attached.writeUserLine("/np repair");
     await waitFor(() => collected.text().includes("unknown /np command"));
     expect(collected.text()).not.toContain("echo:/np gate");
+    expect(collected.text()).not.toContain("echo:/np repair");
     expect(collected.text()).not.toContain("repair packet");
     expect(attached.getSession().proofArtifactsWritten).toBe(false);
     attached.dispose();

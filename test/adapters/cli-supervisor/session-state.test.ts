@@ -124,10 +124,17 @@ describe("cli-supervisor session state", () => {
         agentCommand: ["node", "echo-agent.js"]
       })
     );
-    const result = handleControlCommand(session, control("/np gate"));
-    expect(result.forwardToAgent).toBe(false);
-    expect(result.messages.join("\n")).toMatch(/unknown \/np command: \/np gate/);
-    expect(result.session.lastControlMessage).toMatch(/unknown \/np command/);
+    const unknown = handleControlCommand(session, control("/np repair"));
+    expect(unknown.forwardToAgent).toBe(false);
+    expect(unknown.messages.join("\n")).toMatch(/unknown \/np command: \/np repair/);
+    expect(unknown.messages.join("\n")).toMatch(/\/np verify/);
+    expect(unknown.session.lastControlMessage).toMatch(/unknown \/np command/);
+
+    const missingConfig = handleControlCommand(session, control("/np gate"), {
+      verificationConfigured: false
+    });
+    expect(missingConfig.forwardToAgent).toBe(false);
+    expect(missingConfig.messages.join("\n")).toMatch(/verification configuration is not configured/);
   });
 
   it("records launch failure without claiming proof artifacts", () => {

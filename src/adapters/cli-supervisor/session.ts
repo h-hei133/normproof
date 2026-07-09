@@ -28,6 +28,8 @@ export type SupervisorSession = {
   proofArtifactsWritten: false;
   workspaceRoot: string | null;
   runRoot: string | null;
+  lastVerificationId: string | null;
+  lastGateStatus: string | null;
 };
 
 export type CreateSessionInput = {
@@ -59,7 +61,9 @@ export function createSession(input: CreateSessionInput): SupervisorSession {
     agentExitCode: null,
     proofArtifactsWritten: false,
     workspaceRoot: input.workspaceRoot ?? null,
-    runRoot: input.runRoot ?? null
+    runRoot: input.runRoot ?? null,
+    lastVerificationId: null,
+    lastGateStatus: null
   };
 }
 
@@ -120,5 +124,32 @@ export function recordStoredCheckpoint(
       recordPath: input.recordPath
     },
     lastControlMessage: `checkpoint ${input.id} stored`
+  };
+}
+
+export function recordVerification(
+  session: SupervisorSession,
+  input: { commandId: string; checkpointId?: string; recordPath?: string }
+): SupervisorSession {
+  const withVerification: SupervisorSession = {
+    ...session,
+    lastVerificationId: input.commandId,
+    lastControlMessage: `verification ${input.commandId} stored`
+  };
+  if (input.checkpointId && input.recordPath) {
+    return recordStoredCheckpoint(withVerification, {
+      id: input.checkpointId,
+      createdAt: new Date().toISOString(),
+      recordPath: input.recordPath
+    });
+  }
+  return withVerification;
+}
+
+export function recordGateStatus(session: SupervisorSession, status: string): SupervisorSession {
+  return {
+    ...session,
+    lastGateStatus: status,
+    lastControlMessage: `gate status ${status}`
   };
 }

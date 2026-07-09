@@ -2,10 +2,14 @@ import type { ControlInputClass } from "./input-classifier.js";
 import {
   markExiting,
   recordControlMessage,
+  recordGateStatus,
   recordStoredCheckpoint,
+  recordVerification,
   type SupervisorSession
 } from "./session.js";
 import type { CreateStoredCheckpointResult } from "../../runtime/checkpoint/index.js";
+import type { RunVerificationResult } from "../../runtime/verification/index.js";
+import type { StoreGateResultResult } from "../../runtime/agent-gate/index.js";
 
 export type ControlCommandResult = {
   session: SupervisorSession;
@@ -15,7 +19,8 @@ export type ControlCommandResult = {
   shouldStopInput: boolean;
 };
 
-const SUPPORTED_COMMANDS = new Set(["/np", "/np status", "/np checkpoint", "/np exit"]);
+const SUPPORTED =
+  "/np status, /np checkpoint, /np verify <commandId>, /np gate, /np exit";
 
 function statusMessage(session: SupervisorSession): string {
   return [
@@ -26,27 +31,31 @@ function statusMessage(session: SupervisorSession): string {
     `checkpointCount=${session.checkpointCount}`,
     `lastCheckpoint=${session.lastCheckpoint?.id ?? "none"}`,
     `lastCheckpointStored=${session.lastCheckpoint?.stored ?? false}`,
+    `lastVerificationId=${session.lastVerificationId ?? "none"}`,
+    `lastGateStatus=${session.lastGateStatus ?? "none"}`,
     `proofArtifactsWritten=${session.proofArtifactsWritten}`,
-    "note=session state and checkpoints are process records, not proof truth"
+    "note=session state, checkpoints, verification, and gate results are process records, not proof truth"
   ].join("\n");
 }
 
 /**
  * Handle a classified `/np` control command.
- * Unknown commands return a controlled error and are not forwarded to the agent.
- * Checkpoint storage is performed by the caller and passed in for message shaping.
+ * Side effects (checkpoint/verify/gate storage) are performed by the caller.
  */
 export function handleControlCommand(
   session: SupervisorSession,
   control: ControlInputClass,
   options?: {
     checkpointResult?: CreateStoredCheckpointResult;
+    verificationResult?: RunVerificationResult;
+    gateResult?: StoreGateResultResult;
+    verificationConfigured?: boolean;
   }
 ): ControlCommandResult {
   const commandLine = [control.command, ...control.args].join(" ").trim();
 
   if (control.command === "/np" && control.args.length === 0) {
-    const message = "error: unknown /np command; supported: /np status, /np checkpoint, /np exit";
+    const message = `error: unknown /np command; supported: ${SUPPORTED}`;
     return {
       session: recordControlMessage(session, message),
       messages: [message],
@@ -115,6 +124,128 @@ export function handleControlCommand(
     };
   }
 
+  if (control.command === "/np" && control.args[0] === "verify") {
+    if (!options?.verificationConfigured) {
+      const message = "error: verification configuration is not configured for this session";
+      return {
+        session: recordControlMessage(session, message),
+        messages: [message],
+        forwardToAgent: false,
+        shouldStopInput: false
+      };
+    }
+    const commandId = control.args[1];
+    if (!commandId) {
+      const message = "error: /np verify requires a command id";
+      return {
+        session: recordControlMessage(session, message),
+        messages: [message],
+        forwardToAgent: false,
+        shouldStopInput: false
+      };
+    }
+    const result = options.verificationResult;
+    if (!result) {
+      const message = "error: verification capture did not return a result";
+      return {
+        session: recordControlMessage(session, message),
+        messages: [message],
+        forwardToAgent: false,
+        shouldStopInput: false
+      };
+    }
+    if (result.status !== "ok") {
+      const message = [
+        "normproof verification failed",
+        `reason=${result.reason}`,
+        `message=${result.message}`,
+        "note=process metadata only; not proof truth"
+      ].join("\n");
+      return {
+        session: recordControlMessage(session, message),
+        messages: [message],
+        forwardToAgent: false,
+        shouldStopInput: false
+      };
+    }
+    const next = recordVerification(session, {
+      commandId: result.capture.packet.commandId,
+      checkpointId: result.checkpoint.record.checkpointId,
+      recordPath: result.checkpoint.recordPath
+    });
+    const message = [
+      "normproof verification stored",
+      `commandId=${result.capture.packet.commandId}`,
+      `exitCode=${result.capture.packet.exitCode}`,
+      `durationMs=${result.capture.packet.durationMs}`,
+      `checkpointId=${result.capture.packet.checkpointId}`,
+      `stdoutPointer=${result.capture.packet.stdoutPointer}`,
+      `stderrPointer=${result.capture.packet.stderrPointer}`,
+      `truncated=${result.capture.packet.truncated}`,
+      `proofEvidence=false`,
+      "note=verification records are process records, not proof truth"
+    ].join("\n");
+    return {
+      session: recordControlMessage(next, message),
+      messages: [message],
+      forwardToAgent: false,
+      shouldStopInput: false
+    };
+  }
+
+  if (control.command === "/np" && control.args[0] === "gate") {
+    if (!options?.verificationConfigured) {
+      const message = "error: verification configuration is not configured for this session";
+      return {
+        session: recordControlMessage(session, message),
+        messages: [message],
+        forwardToAgent: false,
+        shouldStopInput: false
+      };
+    }
+    const result = options.gateResult;
+    if (!result) {
+      const message = "error: gate builder did not return a result";
+      return {
+        session: recordControlMessage(session, message),
+        messages: [message],
+        forwardToAgent: false,
+        shouldStopInput: false
+      };
+    }
+    if (result.status !== "ok") {
+      const message = [
+        "normproof gate failed",
+        `reason=${result.reason}`,
+        `message=${result.message}`,
+        "note=process metadata only; not proof truth"
+      ].join("\n");
+      return {
+        session: recordControlMessage(session, message),
+        messages: [message],
+        forwardToAgent: false,
+        shouldStopInput: false
+      };
+    }
+    const next = recordGateStatus(session, result.built.status);
+    const message = [
+      "normproof gate result stored",
+      `status=${result.built.status}`,
+      `checkpointId=${result.built.packet.checkpointId}`,
+      `missingEvidence=${result.built.packet.missingEvidenceIds.join(",") || "none"}`,
+      `openObligations=${result.built.packet.openObligationIds.join(",") || "none"}`,
+      `resultPath=${result.resultPath}`,
+      `proofEvidence=false`,
+      "note=gate results are process records, not proof truth; repair packets are not sent"
+    ].join("\n");
+    return {
+      session: recordControlMessage(next, message),
+      messages: [message],
+      forwardToAgent: false,
+      shouldStopInput: false
+    };
+  }
+
   if (control.command === "/np" && control.args[0] === "exit") {
     const next = markExiting(session);
     const message = "normproof supervisor exiting";
@@ -126,8 +257,7 @@ export function handleControlCommand(
     };
   }
 
-  const message = `error: unknown /np command: ${commandLine}; supported: /np status, /np checkpoint, /np exit`;
-  void SUPPORTED_COMMANDS;
+  const message = `error: unknown /np command: ${commandLine}; supported: ${SUPPORTED}`;
   return {
     session: recordControlMessage(session, message),
     messages: [message],
