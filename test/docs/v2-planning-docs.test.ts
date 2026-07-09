@@ -109,12 +109,17 @@ describe("v2 planning docs direction lock", () => {
     expect(index).toContain("v2.1 defines contracts and storage shapes.");
     expect(index).toContain("v2.2 introduces the terminal supervisor shell.");
     expect(index).toContain("v2.3 adds checkpoint and workspace evidence capture.");
-    expect(index).toContain("v2.4 adds gate and repair packet flow.");
+    expect(index).toContain("v2.4 adds verification capture and gate result.");
+    expect(index).toContain("v2.5 adds repair packet flow.");
+    expect(index).toContain("v2.6 runs the first real multi-turn self-development session.");
+    expect(index).toContain("v2.7 hardens the internal release.");
     expect(developmentPlan).toContain("Add JSON protocol and checkpoint contracts");
     expect(developmentPlan).toContain("Add terminal supervisor shell");
     expect(developmentPlan).toContain("Add checkpoint and workspace evidence capture");
     expect(developmentPlan).toContain("Add verification capture and gate result");
     expect(developmentPlan).toContain("Add repair packet flow");
+    expect(developmentPlan).toContain("Complete first self-development session");
+    expect(developmentPlan).toContain("Harden internal release");
     expect(index).toContain("long `v1.0` to `v1.100` line");
     expect(index).toContain("This package uses a shorter line");
     expect(developmentPlan).not.toContain("| v1.100 |");

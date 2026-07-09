@@ -26,8 +26,9 @@ The previous package spread one direction across many documents and a long `v1.0
 - v2.1 defines contracts and storage shapes.
 - v2.2 introduces the terminal supervisor shell.
 - v2.3 adds checkpoint and workspace evidence capture.
-- v2.4 adds gate and repair packet flow.
-- v2.5 runs the first real multi-turn self-development session.
-- v2.6 hardens the internal release.
+- v2.4 adds verification capture and gate result.
+- v2.5 adds repair packet flow.
+- v2.6 runs the first real multi-turn self-development session.
+- v2.7 hardens the internal release.
 
 The product enters v2 when the terminal supervisor can run a real self-development task through checkpoint, gate, repair, and final proof. It does not need a hundred numbered steps before it counts as v2.
