@@ -5,11 +5,14 @@ export type SessionStatus =
   | "exited"
   | "failed";
 
-export type PlaceholderCheckpoint = {
+export type SessionCheckpointRef = {
   id: string;
   createdAt: string;
-  /** Session-level placeholder only; not proof truth and not a stored checkpoint record. */
-  placeholderOnly: true;
+  /** Stored on disk under the run layout; still not proof truth. */
+  stored: boolean;
+  recordPath?: string;
+  /** @deprecated placeholder-only session markers from earlier shells */
+  placeholderOnly?: boolean;
 };
 
 export type SupervisorSession = {
@@ -18,17 +21,21 @@ export type SupervisorSession = {
   agentCommand: string[];
   status: SessionStatus;
   checkpointCount: number;
-  lastCheckpoint: PlaceholderCheckpoint | null;
+  lastCheckpoint: SessionCheckpointRef | null;
   lastControlMessage: string | null;
   lastError: string | null;
   agentExitCode: number | null;
   proofArtifactsWritten: false;
+  workspaceRoot: string | null;
+  runRoot: string | null;
 };
 
 export type CreateSessionInput = {
   sessionId?: string;
   runId?: string;
   agentCommand: string[];
+  workspaceRoot?: string;
+  runRoot?: string;
 };
 
 function compactId(prefix: string): string {
@@ -50,7 +57,9 @@ export function createSession(input: CreateSessionInput): SupervisorSession {
     lastControlMessage: null,
     lastError: null,
     agentExitCode: null,
-    proofArtifactsWritten: false
+    proofArtifactsWritten: false,
+    workspaceRoot: input.workspaceRoot ?? null,
+    runRoot: input.runRoot ?? null
   };
 }
 
@@ -92,19 +101,24 @@ export function recordControlMessage(session: SupervisorSession, message: string
   };
 }
 
-export function recordPlaceholderCheckpoint(
+export function recordStoredCheckpoint(
   session: SupervisorSession,
-  createdAt = new Date().toISOString()
+  input: {
+    id: string;
+    createdAt: string;
+    recordPath: string;
+  }
 ): SupervisorSession {
   const nextCount = session.checkpointCount + 1;
   return {
     ...session,
     checkpointCount: nextCount,
     lastCheckpoint: {
-      id: `ckpt_placeholder_${nextCount}`,
-      createdAt,
-      placeholderOnly: true
+      id: input.id,
+      createdAt: input.createdAt,
+      stored: true,
+      recordPath: input.recordPath
     },
-    lastControlMessage: `checkpoint ${nextCount} recorded as session placeholder only`
+    lastControlMessage: `checkpoint ${input.id} stored`
   };
 }

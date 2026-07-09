@@ -16,9 +16,9 @@ export {
   markExiting,
   markLaunchFailed,
   recordControlMessage,
-  recordPlaceholderCheckpoint,
+  recordStoredCheckpoint,
   type CreateSessionInput,
-  type PlaceholderCheckpoint,
+  type SessionCheckpointRef,
   type SessionStatus,
   type SupervisorSession
 } from "./session.js";

@@ -54,20 +54,20 @@ describe("cli-supervisor shell", () => {
 
     await waitFor(() => collected.text().includes("echo-agent ready"));
 
-    attached.writeUserLine("hello agent");
+    await attached.writeUserLine("hello agent");
     await waitFor(() => collected.text().includes("echo:hello agent"));
 
-    attached.writeUserLine("/np status");
+    await attached.writeUserLine("/np status");
     await waitFor(() => collected.text().includes("normproof supervisor status"));
     expect(collected.text()).toContain("sessionId=session_shell");
     expect(collected.text()).toContain("proofArtifactsWritten=false");
 
-    attached.writeUserLine("/np checkpoint");
-    await waitFor(() => collected.text().includes("normproof checkpoint placeholder"));
-    expect(collected.text()).toContain("placeholderOnly=true");
-    expect(attached.getSession().checkpointCount).toBe(1);
+    await attached.writeUserLine("/np checkpoint");
+    await waitFor(() => collected.text().includes("normproof checkpoint failed"));
+    expect(collected.text()).toMatch(/workspaceRoot is required|workspace_root_missing/);
+    expect(attached.getSession().checkpointCount).toBe(0);
 
-    attached.writeUserLine("/np gate");
+    await attached.writeUserLine("/np gate");
     await waitFor(() => collected.text().includes("unknown /np command: /np gate"));
 
     // Control lines must not be echoed by the fixture agent.
@@ -75,7 +75,7 @@ describe("cli-supervisor shell", () => {
     expect(collected.text()).not.toContain("echo:/np checkpoint");
     expect(collected.text()).not.toContain("echo:/np gate");
 
-    attached.writeUserLine("/np exit");
+    await attached.writeUserLine("/np exit");
     const finalSession = await attached.wait();
     expect(finalSession.status).toBe("exited");
     expect(finalSession.proofArtifactsWritten).toBe(false);

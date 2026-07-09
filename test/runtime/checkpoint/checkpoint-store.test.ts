@@ -1,0 +1,94 @@
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { afterEach, describe, expect, it } from "vitest";
+import { ROOT_PARENT_MARKER, validateCheckpointRecord } from "../../../src/contracts/v2/checkpoint/index.js";
+import {
+  createStoredCheckpoint,
+  listCheckpointRecordFiles,
+  readCheckpointRecord,
+  resolveRunRoot
+} from "../../../src/runtime/checkpoint/checkpoint-store.js";
+
+const execFileAsync = promisify(execFile);
+const tempDirs: string[] = [];
+const MANIFEST_HASH = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+afterEach(async () => {
+  await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
+async function createGitWorkspace(): Promise<string> {
+  const workspace = await mkdtemp(join(tmpdir(), "np-store-"));
+  tempDirs.push(workspace);
+  await execFileAsync("git", ["init"], { cwd: workspace });
+  await execFileAsync("git", ["config", "user.email", "test@example.com"], { cwd: workspace });
+  await execFileAsync("git", ["config", "user.name", "Test"], { cwd: workspace });
+  await writeFile(join(workspace, "file.ts"), "export const n = 1;\n", "utf8");
+  await execFileAsync("git", ["add", "file.ts"], { cwd: workspace });
+  await execFileAsync("git", ["commit", "-m", "init"], { cwd: workspace });
+  return workspace;
+}
+
+describe("checkpoint store", () => {
+  it("writes and reads validated records with root parent chain under the run layout", async () => {
+    const workspace = await createGitWorkspace();
+    await writeFile(join(workspace, "file.ts"), "export const n = 2;\n", "utf8");
+    const runId = "run_store_1";
+    const runRoot = resolveRunRoot({ workspaceRoot: workspace, runId });
+
+    const first = await createStoredCheckpoint({
+      runId,
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: MANIFEST_HASH,
+      kind: "before"
+    });
+    expect(first.status).toBe("ok");
+    if (first.status !== "ok") return;
+
+    expect(first.record.parentCheckpointId).toBe(ROOT_PARENT_MARKER);
+    expect(first.proofEvidence).toBe(false);
+    expect(first.proofTruth).toBe(false);
+    expect(first.recordPath).toContain(`${join(".normproof", "runs", runId, "checkpoints")}`);
+
+    const validated = validateCheckpointRecord(first.record);
+    expect(validated.checkpointId).toBe(first.record.checkpointId);
+    const raw = await readFile(first.recordPath, "utf8");
+    expect(raw).not.toContain("diff --git");
+    expect(raw).not.toContain("@@ ");
+
+    await writeFile(join(workspace, "file.ts"), "export const n = 3;\n", "utf8");
+    const second = await createStoredCheckpoint({
+      runId,
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: MANIFEST_HASH,
+      kind: "turn_end"
+    });
+    expect(second.status).toBe("ok");
+    if (second.status !== "ok") return;
+    expect(second.record.parentCheckpointId).toBe(first.record.checkpointId);
+
+    const files = await listCheckpointRecordFiles(runRoot);
+    expect(files.length).toBe(2);
+    const reloaded = await readCheckpointRecord(runRoot, second.record.checkpointId);
+    expect(reloaded.parentCheckpointId).toBe(first.record.checkpointId);
+  });
+
+  it("fails controlled for non-git workspaces without writing proof artifacts", async () => {
+    const workspace = await mkdtemp(join(tmpdir(), "np-store-nongit-"));
+    tempDirs.push(workspace);
+    const result = await createStoredCheckpoint({
+      runId: "run_x",
+      workspaceRoot: workspace,
+      taskManifestHash: MANIFEST_HASH
+    });
+    expect(result.status).toBe("failed");
+    if (result.status !== "failed") return;
+    expect(result.proofEvidence).toBe(false);
+    expect(result.reason).toMatch(/not_a_git_workspace|git/);
+  });
+});

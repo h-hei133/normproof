@@ -5,7 +5,7 @@ import {
   createSession,
   markAttached,
   markLaunchFailed,
-  recordPlaceholderCheckpoint
+  recordStoredCheckpoint
 } from "../../../src/adapters/cli-supervisor/session.js";
 
 function control(line: string) {
@@ -17,11 +17,12 @@ function control(line: string) {
 }
 
 describe("cli-supervisor session state", () => {
-  it("tracks attach status and placeholder checkpoints without proof writes", () => {
+  it("tracks attach status and stored checkpoints without proof writes", () => {
     let session = createSession({
       sessionId: "session_test",
       runId: "run_test",
-      agentCommand: ["node", "echo-agent.js"]
+      agentCommand: ["node", "echo-agent.js"],
+      workspaceRoot: "/tmp/workspace"
     });
     expect(session.status).toBe("created");
     expect(session.proofArtifactsWritten).toBe(false);
@@ -29,17 +30,22 @@ describe("cli-supervisor session state", () => {
     session = markAttached(session);
     expect(session.status).toBe("attached");
 
-    session = recordPlaceholderCheckpoint(session, "2026-07-09T00:00:00.000Z");
+    session = recordStoredCheckpoint(session, {
+      id: "ckpt_turn_end_1",
+      createdAt: "2026-07-09T00:00:00.000Z",
+      recordPath: "/tmp/workspace/.normproof/runs/run_test/checkpoints/ckpt_turn_end_1.json"
+    });
     expect(session.checkpointCount).toBe(1);
     expect(session.lastCheckpoint).toEqual({
-      id: "ckpt_placeholder_1",
+      id: "ckpt_turn_end_1",
       createdAt: "2026-07-09T00:00:00.000Z",
-      placeholderOnly: true
+      stored: true,
+      recordPath: "/tmp/workspace/.normproof/runs/run_test/checkpoints/ckpt_turn_end_1.json"
     });
     expect(session.proofArtifactsWritten).toBe(false);
   });
 
-  it("handles /np status, /np checkpoint, and /np exit as control-only actions", () => {
+  it("handles /np status, stored /np checkpoint result, and /np exit as control-only actions", () => {
     let session = markAttached(
       createSession({
         sessionId: "session_test",
@@ -54,9 +60,54 @@ describe("cli-supervisor session state", () => {
     expect(status.messages.join("\n")).toContain("proofArtifactsWritten=false");
     session = status.session;
 
-    const checkpoint = handleControlCommand(session, control("/np checkpoint"));
+    const checkpoint = handleControlCommand(session, control("/np checkpoint"), {
+      checkpointResult: {
+        status: "ok",
+        proofEvidence: false,
+        proofTruth: false,
+        recordPath: "/tmp/r/checkpoints/ckpt_turn_end_1.json",
+        observationPath: "/tmp/r/observations/observation-ckpt_turn_end_1.json",
+        record: {
+          contract: "NormProofV2Checkpoint",
+          version: "2.1",
+          runId: "run_test",
+          checkpointId: "ckpt_turn_end_1",
+          parentCheckpointId: "root",
+          kind: "turn_end",
+          workspaceRevision: {
+            headSha: "abcdef1",
+            dirtyDiffHash: "1234567890abcdef"
+          },
+          taskManifestHash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          createdAt: "2026-07-09T00:00:00.000Z",
+          changedFileSummary: { changedCount: 0, pathIds: [] },
+          evidencePointerIds: ["diff_ckpt_turn_end_1"],
+          stalePolicy: { bindCheckpointId: true, bindWorkspaceRevision: true }
+        },
+        observation: {
+          checkpointId: "ckpt_turn_end_1",
+          runId: "run_test",
+          workspaceRevision: {
+            headSha: "abcdef1",
+            dirtyDiffHash: "1234567890abcdef"
+          },
+          changedFileSummary: { changedCount: 0, pathIds: [] },
+          diffPointer: {
+            path: "observations/diff-ckpt_turn_end_1.patch",
+            hash: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            byteSize: 12,
+            truncated: false
+          },
+          allowedPathStatus: "pass",
+          forbiddenPathStatus: "pass",
+          pathEscapeDenied: false,
+          proofEvidence: false,
+          proofTruth: false
+        }
+      }
+    });
     expect(checkpoint.forwardToAgent).toBe(false);
-    expect(checkpoint.messages.join("\n")).toContain("placeholderOnly=true");
+    expect(checkpoint.messages.join("\n")).toContain("normproof checkpoint stored");
     expect(checkpoint.session.checkpointCount).toBe(1);
     session = checkpoint.session;
 

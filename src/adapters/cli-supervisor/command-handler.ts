@@ -2,9 +2,10 @@ import type { ControlInputClass } from "./input-classifier.js";
 import {
   markExiting,
   recordControlMessage,
-  recordPlaceholderCheckpoint,
+  recordStoredCheckpoint,
   type SupervisorSession
 } from "./session.js";
+import type { CreateStoredCheckpointResult } from "../../runtime/checkpoint/index.js";
 
 export type ControlCommandResult = {
   session: SupervisorSession;
@@ -24,18 +25,23 @@ function statusMessage(session: SupervisorSession): string {
     `status=${session.status}`,
     `checkpointCount=${session.checkpointCount}`,
     `lastCheckpoint=${session.lastCheckpoint?.id ?? "none"}`,
+    `lastCheckpointStored=${session.lastCheckpoint?.stored ?? false}`,
     `proofArtifactsWritten=${session.proofArtifactsWritten}`,
-    "note=session state and placeholder checkpoints are not proof truth"
+    "note=session state and checkpoints are process records, not proof truth"
   ].join("\n");
 }
 
 /**
  * Handle a classified `/np` control command.
  * Unknown commands return a controlled error and are not forwarded to the agent.
+ * Checkpoint storage is performed by the caller and passed in for message shaping.
  */
 export function handleControlCommand(
   session: SupervisorSession,
-  control: ControlInputClass
+  control: ControlInputClass,
+  options?: {
+    checkpointResult?: CreateStoredCheckpointResult;
+  }
 ): ControlCommandResult {
   const commandLine = [control.command, ...control.args].join(" ").trim();
 
@@ -60,12 +66,46 @@ export function handleControlCommand(
   }
 
   if (control.command === "/np" && control.args[0] === "checkpoint") {
-    const next = recordPlaceholderCheckpoint(session);
+    const result = options?.checkpointResult;
+    if (!result) {
+      const message = "error: checkpoint storage is not configured for this session";
+      return {
+        session: recordControlMessage(session, message),
+        messages: [message],
+        forwardToAgent: false,
+        shouldStopInput: false
+      };
+    }
+    if (result.status !== "ok") {
+      const message = [
+        "normproof checkpoint failed",
+        `reason=${result.reason}`,
+        `message=${result.message}`,
+        "note=process metadata only; not proof truth"
+      ].join("\n");
+      return {
+        session: recordControlMessage(session, message),
+        messages: [message],
+        forwardToAgent: false,
+        shouldStopInput: false
+      };
+    }
+
+    const next = recordStoredCheckpoint(session, {
+      id: result.record.checkpointId,
+      createdAt: result.record.createdAt,
+      recordPath: result.recordPath
+    });
     const message = [
-      "normproof checkpoint placeholder",
-      `id=${next.lastCheckpoint?.id ?? ""}`,
-      "placeholderOnly=true",
-      "note=no workspace observation, verification, gate, or proof artifact write"
+      "normproof checkpoint stored",
+      `id=${result.record.checkpointId}`,
+      `kind=${result.record.kind}`,
+      `parent=${result.record.parentCheckpointId}`,
+      `changedFiles=${result.record.changedFileSummary.changedCount}`,
+      `diffPointer=${result.observation.diffPointer.path}`,
+      `diffBytes=${result.observation.diffPointer.byteSize}`,
+      `proofEvidence=false`,
+      "note=checkpoint and observation are process records, not proof truth"
     ].join("\n");
     return {
       session: recordControlMessage(next, message),
@@ -87,7 +127,6 @@ export function handleControlCommand(
   }
 
   const message = `error: unknown /np command: ${commandLine}; supported: /np status, /np checkpoint, /np exit`;
-  // Keep SUPPORTED_COMMANDS referenced so future expansion stays explicit.
   void SUPPORTED_COMMANDS;
   return {
     session: recordControlMessage(session, message),

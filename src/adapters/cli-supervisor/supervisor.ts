@@ -1,6 +1,11 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
+import {
+  createStoredCheckpoint,
+  resolveRunRoot,
+  type PathPolicy
+} from "../../runtime/checkpoint/index.js";
 import { handleControlCommand } from "./command-handler.js";
 import { classifyInputLine } from "./input-classifier.js";
 import {
@@ -29,12 +34,18 @@ export type AttachSupervisorOptions = {
   sessionId?: string;
   runId?: string;
   spawnAgent?: SpawnAgentFn;
+  /** Workspace used for git revision and observation capture. */
+  workspaceRoot?: string;
+  /** Optional explicit run root; defaults to workspaceRoot/.normproof/runs/<runId>. */
+  runRoot?: string;
+  taskManifestHash?: string;
+  pathPolicy?: PathPolicy;
 };
 
 export type AttachedSupervisor = {
   getSession: () => SupervisorSession;
   wait: () => Promise<SupervisorSession>;
-  writeUserLine: (line: string) => void;
+  writeUserLine: (line: string) => Promise<void>;
   dispose: () => void;
 };
 
@@ -57,8 +68,8 @@ function defaultSpawn(
 /**
  * Attach a terminal agent process under a minimal NormProof supervisor shell.
  * This shell classifies input, intercepts `/np` control commands, and passes
- * agent output through. It does not observe workspaces, run verification,
- * generate gate/repair packets, or write proof artifacts.
+ * agent output through. Checkpoint storage writes process records only and does
+ * not write proof artifacts or run verification/gate/repair.
  */
 export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupervisor {
   if (!Array.isArray(options.agentCommand) || options.agentCommand.length === 0) {
@@ -68,16 +79,21 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   let session = createSession({
     sessionId: options.sessionId,
     runId: options.runId,
-    agentCommand: options.agentCommand
+    agentCommand: options.agentCommand,
+    workspaceRoot: options.workspaceRoot,
+    runRoot: options.runRoot
   });
 
   const spawnAgent = options.spawnAgent ?? defaultSpawn;
   const [command, ...args] = options.agentCommand;
   const errorOutput = options.io.errorOutput ?? options.io.output;
+  const taskManifestHash =
+    options.taskManifestHash ?? "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
   let child: ChildProcessWithoutNullStreams | null = null;
   let inputClosed = false;
   let settled = false;
+  let chain: Promise<void> = Promise.resolve();
 
   let resolveWait!: (session: SupervisorSession) => void;
   const waitPromise = new Promise<SupervisorSession>((resolve) => {
@@ -86,7 +102,6 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
 
   const settle = (next: SupervisorSession): void => {
     if (settled) {
-      // Launch failure is terminal: a later close/exit must not rewrite failed -> exited.
       if (session.status === "failed") {
         return;
       }
@@ -108,7 +123,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     return {
       getSession: () => session,
       wait: async () => session,
-      writeUserLine: () => undefined,
+      writeUserLine: async () => undefined,
       dispose: () => undefined
     };
   }
@@ -137,8 +152,8 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     settle(session);
   });
 
-  const processUserLine = (line: string): void => {
-    if (inputClosed || settled && session.status !== "attached" && session.status !== "exiting") {
+  const processUserLine = async (line: string): Promise<void> => {
+    if (inputClosed || (settled && session.status !== "attached" && session.status !== "exiting")) {
       if (session.status === "failed" || session.status === "exited") {
         return;
       }
@@ -146,7 +161,36 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
 
     const classified = classifyInputLine(line);
     if (classified.kind === "control") {
-      const result = handleControlCommand(session, classified);
+      let checkpointResult = undefined as
+        | Awaited<ReturnType<typeof createStoredCheckpoint>>
+        | undefined;
+
+      if (classified.command === "/np" && classified.args[0] === "checkpoint") {
+        const workspaceRoot = session.workspaceRoot ?? options.workspaceRoot;
+        if (!workspaceRoot) {
+          checkpointResult = {
+            status: "failed",
+            reason: "workspace_root_missing",
+            message: "workspaceRoot is required for checkpoint storage",
+            proofEvidence: false
+          };
+        } else {
+          const runRoot =
+            session.runRoot ??
+            options.runRoot ??
+            resolveRunRoot({ workspaceRoot, runId: session.runId });
+          checkpointResult = await createStoredCheckpoint({
+            runId: session.runId,
+            workspaceRoot,
+            runRoot,
+            taskManifestHash,
+            pathPolicy: options.pathPolicy,
+            kind: "turn_end"
+          });
+        }
+      }
+
+      const result = handleControlCommand(session, classified, { checkpointResult });
       session = result.session;
       for (const message of result.messages) {
         writeLine(options.io.output, message);
@@ -169,13 +213,19 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     child.stdin.write(text);
   };
 
+  const enqueueLine = (line: string): Promise<void> => {
+    const task = chain.then(() => processUserLine(line));
+    chain = task.catch(() => undefined);
+    return task;
+  };
+
   const rl = createInterface({
     input: options.io.input,
     crlfDelay: Infinity
   });
 
   rl.on("line", (line) => {
-    processUserLine(`${line}\n`);
+    void enqueueLine(`${line}\n`);
   });
 
   rl.on("close", () => {
@@ -190,8 +240,8 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   return {
     getSession: () => session,
     wait: async () => waitPromise,
-    writeUserLine: (line: string) => {
-      processUserLine(line.endsWith("\n") ? line : `${line}\n`);
+    writeUserLine: async (line: string) => {
+      await enqueueLine(line.endsWith("\n") ? line : `${line}\n`);
     },
     dispose: () => {
       rl.close();
