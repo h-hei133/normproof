@@ -86,6 +86,10 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
 
   const settle = (next: SupervisorSession): void => {
     if (settled) {
+      // Launch failure is terminal: a later close/exit must not rewrite failed -> exited.
+      if (session.status === "failed") {
+        return;
+      }
       session = next;
       return;
     }
@@ -125,6 +129,10 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   });
 
   child.on("close", (code) => {
+    if (session.status === "failed") {
+      settle(session);
+      return;
+    }
     session = markAgentExited(session, code);
     settle(session);
   });

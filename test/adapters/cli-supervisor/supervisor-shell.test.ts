@@ -162,4 +162,71 @@ describe("cli-supervisor shell", () => {
     expect(session.proofArtifactsWritten).toBe(false);
     attached.dispose();
   });
+
+  it("keeps real missing-binary launch failure as failed after error+close", async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const collected = collect(output);
+    const missingBinary = resolve(process.cwd(), "test/fixtures/cli-supervisor/definitely-missing-agent-binary");
+
+    const attached = attachSupervisor({
+      agentCommand: [missingBinary],
+      sessionId: "session_missing",
+      runId: "run_missing",
+      io: { input, output }
+    });
+
+    const waited = await attached.wait();
+    // Allow a late close event after wait resolves.
+    await new Promise((resolveWait) => setTimeout(resolveWait, 50));
+    const current = attached.getSession();
+
+    expect(waited.status).toBe("failed");
+    expect(current.status).toBe("failed");
+    expect(current.lastError).toBeTruthy();
+    expect(String(current.lastError)).toMatch(/ENOENT|not found|spawn/i);
+    expect(collected.text()).toMatch(/agent error|launch failed/);
+    expect(current.proofArtifactsWritten).toBe(false);
+    // Must not be rewritten by the subsequent close event.
+    expect(current.status).not.toBe("exited");
+    attached.dispose();
+  }, 15000);
+
+  it("keeps failed when a fake child emits error then close", async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+
+    class FakeChild extends EventEmitter {
+      stdin = new PassThrough();
+      stdout = new PassThrough();
+      stderr = new PassThrough();
+      killed = false;
+      kill(): boolean {
+        this.killed = true;
+        return true;
+      }
+    }
+
+    const attached = attachSupervisor({
+      agentCommand: ["fake-agent"],
+      io: { input, output },
+      spawnAgent: () => {
+        const child = new FakeChild();
+        queueMicrotask(() => {
+          child.emit("error", new Error("spawn ENOENT"));
+          child.emit("close", -2);
+        });
+        return child as unknown as ChildProcessWithoutNullStreams;
+      }
+    });
+
+    const waited = await attached.wait();
+    await new Promise((resolveWait) => setTimeout(resolveWait, 20));
+    const current = attached.getSession();
+    expect(waited.status).toBe("failed");
+    expect(current.status).toBe("failed");
+    expect(current.lastError).toContain("spawn ENOENT");
+    expect(current.status).not.toBe("exited");
+    attached.dispose();
+  });
 });
