@@ -116,4 +116,35 @@ describe("workspace observation capture", () => {
     });
     expect(result.status).toBe("unsupported");
   });
+
+  it("excludes secret path bodies from captured diff text", async () => {
+    const { workspace, runRoot } = await createGitWorkspace();
+    const secretMarker = "SUPER_SECRET_VALUE_SHOULD_NOT_APPEAR";
+    await writeFile(join(workspace, ".env"), `TOKEN=${secretMarker}\n`, "utf8");
+    await execFileAsync("git", ["add", ".env"], { cwd: workspace });
+    await execFileAsync("git", ["commit", "-m", "add env"], { cwd: workspace });
+    await writeFile(join(workspace, ".env"), `TOKEN=${secretMarker}_CHANGED\n`, "utf8");
+    await writeFile(join(workspace, "allowed.ts"), "export const a = 3;\n", "utf8");
+
+    const result = await captureWorkspaceObservation({
+      workspaceRoot: workspace,
+      runRoot,
+      runId: "run_obs",
+      checkpointId: "ckpt_turn_end_secret",
+      pathPolicy: {
+        allowedPathPatterns: ["allowed.ts", ".env"],
+        forbiddenPathPatterns: []
+      }
+    });
+
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    expect(result.observation.changedFileSummary.pathIds).toContain("allowed.ts");
+    expect(result.observation.changedFileSummary.pathIds).not.toContain(".env");
+
+    const diffText = await readFile(result.diffAbsolutePath, "utf8");
+    expect(diffText).not.toContain(secretMarker);
+    expect(diffText).not.toContain("SUPER_SECRET");
+    expect(diffText).toMatch(/allowed\.ts|export const a/);
+  });
 });

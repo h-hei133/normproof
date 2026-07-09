@@ -91,4 +91,49 @@ describe("checkpoint store", () => {
     expect(result.proofEvidence).toBe(false);
     expect(result.reason).toMatch(/not_a_git_workspace|git/);
   });
+
+  it("chains multi-kind parents by creation order, not filename sort", async () => {
+    const workspace = await createGitWorkspace();
+    const runId = "run_chain";
+    const runRoot = resolveRunRoot({ workspaceRoot: workspace, runId });
+    const kinds = ["before", "turn_end", "final"] as const;
+    const created: string[] = [];
+
+    for (let i = 0; i < kinds.length; i += 1) {
+      await writeFile(join(workspace, "file.ts"), `export const n = ${i + 10};\n`, "utf8");
+      const result = await createStoredCheckpoint({
+        runId,
+        workspaceRoot: workspace,
+        runRoot,
+        taskManifestHash: MANIFEST_HASH,
+        kind: kinds[i],
+        // Monotonic createdAt so parent resolution cannot rely on filename sort.
+        createdAt: `2026-07-09T00:00:0${i}.000Z`
+      });
+      expect(result.status).toBe("ok");
+      if (result.status !== "ok") return;
+      created.push(result.record.checkpointId);
+      if (i === 0) {
+        expect(result.record.parentCheckpointId).toBe(ROOT_PARENT_MARKER);
+      } else {
+        expect(result.record.parentCheckpointId).toBe(created[i - 1]);
+      }
+    }
+
+    // Lexicographic last filename would be ckpt_turn_end_*; parent of a fourth must still be final.
+    await writeFile(join(workspace, "file.ts"), "export const n = 99;\n", "utf8");
+    const fourth = await createStoredCheckpoint({
+      runId,
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: MANIFEST_HASH,
+      kind: "repair",
+      createdAt: "2026-07-09T00:00:03.000Z"
+    });
+    expect(fourth.status).toBe("ok");
+    if (fourth.status !== "ok") return;
+    expect(fourth.record.parentCheckpointId).toBe(created[2]);
+    expect(fourth.record.parentCheckpointId).toContain("final");
+    expect(fourth.record.parentCheckpointId).not.toContain("turn_end");
+  });
 });

@@ -3,6 +3,7 @@ export {
   checkpointStorePaths,
   ensureRunLayout,
   listCheckpointRecordFiles,
+  listCheckpointRecordsOrdered,
   readCheckpointRecord,
   resolveParentCheckpointId,
   resolveRunRoot,

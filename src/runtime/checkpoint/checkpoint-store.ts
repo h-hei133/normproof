@@ -48,7 +48,7 @@ export async function listCheckpointRecordFiles(runRoot: string): Promise<string
   const { checkpointsDir } = checkpointStorePaths(runRoot);
   try {
     const entries = await readdir(checkpointsDir);
-    return entries.filter((name) => name.endsWith(".json")).sort();
+    return entries.filter((name) => name.endsWith(".json"));
   } catch {
     return [];
   }
@@ -58,6 +58,26 @@ export async function readCheckpointRecord(runRoot: string, checkpointId: string
   const path = join(checkpointStorePaths(runRoot).checkpointsDir, `${checkpointId}.json`);
   const text = await readFile(path, "utf8");
   return validateCheckpointRecord(JSON.parse(text));
+}
+
+/**
+ * Load checkpoint records ordered by creation time (then checkpoint id).
+ * Do not use filename lexicographic order — multi-kind ids are not monotonic by name.
+ */
+export async function listCheckpointRecordsOrdered(runRoot: string): Promise<CheckpointRecord[]> {
+  const files = await listCheckpointRecordFiles(runRoot);
+  const records: CheckpointRecord[] = [];
+  for (const file of files) {
+    const checkpointId = file.replace(/\.json$/, "");
+    records.push(await readCheckpointRecord(runRoot, checkpointId));
+  }
+  records.sort((a, b) => {
+    if (a.createdAt !== b.createdAt) {
+      return a.createdAt < b.createdAt ? -1 : 1;
+    }
+    return a.checkpointId < b.checkpointId ? -1 : a.checkpointId > b.checkpointId ? 1 : 0;
+  });
+  return records;
 }
 
 export async function writeCheckpointRecord(
@@ -77,13 +97,11 @@ export async function writeCheckpointRecord(
 }
 
 export async function resolveParentCheckpointId(runRoot: string): Promise<string> {
-  const files = await listCheckpointRecordFiles(runRoot);
-  if (files.length === 0) {
+  const ordered = await listCheckpointRecordsOrdered(runRoot);
+  if (ordered.length === 0) {
     return ROOT_PARENT_MARKER;
   }
-  const lastFile = files[files.length - 1]!;
-  const lastId = lastFile.replace(/\.json$/, "");
-  return lastId;
+  return ordered[ordered.length - 1]!.checkpointId;
 }
 
 export type CreateStoredCheckpointInput = {
@@ -131,8 +149,8 @@ export async function createStoredCheckpoint(
   const kind: CheckpointKind = input.kind ?? "turn_end";
   await ensureRunLayout(runRoot);
 
-  const existing = await listCheckpointRecordFiles(runRoot);
-  const checkpointId = input.checkpointId ?? nextCheckpointId(existing.length, kind);
+  const existingOrdered = await listCheckpointRecordsOrdered(runRoot);
+  const checkpointId = input.checkpointId ?? nextCheckpointId(existingOrdered.length, kind);
   // checkpoint ids must stay compact identifiers
   if (!/^[a-z][a-z0-9_]*$/.test(checkpointId)) {
     return {

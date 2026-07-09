@@ -172,10 +172,6 @@ export async function captureWorkspaceObservation(options: {
   try {
     nameStatus = await runGit(workspaceRoot, ["diff", "HEAD", "--name-status"]);
     untracked = await runGit(workspaceRoot, ["ls-files", "--others", "--exclude-standard"]);
-    diffText = await runGit(workspaceRoot, ["diff", "HEAD"]);
-    if (untracked.trim()) {
-      diffText += `\n# untracked paths (names only)\n${untracked}`;
-    }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return {
@@ -185,7 +181,31 @@ export async function captureWorkspaceObservation(options: {
     };
   }
 
-  const changedPaths = collectChangedPaths(nameStatus, untracked).filter((path) => !isSecretPath(path));
+  const allChangedPaths = collectChangedPaths(nameStatus, untracked);
+  const changedPaths = allChangedPaths.filter((path) => !isSecretPath(path));
+  const untrackedSafeNames = untracked
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !isSecretPath(line));
+
+  try {
+    // Path-scoped diff only for non-secret paths so secret file bodies are never captured.
+    if (changedPaths.length > 0) {
+      diffText = await runGit(workspaceRoot, ["diff", "HEAD", "--", ...changedPaths]);
+    } else {
+      diffText = "";
+    }
+    if (untrackedSafeNames.length > 0) {
+      diffText += `\n# untracked paths (names only)\n${untrackedSafeNames.join("\n")}\n`;
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      status: "unsupported",
+      reason: "git_command_failed",
+      message
+    };
+  }
 
   let pathEscapeDenied = false;
   for (const pathId of changedPaths) {
