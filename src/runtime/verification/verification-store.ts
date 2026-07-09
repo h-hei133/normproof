@@ -9,7 +9,10 @@ import {
   type CreateStoredCheckpointResult,
   type PathPolicy
 } from "../checkpoint/index.js";
-import type { VerificationAllowlist } from "./command-allowlist.js";
+import {
+  resolveAllowedCommand,
+  type VerificationAllowlist
+} from "./command-allowlist.js";
 import {
   captureVerificationCommand,
   type CaptureVerificationResult,
@@ -83,10 +86,23 @@ export async function loadStoredVerificationResults(runRoot: string): Promise<Ve
 /**
  * Capture one allowlisted command, store verification process records, and
  * create a verification-kind checkpoint. Process records only — not proof truth.
+ *
+ * Allowlist resolution runs first so unknown/invalid command ids never write
+ * checkpoint, observation, stdout, stderr, or result records.
  */
 export async function runAndStoreVerification(
   input: RunVerificationInput
 ): Promise<RunVerificationResult> {
+  const resolved = resolveAllowedCommand(input.allowlist, input.commandId);
+  if (resolved.status !== "ok") {
+    return {
+      status: "failed",
+      reason: resolved.reason,
+      message: resolved.message,
+      proofEvidence: false
+    };
+  }
+
   const checkpointResult = await createStoredCheckpoint({
     runId: input.runId,
     workspaceRoot: input.workspaceRoot,

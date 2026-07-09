@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -67,5 +67,42 @@ describe("verification store", () => {
 
     const all = await loadStoredVerificationResults(runRoot);
     expect(all).toHaveLength(1);
+  });
+
+  it("fails unknown command ids before writing checkpoint, observation, or verification records", async () => {
+    const workspace = await createGitWorkspace();
+    const runRoot = join(workspace, ".normproof", "runs", "run_unknown");
+    let ran = false;
+    const result = await runAndStoreVerification({
+      runId: "run_unknown",
+      workspaceRoot: workspace,
+      runRoot,
+      commandId: "not_listed",
+      taskManifestHash: HASH,
+      allowlist: {
+        commands: [{ commandId: "echo_ok", argv: ["node", "-e", "process.stdout.write('ok')"] }]
+      },
+      runner: async () => {
+        ran = true;
+        return {
+          exitCode: 0,
+          stdout: Buffer.from("should not run"),
+          stderr: Buffer.alloc(0),
+          durationMs: 1
+        };
+      }
+    });
+
+    expect(result.status).toBe("failed");
+    if (result.status !== "failed") return;
+    expect(result.reason).toBe("unknown_command_id");
+    expect(ran).toBe(false);
+    expect(existsSync(join(runRoot, "checkpoints"))).toBe(false);
+    expect(existsSync(join(runRoot, "observations"))).toBe(false);
+    expect(existsSync(join(runRoot, "verification"))).toBe(false);
+    // Entire run root should have no process-record writes for this failed path.
+    if (existsSync(runRoot)) {
+      expect(readdirSync(runRoot)).toEqual([]);
+    }
   });
 });

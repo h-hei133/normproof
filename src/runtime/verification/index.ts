@@ -8,6 +8,7 @@ export {
   type VerificationAllowlist
 } from "./command-allowlist.js";
 export {
+  BoundedStreamBuffer,
   captureVerificationCommand,
   defaultCommandRunner,
   DEFAULT_OUTPUT_BYTE_LIMIT,

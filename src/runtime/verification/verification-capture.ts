@@ -15,16 +15,73 @@ import {
 
 export const DEFAULT_OUTPUT_BYTE_LIMIT = 64 * 1024;
 
+/**
+ * Retain at most maxBytes while receiving stream data.
+ * Continues to accept (and discard) further chunks so the producer can finish.
+ */
+export class BoundedStreamBuffer {
+  private chunks: Buffer[] = [];
+  private size = 0;
+  private truncatedFlag = false;
+  private peak = 0;
+
+  constructor(private readonly maxBytes: number) {}
+
+  push(chunk: Buffer): void {
+    if (this.size >= this.maxBytes) {
+      this.truncatedFlag = true;
+      return;
+    }
+    if (chunk.byteLength === 0) {
+      return;
+    }
+    const remaining = this.maxBytes - this.size;
+    if (chunk.byteLength <= remaining) {
+      this.chunks.push(Buffer.from(chunk));
+      this.size += chunk.byteLength;
+    } else {
+      this.chunks.push(Buffer.from(chunk.subarray(0, remaining)));
+      this.size = this.maxBytes;
+      this.truncatedFlag = true;
+    }
+    if (this.size > this.peak) {
+      this.peak = this.size;
+    }
+  }
+
+  get truncated(): boolean {
+    return this.truncatedFlag;
+  }
+
+  get peakRetainedBytes(): number {
+    return this.peak;
+  }
+
+  get byteLength(): number {
+    return this.size;
+  }
+
+  toBuffer(): Buffer {
+    return this.chunks.length === 0 ? Buffer.alloc(0) : Buffer.concat(this.chunks, this.size);
+  }
+}
+
 export type CommandRunResult = {
   exitCode: number;
   stdout: Buffer;
   stderr: Buffer;
   durationMs: number;
+  stdoutTruncated?: boolean;
+  stderrTruncated?: boolean;
+  peakStdoutRetainedBytes?: number;
+  peakStderrRetainedBytes?: number;
 };
 
 export type CommandRunner = (input: {
   argv: string[];
   cwd: string;
+  maxStdoutBytes: number;
+  maxStderrBytes: number;
 }) => Promise<CommandRunResult>;
 
 export type CaptureVerificationInput = {
@@ -47,6 +104,8 @@ export type CaptureVerificationOk = {
   stderrPath: string;
   stdoutAbsolutePath: string;
   stderrAbsolutePath: string;
+  peakStdoutRetainedBytes: number;
+  peakStderrRetainedBytes: number;
   proofEvidence: false;
   proofTruth: false;
 };
@@ -60,7 +119,7 @@ export type CaptureVerificationFailed = {
 
 export type CaptureVerificationResult = CaptureVerificationOk | CaptureVerificationFailed;
 
-function boundBuffer(input: Buffer, maxBytes: number): { data: Buffer; truncated: boolean } {
+function clampBuffer(input: Buffer, maxBytes: number): { data: Buffer; truncated: boolean } {
   if (input.byteLength <= maxBytes) {
     return { data: input, truncated: false };
   }
@@ -70,9 +129,15 @@ function boundBuffer(input: Buffer, maxBytes: number): { data: Buffer; truncated
   };
 }
 
+/**
+ * Default argv runner: bounds stdout/stderr while data is received.
+ * After the limit, remaining chunks are discarded but still consumed until close.
+ */
 export async function defaultCommandRunner(input: {
   argv: string[];
   cwd: string;
+  maxStdoutBytes: number;
+  maxStderrBytes: number;
 }): Promise<CommandRunResult> {
   const started = Date.now();
   return new Promise((resolvePromise, reject) => {
@@ -82,13 +147,13 @@ export async function defaultCommandRunner(input: {
       shell: false,
       env: process.env
     });
-    const stdoutChunks: Buffer[] = [];
-    const stderrChunks: Buffer[] = [];
+    const stdoutCapture = new BoundedStreamBuffer(input.maxStdoutBytes);
+    const stderrCapture = new BoundedStreamBuffer(input.maxStderrBytes);
     child.stdout.on("data", (chunk: Buffer) => {
-      stdoutChunks.push(Buffer.from(chunk));
+      stdoutCapture.push(chunk);
     });
     child.stderr.on("data", (chunk: Buffer) => {
-      stderrChunks.push(Buffer.from(chunk));
+      stderrCapture.push(chunk);
     });
     child.on("error", (error) => {
       reject(error);
@@ -96,9 +161,13 @@ export async function defaultCommandRunner(input: {
     child.on("close", (code) => {
       resolvePromise({
         exitCode: code ?? 1,
-        stdout: Buffer.concat(stdoutChunks),
-        stderr: Buffer.concat(stderrChunks),
-        durationMs: Date.now() - started
+        stdout: stdoutCapture.toBuffer(),
+        stderr: stderrCapture.toBuffer(),
+        durationMs: Date.now() - started,
+        stdoutTruncated: stdoutCapture.truncated,
+        stderrTruncated: stderrCapture.truncated,
+        peakStdoutRetainedBytes: stdoutCapture.peakRetainedBytes,
+        peakStderrRetainedBytes: stderrCapture.peakRetainedBytes
       });
     });
   });
@@ -140,7 +209,9 @@ export async function captureVerificationCommand(
   try {
     run = await runner({
       argv: resolved.command.argv,
-      cwd: workspaceRoot
+      cwd: workspaceRoot,
+      maxStdoutBytes: maxStdout,
+      maxStderrBytes: maxStderr
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -152,9 +223,20 @@ export async function captureVerificationCommand(
     };
   }
 
-  const stdoutBound = boundBuffer(run.stdout, maxStdout);
-  const stderrBound = boundBuffer(run.stderr, maxStderr);
-  const truncated = stdoutBound.truncated || stderrBound.truncated;
+  // Safety clamp for injectable runners that ignore limits.
+  const stdoutBound = clampBuffer(run.stdout, maxStdout);
+  const stderrBound = clampBuffer(run.stderr, maxStderr);
+  const stdoutTruncated = Boolean(run.stdoutTruncated) || stdoutBound.truncated;
+  const stderrTruncated = Boolean(run.stderrTruncated) || stderrBound.truncated;
+  const truncated = stdoutTruncated || stderrTruncated;
+  const peakStdoutRetainedBytes = Math.min(
+    run.peakStdoutRetainedBytes ?? stdoutBound.data.byteLength,
+    maxStdout
+  );
+  const peakStderrRetainedBytes = Math.min(
+    run.peakStderrRetainedBytes ?? stderrBound.data.byteLength,
+    maxStderr
+  );
 
   const relativeStdout = join("verification", input.commandId, "stdout.txt").replaceAll("\\", "/");
   const relativeStderr = join("verification", input.commandId, "stderr.txt").replaceAll("\\", "/");
@@ -176,7 +258,6 @@ export async function captureVerificationCommand(
   await writeFile(stdoutAbsolutePath, stdoutBound.data);
   await writeFile(stderrAbsolutePath, stderrBound.data);
 
-  // Keep a non-packet side file for duration/exit for store consumers (not proof).
   const metaPath = join(runRoot, "verification", input.commandId, "meta.json");
   await writeFile(
     metaPath,
@@ -187,8 +268,10 @@ export async function captureVerificationCommand(
         durationMs: run.durationMs,
         stdoutHash: createHash("sha256").update(stdoutBound.data).digest("hex"),
         stderrHash: createHash("sha256").update(stderrBound.data).digest("hex"),
-        stdoutTruncated: stdoutBound.truncated,
-        stderrTruncated: stderrBound.truncated,
+        stdoutTruncated,
+        stderrTruncated,
+        peakStdoutRetainedBytes,
+        peakStderrRetainedBytes,
         proofEvidence: false,
         proofTruth: false
       },
@@ -225,10 +308,6 @@ export async function captureVerificationCommand(
     };
   }
 
-  const packetJson = JSON.stringify(packet);
-  if (packetJson.includes(stdoutBound.data.toString("utf8").slice(0, 40)) && stdoutBound.data.byteLength > 40) {
-    // soft check only for large bodies; primary rule is no stdout/stderr keys
-  }
   if ("stdout" in (packet as object) || "stderr" in (packet as object)) {
     return {
       status: "failed",
@@ -248,6 +327,8 @@ export async function captureVerificationCommand(
     stderrPath: relativeStderr,
     stdoutAbsolutePath,
     stderrAbsolutePath,
+    peakStdoutRetainedBytes,
+    peakStderrRetainedBytes,
     proofEvidence: false,
     proofTruth: false
   };

@@ -106,6 +106,41 @@ describe("cli-supervisor verification and gate", () => {
     attached.dispose();
   }, 30000);
 
+  it("returns controlled error for unknown verify id without writing verification checkpoints", async () => {
+    const workspace = await createGitWorkspace();
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const collected = collect(output);
+
+    const attached = attachSupervisor({
+      agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
+      runId: "run_ver_unknown",
+      workspaceRoot: workspace,
+      taskManifestHash: HASH,
+      verification: {
+        allowlist: {
+          commands: [{ commandId: "typecheck", argv: ["node", "-e", "process.exit(0)"] }]
+        },
+        requiredEvidenceIds: ["typecheck"]
+      },
+      io: { input, output }
+    });
+
+    await waitFor(() => collected.text().includes("echo-agent ready"));
+    await attached.writeUserLine("/np verify not_listed");
+    await waitFor(() => collected.text().includes("normproof verification failed"));
+    expect(collected.text()).toMatch(/unknown_command_id|not allowlisted|not_listed/);
+    expect(collected.text()).not.toContain("echo:/np verify");
+
+    const runRoot = join(workspace, ".normproof", "runs", "run_ver_unknown");
+    expect(existsSync(join(runRoot, "verification"))).toBe(false);
+    expect(existsSync(join(runRoot, "checkpoints"))).toBe(false);
+    expect(existsSync(join(runRoot, "observations"))).toBe(false);
+    expect(attached.getSession().lastVerificationId).toBeNull();
+    expect(attached.getSession().proofArtifactsWritten).toBe(false);
+    attached.dispose();
+  }, 20000);
+
   it("returns controlled errors when verification config is missing", async () => {
     const workspace = await createGitWorkspace();
     const input = new PassThrough();
