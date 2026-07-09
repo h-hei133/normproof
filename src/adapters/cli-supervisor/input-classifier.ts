@@ -1,23 +1,23 @@
-export type AgentInputRoute = {
+export type AgentInputClass = {
   kind: "agent";
   text: string;
 };
 
-export type ControlInputRoute = {
+export type ControlInputClass = {
   kind: "control";
   command: string;
   args: string[];
   raw: string;
 };
 
-export type RoutedInput = AgentInputRoute | ControlInputRoute;
+export type ClassifiedInput = AgentInputClass | ControlInputClass;
 
 /**
  * Classify one user input line.
  * Lines that start with `/np` are NormProof control commands and must not be
  * forwarded to the agent process.
  */
-export function routeInputLine(line: string): RoutedInput {
+export function classifyInputLine(line: string): ClassifiedInput {
   const withoutEol = line.replace(/\r?\n$/, "");
   if (withoutEol.startsWith("/np")) {
     const parts = withoutEol.trim().split(/\s+/).filter((part) => part.length > 0);
@@ -36,5 +36,5 @@ export function routeInputLine(line: string): RoutedInput {
 }
 
 export function isControlCommand(line: string): boolean {
-  return routeInputLine(line).kind === "control";
+  return classifyInputLine(line).kind === "control";
 }

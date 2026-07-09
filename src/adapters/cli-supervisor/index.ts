@@ -3,12 +3,12 @@ export {
   type ControlCommandResult
 } from "./command-handler.js";
 export {
+  classifyInputLine,
   isControlCommand,
-  routeInputLine,
-  type AgentInputRoute,
-  type ControlInputRoute,
-  type RoutedInput
-} from "./input-router.js";
+  type AgentInputClass,
+  type ClassifiedInput,
+  type ControlInputClass
+} from "./input-classifier.js";
 export {
   createSession,
   markAgentExited,

@@ -45,7 +45,8 @@ const EXPECTED_CONTRACT_DIRS = [
   "evaluation",
   "norm-sources",
   "proof",
-  "sidecar"
+  "sidecar",
+  "v2"
 ];
 
 const EXPECTED_ENGINE_DIRS = [

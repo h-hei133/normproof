@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { handleControlCommand } from "../../../src/adapters/cli-supervisor/command-handler.js";
-import { routeInputLine } from "../../../src/adapters/cli-supervisor/input-router.js";
+import { classifyInputLine } from "../../../src/adapters/cli-supervisor/input-classifier.js";
 import {
   createSession,
   markAttached,
@@ -9,11 +9,11 @@ import {
 } from "../../../src/adapters/cli-supervisor/session.js";
 
 function control(line: string) {
-  const routed = routeInputLine(line);
-  if (routed.kind !== "control") {
-    throw new Error("expected control route");
+  const classified = classifyInputLine(line);
+  if (classified.kind !== "control") {
+    throw new Error("expected control classification");
   }
-  return routed;
+  return classified;
 }
 
 describe("cli-supervisor session state", () => {

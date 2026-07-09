@@ -2,7 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { handleControlCommand } from "./command-handler.js";
-import { routeInputLine } from "./input-router.js";
+import { classifyInputLine } from "./input-classifier.js";
 import {
   createSession,
   markAgentExited,
@@ -56,7 +56,7 @@ function defaultSpawn(
 
 /**
  * Attach a terminal agent process under a minimal NormProof supervisor shell.
- * This shell only routes input, intercepts `/np` control commands, and passes
+ * This shell classifies input, intercepts `/np` control commands, and passes
  * agent output through. It does not observe workspaces, run verification,
  * generate gate/repair packets, or write proof artifacts.
  */
@@ -144,9 +144,9 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
       }
     }
 
-    const routed = routeInputLine(line);
-    if (routed.kind === "control") {
-      const result = handleControlCommand(session, routed);
+    const classified = classifyInputLine(line);
+    if (classified.kind === "control") {
+      const result = handleControlCommand(session, classified);
       session = result.session;
       for (const message of result.messages) {
         writeLine(options.io.output, message);
@@ -165,7 +165,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     if (!child || child.killed || child.stdin.destroyed) {
       return;
     }
-    const text = routed.text.endsWith("\n") ? routed.text : `${routed.text}\n`;
+    const text = classified.text.endsWith("\n") ? classified.text : `${classified.text}\n`;
     child.stdin.write(text);
   };
 

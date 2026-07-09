@@ -1,4 +1,4 @@
-import type { ControlInputRoute } from "./input-router.js";
+import type { ControlInputClass } from "./input-classifier.js";
 import {
   markExiting,
   recordControlMessage,
@@ -30,16 +30,16 @@ function statusMessage(session: SupervisorSession): string {
 }
 
 /**
- * Handle a routed `/np` control command.
+ * Handle a classified `/np` control command.
  * Unknown commands return a controlled error and are not forwarded to the agent.
  */
 export function handleControlCommand(
   session: SupervisorSession,
-  route: ControlInputRoute
+  control: ControlInputClass
 ): ControlCommandResult {
-  const commandLine = [route.command, ...route.args].join(" ").trim();
+  const commandLine = [control.command, ...control.args].join(" ").trim();
 
-  if (route.command === "/np" && route.args.length === 0) {
+  if (control.command === "/np" && control.args.length === 0) {
     const message = "error: unknown /np command; supported: /np status, /np checkpoint, /np exit";
     return {
       session: recordControlMessage(session, message),
@@ -49,7 +49,7 @@ export function handleControlCommand(
     };
   }
 
-  if (route.command === "/np" && route.args[0] === "status") {
+  if (control.command === "/np" && control.args[0] === "status") {
     const message = statusMessage(session);
     return {
       session: recordControlMessage(session, message),
@@ -59,7 +59,7 @@ export function handleControlCommand(
     };
   }
 
-  if (route.command === "/np" && route.args[0] === "checkpoint") {
+  if (control.command === "/np" && control.args[0] === "checkpoint") {
     const next = recordPlaceholderCheckpoint(session);
     const message = [
       "normproof checkpoint placeholder",
@@ -75,7 +75,7 @@ export function handleControlCommand(
     };
   }
 
-  if (route.command === "/np" && route.args[0] === "exit") {
+  if (control.command === "/np" && control.args[0] === "exit") {
     const next = markExiting(session);
     const message = "normproof supervisor exiting";
     return {
