@@ -15,6 +15,7 @@ import {
   unique,
   type WorkspaceRevision
 } from "../common.js";
+import { CHECKPOINT_KINDS } from "../checkpoint/constants.js";
 import {
   AGENT_PROTOCOL_VERSION,
   CHECKPOINT_PACKET_KEYS,
@@ -129,7 +130,7 @@ export function validateCheckpointPacket(data: unknown): CheckpointPacket {
     version: requireVersion(obj.version, "CheckpointPacket.version"),
     runId: requireCompactId(obj.runId, "CheckpointPacket.runId"),
     checkpointId: requireCompactId(obj.checkpointId, "CheckpointPacket.checkpointId"),
-    kind: requireCompactId(obj.kind, "CheckpointPacket.kind"),
+    kind: requireEnum(obj.kind, CHECKPOINT_KINDS, "CheckpointPacket.kind"),
     workspaceRevision: requireWorkspaceRevision(obj.workspaceRevision, "CheckpointPacket.workspaceRevision"),
     evidencePointerIds: unique(
       requireStringArray(obj.evidencePointerIds, "CheckpointPacket.evidencePointerIds"),

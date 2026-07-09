@@ -1,5 +1,22 @@
 export const V2_CONTRACT_VERSION = "2.1" as const;
 
+export class V2ContractError extends Error {
+  readonly code = "v2_contract_error" as const;
+
+  constructor(message: string) {
+    super(message);
+    this.name = "V2ContractError";
+  }
+}
+
+export function parseJsonContractText(text: string, label: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw new V2ContractError(`${label} contains invalid JSON`);
+  }
+}
+
 export const COMPACT_IDENTIFIER = /^[a-z][a-z0-9_-]*$/;
 export const ISO_TIMESTAMP_WITH_TZ =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})$/;

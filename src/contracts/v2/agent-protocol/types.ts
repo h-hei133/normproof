@@ -1,4 +1,5 @@
 import type { WorkspaceRevision } from "../common.js";
+import type { CheckpointKind } from "../checkpoint/types.js";
 import type {
   AGENT_PROTOCOL_VERSION,
   GATE_STATUSES,
@@ -7,6 +8,8 @@ import type {
   REPAIR_PACKET_STATUSES,
   REPAIR_RESULT_STATUSES
 } from "./constants.js";
+
+export type { CheckpointKind };
 
 export type AgentPacketType = (typeof PACKET_TYPES)[number];
 export type GateStatus = (typeof GATE_STATUSES)[number];
@@ -37,7 +40,7 @@ export type CheckpointPacket = {
   version: AgentProtocolVersion;
   runId: string;
   checkpointId: string;
-  kind: string;
+  kind: CheckpointKind;
   workspaceRevision: WorkspaceRevision;
   evidencePointerIds: string[];
   createdAt: string;

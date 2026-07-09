@@ -7,6 +7,7 @@ import {
   validateCheckpointRecord,
   type CheckpointKind
 } from "../../src/contracts/v2/checkpoint/index.js";
+import { V2ContractError } from "../../src/contracts/v2/common.js";
 
 const REVISION = {
   headSha: "abcdef1",
@@ -119,5 +120,10 @@ describe("v2 checkpoint contracts", () => {
         })
       )
     ).toThrow(/pathIds length must match changedCount/);
+  });
+
+  it("returns a controlled contract error for invalid JSON parse input", () => {
+    expect(() => parseCheckpointRecordText("{broken")).toThrow(V2ContractError);
+    expect(() => parseCheckpointRecordText("{broken")).toThrow(/CheckpointRecord contains invalid JSON/);
   });
 });

@@ -1,6 +1,7 @@
 export type {
   AgentPacketType,
   AgentProtocolVersion,
+  CheckpointKind,
   CheckpointPacket,
   CompletionClaim,
   FinalProofSummary,

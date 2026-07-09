@@ -1,0 +1,165 @@
+import { EventEmitter } from "node:events";
+import { existsSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { PassThrough } from "node:stream";
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import { afterEach, describe, expect, it } from "vitest";
+import { attachSupervisor } from "../../../src/adapters/cli-supervisor/supervisor.js";
+
+const TSX_CLI = resolve(process.cwd(), "node_modules/tsx/dist/cli.mjs");
+const ECHO_AGENT = resolve(process.cwd(), "test/fixtures/cli-supervisor/echo-agent.ts");
+
+const tempDirs: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
+function collect(stream: PassThrough): { text: () => string } {
+  let raw = "";
+  stream.on("data", (chunk: Buffer | string) => {
+    raw += typeof chunk === "string" ? chunk : chunk.toString("utf8");
+  });
+  return {
+    text: () => raw
+  };
+}
+
+async function waitFor(predicate: () => boolean, timeoutMs = 3000): Promise<void> {
+  const started = Date.now();
+  while (!predicate()) {
+    if (Date.now() - started > timeoutMs) {
+      throw new Error("timed out waiting for condition");
+    }
+    await new Promise((resolveWait) => setTimeout(resolveWait, 20));
+  }
+}
+
+describe("cli-supervisor shell", () => {
+  it("preserves agent input/output, intercepts /np commands, and never writes proof artifacts", async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const collected = collect(output);
+    const workDir = await mkdtemp(join(tmpdir(), "normproof-supervisor-"));
+    tempDirs.push(workDir);
+
+    const attached = attachSupervisor({
+      agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
+      sessionId: "session_shell",
+      runId: "run_shell",
+      io: { input, output }
+    });
+
+    await waitFor(() => collected.text().includes("echo-agent ready"));
+
+    attached.writeUserLine("hello agent");
+    await waitFor(() => collected.text().includes("echo:hello agent"));
+
+    attached.writeUserLine("/np status");
+    await waitFor(() => collected.text().includes("normproof supervisor status"));
+    expect(collected.text()).toContain("sessionId=session_shell");
+    expect(collected.text()).toContain("proofArtifactsWritten=false");
+
+    attached.writeUserLine("/np checkpoint");
+    await waitFor(() => collected.text().includes("normproof checkpoint placeholder"));
+    expect(collected.text()).toContain("placeholderOnly=true");
+    expect(attached.getSession().checkpointCount).toBe(1);
+
+    attached.writeUserLine("/np gate");
+    await waitFor(() => collected.text().includes("unknown /np command: /np gate"));
+
+    // Control lines must not be echoed by the fixture agent.
+    expect(collected.text()).not.toContain("echo:/np status");
+    expect(collected.text()).not.toContain("echo:/np checkpoint");
+    expect(collected.text()).not.toContain("echo:/np gate");
+
+    attached.writeUserLine("/np exit");
+    const finalSession = await attached.wait();
+    expect(finalSession.status).toBe("exited");
+    expect(finalSession.proofArtifactsWritten).toBe(false);
+    expect(existsSync(join(workDir, "verdict.json"))).toBe(false);
+    expect(existsSync(join(workDir, "ledger.json"))).toBe(false);
+    expect(existsSync(join(process.cwd(), "verdict.json"))).toBe(false);
+    expect(existsSync(join(process.cwd(), "ledger.json"))).toBe(false);
+
+    attached.dispose();
+  }, 15000);
+
+  it("handles agent process exit after stdin close", async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const collected = collect(output);
+
+    const attached = attachSupervisor({
+      agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
+      io: { input, output }
+    });
+
+    await waitFor(() => collected.text().includes("echo-agent ready"));
+    input.end();
+    const session = await attached.wait();
+    expect(session.status).toBe("exited");
+    expect(session.agentExitCode).toBe(0);
+    expect(session.proofArtifactsWritten).toBe(false);
+    attached.dispose();
+  }, 15000);
+
+  it("handles agent launch failure in a controlled way", async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const collected = collect(output);
+
+    const attached = attachSupervisor({
+      agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
+      io: { input, output },
+      spawnAgent: () => {
+        throw new Error("simulated spawn failure");
+      }
+    });
+
+    const session = await attached.wait();
+    expect(session.status).toBe("failed");
+    expect(session.lastError).toContain("simulated spawn failure");
+    expect(collected.text()).toContain("launch failed");
+    expect(session.proofArtifactsWritten).toBe(false);
+    attached.dispose();
+  });
+
+  it("handles spawn error events without writing proof artifacts", async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const collected = collect(output);
+
+    class FakeChild extends EventEmitter {
+      stdin = new PassThrough();
+      stdout = new PassThrough();
+      stderr = new PassThrough();
+      killed = false;
+      kill(): boolean {
+        this.killed = true;
+        return true;
+      }
+    }
+
+    const attached = attachSupervisor({
+      agentCommand: ["fake-agent"],
+      io: { input, output },
+      spawnAgent: () => {
+        const child = new FakeChild();
+        queueMicrotask(() => {
+          child.emit("error", new Error("spawn ENOENT"));
+        });
+        return child as unknown as ChildProcessWithoutNullStreams;
+      }
+    });
+
+    const session = await attached.wait();
+    expect(session.status).toBe("failed");
+    expect(session.lastError).toContain("spawn ENOENT");
+    expect(collected.text()).toContain("agent error");
+    expect(session.proofArtifactsWritten).toBe(false);
+    attached.dispose();
+  });
+});

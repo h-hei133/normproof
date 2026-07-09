@@ -1,3 +1,4 @@
+import { parseJsonContractText } from "../common.js";
 import {
   validateCheckpointPacket,
   validateCompletionClaim,
@@ -11,37 +12,37 @@ import {
 } from "./validators.js";
 
 export function parseTaskPacketText(text: string) {
-  return validateTaskPacket(JSON.parse(text));
+  return validateTaskPacket(parseJsonContractText(text, "TaskPacket"));
 }
 
 export function parseCheckpointPacketText(text: string) {
-  return validateCheckpointPacket(JSON.parse(text));
+  return validateCheckpointPacket(parseJsonContractText(text, "CheckpointPacket"));
 }
 
 export function parseObservationPacketText(text: string) {
-  return validateObservationPacket(JSON.parse(text));
+  return validateObservationPacket(parseJsonContractText(text, "ObservationPacket"));
 }
 
 export function parseVerificationResultText(text: string) {
-  return validateVerificationResult(JSON.parse(text));
+  return validateVerificationResult(parseJsonContractText(text, "VerificationResult"));
 }
 
 export function parseGateResultText(text: string) {
-  return validateGateResult(JSON.parse(text));
+  return validateGateResult(parseJsonContractText(text, "GateResult"));
 }
 
 export function parseRepairPacketText(text: string) {
-  return validateRepairPacket(JSON.parse(text));
+  return validateRepairPacket(parseJsonContractText(text, "RepairPacket"));
 }
 
 export function parseRepairResultText(text: string) {
-  return validateRepairResult(JSON.parse(text));
+  return validateRepairResult(parseJsonContractText(text, "RepairResult"));
 }
 
 export function parseCompletionClaimText(text: string) {
-  return validateCompletionClaim(JSON.parse(text));
+  return validateCompletionClaim(parseJsonContractText(text, "CompletionClaim"));
 }
 
 export function parseFinalProofSummaryText(text: string) {
-  return validateFinalProofSummary(JSON.parse(text));
+  return validateFinalProofSummary(parseJsonContractText(text, "FinalProofSummary"));
 }

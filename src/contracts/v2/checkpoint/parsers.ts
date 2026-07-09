@@ -1,5 +1,6 @@
+import { parseJsonContractText } from "../common.js";
 import { validateCheckpointRecord } from "./validators.js";
 
 export function parseCheckpointRecordText(text: string) {
-  return validateCheckpointRecord(JSON.parse(text));
+  return validateCheckpointRecord(parseJsonContractText(text, "CheckpointRecord"));
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   AGENT_PROTOCOL_VERSION,
+  parseCheckpointPacketText,
   parseCompletionClaimText,
   parseFinalProofSummaryText,
   parseGateResultText,
@@ -16,6 +17,8 @@ import {
   validateTaskPacket,
   validateVerificationResult
 } from "../../src/contracts/v2/agent-protocol/index.js";
+import { CHECKPOINT_KINDS } from "../../src/contracts/v2/checkpoint/index.js";
+import { V2ContractError } from "../../src/contracts/v2/common.js";
 
 const REVISION = {
   headSha: "abcdef1",
@@ -304,5 +307,41 @@ describe("v2 agent protocol contracts", () => {
         verdictStatus: "proven"
       })
     ).toThrow(/ledgerPath must be ledger\.json/);
+  });
+
+  it("accepts only shared checkpoint kinds on checkpoint packets", () => {
+    for (const kind of CHECKPOINT_KINDS) {
+      const packet = validateCheckpointPacket({
+        type: "normproof.checkpoint_packet",
+        version: AGENT_PROTOCOL_VERSION,
+        runId: "run_1",
+        checkpointId: "ckpt_1",
+        kind,
+        workspaceRevision: REVISION,
+        evidencePointerIds: [],
+        createdAt: "2026-07-09T00:00:00.000Z"
+      });
+      expect(packet.kind).toBe(kind);
+    }
+
+    expect(() =>
+      validateCheckpointPacket({
+        type: "normproof.checkpoint_packet",
+        version: AGENT_PROTOCOL_VERSION,
+        runId: "run_1",
+        checkpointId: "ckpt_1",
+        kind: "middle",
+        workspaceRevision: REVISION,
+        evidencePointerIds: [],
+        createdAt: "2026-07-09T00:00:00.000Z"
+      })
+    ).toThrow(/CheckpointPacket\.kind must be one of/);
+  });
+
+  it("returns a controlled contract error for invalid JSON on parse entry points", () => {
+    expect(() => parseTaskPacketText("{not-json")).toThrow(V2ContractError);
+    expect(() => parseTaskPacketText("{not-json")).toThrow(/TaskPacket contains invalid JSON/);
+    expect(() => parseCheckpointPacketText("")).toThrow(/CheckpointPacket contains invalid JSON/);
+    expect(() => parseGateResultText("null")).toThrow();
   });
 });
