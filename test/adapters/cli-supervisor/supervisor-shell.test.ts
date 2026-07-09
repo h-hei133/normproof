@@ -69,14 +69,14 @@ describe("cli-supervisor shell", () => {
 
     await attached.writeUserLine("/np gate");
     await waitFor(() => collected.text().includes("verification configuration is not configured"));
-    await attached.writeUserLine("/np repair");
-    await waitFor(() => collected.text().includes("unknown /np command: /np repair"));
+    await attached.writeUserLine("/np finalize");
+    await waitFor(() => collected.text().includes("unknown /np command: /np finalize"));
 
     // Control lines must not be echoed by the fixture agent.
     expect(collected.text()).not.toContain("echo:/np status");
     expect(collected.text()).not.toContain("echo:/np checkpoint");
     expect(collected.text()).not.toContain("echo:/np gate");
-    expect(collected.text()).not.toContain("echo:/np repair");
+    expect(collected.text()).not.toContain("echo:/np finalize");
 
     await attached.writeUserLine("/np exit");
     const finalSession = await attached.wait();

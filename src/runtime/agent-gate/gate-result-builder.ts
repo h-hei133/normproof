@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
   AGENT_PROTOCOL_VERSION,
@@ -133,11 +133,93 @@ export async function buildAndStoreGateResult(
   await mkdir(join(runRoot, "gate"), { recursive: true });
   await writeFile(resultPath, `${JSON.stringify(built.packet, null, 2)}\n`, "utf8");
 
+  // Side-channel meta (not the public gate_result contract) for failed vs missing split.
+  const metaPath = join(runRoot, "gate", `${gateId}.meta.json`);
+  await writeFile(
+    metaPath,
+    `${JSON.stringify(
+      {
+        gateId,
+        resultPath: relativePath,
+        status: built.status,
+        missingEvidenceIds: built.missingEvidenceIds,
+        failedEvidenceIds: built.failedEvidenceIds,
+        openObligationIds: built.openObligationIds,
+        createdAt: new Date().toISOString(),
+        proofEvidence: false,
+        proofTruth: false
+      },
+      null,
+      2
+    )}\n`,
+    "utf8"
+  );
+
   return {
     status: "ok",
     built,
     resultPath,
     proofEvidence: false,
     proofTruth: false
+  };
+}
+
+export type LoadedGateRecord = {
+  packet: GateResult;
+  resultPath: string;
+  missingEvidenceIds: string[];
+  failedEvidenceIds: string[];
+  openObligationIds: string[];
+  proofEvidence: false;
+};
+
+/**
+ * Load the latest stored gate_result packet and optional meta side-channel.
+ */
+export async function loadLatestGateRecord(runRoot: string): Promise<LoadedGateRecord | null> {
+  const gateDir = join(resolve(runRoot), "gate");
+  let entries: string[] = [];
+  try {
+    entries = (await readdir(gateDir)).filter((name) => name.endsWith(".json") && !name.endsWith(".meta.json"));
+  } catch {
+    return null;
+  }
+  if (entries.length === 0) {
+    return null;
+  }
+  entries.sort();
+  const latest = entries[entries.length - 1]!;
+  const resultPath = join(gateDir, latest);
+  const packet = validateGateResult(JSON.parse(await readFile(resultPath, "utf8")));
+  const gateId = latest.replace(/\.json$/, "");
+  const metaPath = join(gateDir, `${gateId}.meta.json`);
+  let missingEvidenceIds = [...packet.missingEvidenceIds];
+  let failedEvidenceIds: string[] = [];
+  let openObligationIds = [...packet.openObligationIds];
+  try {
+    const meta = JSON.parse(await readFile(metaPath, "utf8")) as {
+      missingEvidenceIds?: string[];
+      failedEvidenceIds?: string[];
+      openObligationIds?: string[];
+    };
+    if (Array.isArray(meta.missingEvidenceIds)) missingEvidenceIds = meta.missingEvidenceIds;
+    if (Array.isArray(meta.failedEvidenceIds)) failedEvidenceIds = meta.failedEvidenceIds;
+    if (Array.isArray(meta.openObligationIds)) openObligationIds = meta.openObligationIds;
+  } catch {
+    // Derive failed vs missing from open obligation prefixes when meta is absent.
+    for (const id of packet.openObligationIds) {
+      if (id.startsWith("failed_")) {
+        failedEvidenceIds.push(id.slice("failed_".length));
+      }
+    }
+    missingEvidenceIds = packet.missingEvidenceIds.filter((id) => !failedEvidenceIds.includes(id));
+  }
+  return {
+    packet,
+    resultPath,
+    missingEvidenceIds,
+    failedEvidenceIds,
+    openObligationIds,
+    proofEvidence: false
   };
 }

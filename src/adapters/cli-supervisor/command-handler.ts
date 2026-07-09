@@ -3,6 +3,7 @@ import {
   markExiting,
   recordControlMessage,
   recordGateStatus,
+  recordRepairPacket,
   recordStoredCheckpoint,
   recordVerification,
   type SupervisorSession
@@ -10,6 +11,7 @@ import {
 import type { CreateStoredCheckpointResult } from "../../runtime/checkpoint/index.js";
 import type { RunVerificationResult } from "../../runtime/verification/index.js";
 import type { StoreGateResultResult } from "../../runtime/agent-gate/index.js";
+import type { StoreRepairPacketResult } from "../../runtime/agent-repair/index.js";
 
 export type ControlCommandResult = {
   session: SupervisorSession;
@@ -20,7 +22,7 @@ export type ControlCommandResult = {
 };
 
 const SUPPORTED =
-  "/np status, /np checkpoint, /np verify <commandId>, /np gate, /np exit";
+  "/np status, /np checkpoint, /np verify <commandId>, /np gate, /np repair, /np exit";
 
 function statusMessage(session: SupervisorSession): string {
   return [
@@ -33,8 +35,9 @@ function statusMessage(session: SupervisorSession): string {
     `lastCheckpointStored=${session.lastCheckpoint?.stored ?? false}`,
     `lastVerificationId=${session.lastVerificationId ?? "none"}`,
     `lastGateStatus=${session.lastGateStatus ?? "none"}`,
+    `lastRepairPacketId=${session.lastRepairPacketId ?? "none"}`,
     `proofArtifactsWritten=${session.proofArtifactsWritten}`,
-    "note=session state, checkpoints, verification, and gate results are process records, not proof truth"
+    "note=session state, checkpoints, verification, gate, and repair records are process records, not proof truth"
   ].join("\n");
 }
 
@@ -49,6 +52,7 @@ export function handleControlCommand(
     checkpointResult?: CreateStoredCheckpointResult;
     verificationResult?: RunVerificationResult;
     gateResult?: StoreGateResultResult;
+    repairResult?: StoreRepairPacketResult;
     verificationConfigured?: boolean;
   }
 ): ControlCommandResult {
@@ -237,6 +241,51 @@ export function handleControlCommand(
       `resultPath=${result.resultPath}`,
       `proofEvidence=false`,
       "note=gate results are process records, not proof truth; repair packets are not sent"
+    ].join("\n");
+    return {
+      session: recordControlMessage(next, message),
+      messages: [message],
+      forwardToAgent: false,
+      shouldStopInput: false
+    };
+  }
+
+  if (control.command === "/np" && control.args[0] === "repair") {
+    const result = options?.repairResult;
+    if (!result) {
+      const message = "error: repair builder did not return a result";
+      return {
+        session: recordControlMessage(session, message),
+        messages: [message],
+        forwardToAgent: false,
+        shouldStopInput: false
+      };
+    }
+    if (result.status !== "ok") {
+      const message = [
+        "normproof repair failed",
+        `reason=${result.reason}`,
+        `message=${result.message}`,
+        "note=process metadata only; not proof truth; no agent injection"
+      ].join("\n");
+      return {
+        session: recordControlMessage(session, message),
+        messages: [message],
+        forwardToAgent: false,
+        shouldStopInput: false
+      };
+    }
+    const next = recordRepairPacket(session, result.packet.repairPacketId);
+    const message = [
+      "normproof repair packet stored",
+      `repairPacketId=${result.packet.repairPacketId}`,
+      `targetCheckpointId=${result.packet.targetCheckpointId}`,
+      `status=${result.packet.status}`,
+      `requiredEvidence=${result.packet.requiredEvidenceIds.join(",") || "none"}`,
+      `instructionCount=${result.packet.instructions.length}`,
+      `resultPath=${result.resultPath}`,
+      `proofEvidence=false`,
+      "note=repair packets are process records only; not sent to the agent; not executed"
     ].join("\n");
     return {
       session: recordControlMessage(next, message),

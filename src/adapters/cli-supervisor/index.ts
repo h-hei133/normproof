@@ -17,6 +17,7 @@ export {
   markLaunchFailed,
   recordControlMessage,
   recordGateStatus,
+  recordRepairPacket,
   recordStoredCheckpoint,
   recordVerification,
   type CreateSessionInput,

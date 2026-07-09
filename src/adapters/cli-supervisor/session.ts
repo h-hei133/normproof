@@ -30,6 +30,7 @@ export type SupervisorSession = {
   runRoot: string | null;
   lastVerificationId: string | null;
   lastGateStatus: string | null;
+  lastRepairPacketId: string | null;
 };
 
 export type CreateSessionInput = {
@@ -63,7 +64,8 @@ export function createSession(input: CreateSessionInput): SupervisorSession {
     workspaceRoot: input.workspaceRoot ?? null,
     runRoot: input.runRoot ?? null,
     lastVerificationId: null,
-    lastGateStatus: null
+    lastGateStatus: null,
+    lastRepairPacketId: null
   };
 }
 
@@ -151,5 +153,16 @@ export function recordGateStatus(session: SupervisorSession, status: string): Su
     ...session,
     lastGateStatus: status,
     lastControlMessage: `gate status ${status}`
+  };
+}
+
+export function recordRepairPacket(
+  session: SupervisorSession,
+  repairPacketId: string
+): SupervisorSession {
+  return {
+    ...session,
+    lastRepairPacketId: repairPacketId,
+    lastControlMessage: `repair packet ${repairPacketId} stored`
   };
 }

@@ -6,6 +6,10 @@ import {
   type StoreGateResultResult
 } from "../../runtime/agent-gate/index.js";
 import {
+  buildAndStoreRepairFromLatestGate,
+  type StoreRepairPacketResult
+} from "../../runtime/agent-repair/index.js";
+import {
   createStoredCheckpoint,
   resolveRunRoot,
   type PathPolicy
@@ -184,6 +188,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
         | undefined;
       let verificationResult = undefined as RunVerificationResult | undefined;
       let gateResult = undefined as StoreGateResultResult | undefined;
+      let repairResult = undefined as StoreRepairPacketResult | undefined;
 
       const workspaceRoot = session.workspaceRoot ?? options.workspaceRoot;
       const runRoot =
@@ -257,10 +262,28 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
         }
       }
 
+      if (classified.command === "/np" && classified.args[0] === "repair") {
+        if (!workspaceRoot || !runRoot) {
+          repairResult = {
+            status: "failed",
+            reason: "workspace_root_missing",
+            message: "workspaceRoot is required for repair packets",
+            proofEvidence: false
+          };
+        } else {
+          repairResult = await buildAndStoreRepairFromLatestGate({
+            runId: session.runId,
+            runRoot,
+            workspaceRoot
+          });
+        }
+      }
+
       const result = handleControlCommand(session, classified, {
         checkpointResult,
         verificationResult,
         gateResult,
+        repairResult,
         verificationConfigured
       });
       session = result.session;

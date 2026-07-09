@@ -124,10 +124,10 @@ describe("cli-supervisor session state", () => {
         agentCommand: ["node", "echo-agent.js"]
       })
     );
-    const unknown = handleControlCommand(session, control("/np repair"));
+    const unknown = handleControlCommand(session, control("/np finalize"));
     expect(unknown.forwardToAgent).toBe(false);
-    expect(unknown.messages.join("\n")).toMatch(/unknown \/np command: \/np repair/);
-    expect(unknown.messages.join("\n")).toMatch(/\/np verify/);
+    expect(unknown.messages.join("\n")).toMatch(/unknown \/np command: \/np finalize/);
+    expect(unknown.messages.join("\n")).toMatch(/\/np repair/);
     expect(unknown.session.lastControlMessage).toMatch(/unknown \/np command/);
 
     const missingConfig = handleControlCommand(session, control("/np gate"), {
