@@ -140,11 +140,57 @@ describe("workspace observation capture", () => {
     expect(result.status).toBe("ok");
     if (result.status !== "ok") return;
     expect(result.observation.changedFileSummary.pathIds).toContain("allowed.ts");
-    expect(result.observation.changedFileSummary.pathIds).not.toContain(".env");
+    // Secret path names remain visible for awareness; bodies do not.
+    expect(result.observation.changedFileSummary.pathIds).toContain(".env");
 
     const diffText = await readFile(result.diffAbsolutePath, "utf8");
     expect(diffText).not.toContain(secretMarker);
     expect(diffText).not.toContain("SUPER_SECRET");
     expect(diffText).toMatch(/allowed\.ts|export const a/);
+  });
+
+  it("flags forbidden secret path names without putting secret bodies in the diff", async () => {
+    const { workspace, runRoot } = await createGitWorkspace();
+    const secretMarker = "FORBIDDEN_SECRET_BODY_VALUE";
+    await writeFile(join(workspace, ".env"), `TOKEN=${secretMarker}\n`, "utf8");
+    await execFileAsync("git", ["add", ".env"], { cwd: workspace });
+    await execFileAsync("git", ["commit", "-m", "add env"], { cwd: workspace });
+    await writeFile(join(workspace, ".env"), `TOKEN=${secretMarker}_CHANGED\n`, "utf8");
+    await writeFile(join(workspace, "allowed.ts"), "export const a = 9;\n", "utf8");
+
+    const result = await captureWorkspaceObservation({
+      workspaceRoot: workspace,
+      runRoot,
+      runId: "run_obs",
+      checkpointId: "ckpt_turn_end_forbidden_secret",
+      pathPolicy: {
+        allowedPathPatterns: ["allowed.ts", ".env"],
+        forbiddenPathPatterns: [".env"]
+      }
+    });
+
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    expect(result.observation.forbiddenPathStatus).toBe("violation");
+    expect(result.observation.changedFileSummary.pathIds).toContain(".env");
+    const diffText = await readFile(result.diffAbsolutePath, "utf8");
+    expect(diffText).not.toContain(secretMarker);
+    expect(diffText).not.toContain("FORBIDDEN_SECRET");
+  });
+
+  it("denies runRoot outside workspaceRoot", async () => {
+    const { workspace } = await createGitWorkspace();
+    const outside = await mkdtemp(join(tmpdir(), "np-obs-outside-"));
+    tempDirs.push(outside);
+    const result = await captureWorkspaceObservation({
+      workspaceRoot: workspace,
+      runRoot: outside,
+      runId: "run_obs",
+      checkpointId: "ckpt_turn_end_1",
+      pathPolicy: { allowedPathPatterns: [], forbiddenPathPatterns: [] }
+    });
+    expect(result.status).toBe("denied");
+    if (result.status !== "denied") return;
+    expect(result.reason).toBe("run_root_outside_workspace");
   });
 });

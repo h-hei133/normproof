@@ -1,9 +1,9 @@
-import { createHash } from "node:crypto";
 import { access } from "node:fs/promises";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { WorkspaceRevision } from "../../contracts/v2/common.js";
+import { buildSafeGitState } from "./safe-git-state.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -29,20 +29,10 @@ async function pathExists(path: string): Promise<boolean> {
   }
 }
 
-async function runGit(workspaceRoot: string, args: string[]): Promise<{ stdout: string; stderr: string }> {
-  return execFileAsync("git", args, {
-    cwd: workspaceRoot,
-    maxBuffer: 2 * 1024 * 1024,
-    env: {
-      ...process.env,
-      GIT_OPTIONAL_LOCKS: "0"
-    }
-  });
-}
-
 /**
- * Capture HEAD sha and a hash of the dirty worktree diff for git workspaces.
- * Non-git workspaces return a controlled unsupported result.
+ * Capture HEAD sha and a secret-safe dirtyDiffHash for git workspaces.
+ * dirtyDiffHash is derived from non-secret path-scoped diffs plus redacted secret
+ * path markers — never secret file bodies. Non-git returns unsupported.
  */
 export async function captureWorkspaceRevision(workspaceRoot: string): Promise<WorkspaceRevisionResult> {
   const gitDir = join(workspaceRoot, ".git");
@@ -55,7 +45,11 @@ export async function captureWorkspaceRevision(workspaceRoot: string): Promise<W
   }
 
   try {
-    const head = await runGit(workspaceRoot, ["rev-parse", "HEAD"]);
+    const head = await execFileAsync("git", ["rev-parse", "HEAD"], {
+      cwd: workspaceRoot,
+      maxBuffer: 1024 * 1024,
+      env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" }
+    });
     const headSha = head.stdout.trim();
     if (!/^[a-f0-9]{7,128}$/i.test(headSha)) {
       return {
@@ -65,17 +59,12 @@ export async function captureWorkspaceRevision(workspaceRoot: string): Promise<W
       };
     }
 
-    // Include tracked dirty content and a stable listing of untracked paths (names only).
-    const diff = await runGit(workspaceRoot, ["diff", "HEAD"]);
-    const untracked = await runGit(workspaceRoot, ["ls-files", "--others", "--exclude-standard"]);
-    const dirtyMaterial = `${diff.stdout}\n# untracked\n${untracked.stdout}`;
-    const dirtyDiffHash = createHash("sha256").update(dirtyMaterial).digest("hex");
-
+    const safeState = await buildSafeGitState(workspaceRoot);
     return {
       status: "ok",
       revision: {
         headSha,
-        dirtyDiffHash
+        dirtyDiffHash: safeState.dirtyDiffHash
       }
     };
   } catch (error) {

@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { dirname, join, resolve } from "node:path";
 import type { WorkspaceRevision } from "../../contracts/v2/common.js";
+import {
+  isWithinRoot,
+  matchesAnyPath
+} from "./path-safety.js";
+import { buildSafeGitState } from "./safe-git-state.js";
 import { captureWorkspaceRevision } from "./workspace-revision.js";
-
-const execFileAsync = promisify(execFile);
 
 export const DEFAULT_DIFF_BYTE_LIMIT = 64 * 1024;
 
@@ -53,92 +54,15 @@ export type WorkspaceObservationResult =
     }
   | {
       status: "denied";
-      reason: "path_escape";
+      reason: "path_escape" | "run_root_outside_workspace";
       message: string;
     };
 
-function isWithinRoot(root: string, candidate: string): boolean {
-  const relativePath = relative(root, candidate);
-  return relativePath === "" || (!relativePath.startsWith("..") && !isAbsolute(relativePath));
-}
-
-function normalizeRelPath(path: string): string {
-  return path.replaceAll("\\", "/").replace(/^\.\//, "");
-}
-
-function matchPattern(path: string, pattern: string): boolean {
-  const normalizedPath = normalizeRelPath(path);
-  const normalizedPattern = normalizeRelPath(pattern);
-  if (normalizedPattern.endsWith("/**")) {
-    const prefix = normalizedPattern.slice(0, -3);
-    return normalizedPath === prefix || normalizedPath.startsWith(`${prefix}/`);
-  }
-  if (normalizedPattern.includes("*")) {
-    const escaped = normalizedPattern
-      .replaceAll(".", "\\.")
-      .replaceAll("**", ".*")
-      .replaceAll("*", "[^/]*");
-    return new RegExp(`^${escaped}$`).test(normalizedPath);
-  }
-  return normalizedPath === normalizedPattern;
-}
-
-function matchesAny(path: string, patterns: string[]): boolean {
-  return patterns.some((pattern) => matchPattern(path, pattern));
-}
-
-const SECRET_PATH_FRAGMENTS = [
-  ".env",
-  "secret",
-  "secrets",
-  "credential",
-  "credentials",
-  "private_key",
-  "id_rsa",
-  ".pem",
-  "auth.json"
-];
-
-export function isSecretPath(path: string): boolean {
-  const lower = normalizeRelPath(path).toLowerCase();
-  return SECRET_PATH_FRAGMENTS.some((fragment) => lower.includes(fragment));
-}
-
-async function runGit(workspaceRoot: string, args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync("git", args, {
-    cwd: workspaceRoot,
-    maxBuffer: 4 * 1024 * 1024,
-    env: {
-      ...process.env,
-      GIT_OPTIONAL_LOCKS: "0"
-    }
-  });
-  return stdout;
-}
-
-function collectChangedPaths(nameStatus: string, untracked: string): string[] {
-  const paths = new Set<string>();
-  for (const line of nameStatus.split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    // e.g. "M\tpath" or "R100\told\tnew"
-    const parts = trimmed.split("\t");
-    if (parts.length >= 3) {
-      paths.add(parts[2]!);
-    } else if (parts.length === 2) {
-      paths.add(parts[1]!);
-    }
-  }
-  for (const line of untracked.split("\n")) {
-    const trimmed = line.trim();
-    if (trimmed) paths.add(trimmed);
-  }
-  return [...paths].map(normalizeRelPath).sort();
-}
+export { isSecretPath } from "./path-safety.js";
 
 /**
  * Capture bounded workspace observation metadata for a checkpoint.
- * Writes a compact diff pointer file; does not embed full file bodies.
+ * Diff bodies are non-secret only; policy status uses all changed path names.
  */
 export async function captureWorkspaceObservation(options: {
   workspaceRoot: string;
@@ -152,10 +76,13 @@ export async function captureWorkspaceObservation(options: {
   const runRoot = resolve(options.runRoot);
   const maxDiffBytes = options.maxDiffBytes ?? DEFAULT_DIFF_BYTE_LIMIT;
 
-  if (!isWithinRoot(workspaceRoot, runRoot) && !runRoot.startsWith(workspaceRoot)) {
-    // runRoot may live under workspaceRoot/.normproof — check containment
+  if (!isWithinRoot(workspaceRoot, runRoot)) {
+    return {
+      status: "denied",
+      reason: "run_root_outside_workspace",
+      message: "runRoot is outside workspaceRoot"
+    };
   }
-  // Deny path escape for observation relative paths later via isWithinRoot on written files.
 
   const revisionResult = await captureWorkspaceRevision(workspaceRoot);
   if (revisionResult.status !== "ok") {
@@ -166,12 +93,9 @@ export async function captureWorkspaceObservation(options: {
     };
   }
 
-  let nameStatus = "";
-  let untracked = "";
-  let diffText = "";
+  let safeState;
   try {
-    nameStatus = await runGit(workspaceRoot, ["diff", "HEAD", "--name-status"]);
-    untracked = await runGit(workspaceRoot, ["ls-files", "--others", "--exclude-standard"]);
+    safeState = await buildSafeGitState(workspaceRoot);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return {
@@ -181,34 +105,11 @@ export async function captureWorkspaceObservation(options: {
     };
   }
 
-  const allChangedPaths = collectChangedPaths(nameStatus, untracked);
-  const changedPaths = allChangedPaths.filter((path) => !isSecretPath(path));
-  const untrackedSafeNames = untracked
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0 && !isSecretPath(line));
-
-  try {
-    // Path-scoped diff only for non-secret paths so secret file bodies are never captured.
-    if (changedPaths.length > 0) {
-      diffText = await runGit(workspaceRoot, ["diff", "HEAD", "--", ...changedPaths]);
-    } else {
-      diffText = "";
-    }
-    if (untrackedSafeNames.length > 0) {
-      diffText += `\n# untracked paths (names only)\n${untrackedSafeNames.join("\n")}\n`;
-    }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return {
-      status: "unsupported",
-      reason: "git_command_failed",
-      message
-    };
-  }
+  // Policy status uses all changed path names (including secret names).
+  const policyPaths = safeState.allChangedPaths;
 
   let pathEscapeDenied = false;
-  for (const pathId of changedPaths) {
+  for (const pathId of policyPaths) {
     const absolute = resolve(workspaceRoot, pathId);
     if (!isWithinRoot(workspaceRoot, absolute)) {
       pathEscapeDenied = true;
@@ -226,10 +127,16 @@ export async function captureWorkspaceObservation(options: {
   const allowed =
     options.pathPolicy.allowedPathPatterns.length === 0
       ? true
-      : changedPaths.every((path) => matchesAny(path, options.pathPolicy.allowedPathPatterns));
+      : policyPaths.every((path) => matchesAnyPath(path, options.pathPolicy.allowedPathPatterns));
   const forbiddenHit =
     options.pathPolicy.forbiddenPathPatterns.length > 0 &&
-    changedPaths.some((path) => matchesAny(path, options.pathPolicy.forbiddenPathPatterns));
+    policyPaths.some((path) => matchesAnyPath(path, options.pathPolicy.forbiddenPathPatterns));
+
+  // Diff body: non-secret only.
+  let diffText = safeState.safeTrackedDiff;
+  if (safeState.safeUntrackedNames.length > 0) {
+    diffText += `\n# untracked paths (names only)\n${safeState.safeUntrackedNames.join("\n")}\n`;
+  }
 
   const truncated = Buffer.byteLength(diffText, "utf8") > maxDiffBytes;
   const boundedDiff = truncated
@@ -249,13 +156,14 @@ export async function captureWorkspaceObservation(options: {
   await mkdir(dirname(absoluteDiffPath), { recursive: true });
   await writeFile(absoluteDiffPath, boundedDiff, "utf8");
 
+  // pathIds list all changed names (including secret names) for awareness; bodies never stored.
   const observation: WorkspaceObservationMetadata = {
     checkpointId: options.checkpointId,
     runId: options.runId,
     workspaceRevision: revisionResult.revision,
     changedFileSummary: {
-      changedCount: changedPaths.length,
-      pathIds: changedPaths
+      changedCount: policyPaths.length,
+      pathIds: policyPaths
     },
     diffPointer: {
       path: relativeDiffPath,

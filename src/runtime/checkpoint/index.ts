@@ -21,7 +21,6 @@ export {
 export {
   captureWorkspaceObservation,
   DEFAULT_DIFF_BYTE_LIMIT,
-  isSecretPath,
   type DiffPointerMetadata,
   type PathPolicy,
   type WorkspaceObservationMetadata,
@@ -34,3 +33,13 @@ export {
   type WorkspaceRevisionResult,
   type WorkspaceRevisionUnsupported
 } from "./workspace-revision.js";
+export {
+  buildDirtyDiffMaterial,
+  buildSafeGitState,
+  type SafeGitState
+} from "./safe-git-state.js";
+export {
+  isSecretPath,
+  secretPathMarker,
+  isWithinRoot
+} from "./path-safety.js";

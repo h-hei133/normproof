@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
+import { buildDirtyDiffMaterial } from "../../../src/runtime/checkpoint/safe-git-state.js";
 import { captureWorkspaceRevision } from "../../../src/runtime/checkpoint/workspace-revision.js";
 
 const execFileAsync = promisify(execFile);
@@ -55,5 +56,34 @@ describe("workspace revision capture", () => {
     if (result.status !== "unsupported") return;
     expect(result.reason).toBe("not_a_git_workspace");
     expect(result.message).toMatch(/not a git repository/i);
+  });
+
+  it("keeps secret bodies out of dirty material while secret path markers still move the hash", async () => {
+    const dir = await createGitFixture();
+    const secretBody = "SUPER_SECRET_REVISION_BODY_VALUE";
+    await writeFile(join(dir, ".env"), `TOKEN=${secretBody}\n`, "utf8");
+    await execFileAsync("git", ["add", ".env"], { cwd: dir });
+    await execFileAsync("git", ["commit", "-m", "add env"], { cwd: dir });
+
+    const before = await captureWorkspaceRevision(dir);
+    expect(before.status).toBe("ok");
+    if (before.status !== "ok") return;
+
+    await writeFile(join(dir, ".env"), `TOKEN=${secretBody}_CHANGED\n`, "utf8");
+    const afterSecretEdit = await captureWorkspaceRevision(dir);
+    expect(afterSecretEdit.status).toBe("ok");
+    if (afterSecretEdit.status !== "ok") return;
+
+    const material = await buildDirtyDiffMaterial(dir);
+    expect(material).not.toContain(secretBody);
+    expect(material).not.toContain("SUPER_SECRET_REVISION_BODY");
+    expect(material).toContain("secret-path:.env");
+    expect(afterSecretEdit.revision.dirtyDiffHash).not.toBe(before.revision.dirtyDiffHash);
+
+    // Deterministic: same tree yields same hash.
+    const again = await captureWorkspaceRevision(dir);
+    expect(again.status).toBe("ok");
+    if (again.status !== "ok") return;
+    expect(again.revision.dirtyDiffHash).toBe(afterSecretEdit.revision.dirtyDiffHash);
   });
 });

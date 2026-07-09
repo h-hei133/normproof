@@ -1,5 +1,5 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import {
   CHECKPOINT_CONTRACT_NAME,
   CHECKPOINT_CONTRACT_VERSION,
@@ -9,6 +9,7 @@ import {
   type CheckpointRecord
 } from "../../contracts/v2/checkpoint/index.js";
 import type { WorkspaceRevision } from "../../contracts/v2/common.js";
+import { isWithinRoot } from "./path-safety.js";
 import {
   captureWorkspaceObservation,
   type PathPolicy,
@@ -145,7 +146,18 @@ function nextCheckpointId(existingCount: number, kind: CheckpointKind): string {
 export async function createStoredCheckpoint(
   input: CreateStoredCheckpointInput
 ): Promise<CreateStoredCheckpointResult> {
-  const runRoot = input.runRoot ?? resolveRunRoot({ workspaceRoot: input.workspaceRoot, runId: input.runId });
+  const workspaceRoot = resolve(input.workspaceRoot);
+  const runRoot = resolve(
+    input.runRoot ?? resolveRunRoot({ workspaceRoot, runId: input.runId })
+  );
+  if (!isWithinRoot(workspaceRoot, runRoot)) {
+    return {
+      status: "failed",
+      reason: "run_root_outside_workspace",
+      message: "runRoot is outside workspaceRoot",
+      proofEvidence: false
+    };
+  }
   const kind: CheckpointKind = input.kind ?? "turn_end";
   await ensureRunLayout(runRoot);
 
@@ -162,7 +174,7 @@ export async function createStoredCheckpoint(
   }
 
   const observationResult = await captureWorkspaceObservation({
-    workspaceRoot: input.workspaceRoot,
+    workspaceRoot,
     runRoot,
     runId: input.runId,
     checkpointId,

@@ -92,6 +92,22 @@ describe("checkpoint store", () => {
     expect(result.reason).toMatch(/not_a_git_workspace|git/);
   });
 
+  it("denies explicit runRoot outside workspaceRoot before writing", async () => {
+    const workspace = await createGitWorkspace();
+    const outside = await mkdtemp(join(tmpdir(), "np-store-outside-"));
+    tempDirs.push(outside);
+    const result = await createStoredCheckpoint({
+      runId: "run_escape",
+      workspaceRoot: workspace,
+      runRoot: outside,
+      taskManifestHash: MANIFEST_HASH
+    });
+    expect(result.status).toBe("failed");
+    if (result.status !== "failed") return;
+    expect(result.reason).toBe("run_root_outside_workspace");
+    expect(result.proofEvidence).toBe(false);
+  });
+
   it("chains multi-kind parents by creation order, not filename sort", async () => {
     const workspace = await createGitWorkspace();
     const runId = "run_chain";
