@@ -33,6 +33,12 @@ The agent-facing payload should be JSON-first. A second language model is not re
 
 The terminal supervisor is the main v2 user surface.
 
+## Implemented v2.5.1 boundary
+
+The implemented supervisor flow is attach, checkpoint, allowlisted verification capture, gate result, and repair packet storage. These are process records only. A repair packet is not sent to the agent and is not executed. The v2.5.1 supervisor does not write `verdict.json` or `ledger.json`.
+
+Repair delivery, repair-result admission, and final proof remain planned capabilities. They must not be described as current supervisor behavior.
+
 Expected command shape:
 
 ```bash
@@ -48,9 +54,7 @@ The supervisor should:
 - collect bounded workspace evidence;
 - run allowed verification commands;
 - build gate results;
-- produce repair packets;
-- send repair packets to the agent;
-- finalize with proof artifacts.
+- produce repair packets.
 
 ## Optional Integrations
 

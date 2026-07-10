@@ -13,8 +13,8 @@ Suggested line:
 | v2.2 | Add terminal supervisor shell | Fixture agent can be attached and controlled |
 | v2.3 | Add checkpoint and workspace evidence capture | Changed files, diff pointer, revision, and stale checks pass |
 | v2.4 | Add verification capture and gate result | Allowed commands produce evidence pointers and gate status |
-| v2.5 | Add repair packet flow | Agent receives repair packet and returns repair result |
-| v2.6 | Complete first self-development session | Real NormProof task reaches final proof through the supervisor |
+| v2.5 | Add repair packet flow | Store a repair packet as a process record; it is not sent to the agent or executed |
+| v2.6 | Complete first self-development session | planned: validate the existing supervisor workflow and record hardening work without adding final proof |
 | v2.7 | Harden internal release | Runbook, examples, tests, and safety notes are complete |
 
 ## Immediate next five work items
@@ -88,13 +88,13 @@ Expected outputs:
 - gate result packet;
 - repair-required result for missing evidence.
 
-## After v2.4
+## After v2.5.1
 
-The project should then move to repair packet sending, one repair cycle, final proof, and the first self-development session.
+The next planned work is a real self-development session using the existing attach, checkpoint, verification, gate, and repair-packet storage flow. It must not add repair delivery, automatic execution, repair-result admission, or final proof.
 
-## Release entry condition
+## Future release entry condition
 
-The project enters the useful v2 line when one real NormProof development task runs through:
+Only a future milestone that explicitly adds final proof can use this target sequence:
 
 ```text
 attach -> work -> checkpoint -> evidence -> gate -> repair -> checkpoint -> final proof

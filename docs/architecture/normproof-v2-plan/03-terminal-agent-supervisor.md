@@ -30,25 +30,18 @@ NormProof should not treat agent output as strong proof. Agent output can be a t
 
 NormProof should use a dedicated command prefix to avoid collisions with agent commands.
 
-Initial commands:
+Implemented v2.5.1 commands:
 
 - `/np status`
 - `/np checkpoint`
 - `/np gate`
 - `/np repair`
-- `/np send-repair`
 - `/np verify`
-- `/np finalize`
-- `/np pause`
-- `/np resume`
-
-The first implementation should start with only:
-
-- `/np status`
-- `/np checkpoint`
 - `/np exit`
 
-More commands should be added only when the underlying contract and storage are ready.
+The repair command stores a process record only. It is not sent to the agent and is not executed. This supervisor flow does not write `verdict.json` or `ledger.json`.
+
+Repair delivery, finalization, pause, and resume are planned commands. They must not be exposed until their underlying boundaries are implemented.
 
 ## Session files
 

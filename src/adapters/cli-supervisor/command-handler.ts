@@ -175,6 +175,7 @@ export function handleControlCommand(
     const next = recordVerification(session, {
       commandId: result.capture.packet.commandId,
       checkpointId: result.checkpoint.record.checkpointId,
+      createdAt: result.checkpoint.record.createdAt,
       recordPath: result.checkpoint.recordPath
     });
     const message = [

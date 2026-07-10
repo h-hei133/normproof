@@ -5,7 +5,8 @@ import {
   createSession,
   markAttached,
   markLaunchFailed,
-  recordStoredCheckpoint
+  recordStoredCheckpoint,
+  recordVerification
 } from "../../../src/adapters/cli-supervisor/session.js";
 
 function control(line: string) {
@@ -41,6 +42,29 @@ describe("cli-supervisor session state", () => {
       createdAt: "2026-07-09T00:00:00.000Z",
       stored: true,
       recordPath: "/tmp/workspace/.normproof/runs/run_test/checkpoints/ckpt_turn_end_1.json"
+    });
+    expect(session.proofArtifactsWritten).toBe(false);
+  });
+
+  it("binds a verification checkpoint to its stored creation time", () => {
+    const createdAt = "2026-07-10T01:02:03.000Z";
+    const session = recordVerification(
+      createSession({
+        sessionId: "session_verification",
+        runId: "run_verification",
+        agentCommand: ["node", "echo-agent.js"]
+      }),
+      {
+        commandId: "typecheck",
+        checkpointId: "ckpt_verification_1",
+        createdAt,
+        recordPath: "/tmp/workspace/.normproof/runs/run_verification/checkpoints/ckpt_verification_1.json"
+      }
+    );
+
+    expect(session.lastCheckpoint).toMatchObject({
+      id: "ckpt_verification_1",
+      createdAt
     });
     expect(session.proofArtifactsWritten).toBe(false);
   });

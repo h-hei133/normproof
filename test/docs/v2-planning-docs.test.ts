@@ -7,6 +7,7 @@ const MANIFEST_PATH = join(PACKAGE_DIR, "manifest.json");
 const INDEX_PATH = join(PACKAGE_DIR, "INDEX.md");
 const PRODUCT_DEFINITION_PATH = join(PACKAGE_DIR, "01-product-definition.md");
 const DEVELOPMENT_PLAN_PATH = join(PACKAGE_DIR, "06-development-plan.md");
+const SUPERVISOR_PATH = join(PACKAGE_DIR, "03-terminal-agent-supervisor.md");
 const BOUNDARIES_PATH = join(PACKAGE_DIR, "07-boundaries-and-decisions.md");
 const SYSTEM_MAP_PATH = "docs/architecture/current-implementation-system-map.md";
 const README_PATH = "README.md";
@@ -99,6 +100,19 @@ describe("v2 planning docs direction lock", () => {
     expect(boundaries).toContain("checkpoint as proof truth");
     expect(boundaries).toContain("repair packet as proof truth");
     expect(boundaries).toContain("preview output as final proof");
+  });
+
+  it("distinguishes the implemented v2.5.1 supervisor flow from planned repair delivery and final proof", async () => {
+    const productDefinition = await readText(PRODUCT_DEFINITION_PATH);
+    const supervisor = await readText(SUPERVISOR_PATH);
+    const developmentPlan = await readText(DEVELOPMENT_PLAN_PATH);
+
+    expect(productDefinition).toContain("v2.5.1");
+    expect(productDefinition).toContain("does not write `verdict.json` or `ledger.json`");
+    expect(supervisor).toContain("not sent to the agent");
+    expect(supervisor).toContain("not executed");
+    expect(developmentPlan).toContain("v2.6");
+    expect(developmentPlan).toContain("planned");
   });
 
   it("locks the compact capability stages and rejects the old long version line as active plan", async () => {

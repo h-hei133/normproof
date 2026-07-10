@@ -131,17 +131,22 @@ export function recordStoredCheckpoint(
 
 export function recordVerification(
   session: SupervisorSession,
-  input: { commandId: string; checkpointId?: string; recordPath?: string }
+  input: {
+    commandId: string;
+    checkpointId?: string;
+    createdAt?: string;
+    recordPath?: string;
+  }
 ): SupervisorSession {
   const withVerification: SupervisorSession = {
     ...session,
     lastVerificationId: input.commandId,
     lastControlMessage: `verification ${input.commandId} stored`
   };
-  if (input.checkpointId && input.recordPath) {
+  if (input.checkpointId && input.createdAt && input.recordPath) {
     return recordStoredCheckpoint(withVerification, {
       id: input.checkpointId,
-      createdAt: new Date().toISOString(),
+      createdAt: input.createdAt,
       recordPath: input.recordPath
     });
   }
