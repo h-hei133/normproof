@@ -7,17 +7,26 @@ import {
 } from "../../contracts/v2/agent-protocol/index.js";
 import type { CheckpointRecord } from "../../contracts/v2/checkpoint/index.js";
 import {
+  requireCompactId,
+  requireHash,
+  requireIsoTimestamp
+} from "../../contracts/v2/common.js";
+import {
   checkpointStorePaths,
   createStoredCheckpoint,
   loadCheckpointRecord
 } from "../checkpoint/checkpoint-store.js";
-import type { PathPolicy } from "../checkpoint/workspace-observation.js";
+import {
+  validatePathPolicy,
+  type PathPolicy
+} from "../checkpoint/workspace-observation.js";
 import {
   resolveAllowedCommand,
   type VerificationAllowlist
 } from "./command-allowlist.js";
 import {
   captureVerificationCommand,
+  DEFAULT_OUTPUT_BYTE_LIMIT,
   type CaptureVerificationResult,
   type CommandRunner
 } from "./verification-capture.js";
@@ -27,9 +36,17 @@ import {
   type VerificationRecordMeta
 } from "./verification-meta.js";
 import {
-  readValidatedJsonFile
+  verifyVerificationPointers,
+  type VerificationPointerFailureReason
+} from "./verification-pointers.js";
+import {
+  readContainedValidatedJsonFile
 } from "../run-records/json-files.js";
-import { resolveContainedRecordPath } from "../run-records/record-paths.js";
+import { validateByteLimit } from "../run-records/byte-limits.js";
+import {
+  assertPhysicalPathContained,
+  resolveContainedRecordPath
+} from "../run-records/record-paths.js";
 
 export type RunVerificationInput = {
   runId: string;
@@ -80,6 +97,7 @@ export type StoredVerificationRecord = {
 export async function listStoredVerificationCommandIds(runRoot: string): Promise<string[]> {
   const dir = join(runRoot, "verification");
   try {
+    await assertPhysicalPathContained(runRoot, dir);
     const entries = await readdir(dir, { withFileTypes: true });
     return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
   } catch {
@@ -93,6 +111,7 @@ export async function listStoredVerificationRecordIds(
 ): Promise<string[]> {
   const dir = join(runRoot, "verification", commandId);
   try {
+    await assertPhysicalPathContained(runRoot, dir);
     const entries = await readdir(dir, { withFileTypes: true });
     return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
   } catch {
@@ -112,7 +131,7 @@ export async function readStoredVerificationResult(
     recordId,
     "result.json"
   );
-  const read = await readValidatedJsonFile(path, validateVerificationResult);
+  const read = await readContainedValidatedJsonFile(runRoot, path, validateVerificationResult);
   if (read.status !== "ok") throw new Error(`verification result ${read.status}`);
   return read.value;
 }
@@ -129,7 +148,7 @@ export async function readStoredVerificationMeta(
     recordId,
     "meta.json"
   );
-  const read = await readValidatedJsonFile(path, validateVerificationRecordMeta);
+  const read = await readContainedValidatedJsonFile(runRoot, path, validateVerificationRecordMeta);
   if (read.status !== "ok") throw new Error(`verification meta ${read.status}`);
   return read.value;
 }
@@ -143,7 +162,8 @@ export type LoadStoredVerificationResultsResult =
         | "verification_record_missing"
         | "verification_meta_missing"
         | "verification_meta_invalid"
-        | "verification_run_mismatch";
+        | "verification_run_mismatch"
+        | VerificationPointerFailureReason;
       message: string;
       commandId: string;
       recordId?: string;
@@ -165,11 +185,23 @@ export async function loadStoredVerificationResults(
   runRoot: string,
   expectedRunId: string
 ): Promise<LoadStoredVerificationResultsResult> {
+  const verificationDir = resolveContainedRecordPath(runRoot, "verification");
+  try {
+    await assertPhysicalPathContained(runRoot, verificationDir);
+  } catch {
+    return {
+      status: "failed",
+      reason: "verification_record_invalid",
+      message: "stored verification directory escapes runRoot",
+      commandId: "verification"
+    };
+  }
   const commandIds = await listStoredVerificationCommandIds(runRoot);
   const records: StoredVerificationRecord[] = [];
   for (const commandId of commandIds) {
     const commandDir = join(runRoot, "verification", commandId);
     try {
+      await assertPhysicalPathContained(runRoot, commandDir);
       const entries = await readdir(commandDir, { withFileTypes: true });
       if (entries.some((entry) => entry.isFile())) {
         return {
@@ -203,7 +235,11 @@ export async function loadStoredVerificationResults(
         recordId,
         "meta.json"
       );
-      const packetRead = await readValidatedJsonFile(resultPath, validateVerificationResult);
+      const packetRead = await readContainedValidatedJsonFile(
+        runRoot,
+        resultPath,
+        validateVerificationResult
+      );
       if (packetRead.status === "missing") {
         return {
           status: "failed",
@@ -222,7 +258,11 @@ export async function loadStoredVerificationResults(
           recordId
         };
       }
-      const metaRead = await readValidatedJsonFile(metaPath, validateVerificationRecordMeta);
+      const metaRead = await readContainedValidatedJsonFile(
+        runRoot,
+        metaPath,
+        validateVerificationRecordMeta
+      );
       if (metaRead.status === "missing") {
         return {
           status: "failed",
@@ -261,6 +301,22 @@ export async function loadStoredVerificationResults(
           status: "failed",
           reason: "verification_meta_invalid",
           message: `stored verification packet and meta are inconsistent: ${commandId}/${recordId}`,
+          commandId,
+          recordId
+        };
+      }
+      const pointers = await verifyVerificationPointers({
+        runRoot,
+        commandId,
+        recordId,
+        packet,
+        meta
+      });
+      if (pointers.status !== "ok") {
+        return {
+          status: "failed",
+          reason: pointers.reason,
+          message: `${pointers.message}: ${commandId}/${recordId}`,
           commandId,
           recordId
         };
@@ -334,6 +390,74 @@ function isRunVerificationFailed(
 export async function runAndStoreVerification(
   input: RunVerificationInput
 ): Promise<RunVerificationResult> {
+  for (const [value, label, reason] of [
+    [input.runId, "runId", "invalid_run_id"],
+    [input.checkpointId, "checkpointId", "invalid_checkpoint_id"],
+    [input.recordId, "recordId", "invalid_record_id"]
+  ] as const) {
+    if (value === undefined) continue;
+    try {
+      requireCompactId(value, label);
+    } catch (error) {
+      return {
+        status: "failed",
+        reason,
+        message: error instanceof Error ? error.message : String(error),
+        proofEvidence: false
+      };
+    }
+  }
+  try {
+    requireHash(input.taskManifestHash, "taskManifestHash");
+  } catch (error) {
+    return {
+      status: "failed",
+      reason: "invalid_task_manifest_hash",
+      message: error instanceof Error ? error.message : String(error),
+      proofEvidence: false
+    };
+  }
+  if (input.createdAt !== undefined) {
+    try {
+      requireIsoTimestamp(input.createdAt, "createdAt");
+    } catch (error) {
+      return {
+        status: "failed",
+        reason: "invalid_created_at",
+        message: error instanceof Error ? error.message : String(error),
+        proofEvidence: false
+      };
+    }
+  }
+  try {
+    validatePathPolicy(input.pathPolicy ?? { allowedPathPatterns: [], forbiddenPathPatterns: [] });
+  } catch (error) {
+    return {
+      status: "failed",
+      reason: "invalid_path_policy",
+      message: error instanceof Error ? error.message : String(error),
+      proofEvidence: false
+    };
+  }
+  const stdoutLimit = validateByteLimit(
+    input.maxStdoutBytes,
+    DEFAULT_OUTPUT_BYTE_LIMIT,
+    "maxStdoutBytes"
+  );
+  const stderrLimit = validateByteLimit(
+    input.maxStderrBytes,
+    DEFAULT_OUTPUT_BYTE_LIMIT,
+    "maxStderrBytes"
+  );
+  if (stdoutLimit.status !== "ok" || stderrLimit.status !== "ok") {
+    return {
+      status: "failed",
+      reason: "invalid_limit",
+      message:
+        stdoutLimit.status !== "ok" ? stdoutLimit.message : stderrLimit.status !== "ok" ? stderrLimit.message : "invalid output limit",
+      proofEvidence: false
+    };
+  }
   const resolved = resolveAllowedCommand(input.allowlist, input.commandId);
   if (resolved.status !== "ok") {
     return {
@@ -359,8 +483,8 @@ export async function runAndStoreVerification(
     allowlist: input.allowlist,
     runRoot: input.runRoot,
     workspaceRoot: input.workspaceRoot,
-    maxStdoutBytes: input.maxStdoutBytes,
-    maxStderrBytes: input.maxStderrBytes,
+    maxStdoutBytes: stdoutLimit.value,
+    maxStderrBytes: stderrLimit.value,
     runner: input.runner
   });
 

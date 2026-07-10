@@ -57,6 +57,12 @@ Before sending or consuming a repair packet, NormProof must compare the current 
 
 If they differ, the packet is stale and the next action is to create a new checkpoint and run the gate again.
 
+## Implemented gate hardening
+
+Checkpoint and gate storage uses physical path containment and pre-write validation before process-record creation. Gate-time workspace freshness is captured immediately before gate construction while excluding the active run directory. A changed workspace produces `repair_required` with the compact `workspace_revision_stale` obligation; an unreliable revision capture produces `failed` without writing a gate.
+
+For each required command, the latest capture is selected before stale classification. A newer stale or failed capture therefore cannot fall back to an older success.
+
 ## Gate results
 
 Gate status values:

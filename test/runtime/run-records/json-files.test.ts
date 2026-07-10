@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -50,5 +50,16 @@ describe("run-record JSON files", () => {
       readdir(join(root, "nested"))
     );
     expect(entries).toEqual(["record.json"]);
+  });
+
+  it("removes its temporary file when safe replacement fails", async () => {
+    const root = await mkdtemp(join(tmpdir(), "np-json-failed-replace-"));
+    tempDirs.push(root);
+    const path = join(root, "record.json");
+    await mkdir(path);
+
+    await expect(writeJsonFileAtomic(path, { value: 1 })).rejects.toBeDefined();
+
+    expect((await readdir(root)).filter((name) => name.endsWith(".tmp"))).toEqual([]);
   });
 });

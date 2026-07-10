@@ -24,6 +24,21 @@ function gate(status: GateResult["status"], missing: string[] = []): GateResult 
 }
 
 describe("repair packet builder", () => {
+  it("rejects a malformed provided repair id before packet construction", () => {
+    const built = buildRepairPacket({
+      runId: "run_r",
+      gate: gate("repair_required", ["typecheck"]),
+      targetCheckpointId: "ckpt_verification_1",
+      targetWorkspaceRevision: revision,
+      missingEvidenceIds: ["typecheck"],
+      failedEvidenceIds: [],
+      openObligationIds: ["missing_typecheck"],
+      repairPacketId: "../bad"
+    });
+
+    expect(built).toMatchObject({ status: "failed", reason: "invalid_repair_id" });
+  });
+
   it("builds a validated repair_packet from repair_required gate data", () => {
     const built = buildRepairPacket({
       runId: "run_r",

@@ -1,49 +1,47 @@
-# Architecture Cleanup Goal: v2 Internal Coherence
+# v2 Process Record Hardening Goal
 
-Current task: clean the v2 implementation architecture while preserving current commands, public packet shapes, process-record boundaries, and proof behavior.
+Current task: close the remaining v2 process-record safety and correctness gaps while preserving current commands, public packet shapes, proof boundaries, and cleaned architecture.
 
 Execution discipline:
 - Treat GOAL.md as immutable task input.
 - Do not edit GOAL.md.
-- Complete the phases in the listed order.
+- Complete phases strictly in order.
 - Before starting each phase, read GOAL.md again and review that phase in full.
-- Do not start a later phase until the current phase checks pass.
-- Fix failures inside the current phase before continuing.
-- Keep each phase focused and avoid unrelated changes.
+- Do not start the next phase until the current phase checks pass.
+- Fix current-phase failures before continuing.
+- Keep each phase focused.
 - Do not create temporary planning files.
-- Preserve completed behavior unless this document explicitly requires a correction.
-- Include the existing GOAL.md in the final commit if it is uncommitted, but do not change its contents.
+- Include this unchanged GOAL.md in the final commit if it is uncommitted.
 
 Global boundaries:
 - Do not add product commands or product features.
 - Do not change src/contracts/v2 or public packet shapes.
-- Do not add repair delivery, automatic repair execution, agent injection, repair-result admission, or final proof.
+- Do not change core or engine proof behavior.
+- Do not add repair delivery, automatic repair execution, agent injection, repair-result admission, self-development execution, or final proof.
 - Do not write verdict.json or ledger.json from the v2 supervisor flow.
 - Do not add dependencies or package scripts.
-- Do not weaken path containment, bounded capture, secret protection, stale detection, validation, or fail-closed behavior.
-- Keep adapters from deciding proof truth.
-- Keep checkpoint, verification, gate, repair, session, and meta data as process records only.
+- Do not weaken bounded capture, secret protection, stale detection, validation, or fail-closed behavior.
+- Keep adapters limited to lifecycle, invocation, session projection, and presentation.
+- Keep checkpoint, observation, verification, gate, repair, session, and meta files as non-proof process records.
 - Keep file names short, stable, lowercase, and kebab-case.
-- Use only durable product terminology in file names and file contents.
-- Honor the reserved-word restrictions enforced by the existing structure tests.
-- Reuse existing validators, revision helpers, checkpoint helpers, and path safety helpers.
+- Reuse the existing run-record, checkpoint, revision, validation, and path safety helpers.
+- Add small shared helpers only when at least two runtime areas need the same behavior.
 - Do not build a large generic storage framework.
+- Honor the reserved-word restrictions enforced by the structure tests.
 
 Allowed changes:
+- src/runtime/run-records/**
 - src/runtime/checkpoint/**
 - src/runtime/verification/**
 - src/runtime/agent-gate/**
 - src/runtime/agent-repair/**
-- src/runtime/run-records/**
 - src/adapters/cli-supervisor/**
-- src/policy/v2-repair/**
+- test/runtime/run-records/**
 - test/runtime/checkpoint/**
 - test/runtime/verification/**
 - test/runtime/agent-gate/**
 - test/runtime/agent-repair/**
-- test/runtime/run-records/**
 - test/adapters/cli-supervisor/**
-- test/policy/v2-repair/**
 - test/structure.test.ts
 - test/docs/v2-planning-docs.test.ts
 - STRUCTURE.md
@@ -61,106 +59,30 @@ Do not modify:
 - docs/releases/**
 - docs/runbooks/**
 
-## Phase 1: Record Identity and Fail-Closed Reads
+## Phase 1: Physical Path Containment
 
 Goals:
-- Remove manufactured checkpoint and manifest values from the supervisor flow.
-- Require a real task manifest hash for checkpoint and verification actions.
-- Require a real stored checkpoint before gate construction.
-- Remove the ckpt_gate_root fallback.
-- Validate run id consistency across checkpoint, verification, gate, and repair records.
-- Distinguish missing records from invalid records.
-- Do not silently skip invalid verification records.
-- Convert invalid stored data into controlled failed results.
-- Keep status and exit behavior available when execution configuration is incomplete.
+- Prevent process-record reads and writes from escaping workspaceRoot or runRoot through symbolic links.
+- Keep lexical containment checks as an early check.
+- Add physical containment checks for existing roots and existing parent directories.
+- Reject unsafe run roots before any process record is created.
 
 Requirements:
-- A checkpoint or verification action without a task manifest hash must fail without writing process records.
-- A gate action without a real stored checkpoint must fail without writing a gate result.
-- A record with a different run id must not participate in the active run.
-- Invalid verification JSON must not be treated as missing evidence.
-- Invalid checkpoint, verification, gate, or repair records must not produce a positive gate result.
-- Preserve current command syntax and public packet shapes.
+- Resolve workspaceRoot to its physical path.
+- Validate an explicit or derived runRoot against the physical workspace root.
+- Reject a runRoot when the run root itself or an existing parent segment is a symbolic link that escapes the workspace.
+- Reject record paths whose existing parent chain resolves outside the expected physical root.
+- Apply the same contained-path rules to checkpoint, observation, verification, gate, repair, and shared JSON helpers.
+- Keep contained-path helpers small and free of domain decisions.
+- Return controlled domain failures instead of uncaught path errors.
+- Do not follow unsafe symbolic links for reads or writes.
 
-Phase checks:
-- npm run typecheck
-- npm test -- test/runtime/checkpoint/
-- npm test -- test/runtime/verification/
-- npm test -- test/runtime/agent-gate/
-- npm test -- test/runtime/agent-repair/
-- npm test -- test/adapters/cli-supervisor/
-
-Stop after these checks pass. Read GOAL.md again before Phase 2.
-
-## Phase 2: Verification and Gate Revision Consistency
-
-Goals:
-- Preserve verification history instead of overwriting one result per command id.
-- Give each stored verification capture a stable internal record id and created time.
-- Bind each capture to its run id, checkpoint id, and checkpoint workspace revision through validated process meta.
-- Capture workspace revision after command execution.
-- Mark verification stale when the workspace changes during execution.
-- Select gate evidence only from the target run and target checkpoint.
-- Select the latest valid capture for each required command by created time and stable id ordering.
-- Prevent stale, mismatched, invalid, or missing captures from producing continue_allowed.
-
-Storage requirements:
-- Store each verification capture in its own contained directory.
-- Keep stdout and stderr bounded and stored by pointer.
-- Keep raw output outside packet and meta JSON.
-- Keep the public verification_result packet unchanged.
-- Store internal revision and ordering data in validated process meta.
-- Do not delete earlier verification captures when the same command runs again.
-
-Gate requirements:
-- Verify that each selected capture belongs to the active run.
-- Verify that each selected capture binds to the gate checkpoint.
-- Verify that its pre-execution revision matches the checkpoint revision.
-- Verify that its post-execution revision remains unchanged.
-- Use the existing gate statuses.
-- Use failed when the gate cannot evaluate stored records reliably.
-- Use repair_required for valid missing, failed, or stale evidence.
-- Never use exit code alone as sufficient evidence.
-
-Phase checks:
-- npm run typecheck
-- npm test -- test/runtime/verification/
-- npm test -- test/runtime/agent-gate/
-- npm test -- test/runtime/checkpoint/
-- npm test -- test/adapters/cli-supervisor/
-
-Stop after these checks pass. Read GOAL.md again before Phase 3.
-
-## Phase 3: Process Record Storage Cleanup
-
-Goals:
-- Make storage behavior consistent across checkpoint, verification, gate, and repair records.
-- Separate pure packet construction from file storage and stored-record loading.
-- Remove repeated contained-path, JSON read, JSON write, and stable ordering code where a small shared helper is justified.
-- Keep helpers internal and narrow.
-
-Suggested structure:
-- src/runtime/agent-gate/gate-result-builder.ts
-- src/runtime/agent-gate/gate-store.ts
-- src/runtime/agent-repair/repair-packet-builder.ts
-- src/runtime/agent-repair/repair-store.ts
-- src/runtime/verification/verification-capture.ts
-- src/runtime/verification/verification-store.ts
-- src/runtime/run-records/json-files.ts
-- src/runtime/run-records/record-order.ts
-- src/runtime/run-records/record-paths.ts
-
-Requirements:
-- Create a shared helper only when at least two runtime areas use the same behavior.
-- Validate JSON before returning stored records.
-- Use contained paths for every read and write.
-- Use stable created time and id ordering.
-- Distinguish absent packet, invalid packet, absent meta, and invalid meta.
-- Make packet and meta partial-write states detectable.
-- Use safe replacement writes for compact JSON records when practical.
-- Do not hide domain-specific failure reasons behind generic errors.
-- Remove duplicate comments and obsolete local helpers after replacement.
-- Preserve all public packet files and command behavior.
+Required tests:
+- .normproof symbolic link to a directory outside workspaceRoot.
+- runs symbolic link to a directory outside workspaceRoot.
+- record directory symbolic link outside runRoot.
+- safe ordinary directories still work.
+- no outside file is created during rejected operations.
 
 Phase checks:
 - npm run typecheck
@@ -169,125 +91,213 @@ Phase checks:
 - npm test -- test/runtime/verification/
 - npm test -- test/runtime/agent-gate/
 - npm test -- test/runtime/agent-repair/
+- npm test -- test/adapters/cli-supervisor/
 
-Stop after these checks pass. Read GOAL.md again before Phase 4.
+Stop after these checks pass. Read GOAL.md again before Phase 2.
 
-## Phase 4: Supervisor Responsibility Cleanup
+## Phase 2: Validate Before Writing
 
 Goals:
-- Keep supervisor.ts focused on child process lifecycle, stream handling, serialized input, and session lifetime.
-- Move control action execution into a focused module.
-- Move terminal message construction into a focused module.
-- Keep session updates as pure projections from validated successful results.
-- Prevent session state from manufacturing durable record fields.
-
-Suggested structure:
-- src/adapters/cli-supervisor/supervisor.ts
-- src/adapters/cli-supervisor/control-actions.ts
-- src/adapters/cli-supervisor/control-output.ts
-- src/adapters/cli-supervisor/command-handler.ts
-- src/adapters/cli-supervisor/session.ts
-- src/adapters/cli-supervisor/input-classifier.ts
+- Validate caller-controlled identifiers, timestamps, hashes, limits, and path policy before creating directories or writing observations.
+- Ensure invalid input leaves no checkpoint, observation, verification, gate, or repair records.
 
 Requirements:
-- Keep command handling explicit.
-- Do not add a dynamic command registry.
-- Keep control lines out of the child agent input.
-- Preserve command syntax and human output meaning.
-- Preserve serialized control execution.
-- Keep child process error and close behavior stable.
-- Session checkpoint data must come from durable checkpoint results.
-- Gate and repair session fields must come from validated stored results.
-- Keep proofArtifactsWritten fixed to false in this supervisor flow.
+- Validate runId before storage work.
+- Validate taskManifestHash before checkpoint observation capture.
+- Validate provided checkpointId and createdAt before observation capture.
+- Validate required evidence ids before gate reads or writes.
+- Validate provided gate id, verification record id, repair id, and command id before path construction.
+- Validate path policy shape before workspace capture.
+- Return specific controlled failure reasons.
+- Do not create runRoot for invalid input.
+- Preserve existing contract validators as the final validation authority for packet shapes.
+
+Required tests:
+- malformed task manifest hash writes nothing.
+- malformed run id writes nothing.
+- malformed checkpoint id writes nothing.
+- malformed created time writes nothing.
+- malformed record id writes nothing.
+- malformed gate id writes nothing.
+- invalid path policy writes nothing.
 
 Phase checks:
 - npm run typecheck
-- npm test -- test/adapters/cli-supervisor/
 - npm test -- test/runtime/checkpoint/
 - npm test -- test/runtime/verification/
 - npm test -- test/runtime/agent-gate/
 - npm test -- test/runtime/agent-repair/
+- npm test -- test/adapters/cli-supervisor/
 
-Stop after these checks pass. Read GOAL.md again before Phase 5.
+Stop after these checks pass. Read GOAL.md again before Phase 3.
 
-## Phase 5: Ownership and Export Cleanup
+## Phase 3: Gate-Time Workspace Freshness
 
 Goals:
-- Put repair instruction decisions under policy ownership.
-- Keep repair runtime responsible for packet construction, validation, and storage.
-- Keep adapters responsible only for invoking runtime work and presenting results.
-- Reduce public index exports to stable entry points and required types.
-- Keep internal helpers imported from their owning files.
+- Ensure a gate evaluates the workspace state represented by its target checkpoint.
+- Prevent an old successful verification from producing continue_allowed after the workspace changes.
 
-Repair ownership requirements:
-- Move missing and failed evidence to instruction decisions into src/policy/v2-repair.
-- Keep the policy pure and free of file-system or process side effects.
-- Keep repair packet validation and storage in runtime.
-- Preserve current instruction output and packet shape.
+Requirements:
+- Capture the current workspace revision immediately before gate construction.
+- Ignore the active run directory during revision capture.
+- Compare the current revision with the target checkpoint revision.
+- Do not write a positive gate when the revisions differ.
+- Use a controlled repair_required result for a valid changed workspace state.
+- Record a compact stale obligation in gate meta.
+- Use failed only when current revision capture cannot be evaluated reliably.
+- Keep public gate_result fields unchanged.
+- Do not silently fall back to an older successful verification when a later stale capture exists for the same command and checkpoint.
+- Select the latest valid or stale capture for each command first, then classify that selected capture.
+- A latest stale capture must make the evidence stale even when an older successful capture exists.
 
-Export requirements:
-- Inspect all call sites before removing an export.
-- Keep stable high-level runtime functions exported.
-- Remove implementation helpers from index files when no external caller requires them.
-- Import test-only helpers from their owning files.
-- Remove obsolete deprecated session fields only when no caller remains.
-- Do not create compatibility wrappers without a real caller.
+Required tests:
+- workspace changes after successful verification but before gate.
+- old success followed by newer stale success.
+- old success followed by newer failed capture.
+- unchanged workspace still allows continue_allowed.
+- current revision capture failure returns a controlled failed result.
+- no positive gate is written for a stale workspace.
 
 Phase checks:
 - npm run typecheck
-- npm test -- test/policy/v2-repair/
+- npm test -- test/runtime/checkpoint/
+- npm test -- test/runtime/verification/
+- npm test -- test/runtime/agent-gate/
+- npm test -- test/adapters/cli-supervisor/
+
+Stop after these checks pass. Read GOAL.md again before Phase 4.
+
+## Phase 4: Controlled Storage Failures
+
+Goals:
+- Convert file-system write failures into controlled domain results.
+- Prevent silent command completion when storage fails.
+- Keep partial record states detectable.
+
+Requirements:
+- Catch directory creation, file write, safe replacement, rename, and cleanup failures at each domain store boundary.
+- Preserve domain-specific reasons:
+  - checkpoint_write_failed
+  - observation_write_failed
+  - verification_write_failed
+  - gate_write_failed
+  - repair_write_failed
+- Do not collapse all storage failures into one generic reason.
+- Ensure supervisor commands render the controlled failure.
+- Ensure serialized command processing continues after a controlled failure.
+- Keep packet and meta partial states detectable by existing readers.
+- Do not claim transactional writes across multiple files.
+- Remove temporary files after failed safe replacement when possible.
+
+Required tests:
+- checkpoint write denied.
+- observation write denied.
+- verification pointer write denied.
+- verification packet or meta write denied.
+- gate packet or meta write denied.
+- repair packet or meta write denied.
+- supervisor prints a controlled failure and remains usable.
+- no uncaught rejection escapes from control command processing.
+
+Phase checks:
+- npm run typecheck
+- npm test -- test/runtime/run-records/
+- npm test -- test/runtime/checkpoint/
+- npm test -- test/runtime/verification/
+- npm test -- test/runtime/agent-gate/
 - npm test -- test/runtime/agent-repair/
+- npm test -- test/adapters/cli-supervisor/
+
+Stop after these checks pass. Read GOAL.md again before Phase 5.
+
+## Phase 5: Bounded Configuration Validation
+
+Goals:
+- Ensure all byte limits are finite, non-negative, safe integers, and capped.
+- Preserve current defaults and bounded streaming behavior.
+
+Requirements:
+- Define small internal validation helpers for byte limits.
+- Validate maxDiffBytes, maxStdoutBytes, and maxStderrBytes before workspace reads or process execution.
+- Reject NaN, Infinity, negative values, fractions, unsafe integers, and values above a hard ceiling.
+- Keep zero as a valid fully truncated limit if existing behavior supports it consistently.
+- Keep default limits unchanged.
+- Do not allocate buffers based on unchecked caller values.
+- Return controlled invalid_limit failures.
+- Do not spawn a command or write process records when limits are invalid.
+
+Required tests:
+- NaN.
+- positive Infinity.
+- negative value.
+- fractional value.
+- unsafe integer.
+- value above the hard ceiling.
+- zero limit.
+- default limit.
+- command runner is not invoked for invalid limits.
+- workspace capture does not start for invalid diff limits.
+
+Phase checks:
+- npm run typecheck
+- npm test -- test/runtime/checkpoint/
+- npm test -- test/runtime/verification/
+- npm test -- test/adapters/cli-supervisor/
+
+Stop after these checks pass. Read GOAL.md again before Phase 6.
+
+## Phase 6: Verification Pointer Integrity
+
+Goals:
+- Ensure verification stdout and stderr pointers remain present, contained, bounded, and consistent with meta hashes.
+- Prevent damaged pointer files from satisfying a gate.
+
+Requirements:
+- Validate stdoutPointer and stderrPointer against the verification record directory.
+- Reject absolute paths and paths outside the record directory.
+- Require both pointer files to exist.
+- Read pointer files with explicit byte ceilings.
+- Verify stored byte sizes do not exceed configured or recorded limits.
+- Verify stdout and stderr hashes against verification meta.
+- Distinguish pointer missing, pointer invalid, pointer oversized, and pointer hash mismatch.
+- Make damaged pointer records fail gate evaluation reliably.
+- Keep raw output outside packet and meta JSON.
+- Do not expose pointer readers through public barrel exports.
+
+Required tests:
+- stdout file missing.
+- stderr file missing.
+- stdout file modified.
+- stderr file modified.
+- pointer path escapes the record directory.
+- pointer is absolute.
+- pointer file exceeds the permitted size.
+- intact pointer files still allow normal gate behavior.
+- damaged pointer files cannot produce continue_allowed.
+
+Phase checks:
+- npm run typecheck
 - npm test -- test/runtime/verification/
 - npm test -- test/runtime/agent-gate/
 - npm test -- test/adapters/cli-supervisor/
 - npm test -- test/structure.test.ts
 
-Stop after these checks pass. Read GOAL.md again before Phase 6.
+Stop after these checks pass. Read GOAL.md again before final validation.
 
-## Phase 6: Architecture Locks and Final Validation
+## Final Cleanup and Validation
 
 Goals:
-- Add focused architecture tests for the cleaned ownership boundaries.
-- Add regression tests for damaged, stale, mismatched, and partial process records.
-- Update active architecture documents to describe current behavior clearly.
-- Remove stale wording that presents planned behavior as implemented.
-- Preserve historical release documents.
-
-Required architecture checks:
-- adapters may depend on runtime, policy, and contracts.
-- runtime must not depend on adapters.
-- policy must not depend on adapters.
-- process-record code must not decide final proof truth.
-- the v2 supervisor must not write proof artifacts.
-- session projection must not manufacture durable record fields.
-- stored-record readers must fail closed on invalid data.
-- public packet shapes remain unchanged.
-
-Required scenario coverage:
-- verification result from another run
-- verification result from another checkpoint
-- verification output with invalid JSON
-- verification meta with invalid JSON
-- gate packet with invalid JSON
-- gate meta with invalid JSON
-- checkpoint missing
-- checkpoint invalid
-- packet present with meta absent
-- meta present with packet absent
-- repeated verification command
-- repeated gate for one checkpoint
-- workspace change during verification
-- stale verification excluded from a positive gate
-- repair packet bound to its gate checkpoint
-- no verdict.json or ledger.json from supervisor actions
+- Remove obsolete helpers, duplicate checks, stale comments, and unused exports introduced or exposed during hardening.
+- Keep active architecture documents aligned with the implemented behavior.
+- Preserve the cleaned ownership boundaries.
 
 Documentation requirements:
-- Describe implemented behavior, planned behavior, compatibility-only behavior, test-only behavior, proof truth, and process records separately.
-- Keep active documents focused on current architecture rather than a long history log.
-- Keep the current command set accurate.
-- Do not claim repair delivery, execution, repair-result admission, or final proof is implemented.
+- Document physical containment, pre-write validation, gate-time freshness, controlled storage failures, bounded limits, and pointer integrity as implemented.
+- Keep repair delivery, automatic execution, repair-result admission, self-development execution, and final proof marked as unimplemented.
+- Keep active documents focused on current behavior.
+- Do not alter historical release documents.
 
-Final verification:
+Final checks:
 - npm run typecheck
 - npm test -- test/runtime/
 - npm test -- test/policy/
@@ -298,9 +308,15 @@ Final verification:
 - git diff --check
 
 Completion:
-- Confirm every phase was completed in order.
+- Confirm all six phases were completed in order.
 - Confirm GOAL.md was read again before each phase.
 - Confirm GOAL.md was not edited.
-- Confirm public packet shapes and command syntax remain unchanged.
-- Confirm no proof artifacts were written by the v2 supervisor flow.
-- Commit all completed cleanup changes after every final check passes.
+- Confirm invalid inputs write no process records.
+- Confirm unsafe symbolic links cannot escape physical roots.
+- Confirm stale workspaces cannot produce continue_allowed.
+- Confirm storage failures are controlled.
+- Confirm all configured byte limits are bounded.
+- Confirm damaged verification pointers cannot satisfy a gate.
+- Confirm command syntax and public packet shapes remain unchanged.
+- Confirm the v2 supervisor writes no proof artifacts.
+- Commit all completed changes after every final check passes.

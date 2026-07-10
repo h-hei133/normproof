@@ -8,16 +8,27 @@ import {
   type CheckpointKind,
   type CheckpointRecord
 } from "../../contracts/v2/checkpoint/index.js";
-import type { WorkspaceRevision } from "../../contracts/v2/common.js";
+import {
+  requireCompactId,
+  requireHash,
+  requireIsoTimestamp,
+  type WorkspaceRevision
+} from "../../contracts/v2/common.js";
 import { isWithinRoot } from "./path-safety.js";
 import {
-  readValidatedJsonFile,
-  writeJsonFileAtomic
+  readContainedValidatedJsonFile,
+  writeContainedJsonFileAtomic
 } from "../run-records/json-files.js";
+import { validateByteLimit } from "../run-records/byte-limits.js";
 import { compareCreatedAtAndId } from "../run-records/record-order.js";
-import { resolveContainedRecordPath } from "../run-records/record-paths.js";
+import {
+  assertPhysicalPathContained,
+  resolveContainedRecordPath
+} from "../run-records/record-paths.js";
 import {
   captureWorkspaceObservation,
+  DEFAULT_DIFF_BYTE_LIMIT,
+  validatePathPolicy,
   type PathPolicy,
   type WorkspaceObservationMetadata
 } from "./workspace-observation.js";
@@ -27,6 +38,12 @@ export type CheckpointStorePaths = {
   checkpointsDir: string;
   observationsDir: string;
 };
+
+class RunLayoutWriteError extends Error {
+  constructor(readonly area: "checkpoint" | "observation", cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause));
+  }
+}
 
 export function resolveRunRoot(options: {
   workspaceRoot: string;
@@ -46,14 +63,27 @@ export function checkpointStorePaths(runRoot: string): CheckpointStorePaths {
 
 export async function ensureRunLayout(runRoot: string): Promise<CheckpointStorePaths> {
   const paths = checkpointStorePaths(runRoot);
-  await mkdir(paths.checkpointsDir, { recursive: true });
-  await mkdir(paths.observationsDir, { recursive: true });
+  await assertPhysicalPathContained(runRoot, paths.checkpointsDir);
+  await assertPhysicalPathContained(runRoot, paths.observationsDir);
+  try {
+    await mkdir(paths.checkpointsDir, { recursive: true });
+  } catch (error) {
+    throw new RunLayoutWriteError("checkpoint", error);
+  }
+  try {
+    await mkdir(paths.observationsDir, { recursive: true });
+  } catch (error) {
+    throw new RunLayoutWriteError("observation", error);
+  }
+  await assertPhysicalPathContained(runRoot, paths.checkpointsDir);
+  await assertPhysicalPathContained(runRoot, paths.observationsDir);
   return paths;
 }
 
 export async function listCheckpointRecordFiles(runRoot: string): Promise<string[]> {
   const { checkpointsDir } = checkpointStorePaths(runRoot);
   try {
+    await assertPhysicalPathContained(runRoot, checkpointsDir);
     const entries = await readdir(checkpointsDir);
     return entries.filter((name) => name.endsWith(".json"));
   } catch {
@@ -63,7 +93,7 @@ export async function listCheckpointRecordFiles(runRoot: string): Promise<string
 
 export async function readCheckpointRecord(runRoot: string, checkpointId: string): Promise<CheckpointRecord> {
   const path = resolveContainedRecordPath(runRoot, "checkpoints", `${checkpointId}.json`);
-  const read = await readValidatedJsonFile(path, validateCheckpointRecord);
+  const read = await readContainedValidatedJsonFile(runRoot, path, validateCheckpointRecord);
   if (read.status === "ok") return read.value;
   if (read.status === "missing") {
     throw Object.assign(new Error(`checkpoint ${checkpointId} is missing`), { code: "ENOENT" });
@@ -149,12 +179,13 @@ export async function writeCheckpointRecord(
     throw new Error("checkpoint record must not embed full diff text");
   }
 
-  const paths = await ensureRunLayout(runRoot);
+  await ensureRunLayout(runRoot);
   const recordPath = resolveContainedRecordPath(
-    paths.checkpointsDir,
+    runRoot,
+    "checkpoints",
     `${validated.checkpointId}.json`
   );
-  await writeJsonFileAtomic(recordPath, validated);
+  await writeContainedJsonFileAtomic(runRoot, recordPath, validated);
   return { recordPath, record: validated };
 }
 
@@ -207,6 +238,76 @@ function nextCheckpointId(existingCount: number, kind: CheckpointKind): string {
 export async function createStoredCheckpoint(
   input: CreateStoredCheckpointInput
 ): Promise<CreateStoredCheckpointResult> {
+  try {
+    requireCompactId(input.runId, "runId");
+  } catch (error) {
+    return {
+      status: "failed",
+      reason: "invalid_run_id",
+      message: error instanceof Error ? error.message : String(error),
+      proofEvidence: false
+    };
+  }
+  try {
+    requireHash(input.taskManifestHash, "taskManifestHash");
+  } catch (error) {
+    return {
+      status: "failed",
+      reason: "invalid_task_manifest_hash",
+      message: error instanceof Error ? error.message : String(error),
+      proofEvidence: false
+    };
+  }
+  if (input.checkpointId !== undefined) {
+    try {
+      requireCompactId(input.checkpointId, "checkpointId");
+    } catch (error) {
+      return {
+        status: "failed",
+        reason: "invalid_checkpoint_id",
+        message: error instanceof Error ? error.message : String(error),
+        proofEvidence: false
+      };
+    }
+  }
+  if (input.createdAt !== undefined) {
+    try {
+      requireIsoTimestamp(input.createdAt, "createdAt");
+    } catch (error) {
+      return {
+        status: "failed",
+        reason: "invalid_created_at",
+        message: error instanceof Error ? error.message : String(error),
+        proofEvidence: false
+      };
+    }
+  }
+  let pathPolicy: PathPolicy;
+  try {
+    pathPolicy = validatePathPolicy(
+      input.pathPolicy ?? { allowedPathPatterns: [], forbiddenPathPatterns: [] }
+    );
+  } catch (error) {
+    return {
+      status: "failed",
+      reason: "invalid_path_policy",
+      message: error instanceof Error ? error.message : String(error),
+      proofEvidence: false
+    };
+  }
+  const maxDiffBytes = validateByteLimit(
+    input.maxDiffBytes,
+    DEFAULT_DIFF_BYTE_LIMIT,
+    "maxDiffBytes"
+  );
+  if (maxDiffBytes.status !== "ok") {
+    return {
+      status: "failed",
+      reason: "invalid_limit",
+      message: maxDiffBytes.message,
+      proofEvidence: false
+    };
+  }
   const workspaceRoot = resolve(input.workspaceRoot);
   const runRoot = resolve(
     input.runRoot ?? resolveRunRoot({ workspaceRoot, runId: input.runId })
@@ -219,8 +320,36 @@ export async function createStoredCheckpoint(
       proofEvidence: false
     };
   }
+  try {
+    await assertPhysicalPathContained(workspaceRoot, runRoot);
+  } catch {
+    return {
+      status: "failed",
+      reason: "run_root_outside_workspace",
+      message: "runRoot is outside the physical workspace root",
+      proofEvidence: false
+    };
+  }
   const kind: CheckpointKind = input.kind ?? "turn_end";
-  await ensureRunLayout(runRoot);
+  try {
+    await ensureRunLayout(runRoot);
+  } catch (error) {
+    if (error instanceof RunLayoutWriteError) {
+      return {
+        status: "failed",
+        reason:
+          error.area === "checkpoint" ? "checkpoint_write_failed" : "observation_write_failed",
+        message: error.message,
+        proofEvidence: false
+      };
+    }
+    return {
+      status: "failed",
+      reason: "path_escape",
+      message: "run layout is not physically contained by runRoot",
+      proofEvidence: false
+    };
+  }
 
   let existingOrdered: CheckpointRecord[];
   try {
@@ -242,23 +371,13 @@ export async function createStoredCheckpoint(
     };
   }
   const checkpointId = input.checkpointId ?? nextCheckpointId(existingOrdered.length, kind);
-  // checkpoint ids must stay compact identifiers
-  if (!/^[a-z][a-z0-9_]*$/.test(checkpointId)) {
-    return {
-      status: "failed",
-      reason: "invalid_checkpoint_id",
-      message: `checkpoint id is not a compact identifier: ${checkpointId}`,
-      proofEvidence: false
-    };
-  }
-
   const observationResult = await captureWorkspaceObservation({
     workspaceRoot,
     runRoot,
     runId: input.runId,
     checkpointId,
-    pathPolicy: input.pathPolicy ?? { allowedPathPatterns: [], forbiddenPathPatterns: [] },
-    maxDiffBytes: input.maxDiffBytes
+    pathPolicy,
+    maxDiffBytes: maxDiffBytes.value
   });
 
   if (observationResult.status === "unsupported") {

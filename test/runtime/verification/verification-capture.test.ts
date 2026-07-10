@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -8,10 +8,12 @@ import { validateVerificationResult } from "../../../src/contracts/v2/agent-prot
 import {
   BoundedStreamBuffer,
   captureVerificationCommand,
+  DEFAULT_OUTPUT_BYTE_LIMIT,
   defaultCommandRunner,
   type CommandRunner
 } from "../../../src/runtime/verification/verification-capture.js";
 import { captureWorkspaceRevision } from "../../../src/runtime/checkpoint/workspace-revision.js";
+import { loadStoredVerificationResults } from "../../../src/runtime/verification/verification-store.js";
 
 const tempDirs: string[] = [];
 const execFileAsync = promisify(execFile);
@@ -37,6 +39,209 @@ async function createGitWorkspace(prefix: string): Promise<string> {
 }
 
 describe("verification capture", () => {
+  it.each([
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    -1,
+    1.5,
+    Number.MAX_SAFE_INTEGER + 1,
+    16 * 1024 * 1024 + 1
+  ])("rejects invalid output limit %s before invoking the command runner", async (limit) => {
+    const workspace = await createGitWorkspace("np-cap-invalid-limit-");
+    const runRoot = join(workspace, ".normproof", "runs", "run_v");
+    const revision = await captureWorkspaceRevision(workspace);
+    expect(revision.status).toBe("ok");
+    if (revision.status !== "ok") return;
+    let ran = false;
+
+    const result = await captureVerificationCommand({
+      runId: "run_v",
+      checkpointId: "ckpt_verification_1",
+      commandId: "echo_ok",
+      recordId: "verification_invalid_limit",
+      createdAt: "2026-07-10T00:00:00.000Z",
+      checkpointWorkspaceRevision: revision.revision,
+      allowlist,
+      runRoot,
+      workspaceRoot: workspace,
+      maxStdoutBytes: limit,
+      runner: async () => {
+        ran = true;
+        return {
+          exitCode: 0,
+          stdout: Buffer.alloc(0),
+          stderr: Buffer.alloc(0),
+          durationMs: 1
+        };
+      }
+    });
+
+    expect(result).toMatchObject({ status: "failed", reason: "invalid_limit" });
+    expect(ran).toBe(false);
+  });
+
+  it("keeps default output limits and accepts zero as fully truncated", async () => {
+    const workspace = await createGitWorkspace("np-cap-zero-limit-");
+    const runRoot = join(workspace, ".normproof", "runs", "run_v");
+    const revision = await captureWorkspaceRevision(workspace);
+    expect(revision.status).toBe("ok");
+    if (revision.status !== "ok") return;
+    let defaults: { stdout: number; stderr: number } | null = null;
+    const defaultResult = await captureVerificationCommand({
+      runId: "run_v",
+      checkpointId: "ckpt_verification_1",
+      commandId: "echo_ok",
+      recordId: "verification_default_limit",
+      createdAt: "2026-07-10T00:00:00.000Z",
+      checkpointWorkspaceRevision: revision.revision,
+      allowlist,
+      runRoot,
+      workspaceRoot: workspace,
+      runner: async ({ maxStdoutBytes, maxStderrBytes }) => {
+        defaults = { stdout: maxStdoutBytes, stderr: maxStderrBytes };
+        return {
+          exitCode: 0,
+          stdout: Buffer.alloc(0),
+          stderr: Buffer.alloc(0),
+          durationMs: 1
+        };
+      }
+    });
+    expect(defaultResult.status).toBe("ok");
+    expect(defaults).toEqual({
+      stdout: DEFAULT_OUTPUT_BYTE_LIMIT,
+      stderr: DEFAULT_OUTPUT_BYTE_LIMIT
+    });
+
+    const zeroResult = await captureVerificationCommand({
+      runId: "run_v",
+      checkpointId: "ckpt_verification_1",
+      commandId: "echo_ok",
+      recordId: "verification_zero_limit",
+      createdAt: "2026-07-10T00:00:01.000Z",
+      checkpointWorkspaceRevision: revision.revision,
+      allowlist,
+      runRoot,
+      workspaceRoot: workspace,
+      maxStdoutBytes: 0,
+      maxStderrBytes: 0,
+      runner: async () => ({
+        exitCode: 0,
+        stdout: Buffer.from("stdout"),
+        stderr: Buffer.from("stderr"),
+        durationMs: 1
+      })
+    });
+    expect(zeroResult.status).toBe("ok");
+    if (zeroResult.status !== "ok") return;
+    expect(zeroResult.packet.truncated).toBe(true);
+    expect((await readFile(zeroResult.stdoutAbsolutePath)).byteLength).toBe(0);
+    expect((await readFile(zeroResult.stderrAbsolutePath)).byteLength).toBe(0);
+  });
+
+  it("returns verification_write_failed when a pointer file cannot be written", async () => {
+    const workspace = await createGitWorkspace("np-cap-pointer-fail-");
+    const runRoot = join(workspace, ".normproof", "runs", "run_v");
+    const recordRoot = join(runRoot, "verification", "echo_ok", "verification_pointer_fail");
+    await mkdir(join(recordRoot, "stdout.txt"), { recursive: true });
+    const revision = await captureWorkspaceRevision(workspace);
+    expect(revision.status).toBe("ok");
+    if (revision.status !== "ok") return;
+
+    const result = await captureVerificationCommand({
+      runId: "run_v",
+      checkpointId: "ckpt_verification_1",
+      commandId: "echo_ok",
+      recordId: "verification_pointer_fail",
+      createdAt: "2026-07-10T00:00:00.000Z",
+      checkpointWorkspaceRevision: revision.revision,
+      allowlist,
+      runRoot,
+      workspaceRoot: workspace,
+      runner: async () => ({
+        exitCode: 0,
+        stdout: Buffer.from("output"),
+        stderr: Buffer.alloc(0),
+        durationMs: 1
+      })
+    });
+
+    expect(result).toMatchObject({ status: "failed", reason: "verification_write_failed" });
+  });
+
+  it.each(["result.json", "meta.json"])(
+    "returns verification_write_failed when %s cannot be replaced",
+    async (blockedName) => {
+      const workspace = await createGitWorkspace("np-cap-json-fail-");
+      const runRoot = join(workspace, ".normproof", "runs", "run_v");
+      const recordRoot = join(runRoot, "verification", "echo_ok", `verification_${blockedName[0]}_fail`);
+      await mkdir(join(recordRoot, blockedName), { recursive: true });
+      const revision = await captureWorkspaceRevision(workspace);
+      expect(revision.status).toBe("ok");
+      if (revision.status !== "ok") return;
+
+      const result = await captureVerificationCommand({
+        runId: "run_v",
+        checkpointId: "ckpt_verification_1",
+        commandId: "echo_ok",
+        recordId: `verification_${blockedName[0]}_fail`,
+        createdAt: "2026-07-10T00:00:00.000Z",
+        checkpointWorkspaceRevision: revision.revision,
+        allowlist,
+        runRoot,
+        workspaceRoot: workspace,
+        runner: async () => ({
+          exitCode: 0,
+          stdout: Buffer.from("output"),
+          stderr: Buffer.alloc(0),
+          durationMs: 1
+        })
+      });
+
+      expect(result).toMatchObject({ status: "failed", reason: "verification_write_failed" });
+      expect((await loadStoredVerificationResults(runRoot, "run_v")).status).toBe("failed");
+    }
+  );
+
+  it("rejects a verification record directory symlink outside runRoot before spawning", async () => {
+    const workspace = await createGitWorkspace("np-cap-link-");
+    const outside = await mkdtemp(join(tmpdir(), "np-cap-link-outside-"));
+    tempDirs.push(outside);
+    const runRoot = join(workspace, ".normproof", "runs", "run_v");
+    const recordRoot = join(runRoot, "verification", "echo_ok", "verification_echo_ok_link");
+    await mkdir(join(runRoot, "verification", "echo_ok"), { recursive: true });
+    await symlink(outside, recordRoot, "dir");
+    const revision = await captureWorkspaceRevision(workspace);
+    expect(revision.status).toBe("ok");
+    if (revision.status !== "ok") return;
+    let ran = false;
+
+    const result = await captureVerificationCommand({
+      runId: "run_v",
+      checkpointId: "ckpt_verification_1",
+      commandId: "echo_ok",
+      recordId: "verification_echo_ok_link",
+      createdAt: "2026-07-10T00:00:00.000Z",
+      checkpointWorkspaceRevision: revision.revision,
+      allowlist,
+      runRoot,
+      workspaceRoot: workspace,
+      runner: async () => {
+        ran = true;
+        return {
+          exitCode: 0,
+          stdout: Buffer.from("outside"),
+          stderr: Buffer.alloc(0),
+          durationMs: 1
+        };
+      }
+    });
+
+    expect(result).toMatchObject({ status: "failed", reason: "path_escape" });
+    expect(ran).toBe(false);
+    await expect(access(join(outside, "stdout.txt"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
   it("bounds stream buffers while receiving and keeps pointer files within limits", async () => {
     const buffer = new BoundedStreamBuffer(100);
     // Simulate many large chunks after the limit.

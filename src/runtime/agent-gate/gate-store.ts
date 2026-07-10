@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { readdir } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import {
   validateGateResult,
   type GateResult,
@@ -19,13 +19,17 @@ import {
   unique
 } from "../../contracts/v2/common.js";
 import { loadCheckpointRecord } from "../checkpoint/checkpoint-store.js";
-import { revisionsEqual } from "../checkpoint/workspace-revision.js";
 import {
-  readValidatedJsonFile,
-  writeJsonFileAtomic
+  captureWorkspaceRevision,
+  revisionsEqual
+} from "../checkpoint/workspace-revision.js";
+import {
+  readContainedValidatedJsonFile,
+  writeContainedJsonFileAtomic
 } from "../run-records/json-files.js";
 import { compareCreatedAtAndId } from "../run-records/record-order.js";
 import {
+  assertPhysicalPathContained,
   isWithinRoot,
   resolveContainedRecordPath
 } from "../run-records/record-paths.js";
@@ -124,9 +128,66 @@ function nextGateId(checkpointId: string): string {
   return `gate_${checkpointId}_${Date.now().toString(36)}_${randomBytes(4).toString("hex")}`;
 }
 
+function addWorkspaceStaleObligation(built: BuiltGateResult): BuiltGateResult {
+  const openObligationIds = [...built.openObligationIds, "workspace_revision_stale"];
+  return {
+    ...built,
+    packet: validateGateResult({
+      ...built.packet,
+      status: "repair_required",
+      openObligationIds
+    }),
+    status: "repair_required",
+    openObligationIds
+  };
+}
+
 export async function buildAndStoreGateResult(
   input: StoreGateResultInput
 ): Promise<StoreGateResultResult> {
+  for (const [value, label, reason] of [
+    [input.runId, "runId", "invalid_run_id"],
+    [input.checkpointId, "checkpointId", "invalid_checkpoint_id"],
+    [input.gateId, "gateId", "invalid_gate_id"]
+  ] as const) {
+    if (value === undefined) continue;
+    try {
+      requireCompactId(value, label);
+    } catch (error) {
+      return {
+        status: "failed",
+        reason,
+        message: error instanceof Error ? error.message : String(error),
+        proofEvidence: false
+      };
+    }
+  }
+  if (input.createdAt !== undefined) {
+    try {
+      requireIsoTimestamp(input.createdAt, "createdAt");
+    } catch (error) {
+      return {
+        status: "failed",
+        reason: "invalid_created_at",
+        message: error instanceof Error ? error.message : String(error),
+        proofEvidence: false
+      };
+    }
+  }
+  try {
+    const requiredEvidenceIds = unique(
+      requireStringArray(input.requiredEvidenceIds, "requiredEvidenceIds"),
+      "requiredEvidenceIds"
+    );
+    for (const id of requiredEvidenceIds) requireCompactId(id, "requiredEvidenceIds[]");
+  } catch (error) {
+    return {
+      status: "failed",
+      reason: "invalid_required_evidence_ids",
+      message: error instanceof Error ? error.message : String(error),
+      proofEvidence: false
+    };
+  }
   const workspaceRoot = resolve(input.workspaceRoot);
   const runRoot = resolve(input.runRoot);
   if (!isWithinRoot(workspaceRoot, runRoot)) {
@@ -134,6 +195,16 @@ export async function buildAndStoreGateResult(
       status: "failed",
       reason: "run_root_outside_workspace",
       message: "runRoot is outside workspaceRoot",
+      proofEvidence: false
+    };
+  }
+  try {
+    await assertPhysicalPathContained(workspaceRoot, runRoot);
+  } catch {
+    return {
+      status: "failed",
+      reason: "run_root_outside_workspace",
+      message: "runRoot is outside the physical workspace root",
       proofEvidence: false
     };
   }
@@ -160,16 +231,6 @@ export async function buildAndStoreGateResult(
   const selectedByCommand = new Map<string, StoredVerificationRecord>();
   for (const record of loaded.records) {
     if (record.packet.checkpointId !== input.checkpointId) continue;
-    if (
-      !revisionsEqual(record.meta.checkpointWorkspaceRevision, checkpoint.record.workspaceRevision) ||
-      record.meta.stale ||
-      !revisionsEqual(
-        record.meta.checkpointWorkspaceRevision,
-        record.meta.postExecutionWorkspaceRevision
-      )
-    ) {
-      continue;
-    }
     const current = selectedByCommand.get(record.packet.commandId);
     if (!current || compareVerificationRecordOrder(current.meta, record.meta) < 0) {
       selectedByCommand.set(record.packet.commandId, record);
@@ -177,12 +238,36 @@ export async function buildAndStoreGateResult(
   }
 
   const selected = [...selectedByCommand.values()];
-  const built = buildGateResult({
+  const usableSelected = selected.filter(
+    (record) =>
+      revisionsEqual(record.meta.checkpointWorkspaceRevision, checkpoint.record.workspaceRevision) &&
+      !record.meta.stale &&
+      revisionsEqual(
+        record.meta.checkpointWorkspaceRevision,
+        record.meta.postExecutionWorkspaceRevision
+      )
+  );
+  const ignoredPathPrefixes = [relative(workspaceRoot, runRoot).replaceAll("\\", "/")];
+  const currentRevision = await captureWorkspaceRevision(workspaceRoot, { ignoredPathPrefixes });
+  if (currentRevision.status !== "ok") {
+    return {
+      status: "failed",
+      reason: "workspace_revision_capture_failed",
+      message: currentRevision.message,
+      proofEvidence: false
+    };
+  }
+  const workspaceStale = !revisionsEqual(
+    currentRevision.revision,
+    checkpoint.record.workspaceRevision
+  );
+  const baseBuilt = buildGateResult({
     runId: input.runId,
     checkpointId: input.checkpointId,
     requiredEvidenceIds: input.requiredEvidenceIds,
-    verificationResults: selected.map((record) => record.packet)
+    verificationResults: usableSelected.map((record) => record.packet)
   });
+  const built = workspaceStale ? addWorkspaceStaleObligation(baseBuilt) : baseBuilt;
   const gateId = input.gateId ?? nextGateId(input.checkpointId);
   const relativeResultPath = join("gate", `${gateId}.json`).replaceAll("\\", "/");
   let resultPath: string;
@@ -190,6 +275,8 @@ export async function buildAndStoreGateResult(
   try {
     resultPath = resolveContainedRecordPath(runRoot, relativeResultPath);
     metaPath = resolveContainedRecordPath(runRoot, "gate", `${gateId}.meta.json`);
+    await assertPhysicalPathContained(runRoot, resultPath);
+    await assertPhysicalPathContained(runRoot, metaPath);
   } catch {
     return {
       status: "failed",
@@ -221,8 +308,17 @@ export async function buildAndStoreGateResult(
     };
   }
 
-  await writeJsonFileAtomic(resultPath, built.packet);
-  await writeJsonFileAtomic(metaPath, meta);
+  try {
+    await writeContainedJsonFileAtomic(runRoot, resultPath, built.packet);
+    await writeContainedJsonFileAtomic(runRoot, metaPath, meta);
+  } catch (error) {
+    return {
+      status: "failed",
+      reason: "gate_write_failed",
+      message: error instanceof Error ? error.message : String(error),
+      proofEvidence: false
+    };
+  }
   return {
     status: "ok",
     built,
@@ -269,6 +365,7 @@ export async function loadLatestGateRecord(
   const gateDir = resolveContainedRecordPath(runRoot, "gate");
   let entries: string[];
   try {
+    await assertPhysicalPathContained(runRoot, gateDir);
     entries = await readdir(gateDir);
   } catch (error) {
     if (
@@ -293,8 +390,8 @@ export async function loadLatestGateRecord(
   for (const gateId of [...gateIds].sort()) {
     const resultPath = resolveContainedRecordPath(runRoot, "gate", `${gateId}.json`);
     const metaPath = resolveContainedRecordPath(runRoot, "gate", `${gateId}.meta.json`);
-    const packetRead = await readValidatedJsonFile(resultPath, validateGateResult);
-    const metaRead = await readValidatedJsonFile(metaPath, validateGateRecordMeta);
+    const packetRead = await readContainedValidatedJsonFile(runRoot, resultPath, validateGateResult);
+    const metaRead = await readContainedValidatedJsonFile(runRoot, metaPath, validateGateRecordMeta);
     if (packetRead.status === "missing") {
       return {
         status: "failed",

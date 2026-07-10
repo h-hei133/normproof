@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -118,8 +118,8 @@ async function storeVerification(input: {
       }
       return {
         exitCode: input.exitCode,
-        stdout: Buffer.alloc(0),
-        stderr: Buffer.alloc(0),
+        stdout: Buffer.from("ok"),
+        stderr: Buffer.from("err"),
         durationMs: 1
       };
     }
@@ -128,6 +128,29 @@ async function storeVerification(input: {
 }
 
 describe("gate result builder", () => {
+  it.each([
+    ["run id", { runId: "bad run" }, "invalid_run_id"],
+    ["checkpoint id", { checkpointId: "../bad" }, "invalid_checkpoint_id"],
+    ["gate id", { gateId: "../bad" }, "invalid_gate_id"],
+    ["created time", { createdAt: "not-a-time" }, "invalid_created_at"],
+    ["required evidence ids", { requiredEvidenceIds: ["bad id"] }, "invalid_required_evidence_ids"]
+  ])("rejects malformed %s before reading or writing gate records", async (_label, override, reason) => {
+    const workspace = await createGitWorkspace();
+    const runRoot = join(workspace, ".normproof", "runs", "run_invalid_gate");
+
+    const result = await buildAndStoreGateResult({
+      runId: "run_invalid_gate",
+      checkpointId: "ckpt_verification_1",
+      requiredEvidenceIds: ["typecheck"],
+      runRoot,
+      workspaceRoot: workspace,
+      ...(override as object)
+    });
+
+    expect(result).toMatchObject({ status: "failed", reason });
+    expect(await import("node:fs").then(({ existsSync }) => existsSync(runRoot))).toBe(false);
+  });
+
   it("returns continue_allowed when all required verification evidence succeeds", () => {
     const built = buildGateResult({
       runId: "run_g",
@@ -196,6 +219,85 @@ describe("gate result builder", () => {
     const text = await readFile(stored.resultPath, "utf8");
     expect(validateGateResult(JSON.parse(text)).status).toBe("continue_allowed");
   });
+
+  it("rejects a gate record directory symlink outside runRoot", async () => {
+    const workspace = await createGitWorkspace();
+    const outside = await mkdtemp(join(tmpdir(), "np-gate-link-outside-"));
+    tempDirs.push(outside);
+    const runRoot = join(workspace, ".normproof", "runs", "run_gate_link");
+    const checkpoint = await createStoredCheckpoint({
+      runId: "run_gate_link",
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: HASH,
+      kind: "verification"
+    });
+    expect(checkpoint.status).toBe("ok");
+    if (checkpoint.status !== "ok") return;
+    await storeVerification({
+      workspace,
+      runRoot,
+      runId: "run_gate_link",
+      checkpointId: checkpoint.record.checkpointId,
+      commandId: "typecheck",
+      recordId: "verification_typecheck_link",
+      exitCode: 0
+    });
+    await symlink(outside, join(runRoot, "gate"), "dir");
+
+    const stored = await buildAndStoreGateResult({
+      runId: "run_gate_link",
+      checkpointId: checkpoint.record.checkpointId,
+      requiredEvidenceIds: ["typecheck"],
+      runRoot,
+      workspaceRoot: workspace
+    });
+
+    expect(stored).toMatchObject({ status: "failed", reason: "path_escape" });
+    expect(await readdir(outside)).toEqual([]);
+  });
+
+  it.each(["json", "meta.json"])(
+    "returns gate_write_failed when the gate %s target cannot be replaced",
+    async (suffix) => {
+      const workspace = await createGitWorkspace();
+      const runId = `run_gate_write_${suffix.replaceAll(".", "_")}`;
+      const runRoot = join(workspace, ".normproof", "runs", runId);
+      const checkpoint = await createStoredCheckpoint({
+        runId,
+        workspaceRoot: workspace,
+        runRoot,
+        taskManifestHash: HASH,
+        kind: "verification"
+      });
+      expect(checkpoint.status).toBe("ok");
+      if (checkpoint.status !== "ok") return;
+      await storeVerification({
+        workspace,
+        runRoot,
+        runId,
+        checkpointId: checkpoint.record.checkpointId,
+        commandId: "typecheck",
+        recordId: `verification_typecheck_${suffix[0]}`,
+        exitCode: 0
+      });
+      const gateId = `gate_write_${suffix.replaceAll(".", "_")}`;
+      await mkdir(join(runRoot, "gate", `${gateId}.${suffix}`), { recursive: true });
+
+      const stored = await buildAndStoreGateResult({
+        runId,
+        checkpointId: checkpoint.record.checkpointId,
+        requiredEvidenceIds: ["typecheck"],
+        runRoot,
+        workspaceRoot: workspace,
+        gateId
+      });
+
+      expect(stored).toMatchObject({ status: "failed", reason: "gate_write_failed" });
+      const loaded = await loadLatestGateRecord(runRoot);
+      expect(loaded.status).not.toBe("ok");
+    }
+  );
 
   it("requires a real valid checkpoint from the active run before storing a gate", async () => {
     const workspace = await mkdtemp(join(tmpdir(), "np-gate-checkpoint-"));
@@ -347,6 +449,246 @@ describe("gate result builder", () => {
     expect(stale.status).toBe("ok");
     if (stale.status !== "ok") return;
     expect(stale.built.status).toBe("repair_required");
+  });
+
+  it("returns repair_required when the workspace changes after successful verification", async () => {
+    const workspace = await createGitWorkspace();
+    const runId = "run_gate_workspace_stale";
+    const runRoot = join(workspace, ".normproof", "runs", runId);
+    const checkpoint = await createStoredCheckpoint({
+      runId,
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: HASH,
+      kind: "verification"
+    });
+    expect(checkpoint.status).toBe("ok");
+    if (checkpoint.status !== "ok") return;
+    await storeVerification({
+      workspace,
+      runRoot,
+      runId,
+      checkpointId: checkpoint.record.checkpointId,
+      commandId: "typecheck",
+      recordId: "verification_typecheck_workspace_stale",
+      exitCode: 0
+    });
+    await writeFile(join(workspace, "a.ts"), "export const changedAfterVerify = true;\n", "utf8");
+
+    const gate = await buildAndStoreGateResult({
+      runId,
+      checkpointId: checkpoint.record.checkpointId,
+      requiredEvidenceIds: ["typecheck"],
+      runRoot,
+      workspaceRoot: workspace,
+      gateId: "gate_workspace_stale"
+    });
+
+    expect(gate.status).toBe("ok");
+    if (gate.status !== "ok") return;
+    expect(gate.built.status).toBe("repair_required");
+    const meta = JSON.parse(await readFile(gate.metaPath, "utf8")) as {
+      openObligationIds: string[];
+    };
+    expect(meta.openObligationIds).toContain("workspace_revision_stale");
+  });
+
+  it("does not fall back to an older success when the latest capture is stale", async () => {
+    const workspace = await createGitWorkspace();
+    const runId = "run_latest_stale";
+    const runRoot = join(workspace, ".normproof", "runs", runId);
+    const checkpoint = await createStoredCheckpoint({
+      runId,
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: HASH,
+      kind: "verification"
+    });
+    expect(checkpoint.status).toBe("ok");
+    if (checkpoint.status !== "ok") return;
+    await storeVerification({
+      workspace,
+      runRoot,
+      runId,
+      checkpointId: checkpoint.record.checkpointId,
+      commandId: "typecheck",
+      recordId: "verification_typecheck_old_success",
+      exitCode: 0,
+      createdAt: "2026-07-10T00:00:00.000Z"
+    });
+    await storeVerification({
+      workspace,
+      runRoot,
+      runId,
+      checkpointId: checkpoint.record.checkpointId,
+      commandId: "typecheck",
+      recordId: "verification_typecheck_new_stale",
+      exitCode: 0,
+      createdAt: "2026-07-10T00:00:01.000Z",
+      mutate: true
+    });
+    await writeFile(join(workspace, "a.ts"), "export {}\n", "utf8");
+
+    const gate = await buildAndStoreGateResult({
+      runId,
+      checkpointId: checkpoint.record.checkpointId,
+      requiredEvidenceIds: ["typecheck"],
+      runRoot,
+      workspaceRoot: workspace,
+      gateId: "gate_latest_stale"
+    });
+
+    expect(gate.status).toBe("ok");
+    if (gate.status !== "ok") return;
+    expect(gate.built.status).toBe("repair_required");
+    expect(gate.built.missingEvidenceIds).toContain("typecheck");
+    const meta = JSON.parse(await readFile(gate.metaPath, "utf8")) as {
+      selectedVerificationRecordIds: string[];
+    };
+    expect(meta.selectedVerificationRecordIds).toEqual(["verification_typecheck_new_stale"]);
+  });
+
+  it("uses the latest failed capture instead of an older success", async () => {
+    const workspace = await createGitWorkspace();
+    const runId = "run_latest_failed";
+    const runRoot = join(workspace, ".normproof", "runs", runId);
+    const checkpoint = await createStoredCheckpoint({
+      runId,
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: HASH,
+      kind: "verification"
+    });
+    expect(checkpoint.status).toBe("ok");
+    if (checkpoint.status !== "ok") return;
+    await storeVerification({
+      workspace,
+      runRoot,
+      runId,
+      checkpointId: checkpoint.record.checkpointId,
+      commandId: "typecheck",
+      recordId: "verification_typecheck_old_success",
+      exitCode: 0,
+      createdAt: "2026-07-10T00:00:00.000Z"
+    });
+    await storeVerification({
+      workspace,
+      runRoot,
+      runId,
+      checkpointId: checkpoint.record.checkpointId,
+      commandId: "typecheck",
+      recordId: "verification_typecheck_new_failed",
+      exitCode: 1,
+      createdAt: "2026-07-10T00:00:01.000Z"
+    });
+
+    const gate = await buildAndStoreGateResult({
+      runId,
+      checkpointId: checkpoint.record.checkpointId,
+      requiredEvidenceIds: ["typecheck"],
+      runRoot,
+      workspaceRoot: workspace,
+      gateId: "gate_latest_failed"
+    });
+
+    expect(gate.status).toBe("ok");
+    if (gate.status !== "ok") return;
+    expect(gate.built.status).toBe("repair_required");
+    expect(gate.built.failedEvidenceIds).toContain("typecheck");
+  });
+
+  it("returns a controlled failure when the current workspace revision cannot be captured", async () => {
+    const workspace = await createGitWorkspace();
+    const runId = "run_gate_revision_failed";
+    const runRoot = join(workspace, ".normproof", "runs", runId);
+    const checkpoint = await createStoredCheckpoint({
+      runId,
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: HASH,
+      kind: "verification"
+    });
+    expect(checkpoint.status).toBe("ok");
+    if (checkpoint.status !== "ok") return;
+    await storeVerification({
+      workspace,
+      runRoot,
+      runId,
+      checkpointId: checkpoint.record.checkpointId,
+      commandId: "typecheck",
+      recordId: "verification_typecheck_revision_failed",
+      exitCode: 0
+    });
+    await rm(join(workspace, ".git"), { recursive: true, force: true });
+
+    const gate = await buildAndStoreGateResult({
+      runId,
+      checkpointId: checkpoint.record.checkpointId,
+      requiredEvidenceIds: ["typecheck"],
+      runRoot,
+      workspaceRoot: workspace,
+      gateId: "gate_revision_failed"
+    });
+
+    expect(gate).toMatchObject({
+      status: "failed",
+      reason: "workspace_revision_capture_failed"
+    });
+    expect(await import("node:fs").then(({ existsSync }) => existsSync(join(runRoot, "gate")))).toBe(
+      false
+    );
+  });
+
+  it("fails closed without writing a gate when verification pointer content is damaged", async () => {
+    const workspace = await createGitWorkspace();
+    const runId = "run_gate_pointer_damage";
+    const runRoot = join(workspace, ".normproof", "runs", runId);
+    const checkpoint = await createStoredCheckpoint({
+      runId,
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: HASH,
+      kind: "verification"
+    });
+    expect(checkpoint.status).toBe("ok");
+    if (checkpoint.status !== "ok") return;
+    await storeVerification({
+      workspace,
+      runRoot,
+      runId,
+      checkpointId: checkpoint.record.checkpointId,
+      commandId: "typecheck",
+      recordId: "verification_typecheck_pointer_damage",
+      exitCode: 0
+    });
+    await writeFile(
+      join(
+        runRoot,
+        "verification",
+        "typecheck",
+        "verification_typecheck_pointer_damage",
+        "stdout.txt"
+      ),
+      "no",
+      "utf8"
+    );
+
+    const gate = await buildAndStoreGateResult({
+      runId,
+      checkpointId: checkpoint.record.checkpointId,
+      requiredEvidenceIds: ["typecheck"],
+      runRoot,
+      workspaceRoot: workspace,
+      gateId: "gate_pointer_damage"
+    });
+
+    expect(gate).toMatchObject({
+      status: "failed",
+      reason: "verification_pointer_hash_mismatch"
+    });
+    expect(await import("node:fs").then(({ existsSync }) => existsSync(join(runRoot, "gate")))).toBe(
+      false
+    );
   });
 
   it("excludes a valid verification capture bound to another checkpoint", async () => {

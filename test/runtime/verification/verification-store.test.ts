@@ -33,7 +33,116 @@ async function createGitWorkspace(): Promise<string> {
   return workspace;
 }
 
+async function createPointerFixture(maxStdoutBytes = 8) {
+  const workspace = await createGitWorkspace();
+  const runId = `run_pointer_${maxStdoutBytes}`;
+  const runRoot = join(workspace, ".normproof", "runs", runId);
+  const result = await runAndStoreVerification({
+    runId,
+    workspaceRoot: workspace,
+    runRoot,
+    commandId: "echo_ok",
+    recordId: "verification_echo_ok_pointer",
+    createdAt: "2026-07-10T00:00:00.000Z",
+    taskManifestHash: HASH,
+    maxStdoutBytes,
+    maxStderrBytes: 8,
+    allowlist: {
+      commands: [{ commandId: "echo_ok", argv: ["node", "-e", "process.exit(0)"] }]
+    },
+    runner: async () => ({
+      exitCode: 0,
+      stdout: Buffer.from("out"),
+      stderr: Buffer.from("err"),
+      durationMs: 1
+    })
+  });
+  if (result.status !== "ok") throw new Error(result.message);
+  return { workspace, runId, runRoot, result };
+}
+
+async function rewriteStdoutPointer(
+  fixture: Awaited<ReturnType<typeof createPointerFixture>>,
+  pointer: string
+): Promise<void> {
+  const packet = JSON.parse(await readFile(fixture.result.capture.resultPath, "utf8")) as {
+    stdoutPointer: string;
+  };
+  const meta = JSON.parse(await readFile(fixture.result.capture.metaPath, "utf8")) as {
+    stdoutPointer: string;
+  };
+  packet.stdoutPointer = pointer;
+  meta.stdoutPointer = pointer;
+  await writeFile(fixture.result.capture.resultPath, `${JSON.stringify(packet)}\n`, "utf8");
+  await writeFile(fixture.result.capture.metaPath, `${JSON.stringify(meta)}\n`, "utf8");
+}
+
 describe("verification store", () => {
+  it("loads intact bounded pointer files", async () => {
+    const fixture = await createPointerFixture();
+
+    const loaded = await loadStoredVerificationResults(fixture.runRoot, fixture.runId);
+
+    expect(loaded.status).toBe("ok");
+  });
+
+  it.each([
+    ["stdout", "verification_pointer_missing", (fixture: Awaited<ReturnType<typeof createPointerFixture>>) => rm(fixture.result.capture.stdoutAbsolutePath)],
+    ["stderr", "verification_pointer_missing", (fixture: Awaited<ReturnType<typeof createPointerFixture>>) => rm(fixture.result.capture.stderrAbsolutePath)]
+  ])("fails when the %s pointer file is missing", async (_stream, reason, damage) => {
+    const fixture = await createPointerFixture();
+    await damage(fixture);
+
+    const loaded = await loadStoredVerificationResults(fixture.runRoot, fixture.runId);
+
+    expect(loaded).toMatchObject({ status: "failed", reason });
+  });
+
+  it.each([
+    ["stdout", (fixture: Awaited<ReturnType<typeof createPointerFixture>>) => writeFile(fixture.result.capture.stdoutAbsolutePath, "bad", "utf8")],
+    ["stderr", (fixture: Awaited<ReturnType<typeof createPointerFixture>>) => writeFile(fixture.result.capture.stderrAbsolutePath, "bad", "utf8")]
+  ])("fails when the %s pointer hash no longer matches", async (_stream, damage) => {
+    const fixture = await createPointerFixture();
+    await damage(fixture);
+
+    const loaded = await loadStoredVerificationResults(fixture.runRoot, fixture.runId);
+
+    expect(loaded).toMatchObject({
+      status: "failed",
+      reason: "verification_pointer_hash_mismatch"
+    });
+  });
+
+  it("rejects a pointer path outside its verification record directory", async () => {
+    const fixture = await createPointerFixture();
+    await rewriteStdoutPointer(
+      fixture,
+      "verification/echo_ok/another_record/stdout.txt"
+    );
+
+    const loaded = await loadStoredVerificationResults(fixture.runRoot, fixture.runId);
+
+    expect(loaded).toMatchObject({ status: "failed", reason: "verification_pointer_invalid" });
+  });
+
+  it("rejects an absolute pointer path", async () => {
+    const fixture = await createPointerFixture();
+    await rewriteStdoutPointer(fixture, join(tmpdir(), "absolute-stdout.txt"));
+
+    const loaded = await loadStoredVerificationResults(fixture.runRoot, fixture.runId);
+
+    expect(loaded).toMatchObject({ status: "failed", reason: "verification_pointer_invalid" });
+  });
+
+  it("rejects a pointer file larger than its recorded limit", async () => {
+    const fixture = await createPointerFixture(4);
+    await writeFile(fixture.result.capture.stdoutAbsolutePath, "12345", "utf8");
+
+    const loaded = await loadStoredVerificationResults(fixture.runRoot, fixture.runId);
+
+    expect(loaded).toMatchObject({ status: "failed", reason: "verification_pointer_oversized" });
+  });
+
   it("stores verification_result under run verification layout and creates a verification checkpoint", async () => {
     const workspace = await createGitWorkspace();
     const runRoot = join(workspace, ".normproof", "runs", "run_store");
@@ -114,6 +223,68 @@ describe("verification store", () => {
     if (existsSync(runRoot)) {
       expect(readdirSync(runRoot)).toEqual([]);
     }
+  });
+
+  it("rejects a malformed record id before creating a checkpoint or running the command", async () => {
+    const workspace = await createGitWorkspace();
+    const runRoot = join(workspace, ".normproof", "runs", "run_bad_record");
+    let ran = false;
+
+    const result = await runAndStoreVerification({
+      runId: "run_bad_record",
+      workspaceRoot: workspace,
+      runRoot,
+      commandId: "echo_ok",
+      recordId: "../bad",
+      taskManifestHash: HASH,
+      allowlist: {
+        commands: [{ commandId: "echo_ok", argv: ["node", "-e", "process.exit(0)"] }]
+      },
+      runner: async () => {
+        ran = true;
+        return {
+          exitCode: 0,
+          stdout: Buffer.alloc(0),
+          stderr: Buffer.alloc(0),
+          durationMs: 1
+        };
+      }
+    });
+
+    expect(result).toMatchObject({ status: "failed", reason: "invalid_record_id" });
+    expect(ran).toBe(false);
+    expect(existsSync(runRoot)).toBe(false);
+  });
+
+  it("rejects invalid limits before creating a checkpoint or running the command", async () => {
+    const workspace = await createGitWorkspace();
+    const runRoot = join(workspace, ".normproof", "runs", "run_bad_limit");
+    let ran = false;
+
+    const result = await runAndStoreVerification({
+      runId: "run_bad_limit",
+      workspaceRoot: workspace,
+      runRoot,
+      commandId: "echo_ok",
+      taskManifestHash: HASH,
+      maxStderrBytes: Number.POSITIVE_INFINITY,
+      allowlist: {
+        commands: [{ commandId: "echo_ok", argv: ["node", "-e", "process.exit(0)"] }]
+      },
+      runner: async () => {
+        ran = true;
+        return {
+          exitCode: 0,
+          stdout: Buffer.alloc(0),
+          stderr: Buffer.alloc(0),
+          durationMs: 1
+        };
+      }
+    });
+
+    expect(result).toMatchObject({ status: "failed", reason: "invalid_limit" });
+    expect(ran).toBe(false);
+    expect(existsSync(runRoot)).toBe(false);
   });
 
   it("fails closed instead of skipping invalid verification JSON", async () => {

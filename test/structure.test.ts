@@ -456,9 +456,10 @@ describe("structure baseline", () => {
       "src/runtime/agent-gate/gate-store.ts",
       "src/runtime/agent-repair/repair-store.ts"
     ]) {
-      expect(await readFile(file, "utf8"), `${file} must use validated JSON reads`).toContain(
-        "readValidatedJsonFile"
-      );
+      expect(
+        await readFile(file, "utf8"),
+        `${file} must use physically contained validated JSON reads`
+      ).toContain("readContainedValidatedJsonFile");
     }
 
     expect(await readFile("src/runtime/checkpoint/index.ts", "utf8")).not.toContain(
@@ -466,6 +467,9 @@ describe("structure baseline", () => {
     );
     expect(await readFile("src/runtime/verification/index.ts", "utf8")).not.toContain(
       "readStoredVerification"
+    );
+    expect(await readFile("src/runtime/verification/index.ts", "utf8")).not.toContain(
+      "verification-pointers"
     );
     expect(await readFile("src/runtime/agent-gate/index.ts", "utf8")).not.toContain(
       "buildGateResult"

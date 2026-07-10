@@ -5,7 +5,8 @@ import { dirname, join, relative, resolve } from "node:path";
 import type { WorkspaceRevision } from "../../contracts/v2/common.js";
 import {
   COMPACT_IDENTIFIER,
-  ISO_TIMESTAMP_WITH_TZ
+  ISO_TIMESTAMP_WITH_TZ,
+  requireCompactId
 } from "../../contracts/v2/common.js";
 import {
   AGENT_PROTOCOL_VERSION,
@@ -25,8 +26,15 @@ import {
   validateVerificationRecordMeta,
   type VerificationRecordMeta
 } from "./verification-meta.js";
-import { writeJsonFileAtomic } from "../run-records/json-files.js";
-import { resolveContainedRecordPath } from "../run-records/record-paths.js";
+import { writeContainedJsonFileAtomic } from "../run-records/json-files.js";
+import {
+  requireByteLimit,
+  validateByteLimit
+} from "../run-records/byte-limits.js";
+import {
+  assertPhysicalPathContained,
+  resolveContainedRecordPath
+} from "../run-records/record-paths.js";
 
 export const DEFAULT_OUTPUT_BYTE_LIMIT = 64 * 1024;
 
@@ -39,8 +47,11 @@ export class BoundedStreamBuffer {
   private size = 0;
   private truncatedFlag = false;
   private peak = 0;
+  private readonly maxBytes: number;
 
-  constructor(private readonly maxBytes: number) {}
+  constructor(maxBytes: number) {
+    this.maxBytes = requireByteLimit(maxBytes, "maxBytes");
+  }
 
   push(chunk: Buffer): void {
     if (this.size >= this.maxBytes) {
@@ -161,6 +172,8 @@ export async function defaultCommandRunner(input: {
   maxStdoutBytes: number;
   maxStderrBytes: number;
 }): Promise<CommandRunResult> {
+  const maxStdoutBytes = requireByteLimit(input.maxStdoutBytes, "maxStdoutBytes");
+  const maxStderrBytes = requireByteLimit(input.maxStderrBytes, "maxStderrBytes");
   const started = Date.now();
   return new Promise((resolvePromise, reject) => {
     const [command, ...args] = input.argv;
@@ -169,8 +182,8 @@ export async function defaultCommandRunner(input: {
       shell: false,
       env: process.env
     });
-    const stdoutCapture = new BoundedStreamBuffer(input.maxStdoutBytes);
-    const stderrCapture = new BoundedStreamBuffer(input.maxStderrBytes);
+    const stdoutCapture = new BoundedStreamBuffer(maxStdoutBytes);
+    const stderrCapture = new BoundedStreamBuffer(maxStderrBytes);
     child.stdout.on("data", (chunk: Buffer) => {
       stdoutCapture.push(chunk);
     });
@@ -202,6 +215,21 @@ export async function defaultCommandRunner(input: {
 export async function captureVerificationCommand(
   input: CaptureVerificationInput
 ): Promise<CaptureVerificationResult> {
+  for (const [value, label, reason] of [
+    [input.runId, "runId", "invalid_run_id"],
+    [input.checkpointId, "checkpointId", "invalid_checkpoint_id"]
+  ] as const) {
+    try {
+      requireCompactId(value, label);
+    } catch (error) {
+      return {
+        status: "failed",
+        reason,
+        message: error instanceof Error ? error.message : String(error),
+        proofEvidence: false
+      };
+    }
+  }
   const workspaceRoot = resolve(input.workspaceRoot);
   const runRoot = resolve(input.runRoot);
   if (!isWithinRoot(workspaceRoot, runRoot)) {
@@ -209,6 +237,16 @@ export async function captureVerificationCommand(
       status: "failed",
       reason: "run_root_outside_workspace",
       message: "runRoot is outside workspaceRoot",
+      proofEvidence: false
+    };
+  }
+  try {
+    await assertPhysicalPathContained(workspaceRoot, runRoot);
+  } catch {
+    return {
+      status: "failed",
+      reason: "run_root_outside_workspace",
+      message: "runRoot is outside the physical workspace root",
       proofEvidence: false
     };
   }
@@ -239,8 +277,52 @@ export async function captureVerificationCommand(
     };
   }
 
-  const maxStdout = input.maxStdoutBytes ?? DEFAULT_OUTPUT_BYTE_LIMIT;
-  const maxStderr = input.maxStderrBytes ?? DEFAULT_OUTPUT_BYTE_LIMIT;
+  const recordRoot = join("verification", input.commandId, input.recordId);
+  const relativeStdout = join(recordRoot, "stdout.txt").replaceAll("\\", "/");
+  const relativeStderr = join(recordRoot, "stderr.txt").replaceAll("\\", "/");
+  const relativeResult = join(recordRoot, "result.json").replaceAll("\\", "/");
+  const relativeMeta = join(recordRoot, "meta.json").replaceAll("\\", "/");
+  const stdoutAbsolutePath = resolveContainedRecordPath(runRoot, relativeStdout);
+  const stderrAbsolutePath = resolveContainedRecordPath(runRoot, relativeStderr);
+  const resultPath = resolveContainedRecordPath(runRoot, relativeResult);
+  const metaPath = resolveContainedRecordPath(runRoot, relativeMeta);
+  try {
+    await Promise.all([
+      assertPhysicalPathContained(runRoot, stdoutAbsolutePath),
+      assertPhysicalPathContained(runRoot, stderrAbsolutePath),
+      assertPhysicalPathContained(runRoot, resultPath),
+      assertPhysicalPathContained(runRoot, metaPath)
+    ]);
+  } catch {
+    return {
+      status: "failed",
+      reason: "path_escape",
+      message: "verification output path is not physically contained by runRoot",
+      proofEvidence: false
+    };
+  }
+
+  const stdoutLimit = validateByteLimit(
+    input.maxStdoutBytes,
+    DEFAULT_OUTPUT_BYTE_LIMIT,
+    "maxStdoutBytes"
+  );
+  const stderrLimit = validateByteLimit(
+    input.maxStderrBytes,
+    DEFAULT_OUTPUT_BYTE_LIMIT,
+    "maxStderrBytes"
+  );
+  if (stdoutLimit.status !== "ok" || stderrLimit.status !== "ok") {
+    return {
+      status: "failed",
+      reason: "invalid_limit",
+      message:
+        stdoutLimit.status !== "ok" ? stdoutLimit.message : stderrLimit.status !== "ok" ? stderrLimit.message : "invalid output limit",
+      proofEvidence: false
+    };
+  }
+  const maxStdout = stdoutLimit.value;
+  const maxStderr = stderrLimit.value;
   const runner = input.runner ?? defaultCommandRunner;
 
   let run: CommandRunResult;
@@ -286,30 +368,6 @@ export async function captureVerificationCommand(
     run.peakStderrRetainedBytes ?? stderrBound.data.byteLength,
     maxStderr
   );
-
-  const recordRoot = join("verification", input.commandId, input.recordId);
-  const relativeStdout = join(recordRoot, "stdout.txt").replaceAll("\\", "/");
-  const relativeStderr = join(recordRoot, "stderr.txt").replaceAll("\\", "/");
-  const relativeResult = join(recordRoot, "result.json").replaceAll("\\", "/");
-  const relativeMeta = join(recordRoot, "meta.json").replaceAll("\\", "/");
-  const stdoutAbsolutePath = resolveContainedRecordPath(runRoot, relativeStdout);
-  const stderrAbsolutePath = resolveContainedRecordPath(runRoot, relativeStderr);
-  const resultPath = resolveContainedRecordPath(runRoot, relativeResult);
-  const metaPath = resolveContainedRecordPath(runRoot, relativeMeta);
-
-  if (
-    !isWithinRoot(runRoot, stdoutAbsolutePath) ||
-    !isWithinRoot(runRoot, stderrAbsolutePath) ||
-    !isWithinRoot(runRoot, resultPath) ||
-    !isWithinRoot(runRoot, metaPath)
-  ) {
-    return {
-      status: "failed",
-      reason: "path_escape",
-      message: "verification output path escapes runRoot",
-      proofEvidence: false
-    };
-  }
 
   const packetCandidate = {
     type: "normproof.verification_result" as const,
@@ -365,6 +423,10 @@ export async function captureVerificationCommand(
       durationMs: run.durationMs,
       stdoutHash: createHash("sha256").update(stdoutBound.data).digest("hex"),
       stderrHash: createHash("sha256").update(stderrBound.data).digest("hex"),
+      stdoutByteLimit: maxStdout,
+      stderrByteLimit: maxStderr,
+      stdoutByteSize: stdoutBound.data.byteLength,
+      stderrByteSize: stderrBound.data.byteLength,
       stdoutTruncated,
       stderrTruncated,
       peakStdoutRetainedBytes,
@@ -382,11 +444,44 @@ export async function captureVerificationCommand(
     };
   }
 
-  await mkdir(dirname(stdoutAbsolutePath), { recursive: true });
-  await writeFile(stdoutAbsolutePath, stdoutBound.data);
-  await writeFile(stderrAbsolutePath, stderrBound.data);
-  await writeJsonFileAtomic(resultPath, packet);
-  await writeJsonFileAtomic(metaPath, meta);
+  try {
+    await mkdir(dirname(stdoutAbsolutePath), { recursive: true });
+  } catch (error) {
+    return {
+      status: "failed",
+      reason: "verification_write_failed",
+      message: error instanceof Error ? error.message : String(error),
+      proofEvidence: false
+    };
+  }
+  try {
+    await Promise.all([
+      assertPhysicalPathContained(runRoot, stdoutAbsolutePath),
+      assertPhysicalPathContained(runRoot, stderrAbsolutePath),
+      assertPhysicalPathContained(runRoot, resultPath),
+      assertPhysicalPathContained(runRoot, metaPath)
+    ]);
+  } catch {
+    return {
+      status: "failed",
+      reason: "path_escape",
+      message: "verification output path is not physically contained by runRoot",
+      proofEvidence: false
+    };
+  }
+  try {
+    await writeFile(stdoutAbsolutePath, stdoutBound.data);
+    await writeFile(stderrAbsolutePath, stderrBound.data);
+    await writeContainedJsonFileAtomic(runRoot, resultPath, packet);
+    await writeContainedJsonFileAtomic(runRoot, metaPath, meta);
+  } catch (error) {
+    return {
+      status: "failed",
+      reason: "verification_write_failed",
+      message: error instanceof Error ? error.message : String(error),
+      proofEvidence: false
+    };
+  }
 
   return {
     status: "ok",

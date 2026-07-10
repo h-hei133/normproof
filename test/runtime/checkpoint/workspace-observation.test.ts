@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
@@ -31,6 +31,50 @@ async function createGitWorkspace(): Promise<{ workspace: string; runRoot: strin
 }
 
 describe("workspace observation capture", () => {
+  it.each([
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    -1,
+    1.5,
+    Number.MAX_SAFE_INTEGER + 1,
+    16 * 1024 * 1024 + 1
+  ])("rejects invalid diff limit %s before workspace capture", async (maxDiffBytes) => {
+    const workspace = await mkdtemp(join(tmpdir(), "np-obs-invalid-limit-"));
+    tempDirs.push(workspace);
+    const runRoot = join(workspace, ".normproof", "runs", "run_obs");
+
+    const result = await captureWorkspaceObservation({
+      workspaceRoot: workspace,
+      runRoot,
+      runId: "run_obs",
+      checkpointId: "ckpt_turn_end_limit",
+      pathPolicy: { allowedPathPatterns: [], forbiddenPathPatterns: [] },
+      maxDiffBytes
+    });
+
+    expect(result).toMatchObject({ status: "unsupported", reason: "invalid_limit" });
+    await expect(access(runRoot)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it.each([
+    ["run id", { runId: "bad run" }, "invalid_run_id"],
+    ["checkpoint id", { checkpointId: "../bad" }, "invalid_checkpoint_id"]
+  ])("rejects a malformed %s before writing observations", async (_label, override, reason) => {
+    const { workspace, runRoot } = await createGitWorkspace();
+
+    const result = await captureWorkspaceObservation({
+      workspaceRoot: workspace,
+      runRoot,
+      runId: "run_obs",
+      checkpointId: "ckpt_turn_end_1",
+      pathPolicy: { allowedPathPatterns: [], forbiddenPathPatterns: [] },
+      ...(override as object)
+    });
+
+    expect(result).toMatchObject({ status: "unsupported", reason });
+    await expect(access(join(runRoot, "observations"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
   it("captures changed path ids, diff pointer, hash, bytes, and path policy status", async () => {
     const { workspace, runRoot } = await createGitWorkspace();
     await writeFile(join(workspace, "allowed.ts"), "export const a = 2;\n", "utf8");
@@ -93,7 +137,26 @@ describe("workspace observation capture", () => {
     expect(result.observation.forbiddenPathStatus).toBe("violation");
     expect(result.observation.allowedPathStatus).toBe("violation");
     expect(result.observation.diffPointer.truncated).toBe(true);
-    expect(result.observation.diffPointer.byteSize).toBeLessThanOrEqual(1200);
+    expect(result.observation.diffPointer.byteSize).toBeLessThanOrEqual(1024);
+  });
+
+  it("accepts a zero diff limit as fully truncated output", async () => {
+    const { workspace, runRoot } = await createGitWorkspace();
+    await writeFile(join(workspace, "allowed.ts"), "export const a = 2;\n", "utf8");
+
+    const result = await captureWorkspaceObservation({
+      workspaceRoot: workspace,
+      runRoot,
+      runId: "run_obs",
+      checkpointId: "ckpt_turn_end_zero",
+      pathPolicy: { allowedPathPatterns: [], forbiddenPathPatterns: [] },
+      maxDiffBytes: 0
+    });
+
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    expect(result.observation.diffPointer).toMatchObject({ byteSize: 0, truncated: true });
+    expect((await readFile(result.diffAbsolutePath)).byteLength).toBe(0);
   });
 
   it("denies secret path classification helper without reading secret bodies", () => {
@@ -192,5 +255,40 @@ describe("workspace observation capture", () => {
     expect(result.status).toBe("denied");
     if (result.status !== "denied") return;
     expect(result.reason).toBe("run_root_outside_workspace");
+  });
+
+  it("denies an observations directory symlink outside runRoot without writing", async () => {
+    const { workspace, runRoot } = await createGitWorkspace();
+    const outside = await mkdtemp(join(tmpdir(), "np-obs-link-outside-"));
+    tempDirs.push(outside);
+    await symlink(outside, join(runRoot, "observations"), "dir");
+    await writeFile(join(workspace, "allowed.ts"), "export const a = 2;\n", "utf8");
+
+    const result = await captureWorkspaceObservation({
+      workspaceRoot: workspace,
+      runRoot,
+      runId: "run_obs",
+      checkpointId: "ckpt_turn_end_link",
+      pathPolicy: { allowedPathPatterns: [], forbiddenPathPatterns: [] }
+    });
+
+    expect(result).toMatchObject({ status: "denied", reason: "path_escape" });
+    expect(await readdir(outside)).toEqual([]);
+  });
+
+  it("returns observation_write_failed when the observation directory cannot be created", async () => {
+    const { workspace, runRoot } = await createGitWorkspace();
+    await writeFile(join(runRoot, "observations"), "not a directory\n", "utf8");
+    await writeFile(join(workspace, "allowed.ts"), "export const a = 2;\n", "utf8");
+
+    const result = await captureWorkspaceObservation({
+      workspaceRoot: workspace,
+      runRoot,
+      runId: "run_obs",
+      checkpointId: "ckpt_turn_end_write_denied",
+      pathPolicy: { allowedPathPatterns: [], forbiddenPathPatterns: [] }
+    });
+
+    expect(result).toMatchObject({ status: "unsupported", reason: "observation_write_failed" });
   });
 });

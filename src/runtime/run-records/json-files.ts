@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { assertPhysicalPathContained } from "./record-paths.js";
 
 export type ValidatedJsonReadResult<T> =
   | { status: "ok"; value: T }
@@ -49,4 +50,27 @@ export async function writeJsonFileAtomic(path: string, value: unknown): Promise
   } finally {
     await rm(tempPath, { force: true });
   }
+}
+
+export async function readContainedValidatedJsonFile<T>(
+  root: string,
+  path: string,
+  validate: (value: unknown) => T
+): Promise<ValidatedJsonReadResult<T>> {
+  try {
+    await assertPhysicalPathContained(root, path);
+  } catch {
+    return { status: "invalid", message: "record path is not physically contained" };
+  }
+  return readValidatedJsonFile(path, validate);
+}
+
+export async function writeContainedJsonFileAtomic(
+  root: string,
+  path: string,
+  value: unknown
+): Promise<void> {
+  await assertPhysicalPathContained(root, path);
+  await writeJsonFileAtomic(path, value);
+  await assertPhysicalPathContained(root, path);
 }

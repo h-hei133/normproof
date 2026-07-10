@@ -78,9 +78,13 @@ Each verification capture has a stable internal record id and created time. Gate
 
 Compact packet and meta files are validated together so packet and meta partial-write states remain detectable and fail closed. Missing, invalid, stale, cross-run, cross-checkpoint, or internally inconsistent records cannot support a positive gate result.
 
+Process-record paths use lexical and physical containment. Caller-controlled identifiers, hashes, timestamps, path policy, and limits undergo pre-write validation. Storage errors return controlled checkpoint, observation, verification, gate, or repair failures while partial packet and meta states remain detectable.
+
+Verification meta records configured byte limits, stored byte sizes, and stdout and stderr hashes. Verification pointer integrity is checked before gate use: pointers must remain inside their record directory, and missing, invalid, oversized, or hash-mismatched files fail closed.
+
 ## Bounded output
 
-Command output must be bounded by byte limits. If output exceeds the limit, NormProof should store a truncated file and record the truncation status.
+Command output and captured diffs are bounded by validated byte limits with a hard byte ceiling. Zero is a valid fully truncated limit. If output exceeds its configured limit, NormProof stores only the bounded prefix and records truncation status.
 
 ## Prohibited packet content
 

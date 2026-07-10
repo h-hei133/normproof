@@ -4,7 +4,10 @@ import {
   type GateResult,
   type RepairPacket
 } from "../../contracts/v2/agent-protocol/index.js";
-import type { WorkspaceRevision } from "../../contracts/v2/common.js";
+import {
+  requireCompactId,
+  type WorkspaceRevision
+} from "../../contracts/v2/common.js";
 import { decideRepairInstructions } from "../../policy/v2-repair/instruction-policy.js";
 
 export type BuildRepairPacketInput = {
@@ -30,7 +33,7 @@ export type BuildRepairPacketOk = {
 
 export type BuildRepairPacketFailed = {
   status: "failed";
-  reason: "gate_not_repair_required" | "invalid_repair_packet";
+  reason: "gate_not_repair_required" | "invalid_repair_id" | "invalid_repair_packet";
   message: string;
   proofEvidence: false;
 };
@@ -49,6 +52,18 @@ export function buildRepairPacket(input: BuildRepairPacketInput): BuildRepairPac
       message: `gate status is ${input.gate.status}; repair packets require repair_required`,
       proofEvidence: false
     };
+  }
+  if (input.repairPacketId !== undefined) {
+    try {
+      requireCompactId(input.repairPacketId, "repairPacketId");
+    } catch (error) {
+      return {
+        status: "failed",
+        reason: "invalid_repair_id",
+        message: error instanceof Error ? error.message : String(error),
+        proofEvidence: false
+      };
+    }
   }
 
   const missingEvidenceIds = [...input.missingEvidenceIds];

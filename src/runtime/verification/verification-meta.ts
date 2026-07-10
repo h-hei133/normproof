@@ -31,6 +31,10 @@ const META_KEYS = new Set([
   "durationMs",
   "stdoutHash",
   "stderrHash",
+  "stdoutByteLimit",
+  "stderrByteLimit",
+  "stdoutByteSize",
+  "stderrByteSize",
   "stdoutTruncated",
   "stderrTruncated",
   "peakStdoutRetainedBytes",
@@ -55,6 +59,10 @@ export type VerificationRecordMeta = {
   durationMs?: number;
   stdoutHash?: string;
   stderrHash?: string;
+  stdoutByteLimit?: number;
+  stderrByteLimit?: number;
+  stdoutByteSize?: number;
+  stderrByteSize?: number;
   stdoutTruncated?: boolean;
   stderrTruncated?: boolean;
   peakStdoutRetainedBytes?: number;
@@ -107,6 +115,16 @@ export function validateVerificationRecordMeta(data: unknown): VerificationRecor
     durationMs: optionalInt(obj.durationMs, "VerificationRecordMeta.durationMs"),
     stdoutHash: optionalHash(obj.stdoutHash, "VerificationRecordMeta.stdoutHash"),
     stderrHash: optionalHash(obj.stderrHash, "VerificationRecordMeta.stderrHash"),
+    stdoutByteLimit: optionalInt(
+      obj.stdoutByteLimit,
+      "VerificationRecordMeta.stdoutByteLimit"
+    ),
+    stderrByteLimit: optionalInt(
+      obj.stderrByteLimit,
+      "VerificationRecordMeta.stderrByteLimit"
+    ),
+    stdoutByteSize: optionalInt(obj.stdoutByteSize, "VerificationRecordMeta.stdoutByteSize"),
+    stderrByteSize: optionalInt(obj.stderrByteSize, "VerificationRecordMeta.stderrByteSize"),
     stdoutTruncated: optionalBoolean(
       obj.stdoutTruncated,
       "VerificationRecordMeta.stdoutTruncated"

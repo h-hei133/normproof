@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { execFile } from "node:child_process";
@@ -161,6 +161,32 @@ describe("cli-supervisor stored checkpoints", () => {
     await attached.writeUserLine("/np exit");
     await waitFor(() => collected.text().includes("normproof supervisor exiting"));
     expect(collected.text()).not.toContain("echo:/np checkpoint");
+    attached.dispose();
+  }, 20000);
+
+  it("renders a controlled storage failure and continues serialized command processing", async () => {
+    const workspace = await createGitWorkspace();
+    const runRoot = join(workspace, ".normproof", "runs", "run_storage_failure");
+    await mkdir(runRoot, { recursive: true });
+    await writeFile(join(runRoot, "observations"), "not a directory\n", "utf8");
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const collected = collect(output);
+    const attached = attachSupervisor({
+      agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
+      runId: "run_storage_failure",
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: MANIFEST_HASH,
+      io: { input, output }
+    });
+
+    await waitFor(() => collected.text().includes("echo-agent ready"));
+    await expect(attached.writeUserLine("/np checkpoint")).resolves.toBeUndefined();
+    await waitFor(() => collected.text().includes("observation_write_failed"));
+    await expect(attached.writeUserLine("/np status")).resolves.toBeUndefined();
+    await waitFor(() => collected.text().includes("status=attached"));
+    expect(attached.getSession().checkpointCount).toBe(0);
     attached.dispose();
   }, 20000);
 });

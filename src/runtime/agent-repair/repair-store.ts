@@ -19,10 +19,11 @@ import {
 import { loadLatestGateRecord } from "../agent-gate/gate-store.js";
 import { loadCheckpointRecord } from "../checkpoint/checkpoint-store.js";
 import {
-  readValidatedJsonFile,
-  writeJsonFileAtomic
+  readContainedValidatedJsonFile,
+  writeContainedJsonFileAtomic
 } from "../run-records/json-files.js";
 import {
+  assertPhysicalPathContained,
   isWithinRoot,
   resolveContainedRecordPath
 } from "../run-records/record-paths.js";
@@ -110,7 +111,7 @@ export async function readStoredRepairPacket(
   repairPacketId: string
 ): Promise<RepairPacket> {
   const path = resolveContainedRecordPath(runRoot, "repair", `${repairPacketId}.json`);
-  const read = await readValidatedJsonFile(path, validateRepairPacket);
+  const read = await readContainedValidatedJsonFile(runRoot, path, validateRepairPacket);
   if (read.status !== "ok") throw new Error(`repair packet ${read.status}`);
   return read.value;
 }
@@ -145,8 +146,8 @@ export async function loadStoredRepairRecord(
     "repair",
     `${repairPacketId}.meta.json`
   );
-  const packetRead = await readValidatedJsonFile(resultPath, validateRepairPacket);
-  const metaRead = await readValidatedJsonFile(metaPath, validateRepairRecordMeta);
+  const packetRead = await readContainedValidatedJsonFile(runRoot, resultPath, validateRepairPacket);
+  const metaRead = await readContainedValidatedJsonFile(runRoot, metaPath, validateRepairRecordMeta);
   if (packetRead.status !== "ok") {
     return {
       status: "failed",
@@ -182,6 +183,7 @@ export async function loadStoredRepairRecord(
 export async function listStoredRepairPacketIds(runRoot: string): Promise<string[]> {
   const dir = join(resolve(runRoot), "repair");
   try {
+    await assertPhysicalPathContained(runRoot, dir);
     const entries = await readdir(dir);
     return entries
       .filter((name) => name.endsWith(".json") && !name.endsWith(".meta.json"))
@@ -202,6 +204,16 @@ export async function buildAndStoreRepairFromLatestGate(input: {
   runRoot: string;
   workspaceRoot: string;
 }): Promise<StoreRepairPacketResult> {
+  try {
+    requireCompactId(input.runId, "runId");
+  } catch (error) {
+    return {
+      status: "failed",
+      reason: "invalid_run_id",
+      message: error instanceof Error ? error.message : String(error),
+      proofEvidence: false
+    };
+  }
   const workspaceRoot = resolve(input.workspaceRoot);
   const runRoot = resolve(input.runRoot);
   if (!isWithinRoot(workspaceRoot, runRoot)) {
@@ -209,6 +221,16 @@ export async function buildAndStoreRepairFromLatestGate(input: {
       status: "failed",
       reason: "run_root_outside_workspace",
       message: "runRoot is outside workspaceRoot",
+      proofEvidence: false
+    };
+  }
+  try {
+    await assertPhysicalPathContained(workspaceRoot, runRoot);
+  } catch {
+    return {
+      status: "failed",
+      reason: "run_root_outside_workspace",
+      message: "runRoot is outside the physical workspace root",
       proofEvidence: false
     };
   }
@@ -289,11 +311,14 @@ export async function buildAndStoreRepairFromLatestGate(input: {
     "/"
   );
   const metaPath = resolveContainedRecordPath(runRoot, metaRelativePath);
-  if (!isWithinRoot(runRoot, resultPath) || !isWithinRoot(runRoot, metaPath)) {
+  try {
+    await assertPhysicalPathContained(runRoot, resultPath);
+    await assertPhysicalPathContained(runRoot, metaPath);
+  } catch {
     return {
       status: "failed",
       reason: "path_escape",
-      message: "repair packet path escapes runRoot",
+      message: "repair packet path is not physically contained by runRoot",
       proofEvidence: false
     };
   }
@@ -339,8 +364,17 @@ export async function buildAndStoreRepairFromLatestGate(input: {
     };
   }
 
-  await writeJsonFileAtomic(resultPath, built.packet);
-  await writeJsonFileAtomic(metaPath, meta);
+  try {
+    await writeContainedJsonFileAtomic(runRoot, resultPath, built.packet);
+    await writeContainedJsonFileAtomic(runRoot, metaPath, meta);
+  } catch (error) {
+    return {
+      status: "failed",
+      reason: "repair_write_failed",
+      message: error instanceof Error ? error.message : String(error),
+      proofEvidence: false
+    };
+  }
 
   return {
     status: "ok",

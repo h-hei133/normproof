@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
@@ -71,6 +71,20 @@ async function storeVerification(input: {
 }
 
 describe("repair store", () => {
+  it("rejects a malformed run id before reading repair inputs", async () => {
+    const workspace = await createGitWorkspace();
+    const runRoot = join(workspace, ".normproof", "runs", "run_invalid_repair");
+
+    const result = await buildAndStoreRepairFromLatestGate({
+      runId: "bad run",
+      runRoot,
+      workspaceRoot: workspace
+    });
+
+    expect(result).toMatchObject({ status: "failed", reason: "invalid_run_id" });
+    expect(existsSync(runRoot)).toBe(false);
+  });
+
   it("stores repair_packet under run repair layout from repair_required gate", async () => {
     const workspace = await createGitWorkspace();
     const runRoot = join(workspace, ".normproof", "runs", "run_repair");
@@ -120,6 +134,88 @@ describe("repair store", () => {
     expect(raw).not.toMatch(/"stdout"|"stderr"|diff --git/);
     expect(existsSync(join(runRoot, "verdict.json"))).toBe(false);
     expect(existsSync(join(runRoot, "ledger.json"))).toBe(false);
+  });
+
+  it("rejects a repair record directory symlink outside runRoot", async () => {
+    const workspace = await createGitWorkspace();
+    const outside = await mkdtemp(join(tmpdir(), "np-repair-link-outside-"));
+    tempDirs.push(outside);
+    const runRoot = join(workspace, ".normproof", "runs", "run_repair_link");
+    const checkpoint = await createStoredCheckpoint({
+      runId: "run_repair_link",
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: HASH,
+      kind: "verification"
+    });
+    expect(checkpoint.status).toBe("ok");
+    if (checkpoint.status !== "ok") return;
+    await storeVerification({
+      workspace,
+      runRoot,
+      runId: "run_repair_link",
+      checkpointId: checkpoint.record.checkpointId,
+      commandId: "typecheck",
+      exitCode: 2
+    });
+    const gate = await buildAndStoreGateResult({
+      runId: "run_repair_link",
+      checkpointId: checkpoint.record.checkpointId,
+      requiredEvidenceIds: ["typecheck"],
+      runRoot,
+      workspaceRoot: workspace
+    });
+    expect(gate.status).toBe("ok");
+    await symlink(outside, join(runRoot, "repair"), "dir");
+
+    const repair = await buildAndStoreRepairFromLatestGate({
+      runId: "run_repair_link",
+      runRoot,
+      workspaceRoot: workspace
+    });
+
+    expect(repair).toMatchObject({ status: "failed", reason: "path_escape" });
+    expect(await readdir(outside)).toEqual([]);
+  });
+
+  it("returns repair_write_failed when the repair packet directory cannot be created", async () => {
+    const workspace = await createGitWorkspace();
+    const runId = "run_repair_write_denied";
+    const runRoot = join(workspace, ".normproof", "runs", runId);
+    const checkpoint = await createStoredCheckpoint({
+      runId,
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: HASH,
+      kind: "verification"
+    });
+    expect(checkpoint.status).toBe("ok");
+    if (checkpoint.status !== "ok") return;
+    await storeVerification({
+      workspace,
+      runRoot,
+      runId,
+      checkpointId: checkpoint.record.checkpointId,
+      commandId: "typecheck",
+      exitCode: 2
+    });
+    const gate = await buildAndStoreGateResult({
+      runId,
+      checkpointId: checkpoint.record.checkpointId,
+      requiredEvidenceIds: ["typecheck"],
+      runRoot,
+      workspaceRoot: workspace
+    });
+    expect(gate.status).toBe("ok");
+    await writeFile(join(runRoot, "repair"), "not a directory\n", "utf8");
+
+    const repair = await buildAndStoreRepairFromLatestGate({
+      runId,
+      runRoot,
+      workspaceRoot: workspace
+    });
+
+    expect(repair).toMatchObject({ status: "failed", reason: "repair_write_failed" });
   });
 
   it("binds repair to the gate checkpoint record, not a later checkpoint", async () => {

@@ -140,6 +140,34 @@ describe("v2 planning docs direction lock", () => {
     expect(protocol).toContain("packet and meta partial-write states");
   });
 
+  it("locks the implemented v2 process-record hardening boundaries", async () => {
+    const productDefinition = await readText(PRODUCT_DEFINITION_PATH);
+    const checkpointGate = await readText(join(PACKAGE_DIR, "04-checkpoint-gate.md"));
+    const protocol = await readText(join(PACKAGE_DIR, "05-json-protocol-and-artifacts.md"));
+    const systemMap = await readText(SYSTEM_MAP_PATH);
+    const structure = await readText(STRUCTURE_PATH);
+
+    for (const phrase of [
+      "physical path containment",
+      "pre-write validation",
+      "gate-time workspace freshness",
+      "controlled storage failures",
+      "hard byte ceiling",
+      "verification pointer integrity"
+    ]) {
+      expect(productDefinition).toContain(phrase);
+      expect(systemMap).toContain(phrase);
+      expect(structure).toContain(phrase);
+    }
+    expect(checkpointGate).toContain("workspace_revision_stale");
+    expect(checkpointGate).toContain("latest capture is selected before stale classification");
+    expect(protocol).toContain("stdout and stderr hashes");
+    expect(protocol).toContain("missing, invalid, oversized, or hash-mismatched");
+    expect(productDefinition).toContain(
+      "Repair delivery, automatic execution, repair-result admission, self-development execution, and final proof remain unimplemented."
+    );
+  });
+
   it("locks the compact capability stages and rejects the old long version line as active plan", async () => {
     const index = await readText(INDEX_PATH);
     const developmentPlan = await readText(DEVELOPMENT_PLAN_PATH);

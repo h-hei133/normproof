@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
@@ -33,6 +33,33 @@ async function createGitWorkspace(): Promise<string> {
 }
 
 describe("checkpoint store", () => {
+  it.each([
+    ["run id", { runId: "bad run" }, "invalid_run_id"],
+    ["task manifest hash", { taskManifestHash: "bad" }, "invalid_task_manifest_hash"],
+    ["checkpoint id", { checkpointId: "../bad" }, "invalid_checkpoint_id"],
+    ["created time", { createdAt: "not-a-time" }, "invalid_created_at"],
+    ["diff limit", { maxDiffBytes: Number.NaN }, "invalid_limit"],
+    [
+      "path policy",
+      { pathPolicy: { allowedPathPatterns: "src/**", forbiddenPathPatterns: [] } },
+      "invalid_path_policy"
+    ]
+  ])("rejects malformed %s before creating the run root", async (_label, override, reason) => {
+    const workspace = await createGitWorkspace();
+    const runRoot = join(workspace, ".normproof", "runs", "run_invalid_input");
+
+    const result = await createStoredCheckpoint({
+      runId: "run_invalid_input",
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: MANIFEST_HASH,
+      ...(override as object)
+    });
+
+    expect(result).toMatchObject({ status: "failed", reason });
+    await expect(access(runRoot)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
   it("writes and reads validated records with root parent chain under the run layout", async () => {
     const workspace = await createGitWorkspace();
     await writeFile(join(workspace, "file.ts"), "export const n = 2;\n", "utf8");
@@ -108,6 +135,60 @@ describe("checkpoint store", () => {
     expect(result.proofEvidence).toBe(false);
   });
 
+  it("rejects a .normproof symlink that escapes the workspace before writing", async () => {
+    const workspace = await createGitWorkspace();
+    const outside = await mkdtemp(join(tmpdir(), "np-store-link-outside-"));
+    tempDirs.push(outside);
+    await symlink(outside, join(workspace, ".normproof"), "dir");
+
+    const result = await createStoredCheckpoint({
+      runId: "run_link_escape",
+      workspaceRoot: workspace,
+      taskManifestHash: MANIFEST_HASH
+    });
+
+    expect(result).toMatchObject({ status: "failed", reason: "run_root_outside_workspace" });
+    await expect(access(join(outside, "runs"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("rejects a runs symlink that escapes the workspace before writing", async () => {
+    const workspace = await createGitWorkspace();
+    const outside = await mkdtemp(join(tmpdir(), "np-runs-link-outside-"));
+    tempDirs.push(outside);
+    await mkdir(join(workspace, ".normproof"));
+    await symlink(outside, join(workspace, ".normproof", "runs"), "dir");
+
+    const result = await createStoredCheckpoint({
+      runId: "run_runs_escape",
+      workspaceRoot: workspace,
+      taskManifestHash: MANIFEST_HASH
+    });
+
+    expect(result).toMatchObject({ status: "failed", reason: "run_root_outside_workspace" });
+    await expect(access(join(outside, "run_runs_escape"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("rejects a checkpoint record directory symlink outside runRoot", async () => {
+    const workspace = await createGitWorkspace();
+    const outside = await mkdtemp(join(tmpdir(), "np-record-link-outside-"));
+    tempDirs.push(outside);
+    const runRoot = resolveRunRoot({ workspaceRoot: workspace, runId: "run_record_escape" });
+    await mkdir(runRoot, { recursive: true });
+    await symlink(outside, join(runRoot, "checkpoints"), "dir");
+
+    const result = await createStoredCheckpoint({
+      runId: "run_record_escape",
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: MANIFEST_HASH
+    });
+
+    expect(result).toMatchObject({ status: "failed" });
+    await expect(access(join(outside, "ckpt_turn_end_1.json"))).rejects.toMatchObject({
+      code: "ENOENT"
+    });
+  });
+
   it("chains multi-kind parents by creation order, not filename sort", async () => {
     const workspace = await createGitWorkspace();
     const runId = "run_chain";
@@ -175,6 +256,30 @@ describe("checkpoint store", () => {
     });
 
     expect(next).toMatchObject({ status: "failed", reason: "checkpoint_invalid" });
+  });
+
+  it("returns checkpoint_write_failed when the checkpoint target cannot be replaced", async () => {
+    const workspace = await createGitWorkspace();
+    const runId = "run_checkpoint_write_denied";
+    const runRoot = resolveRunRoot({ workspaceRoot: workspace, runId });
+    const checkpointsDir = join(runRoot, "checkpoints");
+    await mkdir(checkpointsDir, { recursive: true });
+    await mkdir(join(runRoot, "observations"), { recursive: true });
+    await chmod(checkpointsDir, 0o500);
+
+    let result;
+    try {
+      result = await createStoredCheckpoint({
+        runId,
+        workspaceRoot: workspace,
+        runRoot,
+        taskManifestHash: MANIFEST_HASH
+      });
+    } finally {
+      await chmod(checkpointsDir, 0o700);
+    }
+
+    expect(result).toMatchObject({ status: "failed", reason: "checkpoint_write_failed" });
   });
 
   it("rejects an existing checkpoint from another run", async () => {

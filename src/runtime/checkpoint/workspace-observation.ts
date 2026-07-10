@@ -1,15 +1,26 @@
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
-import type { WorkspaceRevision } from "../../contracts/v2/common.js";
+import {
+  rejectUnknown,
+  requireCompactId,
+  requireObj,
+  requireStringArray,
+  unique,
+  type WorkspaceRevision
+} from "../../contracts/v2/common.js";
 import {
   isWithinRoot,
   matchesAnyPath
 } from "./path-safety.js";
 import { buildSafeGitState } from "./safe-git-state.js";
 import { captureWorkspaceRevision } from "./workspace-revision.js";
-import { writeJsonFileAtomic } from "../run-records/json-files.js";
-import { resolveContainedRecordPath } from "../run-records/record-paths.js";
+import { writeContainedJsonFileAtomic } from "../run-records/json-files.js";
+import { validateByteLimit } from "../run-records/byte-limits.js";
+import {
+  assertPhysicalPathContained,
+  resolveContainedRecordPath
+} from "../run-records/record-paths.js";
 
 export const DEFAULT_DIFF_BYTE_LIMIT = 64 * 1024;
 
@@ -17,6 +28,23 @@ export type PathPolicy = {
   allowedPathPatterns: string[];
   forbiddenPathPatterns: string[];
 };
+
+const PATH_POLICY_KEYS = new Set(["allowedPathPatterns", "forbiddenPathPatterns"]);
+
+export function validatePathPolicy(value: unknown): PathPolicy {
+  const obj = requireObj(value, "PathPolicy");
+  rejectUnknown(obj, PATH_POLICY_KEYS, "PathPolicy");
+  return {
+    allowedPathPatterns: unique(
+      requireStringArray(obj.allowedPathPatterns, "PathPolicy.allowedPathPatterns"),
+      "PathPolicy.allowedPathPatterns"
+    ),
+    forbiddenPathPatterns: unique(
+      requireStringArray(obj.forbiddenPathPatterns, "PathPolicy.forbiddenPathPatterns"),
+      "PathPolicy.forbiddenPathPatterns"
+    )
+  };
+}
 
 export type DiffPointerMetadata = {
   path: string;
@@ -74,15 +102,56 @@ export async function captureWorkspaceObservation(options: {
   pathPolicy: PathPolicy;
   maxDiffBytes?: number;
 }): Promise<WorkspaceObservationResult> {
+  for (const [value, label, reason] of [
+    [options.runId, "runId", "invalid_run_id"],
+    [options.checkpointId, "checkpointId", "invalid_checkpoint_id"]
+  ] as const) {
+    try {
+      requireCompactId(value, label);
+    } catch (error) {
+      return {
+        status: "unsupported",
+        reason,
+        message: error instanceof Error ? error.message : String(error)
+      };
+    }
+  }
+  let pathPolicy: PathPolicy;
+  try {
+    pathPolicy = validatePathPolicy(options.pathPolicy);
+  } catch (error) {
+    return {
+      status: "unsupported",
+      reason: "invalid_path_policy",
+      message: error instanceof Error ? error.message : String(error)
+    };
+  }
+  const limit = validateByteLimit(options.maxDiffBytes, DEFAULT_DIFF_BYTE_LIMIT, "maxDiffBytes");
+  if (limit.status !== "ok") {
+    return {
+      status: "unsupported",
+      reason: "invalid_limit",
+      message: limit.message
+    };
+  }
   const workspaceRoot = resolve(options.workspaceRoot);
   const runRoot = resolve(options.runRoot);
-  const maxDiffBytes = options.maxDiffBytes ?? DEFAULT_DIFF_BYTE_LIMIT;
+  const maxDiffBytes = limit.value;
 
   if (!isWithinRoot(workspaceRoot, runRoot)) {
     return {
       status: "denied",
       reason: "run_root_outside_workspace",
       message: "runRoot is outside workspaceRoot"
+    };
+  }
+  try {
+    await assertPhysicalPathContained(workspaceRoot, runRoot);
+  } catch {
+    return {
+      status: "denied",
+      reason: "run_root_outside_workspace",
+      message: "runRoot is outside the physical workspace root"
     };
   }
 
@@ -129,12 +198,12 @@ export async function captureWorkspaceObservation(options: {
   }
 
   const allowed =
-    options.pathPolicy.allowedPathPatterns.length === 0
+    pathPolicy.allowedPathPatterns.length === 0
       ? true
-      : policyPaths.every((path) => matchesAnyPath(path, options.pathPolicy.allowedPathPatterns));
+      : policyPaths.every((path) => matchesAnyPath(path, pathPolicy.allowedPathPatterns));
   const forbiddenHit =
-    options.pathPolicy.forbiddenPathPatterns.length > 0 &&
-    policyPaths.some((path) => matchesAnyPath(path, options.pathPolicy.forbiddenPathPatterns));
+    pathPolicy.forbiddenPathPatterns.length > 0 &&
+    policyPaths.some((path) => matchesAnyPath(path, pathPolicy.forbiddenPathPatterns));
 
   // Diff body: non-secret only.
   let diffText = safeState.safeTrackedDiff;
@@ -142,10 +211,9 @@ export async function captureWorkspaceObservation(options: {
     diffText += `\n# untracked paths (names only)\n${safeState.safeUntrackedNames.join("\n")}\n`;
   }
 
-  const truncated = Buffer.byteLength(diffText, "utf8") > maxDiffBytes;
-  const boundedDiff = truncated
-    ? Buffer.from(diffText, "utf8").subarray(0, maxDiffBytes).toString("utf8") + "\n# truncated\n"
-    : diffText;
+  const diffBuffer = Buffer.from(diffText, "utf8");
+  const truncated = diffBuffer.byteLength > maxDiffBytes;
+  const boundedDiff = truncated ? diffBuffer.subarray(0, maxDiffBytes) : diffBuffer;
   const diffHash = createHash("sha256").update(boundedDiff).digest("hex");
   const relativeDiffPath = join("observations", `diff-${options.checkpointId}.patch`).replaceAll("\\", "/");
   const absoluteDiffPath = resolveContainedRecordPath(runRoot, relativeDiffPath);
@@ -157,8 +225,27 @@ export async function captureWorkspaceObservation(options: {
     };
   }
 
-  await mkdir(dirname(absoluteDiffPath), { recursive: true });
-  await writeFile(absoluteDiffPath, boundedDiff, "utf8");
+  try {
+    await assertPhysicalPathContained(runRoot, absoluteDiffPath);
+  } catch {
+    return {
+      status: "denied",
+      reason: "path_escape",
+      message: "diff pointer path is not physically contained by runRoot"
+    };
+  }
+  try {
+    await mkdir(dirname(absoluteDiffPath), { recursive: true });
+    await assertPhysicalPathContained(runRoot, absoluteDiffPath);
+    await writeFile(absoluteDiffPath, boundedDiff);
+    await assertPhysicalPathContained(runRoot, absoluteDiffPath);
+  } catch (error) {
+    return {
+      status: "unsupported",
+      reason: "observation_write_failed",
+      message: error instanceof Error ? error.message : String(error)
+    };
+  }
 
   // pathIds list all changed names (including secret names) for awareness; bodies never stored.
   const observation: WorkspaceObservationMetadata = {
@@ -172,7 +259,7 @@ export async function captureWorkspaceObservation(options: {
     diffPointer: {
       path: relativeDiffPath,
       hash: diffHash,
-      byteSize: Buffer.byteLength(boundedDiff, "utf8"),
+      byteSize: boundedDiff.byteLength,
       truncated
     },
     allowedPathStatus: allowed ? "pass" : "violation",
@@ -187,7 +274,24 @@ export async function captureWorkspaceObservation(options: {
     "observations",
     `observation-${options.checkpointId}.json`
   );
-  await writeJsonFileAtomic(observationPath, observation);
+  try {
+    await assertPhysicalPathContained(runRoot, observationPath);
+  } catch {
+    return {
+      status: "denied",
+      reason: "path_escape",
+      message: "observation path is not physically contained by runRoot"
+    };
+  }
+  try {
+    await writeContainedJsonFileAtomic(runRoot, observationPath, observation);
+  } catch (error) {
+    return {
+      status: "unsupported",
+      reason: "observation_write_failed",
+      message: error instanceof Error ? error.message : String(error)
+    };
+  }
 
   return {
     status: "ok",

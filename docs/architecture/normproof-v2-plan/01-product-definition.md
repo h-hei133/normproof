@@ -37,9 +37,11 @@ The terminal supervisor is the main v2 user surface.
 
 The implemented supervisor flow is attach, checkpoint, allowlisted verification capture, gate result, and repair packet storage. These are process records only. A repair packet is not sent to the agent and is not executed. The v2.5.1 supervisor does not write `verdict.json` or `ledger.json`.
 
+Implemented process-record hardening includes physical path containment, pre-write validation, gate-time workspace freshness, controlled storage failures, a hard byte ceiling, and verification pointer integrity.
+
 ## Planned behavior
 
-Repair delivery, repair-result admission, and final proof remain planned capabilities. They must not be described as current supervisor behavior.
+Repair delivery, automatic execution, repair-result admission, self-development execution, and final proof remain unimplemented. They must not be described as current supervisor behavior.
 
 ## Compatibility-only behavior
 
