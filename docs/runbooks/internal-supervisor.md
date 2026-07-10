@@ -1,0 +1,96 @@
+# Internal Supervisor Runbook
+
+This runbook describes the current manifest-driven terminal supervisor for internal NormProof development. It is not an external release surface.
+
+## Start a session
+
+From the repository root, run:
+
+```bash
+tsx src/adapters/cli-supervisor/cli.ts --manifest examples/internal-supervisor/task.json -- agent-command agent-arg
+```
+
+Replace `agent-command agent-arg` with the installed pipe-compatible coding-agent command. The child starts in the physical git top-level declared by `workspace`. The manifest itself must be physically contained by that workspace. Repository subdirectories and non-git workspaces are rejected before child spawn. Arguments after the first `--` are passed to the child unchanged.
+
+The supervisor inherits the current environment. Use only a child command and environment appropriate for the task; the supervisor does not sandbox the child.
+
+## Manifest behavior
+
+Supported manifest fields:
+
+- `version` must be `0.5`.
+- `taskId` becomes the run id and must be a compact id.
+- `mode` must permit mutation for this coding workflow.
+- `goal` supplies the task packet goal.
+- `workspace` must resolve to the physical git top-level containing the manifest.
+- `allowsMutation` must be `true` because the child is not sandboxed.
+- `verification.required` and `verification.commands` define required evidence ids and the explicit argv allowlist.
+- `constraints.allowedPaths` and `constraints.forbiddenPaths` constrain checkpoint observation and gate freshness checks.
+
+Rejected manifest fields and values:
+
+- `read_only` and `no-mutation` modes are rejected.
+- `allowsMutation: false` is rejected.
+- `normProfile` and `enforcementMode` are rejected because selection is not implemented.
+- `constraints.includePatterns` and `constraints.excludePatterns` are rejected because their supervisor meaning is not implemented.
+
+Unsupported semantics fail before child spawn. The supervisor reuses the existing manifest parser and preserves the exact-byte manifest hash.
+
+## Session controls
+
+The current control commands are:
+
+- `/np status`
+- `/np checkpoint`
+- `/np verify <command-id-or-alias>`
+- `/np gate`
+- `/np repair`
+- `/np exit`
+
+At startup and in status output, allowlisted verification commands are displayed as numeric aliases. For example, `/np verify 1` resolves to the first deterministic command id. Numeric aliases are adapter-only: runtime calls and stored task, verification, gate, and repair records retain full deterministic ids.
+
+Ordinary input lines are forwarded to child stdin. Lines beginning with `/np` are consumed by the supervisor.
+
+## Session ownership
+
+One active supervisor owns a run through `.normproof/runs/<run-id>/session-lease.json`. Lease data is adapter-local process state with `proofEvidence: false` and `proofTruth: false`.
+
+A live local lease returns `run_in_use`; ownership from another host fails closed. An abandoned local lease is recovered only when its recorded process is definitely absent, never from elapsed time alone. Lease release checks the random ownership token before deleting the file.
+
+## Durable status restoration
+
+Reattaching to the same manifest validates the stored task record, checkpoints, verification results, gate result, and repair packets before child spawn. Invalid, partial, stale, cross-run, cross-manifest, or inconsistent bindings fail closed.
+
+The restored status includes checkpoint count, latest checkpoint, latest verification command, latest gate status, and latest repair packet. Restoration reads verification pointer metadata without loading stdout or stderr bodies and does not rewrite stored records.
+
+## Verification and gates
+
+`/np checkpoint` records a bounded workspace observation. `/np verify` runs only an argv entry declared in the manifest allowlist and stores bounded stdout and stderr through pointer files. `/np gate` selects records deterministically and checks their checkpoint and workspace revision bindings.
+
+Missing, invalid, stale, or inconsistent records do not become successful results. Gate status is a process decision for the supervised workflow; it is not terminal proof truth.
+
+`/np repair` may store a repair packet only when the latest gate requires repair. The packet remains a supervisor-side process record.
+
+## Shutdown and terminal limits
+
+`/np exit`, input close, supervisor disposal, `SIGINT`, and `SIGTERM` use one idempotent shutdown sequence: close child stdin, wait for a bounded grace period, send `SIGTERM`, then send `SIGKILL` after another bounded wait if needed. Signal handlers and timers are removed when the session settles, and the lease is released.
+
+The current child interface is line-oriented and pipe-based: `/np` control lines are consumed by the supervisor, while ordinary input lines are forwarded to the child stdin and its stdout and stderr are relayed back. Full terminal control, including PTY-dependent interactive behavior, is not promised.
+
+## Current boundaries
+
+Task packet delivery is not implemented.
+
+Repair packet delivery is not implemented.
+
+Automatic repair execution is not implemented.
+
+Repair result intake is not implemented.
+
+Completion claim handling is not implemented.
+
+Final proof is not implemented.
+
+The supervisor does not write `verdict.json` or `ledger.json`. `verdict.json` and `ledger.json` remain proof-owned truth artifacts. Task records, session state, leases, checkpoints, observations, verification results, gate results, repair packets, hashes, meta files, agent output, and dogfood records are process records or diagnostics, not proof evidence or proof truth.
+
+The completed internal session is recorded at `docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md`.

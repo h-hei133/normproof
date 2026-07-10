@@ -2,35 +2,48 @@
 
 ## Goal
 
-`np attach <agent-cli>` should let users keep the normal terminal-agent feel while NormProof supervises proof checkpoints and repair flow.
+The future stable direction is `np attach <agent-cli>`. The implemented internal surface supervises an external coding agent while keeping host work, process records, and proof truth separate.
 
-Users should still type prompts into the agent session. They should not run many long internal commands.
+The current direct entry is:
 
-## Session model
+```bash
+tsx src/adapters/cli-supervisor/cli.ts --manifest path/to/task.json -- agent-command agent-arg
+```
+
+The repeatable repository example is:
+
+```bash
+tsx src/adapters/cli-supervisor/cli.ts --manifest examples/internal-supervisor/task.json -- agent-command agent-arg
+```
+
+This is an internal entry, not a stable external release or package-script alias.
+
+## Ownership and flow
+
+The adapter validates the manifest and physical git workspace before child spawn, acquires the exclusive run lease, restores the durable session projection, starts the child in the manifest workspace, routes lines, presents status, and controls shutdown.
+
+Runtime modules construct and validate task, checkpoint, observation, verification, gate, repair, and meta records. They preserve deterministic ordering and cross-record bindings. Adapters collect input and run allowed commands, but they do not decide terminal proof truth.
 
 Input flow:
 
 ```text
-user input
-  -> NormProof session controller
-  -> NormProof command handler or agent stdin
+user line
+  -> /np command handler or child stdin
 ```
 
 Output flow:
 
 ```text
-agent stdout and stderr
-  -> NormProof output stream
+child stdout and stderr
+  -> supervisor relay
   -> terminal
 ```
 
-NormProof should not treat agent output as strong proof. Agent output can be a transcript pointer, a completion claim, or a turn signal candidate.
+Agent output is not strong proof. It remains host output or a claim until admitted by a future proof-owned flow backed by the required evidence authority.
 
 ## Control command namespace
 
-NormProof should use a dedicated command prefix to avoid collisions with agent commands.
-
-Implemented v2.6 commands:
+Implemented commands:
 
 - `/np status`
 - `/np checkpoint`
@@ -39,56 +52,45 @@ Implemented v2.6 commands:
 - `/np verify <command-id>`
 - `/np exit`
 
-The repair command stores a process record only. It is not sent to the agent and is not executed. This supervisor flow does not write `verdict.json` or `ledger.json`.
+The adapter also accepts a displayed numeric alias such as `/np verify 1`. Aliases never replace deterministic ids in runtime calls or stored records.
 
-The current internal attach entry is:
+The repair command stores a process record only. It is not sent to the agent and is not executed.
 
-```bash
-tsx src/adapters/cli-supervisor/cli.ts --manifest path/to/task.json -- agent-command agent-arg
-```
+## Session ownership and restoration
 
-It reads the existing task manifest format, initializes the task packet record, derives the verification allowlist, and starts the existing supervisor. It is an internal entry, not a stable external release, and it does not send the task packet to the child agent.
+`.normproof/runs/<run-id>/session-lease.json` gives one active supervisor exclusive ownership of a run. A live local owner returns `run_in_use`, a lease from another host fails closed, and abandoned local ownership is recovered only when the recorded process is definitely absent. Token-guarded release prevents one process from deleting another process lease.
 
-Repair delivery, finalization, pause, and resume are planned commands. They must not be exposed until their underlying boundaries are implemented.
+Before reattach spawns a child, the supervisor validates the task record and all checkpoint, verification, gate, and repair records. It restores checkpoint count and the latest checkpoint, verification command, gate status, and repair packet without loading stdout or stderr bodies. Missing, invalid, stale, cross-run, cross-manifest, or inconsistent records fail closed.
 
-## Session files
+## Storage layout
 
-A supervised session should write under:
+The implemented process-record layout is:
 
 ```text
 .normproof/runs/<run-id>/
+  session-lease.json
+  task/
+    task-packet.json
+    meta.json
+  checkpoints/
+  observations/
+  verification/
+  gate/
+  repair/
 ```
 
-Expected layout:
+The lease exists only while a supervisor owns the run. Verification stdout and stderr are bounded pointer files inside their record directories.
 
-```text
-session.json
-task.json
-checkpoints/
-observations/
-verification/
-repair/
-artifacts/
-```
+`verdict.json` and `ledger.json` remain proof-owned truth artifacts. Session leases, task records, checkpoints, observations, verification results, gate results, repair packets, hashes, meta files, agent output, and dogfood records are process records, not proof evidence or proof truth. The supervisor flow does not write `verdict.json` or `ledger.json`.
 
-`artifacts/verdict.json` and `artifacts/ledger.json` are reserved for a future final-proof flow and are not written by the implemented supervisor.
+## Shutdown and compatibility
 
-## Agent compatibility
+All exit paths use one idempotent sequence: close child stdin, wait for a bounded grace period, send `SIGTERM`, wait again, then send `SIGKILL` if required. `SIGINT` and `SIGTERM` enter the same path. Timers, process handlers, and the session lease are cleaned when the session settles.
 
-The first version should target simple terminal agents that accept stdin and print stdout. Complex full-screen terminal interfaces can be handled later through a different mode.
+The current interface is line-oriented and pipe-based. It supports children that accept ordinary stdin and emit stdout and stderr. Full terminal control and PTY-dependent full-screen behavior are not promised.
 
-## Failure handling
+## Unimplemented boundaries
 
-The supervisor should handle:
+Task packet delivery is not implemented. Repair packet delivery is not implemented. Automatic repair execution is not implemented. Repair result intake is not implemented. Completion claim handling is not implemented. Final proof is not implemented.
 
-- agent launch failure;
-- agent process exit;
-- unsupported terminal behavior;
-- invalid NormProof command;
-- stale repair packet;
-- proof gate failure;
-- verification timeout.
-
-## User experience rule
-
-The user interface should display concise status. Full JSON should be stored and sent to the agent, not forced on the human user.
+Pause, resume, packet delivery, repair execution, completion admission, and final proof must not be presented as implemented until their ownership and proof boundaries exist.

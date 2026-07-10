@@ -19,6 +19,10 @@ import {
 } from "../../runtime/verification/index.js";
 import type { ControlInputClass } from "./input-classifier.js";
 import type { SupervisorSession } from "./session.js";
+import {
+  resolveVerificationAlias,
+  type VerificationCommandAlias
+} from "./verification-control/aliases.js";
 
 export type VerificationConfig = {
   allowlist: VerificationAllowlist;
@@ -31,6 +35,7 @@ export type ControlActionOptions = {
   taskManifestHash?: string;
   pathPolicy?: PathPolicy;
   verification?: VerificationConfig;
+  verificationAliases?: VerificationCommandAlias[];
 };
 
 export type ControlActionResults = {
@@ -84,7 +89,21 @@ export async function executeControlAction(
   }
 
   if (control.command === "/np" && control.args[0] === "verify" && verificationConfigured) {
-    const commandId = control.args[1];
+    const commandInput = control.args[1];
+    const resolved =
+      commandInput === undefined
+        ? null
+        : resolveVerificationAlias(commandInput, options.verificationAliases ?? []);
+    if (resolved?.status === "failed") {
+      results.verificationResult = {
+        status: "failed",
+        reason: resolved.reason,
+        message: resolved.message,
+        proofEvidence: false
+      };
+      return results;
+    }
+    const commandId = resolved?.commandId;
     if (commandId && workspaceRoot && runRoot && options.verification && options.taskManifestHash) {
       results.verificationResult = await runAndStoreVerification({
         runId: session.runId,

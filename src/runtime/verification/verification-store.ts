@@ -36,6 +36,7 @@ import {
   type VerificationRecordMeta
 } from "./verification-meta.js";
 import {
+  verifyVerificationPointerMetadata,
   verifyVerificationPointers,
   type VerificationPointerFailureReason
 } from "./verification-pointers.js";
@@ -181,29 +182,51 @@ function recordMismatch(packet: VerificationResult, meta: VerificationRecordMeta
   );
 }
 
+function isMissingFileError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === "ENOENT"
+  );
+}
+
 export async function loadStoredVerificationResults(
   runRoot: string,
-  expectedRunId: string
+  expectedRunId: string,
+  options: { pointerValidation?: "full" | "metadata" } = {}
 ): Promise<LoadStoredVerificationResultsResult> {
   const verificationDir = resolveContainedRecordPath(runRoot, "verification");
+  let commandEntries;
   try {
     await assertPhysicalPathContained(runRoot, verificationDir);
-  } catch {
+    commandEntries = await readdir(verificationDir, { withFileTypes: true });
+  } catch (error) {
+    if (isMissingFileError(error)) return { status: "ok", records: [] };
     return {
       status: "failed",
       reason: "verification_record_invalid",
-      message: "stored verification directory escapes runRoot",
+      message: "stored verification directory is invalid or unreadable",
       commandId: "verification"
     };
   }
-  const commandIds = await listStoredVerificationCommandIds(runRoot);
+  if (commandEntries.some((entry) => !entry.isDirectory())) {
+    return {
+      status: "failed",
+      reason: "verification_record_invalid",
+      message: "stored verification directory has an invalid layout",
+      commandId: "verification"
+    };
+  }
+  const commandIds = commandEntries.map((entry) => entry.name).sort();
   const records: StoredVerificationRecord[] = [];
   for (const commandId of commandIds) {
     const commandDir = join(runRoot, "verification", commandId);
+    let recordEntries;
     try {
       await assertPhysicalPathContained(runRoot, commandDir);
-      const entries = await readdir(commandDir, { withFileTypes: true });
-      if (entries.some((entry) => entry.isFile())) {
+      recordEntries = await readdir(commandDir, { withFileTypes: true });
+      if (recordEntries.some((entry) => !entry.isDirectory())) {
         return {
           status: "failed",
           reason: "verification_record_invalid",
@@ -219,8 +242,39 @@ export async function loadStoredVerificationResults(
         commandId
       };
     }
-    const recordIds = await listStoredVerificationRecordIds(runRoot, commandId);
+    const recordIds = recordEntries.map((entry) => entry.name).sort();
     for (const recordId of recordIds) {
+      const recordDir = resolveContainedRecordPath(
+        runRoot,
+        "verification",
+        commandId,
+        recordId
+      );
+      let recordFiles;
+      try {
+        await assertPhysicalPathContained(runRoot, recordDir);
+        recordFiles = await readdir(recordDir, { withFileTypes: true });
+      } catch {
+        return {
+          status: "failed",
+          reason: "verification_record_invalid",
+          message: `stored verification record directory is unreadable: ${commandId}/${recordId}`,
+          commandId,
+          recordId
+        };
+      }
+      const expectedFiles = new Set(["result.json", "meta.json", "stdout.txt", "stderr.txt"]);
+      if (
+        recordFiles.some((entry) => !entry.isFile() || !expectedFiles.has(entry.name))
+      ) {
+        return {
+          status: "failed",
+          reason: "verification_record_invalid",
+          message: `stored verification record has an invalid layout: ${commandId}/${recordId}`,
+          commandId,
+          recordId
+        };
+      }
       const resultPath = resolveContainedRecordPath(
         runRoot,
         "verification",
@@ -305,13 +359,17 @@ export async function loadStoredVerificationResults(
           recordId
         };
       }
-      const pointers = await verifyVerificationPointers({
+      const pointerInput = {
         runRoot,
         commandId,
         recordId,
         packet,
         meta
-      });
+      };
+      const pointers =
+        options.pointerValidation === "metadata"
+          ? await verifyVerificationPointerMetadata(pointerInput)
+          : await verifyVerificationPointers(pointerInput);
       if (pointers.status !== "ok") {
         return {
           status: "failed",

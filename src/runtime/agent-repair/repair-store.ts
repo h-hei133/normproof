@@ -22,6 +22,7 @@ import {
   readContainedValidatedJsonFile,
   writeContainedJsonFileAtomic
 } from "../run-records/json-files.js";
+import { compareCreatedAtAndId } from "../run-records/record-order.js";
 import {
   assertPhysicalPathContained,
   isWithinRoot,
@@ -136,6 +137,10 @@ export type LoadStoredRepairRecordResult =
       message: string;
     };
 
+export type LoadStoredRepairRecordsResult =
+  | { status: "ok"; records: LoadedRepairRecord[] }
+  | { status: "failed"; reason: string; message: string };
+
 export async function loadStoredRepairRecord(
   runRoot: string,
   repairPacketId: string
@@ -192,6 +197,73 @@ export async function listStoredRepairPacketIds(runRoot: string): Promise<string
   } catch {
     return [];
   }
+}
+
+export async function loadStoredRepairRecords(
+  runRoot: string,
+  expectedRunId: string
+): Promise<LoadStoredRepairRecordsResult> {
+  const dir = resolveContainedRecordPath(runRoot, "repair");
+  let entries;
+  try {
+    await assertPhysicalPathContained(runRoot, dir);
+    entries = await readdir(dir, { withFileTypes: true });
+  } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      (error as { code?: unknown }).code === "ENOENT"
+    ) {
+      return { status: "ok", records: [] };
+    }
+    return {
+      status: "failed",
+      reason: "repair_record_invalid",
+      message: "repair directory is invalid or unreadable"
+    };
+  }
+  const repairIds = new Set<string>();
+  for (const entry of entries) {
+    if (!entry.isFile()) {
+      return {
+        status: "failed",
+        reason: "repair_record_invalid",
+        message: "repair directory has an invalid layout"
+      };
+    }
+    if (entry.name.endsWith(".meta.json")) {
+      repairIds.add(entry.name.slice(0, -".meta.json".length));
+    } else if (entry.name.endsWith(".json")) {
+      repairIds.add(entry.name.slice(0, -".json".length));
+    } else {
+      return {
+        status: "failed",
+        reason: "repair_record_invalid",
+        message: "repair directory has an invalid layout"
+      };
+    }
+  }
+  const records: LoadedRepairRecord[] = [];
+  for (const repairPacketId of [...repairIds].sort()) {
+    const loaded = await loadStoredRepairRecord(runRoot, repairPacketId);
+    if (loaded.status !== "ok") return loaded;
+    if (loaded.record.packet.runId !== expectedRunId || loaded.record.meta.runId !== expectedRunId) {
+      return {
+        status: "failed",
+        reason: "repair_run_mismatch",
+        message: `repair record belongs to another run: ${repairPacketId}`
+      };
+    }
+    records.push(loaded.record);
+  }
+  records.sort((a, b) =>
+    compareCreatedAtAndId(
+      { createdAt: a.meta.createdAt, id: a.meta.repairPacketId },
+      { createdAt: b.meta.createdAt, id: b.meta.repairPacketId }
+    )
+  );
+  return { status: "ok", records };
 }
 
 /**

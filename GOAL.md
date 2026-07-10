@@ -1,216 +1,249 @@
-# v2.6 Goal: First Real Self-Development Session
+# Internal Supervisor Release Hardening Goal
 
-Current task: connect the existing v2 terminal supervisor to one real NormProof self-development session without adding repair delivery, repair execution, repair-result intake, or final proof.
+Current task: make the manifest-driven terminal supervisor reliable for daily internal use before packet delivery, repair result intake, or proof integration.
 
 GOAL.md is immutable task input.
 Do not edit GOAL.md.
-Complete the phases in order.
-After each phase passes its checks, read GOAL.md again before starting the next phase.
+Complete the stages in the listed order.
+After each stage passes its checks, read GOAL.md again before starting the next stage.
+Do not mix later-stage work into an earlier stage.
 Commit the completed work only after every final check passes.
 
 ## Product outcome
 
-The completed work must support this real internal flow:
+The completed internal workflow must support:
 
-task manifest
-→ task packet
-→ attach terminal agent
+manifest input
+→ validated task record
+→ child process started in the declared workspace
+→ exclusive run session
+→ restored durable session state
 → checkpoint
 → allowlisted verification
 → gate
-→ optional repair packet storage
-→ session exit
+→ controlled exit
+→ later attach with restored status
 
-The run must use the real NormProof workspace, real git state, real verification commands, and the existing v2 runtime stores.
-
-The session remains a process workflow only.
-It must not write verdict.json or ledger.json.
-It must not claim final proof.
+The workflow remains an internal process-record surface.
 
 ## Global boundaries
 
-- Preserve all current public v2 packet shapes.
-- Do not modify src/contracts/v2.
-- Do not modify proof behavior in src/core or src/engine.
+- Preserve all current control commands and public packet shapes.
+- Preserve existing proof behavior and proof artifact ownership.
 - Do not change RunInputs.
-- Do not add repair packet delivery.
-- Do not send task or repair packets to the child agent.
+- Do not send task packets or repair packets to the child process.
 - Do not add automatic repair execution.
-- Do not add repair-result intake.
-- Do not add completion-claim runtime handling.
+- Do not add repair result intake.
+- Do not add completion claim handling.
 - Do not add final checkpoint or final proof behavior.
 - Do not write verdict.json or ledger.json from the supervisor flow.
+- Do not make session, task, checkpoint, verification, gate, repair, lease, or dogfood data proof evidence.
 - Do not add dependencies.
-- Do not add package scripts.
+- Do not add a native terminal package.
 - Do not add a server, daemon, database, desktop surface, editor integration, or network service.
 - Do not create a second task manifest format.
-- Do not duplicate the existing task manifest parser.
-- Do not duplicate checkpoint, verification, gate, repair, path, revision, or JSON storage helpers.
-- Keep adapters responsible for input, lifecycle, child process control, and presentation.
+- Do not duplicate the existing manifest parser.
+- Do not duplicate checkpoint, verification, gate, repair, revision, contained-path, byte-limit, or JSON storage helpers.
+- Do not build a general locking framework.
+- Keep adapters responsible for input, child lifecycle, session projection, and presentation.
 - Keep runtime responsible for validated process-record construction and storage.
 - Keep policy responsible for repair decisions.
-- Keep all new task, session, checkpoint, verification, gate, repair, and meta files outside proof truth.
-- Keep file names short, stable, lowercase, and kebab-case.
-- Honor the reserved wording checks already enforced by the project.
+- Keep new source and test files short, lowercase, kebab-case, and owned by a durable capability.
+- Apply the naming restrictions already provided by the user to every file name and file body.
 - Do not create temporary planning documents.
 
 ## Allowed changes
 
-- GOAL.md only as the unchanged milestone input already written by the user
+- GOAL.md only as unchanged task input
+- src/adapters/cli-supervisor/**
 - src/runtime/agent-task/**
 - src/runtime/run-records/**
 - src/runtime/checkpoint/**
+- src/runtime/verification/**
+- src/runtime/agent-gate/**
 - src/runtime/agent-repair/**
-- src/adapters/cli-supervisor/**
-- src/policy/v2-repair/**
+- test/adapters/cli-supervisor/**
 - test/runtime/agent-task/**
 - test/runtime/run-records/**
 - test/runtime/checkpoint/**
+- test/runtime/verification/**
+- test/runtime/agent-gate/**
 - test/runtime/agent-repair/**
-- test/adapters/cli-supervisor/**
-- test/policy/v2-repair/**
 - test/structure.test.ts
-- test/docs/v2-planning-docs.test.ts
+- test/docs/**
 - README.md
 - STRUCTURE.md
-- docs/architecture/current-implementation-system-map.md
-- docs/architecture/normproof-v2-plan/**
+- docs/architecture/**
+- docs/runbooks/**
 - docs/dogfood/runs/**
+- examples/internal-supervisor/**
 
 ## Do not modify
 
-- src/contracts/v2/**
-- src/core/**
-- src/engine/**
-- src/contracts/sidecar/**
-- src/runtime/check-run.ts
-- src/runtime/sidecar-check-run.ts
-- src/manifest/task-manifest.ts
-- package.json
-- norm-packs/**
-- norm-sources/**
-- examples/**
-- docs/releases/**
-- docs/runbooks/**
+- Public packet contracts
+- Proof core
+- Proof engine
+- The existing task manifest parser
+- Norm packs
+- Norm sources
+- Existing release records
+- Existing benchmark expectations
+- Package scripts
+- Dependencies
 
-## Phase 1: Task Packet Runtime
+## Stage: Workspace and Child Argument Correctness
 
-Create a narrow v2 task runtime that converts the existing TaskManifest object into the existing v2 task_packet contract.
+Goals:
+
+- Ensure the child process always works in the manifest workspace.
+- Keep child arguments opaque after the command separator.
+- Align workspace preflight with workspace revision behavior.
+- Prevent unsupported manifest semantics from creating false safety expectations.
+
+Requirements:
+
+- Parse supervisor options only before the first command separator.
+- Treat every argument after the separator as opaque child input.
+- A child argument named --manifest must remain valid child input.
+- Pass the validated workspace root as the child process working directory.
+- Preserve the current environment unless an existing safety rule requires filtering.
+- Resolve the physical workspace path before child spawn.
+- Use git to resolve the actual top-level working tree.
+- Require the declared workspace to equal that top-level directory.
+- Reject a repository subdirectory until explicit subdirectory semantics exist.
+- Reject a workspace outside the manifest boundary.
+- Perform every workspace and manifest check before child spawn.
+- Keep the existing exact-byte manifest hash.
+- Continue applying allowed and forbidden path declarations.
+- Reject mutation-disabled tasks because the current child process is not sandboxed.
+- Reject read-only task modes for this internal coding workflow.
+- Reject include patterns, exclude patterns, norm profile selection, or enforcement selection while their runtime meaning is not implemented.
+- Return unsupported_manifest_feature for unsupported manifest fields.
+- Print only compact applied configuration data.
+- Do not print raw manifest text or secrets.
+
+Required tests:
+
+- Starting from a directory outside the workspace still starts the child inside the workspace.
+- The child sees the declared workspace as its current directory.
+- A child --manifest argument remains untouched.
+- Multiple separators are preserved inside child arguments after the first separator.
+- A repository subdirectory is rejected before child spawn.
+- A non-git workspace is rejected before child spawn.
+- A mutation-disabled task is rejected before child spawn.
+- A read-only task mode is rejected before child spawn.
+- Each unsupported manifest field fails before child spawn.
+- Existing supported manifests continue to work.
+
+Stage checks:
+
+- npm run typecheck
+- npm test -- test/adapters/cli-supervisor/
+- npm test -- test/runtime/agent-task/
+- npm test -- test/runtime/checkpoint/
+
+Stop after these checks pass.
+Read GOAL.md again before the next stage.
+
+## Stage: Exclusive Run Session
+
+Goals:
+
+- Prevent two active supervisors from mutating one run concurrently.
+- Recover abandoned local session ownership safely.
+- Keep ownership data outside proof truth.
 
 Suggested structure:
 
-- src/runtime/agent-task/task-packet-builder.ts
-- src/runtime/agent-task/task-store.ts
-- src/runtime/agent-task/task-meta.ts
-- src/runtime/agent-task/index.ts
+- src/adapters/cli-supervisor/session-lease.ts
+- test/adapters/cli-supervisor/session-lease.test.ts
 
 Requirements:
 
-- Reuse parseTaskManifest from the existing manifest module.
-- Compute the task manifest SHA-256 hash from the exact manifest bytes.
-- Use manifest.taskId as runId only when it is a valid compact id.
-- Use manifest.goal as the task goal.
-- Use manifest.mode as the task domain.
-- Use constraints.allowedPaths as allowed mutation paths.
-- Use constraints.forbiddenPaths as forbidden mutation paths.
-- Derive deterministic compact verification command ids from canonical argv arrays.
-- Identical argv arrays must produce the same command id.
-- Different argv arrays must not silently share one command id.
-- Keep the command-id mapping in validated internal task meta.
-- Put required verification command ids in requiredEvidenceIds when verification.required is true.
-- Put all derived command ids in allowedVerificationCommands.
-- Use one stable completion rule stating that completion cannot be claimed until the gate and final proof pass.
-- Validate the task packet with the existing v2 validator.
-- Store the packet under task/task-packet.json.
-- Store internal data under task/meta.json.
-- Internal meta must contain runId, manifestHash, command mapping, createdAt, and false proof flags.
-- Do not store the raw manifest body in packet or meta.
-- Detect packet-only and meta-only partial states.
-- An existing matching task record may be reused.
-- An existing task record with a different manifest hash must fail with task_conflict.
-- Task packet and task meta remain non-proof process records.
+- Store one active session lease under the run directory.
+- Create the lease with exclusive file creation.
+- The lease must contain runId, sessionId, processId, hostName, startedAt, leaseToken, proofEvidence false, and proofTruth false.
+- Validate lease data before use.
+- A live lease on the same host must return run_in_use.
+- A lease from another host must fail closed.
+- An abandoned lease on the same host may be recovered only when its process is definitely absent.
+- Do not infer process absence from elapsed time alone.
+- Lease release must verify the lease token before deletion.
+- One process must never delete another process lease.
+- Acquire the lease before child spawn.
+- Release the lease after normal exit, child launch failure, supervisor failure, terminal close, or handled process signal.
+- Keep lease acquisition and release idempotent.
+- Do not expose lease helpers through broad public exports.
+- Do not use lease data as proof evidence.
 
 Required tests:
 
-- valid manifest builds a valid task packet.
-- deterministic command ids remain stable.
-- distinct commands receive distinct ids.
-- required evidence ids match required verification commands.
-- optional verification produces no required verification evidence ids.
-- invalid task id writes nothing.
-- invalid manifest hash writes nothing.
-- packet and meta mismatch fails closed.
-- packet-only and meta-only states fail closed.
-- repeated initialization with the same manifest is idempotent.
-- repeated initialization with changed manifest bytes returns task_conflict.
-- raw manifest text is absent from packet and meta.
+- The first session acquires the lease.
+- A second live session for the same run is rejected.
+- A lease from another host is rejected.
+- An abandoned local lease is recovered.
+- A mismatched lease token cannot release the lease.
+- Child launch failure releases the acquired lease.
+- Normal exit releases the lease.
+- Repeated cleanup is safe.
+- No lease remains after a completed test session.
 
-Phase checks:
+Stage checks:
 
 - npm run typecheck
-- npm test -- test/runtime/agent-task/
+- npm test -- test/adapters/cli-supervisor/
 - npm test -- test/runtime/run-records/
-- npm test -- test/contracts/v2-agent-protocol.test.ts
 
 Stop after these checks pass.
-Read GOAL.md again before Phase 2.
+Read GOAL.md again before the next stage.
 
-## Phase 2: Internal Attach Entry
+## Stage: Durable Session Projection
 
-Add a narrow internal command entry for the existing terminal supervisor.
+Goals:
 
-Suggested files:
+- Rebuild in-memory status from validated process records.
+- Make a later attach accurately describe prior run activity.
+- Keep stored records as the only durable source.
 
-- src/adapters/cli-supervisor/cli.ts
-- src/adapters/cli-supervisor/task-input.ts
-- src/adapters/cli-supervisor/session-start.ts
+Suggested structure:
 
-Required invocation shape:
-
-tsx src/adapters/cli-supervisor/cli.ts --manifest path/to/task.json -- agent-command agent-arg
+- src/adapters/cli-supervisor/session-restore.ts
+- test/adapters/cli-supervisor/session-restore.test.ts
 
 Requirements:
 
-- Parse argv without a shell string.
-- Require exactly one manifest option.
-- Require a child agent argv after the separator.
-- Read and parse the existing task manifest.
-- Resolve a relative manifest workspace from the manifest file directory.
-- Require the workspace to exist and be a git workspace.
-- Require manifest.taskId to be a valid v2 run id.
-- Derive runRoot as workspace/.normproof/runs/runId.
-- Initialize or load the task packet record before spawning the child agent.
-- Build the verification allowlist from task meta command mappings.
-- Use the task packet required evidence ids for gate execution.
-- Pass the real manifest hash, workspace, runRoot, allowlist, path policy, and required evidence ids into the existing supervisor.
-- Print a compact startup summary containing run id, workspace, runRoot, task packet path, and verification command ids.
-- Do not print raw manifest text.
-- Do not print secrets.
-- Do not forward NormProof control commands to the child process.
-- Preserve the existing supervisor control commands and output meaning.
-- Return a controlled nonzero process status for invalid input, task conflict, unsafe paths, child launch failure, or unexpected session failure.
-- Do not add a package script in this milestone.
-- Do not describe this internal entry as an external release.
+- Load the stored task record before session creation.
+- Reuse existing validated readers for checkpoint, verification, gate, and repair records.
+- Do not read raw output bodies during restoration.
+- Rebuild checkpoint count from validated checkpoint records.
+- Restore the latest checkpoint id and created time.
+- Restore the latest verification command id.
+- Restore the latest gate status.
+- Restore the latest repair packet id when present.
+- Use stable created time and id ordering from existing helpers.
+- Fail before child spawn when a durable record is invalid, partial, mismatched, or belongs to another run.
+- Restoration must not write or alter process records.
+- Session state must remain an in-memory projection.
+- Status output must distinguish restored durable state from live child state.
+- Preserve proofArtifactsWritten as false.
 
 Required tests:
 
-- valid manifest starts the existing supervisor with derived configuration.
-- relative workspace resolution is deterministic.
-- missing manifest fails before child spawn.
-- invalid manifest fails before child spawn.
-- invalid task id fails before child spawn.
-- missing child argv fails before child spawn.
-- task conflict fails before child spawn.
-- startup summary lists derived verification command ids.
-- child launch failure is controlled.
-- control lines remain hidden from child stdin.
-- normal agent input still passes through.
-- clean exit preserves the existing behavior.
+- A fresh run restores an empty process state.
+- A run with checkpoints restores the correct count and latest checkpoint.
+- A run with verification restores the latest command id.
+- A run with gate and repair records restores their latest values.
+- Stable ordering is deterministic.
+- Invalid checkpoint data prevents child spawn.
+- Invalid verification data prevents child spawn.
+- Invalid gate data prevents child spawn.
+- Invalid repair data prevents child spawn.
+- Restoration writes no files.
+- Reattach status matches the stored run.
 
-Phase checks:
+Stage checks:
 
 - npm run typecheck
-- npm test -- test/runtime/agent-task/
 - npm test -- test/adapters/cli-supervisor/
 - npm test -- test/runtime/checkpoint/
 - npm test -- test/runtime/verification/
@@ -218,120 +251,205 @@ Phase checks:
 - npm test -- test/runtime/agent-repair/
 
 Stop after these checks pass.
-Read GOAL.md again before Phase 3.
+Read GOAL.md again before the next stage.
 
-## Phase 3: Session Safety Corrections
+## Stage: Controlled Shutdown and Signal Handling
 
-Close the two remaining session-level correctness gaps before dogfood use.
+Goals:
 
-### Run directory rules
+- Ensure exit never waits forever for a child that ignores closed input.
+- Ensure process signals clean up the child and session lease.
+- Keep shutdown behavior deterministic and testable.
 
-- Reject runRoot when it equals workspaceRoot.
-- Require the supervisor runRoot chain under workspaceRoot to use ordinary directories.
-- Reject symbolic-link path segments between workspaceRoot and runRoot even when they point back inside workspaceRoot.
-- Keep existing physical and lexical containment checks.
-- Compute ignored workspace paths from the accepted ordinary runRoot location.
-- Do not allow NormProof process records to make the active workspace appear stale.
+Suggested structure:
 
-### Stale repair behavior
+- src/adapters/cli-supervisor/shutdown.ts
+- test/adapters/cli-supervisor/shutdown.test.ts
 
-- Detect workspace_revision_stale in the latest gate obligations.
-- Do not build a misleading repair packet for that state.
-- Return a controlled checkpoint_refresh_required result.
-- The human message must instruct the user to create a new checkpoint, rerun required verification, and run the gate again.
-- Do not add a new public repair instruction kind.
-- Do not modify the repair_packet contract.
-- Do not write a repair packet or repair meta for this failure.
-- Keep normal missing-evidence and failed-verification repair packet behavior unchanged.
+Requirements:
+
+- Keep one idempotent shutdown sequence.
+- On the exit control command, stop accepting new user input.
+- Close child stdin first.
+- Wait for a bounded grace interval.
+- Send a normal termination signal when the child remains active.
+- Wait for a second bounded interval.
+- Force termination only when the child still remains active.
+- Record whether the child exited normally, by signal, or after forced termination.
+- Ensure wait always settles.
+- Handle process interruption and termination signals through the same shutdown sequence.
+- Remove installed signal handlers when the session ends.
+- Clear all shutdown timers.
+- Release the session lease after child settlement.
+- Keep dispose idempotent.
+- Preserve current child error behavior.
+- Preserve serialized control command handling.
+- Do not forward supervisor control lines to the child.
 
 Required tests:
 
-- runRoot equal to workspaceRoot is rejected.
-- a symbolic-link segment inside the runRoot chain is rejected.
-- an ordinary derived runRoot is accepted.
-- process-record writes do not make the workspace stale.
-- workspace_revision_stale returns checkpoint_refresh_required.
-- stale workspace produces no repair packet or repair meta.
-- missing verification still produces the existing repair instruction.
-- failed verification still produces the existing repair instruction.
+- A child that exits after stdin close ends normally.
+- A child that ignores stdin close receives normal termination.
+- A child that ignores normal termination receives forced termination.
+- wait settles in every shutdown case.
+- Repeated exit requests start only one shutdown sequence.
+- Repeated dispose calls are safe.
+- An interruption signal cleans up child and lease.
+- A termination signal cleans up child and lease.
+- No signal listener or timer remains after completion.
+- A child error followed by close remains failed.
 
-Phase checks:
+Stage checks:
 
 - npm run typecheck
-- npm test -- test/runtime/run-records/
-- npm test -- test/runtime/checkpoint/
-- npm test -- test/runtime/agent-repair/
-- npm test -- test/policy/v2-repair/
 - npm test -- test/adapters/cli-supervisor/
 
 Stop after these checks pass.
-Read GOAL.md again before Phase 4.
+Read GOAL.md again before the next stage.
 
-## Phase 4: First Real Self-Development Session
+## Stage: Verification Command Usability
 
-Run the new internal attach entry against the actual NormProof workspace.
+Goals:
+
+- Keep full deterministic command ids in stored records.
+- Make manual command selection practical.
+
+Requirements:
+
+- Display each allowlisted command with a short session-local numeric alias.
+- Keep the full deterministic command id visible.
+- Accept either the full command id or its numeric alias in the verification control command.
+- Resolve aliases only in the adapter.
+- Pass only the full command id into runtime.
+- Never store numeric aliases in packets, meta, session records, or verification directories.
+- Alias order must follow the validated task command mapping.
+- Status output must display the alias mapping.
+- Unknown or out-of-range aliases must fail without command execution.
+- Existing full-id command syntax must remain unchanged.
+
+Required tests:
+
+- Startup output shows numeric aliases and full ids.
+- A numeric alias executes the expected command.
+- A full id still executes the expected command.
+- Alias order is deterministic.
+- An unknown alias executes nothing.
+- An out-of-range alias executes nothing.
+- Stored verification data contains only the full id.
+- Reattach rebuilds the same alias mapping from task meta.
+
+Stage checks:
+
+- npm run typecheck
+- npm test -- test/adapters/cli-supervisor/
+- npm test -- test/runtime/verification/
+- npm test -- test/runtime/agent-task/
+
+Stop after these checks pass.
+Read GOAL.md again before the next stage.
+
+## Stage: Real Coding Agent Session
+
+Run a second real internal dogfood session.
 
 Session requirements:
 
 - Use the real project workspace.
-- Use a real task manifest parsed by the existing parser.
-- Use a unique compact run id.
-- Use an actual local interactive child process.
-- Do not claim that the child process performed the source changes.
-- Create a real checkpoint from the current git state.
-- Run real allowlisted verification commands through the supervisor.
-- Include npm run typecheck.
-- Include at least one focused v2 test command.
-- Build a real gate from those verification records.
-- Store a repair packet only when the real gate requires one.
+- Start the supervisor from a directory outside the workspace.
+- Use a real installed coding agent command that supports piped standard input and output.
+- Do not use the echo fixture as the authoritative child.
+- Do not hardcode machine-specific paths or credentials in committed files.
+- Give the child one small bounded task within allowed paths.
+- The child must make or propose an actual project change.
+- Review the child change before keeping it.
+- Use numeric verification aliases during the session.
+- Create a checkpoint.
+- Run all required verification commands.
+- Build a gate.
 - Exit through the supervisor command.
-- Confirm the run contains task, checkpoint, observation, verification, gate, and optional repair process records as appropriate.
-- Confirm the run contains no verdict.json and no ledger.json.
-- Confirm raw diff and command output are not embedded in compact packets or meta.
-- Do not commit the generated .normproof run directory.
+- Start a second attach after exit.
+- Confirm restored status matches durable records.
+- Attempt a concurrent attach while the first session is active and confirm run_in_use.
+- Confirm the child current directory matches the declared workspace.
+- Confirm no task packet or repair packet was sent to the child.
+- Confirm no repair was automatically executed.
+- Confirm no proof artifacts were written.
+- Remove generated run data before commit.
+- Do not commit local agent configuration, credentials, caches, or transcripts.
 
 Create:
 
-- docs/dogfood/runs/2026-07-10-v2-first-session.md
+- docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md
 
 The dogfood record must include:
 
-- task summary.
-- run id.
-- manifest hash.
-- child process description.
-- commands entered.
-- verification command-id mapping.
-- checkpoint ids.
-- verification record ids.
-- gate id and status.
-- repair packet id when present.
-- controlled failures encountered.
-- usability findings.
-- architecture findings.
-- confirmation that no proof artifacts were written.
-- confirmation that agent output and process records were not treated as proof.
-- exact checks executed after the session.
+- task summary
+- run id
+- manifest hash
+- child command category
+- workspace launch location
+- confirmed child working directory
+- command alias mapping
+- checkpoint ids
+- verification record ids
+- gate id and status
+- restored session state
+- concurrent attach result
+- shutdown result
+- controlled failures
+- terminal compatibility findings
+- usability findings
+- architecture findings
+- confirmation that no proof artifacts were written
+- confirmation that agent output and process records were not treated as proof
+- exact checks executed after the session
 
-Do not fabricate a successful state.
-Record the actual observed outcome.
+Do not fabricate compatibility or success.
+If the selected child requires full terminal control, record that limitation and use another installed pipe-compatible coding agent for the authoritative session.
+Do not add a terminal dependency in this task.
 
-## Documentation alignment
+## Stage: Internal Usage Surface
 
-Update active documents to reflect the implemented state:
+Goals:
 
-- README.md must no longer say the v2 supervisor is only planned.
-- The product definition must mark task packet initialization and the first internal session as implemented.
-- The development plan must mark v2.6 complete only after the dogfood record exists.
-- The current implementation map must distinguish the internal attach entry from a future stable external release.
-- STRUCTURE.md must record the new agent-task ownership.
-- Repair delivery, automatic execution, repair-result intake, completion-claim handling, self-directed execution, and final proof must remain marked unimplemented.
+- Make the internal workflow repeatable without presenting it as an external product release.
+- Keep documentation aligned with actual behavior.
 
-Documentation must not present the dogfood session as final proof or as an external release.
+Create or update:
+
+- README.md
+- STRUCTURE.md
+- docs/architecture/current-implementation-system-map.md
+- docs/architecture terminal supervisor material
+- docs/runbooks/internal-supervisor.md
+- examples/internal-supervisor/task.json
+- examples/internal-supervisor/README.md
+
+Requirements:
+
+- Document the exact internal invocation.
+- Document that the child starts in the manifest workspace.
+- Document supported manifest fields.
+- Document rejected manifest fields.
+- Document numeric verification aliases.
+- Document session ownership and abandoned lease handling.
+- Document controlled shutdown behavior.
+- Document reattach and durable status restoration.
+- Document the current line-oriented terminal limitation.
+- Document that full terminal control is not promised.
+- Keep task and repair delivery marked unimplemented.
+- Keep automatic repair marked unimplemented.
+- Keep repair result intake marked unimplemented.
+- Keep completion claim handling marked unimplemented.
+- Keep final proof marked unimplemented.
+- Keep verdict.json and ledger.json as proof-owned artifacts.
+- Do not describe process records, agent output, gate status, lease data, or dogfood records as proof.
+- Keep the direct internal command entry.
+- Do not add a package script or external command alias in this task.
 
 ## Final verification
 
-Run all of the following after the real session and documentation updates:
+Run:
 
 - npm run typecheck
 - npm test -- test/runtime/agent-task/
@@ -340,10 +458,9 @@ Run all of the following after the real session and documentation updates:
 - npm test -- test/runtime/verification/
 - npm test -- test/runtime/agent-gate/
 - npm test -- test/runtime/agent-repair/
-- npm test -- test/policy/v2-repair/
 - npm test -- test/adapters/cli-supervisor/
 - npm test -- test/structure.test.ts
-- npm test -- test/docs/v2-planning-docs.test.ts
+- npm test -- test/docs/
 - npm test
 - npm run benchmark:run
 - npm run benchmark:cross-domain
@@ -351,17 +468,24 @@ Run all of the following after the real session and documentation updates:
 
 Completion requirements:
 
-- Confirm all four phases were completed in order.
-- Confirm GOAL.md was read again before each new phase.
-- Confirm GOAL.md was not edited after the task began.
-- Confirm the existing task manifest parser was reused.
-- Confirm public v2 packet shapes remain unchanged.
-- Confirm package.json remains unchanged.
-- Confirm no dependency was added.
-- Confirm no repair packet was sent to the child agent.
-- Confirm no repair was automatically executed.
+- Confirm every stage was completed in order.
+- Confirm GOAL.md was read again before every new stage.
+- Confirm GOAL.md was not edited after work began.
+- Confirm child arguments after the separator remain opaque.
+- Confirm the child always starts in the declared workspace.
+- Confirm unsupported manifest semantics fail before child spawn.
+- Confirm only one active supervisor may own a run.
+- Confirm abandoned local ownership can be recovered safely.
+- Confirm reattach restores durable status.
+- Confirm exit and process signals cannot leave a hanging child.
+- Confirm numeric aliases never enter stored records.
+- Confirm the real coding agent dogfood is documented accurately.
+- Confirm public packet shapes remain unchanged.
+- Confirm proof behavior remains unchanged.
+- Confirm package scripts and dependencies remain unchanged.
+- Confirm no task or repair packet was delivered.
+- Confirm no automatic repair was executed.
 - Confirm no repair result was admitted.
 - Confirm no completion claim was processed.
 - Confirm no verdict.json or ledger.json was written by the supervisor flow.
-- Confirm the first real v2 self-development session is documented accurately.
-- Commit the completed work after every check passes.
+- Commit all completed changes after every final check passes.

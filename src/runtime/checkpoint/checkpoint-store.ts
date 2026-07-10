@@ -109,6 +109,10 @@ export type LoadCheckpointRecordResult =
       message: string;
     };
 
+export type LoadCheckpointRecordsResult =
+  | { status: "ok"; records: CheckpointRecord[] }
+  | { status: "failed"; reason: string; message: string };
+
 function isMissingFileError(error: unknown): boolean {
   return (
     typeof error === "object" &&
@@ -125,6 +129,13 @@ export async function loadCheckpointRecord(
 ): Promise<LoadCheckpointRecordResult> {
   try {
     const record = await readCheckpointRecord(runRoot, checkpointId);
+    if (record.checkpointId !== checkpointId) {
+      return {
+        status: "failed",
+        reason: "checkpoint_invalid",
+        message: `checkpoint ${checkpointId} does not match its record path`
+      };
+    }
     if (record.runId !== expectedRunId) {
       return {
         status: "failed",
@@ -147,6 +158,46 @@ export async function loadCheckpointRecord(
       message: `checkpoint ${checkpointId} is invalid or unreadable`
     };
   }
+}
+
+export async function loadCheckpointRecordsOrdered(
+  runRoot: string,
+  expectedRunId: string
+): Promise<LoadCheckpointRecordsResult> {
+  const { checkpointsDir } = checkpointStorePaths(runRoot);
+  let entries;
+  try {
+    await assertPhysicalPathContained(runRoot, checkpointsDir);
+    entries = await readdir(checkpointsDir, { withFileTypes: true });
+  } catch (error) {
+    if (isMissingFileError(error)) return { status: "ok", records: [] };
+    return {
+      status: "failed",
+      reason: "checkpoint_invalid",
+      message: "checkpoint directory is invalid or unreadable"
+    };
+  }
+  if (entries.some((entry) => !entry.isFile() || !entry.name.endsWith(".json"))) {
+    return {
+      status: "failed",
+      reason: "checkpoint_invalid",
+      message: "checkpoint directory has an invalid layout"
+    };
+  }
+  const records: CheckpointRecord[] = [];
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    const checkpointId = entry.name.replace(/\.json$/, "");
+    const loaded = await loadCheckpointRecord(runRoot, checkpointId, expectedRunId);
+    if (loaded.status !== "ok") return loaded;
+    records.push(loaded.record);
+  }
+  records.sort((a, b) =>
+    compareCreatedAtAndId(
+      { createdAt: a.createdAt, id: a.checkpointId },
+      { createdAt: b.createdAt, id: b.checkpointId }
+    )
+  );
+  return { status: "ok", records };
 }
 
 /**

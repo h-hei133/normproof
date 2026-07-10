@@ -72,7 +72,7 @@ describe("cli-supervisor verification and gate", () => {
     });
 
     await waitFor(() => collected.text().includes("echo-agent ready"));
-    await attached.writeUserLine("/np verify typecheck");
+    await attached.writeUserLine("/np verify 1");
     await waitFor(() => collected.text().includes("normproof verification stored"));
     expect(collected.text()).not.toContain("echo:/np verify");
 
@@ -86,6 +86,8 @@ describe("cli-supervisor verification and gate", () => {
     if (loaded.status !== "ok") return;
     const packet = validateVerificationResult(loaded.records[0]!.packet);
     expect(packet.exitCode).toBe(0);
+    expect(packet.commandId).toBe("typecheck");
+    expect(existsSync(join(runRoot, "verification", "1"))).toBe(false);
 
     await attached.writeUserLine("/np gate");
     await waitFor(() => collected.text().includes("normproof gate result stored"));
@@ -96,11 +98,41 @@ describe("cli-supervisor verification and gate", () => {
     await attached.writeUserLine("/np status");
     await waitFor(() => collected.text().includes("lastVerificationId=typecheck"));
     expect(collected.text()).toContain("lastGateStatus=continue_allowed");
+    expect(collected.text()).toContain("verificationAliases=1=typecheck");
 
     expect(existsSync(join(workspace, "verdict.json"))).toBe(false);
     expect(existsSync(join(workspace, "ledger.json"))).toBe(false);
     attached.dispose();
   }, 30000);
+
+  it("rejects unknown numeric aliases without executing or storing a command", async () => {
+    const workspace = await createGitWorkspace();
+    const output = new PassThrough();
+    const collected = collect(output);
+    const attached = attachSupervisor({
+      agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
+      runId: "run_alias_unknown",
+      workspaceRoot: workspace,
+      taskManifestHash: HASH,
+      verification: {
+        allowlist: {
+          commands: [{ commandId: "typecheck", argv: ["node", "-e", "process.exit(0)"] }]
+        },
+        requiredEvidenceIds: ["typecheck"]
+      },
+      io: { input: new PassThrough(), output }
+    });
+    await waitFor(() => collected.text().includes("echo-agent ready"));
+    for (const alias of ["0", "2", "999"]) {
+      await attached.writeUserLine(`/np verify ${alias}`);
+      await waitFor(() => collected.text().includes(`unknown_command_alias=${alias}`));
+    }
+    const runRoot = join(workspace, ".normproof", "runs", "run_alias_unknown");
+    expect(existsSync(join(runRoot, "verification"))).toBe(false);
+    expect(existsSync(join(runRoot, "checkpoints"))).toBe(false);
+    expect(attached.getSession().lastVerificationId).toBeNull();
+    attached.dispose();
+  }, 20000);
 
   it("returns controlled error for unknown verify id without writing verification checkpoints", async () => {
     const workspace = await createGitWorkspace();

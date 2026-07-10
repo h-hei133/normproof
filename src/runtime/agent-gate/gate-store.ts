@@ -363,10 +363,10 @@ export async function loadLatestGateRecord(
 ): Promise<LoadLatestGateRecordResult> {
   const runRoot = resolve(runRootInput);
   const gateDir = resolveContainedRecordPath(runRoot, "gate");
-  let entries: string[];
+  let entries;
   try {
     await assertPhysicalPathContained(runRoot, gateDir);
-    entries = await readdir(gateDir);
+    entries = await readdir(gateDir, { withFileTypes: true });
   } catch (error) {
     if (
       typeof error === "object" &&
@@ -380,9 +380,16 @@ export async function loadLatestGateRecord(
   }
 
   const gateIds = new Set<string>();
-  for (const name of entries) {
+  for (const entry of entries) {
+    if (!entry.isFile()) {
+      return { status: "failed", reason: "gate_meta_invalid", message: "gate directory has an invalid layout" };
+    }
+    const name = entry.name;
     if (name.endsWith(".meta.json")) gateIds.add(name.slice(0, -".meta.json".length));
     else if (name.endsWith(".json")) gateIds.add(name.slice(0, -".json".length));
+    else {
+      return { status: "failed", reason: "gate_meta_invalid", message: "gate directory has an invalid layout" };
+    }
   }
   if (gateIds.size === 0) return { status: "missing", reason: "gate_missing" };
 

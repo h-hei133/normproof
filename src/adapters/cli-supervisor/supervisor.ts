@@ -1,5 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { createInterface } from "node:readline";
+import { createInterface, type Interface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import type { PathPolicy } from "../../runtime/checkpoint/index.js";
 import { handleControlCommand } from "./command-handler.js";
@@ -9,10 +9,16 @@ import {
 } from "./control-actions.js";
 import { classifyInputLine } from "./input-classifier.js";
 import {
+  createShutdownController,
+  installShutdownSignalHandlers
+} from "./session-lifecycle/shutdown.js";
+import { buildVerificationAliases } from "./verification-control/aliases.js";
+import {
   createSession,
   markAgentExited,
   markAttached,
   markLaunchFailed,
+  type SessionProcessProjection,
   type SupervisorSession
 } from "./session.js";
 
@@ -25,7 +31,7 @@ export type SupervisorIo = {
 export type SpawnAgentFn = (
   command: string,
   args: string[],
-  options: { stdio: ["pipe", "pipe", "pipe"] }
+  options: { stdio: ["pipe", "pipe", "pipe"]; cwd?: string }
 ) => ChildProcessWithoutNullStreams;
 
 export type { VerificationConfig } from "./control-actions.js";
@@ -44,6 +50,7 @@ export type AttachSupervisorOptions = {
   pathPolicy?: PathPolicy;
   /** When set, enables /np verify and /np gate. */
   verification?: VerificationConfig;
+  processProjection?: SessionProcessProjection;
 };
 
 export type AttachedSupervisor = {
@@ -61,11 +68,12 @@ function writeLine(stream: Writable, text: string): void {
 function defaultSpawn(
   command: string,
   args: string[],
-  options: { stdio: ["pipe", "pipe", "pipe"] }
+  options: { stdio: ["pipe", "pipe", "pipe"]; cwd?: string }
 ): ChildProcessWithoutNullStreams {
   return spawn(command, args, {
     stdio: options.stdio,
-    env: process.env
+    env: process.env,
+    ...(options.cwd !== undefined ? { cwd: options.cwd } : {})
   }) as ChildProcessWithoutNullStreams;
 }
 
@@ -80,12 +88,15 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     throw new Error("agentCommand must be a non-empty string array");
   }
 
+  const verificationAliases = buildVerificationAliases(options.verification?.allowlist);
   let session = createSession({
     sessionId: options.sessionId,
     runId: options.runId,
     agentCommand: options.agentCommand,
     workspaceRoot: options.workspaceRoot,
-    runRoot: options.runRoot
+    runRoot: options.runRoot,
+    processProjection: options.processProjection,
+    verificationAliases
   });
 
   const spawnAgent = options.spawnAgent ?? defaultSpawn;
@@ -96,7 +107,9 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   let child: ChildProcessWithoutNullStreams | null = null;
   let inputClosed = false;
   let settled = false;
+  let disposed = false;
   let chain: Promise<void> = Promise.resolve();
+  let rl: Interface | null = null;
 
   let resolveWait!: (session: SupervisorSession) => void;
   const waitPromise = new Promise<SupervisorSession>((resolve) => {
@@ -104,20 +117,17 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   });
 
   const settle = (next: SupervisorSession): void => {
-    if (settled) {
-      if (session.status === "failed") {
-        return;
-      }
-      session = next;
-      return;
-    }
+    if (settled) return;
     settled = true;
     session = next;
     resolveWait(session);
   };
 
   try {
-    child = spawnAgent(command, args, { stdio: ["pipe", "pipe", "pipe"] });
+    child = spawnAgent(command, args, {
+      stdio: ["pipe", "pipe", "pipe"],
+      ...(options.workspaceRoot !== undefined ? { cwd: options.workspaceRoot } : {})
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     session = markLaunchFailed(session, message);
@@ -133,6 +143,44 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
 
   session = markAttached(session);
 
+  let removeSignalHandlers = (): void => undefined;
+  const shutdown = createShutdownController({
+    closeInput: () => {
+      try {
+        child?.stdin.end();
+      } catch {
+        // already closed
+      }
+    },
+    sendSignal: (signal) => {
+      try {
+        child?.kill(signal);
+      } catch {
+        // the bounded shutdown sequence still settles
+      }
+    },
+    onOutcome: (outcome) => {
+      inputClosed = true;
+      removeSignalHandlers();
+      if (outcome.kind === "failed") {
+        session = markLaunchFailed(session, outcome.error);
+      } else if (session.status !== "failed") {
+        session = markAgentExited(session, {
+          exitCode: outcome.exitCode,
+          signal: outcome.signal,
+          kind: outcome.kind
+        });
+      }
+      settle(session);
+      rl?.close();
+    }
+  });
+  removeSignalHandlers = installShutdownSignalHandlers((signal) => {
+    inputClosed = true;
+    void shutdown.request(signal);
+    rl?.close();
+  });
+
   child.stdout.on("data", (chunk: Buffer | string) => {
     options.io.output.write(chunk);
   });
@@ -141,26 +189,16 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   });
 
   child.on("error", (error) => {
-    session = markLaunchFailed(session, error.message);
     writeLine(errorOutput, `normproof supervisor agent error: ${error.message}`);
-    settle(session);
+    shutdown.notifyChildFailure(error.message);
   });
 
-  child.on("close", (code) => {
-    if (session.status === "failed") {
-      settle(session);
-      return;
-    }
-    session = markAgentExited(session, code);
-    settle(session);
+  child.on("close", (code, signal) => {
+    shutdown.notifyChildExit(code, signal);
   });
 
   const processUserLine = async (line: string): Promise<void> => {
-    if (inputClosed || (settled && session.status !== "attached" && session.status !== "exiting")) {
-      if (session.status === "failed" || session.status === "exited") {
-        return;
-      }
-    }
+    if (inputClosed || settled) return;
 
     const classified = classifyInputLine(line);
     if (classified.kind === "control") {
@@ -169,7 +207,8 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
         runRoot: options.runRoot,
         taskManifestHash,
         pathPolicy: options.pathPolicy,
-        verification: options.verification
+        verification: options.verification,
+        verificationAliases
       });
       const result = handleControlCommand(session, classified, actionResults);
       session = result.session;
@@ -178,11 +217,8 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
       }
       if (result.shouldStopInput) {
         inputClosed = true;
-        try {
-          child?.stdin.end();
-        } catch {
-          // ignore double-close
-        }
+        void shutdown.request("exit");
+        rl?.close();
       }
       return;
     }
@@ -200,7 +236,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     return task;
   };
 
-  const rl = createInterface({
+  rl = createInterface({
     input: options.io.input,
     crlfDelay: Infinity
   });
@@ -210,12 +246,9 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   });
 
   rl.on("close", () => {
+    if (settled) return;
     inputClosed = true;
-    try {
-      child?.stdin.end();
-    } catch {
-      // ignore
-    }
+    void shutdown.request("input_close");
   });
 
   return {
@@ -225,10 +258,11 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
       await enqueueLine(line.endsWith("\n") ? line : `${line}\n`);
     },
     dispose: () => {
-      rl.close();
-      if (child && !child.killed) {
-        child.kill("SIGTERM");
-      }
+      if (disposed) return;
+      disposed = true;
+      inputClosed = true;
+      shutdown.dispose();
+      rl?.close();
     }
   };
 }

@@ -1,0 +1,175 @@
+import { existsSync } from "node:fs";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { PassThrough } from "node:stream";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  createShutdownController,
+  type ShutdownOutcome
+} from "../../../src/adapters/cli-supervisor/session-lifecycle/shutdown.js";
+import { startInternalAttach } from "../../../src/adapters/cli-supervisor/internal-attach/session-start.js";
+
+const execFileAsync = promisify(execFile);
+const roots: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+function controllerFixture(input: {
+  onCloseInput?: (notify: (code: number | null, signal: NodeJS.Signals | null) => void) => void;
+  onSignal?: (
+    signal: NodeJS.Signals,
+    notify: (code: number | null, childSignal: NodeJS.Signals | null) => void
+  ) => void;
+}) {
+  let controller!: ReturnType<typeof createShutdownController>;
+  let closeCount = 0;
+  const signals: NodeJS.Signals[] = [];
+  const outcomes: ShutdownOutcome[] = [];
+  controller = createShutdownController({
+    closeInput: () => {
+      closeCount += 1;
+      input.onCloseInput?.(controller.notifyChildExit);
+    },
+    sendSignal: (signal) => {
+      signals.push(signal);
+      input.onSignal?.(signal, controller.notifyChildExit);
+    },
+    onOutcome: (outcome) => outcomes.push(outcome),
+    graceMs: 5,
+    terminateMs: 5,
+    forceMs: 5
+  });
+  return { controller, signals, outcomes, closeCount: () => closeCount };
+}
+
+async function internalFixture(signal: "SIGINT" | "SIGTERM") {
+  const workspace = await mkdtemp(join(tmpdir(), `normproof-shutdown-${signal.toLowerCase()}-`));
+  roots.push(workspace);
+  await execFileAsync("git", ["init", "-q"], { cwd: workspace });
+  const manifestPath = join(workspace, "config", "task.json");
+  await mkdir(dirname(manifestPath), { recursive: true });
+  await writeFile(
+    manifestPath,
+    `${JSON.stringify({
+      version: "0.5",
+      taskId: `run_shutdown_${signal.toLowerCase()}`,
+      mode: "software-dev",
+      goal: "Exercise controlled signal shutdown.",
+      workspace: "..",
+      allowsMutation: true,
+      verification: { required: false, commands: [] }
+    }, null, 2)}\n`
+  );
+  const listenersBefore = new Set(process.listeners(signal));
+  const started = await startInternalAttach({
+    manifestPath,
+    agentCommand: [
+      process.execPath,
+      "-e",
+      "process.stdin.resume(); process.stdin.on('end', () => process.exit(0))"
+    ],
+    io: { input: new PassThrough(), output: new PassThrough() }
+  });
+  if (started.status !== "ok") throw new Error(started.message);
+  const installed = process.listeners(signal).find((listener) => !listenersBefore.has(listener));
+  if (!installed) throw new Error(`${signal} handler was not installed`);
+  return {
+    workspace,
+    started,
+    installed: installed as () => void,
+    listenerCountBefore: listenersBefore.size,
+    leasePath: join(
+      workspace,
+      ".normproof",
+      "runs",
+      `run_shutdown_${signal.toLowerCase()}`,
+      "session-lease.json"
+    )
+  };
+}
+
+describe("controlled supervisor shutdown", () => {
+  it("settles normally when the child exits after stdin close", async () => {
+    const f = controllerFixture({
+      onCloseInput: (notify) => queueMicrotask(() => notify(0, null))
+    });
+    await expect(f.controller.request("exit")).resolves.toEqual({
+      kind: "normal",
+      exitCode: 0,
+      signal: null
+    });
+    expect(f.signals).toEqual([]);
+    expect(f.controller.pendingTimerCount()).toBe(0);
+  });
+
+  it("sends normal termination when stdin close is ignored", async () => {
+    const f = controllerFixture({
+      onSignal: (signal, notify) => {
+        if (signal === "SIGTERM") queueMicrotask(() => notify(null, "SIGTERM"));
+      }
+    });
+    await expect(f.controller.request("exit")).resolves.toMatchObject({
+      kind: "signal",
+      signal: "SIGTERM"
+    });
+    expect(f.signals).toEqual(["SIGTERM"]);
+    expect(f.controller.pendingTimerCount()).toBe(0);
+  });
+
+  it("forces termination and settles when normal termination is ignored", async () => {
+    const f = controllerFixture({
+      onSignal: (signal, notify) => {
+        if (signal === "SIGKILL") queueMicrotask(() => notify(null, "SIGKILL"));
+      }
+    });
+    await expect(f.controller.request("exit")).resolves.toMatchObject({
+      kind: "forced",
+      signal: "SIGKILL"
+    });
+    expect(f.signals).toEqual(["SIGTERM", "SIGKILL"]);
+    expect(f.controller.pendingTimerCount()).toBe(0);
+  });
+
+  it("settles synthetically when a child never reports close", async () => {
+    const f = controllerFixture({});
+    await expect(f.controller.request("exit")).resolves.toMatchObject({
+      kind: "forced",
+      signal: "SIGKILL"
+    });
+    expect(f.controller.pendingTimerCount()).toBe(0);
+  });
+
+  it("runs one shutdown sequence for repeated requests and dispose calls", async () => {
+    const f = controllerFixture({
+      onCloseInput: (notify) => queueMicrotask(() => notify(0, null))
+    });
+    const first = f.controller.request("exit");
+    const second = f.controller.request("exit");
+    f.controller.dispose();
+    f.controller.dispose();
+    expect(await first).toEqual(await second);
+    expect(f.closeCount()).toBe(1);
+    expect(f.outcomes).toHaveLength(1);
+    expect(f.controller.pendingTimerCount()).toBe(0);
+  });
+
+  it.each(["SIGINT", "SIGTERM"] as const)(
+    "%s uses controlled shutdown and releases the session lease",
+    async (signal) => {
+      const f = await internalFixture(signal);
+      expect(existsSync(f.leasePath)).toBe(true);
+      f.installed();
+      const session = await f.started.attached.wait();
+      expect(session.status).toBe("exited");
+      expect(existsSync(f.leasePath)).toBe(false);
+      expect(process.listenerCount(signal)).toBe(f.listenerCountBefore);
+      f.started.attached.dispose();
+      f.started.attached.dispose();
+    }
+  );
+});

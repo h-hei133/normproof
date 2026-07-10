@@ -119,15 +119,17 @@ The internal release marker is `docs/releases/v1-internal.md`, and the recurring
 
 ## Internal v2 Supervisor
 
-The terminal-first proof sidecar and agent supervisor is implemented for internal use. The stable future entry direction remains `np attach <agent-cli>`; the current internal entry is:
+The terminal-first proof sidecar and agent supervisor is implemented for internal use. The stable future entry direction remains `np attach <agent-cli>`; the current direct internal entry is:
 
 ```bash
-tsx src/adapters/cli-supervisor/cli.ts --manifest path/to/task.json -- agent-command agent-arg
+tsx src/adapters/cli-supervisor/cli.ts --manifest examples/internal-supervisor/task.json -- agent-command agent-arg
 ```
 
-The internal flow initializes a task packet, attaches the existing supervisor, creates checkpoints, runs allowlisted verification, builds a gate, optionally stores a repair packet, and exits. It is not an external release and does not send task or repair packets to the child agent.
+The child starts in the physical git top-level declared by the manifest workspace. The internal flow exclusively owns the run, restores durable status on reattach, creates checkpoints, runs allowlisted verification through full ids or numeric aliases, builds a gate, optionally stores a repair packet, and uses bounded controlled shutdown. The current interface is line-oriented and pipe-based; full terminal control is not promised.
 
-Planning package: `docs/architecture/normproof-v2-plan/`. The first real internal session is recorded at `docs/dogfood/runs/2026-07-10-v2-first-session.md`. Proof truth surfaces remain `verdict.json` and `ledger.json`. Task records, checkpoints, verification results, gates, repair packets, preview output, and metadata are not proof truth.
+Use `examples/internal-supervisor/task.json` with `docs/runbooks/internal-supervisor.md`. The flow is not an external release. Task and repair delivery, automatic repair, repair-result intake, completion-claim handling, and final proof remain unimplemented.
+
+Planning package: `docs/architecture/normproof-v2-plan/`. The real coding-agent session is recorded at `docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md`. `verdict.json` and `ledger.json` remain proof-owned truth artifacts and are not written by this supervisor flow. Task records, session state, leases, checkpoints, observations, verification results, gate results, repair packets, hashes, meta files, agent output, and dogfood records are process records, not proof evidence or proof truth.
 
 ## Current Technical Solution Snapshot
 

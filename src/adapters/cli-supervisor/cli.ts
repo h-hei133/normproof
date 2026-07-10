@@ -8,13 +8,13 @@ export type InternalAttachArgs = {
 };
 
 export function parseInternalAttachArgs(argv: string[]): InternalAttachArgs {
-  const manifestCount = argv.filter((arg) => arg === "--manifest").length;
-  if (manifestCount !== 1) throw new Error("exactly one --manifest option is required");
   const separator = argv.indexOf("--");
   if (separator < 0 || argv.slice(separator + 1).length === 0) {
     throw new Error("child agent argv is required after --");
   }
   const options = argv.slice(0, separator);
+  const manifestCount = options.filter((arg) => arg === "--manifest").length;
+  if (manifestCount !== 1) throw new Error("exactly one --manifest option is required");
   if (options.length !== 2 || options[0] !== "--manifest" || options[1]?.length === 0) {
     throw new Error("usage: --manifest path/to/task.json -- agent-command agent-arg");
   }

@@ -1,0 +1,19 @@
+{
+  "version": "0.5",
+  "taskId": "internal-supervisor-example",
+  "mode": "controlled_mutation",
+  "goal": "Make one bounded project change and verify it.",
+  "workspace": "../..",
+  "allowsMutation": true,
+  "verification": {
+    "required": true,
+    "commands": [
+      ["npm", "run", "typecheck"],
+      ["npm", "test", "--", "test/adapters/cli-supervisor/"]
+    ]
+  },
+  "constraints": {
+    "allowedPaths": ["src/**", "test/**", "docs/**", "examples/**"],
+    "forbiddenPaths": [".git/**", ".normproof/**", "node_modules/**"]
+  }
+}

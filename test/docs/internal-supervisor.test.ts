@@ -1,0 +1,130 @@
+import { readFile } from "node:fs/promises";
+import { describe, expect, it } from "vitest";
+import { parseTaskManifest } from "../../src/manifest/task-manifest.js";
+
+const README_PATH = "README.md";
+const STRUCTURE_PATH = "STRUCTURE.md";
+const SYSTEM_MAP_PATH = "docs/architecture/current-implementation-system-map.md";
+const SUPERVISOR_ARCHITECTURE_PATH =
+  "docs/architecture/normproof-v2-plan/03-terminal-agent-supervisor.md";
+const RUNBOOK_PATH = "docs/runbooks/internal-supervisor.md";
+const EXAMPLE_PATH = "examples/internal-supervisor/task.json";
+const EXAMPLE_README_PATH = "examples/internal-supervisor/README.md";
+const DOGFOOD_PATH = "docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md";
+const INVOCATION =
+  "tsx src/adapters/cli-supervisor/cli.ts --manifest examples/internal-supervisor/task.json -- agent-command agent-arg";
+
+async function readText(path: string): Promise<string> {
+  return readFile(path, "utf8");
+}
+
+describe("internal supervisor usage surface", () => {
+  it("publishes a repeatable direct internal entry without adding a package script", async () => {
+    const [readme, runbook, exampleReadme, packageText] = await Promise.all([
+      readText(README_PATH),
+      readText(RUNBOOK_PATH),
+      readText(EXAMPLE_README_PATH),
+      readText("package.json")
+    ]);
+    const packageJson = JSON.parse(packageText) as { scripts: Record<string, string> };
+
+    expect(readme).toContain(INVOCATION);
+    expect(runbook).toContain(INVOCATION);
+    expect(exampleReadme).toContain(INVOCATION);
+    expect(Object.keys(packageJson.scripts).some((name) => name.includes("supervisor"))).toBe(false);
+  });
+
+  it("provides a supported manifest example", async () => {
+    const text = await readText(EXAMPLE_PATH);
+    const manifest = parseTaskManifest(text, EXAMPLE_PATH);
+
+    expect(manifest).toMatchObject({
+      version: "0.5",
+      taskId: "internal-supervisor-example",
+      mode: "controlled_mutation",
+      workspace: "../..",
+      allowsMutation: true,
+      verification: { required: true }
+    });
+    expect(manifest.verification.commands).toEqual([
+      ["npm", "run", "typecheck"],
+      ["npm", "test", "--", "test/adapters/cli-supervisor/"]
+    ]);
+    expect(manifest.constraints).toEqual({
+      allowedPaths: ["src/**", "test/**", "docs/**", "examples/**"],
+      forbiddenPaths: [".git/**", ".normproof/**", "node_modules/**"]
+    });
+    expect(manifest.normProfile).toBeUndefined();
+    expect(manifest.enforcementMode).toBeUndefined();
+    expect(manifest.constraints?.includePatterns).toBeUndefined();
+    expect(manifest.constraints?.excludePatterns).toBeUndefined();
+  });
+
+  it("documents manifest, ownership, restoration, aliases, and shutdown behavior", async () => {
+    const runbook = await readText(RUNBOOK_PATH);
+
+    for (const requiredText of [
+      "The child starts in the physical git top-level declared by `workspace`.",
+      "Arguments after the first `--` are passed to the child unchanged.",
+      "Supported manifest fields",
+      "Rejected manifest fields",
+      "`allowsMutation` must be `true`",
+      "`normProfile` and `enforcementMode`",
+      "`constraints.includePatterns` and `constraints.excludePatterns`",
+      "`/np verify 1`",
+      "Numeric aliases are adapter-only",
+      "session-lease.json",
+      "another host fails closed",
+      "definitely absent",
+      "Durable status restoration",
+      "close child stdin, wait for a bounded grace period, send `SIGTERM`, then send `SIGKILL`",
+      "line-oriented and pipe-based",
+      "Full terminal control",
+      "not promised"
+    ]) {
+      expect(runbook).toContain(requiredText);
+    }
+  });
+
+  it("keeps supervisor records and pending behavior outside proof truth", async () => {
+    const documents = await Promise.all([
+      readText(README_PATH),
+      readText(STRUCTURE_PATH),
+      readText(SYSTEM_MAP_PATH),
+      readText(SUPERVISOR_ARCHITECTURE_PATH),
+      readText(RUNBOOK_PATH)
+    ]);
+
+    for (const document of documents) {
+      expect(document).toContain("`verdict.json` and `ledger.json`");
+      expect(document).toMatch(/process records?[^.]*not proof|not proof[^.]*process records?/i);
+    }
+
+    for (const requiredText of [
+      "Task packet delivery is not implemented.",
+      "Repair packet delivery is not implemented.",
+      "Automatic repair execution is not implemented.",
+      "Repair result intake is not implemented.",
+      "Completion claim handling is not implemented.",
+      "Final proof is not implemented."
+    ]) {
+      expect(await readText(RUNBOOK_PATH)).toContain(requiredText);
+    }
+  });
+
+  it("links the accurate coding-agent dogfood record from current-state docs", async () => {
+    const [readme, structure, systemMap, dogfood] = await Promise.all([
+      readText(README_PATH),
+      readText(STRUCTURE_PATH),
+      readText(SYSTEM_MAP_PATH),
+      readText(DOGFOOD_PATH)
+    ]);
+
+    for (const document of [readme, structure, systemMap]) {
+      expect(document).toContain(DOGFOOD_PATH);
+      expect(document).not.toContain("2026-07-10-v2-first-session.md");
+    }
+    expect(dogfood).toContain("No `verdict.json` or `ledger.json` was written.");
+    expect(dogfood).toContain("The current supervisor remains line-oriented.");
+  });
+});

@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { stat, readFile } from "node:fs/promises";
+import { stat, readFile, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { promisify } from "node:util";
 import { requireCompactId } from "../../../contracts/v2/common.js";
@@ -11,7 +11,11 @@ import {
 import { resolveRunRoot } from "../../../runtime/checkpoint/index.js";
 import type { PathPolicy } from "../../../runtime/checkpoint/workspace-observation.js";
 import type { VerificationAllowlist } from "../../../runtime/verification/index.js";
-import { assertOrdinaryDirectoryPathContained } from "../../../runtime/run-records/record-paths.js";
+import {
+  assertOrdinaryDirectoryPathContained,
+  isWithinRoot
+} from "../../../runtime/run-records/record-paths.js";
+import type { TaskManifest } from "../../../manifest/task-manifest.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -31,13 +35,38 @@ export type LoadInternalTaskInputResult =
   | { status: "ok"; value: InternalTaskInput }
   | { status: "failed"; reason: string; message: string };
 
-async function requireGitWorkspace(workspaceRoot: string): Promise<void> {
-  const workspaceStat = await stat(workspaceRoot);
+function unsupportedManifestFeature(manifest: TaskManifest): string | null {
+  if (!manifest.allowsMutation) return "allowsMutation=false is unsupported for an unsandboxed child";
+  if (manifest.mode === "read_only" || manifest.mode === "no-mutation") {
+    return `mode=${manifest.mode} is unsupported for the internal coding workflow`;
+  }
+  if (manifest.normProfile !== undefined) return "normProfile selection is not implemented";
+  if (manifest.enforcementMode !== undefined) return "enforcementMode selection is not implemented";
+  if (manifest.constraints?.includePatterns !== undefined) {
+    return "constraints.includePatterns is not implemented";
+  }
+  if (manifest.constraints?.excludePatterns !== undefined) {
+    return "constraints.excludePatterns is not implemented";
+  }
+  return null;
+}
+
+async function resolveGitWorkspace(workspaceRoot: string, manifestPath: string): Promise<string> {
+  const physicalWorkspaceRoot = await realpath(workspaceRoot);
+  const workspaceStat = await stat(physicalWorkspaceRoot);
   if (!workspaceStat.isDirectory()) throw new Error("manifest workspace must be a directory");
-  const { stdout } = await execFileAsync("git", ["rev-parse", "--is-inside-work-tree"], {
-    cwd: workspaceRoot
+  const { stdout } = await execFileAsync("git", ["rev-parse", "--show-toplevel"], {
+    cwd: physicalWorkspaceRoot
   });
-  if (stdout.trim() !== "true") throw new Error("manifest workspace must be a git workspace");
+  const physicalTopLevel = await realpath(stdout.trim());
+  if (physicalTopLevel !== physicalWorkspaceRoot) {
+    throw new Error("manifest workspace must equal the git top-level working tree");
+  }
+  const physicalManifestPath = await realpath(manifestPath);
+  if (!isWithinRoot(physicalWorkspaceRoot, physicalManifestPath)) {
+    throw new Error("manifest must be contained by its declared workspace");
+  }
+  return physicalWorkspaceRoot;
 }
 
 export async function loadInternalTaskInput(manifestPathInput: string): Promise<LoadInternalTaskInputResult> {
@@ -57,12 +86,18 @@ export async function loadInternalTaskInput(manifestPathInput: string): Promise<
     return { status: "failed", reason: "invalid_manifest", message: String(error) };
   }
 
-  const workspaceRoot = resolve(
+  const unsupported = unsupportedManifestFeature(parsed.manifest);
+  if (unsupported !== null) {
+    return { status: "failed", reason: "unsupported_manifest_feature", message: unsupported };
+  }
+
+  const declaredWorkspaceRoot = resolve(
     isAbsolute(parsed.manifest.workspace) ? parsed.manifest.workspace : dirname(manifestPath),
     isAbsolute(parsed.manifest.workspace) ? "." : parsed.manifest.workspace
   );
+  let workspaceRoot: string;
   try {
-    await requireGitWorkspace(workspaceRoot);
+    workspaceRoot = await resolveGitWorkspace(declaredWorkspaceRoot, manifestPath);
   } catch (error) {
     return { status: "failed", reason: "invalid_workspace", message: String(error) };
   }

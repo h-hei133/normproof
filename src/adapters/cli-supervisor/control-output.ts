@@ -3,6 +3,7 @@ import type { StoreRepairPacketResult } from "../../runtime/agent-repair/index.j
 import type { CreateStoredCheckpointResult } from "../../runtime/checkpoint/index.js";
 import type { RunVerificationResult } from "../../runtime/verification/index.js";
 import type { SupervisorSession } from "./session.js";
+import { formatVerificationAliases } from "./verification-control/aliases.js";
 
 export const SUPPORTED_COMMANDS =
   "/np status, /np checkpoint, /np verify <commandId>, /np gate, /np repair, /np exit";
@@ -49,12 +50,16 @@ export function renderStatus(session: SupervisorSession): string {
     `sessionId=${session.sessionId}`,
     `runId=${session.runId}`,
     `status=${session.status}`,
+    `liveSessionStatus=${session.status}`,
+    `durableStateRestored=${session.durableStateRestored}`,
     `checkpointCount=${session.checkpointCount}`,
     `lastCheckpoint=${session.lastCheckpoint?.id ?? "none"}`,
     `lastCheckpointStored=${session.lastCheckpoint?.stored ?? false}`,
     `lastVerificationId=${session.lastVerificationId ?? "none"}`,
     `lastGateStatus=${session.lastGateStatus ?? "none"}`,
     `lastRepairPacketId=${session.lastRepairPacketId ?? "none"}`,
+    `childExitKind=${session.childExitKind ?? "none"}`,
+    `verificationAliases=${formatVerificationAliases(session.verificationAliases) || "none"}`,
     `proofArtifactsWritten=${session.proofArtifactsWritten}`,
     "note=session state, checkpoints, verification, gate, and repair records are process records, not proof truth"
   ].join("\n");

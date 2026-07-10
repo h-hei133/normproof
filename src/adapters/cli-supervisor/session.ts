@@ -23,13 +23,28 @@ export type SupervisorSession = {
   lastControlMessage: string | null;
   lastError: string | null;
   agentExitCode: number | null;
+  agentExitSignal: NodeJS.Signals | null;
+  childExitKind: "normal" | "signal" | "forced" | null;
   proofArtifactsWritten: false;
   workspaceRoot: string | null;
   runRoot: string | null;
   lastVerificationId: string | null;
   lastGateStatus: string | null;
   lastRepairPacketId: string | null;
+  durableStateRestored: boolean;
+  verificationAliases: Array<{ alias: number; commandId: string }>;
 };
+
+export type SessionProcessProjection = Pick<
+  SupervisorSession,
+  | "checkpointCount"
+  | "lastCheckpoint"
+  | "lastVerificationId"
+  | "lastGateStatus"
+  | "lastRepairPacketId"
+  | "proofArtifactsWritten"
+  | "durableStateRestored"
+>;
 
 export type CreateSessionInput = {
   sessionId?: string;
@@ -37,6 +52,8 @@ export type CreateSessionInput = {
   agentCommand: string[];
   workspaceRoot?: string;
   runRoot?: string;
+  processProjection?: SessionProcessProjection;
+  verificationAliases?: Array<{ alias: number; commandId: string }>;
 };
 
 function compactId(prefix: string): string {
@@ -48,22 +65,27 @@ export function createSession(input: CreateSessionInput): SupervisorSession {
   if (!Array.isArray(input.agentCommand) || input.agentCommand.length === 0) {
     throw new Error("agentCommand must be a non-empty string array");
   }
+  const projection = input.processProjection;
   return {
     sessionId: input.sessionId ?? compactId("session"),
     runId: input.runId ?? compactId("run"),
     agentCommand: [...input.agentCommand],
     status: "created",
-    checkpointCount: 0,
-    lastCheckpoint: null,
+    checkpointCount: projection?.checkpointCount ?? 0,
+    lastCheckpoint: projection?.lastCheckpoint ?? null,
     lastControlMessage: null,
     lastError: null,
     agentExitCode: null,
-    proofArtifactsWritten: false,
+    agentExitSignal: null,
+    childExitKind: null,
+    proofArtifactsWritten: projection?.proofArtifactsWritten ?? false,
     workspaceRoot: input.workspaceRoot ?? null,
     runRoot: input.runRoot ?? null,
-    lastVerificationId: null,
-    lastGateStatus: null,
-    lastRepairPacketId: null
+    lastVerificationId: projection?.lastVerificationId ?? null,
+    lastGateStatus: projection?.lastGateStatus ?? null,
+    lastRepairPacketId: projection?.lastRepairPacketId ?? null,
+    durableStateRestored: projection?.durableStateRestored ?? false,
+    verificationAliases: (input.verificationAliases ?? []).map((entry) => ({ ...entry }))
   };
 }
 
@@ -83,11 +105,20 @@ export function markLaunchFailed(session: SupervisorSession, error: string): Sup
   };
 }
 
-export function markAgentExited(session: SupervisorSession, exitCode: number | null): SupervisorSession {
+export function markAgentExited(
+  session: SupervisorSession,
+  input: {
+    exitCode: number | null;
+    signal: NodeJS.Signals | null;
+    kind: "normal" | "signal" | "forced";
+  }
+): SupervisorSession {
   return {
     ...session,
     status: "exited",
-    agentExitCode: exitCode
+    agentExitCode: input.exitCode,
+    agentExitSignal: input.signal,
+    childExitKind: input.kind
   };
 }
 

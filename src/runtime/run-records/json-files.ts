@@ -74,3 +74,17 @@ export async function writeContainedJsonFileAtomic(
   await writeJsonFileAtomic(path, value);
   await assertPhysicalPathContained(root, path);
 }
+
+export async function writeContainedJsonFileExclusive(
+  root: string,
+  path: string,
+  value: unknown
+): Promise<void> {
+  await assertPhysicalPathContained(root, path);
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, `${JSON.stringify(value, null, 2)}\n`, {
+    encoding: "utf8",
+    flag: "wx"
+  });
+  await assertPhysicalPathContained(root, path);
+}
