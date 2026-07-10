@@ -1,7 +1,9 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { promisify } from "node:util";
 import { validateVerificationResult } from "../../../src/contracts/v2/agent-protocol/index.js";
 import {
   BoundedStreamBuffer,
@@ -9,8 +11,10 @@ import {
   defaultCommandRunner,
   type CommandRunner
 } from "../../../src/runtime/verification/verification-capture.js";
+import { captureWorkspaceRevision } from "../../../src/runtime/checkpoint/workspace-revision.js";
 
 const tempDirs: string[] = [];
+const execFileAsync = promisify(execFile);
 
 afterEach(async () => {
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
@@ -19,6 +23,18 @@ afterEach(async () => {
 const allowlist = {
   commands: [{ commandId: "echo_ok", argv: ["node", "-e", "process.stdout.write('hello')"] }]
 };
+
+async function createGitWorkspace(prefix: string): Promise<string> {
+  const workspace = await mkdtemp(join(tmpdir(), prefix));
+  tempDirs.push(workspace);
+  await execFileAsync("git", ["init"], { cwd: workspace });
+  await execFileAsync("git", ["config", "user.email", "test@example.com"], { cwd: workspace });
+  await execFileAsync("git", ["config", "user.name", "Test"], { cwd: workspace });
+  await writeFile(join(workspace, "a.ts"), "export {}\n", "utf8");
+  await execFileAsync("git", ["add", "a.ts"], { cwd: workspace });
+  await execFileAsync("git", ["commit", "-m", "init"], { cwd: workspace });
+  return workspace;
+}
 
 describe("verification capture", () => {
   it("bounds stream buffers while receiving and keeps pointer files within limits", async () => {
@@ -32,9 +48,11 @@ describe("verification capture", () => {
     expect(buffer.truncated).toBe(true);
     expect(buffer.toBuffer().byteLength).toBe(100);
 
-    const workspace = await mkdtemp(join(tmpdir(), "np-cap-ws-"));
+    const workspace = await createGitWorkspace("np-cap-ws-");
     const runRoot = join(workspace, ".normproof", "runs", "run_v");
-    tempDirs.push(workspace);
+    const revision = await captureWorkspaceRevision(workspace);
+    expect(revision.status).toBe("ok");
+    if (revision.status !== "ok") return;
 
     const runner: CommandRunner = async ({ maxStdoutBytes, maxStderrBytes }) => {
       const stdout = new BoundedStreamBuffer(maxStdoutBytes);
@@ -59,6 +77,9 @@ describe("verification capture", () => {
       runId: "run_v",
       checkpointId: "ckpt_verification_1",
       commandId: "echo_ok",
+      recordId: "verification_echo_ok_a",
+      createdAt: "2026-07-10T00:00:00.000Z",
+      checkpointWorkspaceRevision: revision.revision,
       allowlist,
       runRoot,
       workspaceRoot: workspace,
@@ -72,7 +93,11 @@ describe("verification capture", () => {
     expect(result.packet.truncated).toBe(true);
     expect(result.peakStdoutRetainedBytes).toBeLessThanOrEqual(100);
     expect(result.peakStderrRetainedBytes).toBeLessThanOrEqual(80);
-    expect(result.packet.stdoutPointer).toContain("verification/echo_ok/stdout.txt");
+    expect(result.packet.stdoutPointer).toContain(
+      "verification/echo_ok/verification_echo_ok_a/stdout.txt"
+    );
+    expect(result.meta.recordId).toBe("verification_echo_ok_a");
+    expect(result.meta.stale).toBe(false);
 
     const validated = validateVerificationResult(result.packet);
     expect(validated.commandId).toBe("echo_ok");
@@ -110,14 +135,19 @@ describe("verification capture", () => {
   }, 15000);
 
   it("rejects unknown command ids without spawning", async () => {
-    const workspace = await mkdtemp(join(tmpdir(), "np-cap-ws-"));
-    tempDirs.push(workspace);
+    const workspace = await createGitWorkspace("np-cap-ws-");
     const runRoot = join(workspace, ".normproof", "runs", "run_v");
+    const revision = await captureWorkspaceRevision(workspace);
+    expect(revision.status).toBe("ok");
+    if (revision.status !== "ok") return;
     let ran = false;
     const result = await captureVerificationCommand({
       runId: "run_v",
       checkpointId: "ckpt_verification_1",
       commandId: "not_listed",
+      recordId: "verification_not_listed_a",
+      createdAt: "2026-07-10T00:00:00.000Z",
+      checkpointWorkspaceRevision: revision.revision,
       allowlist,
       runRoot,
       workspaceRoot: workspace,
@@ -132,6 +162,39 @@ describe("verification capture", () => {
       }
     });
     expect(result.status).toBe("failed");
+    expect(ran).toBe(false);
+  });
+
+  it("rejects a path-like record id before spawning", async () => {
+    const workspace = await createGitWorkspace("np-cap-path-");
+    const runRoot = join(workspace, ".normproof", "runs", "run_v");
+    const revision = await captureWorkspaceRevision(workspace);
+    expect(revision.status).toBe("ok");
+    if (revision.status !== "ok") return;
+    let ran = false;
+
+    const result = await captureVerificationCommand({
+      runId: "run_v",
+      checkpointId: "ckpt_verification_1",
+      commandId: "echo_ok",
+      recordId: "../../../../escape",
+      createdAt: "2026-07-10T00:00:00.000Z",
+      checkpointWorkspaceRevision: revision.revision,
+      allowlist,
+      runRoot,
+      workspaceRoot: workspace,
+      runner: async () => {
+        ran = true;
+        return {
+          exitCode: 0,
+          stdout: Buffer.alloc(0),
+          stderr: Buffer.alloc(0),
+          durationMs: 1
+        };
+      }
+    });
+
+    expect(result).toMatchObject({ status: "failed", reason: "invalid_record_id" });
     expect(ran).toBe(false);
   });
 });

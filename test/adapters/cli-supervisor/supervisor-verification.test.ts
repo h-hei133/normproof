@@ -8,6 +8,7 @@ import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
 import { attachSupervisor } from "../../../src/adapters/cli-supervisor/supervisor.js";
 import { validateGateResult, validateVerificationResult } from "../../../src/contracts/v2/agent-protocol/index.js";
+import { loadStoredVerificationResults } from "../../../src/runtime/verification/verification-store.js";
 
 const execFileAsync = promisify(execFile);
 const TSX_CLI = resolve(process.cwd(), "node_modules/tsx/dist/cli.mjs");
@@ -79,16 +80,11 @@ describe("cli-supervisor verification and gate", () => {
     expect(sessionAfterVerify.lastVerificationId).toBe("typecheck");
     expect(sessionAfterVerify.proofArtifactsWritten).toBe(false);
 
-    const resultPath = join(
-      workspace,
-      ".normproof",
-      "runs",
-      "run_ver",
-      "verification",
-      "typecheck",
-      "result.json"
-    );
-    const packet = validateVerificationResult(JSON.parse(await readFile(resultPath, "utf8")));
+    const runRoot = join(workspace, ".normproof", "runs", "run_ver");
+    const loaded = await loadStoredVerificationResults(runRoot, "run_ver");
+    expect(loaded.status).toBe("ok");
+    if (loaded.status !== "ok") return;
+    const packet = validateVerificationResult(loaded.records[0]!.packet);
     expect(packet.exitCode).toBe(0);
 
     await attached.writeUserLine("/np gate");
@@ -197,4 +193,128 @@ describe("cli-supervisor verification and gate", () => {
     expect(existsSync(gateFiles)).toBe(true);
     attached.dispose();
   }, 30000);
+
+  it("binds multiple verification commands to one checkpoint for gate selection", async () => {
+    const workspace = await createGitWorkspace();
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const collected = collect(output);
+    const attached = attachSupervisor({
+      agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
+      runId: "run_multi_verification",
+      workspaceRoot: workspace,
+      taskManifestHash: HASH,
+      verification: {
+        allowlist: {
+          commands: [
+            { commandId: "typecheck", argv: ["node", "-e", "process.exit(0)"] },
+            { commandId: "unit_tests", argv: ["node", "-e", "process.exit(0)"] }
+          ]
+        },
+        requiredEvidenceIds: ["typecheck", "unit_tests"]
+      },
+      io: { input, output }
+    });
+
+    await waitFor(() => collected.text().includes("echo-agent ready"));
+    await attached.writeUserLine("/np verify typecheck");
+    await waitFor(() => collected.text().includes("commandId=typecheck"));
+    const checkpointId = attached.getSession().lastCheckpoint?.id;
+    await attached.writeUserLine("/np verify unit_tests");
+    await waitFor(() => collected.text().includes("commandId=unit_tests"));
+    expect(attached.getSession().lastCheckpoint?.id).toBe(checkpointId);
+    expect(attached.getSession().checkpointCount).toBe(1);
+
+    await attached.writeUserLine("/np gate");
+    await waitFor(() => collected.text().includes("status=continue_allowed"));
+    attached.dispose();
+  }, 30000);
+
+  it("fails verification without a task manifest hash before writing records", async () => {
+    const workspace = await createGitWorkspace();
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const collected = collect(output);
+    const attached = attachSupervisor({
+      agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
+      runId: "run_verify_manifest_missing",
+      workspaceRoot: workspace,
+      verification: {
+        allowlist: {
+          commands: [{ commandId: "typecheck", argv: ["node", "-e", "process.exit(0)"] }]
+        },
+        requiredEvidenceIds: ["typecheck"]
+      },
+      io: { input, output }
+    });
+
+    await waitFor(() => collected.text().includes("echo-agent ready"));
+    await attached.writeUserLine("/np verify typecheck");
+    await waitFor(() => collected.text().includes("task_manifest_hash_missing"));
+    expect(existsSync(join(workspace, ".normproof", "runs", "run_verify_manifest_missing"))).toBe(
+      false
+    );
+    attached.dispose();
+  }, 20000);
+
+  it("fails gate construction without a stored checkpoint", async () => {
+    const workspace = await createGitWorkspace();
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const collected = collect(output);
+    const attached = attachSupervisor({
+      agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
+      runId: "run_gate_checkpoint_missing",
+      workspaceRoot: workspace,
+      taskManifestHash: HASH,
+      verification: {
+        allowlist: {
+          commands: [{ commandId: "typecheck", argv: ["node", "-e", "process.exit(0)"] }]
+        },
+        requiredEvidenceIds: ["typecheck"]
+      },
+      io: { input, output }
+    });
+
+    await waitFor(() => collected.text().includes("echo-agent ready"));
+    await attached.writeUserLine("/np gate");
+    await waitFor(() => collected.text().includes("checkpoint_missing"));
+    expect(existsSync(join(workspace, ".normproof", "runs", "run_gate_checkpoint_missing", "gate"))).toBe(false);
+    attached.dispose();
+  }, 20000);
+
+  it("fails gate construction when stored verification JSON is invalid", async () => {
+    const workspace = await createGitWorkspace();
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const collected = collect(output);
+    const runId = "run_gate_invalid_verification";
+    const attached = attachSupervisor({
+      agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
+      runId,
+      workspaceRoot: workspace,
+      taskManifestHash: HASH,
+      verification: {
+        allowlist: {
+          commands: [{ commandId: "typecheck", argv: ["node", "-e", "process.exit(0)"] }]
+        },
+        requiredEvidenceIds: ["typecheck"]
+      },
+      io: { input, output }
+    });
+
+    await waitFor(() => collected.text().includes("echo-agent ready"));
+    await attached.writeUserLine("/np checkpoint");
+    await waitFor(() => collected.text().includes("normproof checkpoint stored"));
+    const runRoot = join(workspace, ".normproof", "runs", runId);
+    const resultDir = join(runRoot, "verification", "typecheck");
+    await import("node:fs/promises").then(({ mkdir }) => mkdir(resultDir, { recursive: true }));
+    await writeFile(join(resultDir, "result.json"), "not json\n", "utf8");
+
+    await attached.writeUserLine("/np gate");
+    await waitFor(() => collected.text().includes("verification_record_invalid"));
+    expect(existsSync(join(runRoot, "gate"))).toBe(false);
+    expect(collected.text()).not.toContain("status=repair_required");
+    attached.dispose();
+  }, 20000);
 });

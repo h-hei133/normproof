@@ -1,12 +1,31 @@
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
   validateRepairPacket,
   type RepairPacket
 } from "../../contracts/v2/agent-protocol/index.js";
-import { loadLatestGateRecord } from "../agent-gate/index.js";
-import { readCheckpointRecord } from "../checkpoint/index.js";
-import { isWithinRoot } from "../checkpoint/path-safety.js";
+import {
+  rejectRawAndSecretCarriers,
+  rejectUnknown,
+  requireCompactId,
+  requireFalse,
+  requireIsoTimestamp,
+  requireObj,
+  requireStr,
+  requireStringArray,
+  unique
+} from "../../contracts/v2/common.js";
+import { loadLatestGateRecord } from "../agent-gate/gate-store.js";
+import { loadCheckpointRecord } from "../checkpoint/checkpoint-store.js";
+import {
+  readValidatedJsonFile,
+  writeJsonFileAtomic
+} from "../run-records/json-files.js";
+import {
+  isWithinRoot,
+  resolveContainedRecordPath
+} from "../run-records/record-paths.js";
 import { buildRepairPacket } from "./repair-packet-builder.js";
 
 export type StoreRepairPacketOk = {
@@ -30,12 +49,134 @@ export type StoreRepairPacketFailed = {
 
 export type StoreRepairPacketResult = StoreRepairPacketOk | StoreRepairPacketFailed;
 
+const REPAIR_META_KEYS = new Set([
+  "repairPacketId",
+  "resultPath",
+  "runId",
+  "gateCheckpointId",
+  "openObligationIds",
+  "missingEvidenceIds",
+  "failedEvidenceIds",
+  "createdAt",
+  "proofEvidence",
+  "proofTruth"
+]);
+
+export type RepairRecordMeta = {
+  repairPacketId: string;
+  resultPath: string;
+  runId: string;
+  gateCheckpointId: string;
+  openObligationIds: string[];
+  missingEvidenceIds: string[];
+  failedEvidenceIds: string[];
+  createdAt: string;
+  proofEvidence: false;
+  proofTruth: false;
+};
+
+export function validateRepairRecordMeta(data: unknown): RepairRecordMeta {
+  rejectRawAndSecretCarriers(data, "RepairRecordMeta");
+  const obj = requireObj(data, "RepairRecordMeta");
+  rejectUnknown(obj, REPAIR_META_KEYS, "RepairRecordMeta");
+  return {
+    repairPacketId: requireCompactId(obj.repairPacketId, "RepairRecordMeta.repairPacketId"),
+    resultPath: requireStr(obj.resultPath, "RepairRecordMeta.resultPath"),
+    runId: requireCompactId(obj.runId, "RepairRecordMeta.runId"),
+    gateCheckpointId: requireCompactId(
+      obj.gateCheckpointId,
+      "RepairRecordMeta.gateCheckpointId"
+    ),
+    openObligationIds: unique(
+      requireStringArray(obj.openObligationIds, "RepairRecordMeta.openObligationIds"),
+      "RepairRecordMeta.openObligationIds"
+    ),
+    missingEvidenceIds: unique(
+      requireStringArray(obj.missingEvidenceIds, "RepairRecordMeta.missingEvidenceIds"),
+      "RepairRecordMeta.missingEvidenceIds"
+    ),
+    failedEvidenceIds: unique(
+      requireStringArray(obj.failedEvidenceIds, "RepairRecordMeta.failedEvidenceIds"),
+      "RepairRecordMeta.failedEvidenceIds"
+    ),
+    createdAt: requireIsoTimestamp(obj.createdAt, "RepairRecordMeta.createdAt"),
+    proofEvidence: requireFalse(obj.proofEvidence, "RepairRecordMeta.proofEvidence"),
+    proofTruth: requireFalse(obj.proofTruth, "RepairRecordMeta.proofTruth")
+  };
+}
+
 export async function readStoredRepairPacket(
   runRoot: string,
   repairPacketId: string
 ): Promise<RepairPacket> {
-  const path = join(resolve(runRoot), "repair", `${repairPacketId}.json`);
-  return validateRepairPacket(JSON.parse(await readFile(path, "utf8")));
+  const path = resolveContainedRecordPath(runRoot, "repair", `${repairPacketId}.json`);
+  const read = await readValidatedJsonFile(path, validateRepairPacket);
+  if (read.status !== "ok") throw new Error(`repair packet ${read.status}`);
+  return read.value;
+}
+
+export type LoadedRepairRecord = {
+  packet: RepairPacket;
+  meta: RepairRecordMeta;
+  resultPath: string;
+  metaPath: string;
+};
+
+export type LoadStoredRepairRecordResult =
+  | { status: "ok"; record: LoadedRepairRecord }
+  | {
+      status: "failed";
+      reason:
+        | "repair_packet_missing"
+        | "repair_packet_invalid"
+        | "repair_meta_missing"
+        | "repair_meta_invalid"
+        | "repair_record_mismatch";
+      message: string;
+    };
+
+export async function loadStoredRepairRecord(
+  runRoot: string,
+  repairPacketId: string
+): Promise<LoadStoredRepairRecordResult> {
+  const resultPath = resolveContainedRecordPath(runRoot, "repair", `${repairPacketId}.json`);
+  const metaPath = resolveContainedRecordPath(
+    runRoot,
+    "repair",
+    `${repairPacketId}.meta.json`
+  );
+  const packetRead = await readValidatedJsonFile(resultPath, validateRepairPacket);
+  const metaRead = await readValidatedJsonFile(metaPath, validateRepairRecordMeta);
+  if (packetRead.status !== "ok") {
+    return {
+      status: "failed",
+      reason: packetRead.status === "missing" ? "repair_packet_missing" : "repair_packet_invalid",
+      message: `repair packet is ${packetRead.status}: ${repairPacketId}`
+    };
+  }
+  if (metaRead.status !== "ok") {
+    return {
+      status: "failed",
+      reason: metaRead.status === "missing" ? "repair_meta_missing" : "repair_meta_invalid",
+      message: `repair meta is ${metaRead.status}: ${repairPacketId}`
+    };
+  }
+  const packet = packetRead.value;
+  const meta = metaRead.value;
+  if (
+    packet.repairPacketId !== repairPacketId ||
+    meta.repairPacketId !== repairPacketId ||
+    packet.runId !== meta.runId ||
+    packet.targetCheckpointId !== meta.gateCheckpointId ||
+    meta.resultPath !== join("repair", `${repairPacketId}.json`).replaceAll("\\", "/")
+  ) {
+    return {
+      status: "failed",
+      reason: "repair_record_mismatch",
+      message: `repair packet and meta are inconsistent: ${repairPacketId}`
+    };
+  }
+  return { status: "ok", record: { packet, meta, resultPath, metaPath } };
 }
 
 export async function listStoredRepairPacketIds(runRoot: string): Promise<string[]> {
@@ -72,22 +213,30 @@ export async function buildAndStoreRepairFromLatestGate(input: {
     };
   }
 
-  let gateRecord: Awaited<ReturnType<typeof loadLatestGateRecord>>;
-  try {
-    gateRecord = await loadLatestGateRecord(runRoot);
-  } catch {
-    return {
-      status: "failed",
-      reason: "gate_invalid",
-      message: "latest stored gate_result is invalid or unreadable",
-      proofEvidence: false
-    };
-  }
-  if (!gateRecord) {
+  const loadedGate = await loadLatestGateRecord(runRoot);
+  if (loadedGate.status === "missing") {
     return {
       status: "failed",
       reason: "gate_missing",
       message: "no stored gate_result is available for repair",
+      proofEvidence: false
+    };
+  }
+  if (loadedGate.status === "failed") {
+    return {
+      status: "failed",
+      reason: loadedGate.reason,
+      message: loadedGate.message,
+      proofEvidence: false
+    };
+  }
+  const gateRecord = loadedGate.record;
+
+  if (gateRecord.packet.runId !== input.runId) {
+    return {
+      status: "failed",
+      reason: "gate_run_mismatch",
+      message: "latest stored gate_result belongs to a different run",
       proofEvidence: false
     };
   }
@@ -102,18 +251,16 @@ export async function buildAndStoreRepairFromLatestGate(input: {
   }
 
   const targetCheckpointId = gateRecord.packet.checkpointId;
-  let targetWorkspaceRevision: { headSha: string; dirtyDiffHash: string };
-  try {
-    const checkpoint = await readCheckpointRecord(runRoot, targetCheckpointId);
-    targetWorkspaceRevision = checkpoint.workspaceRevision;
-  } catch {
+  const checkpoint = await loadCheckpointRecord(runRoot, targetCheckpointId, input.runId);
+  if (checkpoint.status !== "ok") {
     return {
       status: "failed",
-      reason: "checkpoint_missing",
-      message: `matching checkpoint record not found for gate checkpointId ${targetCheckpointId}`,
+      reason: checkpoint.reason,
+      message: checkpoint.message,
       proofEvidence: false
     };
   }
+  const targetWorkspaceRevision = checkpoint.record.workspaceRevision;
 
   const built = buildRepairPacket({
     runId: input.runId,
@@ -122,7 +269,8 @@ export async function buildAndStoreRepairFromLatestGate(input: {
     targetWorkspaceRevision,
     missingEvidenceIds: gateRecord.missingEvidenceIds,
     failedEvidenceIds: gateRecord.failedEvidenceIds,
-    openObligationIds: gateRecord.openObligationIds
+    openObligationIds: gateRecord.openObligationIds,
+    repairPacketId: `repair_${targetCheckpointId}_${Date.now().toString(36)}_${randomBytes(4).toString("hex")}`
   });
 
   if (built.status !== "ok") {
@@ -135,12 +283,12 @@ export async function buildAndStoreRepairFromLatestGate(input: {
   }
 
   const relativePath = join("repair", `${built.packet.repairPacketId}.json`).replaceAll("\\", "/");
-  const resultPath = join(runRoot, relativePath);
+  const resultPath = resolveContainedRecordPath(runRoot, relativePath);
   const metaRelativePath = join("repair", `${built.packet.repairPacketId}.meta.json`).replaceAll(
     "\\",
     "/"
   );
-  const metaPath = join(runRoot, metaRelativePath);
+  const metaPath = resolveContainedRecordPath(runRoot, metaRelativePath);
   if (!isWithinRoot(runRoot, resultPath) || !isWithinRoot(runRoot, metaPath)) {
     return {
       status: "failed",
@@ -165,9 +313,10 @@ export async function buildAndStoreRepairFromLatestGate(input: {
   }
 
   const createdAt = new Date().toISOString();
-  const meta = {
+  const meta = validateRepairRecordMeta({
     repairPacketId: built.packet.repairPacketId,
     resultPath: relativePath,
+    runId: input.runId,
     gateCheckpointId: targetCheckpointId,
     openObligationIds: built.openObligationIds,
     missingEvidenceIds: built.missingEvidenceIds,
@@ -175,7 +324,7 @@ export async function buildAndStoreRepairFromLatestGate(input: {
     createdAt,
     proofEvidence: false,
     proofTruth: false
-  };
+  });
   const metaJson = JSON.stringify(meta);
   if (
     metaJson.includes("diff --git") ||
@@ -190,9 +339,8 @@ export async function buildAndStoreRepairFromLatestGate(input: {
     };
   }
 
-  await mkdir(join(runRoot, "repair"), { recursive: true });
-  await writeFile(resultPath, `${JSON.stringify(built.packet, null, 2)}\n`, "utf8");
-  await writeFile(metaPath, `${JSON.stringify(meta, null, 2)}\n`, "utf8");
+  await writeJsonFileAtomic(resultPath, built.packet);
+  await writeJsonFileAtomic(metaPath, meta);
 
   return {
     status: "ok",

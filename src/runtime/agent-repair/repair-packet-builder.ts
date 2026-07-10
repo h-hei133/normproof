@@ -2,10 +2,10 @@ import {
   AGENT_PROTOCOL_VERSION,
   validateRepairPacket,
   type GateResult,
-  type RepairInstruction,
   type RepairPacket
 } from "../../contracts/v2/agent-protocol/index.js";
 import type { WorkspaceRevision } from "../../contracts/v2/common.js";
+import { decideRepairInstructions } from "../../policy/v2-repair/instruction-policy.js";
 
 export type BuildRepairPacketInput = {
   runId: string;
@@ -37,32 +37,6 @@ export type BuildRepairPacketFailed = {
 
 export type BuildRepairPacketResult = BuildRepairPacketOk | BuildRepairPacketFailed;
 
-function buildInstructions(
-  missingEvidenceIds: string[],
-  failedEvidenceIds: string[]
-): RepairInstruction[] {
-  const instructions: RepairInstruction[] = [];
-  for (const evidenceId of missingEvidenceIds) {
-    instructions.push({
-      kind: "run_verification_command",
-      target: evidenceId
-    });
-  }
-  for (const evidenceId of failedEvidenceIds) {
-    instructions.push({
-      kind: "fix_failed_test",
-      target: evidenceId
-    });
-  }
-  if (instructions.length === 0) {
-    instructions.push({
-      kind: "clarify_completion_claim",
-      target: "gate_repair_required"
-    });
-  }
-  return instructions;
-}
-
 /**
  * Build a repair_packet process record from a repair_required gate_result.
  * Does not execute repairs or inject agent messages.
@@ -84,7 +58,7 @@ export function buildRepairPacket(input: BuildRepairPacketInput): BuildRepairPac
     input.repairPacketId ??
     `repair_${input.targetCheckpointId}`.replaceAll("-", "_");
 
-  const instructions = buildInstructions(missingEvidenceIds, failedEvidenceIds);
+  const instructions = decideRepairInstructions({ missingEvidenceIds, failedEvidenceIds });
   const constraints = [
     "process_record_only",
     "not_proof_truth",

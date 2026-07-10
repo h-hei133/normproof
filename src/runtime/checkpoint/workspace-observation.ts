@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import type { WorkspaceRevision } from "../../contracts/v2/common.js";
 import {
   isWithinRoot,
@@ -8,6 +8,8 @@ import {
 } from "./path-safety.js";
 import { buildSafeGitState } from "./safe-git-state.js";
 import { captureWorkspaceRevision } from "./workspace-revision.js";
+import { writeJsonFileAtomic } from "../run-records/json-files.js";
+import { resolveContainedRecordPath } from "../run-records/record-paths.js";
 
 export const DEFAULT_DIFF_BYTE_LIMIT = 64 * 1024;
 
@@ -84,7 +86,9 @@ export async function captureWorkspaceObservation(options: {
     };
   }
 
-  const revisionResult = await captureWorkspaceRevision(workspaceRoot);
+  const ignoredPathPrefixes = [relative(workspaceRoot, runRoot).replaceAll("\\", "/")];
+
+  const revisionResult = await captureWorkspaceRevision(workspaceRoot, { ignoredPathPrefixes });
   if (revisionResult.status !== "ok") {
     return {
       status: "unsupported",
@@ -95,7 +99,7 @@ export async function captureWorkspaceObservation(options: {
 
   let safeState;
   try {
-    safeState = await buildSafeGitState(workspaceRoot);
+    safeState = await buildSafeGitState(workspaceRoot, { ignoredPathPrefixes });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return {
@@ -144,7 +148,7 @@ export async function captureWorkspaceObservation(options: {
     : diffText;
   const diffHash = createHash("sha256").update(boundedDiff).digest("hex");
   const relativeDiffPath = join("observations", `diff-${options.checkpointId}.patch`).replaceAll("\\", "/");
-  const absoluteDiffPath = join(runRoot, relativeDiffPath);
+  const absoluteDiffPath = resolveContainedRecordPath(runRoot, relativeDiffPath);
   if (!isWithinRoot(runRoot, absoluteDiffPath)) {
     return {
       status: "denied",
@@ -178,9 +182,12 @@ export async function captureWorkspaceObservation(options: {
     proofTruth: false
   };
 
-  const observationPath = join(runRoot, "observations", `observation-${options.checkpointId}.json`);
-  await mkdir(dirname(observationPath), { recursive: true });
-  await writeFile(observationPath, `${JSON.stringify(observation, null, 2)}\n`, "utf8");
+  const observationPath = resolveContainedRecordPath(
+    runRoot,
+    "observations",
+    `observation-${options.checkpointId}.json`
+  );
+  await writeJsonFileAtomic(observationPath, observation);
 
   return {
     status: "ok",

@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
   CHECKPOINT_CONTRACT_NAME,
@@ -10,6 +10,12 @@ import {
 } from "../../contracts/v2/checkpoint/index.js";
 import type { WorkspaceRevision } from "../../contracts/v2/common.js";
 import { isWithinRoot } from "./path-safety.js";
+import {
+  readValidatedJsonFile,
+  writeJsonFileAtomic
+} from "../run-records/json-files.js";
+import { compareCreatedAtAndId } from "../run-records/record-order.js";
+import { resolveContainedRecordPath } from "../run-records/record-paths.js";
 import {
   captureWorkspaceObservation,
   type PathPolicy,
@@ -56,9 +62,61 @@ export async function listCheckpointRecordFiles(runRoot: string): Promise<string
 }
 
 export async function readCheckpointRecord(runRoot: string, checkpointId: string): Promise<CheckpointRecord> {
-  const path = join(checkpointStorePaths(runRoot).checkpointsDir, `${checkpointId}.json`);
-  const text = await readFile(path, "utf8");
-  return validateCheckpointRecord(JSON.parse(text));
+  const path = resolveContainedRecordPath(runRoot, "checkpoints", `${checkpointId}.json`);
+  const read = await readValidatedJsonFile(path, validateCheckpointRecord);
+  if (read.status === "ok") return read.value;
+  if (read.status === "missing") {
+    throw Object.assign(new Error(`checkpoint ${checkpointId} is missing`), { code: "ENOENT" });
+  }
+  throw new Error(`checkpoint ${checkpointId} is invalid`);
+}
+
+export type LoadCheckpointRecordResult =
+  | { status: "ok"; record: CheckpointRecord }
+  | {
+      status: "failed";
+      reason: "checkpoint_missing" | "checkpoint_invalid" | "checkpoint_run_mismatch";
+      message: string;
+    };
+
+function isMissingFileError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === "ENOENT"
+  );
+}
+
+export async function loadCheckpointRecord(
+  runRoot: string,
+  checkpointId: string,
+  expectedRunId: string
+): Promise<LoadCheckpointRecordResult> {
+  try {
+    const record = await readCheckpointRecord(runRoot, checkpointId);
+    if (record.runId !== expectedRunId) {
+      return {
+        status: "failed",
+        reason: "checkpoint_run_mismatch",
+        message: `checkpoint ${checkpointId} belongs to a different run`
+      };
+    }
+    return { status: "ok", record };
+  } catch (error) {
+    if (isMissingFileError(error)) {
+      return {
+        status: "failed",
+        reason: "checkpoint_missing",
+        message: `checkpoint ${checkpointId} is missing`
+      };
+    }
+    return {
+      status: "failed",
+      reason: "checkpoint_invalid",
+      message: `checkpoint ${checkpointId} is invalid or unreadable`
+    };
+  }
 }
 
 /**
@@ -73,10 +131,10 @@ export async function listCheckpointRecordsOrdered(runRoot: string): Promise<Che
     records.push(await readCheckpointRecord(runRoot, checkpointId));
   }
   records.sort((a, b) => {
-    if (a.createdAt !== b.createdAt) {
-      return a.createdAt < b.createdAt ? -1 : 1;
-    }
-    return a.checkpointId < b.checkpointId ? -1 : a.checkpointId > b.checkpointId ? 1 : 0;
+    return compareCreatedAtAndId(
+      { createdAt: a.createdAt, id: a.checkpointId },
+      { createdAt: b.createdAt, id: b.checkpointId }
+    );
   });
   return records;
 }
@@ -92,8 +150,11 @@ export async function writeCheckpointRecord(
   }
 
   const paths = await ensureRunLayout(runRoot);
-  const recordPath = join(paths.checkpointsDir, `${validated.checkpointId}.json`);
-  await writeFile(recordPath, `${JSON.stringify(validated, null, 2)}\n`, "utf8");
+  const recordPath = resolveContainedRecordPath(
+    paths.checkpointsDir,
+    `${validated.checkpointId}.json`
+  );
+  await writeJsonFileAtomic(recordPath, validated);
   return { recordPath, record: validated };
 }
 
@@ -161,7 +222,25 @@ export async function createStoredCheckpoint(
   const kind: CheckpointKind = input.kind ?? "turn_end";
   await ensureRunLayout(runRoot);
 
-  const existingOrdered = await listCheckpointRecordsOrdered(runRoot);
+  let existingOrdered: CheckpointRecord[];
+  try {
+    existingOrdered = await listCheckpointRecordsOrdered(runRoot);
+  } catch {
+    return {
+      status: "failed",
+      reason: "checkpoint_invalid",
+      message: "an existing checkpoint record is invalid or unreadable",
+      proofEvidence: false
+    };
+  }
+  if (existingOrdered.some((record) => record.runId !== input.runId)) {
+    return {
+      status: "failed",
+      reason: "checkpoint_run_mismatch",
+      message: "an existing checkpoint record belongs to a different run",
+      proofEvidence: false
+    };
+  }
   const checkpointId = input.checkpointId ?? nextCheckpointId(existingOrdered.length, kind);
   // checkpoint ids must stay compact identifiers
   if (!/^[a-z][a-z0-9_]*$/.test(checkpointId)) {
@@ -199,7 +278,10 @@ export async function createStoredCheckpoint(
     };
   }
 
-  const parentCheckpointId = await resolveParentCheckpointId(runRoot);
+  const parentCheckpointId =
+    existingOrdered.length === 0
+      ? ROOT_PARENT_MARKER
+      : existingOrdered[existingOrdered.length - 1]!.checkpointId;
   const createdAt = input.createdAt ?? new Date().toISOString();
   const evidencePointerIds = [
     `diff_${checkpointId}`,

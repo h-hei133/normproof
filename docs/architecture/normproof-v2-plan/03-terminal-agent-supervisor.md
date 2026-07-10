@@ -36,7 +36,7 @@ Implemented v2.5.1 commands:
 - `/np checkpoint`
 - `/np gate`
 - `/np repair`
-- `/np verify`
+- `/np verify <command-id>`
 - `/np exit`
 
 The repair command stores a process record only. It is not sent to the agent and is not executed. This supervisor flow does not write `verdict.json` or `ledger.json`.
@@ -63,7 +63,7 @@ repair/
 artifacts/
 ```
 
-`artifacts/verdict.json` and `artifacts/ledger.json` are written only during final proof.
+`artifacts/verdict.json` and `artifacts/ledger.json` are reserved for a future final-proof flow and are not written by the implemented supervisor.
 
 ## Agent compatibility
 

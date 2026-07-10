@@ -1,7 +1,12 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
+import type { WorkspaceRevision } from "../../contracts/v2/common.js";
+import {
+  COMPACT_IDENTIFIER,
+  ISO_TIMESTAMP_WITH_TZ
+} from "../../contracts/v2/common.js";
 import {
   AGENT_PROTOCOL_VERSION,
   validateVerificationResult,
@@ -9,9 +14,19 @@ import {
 } from "../../contracts/v2/agent-protocol/index.js";
 import { isWithinRoot } from "../checkpoint/path-safety.js";
 import {
+  captureWorkspaceRevision,
+  revisionsEqual
+} from "../checkpoint/workspace-revision.js";
+import {
   resolveAllowedCommand,
   type VerificationAllowlist
 } from "./command-allowlist.js";
+import {
+  validateVerificationRecordMeta,
+  type VerificationRecordMeta
+} from "./verification-meta.js";
+import { writeJsonFileAtomic } from "../run-records/json-files.js";
+import { resolveContainedRecordPath } from "../run-records/record-paths.js";
 
 export const DEFAULT_OUTPUT_BYTE_LIMIT = 64 * 1024;
 
@@ -88,6 +103,9 @@ export type CaptureVerificationInput = {
   runId: string;
   checkpointId: string;
   commandId: string;
+  recordId: string;
+  createdAt: string;
+  checkpointWorkspaceRevision: WorkspaceRevision;
   allowlist: VerificationAllowlist;
   runRoot: string;
   workspaceRoot: string;
@@ -98,8 +116,12 @@ export type CaptureVerificationInput = {
 
 export type CaptureVerificationOk = {
   status: "ok";
+  recordId: string;
+  createdAt: string;
   packet: VerificationResult;
+  meta: VerificationRecordMeta;
   resultPath: string;
+  metaPath: string;
   stdoutPath: string;
   stderrPath: string;
   stdoutAbsolutePath: string;
@@ -200,6 +222,22 @@ export async function captureVerificationCommand(
       proofEvidence: false
     };
   }
+  if (!COMPACT_IDENTIFIER.test(input.recordId)) {
+    return {
+      status: "failed",
+      reason: "invalid_record_id",
+      message: "verification record id must be a compact identifier",
+      proofEvidence: false
+    };
+  }
+  if (!ISO_TIMESTAMP_WITH_TZ.test(input.createdAt)) {
+    return {
+      status: "failed",
+      reason: "invalid_created_at",
+      message: "verification createdAt must be an ISO timestamp with timezone",
+      proofEvidence: false
+    };
+  }
 
   const maxStdout = input.maxStdoutBytes ?? DEFAULT_OUTPUT_BYTE_LIMIT;
   const maxStderr = input.maxStderrBytes ?? DEFAULT_OUTPUT_BYTE_LIMIT;
@@ -223,6 +261,17 @@ export async function captureVerificationCommand(
     };
   }
 
+  const ignoredPathPrefixes = [relative(workspaceRoot, runRoot).replaceAll("\\", "/")];
+  const postRevision = await captureWorkspaceRevision(workspaceRoot, { ignoredPathPrefixes });
+  if (postRevision.status !== "ok") {
+    return {
+      status: "failed",
+      reason: "workspace_revision_capture_failed",
+      message: postRevision.message,
+      proofEvidence: false
+    };
+  }
+
   // Safety clamp for injectable runners that ignore limits.
   const stdoutBound = clampBuffer(run.stdout, maxStdout);
   const stderrBound = clampBuffer(run.stderr, maxStderr);
@@ -238,14 +287,22 @@ export async function captureVerificationCommand(
     maxStderr
   );
 
-  const relativeStdout = join("verification", input.commandId, "stdout.txt").replaceAll("\\", "/");
-  const relativeStderr = join("verification", input.commandId, "stderr.txt").replaceAll("\\", "/");
-  const relativeResult = join("verification", input.commandId, "result.json").replaceAll("\\", "/");
-  const stdoutAbsolutePath = join(runRoot, relativeStdout);
-  const stderrAbsolutePath = join(runRoot, relativeStderr);
-  const resultPath = join(runRoot, relativeResult);
+  const recordRoot = join("verification", input.commandId, input.recordId);
+  const relativeStdout = join(recordRoot, "stdout.txt").replaceAll("\\", "/");
+  const relativeStderr = join(recordRoot, "stderr.txt").replaceAll("\\", "/");
+  const relativeResult = join(recordRoot, "result.json").replaceAll("\\", "/");
+  const relativeMeta = join(recordRoot, "meta.json").replaceAll("\\", "/");
+  const stdoutAbsolutePath = resolveContainedRecordPath(runRoot, relativeStdout);
+  const stderrAbsolutePath = resolveContainedRecordPath(runRoot, relativeStderr);
+  const resultPath = resolveContainedRecordPath(runRoot, relativeResult);
+  const metaPath = resolveContainedRecordPath(runRoot, relativeMeta);
 
-  if (!isWithinRoot(runRoot, stdoutAbsolutePath) || !isWithinRoot(runRoot, stderrAbsolutePath)) {
+  if (
+    !isWithinRoot(runRoot, stdoutAbsolutePath) ||
+    !isWithinRoot(runRoot, stderrAbsolutePath) ||
+    !isWithinRoot(runRoot, resultPath) ||
+    !isWithinRoot(runRoot, metaPath)
+  ) {
     return {
       status: "failed",
       reason: "path_escape",
@@ -253,33 +310,6 @@ export async function captureVerificationCommand(
       proofEvidence: false
     };
   }
-
-  await mkdir(dirname(stdoutAbsolutePath), { recursive: true });
-  await writeFile(stdoutAbsolutePath, stdoutBound.data);
-  await writeFile(stderrAbsolutePath, stderrBound.data);
-
-  const metaPath = join(runRoot, "verification", input.commandId, "meta.json");
-  await writeFile(
-    metaPath,
-    `${JSON.stringify(
-      {
-        commandId: input.commandId,
-        exitCode: run.exitCode,
-        durationMs: run.durationMs,
-        stdoutHash: createHash("sha256").update(stdoutBound.data).digest("hex"),
-        stderrHash: createHash("sha256").update(stderrBound.data).digest("hex"),
-        stdoutTruncated,
-        stderrTruncated,
-        peakStdoutRetainedBytes,
-        peakStderrRetainedBytes,
-        proofEvidence: false,
-        proofTruth: false
-      },
-      null,
-      2
-    )}\n`,
-    "utf8"
-  );
 
   const packetCandidate = {
     type: "normproof.verification_result" as const,
@@ -317,12 +347,55 @@ export async function captureVerificationCommand(
     };
   }
 
-  await writeFile(resultPath, `${JSON.stringify(packet, null, 2)}\n`, "utf8");
+  let meta: VerificationRecordMeta;
+  try {
+    meta = validateVerificationRecordMeta({
+      recordId: input.recordId,
+      createdAt: input.createdAt,
+      runId: input.runId,
+      checkpointId: input.checkpointId,
+      commandId: input.commandId,
+      checkpointWorkspaceRevision: input.checkpointWorkspaceRevision,
+      postExecutionWorkspaceRevision: postRevision.revision,
+      stale: !revisionsEqual(input.checkpointWorkspaceRevision, postRevision.revision),
+      resultPath: relativeResult,
+      stdoutPointer: relativeStdout,
+      stderrPointer: relativeStderr,
+      exitCode: run.exitCode,
+      durationMs: run.durationMs,
+      stdoutHash: createHash("sha256").update(stdoutBound.data).digest("hex"),
+      stderrHash: createHash("sha256").update(stderrBound.data).digest("hex"),
+      stdoutTruncated,
+      stderrTruncated,
+      peakStdoutRetainedBytes,
+      peakStderrRetainedBytes,
+      proofEvidence: false,
+      proofTruth: false
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      status: "failed",
+      reason: "invalid_verification_meta",
+      message,
+      proofEvidence: false
+    };
+  }
+
+  await mkdir(dirname(stdoutAbsolutePath), { recursive: true });
+  await writeFile(stdoutAbsolutePath, stdoutBound.data);
+  await writeFile(stderrAbsolutePath, stderrBound.data);
+  await writeJsonFileAtomic(resultPath, packet);
+  await writeJsonFileAtomic(metaPath, meta);
 
   return {
     status: "ok",
+    recordId: meta.recordId,
+    createdAt: meta.createdAt,
     packet,
+    meta,
     resultPath,
+    metaPath,
     stdoutPath: relativeStdout,
     stderrPath: relativeStderr,
     stdoutAbsolutePath,

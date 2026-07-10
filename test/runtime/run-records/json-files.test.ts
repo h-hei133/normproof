@@ -1,0 +1,54 @@
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  readValidatedJsonFile,
+  writeJsonFileAtomic
+} from "../../../src/runtime/run-records/json-files.js";
+
+const tempDirs: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
+describe("run-record JSON files", () => {
+  it("distinguishes missing, invalid JSON, and invalid validated data", async () => {
+    const root = await mkdtemp(join(tmpdir(), "np-json-files-"));
+    tempDirs.push(root);
+    const path = join(root, "record.json");
+    const validate = (value: unknown): { id: string } => {
+      if (typeof value !== "object" || value === null || (value as { id?: unknown }).id !== "ok") {
+        throw new Error("id invalid");
+      }
+      return { id: "ok" };
+    };
+
+    expect(await readValidatedJsonFile(path, validate)).toMatchObject({ status: "missing" });
+    await writeFile(path, "not json\n", "utf8");
+    expect(await readValidatedJsonFile(path, validate)).toMatchObject({ status: "invalid" });
+    await writeFile(path, '{"id":"bad"}\n', "utf8");
+    expect(await readValidatedJsonFile(path, validate)).toMatchObject({ status: "invalid" });
+    await writeFile(path, '{"id":"ok"}\n', "utf8");
+    expect(await readValidatedJsonFile(path, validate)).toEqual({
+      status: "ok",
+      value: { id: "ok" }
+    });
+  });
+
+  it("atomically replaces compact JSON without leaving temporary files", async () => {
+    const root = await mkdtemp(join(tmpdir(), "np-json-write-"));
+    tempDirs.push(root);
+    const path = join(root, "nested", "record.json");
+
+    await writeJsonFileAtomic(path, { value: 1 });
+    await writeJsonFileAtomic(path, { value: 2 });
+
+    expect(JSON.parse(await readFile(path, "utf8"))).toEqual({ value: 2 });
+    const entries = await import("node:fs/promises").then(({ readdir }) =>
+      readdir(join(root, "nested"))
+    );
+    expect(entries).toEqual(["record.json"]);
+  });
+});

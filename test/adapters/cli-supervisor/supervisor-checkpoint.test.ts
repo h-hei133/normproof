@@ -137,4 +137,30 @@ describe("cli-supervisor stored checkpoints", () => {
     expect(attached.getSession().proofArtifactsWritten).toBe(false);
     attached.dispose();
   }, 15000);
+
+  it("fails checkpoint storage without a task manifest hash and keeps status and exit available", async () => {
+    const workspace = await createGitWorkspace();
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const collected = collect(output);
+    const attached = attachSupervisor({
+      agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
+      runId: "run_manifest_missing",
+      workspaceRoot: workspace,
+      io: { input, output }
+    });
+
+    await waitFor(() => collected.text().includes("echo-agent ready"));
+    await attached.writeUserLine("/np checkpoint");
+    await waitFor(() => collected.text().includes("task_manifest_hash_missing"));
+    const runRoot = join(workspace, ".normproof", "runs", "run_manifest_missing");
+    expect(existsSync(runRoot)).toBe(false);
+
+    await attached.writeUserLine("/np status");
+    await waitFor(() => collected.text().includes("status=attached"));
+    await attached.writeUserLine("/np exit");
+    await waitFor(() => collected.text().includes("normproof supervisor exiting"));
+    expect(collected.text()).not.toContain("echo:/np checkpoint");
+    attached.dispose();
+  }, 20000);
 });

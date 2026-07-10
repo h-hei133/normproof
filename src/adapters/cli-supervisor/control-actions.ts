@@ -1,0 +1,160 @@
+import {
+  buildAndStoreGateResult,
+  type StoreGateResultResult
+} from "../../runtime/agent-gate/index.js";
+import {
+  buildAndStoreRepairFromLatestGate,
+  type StoreRepairPacketResult
+} from "../../runtime/agent-repair/index.js";
+import {
+  createStoredCheckpoint,
+  resolveRunRoot,
+  type CreateStoredCheckpointResult,
+  type PathPolicy
+} from "../../runtime/checkpoint/index.js";
+import {
+  runAndStoreVerification,
+  type RunVerificationResult,
+  type VerificationAllowlist
+} from "../../runtime/verification/index.js";
+import type { ControlInputClass } from "./input-classifier.js";
+import type { SupervisorSession } from "./session.js";
+
+export type VerificationConfig = {
+  allowlist: VerificationAllowlist;
+  requiredEvidenceIds: string[];
+};
+
+export type ControlActionOptions = {
+  workspaceRoot?: string;
+  runRoot?: string;
+  taskManifestHash?: string;
+  pathPolicy?: PathPolicy;
+  verification?: VerificationConfig;
+};
+
+export type ControlActionResults = {
+  checkpointResult?: CreateStoredCheckpointResult;
+  verificationResult?: RunVerificationResult;
+  gateResult?: StoreGateResultResult;
+  repairResult?: StoreRepairPacketResult;
+  verificationConfigured: boolean;
+};
+
+export async function executeControlAction(
+  session: SupervisorSession,
+  control: ControlInputClass,
+  options: ControlActionOptions
+): Promise<ControlActionResults> {
+  const verificationConfigured = Boolean(options.verification);
+  const results: ControlActionResults = { verificationConfigured };
+  const workspaceRoot = session.workspaceRoot ?? options.workspaceRoot;
+  const runRoot =
+    workspaceRoot == null
+      ? null
+      : session.runRoot ??
+        options.runRoot ??
+        resolveRunRoot({ workspaceRoot, runId: session.runId });
+
+  if (control.command === "/np" && control.args[0] === "checkpoint") {
+    if (!workspaceRoot || !runRoot) {
+      results.checkpointResult = {
+        status: "failed",
+        reason: "workspace_root_missing",
+        message: "workspaceRoot is required for checkpoint storage",
+        proofEvidence: false
+      };
+    } else if (!options.taskManifestHash) {
+      results.checkpointResult = {
+        status: "failed",
+        reason: "task_manifest_hash_missing",
+        message: "taskManifestHash is required for checkpoint storage",
+        proofEvidence: false
+      };
+    } else {
+      results.checkpointResult = await createStoredCheckpoint({
+        runId: session.runId,
+        workspaceRoot,
+        runRoot,
+        taskManifestHash: options.taskManifestHash,
+        pathPolicy: options.pathPolicy,
+        kind: "turn_end"
+      });
+    }
+  }
+
+  if (control.command === "/np" && control.args[0] === "verify" && verificationConfigured) {
+    const commandId = control.args[1];
+    if (commandId && workspaceRoot && runRoot && options.verification && options.taskManifestHash) {
+      results.verificationResult = await runAndStoreVerification({
+        runId: session.runId,
+        workspaceRoot,
+        runRoot,
+        commandId,
+        allowlist: options.verification.allowlist,
+        taskManifestHash: options.taskManifestHash,
+        pathPolicy: options.pathPolicy,
+        checkpointId: session.lastCheckpoint?.id
+      });
+    } else if (commandId && (!workspaceRoot || !runRoot)) {
+      results.verificationResult = {
+        status: "failed",
+        reason: "workspace_root_missing",
+        message: "workspaceRoot is required for verification capture",
+        proofEvidence: false
+      };
+    } else if (commandId && !options.taskManifestHash) {
+      results.verificationResult = {
+        status: "failed",
+        reason: "task_manifest_hash_missing",
+        message: "taskManifestHash is required for verification capture",
+        proofEvidence: false
+      };
+    }
+  }
+
+  if (control.command === "/np" && control.args[0] === "gate" && verificationConfigured) {
+    if (!workspaceRoot || !runRoot || !options.verification) {
+      results.gateResult = {
+        status: "failed",
+        reason: "workspace_root_missing",
+        message: "workspaceRoot is required for gate results",
+        proofEvidence: false
+      };
+    } else if (!session.lastCheckpoint) {
+      results.gateResult = {
+        status: "failed",
+        reason: "checkpoint_missing",
+        message: "a stored checkpoint is required for gate construction",
+        proofEvidence: false
+      };
+    } else {
+      results.gateResult = await buildAndStoreGateResult({
+        runId: session.runId,
+        checkpointId: session.lastCheckpoint.id,
+        requiredEvidenceIds: options.verification.requiredEvidenceIds,
+        runRoot,
+        workspaceRoot
+      });
+    }
+  }
+
+  if (control.command === "/np" && control.args[0] === "repair") {
+    if (!workspaceRoot || !runRoot) {
+      results.repairResult = {
+        status: "failed",
+        reason: "workspace_root_missing",
+        message: "workspaceRoot is required for repair packets",
+        proofEvidence: false
+      };
+    } else {
+      results.repairResult = await buildAndStoreRepairFromLatestGate({
+        runId: session.runId,
+        runRoot,
+        workspaceRoot
+      });
+    }
+  }
+
+  return results;
+}

@@ -33,11 +33,31 @@ The agent-facing payload should be JSON-first. A second language model is not re
 
 The terminal supervisor is the main v2 user surface.
 
-## Implemented v2.5.1 boundary
+## Implemented behavior
 
 The implemented supervisor flow is attach, checkpoint, allowlisted verification capture, gate result, and repair packet storage. These are process records only. A repair packet is not sent to the agent and is not executed. The v2.5.1 supervisor does not write `verdict.json` or `ledger.json`.
 
+## Planned behavior
+
 Repair delivery, repair-result admission, and final proof remain planned capabilities. They must not be described as current supervisor behavior.
+
+## Compatibility-only behavior
+
+The v1 self-development command workflow remains available for compatibility and internal use. It is not the primary v2 terminal supervisor flow.
+
+## Test-only behavior
+
+Fixture agents and temporary workspaces exercise supervisor lifecycle and storage behavior in tests. They are not product integrations or proof authorities.
+
+## Proof truth
+
+`verdict.json` and `ledger.json` are the established terminal proof truth surfaces. Only proof-kernel decisions may produce them; supervisor process records and agent claims cannot substitute for them.
+
+## Process records
+
+Session state, checkpoints, observations, verification results, gate results, repair packets, and their internal meta files are process records. They support orchestration, binding, audit, and repair guidance but are neither proof evidence nor proof truth.
+
+## Entry point
 
 Expected command shape:
 

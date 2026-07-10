@@ -1,0 +1,362 @@
+import { randomBytes } from "node:crypto";
+import { readdir } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import {
+  validateGateResult,
+  type GateResult,
+  type GateStatus
+} from "../../contracts/v2/agent-protocol/index.js";
+import {
+  rejectRawAndSecretCarriers,
+  rejectUnknown,
+  requireCompactId,
+  requireEnum,
+  requireFalse,
+  requireIsoTimestamp,
+  requireObj,
+  requireStr,
+  requireStringArray,
+  unique
+} from "../../contracts/v2/common.js";
+import { loadCheckpointRecord } from "../checkpoint/checkpoint-store.js";
+import { revisionsEqual } from "../checkpoint/workspace-revision.js";
+import {
+  readValidatedJsonFile,
+  writeJsonFileAtomic
+} from "../run-records/json-files.js";
+import { compareCreatedAtAndId } from "../run-records/record-order.js";
+import {
+  isWithinRoot,
+  resolveContainedRecordPath
+} from "../run-records/record-paths.js";
+import {
+  loadStoredVerificationResults,
+  type StoredVerificationRecord
+} from "../verification/verification-store.js";
+import { compareVerificationRecordOrder } from "../verification/verification-meta.js";
+import {
+  buildGateResult,
+  type BuiltGateResult
+} from "./gate-result-builder.js";
+
+const GATE_META_KEYS = new Set([
+  "gateId",
+  "resultPath",
+  "status",
+  "missingEvidenceIds",
+  "failedEvidenceIds",
+  "openObligationIds",
+  "selectedVerificationRecordIds",
+  "createdAt",
+  "proofEvidence",
+  "proofTruth"
+]);
+const GATE_STATUSES = ["continue_allowed", "repair_required", "blocked", "failed"] as const;
+
+export type GateRecordMeta = {
+  gateId: string;
+  resultPath: string;
+  status: GateStatus;
+  missingEvidenceIds: string[];
+  failedEvidenceIds: string[];
+  openObligationIds: string[];
+  selectedVerificationRecordIds: string[];
+  createdAt: string;
+  proofEvidence: false;
+  proofTruth: false;
+};
+
+export function validateGateRecordMeta(data: unknown): GateRecordMeta {
+  rejectRawAndSecretCarriers(data, "GateRecordMeta");
+  const obj = requireObj(data, "GateRecordMeta");
+  rejectUnknown(obj, GATE_META_KEYS, "GateRecordMeta");
+  return {
+    gateId: requireCompactId(obj.gateId, "GateRecordMeta.gateId"),
+    resultPath: requireStr(obj.resultPath, "GateRecordMeta.resultPath"),
+    status: requireEnum(obj.status, GATE_STATUSES, "GateRecordMeta.status"),
+    missingEvidenceIds: unique(
+      requireStringArray(obj.missingEvidenceIds, "GateRecordMeta.missingEvidenceIds"),
+      "GateRecordMeta.missingEvidenceIds"
+    ),
+    failedEvidenceIds: unique(
+      requireStringArray(obj.failedEvidenceIds, "GateRecordMeta.failedEvidenceIds"),
+      "GateRecordMeta.failedEvidenceIds"
+    ),
+    openObligationIds: unique(
+      requireStringArray(obj.openObligationIds, "GateRecordMeta.openObligationIds"),
+      "GateRecordMeta.openObligationIds"
+    ),
+    selectedVerificationRecordIds: unique(
+      requireStringArray(
+        obj.selectedVerificationRecordIds,
+        "GateRecordMeta.selectedVerificationRecordIds"
+      ),
+      "GateRecordMeta.selectedVerificationRecordIds"
+    ),
+    createdAt: requireIsoTimestamp(obj.createdAt, "GateRecordMeta.createdAt"),
+    proofEvidence: requireFalse(obj.proofEvidence, "GateRecordMeta.proofEvidence"),
+    proofTruth: requireFalse(obj.proofTruth, "GateRecordMeta.proofTruth")
+  };
+}
+
+export type StoreGateResultInput = {
+  runId: string;
+  checkpointId: string;
+  requiredEvidenceIds: string[];
+  runRoot: string;
+  workspaceRoot: string;
+  gateId?: string;
+  createdAt?: string;
+};
+
+export type StoreGateResultResult =
+  | {
+      status: "ok";
+      built: BuiltGateResult;
+      resultPath: string;
+      metaPath: string;
+      proofEvidence: false;
+      proofTruth: false;
+    }
+  | { status: "failed"; reason: string; message: string; proofEvidence: false };
+
+function nextGateId(checkpointId: string): string {
+  return `gate_${checkpointId}_${Date.now().toString(36)}_${randomBytes(4).toString("hex")}`;
+}
+
+export async function buildAndStoreGateResult(
+  input: StoreGateResultInput
+): Promise<StoreGateResultResult> {
+  const workspaceRoot = resolve(input.workspaceRoot);
+  const runRoot = resolve(input.runRoot);
+  if (!isWithinRoot(workspaceRoot, runRoot)) {
+    return {
+      status: "failed",
+      reason: "run_root_outside_workspace",
+      message: "runRoot is outside workspaceRoot",
+      proofEvidence: false
+    };
+  }
+
+  const checkpoint = await loadCheckpointRecord(runRoot, input.checkpointId, input.runId);
+  if (checkpoint.status !== "ok") {
+    return {
+      status: "failed",
+      reason: checkpoint.reason,
+      message: checkpoint.message,
+      proofEvidence: false
+    };
+  }
+  const loaded = await loadStoredVerificationResults(runRoot, input.runId);
+  if (loaded.status !== "ok") {
+    return {
+      status: "failed",
+      reason: loaded.reason,
+      message: loaded.message,
+      proofEvidence: false
+    };
+  }
+
+  const selectedByCommand = new Map<string, StoredVerificationRecord>();
+  for (const record of loaded.records) {
+    if (record.packet.checkpointId !== input.checkpointId) continue;
+    if (
+      !revisionsEqual(record.meta.checkpointWorkspaceRevision, checkpoint.record.workspaceRevision) ||
+      record.meta.stale ||
+      !revisionsEqual(
+        record.meta.checkpointWorkspaceRevision,
+        record.meta.postExecutionWorkspaceRevision
+      )
+    ) {
+      continue;
+    }
+    const current = selectedByCommand.get(record.packet.commandId);
+    if (!current || compareVerificationRecordOrder(current.meta, record.meta) < 0) {
+      selectedByCommand.set(record.packet.commandId, record);
+    }
+  }
+
+  const selected = [...selectedByCommand.values()];
+  const built = buildGateResult({
+    runId: input.runId,
+    checkpointId: input.checkpointId,
+    requiredEvidenceIds: input.requiredEvidenceIds,
+    verificationResults: selected.map((record) => record.packet)
+  });
+  const gateId = input.gateId ?? nextGateId(input.checkpointId);
+  const relativeResultPath = join("gate", `${gateId}.json`).replaceAll("\\", "/");
+  let resultPath: string;
+  let metaPath: string;
+  try {
+    resultPath = resolveContainedRecordPath(runRoot, relativeResultPath);
+    metaPath = resolveContainedRecordPath(runRoot, "gate", `${gateId}.meta.json`);
+  } catch {
+    return {
+      status: "failed",
+      reason: "path_escape",
+      message: "gate record path escapes runRoot",
+      proofEvidence: false
+    };
+  }
+  let meta: GateRecordMeta;
+  try {
+    meta = validateGateRecordMeta({
+      gateId,
+      resultPath: relativeResultPath,
+      status: built.status,
+      missingEvidenceIds: built.missingEvidenceIds,
+      failedEvidenceIds: built.failedEvidenceIds,
+      openObligationIds: built.openObligationIds,
+      selectedVerificationRecordIds: selected.map((record) => record.meta.recordId),
+      createdAt: input.createdAt ?? new Date().toISOString(),
+      proofEvidence: false,
+      proofTruth: false
+    });
+  } catch (error) {
+    return {
+      status: "failed",
+      reason: "gate_meta_invalid",
+      message: error instanceof Error ? error.message : String(error),
+      proofEvidence: false
+    };
+  }
+
+  await writeJsonFileAtomic(resultPath, built.packet);
+  await writeJsonFileAtomic(metaPath, meta);
+  return {
+    status: "ok",
+    built,
+    resultPath,
+    metaPath,
+    proofEvidence: false,
+    proofTruth: false
+  };
+}
+
+export type LoadedGateRecord = {
+  packet: GateResult;
+  meta: GateRecordMeta;
+  resultPath: string;
+  metaPath: string;
+  missingEvidenceIds: string[];
+  failedEvidenceIds: string[];
+  openObligationIds: string[];
+  proofEvidence: false;
+};
+
+export type LoadLatestGateRecordResult =
+  | { status: "ok"; record: LoadedGateRecord }
+  | { status: "missing"; reason: "gate_missing" }
+  | {
+      status: "failed";
+      reason:
+        | "gate_packet_missing"
+        | "gate_packet_invalid"
+        | "gate_meta_missing"
+        | "gate_meta_invalid"
+        | "gate_record_mismatch";
+      message: string;
+    };
+
+function sameArray(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+export async function loadLatestGateRecord(
+  runRootInput: string
+): Promise<LoadLatestGateRecordResult> {
+  const runRoot = resolve(runRootInput);
+  const gateDir = resolveContainedRecordPath(runRoot, "gate");
+  let entries: string[];
+  try {
+    entries = await readdir(gateDir);
+  } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      (error as { code?: unknown }).code === "ENOENT"
+    ) {
+      return { status: "missing", reason: "gate_missing" };
+    }
+    return { status: "failed", reason: "gate_meta_invalid", message: "gate directory is unreadable" };
+  }
+
+  const gateIds = new Set<string>();
+  for (const name of entries) {
+    if (name.endsWith(".meta.json")) gateIds.add(name.slice(0, -".meta.json".length));
+    else if (name.endsWith(".json")) gateIds.add(name.slice(0, -".json".length));
+  }
+  if (gateIds.size === 0) return { status: "missing", reason: "gate_missing" };
+
+  const candidates: LoadedGateRecord[] = [];
+  for (const gateId of [...gateIds].sort()) {
+    const resultPath = resolveContainedRecordPath(runRoot, "gate", `${gateId}.json`);
+    const metaPath = resolveContainedRecordPath(runRoot, "gate", `${gateId}.meta.json`);
+    const packetRead = await readValidatedJsonFile(resultPath, validateGateResult);
+    const metaRead = await readValidatedJsonFile(metaPath, validateGateRecordMeta);
+    if (packetRead.status === "missing") {
+      return {
+        status: "failed",
+        reason: "gate_packet_missing",
+        message: `gate packet is missing: ${gateId}`
+      };
+    }
+    if (packetRead.status === "invalid") {
+      return {
+        status: "failed",
+        reason: "gate_packet_invalid",
+        message: `gate packet is invalid: ${gateId}`
+      };
+    }
+    if (metaRead.status === "missing") {
+      return {
+        status: "failed",
+        reason: "gate_meta_missing",
+        message: `gate meta is missing: ${gateId}`
+      };
+    }
+    if (metaRead.status === "invalid") {
+      return {
+        status: "failed",
+        reason: "gate_meta_invalid",
+        message: `gate meta is invalid: ${gateId}`
+      };
+    }
+    const packet = packetRead.value;
+    const meta = metaRead.value;
+    if (
+      meta.gateId !== gateId ||
+      meta.resultPath !== join("gate", `${gateId}.json`).replaceAll("\\", "/") ||
+      meta.status !== packet.status ||
+      !sameArray(meta.openObligationIds, packet.openObligationIds) ||
+      !sameArray(
+        [...meta.missingEvidenceIds, ...meta.failedEvidenceIds],
+        packet.missingEvidenceIds
+      )
+    ) {
+      return {
+        status: "failed",
+        reason: "gate_record_mismatch",
+        message: `gate packet and meta are inconsistent: ${gateId}`
+      };
+    }
+    candidates.push({
+      packet,
+      meta,
+      resultPath,
+      metaPath,
+      missingEvidenceIds: meta.missingEvidenceIds,
+      failedEvidenceIds: meta.failedEvidenceIds,
+      openObligationIds: meta.openObligationIds,
+      proofEvidence: false
+    });
+  }
+  candidates.sort((a, b) =>
+    compareCreatedAtAndId(
+      { createdAt: a.meta.createdAt, id: a.meta.gateId },
+      { createdAt: b.meta.createdAt, id: b.meta.gateId }
+    )
+  );
+  return { status: "ok", record: candidates[candidates.length - 1]! };
+}

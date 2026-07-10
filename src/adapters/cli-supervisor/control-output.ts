@@ -1,0 +1,149 @@
+import type { StoreGateResultResult } from "../../runtime/agent-gate/index.js";
+import type { StoreRepairPacketResult } from "../../runtime/agent-repair/index.js";
+import type { CreateStoredCheckpointResult } from "../../runtime/checkpoint/index.js";
+import type { RunVerificationResult } from "../../runtime/verification/index.js";
+import type { SupervisorSession } from "./session.js";
+
+export const SUPPORTED_COMMANDS =
+  "/np status, /np checkpoint, /np verify <commandId>, /np gate, /np repair, /np exit";
+
+export type ControlOutputError =
+  | "unknown_empty"
+  | "checkpoint_not_configured"
+  | "verification_not_configured"
+  | "verification_id_missing"
+  | "verification_result_missing"
+  | "gate_result_missing"
+  | "repair_result_missing";
+
+export function renderControlError(code: ControlOutputError): string {
+  switch (code) {
+    case "unknown_empty":
+      return `error: unknown /np command; supported: ${SUPPORTED_COMMANDS}`;
+    case "checkpoint_not_configured":
+      return "error: checkpoint storage is not configured for this session";
+    case "verification_not_configured":
+      return "error: verification configuration is not configured for this session";
+    case "verification_id_missing":
+      return "error: /np verify requires a command id";
+    case "verification_result_missing":
+      return "error: verification capture did not return a result";
+    case "gate_result_missing":
+      return "error: gate builder did not return a result";
+    case "repair_result_missing":
+      return "error: repair builder did not return a result";
+  }
+}
+
+export function renderUnknownCommand(commandLine: string): string {
+  return `error: unknown /np command: ${commandLine}; supported: ${SUPPORTED_COMMANDS}`;
+}
+
+export function renderExit(): string {
+  return "normproof supervisor exiting";
+}
+
+export function renderStatus(session: SupervisorSession): string {
+  return [
+    "normproof supervisor status",
+    `sessionId=${session.sessionId}`,
+    `runId=${session.runId}`,
+    `status=${session.status}`,
+    `checkpointCount=${session.checkpointCount}`,
+    `lastCheckpoint=${session.lastCheckpoint?.id ?? "none"}`,
+    `lastCheckpointStored=${session.lastCheckpoint?.stored ?? false}`,
+    `lastVerificationId=${session.lastVerificationId ?? "none"}`,
+    `lastGateStatus=${session.lastGateStatus ?? "none"}`,
+    `lastRepairPacketId=${session.lastRepairPacketId ?? "none"}`,
+    `proofArtifactsWritten=${session.proofArtifactsWritten}`,
+    "note=session state, checkpoints, verification, gate, and repair records are process records, not proof truth"
+  ].join("\n");
+}
+
+export function renderCheckpointResult(result: CreateStoredCheckpointResult): string {
+  if (result.status !== "ok") {
+    return [
+      "normproof checkpoint failed",
+      `reason=${result.reason}`,
+      `message=${result.message}`,
+      "note=process metadata only; not proof truth"
+    ].join("\n");
+  }
+  return [
+    "normproof checkpoint stored",
+    `id=${result.record.checkpointId}`,
+    `kind=${result.record.kind}`,
+    `parent=${result.record.parentCheckpointId}`,
+    `changedFiles=${result.record.changedFileSummary.changedCount}`,
+    `diffPointer=${result.observation.diffPointer.path}`,
+    `diffBytes=${result.observation.diffPointer.byteSize}`,
+    "proofEvidence=false",
+    "note=checkpoint and observation are process records, not proof truth"
+  ].join("\n");
+}
+
+export function renderVerificationResult(result: RunVerificationResult): string {
+  if (result.status !== "ok") {
+    return [
+      "normproof verification failed",
+      `reason=${result.reason}`,
+      `message=${result.message}`,
+      "note=process metadata only; not proof truth"
+    ].join("\n");
+  }
+  return [
+    "normproof verification stored",
+    `commandId=${result.capture.packet.commandId}`,
+    `exitCode=${result.capture.packet.exitCode}`,
+    `durationMs=${result.capture.packet.durationMs}`,
+    `checkpointId=${result.capture.packet.checkpointId}`,
+    `stdoutPointer=${result.capture.packet.stdoutPointer}`,
+    `stderrPointer=${result.capture.packet.stderrPointer}`,
+    `truncated=${result.capture.packet.truncated}`,
+    "proofEvidence=false",
+    "note=verification records are process records, not proof truth"
+  ].join("\n");
+}
+
+export function renderGateResult(result: StoreGateResultResult): string {
+  if (result.status !== "ok") {
+    return [
+      "normproof gate failed",
+      `reason=${result.reason}`,
+      `message=${result.message}`,
+      "note=process metadata only; not proof truth"
+    ].join("\n");
+  }
+  return [
+    "normproof gate result stored",
+    `status=${result.built.status}`,
+    `checkpointId=${result.built.packet.checkpointId}`,
+    `missingEvidence=${result.built.packet.missingEvidenceIds.join(",") || "none"}`,
+    `openObligations=${result.built.packet.openObligationIds.join(",") || "none"}`,
+    `resultPath=${result.resultPath}`,
+    "proofEvidence=false",
+    "note=gate results are process records, not proof truth; repair packets are not sent"
+  ].join("\n");
+}
+
+export function renderRepairResult(result: StoreRepairPacketResult): string {
+  if (result.status !== "ok") {
+    return [
+      "normproof repair failed",
+      `reason=${result.reason}`,
+      `message=${result.message}`,
+      "note=process metadata only; not proof truth; no agent injection"
+    ].join("\n");
+  }
+  return [
+    "normproof repair packet stored",
+    `repairPacketId=${result.packet.repairPacketId}`,
+    `targetCheckpointId=${result.packet.targetCheckpointId}`,
+    `status=${result.packet.status}`,
+    `requiredEvidence=${result.packet.requiredEvidenceIds.join(",") || "none"}`,
+    `instructionCount=${result.packet.instructions.length}`,
+    `resultPath=${result.resultPath}`,
+    "proofEvidence=false",
+    "note=repair packets are process records only; not sent to the agent; not executed"
+  ].join("\n");
+}

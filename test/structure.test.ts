@@ -407,4 +407,71 @@ describe("structure baseline", () => {
       }
     }
   });
+
+  it("locks cleaned v2 supervisor and process-record ownership boundaries", async () => {
+    const runtimeFiles = await trackedTsFiles("src/runtime");
+    const policyFiles = await trackedTsFiles("src/policy");
+    for (const file of runtimeFiles) {
+      const text = await readFile(file, "utf8");
+      expect(text, `${file} must not depend on adapters`).not.toMatch(/from\s+["'][^"']*adapters\//);
+    }
+    for (const file of policyFiles) {
+      const text = await readFile(file, "utf8");
+      expect(text, `${file} must not depend on adapters`).not.toMatch(/from\s+["'][^"']*adapters\//);
+    }
+
+    const processRecordFiles = [
+      ...(await trackedTsFiles("src/runtime/checkpoint")),
+      ...(await trackedTsFiles("src/runtime/verification")),
+      ...(await trackedTsFiles("src/runtime/agent-gate")),
+      ...(await trackedTsFiles("src/runtime/agent-repair")),
+      ...(await trackedTsFiles("src/runtime/run-records"))
+    ];
+    for (const file of processRecordFiles) {
+      const text = await readFile(file, "utf8");
+      expect(text, `${file} must not name proof artifact outputs`).not.toMatch(
+        /["'](?:verdict|ledger)\.json["']/
+      );
+    }
+
+    const supervisorFiles = await trackedTsFiles("src/adapters/cli-supervisor");
+    for (const file of supervisorFiles) {
+      const text = await readFile(file, "utf8");
+      expect(text, `${file} must not write files`).not.toMatch(/\bwriteFile\b/);
+      expect(text, `${file} must not name proof artifact outputs`).not.toMatch(
+        /["'](?:verdict|ledger)\.json["']/
+      );
+    }
+
+    const session = await readFile("src/adapters/cli-supervisor/session.ts", "utf8");
+    const verificationProjection = session.slice(
+      session.indexOf("export function recordVerification"),
+      session.indexOf("export function recordGateResult")
+    );
+    expect(verificationProjection).toContain("input.checkpoint");
+    expect(verificationProjection).not.toContain("new Date");
+
+    for (const file of [
+      "src/runtime/verification/verification-store.ts",
+      "src/runtime/agent-gate/gate-store.ts",
+      "src/runtime/agent-repair/repair-store.ts"
+    ]) {
+      expect(await readFile(file, "utf8"), `${file} must use validated JSON reads`).toContain(
+        "readValidatedJsonFile"
+      );
+    }
+
+    expect(await readFile("src/runtime/checkpoint/index.ts", "utf8")).not.toContain(
+      "readCheckpointRecord"
+    );
+    expect(await readFile("src/runtime/verification/index.ts", "utf8")).not.toContain(
+      "readStoredVerification"
+    );
+    expect(await readFile("src/runtime/agent-gate/index.ts", "utf8")).not.toContain(
+      "buildGateResult"
+    );
+    expect(await readFile("src/runtime/agent-repair/index.ts", "utf8")).not.toContain(
+      "buildRepairPacket"
+    );
+  });
 });

@@ -11,8 +11,6 @@ export type SessionCheckpointRef = {
   /** Stored on disk under the run layout; still not proof truth. */
   stored: boolean;
   recordPath?: string;
-  /** @deprecated placeholder-only session markers from earlier shells */
-  placeholderOnly?: boolean;
 };
 
 export type SupervisorSession = {
@@ -110,64 +108,63 @@ export function recordControlMessage(session: SupervisorSession, message: string
 export function recordStoredCheckpoint(
   session: SupervisorSession,
   input: {
-    id: string;
-    createdAt: string;
+    record: { checkpointId: string; createdAt: string };
     recordPath: string;
   }
 ): SupervisorSession {
-  const nextCount = session.checkpointCount + 1;
+  const nextCount =
+    session.lastCheckpoint?.id === input.record.checkpointId
+      ? session.checkpointCount
+      : session.checkpointCount + 1;
   return {
     ...session,
     checkpointCount: nextCount,
     lastCheckpoint: {
-      id: input.id,
-      createdAt: input.createdAt,
+      id: input.record.checkpointId,
+      createdAt: input.record.createdAt,
       stored: true,
       recordPath: input.recordPath
     },
-    lastControlMessage: `checkpoint ${input.id} stored`
+    lastControlMessage: `checkpoint ${input.record.checkpointId} stored`
   };
 }
 
 export function recordVerification(
   session: SupervisorSession,
   input: {
-    commandId: string;
-    checkpointId?: string;
-    createdAt?: string;
-    recordPath?: string;
+    capture: { packet: { commandId: string } };
+    checkpoint: {
+      record: { checkpointId: string; createdAt: string };
+      recordPath: string;
+    };
   }
 ): SupervisorSession {
   const withVerification: SupervisorSession = {
     ...session,
-    lastVerificationId: input.commandId,
-    lastControlMessage: `verification ${input.commandId} stored`
+    lastVerificationId: input.capture.packet.commandId,
+    lastControlMessage: `verification ${input.capture.packet.commandId} stored`
   };
-  if (input.checkpointId && input.createdAt && input.recordPath) {
-    return recordStoredCheckpoint(withVerification, {
-      id: input.checkpointId,
-      createdAt: input.createdAt,
-      recordPath: input.recordPath
-    });
-  }
-  return withVerification;
+  return recordStoredCheckpoint(withVerification, input.checkpoint);
 }
 
-export function recordGateStatus(session: SupervisorSession, status: string): SupervisorSession {
-  return {
-    ...session,
-    lastGateStatus: status,
-    lastControlMessage: `gate status ${status}`
-  };
-}
-
-export function recordRepairPacket(
+export function recordGateResult(
   session: SupervisorSession,
-  repairPacketId: string
+  result: { built: { status: string } }
 ): SupervisorSession {
   return {
     ...session,
-    lastRepairPacketId: repairPacketId,
-    lastControlMessage: `repair packet ${repairPacketId} stored`
+    lastGateStatus: result.built.status,
+    lastControlMessage: `gate status ${result.built.status}`
+  };
+}
+
+export function recordRepairResult(
+  session: SupervisorSession,
+  result: { packet: { repairPacketId: string } }
+): SupervisorSession {
+  return {
+    ...session,
+    lastRepairPacketId: result.packet.repairPacketId,
+    lastControlMessage: `repair packet ${result.packet.repairPacketId} stored`
   };
 }

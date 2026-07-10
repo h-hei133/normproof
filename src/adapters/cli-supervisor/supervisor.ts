@@ -1,26 +1,12 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
-import {
-  buildAndStoreGateResult,
-  type StoreGateResultResult
-} from "../../runtime/agent-gate/index.js";
-import {
-  buildAndStoreRepairFromLatestGate,
-  type StoreRepairPacketResult
-} from "../../runtime/agent-repair/index.js";
-import {
-  createStoredCheckpoint,
-  resolveRunRoot,
-  type PathPolicy
-} from "../../runtime/checkpoint/index.js";
-import {
-  loadStoredVerificationResults,
-  runAndStoreVerification,
-  type RunVerificationResult,
-  type VerificationAllowlist
-} from "../../runtime/verification/index.js";
+import type { PathPolicy } from "../../runtime/checkpoint/index.js";
 import { handleControlCommand } from "./command-handler.js";
+import {
+  executeControlAction,
+  type VerificationConfig
+} from "./control-actions.js";
 import { classifyInputLine } from "./input-classifier.js";
 import {
   createSession,
@@ -42,10 +28,7 @@ export type SpawnAgentFn = (
   options: { stdio: ["pipe", "pipe", "pipe"] }
 ) => ChildProcessWithoutNullStreams;
 
-export type VerificationConfig = {
-  allowlist: VerificationAllowlist;
-  requiredEvidenceIds: string[];
-};
+export type { VerificationConfig } from "./control-actions.js";
 
 export type AttachSupervisorOptions = {
   agentCommand: string[];
@@ -108,9 +91,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   const spawnAgent = options.spawnAgent ?? defaultSpawn;
   const [command, ...args] = options.agentCommand;
   const errorOutput = options.io.errorOutput ?? options.io.output;
-  const taskManifestHash =
-    options.taskManifestHash ?? "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-  const verificationConfigured = Boolean(options.verification);
+  const taskManifestHash = options.taskManifestHash;
 
   let child: ChildProcessWithoutNullStreams | null = null;
   let inputClosed = false;
@@ -183,109 +164,14 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
 
     const classified = classifyInputLine(line);
     if (classified.kind === "control") {
-      let checkpointResult = undefined as
-        | Awaited<ReturnType<typeof createStoredCheckpoint>>
-        | undefined;
-      let verificationResult = undefined as RunVerificationResult | undefined;
-      let gateResult = undefined as StoreGateResultResult | undefined;
-      let repairResult = undefined as StoreRepairPacketResult | undefined;
-
-      const workspaceRoot = session.workspaceRoot ?? options.workspaceRoot;
-      const runRoot =
-        workspaceRoot == null
-          ? null
-          : session.runRoot ??
-            options.runRoot ??
-            resolveRunRoot({ workspaceRoot, runId: session.runId });
-
-      if (classified.command === "/np" && classified.args[0] === "checkpoint") {
-        if (!workspaceRoot || !runRoot) {
-          checkpointResult = {
-            status: "failed",
-            reason: "workspace_root_missing",
-            message: "workspaceRoot is required for checkpoint storage",
-            proofEvidence: false
-          };
-        } else {
-          checkpointResult = await createStoredCheckpoint({
-            runId: session.runId,
-            workspaceRoot,
-            runRoot,
-            taskManifestHash,
-            pathPolicy: options.pathPolicy,
-            kind: "turn_end"
-          });
-        }
-      }
-
-      if (classified.command === "/np" && classified.args[0] === "verify" && verificationConfigured) {
-        const commandId = classified.args[1];
-        if (commandId && workspaceRoot && runRoot && options.verification) {
-          verificationResult = await runAndStoreVerification({
-            runId: session.runId,
-            workspaceRoot,
-            runRoot,
-            commandId,
-            allowlist: options.verification.allowlist,
-            taskManifestHash,
-            pathPolicy: options.pathPolicy
-          });
-        } else if (commandId && (!workspaceRoot || !runRoot)) {
-          verificationResult = {
-            status: "failed",
-            reason: "workspace_root_missing",
-            message: "workspaceRoot is required for verification capture",
-            proofEvidence: false
-          };
-        }
-      }
-
-      if (classified.command === "/np" && classified.args[0] === "gate" && verificationConfigured) {
-        if (!workspaceRoot || !runRoot || !options.verification) {
-          gateResult = {
-            status: "failed",
-            reason: "workspace_root_missing",
-            message: "workspaceRoot is required for gate results",
-            proofEvidence: false
-          };
-        } else {
-          const checkpointId = session.lastCheckpoint?.id ?? "ckpt_gate_root";
-          const verificationResults = await loadStoredVerificationResults(runRoot);
-          gateResult = await buildAndStoreGateResult({
-            runId: session.runId,
-            checkpointId,
-            requiredEvidenceIds: options.verification.requiredEvidenceIds,
-            verificationResults,
-            runRoot,
-            workspaceRoot
-          });
-        }
-      }
-
-      if (classified.command === "/np" && classified.args[0] === "repair") {
-        if (!workspaceRoot || !runRoot) {
-          repairResult = {
-            status: "failed",
-            reason: "workspace_root_missing",
-            message: "workspaceRoot is required for repair packets",
-            proofEvidence: false
-          };
-        } else {
-          repairResult = await buildAndStoreRepairFromLatestGate({
-            runId: session.runId,
-            runRoot,
-            workspaceRoot
-          });
-        }
-      }
-
-      const result = handleControlCommand(session, classified, {
-        checkpointResult,
-        verificationResult,
-        gateResult,
-        repairResult,
-        verificationConfigured
+      const actionResults = await executeControlAction(session, classified, {
+        workspaceRoot: options.workspaceRoot,
+        runRoot: options.runRoot,
+        taskManifestHash,
+        pathPolicy: options.pathPolicy,
+        verification: options.verification
       });
+      const result = handleControlCommand(session, classified, actionResults);
       session = result.session;
       for (const message of result.messages) {
         writeLine(options.io.output, message);

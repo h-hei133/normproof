@@ -58,7 +58,7 @@ describe("v2 planning docs direction lock", () => {
     await expectFileExists(MANIFEST_PATH);
   });
 
-  it("locks the terminal-first direction and main entry as planned, not implemented", async () => {
+  it("locks the implemented terminal-first supervisor boundary and main entry", async () => {
     const index = await readText(INDEX_PATH);
     const productDefinition = await readText(PRODUCT_DEFINITION_PATH);
     const boundaries = await readText(BOUNDARIES_PATH);
@@ -82,10 +82,13 @@ describe("v2 planning docs direction lock", () => {
       expect(surface).toContain("docs/architecture/normproof-v2-plan");
       expect(surface).toContain("terminal-first proof sidecar and agent supervisor");
       expect(surface).toContain("np attach <agent-cli>");
-      expect(surface).toContain("planned direction");
-      expect(surface).toContain("not an implemented active supervisor");
       expect(surface).not.toContain("docs/architecture/normproof-v2-planning-docs/");
       expect(surface).not.toContain("CLI-first proof sidecar and agent supervisor");
+    }
+    for (const surface of [systemMap, structure]) {
+      expect(surface).toContain("implemented terminal supervisor");
+      expect(surface).toContain("process records");
+      expect(surface).not.toContain("not an implemented active supervisor");
     }
   });
 
@@ -113,6 +116,28 @@ describe("v2 planning docs direction lock", () => {
     expect(supervisor).toContain("not executed");
     expect(developmentPlan).toContain("v2.6");
     expect(developmentPlan).toContain("planned");
+  });
+
+  it("separates current, planned, compatibility, test, proof, and process-record behavior", async () => {
+    const productDefinition = await readText(PRODUCT_DEFINITION_PATH);
+    const supervisor = await readText(SUPERVISOR_PATH);
+    const protocol = await readText(join(PACKAGE_DIR, "05-json-protocol-and-artifacts.md"));
+
+    for (const heading of [
+      "Implemented behavior",
+      "Planned behavior",
+      "Compatibility-only behavior",
+      "Test-only behavior",
+      "Proof truth",
+      "Process records"
+    ]) {
+      expect(productDefinition).toContain(heading);
+    }
+    expect(supervisor).toContain("/np verify <command-id>");
+    expect(protocol).toContain("verification/<command-id>/<record-id>/result.json");
+    expect(protocol).toContain("verification/<command-id>/<record-id>/meta.json");
+    expect(protocol).toContain("created time and stable record id");
+    expect(protocol).toContain("packet and meta partial-write states");
   });
 
   it("locks the compact capability stages and rejects the old long version line as active plan", async () => {

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { WorkspaceRevision } from "../../contracts/v2/common.js";
-import { buildSafeGitState } from "./safe-git-state.js";
+import { buildSafeGitState, type SafeGitStateOptions } from "./safe-git-state.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -34,7 +34,10 @@ async function pathExists(path: string): Promise<boolean> {
  * dirtyDiffHash is derived from non-secret path-scoped diffs plus redacted secret
  * path markers — never secret file bodies. Non-git returns unsupported.
  */
-export async function captureWorkspaceRevision(workspaceRoot: string): Promise<WorkspaceRevisionResult> {
+export async function captureWorkspaceRevision(
+  workspaceRoot: string,
+  options: SafeGitStateOptions = {}
+): Promise<WorkspaceRevisionResult> {
   const gitDir = join(workspaceRoot, ".git");
   if (!(await pathExists(gitDir))) {
     return {
@@ -59,7 +62,7 @@ export async function captureWorkspaceRevision(workspaceRoot: string): Promise<W
       };
     }
 
-    const safeState = await buildSafeGitState(workspaceRoot);
+    const safeState = await buildSafeGitState(workspaceRoot, options);
     return {
       status: "ok",
       revision: {

@@ -1,4 +1,4 @@
-import { isAbsolute, relative, resolve } from "node:path";
+export { isWithinRoot } from "../run-records/record-paths.js";
 
 const SECRET_PATH_FRAGMENTS = [
   ".env",
@@ -24,13 +24,6 @@ export function isSecretPath(path: string): boolean {
 /** Stable redacted marker so secret path name changes affect hashes without bodies. */
 export function secretPathMarker(path: string): string {
   return `secret-path:${normalizeRelPath(path)}`;
-}
-
-export function isWithinRoot(root: string, candidate: string): boolean {
-  const absoluteRoot = resolve(root);
-  const absoluteCandidate = resolve(candidate);
-  const relativePath = relative(absoluteRoot, absoluteCandidate);
-  return relativePath === "" || (!relativePath.startsWith("..") && !isAbsolute(relativePath));
 }
 
 export function matchPathPattern(path: string, pattern: string): boolean {

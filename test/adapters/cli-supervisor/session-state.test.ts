@@ -32,8 +32,10 @@ describe("cli-supervisor session state", () => {
     expect(session.status).toBe("attached");
 
     session = recordStoredCheckpoint(session, {
-      id: "ckpt_turn_end_1",
-      createdAt: "2026-07-09T00:00:00.000Z",
+      record: {
+        checkpointId: "ckpt_turn_end_1",
+        createdAt: "2026-07-09T00:00:00.000Z"
+      },
       recordPath: "/tmp/workspace/.normproof/runs/run_test/checkpoints/ckpt_turn_end_1.json"
     });
     expect(session.checkpointCount).toBe(1);
@@ -55,10 +57,12 @@ describe("cli-supervisor session state", () => {
         agentCommand: ["node", "echo-agent.js"]
       }),
       {
-        commandId: "typecheck",
-        checkpointId: "ckpt_verification_1",
-        createdAt,
-        recordPath: "/tmp/workspace/.normproof/runs/run_verification/checkpoints/ckpt_verification_1.json"
+        capture: { packet: { commandId: "typecheck" } },
+        checkpoint: {
+          record: { checkpointId: "ckpt_verification_1", createdAt },
+          recordPath:
+            "/tmp/workspace/.normproof/runs/run_verification/checkpoints/ckpt_verification_1.json"
+        }
       }
     );
 

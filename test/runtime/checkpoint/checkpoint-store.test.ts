@@ -152,4 +152,50 @@ describe("checkpoint store", () => {
     expect(fourth.record.parentCheckpointId).toContain("final");
     expect(fourth.record.parentCheckpointId).not.toContain("turn_end");
   });
+
+  it("fails controlled when an existing checkpoint record is invalid", async () => {
+    const workspace = await createGitWorkspace();
+    const runId = "run_invalid_checkpoint";
+    const runRoot = resolveRunRoot({ workspaceRoot: workspace, runId });
+    const first = await createStoredCheckpoint({
+      runId,
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: MANIFEST_HASH
+    });
+    expect(first.status).toBe("ok");
+    if (first.status !== "ok") return;
+    await writeFile(first.recordPath, "not json\n", "utf8");
+
+    const next = await createStoredCheckpoint({
+      runId,
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: MANIFEST_HASH
+    });
+
+    expect(next).toMatchObject({ status: "failed", reason: "checkpoint_invalid" });
+  });
+
+  it("rejects an existing checkpoint from another run", async () => {
+    const workspace = await createGitWorkspace();
+    const runRoot = resolveRunRoot({ workspaceRoot: workspace, runId: "run_active" });
+    const other = await createStoredCheckpoint({
+      runId: "run_other",
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: MANIFEST_HASH
+    });
+    expect(other.status).toBe("ok");
+
+    const active = await createStoredCheckpoint({
+      runId: "run_active",
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: MANIFEST_HASH
+    });
+
+    expect(active).toMatchObject({ status: "failed", reason: "checkpoint_run_mismatch" });
+    expect(await listCheckpointRecordFiles(runRoot)).toHaveLength(1);
+  });
 });

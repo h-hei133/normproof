@@ -68,10 +68,15 @@ Examples:
 ```text
 observations/changed-files-<checkpoint-id>.json
 observations/diff-<checkpoint-id>.patch
-verification/<command-id>/exit-code.txt
-verification/<command-id>/stdout.txt
-verification/<command-id>/stderr.txt
+verification/<command-id>/<record-id>/result.json
+verification/<command-id>/<record-id>/meta.json
+verification/<command-id>/<record-id>/stdout.txt
+verification/<command-id>/<record-id>/stderr.txt
 ```
+
+Each verification capture has a stable internal record id and created time. Gate selection is deterministic: it chooses the latest valid capture for the target run and checkpoint by created time and stable record id. Earlier captures remain stored.
+
+Compact packet and meta files are validated together so packet and meta partial-write states remain detectable and fail closed. Missing, invalid, stale, cross-run, cross-checkpoint, or internally inconsistent records cannot support a positive gate result.
 
 ## Bounded output
 

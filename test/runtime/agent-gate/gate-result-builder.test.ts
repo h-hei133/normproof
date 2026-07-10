@@ -2,18 +2,26 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import {
   AGENT_PROTOCOL_VERSION,
   validateGateResult,
   type VerificationResult
 } from "../../../src/contracts/v2/agent-protocol/index.js";
 import {
-  buildAndStoreGateResult,
-  buildGateResult,
-  loadLatestGateRecord
+  buildGateResult
 } from "../../../src/runtime/agent-gate/gate-result-builder.js";
+import {
+  buildAndStoreGateResult,
+  loadLatestGateRecord
+} from "../../../src/runtime/agent-gate/gate-store.js";
+import { createStoredCheckpoint } from "../../../src/runtime/checkpoint/checkpoint-store.js";
+import { runAndStoreVerification } from "../../../src/runtime/verification/verification-store.js";
 
 const tempDirs: string[] = [];
+const execFileAsync = promisify(execFile);
+const HASH = "abababababababababababababababababababababababababababababababab";
 
 afterEach(async () => {
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
@@ -36,6 +44,87 @@ function verification(
     truncated: false,
     durationMs: 1
   };
+}
+
+async function writeCheckpoint(
+  runRoot: string,
+  options: { runId?: string; checkpointId?: string; raw?: string } = {}
+): Promise<void> {
+  const runId = options.runId ?? "run_g";
+  const checkpointId = options.checkpointId ?? "ckpt_verification_1";
+  const dir = join(runRoot, "checkpoints");
+  await mkdir(dir, { recursive: true });
+  await writeFile(
+    join(dir, `${checkpointId}.json`),
+    options.raw ??
+      `${JSON.stringify({
+        contract: "NormProofV2Checkpoint",
+        version: "2.1",
+        runId,
+        checkpointId,
+        parentCheckpointId: "root",
+        kind: "verification",
+        workspaceRevision: { headSha: "abcdef1", dirtyDiffHash: "1234567890abcdef" },
+        taskManifestHash: HASH,
+        createdAt: "2026-07-10T00:00:00.000Z",
+        changedFileSummary: { changedCount: 0, pathIds: [] },
+        evidencePointerIds: [`diff_${checkpointId}`],
+        stalePolicy: { bindCheckpointId: true, bindWorkspaceRevision: true }
+      })}\n`,
+    "utf8"
+  );
+}
+
+async function createGitWorkspace(): Promise<string> {
+  const workspace = await mkdtemp(join(tmpdir(), "np-gate-git-"));
+  tempDirs.push(workspace);
+  await execFileAsync("git", ["init"], { cwd: workspace });
+  await execFileAsync("git", ["config", "user.email", "test@example.com"], { cwd: workspace });
+  await execFileAsync("git", ["config", "user.name", "Test"], { cwd: workspace });
+  await writeFile(join(workspace, "a.ts"), "export {}\n", "utf8");
+  await execFileAsync("git", ["add", "a.ts"], { cwd: workspace });
+  await execFileAsync("git", ["commit", "-m", "init"], { cwd: workspace });
+  return workspace;
+}
+
+async function storeVerification(input: {
+  workspace: string;
+  runRoot: string;
+  runId: string;
+  checkpointId: string;
+  commandId: string;
+  recordId: string;
+  exitCode: number;
+  createdAt?: string;
+  mutate?: boolean;
+}): Promise<void> {
+  const stored = await runAndStoreVerification({
+    runId: input.runId,
+    workspaceRoot: input.workspace,
+    runRoot: input.runRoot,
+    checkpointId: input.checkpointId,
+    commandId: input.commandId,
+    recordId: input.recordId,
+    createdAt: input.createdAt ?? "2026-07-10T00:00:00.000Z",
+    taskManifestHash: HASH,
+    allowlist: {
+      commands: [
+        { commandId: input.commandId, argv: ["node", "-e", `process.exit(${input.exitCode})`] }
+      ]
+    },
+    runner: async () => {
+      if (input.mutate) {
+        await writeFile(join(input.workspace, "a.ts"), "export const changed = true;\n", "utf8");
+      }
+      return {
+        exitCode: input.exitCode,
+        stdout: Buffer.alloc(0),
+        stderr: Buffer.alloc(0),
+        durationMs: 1
+      };
+    }
+  });
+  expect(stored.status).toBe("ok");
 }
 
 describe("gate result builder", () => {
@@ -75,14 +164,30 @@ describe("gate result builder", () => {
   });
 
   it("stores gate_result process records under the run layout", async () => {
-    const workspace = await mkdtemp(join(tmpdir(), "np-gate-"));
-    tempDirs.push(workspace);
+    const workspace = await createGitWorkspace();
     const runRoot = join(workspace, ".normproof", "runs", "run_g");
+    const checkpoint = await createStoredCheckpoint({
+      runId: "run_g",
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: HASH,
+      kind: "verification"
+    });
+    expect(checkpoint.status).toBe("ok");
+    if (checkpoint.status !== "ok") return;
+    await storeVerification({
+      workspace,
+      runRoot,
+      runId: "run_g",
+      checkpointId: checkpoint.record.checkpointId,
+      commandId: "typecheck",
+      recordId: "verification_typecheck_a",
+      exitCode: 0
+    });
     const stored = await buildAndStoreGateResult({
       runId: "run_g",
-      checkpointId: "ckpt_verification_1",
+      checkpointId: checkpoint.record.checkpointId,
       requiredEvidenceIds: ["typecheck"],
-      verificationResults: [verification("typecheck", 0)],
       runRoot,
       workspaceRoot: workspace
     });
@@ -90,6 +195,238 @@ describe("gate result builder", () => {
     if (stored.status !== "ok") return;
     const text = await readFile(stored.resultPath, "utf8");
     expect(validateGateResult(JSON.parse(text)).status).toBe("continue_allowed");
+  });
+
+  it("requires a real valid checkpoint from the active run before storing a gate", async () => {
+    const workspace = await mkdtemp(join(tmpdir(), "np-gate-checkpoint-"));
+    tempDirs.push(workspace);
+    const runRoot = join(workspace, ".normproof", "runs", "run_g");
+
+    const missing = await buildAndStoreGateResult({
+      runId: "run_g",
+      checkpointId: "ckpt_verification_1",
+      requiredEvidenceIds: ["typecheck"],
+      runRoot,
+      workspaceRoot: workspace
+    });
+    expect(missing).toMatchObject({ status: "failed", reason: "checkpoint_missing" });
+
+    await writeCheckpoint(runRoot, { raw: "not json\n" });
+    const invalid = await buildAndStoreGateResult({
+      runId: "run_g",
+      checkpointId: "ckpt_verification_1",
+      requiredEvidenceIds: ["typecheck"],
+      runRoot,
+      workspaceRoot: workspace
+    });
+    expect(invalid).toMatchObject({ status: "failed", reason: "checkpoint_invalid" });
+
+    await writeCheckpoint(runRoot, { runId: "run_other" });
+    const mismatched = await buildAndStoreGateResult({
+      runId: "run_g",
+      checkpointId: "ckpt_verification_1",
+      requiredEvidenceIds: ["typecheck"],
+      runRoot,
+      workspaceRoot: workspace
+    });
+    expect(mismatched).toMatchObject({ status: "failed", reason: "checkpoint_run_mismatch" });
+    expect(await import("node:fs/promises").then(({ readdir }) => readdir(runRoot))).toEqual([
+      "checkpoints"
+    ]);
+  });
+
+  it("rejects verification records from another run before storing a gate", async () => {
+    const workspace = await mkdtemp(join(tmpdir(), "np-gate-run-"));
+    tempDirs.push(workspace);
+    const runRoot = join(workspace, ".normproof", "runs", "run_g");
+    await writeCheckpoint(runRoot);
+    const recordId = "verification_typecheck_other";
+    const recordDir = join(runRoot, "verification", "typecheck", recordId);
+    await mkdir(recordDir, { recursive: true });
+    const otherRun = { ...verification("typecheck", 0), runId: "run_other" };
+    await writeFile(join(recordDir, "result.json"), `${JSON.stringify(otherRun)}\n`, "utf8");
+    await writeFile(
+      join(recordDir, "meta.json"),
+      `${JSON.stringify({
+        recordId,
+        createdAt: "2026-07-10T00:00:00.000Z",
+        runId: "run_other",
+        checkpointId: "ckpt_verification_1",
+        commandId: "typecheck",
+        checkpointWorkspaceRevision: {
+          headSha: "abcdef1",
+          dirtyDiffHash: "1234567890abcdef"
+        },
+        postExecutionWorkspaceRevision: {
+          headSha: "abcdef1",
+          dirtyDiffHash: "1234567890abcdef"
+        },
+        stale: false,
+        resultPath: `verification/typecheck/${recordId}/result.json`,
+        stdoutPointer: `verification/typecheck/${recordId}/stdout.txt`,
+        stderrPointer: `verification/typecheck/${recordId}/stderr.txt`,
+        proofEvidence: false,
+        proofTruth: false
+      })}\n`,
+      "utf8"
+    );
+
+    const stored = await buildAndStoreGateResult({
+      runId: "run_g",
+      checkpointId: "ckpt_verification_1",
+      requiredEvidenceIds: ["typecheck"],
+      runRoot,
+      workspaceRoot: workspace
+    });
+
+    expect(stored).toMatchObject({ status: "failed", reason: "verification_run_mismatch" });
+  });
+
+  it("selects the latest stable record id and excludes stale captures", async () => {
+    const workspace = await createGitWorkspace();
+    const runId = "run_selection";
+    const runRoot = join(workspace, ".normproof", "runs", runId);
+    const checkpoint = await createStoredCheckpoint({
+      runId,
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: HASH,
+      kind: "verification"
+    });
+    expect(checkpoint.status).toBe("ok");
+    if (checkpoint.status !== "ok") return;
+    await storeVerification({
+      workspace,
+      runRoot,
+      runId,
+      checkpointId: checkpoint.record.checkpointId,
+      commandId: "typecheck",
+      recordId: "verification_typecheck_a",
+      exitCode: 1
+    });
+    await storeVerification({
+      workspace,
+      runRoot,
+      runId,
+      checkpointId: checkpoint.record.checkpointId,
+      commandId: "typecheck",
+      recordId: "verification_typecheck_b",
+      exitCode: 0
+    });
+
+    const current = await buildAndStoreGateResult({
+      runId,
+      checkpointId: checkpoint.record.checkpointId,
+      requiredEvidenceIds: ["typecheck"],
+      runRoot,
+      workspaceRoot: workspace
+    });
+    expect(current.status).toBe("ok");
+    if (current.status !== "ok") return;
+    expect(current.built.status).toBe("continue_allowed");
+
+    await storeVerification({
+      workspace,
+      runRoot,
+      runId,
+      checkpointId: checkpoint.record.checkpointId,
+      commandId: "unit_tests",
+      recordId: "verification_unit_tests_a",
+      exitCode: 0,
+      createdAt: "2026-07-10T00:00:01.000Z",
+      mutate: true
+    });
+    const stale = await buildAndStoreGateResult({
+      runId,
+      checkpointId: checkpoint.record.checkpointId,
+      requiredEvidenceIds: ["unit_tests"],
+      runRoot,
+      workspaceRoot: workspace,
+      gateId: "gate_stale"
+    });
+    expect(stale.status).toBe("ok");
+    if (stale.status !== "ok") return;
+    expect(stale.built.status).toBe("repair_required");
+  });
+
+  it("excludes a valid verification capture bound to another checkpoint", async () => {
+    const workspace = await createGitWorkspace();
+    const runId = "run_checkpoint_selection";
+    const runRoot = join(workspace, ".normproof", "runs", runId);
+    const first = await createStoredCheckpoint({
+      runId,
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: HASH,
+      kind: "verification"
+    });
+    expect(first.status).toBe("ok");
+    if (first.status !== "ok") return;
+    await storeVerification({
+      workspace,
+      runRoot,
+      runId,
+      checkpointId: first.record.checkpointId,
+      commandId: "typecheck",
+      recordId: "verification_typecheck_first",
+      exitCode: 0
+    });
+    const second = await createStoredCheckpoint({
+      runId,
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: HASH,
+      kind: "turn_end"
+    });
+    expect(second.status).toBe("ok");
+    if (second.status !== "ok") return;
+
+    const gate = await buildAndStoreGateResult({
+      runId,
+      checkpointId: second.record.checkpointId,
+      requiredEvidenceIds: ["typecheck"],
+      runRoot,
+      workspaceRoot: workspace
+    });
+
+    expect(gate.status).toBe("ok");
+    if (gate.status !== "ok") return;
+    expect(gate.built.status).toBe("repair_required");
+    expect(gate.built.missingEvidenceIds).toEqual(["typecheck"]);
+  });
+
+  it("preserves repeated gates for one checkpoint and selects by stable ordering", async () => {
+    const workspace = await createGitWorkspace();
+    const runId = "run_repeated_gate";
+    const runRoot = join(workspace, ".normproof", "runs", runId);
+    const checkpoint = await createStoredCheckpoint({
+      runId,
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: HASH,
+      kind: "turn_end"
+    });
+    expect(checkpoint.status).toBe("ok");
+    if (checkpoint.status !== "ok") return;
+
+    for (const gateId of ["gate_a", "gate_b"]) {
+      const gate = await buildAndStoreGateResult({
+        runId,
+        checkpointId: checkpoint.record.checkpointId,
+        requiredEvidenceIds: [],
+        runRoot,
+        workspaceRoot: workspace,
+        gateId,
+        createdAt: "2026-07-10T00:00:00.000Z"
+      });
+      expect(gate.status).toBe("ok");
+    }
+
+    const latest = await loadLatestGateRecord(runRoot);
+    expect(latest.status).toBe("ok");
+    if (latest.status !== "ok") return;
+    expect(latest.record.meta.gateId).toBe("gate_b");
+    expect((await import("node:fs/promises").then(({ readdir }) => readdir(join(runRoot, "gate"))))).toHaveLength(4);
   });
 
   it("loads latest gate by meta createdAt, not file name order", async () => {
@@ -124,10 +461,13 @@ describe("gate result builder", () => {
       join(gateDir, "gate_z.meta.json"),
       `${JSON.stringify({
         gateId: "gate_z",
+        resultPath: "gate/gate_z.json",
+        status: "continue_allowed",
         createdAt: "2026-01-01T00:00:00.000Z",
         missingEvidenceIds: [],
         failedEvidenceIds: [],
         openObligationIds: [],
+        selectedVerificationRecordIds: [],
         proofEvidence: false,
         proofTruth: false
       }, null, 2)}\n`,
@@ -140,10 +480,13 @@ describe("gate result builder", () => {
       join(gateDir, "gate_a.meta.json"),
       `${JSON.stringify({
         gateId: "gate_a",
+        resultPath: "gate/gate_a.json",
+        status: "repair_required",
         createdAt: "2026-06-01T00:00:00.000Z",
-        missingEvidenceIds: ["typecheck"],
+        missingEvidenceIds: [],
         failedEvidenceIds: ["typecheck"],
         openObligationIds: ["failed_typecheck"],
+        selectedVerificationRecordIds: [],
         proofEvidence: false,
         proofTruth: false
       }, null, 2)}\n`,
@@ -151,10 +494,11 @@ describe("gate result builder", () => {
     );
 
     const latest = await loadLatestGateRecord(runRoot);
-    expect(latest).not.toBeNull();
-    expect(latest!.packet.checkpointId).toBe("ckpt_a_earlier_name");
-    expect(latest!.packet.status).toBe("repair_required");
-    expect(latest!.failedEvidenceIds).toContain("typecheck");
+    expect(latest.status).toBe("ok");
+    if (latest.status !== "ok") return;
+    expect(latest.record.packet.checkpointId).toBe("ckpt_a_earlier_name");
+    expect(latest.record.packet.status).toBe("repair_required");
+    expect(latest.record.failedEvidenceIds).toContain("typecheck");
   });
 
   it("uses file name as tie-breaker when createdAt values match", async () => {
@@ -190,10 +534,13 @@ describe("gate result builder", () => {
         join(gateDir, `${gateId}.meta.json`),
         `${JSON.stringify({
           gateId,
+          resultPath: `gate/${gateId}.json`,
+          status: "repair_required",
           createdAt,
-          missingEvidenceIds: ["typecheck"],
+          missingEvidenceIds: [],
           failedEvidenceIds: ["typecheck"],
           openObligationIds: ["failed_typecheck"],
+          selectedVerificationRecordIds: [],
           proofEvidence: false,
           proofTruth: false
         }, null, 2)}\n`,
@@ -202,7 +549,82 @@ describe("gate result builder", () => {
     }
 
     const latest = await loadLatestGateRecord(runRoot);
-    expect(latest).not.toBeNull();
-    expect(latest!.packet.checkpointId).toBe("ckpt_b");
+    expect(latest.status).toBe("ok");
+    if (latest.status !== "ok") return;
+    expect(latest.record.packet.checkpointId).toBe("ckpt_b");
+  });
+
+  it("distinguishes missing and invalid gate packet or meta files", async () => {
+    const packet = {
+      type: "normproof.gate_result",
+      version: AGENT_PROTOCOL_VERSION,
+      runId: "run_partial",
+      checkpointId: "ckpt_partial",
+      status: "repair_required",
+      missingEvidenceIds: ["typecheck"],
+      openObligationIds: ["missing_typecheck"]
+    };
+    const meta = {
+      gateId: "gate_partial",
+      resultPath: "gate/gate_partial.json",
+      status: "repair_required",
+      missingEvidenceIds: ["typecheck"],
+      failedEvidenceIds: [],
+      openObligationIds: ["missing_typecheck"],
+      selectedVerificationRecordIds: [],
+      createdAt: "2026-07-10T00:00:00.000Z",
+      proofEvidence: false,
+      proofTruth: false
+    };
+
+    const packetOnly = await mkdtemp(join(tmpdir(), "np-gate-packet-only-"));
+    tempDirs.push(packetOnly);
+    const packetOnlyDir = join(packetOnly, "gate");
+    await mkdir(packetOnlyDir, { recursive: true });
+    await writeFile(join(packetOnlyDir, "gate_partial.json"), `${JSON.stringify(packet)}\n`, "utf8");
+    expect(await loadLatestGateRecord(packetOnly)).toMatchObject({
+      status: "failed",
+      reason: "gate_meta_missing"
+    });
+
+    const metaOnly = await mkdtemp(join(tmpdir(), "np-gate-meta-only-"));
+    tempDirs.push(metaOnly);
+    const metaOnlyDir = join(metaOnly, "gate");
+    await mkdir(metaOnlyDir, { recursive: true });
+    await writeFile(
+      join(metaOnlyDir, "gate_partial.meta.json"),
+      `${JSON.stringify(meta)}\n`,
+      "utf8"
+    );
+    expect(await loadLatestGateRecord(metaOnly)).toMatchObject({
+      status: "failed",
+      reason: "gate_packet_missing"
+    });
+
+    const invalidMeta = await mkdtemp(join(tmpdir(), "np-gate-invalid-meta-"));
+    tempDirs.push(invalidMeta);
+    const invalidMetaDir = join(invalidMeta, "gate");
+    await mkdir(invalidMetaDir, { recursive: true });
+    await writeFile(join(invalidMetaDir, "gate_partial.json"), `${JSON.stringify(packet)}\n`, "utf8");
+    await writeFile(join(invalidMetaDir, "gate_partial.meta.json"), "not json\n", "utf8");
+    expect(await loadLatestGateRecord(invalidMeta)).toMatchObject({
+      status: "failed",
+      reason: "gate_meta_invalid"
+    });
+
+    const invalidPacket = await mkdtemp(join(tmpdir(), "np-gate-invalid-packet-"));
+    tempDirs.push(invalidPacket);
+    const invalidPacketDir = join(invalidPacket, "gate");
+    await mkdir(invalidPacketDir, { recursive: true });
+    await writeFile(join(invalidPacketDir, "gate_partial.json"), "not json\n", "utf8");
+    await writeFile(
+      join(invalidPacketDir, "gate_partial.meta.json"),
+      `${JSON.stringify(meta)}\n`,
+      "utf8"
+    );
+    expect(await loadLatestGateRecord(invalidPacket)).toMatchObject({
+      status: "failed",
+      reason: "gate_packet_invalid"
+    });
   });
 });

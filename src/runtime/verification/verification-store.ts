@@ -1,14 +1,17 @@
-import { readdir, readFile } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
   validateVerificationResult,
   type VerificationResult
 } from "../../contracts/v2/agent-protocol/index.js";
+import type { CheckpointRecord } from "../../contracts/v2/checkpoint/index.js";
 import {
+  checkpointStorePaths,
   createStoredCheckpoint,
-  type CreateStoredCheckpointResult,
-  type PathPolicy
-} from "../checkpoint/index.js";
+  loadCheckpointRecord
+} from "../checkpoint/checkpoint-store.js";
+import type { PathPolicy } from "../checkpoint/workspace-observation.js";
 import {
   resolveAllowedCommand,
   type VerificationAllowlist
@@ -18,6 +21,15 @@ import {
   type CaptureVerificationResult,
   type CommandRunner
 } from "./verification-capture.js";
+import {
+  compareVerificationRecordOrder,
+  validateVerificationRecordMeta,
+  type VerificationRecordMeta
+} from "./verification-meta.js";
+import {
+  readValidatedJsonFile
+} from "../run-records/json-files.js";
+import { resolveContainedRecordPath } from "../run-records/record-paths.js";
 
 export type RunVerificationInput = {
   runId: string;
@@ -27,17 +39,24 @@ export type RunVerificationInput = {
   allowlist: VerificationAllowlist;
   taskManifestHash: string;
   pathPolicy?: PathPolicy;
-  /** Prefer binding to the latest stored checkpoint when omitted. */
+  /** Bind to this durable checkpoint; create a verification checkpoint when omitted. */
   checkpointId?: string;
+  recordId?: string;
+  createdAt?: string;
   maxStdoutBytes?: number;
   maxStderrBytes?: number;
   runner?: CommandRunner;
 };
 
+export type VerificationCheckpointBinding = {
+  record: CheckpointRecord;
+  recordPath: string;
+};
+
 export type RunVerificationOk = {
   status: "ok";
   capture: Extract<CaptureVerificationResult, { status: "ok" }>;
-  checkpoint: Extract<CreateStoredCheckpointResult, { status: "ok" }>;
+  checkpoint: VerificationCheckpointBinding;
   proofEvidence: false;
   proofTruth: false;
 };
@@ -51,6 +70,13 @@ export type RunVerificationFailed = {
 
 export type RunVerificationResult = RunVerificationOk | RunVerificationFailed;
 
+export type StoredVerificationRecord = {
+  packet: VerificationResult;
+  meta: VerificationRecordMeta;
+  resultPath: string;
+  metaPath: string;
+};
+
 export async function listStoredVerificationCommandIds(runRoot: string): Promise<string[]> {
   const dir = join(runRoot, "verification");
   try {
@@ -61,34 +87,249 @@ export async function listStoredVerificationCommandIds(runRoot: string): Promise
   }
 }
 
-export async function readStoredVerificationResult(
+export async function listStoredVerificationRecordIds(
   runRoot: string,
   commandId: string
-): Promise<VerificationResult> {
-  const path = join(runRoot, "verification", commandId, "result.json");
-  const text = await readFile(path, "utf8");
-  return validateVerificationResult(JSON.parse(text));
+): Promise<string[]> {
+  const dir = join(runRoot, "verification", commandId);
+  try {
+    const entries = await readdir(dir, { withFileTypes: true });
+    return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+  } catch {
+    return [];
+  }
 }
 
-export async function loadStoredVerificationResults(runRoot: string): Promise<VerificationResult[]> {
-  const ids = await listStoredVerificationCommandIds(runRoot);
-  const results: VerificationResult[] = [];
-  for (const commandId of ids) {
+export async function readStoredVerificationResult(
+  runRoot: string,
+  commandId: string,
+  recordId: string
+): Promise<VerificationResult> {
+  const path = resolveContainedRecordPath(
+    runRoot,
+    "verification",
+    commandId,
+    recordId,
+    "result.json"
+  );
+  const read = await readValidatedJsonFile(path, validateVerificationResult);
+  if (read.status !== "ok") throw new Error(`verification result ${read.status}`);
+  return read.value;
+}
+
+export async function readStoredVerificationMeta(
+  runRoot: string,
+  commandId: string,
+  recordId: string
+): Promise<VerificationRecordMeta> {
+  const path = resolveContainedRecordPath(
+    runRoot,
+    "verification",
+    commandId,
+    recordId,
+    "meta.json"
+  );
+  const read = await readValidatedJsonFile(path, validateVerificationRecordMeta);
+  if (read.status !== "ok") throw new Error(`verification meta ${read.status}`);
+  return read.value;
+}
+
+export type LoadStoredVerificationResultsResult =
+  | { status: "ok"; records: StoredVerificationRecord[] }
+  | {
+      status: "failed";
+      reason:
+        | "verification_record_invalid"
+        | "verification_record_missing"
+        | "verification_meta_missing"
+        | "verification_meta_invalid"
+        | "verification_run_mismatch";
+      message: string;
+      commandId: string;
+      recordId?: string;
+    };
+
+function recordMismatch(packet: VerificationResult, meta: VerificationRecordMeta): boolean {
+  return (
+    packet.runId !== meta.runId ||
+    packet.checkpointId !== meta.checkpointId ||
+    packet.commandId !== meta.commandId ||
+    packet.stdoutPointer !== meta.stdoutPointer ||
+    packet.stderrPointer !== meta.stderrPointer ||
+    (meta.exitCode !== undefined && packet.exitCode !== meta.exitCode) ||
+    (meta.durationMs !== undefined && packet.durationMs !== meta.durationMs)
+  );
+}
+
+export async function loadStoredVerificationResults(
+  runRoot: string,
+  expectedRunId: string
+): Promise<LoadStoredVerificationResultsResult> {
+  const commandIds = await listStoredVerificationCommandIds(runRoot);
+  const records: StoredVerificationRecord[] = [];
+  for (const commandId of commandIds) {
+    const commandDir = join(runRoot, "verification", commandId);
     try {
-      results.push(await readStoredVerificationResult(runRoot, commandId));
+      const entries = await readdir(commandDir, { withFileTypes: true });
+      if (entries.some((entry) => entry.isFile())) {
+        return {
+          status: "failed",
+          reason: "verification_record_invalid",
+          message: `stored verification command directory has an invalid layout: ${commandId}`,
+          commandId
+        };
+      }
     } catch {
-      // skip unreadable entries
+      return {
+        status: "failed",
+        reason: "verification_record_invalid",
+        message: `stored verification command directory is unreadable: ${commandId}`,
+        commandId
+      };
+    }
+    const recordIds = await listStoredVerificationRecordIds(runRoot, commandId);
+    for (const recordId of recordIds) {
+      const resultPath = resolveContainedRecordPath(
+        runRoot,
+        "verification",
+        commandId,
+        recordId,
+        "result.json"
+      );
+      const metaPath = resolveContainedRecordPath(
+        runRoot,
+        "verification",
+        commandId,
+        recordId,
+        "meta.json"
+      );
+      const packetRead = await readValidatedJsonFile(resultPath, validateVerificationResult);
+      if (packetRead.status === "missing") {
+        return {
+          status: "failed",
+          reason: "verification_record_missing",
+          message: `stored verification result is missing: ${commandId}/${recordId}`,
+          commandId,
+          recordId
+        };
+      }
+      if (packetRead.status === "invalid") {
+        return {
+          status: "failed",
+          reason: "verification_record_invalid",
+          message: `stored verification result is invalid or unreadable: ${commandId}/${recordId}`,
+          commandId,
+          recordId
+        };
+      }
+      const metaRead = await readValidatedJsonFile(metaPath, validateVerificationRecordMeta);
+      if (metaRead.status === "missing") {
+        return {
+          status: "failed",
+          reason: "verification_meta_missing",
+          message: `stored verification meta is missing: ${commandId}/${recordId}`,
+          commandId,
+          recordId
+        };
+      }
+      if (metaRead.status === "invalid") {
+        return {
+          status: "failed",
+          reason: "verification_meta_invalid",
+          message: `stored verification meta is invalid or unreadable: ${commandId}/${recordId}`,
+          commandId,
+          recordId
+        };
+      }
+      const packet = packetRead.value;
+      const meta = metaRead.value;
+      if (packet.runId !== expectedRunId || meta.runId !== expectedRunId) {
+        return {
+          status: "failed",
+          reason: "verification_run_mismatch",
+          message: `stored verification record belongs to a different run: ${commandId}/${recordId}`,
+          commandId,
+          recordId
+        };
+      }
+      if (
+        meta.recordId !== recordId ||
+        meta.commandId !== commandId ||
+        recordMismatch(packet, meta)
+      ) {
+        return {
+          status: "failed",
+          reason: "verification_meta_invalid",
+          message: `stored verification packet and meta are inconsistent: ${commandId}/${recordId}`,
+          commandId,
+          recordId
+        };
+      }
+      records.push({
+        packet,
+        meta,
+        resultPath: resolveContainedRecordPath(runRoot, meta.resultPath),
+        metaPath
+      });
     }
   }
-  return results;
+  records.sort((a, b) => compareVerificationRecordOrder(a.meta, b.meta));
+  return { status: "ok", records };
+}
+
+function nextRecordId(commandId: string): string {
+  const stamp = Date.now().toString(36);
+  const suffix = randomBytes(4).toString("hex");
+  return `verification_${commandId}_${stamp}_${suffix}`;
+}
+
+async function resolveVerificationCheckpoint(
+  input: RunVerificationInput
+): Promise<VerificationCheckpointBinding | RunVerificationFailed> {
+  if (input.checkpointId) {
+    const loaded = await loadCheckpointRecord(input.runRoot, input.checkpointId, input.runId);
+    if (loaded.status !== "ok") {
+      return {
+        status: "failed",
+        reason: loaded.reason,
+        message: loaded.message,
+        proofEvidence: false
+      };
+    }
+    return {
+      record: loaded.record,
+      recordPath: join(checkpointStorePaths(input.runRoot).checkpointsDir, `${input.checkpointId}.json`)
+    };
+  }
+
+  const created = await createStoredCheckpoint({
+    runId: input.runId,
+    workspaceRoot: input.workspaceRoot,
+    runRoot: input.runRoot,
+    taskManifestHash: input.taskManifestHash,
+    pathPolicy: input.pathPolicy,
+    kind: "verification"
+  });
+  if (created.status !== "ok") {
+    return {
+      status: "failed",
+      reason: created.reason,
+      message: created.message,
+      proofEvidence: false
+    };
+  }
+  return { record: created.record, recordPath: created.recordPath };
+}
+
+function isRunVerificationFailed(
+  value: VerificationCheckpointBinding | RunVerificationFailed
+): value is RunVerificationFailed {
+  return "status" in value;
 }
 
 /**
- * Capture one allowlisted command, store verification process records, and
- * create a verification-kind checkpoint. Process records only — not proof truth.
- *
- * Allowlist resolution runs first so unknown/invalid command ids never write
- * checkpoint, observation, stdout, stderr, or result records.
+ * Capture one allowlisted command and bind it to one durable checkpoint.
+ * Repeated commands create distinct process-record directories.
  */
 export async function runAndStoreVerification(
   input: RunVerificationInput
@@ -103,29 +344,18 @@ export async function runAndStoreVerification(
     };
   }
 
-  const checkpointResult = await createStoredCheckpoint({
-    runId: input.runId,
-    workspaceRoot: input.workspaceRoot,
-    runRoot: input.runRoot,
-    taskManifestHash: input.taskManifestHash,
-    pathPolicy: input.pathPolicy,
-    kind: "verification",
-    checkpointId: input.checkpointId
-  });
-
-  if (checkpointResult.status !== "ok") {
-    return {
-      status: "failed",
-      reason: checkpointResult.reason,
-      message: checkpointResult.message,
-      proofEvidence: false
-    };
+  const checkpoint = await resolveVerificationCheckpoint(input);
+  if (isRunVerificationFailed(checkpoint)) {
+    return checkpoint;
   }
 
   const capture = await captureVerificationCommand({
     runId: input.runId,
-    checkpointId: checkpointResult.record.checkpointId,
+    checkpointId: checkpoint.record.checkpointId,
     commandId: input.commandId,
+    recordId: input.recordId ?? nextRecordId(input.commandId),
+    createdAt: input.createdAt ?? new Date().toISOString(),
+    checkpointWorkspaceRevision: checkpoint.record.workspaceRevision,
     allowlist: input.allowlist,
     runRoot: input.runRoot,
     workspaceRoot: input.workspaceRoot,
@@ -146,7 +376,7 @@ export async function runAndStoreVerification(
   return {
     status: "ok",
     capture,
-    checkpoint: checkpointResult,
+    checkpoint,
     proofEvidence: false,
     proofTruth: false
   };
