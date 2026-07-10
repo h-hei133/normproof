@@ -72,7 +72,17 @@ export async function buildAndStoreRepairFromLatestGate(input: {
     };
   }
 
-  const gateRecord = await loadLatestGateRecord(runRoot);
+  let gateRecord: Awaited<ReturnType<typeof loadLatestGateRecord>>;
+  try {
+    gateRecord = await loadLatestGateRecord(runRoot);
+  } catch {
+    return {
+      status: "failed",
+      reason: "gate_invalid",
+      message: "latest stored gate_result is invalid or unreadable",
+      proofEvidence: false
+    };
+  }
   if (!gateRecord) {
     return {
       status: "failed",

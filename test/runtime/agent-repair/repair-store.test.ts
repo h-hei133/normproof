@@ -187,6 +187,31 @@ describe("repair store", () => {
     expect(existsSync(join(runRoot, "repair"))).toBe(false);
   });
 
+  it("returns controlled failure when the latest gate record is invalid", async () => {
+    const workspace = await createGitWorkspace();
+    const runRoot = join(workspace, ".normproof", "runs", "run_invalid_gate");
+    const gateDir = join(runRoot, "gate");
+    await mkdir(gateDir, { recursive: true });
+    await writeFile(join(gateDir, "gate_invalid.json"), "not json\n", "utf8");
+    await writeFile(
+      join(gateDir, "gate_invalid.meta.json"),
+      `${JSON.stringify({ createdAt: "2026-07-10T00:00:00.000Z" })}\n`,
+      "utf8"
+    );
+
+    const repair = await buildAndStoreRepairFromLatestGate({
+      runId: "run_invalid_gate",
+      runRoot,
+      workspaceRoot: workspace
+    });
+
+    expect(repair).toMatchObject({
+      status: "failed",
+      reason: "gate_invalid"
+    });
+    expect(existsSync(join(runRoot, "repair"))).toBe(false);
+  });
+
   it("stores repair meta with open obligations and missing or failed evidence ids", async () => {
     const workspace = await createGitWorkspace();
     const runRoot = join(workspace, ".normproof", "runs", "run_meta");

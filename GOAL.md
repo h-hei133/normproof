@@ -8,6 +8,7 @@ Goals:
 - Keep checkpoint, verification, gate, repair, session, and metadata files as process records only.
 - Keep proof truth limited to the established kernel decisions and proof artifacts.
 - Correct internal process-record bindings when a supervisor session references a stored checkpoint.
+- Fail closed with a controlled repair result when the selected stored gate record is invalid or unreadable.
 - Keep v2 planning documents explicit about the implemented v2.5.1 boundary.
 - Record repair delivery, automatic execution, repair-result admission, and final proof as planned work only.
 
@@ -15,6 +16,7 @@ Implemented cleanup scope:
 
 - Bind a verification checkpoint retained in supervisor session state to the durable checkpoint record's `createdAt` value.
 - Do not manufacture a new session timestamp for an already stored checkpoint record.
+- Convert an invalid or unreadable latest gate record into a controlled `gate_invalid` repair failure.
 - Document that `/np repair` stores a packet only: it is not sent to the agent and is not executed.
 - Document that the current v2.5.1 supervisor does not write `verdict.json` or `ledger.json`.
 - Add focused regression coverage for the durable session binding and planning-document boundary.
@@ -24,7 +26,9 @@ Allowed changes:
 - GOAL.md
 - src/adapters/cli-supervisor/command-handler.ts
 - src/adapters/cli-supervisor/session.ts
+- src/runtime/agent-repair/repair-store.ts
 - test/adapters/cli-supervisor/session-state.test.ts
+- test/runtime/agent-repair/repair-store.test.ts
 - test/docs/v2-planning-docs.test.ts
 - docs/architecture/normproof-v2-plan/01-product-definition.md
 - docs/architecture/normproof-v2-plan/03-terminal-agent-supervisor.md
