@@ -7,6 +7,7 @@ const STRUCTURE_PATH = "STRUCTURE.md";
 const SYSTEM_MAP_PATH = "docs/architecture/current-implementation-system-map.md";
 const SUPERVISOR_ARCHITECTURE_PATH =
   "docs/architecture/normproof-v2-plan/03-terminal-agent-supervisor.md";
+const DEVELOPMENT_PLAN_PATH = "docs/architecture/normproof-v2-plan/06-development-plan.md";
 const RUNBOOK_PATH = "docs/runbooks/internal-supervisor.md";
 const EXAMPLE_PATH = "examples/internal-supervisor/task.json";
 const EXAMPLE_README_PATH = "examples/internal-supervisor/README.md";
@@ -126,5 +127,46 @@ describe("internal supervisor usage surface", () => {
     }
     expect(dogfood).toContain("No `verdict.json` or `ledger.json` was written.");
     expect(dogfood).toContain("The current supervisor remains line-oriented.");
+  });
+
+  it("documents safe manual recovery for retained ownership", async () => {
+    const runbook = await readText(RUNBOOK_PATH);
+    const normalized = runbook.toLowerCase();
+    for (const requiredText of [
+      "inspect the recorded host",
+      "inspect both the owner process id and child process id",
+      "confirm both processes are absent",
+      "child process may exist",
+      "preserve a copy of `session-lease.json`",
+      "remove the lease manually only after confirmation",
+      "attach again",
+      "elapsed time alone is not sufficient",
+      "ownership from another host remains fail closed",
+      "no automatic force-unlock command"
+    ]) {
+      expect(normalized).toContain(requiredText);
+    }
+  });
+
+  it("locks completed lifecycle hardening and the next capability direction", async () => {
+    const documents = await Promise.all([
+      readText(README_PATH),
+      readText(STRUCTURE_PATH),
+      readText(SYSTEM_MAP_PATH),
+      readText(SUPERVISOR_ARCHITECTURE_PATH),
+      readText(DEVELOPMENT_PLAN_PATH),
+      readText(RUNBOOK_PATH)
+    ]);
+    for (const document of documents) {
+      const normalized = document.toLowerCase();
+      expect(normalized).toContain("complete-before-visible");
+      expect(normalized).toContain("controlled packet delivery");
+      expect(normalized).toMatch(/termination_unconfirmed|uncertain child termination/);
+      expect(normalized).toMatch(/ownership cleanup failure|lease cleanup failure/);
+      expect(normalized).toMatch(/not proof evidence or proof truth/);
+    }
+    const developmentPlan = documents[4]!;
+    expect(developmentPlan).toContain("Internal supervisor lifecycle hardening is complete.");
+    expect(developmentPlan).not.toContain("A future milestone may harden the internal release");
   });
 });

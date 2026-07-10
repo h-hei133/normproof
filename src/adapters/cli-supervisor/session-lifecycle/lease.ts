@@ -9,10 +9,12 @@ import {
   requireInt,
   requireIsoTimestamp,
   requireObj,
-  requireStr
+  requireStr,
+  requireTrue
 } from "../../../contracts/v2/common.js";
 import {
   readContainedValidatedJsonFile,
+  writeContainedJsonFileAtomic,
   writeContainedJsonFileExclusive
 } from "../../../runtime/run-records/json-files.js";
 import { resolveContainedRecordPath } from "../../../runtime/run-records/record-paths.js";
@@ -21,6 +23,8 @@ const LEASE_KEYS = new Set([
   "runId",
   "sessionId",
   "processId",
+  "childProcessId",
+  "childProcessMayExist",
   "hostName",
   "startedAt",
   "leaseToken",
@@ -32,6 +36,8 @@ export type SessionLeaseRecord = {
   runId: string;
   sessionId: string;
   processId: number;
+  childProcessId?: number;
+  childProcessMayExist?: true;
   hostName: string;
   startedAt: string;
   leaseToken: string;
@@ -60,17 +66,34 @@ export type ReleaseSessionLeaseResult =
   | { status: "not_owner" }
   | { status: "failed"; message: string };
 
+export type BindSessionLeaseChildProcessResult =
+  | { status: "updated"; record: SessionLeaseRecord }
+  | { status: "missing" }
+  | { status: "not_owner" }
+  | { status: "failed"; message: string };
+
 function parseSessionLease(value: unknown): SessionLeaseRecord {
   const record = requireObj(value, "session lease");
   rejectUnknown(record, LEASE_KEYS, "session lease");
   const processId = requireInt(record.processId, "session lease.processId");
   if (processId <= 0) throw new Error("session lease.processId must be positive");
+  const childProcessId = record.childProcessId === undefined
+    ? undefined
+    : requireInt(record.childProcessId, "session lease.childProcessId");
+  if (childProcessId !== undefined && childProcessId <= 0) {
+    throw new Error("session lease.childProcessId must be positive");
+  }
+  const childProcessMayExist = record.childProcessMayExist === undefined
+    ? undefined
+    : requireTrue(record.childProcessMayExist, "session lease.childProcessMayExist");
   const hostName = requireStr(record.hostName, "session lease.hostName");
   if (hostName.length > 255) throw new Error("session lease.hostName is too long");
   return {
     runId: requireCompactId(record.runId, "session lease.runId"),
     sessionId: requireCompactId(record.sessionId, "session lease.sessionId"),
     processId,
+    ...(childProcessId !== undefined ? { childProcessId } : {}),
+    ...(childProcessMayExist !== undefined ? { childProcessMayExist } : {}),
     hostName,
     startedAt: requireIsoTimestamp(record.startedAt, "session lease.startedAt"),
     leaseToken: requireHash(record.leaseToken, "session lease.leaseToken"),
@@ -97,7 +120,7 @@ function isMissingFileError(error: unknown): boolean {
   );
 }
 
-function processIsDefinitelyAbsent(processId: number): boolean {
+export function isProcessDefinitelyAbsent(processId: number): boolean {
   try {
     process.kill(processId, 0);
     return false;
@@ -141,6 +164,60 @@ export async function releaseSessionLease(input: {
     if (isMissingFileError(error)) return { status: "missing" };
     return { status: "failed", message: String(error) };
   }
+}
+
+export async function bindSessionLeaseChildProcess(
+  input: { runRoot: string; leaseToken: string },
+  childProcessId: number
+): Promise<BindSessionLeaseChildProcessResult> {
+  if (!Number.isInteger(childProcessId) || childProcessId <= 0) {
+    return { status: "failed", message: "child process id must be a positive integer" };
+  }
+  return updateOwnedSessionLease(
+    input,
+    (record) => ({ ...record, childProcessMayExist: true, childProcessId }),
+    (record) => record.childProcessMayExist === true && record.childProcessId === childProcessId,
+    "child process binding could not be confirmed"
+  );
+}
+
+export async function markSessionLeaseChildProcessPossible(
+  input: { runRoot: string; leaseToken: string }
+): Promise<BindSessionLeaseChildProcessResult> {
+  return updateOwnedSessionLease(
+    input,
+    (record) => ({ ...record, childProcessMayExist: true }),
+    (record) => record.childProcessMayExist === true,
+    "child process possibility could not be confirmed"
+  );
+}
+
+async function updateOwnedSessionLease(
+  input: { runRoot: string; leaseToken: string },
+  update: (record: SessionLeaseRecord) => SessionLeaseRecord,
+  confirm: (record: SessionLeaseRecord) => boolean,
+  confirmationFailure: string
+): Promise<BindSessionLeaseChildProcessResult> {
+  const path = resolveContainedRecordPath(input.runRoot, "session-lease.json");
+  const stored = await readContainedValidatedJsonFile(input.runRoot, path, parseSessionLease);
+  if (stored.status === "missing") return { status: "missing" };
+  if (stored.status === "invalid") return { status: "failed", message: stored.message };
+  if (stored.value.leaseToken !== input.leaseToken) return { status: "not_owner" };
+  const record = update(stored.value);
+  try {
+    await writeContainedJsonFileAtomic(input.runRoot, path, record);
+  } catch (error) {
+    return { status: "failed", message: String(error) };
+  }
+  const confirmed = await readContainedValidatedJsonFile(input.runRoot, path, parseSessionLease);
+  if (
+    confirmed.status !== "ok" ||
+    confirmed.value.leaseToken !== input.leaseToken ||
+    !confirm(confirmed.value)
+  ) {
+    return { status: "failed", message: confirmationFailure };
+  }
+  return { status: "updated", record: confirmed.value };
 }
 
 export async function acquireSessionLease(input: {
@@ -189,11 +266,28 @@ export async function acquireSessionLease(input: {
         message: "run is owned by a session on another host"
       };
     }
-    if (!processIsDefinitelyAbsent(stored.value.processId)) {
+    if (!isProcessDefinitelyAbsent(stored.value.processId)) {
       return {
         status: "failed",
         reason: "run_in_use",
         message: "run is owned by a live local session"
+      };
+    }
+    if (
+      stored.value.childProcessId !== undefined &&
+      !isProcessDefinitelyAbsent(stored.value.childProcessId)
+    ) {
+      return {
+        status: "failed",
+        reason: "run_in_use",
+        message: "run is owned by a live or uncertain local child process"
+      };
+    }
+    if (stored.value.childProcessMayExist === true && stored.value.childProcessId === undefined) {
+      return {
+        status: "failed",
+        reason: "run_in_use",
+        message: "run may be owned by an unidentified local child process"
       };
     }
 

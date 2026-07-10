@@ -1,5 +1,5 @@
-import { existsSync } from "node:fs";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmod, mkdtemp, mkdir, readFile, readdir, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { PassThrough } from "node:stream";
@@ -15,6 +15,7 @@ import {
   runInternalAttach
 } from "../../../src/adapters/cli-supervisor/cli.js";
 import { startInternalAttach } from "../../../src/adapters/cli-supervisor/internal-attach/session-start.js";
+import { preflightInternalTaskInput } from "../../../src/adapters/cli-supervisor/internal-attach/task-input.js";
 import { createSession, type SupervisorSession } from "../../../src/adapters/cli-supervisor/session.js";
 import { attachSupervisor } from "../../../src/adapters/cli-supervisor/supervisor.js";
 
@@ -86,7 +87,56 @@ function attachedFor(options: AttachSupervisorOptions, status: "exited" | "faile
   };
 }
 
+function pendingAttachedFor(options: AttachSupervisorOptions): {
+  attached: AttachedSupervisor;
+  settle: () => void;
+} {
+  const base = createSession({
+    runId: options.runId,
+    agentCommand: options.agentCommand,
+    workspaceRoot: options.workspaceRoot,
+    runRoot: options.runRoot
+  });
+  const attachedSession: SupervisorSession = { ...base, status: "attached" };
+  const exitedSession: SupervisorSession = {
+    ...attachedSession,
+    status: "exited",
+    agentExitCode: 0,
+    childExitKind: "normal"
+  };
+  let settle!: () => void;
+  const wait = new Promise<SupervisorSession>((resolveWait) => {
+    settle = () => resolveWait(exitedSession);
+  });
+  return {
+    attached: {
+      getSession: () => attachedSession,
+      wait: async () => wait,
+      writeUserLine: async () => undefined,
+      dispose: () => undefined
+    },
+    settle
+  };
+}
+
 describe("internal v2 attach entry", () => {
+  it("preflights manifest and workspace without creating the run directory", async () => {
+    const { workspace, manifestPath } = await fixture();
+    const runRoot = join(workspace, ".normproof", "runs", "run_v26_attach");
+
+    const result = await preflightInternalTaskInput(manifestPath);
+
+    expect(result).toMatchObject({
+      status: "ok",
+      value: {
+        runId: "run_v26_attach",
+        workspaceRoot: resolve(workspace),
+        runRoot
+      }
+    });
+    expect(existsSync(runRoot)).toBe(false);
+  });
+
   it("parses one manifest option and a child argv after the separator", () => {
     expect(parseInternalAttachArgs(["--manifest", "task.json", "--", "agent", "--flag"])).toEqual({
       manifestPath: "task.json",
@@ -133,6 +183,158 @@ describe("internal v2 attach entry", () => {
 
     expect(exitCode).toBe(0);
     expect(outputText()).toContain(`child-cwd:${resolve(workspace)}`);
+  });
+
+  it("binds the spawned child process id into the owned session lease", async () => {
+    const { workspace, manifestPath } = await fixture();
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: [
+        process.execPath,
+        "-e",
+        "process.stdin.resume(); process.stdin.on('end', () => process.exit(0))"
+      ],
+      io: { input: new PassThrough(), output: new PassThrough() }
+    });
+    expect(started.status).toBe("ok");
+    if (started.status !== "ok") return;
+
+    const leasePath = join(workspace, ".normproof", "runs", "run_v26_attach", "session-lease.json");
+    const lease = JSON.parse(await readFile(leasePath, "utf8")) as { childProcessId?: number };
+    expect(lease.childProcessId).toBeGreaterThan(0);
+    await started.attached.writeUserLine("/np exit");
+    await started.attached.wait();
+  });
+
+  it("retains ownership when child settlement is unconfirmed after lease binding fails", async () => {
+    const { workspace, manifestPath } = await fixture({ taskId: "run_bind_unconfirmed" });
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: (options) => {
+        const session: SupervisorSession = {
+          ...createSession({
+            runId: options.runId,
+            agentCommand: options.agentCommand,
+            workspaceRoot: options.workspaceRoot,
+            runRoot: options.runRoot
+          }),
+          status: "failed",
+          lastError: "termination_unconfirmed",
+          childExitKind: "termination_unconfirmed"
+        };
+        return {
+          childProcessId: 0,
+          getSession: () => session,
+          wait: async () => session,
+          writeUserLine: async () => undefined,
+          dispose: () => undefined
+        };
+      }
+    });
+
+    expect(started).toMatchObject({ status: "failed", reason: "session_lease_bind_failed" });
+    const leasePath = join(
+      workspace,
+      ".normproof",
+      "runs",
+      "run_bind_unconfirmed",
+      "session-lease.json"
+    );
+    const retained = JSON.parse(await readFile(leasePath, "utf8")) as Record<string, unknown>;
+    expect(retained.childProcessMayExist).toBe(true);
+    await writeFile(
+      leasePath,
+      `${JSON.stringify({ ...retained, processId: 2_147_483_647 }, null, 2)}\n`
+    );
+
+    let secondSpawned = false;
+    const second = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["other-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: (options) => {
+        secondSpawned = true;
+        return attachedFor(options);
+      }
+    });
+    expect(second).toMatchObject({ status: "failed", reason: "run_in_use" });
+    expect(secondSpawned).toBe(false);
+    expect(existsSync(leasePath)).toBe(true);
+  });
+
+  it("reports ownership cleanup failure after confirmed settlement following a lease bind failure", async () => {
+    const { workspace, manifestPath } = await fixture({ taskId: "run_bind_cleanup" });
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: (options) => {
+        const session: SupervisorSession = {
+          ...createSession({
+            runId: options.runId,
+            agentCommand: options.agentCommand,
+            workspaceRoot: options.workspaceRoot,
+            runRoot: options.runRoot
+          }),
+          status: "exited",
+          agentExitCode: 0,
+          childExitKind: "normal"
+        };
+        return {
+          childProcessId: 0,
+          getSession: () => session,
+          wait: async () => {
+            const leasePath = join(options.runRoot!, "session-lease.json");
+            const lease = JSON.parse(await readFile(leasePath, "utf8")) as Record<string, unknown>;
+            await writeFile(
+              leasePath,
+              `${JSON.stringify({ ...lease, leaseToken: "0".repeat(64) }, null, 2)}\n`
+            );
+            return session;
+          },
+          writeUserLine: async () => undefined,
+          dispose: () => undefined
+        };
+      }
+    });
+
+    expect(started).toMatchObject({ status: "failed", reason: "ownership_cleanup_failed" });
+    if (started.status === "failed") {
+      expect(started.message).toContain("session_lease_bind_failed");
+      expect(started.message).toContain("not_owner");
+    }
+    expect(
+      existsSync(join(workspace, ".normproof", "runs", "run_bind_cleanup", "session-lease.json"))
+    ).toBe(true);
+  });
+
+  it("reports ownership cleanup failure when child startup fails before returning an attachment", async () => {
+    const { workspace, manifestPath } = await fixture({ taskId: "run_start_cleanup" });
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: (options) => {
+        const leasePath = join(options.runRoot!, "session-lease.json");
+        const lease = JSON.parse(readFileSync(leasePath, "utf8")) as Record<string, unknown>;
+        writeFileSync(
+          leasePath,
+          `${JSON.stringify({ ...lease, leaseToken: "0".repeat(64) }, null, 2)}\n`
+        );
+        throw new Error("simulated child startup failure");
+      }
+    });
+
+    expect(started).toMatchObject({ status: "failed", reason: "ownership_cleanup_failed" });
+    if (started.status === "failed") {
+      expect(started.message).toContain("session_start_failed");
+      expect(started.message).toContain("not_owner");
+    }
+    expect(
+      existsSync(join(workspace, ".normproof", "runs", "run_start_cleanup", "session-lease.json"))
+    ).toBe(true);
   });
 
   it("starts the existing supervisor with derived task configuration and summary", async () => {
@@ -328,6 +530,246 @@ describe("internal v2 attach entry", () => {
     expect(existsSync(leasePath)).toBe(false);
     first.attached.dispose();
     first.attached.dispose();
+  });
+
+  it("rejects a second attach without writing or replacing owned task records", async () => {
+    const { workspace, manifestPath } = await fixture();
+    let pending: ReturnType<typeof pendingAttachedFor> | undefined;
+    const first = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: (options) => {
+        pending = pendingAttachedFor(options);
+        return pending.attached;
+      }
+    });
+    expect(first.status).toBe("ok");
+    if (first.status !== "ok" || pending === undefined) return;
+
+    const taskDir = join(workspace, ".normproof", "runs", "run_v26_attach", "task");
+    const packetPath = join(taskDir, "task-packet.json");
+    const metaPath = join(taskDir, "meta.json");
+    const before = await Promise.all([readFile(packetPath, "utf8"), readFile(metaPath, "utf8")]);
+    let secondSpawned = false;
+    const second = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["other-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: (options) => {
+        secondSpawned = true;
+        return attachedFor(options);
+      }
+    });
+
+    expect(second).toMatchObject({ status: "failed", reason: "run_in_use" });
+    expect(secondSpawned).toBe(false);
+    expect(await Promise.all([readFile(packetPath, "utf8"), readFile(metaPath, "utf8")])).toEqual(before);
+    pending.settle();
+    await first.attached.wait();
+  });
+
+  it("allows exactly one of two first attaches to initialize one task record pair", async () => {
+    const { workspace, manifestPath } = await fixture();
+    const pendingAttachments: Array<ReturnType<typeof pendingAttachedFor>> = [];
+    const start = () =>
+      startInternalAttach({
+        manifestPath,
+        agentCommand: ["fake-agent"],
+        io: { input: new PassThrough(), output: new PassThrough() },
+        attachSupervisorFn: (options) => {
+          const pending = pendingAttachedFor(options);
+          pendingAttachments.push(pending);
+          return pending.attached;
+        }
+      });
+
+    const results = await Promise.all([start(), start()]);
+    const winners = results.filter((result) => result.status === "ok");
+    const losers = results.filter((result) => result.status === "failed");
+    expect(winners).toHaveLength(1);
+    expect(losers).toHaveLength(1);
+    expect(losers[0]).toMatchObject({ reason: "run_in_use" });
+    expect(await readdir(join(workspace, ".normproof", "runs", "run_v26_attach", "task"))).toEqual([
+      "meta.json",
+      "task-packet.json"
+    ]);
+    pendingAttachments[0]!.settle();
+    if (winners[0]?.status === "ok") await winners[0].attached.wait();
+  });
+
+  it("releases ownership when task initialization fails", async () => {
+    const { workspace, manifestPath } = await fixture();
+    const runRoot = join(workspace, ".normproof", "runs", "run_v26_attach");
+    await mkdir(join(runRoot, "task"), { recursive: true });
+    await writeFile(join(runRoot, "task", "task-packet.json"), "not-json\n");
+
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: (options) => attachedFor(options)
+    });
+
+    expect(started.status).toBe("failed");
+    expect(existsSync(join(runRoot, "session-lease.json"))).toBe(false);
+  });
+
+  it("retains ownership when child termination is unconfirmed", async () => {
+    const { workspace, manifestPath } = await fixture();
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: (options) => {
+        const session: SupervisorSession = {
+          ...createSession({
+            runId: options.runId,
+            agentCommand: options.agentCommand,
+            workspaceRoot: options.workspaceRoot,
+            runRoot: options.runRoot
+          }),
+          status: "failed",
+          lastError: "termination_unconfirmed",
+          childExitKind: "termination_unconfirmed"
+        };
+        return {
+          getSession: () => session,
+          wait: async () => session,
+          writeUserLine: async () => undefined,
+          dispose: () => undefined
+        };
+      }
+    });
+    expect(started.status).toBe("ok");
+    if (started.status !== "ok") return;
+
+    expect((await started.attached.wait()).lastError).toBe("termination_unconfirmed");
+    expect(
+      existsSync(join(workspace, ".normproof", "runs", "run_v26_attach", "session-lease.json"))
+    ).toBe(true);
+  });
+
+  it("preserves the child outcome after successful or already-missing cleanup", async () => {
+    for (const removeBeforeCleanup of [false, true]) {
+      const { workspace, manifestPath } = await fixture({
+        taskId: `run_cleanup_${removeBeforeCleanup ? "missing" : "released"}`
+      });
+      let pending: ReturnType<typeof pendingAttachedFor> | undefined;
+      const started = await startInternalAttach({
+        manifestPath,
+        agentCommand: ["fake-agent"],
+        io: { input: new PassThrough(), output: new PassThrough() },
+        attachSupervisorFn: (options) => {
+          pending = pendingAttachedFor(options);
+          return pending.attached;
+        }
+      });
+      expect(started.status).toBe("ok");
+      if (started.status !== "ok" || pending === undefined) continue;
+      const leasePath = join(
+        workspace,
+        ".normproof",
+        "runs",
+        `run_cleanup_${removeBeforeCleanup ? "missing" : "released"}`,
+        "session-lease.json"
+      );
+      if (removeBeforeCleanup) await unlink(leasePath);
+      pending.settle();
+      const final = await started.attached.wait();
+      expect(final.status).toBe("exited");
+      expect(final.childExitKind).toBe("normal");
+      expect(final.ownershipCleanupStatus).toBe(removeBeforeCleanup ? "missing" : "released");
+      expect(started.attached.getSession()).toEqual(final);
+    }
+  });
+
+  it("changes token mismatch into an observable final cleanup failure", async () => {
+    const { workspace, manifestPath } = await fixture({ taskId: "run_cleanup_token" });
+    let pending: ReturnType<typeof pendingAttachedFor> | undefined;
+    const output = new PassThrough();
+    const outputText = collect(output);
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output },
+      attachSupervisorFn: (options) => {
+        pending = pendingAttachedFor(options);
+        return pending.attached;
+      }
+    });
+    expect(started.status).toBe("ok");
+    if (started.status !== "ok" || pending === undefined) return;
+    const leasePath = join(workspace, ".normproof", "runs", "run_cleanup_token", "session-lease.json");
+    const lease = JSON.parse(await readFile(leasePath, "utf8")) as Record<string, unknown>;
+    await writeFile(leasePath, `${JSON.stringify({ ...lease, leaseToken: "0".repeat(64) }, null, 2)}\n`);
+
+    pending.settle();
+    const final = await started.attached.wait();
+    expect(final).toMatchObject({
+      status: "failed",
+      childExitKind: "normal",
+      ownershipCleanupStatus: "failed"
+    });
+    expect(final.lastError).toContain("ownership_cleanup_failed:not_owner");
+    expect(started.attached.getSession()).toEqual(final);
+    expect(outputText()).toContain("ownership cleanup failed");
+    expect(existsSync(leasePath)).toBe(true);
+  });
+
+  it("changes lease deletion failure into a final cleanup failure", async () => {
+    const { workspace, manifestPath } = await fixture({ taskId: "run_cleanup_delete" });
+    let pending: ReturnType<typeof pendingAttachedFor> | undefined;
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: (options) => {
+        pending = pendingAttachedFor(options);
+        return pending.attached;
+      }
+    });
+    expect(started.status).toBe("ok");
+    if (started.status !== "ok" || pending === undefined) return;
+    const runRoot = join(workspace, ".normproof", "runs", "run_cleanup_delete");
+    await chmod(runRoot, 0o500);
+    try {
+      pending.settle();
+      const final = await started.attached.wait();
+      expect(final).toMatchObject({ status: "failed", ownershipCleanupStatus: "failed" });
+      expect(final.lastError).toContain("ownership_cleanup_failed");
+      expect(started.attached.getSession()).toEqual(final);
+    } finally {
+      await chmod(runRoot, 0o700);
+    }
+  });
+
+  it("returns nonzero CLI status and prints ownership cleanup failure", async () => {
+    const { manifestPath } = await fixture({ taskId: "run_cleanup_cli" });
+    const output = new PassThrough();
+    const outputText = collect(output);
+    const exitCode = await runInternalAttach({
+      argv: ["--manifest", manifestPath, "--", "fake-agent"],
+      io: { input: new PassThrough(), output },
+      attachSupervisorFn: (options) => {
+        const child = attachedFor(options);
+        return {
+          ...child,
+          wait: async () => {
+            const leasePath = join(options.runRoot!, "session-lease.json");
+            const lease = JSON.parse(await readFile(leasePath, "utf8")) as Record<string, unknown>;
+            await writeFile(
+              leasePath,
+              `${JSON.stringify({ ...lease, leaseToken: "0".repeat(64) }, null, 2)}\n`
+            );
+            return child.wait();
+          }
+        };
+      }
+    });
+
+    expect(exitCode).toBe(1);
+    expect(outputText()).toContain("ownership_cleanup_failed:not_owner");
   });
 
   it("disposes the supervisor attachment after a clean session exit", async () => {

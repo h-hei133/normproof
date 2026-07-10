@@ -12,12 +12,15 @@ import {
   createShutdownController,
   installShutdownSignalHandlers
 } from "./session-lifecycle/shutdown.js";
+import { isProcessDefinitelyAbsent } from "./session-lifecycle/lease.js";
 import { buildVerificationAliases } from "./verification-control/aliases.js";
 import {
   createSession,
   markAgentExited,
   markAttached,
+  markChildFailed,
   markLaunchFailed,
+  markTerminationUnconfirmed,
   type SessionProcessProjection,
   type SupervisorSession
 } from "./session.js";
@@ -54,6 +57,7 @@ export type AttachSupervisorOptions = {
 };
 
 export type AttachedSupervisor = {
+  childProcessId?: number;
   getSession: () => SupervisorSession;
   wait: () => Promise<SupervisorSession>;
   writeUserLine: (line: string) => Promise<void>;
@@ -134,6 +138,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     writeLine(errorOutput, `normproof supervisor launch failed: ${message}`);
     settle(session);
     return {
+      childProcessId: undefined,
       getSession: () => session,
       wait: async () => session,
       writeUserLine: async () => undefined,
@@ -142,6 +147,9 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   }
 
   session = markAttached(session);
+  const childProcessId = Number.isInteger(child.pid) && (child.pid ?? 0) > 0
+    ? child.pid
+    : undefined;
 
   let removeSignalHandlers = (): void => undefined;
   const shutdown = createShutdownController({
@@ -154,16 +162,25 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     },
     sendSignal: (signal) => {
       try {
-        child?.kill(signal);
+        return child?.kill(signal) ?? false;
       } catch {
-        // the bounded shutdown sequence still settles
+        return false;
       }
     },
+    isChildDefinitelyAbsent: () =>
+      childProcessId !== undefined && isProcessDefinitelyAbsent(childProcessId),
     onOutcome: (outcome) => {
       inputClosed = true;
       removeSignalHandlers();
       if (outcome.kind === "failed") {
-        session = markLaunchFailed(session, outcome.error);
+        session = markChildFailed(session, {
+          error: outcome.error,
+          exitCode: outcome.exitCode,
+          signal: outcome.signal,
+          settlementKind: outcome.settlementKind
+        });
+      } else if (outcome.kind === "termination_unconfirmed") {
+        session = markTerminationUnconfirmed(session, outcome.error);
       } else if (session.status !== "failed") {
         session = markAgentExited(session, {
           exitCode: outcome.exitCode,
@@ -190,7 +207,18 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
 
   child.on("error", (error) => {
     writeLine(errorOutput, `normproof supervisor agent error: ${error.message}`);
-    shutdown.notifyChildFailure(error.message);
+    if (childProcessId === undefined) {
+      inputClosed = true;
+      removeSignalHandlers();
+      session = markLaunchFailed(session, error.message);
+      settle(session);
+      rl?.close();
+    } else {
+      shutdown.notifyChildFailure(error.message);
+      inputClosed = true;
+      void shutdown.request("dispose");
+      rl?.close();
+    }
   });
 
   child.on("close", (code, signal) => {
@@ -252,6 +280,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   });
 
   return {
+    childProcessId,
     getSession: () => session,
     wait: async () => waitPromise,
     writeUserLine: async (line: string) => {

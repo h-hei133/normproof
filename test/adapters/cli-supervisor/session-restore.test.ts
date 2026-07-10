@@ -20,7 +20,10 @@ import { createStoredCheckpoint } from "../../../src/runtime/checkpoint/checkpoi
 import { runAndStoreVerification } from "../../../src/runtime/verification/verification-store.js";
 import { compareVerificationRecordOrder } from "../../../src/runtime/verification/verification-meta.js";
 import { startInternalAttach } from "../../../src/adapters/cli-supervisor/internal-attach/session-start.js";
-import { loadInternalTaskInput } from "../../../src/adapters/cli-supervisor/internal-attach/task-input.js";
+import {
+  initializeInternalTaskInput,
+  preflightInternalTaskInput
+} from "../../../src/adapters/cli-supervisor/internal-attach/task-input.js";
 import { restoreSessionProjection } from "../../../src/adapters/cli-supervisor/session-lifecycle/restore.js";
 
 const execFileAsync = promisify(execFile);
@@ -61,7 +64,9 @@ async function fixture(suffix: string) {
       constraints: { allowedPaths: ["**"], forbiddenPaths: [] }
     }, null, 2)}\n`
   );
-  const loaded = await loadInternalTaskInput(manifestPath);
+  const preflight = await preflightInternalTaskInput(manifestPath);
+  if (preflight.status !== "ok") throw new Error(preflight.message);
+  const loaded = await initializeInternalTaskInput(preflight.value);
   if (loaded.status !== "ok") throw new Error(loaded.message);
   return { workspace, manifestPath, task: loaded.value };
 }

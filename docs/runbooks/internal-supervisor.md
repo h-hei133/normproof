@@ -55,7 +55,23 @@ Ordinary input lines are forwarded to child stdin. Lines beginning with `/np` ar
 
 One active supervisor owns a run through `.normproof/runs/<run-id>/session-lease.json`. Lease data is adapter-local process state with `proofEvidence: false` and `proofTruth: false`.
 
-A live local lease returns `run_in_use`; ownership from another host fails closed. An abandoned local lease is recovered only when its recorded process is definitely absent, never from elapsed time alone. Lease release checks the random ownership token before deleting the file.
+Internal supervisor lifecycle hardening is complete. Exclusive ownership covers every run mutation, and lease publication is complete-before-visible before the child process id is bound. `termination_unconfirmed` retains ownership and returns failure; ownership cleanup failure also becomes the final failed session and CLI result. Controlled packet delivery is the next capability direction. Session state, leases, child output, and cleanup results are process records, not proof evidence or proof truth.
+
+A live local lease returns `run_in_use`; ownership from another host fails closed. An abandoned local lease is recovered only when both its recorded owner process and optional child process are definitely absent, never from elapsed time alone. If `childProcessMayExist` is true without a child process id, a child process may exist whose identity was not durably bound, so automatic recovery remains fail closed. Lease release checks the random ownership token before deleting the file.
+
+### Safe manual recovery
+
+If termination is unconfirmed or ownership cleanup fails, do not infer abandonment from the lease age. Use this diagnostic procedure:
+
+1. Inspect the recorded host in `session-lease.json`.
+2. On that host, inspect both the owner process id and child process id.
+3. Confirm both processes are absent with operating-system process checks.
+   If `childProcessMayExist` is true but no child process id is recorded, keep the lease unless independent host diagnostics positively confirm that no child remains.
+4. Preserve a copy of `session-lease.json` for diagnosis.
+5. Remove the lease manually only after confirmation.
+6. Attach again with the same manifest.
+
+Elapsed time alone is not sufficient for recovery, and ownership from another host remains fail closed. No automatic force-unlock command is provided.
 
 ## Durable status restoration
 
@@ -73,7 +89,7 @@ Missing, invalid, stale, or inconsistent records do not become successful result
 
 ## Shutdown and terminal limits
 
-`/np exit`, input close, supervisor disposal, `SIGINT`, and `SIGTERM` use one idempotent shutdown sequence: close child stdin, wait for a bounded grace period, send `SIGTERM`, then send `SIGKILL` after another bounded wait if needed. Signal handlers and timers are removed when the session settles, and the lease is released.
+`/np exit`, input close, supervisor disposal, `SIGINT`, and `SIGTERM` use one idempotent shutdown sequence: close child stdin, wait for a bounded grace period, send `SIGTERM`, then send `SIGKILL` after another bounded wait if needed. Signal handlers and timers are removed when the session settles. The lease is released only after child settlement is confirmed. Uncertain termination returns failure and retains ownership; lease cleanup failure also changes the final session and CLI result to failed.
 
 The current child interface is line-oriented and pipe-based: `/np` control lines are consumed by the supervisor, while ordinary input lines are forwarded to the child stdin and its stdout and stderr are relayed back. Full terminal control, including PTY-dependent interactive behavior, is not promised.
 

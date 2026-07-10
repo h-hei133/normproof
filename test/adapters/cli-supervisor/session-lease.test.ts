@@ -1,10 +1,11 @@
 import { hostname } from "node:os";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   acquireSessionLease,
+  bindSessionLeaseChildProcess,
   releaseSessionLease
 } from "../../../src/adapters/cli-supervisor/session-lifecycle/lease.js";
 
@@ -40,6 +41,7 @@ describe("supervisor session lease", () => {
       proofEvidence: false,
       proofTruth: false
     });
+    expect(stored.childProcessId).toBeUndefined();
 
     const second = await acquireSessionLease({ runRoot: root, runId: "run_lease" });
     expect(second).toMatchObject({ status: "failed", reason: "run_in_use" });
@@ -88,5 +90,73 @@ describe("supervisor session lease", () => {
 
     expect(await releaseSessionLease(acquired.lease)).toEqual({ status: "released" });
     expect(await releaseSessionLease(acquired.lease)).toEqual({ status: "missing" });
+  });
+
+  it("binds a positive child process id only for the matching lease token", async () => {
+    const root = await runRoot();
+    const acquired = await acquireSessionLease({ runRoot: root, runId: "run_lease" });
+    expect(acquired.status).toBe("ok");
+    if (acquired.status !== "ok") return;
+
+    const rejected = await bindSessionLeaseChildProcess(
+      { ...acquired.lease, leaseToken: "0".repeat(64) },
+      process.pid
+    );
+    expect(rejected.status).toBe("not_owner");
+    expect(JSON.parse(await readFile(acquired.lease.path, "utf8")).childProcessId).toBeUndefined();
+
+    const bound = await bindSessionLeaseChildProcess(acquired.lease, process.pid);
+    expect(bound.status).toBe("updated");
+    expect(JSON.parse(await readFile(acquired.lease.path, "utf8"))).toMatchObject({
+      leaseToken: acquired.lease.leaseToken,
+      childProcessId: process.pid
+    });
+    await releaseSessionLease(acquired.lease);
+  });
+
+  it("requires both an abandoned owner and child to be definitely absent", async () => {
+    const root = await runRoot();
+    const acquired = await acquireSessionLease({ runRoot: root, runId: "run_lease" });
+    expect(acquired.status).toBe("ok");
+    if (acquired.status !== "ok") return;
+
+    await writeFile(
+      acquired.lease.path,
+      `${JSON.stringify({
+        ...acquired.lease.record,
+        processId: 2_147_483_647,
+        childProcessId: process.pid
+      }, null, 2)}\n`
+    );
+    expect(await acquireSessionLease({ runRoot: root, runId: "run_lease" })).toMatchObject({
+      status: "failed",
+      reason: "run_in_use"
+    });
+
+    await writeFile(
+      acquired.lease.path,
+      `${JSON.stringify({
+        ...acquired.lease.record,
+        processId: 2_147_483_647,
+        childProcessId: 2_147_483_646
+      }, null, 2)}\n`
+    );
+    const recovered = await acquireSessionLease({ runRoot: root, runId: "run_lease" });
+    expect(recovered.status).toBe("ok");
+    if (recovered.status === "ok") await releaseSessionLease(recovered.lease);
+  });
+
+  it("leaves no temporary lease name after success or rejected acquisition", async () => {
+    const root = await runRoot();
+    const acquired = await acquireSessionLease({ runRoot: root, runId: "run_lease" });
+    expect(acquired.status).toBe("ok");
+    expect((await readdir(root)).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+
+    expect(await acquireSessionLease({ runRoot: root, runId: "run_lease" })).toMatchObject({
+      status: "failed",
+      reason: "run_in_use"
+    });
+    expect((await readdir(root)).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+    if (acquired.status === "ok") await releaseSessionLease(acquired.lease);
   });
 });

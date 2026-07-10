@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   readValidatedJsonFile,
+  writeContainedJsonFileExclusive,
   writeJsonFileAtomic
 } from "../../../src/runtime/run-records/json-files.js";
 
@@ -61,5 +62,23 @@ describe("run-record JSON files", () => {
     await expect(writeJsonFileAtomic(path, { value: 1 })).rejects.toBeDefined();
 
     expect((await readdir(root)).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+  });
+
+  it("publishes one complete exclusive JSON file and removes temporary names", async () => {
+    const root = await mkdtemp(join(tmpdir(), "np-json-exclusive-"));
+    tempDirs.push(root);
+    const path = join(root, "run", "session-lease.json");
+
+    const results = await Promise.allSettled([
+      writeContainedJsonFileExclusive(root, path, { owner: "first", values: Array(100).fill("a") }),
+      writeContainedJsonFileExclusive(root, path, { owner: "second", values: Array(100).fill("b") })
+    ]);
+
+    expect(results.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+    expect(results.filter(({ status }) => status === "rejected")).toHaveLength(1);
+    const stored = JSON.parse(await readFile(path, "utf8")) as { owner: string; values: string[] };
+    expect(["first", "second"]).toContain(stored.owner);
+    expect(stored.values).toHaveLength(100);
+    expect((await readdir(join(root, "run"))).filter((name) => name.endsWith(".tmp"))).toEqual([]);
   });
 });

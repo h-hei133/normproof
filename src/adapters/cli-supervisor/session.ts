@@ -24,7 +24,7 @@ export type SupervisorSession = {
   lastError: string | null;
   agentExitCode: number | null;
   agentExitSignal: NodeJS.Signals | null;
-  childExitKind: "normal" | "signal" | "forced" | null;
+  childExitKind: "normal" | "signal" | "forced" | "termination_unconfirmed" | null;
   proofArtifactsWritten: false;
   workspaceRoot: string | null;
   runRoot: string | null;
@@ -33,6 +33,8 @@ export type SupervisorSession = {
   lastRepairPacketId: string | null;
   durableStateRestored: boolean;
   verificationAliases: Array<{ alias: number; commandId: string }>;
+  ownershipCleanupStatus: "not_applicable" | "released" | "missing" | "retained" | "failed";
+  ownershipCleanupError: string | null;
 };
 
 export type SessionProcessProjection = Pick<
@@ -85,7 +87,9 @@ export function createSession(input: CreateSessionInput): SupervisorSession {
     lastGateStatus: projection?.lastGateStatus ?? null,
     lastRepairPacketId: projection?.lastRepairPacketId ?? null,
     durableStateRestored: projection?.durableStateRestored ?? false,
-    verificationAliases: (input.verificationAliases ?? []).map((entry) => ({ ...entry }))
+    verificationAliases: (input.verificationAliases ?? []).map((entry) => ({ ...entry })),
+    ownershipCleanupStatus: "not_applicable",
+    ownershipCleanupError: null
   };
 }
 
@@ -119,6 +123,69 @@ export function markAgentExited(
     agentExitCode: input.exitCode,
     agentExitSignal: input.signal,
     childExitKind: input.kind
+  };
+}
+
+export function markChildFailed(
+  session: SupervisorSession,
+  input: {
+    error: string;
+    exitCode: number | null;
+    signal: NodeJS.Signals | null;
+    settlementKind: "normal" | "signal" | "forced";
+  }
+): SupervisorSession {
+  return {
+    ...session,
+    status: "failed",
+    lastError: input.error,
+    agentExitCode: input.exitCode,
+    agentExitSignal: input.signal,
+    childExitKind: input.settlementKind
+  };
+}
+
+export function markTerminationUnconfirmed(
+  session: SupervisorSession,
+  error: string
+): SupervisorSession {
+  return {
+    ...session,
+    status: "failed",
+    lastError: error,
+    childExitKind: "termination_unconfirmed"
+  };
+}
+
+export function recordOwnershipCleanup(
+  session: SupervisorSession,
+  status: "released" | "missing"
+): SupervisorSession {
+  return {
+    ...session,
+    ownershipCleanupStatus: status,
+    ownershipCleanupError: null
+  };
+}
+
+export function markOwnershipRetained(session: SupervisorSession): SupervisorSession {
+  return {
+    ...session,
+    ownershipCleanupStatus: "retained",
+    ownershipCleanupError: null
+  };
+}
+
+export function markOwnershipCleanupFailed(
+  session: SupervisorSession,
+  error: string
+): SupervisorSession {
+  return {
+    ...session,
+    status: "failed",
+    lastError: session.lastError === null ? error : `${error}; child=${session.lastError}`,
+    ownershipCleanupStatus: "failed",
+    ownershipCleanupError: error
   };
 }
 

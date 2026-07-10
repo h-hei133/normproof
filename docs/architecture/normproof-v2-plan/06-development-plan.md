@@ -15,7 +15,7 @@ Suggested line:
 | v2.4 | Add verification capture and gate result | Allowed commands produce evidence pointers and gate status |
 | v2.5 | Add repair packet flow | Store a repair packet as a process record; it is not sent to the agent or executed |
 | v2.6 | Complete first self-development session | v2.6 complete: internal task initialization and the first real supervisor session are recorded without adding final proof |
-| v2.7 | Harden internal release | Runbook, examples, tests, and safety notes are complete |
+| v2.7 | Harden internal release | Ownership, lease publication, child settlement, cleanup outcomes, runbook, and safety tests are complete |
 
 ## Immediate next five work items
 
@@ -90,7 +90,9 @@ Expected outputs:
 
 ## After v2.6
 
-v2.6 completed the first real internal self-development session using task packet initialization, attach, checkpoint, allowlisted verification, gate, optional repair storage, and exit. The observed run is recorded at `docs/dogfood/runs/2026-07-10-v2-first-session.md`. A future milestone may harden the internal release, but repair delivery, automatic execution, repair-result intake, completion-claim handling, self-directed execution, and final proof remain unimplemented.
+v2.6 completed the first real internal self-development session using task packet initialization, attach, checkpoint, allowlisted verification, gate, optional repair storage, and exit. The observed historical run remains recorded under `docs/dogfood/runs/`.
+
+Internal supervisor lifecycle hardening is complete. Exclusive ownership precedes every run mutation; lease publication is complete-before-visible and binds the child process id; `termination_unconfirmed` retains ownership; and ownership cleanup failure is a failed session and CLI result. Safe recovery requires positive absence checks for both owner and child. Controlled packet delivery is the next capability direction. Packet delivery, automatic repair, repair-result intake, completion-claim handling, self-directed execution, and final proof remain unimplemented. Session state, leases, child output, and cleanup results are process records, not proof evidence or proof truth.
 
 ## Future release entry condition
 

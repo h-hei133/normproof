@@ -31,7 +31,18 @@ export type InternalTaskInput = {
   pathPolicy: PathPolicy;
 };
 
-export type LoadInternalTaskInputResult =
+export type InternalTaskPreflight = Omit<
+  InternalTaskInput,
+  "taskRecord" | "allowlist" | "requiredEvidenceIds"
+> & {
+  manifest: TaskManifest;
+};
+
+export type PreflightInternalTaskInputResult =
+  | { status: "ok"; value: InternalTaskPreflight }
+  | { status: "failed"; reason: string; message: string };
+
+export type InitializeInternalTaskInputResult =
   | { status: "ok"; value: InternalTaskInput }
   | { status: "failed"; reason: string; message: string };
 
@@ -69,7 +80,9 @@ async function resolveGitWorkspace(workspaceRoot: string, manifestPath: string):
   return physicalWorkspaceRoot;
 }
 
-export async function loadInternalTaskInput(manifestPathInput: string): Promise<LoadInternalTaskInputResult> {
+export async function preflightInternalTaskInput(
+  manifestPathInput: string
+): Promise<PreflightInternalTaskInputResult> {
   const manifestPath = resolve(manifestPathInput);
   let manifestText: string;
   try {
@@ -109,35 +122,51 @@ export async function loadInternalTaskInput(manifestPathInput: string): Promise<
   } catch (error) {
     return { status: "failed", reason: "unsafe_run_root", message: String(error) };
   }
-  const initialized = await initializeStoredTaskRecord({
-    runRoot,
-    manifest: parsed.manifest,
-    manifestHash: parsed.manifestHash
-  });
-  if (initialized.status !== "ok") {
-    return { status: "failed", reason: initialized.reason, message: initialized.message };
-  }
-  try {
-    await assertOrdinaryDirectoryPathContained(workspaceRoot, runRoot);
-  } catch (error) {
-    return { status: "failed", reason: "unsafe_run_root", message: String(error) };
-  }
-
   return {
     status: "ok",
     value: {
       manifestPath,
       manifestHash: parsed.manifestHash,
+      manifest: parsed.manifest,
       workspaceRoot,
       runRoot,
       runId,
-      taskRecord: initialized,
-      allowlist: { commands: initialized.meta.commandMappings },
-      requiredEvidenceIds: initialized.packet.requiredEvidenceIds,
       pathPolicy: {
         allowedPathPatterns: parsed.manifest.constraints?.allowedPaths ?? [],
         forbiddenPathPatterns: parsed.manifest.constraints?.forbiddenPaths ?? []
       }
+    }
+  };
+}
+
+export async function initializeInternalTaskInput(
+  preflight: InternalTaskPreflight
+): Promise<InitializeInternalTaskInputResult> {
+  const initialized = await initializeStoredTaskRecord({
+    runRoot: preflight.runRoot,
+    manifest: preflight.manifest,
+    manifestHash: preflight.manifestHash
+  });
+  if (initialized.status !== "ok") {
+    return { status: "failed", reason: initialized.reason, message: initialized.message };
+  }
+  try {
+    await assertOrdinaryDirectoryPathContained(preflight.workspaceRoot, preflight.runRoot);
+  } catch (error) {
+    return { status: "failed", reason: "unsafe_run_root", message: String(error) };
+  }
+  return {
+    status: "ok",
+    value: {
+      manifestPath: preflight.manifestPath,
+      manifestHash: preflight.manifestHash,
+      workspaceRoot: preflight.workspaceRoot,
+      runRoot: preflight.runRoot,
+      runId: preflight.runId,
+      taskRecord: initialized,
+      allowlist: { commands: initialized.meta.commandMappings },
+      requiredEvidenceIds: initialized.packet.requiredEvidenceIds,
+      pathPolicy: preflight.pathPolicy
     }
   };
 }

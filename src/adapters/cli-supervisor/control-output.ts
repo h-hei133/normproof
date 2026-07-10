@@ -59,6 +59,8 @@ export function renderStatus(session: SupervisorSession): string {
     `lastGateStatus=${session.lastGateStatus ?? "none"}`,
     `lastRepairPacketId=${session.lastRepairPacketId ?? "none"}`,
     `childExitKind=${session.childExitKind ?? "none"}`,
+    `ownershipCleanupStatus=${session.ownershipCleanupStatus}`,
+    `ownershipCleanupError=${session.ownershipCleanupError ?? "none"}`,
     `verificationAliases=${formatVerificationAliases(session.verificationAliases) || "none"}`,
     `proofArtifactsWritten=${session.proofArtifactsWritten}`,
     "note=session state, checkpoints, verification, gate, and repair records are process records, not proof truth"

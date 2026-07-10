@@ -1,55 +1,55 @@
-# Internal Supervisor Release Hardening Goal
+# v2.7.1 Goal: Internal Supervisor Lifecycle Closeout
 
-Current task: make the manifest-driven terminal supervisor reliable for daily internal use before packet delivery, repair result intake, or proof integration.
+Current task: close the remaining supervisor ownership and shutdown gaps before controlled packet delivery.
 
 GOAL.md is immutable task input.
 Do not edit GOAL.md.
-Complete the stages in the listed order.
+Complete the stages in order.
 After each stage passes its checks, read GOAL.md again before starting the next stage.
-Do not mix later-stage work into an earlier stage.
-Commit the completed work only after every final check passes.
+Keep each stage focused.
+Commit only after every final check passes.
 
 ## Product outcome
 
-The completed internal workflow must support:
+The completed workflow must guarantee:
 
-manifest input
-→ validated task record
-→ child process started in the declared workspace
-→ exclusive run session
-→ restored durable session state
-→ checkpoint
-→ allowlisted verification
-→ gate
-→ controlled exit
-→ later attach with restored status
+validated manifest and workspace
+→ exclusive run ownership
+→ task record initialization
+→ durable state restoration
+→ child spawn
+→ controlled child settlement
+→ confirmed ownership cleanup
 
-The workflow remains an internal process-record surface.
+No run mutation may occur before exclusive ownership is acquired.
+
+A session lease may be removed only when child termination is confirmed and lease ownership cleanup succeeds.
 
 ## Global boundaries
 
-- Preserve all current control commands and public packet shapes.
-- Preserve existing proof behavior and proof artifact ownership.
-- Do not change RunInputs.
-- Do not send task packets or repair packets to the child process.
+- Preserve all current supervisor commands.
+- Preserve public packet contracts.
+- Preserve proof core and proof engine behavior.
+- Preserve the existing manifest parser.
+- Preserve RunInputs.
+- Do not add packet delivery.
 - Do not add automatic repair execution.
 - Do not add repair result intake.
 - Do not add completion claim handling.
-- Do not add final checkpoint or final proof behavior.
+- Do not add final checkpoint or final proof.
 - Do not write verdict.json or ledger.json from the supervisor flow.
-- Do not make session, task, checkpoint, verification, gate, repair, lease, or dogfood data proof evidence.
-- Do not add dependencies.
-- Do not add a native terminal package.
-- Do not add a server, daemon, database, desktop surface, editor integration, or network service.
-- Do not create a second task manifest format.
-- Do not duplicate the existing manifest parser.
-- Do not duplicate checkpoint, verification, gate, repair, revision, contained-path, byte-limit, or JSON storage helpers.
-- Do not build a general locking framework.
-- Keep adapters responsible for input, child lifecycle, session projection, and presentation.
-- Keep runtime responsible for validated process-record construction and storage.
+- Do not make task, lease, session, checkpoint, verification, gate, repair, shutdown, or diagnostic records proof evidence.
+- Do not add dependencies or package scripts.
+- Do not add a terminal package, server, daemon, database, editor integration, or network service.
+- Do not build a general process manager or locking framework.
+- Reuse existing manifest, contained-path, JSON, process-record, session, and shutdown helpers.
+- Keep adapters responsible for child lifecycle, ownership, session projection, and presentation.
+- Keep runtime responsible for validated process records.
 - Keep policy responsible for repair decisions.
-- Keep new source and test files short, lowercase, kebab-case, and owned by a durable capability.
-- Apply the naming restrictions already provided by the user to every file name and file body.
+- Keep new file names short, stable, lowercase, and kebab-case.
+- Apply the naming restrictions already provided by the user to every new file name and every changed file body.
+- Do not introduce milestone labels outside GOAL.md.
+- Required existing contract fields and stable existing paths are exempt from the milestone-label restriction.
 - Do not create temporary planning documents.
 
 ## Allowed changes
@@ -58,396 +58,248 @@ The workflow remains an internal process-record surface.
 - src/adapters/cli-supervisor/**
 - src/runtime/agent-task/**
 - src/runtime/run-records/**
-- src/runtime/checkpoint/**
-- src/runtime/verification/**
-- src/runtime/agent-gate/**
-- src/runtime/agent-repair/**
 - test/adapters/cli-supervisor/**
 - test/runtime/agent-task/**
 - test/runtime/run-records/**
-- test/runtime/checkpoint/**
-- test/runtime/verification/**
-- test/runtime/agent-gate/**
-- test/runtime/agent-repair/**
 - test/structure.test.ts
 - test/docs/**
 - README.md
 - STRUCTURE.md
-- docs/architecture/**
-- docs/runbooks/**
-- docs/dogfood/runs/**
-- examples/internal-supervisor/**
+- docs/architecture/current-implementation-system-map.md
+- docs/architecture/normproof-v2-plan/03-terminal-agent-supervisor.md
+- docs/architecture/normproof-v2-plan/06-development-plan.md
+- docs/runbooks/internal-supervisor.md
 
 ## Do not modify
 
-- Public packet contracts
-- Proof core
-- Proof engine
-- The existing task manifest parser
-- Norm packs
-- Norm sources
-- Existing release records
-- Existing benchmark expectations
-- Package scripts
-- Dependencies
+- src/contracts/**
+- src/core/**
+- src/engine/**
+- src/manifest/task-manifest.ts
+- src/policy/**
+- src/runtime/check-run.ts
+- src/runtime/sidecar-check-run.ts
+- package.json
+- norm-packs/**
+- norm-sources/**
+- examples/**
+- docs/releases/**
+- docs/dogfood/**
+- benchmark expectations
 
-## Stage: Workspace and Child Argument Correctness
+## Stage 1: Ownership Before Run Mutation
 
 Goals:
 
-- Ensure the child process always works in the manifest workspace.
-- Keep child arguments opaque after the command separator.
-- Align workspace preflight with workspace revision behavior.
-- Prevent unsupported manifest semantics from creating false safety expectations.
+- Acquire exclusive run ownership before creating or changing task records.
+- Separate read-only manifest preflight from owned run initialization.
+- Ensure a rejected concurrent attach cannot mutate the run.
 
 Requirements:
 
-- Parse supervisor options only before the first command separator.
-- Treat every argument after the separator as opaque child input.
-- A child argument named --manifest must remain valid child input.
-- Pass the validated workspace root as the child process working directory.
-- Preserve the current environment unless an existing safety rule requires filtering.
-- Resolve the physical workspace path before child spawn.
-- Use git to resolve the actual top-level working tree.
-- Require the declared workspace to equal that top-level directory.
-- Reject a repository subdirectory until explicit subdirectory semantics exist.
-- Reject a workspace outside the manifest boundary.
-- Perform every workspace and manifest check before child spawn.
-- Keep the existing exact-byte manifest hash.
-- Continue applying allowed and forbidden path declarations.
-- Reject mutation-disabled tasks because the current child process is not sandboxed.
-- Reject read-only task modes for this internal coding workflow.
-- Reject include patterns, exclude patterns, norm profile selection, or enforcement selection while their runtime meaning is not implemented.
-- Return unsupported_manifest_feature for unsupported manifest fields.
-- Print only compact applied configuration data.
-- Do not print raw manifest text or secrets.
+- Read manifest bytes, parse the manifest, validate supported fields, resolve the physical workspace, derive run id, and derive runRoot without writing files.
+- Create only the minimum ordinary parent directories required for exclusive lease acquisition.
+- Acquire the session lease before task packet or task meta initialization.
+- Initialize or validate the stored task record only after lease acquisition.
+- Restore durable session state only after task initialization succeeds.
+- Spawn the child only after all owned initialization and restoration succeeds.
+- Release the lease when task initialization or restoration fails.
+- Preserve the exact-byte manifest hash.
+- Preserve existing task conflict behavior.
+- Do not create a second manifest model.
+- Keep the implementation in the existing internal attach and task input ownership areas unless a small focused helper is clearly needed.
 
 Required tests:
 
-- Starting from a directory outside the workspace still starts the child inside the workspace.
-- The child sees the declared workspace as its current directory.
-- A child --manifest argument remains untouched.
-- Multiple separators are preserved inside child arguments after the first separator.
-- A repository subdirectory is rejected before child spawn.
-- A non-git workspace is rejected before child spawn.
-- A mutation-disabled task is rejected before child spawn.
-- A read-only task mode is rejected before child spawn.
-- Each unsupported manifest field fails before child spawn.
-- Existing supported manifests continue to work.
+- A rejected second attach does not write or replace task records.
+- Two first attaches for the same run cannot initialize task records concurrently.
+- The winning owner initializes one valid task packet and meta pair.
+- Task initialization failure releases the lease.
+- Restoration failure releases the lease.
+- Child spawn still occurs only after task initialization and restoration.
+- Existing valid attach behavior remains unchanged.
 
 Stage checks:
 
 - npm run typecheck
 - npm test -- test/adapters/cli-supervisor/
 - npm test -- test/runtime/agent-task/
-- npm test -- test/runtime/checkpoint/
-
-Stop after these checks pass.
-Read GOAL.md again before the next stage.
-
-## Stage: Exclusive Run Session
-
-Goals:
-
-- Prevent two active supervisors from mutating one run concurrently.
-- Recover abandoned local session ownership safely.
-- Keep ownership data outside proof truth.
-
-Suggested structure:
-
-- src/adapters/cli-supervisor/session-lease.ts
-- test/adapters/cli-supervisor/session-lease.test.ts
-
-Requirements:
-
-- Store one active session lease under the run directory.
-- Create the lease with exclusive file creation.
-- The lease must contain runId, sessionId, processId, hostName, startedAt, leaseToken, proofEvidence false, and proofTruth false.
-- Validate lease data before use.
-- A live lease on the same host must return run_in_use.
-- A lease from another host must fail closed.
-- An abandoned lease on the same host may be recovered only when its process is definitely absent.
-- Do not infer process absence from elapsed time alone.
-- Lease release must verify the lease token before deletion.
-- One process must never delete another process lease.
-- Acquire the lease before child spawn.
-- Release the lease after normal exit, child launch failure, supervisor failure, terminal close, or handled process signal.
-- Keep lease acquisition and release idempotent.
-- Do not expose lease helpers through broad public exports.
-- Do not use lease data as proof evidence.
-
-Required tests:
-
-- The first session acquires the lease.
-- A second live session for the same run is rejected.
-- A lease from another host is rejected.
-- An abandoned local lease is recovered.
-- A mismatched lease token cannot release the lease.
-- Child launch failure releases the acquired lease.
-- Normal exit releases the lease.
-- Repeated cleanup is safe.
-- No lease remains after a completed test session.
-
-Stage checks:
-
-- npm run typecheck
-- npm test -- test/adapters/cli-supervisor/
 - npm test -- test/runtime/run-records/
 
 Stop after these checks pass.
-Read GOAL.md again before the next stage.
+Read GOAL.md again before Stage 2.
 
-## Stage: Durable Session Projection
+## Stage 2: Complete Exclusive Lease Creation
 
 Goals:
 
-- Rebuild in-memory status from validated process records.
-- Make a later attach accurately describe prior run activity.
-- Keep stored records as the only durable source.
-
-Suggested structure:
-
-- src/adapters/cli-supervisor/session-restore.ts
-- test/adapters/cli-supervisor/session-restore.test.ts
+- Ensure the final lease path is never observed as partially written.
+- Preserve atomic exclusive ownership.
+- Bind the lease to the spawned child process.
 
 Requirements:
 
-- Load the stored task record before session creation.
-- Reuse existing validated readers for checkpoint, verification, gate, and repair records.
-- Do not read raw output bodies during restoration.
-- Rebuild checkpoint count from validated checkpoint records.
-- Restore the latest checkpoint id and created time.
-- Restore the latest verification command id.
-- Restore the latest gate status.
-- Restore the latest repair packet id when present.
-- Use stable created time and id ordering from existing helpers.
-- Fail before child spawn when a durable record is invalid, partial, mismatched, or belongs to another run.
-- Restoration must not write or alter process records.
-- Session state must remain an in-memory projection.
-- Status output must distinguish restored durable state from live child state.
-- Preserve proofArtifactsWritten as false.
+- Replace direct exclusive writing of the final lease body with a complete-before-visible operation.
+- Write and close a complete temporary lease body before atomically claiming the final lease path.
+- Final ownership creation must fail when another lease already exists.
+- Remove temporary lease files after success or failure when possible.
+- Keep path containment checks before and after all operations.
+- Do not replace an existing lease.
+- Extend internal lease data with an optional positive child process id.
+- Validate the child process id when present.
+- Bind the child process id immediately after successful spawn.
+- Updating the lease must verify the current lease token.
+- A process must not alter another session lease.
+- Recovery may remove an abandoned local lease only when both the recorded owner process and recorded child process are definitely absent.
+- A live or uncertain child process must return run_in_use.
+- Ownership from another host must continue to fail closed.
+- Lease data remains non-proof process state.
 
 Required tests:
 
-- A fresh run restores an empty process state.
-- A run with checkpoints restores the correct count and latest checkpoint.
-- A run with verification restores the latest command id.
-- A run with gate and repair records restores their latest values.
-- Stable ordering is deterministic.
-- Invalid checkpoint data prevents child spawn.
-- Invalid verification data prevents child spawn.
-- Invalid gate data prevents child spawn.
-- Invalid repair data prevents child spawn.
-- Restoration writes no files.
-- Reattach status matches the stored run.
+- Concurrent exclusive lease creation has exactly one winner.
+- The final lease file is always complete and valid.
+- No temporary lease file remains after normal acquisition.
+- A failed acquisition leaves no new temporary file.
+- Child process id binding requires the matching token.
+- A mismatched token cannot update the lease.
+- A live recorded child prevents abandoned-owner recovery.
+- An absent owner and absent child permit recovery.
+- A lease without a child process id remains compatible before child spawn.
+
+Stage checks:
+
+- npm run typecheck
+- npm test -- test/adapters/cli-supervisor/session-lease.test.ts
+- npm test -- test/adapters/cli-supervisor/internal-attach.test.ts
+- npm test -- test/runtime/run-records/
+
+Stop after these checks pass.
+Read GOAL.md again before Stage 3.
+
+## Stage 3: Confirmed Child Settlement
+
+Goals:
+
+- Never report confirmed termination solely because a timeout expired.
+- Keep ownership when child state remains uncertain.
+- Ensure wait still settles in every case.
+
+Requirements:
+
+- Keep the existing close-input, normal-termination, and forced-termination sequence.
+- Treat the child close event as confirmed settlement.
+- After the final bounded wait, check whether the recorded child process is definitely absent.
+- Only report forced termination as confirmed when close was observed or process absence is confirmed.
+- When termination cannot be confirmed, return a controlled termination_unconfirmed failure.
+- Do not treat a failed signal call as successful termination.
+- Preserve the child error as a failure reason while still attempting controlled settlement when a child may exist.
+- Distinguish launch failure with no child process from failure after a child process exists.
+- Remove signal handlers and timers in every settled path.
+- Ensure wait resolves for normal, signaled, forced-confirmed, failed, and unconfirmed outcomes.
+- Record the final child settlement kind in the session projection.
+- CLI exit status must be nonzero for termination_unconfirmed.
+- Do not release the session lease after termination_unconfirmed.
+- A later attach must inspect the retained child process id before any recovery.
+- Preserve idempotent exit and dispose behavior.
+
+Required tests:
+
+- A child exiting after input close is confirmed normal.
+- A child exiting after normal termination is confirmed signaled.
+- A child closing after forced termination is confirmed forced.
+- A child process confirmed absent after forced termination is confirmed forced.
+- A child still alive after the final wait returns termination_unconfirmed.
+- A failed signal call cannot produce confirmed termination.
+- Child error followed by confirmed close remains failed and releases ownership.
+- Child error with uncertain process state retains ownership.
+- Repeated exit and dispose calls run one shutdown sequence.
+- All timers and signal listeners are removed.
+
+Stage checks:
+
+- npm run typecheck
+- npm test -- test/adapters/cli-supervisor/shutdown.test.ts
+- npm test -- test/adapters/cli-supervisor/supervisor-shell.test.ts
+- npm test -- test/adapters/cli-supervisor/internal-attach.test.ts
+
+Stop after these checks pass.
+Read GOAL.md again before Stage 4.
+
+## Stage 4: Cleanup Outcome and Recovery Guidance
+
+Goals:
+
+- Make lease cleanup part of the observable session result.
+- Prevent a successful CLI status when ownership cleanup failed.
+- Document safe manual recovery without adding an unsafe unlock command.
+
+Requirements:
+
+- Await lease release before the wrapped attach wait resolves.
+- Treat released and already missing as successful cleanup.
+- Treat token mismatch, invalid lease, unreadable lease, and deletion failure as cleanup failure.
+- Convert cleanup failure into a failed session result with a specific reason.
+- Preserve the original child outcome alongside the cleanup failure when possible.
+- CLI exit status must be nonzero when lease cleanup fails.
+- Status and error output must clearly identify ownership cleanup failure.
+- Do not silently discard lease release errors.
+- Do not delete a lease after termination_unconfirmed.
+- Keep getSession consistent with the final wrapped wait result.
+- Add no automatic force-unlock action.
+- Update the internal runbook with a safe diagnostic procedure:
+  - inspect the recorded host
+  - inspect owner and child process ids
+  - confirm both processes are absent
+  - preserve a copy of the lease
+  - remove it manually only after confirmation
+  - attach again
+- Explain that elapsed time alone is not sufficient for recovery.
+- Explain that another-host ownership remains fail closed.
+
+Required tests:
+
+- Successful lease release preserves the child session outcome.
+- An already missing owned lease is accepted as cleaned.
+- Token mismatch changes the final session to failed.
+- Lease deletion failure changes the final session to failed.
+- CLI returns nonzero for cleanup failure.
+- getSession returns the same final failure observed by wait.
+- termination_unconfirmed retains the lease.
+- Normal confirmed exit releases the lease.
+- Launch failure before child creation releases the lease.
+- Documentation tests lock the recovery guidance.
 
 Stage checks:
 
 - npm run typecheck
 - npm test -- test/adapters/cli-supervisor/
-- npm test -- test/runtime/checkpoint/
-- npm test -- test/runtime/verification/
-- npm test -- test/runtime/agent-gate/
-- npm test -- test/runtime/agent-repair/
+- npm test -- test/docs/
+- npm test -- test/structure.test.ts
 
 Stop after these checks pass.
-Read GOAL.md again before the next stage.
+Read GOAL.md again before final validation.
 
-## Stage: Controlled Shutdown and Signal Handling
+## Documentation Alignment
 
-Goals:
+Update active architecture material to state:
 
-- Ensure exit never waits forever for a child that ignores closed input.
-- Ensure process signals clean up the child and session lease.
-- Keep shutdown behavior deterministic and testable.
+- internal supervisor hardening is complete after this task.
+- exclusive ownership covers all run mutations.
+- lease visibility is complete-before-visible.
+- child settlement must be confirmed before ownership cleanup.
+- uncertain child termination retains ownership and returns failure.
+- lease cleanup failure is a failed session outcome.
+- safe manual recovery requires positive process absence checks.
+- controlled packet delivery is the next capability direction.
+- packet delivery, automatic repair, repair result intake, completion claim handling, and final proof remain unimplemented.
+- process records, session state, leases, child output, and cleanup results are not proof evidence or proof truth.
 
-Suggested structure:
+Correct any active planning statement that still presents internal supervisor hardening as future work.
 
-- src/adapters/cli-supervisor/shutdown.ts
-- test/adapters/cli-supervisor/shutdown.test.ts
+Do not rewrite historical release or dogfood records.
 
-Requirements:
-
-- Keep one idempotent shutdown sequence.
-- On the exit control command, stop accepting new user input.
-- Close child stdin first.
-- Wait for a bounded grace interval.
-- Send a normal termination signal when the child remains active.
-- Wait for a second bounded interval.
-- Force termination only when the child still remains active.
-- Record whether the child exited normally, by signal, or after forced termination.
-- Ensure wait always settles.
-- Handle process interruption and termination signals through the same shutdown sequence.
-- Remove installed signal handlers when the session ends.
-- Clear all shutdown timers.
-- Release the session lease after child settlement.
-- Keep dispose idempotent.
-- Preserve current child error behavior.
-- Preserve serialized control command handling.
-- Do not forward supervisor control lines to the child.
-
-Required tests:
-
-- A child that exits after stdin close ends normally.
-- A child that ignores stdin close receives normal termination.
-- A child that ignores normal termination receives forced termination.
-- wait settles in every shutdown case.
-- Repeated exit requests start only one shutdown sequence.
-- Repeated dispose calls are safe.
-- An interruption signal cleans up child and lease.
-- A termination signal cleans up child and lease.
-- No signal listener or timer remains after completion.
-- A child error followed by close remains failed.
-
-Stage checks:
-
-- npm run typecheck
-- npm test -- test/adapters/cli-supervisor/
-
-Stop after these checks pass.
-Read GOAL.md again before the next stage.
-
-## Stage: Verification Command Usability
-
-Goals:
-
-- Keep full deterministic command ids in stored records.
-- Make manual command selection practical.
-
-Requirements:
-
-- Display each allowlisted command with a short session-local numeric alias.
-- Keep the full deterministic command id visible.
-- Accept either the full command id or its numeric alias in the verification control command.
-- Resolve aliases only in the adapter.
-- Pass only the full command id into runtime.
-- Never store numeric aliases in packets, meta, session records, or verification directories.
-- Alias order must follow the validated task command mapping.
-- Status output must display the alias mapping.
-- Unknown or out-of-range aliases must fail without command execution.
-- Existing full-id command syntax must remain unchanged.
-
-Required tests:
-
-- Startup output shows numeric aliases and full ids.
-- A numeric alias executes the expected command.
-- A full id still executes the expected command.
-- Alias order is deterministic.
-- An unknown alias executes nothing.
-- An out-of-range alias executes nothing.
-- Stored verification data contains only the full id.
-- Reattach rebuilds the same alias mapping from task meta.
-
-Stage checks:
-
-- npm run typecheck
-- npm test -- test/adapters/cli-supervisor/
-- npm test -- test/runtime/verification/
-- npm test -- test/runtime/agent-task/
-
-Stop after these checks pass.
-Read GOAL.md again before the next stage.
-
-## Stage: Real Coding Agent Session
-
-Run a second real internal dogfood session.
-
-Session requirements:
-
-- Use the real project workspace.
-- Start the supervisor from a directory outside the workspace.
-- Use a real installed coding agent command that supports piped standard input and output.
-- Do not use the echo fixture as the authoritative child.
-- Do not hardcode machine-specific paths or credentials in committed files.
-- Give the child one small bounded task within allowed paths.
-- The child must make or propose an actual project change.
-- Review the child change before keeping it.
-- Use numeric verification aliases during the session.
-- Create a checkpoint.
-- Run all required verification commands.
-- Build a gate.
-- Exit through the supervisor command.
-- Start a second attach after exit.
-- Confirm restored status matches durable records.
-- Attempt a concurrent attach while the first session is active and confirm run_in_use.
-- Confirm the child current directory matches the declared workspace.
-- Confirm no task packet or repair packet was sent to the child.
-- Confirm no repair was automatically executed.
-- Confirm no proof artifacts were written.
-- Remove generated run data before commit.
-- Do not commit local agent configuration, credentials, caches, or transcripts.
-
-Create:
-
-- docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md
-
-The dogfood record must include:
-
-- task summary
-- run id
-- manifest hash
-- child command category
-- workspace launch location
-- confirmed child working directory
-- command alias mapping
-- checkpoint ids
-- verification record ids
-- gate id and status
-- restored session state
-- concurrent attach result
-- shutdown result
-- controlled failures
-- terminal compatibility findings
-- usability findings
-- architecture findings
-- confirmation that no proof artifacts were written
-- confirmation that agent output and process records were not treated as proof
-- exact checks executed after the session
-
-Do not fabricate compatibility or success.
-If the selected child requires full terminal control, record that limitation and use another installed pipe-compatible coding agent for the authoritative session.
-Do not add a terminal dependency in this task.
-
-## Stage: Internal Usage Surface
-
-Goals:
-
-- Make the internal workflow repeatable without presenting it as an external product release.
-- Keep documentation aligned with actual behavior.
-
-Create or update:
-
-- README.md
-- STRUCTURE.md
-- docs/architecture/current-implementation-system-map.md
-- docs/architecture terminal supervisor material
-- docs/runbooks/internal-supervisor.md
-- examples/internal-supervisor/task.json
-- examples/internal-supervisor/README.md
-
-Requirements:
-
-- Document the exact internal invocation.
-- Document that the child starts in the manifest workspace.
-- Document supported manifest fields.
-- Document rejected manifest fields.
-- Document numeric verification aliases.
-- Document session ownership and abandoned lease handling.
-- Document controlled shutdown behavior.
-- Document reattach and durable status restoration.
-- Document the current line-oriented terminal limitation.
-- Document that full terminal control is not promised.
-- Keep task and repair delivery marked unimplemented.
-- Keep automatic repair marked unimplemented.
-- Keep repair result intake marked unimplemented.
-- Keep completion claim handling marked unimplemented.
-- Keep final proof marked unimplemented.
-- Keep verdict.json and ledger.json as proof-owned artifacts.
-- Do not describe process records, agent output, gate status, lease data, or dogfood records as proof.
-- Keep the direct internal command entry.
-- Do not add a package script or external command alias in this task.
-
-## Final verification
+## Final Validation
 
 Run:
 
@@ -468,22 +320,22 @@ Run:
 
 Completion requirements:
 
-- Confirm every stage was completed in order.
-- Confirm GOAL.md was read again before every new stage.
+- Confirm all stages were completed in order.
+- Confirm GOAL.md was read again before each new stage.
 - Confirm GOAL.md was not edited after work began.
-- Confirm child arguments after the separator remain opaque.
-- Confirm the child always starts in the declared workspace.
-- Confirm unsupported manifest semantics fail before child spawn.
-- Confirm only one active supervisor may own a run.
-- Confirm abandoned local ownership can be recovered safely.
-- Confirm reattach restores durable status.
-- Confirm exit and process signals cannot leave a hanging child.
-- Confirm numeric aliases never enter stored records.
-- Confirm the real coding agent dogfood is documented accurately.
-- Confirm public packet shapes remain unchanged.
+- Confirm lease acquisition precedes every run mutation.
+- Confirm rejected concurrent attaches write nothing.
+- Confirm the final lease path cannot contain a partial body.
+- Confirm child process identity is bound to lease ownership.
+- Confirm recovery requires both owner and child absence.
+- Confirm uncertain child termination retains ownership.
+- Confirm lease cleanup failure produces a failed session and nonzero CLI status.
+- Confirm no automatic unlock action was added.
+- Confirm active planning material identifies controlled packet delivery as the next capability.
+- Confirm public packet contracts remain unchanged.
 - Confirm proof behavior remains unchanged.
 - Confirm package scripts and dependencies remain unchanged.
-- Confirm no task or repair packet was delivered.
+- Confirm no packet was delivered.
 - Confirm no automatic repair was executed.
 - Confirm no repair result was admitted.
 - Confirm no completion claim was processed.

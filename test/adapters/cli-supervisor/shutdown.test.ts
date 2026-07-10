@@ -24,7 +24,8 @@ function controllerFixture(input: {
   onSignal?: (
     signal: NodeJS.Signals,
     notify: (code: number | null, childSignal: NodeJS.Signals | null) => void
-  ) => void;
+  ) => boolean;
+  childDefinitelyAbsent?: () => boolean;
 }) {
   let controller!: ReturnType<typeof createShutdownController>;
   let closeCount = 0;
@@ -37,8 +38,9 @@ function controllerFixture(input: {
     },
     sendSignal: (signal) => {
       signals.push(signal);
-      input.onSignal?.(signal, controller.notifyChildExit);
+      return input.onSignal?.(signal, controller.notifyChildExit) ?? true;
     },
+    isChildDefinitelyAbsent: input.childDefinitelyAbsent ?? (() => false),
     onOutcome: (outcome) => outcomes.push(outcome),
     graceMs: 5,
     terminateMs: 5,
@@ -111,6 +113,7 @@ describe("controlled supervisor shutdown", () => {
     const f = controllerFixture({
       onSignal: (signal, notify) => {
         if (signal === "SIGTERM") queueMicrotask(() => notify(null, "SIGTERM"));
+        return true;
       }
     });
     await expect(f.controller.request("exit")).resolves.toMatchObject({
@@ -125,6 +128,7 @@ describe("controlled supervisor shutdown", () => {
     const f = controllerFixture({
       onSignal: (signal, notify) => {
         if (signal === "SIGKILL") queueMicrotask(() => notify(null, "SIGKILL"));
+        return true;
       }
     });
     await expect(f.controller.request("exit")).resolves.toMatchObject({
@@ -135,11 +139,60 @@ describe("controlled supervisor shutdown", () => {
     expect(f.controller.pendingTimerCount()).toBe(0);
   });
 
-  it("settles synthetically when a child never reports close", async () => {
-    const f = controllerFixture({});
+  it("confirms forced settlement when the child process is definitely absent", async () => {
+    const f = controllerFixture({ childDefinitelyAbsent: () => true });
     await expect(f.controller.request("exit")).resolves.toMatchObject({
       kind: "forced",
       signal: "SIGKILL"
+    });
+    expect(f.controller.pendingTimerCount()).toBe(0);
+  });
+
+  it("returns termination_unconfirmed when the child remains live after the final wait", async () => {
+    const f = controllerFixture({});
+    await expect(f.controller.request("exit")).resolves.toMatchObject({
+      kind: "termination_unconfirmed",
+      error: "termination_unconfirmed"
+    });
+    expect(f.controller.pendingTimerCount()).toBe(0);
+  });
+
+  it("does not confirm termination when the forced signal call fails", async () => {
+    const f = controllerFixture({
+      onSignal: (signal) => signal !== "SIGKILL",
+      childDefinitelyAbsent: () => true
+    });
+    await expect(f.controller.request("exit")).resolves.toMatchObject({
+      kind: "termination_unconfirmed",
+      error: "signal_failed"
+    });
+    expect(f.controller.pendingTimerCount()).toBe(0);
+  });
+
+  it("preserves a child error after a confirmed close", async () => {
+    const f = controllerFixture({
+      onSignal: (signal, notify) => {
+        if (signal === "SIGTERM") queueMicrotask(() => notify(null, "SIGTERM"));
+        return true;
+      }
+    });
+    f.controller.notifyChildFailure("child stream failed");
+    await expect(f.controller.request("exit")).resolves.toEqual({
+      kind: "failed",
+      exitCode: null,
+      signal: "SIGTERM",
+      error: "child stream failed",
+      settlementKind: "signal"
+    });
+    expect(f.controller.pendingTimerCount()).toBe(0);
+  });
+
+  it("preserves a child error when settlement remains uncertain", async () => {
+    const f = controllerFixture({});
+    f.controller.notifyChildFailure("child stream failed");
+    await expect(f.controller.request("exit")).resolves.toMatchObject({
+      kind: "termination_unconfirmed",
+      error: "child stream failed"
     });
     expect(f.controller.pendingTimerCount()).toBe(0);
   });

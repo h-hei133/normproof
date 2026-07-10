@@ -1,6 +1,14 @@
 import { attachSupervisor, type AttachedSupervisor, type AttachSupervisorOptions } from "../supervisor.js";
 import {
+  markOwnershipCleanupFailed,
+  markOwnershipRetained,
+  recordOwnershipCleanup,
+  type SupervisorSession
+} from "../session.js";
+import {
   acquireSessionLease,
+  bindSessionLeaseChildProcess,
+  markSessionLeaseChildProcessPossible,
   releaseSessionLease,
   type SessionLeaseHandle
 } from "../session-lifecycle/lease.js";
@@ -9,13 +17,33 @@ import {
   buildVerificationAliases,
   formatVerificationAliases
 } from "../verification-control/aliases.js";
-import { loadInternalTaskInput, type InternalTaskInput } from "./task-input.js";
+import {
+  initializeInternalTaskInput,
+  preflightInternalTaskInput,
+  type InternalTaskInput
+} from "./task-input.js";
 
 export type AttachSupervisorFn = (options: AttachSupervisorOptions) => AttachedSupervisor;
 
 export type StartInternalAttachResult =
   | { status: "ok"; attached: AttachedSupervisor; taskInput: InternalTaskInput }
   | { status: "failed"; reason: string; message: string };
+
+type FailedInternalAttach = Extract<StartInternalAttachResult, { status: "failed" }>;
+
+async function finishFailedStart(
+  failure: FailedInternalAttach,
+  lease: SessionLeaseHandle
+): Promise<FailedInternalAttach> {
+  const released = await releaseSessionLease(lease);
+  if (released.status === "released" || released.status === "missing") return failure;
+  const detail = released.status === "failed" ? released.message : released.status;
+  return {
+    status: "failed",
+    reason: "ownership_cleanup_failed",
+    message: `${failure.reason}:${failure.message}; ownership_cleanup_failed:${detail}`
+  };
+}
 
 function writeLine(options: AttachSupervisorOptions, line: string): void {
   options.io.output.write(line.endsWith("\n") ? line : `${line}\n`);
@@ -26,18 +54,31 @@ function withSessionLease(
   lease: SessionLeaseHandle,
   options: AttachSupervisorOptions
 ): AttachedSupervisor {
-  let releasePromise: Promise<void> | null = null;
-  const release = (): Promise<void> => {
-    releasePromise ??= releaseSessionLease(lease).then((result) => {
-      if (result.status === "failed" || result.status === "not_owner") {
-        writeLine(options, `normproof session lease release failed: ${result.status}`);
-      }
-    });
+  let releasePromise: ReturnType<typeof releaseSessionLease> | null = null;
+  let finalSession: SupervisorSession | null = null;
+  const release = (): ReturnType<typeof releaseSessionLease> => {
+    releasePromise ??= releaseSessionLease(lease);
     return releasePromise;
   };
-  const waitPromise = attached.wait().finally(release);
+  const waitPromise = attached.wait().then(async (session) => {
+    if (session.childExitKind === "termination_unconfirmed") {
+      finalSession = markOwnershipRetained(session);
+      return finalSession;
+    }
+    const released = await release();
+    if (released.status === "released" || released.status === "missing") {
+      finalSession = recordOwnershipCleanup(session, released.status);
+      return finalSession;
+    }
+    const detail = released.status === "failed" ? released.message : released.status;
+    const error = `ownership_cleanup_failed:${detail}`;
+    writeLine(options, `normproof ownership cleanup failed: ${detail}`);
+    finalSession = markOwnershipCleanupFailed(session, error);
+    return finalSession;
+  });
   return {
-    getSession: attached.getSession,
+    childProcessId: attached.childProcessId,
+    getSession: () => finalSession ?? attached.getSession(),
     wait: async () => waitPromise,
     writeUserLine: attached.writeUserLine,
     dispose: () => {
@@ -53,14 +94,19 @@ export async function startInternalAttach(input: {
   io: AttachSupervisorOptions["io"];
   attachSupervisorFn?: AttachSupervisorFn;
 }): Promise<StartInternalAttachResult> {
-  const loaded = await loadInternalTaskInput(input.manifestPath);
-  if (loaded.status !== "ok") return loaded;
+  const preflight = await preflightInternalTaskInput(input.manifestPath);
+  if (preflight.status !== "ok") return preflight;
 
   const acquired = await acquireSessionLease({
-    runRoot: loaded.value.runRoot,
-    runId: loaded.value.runId
+    runRoot: preflight.value.runRoot,
+    runId: preflight.value.runId
   });
   if (acquired.status !== "ok") return acquired;
+
+  const loaded = await initializeInternalTaskInput(preflight.value);
+  if (loaded.status !== "ok") {
+    return finishFailedStart(loaded, acquired.lease);
+  }
 
   const restored = await restoreSessionProjection({
     runRoot: loaded.value.runRoot,
@@ -69,8 +115,7 @@ export async function startInternalAttach(input: {
     allowedCommandIds: loaded.value.allowlist.commands.map(({ commandId }) => commandId)
   });
   if (restored.status !== "ok") {
-    await releaseSessionLease(acquired.lease);
-    return restored;
+    return finishFailedStart(restored, acquired.lease);
   }
 
   const options: AttachSupervisorOptions = {
@@ -99,15 +144,40 @@ export async function startInternalAttach(input: {
     `verification commands: ${formatVerificationAliases(buildVerificationAliases(loaded.value.allowlist)).replaceAll(",", ", ") || "none"}`
   );
 
-  try {
-    const attached = withSessionLease(
-      (input.attachSupervisorFn ?? attachSupervisor)(options),
-      acquired.lease,
-      options
+  const childPossible = await markSessionLeaseChildProcessPossible(acquired.lease);
+  if (childPossible.status !== "updated") {
+    return finishFailedStart(
+      {
+        status: "failed",
+        reason: "session_lease_child_prepare_failed",
+        message: childPossible.status === "failed" ? childPossible.message : childPossible.status
+      },
+      acquired.lease
     );
+  }
+
+  try {
+    const spawned = (input.attachSupervisorFn ?? attachSupervisor)(options);
+    if (spawned.childProcessId !== undefined) {
+      const bound = await bindSessionLeaseChildProcess(acquired.lease, spawned.childProcessId);
+      if (bound.status !== "updated") {
+        spawned.dispose();
+        const settled = await spawned.wait();
+        const failure: FailedInternalAttach = {
+          status: "failed",
+          reason: "session_lease_bind_failed",
+          message: bound.status === "failed" ? bound.message : bound.status
+        };
+        if (settled.childExitKind === "termination_unconfirmed") return failure;
+        return finishFailedStart(failure, acquired.lease);
+      }
+    }
+    const attached = withSessionLease(spawned, acquired.lease, options);
     return { status: "ok", attached, taskInput: loaded.value };
   } catch (error) {
-    await releaseSessionLease(acquired.lease);
-    return { status: "failed", reason: "session_start_failed", message: String(error) };
+    return finishFailedStart(
+      { status: "failed", reason: "session_start_failed", message: String(error) },
+      acquired.lease
+    );
   }
 }

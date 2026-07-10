@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { assertPhysicalPathContained } from "./record-paths.js";
 
@@ -81,10 +81,24 @@ export async function writeContainedJsonFileExclusive(
   value: unknown
 ): Promise<void> {
   await assertPhysicalPathContained(root, path);
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, `${JSON.stringify(value, null, 2)}\n`, {
-    encoding: "utf8",
-    flag: "wx"
-  });
+  const directory = dirname(path);
+  await mkdir(directory, { recursive: true });
   await assertPhysicalPathContained(root, path);
+  const tempPath = join(
+    directory,
+    `.${basename(path)}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`
+  );
+  await assertPhysicalPathContained(root, tempPath);
+  try {
+    await writeFile(tempPath, `${JSON.stringify(value, null, 2)}\n`, {
+      encoding: "utf8",
+      flag: "wx"
+    });
+    await assertPhysicalPathContained(root, tempPath);
+    await link(tempPath, path);
+    await assertPhysicalPathContained(root, path);
+  } finally {
+    await rm(tempPath, { force: true });
+    await assertPhysicalPathContained(root, tempPath);
+  }
 }

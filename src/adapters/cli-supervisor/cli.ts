@@ -46,6 +46,9 @@ export async function runInternalAttach(input: {
   }
   try {
     const session = await started.attached.wait();
+    if (session.status === "failed" && session.lastError !== null) {
+      input.io.output.write(`normproof internal session failed [${session.lastError}]\n`);
+    }
     return session.status === "exited" && session.agentExitCode === 0 ? 0 : 1;
   } catch (error) {
     input.io.output.write(`normproof internal session failed: ${String(error)}\n`);
