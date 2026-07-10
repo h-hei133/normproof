@@ -30,7 +30,7 @@ NormProof should not treat agent output as strong proof. Agent output can be a t
 
 NormProof should use a dedicated command prefix to avoid collisions with agent commands.
 
-Implemented v2.5.1 commands:
+Implemented v2.6 commands:
 
 - `/np status`
 - `/np checkpoint`
@@ -40,6 +40,14 @@ Implemented v2.5.1 commands:
 - `/np exit`
 
 The repair command stores a process record only. It is not sent to the agent and is not executed. This supervisor flow does not write `verdict.json` or `ledger.json`.
+
+The current internal attach entry is:
+
+```bash
+tsx src/adapters/cli-supervisor/cli.ts --manifest path/to/task.json -- agent-command agent-arg
+```
+
+It reads the existing task manifest format, initializes the task packet record, derives the verification allowlist, and starts the existing supervisor. It is an internal entry, not a stable external release, and it does not send the task packet to the child agent.
 
 Repair delivery, finalization, pause, and resume are planned commands. They must not be exposed until their underlying boundaries are implemented.
 

@@ -421,6 +421,9 @@ describe("structure baseline", () => {
     }
 
     const processRecordFiles = [
+      "src/runtime/agent-task/task-packet-builder.ts",
+      "src/runtime/agent-task/task-meta.ts",
+      "src/runtime/agent-task/task-store.ts",
       ...(await trackedTsFiles("src/runtime/checkpoint")),
       ...(await trackedTsFiles("src/runtime/verification")),
       ...(await trackedTsFiles("src/runtime/agent-gate")),
@@ -433,6 +436,10 @@ describe("structure baseline", () => {
         /["'](?:verdict|ledger)\.json["']/
       );
     }
+
+    const structure = await readFile("STRUCTURE.md", "utf8");
+    expect(structure).toContain("src/runtime/agent-task");
+    expect(structure).toContain("task packet construction and non-proof task record storage");
 
     const supervisorFiles = await trackedTsFiles("src/adapters/cli-supervisor");
     for (const file of supervisorFiles) {

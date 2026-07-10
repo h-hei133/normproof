@@ -14,7 +14,7 @@ Suggested line:
 | v2.3 | Add checkpoint and workspace evidence capture | Changed files, diff pointer, revision, and stale checks pass |
 | v2.4 | Add verification capture and gate result | Allowed commands produce evidence pointers and gate status |
 | v2.5 | Add repair packet flow | Store a repair packet as a process record; it is not sent to the agent or executed |
-| v2.6 | Complete first self-development session | planned: validate the existing supervisor workflow and record hardening work without adding final proof |
+| v2.6 | Complete first self-development session | v2.6 complete: internal task initialization and the first real supervisor session are recorded without adding final proof |
 | v2.7 | Harden internal release | Runbook, examples, tests, and safety notes are complete |
 
 ## Immediate next five work items
@@ -88,9 +88,9 @@ Expected outputs:
 - gate result packet;
 - repair-required result for missing evidence.
 
-## After v2.5.1
+## After v2.6
 
-The next planned work is a real self-development session using the existing attach, checkpoint, verification, gate, and repair-packet storage flow. It must not add repair delivery, automatic execution, repair-result admission, or final proof.
+v2.6 completed the first real internal self-development session using task packet initialization, attach, checkpoint, allowlisted verification, gate, optional repair storage, and exit. The observed run is recorded at `docs/dogfood/runs/2026-07-10-v2-first-session.md`. A future milestone may harden the internal release, but repair delivery, automatic execution, repair-result intake, completion-claim handling, self-directed execution, and final proof remain unimplemented.
 
 ## Future release entry condition
 

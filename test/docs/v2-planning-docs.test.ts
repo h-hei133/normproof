@@ -12,6 +12,7 @@ const BOUNDARIES_PATH = join(PACKAGE_DIR, "07-boundaries-and-decisions.md");
 const SYSTEM_MAP_PATH = "docs/architecture/current-implementation-system-map.md";
 const README_PATH = "README.md";
 const STRUCTURE_PATH = "STRUCTURE.md";
+const V2_FIRST_SESSION_PATH = "docs/dogfood/runs/2026-07-10-v2-first-session.md";
 const OLD_PACKAGE_DIR = "docs/architecture/normproof-v2-planning-docs";
 
 const EXPECTED_PACKAGE_DOCUMENTS = [
@@ -105,17 +106,23 @@ describe("v2 planning docs direction lock", () => {
     expect(boundaries).toContain("preview output as final proof");
   });
 
-  it("distinguishes the implemented v2.5.1 supervisor flow from planned repair delivery and final proof", async () => {
+  it("distinguishes the implemented v2.6 internal session from planned repair delivery and final proof", async () => {
     const productDefinition = await readText(PRODUCT_DEFINITION_PATH);
     const supervisor = await readText(SUPERVISOR_PATH);
     const developmentPlan = await readText(DEVELOPMENT_PLAN_PATH);
+    const dogfood = await readText(V2_FIRST_SESSION_PATH);
 
-    expect(productDefinition).toContain("v2.5.1");
+    expect(productDefinition).toContain("v2.6");
+    expect(productDefinition).toContain("task packet initialization");
+    expect(productDefinition).toContain("first internal self-development session");
     expect(productDefinition).toContain("does not write `verdict.json` or `ledger.json`");
     expect(supervisor).toContain("not sent to the agent");
     expect(supervisor).toContain("not executed");
-    expect(developmentPlan).toContain("v2.6");
-    expect(developmentPlan).toContain("planned");
+    expect(supervisor).toContain("tsx src/adapters/cli-supervisor/cli.ts --manifest");
+    expect(developmentPlan).toContain("v2.6 complete");
+    expect(dogfood).toContain("run_v26_20260710_first");
+    expect(dogfood).toContain("continue_allowed");
+    expect(dogfood).toContain("No proof artifacts were written");
   });
 
   it("separates current, planned, compatibility, test, proof, and process-record behavior", async () => {
@@ -164,7 +171,7 @@ describe("v2 planning docs direction lock", () => {
     expect(protocol).toContain("stdout and stderr hashes");
     expect(protocol).toContain("missing, invalid, oversized, or hash-mismatched");
     expect(productDefinition).toContain(
-      "Repair delivery, automatic execution, repair-result admission, self-development execution, and final proof remain unimplemented."
+      "Repair delivery, automatic execution, repair-result intake, completion-claim handling, self-directed execution, and final proof remain unimplemented."
     );
   });
 

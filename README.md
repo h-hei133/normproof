@@ -117,11 +117,17 @@ Create a run directory under `.normproof/self-dev`. Run `prepare_agent_work`. Gi
 
 The internal release marker is `docs/releases/v1-internal.md`, and the recurring workflow is `docs/runbooks/internal-self-development-v1.md`.
 
-## Planned v2 Direction
+## Internal v2 Supervisor
 
-The current project direction is a planned terminal-first proof sidecar and agent supervisor. The main entry direction is `np attach <agent-cli>`. This is a planned direction, not an implemented active supervisor.
+The terminal-first proof sidecar and agent supervisor is implemented for internal use. The stable future entry direction remains `np attach <agent-cli>`; the current internal entry is:
 
-Planning package: `docs/architecture/normproof-v2-plan/`. Proof truth surfaces remain `verdict.json` and `ledger.json`. Checkpoints, repair packets, preview output, and metadata are not proof truth.
+```bash
+tsx src/adapters/cli-supervisor/cli.ts --manifest path/to/task.json -- agent-command agent-arg
+```
+
+The internal flow initializes a task packet, attaches the existing supervisor, creates checkpoints, runs allowlisted verification, builds a gate, optionally stores a repair packet, and exits. It is not an external release and does not send task or repair packets to the child agent.
+
+Planning package: `docs/architecture/normproof-v2-plan/`. The first real internal session is recorded at `docs/dogfood/runs/2026-07-10-v2-first-session.md`. Proof truth surfaces remain `verdict.json` and `ledger.json`. Task records, checkpoints, verification results, gates, repair packets, preview output, and metadata are not proof truth.
 
 ## Current Technical Solution Snapshot
 

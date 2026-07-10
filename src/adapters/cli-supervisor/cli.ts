@@ -1,0 +1,67 @@
+import { pathToFileURL } from "node:url";
+import type { SupervisorIo } from "./supervisor.js";
+import { startInternalAttach, type AttachSupervisorFn } from "./internal-attach/session-start.js";
+
+export type InternalAttachArgs = {
+  manifestPath: string;
+  agentCommand: string[];
+};
+
+export function parseInternalAttachArgs(argv: string[]): InternalAttachArgs {
+  const manifestCount = argv.filter((arg) => arg === "--manifest").length;
+  if (manifestCount !== 1) throw new Error("exactly one --manifest option is required");
+  const separator = argv.indexOf("--");
+  if (separator < 0 || argv.slice(separator + 1).length === 0) {
+    throw new Error("child agent argv is required after --");
+  }
+  const options = argv.slice(0, separator);
+  if (options.length !== 2 || options[0] !== "--manifest" || options[1]?.length === 0) {
+    throw new Error("usage: --manifest path/to/task.json -- agent-command agent-arg");
+  }
+  return { manifestPath: options[1], agentCommand: argv.slice(separator + 1) };
+}
+
+export async function runInternalAttach(input: {
+  argv: string[];
+  io: SupervisorIo;
+  attachSupervisorFn?: AttachSupervisorFn;
+}): Promise<number> {
+  let parsed: InternalAttachArgs;
+  try {
+    parsed = parseInternalAttachArgs(input.argv);
+  } catch (error) {
+    input.io.output.write(`normproof internal attach failed: ${String(error)}\n`);
+    return 1;
+  }
+  const started = await startInternalAttach({
+    ...parsed,
+    io: input.io,
+    attachSupervisorFn: input.attachSupervisorFn
+  });
+  if (started.status !== "ok") {
+    input.io.output.write(
+      `normproof internal attach failed [${started.reason}]: ${started.message}\n`
+    );
+    return 1;
+  }
+  try {
+    const session = await started.attached.wait();
+    return session.status === "exited" && session.agentExitCode === 0 ? 0 : 1;
+  } catch (error) {
+    input.io.output.write(`normproof internal session failed: ${String(error)}\n`);
+    return 1;
+  } finally {
+    started.attached.dispose();
+  }
+}
+
+async function main(): Promise<void> {
+  process.exitCode = await runInternalAttach({
+    argv: process.argv.slice(2),
+    io: { input: process.stdin, output: process.stdout, errorOutput: process.stderr }
+  });
+}
+
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  void main();
+}

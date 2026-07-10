@@ -58,6 +58,23 @@ describe("workspace revision capture", () => {
     expect(result.message).toMatch(/not a git repository/i);
   });
 
+  it("keeps accepted process-record writes out of workspace freshness", async () => {
+    const dir = await createGitFixture();
+    const ignoredPathPrefixes = [".normproof/runs/run_v26"];
+    const before = await captureWorkspaceRevision(dir, { ignoredPathPrefixes });
+    expect(before.status).toBe("ok");
+    if (before.status !== "ok") return;
+
+    const processRecord = join(dir, ".normproof", "runs", "run_v26", "task", "meta.json");
+    await mkdir(join(dir, ".normproof", "runs", "run_v26", "task"), { recursive: true });
+    await writeFile(processRecord, '{"proofEvidence":false,"proofTruth":false}\n');
+
+    const after = await captureWorkspaceRevision(dir, { ignoredPathPrefixes });
+    expect(after.status).toBe("ok");
+    if (after.status !== "ok") return;
+    expect(after.revision).toEqual(before.revision);
+  });
+
   it("keeps secret bodies out of dirty material while secret path markers still move the hash", async () => {
     const dir = await createGitFixture();
     const secretBody = "SUPER_SECRET_REVISION_BODY_VALUE";

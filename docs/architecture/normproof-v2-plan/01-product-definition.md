@@ -35,13 +35,13 @@ The terminal supervisor is the main v2 user surface.
 
 ## Implemented behavior
 
-The implemented supervisor flow is attach, checkpoint, allowlisted verification capture, gate result, and repair packet storage. These are process records only. A repair packet is not sent to the agent and is not executed. The v2.5.1 supervisor does not write `verdict.json` or `ledger.json`.
+The implemented v2.6 supervisor flow is task packet initialization, internal attach, checkpoint, allowlisted verification capture, gate result, optional repair packet storage, and exit. The first internal self-development session is recorded at `docs/dogfood/runs/2026-07-10-v2-first-session.md`. These are process records only. Task and repair packets are not sent to the agent, repair is not executed, and the supervisor does not write `verdict.json` or `ledger.json`.
 
 Implemented process-record hardening includes physical path containment, pre-write validation, gate-time workspace freshness, controlled storage failures, a hard byte ceiling, and verification pointer integrity.
 
 ## Planned behavior
 
-Repair delivery, automatic execution, repair-result admission, self-development execution, and final proof remain unimplemented. They must not be described as current supervisor behavior.
+Repair delivery, automatic execution, repair-result intake, completion-claim handling, self-directed execution, and final proof remain unimplemented. They must not be described as current supervisor behavior.
 
 ## Compatibility-only behavior
 

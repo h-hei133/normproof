@@ -136,6 +136,43 @@ describe("repair store", () => {
     expect(existsSync(join(runRoot, "ledger.json"))).toBe(false);
   });
 
+  it("requires checkpoint refresh for a workspace-stale gate without writing repair records", async () => {
+    const workspace = await createGitWorkspace();
+    const runId = "run_stale_repair";
+    const runRoot = join(workspace, ".normproof", "runs", runId);
+    const checkpoint = await createStoredCheckpoint({
+      runId,
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: "a".repeat(64)
+    });
+    expect(checkpoint.status).toBe("ok");
+    if (checkpoint.status !== "ok") return;
+    await writeFile(join(workspace, "changed-after-checkpoint.txt"), "changed\n");
+    const gate = await buildAndStoreGateResult({
+      runId,
+      checkpointId: checkpoint.record.checkpointId,
+      requiredEvidenceIds: [],
+      runRoot,
+      workspaceRoot: workspace
+    });
+    expect(gate.status).toBe("ok");
+    if (gate.status !== "ok") return;
+    expect(gate.built.openObligationIds).toContain("workspace_revision_stale");
+
+    const repair = await buildAndStoreRepairFromLatestGate({ runId, runRoot, workspaceRoot: workspace });
+
+    expect(repair).toMatchObject({
+      status: "failed",
+      reason: "checkpoint_refresh_required"
+    });
+    if (repair.status !== "failed") return;
+    expect(repair.message).toContain("create a new checkpoint");
+    expect(repair.message).toContain("rerun required verification");
+    expect(repair.message).toContain("run the gate again");
+    expect(existsSync(join(runRoot, "repair"))).toBe(false);
+  });
+
   it("rejects a repair record directory symlink outside runRoot", async () => {
     const workspace = await createGitWorkspace();
     const outside = await mkdtemp(join(tmpdir(), "np-repair-link-outside-"));

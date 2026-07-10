@@ -272,6 +272,16 @@ export async function buildAndStoreRepairFromLatestGate(input: {
     };
   }
 
+  if (gateRecord.openObligationIds.includes("workspace_revision_stale")) {
+    return {
+      status: "failed",
+      reason: "checkpoint_refresh_required",
+      message:
+        "workspace changed after the target checkpoint; create a new checkpoint, rerun required verification, and run the gate again",
+      proofEvidence: false
+    };
+  }
+
   const targetCheckpointId = gateRecord.packet.checkpointId;
   const checkpoint = await loadCheckpointRecord(runRoot, targetCheckpointId, input.runId);
   if (checkpoint.status !== "ok") {

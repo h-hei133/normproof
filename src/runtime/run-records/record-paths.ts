@@ -60,3 +60,33 @@ export async function assertPhysicalPathContained(
     throw new Error("record path escapes physical root");
   }
 }
+
+export async function assertOrdinaryDirectoryPathContained(
+  root: string,
+  candidate: string
+): Promise<void> {
+  const absoluteRoot = resolve(root);
+  const absoluteCandidate = resolve(candidate);
+  if (absoluteRoot === absoluteCandidate) {
+    throw new Error("ordinary directory path must be below root");
+  }
+  await assertPhysicalPathContained(absoluteRoot, absoluteCandidate);
+  const segments = relative(absoluteRoot, absoluteCandidate).split(/[\\/]+/).filter(Boolean);
+  let current = absoluteRoot;
+  for (const segment of segments) {
+    current = resolve(current, segment);
+    let entry;
+    try {
+      entry = await lstat(current);
+    } catch (error) {
+      if (isMissingPathError(error)) return;
+      throw error;
+    }
+    if (entry.isSymbolicLink()) {
+      throw new Error("ordinary directory path contains a symbolic link");
+    }
+    if (!entry.isDirectory()) {
+      throw new Error("ordinary directory path contains a non-directory segment");
+    }
+  }
+}
