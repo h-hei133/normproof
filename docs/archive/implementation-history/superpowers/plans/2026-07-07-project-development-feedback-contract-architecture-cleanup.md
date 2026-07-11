@@ -34,7 +34,7 @@ Expected: each module exposes types, constants, validators, parsers, builders, a
 ### Task 2: Add Module Map
 
 **Files:**
-- Create: `docs/compatibility/project-development/project-development-feedback-module-map.md`
+- Create: `docs/architecture/project-development-feedback-module-map.md`
 
 - [ ] **Step 1: Write bounded-area map**
 
@@ -89,7 +89,7 @@ Do not change JSON shapes, validators, parsers, builders, audit behavior, proof 
 - Modify: `STRUCTURE.md`
 - Modify: `docs/architecture/current-implementation-system-map.md`
 - Modify: `docs/architecture/project-development-feedback-capability-map.md`
-- Modify if needed: `docs/archive/implementation-history/project-architecture-cleanup-diagnosis.md`
+- Modify if needed: `docs/architecture/project-architecture-cleanup-diagnosis.md`
 
 - [ ] **Step 1: Document Stage 1 started**
 

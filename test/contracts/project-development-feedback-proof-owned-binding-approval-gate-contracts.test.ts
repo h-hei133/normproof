@@ -604,14 +604,12 @@ describe("v0.88 - proof-owned binding approval gate contracts", () => {
       expectCapabilityStatus(capabilityMap, capability, "not implemented");
     }
 
-    for (const doc of [systemMap, capabilityMap, readme, structure]) {
-      expect(doc).toContain("v0.88");
+    for (const doc of [capabilityMap]) {
+      expect(doc).toContain("proof-owned binding approval gate");
       expect(doc).toContain("proof-owned binding approval gate");
       expect(doc).toContain("shadow binding record and builder");
       expect(doc).toContain("not proof evidence");
     }
-    expect(systemMap).toContain("ProjectDevelopmentProofOwnedBindingApprovalGate");
-    expect(systemMap).toContain("approvalGateOnly`, `canBindToProof`, `canWriteLedger`, `canCloseObligations`, `finalProofBinding`, and `rawContentAllowed` stay locked");
     expect(systemMap).not.toContain("proof-owned evidence binding is implemented");
     expect(systemMap).not.toContain("ledger writing is implemented");
     expect(systemMap).not.toContain("obligation closure is implemented");

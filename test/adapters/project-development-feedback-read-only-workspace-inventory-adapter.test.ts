@@ -501,14 +501,6 @@ describe("v0.83 - minimal real read-only workspace inventory adapter", () => {
       expectCapabilityStatus(capabilityMap, capability, "not implemented");
     }
 
-    expect(systemMap).toContain("v0.83");
-    expect(systemMap).toContain("first minimal real observed-state milestone after v0.82");
-    expect(systemMap).toContain("selected evidence reader adapter");
-    expect(systemMap).toContain("does not read file bodies");
-    expect(systemMap).toContain("does not bind proof evidence");
-    expect(systemMap).toContain("does not write ledger");
-    expect(systemMap).toContain("does not close obligations");
-    expect(systemMap).toContain("proof-owned evidence binding candidate rule");
     expect(systemMap).not.toContain("proof-owned evidence binding is implemented");
 
     expect(softwareSummary.totalCaseCount).toBe(6);

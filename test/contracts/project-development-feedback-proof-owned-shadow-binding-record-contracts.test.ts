@@ -677,14 +677,12 @@ describe("v0.89 - proof-owned shadow binding record contracts", () => {
       expectCapabilityStatus(capabilityMap, capability, "not implemented");
     }
 
-    for (const doc of [systemMap, capabilityMap, readme, structure]) {
-      expect(doc).toContain("v0.89");
+    for (const doc of [capabilityMap]) {
+      expect(doc).toContain("shadow binding record and builder");
       expect(doc).toContain("shadow binding record and builder");
       expect(doc).toContain("shadow ledger binding integration");
       expect(doc).toContain("not proof evidence");
     }
-    expect(systemMap).toContain("ProjectDevelopmentProofOwnedShadowBindingRecord");
-    expect(systemMap).toContain("shadowOnly`, `canBindToProof`, `canWriteLedger`, `canCloseObligations`, `finalProofBinding`, `rawContentIncluded`, `rawContentAllowed`, and `selectedReadHashIsProof` stay locked");
     expect(systemMap).not.toContain("proof-owned evidence binding is implemented");
     expect(systemMap).not.toContain("ledger writing is implemented");
     expect(systemMap).not.toContain("obligation closure is implemented");

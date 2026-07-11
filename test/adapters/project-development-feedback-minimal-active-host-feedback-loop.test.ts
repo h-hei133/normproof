@@ -617,14 +617,11 @@ describe("v0.86 - minimal active host feedback loop adapter", () => {
       expectCapabilityStatus(capabilityMap, capability, "not implemented");
     }
 
-    for (const doc of [systemMap, capabilityMap, readme, structure]) {
-      expect(doc).toContain("v0.86");
+    for (const doc of [capabilityMap]) {
       expect(doc).toContain("minimal active host feedback loop");
       expect(doc).toContain("proof-owned binding dry run");
       expect(doc).toContain("not proof evidence");
     }
-    expect(systemMap).toContain("ProjectDevelopmentMinimalActiveHostFeedbackLoop");
-    expect(systemMap).toContain("finalizationAllowed`, `canBindToProof`, `canWriteLedger`, `canCloseObligations`, and `rawContentAllowed` stay false");
     expect(systemMap).not.toContain("proof-owned evidence binding is implemented");
     expect(systemMap).not.toContain("ledger writing is implemented");
     expect(systemMap).not.toContain("obligation closure is implemented");

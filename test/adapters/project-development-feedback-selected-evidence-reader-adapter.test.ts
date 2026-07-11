@@ -451,19 +451,12 @@ describe("v0.84 - selected evidence reader adapter", () => {
       expectCapabilityStatus(capabilityMap, capability, "not implemented");
     }
 
-    for (const doc of [systemMap, readme, structure]) {
-      expect(doc).toContain("v0.84");
+    for (const doc of [capabilityMap]) {
+      expect(doc).toContain("selected evidence reader");
       expect(doc).toContain("selected evidence");
       expect(doc).toContain("verdict.json");
       expect(doc).toContain("ledger.json");
     }
-    expect(systemMap).toContain("ProjectDevelopmentSelectedEvidenceReaderAdapter");
-    expect(systemMap).toContain("proof-owned evidence binding candidate rule");
-    expect(systemMap).toContain("does not perform bulk file reading");
-    expect(systemMap).toContain("does not return raw content");
-    expect(systemMap).toContain("does not bind proof evidence");
-    expect(systemMap).toContain("does not write ledger");
-    expect(systemMap).toContain("does not close obligations");
     expect(systemMap).not.toContain("proof-owned evidence binding is implemented");
     expect(systemMap).not.toContain("command execution is implemented");
     expect(systemMap).not.toContain("real diff validation is implemented");

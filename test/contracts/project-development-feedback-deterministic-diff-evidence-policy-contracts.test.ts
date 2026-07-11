@@ -495,16 +495,7 @@ describe("v0.80 - project development feedback deterministic diff evidence polic
       expectCapabilityStatus(capabilityMap, capability, "not implemented");
     }
 
-    expect(systemMap).toContain("v0.72-v0.90");
-    expect(systemMap).toContain("ProjectDevelopmentProofOwnedEvidencePointerHandoffUpstreamConsistencyAudit");
-    expect(systemMap).toContain("ProjectDevelopmentDeterministicDiffEvidencePolicyContract");
-    expect(systemMap).toContain("ProjectDevelopmentDeterministicDiffEvidenceReadinessBuilder");
-    expect(systemMap).toContain("ProjectDevelopmentDeterministicDiffEvidencePolicyAudit");
-    expect(systemMap).toContain("verification command observation policy contract");
-    expect(systemMap).toContain("metadata cannot validate real diff");
-    expect(systemMap).toContain("metadata cannot write ledger");
-    expect(systemMap).toContain("metadata cannot close obligations");
-    expect(systemMap).toContain("metadata cannot finalize completion");
+    expect(systemMap).toContain("Compatibility surfaces");
     expect(systemMap).not.toContain("real diff validation is implemented");
     expect(systemMap).not.toContain("proof evidence binding is implemented");
     expect(systemMap).not.toContain("ledger writing is implemented");

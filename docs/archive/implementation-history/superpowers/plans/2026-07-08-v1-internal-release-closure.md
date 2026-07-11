@@ -24,7 +24,7 @@
 
 **Files:**
 - Create: `docs/releases/v1-internal.md`
-- Create: `docs/compatibility/project-development/internal-self-development-v1.md`
+- Create: `docs/runbooks/internal-self-development-v1.md`
 - Create: `docs/dogfood/runs/2026-07-08-v1-internal-first-run.md`
 
 - [ ] Add the release marker with status, audience, public command, internal command surface, supported workflow, proof truth surfaces, metadata boundaries, first dogfood gate, and non-goals.
@@ -40,7 +40,7 @@
 - Modify: `STRUCTURE.md`
 - Modify: `docs/architecture/current-implementation-system-map.md`
 - Modify: `docs/architecture/project-development-feedback-capability-map.md`
-- Modify: `docs/compatibility/project-development/project-development-feedback-module-map.md`
+- Modify: `docs/architecture/project-development-feedback-module-map.md`
 
 - [ ] Add a short internal self-development quickstart near the existing README v1 quickstart.
 - [ ] Add v1.0-internal release-closure notes while preserving v1.0-rc2 behavior statements.

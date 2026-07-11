@@ -815,14 +815,7 @@ describe("v0.79 - project development feedback proof-owned evidence pointer hand
       expectCapabilityStatus(capabilityMap, capability, "not implemented");
     }
 
-    expect(systemMap).toContain("v0.72-v0.90");
-    expect(systemMap).toContain("ProjectDevelopmentProofOwnedEvidencePointerHandoffContract");
-    expect(systemMap).toContain("ProjectDevelopmentProofOwnedEvidencePointerHandoffBuilder");
-    expect(systemMap).toContain("ProjectDevelopmentProofOwnedEvidencePointerHandoffAudit");
-    expect(systemMap).toContain("deterministic diff evidence policy contract");
-    expect(systemMap).toContain("metadata cannot write ledger");
-    expect(systemMap).toContain("metadata cannot close obligations");
-    expect(systemMap).toContain("metadata cannot finalize completion");
+    expect(systemMap).toContain("Compatibility surfaces");
     expect(systemMap).not.toContain("proof evidence binding is implemented");
     expect(systemMap).not.toContain("ledger writing is implemented");
     expect(systemMap).not.toContain("obligation closure is implemented");

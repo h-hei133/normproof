@@ -60,7 +60,7 @@
 - Modify: `README.md`
 - Modify: `docs/architecture/current-implementation-system-map.md`
 - Modify: `docs/architecture/project-development-feedback-capability-map.md`
-- Modify: `docs/compatibility/project-development/project-development-feedback-module-map.md`
+- Modify: `docs/architecture/project-development-feedback-module-map.md`
 
 - [ ] Add v0.97 exports in the domain barrel and central contract barrel.
 - [ ] Add minimal documentation describing v0.97 as proof-owned evidence admission metadata.

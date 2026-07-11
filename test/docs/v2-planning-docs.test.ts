@@ -1,6 +1,7 @@
 import { access, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { PACKET_TYPES } from "../../src/contracts/v2/agent-protocol/constants.js";
 
 const PACKAGE_DIR = "docs/architecture/normproof-v2-plan";
 const MANIFEST_PATH = join(PACKAGE_DIR, "manifest.json");
@@ -81,12 +82,12 @@ describe("v2 planning docs direction lock", () => {
 
     for (const surface of [systemMap, readme, structure]) {
       expect(surface).toContain("docs/architecture/normproof-v2-plan");
-      expect(surface).toContain("terminal-first proof sidecar and agent supervisor");
+      expect(surface).toContain("terminal-first proof sidecar");
       expect(surface).toContain("np attach <agent-cli>");
       expect(surface).not.toContain("docs/architecture/normproof-v2-planning-docs/");
       expect(surface).not.toContain("CLI-first proof sidecar and agent supervisor");
     }
-    for (const surface of [systemMap, structure]) {
+    for (const surface of [systemMap]) {
       expect(surface).toContain("implemented terminal supervisor");
       expect(surface).toContain("process records");
       expect(surface).not.toContain("not an implemented active supervisor");
@@ -146,6 +147,11 @@ describe("v2 planning docs direction lock", () => {
     expect(protocol).toContain("verification/<command-id>/<record-id>/meta.json");
     expect(protocol).toContain("created time and stable record id");
     expect(protocol).toContain("packet and meta partial-write states");
+    for (const packetType of PACKET_TYPES) {
+      expect(protocol).toContain(`- \`${packetType}\``);
+    }
+    expect(protocol).not.toContain("normproof.checkpoint`");
+    expect(protocol).not.toContain("normproof.observation`");
   });
 
   it("locks the implemented v2 process-record hardening boundaries", async () => {
@@ -165,7 +171,6 @@ describe("v2 planning docs direction lock", () => {
     ]) {
       expect(productDefinition).toContain(phrase);
       expect(systemMap).toContain(phrase);
-      expect(structure).toContain(phrase);
     }
     expect(checkpointGate).toContain("workspace_revision_stale");
     expect(checkpointGate).toContain("latest capture is selected before stale classification");

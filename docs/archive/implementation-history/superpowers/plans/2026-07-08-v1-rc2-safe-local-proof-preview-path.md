@@ -58,7 +58,7 @@
 - Modify: `STRUCTURE.md`
 - Modify: `docs/architecture/current-implementation-system-map.md`
 - Modify: `docs/architecture/project-development-feedback-capability-map.md`
-- Modify: `docs/compatibility/project-development/project-development-feedback-module-map.md`
+- Modify: `docs/architecture/project-development-feedback-module-map.md`
 - Modify: `test/docs/v1-release-surface.test.ts`
 - Modify: focused architecture doc-lock tests if wording expectations change.
 

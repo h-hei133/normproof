@@ -13,8 +13,8 @@ Canonical validated JSON packets are packet truth. The internal supervisor deriv
 Initial packet types:
 
 - `normproof.task_packet`
-- `normproof.checkpoint`
-- `normproof.observation`
+- `normproof.checkpoint_packet`
+- `normproof.observation_packet`
 - `normproof.verification_result`
 - `normproof.gate_result`
 - `normproof.repair_packet`

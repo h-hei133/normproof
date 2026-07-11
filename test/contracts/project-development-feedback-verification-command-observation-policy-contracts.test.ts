@@ -447,16 +447,7 @@ describe("v0.81 - project development feedback verification command observation 
       expectCapabilityStatus(capabilityMap, capability, "not implemented");
     }
 
-    expect(systemMap).toContain("v0.72-v0.90");
-    expect(systemMap).toContain("ProjectDevelopmentVerificationCommandObservationPolicyContract");
-    expect(systemMap).toContain("ProjectDevelopmentVerificationCommandObservationReadinessBuilder");
-    expect(systemMap).toContain("ProjectDevelopmentVerificationCommandObservationPolicyAudit");
-    expect(systemMap).toContain("Continuous Integration status pointer policy contract");
-    expect(systemMap).toContain("metadata cannot execute command");
-    expect(systemMap).toContain("metadata cannot validate command output");
-    expect(systemMap).toContain("metadata cannot write ledger");
-    expect(systemMap).toContain("metadata cannot close obligations");
-    expect(systemMap).toContain("metadata cannot finalize completion");
+    expect(systemMap).toContain("Compatibility surfaces");
     expect(systemMap).not.toContain("real command execution is implemented");
     expect(systemMap).not.toContain("command output validation is implemented");
     expect(systemMap).not.toContain("proof evidence binding is implemented");

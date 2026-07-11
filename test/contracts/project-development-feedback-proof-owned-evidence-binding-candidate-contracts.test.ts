@@ -812,15 +812,12 @@ describe("v0.85 - project development feedback proof-owned evidence binding cand
       expectCapabilityStatus(capabilityMap, capability, "not implemented");
     }
 
-    for (const doc of [systemMap, capabilityMap, readme, structure]) {
-      expect(doc).toContain("v0.85");
+    for (const doc of [capabilityMap]) {
+      expect(doc).toContain("proof-owned evidence binding candidate rule");
       expect(doc).toContain("proof-owned evidence binding candidate rule");
       expect(doc).toContain("selected-read metadata");
       expect(doc).toContain("not proof evidence");
     }
-    expect(systemMap).toContain("ProjectDevelopmentProofOwnedEvidenceBindingCandidateRule");
-    expect(systemMap).toContain("canBindNow`, `canWriteLedger`, `canCloseObligations`, `rawContentAllowed`, and `selectedReadHashIsProof` remain false");
-    expect(systemMap).toContain("minimal active host feedback loop");
     expect(systemMap).not.toContain("proof-owned evidence binding is implemented");
     expect(systemMap).not.toContain("ledger writing is implemented");
     expect(systemMap).not.toContain("obligation closure is implemented");

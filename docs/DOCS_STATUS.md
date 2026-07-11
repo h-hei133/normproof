@@ -8,7 +8,7 @@ executable truth, compatibility material, research, and historical archives.
 Read these in order for current work:
 
 1. `AGENTS.md` — long-lived invariants and ownership rules.
-2. `GOAL.md` — the active milestone and its change boundary.
+2. `GOAL.md` — task input only while it describes the current repository task and its change boundary.
 3. `README.md` — current user-facing behavior and entry points.
 4. `STRUCTURE.md` — source/test ownership and architecture locks.
 5. `docs/architecture/NER_ARCHITECTURE.md` — durable Norm Engineering Runtime identity.
@@ -16,7 +16,7 @@ Read these in order for current work:
 7. `docs/architecture/normproof-v2-plan/` — the active v2 supervisor plan.
 8. `docs/runbooks/internal-supervisor.md` — the current operator procedure.
 
-Code and tests are executable truth. In particular, `src/contracts`, `src/core`, `src/engine`,
+Completed task files are historical records, not permanent implementation truth. Code and tests are executable truth. In particular, `src/contracts`, `src/core`, `src/engine`,
 `src/runtime`, and `src/adapters` own behavior; focused tests lock contracts and boundaries.
 
 ## Compatibility maintenance

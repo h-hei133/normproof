@@ -3,6 +3,22 @@
 The v2 line is capability-based. The current implementation and tests are authoritative; this
 document records only the compact development line and the next bounded capability.
 
+## Compact product line
+
+| Version | Capability | Status |
+| --- | --- | --- |
+| v2.8 | Controlled packet delivery | completed |
+| v2.8.1 | Delivery consistency closeout | completed |
+| v2.8.2 | Delivery lifecycle settlement | completed |
+| v2.8.3 | Settlement regression closeout | completed |
+| v2.9 | Repair result intake and single reconciliation | next |
+| v2.10 | Bounded repair loop | planned |
+| v2.11 | Completion claim and proof preview | planned |
+| v2.12 | Final proof | planned |
+
+The table is the only active version line. The descriptions remain intentionally compact; the
+implementation details belong to the current map, runbook, code, and tests.
+
 ## Established product line
 
 | Capability | Completion signal |

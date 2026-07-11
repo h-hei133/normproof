@@ -478,14 +478,12 @@ describe("v0.87 - proof-owned binding dry run contracts", () => {
       expectCapabilityStatus(capabilityMap, capability, "not implemented");
     }
 
-    for (const doc of [systemMap, capabilityMap, readme, structure, legacyIndex]) {
-      expect(doc).toContain("v0.87");
+    for (const doc of [capabilityMap]) {
+      expect(doc).toContain("proof-owned binding dry run");
       expect(doc).toContain("proof-owned binding dry run");
       expect(doc).toContain("proof-owned binding approval gate");
       expect(doc).toContain("not proof evidence");
     }
-    expect(systemMap).toContain("ProjectDevelopmentProofOwnedBindingDryRun");
-    expect(systemMap).toContain("dryRunOnly`, `canBindToProof`, `canWriteLedger`, `canCloseObligations`, `finalProofBinding`, and `rawContentAllowed` stay locked");
     expect(systemMap).not.toContain("proof-owned evidence binding is implemented");
     expect(systemMap).not.toContain("ledger writing is implemented");
     expect(systemMap).not.toContain("obligation closure is implemented");

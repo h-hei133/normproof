@@ -72,7 +72,7 @@ Run: `npm test -- test/contracts/current-implementation-system-map.test.ts test/
 
 - [ ] **Step 2: Self-review the diff**
 
-Run: `git diff -- README.md STRUCTURE.md docs/architecture/current-implementation-system-map.md docs/architecture/project-development-feedback-capability-map.md docs/architecture/normproof_direction_docs_v049/00_docs_index.md test/contracts/current-implementation-system-map.test.ts test/contracts/project-development-feedback-capability-map.test.ts docs/archive/implementation-history/superpowers/specs/2026-07-06-current-technical-solution-doc-refresh-design.md docs/archive/implementation-history/superpowers/plans/2026-07-06-current-technical-solution-doc-refresh.md`
+Run: `git diff -- README.md STRUCTURE.md docs/architecture/current-implementation-system-map.md docs/architecture/project-development-feedback-capability-map.md docs/architecture/normproof_direction_docs_v049/00_docs_index.md test/contracts/current-implementation-system-map.test.ts test/contracts/project-development-feedback-capability-map.test.ts docs/superpowers/specs/2026-07-06-current-technical-solution-doc-refresh-design.md docs/superpowers/plans/2026-07-06-current-technical-solution-doc-refresh.md`
 
 - [ ] **Step 3: Run full verification**
 

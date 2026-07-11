@@ -12,6 +12,7 @@ Completed implementation plans and specifications are archived separately under
 The detachable-harness and v0.6 packages are consolidated here so their manifests and indexes
 resolve relative to their archived package directories. The research package remains split
 between its compatibility location and this archive where older planning chapters already live.
+Obsolete research execution roadmaps are under `research-roadmaps/`.
 
 Use these files only to understand historical decisions. Archived version numbers, layouts,
 templates, and implementation plans do not override current behavior or proof truth.
