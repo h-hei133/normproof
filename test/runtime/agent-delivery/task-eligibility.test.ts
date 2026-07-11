@@ -40,6 +40,7 @@ async function setup() {
     ownedLease: {
       runId: "run_task_delivery",
       sessionId: "session_task_delivery",
+      leaseToken: "a".repeat(64),
       childProcessId: 12345
     },
     childSettlementStarted: false,

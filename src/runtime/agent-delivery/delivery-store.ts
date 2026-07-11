@@ -16,6 +16,7 @@ import {
   type DeliveryAttemptRecord,
   type DeliveryResultRecord
 } from "./delivery-meta.js";
+import { bindLoadedDeliveryRecords } from "./delivery-binding.js";
 
 export type LoadedDeliveryRecord = {
   attempt: DeliveryAttemptRecord;
@@ -155,6 +156,7 @@ export async function beginDeliveryAttempt(input: {
   } catch (error) {
     return { status: "failed", reason: "delivery_invalid", message: String(error) };
   }
+  // Duplicate prevention uses only canonically bound delivery history.
   const loaded = await loadDeliveryRecords(input.runRoot, input.runId);
   if (loaded.status !== "ok") {
     return {
@@ -163,10 +165,34 @@ export async function beginDeliveryAttempt(input: {
       message: loaded.message
     };
   }
-  if (loaded.records.some(({ attempt: prior, result }) =>
+  const bound = await bindLoadedDeliveryRecords({
+    runRoot: input.runRoot,
+    expectedRunId: input.runId,
+    records: loaded.records
+  });
+  if (bound.status !== "ok") {
+    return {
+      status: "failed",
+      reason: bound.reason,
+      message: bound.message
+    };
+  }
+  if (bound.records.some(({ attempt: prior, result }) =>
     prior.sessionId === input.sessionId && prior.packetHash === input.packetHash && result?.status === "sent"
   )) {
     return { status: "failed", reason: "packet_already_sent", message: "packet was already sent in this session" };
+  }
+  // Unknown attempt-only bound records for the same packet also block a blind resend.
+  if (bound.records.some(({ attempt: prior, result }) =>
+    prior.sessionId === input.sessionId &&
+    prior.packetHash === input.packetHash &&
+    result === null
+  )) {
+    return {
+      status: "failed",
+      reason: "packet_delivery_unknown",
+      message: "packet has an unknown delivery attempt in this session"
+    };
   }
   let paths;
   try {
@@ -217,4 +243,26 @@ export async function completeDeliveryAttempt(input: {
     return { status: "failed", reason: "delivery_write_failed", message: String(error) };
   }
   return { status: "ok", result, resultPath: paths.resultPath };
+}
+
+/**
+ * Load delivery records and bind them to canonical packets.
+ * Fail closed on invalid store layout or mismatched binding.
+ */
+export async function loadBoundDeliveryRecords(
+  runRoot: string,
+  expectedRunId: string
+): Promise<
+  | { status: "ok"; records: LoadedDeliveryRecord[] }
+  | { status: "failed"; reason: string; message: string }
+> {
+  const loaded = await loadDeliveryRecords(runRoot, expectedRunId);
+  if (loaded.status !== "ok") {
+    return { status: "failed", reason: loaded.reason, message: loaded.message };
+  }
+  return bindLoadedDeliveryRecords({
+    runRoot,
+    expectedRunId,
+    records: loaded.records
+  });
 }

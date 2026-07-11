@@ -8,7 +8,13 @@ import {
   completeDeliveryAttempt,
   type DeliveryOwnershipState
 } from "../../../runtime/agent-delivery/index.js";
+import { confirmLiveSessionOwnership } from "../session-lifecycle/lease.js";
 import type { SupervisorSession } from "../session.js";
+
+/** Hard internal ceiling for child write wait (not a public config surface). */
+export const MAX_CHILD_WRITE_DEADLINE_MS = 30_000;
+/** Default bounded wait for child input write settlement. */
+export const DEFAULT_CHILD_WRITE_DEADLINE_MS = 5_000;
 
 export type ChildPacketWriteResult =
   | { status: "sent" }
@@ -16,12 +22,34 @@ export type ChildPacketWriteResult =
       status: "failed";
       reason: "child_input_closed" | "child_input_error" | "child_settlement_started";
       message: string;
+    }
+  | {
+      status: "unknown";
+      reason: "write_outcome_unknown";
+      message: string;
     };
+
+export function validateChildWriteDeadlineMs(value: number | undefined): number {
+  const selected = value ?? DEFAULT_CHILD_WRITE_DEADLINE_MS;
+  if (
+    !Number.isFinite(selected) ||
+    !Number.isSafeInteger(selected) ||
+    selected <= 0 ||
+    selected > MAX_CHILD_WRITE_DEADLINE_MS
+  ) {
+    throw new Error(
+      `child write deadline must be a positive safe integer no greater than ${MAX_CHILD_WRITE_DEADLINE_MS}`
+    );
+  }
+  return selected;
+}
 
 export async function writePacketToChild(input: {
   stdin: Writable | null;
   projection: string;
   settlementSignal?: AbortSignal;
+  /** Internal only; must stay below MAX_CHILD_WRITE_DEADLINE_MS. */
+  writeDeadlineMs?: number;
 }): Promise<ChildPacketWriteResult> {
   const stdin = input.stdin;
   if (
@@ -40,13 +68,29 @@ export async function writePacketToChild(input: {
     };
   }
 
+  let writeDeadlineMs: number;
+  try {
+    writeDeadlineMs = validateChildWriteDeadlineMs(input.writeDeadlineMs);
+  } catch (error) {
+    return {
+      status: "failed",
+      reason: "child_input_error",
+      message: error instanceof Error ? error.message : String(error)
+    };
+  }
+
   return new Promise<ChildPacketWriteResult>((resolve) => {
     let settled = false;
     let writeReturned = false;
     let callbackDone = false;
     let drainDone = false;
+    let deadlineTimer: NodeJS.Timeout | null = null;
 
     const cleanup = () => {
+      if (deadlineTimer !== null) {
+        clearTimeout(deadlineTimer);
+        deadlineTimer = null;
+      }
       stdin.off("error", onError);
       stdin.off("close", onClose);
       stdin.off("drain", onDrain);
@@ -78,10 +122,20 @@ export async function writePacketToChild(input: {
         message: "child settlement started during write"
       });
     };
+    const onDeadline = () => {
+      deadlineTimer = null;
+      finish({
+        status: "unknown",
+        reason: "write_outcome_unknown",
+        message: "partial child input cannot be ruled out"
+      });
+    };
 
     stdin.once("error", onError);
     stdin.once("close", onClose);
     input.settlementSignal?.addEventListener("abort", onAbort, { once: true });
+    // Start the deadline immediately before the child input write.
+    deadlineTimer = setTimeout(onDeadline, writeDeadlineMs);
     try {
       const accepted = stdin.write(input.projection, (error?: Error | null) => {
         if (error) {
@@ -135,6 +189,8 @@ export async function sendPacketToChild(input: {
   stdin: Writable | null;
   settlementSignal?: AbortSignal;
   childInputAvailable: boolean;
+  /** Internal only; validated against MAX_CHILD_WRITE_DEADLINE_MS. */
+  writeDeadlineMs?: number;
 }): Promise<PacketSendResult> {
   const deliverySession = {
     runId: input.session.runId,
@@ -163,12 +219,39 @@ export async function sendPacketToChild(input: {
     ? buildTaskProjection(eligibility.packet)
     : buildRepairProjection(eligibility.packet);
   if (projection.status !== "ok") return projection;
-  const childProcessId = input.ownership?.childProcessId;
+  const ownership = input.ownership;
+  const childProcessId = ownership?.childProcessId;
+  if (ownership === null || ownership.leaseToken.length === 0) {
+    return {
+      status: "failed",
+      reason: "ownership_missing",
+      message: "active session ownership handle is missing",
+      proofEvidence: false
+    };
+  }
   if (childProcessId === undefined) {
     return {
       status: "failed",
       reason: "child_unavailable",
       message: "child process id is unavailable",
+      proofEvidence: false
+    };
+  }
+  // Durable lease is authority; in-memory ownership is only a convenience projection.
+  const liveOwnership = await confirmLiveSessionOwnership({
+    runRoot: input.runRoot,
+    expected: {
+      leaseToken: ownership.leaseToken,
+      runId: input.session.runId,
+      sessionId: input.session.sessionId,
+      childProcessId
+    }
+  });
+  if (liveOwnership.status !== "ok") {
+    return {
+      status: "failed",
+      reason: liveOwnership.reason,
+      message: liveOwnership.message,
       proofEvidence: false
     };
   }
@@ -187,8 +270,23 @@ export async function sendPacketToChild(input: {
   const write = await writePacketToChild({
     stdin: input.stdin,
     projection: projection.projection,
-    settlementSignal: input.settlementSignal
+    settlementSignal: input.settlementSignal,
+    writeDeadlineMs: input.writeDeadlineMs
   });
+  if (write.status === "unknown") {
+    // Leave attempt-only storage; do not write a failed result.
+    return {
+      status: "failed",
+      reason: write.reason,
+      message: write.message,
+      delivery: {
+        deliveryId: begun.attempt.deliveryId,
+        packetType: begun.attempt.packetType,
+        deliveryStatus: "unknown"
+      },
+      proofEvidence: false
+    };
+  }
   const completion = await completeDeliveryAttempt({
     runRoot: input.runRoot,
     attempt: begun.attempt,

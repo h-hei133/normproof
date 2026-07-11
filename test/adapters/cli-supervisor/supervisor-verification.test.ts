@@ -92,7 +92,8 @@ describe("cli-supervisor verification and gate", () => {
     await attached.writeUserLine("/np gate");
     await waitFor(() => collected.text().includes("normproof gate result stored"));
     expect(collected.text()).toContain("status=continue_allowed");
-    expect(collected.text()).toContain("repair packets are not sent");
+    expect(collected.text()).toContain("repair packets are not sent automatically");
+    expect(collected.text()).not.toContain("repair packets are never sent");
     expect(attached.getSession().lastGateStatus).toBe("continue_allowed");
 
     await attached.writeUserLine("/np status");

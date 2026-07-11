@@ -2,10 +2,16 @@ export { buildRepairProjection, buildTaskProjection } from "./packet-projection.
 export {
   beginDeliveryAttempt,
   completeDeliveryAttempt,
+  loadBoundDeliveryRecords,
   loadDeliveryRecords,
   type LoadedDeliveryRecord,
   type LoadDeliveryRecordsResult
 } from "./delivery-store.js";
+export {
+  bindLoadedDeliveryRecords,
+  type BindDeliveryHistoryResult,
+  type BoundDeliveryRecord
+} from "./delivery-binding.js";
 export {
   checkRepairDeliveryEligibility,
   type RepairDeliveryEligibilityResult,

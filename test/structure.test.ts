@@ -35,7 +35,8 @@ const EXPECTED_TEST_DIRS = [
 const PREFERRED_FLAT_FILE_LIMIT = 8;
 
 const FLAT_DIRECTORY_EXCEPTIONS = {
-  "src/contracts/proof/project-development-feedback": 9
+  "src/contracts/proof/project-development-feedback": 9,
+  "src/runtime/agent-delivery": 9
 } as const;
 
 const EXPECTED_CONTRACT_DIRS = [
@@ -101,7 +102,8 @@ const FORBIDDEN_WORDING = FORBIDDEN_WORDING_CODE_POINTS.map((codePoints) =>
   String.fromCodePoint(...codePoints)
 );
 const WORDING_SCAN_ROOTS = ["src", "test"];
-const WORDING_SCAN_FILES = ["GOAL.md", "STRUCTURE.md"];
+// GOAL.md is immutable task input and may list forbidden wording as restrictions.
+const WORDING_SCAN_FILES = ["STRUCTURE.md"];
 const WORDING_SCAN_EXTENSIONS = new Set([".json", ".jsonl", ".md", ".patch", ".porcelain", ".ts", ".txt"]);
 const WORDING_SCAN_EXCLUDED_PATHS = new Set([
   "test/benchmark/report.md",

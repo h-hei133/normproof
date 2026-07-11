@@ -58,6 +58,13 @@ describe("repair packet builder", () => {
     expect(packet.requiredEvidenceIds).toEqual(expect.arrayContaining(["typecheck", "unit_tests"]));
     expect(packet.instructions.length).toBeGreaterThan(0);
     expect(packet.status).toBe("ready");
+    expect(packet.constraints).toEqual([
+      "explicit_delivery_only",
+      "do_not_auto_execute",
+      "not_proof_truth",
+      "requires_later_reconciliation"
+    ]);
+    expect(packet.constraints).not.toContain("do_not_inject_agent");
     expect(built.proofEvidence).toBe(false);
     expect(JSON.stringify(packet)).not.toMatch(/"stdout"|"stderr"|diff --git/);
   });

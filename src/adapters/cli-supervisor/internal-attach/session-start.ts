@@ -132,6 +132,7 @@ export async function startInternalAttach(input: {
   const deliveryOwnership = {
     runId: loaded.value.runId,
     sessionId: acquired.lease.record.sessionId,
+    leaseToken: acquired.lease.record.leaseToken,
     childProcessId: undefined as number | undefined
   };
 

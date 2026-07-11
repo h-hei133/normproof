@@ -79,11 +79,12 @@ export function buildRepairPacket(input: BuildRepairPacketInput): BuildRepairPac
     `repair_${input.targetCheckpointId}`.replaceAll("-", "_");
 
   const instructions = decideRepairInstructions({ missingEvidenceIds, failedEvidenceIds });
+  // Deterministic constraints: explicit delivery allowed; auto-exec and proof claims forbidden.
   const constraints = [
-    "process_record_only",
-    "not_proof_truth",
+    "explicit_delivery_only",
     "do_not_auto_execute",
-    "do_not_inject_agent"
+    "not_proof_truth",
+    "requires_later_reconciliation"
   ];
 
   try {

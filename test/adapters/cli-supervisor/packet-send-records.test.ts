@@ -1,11 +1,16 @@
 import { EventEmitter } from "node:events";
-import { mkdtemp, mkdir, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Writable } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
 import type { TaskManifest } from "../../../src/manifest/task-manifest.js";
 import { sendPacketToChild } from "../../../src/adapters/cli-supervisor/packet-delivery/send.js";
+import {
+  acquireSessionLease,
+  bindSessionLeaseChildProcess,
+  releaseSessionLease
+} from "../../../src/adapters/cli-supervisor/session-lifecycle/lease.js";
 import { createSession, markAttached } from "../../../src/adapters/cli-supervisor/session.js";
 import { loadDeliveryRecords } from "../../../src/runtime/agent-delivery/index.js";
 import { initializeStoredTaskRecord } from "../../../src/runtime/agent-task/index.js";
@@ -34,8 +39,14 @@ async function setup() {
   };
   const stored = await initializeStoredTaskRecord({ runRoot, manifest, manifestHash });
   expect(stored.status).toBe("ok");
+  const acquired = await acquireSessionLease({ runRoot, runId: manifest.taskId });
+  expect(acquired.status).toBe("ok");
+  if (acquired.status !== "ok") throw new Error("lease setup failed");
+  const childProcessId = process.pid;
+  const bound = await bindSessionLeaseChildProcess(acquired.lease, childProcessId);
+  expect(bound.status).toBe("updated");
   const session = markAttached(createSession({
-    sessionId: "session_send_records",
+    sessionId: acquired.lease.record.sessionId,
     runId: manifest.taskId,
     agentCommand: ["fake-agent"],
     workspaceRoot,
@@ -43,10 +54,20 @@ async function setup() {
   }));
   const ownership = {
     runId: manifest.taskId,
-    sessionId: session.sessionId,
-    childProcessId: 12345
+    sessionId: acquired.lease.record.sessionId,
+    leaseToken: acquired.lease.record.leaseToken,
+    childProcessId
   };
-  return { workspaceRoot, runRoot, session, ownership };
+  return {
+    workspaceRoot,
+    runRoot,
+    session,
+    ownership,
+    lease: acquired.lease,
+    async cleanupLease() {
+      await releaseSessionLease(acquired.lease);
+    }
+  };
 }
 
 function streamWithWrite(write: (...args: never[]) => boolean): Writable {
@@ -73,48 +94,124 @@ describe("packet send result recording", () => {
     ];
     for (const testCase of cases) {
       const fixture = await setup();
-      const result = await sendPacketToChild({
-        packetType: "task",
-        ...fixture,
-        manifestHash,
-        stdin: testCase.stdin,
-        childInputAvailable: true
-      });
-      expect(result).toMatchObject({
-        status: "failed",
-        reason: testCase.reason,
-        delivery: { deliveryStatus: "failed" }
-      });
-      expect(await loadDeliveryRecords(fixture.runRoot, fixture.session.runId)).toMatchObject({
-        status: "ok",
-        records: [{ outcome: "failed", result: { errorCode: testCase.reason } }]
-      });
+      try {
+        const result = await sendPacketToChild({
+          packetType: "task",
+          ...fixture,
+          manifestHash,
+          stdin: testCase.stdin,
+          childInputAvailable: true
+        });
+        expect(result).toMatchObject({
+          status: "failed",
+          reason: testCase.reason,
+          delivery: { deliveryStatus: "failed" }
+        });
+        expect(await loadDeliveryRecords(fixture.runRoot, fixture.session.runId)).toMatchObject({
+          status: "ok",
+          records: [{ outcome: "failed", result: { errorCode: testCase.reason } }]
+        });
+      } finally {
+        await fixture.cleanupLease();
+      }
     }
   });
 
   it("records child settlement during backpressure as a failed result", async () => {
     const fixture = await setup();
-    const stdin = streamWithWrite((() => false) as never);
-    const settlement = new AbortController();
-    const pending = sendPacketToChild({
-      packetType: "task",
-      ...fixture,
-      manifestHash,
-      stdin,
-      settlementSignal: settlement.signal,
-      childInputAvailable: true
-    });
-    await Promise.resolve();
-    settlement.abort();
+    try {
+      const stdin = streamWithWrite((() => false) as never);
+      const settlement = new AbortController();
+      const pending = sendPacketToChild({
+        packetType: "task",
+        ...fixture,
+        manifestHash,
+        stdin,
+        settlementSignal: settlement.signal,
+        childInputAvailable: true
+      });
+      await Promise.resolve();
+      settlement.abort();
 
-    expect(await pending).toMatchObject({
-      status: "failed",
-      reason: "child_settlement_started",
-      delivery: { deliveryStatus: "failed" }
-    });
-    expect(await loadDeliveryRecords(fixture.runRoot, fixture.session.runId)).toMatchObject({
-      status: "ok",
-      records: [{ outcome: "failed", result: { errorCode: "child_settlement_started" } }]
-    });
+      expect(await pending).toMatchObject({
+        status: "failed",
+        reason: "child_settlement_started",
+        delivery: { deliveryStatus: "failed" }
+      });
+      expect(await loadDeliveryRecords(fixture.runRoot, fixture.session.runId)).toMatchObject({
+        status: "ok",
+        records: [{ outcome: "failed", result: { errorCode: "child_settlement_started" } }]
+      });
+    } finally {
+      await fixture.cleanupLease();
+    }
+  });
+
+  it("rejects ownership failures before creating any delivery record", async () => {
+    const fixture = await setup();
+    try {
+      await releaseSessionLease(fixture.lease);
+      const result = await sendPacketToChild({
+        packetType: "task",
+        ...fixture,
+        manifestHash,
+        stdin: streamWithWrite((() => true) as never),
+        childInputAvailable: true
+      });
+      expect(result).toMatchObject({
+        status: "failed",
+        reason: "lease_missing"
+      });
+      expect(result).not.toHaveProperty("delivery");
+      expect(await loadDeliveryRecords(fixture.runRoot, fixture.session.runId)).toMatchObject({
+        status: "ok",
+        records: []
+      });
+    } finally {
+      // lease already released
+    }
+  });
+
+  it("leaves attempt-only storage for write deadline unknown and blocks same-session resend", async () => {
+    const fixture = await setup();
+    try {
+      const stdin = streamWithWrite((() => false) as never);
+      const result = await sendPacketToChild({
+        packetType: "task",
+        ...fixture,
+        manifestHash,
+        stdin,
+        childInputAvailable: true,
+        writeDeadlineMs: 20
+      });
+      expect(result).toMatchObject({
+        status: "failed",
+        reason: "write_outcome_unknown",
+        delivery: { deliveryStatus: "unknown" }
+      });
+      const loaded = await loadDeliveryRecords(fixture.runRoot, fixture.session.runId);
+      expect(loaded.status).toBe("ok");
+      if (loaded.status !== "ok") return;
+      expect(loaded.records).toHaveLength(1);
+      expect(loaded.records[0]!.outcome).toBe("unknown");
+      expect(loaded.records[0]!.result).toBeNull();
+      await expect(readFile(loaded.records[0]!.resultPath, "utf8")).rejects.toMatchObject({
+        code: "ENOENT"
+      });
+
+      const resend = await sendPacketToChild({
+        packetType: "task",
+        ...fixture,
+        manifestHash,
+        stdin: streamWithWrite((() => true) as never),
+        childInputAvailable: true
+      });
+      expect(resend).toMatchObject({
+        status: "failed",
+        reason: "packet_delivery_unknown"
+      });
+    } finally {
+      await fixture.cleanupLease();
+    }
   });
 });

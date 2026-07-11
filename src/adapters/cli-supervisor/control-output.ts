@@ -139,7 +139,7 @@ export function renderGateResult(result: StoreGateResultResult): string {
     `openObligations=${result.built.packet.openObligationIds.join(",") || "none"}`,
     `resultPath=${result.resultPath}`,
     "proofEvidence=false",
-    "note=gate results are process records, not proof truth; repair packets are not sent"
+    "note=gate results are process records, not proof truth; repair packets are not sent automatically"
   ].join("\n");
 }
 
@@ -149,7 +149,7 @@ export function renderRepairResult(result: StoreRepairPacketResult): string {
       "normproof repair failed",
       `reason=${result.reason}`,
       `message=${result.message}`,
-      "note=process metadata only; not proof truth; no agent injection"
+      "note=process metadata only; not proof truth"
     ].join("\n");
   }
   return [
@@ -161,14 +161,17 @@ export function renderRepairResult(result: StoreRepairPacketResult): string {
     `instructionCount=${result.packet.instructions.length}`,
     `resultPath=${result.resultPath}`,
     "proofEvidence=false",
-    "note=repair packets are process records only; not sent to the agent; not executed"
+    "note=repair packets are process records only; not sent automatically; not automatically executed; use /np send repair for explicit delivery"
   ].join("\n");
 }
 
 export function renderPacketSendResult(result: PacketSendResult): string {
   if (result.status !== "ok") {
+    const unknown =
+      result.reason === "write_outcome_unknown" ||
+      result.delivery?.deliveryStatus === "unknown";
     return [
-      "normproof packet delivery failed",
+      unknown ? "normproof packet delivery unknown" : "normproof packet delivery failed",
       `reason=${result.reason}`,
       `message=${result.message}`,
       ...(result.delivery === undefined
@@ -179,7 +182,9 @@ export function renderPacketSendResult(result: PacketSendResult): string {
             `deliveryStatus=${result.delivery.deliveryStatus}`
           ]),
       "proofEvidence=false",
-      "note=delivery status is not proof and not agent acknowledgement"
+      unknown
+        ? "note=unknown means partial child input cannot be ruled out; not sent, not failed, not acknowledgement, not proof"
+        : "note=delivery status is not proof and not agent acknowledgement"
     ].join("\n");
   }
   return [

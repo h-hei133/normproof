@@ -57,7 +57,7 @@ Ordinary input lines are forwarded to child stdin. Lines beginning with `/np` ar
 
 One active supervisor owns a run through `.normproof/runs/<run-id>/session-lease.json`. Lease data is adapter-local process state with `proofEvidence: false` and `proofTruth: false`.
 
-Internal supervisor lifecycle hardening is complete. Exclusive ownership covers every run mutation, and lease publication is complete-before-visible before the child process id is bound. `termination_unconfirmed` retains ownership and returns failure; ownership cleanup failure also becomes the final failed session and CLI result. The internal supervisor provides explicit task and repair packet delivery and requires `/np send task` or `/np send repair`; no packet is sent automatically. Session state, leases, delivery records, child output, and cleanup results are process records, not proof evidence or proof truth.
+Internal supervisor lifecycle hardening is complete. Exclusive ownership covers every run mutation, and lease publication is complete-before-visible before the child process id is bound. `termination_unconfirmed` retains ownership and returns failure; ownership cleanup failure also becomes the final failed session and CLI result. Controlled task and repair delivery is complete. Explicit task and repair packet delivery requires `/np send task` or `/np send repair`; no packet is sent automatically. Every send confirms current lease ownership from durable state. Session state, leases, delivery records, child output, and cleanup results are process records, not proof evidence or proof truth.
 
 A live local lease returns `run_in_use`; ownership from another host fails closed. An abandoned local lease is recovered only when both its recorded owner process and optional child process are definitely absent, never from elapsed time alone. If `childProcessMayExist` is true without a child process id, a child process may exist whose identity was not durably bound, so automatic recovery remains fail closed. Lease release checks the random ownership token before deleting the file.
 
@@ -77,9 +77,9 @@ Elapsed time alone is not sufficient for recovery, and ownership from another ho
 
 ## Durable status restoration
 
-Reattaching to the same manifest validates the stored task record, checkpoints, verification results, gate result, repair packets, and delivery records before child spawn. Invalid, partial, stale, cross-run, cross-session, cross-manifest, or inconsistent bindings fail closed.
+Reattaching to the same manifest validates the stored task record, checkpoints, verification results, gate result, repair packets, and delivery records before child spawn. Delivery history is rebound to canonical task and repair packets during loading and restoration. Invalid, partial, stale, cross-run, cross-session, cross-manifest, or inconsistent bindings fail closed.
 
-The restored status includes checkpoint count, latest checkpoint, latest verification command, latest gate status, latest repair packet, and latest valid delivery summary. Restoration reads verification pointer metadata without loading stdout or stderr bodies and does not rewrite stored records.
+The restored status includes checkpoint count, latest checkpoint, latest verification command, latest gate status, latest repair packet, and latest valid bound delivery summary. Restoration reads verification pointer metadata without loading stdout or stderr bodies and does not rewrite stored records.
 
 ## Verification and gates
 
@@ -91,9 +91,9 @@ Missing, invalid, stale, or inconsistent records do not become successful result
 
 ## Explicit packet delivery
 
-`/np send task` and `/np send repair` are the only delivery commands. Canonical JSON packets remain packet truth. The runtime validates eligibility and derives deterministic child-facing text; the adapter writes those exact projection bytes to child stdin. Packet content does not pass through ordinary line classification and no extra agent instruction is appended.
+`/np send task` and `/np send repair` are the only delivery commands. Canonical JSON packets remain packet truth. The runtime validates eligibility, confirms durable lease ownership, and derives deterministic child-facing text; the adapter writes those exact projection bytes to child stdin under a bounded write deadline. Packet content does not pass through ordinary line classification and no extra agent instruction is appended.
 
-Each eligible attempt is stored under `delivery/<delivery-id>/attempt.json` before the child write. A settled write adds `result.json` with `sent` or `failed`; attempt-only state is `unknown`. Delivery status does not prove agent receipt, understanding, execution, or repair success. It is not agent acknowledgement. Projection bodies and child output are not stored in delivery records, and all delivery proof flags remain false.
+Each eligible attempt is stored under `delivery/<delivery-id>/attempt.json` before the child write. A settled write adds `result.json` with `sent` or `failed`. When the write deadline expires before a definitive outcome, the attempt remains without a result and durable outcome is `unknown`. Unknown means partial child input cannot be ruled out; it is not sent, failed, acknowledgement, execution, or proof. The same packet cannot be blindly resent in the same child session after an unknown outcome. A later session may retry only after valid restoration and explicit user action. Delivery status does not prove agent receipt, understanding, execution, or repair success. Projection bodies and child output are not stored in delivery records, and all delivery proof flags remain false.
 
 ## Shutdown and terminal limits
 
@@ -103,7 +103,7 @@ The current child interface is line-oriented and pipe-based: `/np` control lines
 
 ## Current boundaries
 
-Canonical JSON packets remain packet truth. The internal supervisor provides explicit task and repair packet delivery, and packets are never sent automatically.
+Canonical JSON packets remain packet truth. Controlled task and repair delivery is complete with explicit task and repair packet delivery; packets are not sent automatically and are not automatically executed. Repair packet constraints permit explicit delivery but prohibit automatic execution.
 
 Automatic repair execution is not implemented.
 

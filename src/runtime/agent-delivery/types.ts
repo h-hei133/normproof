@@ -30,6 +30,8 @@ export type PacketProjectionResult = PacketProjectionOk | PacketProjectionFailed
 export type DeliveryOwnershipState = {
   runId: string;
   sessionId: string;
+  /** Active handle token; convenience projection only — durable lease is authority. */
+  leaseToken: string;
   childProcessId?: number;
 };
 

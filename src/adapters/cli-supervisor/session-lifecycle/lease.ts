@@ -220,6 +220,89 @@ async function updateOwnedSessionLease(
   return { status: "updated", record: confirmed.value };
 }
 
+export type ConfirmLiveSessionOwnershipResult =
+  | { status: "ok"; record: SessionLeaseRecord }
+  | {
+      status: "failed";
+      reason:
+        | "lease_missing"
+        | "lease_invalid"
+        | "lease_token_mismatch"
+        | "run_id_mismatch"
+        | "session_id_mismatch"
+        | "child_process_id_mismatch"
+        | "child_unbound"
+        | "owner_process_mismatch";
+      message: string;
+    };
+
+/**
+ * Read-only confirmation that durable session-lease ownership still matches the
+ * active handle. Performs no lease writes or refreshes.
+ */
+export async function confirmLiveSessionOwnership(input: {
+  runRoot: string;
+  expected: {
+    leaseToken: string;
+    runId: string;
+    sessionId: string;
+    childProcessId: number;
+  };
+}): Promise<ConfirmLiveSessionOwnershipResult> {
+  const path = resolveContainedRecordPath(input.runRoot, "session-lease.json");
+  const stored = await readContainedValidatedJsonFile(input.runRoot, path, parseSessionLease);
+  if (stored.status === "missing") {
+    return { status: "failed", reason: "lease_missing", message: "session lease is missing" };
+  }
+  if (stored.status === "invalid") {
+    return { status: "failed", reason: "lease_invalid", message: stored.message };
+  }
+  const lease = stored.value;
+  if (lease.leaseToken !== input.expected.leaseToken) {
+    return {
+      status: "failed",
+      reason: "lease_token_mismatch",
+      message: "session lease token does not match the active handle"
+    };
+  }
+  if (lease.runId !== input.expected.runId) {
+    return {
+      status: "failed",
+      reason: "run_id_mismatch",
+      message: "session lease run id does not match the active session"
+    };
+  }
+  if (lease.sessionId !== input.expected.sessionId) {
+    return {
+      status: "failed",
+      reason: "session_id_mismatch",
+      message: "session lease session id does not match the active session"
+    };
+  }
+  if (lease.processId !== process.pid) {
+    return {
+      status: "failed",
+      reason: "owner_process_mismatch",
+      message: "session lease owner process is not the current supervisor process"
+    };
+  }
+  if (lease.childProcessMayExist !== true || lease.childProcessId === undefined) {
+    return {
+      status: "failed",
+      reason: "child_unbound",
+      message: "session lease child process identity is not bound"
+    };
+  }
+  if (lease.childProcessId !== input.expected.childProcessId) {
+    return {
+      status: "failed",
+      reason: "child_process_id_mismatch",
+      message: "session lease child process id does not match the active child"
+    };
+  }
+  return { status: "ok", record: lease };
+}
+
 export async function acquireSessionLease(input: {
   runRoot: string;
   runId: string;

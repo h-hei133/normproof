@@ -4,7 +4,7 @@ import { loadStoredRepairRecords } from "../../../runtime/agent-repair/repair-st
 import { loadStoredTaskRecord } from "../../../runtime/agent-task/task-store.js";
 import { loadCheckpointRecordsOrdered } from "../../../runtime/checkpoint/checkpoint-store.js";
 import { loadStoredVerificationResults } from "../../../runtime/verification/verification-store.js";
-import { loadDeliveryRecords } from "../../../runtime/agent-delivery/delivery-store.js";
+import { loadBoundDeliveryRecords } from "../../../runtime/agent-delivery/delivery-store.js";
 import type { SessionProcessProjection } from "../session.js";
 
 export type RestoreSessionProjectionResult =
@@ -116,7 +116,7 @@ export async function restoreSessionProjection(input: {
   const latestCheckpoint = checkpoints.records.at(-1);
   const latestVerification = verification.records.at(-1);
   const latestRepair = repairs.records.at(-1);
-  const deliveries = await loadDeliveryRecords(input.runRoot, input.runId);
+  const deliveries = await loadBoundDeliveryRecords(input.runRoot, input.runId);
   if (deliveries.status !== "ok") return deliveries;
   const latestDelivery = deliveries.records.at(-1);
   return {

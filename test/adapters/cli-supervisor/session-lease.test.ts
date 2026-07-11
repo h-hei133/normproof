@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   acquireSessionLease,
   bindSessionLeaseChildProcess,
+  confirmLiveSessionOwnership,
   releaseSessionLease
 } from "../../../src/adapters/cli-supervisor/session-lifecycle/lease.js";
 
@@ -158,5 +159,78 @@ describe("supervisor session lease", () => {
     });
     expect((await readdir(root)).filter((name) => name.endsWith(".tmp"))).toEqual([]);
     if (acquired.status === "ok") await releaseSessionLease(acquired.lease);
+  });
+
+  it("confirms matching live ownership without writing the lease", async () => {
+    const root = await runRoot();
+    const acquired = await acquireSessionLease({ runRoot: root, runId: "run_live_own" });
+    expect(acquired.status).toBe("ok");
+    if (acquired.status !== "ok") return;
+    const bound = await bindSessionLeaseChildProcess(acquired.lease, process.pid);
+    expect(bound.status).toBe("updated");
+    const before = await readFile(acquired.lease.path, "utf8");
+
+    const confirmed = await confirmLiveSessionOwnership({
+      runRoot: root,
+      expected: {
+        leaseToken: acquired.lease.record.leaseToken,
+        runId: "run_live_own",
+        sessionId: acquired.lease.record.sessionId,
+        childProcessId: process.pid
+      }
+    });
+    expect(confirmed.status).toBe("ok");
+    expect(await readFile(acquired.lease.path, "utf8")).toBe(before);
+    await releaseSessionLease(acquired.lease);
+  });
+
+  it("rejects missing, replaced, mismatched, and unbound ownership without writes", async () => {
+    const root = await runRoot();
+    const acquired = await acquireSessionLease({ runRoot: root, runId: "run_live_reject" });
+    expect(acquired.status).toBe("ok");
+    if (acquired.status !== "ok") return;
+    const expectedBase = {
+      leaseToken: acquired.lease.record.leaseToken,
+      runId: "run_live_reject",
+      sessionId: acquired.lease.record.sessionId,
+      childProcessId: process.pid
+    };
+
+    expect(await confirmLiveSessionOwnership({
+      runRoot: root,
+      expected: expectedBase
+    })).toMatchObject({ status: "failed", reason: "child_unbound" });
+
+    const bound = await bindSessionLeaseChildProcess(acquired.lease, process.pid);
+    expect(bound.status).toBe("updated");
+    const before = await readFile(acquired.lease.path, "utf8");
+
+    expect(await confirmLiveSessionOwnership({
+      runRoot: root,
+      expected: { ...expectedBase, leaseToken: "0".repeat(64) }
+    })).toMatchObject({ status: "failed", reason: "lease_token_mismatch" });
+
+    expect(await confirmLiveSessionOwnership({
+      runRoot: root,
+      expected: { ...expectedBase, runId: "run_other" }
+    })).toMatchObject({ status: "failed", reason: "run_id_mismatch" });
+
+    expect(await confirmLiveSessionOwnership({
+      runRoot: root,
+      expected: { ...expectedBase, sessionId: "session_other" }
+    })).toMatchObject({ status: "failed", reason: "session_id_mismatch" });
+
+    expect(await confirmLiveSessionOwnership({
+      runRoot: root,
+      expected: { ...expectedBase, childProcessId: process.pid + 1 }
+    })).toMatchObject({ status: "failed", reason: "child_process_id_mismatch" });
+
+    expect(await readFile(acquired.lease.path, "utf8")).toBe(before);
+
+    await releaseSessionLease(acquired.lease);
+    expect(await confirmLiveSessionOwnership({
+      runRoot: root,
+      expected: expectedBase
+    })).toMatchObject({ status: "failed", reason: "lease_missing" });
   });
 });

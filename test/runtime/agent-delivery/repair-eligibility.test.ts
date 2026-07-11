@@ -77,7 +77,12 @@ async function setupRepair() {
     runId,
     sessionId: "session_repair_delivery",
     manifestHash,
-    ownedLease: { runId, sessionId: "session_repair_delivery", childProcessId: 12345 },
+    ownedLease: {
+      runId,
+      sessionId: "session_repair_delivery",
+      leaseToken: "b".repeat(64),
+      childProcessId: 12345
+    },
     childSettlementStarted: false,
     childInputAvailable: true
   };

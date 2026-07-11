@@ -78,8 +78,14 @@ describe("cli-supervisor repair packets", () => {
 
     await attached.writeUserLine("/np repair");
     await waitFor(() => collected.text().includes("normproof repair packet stored"));
-    expect(collected.text()).toContain("not sent to the agent");
+    expect(collected.text()).toContain("not sent automatically");
+    expect(collected.text()).toContain("not automatically executed");
+    expect(collected.text()).toContain("/np send repair");
+    expect(collected.text()).not.toContain("never sent");
     expect(collected.text()).not.toContain("echo:/np repair");
+    const repairStored = collected.text();
+    const packetPathMatch = repairStored.match(/resultPath=([^\n]+)/);
+    expect(packetPathMatch).toBeTruthy();
 
     const session = attached.getSession();
     expect(session.lastRepairPacketId).toBeTruthy();

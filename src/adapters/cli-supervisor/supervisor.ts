@@ -87,7 +87,7 @@ function defaultSpawn(
  * Attach a terminal agent process under a minimal NormProof supervisor shell.
  * This shell classifies input, intercepts `/np` control commands, and passes
  * agent output through. Checkpoint/verification/gate storage writes process
- * records only and does not write proof artifacts or send repair packets.
+ * records only and does not write proof artifacts or send packets automatically.
  */
 export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupervisor {
   if (!Array.isArray(options.agentCommand) || options.agentCommand.length === 0) {
