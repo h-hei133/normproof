@@ -192,4 +192,30 @@ describe("controlled packet child input", () => {
     await expect(pending).resolves.toEqual({ status: "sent" });
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it("settles an active write once when stdin errors and ignores a second error", async () => {
+    const stdin = new EventEmitter() as Writable;
+    Object.assign(stdin, {
+      destroyed: false,
+      writableEnded: false,
+      writable: true,
+      write: () => false
+    });
+    // Lifecycle-style absorber remains after the write-scoped listener is removed.
+    stdin.on("error", () => undefined);
+    const pending = writePacketToChild({
+      stdin,
+      projection: "packet\n",
+      writeDeadlineMs: 500
+    });
+    stdin.emit("error", new Error("first write error"));
+    await expect(pending).resolves.toMatchObject({
+      status: "failed",
+      reason: "child_input_error",
+      message: expect.stringContaining("first write error")
+    });
+    // Second error must not re-settle the write outcome.
+    stdin.emit("error", new Error("second write error"));
+    await expect(pending).resolves.toMatchObject({ reason: "child_input_error" });
+  });
 });

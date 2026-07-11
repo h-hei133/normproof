@@ -1,0 +1,12 @@
+{
+  "task": {
+    "packetHash": "af906e68460ba64020d1741bd33c0628127eb7f13ece7e37964621a1a07dcec4",
+    "projectionHash": "4b937ccf8c19d343a8ff9eb73ff9caaa8a0b17219302c2f4515e4fc0f016e18e",
+    "projectionByteSize": 584
+  },
+  "repair": {
+    "packetHash": "88ee7241a9b1912dda56066cf49898c19ac2759ca52780a7776c74ed031cb737",
+    "projectionHash": "29da774121693d16987661870e87441a3e019d8c5f3ed4e0338ad8b9cd065306",
+    "projectionByteSize": 805
+  }
+}

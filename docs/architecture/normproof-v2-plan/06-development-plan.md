@@ -16,37 +16,34 @@ Suggested line:
 | v2.5 | Add repair packet flow | Store a repair packet as a process record; explicit delivery is separate from storage and automatic execution is prohibited |
 | v2.6 | Complete first self-development session | v2.6 complete: internal task initialization and the first real supervisor session are recorded without adding final proof |
 | v2.7 | Harden internal release | Ownership, lease publication, child settlement, cleanup outcomes, runbook, and safety tests are complete |
-| delivery | Add controlled packet delivery | Explicit task and repair sends use deterministic projections and non-proof delivery records |
+| v2.8 | Controlled packet delivery | Explicit task and repair sends use deterministic projections and non-proof delivery records |
+| v2.8.1 | Delivery consistency closeout | Latest-gate binding, durable ownership confirmation, canonical delivery history, bounded unknown write outcomes |
+| v2.8.2 | Delivery lifecycle settlement | In-flight control settlement barrier, lifecycle stdin error observer, unknown-session quarantine, projection fixtures, host confirmation |
+| v2.9 | Repair result intake and single reconciliation | Admit repair results under controlled intake and one reconciliation pass (not yet implemented) |
+| v2.10 | Bounded repair loop | Planned bounded repair iteration after intake (not yet implemented) |
+| v2.11 | Completion claim and proof preview | Planned completion claim handling and proof preview (not yet implemented) |
+| v2.12 | Final proof | Planned final proof path only (not yet implemented) |
 
-## Immediate next five work items
+## Current and next capability sequence
 
-### v2.0 — concise planning replacement
+Completed through delivery lifecycle settlement:
 
-Replace the earlier planning package with this concise English package and add a doc lock test that prevents accidental claims of implemented active behavior.
+- controlled task and repair packet delivery;
+- delivery consistency closeout (durable ownership, canonical binding, unknown write outcomes);
+- delivery lifecycle settlement (control operation settlement barrier, lifecycle stdin errors, quarantine, projection compatibility lock, host confirmation).
 
-Allowed work:
+Next capability:
 
-- docs;
-- doc tests;
-- system map wording.
+- repair result intake and single reconciliation.
 
-Not allowed:
+Still unimplemented:
 
-- source behavior;
-- commands;
-- package scripts;
-- proof behavior.
+- automatic repair and repair loops;
+- completion claim handling;
+- evidence admission;
+- final checkpoint and final proof.
 
-### v2.1 — protocol and checkpoint contracts
-
-Add contract modules for agent packets and checkpoints.
-
-Expected outputs:
-
-- strict validators;
-- builders only when needed;
-- fixture packets;
-- tests for unknown fields and raw-content rejection.
+Version numbers in this release planning section only.
 
 ### v2.2 — terminal supervisor shell
 
@@ -93,7 +90,7 @@ Expected outputs:
 
 v2.6 completed the first real internal self-development session using task packet initialization, attach, checkpoint, allowlisted verification, gate, optional repair storage, and exit. The observed historical run remains recorded under `docs/dogfood/runs/`.
 
-Internal supervisor lifecycle hardening is complete. Exclusive ownership precedes every run mutation; lease publication is complete-before-visible and binds the child process id; `termination_unconfirmed` retains ownership; and ownership cleanup failure is a failed session and CLI result. Safe recovery requires positive absence checks for both owner and child. Controlled task and repair delivery is complete through user commands: durable lease ownership is confirmed before every send, delivery history is rebound to canonical packets, and a write deadline may produce unknown when partial child input cannot be ruled out. Explicit task and repair packet delivery remains the only send path; packets are not sent automatically and are not automatically executed. Canonical packets remain JSON truth, projections are child-facing text, and delivery records state only child-input write outcomes. Automatic repair, repair result intake, post-work reconciliation, completion-claim handling, evidence admission, self-directed execution, and final proof remain unimplemented. Session state, leases, delivery records, child output, and cleanup results are process records, not proof evidence or proof truth. The next capability direction is repair result intake and post-work reconciliation.
+Internal supervisor lifecycle hardening is complete. Exclusive ownership precedes every run mutation; lease publication is complete-before-visible and binds the child process id; `termination_unconfirmed` retains ownership; and ownership cleanup failure is a failed session and CLI result. Safe recovery requires positive absence checks for both owner and child. Controlled packet delivery, delivery consistency closeout, and delivery lifecycle settlement are complete: ownership cleanup waits for active run-mutating control work; unconfirmed control settlement retains ownership; child stdin has a lifecycle-level error observer; unknown delivery quarantines the current child input to status and exit only; projection bytes, hashes, and sizes are compatibility-locked; and live ownership confirmation includes host matching. Explicit task and repair packet delivery remains the only send path; packets are not sent automatically and are not automatically executed. Canonical packets remain JSON truth, projections are child-facing text, and delivery records state only child-input write outcomes. Automatic repair, repair result intake, post-work reconciliation, completion-claim handling, evidence admission, self-directed execution, and final proof remain unimplemented. Session state, leases, delivery records, child output, and cleanup results are process records, not proof evidence or proof truth. The next capability direction is repair result intake and single reconciliation (post-work reconciliation).
 
 ## Future release entry condition
 

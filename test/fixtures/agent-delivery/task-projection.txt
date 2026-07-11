@@ -1,0 +1,24 @@
+NORMPROOF TASK PACKET runId=run_projection_fixture
+{
+  "type": "normproof.task_packet",
+  "version": "2.1",
+  "runId": "run_projection_fixture",
+  "task": {
+    "goal": "Lock deterministic task projection bytes.",
+    "domain": "software-dev",
+    "allowedMutationPaths": [
+      "src/**",
+      "test/**"
+    ],
+    "forbiddenMutationPaths": [
+      "src/contracts/**"
+    ]
+  },
+  "requiredEvidenceIds": [
+    "verify_typecheck"
+  ],
+  "allowedVerificationCommands": [
+    "verify_typecheck"
+  ],
+  "completionRule": "Do not claim completion until the gate and final proof pass."
+}

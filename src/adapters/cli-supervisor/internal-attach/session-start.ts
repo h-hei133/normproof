@@ -72,7 +72,10 @@ function withSessionLease(
     }
     return { ...attached.getSession(), status: "failed" as const, lastError: message };
   }).then(async (session) => {
-    if (session.childExitKind === "termination_unconfirmed") {
+    if (
+      session.childExitKind === "termination_unconfirmed" ||
+      session.childExitKind === "operation_settlement_unconfirmed"
+    ) {
       finalSession = markOwnershipRetained(session);
       return finalSession;
     }

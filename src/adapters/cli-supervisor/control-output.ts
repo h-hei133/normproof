@@ -18,7 +18,8 @@ export type ControlOutputError =
   | "gate_result_missing"
   | "repair_result_missing"
   | "delivery_target_invalid"
-  | "delivery_result_missing";
+  | "delivery_result_missing"
+  | "child_input_quarantined";
 
 export function renderControlError(code: ControlOutputError): string {
   switch (code) {
@@ -40,6 +41,8 @@ export function renderControlError(code: ControlOutputError): string {
       return "error: delivery target must be exactly task or repair";
     case "delivery_result_missing":
       return "error: packet delivery did not return a result";
+    case "child_input_quarantined":
+      return "error: child input is quarantined after unknown delivery; only /np status and /np exit are available; partial packet input cannot be ruled out; not proof truth";
   }
 }
 
@@ -68,12 +71,15 @@ export function renderStatus(session: SupervisorSession): string {
     `lastDeliveryId=${session.lastDeliveryId ?? "none"}`,
     `lastDeliveryPacketType=${session.lastDeliveryPacketType ?? "none"}`,
     `lastDeliveryStatus=${session.lastDeliveryStatus ?? "none"}`,
+    `childInputQuarantined=${session.childInputQuarantined}`,
     `childExitKind=${session.childExitKind ?? "none"}`,
     `ownershipCleanupStatus=${session.ownershipCleanupStatus}`,
     `ownershipCleanupError=${session.ownershipCleanupError ?? "none"}`,
     `verificationAliases=${formatVerificationAliases(session.verificationAliases) || "none"}`,
     `proofArtifactsWritten=${session.proofArtifactsWritten}`,
-    "note=session state and delivery records are process records; delivery status is not proof and not agent acknowledgement"
+    session.childInputQuarantined
+      ? "note=current child input is uncertain and quarantined; partial packet input cannot be ruled out; only status and exit remain available; not proof truth"
+      : "note=session state and delivery records are process records; delivery status is not proof and not agent acknowledgement"
   ].join("\n");
 }
 

@@ -227,6 +227,18 @@ describe("supervisor session lease", () => {
 
     expect(await readFile(acquired.lease.path, "utf8")).toBe(before);
 
+    await writeFile(
+      acquired.lease.path,
+      `${JSON.stringify({ ...JSON.parse(before), hostName: "another-host" }, null, 2)}\n`
+    );
+    expect(await confirmLiveSessionOwnership({
+      runRoot: root,
+      expected: expectedBase
+    })).toMatchObject({ status: "failed", reason: "host_mismatch" });
+    // Host mismatch is read-only: no lease rewrite beyond the intentional test mutation above.
+    expect(JSON.parse(await readFile(acquired.lease.path, "utf8")).hostName).toBe("another-host");
+
+    await writeFile(acquired.lease.path, before);
     await releaseSessionLease(acquired.lease);
     expect(await confirmLiveSessionOwnership({
       runRoot: root,

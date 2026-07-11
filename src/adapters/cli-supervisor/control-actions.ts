@@ -41,6 +41,8 @@ export type ControlActionOptions = {
   childStdin?: Writable | null;
   childSettlementSignal?: AbortSignal;
   childInputAvailable?: boolean;
+  /** Internal only: bounded child write deadline for delivery settlement tests. */
+  writeDeadlineMs?: number;
 };
 
 export type ControlActionResults = {
@@ -204,7 +206,8 @@ export async function executeControlAction(
         ownership: options.deliveryOwnership ?? null,
         stdin: options.childStdin ?? null,
         settlementSignal: options.childSettlementSignal,
-        childInputAvailable: options.childInputAvailable ?? false
+        childInputAvailable: options.childInputAvailable ?? false,
+        writeDeadlineMs: options.writeDeadlineMs
       });
     }
   }

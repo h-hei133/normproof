@@ -16,12 +16,17 @@ import {
 import { isProcessDefinitelyAbsent } from "./session-lifecycle/lease.js";
 import { buildVerificationAliases } from "./verification-control/aliases.js";
 import {
+  renderControlError
+} from "./control-output.js";
+import {
   createSession,
   markAgentExited,
   markAttached,
   markChildFailed,
+  markOperationSettlementUnconfirmed,
   markLaunchFailed,
   markTerminationUnconfirmed,
+  recordControlMessage,
   type SessionProcessProjection,
   type SupervisorSession
 } from "./session.js";
@@ -56,6 +61,10 @@ export type AttachSupervisorOptions = {
   verification?: VerificationConfig;
   processProjection?: SessionProcessProjection;
   deliveryOwnership?: DeliveryOwnershipState;
+  /** Internal lifecycle bound for one serialized run-mutating control operation. */
+  controlOperationSettlementMs?: number;
+  /** Internal only: bounded child write deadline (tests / lifecycle settlement). */
+  writeDeadlineMs?: number;
 };
 
 export type AttachedSupervisor = {
@@ -114,9 +123,43 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   let inputClosed = false;
   let settled = false;
   let disposed = false;
+  let childInputFailed = false;
+  let childInputDiagnostic: string | null = null;
   let chain: Promise<void> = Promise.resolve();
+  let activeControlOperation: Promise<void> | null = null;
   let rl: Interface | null = null;
   const childSettlement = new AbortController();
+  const controlOperationSettlementMs = options.controlOperationSettlementMs ?? 1_000;
+
+  const removeStdinLifecycleObserver = (): void => {
+    if (child?.stdin) {
+      child.stdin.off("error", onChildStdinError);
+    }
+  };
+  const onChildStdinError = (error: Error): void => {
+    // Lifecycle observer: swallow late errors so EventEmitter never throws unhandled.
+    // Settled delivery outcomes remain immutable; no resend and no automatic shutdown.
+    if (childInputFailed) return;
+    childInputFailed = true;
+    const compact = String(error.message ?? error).replace(/\s+/g, " ").slice(0, 160);
+    childInputDiagnostic = compact;
+    writeLine(
+      errorOutput,
+      `normproof child input error: ${compact}; child input unavailable; not proof truth`
+    );
+  };
+
+  const settleActiveControlOperation = async (): Promise<boolean> => {
+    const operation = activeControlOperation;
+    if (operation === null) return true;
+    let timer: NodeJS.Timeout | null = null;
+    const timedOut = new Promise<false>((resolve) => {
+      timer = setTimeout(() => resolve(false), controlOperationSettlementMs);
+    });
+    const settled = await Promise.race([operation.then(() => true as const), timedOut]);
+    if (timer !== null) clearTimeout(timer);
+    return settled;
+  };
 
   let resolveWait!: (session: SupervisorSession) => void;
   const waitPromise = new Promise<SupervisorSession>((resolve) => {
@@ -154,6 +197,9 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     ? child.pid
     : undefined;
 
+  // Lifecycle-long stdin error observer (removed only after final settlement cleanup).
+  child.stdin.on("error", onChildStdinError);
+
   let removeSignalHandlers = (): void => undefined;
   const shutdown = createShutdownController({
     closeInput: () => {
@@ -173,9 +219,11 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     },
     isChildDefinitelyAbsent: () =>
       childProcessId !== undefined && isProcessDefinitelyAbsent(childProcessId),
+    settleControlOperation: settleActiveControlOperation,
     onOutcome: (outcome) => {
       inputClosed = true;
       removeSignalHandlers();
+      removeStdinLifecycleObserver();
       if (outcome.kind === "failed") {
         session = markChildFailed(session, {
           error: outcome.error,
@@ -185,6 +233,8 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
         });
       } else if (outcome.kind === "termination_unconfirmed") {
         session = markTerminationUnconfirmed(session, outcome.error);
+      } else if (outcome.kind === "operation_settlement_unconfirmed") {
+        session = markOperationSettlementUnconfirmed(session);
       } else if (session.status !== "failed") {
         session = markAgentExited(session, {
           exitCode: outcome.exitCode,
@@ -227,6 +277,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   });
 
   child.on("close", (code, signal) => {
+    inputClosed = true;
     childSettlement.abort();
     shutdown.notifyChildExit(code, signal);
   });
@@ -236,38 +287,78 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
 
     const classified = classifyInputLine(line);
     if (classified.kind === "control") {
-      const actionResults = await executeControlAction(session, classified, {
-        workspaceRoot: options.workspaceRoot,
-        runRoot: options.runRoot,
-        taskManifestHash,
-        pathPolicy: options.pathPolicy,
-        verification: options.verification,
-        verificationAliases,
-        deliveryOwnership: options.deliveryOwnership ?? null,
-        childStdin: child?.stdin ?? null,
-        childSettlementSignal: childSettlement.signal,
-        childInputAvailable: Boolean(
-          child &&
-          !inputClosed &&
-          !settled &&
-          !child.killed &&
-          !child.stdin.destroyed &&
-          !child.stdin.writableEnded
-        )
-      });
-      const result = handleControlCommand(session, classified, actionResults);
-      session = result.session;
-      for (const message of result.messages) {
+      const controlName = classified.args[0];
+      const isStatus = classified.command === "/np" && controlName === "status";
+      const isExit = classified.command === "/np" && controlName === "exit";
+      if (session.childInputQuarantined && !isStatus && !isExit) {
+        // Quarantine: reject without run mutation or child write.
+        const message = renderControlError("child_input_quarantined");
+        session = recordControlMessage(session, message);
         writeLine(options.io.output, message);
+        return;
       }
-      if (result.shouldStopInput) {
-        inputClosed = true;
-        void shutdown.request("exit");
-        rl?.close();
+      const mutatesRun = classified.command === "/np" && (
+        controlName === "checkpoint" ||
+        controlName === "verify" ||
+        controlName === "gate" ||
+        controlName === "repair" ||
+        (controlName === "send" &&
+          (classified.args[1] === "task" || classified.args[1] === "repair"))
+      );
+      const operationGate: { resolve: (() => void) | null } = { resolve: null };
+      if (mutatesRun) {
+        activeControlOperation = new Promise<void>((resolve) => {
+          operationGate.resolve = resolve;
+        });
+      }
+      try {
+        const actionResults = await executeControlAction(session, classified, {
+          workspaceRoot: options.workspaceRoot,
+          runRoot: options.runRoot,
+          taskManifestHash,
+          pathPolicy: options.pathPolicy,
+          verification: options.verification,
+          verificationAliases,
+          deliveryOwnership: options.deliveryOwnership ?? null,
+          childStdin: child?.stdin ?? null,
+          childSettlementSignal: childSettlement.signal,
+          childInputAvailable: Boolean(
+            child &&
+            !inputClosed &&
+            !settled &&
+            !childInputFailed &&
+            !session.childInputQuarantined &&
+            !child.killed &&
+            !child.stdin.destroyed &&
+            !child.stdin.writableEnded
+          ),
+          writeDeadlineMs: options.writeDeadlineMs
+        });
+        const result = handleControlCommand(session, classified, actionResults);
+        session = result.session;
+        for (const message of result.messages) {
+          writeLine(options.io.output, message);
+        }
+        if (result.shouldStopInput) {
+          inputClosed = true;
+          void shutdown.request("exit");
+          rl?.close();
+        }
+      } finally {
+        operationGate.resolve?.();
+        if (mutatesRun) activeControlOperation = null;
       }
       return;
     }
 
+    if (session.childInputQuarantined || childInputFailed) {
+      if (session.childInputQuarantined) {
+        const message = renderControlError("child_input_quarantined");
+        session = recordControlMessage(session, message);
+        writeLine(options.io.output, message);
+      }
+      return;
+    }
     if (!child || child.killed || child.stdin.destroyed) {
       return;
     }
@@ -307,6 +398,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
       if (disposed) return;
       disposed = true;
       inputClosed = true;
+      removeStdinLifecycleObserver();
       shutdown.dispose();
       rl?.close();
     }

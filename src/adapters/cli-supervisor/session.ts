@@ -24,7 +24,13 @@ export type SupervisorSession = {
   lastError: string | null;
   agentExitCode: number | null;
   agentExitSignal: NodeJS.Signals | null;
-  childExitKind: "normal" | "signal" | "forced" | "termination_unconfirmed" | null;
+  childExitKind:
+    | "normal"
+    | "signal"
+    | "forced"
+    | "termination_unconfirmed"
+    | "operation_settlement_unconfirmed"
+    | null;
   proofArtifactsWritten: false;
   workspaceRoot: string | null;
   runRoot: string | null;
@@ -38,6 +44,11 @@ export type SupervisorSession = {
   verificationAliases: Array<{ alias: number; commandId: string }>;
   ownershipCleanupStatus: "not_applicable" | "released" | "missing" | "retained" | "failed";
   ownershipCleanupError: string | null;
+  /**
+   * In-memory live child-input quarantine after write_outcome_unknown.
+   * Not durable proof state; not restored into a newly attached child.
+   */
+  childInputQuarantined: boolean;
 };
 
 export type SessionProcessProjection = Pick<
@@ -98,7 +109,8 @@ export function createSession(input: CreateSessionInput): SupervisorSession {
     durableStateRestored: projection?.durableStateRestored ?? false,
     verificationAliases: (input.verificationAliases ?? []).map((entry) => ({ ...entry })),
     ownershipCleanupStatus: "not_applicable",
-    ownershipCleanupError: null
+    ownershipCleanupError: null,
+    childInputQuarantined: false
   };
 }
 
@@ -166,6 +178,17 @@ export function markTerminationUnconfirmed(
   };
 }
 
+export function markOperationSettlementUnconfirmed(
+  session: SupervisorSession
+): SupervisorSession {
+  return {
+    ...session,
+    status: "failed",
+    lastError: "operation_settlement_unconfirmed",
+    childExitKind: "operation_settlement_unconfirmed"
+  };
+}
+
 export function recordOwnershipCleanup(
   session: SupervisorSession,
   status: "released" | "missing"
@@ -212,6 +235,13 @@ export function recordControlMessage(session: SupervisorSession, message: string
   };
 }
 
+export function quarantineChildInput(session: SupervisorSession): SupervisorSession {
+  return {
+    ...session,
+    childInputQuarantined: true
+  };
+}
+
 export function recordDeliveryResult(
   session: SupervisorSession,
   input: {
@@ -220,12 +250,14 @@ export function recordDeliveryResult(
     deliveryStatus: "sent" | "failed" | "unknown";
   }
 ): SupervisorSession {
-  return {
+  const next: SupervisorSession = {
     ...session,
     lastDeliveryId: input.deliveryId,
     lastDeliveryPacketType: input.packetType,
     lastDeliveryStatus: input.deliveryStatus
   };
+  // Unknown write immediately quarantines the current attached child input only.
+  return input.deliveryStatus === "unknown" ? quarantineChildInput(next) : next;
 }
 
 export function recordStoredCheckpoint(

@@ -194,7 +194,7 @@ describe("internal supervisor usage surface", () => {
     }
     const developmentPlan = documents[4]!;
     expect(developmentPlan).toContain("Internal supervisor lifecycle hardening is complete.");
-    expect(developmentPlan).toContain("repair result intake and post-work reconciliation");
+    expect(developmentPlan).toMatch(/repair result intake and (single|post-work) reconciliation/);
     expect(developmentPlan).not.toContain("A future milestone may harden the internal release");
   });
 });

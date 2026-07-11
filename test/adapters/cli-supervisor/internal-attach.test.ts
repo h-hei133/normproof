@@ -719,6 +719,47 @@ describe("internal v2 attach entry", () => {
     ).toBe(true);
   });
 
+  it("retains ownership when control operation settlement is unconfirmed", async () => {
+    const { workspace, manifestPath } = await fixture({ taskId: "run_operation_unconfirmed" });
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: (options) => {
+        const session = {
+          ...createSession({
+            runId: options.runId,
+            agentCommand: options.agentCommand,
+            workspaceRoot: options.workspaceRoot,
+            runRoot: options.runRoot
+          }),
+          status: "failed" as const,
+          childExitKind: "operation_settlement_unconfirmed" as const,
+          lastError: "operation_settlement_unconfirmed"
+        };
+        return {
+          childProcessId: process.pid,
+          getSession: () => session,
+          wait: async () => session,
+          writeUserLine: async () => undefined,
+          dispose: () => undefined
+        };
+      }
+    });
+    expect(started.status).toBe("ok");
+    if (started.status !== "ok") return;
+
+    const final = await started.attached.wait();
+    expect(final).toMatchObject({
+      status: "failed",
+      childExitKind: "operation_settlement_unconfirmed",
+      ownershipCleanupStatus: "retained"
+    });
+    expect(
+      existsSync(join(workspace, ".normproof", "runs", "run_operation_unconfirmed", "session-lease.json"))
+    ).toBe(true);
+  });
+
   it("converts a rejected wait into a controlled failure and releases an absent child", async () => {
     const { workspace, manifestPath } = await fixture({ taskId: "run_wait_rejected_absent" });
     const started = await startInternalAttach({

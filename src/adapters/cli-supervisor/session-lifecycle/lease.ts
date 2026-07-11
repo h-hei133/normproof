@@ -232,7 +232,8 @@ export type ConfirmLiveSessionOwnershipResult =
         | "session_id_mismatch"
         | "child_process_id_mismatch"
         | "child_unbound"
-        | "owner_process_mismatch";
+        | "owner_process_mismatch"
+        | "host_mismatch";
       message: string;
     };
 
@@ -284,6 +285,13 @@ export async function confirmLiveSessionOwnership(input: {
       status: "failed",
       reason: "owner_process_mismatch",
       message: "session lease owner process is not the current supervisor process"
+    };
+  }
+  if (lease.hostName !== hostname()) {
+    return {
+      status: "failed",
+      reason: "host_mismatch",
+      message: "session lease host name does not match the current host"
     };
   }
   if (lease.childProcessMayExist !== true || lease.childProcessId === undefined) {

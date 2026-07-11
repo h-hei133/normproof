@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Writable } from "node:stream";
@@ -130,7 +130,13 @@ describe("packet send result recording", () => {
         settlementSignal: settlement.signal,
         childInputAvailable: true
       });
-      await Promise.resolve();
+      // Wait until the attempt exists so abort settles the in-flight write, not pre-attempt rejection.
+      const started = Date.now();
+      while (Date.now() - started < 5000) {
+        const loaded = await loadDeliveryRecords(fixture.runRoot, fixture.session.runId);
+        if (loaded.status === "ok" && loaded.records.length > 0) break;
+        await new Promise((r) => setTimeout(r, 5));
+      }
       settlement.abort();
 
       expect(await pending).toMatchObject({
@@ -142,6 +148,99 @@ describe("packet send result recording", () => {
         status: "ok",
         records: [{ outcome: "failed", result: { errorCode: "child_settlement_started" } }]
       });
+    } finally {
+      await fixture.cleanupLease();
+    }
+  });
+
+  it("does not create an attempt when child settlement starts before attempt creation", async () => {
+    const fixture = await setup();
+    const settlement = new AbortController();
+    settlement.abort();
+
+    const result = await sendPacketToChild({
+      packetType: "task",
+      ...fixture,
+      manifestHash,
+      stdin: streamWithWrite((() => true) as never),
+      settlementSignal: settlement.signal,
+      childInputAvailable: true
+    });
+
+    // Eligibility or pre-attempt guard rejects without writing delivery records.
+    expect(result.status).toBe("failed");
+    if (result.status !== "failed") return;
+    expect(["delivery_not_allowed", "child_unavailable"]).toContain(result.reason);
+    expect(result).not.toHaveProperty("delivery");
+    expect(await loadDeliveryRecords(fixture.runRoot, fixture.session.runId)).toEqual({
+      status: "ok",
+      records: []
+    });
+    await fixture.cleanupLease();
+  });
+
+  it("keeps unknown attempt-only after a late stdin error without result.json", async () => {
+    const fixture = await setup();
+    try {
+      const stdin = streamWithWrite((() => false) as never);
+      const pending = sendPacketToChild({
+        packetType: "task",
+        ...fixture,
+        manifestHash,
+        stdin,
+        childInputAvailable: true,
+        writeDeadlineMs: 20
+      });
+      const result = await pending;
+      expect(result).toMatchObject({
+        status: "failed",
+        reason: "write_outcome_unknown",
+        delivery: { deliveryStatus: "unknown" }
+      });
+      const before = await loadDeliveryRecords(fixture.runRoot, fixture.session.runId);
+      expect(before).toMatchObject({
+        status: "ok",
+        records: [{ outcome: "unknown", result: null }]
+      });
+      if (before.status !== "ok") return;
+      // Lifecycle-style absorber: late error must not rewrite unknown or invent result.json.
+      stdin.on("error", () => undefined);
+      stdin.emit("error", new Error("late child input error"));
+      await new Promise((r) => setTimeout(r, 10));
+      const after = await loadDeliveryRecords(fixture.runRoot, fixture.session.runId);
+      expect(after).toEqual(before);
+      await expect(readFile(before.records[0]!.resultPath, "utf8")).rejects.toMatchObject({
+        code: "ENOENT"
+      });
+    } finally {
+      await fixture.cleanupLease();
+    }
+  });
+
+  it("keeps a sent result immutable after a late stdin error", async () => {
+    const fixture = await setup();
+    try {
+      const stdin = streamWithWrite(((_text: string, done: (error?: Error) => void) => {
+        queueMicrotask(() => done());
+        return true;
+      }) as never);
+      const result = await sendPacketToChild({
+        packetType: "task",
+        ...fixture,
+        manifestHash,
+        stdin,
+        childInputAvailable: true
+      });
+      expect(result).toMatchObject({ status: "ok", delivery: { deliveryStatus: "sent" } });
+      const before = await loadDeliveryRecords(fixture.runRoot, fixture.session.runId);
+      expect(before).toMatchObject({
+        status: "ok",
+        records: [{ outcome: "sent" }]
+      });
+      stdin.on("error", () => undefined);
+      stdin.emit("error", new Error("late after sent"));
+      await new Promise((r) => setTimeout(r, 10));
+      expect(await loadDeliveryRecords(fixture.runRoot, fixture.session.runId)).toEqual(before);
     } finally {
       await fixture.cleanupLease();
     }
@@ -209,6 +308,35 @@ describe("packet send result recording", () => {
       expect(resend).toMatchObject({
         status: "failed",
         reason: "packet_delivery_unknown"
+      });
+    } finally {
+      await fixture.cleanupLease();
+    }
+  });
+
+  it("rejects host mismatch before creating a delivery attempt", async () => {
+    const fixture = await setup();
+    try {
+      const stored = JSON.parse(await readFile(join(fixture.runRoot, "session-lease.json"), "utf8"));
+      await writeFile(
+        join(fixture.runRoot, "session-lease.json"),
+        `${JSON.stringify({ ...stored, hostName: "another-host" }, null, 2)}\n`
+      );
+      const result = await sendPacketToChild({
+        packetType: "task",
+        ...fixture,
+        manifestHash,
+        stdin: streamWithWrite((() => true) as never),
+        childInputAvailable: true
+      });
+      expect(result).toMatchObject({
+        status: "failed",
+        reason: "host_mismatch"
+      });
+      expect(result).not.toHaveProperty("delivery");
+      expect(await loadDeliveryRecords(fixture.runRoot, fixture.session.runId)).toEqual({
+        status: "ok",
+        records: []
       });
     } finally {
       await fixture.cleanupLease();

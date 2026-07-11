@@ -255,6 +255,14 @@ export async function sendPacketToChild(input: {
       proofEvidence: false
     };
   }
+  if (input.settlementSignal?.aborted) {
+    return {
+      status: "failed",
+      reason: "child_unavailable",
+      message: "child settlement started before delivery attempt creation",
+      proofEvidence: false
+    };
+  }
   const begun = await beginDeliveryAttempt({
     runRoot: input.runRoot,
     runId: input.session.runId,

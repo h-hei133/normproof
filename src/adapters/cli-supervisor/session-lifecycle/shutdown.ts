@@ -18,6 +18,12 @@ export type ShutdownOutcome =
       exitCode: null;
       signal: null;
       error: string;
+    }
+  | {
+      kind: "operation_settlement_unconfirmed";
+      exitCode: null;
+      signal: null;
+      error: "operation_settlement_unconfirmed";
     };
 
 export type ShutdownController = {
@@ -32,6 +38,7 @@ export function createShutdownController(input: {
   closeInput: () => void;
   sendSignal: (signal: "SIGTERM" | "SIGKILL") => boolean;
   isChildDefinitelyAbsent: () => boolean;
+  settleControlOperation?: () => Promise<boolean>;
   onOutcome: (outcome: ShutdownOutcome) => void;
   graceMs?: number;
   terminateMs?: number;
@@ -46,6 +53,8 @@ export function createShutdownController(input: {
   let forced = false;
   let inputClosed = false;
   let childError: string | null = null;
+  let childExitObserved = false;
+  let finishPromise: Promise<void> | null = null;
   let resolveOutcome!: (value: ShutdownOutcome) => void;
   const outcomePromise = new Promise<ShutdownOutcome>((resolve) => {
     resolveOutcome = resolve;
@@ -92,15 +101,28 @@ export function createShutdownController(input: {
     exitCode: number | null,
     signal: NodeJS.Signals | null
   ): void => {
-    if (childError !== null) {
-      finish({ kind: "failed", exitCode, signal, error: childError, settlementKind });
-    } else if (settlementKind === "normal") {
-      finish({ kind: "normal", exitCode, signal: null });
-    } else if (settlementKind === "signal") {
-      finish({ kind: "signal", exitCode: null, signal: signal! });
-    } else {
-      finish({ kind: "forced", exitCode: null, signal: "SIGKILL" });
-    }
+    if (outcome !== null || finishPromise !== null) return;
+    finishPromise = (async () => {
+      const operationSettled = await (input.settleControlOperation?.() ?? true);
+      if (!operationSettled) {
+        finish({
+          kind: "operation_settlement_unconfirmed",
+          exitCode: null,
+          signal: null,
+          error: "operation_settlement_unconfirmed"
+        });
+        return;
+      }
+      if (childError !== null) {
+        finish({ kind: "failed", exitCode, signal, error: childError, settlementKind });
+      } else if (settlementKind === "normal") {
+        finish({ kind: "normal", exitCode, signal: null });
+      } else if (settlementKind === "signal") {
+        finish({ kind: "signal", exitCode: null, signal: signal! });
+      } else {
+        finish({ kind: "forced", exitCode: null, signal: "SIGKILL" });
+      }
+    })();
   };
 
   const request = (reason: ShutdownReason): Promise<ShutdownOutcome> => {
@@ -110,6 +132,7 @@ export function createShutdownController(input: {
         inputClosed = true;
         input.closeInput();
       }
+      if (childExitObserved) return outcomePromise;
       if ((await waitForOutcome(graceMs)) !== null) return outcomePromise;
       sendSignal("SIGTERM");
       if ((await waitForOutcome(terminateMs)) !== null) return outcomePromise;
@@ -142,6 +165,7 @@ export function createShutdownController(input: {
   return {
     request,
     notifyChildExit: (code, signal) => {
+      childExitObserved = true;
       if (forced) finishConfirmed("forced", null, "SIGKILL");
       else if (signal !== null) finishConfirmed("signal", null, signal);
       else finishConfirmed("normal", code, null);

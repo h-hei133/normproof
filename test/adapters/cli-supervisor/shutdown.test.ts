@@ -26,6 +26,7 @@ function controllerFixture(input: {
     notify: (code: number | null, childSignal: NodeJS.Signals | null) => void
   ) => boolean;
   childDefinitelyAbsent?: () => boolean;
+  settleControlOperation?: () => Promise<boolean>;
 }) {
   let controller!: ReturnType<typeof createShutdownController>;
   let closeCount = 0;
@@ -41,6 +42,7 @@ function controllerFixture(input: {
       return input.onSignal?.(signal, controller.notifyChildExit) ?? true;
     },
     isChildDefinitelyAbsent: input.childDefinitelyAbsent ?? (() => false),
+    settleControlOperation: input.settleControlOperation,
     onOutcome: (outcome) => outcomes.push(outcome),
     graceMs: 5,
     terminateMs: 5,
@@ -209,6 +211,39 @@ describe("controlled supervisor shutdown", () => {
     expect(f.closeCount()).toBe(1);
     expect(f.outcomes).toHaveLength(1);
     expect(f.controller.pendingTimerCount()).toBe(0);
+  });
+
+  it("waits for the active control operation before confirming child settlement", async () => {
+    let settleOperation!: (settled: boolean) => void;
+    const operation = new Promise<boolean>((resolve) => {
+      settleOperation = resolve;
+    });
+    const f = controllerFixture({ settleControlOperation: () => operation });
+
+    f.controller.notifyChildExit(0, null);
+    expect(f.outcomes).toEqual([]);
+
+    settleOperation(true);
+    await expect(f.controller.request("exit")).resolves.toEqual({
+      kind: "normal",
+      exitCode: 0,
+      signal: null
+    });
+    expect(f.outcomes).toHaveLength(1);
+  });
+
+  it("returns operation_settlement_unconfirmed when active control work remains uncertain", async () => {
+    const f = controllerFixture({ settleControlOperation: async () => false });
+
+    f.controller.notifyChildExit(0, null);
+
+    await expect(f.controller.request("exit")).resolves.toEqual({
+      kind: "operation_settlement_unconfirmed",
+      exitCode: null,
+      signal: null,
+      error: "operation_settlement_unconfirmed"
+    });
+    expect(f.outcomes).toHaveLength(1);
   });
 
   it.each(["SIGINT", "SIGTERM"] as const)(
