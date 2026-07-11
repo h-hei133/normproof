@@ -67,10 +67,10 @@ Expected: `validators.ts` owns validators and shared field helpers required by t
 
 **Files:**
 - Modify: `test/contracts/project-development-feedback-contract-architecture-cleanup.test.ts`
-- Modify: `docs/architecture/project-development-feedback-module-map.md`
+- Modify: `docs/compatibility/project-development/project-development-feedback-module-map.md`
 - Modify as needed: `docs/architecture/current-implementation-system-map.md`
 - Modify as needed: `docs/architecture/project-development-feedback-capability-map.md`
-- Modify as needed: `docs/architecture/project-architecture-cleanup-diagnosis.md`
+- Modify as needed: `docs/archive/implementation-history/project-architecture-cleanup-diagnosis.md`
 - Modify as needed: `STRUCTURE.md`
 
 - [ ] **Step 1: Extend focused contract architecture test**

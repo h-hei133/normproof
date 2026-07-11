@@ -113,7 +113,7 @@ Expected: `runGuardedProjectDevelopmentLoopEntry` keeps the old path and output 
 - Modify: `STRUCTURE.md`
 - Modify: `docs/architecture/current-implementation-system-map.md`
 - Modify: `docs/architecture/project-development-feedback-capability-map.md`
-- Modify: `docs/architecture/project-development-feedback-module-map.md`
+- Modify: `docs/compatibility/project-development/project-development-feedback-module-map.md`
 
 - [ ] **Step 1: Extend adapter architecture assertions**
 

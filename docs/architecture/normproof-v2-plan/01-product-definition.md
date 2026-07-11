@@ -35,13 +35,32 @@ The terminal supervisor is the main v2 user surface.
 
 ## Implemented behavior
 
-The implemented v2.6 supervisor flow has since been extended from task packet initialization and internal attach to explicit task and repair packet delivery, checkpoint, allowlisted verification capture, gate result, optional repair packet storage, and exit. The first internal self-development session is recorded at `docs/dogfood/runs/2026-07-10-v2-first-session.md`; the controlled delivery session is recorded at `docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md`. Delivery requires `/np send task` or `/np send repair`; controlled task and repair delivery is complete. Packets are not sent automatically and are not automatically executed. Every send confirms durable lease ownership, delivery history is rebound to canonical packets, and a write deadline may produce an unknown outcome meaning partial child input cannot be ruled out. Canonical JSON remains packet truth, deterministic projections are child-facing text only, and delivery records state child-input write outcomes without proving receipt, understanding, execution, or success. These are process records only, and the supervisor does not write `verdict.json` or `ledger.json`.
+The implemented supervisor supports task packet initialization, internal attach, explicit task and repair
+packet delivery, checkpoint, allowlisted verification capture, gate result, optional repair packet
+storage, and exit. The internal and controlled-delivery sessions are recorded under
+`docs/dogfood/runs/`; those records are historical observations. Delivery requires `/np send task`
+or `/np send repair`; packets are not sent automatically or automatically executed. Every send
+confirms durable lease ownership, delivery history is rebound to canonical packets, and a write
+deadline may produce an unknown outcome meaning partial child input cannot be ruled out. Canonical
+JSON remains packet truth, deterministic projections are child-facing text only, and delivery
+records state child-input write outcomes without proving receipt, understanding, execution, or
+success. These are process records only, and the supervisor does not write `verdict.json` or
+`ledger.json`.
+
+The supervisor does not write `verdict.json` or `ledger.json`; those artifacts remain proof-owned
+truth and cannot be replaced by process records.
+
+The internal supervisor session remains line-oriented and process-record-only; it is not a proof
+finalization flow.
 
 Implemented process-record hardening includes physical path containment, pre-write validation, gate-time workspace freshness, controlled storage failures, a hard byte ceiling, and verification pointer integrity.
 
 ## Planned behavior
 
-Repair result intake, post-work reconciliation, automatic repair, completion-claim handling, evidence admission, and final proof remain unimplemented. They must not be described as current supervisor behavior.
+Repair result intake and single reconciliation are the next capability.
+Repair result intake, post-work reconciliation, automatic repair, completion-claim handling,
+evidence admission, and final proof remain unimplemented. They must not be described as current
+supervisor behavior.
 
 ## Compatibility-only behavior
 

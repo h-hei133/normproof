@@ -12,13 +12,13 @@ Close the internal v1 release surface with a release marker, an internal runbook
 - `STRUCTURE.md`
 - `docs/releases/v1.md`
 - `docs/releases/v1-internal.md`
-- `docs/runbooks/internal-self-development-v1.md`
+- `docs/compatibility/project-development/internal-self-development-v1.md`
 - `docs/dogfood/v1-self-development-demo.md`
 - `docs/dogfood/runs/2026-07-08-v1-internal-first-run.md`
 - `docs/architecture/current-implementation-system-map.md`
 - `docs/architecture/project-development-feedback-capability-map.md`
-- `docs/architecture/project-development-feedback-module-map.md`
-- `docs/superpowers/plans/2026-07-08-v1-internal-release-closure.md`
+- `docs/compatibility/project-development/project-development-feedback-module-map.md`
+- `docs/archive/implementation-history/superpowers/plans/2026-07-08-v1-internal-release-closure.md`
 - `test/docs/v1-internal-release.test.ts`
 - `test/adapters/project-development-feedback-self-development-local-proof-preview.test.ts`
 

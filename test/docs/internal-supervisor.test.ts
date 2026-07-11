@@ -193,8 +193,8 @@ describe("internal supervisor usage surface", () => {
       expect(normalized).toMatch(/not proof evidence or proof truth/);
     }
     const developmentPlan = documents[4]!;
-    expect(developmentPlan).toContain("Internal supervisor lifecycle hardening is complete.");
-    expect(developmentPlan).toMatch(/repair result intake and (single|post-work) reconciliation/);
+    expect(developmentPlan).toContain("Internal lifecycle hardening");
+    expect(developmentPlan).toMatch(/repair result intake and single reconciliation/i);
     expect(developmentPlan).not.toContain("A future milestone may harden the internal release");
   });
 });

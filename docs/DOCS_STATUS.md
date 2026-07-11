@@ -19,25 +19,30 @@ Read these in order for current work:
 Code and tests are executable truth. In particular, `src/contracts`, `src/core`, `src/engine`,
 `src/runtime`, and `src/adapters` own behavior; focused tests lock contracts and boundaries.
 
-## Compatibility and research
+## Compatibility maintenance
 
 The following material remains addressable because tests, release records, or source comments
 reference it. It is not active architecture:
 
-- `docs/architecture/normproof_direction_docs_v049/` — historical direction paths retained for compatibility.
-- `docs/architecture/project-development-feedback-capability-map.md` — documentation-lock map retained for contract tests.
-- `docs/architecture/project-development-feedback-module-map.md` — compatibility module map.
-- `docs/architecture/norm_agent_innovation_docs_with_plan/` — durable research and source-index material.
-- `docs/runbooks/internal-self-development-v1.md` — v1 compatibility runbook.
+- `docs/architecture/normproof_direction_docs_v049/` — historical direction paths retained for compatibility because executable tests and contract records address them.
+- `docs/architecture/project-development-feedback-capability-map.md` — documentation-lock map retained at its established path for executable tests.
+- `docs/compatibility/project-development/` — project-development module ownership and v1 self-development compatibility material.
 
 These documents must not override the active hierarchy or executable truth.
+
+## Durable research
+
+`docs/research/` preserves long-term evidence-authority, host-neutral positioning, domain-profile,
+safety/governance, norm-evolution, gate, evaluation, trace, replay, and context-cost research.
+Research is historical context and does not define current implementation behavior.
 
 ## Archive
 
 `docs/archive/` contains completed plans, obsolete planning packages, and historical records.
 The obsolete v0.6 and detachable-harness packages are consolidated under
 `docs/archive/obsolete-planning-2026-06/`; their manifests and indexes resolve within that
-archive. Completed Superpowers plans and specs remain implementation history. Releases and
+archive. Completed Superpowers plans and specs are under
+`docs/archive/implementation-history/superpowers/`. Releases and
 dogfood records are preserved as evidence of what happened, not as current requirements.
 
 Archived documents do not define behavior, proof truth, storage layout, or milestone scope.

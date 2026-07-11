@@ -1,4 +1,9 @@
-# 规范驱动 Agent 创新点研究包
+# Norm Engineering Runtime research package
+
+This package is historical research context. It preserves the original product-direction
+analysis and early architecture vocabulary; it does not define current behavior, commands,
+storage, proof truth, or implementation stages. Use `docs/architecture/NER_ARCHITECTURE.md`,
+the current implementation map, code, and tests for present guidance.
 
 > 生成日期：2026-06-06  
 > 主题：如何把“规范化”从 prompt 提示升级为跨领域 Agent Runtime。  

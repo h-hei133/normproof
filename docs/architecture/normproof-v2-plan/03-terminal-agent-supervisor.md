@@ -76,11 +76,17 @@ The implemented process-record layout is:
   task/
     task-packet.json
     meta.json
-  checkpoints/
-  observations/
-  verification/
-  gate/
-  repair/
+  checkpoints/<checkpoint-id>.json
+  observations/observation-<checkpoint-id>.json
+  verification/<command-id>/<record-id>/
+    result.json
+    meta.json
+    stdout.txt
+    stderr.txt
+  gate/<gate-id>.json
+  gate/<gate-id>.meta.json
+  repair/<repair-packet-id>.json
+  repair/<repair-packet-id>.meta.json
   delivery/
     <delivery-id>/
       attempt.json

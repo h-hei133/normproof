@@ -1,10 +1,10 @@
 # NormProof v2 Capabilities
 
-## Completion bar
+## Current capability boundary
 
 The current internal supervisor supports explicit task and repair packet delivery without manual JSON handoff. Completing the wider v2 line still requires result intake, reconciliation, and proof-owned finalization.
 
-A complete v2 run should support this sequence:
+The implemented internal supervisor supports this sequence:
 
 1. Start a supervised agent session.
 2. Send a task packet to the agent.
@@ -17,8 +17,9 @@ A complete v2 run should support this sequence:
 9. Produce a JSON repair packet if evidence is missing or a boundary is violated.
 10. Send the repair packet explicitly with `/np send repair`.
 11. Detect stale repair packets when the workspace has changed.
-12. Run at least one repair cycle.
-13. Finalize with `verdict.json` and `ledger.json`.
+
+The supervisor does not run an automatic repair cycle or finalize with `verdict.json` and
+`ledger.json`; those remain proof-owned capabilities outside this flow.
 
 ## Initial domains
 
@@ -71,4 +72,7 @@ Database development should cover:
 
 ## Success signal
 
-The controlled delivery run is the first real signal that validated packets can cross the child-input boundary without becoming proof. The next capability direction is repair result intake and post-work reconciliation; final proof remains separate and unimplemented.
+The controlled delivery run demonstrates that validated packets can cross the child-input boundary
+without becoming proof. The next capability is repair result intake and single reconciliation;
+post-work reconciliation, automatic repair, evidence admission, completion claims, and final proof
+remain unimplemented.

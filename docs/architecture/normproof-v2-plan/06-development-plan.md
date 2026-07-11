@@ -1,104 +1,59 @@
 # v2 Development Plan
 
-## Version line
+The v2 line is capability-based. The current implementation and tests are authoritative; this
+document records only the compact development line and the next bounded capability.
 
-The v2 line should be driven by capability completion, not by reaching a large version number.
+## Established product line
 
-Suggested line:
+| Capability | Completion signal |
+| --- | --- |
+| JSON protocol and checkpoint contracts | strict validators and fixtures pass |
+| Terminal supervisor shell | an external child can attach and receive controlled input |
+| Checkpoint and workspace evidence capture | bounded observations, revisions, and stale checks pass |
+| Verification capture and gate result | allowlisted commands produce bounded pointers and a gate record |
+| Repair packet flow | a repair packet is stored as a process record; execution remains prohibited |
+| First internal supervisor session | task initialization, attach, checkpoint, verification, gate, repair storage, and exit are recorded |
+| Internal lifecycle hardening | ownership, settlement, cleanup, and recovery boundaries are tested |
+| Controlled packet delivery | explicit task and repair sends use canonical packets and bounded projections |
+| Delivery settlement closeout | durable ownership, canonical binding, quarantine, and final settlement are locked |
 
-| Version | Goal | Completion signal |
-| --- | --- | --- |
-| v2.0 | Replace and lock the concise v2 plan | Planning docs and tests pass |
-| v2.1 | Add JSON protocol and checkpoint contracts | Strict validators and fixtures pass |
-| v2.2 | Add terminal supervisor shell | Fixture agent can be attached and controlled |
-| v2.3 | Add checkpoint and workspace evidence capture | Changed files, diff pointer, revision, and stale checks pass |
-| v2.4 | Add verification capture and gate result | Allowed commands produce evidence pointers and gate status |
-| v2.5 | Add repair packet flow | Store a repair packet as a process record; explicit delivery is separate from storage and automatic execution is prohibited |
-| v2.6 | Complete first self-development session | v2.6 complete: internal task initialization and the first real supervisor session are recorded without adding final proof |
-| v2.7 | Harden internal release | Ownership, lease publication, child settlement, cleanup outcomes, runbook, and safety tests are complete |
-| v2.8 | Controlled packet delivery | Explicit task and repair sends use deterministic projections and non-proof delivery records |
-| v2.8.1 | Delivery consistency closeout | Latest-gate binding, durable ownership confirmation, canonical delivery history, bounded unknown write outcomes |
-| v2.8.2 | Delivery lifecycle settlement | In-flight control settlement barrier, lifecycle stdin error observer, unknown-session quarantine, projection fixtures, host confirmation |
-| v2.8.3 | Delivery settlement regression closeout | Final-settlement stdin observation, committed ownership integration lock, canonical fixture binding, validated settlement interval |
-| v2.9 | Repair result intake and single reconciliation | Admit repair results under controlled intake and one reconciliation pass (not yet implemented) |
-| v2.10 | Bounded repair loop | Planned bounded repair iteration after intake (not yet implemented) |
-| v2.11 | Completion claim and proof preview | Planned completion claim handling and proof preview (not yet implemented) |
-| v2.12 | Final proof | Planned final proof path only (not yet implemented) |
+The foundational supervisor capabilities are complete. Controlled packet delivery and its
+settlement closeout are also complete. Their dogfood records remain historical observations, not
+current specifications or proof evidence.
 
-## Current and next capability sequence
+## Current supervisor boundary
 
-Completed through delivery settlement regression closeout:
+The current internal entry is the manifest-driven supervisor documented in
+`docs/runbooks/internal-supervisor.md`. It supports `/np status`, `/np send task`,
+`/np send repair`, `/np checkpoint`, `/np verify`, `/np gate`, `/np repair`, and `/np exit`.
+Task, checkpoint, observation, verification, gate, repair, lease, delivery, hash, and meta files
+are process records. `verdict.json` and `ledger.json` remain proof truth, and this flow does not
+write them.
 
-- controlled task and repair packet delivery;
-- delivery consistency closeout (durable ownership, canonical binding, unknown write outcomes);
-- delivery lifecycle settlement and regression closeout (operation barrier, final-settlement stdin observation, quarantine, canonical fixture binding, validated settlement interval).
+Lifecycle hardening is complete-before-visible: ownership is published before mutation, and
+settlement must be confirmed before cleanup.
+Explicit task and repair packet delivery is complete. `termination_unconfirmed` retains ownership,
+and ownership cleanup failure produces a failed session.
+All supervisor records are process records, not proof evidence or proof truth.
 
-Next capability:
+The interface is line-oriented and pipe-based and owns only the direct child. Full terminal
+control and detached workspace-mutating descendants are unsupported. Unknown child writes are
+quarantined to status and exit for the current child; they are not sent, failed, acknowledged,
+executed, or proof. Ownership is retained until operation and child settlement are confirmed.
 
-- repair result intake and single reconciliation.
+## Next capability
 
-Still unimplemented:
+Repair result intake and single reconciliation is the next capability. It is not implemented.
+The next work must admit a structured repair result through a controlled intake and perform one
+reconciliation pass without automatic repair execution, agent injection, evidence admission, or
+final proof.
 
-- automatic repair and repair loops;
-- completion claim handling;
-- evidence admission;
+## Not implemented
+
+- automatic repair execution or a repair loop;
+- completion-claim handling;
+- evidence admission or self-directed execution;
+- proof preview as a terminal result;
 - final checkpoint and final proof.
 
-Version numbers in this release planning section only.
-
-### v2.2 — terminal supervisor shell
-
-Add the first `np attach <agent-cli>` shell with a fixture agent.
-
-Expected outputs:
-
-- session state;
-- input command handling;
-- pass-through to agent stdin;
-- output pass-through;
-- `/np status`;
-- `/np checkpoint`;
-- clean failure handling.
-
-### v2.3 — checkpoint and workspace evidence capture
-
-Connect manual checkpoint creation to workspace state.
-
-Expected outputs:
-
-- run directory creation;
-- checkpoint files;
-- HEAD sha and dirty diff hash;
-- changed files summary;
-- diff pointer;
-- allowed path status;
-- stale detection.
-
-### v2.4 — verification capture and gate result
-
-Capture allowed verification commands and build a gate result.
-
-Expected outputs:
-
-- command allowlist;
-- exit code file;
-- bounded stdout and stderr files;
-- verification checkpoint;
-- gate result packet;
-- repair-required result for missing evidence.
-
-## After v2.6
-
-v2.6 completed the first real internal self-development session using task packet initialization, attach, checkpoint, allowlisted verification, gate, optional repair storage, and exit. The observed historical run remains recorded under `docs/dogfood/runs/`.
-
-Internal supervisor lifecycle hardening is complete. Exclusive ownership precedes every run mutation; lease publication is complete-before-visible and binds the child process id; `termination_unconfirmed` retains ownership; and ownership cleanup failure is a failed session and CLI result. Safe recovery requires positive absence checks for both owner and child. Controlled packet delivery, delivery consistency closeout, and delivery lifecycle settlement are complete: ownership cleanup waits for active run-mutating control work; unconfirmed control settlement retains ownership; child stdin has a lifecycle-level error observer; unknown delivery quarantines the current child input to status and exit only; projection bytes, hashes, and sizes are compatibility-locked; and live ownership confirmation includes host matching. Explicit task and repair packet delivery remains the only send path; packets are not sent automatically and are not automatically executed. Canonical packets remain JSON truth, projections are child-facing text, and delivery records state only child-input write outcomes. Automatic repair, repair result intake, post-work reconciliation, completion-claim handling, evidence admission, self-directed execution, and final proof remain unimplemented. Session state, leases, delivery records, child output, and cleanup results are process records, not proof evidence or proof truth. The next capability direction is repair result intake and single reconciliation (post-work reconciliation).
-
-## Future release entry condition
-
-Only a future milestone that explicitly adds final proof can use this target sequence:
-
-```text
-attach -> work -> checkpoint -> evidence -> gate -> repair -> checkpoint -> final proof
-```
-
-The useful v2 line does not require a long sequence of artificial version numbers.
+These boundaries must remain explicit until their ownership and proof semantics are implemented.

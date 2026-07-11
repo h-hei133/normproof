@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readdir, readFile } from "node:fs/promises";
+import { access, readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { SIDECAR_ARTIFACT_PATHS } from "../src/contracts/sidecar/sidecar-contracts.js";
 import { SIDECAR_RESULT_ARTIFACT_PATHS } from "../src/contracts/sidecar/sidecar-result-contracts.js";
@@ -176,7 +176,7 @@ describe("structure baseline", () => {
       "docs/architecture/normproof-v2-plan/",
       "docs/runbooks/internal-supervisor.md",
       "Code and tests are executable truth",
-      "## Compatibility and research",
+      "## Compatibility maintenance",
       "## Archive",
       "verdict.json",
       "ledger.json",
@@ -198,6 +198,26 @@ describe("structure baseline", () => {
     for (const document of manifest.files ?? []) {
       await expect(readFile(join(packageDir, document), "utf8"), `${packageDir}/${document}`).resolves.toBeTruthy();
     }
+  });
+
+  it("keeps compatibility, research, and implementation history separate from active architecture", async () => {
+    for (const path of [
+      "docs/compatibility/README.md",
+      "docs/compatibility/project-development/README.md",
+      "docs/compatibility/project-development/internal-self-development-v1.md",
+      "docs/compatibility/project-development/project-development-feedback-module-map.md",
+      "docs/research/README.md",
+      "docs/research/normative-agent-runtime/README.md",
+      "docs/research/norm-engineering-runtime/README.md",
+      "docs/archive/implementation-history/README.md",
+      "docs/archive/implementation-history/superpowers/plans",
+      "docs/archive/implementation-history/superpowers/specs"
+    ]) {
+      await expect(access(path), path).resolves.toBeUndefined();
+    }
+    await expect(access("docs/superpowers"), "old active plan directory").rejects.toBeDefined();
+    await expect(access("docs/architecture/norm_engineering_runtime"), "old research directory").rejects.toBeDefined();
+    await expect(access("docs/architecture/norm_agent_innovation_docs_with_plan"), "old research directory").rejects.toBeDefined();
   });
 
   it("documents the v0.36 structure baseline and cleanup boundaries", async () => {

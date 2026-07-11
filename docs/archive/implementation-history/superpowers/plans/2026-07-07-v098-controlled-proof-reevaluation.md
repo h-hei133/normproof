@@ -67,7 +67,7 @@
 - Modify: `README.md`
 - Modify: `docs/architecture/current-implementation-system-map.md`
 - Modify: `docs/architecture/project-development-feedback-capability-map.md`
-- Modify: `docs/architecture/project-development-feedback-module-map.md`
+- Modify: `docs/compatibility/project-development/project-development-feedback-module-map.md`
 - Modify: `GOAL.md`
 
 - [ ] Add v0.98 exports in the project-development feedback barrel and central contract barrel.

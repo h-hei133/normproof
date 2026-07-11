@@ -86,7 +86,14 @@ Process-record paths use lexical and physical containment. Caller-controlled ide
 
 Verification meta records configured byte limits, stored byte sizes, and stdout and stderr hashes. Verification pointer integrity is checked before gate use: pointers must remain inside their record directory, and missing, invalid, oversized, or hash-mismatched files fail closed.
 
-Delivery attempts and results are validated process records with false proof flags. An attempt without a result has an unknown outcome. A `sent` result means only that the child-input write callback completed without a reported stream error. Records retain packet and projection hashes for audit but never store the projection body or child output. Duplicate successful delivery of the same packet hash within one session is rejected; failed or unknown attempts may be retried.
+Delivery attempts and results are validated process records with false proof flags. An attempt without
+a result has an unknown outcome. A `sent` result means only that the child-input write callback
+completed without a reported stream error. Records retain packet and projection hashes for audit but
+never store the projection body or child output. Duplicate successful delivery of the same packet
+hash within one session is rejected. A failed attempt may be retried under the existing session
+rules; an unknown attempt quarantines the current child to status and exit and cannot be blindly
+retried in that child session. A later attach may make an explicit retry only after valid restoration
+and the session-scoped eligibility checks pass.
 
 ## Bounded output
 

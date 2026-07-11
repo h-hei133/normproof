@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 
 const INTERNAL_RELEASE_PATH = "docs/releases/v1-internal.md";
-const INTERNAL_RUNBOOK_PATH = "docs/runbooks/internal-self-development-v1.md";
+const INTERNAL_RUNBOOK_PATH = "docs/compatibility/project-development/internal-self-development-v1.md";
 const FIRST_RUN_PATH = "docs/dogfood/runs/2026-07-08-v1-internal-first-run.md";
 const README_PATH = "README.md";
 const PACKAGE_JSON_PATH = "package.json";

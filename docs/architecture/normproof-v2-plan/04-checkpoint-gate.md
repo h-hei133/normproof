@@ -80,7 +80,9 @@ Gate status values:
 
 `failed` means NormProof could not evaluate the gate reliably.
 
-## Final proof
+## Final proof (not implemented)
+
+The following is the future proof-owned boundary, not part of the current supervisor flow.
 
 Final proof requires:
 

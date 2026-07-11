@@ -112,16 +112,15 @@ describe("v2 planning docs direction lock", () => {
     const developmentPlan = await readText(DEVELOPMENT_PLAN_PATH);
     const dogfood = await readText(V2_FIRST_SESSION_PATH);
 
-    expect(productDefinition).toContain("v2.6");
     expect(productDefinition).toContain("task packet initialization");
-    expect(productDefinition).toContain("first internal self-development session");
+    expect(productDefinition).toContain("internal supervisor session");
     expect(productDefinition).toContain("does not write `verdict.json` or `ledger.json`");
     expect(supervisor).toContain("/np send task");
     expect(supervisor).toContain("/np send repair");
     expect(supervisor).toContain("child input write outcome");
     expect(supervisor).toContain("never creates or executes a repair");
     expect(supervisor).toContain("tsx src/adapters/cli-supervisor/cli.ts --manifest");
-    expect(developmentPlan).toContain("v2.6 complete");
+    expect(developmentPlan).toContain("First internal supervisor session");
     expect(dogfood).toContain("run_v26_20260710_first");
     expect(dogfood).toContain("continue_allowed");
     expect(dogfood).toContain("No proof artifacts were written");
@@ -173,7 +172,7 @@ describe("v2 planning docs direction lock", () => {
     expect(protocol).toContain("stdout and stderr hashes");
     expect(protocol).toContain("missing, invalid, oversized, or hash-mismatched");
     expect(productDefinition).toContain(
-      "Repair result intake, post-work reconciliation, automatic repair, completion-claim handling, evidence admission, and final proof remain unimplemented."
+      "Repair result intake, post-work reconciliation, automatic repair, completion-claim handling,\nevidence admission, and final proof remain unimplemented."
     );
   });
 
@@ -181,23 +180,15 @@ describe("v2 planning docs direction lock", () => {
     const index = await readText(INDEX_PATH);
     const developmentPlan = await readText(DEVELOPMENT_PLAN_PATH);
 
-    expect(index).toContain("v2.0 replaces and locks the planning package.");
-    expect(index).toContain("v2.1 defines contracts and storage shapes.");
-    expect(index).toContain("v2.2 introduces the terminal supervisor shell.");
-    expect(index).toContain("v2.3 adds checkpoint and workspace evidence capture.");
-    expect(index).toContain("v2.4 adds verification capture and gate result.");
-    expect(index).toContain("v2.5 adds repair packet flow.");
-    expect(index).toContain("v2.6 runs the first real multi-turn self-development session.");
-    expect(index).toContain("v2.7 hardens the internal release.");
-    expect(developmentPlan).toContain("Add JSON protocol and checkpoint contracts");
-    expect(developmentPlan).toContain("Add terminal supervisor shell");
-    expect(developmentPlan).toContain("Add checkpoint and workspace evidence capture");
-    expect(developmentPlan).toContain("Add verification capture and gate result");
-    expect(developmentPlan).toContain("Add repair packet flow");
-    expect(developmentPlan).toContain("Complete first self-development session");
-    expect(developmentPlan).toContain("Harden internal release");
-    expect(index).toContain("long `v1.0` to `v1.100` line");
-    expect(index).toContain("This package uses a shorter line");
+    expect(developmentPlan).toContain("JSON protocol and checkpoint contracts");
+    expect(developmentPlan).toContain("Terminal supervisor shell");
+    expect(developmentPlan).toContain("Checkpoint and workspace evidence capture");
+    expect(developmentPlan).toContain("Verification capture and gate result");
+    expect(developmentPlan).toContain("Repair packet flow");
+    expect(developmentPlan).toContain("First internal supervisor session");
+    expect(developmentPlan).toContain("Internal lifecycle hardening");
+    expect(index).toContain("long version line");
+    expect(index).toContain("completed line is");
     expect(developmentPlan).not.toContain("| v1.100 |");
     expect(developmentPlan).not.toContain("v1.0 to v1.100");
   });
