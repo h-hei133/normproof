@@ -120,21 +120,129 @@ export async function reconcileRepairResult(input: {
   const repair = await loadStoredRepairRecord(input.runRoot, resultRecord.meta.repairPacketId);
   if (repair.status !== "ok" || repair.record.packet.targetCheckpointId !== resultRecord.meta.targetCheckpointId) return { status: "blocked", reason: "repair_source_stale", message: "repair source packet is missing or inconsistent", proofEvidence: false };
   const requiredIds = [...new Set([...input.requiredEvidenceIds, ...repair.record.packet.requiredEvidenceIds])].sort();
-  if (requiredIds.some((id) => !input.allowlist.commands.some((command) => command.commandId === id))) return { status: "blocked", reason: "verification_mapping_missing", message: "required repair verification is not allowlisted", proofEvidence: false };
-  const checkpoint = await createStoredCheckpoint({ runId: input.runId, workspaceRoot: input.workspaceRoot, runRoot: input.runRoot, taskManifestHash: input.taskManifestHash, pathPolicy: input.pathPolicy, kind: "repair" });
-  if (checkpoint.status !== "ok") return { status: "failed", reason: checkpoint.reason, message: checkpoint.message, proofEvidence: false };
+  if (requiredIds.some((id) => !input.allowlist.commands.some((command) => command.commandId === id))) {
+    return {
+      status: "blocked",
+      reason: "verification_mapping_missing",
+      message: "required repair verification is not allowlisted",
+      proofEvidence: false
+    };
+  }
+  const checkpoint = await createStoredCheckpoint({
+    runId: input.runId,
+    workspaceRoot: input.workspaceRoot,
+    runRoot: input.runRoot,
+    taskManifestHash: input.taskManifestHash,
+    pathPolicy: input.pathPolicy,
+    kind: "repair"
+  });
+  if (checkpoint.status !== "ok") {
+    return { status: "failed", reason: checkpoint.reason, message: checkpoint.message, proofEvidence: false };
+  }
+
+  const writeTerminalRecord = async (inputRecord: {
+    status: RepairReconciliationRecord["status"];
+    verificationRecordIds: string[];
+    resultingGateId: string;
+    resultingGateStatus: RepairReconciliationRecord["resultingGateStatus"];
+  }): Promise<ReconcileRepairResult> => {
+    const record = validateRepairReconciliationRecord({
+      reconciliationId: `reconciliation_${input.resultRecordId}`,
+      resultRecordId: input.resultRecordId,
+      sourceDeliveryId: resultRecord.meta.sourceDeliveryId,
+      repairPacketId: resultRecord.meta.repairPacketId,
+      targetCheckpointId: resultRecord.meta.targetCheckpointId,
+      postRepairCheckpointId: checkpoint.record.checkpointId,
+      targetWorkspaceRevision: repair.record.packet.targetWorkspaceRevision,
+      postRepairWorkspaceRevision: checkpoint.record.workspaceRevision,
+      workspaceChanged: !revisionsEqual(
+        repair.record.packet.targetWorkspaceRevision,
+        checkpoint.record.workspaceRevision
+      ),
+      claimedInstructionKinds: resultRecord.result.completedInstructionKinds,
+      verificationRecordIds: inputRecord.verificationRecordIds,
+      resultingGateId: inputRecord.resultingGateId,
+      resultingGateStatus: inputRecord.resultingGateStatus,
+      status: inputRecord.status,
+      createdAt: new Date().toISOString(),
+      proofEvidence: false,
+      proofTruth: false,
+      finalizationAllowed: false
+    });
+    let path: string;
+    try {
+      path = reconciliationPath(input.runRoot, input.resultRecordId);
+      await writeContainedJsonFileExclusive(input.runRoot, path, record);
+    } catch (error) {
+      return {
+        status: "failed",
+        reason: "reconciliation_write_failed",
+        message: String(error),
+        proofEvidence: false
+      };
+    }
+    return {
+      status: "ok",
+      record,
+      path,
+      reused: false,
+      proofEvidence: false,
+      proofTruth: false,
+      finalizationAllowed: false
+    };
+  };
+
   const verificationRecordIds: string[] = [];
   for (const commandId of requiredIds) {
-    const verification = await runAndStoreVerification({ runId: input.runId, workspaceRoot: input.workspaceRoot, runRoot: input.runRoot, commandId, allowlist: input.allowlist, taskManifestHash: input.taskManifestHash, pathPolicy: input.pathPolicy, checkpointId: checkpoint.record.checkpointId });
-    if (verification.status !== "ok") return { status: "failed", reason: verification.reason, message: verification.message, proofEvidence: false };
+    const verification = await runAndStoreVerification({
+      runId: input.runId,
+      workspaceRoot: input.workspaceRoot,
+      runRoot: input.runRoot,
+      commandId,
+      allowlist: input.allowlist,
+      taskManifestHash: input.taskManifestHash,
+      pathPolicy: input.pathPolicy,
+      checkpointId: checkpoint.record.checkpointId
+    });
+    if (verification.status !== "ok") {
+      // Persist a terminal failed reconciliation so retry is idempotent and partial state is closed.
+      return writeTerminalRecord({
+        status: "failed",
+        verificationRecordIds,
+        resultingGateId: "gate_reconciliation_failed",
+        resultingGateStatus: "failed"
+      });
+    }
     verificationRecordIds.push(verification.capture.meta.recordId);
   }
-  const gate = await buildAndStoreGateResult({ runId: input.runId, checkpointId: checkpoint.record.checkpointId, requiredEvidenceIds: requiredIds, runRoot: input.runRoot, workspaceRoot: input.workspaceRoot });
-  if (gate.status !== "ok") return { status: "failed", reason: gate.reason, message: gate.message, proofEvidence: false };
-  const status = gate.built.status === "continue_allowed" ? "accepted_for_next_decision" : gate.built.status === "repair_required" ? "needs_repair" : gate.built.status === "blocked" ? "blocked" : "failed";
+  const gate = await buildAndStoreGateResult({
+    runId: input.runId,
+    checkpointId: checkpoint.record.checkpointId,
+    requiredEvidenceIds: requiredIds,
+    runRoot: input.runRoot,
+    workspaceRoot: input.workspaceRoot
+  });
+  if (gate.status !== "ok") {
+    return writeTerminalRecord({
+      status: "failed",
+      verificationRecordIds,
+      resultingGateId: "gate_reconciliation_failed",
+      resultingGateStatus: "failed"
+    });
+  }
+  const status =
+    gate.built.status === "continue_allowed"
+      ? "accepted_for_next_decision"
+      : gate.built.status === "repair_required"
+        ? "needs_repair"
+        : gate.built.status === "blocked"
+          ? "blocked"
+          : "failed";
   const resultingGateId = basename(gate.resultPath, ".json");
-  const record = validateRepairReconciliationRecord({ reconciliationId: `reconciliation_${input.resultRecordId}`, resultRecordId: input.resultRecordId, sourceDeliveryId: resultRecord.meta.sourceDeliveryId, repairPacketId: resultRecord.meta.repairPacketId, targetCheckpointId: resultRecord.meta.targetCheckpointId, postRepairCheckpointId: checkpoint.record.checkpointId, targetWorkspaceRevision: repair.record.packet.targetWorkspaceRevision, postRepairWorkspaceRevision: checkpoint.record.workspaceRevision, workspaceChanged: !revisionsEqual(repair.record.packet.targetWorkspaceRevision, checkpoint.record.workspaceRevision), claimedInstructionKinds: resultRecord.result.completedInstructionKinds, verificationRecordIds, resultingGateId, resultingGateStatus: gate.built.status, status, createdAt: new Date().toISOString(), proofEvidence: false, proofTruth: false, finalizationAllowed: false });
-  let path: string;
-  try { path = reconciliationPath(input.runRoot, input.resultRecordId); await writeContainedJsonFileExclusive(input.runRoot, path, record); } catch (error) { return { status: "failed", reason: "reconciliation_write_failed", message: String(error), proofEvidence: false }; }
-  return { status: "ok", record, path, reused: false, proofEvidence: false, proofTruth: false, finalizationAllowed: false };
+  return writeTerminalRecord({
+    status,
+    verificationRecordIds,
+    resultingGateId,
+    resultingGateStatus: gate.built.status
+  });
 }

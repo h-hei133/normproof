@@ -71,6 +71,9 @@ export function renderStatus(session: SupervisorSession): string {
     `lastGateStatus=${session.lastGateStatus ?? "none"}`,
     `lastRepairPacketId=${session.lastRepairPacketId ?? "none"}`,
     `lastRepairResultRecordId=${session.lastRepairResultRecordId ?? "none"}`,
+    `lastRepairResultReconciled=${
+      session.lastRepairResultRecordId !== null && session.lastReconciliationStatus !== null
+    }`,
     `lastReconciliationStatus=${session.lastReconciliationStatus ?? "none"}`,
     `lastReconciliationCheckpointId=${session.lastReconciliationCheckpointId ?? "none"}`,
     `lastReconciliationGateStatus=${session.lastReconciliationGateStatus ?? "none"}`,

@@ -21,12 +21,12 @@ The current supervisor already supports:
 - repair packet construction;
 - durable ownership and restoration;
 - bounded child-input delivery outcomes;
-- settlement and quarantine behavior.
+- settlement and quarantine behavior;
+- structured repair result intake from a sent repair delivery;
+- one controlled post-repair reconciliation pass.
 
 The current supervisor does not yet complete:
 
-- repair result intake;
-- post-repair reconciliation;
 - bounded repair orchestration;
 - completion claim intake;
 - terminal proof preview;

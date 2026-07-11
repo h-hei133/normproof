@@ -188,4 +188,127 @@ describe("repair result store", () => {
     });
     expect(repeated).toMatchObject({ status: "ok", reused: true });
   });
+
+  it("rejects task delivery as an intake source", async () => {
+    const fixture = await repairFixture();
+    const taskDelivery = await beginDeliveryAttempt({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_repair_result",
+      childProcessId: process.pid,
+      packetType: "task",
+      packetId: fixture.runId,
+      packetHash: "1".repeat(64),
+      projectionHash: "2".repeat(64),
+      projectionByteSize: 32,
+      deliveryId: "delivery_task_not_repair",
+      attemptedAt: "2026-07-12T00:00:04.000Z"
+    });
+    expect(taskDelivery.status).toBe("ok");
+    if (taskDelivery.status !== "ok") return;
+    await completeDeliveryAttempt({
+      runRoot: fixture.runRoot,
+      attempt: taskDelivery.attempt,
+      status: "sent",
+      completedAt: "2026-07-12T00:00:05.000Z"
+    });
+    const result = resultFor(
+      fixture.repair.repairPacketId,
+      fixture.repair.targetCheckpointId,
+      fixture.repair.instructions[0]!.kind
+    );
+    const rejected = await storeRepairResult({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_repair_result",
+      deliveryId: "delivery_task_not_repair",
+      result,
+      sourceFileHash: "a".repeat(64)
+    });
+    // Task deliveries never authorize repair intake; fail closed before writing.
+    expect(rejected.status).toBe("failed");
+    if (rejected.status !== "failed") return;
+    expect([
+      "repair_delivery_missing",
+      "delivery_canonical_missing",
+      "delivery_packet_hash_mismatch"
+    ]).toContain(rejected.reason);
+    expect(existsSync(join(fixture.runRoot, "repair-result"))).toBe(false);
+  });
+
+  it("returns accepted_for_next_decision when post-repair verification continues", async () => {
+    const fixture = await repairFixture();
+    await completeDeliveryAttempt({
+      runRoot: fixture.runRoot,
+      attempt: fixture.delivery,
+      status: "sent",
+      completedAt: "2026-07-12T00:00:02.000Z"
+    });
+    const intake = await storeRepairResult({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_repair_result",
+      deliveryId: fixture.delivery.deliveryId,
+      result: resultFor(
+        fixture.repair.repairPacketId,
+        fixture.repair.targetCheckpointId,
+        fixture.repair.instructions[0]!.kind
+      ),
+      sourceFileHash: "a".repeat(64)
+    });
+    expect(intake.status).toBe("ok");
+    if (intake.status !== "ok") return;
+    const reconciled = await reconcileRepairResult({
+      runRoot: fixture.runRoot,
+      workspaceRoot: fixture.root,
+      runId: fixture.runId,
+      resultRecordId: intake.record.meta.resultRecordId,
+      taskManifestHash: MANIFEST_HASH,
+      allowlist: { commands: [{ commandId: "typecheck", argv: ["node", "-e", "process.exit(0)"] }] },
+      requiredEvidenceIds: ["typecheck"]
+    });
+    expect(reconciled).toMatchObject({ status: "ok", reused: false });
+    if (reconciled.status !== "ok") return;
+    expect(reconciled.record.status).toBe("accepted_for_next_decision");
+    expect(reconciled.record.resultingGateStatus).toBe("continue_allowed");
+    expect(reconciled.record.proofEvidence).toBe(false);
+    expect(reconciled.record.finalizationAllowed).toBe(false);
+  });
+
+  it("blocks when required verification is not allowlisted", async () => {
+    const fixture = await repairFixture();
+    await completeDeliveryAttempt({
+      runRoot: fixture.runRoot,
+      attempt: fixture.delivery,
+      status: "sent",
+      completedAt: "2026-07-12T00:00:02.000Z"
+    });
+    const intake = await storeRepairResult({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_repair_result",
+      deliveryId: fixture.delivery.deliveryId,
+      result: resultFor(
+        fixture.repair.repairPacketId,
+        fixture.repair.targetCheckpointId,
+        fixture.repair.instructions[0]!.kind
+      ),
+      sourceFileHash: "a".repeat(64)
+    });
+    expect(intake.status).toBe("ok");
+    if (intake.status !== "ok") return;
+    const blocked = await reconcileRepairResult({
+      runRoot: fixture.runRoot,
+      workspaceRoot: fixture.root,
+      runId: fixture.runId,
+      resultRecordId: intake.record.meta.resultRecordId,
+      taskManifestHash: MANIFEST_HASH,
+      allowlist: { commands: [{ commandId: "other_command", argv: ["node", "-e", "process.exit(0)"] }] },
+      requiredEvidenceIds: ["typecheck"]
+    });
+    expect(blocked).toMatchObject({
+      status: "blocked",
+      reason: "verification_mapping_missing"
+    });
+  });
 });
