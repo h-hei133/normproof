@@ -113,7 +113,7 @@ describe("internal supervisor usage surface", () => {
       "Canonical JSON packets remain packet truth.",
       "Delivery status does not prove agent receipt, understanding, execution, or repair success.",
       "Automatic repair execution is not implemented.",
-      "Repair result intake is not implemented.",
+      "Bounded repair orchestration is not implemented.",
       "Completion claim handling is not implemented.",
       "Final proof is not implemented."
     ]) {

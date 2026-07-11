@@ -37,6 +37,10 @@ export type SupervisorSession = {
   lastVerificationId: string | null;
   lastGateStatus: string | null;
   lastRepairPacketId: string | null;
+  lastRepairResultRecordId: string | null;
+  lastReconciliationStatus: string | null;
+  lastReconciliationCheckpointId: string | null;
+  lastReconciliationGateStatus: string | null;
   lastDeliveryId: string | null;
   lastDeliveryPacketType: "task" | "repair" | null;
   lastDeliveryStatus: "sent" | "failed" | "unknown" | null;
@@ -63,7 +67,12 @@ export type SessionProcessProjection = Pick<
   | "lastDeliveryStatus"
   | "proofArtifactsWritten"
   | "durableStateRestored"
->;
+> & {
+  lastRepairResultRecordId?: string | null;
+  lastReconciliationStatus?: string | null;
+  lastReconciliationCheckpointId?: string | null;
+  lastReconciliationGateStatus?: string | null;
+};
 
 export type CreateSessionInput = {
   sessionId?: string;
@@ -103,6 +112,10 @@ export function createSession(input: CreateSessionInput): SupervisorSession {
     lastVerificationId: projection?.lastVerificationId ?? null,
     lastGateStatus: projection?.lastGateStatus ?? null,
     lastRepairPacketId: projection?.lastRepairPacketId ?? null,
+    lastRepairResultRecordId: projection?.lastRepairResultRecordId ?? null,
+    lastReconciliationStatus: projection?.lastReconciliationStatus ?? null,
+    lastReconciliationCheckpointId: projection?.lastReconciliationCheckpointId ?? null,
+    lastReconciliationGateStatus: projection?.lastReconciliationGateStatus ?? null,
     lastDeliveryId: projection?.lastDeliveryId ?? null,
     lastDeliveryPacketType: projection?.lastDeliveryPacketType ?? null,
     lastDeliveryStatus: projection?.lastDeliveryStatus ?? null,
@@ -258,6 +271,25 @@ export function recordDeliveryResult(
   };
   // Unknown write immediately quarantines the current attached child input only.
   return input.deliveryStatus === "unknown" ? quarantineChildInput(next) : next;
+}
+
+export function recordRepairIntake(
+  session: SupervisorSession,
+  resultRecordId: string
+): SupervisorSession {
+  return { ...session, lastRepairResultRecordId: resultRecordId };
+}
+
+export function recordRepairReconciliation(
+  session: SupervisorSession,
+  input: { status: string; checkpointId: string; gateStatus: string }
+): SupervisorSession {
+  return {
+    ...session,
+    lastReconciliationStatus: input.status,
+    lastReconciliationCheckpointId: input.checkpointId,
+    lastReconciliationGateStatus: input.gateStatus
+  };
 }
 
 export function recordStoredCheckpoint(

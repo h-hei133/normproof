@@ -11,8 +11,8 @@ document records only the compact development line and the next bounded capabili
 | v2.8.1 | Delivery consistency closeout | completed |
 | v2.8.2 | Delivery lifecycle settlement | completed |
 | v2.8.3 | Settlement regression closeout | completed |
-| v2.9 | Repair result intake and single reconciliation | next |
-| v2.10 | Bounded repair loop | planned |
+| v2.9 | Repair result intake and single reconciliation | completed |
+| v2.10 | Bounded repair loop | next |
 | v2.11 | Completion claim and proof preview | planned |
 | v2.12 | Final proof | planned |
 
@@ -41,7 +41,8 @@ current specifications or proof evidence.
 
 The current internal entry is the manifest-driven supervisor documented in
 `docs/runbooks/internal-supervisor.md`. It supports `/np status`, `/np send task`,
-`/np send repair`, `/np checkpoint`, `/np verify`, `/np gate`, `/np repair`, and `/np exit`.
+`/np send repair`, `/np checkpoint`, `/np verify`, `/np gate`, `/np repair`, `/np intake repair`,
+`/np reconcile repair`, and `/np exit`.
 Task, checkpoint, observation, verification, gate, repair, lease, delivery, hash, and meta files
 are process records. `verdict.json` and `ledger.json` remain proof truth, and this flow does not
 write them.
@@ -59,10 +60,9 @@ executed, or proof. Ownership is retained until operation and child settlement a
 
 ## Next capability
 
-Repair result intake and single reconciliation is the next capability. It is not implemented.
-The next work must admit a structured repair result through a controlled intake and perform one
-reconciliation pass without automatic repair execution, agent injection, evidence admission, or
-final proof.
+Bounded repair orchestration is the next capability. The completed intake and reconciliation path
+stops after one fresh gate; it does not create or send another repair packet, admit evidence, or
+produce final proof.
 
 ## Not implemented
 

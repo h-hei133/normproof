@@ -14,6 +14,7 @@ import {
   installShutdownSignalHandlers
 } from "./session-lifecycle/shutdown.js";
 import { isProcessDefinitelyAbsent } from "./session-lifecycle/lease.js";
+import { confirmControlOwnership, isRunMutatingControl } from "./session-lifecycle/live-ownership.js";
 import {
   DEFAULT_CONTROL_OPERATION_SETTLEMENT_MS,
   validateControlOperationSettlementMs
@@ -285,6 +286,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     if (childProcessId === undefined) {
       inputClosed = true;
       removeSignalHandlers();
+      removeStdinLifecycleObserver();
       session = markLaunchFailed(session, error.message);
       settle(session);
       rl?.close();
@@ -317,14 +319,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
         writeLine(options.io.output, message);
         return;
       }
-      const mutatesRun = classified.command === "/np" && (
-        controlName === "checkpoint" ||
-        controlName === "verify" ||
-        controlName === "gate" ||
-        controlName === "repair" ||
-        (controlName === "send" &&
-          (classified.args[1] === "task" || classified.args[1] === "repair"))
-      );
+      const mutatesRun = classified.command === "/np" && isRunMutatingControl(classified.args);
       const operationGate: { resolve: (() => void) | null } = { resolve: null };
       if (mutatesRun) {
         activeControlOperation = new Promise<void>((resolve) => {
@@ -332,6 +327,23 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
         });
       }
       try {
+        if (mutatesRun) {
+          const ownership = await confirmControlOwnership({
+            runRoot: session.runRoot ?? options.runRoot ?? null,
+            ownership: options.deliveryOwnership
+          });
+          if (ownership.status === "failed") {
+            const message = [
+              "normproof control failed",
+              `reason=${ownership.failure.reason}`,
+              `message=${ownership.failure.message}`,
+              "note=ownership failure occurs before process-record mutation; not proof truth"
+            ].join("\n");
+            session = recordControlMessage(session, message);
+            writeLine(options.io.output, message);
+            return;
+          }
+        }
         const actionResults = await executeControlAction(session, classified, {
           workspaceRoot: options.workspaceRoot,
           runRoot: options.runRoot,

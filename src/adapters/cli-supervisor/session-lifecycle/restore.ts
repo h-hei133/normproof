@@ -5,6 +5,10 @@ import { loadStoredTaskRecord } from "../../../runtime/agent-task/task-store.js"
 import { loadCheckpointRecordsOrdered } from "../../../runtime/checkpoint/checkpoint-store.js";
 import { loadStoredVerificationResults } from "../../../runtime/verification/verification-store.js";
 import { loadBoundDeliveryRecords } from "../../../runtime/agent-delivery/delivery-store.js";
+import {
+  loadRepairReconciliation,
+  loadRepairResultRecords
+} from "../../../runtime/agent-reconciliation/index.js";
 import type { SessionProcessProjection } from "../session.js";
 
 export type RestoreSessionProjectionResult =
@@ -118,7 +122,35 @@ export async function restoreSessionProjection(input: {
   const latestRepair = repairs.records.at(-1);
   const deliveries = await loadBoundDeliveryRecords(input.runRoot, input.runId);
   if (deliveries.status !== "ok") return deliveries;
+  const repairResults = await loadRepairResultRecords(input.runRoot, input.runId);
+  if (repairResults.status !== "ok") return repairResults;
+  for (const result of repairResults.records) {
+    const delivery = deliveries.records.find(
+      (record) => record.attempt.deliveryId === result.meta.sourceDeliveryId
+    );
+    if (
+      !delivery ||
+      delivery.outcome !== "sent" ||
+      delivery.attempt.packetType !== "repair" ||
+      delivery.attempt.packetId !== result.meta.repairPacketId ||
+      delivery.attempt.packetHash !== result.meta.repairPacketHash
+    ) {
+      return {
+        status: "failed",
+        reason: "repair_result_delivery_mismatch",
+        message: "stored repair result does not bind to a canonical sent delivery"
+      };
+    }
+  }
   const latestDelivery = deliveries.records.at(-1);
+  const latestRepairResult = repairResults.records.at(-1);
+  const latestReconciliation = latestRepairResult === undefined
+    ? null
+    : await loadRepairReconciliation({
+        runRoot: input.runRoot,
+        resultRecordId: latestRepairResult.meta.resultRecordId
+      });
+  if (latestReconciliation?.status === "failed") return latestReconciliation;
   return {
     status: "ok",
     projection: {
@@ -135,6 +167,17 @@ export async function restoreSessionProjection(input: {
       lastVerificationId: latestVerification?.meta.commandId ?? null,
       lastGateStatus: gate.status === "ok" ? gate.record.packet.status : null,
       lastRepairPacketId: latestRepair?.packet.repairPacketId ?? null,
+      lastRepairResultRecordId: latestRepairResult?.meta.resultRecordId ?? null,
+      lastReconciliationStatus:
+        latestReconciliation?.status === "ok" ? latestReconciliation.record.status : null,
+      lastReconciliationCheckpointId:
+        latestReconciliation?.status === "ok"
+          ? latestReconciliation.record.postRepairCheckpointId
+          : null,
+      lastReconciliationGateStatus:
+        latestReconciliation?.status === "ok"
+          ? latestReconciliation.record.resultingGateStatus
+          : null,
       lastDeliveryId: latestDelivery?.attempt.deliveryId ?? null,
       lastDeliveryPacketType: latestDelivery?.attempt.packetType ?? null,
       lastDeliveryStatus: latestDelivery?.outcome ?? null,

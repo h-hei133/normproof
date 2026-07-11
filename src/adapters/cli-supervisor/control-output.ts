@@ -3,11 +3,13 @@ import type { StoreRepairPacketResult } from "../../runtime/agent-repair/index.j
 import type { CreateStoredCheckpointResult } from "../../runtime/checkpoint/index.js";
 import type { RunVerificationResult } from "../../runtime/verification/index.js";
 import type { PacketSendResult } from "./packet-delivery/send.js";
+import type { StoreRepairResultResult } from "../../runtime/agent-reconciliation/index.js";
+import type { ReconcileRepairResult } from "../../runtime/agent-reconciliation/index.js";
 import type { SupervisorSession } from "./session.js";
 import { formatVerificationAliases } from "./verification-control/aliases.js";
 
 export const SUPPORTED_COMMANDS =
-  "/np status, /np checkpoint, /np verify <commandId>, /np gate, /np repair, /np send task, /np send repair, /np exit";
+  "/np status, /np checkpoint, /np verify <commandId>, /np gate, /np repair, /np send task, /np send repair, /np intake repair <deliveryId> <result-file>, /np reconcile repair <result-record-id>, /np exit";
 
 export type ControlOutputError =
   | "unknown_empty"
@@ -68,6 +70,10 @@ export function renderStatus(session: SupervisorSession): string {
     `lastVerificationId=${session.lastVerificationId ?? "none"}`,
     `lastGateStatus=${session.lastGateStatus ?? "none"}`,
     `lastRepairPacketId=${session.lastRepairPacketId ?? "none"}`,
+    `lastRepairResultRecordId=${session.lastRepairResultRecordId ?? "none"}`,
+    `lastReconciliationStatus=${session.lastReconciliationStatus ?? "none"}`,
+    `lastReconciliationCheckpointId=${session.lastReconciliationCheckpointId ?? "none"}`,
+    `lastReconciliationGateStatus=${session.lastReconciliationGateStatus ?? "none"}`,
     `lastDeliveryId=${session.lastDeliveryId ?? "none"}`,
     `lastDeliveryPacketType=${session.lastDeliveryPacketType ?? "none"}`,
     `lastDeliveryStatus=${session.lastDeliveryStatus ?? "none"}`,
@@ -81,6 +87,20 @@ export function renderStatus(session: SupervisorSession): string {
       ? "note=current child input is uncertain and quarantined; partial packet input cannot be ruled out; only status and exit remain available; not proof truth"
       : "note=session state and delivery records are process records; delivery status is not proof and not agent acknowledgement"
   ].join("\n");
+}
+
+export function renderRepairIntakeResult(result: StoreRepairResultResult): string {
+  if (result.status !== "ok") {
+    return ["normproof repair result intake failed", `reason=${result.reason}`, `message=${result.message}`, "note=repair result is a process claim, not proof truth"].join("\n");
+  }
+  return ["normproof repair result intake stored", `resultRecordId=${result.record.meta.resultRecordId}`, `deliveryId=${result.record.meta.sourceDeliveryId}`, `reused=${result.reused}`, "proofEvidence=false", "note=repair result is an agent claim and process record, not proof truth"].join("\n");
+}
+
+export function renderRepairReconciliationResult(result: ReconcileRepairResult): string {
+  if (result.status !== "ok") {
+    return ["normproof repair reconciliation failed", `reason=${result.reason}`, `message=${result.message}`, "note=reconciliation is a process record, not proof truth"].join("\n");
+  }
+  return ["normproof repair reconciliation stored", `reconciliationId=${result.record.reconciliationId}`, `status=${result.record.status}`, `postRepairCheckpointId=${result.record.postRepairCheckpointId}`, `resultingGateStatus=${result.record.resultingGateStatus}`, `reused=${result.reused}`, "proofEvidence=false", "note=one controlled reconciliation completed; no repair was created or sent automatically; not proof truth"].join("\n");
 }
 
 export function renderCheckpointResult(result: CreateStoredCheckpointResult): string {

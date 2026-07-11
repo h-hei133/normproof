@@ -26,6 +26,11 @@ Reusable semantics:
 
 Do not copy the old contract wholesale into v2. Adapt the semantics to current v2 packet, delivery, checkpoint, verification, gate, and workspace revision contracts.
 
+The current v2 implementation uses the existing `RepairResult` validator, canonical repair packet
+hash, bound sent delivery, repair checkpoint, allowlisted verification store, fresh gate builder,
+and claim-versus-observation separation. Its intake and reconciliation records stay process-only
+with false proof flags.
+
 ## Result Reconciliation Adapter
 
 Current source area:

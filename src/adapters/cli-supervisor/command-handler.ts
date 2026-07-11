@@ -2,6 +2,8 @@ import type { StoreGateResultResult } from "../../runtime/agent-gate/index.js";
 import type { StoreRepairPacketResult } from "../../runtime/agent-repair/index.js";
 import type { CreateStoredCheckpointResult } from "../../runtime/checkpoint/index.js";
 import type { RunVerificationResult } from "../../runtime/verification/index.js";
+import type { StoreRepairResultResult } from "../../runtime/agent-reconciliation/index.js";
+import type { ReconcileRepairResult } from "../../runtime/agent-reconciliation/index.js";
 import {
   renderCheckpointResult,
   renderControlError,
@@ -9,6 +11,8 @@ import {
   renderGateResult,
   renderPacketSendResult,
   renderRepairResult,
+  renderRepairIntakeResult,
+  renderRepairReconciliationResult,
   renderStatus,
   renderUnknownCommand,
   renderVerificationResult
@@ -20,6 +24,8 @@ import {
   recordDeliveryResult,
   recordGateResult,
   recordRepairResult,
+  recordRepairIntake,
+  recordRepairReconciliation,
   recordStoredCheckpoint,
   recordVerification,
   type SupervisorSession
@@ -38,6 +44,8 @@ export type ControlCommandOptions = {
   gateResult?: StoreGateResultResult;
   repairResult?: StoreRepairPacketResult;
   deliveryResult?: import("./packet-delivery/send.js").PacketSendResult;
+  repairIntakeResult?: StoreRepairResultResult;
+  reconciliationResult?: ReconcileRepairResult;
   verificationConfigured?: boolean;
 };
 
@@ -111,6 +119,30 @@ export function handleControlCommand(
     const next =
       result.status === "ok" ? recordRepairResult(session, result) : session;
     return response(next, renderRepairResult(result));
+  }
+
+  if (control.command === "/np" && control.args[0] === "intake") {
+    if (control.args[1] !== "repair" || control.args.length !== 4) {
+      return response(session, renderUnknownCommand(commandLine));
+    }
+    const result = options.repairIntakeResult;
+    if (!result) return response(session, renderControlError("repair_result_missing"));
+    const next = result.status === "ok" ? recordRepairIntake(session, result.record.meta.resultRecordId) : session;
+    return response(next, renderRepairIntakeResult(result));
+  }
+
+  if (control.command === "/np" && control.args[0] === "reconcile") {
+    if (control.args[1] !== "repair" || control.args.length !== 3) return response(session, renderUnknownCommand(commandLine));
+    const result = options.reconciliationResult;
+    if (!result) return response(session, renderControlError("repair_result_missing"));
+    const next = result.status === "ok"
+      ? recordRepairReconciliation(session, {
+          status: result.record.status,
+          checkpointId: result.record.postRepairCheckpointId,
+          gateStatus: result.record.resultingGateStatus
+        })
+      : session;
+    return response(next, renderRepairReconciliationResult(result));
   }
 
   if (control.command === "/np" && control.args[0] === "send") {

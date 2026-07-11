@@ -17,6 +17,12 @@ import {
   type RunVerificationResult,
   type VerificationAllowlist
 } from "../../runtime/verification/index.js";
+import {
+  storeRepairResult,
+  reconcileRepairResult,
+  type ReconcileRepairResult,
+  type StoreRepairResultResult
+} from "../../runtime/agent-reconciliation/index.js";
 import type { ControlInputClass } from "./input-classifier.js";
 import type { SupervisorSession } from "./session.js";
 import { sendPacketToChild, type PacketSendResult } from "./packet-delivery/send.js";
@@ -24,6 +30,7 @@ import {
   resolveVerificationAlias,
   type VerificationCommandAlias
 } from "./verification-control/aliases.js";
+import { readRepairResultFile } from "./repair-result/file-reader.js";
 
 export type VerificationConfig = {
   allowlist: VerificationAllowlist;
@@ -51,6 +58,8 @@ export type ControlActionResults = {
   gateResult?: StoreGateResultResult;
   repairResult?: StoreRepairPacketResult;
   deliveryResult?: PacketSendResult;
+  repairIntakeResult?: StoreRepairResultResult;
+  reconciliationResult?: ReconcileRepairResult;
   verificationConfigured: boolean;
 };
 
@@ -179,6 +188,72 @@ export async function executeControlAction(
         runId: session.runId,
         runRoot,
         workspaceRoot
+      });
+    }
+  }
+
+  if (
+    control.command === "/np" &&
+    control.args[0] === "intake" &&
+    control.args[1] === "repair" &&
+    control.args.length === 4
+  ) {
+    if (!workspaceRoot || !runRoot) {
+      results.repairIntakeResult = {
+        status: "failed",
+        reason: "workspace_root_missing",
+        message: "workspaceRoot is required for repair result intake",
+        proofEvidence: false
+      };
+    } else {
+      const source = await readRepairResultFile({
+        workspaceRoot,
+        relativePath: control.args[3]!,
+        pathPolicy: options.pathPolicy
+      });
+      if (source.status !== "ok") {
+        results.repairIntakeResult = {
+          status: "failed",
+          reason: source.reason,
+          message: source.message,
+          proofEvidence: false
+        };
+      } else {
+        results.repairIntakeResult = await storeRepairResult({
+          runRoot,
+          runId: session.runId,
+          sessionId: session.sessionId,
+          deliveryId: control.args[2]!,
+          result: source.result,
+          sourceFileHash: source.sourceFileHash
+        });
+      }
+    }
+  }
+
+  if (
+    control.command === "/np" &&
+    control.args[0] === "reconcile" &&
+    control.args[1] === "repair" &&
+    control.args.length === 3
+  ) {
+    if (!workspaceRoot || !runRoot || !options.taskManifestHash || !options.verification) {
+      results.reconciliationResult = {
+        status: "failed",
+        reason: "reconciliation_not_configured",
+        message: "workspace, manifest hash, and verification configuration are required for reconciliation",
+        proofEvidence: false
+      };
+    } else {
+      results.reconciliationResult = await reconcileRepairResult({
+        runRoot,
+        workspaceRoot,
+        runId: session.runId,
+        resultRecordId: control.args[2]!,
+        taskManifestHash: options.taskManifestHash,
+        pathPolicy: options.pathPolicy,
+        allowlist: options.verification.allowlist,
+        requiredEvidenceIds: options.verification.requiredEvidenceIds
       });
     }
   }

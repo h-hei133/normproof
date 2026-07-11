@@ -54,6 +54,8 @@ Implemented controls:
 - `/np verify <command-id-or-alias>`
 - `/np gate`
 - `/np repair`
+- `/np intake repair <delivery-id> <result-file>`
+- `/np reconcile repair <result-record-id>`
 - `/np exit`
 
 The supervisor owns only the direct child and uses a line-oriented, pipe-based interface. Full
@@ -75,6 +77,8 @@ gate/<gate-id>.meta.json
 repair/<repair-packet-id>.json
 repair/<repair-packet-id>.meta.json
 delivery/<delivery-id>/{attempt.json,result.json}
+repair-result/<result-record-id>.{json,meta.json}
+reconciliation/<result-record-id>.json
 ```
 
 Records are validated before use, bound to run/session/checkpoint/workspace state, ordered
@@ -95,6 +99,12 @@ Unknown writes quarantine the current child to status and exit only. They are no
 acknowledged, executed, or proof, and cannot be blindly retried in that child session. These
 process records are not proof evidence or proof truth.
 
+Repair result intake accepts one repair result only from a canonical sent repair delivery. Its
+claim is bound to the repair packet, target checkpoint, session, source file hash, and canonical
+packet hash. One single reconciliation then creates a repair checkpoint, runs deterministic allowlisted
+verification, builds a fresh gate, and stores a non-proof record. It stops without creating or
+sending another repair packet.
+
 ## Compatibility surfaces
 
 The project-development capability map at
@@ -111,8 +121,7 @@ proof truth artifacts.
 
 The supervisor does not implement:
 
- - Repair result intake or single reconciliation;
-- automatic repair execution or a repair loop;
+- automatic repair execution or bounded repair orchestration;
 - completion-claim handling;
 - evidence admission or self-directed execution;
 - proof preview as a terminal result;

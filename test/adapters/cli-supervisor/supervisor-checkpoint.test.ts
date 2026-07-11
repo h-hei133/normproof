@@ -164,6 +164,36 @@ describe("cli-supervisor stored checkpoints", () => {
     attached.dispose();
   }, 20000);
 
+  it("fails durable ownership before checkpoint storage writes a process record", async () => {
+    const workspace = await createGitWorkspace();
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const collected = collect(output);
+    const runRoot = join(workspace, ".normproof", "runs", "run_ownership_missing");
+    const attached = attachSupervisor({
+      agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
+      sessionId: "session_ownership_missing",
+      runId: "run_ownership_missing",
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: MANIFEST_HASH,
+      deliveryOwnership: {
+        runId: "run_ownership_missing",
+        sessionId: "session_ownership_missing",
+        leaseToken: "0".repeat(64),
+        childProcessId: process.pid
+      },
+      io: { input, output }
+    });
+
+    await waitFor(() => collected.text().includes("echo-agent ready"));
+    await attached.writeUserLine("/np checkpoint");
+    await waitFor(() => collected.text().includes("lease_missing"));
+    expect(existsSync(runRoot)).toBe(false);
+    expect(attached.getSession().checkpointCount).toBe(0);
+    attached.dispose();
+  }, 20000);
+
   it("renders a controlled storage failure and continues serialized command processing", async () => {
     const workspace = await createGitWorkspace();
     const runRoot = join(workspace, ".normproof", "runs", "run_storage_failure");

@@ -47,6 +47,8 @@ The current control commands are:
 - `/np verify <command-id-or-alias>`
 - `/np gate`
 - `/np repair`
+- `/np intake repair <delivery-id> <result-file>`
+- `/np reconcile repair <result-record-id>`
 - `/np exit`
 
 At startup and in status output, allowlisted verification commands are displayed as numeric aliases. For example, `/np verify 1` resolves to the first deterministic command id. Numeric aliases are adapter-only: runtime calls and stored task, verification, gate, and repair records retain full deterministic ids.
@@ -77,9 +79,9 @@ Elapsed time alone is not sufficient for recovery, and ownership from another ho
 
 ## Durable status restoration
 
-Reattaching to the same manifest validates the stored task record, checkpoints, verification results, gate result, repair packets, and delivery records before child spawn. Delivery history is rebound to canonical task and repair packets during loading and restoration. Invalid, partial, stale, cross-run, cross-session, cross-manifest, or inconsistent bindings fail closed.
+Reattaching to the same manifest validates the stored task record, checkpoints, verification results, gate result, repair packets, delivery records, repair-result records, and reconciliation records before child spawn. Delivery history is rebound to canonical task and repair packets during loading and restoration. Invalid, partial, stale, cross-run, cross-session, cross-manifest, or inconsistent bindings fail closed.
 
-The restored status includes checkpoint count, latest checkpoint, latest verification command, latest gate status, latest repair packet, and latest valid bound delivery summary. Restoration reads verification pointer metadata without loading stdout or stderr bodies and does not rewrite stored records.
+The restored status includes checkpoint count, latest checkpoint, latest verification command, latest gate status, latest repair packet, latest accepted repair result, reconciliation status, post-repair checkpoint, resulting gate, and latest valid bound delivery summary. Restoration reads verification pointer metadata without loading stdout or stderr bodies and does not rewrite stored records.
 
 ## Verification and gates
 
@@ -88,6 +90,22 @@ The restored status includes checkpoint count, latest checkpoint, latest verific
 Missing, invalid, stale, or inconsistent records do not become successful results. Gate status is a process decision for the supervised workflow; it is not terminal proof truth.
 
 `/np repair` may store a repair packet only when the latest gate requires repair. The packet remains a supervisor-side process record. `/np send repair` separately checks the latest gate, checkpoint, workspace revision, and repair bindings; stale or superseded repairs cannot be sent.
+
+## Repair result intake and one reconciliation
+
+`/np intake repair <delivery-id> <result-file>` accepts only a bounded regular result file under
+the workspace. The path is relative and physically contained; absolute, traversing, symlinked,
+missing, directory, oversized, malformed, or unbound files fail closed. Intake requires one
+canonical sent repair delivery, its bound repair packet and hash, matching run and target
+checkpoint, and supported non-duplicate instruction kinds. The result remains an agent claim and
+process record, never proof evidence or proof truth.
+
+`/np reconcile repair <result-record-id>` performs one controlled pass: it creates a repair
+checkpoint, runs only the deterministic allowlisted verification required by the repair and
+manifest, builds a new gate, and stores a reconciliation record. The agent claim does not select
+commands or observations. A `continue_allowed` gate becomes `accepted_for_next_decision`; a
+`repair_required` gate becomes `needs_repair`. The command stops there: it does not create, send,
+or execute another repair packet.
 
 ## Explicit packet delivery
 
@@ -107,9 +125,7 @@ Canonical JSON packets remain packet truth. Controlled task and repair delivery 
 
 Automatic repair execution is not implemented.
 
-Repair result intake is not implemented.
-
-Post-work reconciliation is not implemented.
+Bounded repair orchestration is not implemented.
 
 Completion claim handling is not implemented.
 
@@ -119,4 +135,4 @@ Final proof is not implemented.
 
 The supervisor does not write `verdict.json` or `ledger.json`. `verdict.json` and `ledger.json` remain proof-owned truth artifacts. Task records, session state, leases, checkpoints, observations, verification results, gate results, repair packets, hashes, meta files, agent output, and dogfood records are process records or diagnostics, not proof evidence or proof truth.
 
-The completed internal session is recorded at `docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md`. The explicit delivery session is recorded at `docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md`. The lifecycle settlement exercise is recorded at `docs/dogfood/runs/2026-07-11-delivery-lifecycle-settlement.md`. The next capability direction is repair result intake and single reconciliation.
+The completed internal session is recorded at `docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md`. The explicit delivery session is recorded at `docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md`. The lifecycle settlement exercise is recorded at `docs/dogfood/runs/2026-07-11-delivery-lifecycle-settlement.md`. The repair-result intake and single-reconciliation session is recorded at `docs/dogfood/runs/2026-07-12-repair-result-reconciliation.md`. The next capability direction is bounded repair orchestration.

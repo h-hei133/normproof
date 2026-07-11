@@ -166,11 +166,13 @@ describe("cli-supervisor shell", () => {
       }
     }
 
+    const spawnedChildren: FakeChild[] = [];
     const attached = attachSupervisor({
       agentCommand: ["fake-agent"],
       io: { input, output },
       spawnAgent: () => {
         const child = new FakeChild();
+        spawnedChildren.push(child);
         queueMicrotask(() => {
           child.emit("error", new Error("spawn ENOENT"));
         });
@@ -183,6 +185,7 @@ describe("cli-supervisor shell", () => {
     expect(session.lastError).toContain("spawn ENOENT");
     expect(collected.text()).toContain("agent error");
     expect(session.proofArtifactsWritten).toBe(false);
+    expect(spawnedChildren[0]?.stdin.listenerCount("error")).toBe(0);
     attached.dispose();
   });
 
