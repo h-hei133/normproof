@@ -130,6 +130,26 @@ describe("cli-supervisor shell", () => {
     attached.dispose();
   });
 
+  it("rejects an invalid operation settlement interval before child spawn", async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const collected = collect(output);
+    let spawned = false;
+    const attached = attachSupervisor({
+      agentCommand: ["fake-agent"],
+      io: { input, output },
+      controlOperationSettlementMs: 0,
+      spawnAgent: () => {
+        spawned = true;
+        throw new Error("must not spawn");
+      }
+    });
+
+    expect((await attached.wait()).status).toBe("failed");
+    expect(spawned).toBe(false);
+    expect(collected.text()).toContain("configuration failed");
+  });
+
   it("handles spawn error events without writing proof artifacts", async () => {
     const input = new PassThrough();
     const output = new PassThrough();
@@ -231,5 +251,40 @@ describe("cli-supervisor shell", () => {
     expect(current.lastError).toContain("spawn ENOENT");
     expect(current.status).not.toBe("exited");
     attached.dispose();
+  });
+
+  it("keeps the stdin lifecycle observer through disposal until final child settlement", async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const collected = collect(output);
+    class FakeChild extends EventEmitter {
+      stdin = new PassThrough();
+      stdout = new PassThrough();
+      stderr = new PassThrough();
+      killed = false;
+      kill(): boolean {
+        this.killed = true;
+        return true;
+      }
+    }
+    const fakeChild = new FakeChild();
+    const attached = attachSupervisor({
+      agentCommand: ["fake-agent"],
+      io: { input, output },
+      spawnAgent: () => fakeChild as unknown as ChildProcessWithoutNullStreams
+    });
+
+    expect(fakeChild.stdin.listenerCount("error")).toBe(1);
+    attached.dispose();
+    attached.dispose();
+    expect(fakeChild.stdin.listenerCount("error")).toBe(1);
+
+    fakeChild.stdin.emit("error", new Error("late packet body must not appear"));
+    expect(collected.text()).toContain("normproof child input error:");
+    expect(collected.text()).not.toContain("packet body");
+
+    fakeChild.emit("close", 0, null);
+    await attached.wait();
+    expect(fakeChild.stdin.listenerCount("error")).toBe(0);
   });
 });

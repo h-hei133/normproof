@@ -1,9 +1,10 @@
+import { EventEmitter } from "node:events";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { chmod, mkdtemp, mkdir, readFile, readdir, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { PassThrough } from "node:stream";
-import { execFile } from "node:child_process";
+import { PassThrough, type Writable } from "node:stream";
+import { execFile, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import type {
@@ -21,6 +22,8 @@ import {
 } from "../../../src/adapters/cli-supervisor/internal-attach/task-input.js";
 import { createSession, type SupervisorSession } from "../../../src/adapters/cli-supervisor/session.js";
 import { attachSupervisor } from "../../../src/adapters/cli-supervisor/supervisor.js";
+import { sendPacketToChild } from "../../../src/adapters/cli-supervisor/packet-delivery/send.js";
+import { loadDeliveryRecords } from "../../../src/runtime/agent-delivery/index.js";
 import {
   acquireSessionLease,
   releaseSessionLease
@@ -758,6 +761,100 @@ describe("internal v2 attach entry", () => {
     expect(
       existsSync(join(workspace, ".normproof", "runs", "run_operation_unconfirmed", "session-lease.json"))
     ).toBe(true);
+    let secondSpawned = false;
+    const second = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["second-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: (options) => {
+        secondSpawned = true;
+        return attachedFor(options);
+      }
+    });
+    expect(second).toMatchObject({ status: "failed", reason: "run_in_use" });
+    expect(secondSpawned).toBe(false);
+  });
+
+  it("holds ownership through an active delivery and rejects post-release delivery before a new attempt", async () => {
+    const { workspace, manifestPath } = await fixture({ taskId: "run_delivery_settlement" });
+    let markWriteStarted!: () => void;
+    const writeStarted = new Promise<void>((resolve) => {
+      markWriteStarted = resolve;
+    });
+    const stdin = new EventEmitter() as Writable;
+    Object.assign(stdin, {
+      destroyed: false,
+      writableEnded: false,
+      writable: true,
+      write: () => {
+        markWriteStarted();
+        return false;
+      },
+      end: () => undefined
+    });
+    class FakeChild extends EventEmitter {
+      stdin = stdin;
+      stdout = new PassThrough();
+      stderr = new PassThrough();
+      pid = process.pid;
+      killed = false;
+      kill(): boolean {
+        this.killed = true;
+        return true;
+      }
+    }
+    const child = new FakeChild();
+    let ownership: NonNullable<AttachSupervisorOptions["deliveryOwnership"]> | undefined;
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: (options) => {
+        ownership = options.deliveryOwnership;
+        return attachSupervisor({
+          ...options,
+          spawnAgent: () => child as unknown as ChildProcessWithoutNullStreams,
+          writeDeadlineMs: 1_000
+        });
+      }
+    });
+    expect(started.status).toBe("ok");
+    if (started.status !== "ok" || ownership === undefined) return;
+
+    const leasePath = join(workspace, ".normproof", "runs", "run_delivery_settlement", "session-lease.json");
+    const sending = started.attached.writeUserLine("/np send task");
+    await writeStarted;
+    expect(existsSync(leasePath)).toBe(true);
+    expect(await loadDeliveryRecords(started.taskInput.runRoot, started.taskInput.runId)).toMatchObject({
+      status: "ok",
+      records: [{ outcome: "unknown" }]
+    });
+
+    child.emit("close", 0, null);
+    await sending;
+    const final = await started.attached.wait();
+    expect(final.ownershipCleanupStatus).toBe("released");
+    expect(existsSync(leasePath)).toBe(false);
+    const beforePostRelease = await loadDeliveryRecords(started.taskInput.runRoot, started.taskInput.runId);
+    expect(beforePostRelease.status).toBe("ok");
+    if (beforePostRelease.status !== "ok") return;
+
+    const postRelease = await sendPacketToChild({
+      packetType: "task",
+      session: final,
+      runRoot: started.taskInput.runRoot,
+      workspaceRoot: started.taskInput.workspaceRoot,
+      manifestHash: started.taskInput.manifestHash,
+      ownership,
+      stdin,
+      childInputAvailable: true
+    });
+    expect(postRelease).toMatchObject({ status: "failed", reason: "lease_missing" });
+    expect(await loadDeliveryRecords(started.taskInput.runRoot, started.taskInput.runId)).toEqual(
+      beforePostRelease
+    );
+    started.attached.dispose();
+    started.attached.dispose();
   });
 
   it("converts a rejected wait into a controlled failure and releases an absent child", async () => {

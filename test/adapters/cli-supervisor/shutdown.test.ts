@@ -10,6 +10,11 @@ import {
   createShutdownController,
   type ShutdownOutcome
 } from "../../../src/adapters/cli-supervisor/session-lifecycle/shutdown.js";
+import {
+  DEFAULT_CONTROL_OPERATION_SETTLEMENT_MS,
+  MAX_CONTROL_OPERATION_SETTLEMENT_MS,
+  validateControlOperationSettlementMs
+} from "../../../src/adapters/cli-supervisor/session-lifecycle/operation-settlement.js";
 import { startInternalAttach } from "../../../src/adapters/cli-supervisor/internal-attach/session-start.js";
 
 const execFileAsync = promisify(execFile);
@@ -98,6 +103,13 @@ async function internalFixture(signal: "SIGINT" | "SIGTERM") {
 }
 
 describe("controlled supervisor shutdown", () => {
+  it("validates the internal control operation settlement interval", () => {
+    expect(validateControlOperationSettlementMs()).toBe(DEFAULT_CONTROL_OPERATION_SETTLEMENT_MS);
+    expect(validateControlOperationSettlementMs(25)).toBe(25);
+    for (const value of [0, -1, 1.5, Infinity, NaN, Number.MAX_SAFE_INTEGER + 1, MAX_CONTROL_OPERATION_SETTLEMENT_MS + 1]) {
+      expect(() => validateControlOperationSettlementMs(value)).toThrow();
+    }
+  });
   it("settles normally when the child exits after stdin close", async () => {
     const f = controllerFixture({
       onCloseInput: (notify) => queueMicrotask(() => notify(0, null))

@@ -14,6 +14,10 @@ import {
   installShutdownSignalHandlers
 } from "./session-lifecycle/shutdown.js";
 import { isProcessDefinitelyAbsent } from "./session-lifecycle/lease.js";
+import {
+  DEFAULT_CONTROL_OPERATION_SETTLEMENT_MS,
+  validateControlOperationSettlementMs
+} from "./session-lifecycle/operation-settlement.js";
 import { buildVerificationAliases } from "./verification-control/aliases.js";
 import {
   renderControlError
@@ -124,12 +128,11 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   let settled = false;
   let disposed = false;
   let childInputFailed = false;
-  let childInputDiagnostic: string | null = null;
   let chain: Promise<void> = Promise.resolve();
   let activeControlOperation: Promise<void> | null = null;
   let rl: Interface | null = null;
   const childSettlement = new AbortController();
-  const controlOperationSettlementMs = options.controlOperationSettlementMs ?? 1_000;
+  let controlOperationSettlementMs = DEFAULT_CONTROL_OPERATION_SETTLEMENT_MS;
 
   const removeStdinLifecycleObserver = (): void => {
     if (child?.stdin) {
@@ -141,11 +144,10 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     // Settled delivery outcomes remain immutable; no resend and no automatic shutdown.
     if (childInputFailed) return;
     childInputFailed = true;
-    const compact = String(error.message ?? error).replace(/\s+/g, " ").slice(0, 160);
-    childInputDiagnostic = compact;
+    void error;
     writeLine(
       errorOutput,
-      `normproof child input error: ${compact}; child input unavailable; not proof truth`
+      "normproof child input error: stream_error; child input unavailable; not proof truth"
     );
   };
 
@@ -172,6 +174,24 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     session = next;
     resolveWait(session);
   };
+
+  try {
+    controlOperationSettlementMs = validateControlOperationSettlementMs(
+      options.controlOperationSettlementMs
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    session = markLaunchFailed(session, message);
+    writeLine(errorOutput, `normproof supervisor configuration failed: ${message}`);
+    settle(session);
+    return {
+      childProcessId: undefined,
+      getSession: () => session,
+      wait: async () => session,
+      writeUserLine: async () => undefined,
+      dispose: () => undefined
+    };
+  }
 
   try {
     child = spawnAgent(command, args, {
@@ -398,7 +418,6 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
       if (disposed) return;
       disposed = true;
       inputClosed = true;
-      removeStdinLifecycleObserver();
       shutdown.dispose();
       rl?.close();
     }

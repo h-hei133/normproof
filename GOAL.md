@@ -1,30 +1,29 @@
-# v2.8.2 Goal: Delivery Lifecycle Settlement
+# v2.8.3 Goal: Delivery Settlement Regression Closeout
 
-Current task: close the remaining child-input and ownership settlement gaps before repair result intake.
+Current task: close the remaining delivery settlement regression gaps before repair result intake.
 
 GOAL.md is immutable task input.
 Do not edit GOAL.md.
 Complete the stages strictly in order.
 After each stage passes its checks, read GOAL.md again before starting the next stage.
-Keep the work narrow and reuse existing lifecycle and delivery foundations.
+Keep the work narrow and reuse the existing supervisor, shutdown, lease, delivery, and fixture foundations.
 Commit only after every final check passes.
 
 ## Product outcome
 
-The completed delivery lifecycle must guarantee:
+The completed lifecycle must guarantee:
 
-active owned session
-→ one serialized control operation
-→ bounded packet write
-→ sent, failed, or unknown outcome
-→ completed or quarantined child-input state
-→ operation settlement
-→ child settlement
-→ ownership cleanup
+attached child
+→ lifecycle stdin observer remains active
+→ run-mutating control operation begins
+→ child settlement starts
+→ operation settles or remains unconfirmed
+→ ownership is released or retained correctly
+→ no run mutation occurs after ownership cleanup
 
-Ownership must not be released while a run-mutating control operation can still write process records.
+Starting disposal must not remove child-input protection before final child settlement.
 
-An unknown packet write must quarantine further input to the current child without changing the durable outcome to sent or failed.
+Committed integration tests must lock the ownership and delivery behavior previously observed during the lifecycle exercise.
 
 ## Naming and content restrictions
 
@@ -37,16 +36,17 @@ During implementation, do not introduce the following temporary development word
 - mvp
 - milestone or release numbers
 
-GOAL.md, release planning sections, required contract version fields, historical records, and existing stable paths are exempt.
+GOAL.md, release planning sections, required contract fields, historical records, and existing stable paths are exempt.
 
 Use stable capability names rather than milestone names.
-Do not rename existing stable paths solely to satisfy this task.
-Honor all existing structure and wording checks.
+Do not rename existing stable paths solely for this task.
+Honor existing structure and wording checks.
+Do not create temporary planning documents.
 
 ## Global boundaries
 
 - Preserve all public packet contracts and packet shapes.
-- Preserve existing task, repair, delivery attempt, and delivery result record shapes.
+- Preserve task, repair, delivery attempt, and delivery result record shapes.
 - Preserve the existing manifest parser.
 - Preserve RunInputs.
 - Preserve proof core and proof engine behavior.
@@ -60,16 +60,15 @@ Honor all existing structure and wording checks.
 - Do not add evidence admission.
 - Do not add final checkpoint or final proof.
 - Do not write verdict.json or ledger.json from the supervisor flow.
-- Do not treat packets, projections, leases, session state, delivery records, child writes, diagnostics, or child output as proof evidence.
+- Do not treat packets, projections, leases, delivery records, diagnostics, session state, or child output as proof evidence.
 - Do not add dependencies or package scripts.
 - Do not add a terminal package, server, daemon, database, editor integration, or network service.
-- Do not create another packet, delivery, lease, session, or shutdown format.
-- Do not duplicate packet validation, projection, canonical binding, lease validation, path safety, JSON storage, ordering, or shutdown helpers.
-- Do not build a general transaction, scheduler, process manager, or stream framework.
-- Keep adapters responsible for live child state, control serialization, lifecycle settlement, and presentation.
+- Do not create another packet, lease, session, shutdown, operation, or delivery format.
+- Do not duplicate existing lifecycle, lease, projection, canonical binding, path, JSON, ordering, or storage helpers.
+- Do not build a general transaction, process management, event management, or scheduling framework.
+- Keep adapters responsible for live child lifecycle, control settlement, stream observation, and presentation.
 - Keep runtime responsible for validated canonical records and delivery history.
 - Keep new files short, lowercase, stable, and kebab-case.
-- Do not create temporary planning documents.
 
 ## Allowed changes
 
@@ -88,7 +87,6 @@ Honor all existing structure and wording checks.
 - docs/architecture/current-implementation-system-map.md
 - docs/architecture/normproof-v2-plan/**
 - docs/runbooks/internal-supervisor.md
-- docs/dogfood/runs/**
 
 ## Do not modify
 
@@ -109,337 +107,259 @@ Honor all existing structure and wording checks.
 - norm-sources/**
 - examples/**
 - docs/releases/**
-- existing historical dogfood records
+- docs/dogfood/**
 - benchmark expectations
 
-## Stage 1: In-Flight Control Operation Settlement
+## Stage 1: Final-Settlement Stdin Observer
 
 Goals:
 
-- Prevent ownership cleanup while a control operation can still mutate run records.
-- Coordinate child settlement with the currently executing serialized control action.
-- Keep the mechanism narrow and local to the supervisor lifecycle.
+- Keep the child stdin lifecycle observer active until final child settlement.
+- Prevent disposal from reopening the late-error failure window.
+- Preserve immutable delivery outcomes.
 
 Requirements:
 
-- Reuse the existing serialized control command chain.
-- Track at most one active control operation for the attached session.
-- Treat checkpoint, verification, gate, repair creation, and packet delivery as run-mutating control operations.
-- Do not treat status or exit as run-mutating operations.
-- Register the active operation before invoking its adapter or runtime action.
-- Clear the active operation only after all action writes and session updates settle.
-- When child settlement begins:
-  - stop accepting new user input
-  - abort the active delivery write through the existing settlement signal
-  - allow the current operation a bounded interval to settle
-  - do not release ownership before the operation settles
-- If the operation settles within the bound, continue normal child settlement and ownership cleanup.
-- If the operation cannot be confirmed settled:
-  - return operation_settlement_unconfirmed
-  - retain ownership
-  - return a failed session and nonzero command status
-  - do not claim that run mutation has stopped
-- Do not start a second shutdown sequence.
-- Keep wait and dispose idempotent.
-- Do not allow process-record writes after successful ownership cleanup.
-- Preserve the existing command serialization order.
-- Do not add a general operation registry.
-
-Suggested ownership:
-
-- focused changes to supervisor.ts
-- focused changes to shutdown or session lifecycle helpers
-- one small helper only when it reduces lifecycle duplication
+- Do not remove the lifecycle stdin error observer when disposal merely begins.
+- Disposal must:
+  - become idempotent
+  - stop new user input
+  - request the existing controlled shutdown
+  - close the readline interface
+- Remove the stdin lifecycle observer only after the final shutdown outcome settles.
+- Remove the observer on a launch path only when no attached child lifecycle remains.
+- Keep the observer active while graceful close, normal termination, forced termination, operation settlement, or unconfirmed termination is pending.
+- A late stdin error after disposal begins but before child settlement must:
+  - remain handled
+  - produce bounded diagnostic output
+  - mark child input unavailable
+  - not crash the supervisor
+  - not alter an already stored sent, failed, or unknown delivery outcome
+  - not create result.json after an unknown attempt
+- Repeated dispose calls must not add or remove listeners more than once.
+- Final settlement must leave no lifecycle stdin error observer.
+- Preserve the existing write-specific listener behavior.
+- Do not automatically resend or change packet history.
 
 Required tests:
 
-- Child close during an active delivery waits for delivery settlement before cleanup.
-- Child close before attempt creation prevents a new attempt.
-- Child close after attempt creation permits the controlled failed or unknown outcome to settle before cleanup.
-- Confirmed operation settlement permits normal lease release.
-- Unconfirmed operation settlement retains the lease.
-- No process-record write occurs after lease release.
-- Repeated child close, exit, and dispose events start one settlement sequence.
-- Status remains available only while input has not entered quarantine.
-- Existing checkpoint, verification, gate, repair, and delivery order remains unchanged.
-
-Stage checks:
-
-- npm run typecheck
-- npm test -- test/adapters/cli-supervisor/
-- npm test -- test/runtime/agent-delivery/
-- npm test -- test/runtime/run-records/
-
-Stop after these checks pass.
-Read GOAL.md again before Stage 2.
-
-## Stage 2: Persistent Child Input Error Handling
-
-Goals:
-
-- Prevent late child-input errors from becoming unhandled process errors.
-- Keep delivery outcomes immutable after they settle.
-- Preserve diagnostic visibility without inventing a new durable truth surface.
-
-Requirements:
-
-- Install one lifecycle-level error observer on child stdin immediately after spawn.
-- Keep the observer active for the entire attached child lifecycle.
-- Remove it only after final child settlement and listener cleanup.
-- A write-specific error listener may coexist only when both listeners are safe and deterministic.
-- A late error after sent, failed, or unknown must not change the stored delivery outcome.
-- A late error after unknown must not create result.json.
-- A late error must not throw an unhandled EventEmitter error.
-- Record or display a compact diagnostic message without storing raw stream content.
-- Mark child input unavailable after a stdin error.
-- Abort any active packet write when the error occurs.
-- Do not automatically resend the packet.
-- Do not automatically execute shutdown unless existing lifecycle safety requires it.
-- Preserve existing child process error and close handling.
-- Keep diagnostics non-proof.
-
-Required tests:
-
-- A late stdin error after unknown does not crash.
-- A late stdin error after unknown does not create result.json.
-- A late stdin error does not rewrite unknown to failed.
-- A late stdin error after sent does not rewrite sent.
-- A stdin error during an active write produces one deterministic outcome.
-- The lifecycle observer and write-specific observer do not double-settle.
-- Listener cleanup leaves no stdin error observer after child settlement.
-- Diagnostic output contains no packet body, child output, or secret fixture.
+- Disposal begins while child remains alive and the stdin observer remains installed.
+- A late stdin error after disposal begins does not crash.
+- A late stdin error after disposal begins does not rewrite an unknown outcome.
+- A late stdin error after disposal begins does not rewrite a sent outcome.
+- Final child settlement removes the observer.
+- Repeated disposal performs one shutdown and one final listener cleanup.
+- Normal exit, signal exit, forced exit, and unconfirmed settlement preserve correct listener behavior.
+- Diagnostic output contains no packet body, child output, raw diff, or secret fixture.
 
 Stage checks:
 
 - npm run typecheck
 - npm test -- test/adapters/cli-supervisor/packet-send.test.ts
 - npm test -- test/adapters/cli-supervisor/supervisor-shell.test.ts
+- npm test -- test/adapters/cli-supervisor/shutdown.test.ts
 - npm test -- test/adapters/cli-supervisor/
-- npm test -- test/runtime/agent-delivery/
 
 Stop after these checks pass.
-Read GOAL.md again before Stage 3.
+Read GOAL.md again before Stage 2.
 
-## Stage 3: Unknown Session Quarantine
+## Stage 2: Ownership Settlement Integration Lock
 
 Goals:
 
-- Prevent new child input after an uncertain packet write.
-- Permit safe inspection and controlled exit.
-- Allow a later attached session to make a new explicit decision.
+- Commit an end-to-end regression test for active operation settlement and ownership cleanup.
+- Replace reliance on scratch exercise evidence for critical lifecycle guarantees.
+
+Use the real internal attach wrapper and existing deterministic local child fixtures.
 
 Requirements:
 
-- Add an in-memory child-input state with stable capability wording.
-- Keep this state separate from durable delivery records.
-- A newly attached session starts with child input available unless another lifecycle condition closes it.
-- Restoring an old unknown delivery record must not automatically quarantine the newly attached child.
-- A write_outcome_unknown result must quarantine the current child input immediately.
-- While quarantined, permit only:
-  - /np status
-  - /np exit
-- While quarantined, reject:
-  - ordinary agent input
-  - task send
-  - repair send
-  - checkpoint
-  - verification
-  - gate
-  - repair creation
-  - unknown control commands
-- Rejections must not write run records or child input.
-- Status output must show that current child input is uncertain and quarantined.
-- Status output must explain that partial packet input cannot be ruled out.
-- Exit must remain usable and must use the existing controlled shutdown path.
-- Do not automatically terminate the child when quarantine begins.
-- Do not clear quarantine within the same attached child session.
-- A later session may explicitly retry according to existing canonical history and session-scoped duplicate rules.
-- Do not alter delivery attempt or result record shapes.
+- Exercise the real sequence:
+  - acquire ownership
+  - attach child
+  - begin explicit packet delivery
+  - keep the child write in flight
+  - trigger child close or controlled shutdown
+  - observe the lease while the operation remains active
+  - settle the delivery operation
+  - observe final ownership cleanup
+- Confirm the lease remains present while the active run-mutating operation is unsettled.
+- Confirm ownership cleanup occurs only after the operation settles.
+- Confirm no process record is written after successful lease release.
+- Confirm a post-release packet send fails with lease_missing before attempt creation.
+- Confirm the delivery record count remains unchanged after post-release rejection.
+- Confirm operation_settlement_unconfirmed retains the lease.
+- Confirm a second attach is rejected while retained ownership remains.
+- Confirm normal operation settlement releases the lease.
+- Confirm wait, exit, child close, and dispose remain idempotent.
+- Use deterministic synchronization rather than arbitrary sleep where possible.
+- Do not depend on scratch files, external agents, network access, or machine-specific paths.
+- Remove all generated run data through test cleanup.
+
+Suggested location:
+
+- focused additions to internal-attach.test.ts
+- or one focused test file under test/adapters/cli-supervisor when separation improves clarity
 
 Required tests:
 
-- Unknown delivery quarantines the current session.
-- Ordinary input after unknown is not written to the child.
-- Another packet send after unknown is rejected before attempt creation.
-- Checkpoint, verification, gate, and repair commands after unknown write no records.
-- Status remains available after unknown.
-- Exit remains available after unknown.
-- Quarantine survives later child stream events within the same session.
-- Reattach restores the unknown delivery summary but starts with a usable new child input state.
-- A later session may explicitly retry the packet.
-- Quarantine state remains non-proof and is not stored as proof truth.
+- Active delivery blocks ownership cleanup until settlement.
+- Operation settlement releases ownership exactly once.
+- Unconfirmed operation settlement retains ownership.
+- Post-release send writes no attempt or result.
+- Retained ownership blocks another attach before child spawn.
+- Repeated settlement signals do not cause duplicate cleanup.
+- Test cleanup leaves no generated workspace data.
 
 Stage checks:
 
 - npm run typecheck
+- npm test -- test/adapters/cli-supervisor/internal-attach.test.ts
+- npm test -- test/adapters/cli-supervisor/shutdown.test.ts
 - npm test -- test/adapters/cli-supervisor/
 - npm test -- test/runtime/agent-delivery/
 - npm test -- test/runtime/run-records/
 
 Stop after these checks pass.
-Read GOAL.md again before Stage 4.
+Read GOAL.md again before Stage 3.
 
-## Stage 4: Projection Compatibility Lock
+## Stage 3: Projection Fixture Binding Lock
 
 Goals:
 
-- Treat current deterministic projection bytes as a durable compatibility surface.
-- Detect accidental formatting changes before they invalidate stored delivery history.
-
-Create stable fixtures under:
-
-- test/fixtures/agent-delivery/task-packet.json
-- test/fixtures/agent-delivery/task-projection.txt
-- test/fixtures/agent-delivery/repair-packet.json
-- test/fixtures/agent-delivery/repair-projection.txt
-- test/fixtures/agent-delivery/projection-hashes.json
+- Prove that committed projection fixtures are accepted by real canonical delivery binding.
+- Keep projection compatibility tests aligned with durable delivery restoration.
 
 Requirements:
 
-- Use validated canonical packets in the fixtures.
-- Required contract version fields are allowed.
-- Lock the complete projection bytes.
-- Lock the packet hash.
-- Lock the projection hash.
-- Lock the projection byte size.
-- Confirm exactly one trailing newline.
-- Confirm stable header text and canonical JSON formatting.
-- Confirm the fixture projections contain no task meta, repair meta, lease data, child output, raw diff, command output, or secrets.
-- Production projection builders must reproduce the fixtures exactly.
-- Do not add a format id to public packets.
-- Do not change current projection output in this task unless required to correct a proven defect.
-- Document that future projection changes require an explicit compatibility design rather than silently changing the builder.
-- Keep hashes as integrity checks, not authenticated proof.
+- Reuse the committed task and repair packet fixtures.
+- Reuse the committed packet hashes, projection hashes, and byte sizes.
+- Store validated canonical task data in a temporary run.
+- Create a task delivery attempt using the committed fixture values.
+- Load the attempt through loadBoundDeliveryRecords.
+- Confirm the task fixture delivery binds successfully.
+- Build the required checkpoint, gate, and repair storage needed for the repair fixture.
+- Create a repair delivery attempt using the committed fixture values.
+- Load the attempt through loadBoundDeliveryRecords.
+- Confirm the repair fixture delivery binds successfully.
+- Confirm attempt-only fixture records remain unknown.
+- Confirm a matching sent result remains sent after binding.
+- Confirm one changed fixture hash fails closed.
+- Confirm one changed fixture byte size fails closed.
+- Do not weaken existing packet or projection validation.
+- Do not alter current projection bytes.
+- Do not add a public projection format field.
+- Keep fixtures free of meta records, lease data, output, raw diff, and secrets.
 
 Required tests:
 
-- Task projection exactly equals the committed task projection fixture.
-- Repair projection exactly equals the committed repair projection fixture.
-- Task packet and projection hashes match the committed hash fixture.
-- Repair packet and projection hashes match the committed hash fixture.
-- Byte sizes match the committed hash fixture.
-- Any header, whitespace, field, or newline change fails the fixture test.
-- Canonical binding accepts the committed fixtures.
-- Projection fixtures contain no prohibited raw content.
+- Committed task fixture passes real stored canonical binding.
+- Committed repair fixture passes real stored canonical binding.
+- Fixture attempt-only outcome remains unknown.
+- Fixture sent outcome remains sent.
+- Changed packet hash fails closed.
+- Changed projection hash fails closed.
+- Changed byte size fails closed.
+- Production builders still reproduce all committed fixture bytes and hashes.
 
 Stage checks:
 
 - npm run typecheck
+- npm test -- test/runtime/agent-delivery/projection-fixtures.test.ts
+- npm test -- test/runtime/agent-delivery/delivery-binding.test.ts
 - npm test -- test/runtime/agent-delivery/
-- npm test -- test/contracts/v2-agent-protocol.test.ts
 - npm test -- test/structure.test.ts
 
 Stop after these checks pass.
-Read GOAL.md again before Stage 5.
+Read GOAL.md again before Stage 4.
 
-## Stage 5: Ownership Confirmation Alignment
+## Stage 4: Settlement Bound Validation
 
 Goals:
 
-- Align live ownership confirmation with lease acquisition semantics.
-- Keep the correction read-only and narrow.
+- Validate the internal control-operation settlement interval.
+- Keep shutdown timing finite and deterministic.
 
 Requirements:
 
-- Confirm the durable lease host name equals the current host during live ownership confirmation.
-- Return a specific host mismatch reason.
-- A host mismatch must prevent delivery before attempt creation.
-- Preserve all existing token, run, session, owner process, child marker, and child process checks.
-- Do not rewrite or refresh the lease.
-- Do not add an ownership bypass.
-- Keep another-host ownership fail closed.
+- Add one narrow validation helper for the internal operation settlement interval.
+- Require a finite positive safe integer.
+- Add a conservative hard internal ceiling.
+- Preserve the existing default unless a proven defect requires adjustment.
+- Do not expose a new CLI or public configuration option.
+- Validate before child spawn or before the value is first used.
+- Invalid values must fail in a controlled way.
+- Invalid values must not leave timers, listeners, child processes, leases, or run records.
+- Reuse the same validated value for every operation settlement wait in the session.
+- Keep child write deadline validation separate.
+- Do not build a general timeout configuration system.
 
 Required tests:
 
-- Matching host permits confirmation.
-- Another host fails live confirmation.
-- Host mismatch creates no delivery attempt.
-- Host confirmation performs no lease write.
-- Existing ownership confirmation tests remain valid.
+- Default value is accepted.
+- Positive value below the ceiling is accepted.
+- Zero, negative, fractional, infinite, NaN, unsafe, and oversized values are rejected.
+- Rejected configuration starts no child.
+- Rejected configuration leaves no timer or listener.
+- Valid operation timeout still produces operation_settlement_unconfirmed when work remains unsettled.
+- Existing shutdown timings remain unchanged.
 
 Stage checks:
 
 - npm run typecheck
-- npm test -- test/adapters/cli-supervisor/session-lease.test.ts
-- npm test -- test/adapters/cli-supervisor/packet-send-records.test.ts
+- npm test -- test/adapters/cli-supervisor/shutdown.test.ts
+- npm test -- test/adapters/cli-supervisor/supervisor-shell.test.ts
 - npm test -- test/adapters/cli-supervisor/
 
 Stop after these checks pass.
 Read GOAL.md again before documentation and final validation.
 
-## Lifecycle Exercise
-
-Run one controlled internal lifecycle exercise using a deterministic local child fixture.
-
-The exercise must demonstrate:
-
-- explicit task packet send begins
-- child input applies backpressure
-- write deadline produces unknown
-- the delivery remains attempt-only
-- current child input enters quarantine
-- ordinary input is rejected
-- another send is rejected
-- status remains available
-- exit remains available
-- a late stdin error is handled without process failure
-- ownership cleanup waits for the active control operation
-- no run record is written after lease release
-- a later attach restores unknown history without carrying the old quarantine
-- the later session can make a new explicit retry decision
-- no proof artifacts are written
-
-Create:
-
-- docs/dogfood/runs/2026-07-11-delivery-lifecycle-settlement.md
-
-The record must contain only actual observed results.
-Do not include raw packet bodies, raw child output, credentials, machine-specific paths, or local configuration.
-Remove generated run data before commit.
-
 ## Version Plan Alignment
 
-Update the active development plan so the version line clearly records:
+Update the active development plan so it clearly records:
 
 - v2.8 controlled packet delivery completed
 - v2.8.1 delivery consistency closeout completed
-- v2.8.2 delivery lifecycle settlement completed after this task
+- v2.8.2 delivery lifecycle settlement completed
+- v2.8.3 delivery settlement regression closeout completed after this task
 - v2.9 repair result intake and single reconciliation is next
 - v2.10 bounded repair loop is planned
 - v2.11 completion claim and proof preview is planned
 - v2.12 final proof is planned
 
-Replace the obsolete immediate work list with the current and next capability sequence.
+Remove obsolete expanded descriptions of early completed work from the active current-and-next section.
 
-Version numbers are allowed in the release planning section only.
+Keep concise historical version rows where they still help explain the product line.
+
+Version numbers are allowed only in GOAL.md and release planning sections.
 Do not introduce version numbers into source names, test names, runtime ids, storage paths, product commands, or capability identifiers.
 
 ## Documentation Alignment
 
 Update active material to state:
 
+- the stdin lifecycle observer remains active until final child settlement.
+- starting disposal does not remove child-input error protection.
 - ownership cleanup waits for active run-mutating control work.
-- unconfirmed control settlement retains ownership.
-- child stdin has a lifecycle-level error observer.
-- a write outcome of unknown quarantines the current child input.
-- quarantine allows status and exit only.
-- a later attached session does not inherit the old live quarantine.
-- projection bytes, hashes, and sizes are compatibility-locked.
-- controlled packet delivery is complete after this task.
-- repair result intake and single reconciliation are the next capability.
-- automatic repair, repair loops, completion claims, evidence admission, and final proof remain unimplemented.
+- unconfirmed operation settlement retains ownership.
+- committed integration tests lock no-write-after-release behavior.
+- projection fixtures pass real canonical delivery binding.
+- internal operation settlement timing is finite and validated.
+- controlled packet delivery is closed after this task.
+- repair result intake and single reconciliation are next.
+- automatic repair, repair loops, completion claims, evidence admission, proof preview, and final proof remain unimplemented.
 - direct-child ownership and line-oriented terminal limitations remain documented.
 - verdict.json and ledger.json remain proof-owned truth artifacts.
 
-Update:
+Update only where needed:
 
 - README.md
 - STRUCTURE.md
 - docs/architecture/current-implementation-system-map.md
-- active terminal supervisor, protocol, and development plan documents
+- active terminal supervisor and development plan documents
 - docs/runbooks/internal-supervisor.md
 
-Do not rewrite historical release or dogfood records.
+Do not create or rewrite dogfood records for this small closeout.
 
 ## Final Validation
 
@@ -462,16 +382,15 @@ Completion requirements:
 - Confirm every stage was completed in order.
 - Confirm GOAL.md was read again before every new stage.
 - Confirm GOAL.md was not edited after work began.
-- Confirm ownership is not released while a run-mutating control operation can still write.
-- Confirm unconfirmed operation settlement retains ownership.
-- Confirm late child-input errors cannot crash the supervisor.
-- Confirm settled delivery outcomes cannot be rewritten by late stream events.
-- Confirm unknown delivery quarantines the current child input.
-- Confirm only status and exit remain available during quarantine.
-- Confirm a later attach does not inherit the old live quarantine.
-- Confirm projection bytes, hashes, and byte sizes are compatibility-locked.
-- Confirm live ownership includes host confirmation.
-- Confirm the active development plan records the current version line and next versions.
+- Confirm disposal does not remove the stdin observer before final child settlement.
+- Confirm late stdin errors remain handled during disposal and shutdown.
+- Confirm delivery outcomes remain immutable after settlement.
+- Confirm ownership cleanup waits for active run-mutating operations.
+- Confirm operation settlement uncertainty retains ownership.
+- Confirm post-release sends create no process records.
+- Confirm committed task and repair fixtures pass real canonical binding.
+- Confirm operation settlement timing is finite and validated.
+- Confirm the active development plan records v2.8.3 and the next versions.
 - Confirm public packet and process-record shapes remain unchanged.
 - Confirm proof core and engine behavior remain unchanged.
 - Confirm package scripts and dependencies remain unchanged.

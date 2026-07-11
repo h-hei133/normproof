@@ -15,10 +15,10 @@ NORMPROOF TASK PACKET runId=run_projection_fixture
     ]
   },
   "requiredEvidenceIds": [
-    "verify_typecheck"
+    "verify_e7f1a6143601f8eaeebf1837c7854c14f118864f0568ad75956bdba45af9e92a"
   ],
   "allowedVerificationCommands": [
-    "verify_typecheck"
+    "verify_e7f1a6143601f8eaeebf1837c7854c14f118864f0568ad75956bdba45af9e92a"
   ],
   "completionRule": "Do not claim completion until the gate and final proof pass."
 }

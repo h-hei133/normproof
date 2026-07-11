@@ -19,6 +19,7 @@ Suggested line:
 | v2.8 | Controlled packet delivery | Explicit task and repair sends use deterministic projections and non-proof delivery records |
 | v2.8.1 | Delivery consistency closeout | Latest-gate binding, durable ownership confirmation, canonical delivery history, bounded unknown write outcomes |
 | v2.8.2 | Delivery lifecycle settlement | In-flight control settlement barrier, lifecycle stdin error observer, unknown-session quarantine, projection fixtures, host confirmation |
+| v2.8.3 | Delivery settlement regression closeout | Final-settlement stdin observation, committed ownership integration lock, canonical fixture binding, validated settlement interval |
 | v2.9 | Repair result intake and single reconciliation | Admit repair results under controlled intake and one reconciliation pass (not yet implemented) |
 | v2.10 | Bounded repair loop | Planned bounded repair iteration after intake (not yet implemented) |
 | v2.11 | Completion claim and proof preview | Planned completion claim handling and proof preview (not yet implemented) |
@@ -26,11 +27,11 @@ Suggested line:
 
 ## Current and next capability sequence
 
-Completed through delivery lifecycle settlement:
+Completed through delivery settlement regression closeout:
 
 - controlled task and repair packet delivery;
 - delivery consistency closeout (durable ownership, canonical binding, unknown write outcomes);
-- delivery lifecycle settlement (control operation settlement barrier, lifecycle stdin errors, quarantine, projection compatibility lock, host confirmation).
+- delivery lifecycle settlement and regression closeout (operation barrier, final-settlement stdin observation, quarantine, canonical fixture binding, validated settlement interval).
 
 Next capability:
 
