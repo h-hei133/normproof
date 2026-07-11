@@ -10,7 +10,7 @@ import {
   loadBoundReconciliationRecords,
   loadRepairResultRecords
 } from "../../../runtime/agent-reconciliation/index.js";
-import type { SessionProcessProjection } from "../session.js";
+import { projectRepairRoundAbnormalStatus, type SessionProcessProjection } from "../session.js";
 
 export type RestoreSessionProjectionResult =
   | { status: "ok"; projection: SessionProcessProjection }
@@ -166,10 +166,12 @@ export async function restoreSessionProjection(input: {
     latestReconciliation?.record.repairRoundId ??
     null;
   const hasCanonicalForLatestResult = reconcilForLatestResult !== null;
-  const repairRoundAwaitingReconciliation =
-    latestRepairResult !== undefined && !hasCanonicalForLatestResult && latestAttempt === undefined;
-  const repairRoundStoppedBeforeReconciliation =
-    latestAttempt !== undefined && !hasCanonicalForLatestResult;
+  const { repairRoundAwaitingReconciliation, repairRoundStoppedBeforeReconciliation } =
+    projectRepairRoundAbnormalStatus({
+      hasLatestRepairResult: latestRepairResult !== undefined,
+      hasCanonicalForLatestResult,
+      hasAnyAttempt: latestAttempt !== undefined
+    });
   // Prefer the latest checkpoint from durable store (includes post-repair).
   const effectiveCheckpoint = latestCheckpoint;
   const reconcilGateStatus = reconcilForLatestResult?.record.resultingGateStatus ?? null;

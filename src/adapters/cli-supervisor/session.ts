@@ -295,21 +295,64 @@ export function recordDeliveryResult(
   return input.deliveryStatus === "unknown" ? quarantineChildInput(next) : next;
 }
 
+/**
+ * Shared live/restored semantics for abnormal-round status.
+ * awaiting: latest accepted result has no canonical reconciliation for that identity.
+ * stopped: no unreconnciled latest result, and at least one early attempt exists
+ * (so a reconcile request stopped before canonical observation).
+ * When the latest result is canonically reconciled, both flags are false even if
+ * later attempts exist for other request ids.
+ */
+export function projectRepairRoundAbnormalStatus(input: {
+  hasLatestRepairResult: boolean;
+  hasCanonicalForLatestResult: boolean;
+  hasAnyAttempt: boolean;
+}): {
+  repairRoundAwaitingReconciliation: boolean;
+  repairRoundStoppedBeforeReconciliation: boolean;
+} {
+  const awaiting =
+    input.hasLatestRepairResult && !input.hasCanonicalForLatestResult;
+  const stopped =
+    !awaiting && !input.hasCanonicalForLatestResult && input.hasAnyAttempt;
+  return {
+    repairRoundAwaitingReconciliation: awaiting,
+    repairRoundStoppedBeforeReconciliation: stopped
+  };
+}
+
+function sessionAbnormalRoundFlags(session: SupervisorSession, hasAnyAttempt: boolean) {
+  const hasLatestRepairResult = session.lastRepairResultRecordId !== null;
+  const hasCanonicalForLatestResult =
+    session.lastRepairResultRecordId !== null &&
+    session.lastReconciliationResultRecordId !== null &&
+    session.lastRepairResultRecordId === session.lastReconciliationResultRecordId;
+  return projectRepairRoundAbnormalStatus({
+    hasLatestRepairResult,
+    hasCanonicalForLatestResult,
+    hasAnyAttempt
+  });
+}
+
 export function recordRepairIntake(
   session: SupervisorSession,
   resultRecordId: string,
   options?: { repairRoundId?: string | null }
 ): SupervisorSession {
-  return {
+  const next: SupervisorSession = {
     ...session,
     lastRepairResultRecordId: resultRecordId,
     currentRepairRoundId:
       options?.repairRoundId !== undefined && options.repairRoundId !== null
         ? options.repairRoundId
-        : session.currentRepairRoundId,
-    // Accepted result without a canonical reconciliation for that identity.
-    repairRoundAwaitingReconciliation: true,
-    repairRoundStoppedBeforeReconciliation: false
+        : session.currentRepairRoundId
+  };
+  // Preserve attempt history presence for flag projection (attempts remain on disk;
+  // live session only tracks the latest attempt id when one was recorded this session).
+  const hasAnyAttempt = next.lastReconciliationAttemptId !== null;
+  return {
+    ...next,
+    ...sessionAbnormalRoundFlags(next, hasAnyAttempt)
   };
 }
 
@@ -336,7 +379,7 @@ export function recordRepairReconciliation(
           session.lastCheckpoint?.id !== input.checkpointId
         ? session.checkpointCount + 1
         : session.checkpointCount;
-  return {
+  const next: SupervisorSession = {
     ...session,
     lastRepairResultRecordId: input.resultRecordId,
     lastReconciliationResultRecordId: input.resultRecordId,
@@ -354,10 +397,12 @@ export function recordRepairReconciliation(
           ? input.gateStatus
           : session.lastGateStatus,
     currentRepairRoundId:
-      input.repairRoundId !== undefined ? input.repairRoundId : session.currentRepairRoundId,
-    // Canonical outcome for this result ends the "awaiting" / "stopped before" flags.
-    repairRoundAwaitingReconciliation: false,
-    repairRoundStoppedBeforeReconciliation: false
+      input.repairRoundId !== undefined ? input.repairRoundId : session.currentRepairRoundId
+  };
+  const hasAnyAttempt = next.lastReconciliationAttemptId !== null;
+  return {
+    ...next,
+    ...sessionAbnormalRoundFlags(next, hasAnyAttempt)
   };
 }
 
@@ -375,7 +420,7 @@ export function recordReconciliationAttempt(
     repairRoundId?: string | null;
   }
 ): SupervisorSession {
-  return {
+  const next: SupervisorSession = {
     ...session,
     lastReconciliationAttemptId: input.attemptId,
     lastReconciliationAttemptStatus: input.status,
@@ -383,10 +428,12 @@ export function recordReconciliationAttempt(
     currentRepairRoundId:
       input.repairRoundId !== undefined && input.repairRoundId !== null
         ? input.repairRoundId
-        : session.currentRepairRoundId,
-    // Attempt is not canonical: do not set lastReconciliationResultRecordId.
-    repairRoundAwaitingReconciliation: false,
-    repairRoundStoppedBeforeReconciliation: true
+        : session.currentRepairRoundId
+  };
+  // Attempt recorded: hasAnyAttempt is true; do not set lastReconciliationResultRecordId.
+  return {
+    ...next,
+    ...sessionAbnormalRoundFlags(next, true)
   };
 }
 

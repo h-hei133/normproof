@@ -286,4 +286,222 @@ describe("supervisor repair result reconciliation command path", () => {
     await restored.attached.writeUserLine("/np exit");
     await restored.attached.wait();
   }, 60000);
+
+  it("keeps live and restored abnormal-round flags equal after attempt then intake", async () => {
+    const data = await fixture("run_sup_attempt_intake");
+    const output = new PassThrough();
+    const text = collect(output);
+    const started = await startInternalAttach({
+      manifestPath: data.manifestPath,
+      agentCommand: [process.execPath, "-e", data.childScript, data.childInputPath],
+      io: { input: new PassThrough(), output }
+    });
+    expect(started.status).toBe("ok");
+    if (started.status !== "ok") return;
+
+    // Early attempt (no accepted result yet).
+    await started.attached.writeUserLine("/np reconcile repair repair_result_not_present");
+    await waitFor(() => text().includes("normproof repair reconciliation attempt stored"));
+
+    // Full repair chain + intake so a later accepted result exists after the attempt.
+    await started.attached.writeUserLine("/np checkpoint");
+    await waitFor(() => text().includes("normproof checkpoint stored"));
+    await started.attached.writeUserLine("/np verify 1");
+    await waitFor(() => text().includes("normproof verification stored"));
+    await started.attached.writeUserLine("/np gate");
+    await waitFor(() => text().includes("status=repair_required"));
+    await started.attached.writeUserLine("/np repair");
+    await waitFor(() => text().includes("normproof repair packet stored"));
+    await started.attached.writeUserLine("/np send repair");
+    await waitFor(() => text().includes("deliveryStatus=sent"));
+
+    const deliveries = await loadBoundDeliveryRecords(data.runRoot, data.taskId);
+    expect(deliveries.status).toBe("ok");
+    if (deliveries.status !== "ok") return;
+    const repairDelivery = deliveries.records.find(
+      (r) => r.attempt.packetType === "repair" && r.outcome === "sent"
+    );
+    expect(repairDelivery).toBeDefined();
+    if (!repairDelivery) return;
+
+    const { readdir } = await import("node:fs/promises");
+    const repairFiles = await readdir(join(data.runRoot, "repair"));
+    const repairPacketName = repairFiles.find(
+      (n) => n.endsWith(".json") && !n.endsWith(".meta.json")
+    );
+    expect(repairPacketName).toBeTruthy();
+    const repairPacket = JSON.parse(
+      await readFile(join(data.runRoot, "repair", repairPacketName!), "utf8")
+    ) as {
+      repairPacketId: string;
+      targetCheckpointId: string;
+      instructions: Array<{ kind: string }>;
+    };
+    const resultPath = join(data.workspace, "repair-result.json");
+    await writeFile(
+      resultPath,
+      `${JSON.stringify({
+        type: "normproof.repair_result",
+        version: AGENT_PROTOCOL_VERSION,
+        runId: data.taskId,
+        repairPacketId: repairPacket.repairPacketId,
+        checkpointId: repairPacket.targetCheckpointId,
+        status: "applied",
+        completedInstructionKinds: [repairPacket.instructions[0]!.kind]
+      })}\n`
+    );
+    await started.attached.writeUserLine(
+      `/np intake repair ${repairDelivery.attempt.deliveryId} repair-result.json`
+    );
+    await waitFor(() => text().includes("normproof repair result intake stored"));
+
+    await started.attached.writeUserLine("/np status");
+    await waitFor(() => text().includes("repairRoundAwaitingReconciliation=true"));
+    const liveStatus = text().slice(text().lastIndexOf("normproof supervisor status"));
+    expect(liveStatus).toContain("repairRoundAwaitingReconciliation=true");
+    expect(liveStatus).toContain("repairRoundStoppedBeforeReconciliation=false");
+    expect(liveStatus).toContain("lastRepairResultReconciled=false");
+    expect(liveStatus).toContain("lastReconciliationAttemptStatus=blocked");
+    const liveAwaiting = liveStatus.match(/repairRoundAwaitingReconciliation=([^\n]+)/)?.[1];
+    const liveStopped = liveStatus.match(/repairRoundStoppedBeforeReconciliation=([^\n]+)/)?.[1];
+    const liveAttemptId = liveStatus.match(/lastReconciliationAttemptId=([^\n]+)/)?.[1];
+    const liveResultId = liveStatus.match(/lastRepairResultRecordId=([^\n]+)/)?.[1];
+
+    await started.attached.writeUserLine("/np exit");
+    await started.attached.wait();
+
+    const restoredOutput = new PassThrough();
+    const restoredText = collect(restoredOutput);
+    const restored = await startInternalAttach({
+      manifestPath: data.manifestPath,
+      agentCommand: [process.execPath, "-e", data.childScript, data.childInputPath],
+      io: { input: new PassThrough(), output: restoredOutput }
+    });
+    expect(restored.status).toBe("ok");
+    if (restored.status !== "ok") return;
+    await restored.attached.writeUserLine("/np status");
+    await waitFor(() => restoredText().includes("repairRoundAwaitingReconciliation="));
+    const restoredStatus = restoredText().slice(
+      restoredText().lastIndexOf("normproof supervisor status")
+    );
+    expect(restoredStatus).toContain(`repairRoundAwaitingReconciliation=${liveAwaiting}`);
+    expect(restoredStatus).toContain(`repairRoundStoppedBeforeReconciliation=${liveStopped}`);
+    expect(restoredStatus).toContain(`lastReconciliationAttemptId=${liveAttemptId}`);
+    expect(restoredStatus).toContain(`lastRepairResultRecordId=${liveResultId}`);
+    expect(restoredStatus).toContain("lastRepairResultReconciled=false");
+
+    await restored.attached.writeUserLine("/np exit");
+    await restored.attached.wait();
+  }, 90000);
+
+  it("keeps live and restored abnormal-round flags equal after reconcil then later attempt", async () => {
+    const data = await fixture("run_sup_reconcil_then_attempt");
+    const output = new PassThrough();
+    const text = collect(output);
+    const started = await startInternalAttach({
+      manifestPath: data.manifestPath,
+      agentCommand: [process.execPath, "-e", data.childScript, data.childInputPath],
+      io: { input: new PassThrough(), output }
+    });
+    expect(started.status).toBe("ok");
+    if (started.status !== "ok") return;
+
+    await started.attached.writeUserLine("/np checkpoint");
+    await waitFor(() => text().includes("normproof checkpoint stored"));
+    await started.attached.writeUserLine("/np verify 1");
+    await waitFor(() => text().includes("normproof verification stored"));
+    await started.attached.writeUserLine("/np gate");
+    await waitFor(() => text().includes("status=repair_required"));
+    await started.attached.writeUserLine("/np repair");
+    await waitFor(() => text().includes("normproof repair packet stored"));
+    await started.attached.writeUserLine("/np send repair");
+    await waitFor(() => text().includes("deliveryStatus=sent"));
+
+    const deliveries = await loadBoundDeliveryRecords(data.runRoot, data.taskId);
+    expect(deliveries.status).toBe("ok");
+    if (deliveries.status !== "ok") return;
+    const repairDelivery = deliveries.records.find(
+      (r) => r.attempt.packetType === "repair" && r.outcome === "sent"
+    );
+    expect(repairDelivery).toBeDefined();
+    if (!repairDelivery) return;
+
+    const { readdir } = await import("node:fs/promises");
+    const repairFiles = await readdir(join(data.runRoot, "repair"));
+    const repairPacketName = repairFiles.find(
+      (n) => n.endsWith(".json") && !n.endsWith(".meta.json")
+    );
+    const repairPacket = JSON.parse(
+      await readFile(join(data.runRoot, "repair", repairPacketName!), "utf8")
+    ) as {
+      repairPacketId: string;
+      targetCheckpointId: string;
+      instructions: Array<{ kind: string }>;
+    };
+    await writeFile(
+      join(data.workspace, "repair-result.json"),
+      `${JSON.stringify({
+        type: "normproof.repair_result",
+        version: AGENT_PROTOCOL_VERSION,
+        runId: data.taskId,
+        repairPacketId: repairPacket.repairPacketId,
+        checkpointId: repairPacket.targetCheckpointId,
+        status: "applied",
+        completedInstructionKinds: [repairPacket.instructions[0]!.kind]
+      })}\n`
+    );
+    await started.attached.writeUserLine(
+      `/np intake repair ${repairDelivery.attempt.deliveryId} repair-result.json`
+    );
+    await waitFor(() => text().includes("normproof repair result intake stored"));
+    const resultRecordId = text().match(/resultRecordId=([a-z0-9_]+)/)?.[1];
+    expect(resultRecordId).toBeTruthy();
+
+    await started.attached.writeUserLine(`/np reconcile repair ${resultRecordId}`);
+    await waitFor(() => text().includes("normproof repair reconciliation stored"));
+
+    // Later attempt for a missing result after canonical reconciliation of the latest result.
+    await started.attached.writeUserLine("/np reconcile repair repair_result_later_missing");
+    await waitFor(() => text().includes("normproof repair reconciliation attempt stored"));
+
+    await started.attached.writeUserLine("/np status");
+    await waitFor(() => text().includes("lastReconciliationAttemptStatus=blocked"));
+    const liveStatus = text().slice(text().lastIndexOf("normproof supervisor status"));
+    expect(liveStatus).toContain("lastRepairResultReconciled=true");
+    expect(liveStatus).toContain("repairRoundAwaitingReconciliation=false");
+    expect(liveStatus).toContain("repairRoundStoppedBeforeReconciliation=false");
+    expect(liveStatus).toContain("lastReconciliationAttemptReason=repair_result_missing");
+    const liveAwaiting = liveStatus.match(/repairRoundAwaitingReconciliation=([^\n]+)/)?.[1];
+    const liveStopped = liveStatus.match(/repairRoundStoppedBeforeReconciliation=([^\n]+)/)?.[1];
+    const liveAttemptId = liveStatus.match(/lastReconciliationAttemptId=([^\n]+)/)?.[1];
+    const liveReconcilResult = liveStatus.match(
+      /lastReconciliationResultRecordId=([^\n]+)/
+    )?.[1];
+
+    await started.attached.writeUserLine("/np exit");
+    await started.attached.wait();
+
+    const restoredOutput = new PassThrough();
+    const restoredText = collect(restoredOutput);
+    const restored = await startInternalAttach({
+      manifestPath: data.manifestPath,
+      agentCommand: [process.execPath, "-e", data.childScript, data.childInputPath],
+      io: { input: new PassThrough(), output: restoredOutput }
+    });
+    expect(restored.status).toBe("ok");
+    if (restored.status !== "ok") return;
+    await restored.attached.writeUserLine("/np status");
+    await waitFor(() => restoredText().includes("lastReconciliationAttemptStatus=blocked"));
+    const restoredStatus = restoredText().slice(
+      restoredText().lastIndexOf("normproof supervisor status")
+    );
+    expect(restoredStatus).toContain(`repairRoundAwaitingReconciliation=${liveAwaiting}`);
+    expect(restoredStatus).toContain(`repairRoundStoppedBeforeReconciliation=${liveStopped}`);
+    expect(restoredStatus).toContain(`lastReconciliationAttemptId=${liveAttemptId}`);
+    expect(restoredStatus).toContain(`lastReconciliationResultRecordId=${liveReconcilResult}`);
+    expect(restoredStatus).toContain("lastRepairResultReconciled=true");
+
+    await restored.attached.writeUserLine("/np exit");
+    await restored.attached.wait();
+  }, 90000);
 });

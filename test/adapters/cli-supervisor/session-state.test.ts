@@ -5,6 +5,10 @@ import {
   createSession,
   markAttached,
   markLaunchFailed,
+  projectRepairRoundAbnormalStatus,
+  recordReconciliationAttempt,
+  recordRepairIntake,
+  recordRepairReconciliation,
   recordStoredCheckpoint,
   recordVerification
 } from "../../../src/adapters/cli-supervisor/session.js";
@@ -173,5 +177,94 @@ describe("cli-supervisor session state", () => {
     expect(session.status).toBe("failed");
     expect(session.lastError).toBe("spawn ENOENT");
     expect(session.proofArtifactsWritten).toBe(false);
+  });
+
+  it("projects abnormal-round flags identically for attempt→intake and reconcil→later-attempt", () => {
+    // Shared projector contract used by live mutators and restore.
+    expect(
+      projectRepairRoundAbnormalStatus({
+        hasLatestRepairResult: false,
+        hasCanonicalForLatestResult: false,
+        hasAnyAttempt: true
+      })
+    ).toEqual({
+      repairRoundAwaitingReconciliation: false,
+      repairRoundStoppedBeforeReconciliation: true
+    });
+    expect(
+      projectRepairRoundAbnormalStatus({
+        hasLatestRepairResult: true,
+        hasCanonicalForLatestResult: false,
+        hasAnyAttempt: true
+      })
+    ).toEqual({
+      repairRoundAwaitingReconciliation: true,
+      repairRoundStoppedBeforeReconciliation: false
+    });
+    expect(
+      projectRepairRoundAbnormalStatus({
+        hasLatestRepairResult: true,
+        hasCanonicalForLatestResult: true,
+        hasAnyAttempt: true
+      })
+    ).toEqual({
+      repairRoundAwaitingReconciliation: false,
+      repairRoundStoppedBeforeReconciliation: false
+    });
+
+    let session = markAttached(
+      createSession({
+        sessionId: "session_flags",
+        runId: "run_flags",
+        agentCommand: ["node", "echo-agent.js"]
+      })
+    );
+
+    // attempt-only
+    session = recordReconciliationAttempt(session, {
+      attemptId: "reconcil_attempt_early",
+      status: "blocked",
+      reason: "repair_result_missing",
+      requestedResultRecordId: "repair_result_missing_target"
+    });
+    expect(session.repairRoundAwaitingReconciliation).toBe(false);
+    expect(session.repairRoundStoppedBeforeReconciliation).toBe(true);
+    expect(session.lastReconciliationResultRecordId).toBeNull();
+
+    // attempt → intake: unreconnciled result wins over historical attempt
+    session = recordRepairIntake(session, "repair_result_delivery_x", {
+      repairRoundId: "repair_round_abc"
+    });
+    expect(session.lastRepairResultRecordId).toBe("repair_result_delivery_x");
+    expect(session.lastReconciliationAttemptId).toBe("reconcil_attempt_early");
+    expect(session.repairRoundAwaitingReconciliation).toBe(true);
+    expect(session.repairRoundStoppedBeforeReconciliation).toBe(false);
+    expect(session.lastRepairResultRecordId === session.lastReconciliationResultRecordId).toBe(
+      false
+    );
+
+    // canonical reconcil for that result
+    session = recordRepairReconciliation(session, {
+      resultRecordId: "repair_result_delivery_x",
+      status: "needs_repair",
+      checkpointId: "ckpt_post",
+      gateStatus: "repair_required",
+      repairRoundId: "repair_round_abc"
+    });
+    expect(session.repairRoundAwaitingReconciliation).toBe(false);
+    expect(session.repairRoundStoppedBeforeReconciliation).toBe(false);
+    expect(session.lastRepairResultRecordId).toBe(session.lastReconciliationResultRecordId);
+
+    // reconcil → later attempt for another request id: must not force stopped=true
+    session = recordReconciliationAttempt(session, {
+      attemptId: "reconcil_attempt_later",
+      status: "blocked",
+      reason: "repair_result_missing",
+      requestedResultRecordId: "repair_result_other"
+    });
+    expect(session.lastReconciliationAttemptId).toBe("reconcil_attempt_later");
+    expect(session.lastReconciliationResultRecordId).toBe("repair_result_delivery_x");
+    expect(session.repairRoundAwaitingReconciliation).toBe(false);
+    expect(session.repairRoundStoppedBeforeReconciliation).toBe(false);
   });
 });
