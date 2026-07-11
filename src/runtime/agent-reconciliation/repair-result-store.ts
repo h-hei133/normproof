@@ -18,12 +18,14 @@ import { loadBoundDeliveryRecords } from "../agent-delivery/delivery-store.js";
 import { loadStoredGateRecord } from "../agent-gate/gate-store.js";
 import { loadStoredRepairRecord } from "../agent-repair/repair-store.js";
 import { loadCheckpointRecord } from "../checkpoint/checkpoint-store.js";
+import { revisionsEqual } from "../checkpoint/workspace-revision.js";
 import {
   readContainedValidatedJsonFile,
   writeContainedJsonFileExclusive
 } from "../run-records/json-files.js";
 import { compareCreatedAtAndId } from "../run-records/record-order.js";
 import { assertPhysicalPathContained, resolveContainedRecordPath } from "../run-records/record-paths.js";
+import { loadStoredVerificationResults } from "../verification/verification-store.js";
 import { deriveRepairRoundId } from "./reconciliation-attempt.js";
 
 const META_KEYS = new Set([
@@ -431,6 +433,80 @@ export async function bindRepairResultRecord(input: {
       reason: "repair_source_gate_mismatch",
       message: "repair metadata Gate binding is inconsistent with the loaded Gate"
     };
+  }
+
+  // Source Gate workspace and verification bindings must remain valid.
+  const gateCheckpoint = await loadCheckpointRecord(
+    runRoot,
+    gate.record.packet.checkpointId,
+    runId
+  );
+  if (gateCheckpoint.status !== "ok") {
+    return {
+      status: "failed",
+      reason: "repair_source_gate_checkpoint_missing",
+      message: gateCheckpoint.message
+    };
+  }
+  if (gate.record.packet.checkpointId === targetCheckpoint.record.checkpointId) {
+    if (
+      !revisionsEqual(
+        gateCheckpoint.record.workspaceRevision,
+        targetCheckpoint.record.workspaceRevision
+      )
+    ) {
+      return {
+        status: "failed",
+        reason: "repair_source_gate_workspace_mismatch",
+        message: "source Gate checkpoint workspace revision is inconsistent"
+      };
+    }
+  }
+  const verification = await loadStoredVerificationResults(runRoot, runId, {
+    pointerValidation: "metadata"
+  });
+  if (verification.status !== "ok") {
+    return {
+      status: "failed",
+      reason: "repair_source_gate_verification_unreadable",
+      message: verification.message
+    };
+  }
+  for (const recordId of gate.record.meta.selectedVerificationRecordIds) {
+    const found = verification.records.find((r) => r.meta.recordId === recordId);
+    if (!found) {
+      return {
+        status: "failed",
+        reason: "repair_source_gate_verification_mismatch",
+        message: "source Gate references a missing verification record"
+      };
+    }
+    if (found.meta.runId !== runId) {
+      return {
+        status: "failed",
+        reason: "repair_source_gate_verification_mismatch",
+        message: "source Gate verification record belongs to another run"
+      };
+    }
+    if (found.meta.checkpointId !== gate.record.packet.checkpointId) {
+      return {
+        status: "failed",
+        reason: "repair_source_gate_verification_mismatch",
+        message: "source Gate verification record is not bound to the Gate checkpoint"
+      };
+    }
+    if (
+      !revisionsEqual(
+        found.meta.checkpointWorkspaceRevision,
+        gateCheckpoint.record.workspaceRevision
+      )
+    ) {
+      return {
+        status: "failed",
+        reason: "repair_source_gate_workspace_mismatch",
+        message: "source Gate verification workspace binding is inconsistent with the checkpoint"
+      };
+    }
   }
 
   let derivedRound: string;

@@ -18,8 +18,6 @@ import {
   renderVerificationResult
 } from "./control-output.js";
 import type { ControlInputClass } from "./input-classifier.js";
-import { loadCheckpointRecord } from "../../runtime/checkpoint/checkpoint-store.js";
-import { loadStoredVerificationResults } from "../../runtime/verification/verification-store.js";
 import {
   markExiting,
   applyDurableProcessProjection,
@@ -70,6 +68,35 @@ function response(
   };
 }
 
+/**
+ * After a successful run-mutating storage write:
+ * 1. apply the local record mutator (always)
+ * 2. when runRoot is available, rebuild durable fields from canonical stores
+ *    so live state matches the restore projector.
+ */
+async function afterSuccessfulStorage(
+  session: SupervisorSession,
+  applyLocal: (session: SupervisorSession) => SupervisorSession,
+  message: string,
+  shouldStopInput = false
+): Promise<ControlCommandResult> {
+  let next = applyLocal(session);
+  if (next.runRoot !== null) {
+    const durable = await buildDurableProcessProjection({
+      runRoot: next.runRoot,
+      runId: next.runId,
+      durableStateRestored: false
+    });
+    if (durable.status === "ok") {
+      next = applyDurableProcessProjection(
+        next,
+        toSessionProcessProjection(durable.projection)
+      );
+    }
+  }
+  return response(next, message, shouldStopInput);
+}
+
 export async function handleControlCommand(
   session: SupervisorSession,
   control: ControlInputClass,
@@ -88,11 +115,14 @@ export async function handleControlCommand(
   if (control.command === "/np" && control.args[0] === "checkpoint") {
     const result = options.checkpointResult;
     if (!result) return response(session, renderControlError("checkpoint_not_configured"));
-    const next =
-      result.status === "ok"
-        ? recordStoredCheckpoint(session, result)
-        : session;
-    return response(next, renderCheckpointResult(result));
+    if (result.status === "ok") {
+      return afterSuccessfulStorage(
+        session,
+        (s) => recordStoredCheckpoint(s, result),
+        renderCheckpointResult(result)
+      );
+    }
+    return response(session, renderCheckpointResult(result));
   }
 
   if (control.command === "/np" && control.args[0] === "verify") {
@@ -104,11 +134,14 @@ export async function handleControlCommand(
     }
     const result = options.verificationResult;
     if (!result) return response(session, renderControlError("verification_result_missing"));
-    const next =
-      result.status === "ok"
-        ? recordVerification(session, result)
-        : session;
-    return response(next, renderVerificationResult(result));
+    if (result.status === "ok") {
+      return afterSuccessfulStorage(
+        session,
+        (s) => recordVerification(s, result),
+        renderVerificationResult(result)
+      );
+    }
+    return response(session, renderVerificationResult(result));
   }
 
   if (control.command === "/np" && control.args[0] === "gate") {
@@ -117,16 +150,27 @@ export async function handleControlCommand(
     }
     const result = options.gateResult;
     if (!result) return response(session, renderControlError("gate_result_missing"));
-    const next = result.status === "ok" ? recordGateResult(session, result) : session;
-    return response(next, renderGateResult(result));
+    if (result.status === "ok") {
+      return afterSuccessfulStorage(
+        session,
+        (s) => recordGateResult(s, result),
+        renderGateResult(result)
+      );
+    }
+    return response(session, renderGateResult(result));
   }
 
   if (control.command === "/np" && control.args[0] === "repair") {
     const result = options.repairResult;
     if (!result) return response(session, renderControlError("repair_result_missing"));
-    const next =
-      result.status === "ok" ? recordRepairResult(session, result) : session;
-    return response(next, renderRepairResult(result));
+    if (result.status === "ok") {
+      return afterSuccessfulStorage(
+        session,
+        (s) => recordRepairResult(s, result),
+        renderRepairResult(result)
+      );
+    }
+    return response(session, renderRepairResult(result));
   }
 
   if (control.command === "/np" && control.args[0] === "intake") {
@@ -135,100 +179,58 @@ export async function handleControlCommand(
     }
     const result = options.repairIntakeResult;
     if (!result) return response(session, renderControlError("repair_result_missing"));
-    const next =
-      result.status === "ok"
-        ? recordRepairIntake(session, result.record.meta.resultRecordId, {
+    if (result.status === "ok") {
+      return afterSuccessfulStorage(
+        session,
+        (s) =>
+          recordRepairIntake(s, result.record.meta.resultRecordId, {
             repairRoundId: result.record.meta.repairRoundId
-          })
-        : session;
-    return response(next, renderRepairIntakeResult(result));
+          }),
+        renderRepairIntakeResult(result)
+      );
+    }
+    return response(session, renderRepairIntakeResult(result));
   }
 
   if (control.command === "/np" && control.args[0] === "reconcile") {
-    if (control.args[1] !== "repair" || control.args.length !== 3) return response(session, renderUnknownCommand(commandLine));
+    if (control.args[1] !== "repair" || control.args.length !== 3) {
+      return response(session, renderUnknownCommand(commandLine));
+    }
     const result = options.reconciliationResult;
     if (!result) return response(session, renderControlError("repair_result_missing"));
-    if (result.status === "ok" || result.status === "attempt_recorded") {
-      // Prefer shared durable projection from stored canonical records after mutation.
-      if (session.runRoot !== null) {
-        const durable = await buildDurableProcessProjection({
-          runRoot: session.runRoot,
-          runId: session.runId,
-          durableStateRestored: false
-        });
-        if (durable.status === "ok") {
-          const next = applyDurableProcessProjection(
-            session,
-            toSessionProcessProjection(durable.projection)
-          );
-          return response(next, renderRepairReconciliationResult(result));
-        }
-      }
-      // Fallback only when projection rebuild is unavailable: still use actual stored ids.
-      if (result.status === "ok") {
-        let lastCheckpoint = session.lastCheckpoint;
-        let checkpointCount = session.checkpointCount;
-        let verificationCommandId: string | null | undefined = undefined;
-        let verificationRecordId: string | null | undefined = undefined;
-        if (result.record.postRepairCheckpointId !== null && session.runRoot !== null) {
-          const ckpt = await loadCheckpointRecord(
-            session.runRoot,
-            result.record.postRepairCheckpointId,
-            session.runId
-          );
-          if (ckpt.status === "ok") {
-            lastCheckpoint = {
-              id: ckpt.record.checkpointId,
-              createdAt: ckpt.record.createdAt,
-              stored: true,
-              recordPath: `checkpoints/${ckpt.record.checkpointId}.json`
-            };
-            if (session.lastCheckpoint?.id !== ckpt.record.checkpointId) {
-              checkpointCount = session.checkpointCount + 1;
-            }
-          }
-        }
-        const lastVerifyId = result.record.verificationRecordIds.at(-1);
-        if (lastVerifyId !== undefined && session.runRoot !== null) {
-          const verifications = await loadStoredVerificationResults(
-            session.runRoot,
-            session.runId,
-            { pointerValidation: "metadata" }
-          );
-          if (verifications.status === "ok") {
-            const found = verifications.records.find((r) => r.meta.recordId === lastVerifyId);
-            if (found) {
-              verificationRecordId = found.meta.recordId;
-              verificationCommandId = found.meta.commandId;
-            }
-          }
-        }
-        const next = recordRepairReconciliation(session, {
-          resultRecordId: result.record.resultRecordId,
-          status: result.record.status,
-          checkpointId: result.record.postRepairCheckpointId,
-          gateStatus: result.record.resultingGateStatus,
-          verificationRecordId,
-          verificationCommandId,
-          lastCheckpoint,
-          checkpointCount,
-          lastGateStatus:
-            result.record.resultingGateStatus === null
-              ? undefined
-              : result.record.resultingGateStatus,
-          lastGateId: result.record.resultingGateId,
-          repairRoundId: result.record.repairRoundId
-        });
-        return response(next, renderRepairReconciliationResult(result));
-      }
-      const next = recordReconciliationAttempt(session, {
-        attemptId: result.attempt.attemptId,
-        status: result.attempt.status,
-        reason: result.attempt.reason,
-        requestedResultRecordId: result.attempt.requestedResultRecordId,
-        repairRoundId: result.attempt.repairRoundId
-      });
-      return response(next, renderRepairReconciliationResult(result));
+    if (result.status === "ok") {
+      return afterSuccessfulStorage(
+        session,
+        (s) =>
+          recordRepairReconciliation(s, {
+            resultRecordId: result.record.resultRecordId,
+            status: result.record.status,
+            checkpointId: result.record.postRepairCheckpointId,
+            gateStatus: result.record.resultingGateStatus,
+            verificationRecordId: result.record.verificationRecordIds.at(-1) ?? null,
+            lastGateStatus:
+              result.record.resultingGateStatus === null
+                ? undefined
+                : result.record.resultingGateStatus,
+            lastGateId: result.record.resultingGateId,
+            repairRoundId: result.record.repairRoundId
+          }),
+        renderRepairReconciliationResult(result)
+      );
+    }
+    if (result.status === "attempt_recorded") {
+      return afterSuccessfulStorage(
+        session,
+        (s) =>
+          recordReconciliationAttempt(s, {
+            attemptId: result.attempt.attemptId,
+            status: result.attempt.status,
+            reason: result.attempt.reason,
+            requestedResultRecordId: result.attempt.requestedResultRecordId,
+            repairRoundId: result.attempt.repairRoundId
+          }),
+        renderRepairReconciliationResult(result)
+      );
     }
     return response(session, renderRepairReconciliationResult(result));
   }
@@ -242,10 +244,14 @@ export async function handleControlCommand(
     }
     const result = options.deliveryResult;
     if (!result) return response(session, renderControlError("delivery_result_missing"));
-    const next = result.delivery === undefined
-      ? session
-      : recordDeliveryResult(session, result.delivery);
-    return response(next, renderPacketSendResult(result));
+    if (result.delivery !== undefined) {
+      return afterSuccessfulStorage(
+        session,
+        (s) => recordDeliveryResult(s, result.delivery!),
+        renderPacketSendResult(result)
+      );
+    }
+    return response(session, renderPacketSendResult(result));
   }
 
   if (control.command === "/np" && control.args[0] === "exit") {

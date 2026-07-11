@@ -85,6 +85,53 @@ function collect(stream: PassThrough) {
   return () => value;
 }
 
+/** Assert every durable field matches between live session and rebuilt store projection. */
+async function assertLiveEqualsDurableStores(
+  session: Parameters<typeof durableProjectionFromSession>[0],
+  runRoot: string,
+  runId: string
+): Promise<void> {
+  const live = durableProjectionFromSession(session);
+  const rebuilt = await buildDurableProcessProjection({
+    runRoot,
+    runId,
+    durableStateRestored: false
+  });
+  expect(rebuilt.status).toBe("ok");
+  if (rebuilt.status !== "ok") return;
+  expect(diffDurableProjections(live, rebuilt.projection)).toEqual([]);
+}
+
+async function reattachAndAssertEqual(
+  data: Awaited<ReturnType<typeof fixture>>,
+  liveSession: Parameters<typeof durableProjectionFromSession>[0]
+): Promise<void> {
+  await assertLiveEqualsDurableStores(liveSession, data.runRoot, data.taskId);
+  const live = durableProjectionFromSession(liveSession);
+  const restoredOutput = new PassThrough();
+  const restoredText = collect(restoredOutput);
+  const restored = await startInternalAttach({
+    manifestPath: data.manifestPath,
+    agentCommand: [process.execPath, "-e", data.childScript, data.childInputPath],
+    io: { input: new PassThrough(), output: restoredOutput }
+  });
+  expect(restored.status).toBe("ok");
+  if (restored.status !== "ok") return;
+  await restored.attached.writeUserLine("/np status");
+  await waitFor(() => restoredText().includes("normproof supervisor status"));
+  const restoredSession = restored.attached.getSession();
+  expect(
+    diffDurableProjections(
+      { ...live, durableStateRestored: true },
+      { ...durableProjectionFromSession(restoredSession), durableStateRestored: true }
+    )
+  ).toEqual([]);
+  expect(existsSync(join(data.workspace, "verdict.json"))).toBe(false);
+  expect(existsSync(join(data.workspace, "ledger.json"))).toBe(false);
+  await restored.attached.writeUserLine("/np exit");
+  await restored.attached.wait();
+}
+
 describe("supervisor repair result reconciliation command path", () => {
   it("runs intake → reconcile → status → exit → reattach status with matching identities", async () => {
     const data = await fixture("run_sup_reconcil");
@@ -182,45 +229,10 @@ describe("supervisor repair result reconciliation command path", () => {
     expect(liveRecordId).toBeTruthy();
     expect(liveCommandId).not.toBe(liveRecordId);
 
-    const liveDurable = durableProjectionFromSession(started.attached.getSession());
-    const rebuilt = await buildDurableProcessProjection({
-      runRoot: data.runRoot,
-      runId: data.taskId,
-      durableStateRestored: false
-    });
-    expect(rebuilt.status).toBe("ok");
-    if (rebuilt.status !== "ok") return;
-    expect(diffDurableProjections(liveDurable, rebuilt.projection)).toEqual([]);
-
+    const liveSession = started.attached.getSession();
     await started.attached.writeUserLine("/np exit");
     await started.attached.wait();
-
-    const restoredOutput = new PassThrough();
-    const restoredText = collect(restoredOutput);
-    const restored = await startInternalAttach({
-      manifestPath: data.manifestPath,
-      agentCommand: [process.execPath, "-e", data.childScript, data.childInputPath],
-      io: { input: new PassThrough(), output: restoredOutput }
-    });
-    expect(restored.status).toBe("ok");
-    if (restored.status !== "ok") return;
-    await restored.attached.writeUserLine("/np status");
-    await waitFor(() => restoredText().includes("lastRepairResultReconciled=true"));
-    const restoredStatus = restoredText().slice(
-      restoredText().lastIndexOf("normproof supervisor status")
-    );
-    const restoredDurable = durableProjectionFromSession(restored.attached.getSession());
-    // Durable fields must match live vs restored (except durableStateRestored flag).
-    expect(
-      diffDurableProjections(
-        { ...liveDurable, durableStateRestored: true },
-        { ...restoredDurable, durableStateRestored: true }
-      )
-    ).toEqual([]);
-    expect(restoredStatus).toContain(`lastRepairResultRecordId=${resultRecordId}`);
-    expect(restoredStatus).toContain(`lastReconciliationResultRecordId=${resultRecordId}`);
-    expect(restoredStatus).toContain(`lastVerificationCommandId=${liveCommandId}`);
-    expect(restoredStatus).toContain(`lastVerificationRecordId=${liveRecordId}`);
+    await reattachAndAssertEqual(data, liveSession);
 
     const bound = await loadBoundReconciliationRecords(data.runRoot, data.taskId);
     expect(bound.status).toBe("ok");
@@ -229,9 +241,6 @@ describe("supervisor repair result reconciliation command path", () => {
     expect(bound.records[0]!.record.resultRecordId).toBe(resultRecordId);
     expect(bound.records[0]!.record.resultingGateId).not.toBeNull();
 
-    expect(existsSync(join(data.workspace, "verdict.json"))).toBe(false);
-    expect(existsSync(join(data.workspace, "ledger.json"))).toBe(false);
-    // No automatic extra repair packet after reconciliation
     const repairFilesAfter = await (await import("node:fs/promises")).readdir(
       join(data.runRoot, "repair")
     );
@@ -239,9 +248,6 @@ describe("supervisor repair result reconciliation command path", () => {
       (n) => n.endsWith(".json") && !n.endsWith(".meta.json")
     );
     expect(repairPackets).toHaveLength(1);
-
-    await restored.attached.writeUserLine("/np exit");
-    await restored.attached.wait();
   }, 60000);
 
   it("records early blocked reconcile attempts and restores attempt status separately", async () => {
@@ -279,33 +285,10 @@ describe("supervisor repair result reconciliation command path", () => {
 
     const liveAttemptId = liveStatus.match(/lastReconciliationAttemptId=([^\n]+)/)?.[1];
     expect(liveAttemptId).toMatch(/^reconcil_attempt_/);
-
+    const liveSession = started.attached.getSession();
     await started.attached.writeUserLine("/np exit");
     await started.attached.wait();
-
-    const restoredOutput = new PassThrough();
-    const restoredText = collect(restoredOutput);
-    const restored = await startInternalAttach({
-      manifestPath: data.manifestPath,
-      agentCommand: [process.execPath, "-e", data.childScript, data.childInputPath],
-      io: { input: new PassThrough(), output: restoredOutput }
-    });
-    expect(restored.status).toBe("ok");
-    if (restored.status !== "ok") return;
-    await restored.attached.writeUserLine("/np status");
-    await waitFor(() => restoredText().includes("lastReconciliationAttemptStatus=blocked"));
-    const restoredStatus = restoredText().slice(
-      restoredText().lastIndexOf("normproof supervisor status")
-    );
-    expect(restoredStatus).toContain("lastReconciliationAttemptStatus=blocked");
-    expect(restoredStatus).toContain("lastReconciliationAttemptReason=repair_result_missing");
-    expect(restoredStatus).toContain(`lastReconciliationAttemptId=${liveAttemptId}`);
-    expect(restoredStatus).toContain("lastRepairResultReconciled=false");
-    expect(restoredStatus).toContain("repairRoundStoppedBeforeReconciliation=true");
-    expect(restoredStatus).toContain("lastReconciliationResultRecordId=none");
-
-    await restored.attached.writeUserLine("/np exit");
-    await restored.attached.wait();
+    await reattachAndAssertEqual(data, liveSession);
   }, 60000);
 
   it("keeps live and restored abnormal-round flags equal after attempt then intake", async () => {
@@ -383,39 +366,13 @@ describe("supervisor repair result reconciliation command path", () => {
     expect(liveStatus).toContain("repairRoundStoppedBeforeReconciliation=false");
     expect(liveStatus).toContain("lastRepairResultReconciled=false");
     expect(liveStatus).toContain("lastReconciliationAttemptStatus=blocked");
-    const liveAwaiting = liveStatus.match(/repairRoundAwaitingReconciliation=([^\n]+)/)?.[1];
-    const liveStopped = liveStatus.match(/repairRoundStoppedBeforeReconciliation=([^\n]+)/)?.[1];
-    const liveAttemptId = liveStatus.match(/lastReconciliationAttemptId=([^\n]+)/)?.[1];
-    const liveResultId = liveStatus.match(/lastRepairResultRecordId=([^\n]+)/)?.[1];
-
+    const liveSession = started.attached.getSession();
     await started.attached.writeUserLine("/np exit");
     await started.attached.wait();
-
-    const restoredOutput = new PassThrough();
-    const restoredText = collect(restoredOutput);
-    const restored = await startInternalAttach({
-      manifestPath: data.manifestPath,
-      agentCommand: [process.execPath, "-e", data.childScript, data.childInputPath],
-      io: { input: new PassThrough(), output: restoredOutput }
-    });
-    expect(restored.status).toBe("ok");
-    if (restored.status !== "ok") return;
-    await restored.attached.writeUserLine("/np status");
-    await waitFor(() => restoredText().includes("repairRoundAwaitingReconciliation="));
-    const restoredStatus = restoredText().slice(
-      restoredText().lastIndexOf("normproof supervisor status")
-    );
-    expect(restoredStatus).toContain(`repairRoundAwaitingReconciliation=${liveAwaiting}`);
-    expect(restoredStatus).toContain(`repairRoundStoppedBeforeReconciliation=${liveStopped}`);
-    expect(restoredStatus).toContain(`lastReconciliationAttemptId=${liveAttemptId}`);
-    expect(restoredStatus).toContain(`lastRepairResultRecordId=${liveResultId}`);
-    expect(restoredStatus).toContain("lastRepairResultReconciled=false");
-
-    await restored.attached.writeUserLine("/np exit");
-    await restored.attached.wait();
+    await reattachAndAssertEqual(data, liveSession);
   }, 90000);
 
-  it("keeps live and restored abnormal-round flags equal after reconcil then later attempt", async () => {
+  it("keeps full durable projection equal after reconcil then later attempt", async () => {
     const data = await fixture("run_sup_reconcil_then_attempt");
     const output = new PassThrough();
     const text = collect(output);
@@ -492,37 +449,238 @@ describe("supervisor repair result reconciliation command path", () => {
     expect(liveStatus).toContain("repairRoundAwaitingReconciliation=false");
     expect(liveStatus).toContain("repairRoundStoppedBeforeReconciliation=false");
     expect(liveStatus).toContain("lastReconciliationAttemptReason=repair_result_missing");
-    const liveAwaiting = liveStatus.match(/repairRoundAwaitingReconciliation=([^\n]+)/)?.[1];
-    const liveStopped = liveStatus.match(/repairRoundStoppedBeforeReconciliation=([^\n]+)/)?.[1];
-    const liveAttemptId = liveStatus.match(/lastReconciliationAttemptId=([^\n]+)/)?.[1];
-    const liveReconcilResult = liveStatus.match(
-      /lastReconciliationResultRecordId=([^\n]+)/
-    )?.[1];
+    const liveSession = started.attached.getSession();
+    await started.attached.writeUserLine("/np exit");
+    await started.attached.wait();
+    await reattachAndAssertEqual(data, liveSession);
+  }, 90000);
+
+  it("keeps full durable projection equal for blocked reconciliation before checkpoint", async () => {
+    const data = await fixture("run_sup_blocked_before_ckpt");
+    // Manifest required evidence cannot map to allowlist command id "1" only as index —
+    // force blocked plan by requiring a non-allowlisted evidence name via reconcile path:
+    // use normal chain but reconcile with unmapped requiredEvidenceIds through store API after intake.
+    const output = new PassThrough();
+    const text = collect(output);
+    const started = await startInternalAttach({
+      manifestPath: data.manifestPath,
+      agentCommand: [process.execPath, "-e", data.childScript, data.childInputPath],
+      io: { input: new PassThrough(), output }
+    });
+    expect(started.status).toBe("ok");
+    if (started.status !== "ok") return;
+
+    await started.attached.writeUserLine("/np checkpoint");
+    await waitFor(() => text().includes("normproof checkpoint stored"));
+    await started.attached.writeUserLine("/np verify 1");
+    await waitFor(() => text().includes("normproof verification stored"));
+    await started.attached.writeUserLine("/np gate");
+    await waitFor(() => text().includes("status=repair_required"));
+    await started.attached.writeUserLine("/np repair");
+    await waitFor(() => text().includes("normproof repair packet stored"));
+    await started.attached.writeUserLine("/np send repair");
+    await waitFor(() => text().includes("deliveryStatus=sent"));
+
+    const deliveries = await loadBoundDeliveryRecords(data.runRoot, data.taskId);
+    expect(deliveries.status).toBe("ok");
+    if (deliveries.status !== "ok") return;
+    const repairDelivery = deliveries.records.find(
+      (r) => r.attempt.packetType === "repair" && r.outcome === "sent"
+    );
+    if (!repairDelivery) return;
+    const { readdir } = await import("node:fs/promises");
+    const repairFiles = await readdir(join(data.runRoot, "repair"));
+    const repairPacketName = repairFiles.find(
+      (n) => n.endsWith(".json") && !n.endsWith(".meta.json")
+    );
+    const repairPacket = JSON.parse(
+      await readFile(join(data.runRoot, "repair", repairPacketName!), "utf8")
+    ) as {
+      repairPacketId: string;
+      targetCheckpointId: string;
+      instructions: Array<{ kind: string }>;
+    };
+    await writeFile(
+      join(data.workspace, "repair-result.json"),
+      `${JSON.stringify({
+        type: "normproof.repair_result",
+        version: AGENT_PROTOCOL_VERSION,
+        runId: data.taskId,
+        repairPacketId: repairPacket.repairPacketId,
+        checkpointId: repairPacket.targetCheckpointId,
+        status: "applied",
+        completedInstructionKinds: [repairPacket.instructions[0]!.kind]
+      })}\n`
+    );
+    await started.attached.writeUserLine(
+      `/np intake repair ${repairDelivery.attempt.deliveryId} repair-result.json`
+    );
+    await waitFor(() => text().includes("normproof repair result intake stored"));
+    const resultRecordId = text().match(/resultRecordId=([a-z0-9_]+)/)?.[1];
+    expect(resultRecordId).toBeTruthy();
+
+    // Blocked before checkpoint: unmapped verification requirement via runtime API.
+    const { reconcileRepairResult } = await import(
+      "../../../src/runtime/agent-reconciliation/index.js"
+    );
+    const blocked = await reconcileRepairResult({
+      runRoot: data.runRoot,
+      workspaceRoot: data.workspace,
+      runId: data.taskId,
+      resultRecordId: resultRecordId!,
+      taskManifestHash: (await import("node:crypto"))
+        .createHash("sha256")
+        .update(await readFile(data.manifestPath))
+        .digest("hex"),
+      allowlist: {
+        commands: [{ commandId: "other_only", argv: [process.execPath, "-e", "process.exit(0)"] }]
+      },
+      requiredEvidenceIds: ["typecheck"]
+    });
+    expect(blocked.status).toBe("ok");
+    if (blocked.status !== "ok") return;
+    expect(blocked.record.status).toBe("blocked");
+    expect(blocked.record.postRepairCheckpointId).toBeNull();
+    expect(blocked.record.resultingGateId).toBeNull();
+
+    // Refresh live session through status after durable write (reattach path validates full equality).
+    await started.attached.writeUserLine("/np exit");
+    await started.attached.wait();
+
+    const liveOutput = new PassThrough();
+    const liveText = collect(liveOutput);
+    const liveAttach = await startInternalAttach({
+      manifestPath: data.manifestPath,
+      agentCommand: [process.execPath, "-e", data.childScript, data.childInputPath],
+      io: { input: new PassThrough(), output: liveOutput }
+    });
+    expect(liveAttach.status).toBe("ok");
+    if (liveAttach.status !== "ok") return;
+    await liveAttach.attached.writeUserLine("/np status");
+    await waitFor(() => liveText().includes("lastReconciliationStatus=blocked"));
+    const liveSession = liveAttach.attached.getSession();
+    expect(liveSession.lastReconciliationStatus).toBe("blocked");
+    expect(liveSession.lastReconciliationCheckpointId).toBeNull();
+    await liveAttach.attached.writeUserLine("/np exit");
+    await liveAttach.attached.wait();
+    await reattachAndAssertEqual(data, liveSession);
+  }, 90000);
+
+  it("keeps full durable projection equal for failed reconciliation after checkpoint", async () => {
+    const data = await fixture("run_sup_failed_after_ckpt");
+    const output = new PassThrough();
+    const text = collect(output);
+    const started = await startInternalAttach({
+      manifestPath: data.manifestPath,
+      agentCommand: [process.execPath, "-e", data.childScript, data.childInputPath],
+      io: { input: new PassThrough(), output }
+    });
+    expect(started.status).toBe("ok");
+    if (started.status !== "ok") return;
+
+    await started.attached.writeUserLine("/np checkpoint");
+    await waitFor(() => text().includes("normproof checkpoint stored"));
+    await started.attached.writeUserLine("/np verify 1");
+    await waitFor(() => text().includes("normproof verification stored"));
+    await started.attached.writeUserLine("/np gate");
+    await waitFor(() => text().includes("status=repair_required"));
+    await started.attached.writeUserLine("/np repair");
+    await waitFor(() => text().includes("normproof repair packet stored"));
+    await started.attached.writeUserLine("/np send repair");
+    await waitFor(() => text().includes("deliveryStatus=sent"));
+
+    const deliveries = await loadBoundDeliveryRecords(data.runRoot, data.taskId);
+    expect(deliveries.status).toBe("ok");
+    if (deliveries.status !== "ok") return;
+    const repairDelivery = deliveries.records.find(
+      (r) => r.attempt.packetType === "repair" && r.outcome === "sent"
+    );
+    if (!repairDelivery) return;
+    const { readdir } = await import("node:fs/promises");
+    const repairFiles = await readdir(join(data.runRoot, "repair"));
+    const repairPacketName = repairFiles.find(
+      (n) => n.endsWith(".json") && !n.endsWith(".meta.json")
+    );
+    const repairPacket = JSON.parse(
+      await readFile(join(data.runRoot, "repair", repairPacketName!), "utf8")
+    ) as {
+      repairPacketId: string;
+      targetCheckpointId: string;
+      requiredEvidenceIds: string[];
+      instructions: Array<{ kind: string }>;
+    };
+    await writeFile(
+      join(data.workspace, "repair-result.json"),
+      `${JSON.stringify({
+        type: "normproof.repair_result",
+        version: AGENT_PROTOCOL_VERSION,
+        runId: data.taskId,
+        repairPacketId: repairPacket.repairPacketId,
+        checkpointId: repairPacket.targetCheckpointId,
+        status: "applied",
+        completedInstructionKinds: [repairPacket.instructions[0]!.kind]
+      })}\n`
+    );
+    await started.attached.writeUserLine(
+      `/np intake repair ${repairDelivery.attempt.deliveryId} repair-result.json`
+    );
+    await waitFor(() => text().includes("normproof repair result intake stored"));
+    const resultRecordId = text().match(/resultRecordId=([a-z0-9_]+)/)?.[1];
+    expect(resultRecordId).toBeTruthy();
+
+    const { reconcileRepairResult } = await import(
+      "../../../src/runtime/agent-reconciliation/index.js"
+    );
+    const { createHash } = await import("node:crypto");
+    const taskManifestHash = createHash("sha256")
+      .update(await readFile(data.manifestPath))
+      .digest("hex");
+    // Use the real repair required evidence ids as command ids so the plan selects them,
+    // then make argv unspawnable so verification fails after checkpoint creation.
+    const commandIds =
+      repairPacket.requiredEvidenceIds.length > 0
+        ? repairPacket.requiredEvidenceIds
+        : ["typecheck"];
+    const failed = await reconcileRepairResult({
+      runRoot: data.runRoot,
+      workspaceRoot: data.workspace,
+      runId: data.taskId,
+      resultRecordId: resultRecordId!,
+      taskManifestHash,
+      allowlist: {
+        commands: commandIds.map((commandId) => ({
+          commandId,
+          argv: ["/nonexistent/normproof_verify_fail_binary"]
+        }))
+      },
+      requiredEvidenceIds: commandIds
+    });
+    expect(failed.status).toBe("ok");
+    if (failed.status !== "ok") return;
+    expect(failed.record.status).toBe("failed");
+    expect(failed.record.failureStage).toBe("verification");
+    expect(failed.record.postRepairCheckpointId).not.toBeNull();
+    expect(failed.record.resultingGateId).toBeNull();
 
     await started.attached.writeUserLine("/np exit");
     await started.attached.wait();
 
-    const restoredOutput = new PassThrough();
-    const restoredText = collect(restoredOutput);
-    const restored = await startInternalAttach({
+    const liveOutput = new PassThrough();
+    const liveText = collect(liveOutput);
+    const liveAttach = await startInternalAttach({
       manifestPath: data.manifestPath,
       agentCommand: [process.execPath, "-e", data.childScript, data.childInputPath],
-      io: { input: new PassThrough(), output: restoredOutput }
+      io: { input: new PassThrough(), output: liveOutput }
     });
-    expect(restored.status).toBe("ok");
-    if (restored.status !== "ok") return;
-    await restored.attached.writeUserLine("/np status");
-    await waitFor(() => restoredText().includes("lastReconciliationAttemptStatus=blocked"));
-    const restoredStatus = restoredText().slice(
-      restoredText().lastIndexOf("normproof supervisor status")
-    );
-    expect(restoredStatus).toContain(`repairRoundAwaitingReconciliation=${liveAwaiting}`);
-    expect(restoredStatus).toContain(`repairRoundStoppedBeforeReconciliation=${liveStopped}`);
-    expect(restoredStatus).toContain(`lastReconciliationAttemptId=${liveAttemptId}`);
-    expect(restoredStatus).toContain(`lastReconciliationResultRecordId=${liveReconcilResult}`);
-    expect(restoredStatus).toContain("lastRepairResultReconciled=true");
-
-    await restored.attached.writeUserLine("/np exit");
-    await restored.attached.wait();
+    expect(liveAttach.status).toBe("ok");
+    if (liveAttach.status !== "ok") return;
+    await liveAttach.attached.writeUserLine("/np status");
+    await waitFor(() => liveText().includes("lastReconciliationStatus=failed"));
+    const liveSession = liveAttach.attached.getSession();
+    expect(liveSession.lastReconciliationStatus).toBe("failed");
+    expect(liveSession.lastReconciliationCheckpointId).toMatch(/^ckpt_/);
+    await liveAttach.attached.writeUserLine("/np exit");
+    await liveAttach.attached.wait();
+    await reattachAndAssertEqual(data, liveSession);
   }, 90000);
 });
