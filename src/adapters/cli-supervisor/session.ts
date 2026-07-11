@@ -38,6 +38,7 @@ export type SupervisorSession = {
   lastGateStatus: string | null;
   lastRepairPacketId: string | null;
   lastRepairResultRecordId: string | null;
+  lastReconciliationResultRecordId: string | null;
   lastReconciliationStatus: string | null;
   lastReconciliationCheckpointId: string | null;
   lastReconciliationGateStatus: string | null;
@@ -69,6 +70,7 @@ export type SessionProcessProjection = Pick<
   | "durableStateRestored"
 > & {
   lastRepairResultRecordId?: string | null;
+  lastReconciliationResultRecordId?: string | null;
   lastReconciliationStatus?: string | null;
   lastReconciliationCheckpointId?: string | null;
   lastReconciliationGateStatus?: string | null;
@@ -113,6 +115,7 @@ export function createSession(input: CreateSessionInput): SupervisorSession {
     lastGateStatus: projection?.lastGateStatus ?? null,
     lastRepairPacketId: projection?.lastRepairPacketId ?? null,
     lastRepairResultRecordId: projection?.lastRepairResultRecordId ?? null,
+    lastReconciliationResultRecordId: projection?.lastReconciliationResultRecordId ?? null,
     lastReconciliationStatus: projection?.lastReconciliationStatus ?? null,
     lastReconciliationCheckpointId: projection?.lastReconciliationCheckpointId ?? null,
     lastReconciliationGateStatus: projection?.lastReconciliationGateStatus ?? null,
@@ -282,13 +285,43 @@ export function recordRepairIntake(
 
 export function recordRepairReconciliation(
   session: SupervisorSession,
-  input: { status: string; checkpointId: string; gateStatus: string }
+  input: {
+    resultRecordId: string;
+    status: string;
+    checkpointId: string | null;
+    gateStatus: string | null;
+    verificationId?: string | null;
+    lastCheckpoint?: SessionCheckpointRef | null;
+    checkpointCount?: number;
+    lastGateStatus?: string | null;
+  }
 ): SupervisorSession {
+  const nextCheckpoint =
+    input.lastCheckpoint !== undefined ? input.lastCheckpoint : session.lastCheckpoint;
+  const nextCount =
+    input.checkpointCount !== undefined
+      ? input.checkpointCount
+      : input.checkpointId !== null &&
+          session.lastCheckpoint?.id !== input.checkpointId
+        ? session.checkpointCount + 1
+        : session.checkpointCount;
   return {
     ...session,
+    lastRepairResultRecordId: input.resultRecordId,
+    lastReconciliationResultRecordId: input.resultRecordId,
     lastReconciliationStatus: input.status,
     lastReconciliationCheckpointId: input.checkpointId,
-    lastReconciliationGateStatus: input.gateStatus
+    lastReconciliationGateStatus: input.gateStatus,
+    lastCheckpoint: nextCheckpoint,
+    checkpointCount: nextCount,
+    lastVerificationId:
+      input.verificationId !== undefined ? input.verificationId : session.lastVerificationId,
+    lastGateStatus:
+      input.lastGateStatus !== undefined
+        ? input.lastGateStatus
+        : input.gateStatus !== null
+          ? input.gateStatus
+          : session.lastGateStatus
   };
 }
 

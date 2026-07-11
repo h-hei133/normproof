@@ -175,7 +175,11 @@ describe("repair result store", () => {
     if (reconciled.status !== "ok") return;
     expect(reconciled.record.status).toBe("needs_repair");
     expect(reconciled.record.postRepairCheckpointId).not.toBe(fixture.repair.targetCheckpointId);
+    expect(reconciled.record.postRepairCheckpointId).not.toBeNull();
+    expect(reconciled.record.resultingGateId).not.toBeNull();
     expect(reconciled.record.verificationRecordIds).toHaveLength(1);
+    expect(reconciled.record.verificationPlanHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(reconciled.record.resultRecordId).toBe(intake.record.meta.resultRecordId);
     expect(existsSync(join(fixture.runRoot, "repair", `${fixture.repair.repairPacketId}.json`))).toBe(true);
     const repeated = await reconcileRepairResult({
       runRoot: fixture.runRoot,
@@ -306,9 +310,11 @@ describe("repair result store", () => {
       allowlist: { commands: [{ commandId: "other_command", argv: ["node", "-e", "process.exit(0)"] }] },
       requiredEvidenceIds: ["typecheck"]
     });
-    expect(blocked).toMatchObject({
-      status: "blocked",
-      reason: "verification_mapping_missing"
-    });
+    expect(blocked).toMatchObject({ status: "ok", reused: false });
+    if (blocked.status !== "ok") return;
+    expect(blocked.record.status).toBe("blocked");
+    expect(blocked.record.failureReason).toBe("verification_mapping_missing");
+    expect(blocked.record.resultingGateId).toBeNull();
+    expect(blocked.record.postRepairCheckpointId).toBeNull();
   });
 });

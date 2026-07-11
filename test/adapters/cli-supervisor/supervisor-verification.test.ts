@@ -57,6 +57,7 @@ describe("cli-supervisor verification and gate", () => {
     const collected = collect(output);
 
     const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
       agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
       sessionId: "session_ver",
       runId: "run_ver",
@@ -111,6 +112,7 @@ describe("cli-supervisor verification and gate", () => {
     const output = new PassThrough();
     const collected = collect(output);
     const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
       agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
       runId: "run_alias_unknown",
       workspaceRoot: workspace,
@@ -142,6 +144,7 @@ describe("cli-supervisor verification and gate", () => {
     const collected = collect(output);
 
     const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
       agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
       runId: "run_ver_unknown",
       workspaceRoot: workspace,
@@ -177,6 +180,7 @@ describe("cli-supervisor verification and gate", () => {
     const collected = collect(output);
 
     const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
       agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
       runId: "run_ver_missing",
       workspaceRoot: workspace,
@@ -201,6 +205,7 @@ describe("cli-supervisor verification and gate", () => {
     const collected = collect(output);
 
     const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
       agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
       runId: "run_ver_fail",
       workspaceRoot: workspace,
@@ -233,6 +238,7 @@ describe("cli-supervisor verification and gate", () => {
     const output = new PassThrough();
     const collected = collect(output);
     const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
       agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
       runId: "run_multi_verification",
       workspaceRoot: workspace,
@@ -269,6 +275,7 @@ describe("cli-supervisor verification and gate", () => {
     const output = new PassThrough();
     const collected = collect(output);
     const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
       agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
       runId: "run_verify_manifest_missing",
       workspaceRoot: workspace,
@@ -296,6 +303,7 @@ describe("cli-supervisor verification and gate", () => {
     const output = new PassThrough();
     const collected = collect(output);
     const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
       agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
       runId: "run_gate_checkpoint_missing",
       workspaceRoot: workspace,
@@ -323,6 +331,7 @@ describe("cli-supervisor verification and gate", () => {
     const collected = collect(output);
     const runId = "run_gate_invalid_verification";
     const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
       agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
       runId,
       workspaceRoot: workspace,

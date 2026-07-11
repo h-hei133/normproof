@@ -13,5 +13,17 @@ export {
   reconcileRepairResult,
   validateRepairReconciliationRecord,
   type RepairReconciliationRecord,
-  type ReconcileRepairResult
+  type RepairReconciliationStatus,
+  type ReconcileRepairResult,
+  type BoundReconciliationRecord
 } from "./repair-reconciliation.js";
+export {
+  loadBoundReconciliationForResult,
+  loadBoundReconciliationRecords,
+  bindReconciliationRecord
+} from "./reconciliation-binding.js";
+export { buildRepairVerificationPlan, type RepairVerificationPlan } from "./verification-plan.js";
+export {
+  checkRepairResultSourceEligibility,
+  type RepairSourceEligibilityResult
+} from "./repair-source-eligibility.js";

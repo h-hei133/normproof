@@ -358,6 +358,67 @@ function sameArray(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((value, index) => value === b[index]);
 }
 
+export async function loadStoredGateRecord(
+  runRootInput: string,
+  gateId: string
+): Promise<LoadLatestGateRecordResult> {
+  const runRoot = resolve(runRootInput);
+  let id: string;
+  try {
+    id = requireCompactId(gateId, "gateId");
+  } catch {
+    return {
+      status: "failed",
+      reason: "gate_record_mismatch",
+      message: "gate id is invalid"
+    };
+  }
+  const resultPath = resolveContainedRecordPath(runRoot, "gate", `${id}.json`);
+  const metaPath = resolveContainedRecordPath(runRoot, "gate", `${id}.meta.json`);
+  const packetRead = await readContainedValidatedJsonFile(runRoot, resultPath, validateGateResult);
+  const metaRead = await readContainedValidatedJsonFile(runRoot, metaPath, validateGateRecordMeta);
+  if (packetRead.status === "missing") {
+    return { status: "failed", reason: "gate_packet_missing", message: `gate packet is missing: ${id}` };
+  }
+  if (packetRead.status === "invalid") {
+    return { status: "failed", reason: "gate_packet_invalid", message: `gate packet is invalid: ${id}` };
+  }
+  if (metaRead.status === "missing") {
+    return { status: "failed", reason: "gate_meta_missing", message: `gate meta is missing: ${id}` };
+  }
+  if (metaRead.status === "invalid") {
+    return { status: "failed", reason: "gate_meta_invalid", message: `gate meta is invalid: ${id}` };
+  }
+  const packet = packetRead.value;
+  const meta = metaRead.value;
+  if (
+    meta.gateId !== id ||
+    meta.resultPath !== join("gate", `${id}.json`).replaceAll("\\", "/") ||
+    meta.status !== packet.status ||
+    !sameArray(meta.openObligationIds, packet.openObligationIds) ||
+    !sameArray([...meta.missingEvidenceIds, ...meta.failedEvidenceIds], packet.missingEvidenceIds)
+  ) {
+    return {
+      status: "failed",
+      reason: "gate_record_mismatch",
+      message: `gate packet and meta are inconsistent: ${id}`
+    };
+  }
+  return {
+    status: "ok",
+    record: {
+      packet,
+      meta,
+      resultPath,
+      metaPath,
+      missingEvidenceIds: meta.missingEvidenceIds,
+      failedEvidenceIds: meta.failedEvidenceIds,
+      openObligationIds: meta.openObligationIds,
+      proofEvidence: false
+    }
+  };
+}
+
 export async function loadLatestGateRecord(
   runRootInput: string
 ): Promise<LoadLatestGateRecordResult> {

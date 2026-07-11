@@ -6,7 +6,7 @@ import { loadCheckpointRecordsOrdered } from "../../../runtime/checkpoint/checkp
 import { loadStoredVerificationResults } from "../../../runtime/verification/verification-store.js";
 import { loadBoundDeliveryRecords } from "../../../runtime/agent-delivery/delivery-store.js";
 import {
-  loadRepairReconciliation,
+  loadBoundReconciliationRecords,
   loadRepairResultRecords
 } from "../../../runtime/agent-reconciliation/index.js";
 import type { SessionProcessProjection } from "../session.js";
@@ -144,40 +144,46 @@ export async function restoreSessionProjection(input: {
   }
   const latestDelivery = deliveries.records.at(-1);
   const latestRepairResult = repairResults.records.at(-1);
-  const latestReconciliation = latestRepairResult === undefined
-    ? null
-    : await loadRepairReconciliation({
-        runRoot: input.runRoot,
-        resultRecordId: latestRepairResult.meta.resultRecordId
-      });
-  if (latestReconciliation?.status === "failed") return latestReconciliation;
+  // Audit every stored reconciliation through full canonical binding.
+  const reconciliations = await loadBoundReconciliationRecords(input.runRoot, input.runId);
+  if (reconciliations.status !== "ok") return reconciliations;
+  const latestReconciliation = reconciliations.records.at(-1);
+  const reconcilForLatestResult =
+    latestRepairResult === undefined
+      ? null
+      : reconciliations.records.find(
+          (r) => r.record.resultRecordId === latestRepairResult.meta.resultRecordId
+        ) ?? null;
+  // Prefer the latest checkpoint from durable store (includes post-repair).
+  const effectiveCheckpoint = latestCheckpoint;
+  const reconcilGateStatus = latestReconciliation?.record.resultingGateStatus ?? null;
   return {
     status: "ok",
     projection: {
       durableStateRestored: true,
       checkpointCount: checkpoints.records.length,
-      lastCheckpoint: latestCheckpoint
+      lastCheckpoint: effectiveCheckpoint
         ? {
-            id: latestCheckpoint.checkpointId,
-            createdAt: latestCheckpoint.createdAt,
+            id: effectiveCheckpoint.checkpointId,
+            createdAt: effectiveCheckpoint.createdAt,
             stored: true,
-            recordPath: join(input.runRoot, "checkpoints", `${latestCheckpoint.checkpointId}.json`)
+            recordPath: join(
+              input.runRoot,
+              "checkpoints",
+              `${effectiveCheckpoint.checkpointId}.json`
+            )
           }
         : null,
       lastVerificationId: latestVerification?.meta.commandId ?? null,
-      lastGateStatus: gate.status === "ok" ? gate.record.packet.status : null,
+      lastGateStatus:
+        reconcilGateStatus ?? (gate.status === "ok" ? gate.record.packet.status : null),
       lastRepairPacketId: latestRepair?.packet.repairPacketId ?? null,
       lastRepairResultRecordId: latestRepairResult?.meta.resultRecordId ?? null,
-      lastReconciliationStatus:
-        latestReconciliation?.status === "ok" ? latestReconciliation.record.status : null,
+      lastReconciliationResultRecordId: reconcilForLatestResult?.record.resultRecordId ?? null,
+      lastReconciliationStatus: reconcilForLatestResult?.record.status ?? null,
       lastReconciliationCheckpointId:
-        latestReconciliation?.status === "ok"
-          ? latestReconciliation.record.postRepairCheckpointId
-          : null,
-      lastReconciliationGateStatus:
-        latestReconciliation?.status === "ok"
-          ? latestReconciliation.record.resultingGateStatus
-          : null,
+        reconcilForLatestResult?.record.postRepairCheckpointId ?? null,
+      lastReconciliationGateStatus: reconcilForLatestResult?.record.resultingGateStatus ?? null,
       lastDeliveryId: latestDelivery?.attempt.deliveryId ?? null,
       lastDeliveryPacketType: latestDelivery?.attempt.packetType ?? null,
       lastDeliveryStatus: latestDelivery?.outcome ?? null,

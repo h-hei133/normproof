@@ -56,6 +56,7 @@ describe("cli-supervisor repair packets", () => {
     const collected = collect(output);
 
     const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
       agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
       sessionId: "session_repair",
       runId: "run_repair_sup",
@@ -112,6 +113,7 @@ describe("cli-supervisor repair packets", () => {
     const collected = collect(output);
 
     const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
       agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
       runId: "run_repair_err",
       workspaceRoot: workspace,

@@ -135,13 +135,33 @@ export function handleControlCommand(
     if (control.args[1] !== "repair" || control.args.length !== 3) return response(session, renderUnknownCommand(commandLine));
     const result = options.reconciliationResult;
     if (!result) return response(session, renderControlError("repair_result_missing"));
-    const next = result.status === "ok"
-      ? recordRepairReconciliation(session, {
-          status: result.record.status,
-          checkpointId: result.record.postRepairCheckpointId,
-          gateStatus: result.record.resultingGateStatus
-        })
-      : session;
+    const next =
+      result.status === "ok"
+        ? recordRepairReconciliation(session, {
+            resultRecordId: result.record.resultRecordId,
+            status: result.record.status,
+            checkpointId: result.record.postRepairCheckpointId,
+            gateStatus: result.record.resultingGateStatus,
+            // Only advance live verification/gate from records actually created.
+            verificationId:
+              result.record.verificationRecordIds.length > 0
+                ? result.record.verificationRecordIds.at(-1)
+                : undefined,
+            lastCheckpoint:
+              result.record.postRepairCheckpointId === null
+                ? session.lastCheckpoint
+                : {
+                    id: result.record.postRepairCheckpointId,
+                    createdAt: result.record.createdAt,
+                    stored: true,
+                    recordPath: `checkpoints/${result.record.postRepairCheckpointId}.json`
+                  },
+            lastGateStatus:
+              result.record.resultingGateStatus === null
+                ? undefined
+                : result.record.resultingGateStatus
+          })
+        : session;
     return response(next, renderRepairReconciliationResult(result));
   }
 

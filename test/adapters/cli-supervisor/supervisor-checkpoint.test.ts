@@ -60,6 +60,7 @@ describe("cli-supervisor stored checkpoints", () => {
     const collected = collect(output);
 
     const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
       agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
       sessionId: "session_ckpt",
       runId: "run_ckpt",
@@ -119,6 +120,7 @@ describe("cli-supervisor stored checkpoints", () => {
     const collected = collect(output);
 
     const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
       agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
       runId: "run_ckpt_2",
       workspaceRoot: workspace,
@@ -144,6 +146,7 @@ describe("cli-supervisor stored checkpoints", () => {
     const output = new PassThrough();
     const collected = collect(output);
     const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
       agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
       runId: "run_manifest_missing",
       workspaceRoot: workspace,
@@ -171,6 +174,7 @@ describe("cli-supervisor stored checkpoints", () => {
     const collected = collect(output);
     const runRoot = join(workspace, ".normproof", "runs", "run_ownership_missing");
     const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
       agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
       sessionId: "session_ownership_missing",
       runId: "run_ownership_missing",
@@ -203,6 +207,7 @@ describe("cli-supervisor stored checkpoints", () => {
     const output = new PassThrough();
     const collected = collect(output);
     const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
       agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
       runId: "run_storage_failure",
       workspaceRoot: workspace,

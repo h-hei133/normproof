@@ -100,9 +100,17 @@ canonical sent repair delivery, its bound repair packet and hash, matching run a
 checkpoint, and supported non-duplicate instruction kinds. The result remains an agent claim and
 process record, never proof evidence or proof truth.
 
-`/np reconcile repair <result-record-id>` performs one controlled pass: it creates a repair
-checkpoint, runs only the deterministic allowlisted verification required by the repair and
-manifest, builds a new gate, and stores a reconciliation record. The agent claim does not select
+`/np reconcile repair <result-record-id>` performs one controlled pass and updates live session
+status from the durable records it creates. Reconciliation identity is bound to the accepted
+repair-result record id (`lastRepairResultReconciled` is true only when those identities match).
+Blocked and failed outcomes are stored as durable reconciliation records without inventing gate
+identities. The pass creates a post-repair checkpoint when possible, runs only the deterministic
+allowlisted verification selected by the verification plan (from the source gate, repair
+metadata, instructions, and manifest requirements—never equating evidence ids with command ids
+permanently), builds a new gate when verification succeeds, and stores a reconciliation record.
+Late or superseded repair sources are rejected at intake. Every stored reconciliation is restored
+only after full binding validation against the accepted result, sent delivery, repair packet,
+checkpoints, revisions, verifications, and resulting gate. The agent claim does not select
 commands or observations. A `continue_allowed` gate becomes `accepted_for_next_decision`; a
 `repair_required` gate becomes `needs_repair`. The command stops there: it does not create, send,
 or execute another repair packet.

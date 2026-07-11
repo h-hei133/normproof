@@ -70,6 +70,11 @@ export type AttachSupervisorOptions = {
   controlOperationSettlementMs?: number;
   /** Internal only: bounded child write deadline (tests / lifecycle settlement). */
   writeDeadlineMs?: number;
+  /**
+   * Test-only: allow run mutations without a durable lease handle.
+   * Must remain unset on the production attach path.
+   */
+  allowMissingOwnershipForTests?: boolean;
 };
 
 export type AttachedSupervisor = {
@@ -330,7 +335,8 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
         if (mutatesRun) {
           const ownership = await confirmControlOwnership({
             runRoot: session.runRoot ?? options.runRoot ?? null,
-            ownership: options.deliveryOwnership
+            ownership: options.deliveryOwnership,
+            allowMissingOwnershipForTests: options.allowMissingOwnershipForTests
           });
           if (ownership.status === "failed") {
             const message = [

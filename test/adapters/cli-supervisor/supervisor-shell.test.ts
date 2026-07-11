@@ -46,6 +46,7 @@ describe("cli-supervisor shell", () => {
     tempDirs.push(workDir);
 
     const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
       agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
       sessionId: "session_shell",
       runId: "run_shell",
@@ -96,6 +97,7 @@ describe("cli-supervisor shell", () => {
     const collected = collect(output);
 
     const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
       agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
       io: { input, output }
     });
@@ -115,6 +117,7 @@ describe("cli-supervisor shell", () => {
     const collected = collect(output);
 
     const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
       agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
       io: { input, output },
       spawnAgent: () => {
@@ -136,6 +139,7 @@ describe("cli-supervisor shell", () => {
     const collected = collect(output);
     let spawned = false;
     const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
       agentCommand: ["fake-agent"],
       io: { input, output },
       controlOperationSettlementMs: 0,
@@ -168,6 +172,7 @@ describe("cli-supervisor shell", () => {
 
     const spawnedChildren: FakeChild[] = [];
     const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
       agentCommand: ["fake-agent"],
       io: { input, output },
       spawnAgent: () => {
@@ -196,6 +201,7 @@ describe("cli-supervisor shell", () => {
     const missingBinary = resolve(process.cwd(), "test/fixtures/cli-supervisor/definitely-missing-agent-binary");
 
     const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
       agentCommand: [missingBinary],
       sessionId: "session_missing",
       runId: "run_missing",
@@ -234,6 +240,7 @@ describe("cli-supervisor shell", () => {
     }
 
     const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
       agentCommand: ["fake-agent"],
       io: { input, output },
       spawnAgent: () => {
@@ -272,6 +279,7 @@ describe("cli-supervisor shell", () => {
     }
     const fakeChild = new FakeChild();
     const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
       agentCommand: ["fake-agent"],
       io: { input, output },
       spawnAgent: () => fakeChild as unknown as ChildProcessWithoutNullStreams

@@ -21,13 +21,24 @@ export function isRunMutatingControl(args: string[]): boolean {
 
 /**
  * Confirm a durable lease immediately before a run-mutating supervisor control.
- * Callers without an internal lease keep legacy direct-supervisor test support.
+ * Production paths must supply ownership. Ownership-free behavior is test-only.
  */
 export async function confirmControlOwnership(input: {
   runRoot: string | null;
   ownership: DeliveryOwnershipState | undefined;
+  /** Test-only bypass. Must never be set on the production attach path. */
+  allowMissingOwnershipForTests?: boolean;
 }): Promise<{ status: "ok" } | { status: "failed"; failure: LiveOwnershipFailure }> {
-  if (input.ownership === undefined) return { status: "ok" };
+  if (input.ownership === undefined) {
+    if (input.allowMissingOwnershipForTests === true) return { status: "ok" };
+    return {
+      status: "failed",
+      failure: {
+        reason: "ownership_missing",
+        message: "durable ownership is required before run mutation"
+      }
+    };
+  }
   if (input.runRoot === null) {
     return {
       status: "failed",

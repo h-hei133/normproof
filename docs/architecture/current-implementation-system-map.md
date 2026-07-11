@@ -101,9 +101,14 @@ process records are not proof evidence or proof truth.
 
 Repair result intake accepts one repair result only from a canonical sent repair delivery. Its
 claim is bound to the repair packet, target checkpoint, session, source file hash, and canonical
-packet hash. One single reconciliation then creates a repair checkpoint, runs deterministic allowlisted
-verification, builds a fresh gate, and stores a non-proof record. It stops without creating or
-sending another repair packet.
+packet hash. Intake rejects late or superseded sources when a later sent repair, accepted result,
+reconciliation, or repair packet has already moved the open round. One single reconciliation then
+derives a deterministic verification plan, creates a repair checkpoint when possible, runs only
+the selected allowlisted verification commands, builds a fresh gate when verification succeeds,
+and stores a non-proof record with nullable gate and checkpoint identities on blocked or failed
+outcomes. Live session status advances only from records actually created. Every stored
+reconciliation is loaded only after full binding validation. It stops without creating or sending
+another repair packet.
 
 ## Compatibility surfaces
 

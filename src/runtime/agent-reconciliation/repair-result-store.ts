@@ -169,6 +169,20 @@ export async function storeRepairResult(input: StoreRepairResultInput): Promise<
   if (delivery.attempt.sessionId !== input.sessionId) {
     return { status: "failed", reason: "repair_delivery_session_mismatch", message: "repair delivery belongs to another session", proofEvidence: false };
   }
+  const { checkRepairResultSourceEligibility } = await import("./repair-source-eligibility.js");
+  const eligibility = await checkRepairResultSourceEligibility({
+    runRoot: input.runRoot,
+    runId: input.runId,
+    deliveryId: input.deliveryId
+  });
+  if (eligibility.status === "rejected") {
+    return {
+      status: "failed",
+      reason: eligibility.reason,
+      message: eligibility.message,
+      proofEvidence: false
+    };
+  }
   const repair = await loadStoredRepairRecord(input.runRoot, delivery.attempt.packetId);
   if (repair.status !== "ok") return { status: "failed", reason: "repair_source_invalid", message: repair.status === "failed" ? repair.message : "repair source is missing", proofEvidence: false };
   const packet = repair.record.packet;

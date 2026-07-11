@@ -71,8 +71,11 @@ export function renderStatus(session: SupervisorSession): string {
     `lastGateStatus=${session.lastGateStatus ?? "none"}`,
     `lastRepairPacketId=${session.lastRepairPacketId ?? "none"}`,
     `lastRepairResultRecordId=${session.lastRepairResultRecordId ?? "none"}`,
+    `lastReconciliationResultRecordId=${session.lastReconciliationResultRecordId ?? "none"}`,
     `lastRepairResultReconciled=${
-      session.lastRepairResultRecordId !== null && session.lastReconciliationStatus !== null
+      session.lastRepairResultRecordId !== null &&
+      session.lastReconciliationResultRecordId !== null &&
+      session.lastRepairResultRecordId === session.lastReconciliationResultRecordId
     }`,
     `lastReconciliationStatus=${session.lastReconciliationStatus ?? "none"}`,
     `lastReconciliationCheckpointId=${session.lastReconciliationCheckpointId ?? "none"}`,
@@ -103,7 +106,21 @@ export function renderRepairReconciliationResult(result: ReconcileRepairResult):
   if (result.status !== "ok") {
     return ["normproof repair reconciliation failed", `reason=${result.reason}`, `message=${result.message}`, "note=reconciliation is a process record, not proof truth"].join("\n");
   }
-  return ["normproof repair reconciliation stored", `reconciliationId=${result.record.reconciliationId}`, `status=${result.record.status}`, `postRepairCheckpointId=${result.record.postRepairCheckpointId}`, `resultingGateStatus=${result.record.resultingGateStatus}`, `reused=${result.reused}`, "proofEvidence=false", "note=one controlled reconciliation completed; no repair was created or sent automatically; not proof truth"].join("\n");
+  return [
+    "normproof repair reconciliation stored",
+    `reconciliationId=${result.record.reconciliationId}`,
+    `resultRecordId=${result.record.resultRecordId}`,
+    `status=${result.record.status}`,
+    `postRepairCheckpointId=${result.record.postRepairCheckpointId ?? "none"}`,
+    `resultingGateId=${result.record.resultingGateId ?? "none"}`,
+    `resultingGateStatus=${result.record.resultingGateStatus ?? "none"}`,
+    `failureStage=${result.record.failureStage ?? "none"}`,
+    `failureReason=${result.record.failureReason ?? "none"}`,
+    `verificationPlanHash=${result.record.verificationPlanHash}`,
+    `reused=${result.reused}`,
+    "proofEvidence=false",
+    "note=one controlled reconciliation completed; no repair was created or sent automatically; not proof truth"
+  ].join("\n");
 }
 
 export function renderCheckpointResult(result: CreateStoredCheckpointResult): string {
