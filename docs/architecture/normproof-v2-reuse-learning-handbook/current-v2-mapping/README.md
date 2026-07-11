@@ -1,0 +1,51 @@
+# Current v2 Mapping
+
+## Purpose
+
+This directory maps the permanent reuse knowledge in the handbook to the current NormProof v2 implementation.
+
+Unlike the other directories, these documents are expected to change as capabilities are implemented. They do not define permanent architecture and should not be used as the sole source for proof semantics.
+
+Current executable truth remains in contracts, source code, tests, the current implementation system map, and the active v2 capability plan.
+
+## Current Boundary Summary
+
+The current supervisor already supports:
+
+- direct child attachment;
+- explicit task delivery;
+- explicit repair delivery;
+- checkpoints;
+- allowlisted verification;
+- gate construction;
+- repair packet construction;
+- durable ownership and restoration;
+- bounded child-input delivery outcomes;
+- settlement and quarantine behavior.
+
+The current supervisor does not yet complete:
+
+- repair result intake;
+- post-repair reconciliation;
+- bounded repair orchestration;
+- completion claim intake;
+- terminal proof preview;
+- final checkpoint and final proof publication.
+
+The current process records remain non-proof records. `verdict.json` and `ledger.json` remain proof-kernel-owned truth artifacts.
+
+## Files
+
+- [Internal Reuse Map](internal-reuse-map.md) identifies existing NormProof components that should be reused.
+- [Capability-to-Reuse Map](capability-to-reuse-map.md) maps current and future v2 capabilities to handbook topics and external reusable surfaces.
+- [Adoption Sequence](adoption-sequence.md) explains sequencing constraints without turning the handbook into a release plan.
+
+## Reading Rule
+
+Use this directory to answer:
+
+> Where does the reusable knowledge connect to the current implementation?
+
+Use the permanent directories to answer:
+
+> What architectural knowledge should remain valid as NormProof evolves?
