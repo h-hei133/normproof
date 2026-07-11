@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   AGENT_PROTOCOL_VERSION,
   validateRepairPacket,
@@ -39,6 +40,10 @@ export type BuildRepairPacketFailed = {
 };
 
 export type BuildRepairPacketResult = BuildRepairPacketOk | BuildRepairPacketFailed;
+
+export function hashRepairPacket(packet: RepairPacket): string {
+  return createHash("sha256").update(JSON.stringify(packet)).digest("hex");
+}
 
 /**
  * Build a repair_packet process record from a repair_required gate_result.

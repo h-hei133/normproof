@@ -35,13 +35,13 @@ The terminal supervisor is the main v2 user surface.
 
 ## Implemented behavior
 
-The implemented v2.6 supervisor flow is task packet initialization, internal attach, checkpoint, allowlisted verification capture, gate result, optional repair packet storage, and exit. The first internal self-development session is recorded at `docs/dogfood/runs/2026-07-10-v2-first-session.md`. These are process records only. Task and repair packets are not sent to the agent, repair is not executed, and the supervisor does not write `verdict.json` or `ledger.json`.
+The implemented v2.6 supervisor flow has since been extended from task packet initialization and internal attach to explicit task and repair packet delivery, checkpoint, allowlisted verification capture, gate result, optional repair packet storage, and exit. The first internal self-development session is recorded at `docs/dogfood/runs/2026-07-10-v2-first-session.md`; the controlled delivery session is recorded at `docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md`. Delivery requires `/np send task` or `/np send repair`; packets are never sent automatically. Canonical JSON remains packet truth, deterministic projections are child-facing text only, and delivery records state child-input write outcomes without proving receipt, understanding, execution, or success. These are process records only, repair is not executed automatically, and the supervisor does not write `verdict.json` or `ledger.json`.
 
 Implemented process-record hardening includes physical path containment, pre-write validation, gate-time workspace freshness, controlled storage failures, a hard byte ceiling, and verification pointer integrity.
 
 ## Planned behavior
 
-Repair delivery, automatic execution, repair-result intake, completion-claim handling, self-directed execution, and final proof remain unimplemented. They must not be described as current supervisor behavior.
+Repair result intake, post-work reconciliation, automatic repair, completion-claim handling, evidence admission, and final proof remain unimplemented. They must not be described as current supervisor behavior.
 
 ## Compatibility-only behavior
 

@@ -1,0 +1,224 @@
+import { existsSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { PassThrough } from "node:stream";
+import { promisify } from "node:util";
+import { afterEach, describe, expect, it } from "vitest";
+import { startInternalAttach } from "../../../src/adapters/cli-supervisor/internal-attach/session-start.js";
+import {
+  buildRepairProjection,
+  buildTaskProjection,
+  loadDeliveryRecords
+} from "../../../src/runtime/agent-delivery/index.js";
+import { loadStoredRepairRecords } from "../../../src/runtime/agent-repair/repair-store.js";
+import { loadStoredTaskRecord } from "../../../src/runtime/agent-task/index.js";
+
+const execFileAsync = promisify(execFile);
+const roots: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+async function waitFor(check: () => boolean | Promise<boolean>, timeoutMs = 5000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!(await check())) {
+    if (Date.now() >= deadline) throw new Error("timed out waiting for delivery output");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+async function fixture(taskId: string) {
+  const root = await mkdtemp(join(tmpdir(), "normproof-supervisor-delivery-"));
+  roots.push(root);
+  const workspace = join(root, "workspace");
+  const manifestPath = join(workspace, "config", "task.json");
+  await mkdir(dirname(manifestPath), { recursive: true });
+  await execFileAsync("git", ["init", "-q"], { cwd: workspace });
+  await execFileAsync("git", ["config", "user.email", "test@example.com"], { cwd: workspace });
+  await execFileAsync("git", ["config", "user.name", "NormProof Test"], { cwd: workspace });
+  await writeFile(join(workspace, "README.md"), "delivery fixture\n");
+  await execFileAsync("git", ["add", "README.md"], { cwd: workspace });
+  await execFileAsync("git", ["commit", "-qm", "fixture"], { cwd: workspace });
+  await writeFile(manifestPath, `${JSON.stringify({
+    version: "0.5",
+    taskId,
+    mode: "software-dev",
+    goal: "Exercise explicit packet delivery.",
+    workspace: "..",
+    allowsMutation: true,
+    verification: {
+      required: true,
+      commands: [
+        [process.execPath, "-e", "process.exit(0)"],
+        [process.execPath, "-e", "process.exit(0)", "missing"]
+      ]
+    },
+    constraints: { allowedPaths: ["src/**"], forbiddenPaths: ["src/contracts/**"] }
+  }, null, 2)}\n`);
+  const runRoot = join(workspace, ".normproof", "runs", taskId);
+  const childInputPath = join(runRoot, "child-input.txt");
+  const childScript = [
+    "const fs=require('node:fs');",
+    "const path=process.argv[1];",
+    "process.stdin.on('data',chunk=>fs.appendFileSync(path,chunk));",
+    "process.stdin.resume();"
+  ].join("");
+  return { workspace, manifestPath, runRoot, childInputPath, childScript };
+}
+
+function collect(stream: PassThrough) {
+  let value = "";
+  stream.on("data", (chunk) => { value += chunk.toString(); });
+  return () => value;
+}
+
+describe("explicit supervisor packet delivery", () => {
+  it("sends the exact task projection only on command and rejects duplicate or unknown sends", async () => {
+    const fixtureData = await fixture("run_send_task");
+    const output = new PassThrough();
+    const outputText = collect(output);
+    const started = await startInternalAttach({
+      manifestPath: fixtureData.manifestPath,
+      agentCommand: [process.execPath, "-e", fixtureData.childScript, fixtureData.childInputPath],
+      io: { input: new PassThrough(), output }
+    });
+    expect(started.status).toBe("ok");
+    if (started.status !== "ok") return;
+    expect(existsSync(fixtureData.childInputPath)).toBe(false);
+    expect(existsSync(join(fixtureData.runRoot, "delivery"))).toBe(false);
+
+    const task = await loadStoredTaskRecord(fixtureData.runRoot);
+    expect(task.status).toBe("ok");
+    if (task.status !== "ok") return;
+    const projected = buildTaskProjection(task.packet);
+    expect(projected.status).toBe("ok");
+    if (projected.status !== "ok") return;
+
+    await started.attached.writeUserLine("/np send task");
+    await waitFor(() => outputText().includes("deliveryStatus=sent"));
+    await waitFor(() => existsSync(fixtureData.childInputPath));
+    expect(await readFile(fixtureData.childInputPath, "utf8")).toBe(projected.projection);
+    let deliveries = await loadDeliveryRecords(fixtureData.runRoot, "run_send_task");
+    expect(deliveries).toMatchObject({
+      status: "ok",
+      records: [{ outcome: "sent", attempt: { packetType: "task" } }]
+    });
+
+    await started.attached.writeUserLine("ordinary agent input");
+    await waitFor(async () => (await readFile(fixtureData.childInputPath, "utf8")).includes("ordinary agent input"));
+    expect(await readFile(fixtureData.childInputPath, "utf8")).toBe(`${projected.projection}ordinary agent input\n`);
+
+    await started.attached.writeUserLine("/np send task");
+    await waitFor(() => outputText().includes("packet_already_sent"));
+    await started.attached.writeUserLine("/np send unknown");
+    await waitFor(() => outputText().includes("delivery target"));
+    deliveries = await loadDeliveryRecords(fixtureData.runRoot, "run_send_task");
+    expect(deliveries.status === "ok" ? deliveries.records : []).toHaveLength(1);
+    expect(await readFile(fixtureData.childInputPath, "utf8")).not.toContain("/np send");
+
+    await started.attached.writeUserLine("/np status");
+    await waitFor(() => outputText().includes("lastDeliveryStatus=sent"));
+    expect(outputText()).toContain("delivery status is not proof and not agent acknowledgement");
+    await started.attached.writeUserLine("/np exit");
+    await started.attached.wait();
+
+    const restoredOutput = new PassThrough();
+    const restoredText = collect(restoredOutput);
+    const restored = await startInternalAttach({
+      manifestPath: fixtureData.manifestPath,
+      agentCommand: [process.execPath, "-e", fixtureData.childScript, fixtureData.childInputPath],
+      io: { input: new PassThrough(), output: restoredOutput }
+    });
+    expect(restored.status).toBe("ok");
+    if (restored.status !== "ok") return;
+    await restored.attached.writeUserLine("/np status");
+    await waitFor(() => restoredText().includes("lastDeliveryStatus=sent"));
+    expect(restoredText()).toContain("lastDeliveryPacketType=task");
+    await restored.attached.writeUserLine("/np exit");
+    await restored.attached.wait();
+  });
+
+  it("sends a ready repair projection only after explicit repair creation and send", async () => {
+    const fixtureData = await fixture("run_send_repair");
+    const output = new PassThrough();
+    const outputText = collect(output);
+    const started = await startInternalAttach({
+      manifestPath: fixtureData.manifestPath,
+      agentCommand: [process.execPath, "-e", fixtureData.childScript, fixtureData.childInputPath],
+      io: { input: new PassThrough(), output }
+    });
+    expect(started.status).toBe("ok");
+    if (started.status !== "ok") return;
+
+    await started.attached.writeUserLine("/np checkpoint");
+    await waitFor(() => outputText().includes("normproof checkpoint stored"));
+    await started.attached.writeUserLine("/np verify 1");
+    await waitFor(() => outputText().includes("normproof verification stored"));
+    await started.attached.writeUserLine("/np gate");
+    await waitFor(() => outputText().includes("status=repair_required"));
+    await started.attached.writeUserLine("/np repair");
+    await waitFor(() => outputText().includes("normproof repair packet stored"));
+    expect(existsSync(fixtureData.childInputPath)).toBe(false);
+
+    const repairs = await loadStoredRepairRecords(fixtureData.runRoot, "run_send_repair");
+    expect(repairs.status).toBe("ok");
+    if (repairs.status !== "ok") return;
+    const repair = repairs.records.at(-1);
+    expect(repair).toBeDefined();
+    if (!repair) return;
+    const projected = buildRepairProjection(repair.packet);
+    expect(projected.status).toBe("ok");
+    if (projected.status !== "ok") return;
+
+    await started.attached.writeUserLine("/np send repair");
+    await waitFor(() => outputText().includes("deliveryStatus=sent"));
+    await waitFor(() => existsSync(fixtureData.childInputPath));
+    expect(await readFile(fixtureData.childInputPath, "utf8")).toBe(projected.projection);
+    expect(await loadDeliveryRecords(fixtureData.runRoot, "run_send_repair")).toMatchObject({
+      status: "ok",
+      records: [{ outcome: "sent", attempt: { packetType: "repair" } }]
+    });
+    await started.attached.writeUserLine("/np exit");
+    await started.attached.wait();
+  });
+
+  it("rejects invalid partial delivery records before child spawn", async () => {
+    const fixtureData = await fixture("run_invalid_delivery_restore");
+    const first = await startInternalAttach({
+      manifestPath: fixtureData.manifestPath,
+      agentCommand: [process.execPath, "-e", fixtureData.childScript, fixtureData.childInputPath],
+      io: { input: new PassThrough(), output: new PassThrough() }
+    });
+    expect(first.status).toBe("ok");
+    if (first.status !== "ok") return;
+    await first.attached.writeUserLine("/np exit");
+    await first.attached.wait();
+
+    const deliveryDir = join(fixtureData.runRoot, "delivery", "delivery_result_only");
+    await mkdir(deliveryDir, { recursive: true });
+    await writeFile(join(deliveryDir, "result.json"), `${JSON.stringify({
+      deliveryId: "delivery_result_only",
+      runId: "run_invalid_delivery_restore",
+      sessionId: "session_missing",
+      status: "sent",
+      completedAt: "2026-07-11T00:00:00.000Z",
+      proofEvidence: false,
+      proofTruth: false
+    }, null, 2)}\n`);
+    let spawned = false;
+    const second = await startInternalAttach({
+      manifestPath: fixtureData.manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: () => {
+        spawned = true;
+        throw new Error("must not spawn");
+      }
+    });
+    expect(second).toMatchObject({ status: "failed", reason: "delivery_result_without_attempt" });
+    expect(spawned).toBe(false);
+  });
+});

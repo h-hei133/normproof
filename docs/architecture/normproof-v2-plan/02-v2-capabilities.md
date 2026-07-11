@@ -2,7 +2,7 @@
 
 ## Completion bar
 
-The v2 line is complete when NormProof can support a real terminal-agent development session without manual JSON handoff.
+The current internal supervisor supports explicit task and repair packet delivery without manual JSON handoff. Completing the wider v2 line still requires result intake, reconciliation, and proof-owned finalization.
 
 A complete v2 run should support this sequence:
 
@@ -15,7 +15,7 @@ A complete v2 run should support this sequence:
 7. Store command text, exit code, bounded output pointers, and hashes.
 8. Build a gate result from proof obligations and evidence pointers.
 9. Produce a JSON repair packet if evidence is missing or a boundary is violated.
-10. Send the repair packet to the agent.
+10. Send the repair packet explicitly with `/np send repair`.
 11. Detect stale repair packets when the workspace has changed.
 12. Run at least one repair cycle.
 13. Finalize with `verdict.json` and `ledger.json`.
@@ -71,4 +71,4 @@ Database development should cover:
 
 ## Success signal
 
-The first strong success signal is not broad domain coverage. It is a real NormProof self-development task completed through the v2 supervisor with checkpoint, gate, repair, and final proof.
+The controlled delivery run is the first real signal that validated packets can cross the child-input boundary without becoming proof. The next capability direction is repair result intake and post-work reconciliation; final proof remains separate and unimplemented.

@@ -53,6 +53,7 @@ export type StoreRepairPacketResult = StoreRepairPacketOk | StoreRepairPacketFai
 
 const REPAIR_META_KEYS = new Set([
   "repairPacketId",
+  "gateId",
   "resultPath",
   "runId",
   "gateCheckpointId",
@@ -66,6 +67,7 @@ const REPAIR_META_KEYS = new Set([
 
 export type RepairRecordMeta = {
   repairPacketId: string;
+  gateId?: string;
   resultPath: string;
   runId: string;
   gateCheckpointId: string;
@@ -83,6 +85,9 @@ export function validateRepairRecordMeta(data: unknown): RepairRecordMeta {
   rejectUnknown(obj, REPAIR_META_KEYS, "RepairRecordMeta");
   return {
     repairPacketId: requireCompactId(obj.repairPacketId, "RepairRecordMeta.repairPacketId"),
+    ...(obj.gateId === undefined
+      ? {}
+      : { gateId: requireCompactId(obj.gateId, "RepairRecordMeta.gateId") }),
     resultPath: requireStr(obj.resultPath, "RepairRecordMeta.resultPath"),
     runId: requireCompactId(obj.runId, "RepairRecordMeta.runId"),
     gateCheckpointId: requireCompactId(
@@ -422,6 +427,7 @@ export async function buildAndStoreRepairFromLatestGate(input: {
   const createdAt = new Date().toISOString();
   const meta = validateRepairRecordMeta({
     repairPacketId: built.packet.repairPacketId,
+    gateId: gateRecord.meta.gateId,
     resultPath: relativePath,
     runId: input.runId,
     gateCheckpointId: targetCheckpointId,

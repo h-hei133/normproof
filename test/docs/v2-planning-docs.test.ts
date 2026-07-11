@@ -106,7 +106,7 @@ describe("v2 planning docs direction lock", () => {
     expect(boundaries).toContain("preview output as final proof");
   });
 
-  it("distinguishes the implemented v2.6 internal session from planned repair delivery and final proof", async () => {
+  it("distinguishes explicit delivery from result intake and final proof", async () => {
     const productDefinition = await readText(PRODUCT_DEFINITION_PATH);
     const supervisor = await readText(SUPERVISOR_PATH);
     const developmentPlan = await readText(DEVELOPMENT_PLAN_PATH);
@@ -116,8 +116,10 @@ describe("v2 planning docs direction lock", () => {
     expect(productDefinition).toContain("task packet initialization");
     expect(productDefinition).toContain("first internal self-development session");
     expect(productDefinition).toContain("does not write `verdict.json` or `ledger.json`");
-    expect(supervisor).toContain("not sent to the agent");
-    expect(supervisor).toContain("not executed");
+    expect(supervisor).toContain("/np send task");
+    expect(supervisor).toContain("/np send repair");
+    expect(supervisor).toContain("child input write outcome");
+    expect(supervisor).toContain("never creates or executes a repair");
     expect(supervisor).toContain("tsx src/adapters/cli-supervisor/cli.ts --manifest");
     expect(developmentPlan).toContain("v2.6 complete");
     expect(dogfood).toContain("run_v26_20260710_first");
@@ -171,7 +173,7 @@ describe("v2 planning docs direction lock", () => {
     expect(protocol).toContain("stdout and stderr hashes");
     expect(protocol).toContain("missing, invalid, oversized, or hash-mismatched");
     expect(productDefinition).toContain(
-      "Repair delivery, automatic execution, repair-result intake, completion-claim handling, self-directed execution, and final proof remain unimplemented."
+      "Repair result intake, post-work reconciliation, automatic repair, completion-claim handling, evidence admission, and final proof remain unimplemented."
     );
   });
 

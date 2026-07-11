@@ -15,9 +15,16 @@ import {
   runInternalAttach
 } from "../../../src/adapters/cli-supervisor/cli.js";
 import { startInternalAttach } from "../../../src/adapters/cli-supervisor/internal-attach/session-start.js";
-import { preflightInternalTaskInput } from "../../../src/adapters/cli-supervisor/internal-attach/task-input.js";
+import {
+  initializeInternalTaskInput,
+  preflightInternalTaskInput
+} from "../../../src/adapters/cli-supervisor/internal-attach/task-input.js";
 import { createSession, type SupervisorSession } from "../../../src/adapters/cli-supervisor/session.js";
 import { attachSupervisor } from "../../../src/adapters/cli-supervisor/supervisor.js";
+import {
+  acquireSessionLease,
+  releaseSessionLease
+} from "../../../src/adapters/cli-supervisor/session-lifecycle/lease.js";
 
 const execFileAsync = promisify(execFile);
 const roots: string[] = [];
@@ -135,6 +142,28 @@ describe("internal v2 attach entry", () => {
       }
     });
     expect(existsSync(runRoot)).toBe(false);
+  });
+
+  it("rejects changed manifest bytes before task record initialization", async () => {
+    const { workspace, manifestPath, manifest } = await fixture({ taskId: "run_manifest_changed" });
+    const preflight = await preflightInternalTaskInput(manifestPath);
+    expect(preflight.status).toBe("ok");
+    if (preflight.status !== "ok") return;
+    const acquired = await acquireSessionLease({
+      runRoot: preflight.value.runRoot,
+      runId: preflight.value.runId
+    });
+    expect(acquired.status).toBe("ok");
+    if (acquired.status !== "ok") return;
+    await writeFile(manifestPath, `${JSON.stringify({ ...manifest, goal: "changed" }, null, 2)}\n`);
+
+    const initialized = await initializeInternalTaskInput(preflight.value);
+
+    expect(initialized).toMatchObject({ status: "failed", reason: "manifest_changed" });
+    const taskRoot = join(workspace, ".normproof", "runs", "run_manifest_changed", "task");
+    expect(existsSync(join(taskRoot, "task-packet.json"))).toBe(false);
+    expect(existsSync(join(taskRoot, "meta.json"))).toBe(false);
+    expect(await releaseSessionLease(acquired.lease)).toEqual({ status: "released" });
   });
 
   it("parses one manifest option and a child argv after the separator", () => {
@@ -648,6 +677,86 @@ describe("internal v2 attach entry", () => {
     expect(
       existsSync(join(workspace, ".normproof", "runs", "run_v26_attach", "session-lease.json"))
     ).toBe(true);
+  });
+
+  it("converts a rejected wait into a controlled failure and retains uncertain child ownership", async () => {
+    const { workspace, manifestPath } = await fixture({ taskId: "run_wait_rejected_live" });
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: (options) => {
+        const session = createSession({
+          runId: options.runId,
+          agentCommand: options.agentCommand,
+          workspaceRoot: options.workspaceRoot,
+          runRoot: options.runRoot
+        });
+        return {
+          childProcessId: process.pid,
+          getSession: () => session,
+          wait: async () => {
+            throw new Error("unexpected wait rejection");
+          },
+          writeUserLine: async () => undefined,
+          dispose: () => undefined
+        };
+      }
+    });
+    expect(started.status).toBe("ok");
+    if (started.status !== "ok") return;
+
+    const final = await started.attached.wait();
+    expect(final).toMatchObject({
+      status: "failed",
+      childExitKind: "termination_unconfirmed",
+      ownershipCleanupStatus: "retained"
+    });
+    expect(final.lastError).toContain("unexpected wait rejection");
+    expect(started.attached.getSession()).toEqual(final);
+    expect(
+      existsSync(join(workspace, ".normproof", "runs", "run_wait_rejected_live", "session-lease.json"))
+    ).toBe(true);
+  });
+
+  it("converts a rejected wait into a controlled failure and releases an absent child", async () => {
+    const { workspace, manifestPath } = await fixture({ taskId: "run_wait_rejected_absent" });
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: (options) => {
+        const session = createSession({
+          runId: options.runId,
+          agentCommand: options.agentCommand,
+          workspaceRoot: options.workspaceRoot,
+          runRoot: options.runRoot
+        });
+        return {
+          childProcessId: 2_147_483_647,
+          getSession: () => session,
+          wait: async () => {
+            throw new Error("unexpected wait rejection");
+          },
+          writeUserLine: async () => undefined,
+          dispose: () => undefined
+        };
+      }
+    });
+    expect(started.status).toBe("ok");
+    if (started.status !== "ok") return;
+
+    const final = await started.attached.wait();
+    expect(final).toMatchObject({
+      status: "failed",
+      childExitKind: null,
+      ownershipCleanupStatus: "released"
+    });
+    expect(final.lastError).toContain("unexpected wait rejection");
+    expect(started.attached.getSession()).toEqual(final);
+    expect(
+      existsSync(join(workspace, ".normproof", "runs", "run_wait_rejected_absent", "session-lease.json"))
+    ).toBe(false);
   });
 
   it("preserves the child outcome after successful or already-missing cleanup", async () => {

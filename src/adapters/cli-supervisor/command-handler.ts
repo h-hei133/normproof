@@ -7,6 +7,7 @@ import {
   renderControlError,
   renderExit,
   renderGateResult,
+  renderPacketSendResult,
   renderRepairResult,
   renderStatus,
   renderUnknownCommand,
@@ -16,6 +17,7 @@ import type { ControlInputClass } from "./input-classifier.js";
 import {
   markExiting,
   recordControlMessage,
+  recordDeliveryResult,
   recordGateResult,
   recordRepairResult,
   recordStoredCheckpoint,
@@ -35,6 +37,7 @@ export type ControlCommandOptions = {
   verificationResult?: RunVerificationResult;
   gateResult?: StoreGateResultResult;
   repairResult?: StoreRepairPacketResult;
+  deliveryResult?: import("./packet-delivery/send.js").PacketSendResult;
   verificationConfigured?: boolean;
 };
 
@@ -108,6 +111,21 @@ export function handleControlCommand(
     const next =
       result.status === "ok" ? recordRepairResult(session, result) : session;
     return response(next, renderRepairResult(result));
+  }
+
+  if (control.command === "/np" && control.args[0] === "send") {
+    if (
+      control.args.length !== 2 ||
+      (control.args[1] !== "task" && control.args[1] !== "repair")
+    ) {
+      return response(session, renderControlError("delivery_target_invalid"));
+    }
+    const result = options.deliveryResult;
+    if (!result) return response(session, renderControlError("delivery_result_missing"));
+    const next = result.delivery === undefined
+      ? session
+      : recordDeliveryResult(session, result.delivery);
+    return response(next, renderPacketSendResult(result));
   }
 
   if (control.command === "/np" && control.args[0] === "exit") {

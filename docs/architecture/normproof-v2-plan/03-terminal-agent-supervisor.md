@@ -29,6 +29,8 @@ Input flow:
 ```text
 user line
   -> /np command handler or child stdin
+  -> explicit send command validates packet eligibility
+  -> deterministic child-facing projection
 ```
 
 Output flow:
@@ -46,6 +48,8 @@ Agent output is not strong proof. It remains host output or a claim until admitt
 Implemented commands:
 
 - `/np status`
+- `/np send task`
+- `/np send repair`
 - `/np checkpoint`
 - `/np gate`
 - `/np repair`
@@ -54,13 +58,13 @@ Implemented commands:
 
 The adapter also accepts a displayed numeric alias such as `/np verify 1`. Aliases never replace deterministic ids in runtime calls or stored records.
 
-The repair command stores a process record only. It is not sent to the agent and is not executed.
+The repair command stores a process record only. `/np send repair` is a separate explicit delivery command; it never creates or executes a repair. `/np send task` is likewise explicit, and no packet is sent during attach. Canonical JSON packets remain packet truth. Deterministic projections contain only validated packet data and are child-facing text.
 
 ## Session ownership and restoration
 
 `.normproof/runs/<run-id>/session-lease.json` gives one active supervisor exclusive ownership before any run mutation. Lease creation is complete-before-visible, and the child process id is bound immediately after spawn. A live local owner or child returns `run_in_use`, a lease from another host fails closed, and abandoned local ownership is recovered only when both recorded processes are definitely absent. Token-guarded update and release prevent one process from changing or deleting another process lease.
 
-Before reattach spawns a child, the supervisor validates the task record and all checkpoint, verification, gate, and repair records. It restores checkpoint count and the latest checkpoint, verification command, gate status, and repair packet without loading stdout or stderr bodies. Missing, invalid, stale, cross-run, cross-manifest, or inconsistent records fail closed.
+Before reattach spawns a child, the supervisor validates the task record and all checkpoint, verification, gate, repair, and delivery records. It restores checkpoint count and the latest checkpoint, verification command, gate status, repair packet, and valid delivery summary without loading stdout or stderr bodies. Missing, partial, invalid, stale, cross-run, cross-session, cross-manifest, or inconsistent records fail closed. Stale or superseded repair packets cannot be sent.
 
 ## Storage layout
 
@@ -77,20 +81,24 @@ The implemented process-record layout is:
   verification/
   gate/
   repair/
+  delivery/
+    <delivery-id>/
+      attempt.json
+      result.json
 ```
 
 The lease exists only while a supervisor owns the run. Verification stdout and stderr are bounded pointer files inside their record directories.
 
-`verdict.json` and `ledger.json` remain proof-owned truth artifacts. Session leases, task records, checkpoints, observations, verification results, gate results, repair packets, hashes, meta files, agent output, and dogfood records are process records, not proof evidence or proof truth. The supervisor flow does not write `verdict.json` or `ledger.json`.
+`verdict.json` and `ledger.json` remain proof-owned truth artifacts. Session leases, task records, checkpoints, observations, verification results, gate results, repair packets, delivery records, hashes, meta files, agent output, and dogfood records are process records, not proof evidence or proof truth. A sent delivery records only a completed child input write outcome; it is not agent acknowledgement and does not prove receipt, understanding, execution, or repair success. The supervisor flow does not write `verdict.json` or `ledger.json`.
 
 ## Shutdown and compatibility
 
 All exit paths use one idempotent sequence: close child stdin, wait for a bounded grace period, send `SIGTERM`, wait again, then send `SIGKILL` if required. `SIGINT` and `SIGTERM` enter the same path. Timers and process handlers are removed in every final path. Ownership cleanup occurs only after a close event or a positive child-absence check confirms settlement. `termination_unconfirmed` returns failure and retains the lease. Ownership cleanup failure also becomes the final failed session and CLI result.
 
-The current interface is line-oriented and pipe-based. It supports children that accept ordinary stdin and emit stdout and stderr. Full terminal control and PTY-dependent full-screen behavior are not promised.
+The current interface is line-oriented and pipe-based. It supports children that accept ordinary stdin and emit stdout and stderr. Full terminal control and PTY-dependent full-screen behavior are not promised. Process-tree ownership is limited to the direct child; an authoritative child must not leave detached workspace-mutating descendants.
 
 ## Unimplemented boundaries
 
-Task packet delivery is not implemented. Repair packet delivery is not implemented. Automatic repair execution is not implemented. Repair result intake is not implemented. Completion claim handling is not implemented. Final proof is not implemented.
+Automatic repair execution is not implemented. Repair result intake is not implemented. Post-work reconciliation is not implemented. Completion claim handling is not implemented. Evidence admission is not implemented. Final proof is not implemented.
 
-Internal supervisor lifecycle hardening is complete. Safe manual recovery requires positive absence checks for both the owner and child process; elapsed time alone is insufficient. Controlled packet delivery is the next capability direction. Pause, resume, packet delivery, repair execution, completion admission, and final proof must not be presented as implemented until their ownership and proof boundaries exist. Session state, leases, child output, and cleanup results are process records, not proof evidence or proof truth.
+Internal supervisor lifecycle hardening is complete. Safe manual recovery requires positive absence checks for both the owner and child process; elapsed time alone is insufficient. Explicit task and repair packet delivery is implemented and always user-initiated. Repair result intake and post-work reconciliation are the next capability direction. Pause, resume, automatic repair, result intake, completion admission, and final proof must not be presented as implemented until their ownership and proof boundaries exist. Session state, leases, delivery records, child output, and cleanup results are process records, not proof evidence or proof truth.

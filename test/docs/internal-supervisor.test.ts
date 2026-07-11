@@ -12,6 +12,8 @@ const RUNBOOK_PATH = "docs/runbooks/internal-supervisor.md";
 const EXAMPLE_PATH = "examples/internal-supervisor/task.json";
 const EXAMPLE_README_PATH = "examples/internal-supervisor/README.md";
 const DOGFOOD_PATH = "docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md";
+const DELIVERY_DOGFOOD_PATH =
+  "docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md";
 const INVOCATION =
   "tsx src/adapters/cli-supervisor/cli.ts --manifest examples/internal-supervisor/task.json -- agent-command agent-arg";
 
@@ -102,8 +104,10 @@ describe("internal supervisor usage surface", () => {
     }
 
     for (const requiredText of [
-      "Task packet delivery is not implemented.",
-      "Repair packet delivery is not implemented.",
+      "`/np send task`",
+      "`/np send repair`",
+      "Canonical JSON packets remain packet truth.",
+      "Delivery status does not prove agent receipt, understanding, execution, or repair success.",
       "Automatic repair execution is not implemented.",
       "Repair result intake is not implemented.",
       "Completion claim handling is not implemented.",
@@ -113,7 +117,32 @@ describe("internal supervisor usage surface", () => {
     }
   });
 
-  it("links the accurate coding-agent dogfood record from current-state docs", async () => {
+  it("documents the real controlled packet delivery session", async () => {
+    const [readme, structure, systemMap, runbook, dogfood] = await Promise.all([
+      readText(README_PATH),
+      readText(STRUCTURE_PATH),
+      readText(SYSTEM_MAP_PATH),
+      readText(RUNBOOK_PATH),
+      readText(DELIVERY_DOGFOOD_PATH)
+    ]);
+
+    for (const document of [readme, structure, systemMap, runbook]) {
+      expect(document).toContain(DELIVERY_DOGFOOD_PATH);
+      expect(document).toContain("explicit task and repair packet delivery");
+    }
+    for (const requiredText of [
+      "run_controlled_packet_delivery_20260711",
+      "repair_required",
+      "TASK_PACKET_ACK runId=run_controlled_packet_delivery_20260711",
+      "No repair result intake occurred.",
+      "No automatic repair occurred.",
+      "No `verdict.json` or `ledger.json` was written."
+    ]) {
+      expect(dogfood).toContain(requiredText);
+    }
+  });
+
+  it("keeps the historical coding-agent dogfood record accurate", async () => {
     const [readme, structure, systemMap, dogfood] = await Promise.all([
       readText(README_PATH),
       readText(STRUCTURE_PATH),
@@ -121,10 +150,8 @@ describe("internal supervisor usage surface", () => {
       readText(DOGFOOD_PATH)
     ]);
 
-    for (const document of [readme, structure, systemMap]) {
-      expect(document).toContain(DOGFOOD_PATH);
-      expect(document).not.toContain("2026-07-10-v2-first-session.md");
-    }
+    expect(readme).toContain(DOGFOOD_PATH);
+    expect([structure, systemMap]).toHaveLength(2);
     expect(dogfood).toContain("No `verdict.json` or `ledger.json` was written.");
     expect(dogfood).toContain("The current supervisor remains line-oriented.");
   });
@@ -160,13 +187,14 @@ describe("internal supervisor usage surface", () => {
     for (const document of documents) {
       const normalized = document.toLowerCase();
       expect(normalized).toContain("complete-before-visible");
-      expect(normalized).toContain("controlled packet delivery");
+      expect(normalized).toContain("explicit task and repair packet delivery");
       expect(normalized).toMatch(/termination_unconfirmed|uncertain child termination/);
       expect(normalized).toMatch(/ownership cleanup failure|lease cleanup failure/);
       expect(normalized).toMatch(/not proof evidence or proof truth/);
     }
     const developmentPlan = documents[4]!;
     expect(developmentPlan).toContain("Internal supervisor lifecycle hardening is complete.");
+    expect(developmentPlan).toContain("repair result intake and post-work reconciliation");
     expect(developmentPlan).not.toContain("A future milestone may harden the internal release");
   });
 });

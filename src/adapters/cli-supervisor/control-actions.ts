@@ -19,6 +19,7 @@ import {
 } from "../../runtime/verification/index.js";
 import type { ControlInputClass } from "./input-classifier.js";
 import type { SupervisorSession } from "./session.js";
+import { sendPacketToChild, type PacketSendResult } from "./packet-delivery/send.js";
 import {
   resolveVerificationAlias,
   type VerificationCommandAlias
@@ -36,6 +37,10 @@ export type ControlActionOptions = {
   pathPolicy?: PathPolicy;
   verification?: VerificationConfig;
   verificationAliases?: VerificationCommandAlias[];
+  deliveryOwnership?: DeliveryOwnershipState | null;
+  childStdin?: Writable | null;
+  childSettlementSignal?: AbortSignal;
+  childInputAvailable?: boolean;
 };
 
 export type ControlActionResults = {
@@ -43,6 +48,7 @@ export type ControlActionResults = {
   verificationResult?: RunVerificationResult;
   gateResult?: StoreGateResultResult;
   repairResult?: StoreRepairPacketResult;
+  deliveryResult?: PacketSendResult;
   verificationConfigured: boolean;
 };
 
@@ -175,5 +181,35 @@ export async function executeControlAction(
     }
   }
 
+  if (
+    control.command === "/np" &&
+    control.args[0] === "send" &&
+    control.args.length === 2 &&
+    (control.args[1] === "task" || control.args[1] === "repair")
+  ) {
+    if (!workspaceRoot || !runRoot || !options.taskManifestHash) {
+      results.deliveryResult = {
+        status: "failed",
+        reason: "delivery_not_configured",
+        message: "workspace, run root, and task manifest hash are required for delivery",
+        proofEvidence: false
+      };
+    } else {
+      results.deliveryResult = await sendPacketToChild({
+        packetType: control.args[1],
+        session,
+        runRoot,
+        workspaceRoot,
+        manifestHash: options.taskManifestHash,
+        ownership: options.deliveryOwnership ?? null,
+        stdin: options.childStdin ?? null,
+        settlementSignal: options.childSettlementSignal,
+        childInputAvailable: options.childInputAvailable ?? false
+      });
+    }
+  }
+
   return results;
 }
+import type { Writable } from "node:stream";
+import type { DeliveryOwnershipState } from "../../runtime/agent-delivery/index.js";

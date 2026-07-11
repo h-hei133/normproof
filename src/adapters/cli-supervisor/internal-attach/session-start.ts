@@ -2,12 +2,14 @@ import { attachSupervisor, type AttachedSupervisor, type AttachSupervisorOptions
 import {
   markOwnershipCleanupFailed,
   markOwnershipRetained,
+  markTerminationUnconfirmed,
   recordOwnershipCleanup,
   type SupervisorSession
 } from "../session.js";
 import {
   acquireSessionLease,
   bindSessionLeaseChildProcess,
+  isProcessDefinitelyAbsent,
   markSessionLeaseChildProcessPossible,
   releaseSessionLease,
   type SessionLeaseHandle
@@ -60,7 +62,16 @@ function withSessionLease(
     releasePromise ??= releaseSessionLease(lease);
     return releasePromise;
   };
-  const waitPromise = attached.wait().then(async (session) => {
+  const waitPromise = attached.wait().catch((error) => {
+    const message = String(error);
+    if (
+      attached.childProcessId === undefined ||
+      !isProcessDefinitelyAbsent(attached.childProcessId)
+    ) {
+      return markTerminationUnconfirmed(attached.getSession(), message);
+    }
+    return { ...attached.getSession(), status: "failed" as const, lastError: message };
+  }).then(async (session) => {
     if (session.childExitKind === "termination_unconfirmed") {
       finalSession = markOwnershipRetained(session);
       return finalSession;
@@ -118,11 +129,18 @@ export async function startInternalAttach(input: {
     return finishFailedStart(restored, acquired.lease);
   }
 
+  const deliveryOwnership = {
+    runId: loaded.value.runId,
+    sessionId: acquired.lease.record.sessionId,
+    childProcessId: undefined as number | undefined
+  };
+
   const options: AttachSupervisorOptions = {
     agentCommand: input.agentCommand,
     io: input.io,
     sessionId: acquired.lease.record.sessionId,
     processProjection: restored.projection,
+    deliveryOwnership,
     runId: loaded.value.runId,
     workspaceRoot: loaded.value.workspaceRoot,
     runRoot: loaded.value.runRoot,
@@ -171,6 +189,7 @@ export async function startInternalAttach(input: {
         if (settled.childExitKind === "termination_unconfirmed") return failure;
         return finishFailedStart(failure, acquired.lease);
       }
+      deliveryOwnership.childProcessId = spawned.childProcessId;
     }
     const attached = withSessionLease(spawned, acquired.lease, options);
     return { status: "ok", attached, taskInput: loaded.value };

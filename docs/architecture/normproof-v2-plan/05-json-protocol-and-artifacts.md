@@ -6,6 +6,8 @@ The agent-facing protocol should be JSON-first. It should be stable, compact, an
 
 Human display can be short text. Agent payloads should remain structured.
 
+Canonical validated JSON packets are packet truth. The internal supervisor derives deterministic child-facing text projections for explicit delivery; projections are not a second packet format or a proof surface.
+
 ## Core packet types
 
 Initial packet types:
@@ -72,6 +74,8 @@ verification/<command-id>/<record-id>/result.json
 verification/<command-id>/<record-id>/meta.json
 verification/<command-id>/<record-id>/stdout.txt
 verification/<command-id>/<record-id>/stderr.txt
+delivery/<delivery-id>/attempt.json
+delivery/<delivery-id>/result.json
 ```
 
 Each verification capture has a stable internal record id and created time. Gate selection is deterministic: it chooses the latest valid capture for the target run and checkpoint by created time and stable record id. Earlier captures remain stored.
@@ -81,6 +85,8 @@ Compact packet and meta files are validated together so packet and meta partial-
 Process-record paths use lexical and physical containment. Caller-controlled identifiers, hashes, timestamps, path policy, and limits undergo pre-write validation. Storage errors return controlled checkpoint, observation, verification, gate, or repair failures while partial packet and meta states remain detectable.
 
 Verification meta records configured byte limits, stored byte sizes, and stdout and stderr hashes. Verification pointer integrity is checked before gate use: pointers must remain inside their record directory, and missing, invalid, oversized, or hash-mismatched files fail closed.
+
+Delivery attempts and results are validated process records with false proof flags. An attempt without a result has an unknown outcome. A `sent` result means only that the child-input write callback completed without a reported stream error. Records retain packet and projection hashes for audit but never store the projection body or child output. Duplicate successful delivery of the same packet hash within one session is rejected; failed or unknown attempts may be retried.
 
 ## Bounded output
 

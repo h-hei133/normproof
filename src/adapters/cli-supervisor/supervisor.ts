@@ -2,6 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface, type Interface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import type { PathPolicy } from "../../runtime/checkpoint/index.js";
+import type { DeliveryOwnershipState } from "../../runtime/agent-delivery/index.js";
 import { handleControlCommand } from "./command-handler.js";
 import {
   executeControlAction,
@@ -54,6 +55,7 @@ export type AttachSupervisorOptions = {
   /** When set, enables /np verify and /np gate. */
   verification?: VerificationConfig;
   processProjection?: SessionProcessProjection;
+  deliveryOwnership?: DeliveryOwnershipState;
 };
 
 export type AttachedSupervisor = {
@@ -114,6 +116,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   let disposed = false;
   let chain: Promise<void> = Promise.resolve();
   let rl: Interface | null = null;
+  const childSettlement = new AbortController();
 
   let resolveWait!: (session: SupervisorSession) => void;
   const waitPromise = new Promise<SupervisorSession>((resolve) => {
@@ -154,6 +157,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   let removeSignalHandlers = (): void => undefined;
   const shutdown = createShutdownController({
     closeInput: () => {
+      childSettlement.abort();
       try {
         child?.stdin.end();
       } catch {
@@ -206,6 +210,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   });
 
   child.on("error", (error) => {
+    childSettlement.abort();
     writeLine(errorOutput, `normproof supervisor agent error: ${error.message}`);
     if (childProcessId === undefined) {
       inputClosed = true;
@@ -222,6 +227,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   });
 
   child.on("close", (code, signal) => {
+    childSettlement.abort();
     shutdown.notifyChildExit(code, signal);
   });
 
@@ -236,7 +242,18 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
         taskManifestHash,
         pathPolicy: options.pathPolicy,
         verification: options.verification,
-        verificationAliases
+        verificationAliases,
+        deliveryOwnership: options.deliveryOwnership ?? null,
+        childStdin: child?.stdin ?? null,
+        childSettlementSignal: childSettlement.signal,
+        childInputAvailable: Boolean(
+          child &&
+          !inputClosed &&
+          !settled &&
+          !child.killed &&
+          !child.stdin.destroyed &&
+          !child.stdin.writableEnded
+        )
       });
       const result = handleControlCommand(session, classified, actionResults);
       session = result.session;

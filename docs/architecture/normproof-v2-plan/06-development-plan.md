@@ -16,6 +16,7 @@ Suggested line:
 | v2.5 | Add repair packet flow | Store a repair packet as a process record; it is not sent to the agent or executed |
 | v2.6 | Complete first self-development session | v2.6 complete: internal task initialization and the first real supervisor session are recorded without adding final proof |
 | v2.7 | Harden internal release | Ownership, lease publication, child settlement, cleanup outcomes, runbook, and safety tests are complete |
+| delivery | Add controlled packet delivery | Explicit task and repair sends use deterministic projections and non-proof delivery records |
 
 ## Immediate next five work items
 
@@ -92,7 +93,7 @@ Expected outputs:
 
 v2.6 completed the first real internal self-development session using task packet initialization, attach, checkpoint, allowlisted verification, gate, optional repair storage, and exit. The observed historical run remains recorded under `docs/dogfood/runs/`.
 
-Internal supervisor lifecycle hardening is complete. Exclusive ownership precedes every run mutation; lease publication is complete-before-visible and binds the child process id; `termination_unconfirmed` retains ownership; and ownership cleanup failure is a failed session and CLI result. Safe recovery requires positive absence checks for both owner and child. Controlled packet delivery is the next capability direction. Packet delivery, automatic repair, repair-result intake, completion-claim handling, self-directed execution, and final proof remain unimplemented. Session state, leases, child output, and cleanup results are process records, not proof evidence or proof truth.
+Internal supervisor lifecycle hardening is complete. Exclusive ownership precedes every run mutation; lease publication is complete-before-visible and binds the child process id; `termination_unconfirmed` retains ownership; and ownership cleanup failure is a failed session and CLI result. Safe recovery requires positive absence checks for both owner and child. Explicit task and repair packet delivery is implemented through user commands. Canonical packets remain JSON truth, projections are child-facing text, and delivery records state only child-input write outcomes. Automatic repair, repair result intake, post-work reconciliation, completion-claim handling, evidence admission, self-directed execution, and final proof remain unimplemented. Session state, leases, delivery records, child output, and cleanup results are process records, not proof evidence or proof truth. The next capability direction is repair result intake and post-work reconciliation.
 
 ## Future release entry condition
 

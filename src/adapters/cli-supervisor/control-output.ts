@@ -2,11 +2,12 @@ import type { StoreGateResultResult } from "../../runtime/agent-gate/index.js";
 import type { StoreRepairPacketResult } from "../../runtime/agent-repair/index.js";
 import type { CreateStoredCheckpointResult } from "../../runtime/checkpoint/index.js";
 import type { RunVerificationResult } from "../../runtime/verification/index.js";
+import type { PacketSendResult } from "./packet-delivery/send.js";
 import type { SupervisorSession } from "./session.js";
 import { formatVerificationAliases } from "./verification-control/aliases.js";
 
 export const SUPPORTED_COMMANDS =
-  "/np status, /np checkpoint, /np verify <commandId>, /np gate, /np repair, /np exit";
+  "/np status, /np checkpoint, /np verify <commandId>, /np gate, /np repair, /np send task, /np send repair, /np exit";
 
 export type ControlOutputError =
   | "unknown_empty"
@@ -15,7 +16,9 @@ export type ControlOutputError =
   | "verification_id_missing"
   | "verification_result_missing"
   | "gate_result_missing"
-  | "repair_result_missing";
+  | "repair_result_missing"
+  | "delivery_target_invalid"
+  | "delivery_result_missing";
 
 export function renderControlError(code: ControlOutputError): string {
   switch (code) {
@@ -33,6 +36,10 @@ export function renderControlError(code: ControlOutputError): string {
       return "error: gate builder did not return a result";
     case "repair_result_missing":
       return "error: repair builder did not return a result";
+    case "delivery_target_invalid":
+      return "error: delivery target must be exactly task or repair";
+    case "delivery_result_missing":
+      return "error: packet delivery did not return a result";
   }
 }
 
@@ -58,12 +65,15 @@ export function renderStatus(session: SupervisorSession): string {
     `lastVerificationId=${session.lastVerificationId ?? "none"}`,
     `lastGateStatus=${session.lastGateStatus ?? "none"}`,
     `lastRepairPacketId=${session.lastRepairPacketId ?? "none"}`,
+    `lastDeliveryId=${session.lastDeliveryId ?? "none"}`,
+    `lastDeliveryPacketType=${session.lastDeliveryPacketType ?? "none"}`,
+    `lastDeliveryStatus=${session.lastDeliveryStatus ?? "none"}`,
     `childExitKind=${session.childExitKind ?? "none"}`,
     `ownershipCleanupStatus=${session.ownershipCleanupStatus}`,
     `ownershipCleanupError=${session.ownershipCleanupError ?? "none"}`,
     `verificationAliases=${formatVerificationAliases(session.verificationAliases) || "none"}`,
     `proofArtifactsWritten=${session.proofArtifactsWritten}`,
-    "note=session state, checkpoints, verification, gate, and repair records are process records, not proof truth"
+    "note=session state and delivery records are process records; delivery status is not proof and not agent acknowledgement"
   ].join("\n");
 }
 
@@ -152,5 +162,35 @@ export function renderRepairResult(result: StoreRepairPacketResult): string {
     `resultPath=${result.resultPath}`,
     "proofEvidence=false",
     "note=repair packets are process records only; not sent to the agent; not executed"
+  ].join("\n");
+}
+
+export function renderPacketSendResult(result: PacketSendResult): string {
+  if (result.status !== "ok") {
+    return [
+      "normproof packet delivery failed",
+      `reason=${result.reason}`,
+      `message=${result.message}`,
+      ...(result.delivery === undefined
+        ? []
+        : [
+            `deliveryId=${result.delivery.deliveryId}`,
+            `packetType=${result.delivery.packetType}`,
+            `deliveryStatus=${result.delivery.deliveryStatus}`
+          ]),
+      "proofEvidence=false",
+      "note=delivery status is not proof and not agent acknowledgement"
+    ].join("\n");
+  }
+  return [
+    "normproof packet delivery stored",
+    `deliveryId=${result.delivery.deliveryId}`,
+    `packetType=${result.delivery.packetType}`,
+    `packetId=${result.packetId}`,
+    `packetHash=${result.packetHash}`,
+    `projectionHash=${result.projectionHash}`,
+    `deliveryStatus=${result.delivery.deliveryStatus}`,
+    "proofEvidence=false",
+    "note=sent means only that the child input write completed; not proof and not agent acknowledgement"
   ].join("\n");
 }

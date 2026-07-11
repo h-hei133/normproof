@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { stat, readFile, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -142,6 +143,20 @@ export async function preflightInternalTaskInput(
 export async function initializeInternalTaskInput(
   preflight: InternalTaskPreflight
 ): Promise<InitializeInternalTaskInputResult> {
+  let currentManifestText: string;
+  try {
+    currentManifestText = await readFile(preflight.manifestPath, "utf8");
+  } catch (error) {
+    return { status: "failed", reason: "manifest_read_failed", message: String(error) };
+  }
+  const currentManifestHash = createHash("sha256").update(currentManifestText).digest("hex");
+  if (currentManifestHash !== preflight.manifestHash) {
+    return {
+      status: "failed",
+      reason: "manifest_changed",
+      message: "manifest bytes changed after session ownership was acquired"
+    };
+  }
   const initialized = await initializeStoredTaskRecord({
     runRoot: preflight.runRoot,
     manifest: preflight.manifest,

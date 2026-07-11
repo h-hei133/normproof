@@ -31,6 +31,9 @@ export type SupervisorSession = {
   lastVerificationId: string | null;
   lastGateStatus: string | null;
   lastRepairPacketId: string | null;
+  lastDeliveryId: string | null;
+  lastDeliveryPacketType: "task" | "repair" | null;
+  lastDeliveryStatus: "sent" | "failed" | "unknown" | null;
   durableStateRestored: boolean;
   verificationAliases: Array<{ alias: number; commandId: string }>;
   ownershipCleanupStatus: "not_applicable" | "released" | "missing" | "retained" | "failed";
@@ -44,6 +47,9 @@ export type SessionProcessProjection = Pick<
   | "lastVerificationId"
   | "lastGateStatus"
   | "lastRepairPacketId"
+  | "lastDeliveryId"
+  | "lastDeliveryPacketType"
+  | "lastDeliveryStatus"
   | "proofArtifactsWritten"
   | "durableStateRestored"
 >;
@@ -86,6 +92,9 @@ export function createSession(input: CreateSessionInput): SupervisorSession {
     lastVerificationId: projection?.lastVerificationId ?? null,
     lastGateStatus: projection?.lastGateStatus ?? null,
     lastRepairPacketId: projection?.lastRepairPacketId ?? null,
+    lastDeliveryId: projection?.lastDeliveryId ?? null,
+    lastDeliveryPacketType: projection?.lastDeliveryPacketType ?? null,
+    lastDeliveryStatus: projection?.lastDeliveryStatus ?? null,
     durableStateRestored: projection?.durableStateRestored ?? false,
     verificationAliases: (input.verificationAliases ?? []).map((entry) => ({ ...entry })),
     ownershipCleanupStatus: "not_applicable",
@@ -200,6 +209,22 @@ export function recordControlMessage(session: SupervisorSession, message: string
   return {
     ...session,
     lastControlMessage: message
+  };
+}
+
+export function recordDeliveryResult(
+  session: SupervisorSession,
+  input: {
+    deliveryId: string;
+    packetType: "task" | "repair";
+    deliveryStatus: "sent" | "failed" | "unknown";
+  }
+): SupervisorSession {
+  return {
+    ...session,
+    lastDeliveryId: input.deliveryId,
+    lastDeliveryPacketType: input.packetType,
+    lastDeliveryStatus: input.deliveryStatus
   };
 }
 

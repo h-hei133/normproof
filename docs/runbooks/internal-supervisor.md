@@ -41,6 +41,8 @@ Unsupported semantics fail before child spawn. The supervisor reuses the existin
 The current control commands are:
 
 - `/np status`
+- `/np send task`
+- `/np send repair`
 - `/np checkpoint`
 - `/np verify <command-id-or-alias>`
 - `/np gate`
@@ -55,7 +57,7 @@ Ordinary input lines are forwarded to child stdin. Lines beginning with `/np` ar
 
 One active supervisor owns a run through `.normproof/runs/<run-id>/session-lease.json`. Lease data is adapter-local process state with `proofEvidence: false` and `proofTruth: false`.
 
-Internal supervisor lifecycle hardening is complete. Exclusive ownership covers every run mutation, and lease publication is complete-before-visible before the child process id is bound. `termination_unconfirmed` retains ownership and returns failure; ownership cleanup failure also becomes the final failed session and CLI result. Controlled packet delivery is the next capability direction. Session state, leases, child output, and cleanup results are process records, not proof evidence or proof truth.
+Internal supervisor lifecycle hardening is complete. Exclusive ownership covers every run mutation, and lease publication is complete-before-visible before the child process id is bound. `termination_unconfirmed` retains ownership and returns failure; ownership cleanup failure also becomes the final failed session and CLI result. The internal supervisor provides explicit task and repair packet delivery and requires `/np send task` or `/np send repair`; no packet is sent automatically. Session state, leases, delivery records, child output, and cleanup results are process records, not proof evidence or proof truth.
 
 A live local lease returns `run_in_use`; ownership from another host fails closed. An abandoned local lease is recovered only when both its recorded owner process and optional child process are definitely absent, never from elapsed time alone. If `childProcessMayExist` is true without a child process id, a child process may exist whose identity was not durably bound, so automatic recovery remains fail closed. Lease release checks the random ownership token before deleting the file.
 
@@ -75,9 +77,9 @@ Elapsed time alone is not sufficient for recovery, and ownership from another ho
 
 ## Durable status restoration
 
-Reattaching to the same manifest validates the stored task record, checkpoints, verification results, gate result, and repair packets before child spawn. Invalid, partial, stale, cross-run, cross-manifest, or inconsistent bindings fail closed.
+Reattaching to the same manifest validates the stored task record, checkpoints, verification results, gate result, repair packets, and delivery records before child spawn. Invalid, partial, stale, cross-run, cross-session, cross-manifest, or inconsistent bindings fail closed.
 
-The restored status includes checkpoint count, latest checkpoint, latest verification command, latest gate status, and latest repair packet. Restoration reads verification pointer metadata without loading stdout or stderr bodies and does not rewrite stored records.
+The restored status includes checkpoint count, latest checkpoint, latest verification command, latest gate status, latest repair packet, and latest valid delivery summary. Restoration reads verification pointer metadata without loading stdout or stderr bodies and does not rewrite stored records.
 
 ## Verification and gates
 
@@ -85,28 +87,36 @@ The restored status includes checkpoint count, latest checkpoint, latest verific
 
 Missing, invalid, stale, or inconsistent records do not become successful results. Gate status is a process decision for the supervised workflow; it is not terminal proof truth.
 
-`/np repair` may store a repair packet only when the latest gate requires repair. The packet remains a supervisor-side process record.
+`/np repair` may store a repair packet only when the latest gate requires repair. The packet remains a supervisor-side process record. `/np send repair` separately checks the latest gate, checkpoint, workspace revision, and repair bindings; stale or superseded repairs cannot be sent.
+
+## Explicit packet delivery
+
+`/np send task` and `/np send repair` are the only delivery commands. Canonical JSON packets remain packet truth. The runtime validates eligibility and derives deterministic child-facing text; the adapter writes those exact projection bytes to child stdin. Packet content does not pass through ordinary line classification and no extra agent instruction is appended.
+
+Each eligible attempt is stored under `delivery/<delivery-id>/attempt.json` before the child write. A settled write adds `result.json` with `sent` or `failed`; attempt-only state is `unknown`. Delivery status does not prove agent receipt, understanding, execution, or repair success. It is not agent acknowledgement. Projection bodies and child output are not stored in delivery records, and all delivery proof flags remain false.
 
 ## Shutdown and terminal limits
 
 `/np exit`, input close, supervisor disposal, `SIGINT`, and `SIGTERM` use one idempotent shutdown sequence: close child stdin, wait for a bounded grace period, send `SIGTERM`, then send `SIGKILL` after another bounded wait if needed. Signal handlers and timers are removed when the session settles. The lease is released only after child settlement is confirmed. Uncertain termination returns failure and retains ownership; lease cleanup failure also changes the final session and CLI result to failed.
 
-The current child interface is line-oriented and pipe-based: `/np` control lines are consumed by the supervisor, while ordinary input lines are forwarded to the child stdin and its stdout and stderr are relayed back. Full terminal control, including PTY-dependent interactive behavior, is not promised.
+The current child interface is line-oriented and pipe-based: `/np` control lines are consumed by the supervisor, while ordinary input lines are forwarded to the child stdin and its stdout and stderr are relayed back. Full terminal control, including PTY-dependent interactive behavior, is not promised. Process-tree ownership covers only the direct child; an authoritative child must not leave detached workspace-mutating descendants.
 
 ## Current boundaries
 
-Task packet delivery is not implemented.
-
-Repair packet delivery is not implemented.
+Canonical JSON packets remain packet truth. The internal supervisor provides explicit task and repair packet delivery, and packets are never sent automatically.
 
 Automatic repair execution is not implemented.
 
 Repair result intake is not implemented.
 
+Post-work reconciliation is not implemented.
+
 Completion claim handling is not implemented.
+
+Evidence admission is not implemented.
 
 Final proof is not implemented.
 
 The supervisor does not write `verdict.json` or `ledger.json`. `verdict.json` and `ledger.json` remain proof-owned truth artifacts. Task records, session state, leases, checkpoints, observations, verification results, gate results, repair packets, hashes, meta files, agent output, and dogfood records are process records or diagnostics, not proof evidence or proof truth.
 
-The completed internal session is recorded at `docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md`.
+The completed internal session is recorded at `docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md`. The explicit delivery session is recorded at `docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md`. The next capability direction is repair result intake and post-work reconciliation.
