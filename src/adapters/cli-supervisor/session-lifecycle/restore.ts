@@ -6,6 +6,7 @@ import { loadCheckpointRecordsOrdered } from "../../../runtime/checkpoint/checkp
 import { loadStoredVerificationResults } from "../../../runtime/verification/verification-store.js";
 import { loadBoundDeliveryRecords } from "../../../runtime/agent-delivery/delivery-store.js";
 import {
+  loadBoundReconciliationAttempts,
   loadBoundReconciliationRecords,
   loadRepairResultRecords
 } from "../../../runtime/agent-reconciliation/index.js";
@@ -147,16 +148,31 @@ export async function restoreSessionProjection(input: {
   // Audit every stored reconciliation through full canonical binding.
   const reconciliations = await loadBoundReconciliationRecords(input.runRoot, input.runId);
   if (reconciliations.status !== "ok") return reconciliations;
+  // Audit every stored early-reconcile attempt separately from canonical outcomes.
+  const attempts = await loadBoundReconciliationAttempts(input.runRoot, input.runId);
+  if (attempts.status !== "ok") return attempts;
   const latestReconciliation = reconciliations.records.at(-1);
+  const latestAttempt = attempts.records.at(-1);
   const reconcilForLatestResult =
     latestRepairResult === undefined
       ? null
       : reconciliations.records.find(
           (r) => r.record.resultRecordId === latestRepairResult.meta.resultRecordId
         ) ?? null;
+  const currentRepairRoundId =
+    reconcilForLatestResult?.record.repairRoundId ??
+    latestRepairResult?.meta.repairRoundId ??
+    latestAttempt?.record.repairRoundId ??
+    latestReconciliation?.record.repairRoundId ??
+    null;
+  const hasCanonicalForLatestResult = reconcilForLatestResult !== null;
+  const repairRoundAwaitingReconciliation =
+    latestRepairResult !== undefined && !hasCanonicalForLatestResult && latestAttempt === undefined;
+  const repairRoundStoppedBeforeReconciliation =
+    latestAttempt !== undefined && !hasCanonicalForLatestResult;
   // Prefer the latest checkpoint from durable store (includes post-repair).
   const effectiveCheckpoint = latestCheckpoint;
-  const reconcilGateStatus = latestReconciliation?.record.resultingGateStatus ?? null;
+  const reconcilGateStatus = reconcilForLatestResult?.record.resultingGateStatus ?? null;
   return {
     status: "ok",
     projection: {
@@ -184,6 +200,12 @@ export async function restoreSessionProjection(input: {
       lastReconciliationCheckpointId:
         reconcilForLatestResult?.record.postRepairCheckpointId ?? null,
       lastReconciliationGateStatus: reconcilForLatestResult?.record.resultingGateStatus ?? null,
+      lastReconciliationAttemptStatus: latestAttempt?.record.status ?? null,
+      lastReconciliationAttemptReason: latestAttempt?.record.reason ?? null,
+      lastReconciliationAttemptId: latestAttempt?.record.attemptId ?? null,
+      currentRepairRoundId,
+      repairRoundAwaitingReconciliation,
+      repairRoundStoppedBeforeReconciliation,
       lastDeliveryId: latestDelivery?.attempt.deliveryId ?? null,
       lastDeliveryPacketType: latestDelivery?.attempt.packetType ?? null,
       lastDeliveryStatus: latestDelivery?.outcome ?? null,

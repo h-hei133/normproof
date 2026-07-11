@@ -103,17 +103,25 @@ process record, never proof evidence or proof truth.
 `/np reconcile repair <result-record-id>` performs one controlled pass and updates live session
 status from the durable records it creates. Reconciliation identity is bound to the accepted
 repair-result record id (`lastRepairResultReconciled` is true only when those identities match).
-Blocked and failed outcomes are stored as durable reconciliation records without inventing gate
-identities. The pass creates a post-repair checkpoint when possible, runs only the deterministic
+When an owned request cannot enter or complete canonical reconciliation (missing or cross-run
+result, unbindable sources), a durable **attempt** audit process record is stored under
+`reconciliation/attempts/`. Attempts never invent checkpoint, verification, or gate identities
+and never mark a result reconciled. Blocked and failed **canonical** outcomes still store
+reconciliation records without inventing gate identities when controlled observation partially
+ran. The pass creates a post-repair checkpoint when possible, runs only the deterministic
 allowlisted verification selected by the verification plan (from the source gate, repair
 metadata, instructions, and manifest requirements—never equating evidence ids with command ids
 permanently), builds a new gate when verification succeeds, and stores a reconciliation record.
-Late or superseded repair sources are rejected at intake. Every stored reconciliation is restored
-only after full binding validation against the accepted result, sent delivery, repair packet,
-checkpoints, revisions, verifications, and resulting gate. The agent claim does not select
-commands or observations. A `continue_allowed` gate becomes `accepted_for_next_decision`; a
+An internal deterministic **repair round identity** is derived from run id, source gate id,
+repair packet id, and sent delivery id; mismatches reject before new checkpoint, verification,
+gate, or canonical reconciliation mutation. Late or superseded repair sources are rejected at
+intake. Every stored attempt and every canonical reconciliation is restored only after full
+binding validation. Status exposes attempt fields separately from canonical fields, plus
+`currentRepairRoundId`, `repairRoundAwaitingReconciliation`, and
+`repairRoundStoppedBeforeReconciliation`. The agent claim does not select commands or
+observations. A `continue_allowed` gate becomes `accepted_for_next_decision`; a
 `repair_required` gate becomes `needs_repair`. The command stops there: it does not create, send,
-or execute another repair packet.
+or execute another repair packet. Bounded repair orchestration remains unimplemented.
 
 ## Explicit packet delivery
 

@@ -1,4 +1,5 @@
 import { basename } from "node:path";
+import { requireCompactId } from "../../contracts/v2/common.js";
 import { loadBoundDeliveryRecords } from "../agent-delivery/delivery-store.js";
 import { buildAndStoreGateResult, loadLatestGateRecord } from "../agent-gate/gate-store.js";
 import { loadStoredRepairRecord } from "../agent-repair/repair-store.js";
@@ -14,6 +15,11 @@ import {
   type BoundReconciliationRecord
 } from "./reconciliation-binding.js";
 import {
+  deriveRepairRoundId,
+  persistReconciliationAttempt,
+  type ReconciliationAttemptRecord
+} from "./reconciliation-attempt.js";
+import {
   reconciliationRecordPath,
   validateRepairReconciliationRecord,
   type RepairReconciliationRecord,
@@ -28,6 +34,15 @@ export {
   loadBoundReconciliationForResult,
   loadBoundReconciliationRecords
 } from "./reconciliation-binding.js";
+export {
+  persistReconciliationAttempt,
+  loadBoundReconciliationAttempts,
+  validateReconciliationAttemptRecord,
+  deriveReconciliationAttemptId,
+  deriveRepairRoundId,
+  type ReconciliationAttemptRecord,
+  type BoundReconciliationAttempt
+} from "./reconciliation-attempt.js";
 
 export type ReconcileRepairResult =
   | {
@@ -38,6 +53,13 @@ export type ReconcileRepairResult =
       proofEvidence: false;
       proofTruth: false;
       finalizationAllowed: false;
+    }
+  | {
+      status: "attempt_recorded";
+      attempt: ReconciliationAttemptRecord;
+      path: string;
+      reused: boolean;
+      proofEvidence: false;
     }
   | { status: "blocked" | "failed"; reason: string; message: string; proofEvidence: false };
 
@@ -52,7 +74,6 @@ export async function loadRepairReconciliation(input: {
   | { status: "failed"; reason: string; message: string }
 > {
   if (input.runId === undefined) {
-    // Without runId, only schema load for migration callers; prefer bound loader.
     const path = reconciliationRecordPath(input.runRoot, input.resultRecordId);
     const { readContainedValidatedJsonFile } = await import("../run-records/json-files.js");
     const read = await readContainedValidatedJsonFile(
@@ -106,6 +127,41 @@ async function persistReconciliation(
   };
 }
 
+async function recordEarlyAttempt(input: {
+  runRoot: string;
+  runId: string;
+  requestedResultRecordId: string;
+  failureStage: string;
+  status: "blocked" | "failed";
+  reason: string;
+  repairRoundId?: string | null;
+}): Promise<ReconcileRepairResult> {
+  const persisted = await persistReconciliationAttempt({
+    runRoot: input.runRoot,
+    runId: input.runId,
+    requestedResultRecordId: input.requestedResultRecordId,
+    failureStage: input.failureStage,
+    status: input.status,
+    reason: input.reason,
+    repairRoundId: input.repairRoundId ?? null
+  });
+  if (persisted.status !== "ok") {
+    return {
+      status: "failed",
+      reason: persisted.reason,
+      message: persisted.message,
+      proofEvidence: false
+    };
+  }
+  return {
+    status: "attempt_recorded",
+    attempt: persisted.attempt,
+    path: persisted.path,
+    reused: persisted.reused,
+    proofEvidence: false
+  };
+}
+
 function baseRecord(input: {
   resultRecord: LoadedRepairResultRecord;
   targetWorkspaceRevision: RepairReconciliationRecord["targetWorkspaceRevision"];
@@ -113,6 +169,7 @@ function baseRecord(input: {
   planHash: string;
   selectedCommandIds: string[];
   unmappedRequirementIds: string[];
+  repairRoundId: string | null;
 }): Omit<
   RepairReconciliationRecord,
   | "postRepairCheckpointId"
@@ -139,10 +196,52 @@ function baseRecord(input: {
     verificationPlanHash: input.planHash,
     selectedCommandIds: input.selectedCommandIds,
     unmappedRequirementIds: input.unmappedRequirementIds,
+    repairRoundId: input.repairRoundId,
     proofEvidence: false,
     proofTruth: false,
     finalizationAllowed: false
   };
+}
+
+function resolveRepairRoundId(input: {
+  runId: string;
+  sourceGateId: string | undefined;
+  repairPacketId: string;
+  sourceDeliveryId: string;
+  storedRoundId: string | null;
+}):
+  | { status: "ok"; repairRoundId: string }
+  | { status: "failed"; reason: string; message: string } {
+  if (typeof input.sourceGateId !== "string" || input.sourceGateId.length === 0) {
+    return {
+      status: "failed",
+      reason: "repair_round_source_incomplete",
+      message: "source gate identity is required to derive the repair round"
+    };
+  }
+  let derived: string;
+  try {
+    derived = deriveRepairRoundId({
+      runId: input.runId,
+      sourceGateId: input.sourceGateId,
+      repairPacketId: input.repairPacketId,
+      sourceDeliveryId: input.sourceDeliveryId
+    });
+  } catch (error) {
+    return {
+      status: "failed",
+      reason: "repair_round_source_incomplete",
+      message: String(error)
+    };
+  }
+  if (input.storedRoundId !== null && input.storedRoundId !== derived) {
+    return {
+      status: "failed",
+      reason: "repair_round_mismatch",
+      message: "stored repair round identity does not match derived canonical bindings"
+    };
+  }
+  return { status: "ok", repairRoundId: derived };
 }
 
 export async function reconcileRepairResult(input: {
@@ -155,6 +254,19 @@ export async function reconcileRepairResult(input: {
   allowlist: VerificationAllowlist;
   requiredEvidenceIds: string[];
 }): Promise<ReconcileRepairResult> {
+  // Unsafe request ids never write an attempt or canonical record.
+  try {
+    requireCompactId(input.resultRecordId, "resultRecordId");
+    requireCompactId(input.runId, "runId");
+  } catch {
+    return {
+      status: "failed",
+      reason: "reconciliation_request_invalid",
+      message: "requested repair result record id is syntactically unsafe",
+      proofEvidence: false
+    };
+  }
+
   // Idempotent reuse only after full canonical binding validation.
   const existing = await loadBoundReconciliationForResult({
     runRoot: input.runRoot,
@@ -185,32 +297,50 @@ export async function reconcileRepairResult(input: {
     runRoot: input.runRoot,
     resultRecordId: input.resultRecordId
   });
-  if (intake.status !== "ok") {
-    return {
+  if (intake.status === "missing") {
+    return recordEarlyAttempt({
+      runRoot: input.runRoot,
+      runId: input.runId,
+      requestedResultRecordId: input.resultRecordId,
+      failureStage: "source_validation",
       status: "blocked",
-      reason: "repair_result_missing",
-      message: "accepted repair result is missing or invalid",
-      proofEvidence: false
-    };
+      reason: "repair_result_missing"
+    });
+  }
+  if (intake.status !== "ok") {
+    return recordEarlyAttempt({
+      runRoot: input.runRoot,
+      runId: input.runId,
+      requestedResultRecordId: input.resultRecordId,
+      failureStage: "source_validation",
+      status: "blocked",
+      reason: intake.reason === "repair_result_id_invalid" ? "repair_result_id_invalid" : "repair_result_record_invalid"
+    });
   }
   const resultRecord = intake.record;
   if (resultRecord.meta.runId !== input.runId) {
-    return {
+    return recordEarlyAttempt({
+      runRoot: input.runRoot,
+      runId: input.runId,
+      requestedResultRecordId: input.resultRecordId,
+      failureStage: "source_validation",
       status: "blocked",
       reason: "repair_result_run_mismatch",
-      message: "repair result belongs to another run",
-      proofEvidence: false
-    };
+      repairRoundId: resultRecord.meta.repairRoundId
+    });
   }
 
   const deliveries = await loadBoundDeliveryRecords(input.runRoot, input.runId);
   if (deliveries.status !== "ok") {
-    return {
+    return recordEarlyAttempt({
+      runRoot: input.runRoot,
+      runId: input.runId,
+      requestedResultRecordId: input.resultRecordId,
+      failureStage: "source_validation",
       status: "blocked",
       reason: deliveries.reason,
-      message: deliveries.message,
-      proofEvidence: false
-    };
+      repairRoundId: resultRecord.meta.repairRoundId
+    });
   }
   const delivery = deliveries.records.find(
     (record) => record.attempt.deliveryId === resultRecord.meta.sourceDeliveryId
@@ -222,42 +352,15 @@ export async function reconcileRepairResult(input: {
     delivery.attempt.packetId !== resultRecord.meta.repairPacketId ||
     delivery.attempt.packetHash !== resultRecord.meta.repairPacketHash
   ) {
-    const blocked = validateRepairReconciliationRecord({
-      ...baseRecord({
-        resultRecord,
-        targetWorkspaceRevision: {
-          headSha: "0".repeat(7),
-          dirtyDiffHash: "0".repeat(64)
-        },
-        claimedInstructionKinds: resultRecord.result.completedInstructionKinds,
-        planHash: "0".repeat(64),
-        selectedCommandIds: [],
-        unmappedRequirementIds: []
-      }),
-      // Use zeros only when we cannot load the packet; prefer real target revision when possible.
-      postRepairCheckpointId: null,
-      postRepairWorkspaceRevision: null,
-      workspaceChanged: false,
-      verificationRecordIds: [],
-      resultingGateId: null,
-      resultingGateStatus: null,
-      status: "blocked",
+    return recordEarlyAttempt({
+      runRoot: input.runRoot,
+      runId: input.runId,
+      requestedResultRecordId: input.resultRecordId,
       failureStage: "source_validation",
-      failureReason: "repair_source_stale",
-      affectedCommandId: null,
-      uncertaintyState: "source_binding_unconfirmed",
-      createdAt: new Date().toISOString()
+      status: "blocked",
+      reason: "repair_source_stale",
+      repairRoundId: resultRecord.meta.repairRoundId
     });
-    // Prefer real target revision from repair packet if loadable.
-    const repairAttempt = await loadStoredRepairRecord(input.runRoot, resultRecord.meta.repairPacketId);
-    const durable =
-      repairAttempt.status === "ok"
-        ? validateRepairReconciliationRecord({
-            ...blocked,
-            targetWorkspaceRevision: repairAttempt.record.packet.targetWorkspaceRevision
-          })
-        : blocked;
-    return persistReconciliation(input.runRoot, durable);
   }
 
   const repair = await loadStoredRepairRecord(input.runRoot, resultRecord.meta.repairPacketId);
@@ -265,33 +368,36 @@ export async function reconcileRepairResult(input: {
     repair.status !== "ok" ||
     repair.record.packet.targetCheckpointId !== resultRecord.meta.targetCheckpointId
   ) {
-    const durable = validateRepairReconciliationRecord({
-      ...baseRecord({
-        resultRecord,
-        targetWorkspaceRevision:
-          repair.status === "ok"
-            ? repair.record.packet.targetWorkspaceRevision
-            : { headSha: "0".repeat(7), dirtyDiffHash: "0".repeat(64) },
-        claimedInstructionKinds: resultRecord.result.completedInstructionKinds,
-        planHash: "0".repeat(64),
-        selectedCommandIds: [],
-        unmappedRequirementIds: []
-      }),
-      postRepairCheckpointId: null,
-      postRepairWorkspaceRevision: null,
-      workspaceChanged: false,
-      verificationRecordIds: [],
-      resultingGateId: null,
-      resultingGateStatus: null,
-      status: "blocked",
+    return recordEarlyAttempt({
+      runRoot: input.runRoot,
+      runId: input.runId,
+      requestedResultRecordId: input.resultRecordId,
       failureStage: "source_validation",
-      failureReason: "repair_source_stale",
-      affectedCommandId: null,
-      uncertaintyState: "source_packet_unconfirmed",
-      createdAt: new Date().toISOString()
+      status: "blocked",
+      reason: "repair_source_stale",
+      repairRoundId: resultRecord.meta.repairRoundId
     });
-    return persistReconciliation(input.runRoot, durable);
   }
+
+  const round = resolveRepairRoundId({
+    runId: input.runId,
+    sourceGateId: repair.record.meta.gateId,
+    repairPacketId: resultRecord.meta.repairPacketId,
+    sourceDeliveryId: resultRecord.meta.sourceDeliveryId,
+    storedRoundId: resultRecord.meta.repairRoundId
+  });
+  if (round.status !== "ok") {
+    return recordEarlyAttempt({
+      runRoot: input.runRoot,
+      runId: input.runId,
+      requestedResultRecordId: input.resultRecordId,
+      failureStage: "source_validation",
+      status: "blocked",
+      reason: round.reason,
+      repairRoundId: resultRecord.meta.repairRoundId
+    });
+  }
+  const repairRoundId = round.repairRoundId;
 
   const sourceGate = await loadLatestGateRecord(input.runRoot);
   const sourceGateCheckpointId =
@@ -323,7 +429,8 @@ export async function reconcileRepairResult(input: {
     claimedInstructionKinds: resultRecord.result.completedInstructionKinds,
     planHash: plan.planHash,
     selectedCommandIds: plan.selectedCommandIds,
-    unmappedRequirementIds: plan.unmappedRequirementIds
+    unmappedRequirementIds: plan.unmappedRequirementIds,
+    repairRoundId
   });
 
   if (plan.unmappedRequirementIds.length > 0 || plan.selectedCommandIds.length === 0) {

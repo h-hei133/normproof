@@ -11,6 +11,7 @@ import {
 import { compareCreatedAtAndId } from "../run-records/record-order.js";
 import { assertPhysicalPathContained, resolveContainedRecordPath } from "../run-records/record-paths.js";
 import { loadStoredRepairResultRecord } from "./repair-result-store.js";
+import { deriveRepairRoundId } from "./reconciliation-attempt.js";
 import {
   reconciliationRecordPath,
   validateRepairReconciliationRecord,
@@ -36,7 +37,8 @@ export async function bindReconciliationRecord(input: {
   record: RepairReconciliationRecord;
   path: string;
 }): Promise<{ status: "ok"; bound: BoundReconciliationRecord } | { status: "failed"; reason: string; message: string }> {
-  const { record, runRoot, runId } = input;
+  const { runRoot, runId } = input;
+  let record = input.record;
   if (record.proofEvidence !== false || record.proofTruth !== false || record.finalizationAllowed !== false) {
     return { status: "failed", reason: "reconciliation_proof_flag_invalid", message: "reconciliation proof flags must remain false" };
   }
@@ -121,6 +123,52 @@ export async function bindReconciliationRecord(input: {
       status: "failed",
       reason: "reconciliation_repair_mismatch",
       message: "reconciliation target checkpoint or revision does not match the repair packet"
+    };
+  }
+
+  // Repair-round identity: derive from fully validated bindings; reject mismatches.
+  if (typeof repair.record.meta.gateId === "string" && repair.record.meta.gateId.length > 0) {
+    let derivedRound: string;
+    try {
+      derivedRound = deriveRepairRoundId({
+        runId,
+        sourceGateId: repair.record.meta.gateId,
+        repairPacketId: record.repairPacketId,
+        sourceDeliveryId: record.sourceDeliveryId
+      });
+    } catch {
+      return {
+        status: "failed",
+        reason: "repair_round_source_incomplete",
+        message: "repair round identity could not be derived from validated bindings"
+      };
+    }
+    if (record.repairRoundId !== null && record.repairRoundId !== derivedRound) {
+      return {
+        status: "failed",
+        reason: "repair_round_mismatch",
+        message: "stored repair round identity does not match derived canonical bindings"
+      };
+    }
+    if (
+      intake.record.meta.repairRoundId !== null &&
+      intake.record.meta.repairRoundId !== derivedRound
+    ) {
+      return {
+        status: "failed",
+        reason: "repair_round_mismatch",
+        message: "accepted repair result round identity does not match derived bindings"
+      };
+    }
+    // Normalize in-memory for projection when pre-field records omit the id.
+    if (record.repairRoundId === null) {
+      record = { ...record, repairRoundId: derivedRound };
+    }
+  } else if (record.repairRoundId !== null) {
+    return {
+      status: "failed",
+      reason: "repair_round_source_incomplete",
+      message: "stored repair round identity cannot be verified without a source gate"
     };
   }
 
@@ -240,7 +288,13 @@ export async function loadBoundReconciliationRecords(
       message: "reconciliation directory is unreadable"
     };
   }
-  if (entries.some((entry) => !entry.isFile() || !entry.name.endsWith(".json"))) {
+  // Canonical reconciliations are files; attempts live under reconciliation/attempts/.
+  const invalidLayout = entries.some(
+    (entry) =>
+      !(entry.isFile() && entry.name.endsWith(".json")) &&
+      !(entry.isDirectory() && entry.name === "attempts")
+  );
+  if (invalidLayout) {
     return {
       status: "failed",
       reason: "reconciliation_store_invalid",
@@ -249,7 +303,9 @@ export async function loadBoundReconciliationRecords(
   }
 
   const records: BoundReconciliationRecord[] = [];
-  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+  for (const entry of entries
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
+    .sort((a, b) => a.name.localeCompare(b.name))) {
     const resultRecordId = entry.name.slice(0, -".json".length);
     let path: string;
     try {

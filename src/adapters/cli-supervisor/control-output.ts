@@ -80,6 +80,12 @@ export function renderStatus(session: SupervisorSession): string {
     `lastReconciliationStatus=${session.lastReconciliationStatus ?? "none"}`,
     `lastReconciliationCheckpointId=${session.lastReconciliationCheckpointId ?? "none"}`,
     `lastReconciliationGateStatus=${session.lastReconciliationGateStatus ?? "none"}`,
+    `lastReconciliationAttemptStatus=${session.lastReconciliationAttemptStatus ?? "none"}`,
+    `lastReconciliationAttemptReason=${session.lastReconciliationAttemptReason ?? "none"}`,
+    `lastReconciliationAttemptId=${session.lastReconciliationAttemptId ?? "none"}`,
+    `currentRepairRoundId=${session.currentRepairRoundId ?? "none"}`,
+    `repairRoundAwaitingReconciliation=${session.repairRoundAwaitingReconciliation}`,
+    `repairRoundStoppedBeforeReconciliation=${session.repairRoundStoppedBeforeReconciliation}`,
     `lastDeliveryId=${session.lastDeliveryId ?? "none"}`,
     `lastDeliveryPacketType=${session.lastDeliveryPacketType ?? "none"}`,
     `lastDeliveryStatus=${session.lastDeliveryStatus ?? "none"}`,
@@ -103,6 +109,20 @@ export function renderRepairIntakeResult(result: StoreRepairResultResult): strin
 }
 
 export function renderRepairReconciliationResult(result: ReconcileRepairResult): string {
+  if (result.status === "attempt_recorded") {
+    return [
+      "normproof repair reconciliation attempt stored",
+      `attemptId=${result.attempt.attemptId}`,
+      `requestedResultRecordId=${result.attempt.requestedResultRecordId}`,
+      `status=${result.attempt.status}`,
+      `reason=${result.attempt.reason}`,
+      `failureStage=${result.attempt.failureStage}`,
+      `repairRoundId=${result.attempt.repairRoundId ?? "none"}`,
+      `reused=${result.reused}`,
+      "proofEvidence=false",
+      "note=early reconcile attempt is an audit process record only; result is not reconciled; not proof truth"
+    ].join("\n");
+  }
   if (result.status !== "ok") {
     return ["normproof repair reconciliation failed", `reason=${result.reason}`, `message=${result.message}`, "note=reconciliation is a process record, not proof truth"].join("\n");
   }
@@ -114,6 +134,7 @@ export function renderRepairReconciliationResult(result: ReconcileRepairResult):
     `postRepairCheckpointId=${result.record.postRepairCheckpointId ?? "none"}`,
     `resultingGateId=${result.record.resultingGateId ?? "none"}`,
     `resultingGateStatus=${result.record.resultingGateStatus ?? "none"}`,
+    `repairRoundId=${result.record.repairRoundId ?? "none"}`,
     `failureStage=${result.record.failureStage ?? "none"}`,
     `failureReason=${result.record.failureReason ?? "none"}`,
     `verificationPlanHash=${result.record.verificationPlanHash}`,

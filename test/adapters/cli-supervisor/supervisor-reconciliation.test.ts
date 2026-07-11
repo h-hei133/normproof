@@ -222,4 +222,68 @@ describe("supervisor repair result reconciliation command path", () => {
     await restored.attached.writeUserLine("/np exit");
     await restored.attached.wait();
   }, 60000);
+
+  it("records early blocked reconcile attempts and restores attempt status separately", async () => {
+    const data = await fixture("run_sup_attempt");
+    const output = new PassThrough();
+    const text = collect(output);
+    const started = await startInternalAttach({
+      manifestPath: data.manifestPath,
+      agentCommand: [process.execPath, "-e", data.childScript, data.childInputPath],
+      io: { input: new PassThrough(), output }
+    });
+    expect(started.status).toBe("ok");
+    if (started.status !== "ok") return;
+
+    await started.attached.writeUserLine("/np reconcile repair repair_result_not_present");
+    await waitFor(
+      () =>
+        text().includes("normproof repair reconciliation attempt stored") ||
+        text().includes("normproof repair reconciliation failed")
+    );
+    expect(text()).toContain("normproof repair reconciliation attempt stored");
+    expect(text()).toContain("reason=repair_result_missing");
+    expect(text()).not.toContain("gate_reconciliation_failed");
+
+    await started.attached.writeUserLine("/np status");
+    await waitFor(() => text().includes("lastReconciliationAttemptStatus=blocked"));
+    const liveStatus = text().slice(text().lastIndexOf("normproof supervisor status"));
+    expect(liveStatus).toContain("lastReconciliationAttemptStatus=blocked");
+    expect(liveStatus).toContain("lastReconciliationAttemptReason=repair_result_missing");
+    expect(liveStatus).toContain("lastRepairResultReconciled=false");
+    expect(liveStatus).toContain("repairRoundStoppedBeforeReconciliation=true");
+    expect(liveStatus).toContain("lastReconciliationResultRecordId=none");
+    expect(existsSync(join(data.workspace, "verdict.json"))).toBe(false);
+    expect(existsSync(join(data.workspace, "ledger.json"))).toBe(false);
+
+    const liveAttemptId = liveStatus.match(/lastReconciliationAttemptId=([^\n]+)/)?.[1];
+    expect(liveAttemptId).toMatch(/^reconcil_attempt_/);
+
+    await started.attached.writeUserLine("/np exit");
+    await started.attached.wait();
+
+    const restoredOutput = new PassThrough();
+    const restoredText = collect(restoredOutput);
+    const restored = await startInternalAttach({
+      manifestPath: data.manifestPath,
+      agentCommand: [process.execPath, "-e", data.childScript, data.childInputPath],
+      io: { input: new PassThrough(), output: restoredOutput }
+    });
+    expect(restored.status).toBe("ok");
+    if (restored.status !== "ok") return;
+    await restored.attached.writeUserLine("/np status");
+    await waitFor(() => restoredText().includes("lastReconciliationAttemptStatus=blocked"));
+    const restoredStatus = restoredText().slice(
+      restoredText().lastIndexOf("normproof supervisor status")
+    );
+    expect(restoredStatus).toContain("lastReconciliationAttemptStatus=blocked");
+    expect(restoredStatus).toContain("lastReconciliationAttemptReason=repair_result_missing");
+    expect(restoredStatus).toContain(`lastReconciliationAttemptId=${liveAttemptId}`);
+    expect(restoredStatus).toContain("lastRepairResultReconciled=false");
+    expect(restoredStatus).toContain("repairRoundStoppedBeforeReconciliation=true");
+    expect(restoredStatus).toContain("lastReconciliationResultRecordId=none");
+
+    await restored.attached.writeUserLine("/np exit");
+    await restored.attached.wait();
+  }, 60000);
 });

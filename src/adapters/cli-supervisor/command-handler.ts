@@ -26,6 +26,7 @@ import {
   recordRepairResult,
   recordRepairIntake,
   recordRepairReconciliation,
+  recordReconciliationAttempt,
   recordStoredCheckpoint,
   recordVerification,
   type SupervisorSession
@@ -127,7 +128,12 @@ export function handleControlCommand(
     }
     const result = options.repairIntakeResult;
     if (!result) return response(session, renderControlError("repair_result_missing"));
-    const next = result.status === "ok" ? recordRepairIntake(session, result.record.meta.resultRecordId) : session;
+    const next =
+      result.status === "ok"
+        ? recordRepairIntake(session, result.record.meta.resultRecordId, {
+            repairRoundId: result.record.meta.repairRoundId
+          })
+        : session;
     return response(next, renderRepairIntakeResult(result));
   }
 
@@ -135,34 +141,45 @@ export function handleControlCommand(
     if (control.args[1] !== "repair" || control.args.length !== 3) return response(session, renderUnknownCommand(commandLine));
     const result = options.reconciliationResult;
     if (!result) return response(session, renderControlError("repair_result_missing"));
-    const next =
-      result.status === "ok"
-        ? recordRepairReconciliation(session, {
-            resultRecordId: result.record.resultRecordId,
-            status: result.record.status,
-            checkpointId: result.record.postRepairCheckpointId,
-            gateStatus: result.record.resultingGateStatus,
-            // Only advance live verification/gate from records actually created.
-            verificationId:
-              result.record.verificationRecordIds.length > 0
-                ? result.record.verificationRecordIds.at(-1)
-                : undefined,
-            lastCheckpoint:
-              result.record.postRepairCheckpointId === null
-                ? session.lastCheckpoint
-                : {
-                    id: result.record.postRepairCheckpointId,
-                    createdAt: result.record.createdAt,
-                    stored: true,
-                    recordPath: `checkpoints/${result.record.postRepairCheckpointId}.json`
-                  },
-            lastGateStatus:
-              result.record.resultingGateStatus === null
-                ? undefined
-                : result.record.resultingGateStatus
-          })
-        : session;
-    return response(next, renderRepairReconciliationResult(result));
+    if (result.status === "ok") {
+      const next = recordRepairReconciliation(session, {
+        resultRecordId: result.record.resultRecordId,
+        status: result.record.status,
+        checkpointId: result.record.postRepairCheckpointId,
+        gateStatus: result.record.resultingGateStatus,
+        // Only advance live verification/gate from records actually created.
+        verificationId:
+          result.record.verificationRecordIds.length > 0
+            ? result.record.verificationRecordIds.at(-1)
+            : undefined,
+        lastCheckpoint:
+          result.record.postRepairCheckpointId === null
+            ? session.lastCheckpoint
+            : {
+                id: result.record.postRepairCheckpointId,
+                createdAt: result.record.createdAt,
+                stored: true,
+                recordPath: `checkpoints/${result.record.postRepairCheckpointId}.json`
+              },
+        lastGateStatus:
+          result.record.resultingGateStatus === null
+            ? undefined
+            : result.record.resultingGateStatus,
+        repairRoundId: result.record.repairRoundId
+      });
+      return response(next, renderRepairReconciliationResult(result));
+    }
+    if (result.status === "attempt_recorded") {
+      const next = recordReconciliationAttempt(session, {
+        attemptId: result.attempt.attemptId,
+        status: result.attempt.status,
+        reason: result.attempt.reason,
+        requestedResultRecordId: result.attempt.requestedResultRecordId,
+        repairRoundId: result.attempt.repairRoundId
+      });
+      return response(next, renderRepairReconciliationResult(result));
+    }
+    return response(session, renderRepairReconciliationResult(result));
   }
 
   if (control.command === "/np" && control.args[0] === "send") {

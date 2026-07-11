@@ -40,6 +40,7 @@ const RECONCILIATION_KEYS = new Set([
   "unmappedRequirementIds",
   "resultingGateId",
   "resultingGateStatus",
+  "repairRoundId",
   "status",
   "failureStage",
   "failureReason",
@@ -70,6 +71,11 @@ export type RepairReconciliationRecord = {
   /** Null when no gate was created. */
   resultingGateId: string | null;
   resultingGateStatus: string | null;
+  /**
+   * Internal deterministic repair-round identity. Absent only on pre-field
+   * records; loaders derive from validated bindings when missing.
+   */
+  repairRoundId: string | null;
   status: RepairReconciliationStatus;
   failureStage: string | null;
   failureReason: string | null;
@@ -153,6 +159,10 @@ export function validateRepairReconciliationRecord(data: unknown): RepairReconci
       obj.resultingGateStatus,
       "RepairReconciliationRecord.resultingGateStatus"
     ),
+    repairRoundId:
+      obj.repairRoundId === undefined
+        ? null
+        : requireNullableCompactId(obj.repairRoundId, "RepairReconciliationRecord.repairRoundId"),
     status: requireEnum(obj.status, RECONCILIATION_STATUSES, "RepairReconciliationRecord.status"),
     failureStage: requireNullableStr(obj.failureStage, "RepairReconciliationRecord.failureStage"),
     failureReason: requireNullableStr(obj.failureReason, "RepairReconciliationRecord.failureReason"),

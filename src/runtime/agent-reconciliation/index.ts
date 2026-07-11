@@ -12,10 +12,17 @@ export {
   loadRepairReconciliation,
   reconcileRepairResult,
   validateRepairReconciliationRecord,
+  persistReconciliationAttempt,
+  loadBoundReconciliationAttempts,
+  validateReconciliationAttemptRecord,
+  deriveReconciliationAttemptId,
+  deriveRepairRoundId,
   type RepairReconciliationRecord,
   type RepairReconciliationStatus,
   type ReconcileRepairResult,
-  type BoundReconciliationRecord
+  type BoundReconciliationRecord,
+  type ReconciliationAttemptRecord,
+  type BoundReconciliationAttempt
 } from "./repair-reconciliation.js";
 export {
   loadBoundReconciliationForResult,

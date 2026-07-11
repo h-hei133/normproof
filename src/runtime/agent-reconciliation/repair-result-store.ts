@@ -34,6 +34,7 @@ const META_KEYS = new Set([
   "targetCheckpointId",
   "sourceFileHash",
   "canonicalResultHash",
+  "repairRoundId",
   "receivedAt",
   "proofEvidence",
   "proofTruth",
@@ -50,6 +51,8 @@ export type RepairResultRecordMeta = {
   targetCheckpointId: string;
   sourceFileHash: string;
   canonicalResultHash: string;
+  /** Internal deterministic repair-round identity when derived at intake. */
+  repairRoundId: string | null;
   receivedAt: string;
   proofEvidence: false;
   proofTruth: false;
@@ -81,6 +84,10 @@ export function validateRepairResultRecordMeta(data: unknown): RepairResultRecor
     targetCheckpointId: requireCompactId(obj.targetCheckpointId, "RepairResultRecordMeta.targetCheckpointId"),
     sourceFileHash: requireHash(obj.sourceFileHash, "RepairResultRecordMeta.sourceFileHash"),
     canonicalResultHash: requireHash(obj.canonicalResultHash, "RepairResultRecordMeta.canonicalResultHash"),
+    repairRoundId:
+      obj.repairRoundId === undefined || obj.repairRoundId === null
+        ? null
+        : requireCompactId(obj.repairRoundId, "RepairResultRecordMeta.repairRoundId"),
     receivedAt: requireIsoTimestamp(obj.receivedAt, "RepairResultRecordMeta.receivedAt"),
     proofEvidence: requireFalse(obj.proofEvidence, "RepairResultRecordMeta.proofEvidence"),
     proofTruth: requireFalse(obj.proofTruth, "RepairResultRecordMeta.proofTruth"),
@@ -207,6 +214,21 @@ export async function storeRepairResult(input: StoreRepairResultInput): Promise<
   } catch (error) {
     return { status: "failed", reason: "repair_result_time_invalid", message: String(error), proofEvidence: false };
   }
+  let repairRoundId: string | null = null;
+  const sourceGateId = repair.record.meta.gateId;
+  if (typeof sourceGateId === "string" && sourceGateId.length > 0) {
+    try {
+      const { deriveRepairRoundId } = await import("./reconciliation-attempt.js");
+      repairRoundId = deriveRepairRoundId({
+        runId: input.runId,
+        sourceGateId,
+        repairPacketId: packet.repairPacketId,
+        sourceDeliveryId: input.deliveryId
+      });
+    } catch {
+      repairRoundId = null;
+    }
+  }
   const meta: RepairResultRecordMeta = {
     resultRecordId,
     runId: input.runId,
@@ -217,6 +239,7 @@ export async function storeRepairResult(input: StoreRepairResultInput): Promise<
     targetCheckpointId: packet.targetCheckpointId,
     sourceFileHash,
     canonicalResultHash,
+    repairRoundId,
     receivedAt,
     proofEvidence: false,
     proofTruth: false,

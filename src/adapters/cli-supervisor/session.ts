@@ -42,6 +42,12 @@ export type SupervisorSession = {
   lastReconciliationStatus: string | null;
   lastReconciliationCheckpointId: string | null;
   lastReconciliationGateStatus: string | null;
+  lastReconciliationAttemptStatus: string | null;
+  lastReconciliationAttemptReason: string | null;
+  lastReconciliationAttemptId: string | null;
+  currentRepairRoundId: string | null;
+  repairRoundAwaitingReconciliation: boolean;
+  repairRoundStoppedBeforeReconciliation: boolean;
   lastDeliveryId: string | null;
   lastDeliveryPacketType: "task" | "repair" | null;
   lastDeliveryStatus: "sent" | "failed" | "unknown" | null;
@@ -74,6 +80,12 @@ export type SessionProcessProjection = Pick<
   lastReconciliationStatus?: string | null;
   lastReconciliationCheckpointId?: string | null;
   lastReconciliationGateStatus?: string | null;
+  lastReconciliationAttemptStatus?: string | null;
+  lastReconciliationAttemptReason?: string | null;
+  lastReconciliationAttemptId?: string | null;
+  currentRepairRoundId?: string | null;
+  repairRoundAwaitingReconciliation?: boolean;
+  repairRoundStoppedBeforeReconciliation?: boolean;
 };
 
 export type CreateSessionInput = {
@@ -119,6 +131,13 @@ export function createSession(input: CreateSessionInput): SupervisorSession {
     lastReconciliationStatus: projection?.lastReconciliationStatus ?? null,
     lastReconciliationCheckpointId: projection?.lastReconciliationCheckpointId ?? null,
     lastReconciliationGateStatus: projection?.lastReconciliationGateStatus ?? null,
+    lastReconciliationAttemptStatus: projection?.lastReconciliationAttemptStatus ?? null,
+    lastReconciliationAttemptReason: projection?.lastReconciliationAttemptReason ?? null,
+    lastReconciliationAttemptId: projection?.lastReconciliationAttemptId ?? null,
+    currentRepairRoundId: projection?.currentRepairRoundId ?? null,
+    repairRoundAwaitingReconciliation: projection?.repairRoundAwaitingReconciliation ?? false,
+    repairRoundStoppedBeforeReconciliation:
+      projection?.repairRoundStoppedBeforeReconciliation ?? false,
     lastDeliveryId: projection?.lastDeliveryId ?? null,
     lastDeliveryPacketType: projection?.lastDeliveryPacketType ?? null,
     lastDeliveryStatus: projection?.lastDeliveryStatus ?? null,
@@ -278,9 +297,20 @@ export function recordDeliveryResult(
 
 export function recordRepairIntake(
   session: SupervisorSession,
-  resultRecordId: string
+  resultRecordId: string,
+  options?: { repairRoundId?: string | null }
 ): SupervisorSession {
-  return { ...session, lastRepairResultRecordId: resultRecordId };
+  return {
+    ...session,
+    lastRepairResultRecordId: resultRecordId,
+    currentRepairRoundId:
+      options?.repairRoundId !== undefined && options.repairRoundId !== null
+        ? options.repairRoundId
+        : session.currentRepairRoundId,
+    // Accepted result without a canonical reconciliation for that identity.
+    repairRoundAwaitingReconciliation: true,
+    repairRoundStoppedBeforeReconciliation: false
+  };
 }
 
 export function recordRepairReconciliation(
@@ -294,6 +324,7 @@ export function recordRepairReconciliation(
     lastCheckpoint?: SessionCheckpointRef | null;
     checkpointCount?: number;
     lastGateStatus?: string | null;
+    repairRoundId?: string | null;
   }
 ): SupervisorSession {
   const nextCheckpoint =
@@ -321,7 +352,41 @@ export function recordRepairReconciliation(
         ? input.lastGateStatus
         : input.gateStatus !== null
           ? input.gateStatus
-          : session.lastGateStatus
+          : session.lastGateStatus,
+    currentRepairRoundId:
+      input.repairRoundId !== undefined ? input.repairRoundId : session.currentRepairRoundId,
+    // Canonical outcome for this result ends the "awaiting" / "stopped before" flags.
+    repairRoundAwaitingReconciliation: false,
+    repairRoundStoppedBeforeReconciliation: false
+  };
+}
+
+/**
+ * Record an early reconcile attempt. Never marks a result reconciled and never
+ * overwrites canonical reconciliation identity fields.
+ */
+export function recordReconciliationAttempt(
+  session: SupervisorSession,
+  input: {
+    attemptId: string;
+    status: string;
+    reason: string;
+    requestedResultRecordId: string;
+    repairRoundId?: string | null;
+  }
+): SupervisorSession {
+  return {
+    ...session,
+    lastReconciliationAttemptId: input.attemptId,
+    lastReconciliationAttemptStatus: input.status,
+    lastReconciliationAttemptReason: input.reason,
+    currentRepairRoundId:
+      input.repairRoundId !== undefined && input.repairRoundId !== null
+        ? input.repairRoundId
+        : session.currentRepairRoundId,
+    // Attempt is not canonical: do not set lastReconciliationResultRecordId.
+    repairRoundAwaitingReconciliation: false,
+    repairRoundStoppedBeforeReconciliation: true
   };
 }
 
