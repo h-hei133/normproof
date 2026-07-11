@@ -83,6 +83,44 @@ describe("repair result store", () => {
     expect(failed.status).toBe("ok");
     expect(await storeRepairResult({ runRoot: fixture.runRoot, runId: fixture.runId, sessionId: "session_repair_result", deliveryId: fixture.delivery.deliveryId, result, sourceFileHash: "a".repeat(64) })).toMatchObject({ status: "failed", reason: "repair_delivery_not_sent" });
     expect(existsSync(join(fixture.runRoot, "repair-result"))).toBe(false);
+
+    const unknownFixture = await repairFixture();
+    const unknownResult = resultFor(
+      unknownFixture.repair.repairPacketId,
+      unknownFixture.repair.targetCheckpointId,
+      unknownFixture.repair.instructions[0]!.kind
+    );
+    expect(await storeRepairResult({
+      runRoot: unknownFixture.runRoot,
+      runId: unknownFixture.runId,
+      sessionId: "session_repair_result",
+      deliveryId: unknownFixture.delivery.deliveryId,
+      result: unknownResult,
+      sourceFileHash: "a".repeat(64)
+    })).toMatchObject({ status: "failed", reason: "repair_delivery_not_sent" });
+    expect(existsSync(join(unknownFixture.runRoot, "repair-result"))).toBe(false);
+  });
+
+  it("rejects cross-run, repair-packet, and target-checkpoint claim mismatches", async () => {
+    const fixture = await repairFixture();
+    await completeDeliveryAttempt({ runRoot: fixture.runRoot, attempt: fixture.delivery, status: "sent", completedAt: "2026-07-12T00:00:02.000Z" });
+    const base = resultFor(fixture.repair.repairPacketId, fixture.repair.targetCheckpointId, fixture.repair.instructions[0]!.kind);
+    const cases: Array<[string, RepairResult, string]> = [
+      ["cross run", { ...base, runId: "run_other" }, "repair_result_run_mismatch"],
+      ["repair packet", { ...base, repairPacketId: "repair_other" }, "repair_result_binding_mismatch"],
+      ["target checkpoint", { ...base, checkpointId: "ckpt_other" }, "repair_result_binding_mismatch"]
+    ];
+    for (const [, result, reason] of cases) {
+      await expect(storeRepairResult({
+        runRoot: fixture.runRoot,
+        runId: fixture.runId,
+        sessionId: "session_repair_result",
+        deliveryId: fixture.delivery.deliveryId,
+        result,
+        sourceFileHash: "a".repeat(64)
+      })).resolves.toMatchObject({ status: "failed", reason });
+    }
+    expect(existsSync(join(fixture.runRoot, "repair-result"))).toBe(false);
   });
 
   it("rejects duplicate or unsupported instruction claims and returns an identical duplicate", async () => {
@@ -100,6 +138,15 @@ describe("repair result store", () => {
     expect(first).toMatchObject({ status: "ok", reused: false });
     const again = await storeRepairResult({ runRoot: fixture.runRoot, runId: fixture.runId, sessionId: "session_repair_result", deliveryId: fixture.delivery.deliveryId, result: base, sourceFileHash: "a".repeat(64) });
     expect(again).toMatchObject({ status: "ok", reused: true });
+    const conflicting = await storeRepairResult({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_repair_result",
+      deliveryId: fixture.delivery.deliveryId,
+      result: { ...base, status: "partial" },
+      sourceFileHash: "a".repeat(64)
+    });
+    expect(conflicting).toMatchObject({ status: "failed", reason: "repair_result_conflict" });
   });
 
   it("runs one controlled reconciliation and returns the stored result on repeat", async () => {
