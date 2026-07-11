@@ -1,19 +1,14 @@
 # Obsolete planning archive
 
-These documents are historical planning materials.
+This directory contains historical planning packages. It is not an implementation source or
+an active milestone instruction surface.
 
-They are not active development instructions.
+Current guidance is defined by `AGENTS.md`, `GOAL.md`, `README.md`, `STRUCTURE.md`, the active
+architecture documents listed in `docs/DOCS_STATUS.md`, and executable code/tests.
 
-They were moved here because they describe old milestone sequences, old templates, broad early platform concepts, or implementation plans that have already been replaced by current code, tests, AGENTS.md, README.md, and GOAL.md.
+The detachable-harness and v0.6 packages are consolidated here so their manifests and indexes
+resolve relative to their archived package directories. The research package remains split
+between its compatibility location and this archive where older planning chapters already live.
 
-Current active guidance lives in:
-
-- AGENTS.md
-- GOAL.md
-- README.md
-- norm-packs/*/README.md
-- test/benchmark/summary.json
-- test/benchmark/report.md
-
-Use this archive only for historical context.
-Do not follow old version numbers as the current project sequence.
+Use these files only to understand historical decisions. Archived version numbers, layouts,
+templates, and implementation plans do not override current behavior or proof truth.

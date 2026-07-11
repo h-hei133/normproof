@@ -1,51 +1,50 @@
 # NormProof Documentation Status
 
-This file defines which documents are active guidance and which documents are historical material.
+This page is the navigation contract for documentation. It distinguishes current guidance,
+executable truth, compatibility material, research, and historical archives.
 
-## Active guidance
+## Active hierarchy
 
-Use these first for current development work:
+Read these in order for current work:
 
-- AGENTS.md
-- GOAL.md
-- README.md
-- norm-packs/*/README.md
-- test/benchmark/summary.json
-- test/benchmark/report.md
+1. `AGENTS.md` — long-lived invariants and ownership rules.
+2. `GOAL.md` — the active milestone and its change boundary.
+3. `README.md` — current user-facing behavior and entry points.
+4. `STRUCTURE.md` — source/test ownership and architecture locks.
+5. `docs/architecture/NER_ARCHITECTURE.md` — durable Norm Engineering Runtime identity.
+6. `docs/architecture/current-implementation-system-map.md` — implementation map.
+7. `docs/architecture/normproof-v2-plan/` — the active v2 supervisor plan.
+8. `docs/runbooks/internal-supervisor.md` — the current operator procedure.
 
-## Architecture material
+Code and tests are executable truth. In particular, `src/contracts`, `src/core`, `src/engine`,
+`src/runtime`, and `src/adapters` own behavior; focused tests lock contracts and boundaries.
 
-Active architecture documents under docs/architecture are normative for product identity, architecture boundaries, and long-term direction:
+## Compatibility and research
 
-- docs/architecture/NER_ARCHITECTURE.md — active three-layer Norm Engineering Runtime architecture
+The following material remains addressable because tests, release records, or source comments
+reference it. It is not active architecture:
 
-Restored identity material under docs/architecture/norm_engineering_runtime captures durable product direction from historical planning work. Historical version numbers, old implementation plans, stale file layouts, and old milestone instructions within that restored material remain non-current unless promoted by GOAL.md.
+- `docs/architecture/normproof_direction_docs_v049/` — historical direction paths retained for compatibility.
+- `docs/architecture/project-development-feedback-capability-map.md` — documentation-lock map retained for contract tests.
+- `docs/architecture/project-development-feedback-module-map.md` — compatibility module map.
+- `docs/architecture/norm_agent_innovation_docs_with_plan/` — durable research and source-index material.
+- `docs/runbooks/internal-self-development-v1.md` — v1 compatibility runbook.
 
-Other subdirectories under docs/architecture are historical architecture sketches and implementation plans. Do not treat them as current specifications or active milestone instructions unless GOAL.md explicitly says so.
+These documents must not override the active hierarchy or executable truth.
 
-## Archived material
+## Archive
 
-Documents under docs/archive are historical.
+`docs/archive/` contains completed plans, obsolete planning packages, and historical records.
+The obsolete v0.6 and detachable-harness packages are consolidated under
+`docs/archive/obsolete-planning-2026-06/`; their manifests and indexes resolve within that
+archive. Completed Superpowers plans and specs remain implementation history. Releases and
+dogfood records are preserved as evidence of what happened, not as current requirements.
 
-Do not treat archived version numbers, templates, or old implementation plans as current requirements.
+Archived documents do not define behavior, proof truth, storage layout, or milestone scope.
 
-## Current rule
+## Truth rule
 
-AGENTS.md defines long-term invariants.
-
-GOAL.md defines the active milestone.
-
-README.md describes current public behavior.
-
-Code and tests define executable truth.
-
-## Restored direction material
-
-The Norm Engineering Runtime direction has been restored under docs/architecture/norm_engineering_runtime.
-
-This material captures durable product identity and architecture direction from historical planning work. The active concise architecture is docs/architecture/NER_ARCHITECTURE.md; the restored subdirectory material provides deeper background.
-
-Historical version numbers, old implementation plans, stale file layouts, and old milestone instructions remain non-current unless promoted by GOAL.md.
-
-Use restored direction material for long-term product framing.
-Use AGENTS.md, GOAL.md, README.md, code, tests, and docs/architecture/NER_ARCHITECTURE.md for current executable requirements.
+`AGENTS.md` defines invariants, `GOAL.md` defines the active milestone, current docs describe
+the implementation, and code/tests decide executable behavior. `verdict.json` and `ledger.json`
+remain proof truth; checkpoints, observations, verification results, gates, repair packets,
+session state, hashes, and meta files remain process records.

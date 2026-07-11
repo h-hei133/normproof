@@ -163,6 +163,43 @@ async function scanTextFiles(dir: string): Promise<string[]> {
 }
 
 describe("structure baseline", () => {
+  it("publishes the current documentation hierarchy and archive boundaries", async () => {
+    const status = await readFile("docs/DOCS_STATUS.md", "utf8");
+    for (const requiredText of [
+      "## Active hierarchy",
+      "AGENTS.md",
+      "GOAL.md",
+      "README.md",
+      "STRUCTURE.md",
+      "docs/architecture/NER_ARCHITECTURE.md",
+      "docs/architecture/current-implementation-system-map.md",
+      "docs/architecture/normproof-v2-plan/",
+      "docs/runbooks/internal-supervisor.md",
+      "Code and tests are executable truth",
+      "## Compatibility and research",
+      "## Archive",
+      "verdict.json",
+      "ledger.json",
+      "process records"
+    ]) {
+      expect(status).toContain(requiredText);
+    }
+
+    const archive = await readFile("docs/archive/obsolete-planning-2026-06/README.md", "utf8");
+    expect(archive).toContain("resolve relative to their archived package directories");
+    expect(archive).toContain("do not override current behavior or proof truth");
+  });
+
+  it("keeps archived package manifests self-contained", async () => {
+    const packageDir = "docs/archive/obsolete-planning-2026-06/norm_proof_detachable_harness_docs";
+    const manifest = JSON.parse(await readFile(join(packageDir, "manifest.json"), "utf8")) as {
+      files?: string[];
+    };
+    for (const document of manifest.files ?? []) {
+      await expect(readFile(join(packageDir, document), "utf8"), `${packageDir}/${document}`).resolves.toBeTruthy();
+    }
+  });
+
   it("documents the v0.36 structure baseline and cleanup boundaries", async () => {
     const structure = await readFile("STRUCTURE.md", "utf8");
 
