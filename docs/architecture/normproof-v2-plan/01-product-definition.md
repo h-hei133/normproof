@@ -58,6 +58,7 @@ Implemented process-record hardening includes physical path containment, pre-wri
 ## Planned behavior
 
 Repair result intake and single reconciliation are the next capability.
+Bounded repair-loop behavior is planned only.
 Repair result intake, post-work reconciliation, automatic repair, completion-claim handling,
 evidence admission, and final proof remain unimplemented. They must not be described as current
 supervisor behavior.
@@ -80,7 +81,13 @@ Session state, checkpoints, observations, verification results, gate results, re
 
 ## Entry point
 
-Expected command shape:
+### Current internal entry
+
+```bash
+tsx src/adapters/cli-supervisor/cli.ts --manifest <task-manifest> -- <agent-cli> [args...]
+```
+
+### Future stable command direction
 
 ```bash
 np attach <agent-cli>
@@ -119,5 +126,4 @@ NormProof v2 is:
 - a proof sidecar;
 - an agent supervisor;
 - a checkpoint gate;
-- an evidence accountant;
-- a repair loop driver.
+- an evidence accountant.

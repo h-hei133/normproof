@@ -165,6 +165,7 @@ async function scanTextFiles(dir: string): Promise<string[]> {
 describe("structure baseline", () => {
   it("publishes the current documentation hierarchy and archive boundaries", async () => {
     const status = await readFile("docs/DOCS_STATUS.md", "utf8");
+    const normalizedStatus = status.replace(/\s+/g, " ");
     for (const requiredText of [
       "## Active hierarchy",
       "AGENTS.md",
@@ -186,6 +187,9 @@ describe("structure baseline", () => {
     ]) {
       expect(status).toContain(requiredText);
     }
+    expect(normalizedStatus).toContain(
+      "`GOAL.md` is authoritative only while it matches the current repository task"
+    );
 
     const archive = await readFile("docs/archive/obsolete-planning-2026-06/README.md", "utf8");
     expect(archive).toContain("resolve relative to their archived package directories");

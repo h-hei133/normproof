@@ -38,9 +38,10 @@ content. Missing, denied, invalid, oversized, or stale evidence remains a proof 
 
 ## Terminal supervisor
 
-The implemented terminal supervisor is a terminal-first proof sidecar and agent supervisor.
-The stable command shape is `np attach <agent-cli>`. The current internal entry is the manifest-driven adapter at
-`src/adapters/cli-supervisor/cli.ts`. The active plan is
+The implemented terminal supervisor is a terminal-first proof sidecar and agent supervisor. The
+future stable command direction is `np attach <agent-cli>`. The current internal entry is
+`tsx src/adapters/cli-supervisor/cli.ts --manifest <task-manifest> -- <agent-cli> [args...]`.
+The active plan is
 `docs/architecture/normproof-v2-plan/`; the operator procedure is
 `docs/runbooks/internal-supervisor.md`.
 

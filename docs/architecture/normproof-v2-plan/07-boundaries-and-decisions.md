@@ -11,9 +11,9 @@
 7. Keep v1 self-development commands as compatibility and internal surfaces.
 8. Do not expand manual JSON handoff as the primary user experience.
 
-## Project structure decisions
+## Current source ownership
 
-Planned source ownership:
+The implemented v2 source ownership is:
 
 ```text
 src/contracts/v2/
@@ -23,17 +23,20 @@ src/adapters/cli-supervisor/
 src/policy/v2-repair/
 ```
 
-Planned test ownership:
+## Current test ownership
+
+The implemented v2 test ownership is:
 
 ```text
-test/contracts/v2/
+test/contracts/v2-agent-protocol.test.ts
+test/contracts/v2-checkpoint-contracts.test.ts
 test/runtime/checkpoint/
 test/runtime/agent-gate/
 test/adapters/cli-supervisor/
 test/policy/v2-repair/
 ```
 
-Create these only when the matching capability is implemented. Do not create empty structure early.
+These are current ownership paths. Only genuinely unimplemented capabilities remain planned.
 
 ## Naming decisions
 

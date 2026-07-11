@@ -94,6 +94,20 @@ describe("v2 planning docs direction lock", () => {
     }
   });
 
+  it("keeps current ownership and planned repair-loop behavior distinct", async () => {
+    const productDefinition = await readText(PRODUCT_DEFINITION_PATH);
+    const boundaries = await readText(BOUNDARIES_PATH);
+
+    expect(productDefinition).toContain("Future stable command direction");
+    expect(productDefinition).toContain("tsx src/adapters/cli-supervisor/cli.ts --manifest");
+    expect(productDefinition).toContain("Bounded repair-loop behavior is planned only.");
+    expect(productDefinition).not.toContain("a repair loop driver");
+    expect(boundaries).toContain("## Current source ownership");
+    expect(boundaries).toContain("## Current test ownership");
+    expect(boundaries).not.toContain("Planned source ownership");
+    expect(boundaries).not.toContain("Planned test ownership");
+  });
+
   it("locks proof truth surfaces and non-truth checkpoint, repair, preview, and metadata", async () => {
     const productDefinition = await readText(PRODUCT_DEFINITION_PATH);
     const boundaries = await readText(BOUNDARIES_PATH);

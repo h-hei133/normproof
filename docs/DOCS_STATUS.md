@@ -49,7 +49,8 @@ Archived documents do not define behavior, proof truth, storage layout, or miles
 
 ## Truth rule
 
-`AGENTS.md` defines invariants, `GOAL.md` defines the active milestone, current docs describe
-the implementation, and code/tests decide executable behavior. `verdict.json` and `ledger.json`
-remain proof truth; checkpoints, observations, verification results, gates, repair packets,
-session state, hashes, and meta files remain process records.
+`AGENTS.md` defines invariants. `GOAL.md` is authoritative only while it matches the current
+repository task; otherwise it is historical task input. Current docs describe the implementation,
+and code/tests decide executable behavior. `verdict.json` and `ledger.json` remain proof truth;
+checkpoints, observations, verification results, gates, repair packets, session state, hashes, and
+meta files remain process records.

@@ -10,10 +10,9 @@ NormProof is host agnostic. The current `pi-shadow` adapter uses ordinary files,
 
 A run directory contains the task, deterministic evidence, a machine-readable `verdict.json`, and a human-readable `report.md`.
 
-Host final answers are low-authority claim evidence and process records, not proof evidence. They can prove that a host answered, but cannot prove task completion or replace required deterministic or trusted task-source evidence. Git state, changed-file lists, verification commands, and verification exit codes carry stronger authority than a host claim.
-
-They can prove that a host answered, but cannot prove task completion or replace required
-deterministic or trusted task-source evidence.
+Host final answers are low-authority A4 claim evidence. They can prove that a host answered, but
+cannot prove task completion or replace required A0 or A1 evidence. Git state, changed-file lists,
+verification commands, and verification exit codes carry stronger authority than a host claim.
 
 ## Sidecar Check Contract
 

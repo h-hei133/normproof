@@ -41,9 +41,11 @@ describe("current implementation documentation lock", () => {
   it("keeps README and STRUCTURE as projections of the active map", async () => {
     const [readme, structure] = await Promise.all([text(README_PATH), text(STRUCTURE_PATH)]);
     expect(readme).toContain("Current Technical Solution Snapshot");
-    expect(readme).toContain("Host final answers are low-authority claim evidence");
-    expect(readme).toContain("cannot prove task completion or replace required deterministic or trusted task-source evidence");
-    expect(readme).toContain("cannot prove task completion");
+    const a4ClaimSentence = "Host final answers are low-authority A4 claim evidence.";
+    expect(readme.split(a4ClaimSentence)).toHaveLength(2);
+    expect(readme.replace(/\s+/g, " ")).toContain(
+      "They can prove that a host answered, but cannot prove task completion or replace required A0 or A1 evidence."
+    );
     expect(readme).toContain("docs/architecture/current-implementation-system-map.md");
     expect(structure).toContain("## Directory Purpose");
     expect(structure).toContain("## Dependency Direction");
@@ -52,6 +54,14 @@ describe("current implementation documentation lock", () => {
     expect(structure.split("\n").length).toBeLessThan(260);
     expect(structure).not.toContain("v0.77 through v0.99");
     expect(structure).not.toContain("Project-development Metadata And Observed-state Chain");
+  });
+
+  it("keeps the current supervisor entry separate from future repair-loop direction", async () => {
+    const map = await text(MAP_PATH);
+    expect(map).toContain("future stable command direction");
+    expect(map).toContain("tsx src/adapters/cli-supervisor/cli.ts --manifest");
+    expect(map).not.toContain("The stable command shape is `np attach <agent-cli>`");
+    expect(map).not.toContain("repair loop driver");
   });
 
   it("keeps the compact product line and current repair boundary", async () => {
