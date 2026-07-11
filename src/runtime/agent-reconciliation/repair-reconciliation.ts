@@ -1,21 +1,22 @@
 import { basename } from "node:path";
 import { requireCompactId } from "../../contracts/v2/common.js";
-import { loadBoundDeliveryRecords } from "../agent-delivery/delivery-store.js";
-import { buildAndStoreGateResult, loadLatestGateRecord } from "../agent-gate/gate-store.js";
+import { buildAndStoreGateResult, loadStoredGateRecord } from "../agent-gate/gate-store.js";
 import { loadStoredRepairRecord } from "../agent-repair/repair-store.js";
 import { createStoredCheckpoint } from "../checkpoint/checkpoint-store.js";
 import type { PathPolicy } from "../checkpoint/workspace-observation.js";
 import { revisionsEqual } from "../checkpoint/workspace-revision.js";
 import { writeContainedJsonFileExclusive } from "../run-records/json-files.js";
 import { runAndStoreVerification, type VerificationAllowlist } from "../verification/index.js";
-import { loadStoredRepairResultRecord, type LoadedRepairResultRecord } from "./repair-result-store.js";
+import {
+  loadBoundRepairResultRecord,
+  loadStoredRepairResultRecord,
+  type LoadedRepairResultRecord
+} from "./repair-result-store.js";
 import {
   loadBoundReconciliationForResult,
-  loadBoundReconciliationRecords,
   type BoundReconciliationRecord
 } from "./reconciliation-binding.js";
 import {
-  deriveRepairRoundId,
   persistReconciliationAttempt,
   type ReconciliationAttemptRecord
 } from "./reconciliation-attempt.js";
@@ -203,47 +204,6 @@ function baseRecord(input: {
   };
 }
 
-function resolveRepairRoundId(input: {
-  runId: string;
-  sourceGateId: string | undefined;
-  repairPacketId: string;
-  sourceDeliveryId: string;
-  storedRoundId: string | null;
-}):
-  | { status: "ok"; repairRoundId: string }
-  | { status: "failed"; reason: string; message: string } {
-  if (typeof input.sourceGateId !== "string" || input.sourceGateId.length === 0) {
-    return {
-      status: "failed",
-      reason: "repair_round_source_incomplete",
-      message: "source gate identity is required to derive the repair round"
-    };
-  }
-  let derived: string;
-  try {
-    derived = deriveRepairRoundId({
-      runId: input.runId,
-      sourceGateId: input.sourceGateId,
-      repairPacketId: input.repairPacketId,
-      sourceDeliveryId: input.sourceDeliveryId
-    });
-  } catch (error) {
-    return {
-      status: "failed",
-      reason: "repair_round_source_incomplete",
-      message: String(error)
-    };
-  }
-  if (input.storedRoundId !== null && input.storedRoundId !== derived) {
-    return {
-      status: "failed",
-      reason: "repair_round_mismatch",
-      message: "stored repair round identity does not match derived canonical bindings"
-    };
-  }
-  return { status: "ok", repairRoundId: derived };
-}
-
 export async function reconcileRepairResult(input: {
   runRoot: string;
   workspaceRoot: string;
@@ -293,81 +253,60 @@ export async function reconcileRepairResult(input: {
     };
   }
 
-  const intake = await loadStoredRepairResultRecord({
+  // Prefer full bound loading; missing/unbound results become early attempts with null round.
+  const boundIntake = await loadBoundRepairResultRecord({
     runRoot: input.runRoot,
+    runId: input.runId,
     resultRecordId: input.resultRecordId
   });
-  if (intake.status === "missing") {
+  if (boundIntake.status === "missing") {
     return recordEarlyAttempt({
       runRoot: input.runRoot,
       runId: input.runId,
       requestedResultRecordId: input.resultRecordId,
       failureStage: "source_validation",
       status: "blocked",
-      reason: "repair_result_missing"
+      reason: "repair_result_missing",
+      repairRoundId: null
     });
   }
-  if (intake.status !== "ok") {
-    return recordEarlyAttempt({
+  if (boundIntake.status !== "ok") {
+    // Schema-only presence for run mismatch reporting before bind.
+    const raw = await loadStoredRepairResultRecord({
       runRoot: input.runRoot,
-      runId: input.runId,
-      requestedResultRecordId: input.resultRecordId,
-      failureStage: "source_validation",
-      status: "blocked",
-      reason: intake.reason === "repair_result_id_invalid" ? "repair_result_id_invalid" : "repair_result_record_invalid"
+      resultRecordId: input.resultRecordId
     });
-  }
-  const resultRecord = intake.record;
-  if (resultRecord.meta.runId !== input.runId) {
+    const reason =
+      raw.status === "ok" && raw.record.meta.runId !== input.runId
+        ? "repair_result_run_mismatch"
+        : boundIntake.reason === "repair_result_id_invalid"
+          ? "repair_result_id_invalid"
+          : boundIntake.reason.startsWith("repair_source_gate")
+            ? boundIntake.reason
+            : boundIntake.reason === "repair_round_mismatch"
+              ? "repair_round_mismatch"
+              : boundIntake.reason.includes("delivery") ||
+                  boundIntake.reason.includes("packet") ||
+                  boundIntake.reason.includes("checkpoint")
+                ? "repair_source_stale"
+                : "repair_result_record_invalid";
     return recordEarlyAttempt({
       runRoot: input.runRoot,
       runId: input.runId,
       requestedResultRecordId: input.resultRecordId,
       failureStage: "source_validation",
       status: "blocked",
-      reason: "repair_result_run_mismatch",
-      repairRoundId: resultRecord.meta.repairRoundId
+      reason,
+      repairRoundId: null
     });
   }
 
-  const deliveries = await loadBoundDeliveryRecords(input.runRoot, input.runId);
-  if (deliveries.status !== "ok") {
-    return recordEarlyAttempt({
-      runRoot: input.runRoot,
-      runId: input.runId,
-      requestedResultRecordId: input.resultRecordId,
-      failureStage: "source_validation",
-      status: "blocked",
-      reason: deliveries.reason,
-      repairRoundId: resultRecord.meta.repairRoundId
-    });
-  }
-  const delivery = deliveries.records.find(
-    (record) => record.attempt.deliveryId === resultRecord.meta.sourceDeliveryId
-  );
-  if (
-    !delivery ||
-    delivery.outcome !== "sent" ||
-    delivery.attempt.packetType !== "repair" ||
-    delivery.attempt.packetId !== resultRecord.meta.repairPacketId ||
-    delivery.attempt.packetHash !== resultRecord.meta.repairPacketHash
-  ) {
-    return recordEarlyAttempt({
-      runRoot: input.runRoot,
-      runId: input.runId,
-      requestedResultRecordId: input.resultRecordId,
-      failureStage: "source_validation",
-      status: "blocked",
-      reason: "repair_source_stale",
-      repairRoundId: resultRecord.meta.repairRoundId
-    });
-  }
+  const resultRecord = boundIntake.record;
+  const repairRoundId = boundIntake.bound.repairRoundId;
+  const sourceGateId = boundIntake.bound.sourceGateId;
 
   const repair = await loadStoredRepairRecord(input.runRoot, resultRecord.meta.repairPacketId);
-  if (
-    repair.status !== "ok" ||
-    repair.record.packet.targetCheckpointId !== resultRecord.meta.targetCheckpointId
-  ) {
+  if (repair.status !== "ok") {
     return recordEarlyAttempt({
       runRoot: input.runRoot,
       runId: input.runId,
@@ -375,38 +314,45 @@ export async function reconcileRepairResult(input: {
       failureStage: "source_validation",
       status: "blocked",
       reason: "repair_source_stale",
-      repairRoundId: resultRecord.meta.repairRoundId
+      repairRoundId: null
     });
   }
 
-  const round = resolveRepairRoundId({
-    runId: input.runId,
-    sourceGateId: repair.record.meta.gateId,
-    repairPacketId: resultRecord.meta.repairPacketId,
-    sourceDeliveryId: resultRecord.meta.sourceDeliveryId,
-    storedRoundId: resultRecord.meta.repairRoundId
-  });
-  if (round.status !== "ok") {
+  // Exact repair-bound source Gate — never the latest Gate.
+  const sourceGate = await loadStoredGateRecord(input.runRoot, sourceGateId);
+  if (sourceGate.status !== "ok") {
     return recordEarlyAttempt({
       runRoot: input.runRoot,
       runId: input.runId,
       requestedResultRecordId: input.resultRecordId,
       failureStage: "source_validation",
       status: "blocked",
-      reason: round.reason,
-      repairRoundId: resultRecord.meta.repairRoundId
+      reason: "repair_source_gate_missing",
+      repairRoundId: null
     });
   }
-  const repairRoundId = round.repairRoundId;
+  if (
+    sourceGate.record.packet.runId !== input.runId ||
+    sourceGate.record.packet.checkpointId !== repair.record.packet.targetCheckpointId ||
+    sourceGate.record.meta.gateId !== repair.record.meta.gateId
+  ) {
+    return recordEarlyAttempt({
+      runRoot: input.runRoot,
+      runId: input.runId,
+      requestedResultRecordId: input.resultRecordId,
+      failureStage: "source_validation",
+      status: "blocked",
+      reason: "repair_source_gate_mismatch",
+      repairRoundId: null
+    });
+  }
 
-  const sourceGate = await loadLatestGateRecord(input.runRoot);
-  const sourceGateCheckpointId =
-    sourceGate.status === "ok" ? sourceGate.record.packet.checkpointId : null;
+  const sourceGateCheckpointId = sourceGate.record.packet.checkpointId;
   const requirementIds = [
     ...new Set([
       ...input.requiredEvidenceIds,
       ...repair.record.packet.requiredEvidenceIds,
-      ...(sourceGate.status === "ok" ? sourceGate.record.packet.missingEvidenceIds : [])
+      ...sourceGate.record.packet.missingEvidenceIds
     ])
   ];
   const instructionTargets = repair.record.packet.instructions
@@ -419,6 +365,7 @@ export async function reconcileRepairResult(input: {
     repairPacketId: repair.record.packet.repairPacketId,
     sourceDeliveryId: resultRecord.meta.sourceDeliveryId,
     targetCheckpointId: resultRecord.meta.targetCheckpointId,
+    sourceGateId,
     sourceGateCheckpointId,
     instructionTargets
   });

@@ -15,7 +15,8 @@ export type RepairVerificationPlan = {
     repairPacketId: string;
     sourceDeliveryId: string;
     targetCheckpointId: string;
-    sourceGateCheckpointId: string | null;
+    sourceGateId: string;
+    sourceGateCheckpointId: string;
   };
   planHash: string;
 };
@@ -24,6 +25,7 @@ export type RepairVerificationPlan = {
  * Minimal deterministic verification plan.
  * Evidence requirement ids are not permanently equated with command ids;
  * only explicit allowlist command ids and exact mapping matches are selected.
+ * Source Gate id participates in the plan hash.
  */
 export function buildRepairVerificationPlan(input: {
   requirementIds: string[];
@@ -33,7 +35,8 @@ export function buildRepairVerificationPlan(input: {
   repairPacketId: string;
   sourceDeliveryId: string;
   targetCheckpointId: string;
-  sourceGateCheckpointId?: string | null;
+  sourceGateId: string;
+  sourceGateCheckpointId: string;
   instructionTargets?: string[];
 }): RepairVerificationPlan {
   const allowlistIds = new Set(input.allowlist.commands.map(({ commandId }) => commandId));
@@ -82,7 +85,8 @@ export function buildRepairVerificationPlan(input: {
     repairPacketId: input.repairPacketId,
     sourceDeliveryId: input.sourceDeliveryId,
     targetCheckpointId: input.targetCheckpointId,
-    sourceGateCheckpointId: input.sourceGateCheckpointId ?? null
+    sourceGateId: input.sourceGateId,
+    sourceGateCheckpointId: input.sourceGateCheckpointId
   };
   const planHash = createHash("sha256")
     .update(

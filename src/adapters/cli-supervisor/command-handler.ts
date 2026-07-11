@@ -18,8 +18,11 @@ import {
   renderVerificationResult
 } from "./control-output.js";
 import type { ControlInputClass } from "./input-classifier.js";
+import { loadCheckpointRecord } from "../../runtime/checkpoint/checkpoint-store.js";
+import { loadStoredVerificationResults } from "../../runtime/verification/verification-store.js";
 import {
   markExiting,
+  applyDurableProcessProjection,
   recordControlMessage,
   recordDeliveryResult,
   recordGateResult,
@@ -31,6 +34,10 @@ import {
   recordVerification,
   type SupervisorSession
 } from "./session.js";
+import {
+  buildDurableProcessProjection,
+  toSessionProcessProjection
+} from "./session-lifecycle/durable-projection.js";
 
 export type ControlCommandResult = {
   session: SupervisorSession;
@@ -63,11 +70,11 @@ function response(
   };
 }
 
-export function handleControlCommand(
+export async function handleControlCommand(
   session: SupervisorSession,
   control: ControlInputClass,
   options: ControlCommandOptions = {}
-): ControlCommandResult {
+): Promise<ControlCommandResult> {
   const commandLine = [control.command, ...control.args].join(" ").trim();
 
   if (control.command === "/np" && control.args.length === 0) {
@@ -141,35 +148,79 @@ export function handleControlCommand(
     if (control.args[1] !== "repair" || control.args.length !== 3) return response(session, renderUnknownCommand(commandLine));
     const result = options.reconciliationResult;
     if (!result) return response(session, renderControlError("repair_result_missing"));
-    if (result.status === "ok") {
-      const next = recordRepairReconciliation(session, {
-        resultRecordId: result.record.resultRecordId,
-        status: result.record.status,
-        checkpointId: result.record.postRepairCheckpointId,
-        gateStatus: result.record.resultingGateStatus,
-        // Only advance live verification/gate from records actually created.
-        verificationId:
-          result.record.verificationRecordIds.length > 0
-            ? result.record.verificationRecordIds.at(-1)
-            : undefined,
-        lastCheckpoint:
-          result.record.postRepairCheckpointId === null
-            ? session.lastCheckpoint
-            : {
-                id: result.record.postRepairCheckpointId,
-                createdAt: result.record.createdAt,
-                stored: true,
-                recordPath: `checkpoints/${result.record.postRepairCheckpointId}.json`
-              },
-        lastGateStatus:
-          result.record.resultingGateStatus === null
-            ? undefined
-            : result.record.resultingGateStatus,
-        repairRoundId: result.record.repairRoundId
-      });
-      return response(next, renderRepairReconciliationResult(result));
-    }
-    if (result.status === "attempt_recorded") {
+    if (result.status === "ok" || result.status === "attempt_recorded") {
+      // Prefer shared durable projection from stored canonical records after mutation.
+      if (session.runRoot !== null) {
+        const durable = await buildDurableProcessProjection({
+          runRoot: session.runRoot,
+          runId: session.runId,
+          durableStateRestored: false
+        });
+        if (durable.status === "ok") {
+          const next = applyDurableProcessProjection(
+            session,
+            toSessionProcessProjection(durable.projection)
+          );
+          return response(next, renderRepairReconciliationResult(result));
+        }
+      }
+      // Fallback only when projection rebuild is unavailable: still use actual stored ids.
+      if (result.status === "ok") {
+        let lastCheckpoint = session.lastCheckpoint;
+        let checkpointCount = session.checkpointCount;
+        let verificationCommandId: string | null | undefined = undefined;
+        let verificationRecordId: string | null | undefined = undefined;
+        if (result.record.postRepairCheckpointId !== null && session.runRoot !== null) {
+          const ckpt = await loadCheckpointRecord(
+            session.runRoot,
+            result.record.postRepairCheckpointId,
+            session.runId
+          );
+          if (ckpt.status === "ok") {
+            lastCheckpoint = {
+              id: ckpt.record.checkpointId,
+              createdAt: ckpt.record.createdAt,
+              stored: true,
+              recordPath: `checkpoints/${ckpt.record.checkpointId}.json`
+            };
+            if (session.lastCheckpoint?.id !== ckpt.record.checkpointId) {
+              checkpointCount = session.checkpointCount + 1;
+            }
+          }
+        }
+        const lastVerifyId = result.record.verificationRecordIds.at(-1);
+        if (lastVerifyId !== undefined && session.runRoot !== null) {
+          const verifications = await loadStoredVerificationResults(
+            session.runRoot,
+            session.runId,
+            { pointerValidation: "metadata" }
+          );
+          if (verifications.status === "ok") {
+            const found = verifications.records.find((r) => r.meta.recordId === lastVerifyId);
+            if (found) {
+              verificationRecordId = found.meta.recordId;
+              verificationCommandId = found.meta.commandId;
+            }
+          }
+        }
+        const next = recordRepairReconciliation(session, {
+          resultRecordId: result.record.resultRecordId,
+          status: result.record.status,
+          checkpointId: result.record.postRepairCheckpointId,
+          gateStatus: result.record.resultingGateStatus,
+          verificationRecordId,
+          verificationCommandId,
+          lastCheckpoint,
+          checkpointCount,
+          lastGateStatus:
+            result.record.resultingGateStatus === null
+              ? undefined
+              : result.record.resultingGateStatus,
+          lastGateId: result.record.resultingGateId,
+          repairRoundId: result.record.repairRoundId
+        });
+        return response(next, renderRepairReconciliationResult(result));
+      }
       const next = recordReconciliationAttempt(session, {
         attemptId: result.attempt.attemptId,
         status: result.attempt.status,

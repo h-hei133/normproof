@@ -106,14 +106,17 @@ packet hash. Intake rejects late or superseded sources when a later sent repair,
 reconciliation, or repair packet has already moved the open round. Early owned reconcile failures
 before canonical observation persist attempt audit records under `reconciliation/attempts/`; those
 records never mark a result reconciled and never invent controlled-observation identities. One
-single reconciliation then derives a deterministic verification plan and internal repair-round
-identity, creates a repair checkpoint when possible, runs only the selected allowlisted
-verification commands, builds a fresh gate when verification succeeds, and stores a non-proof
-record with nullable gate and checkpoint identities on blocked or failed outcomes. Live
-session status advances only from records actually created and separates attempt fields from
-canonical reconciliation fields. Every stored attempt and reconciliation is loaded only after
+single reconciliation binds the repair-metadata source Gate (not the latest Gate), derives a
+deterministic verification plan whose hash includes that Gate id, creates a repair checkpoint
+when possible, runs only the selected allowlisted verification commands, builds a fresh gate when
+verification succeeds, and stores a non-proof record with nullable gate and checkpoint identities
+on blocked or failed outcomes. Repair results are fully bound before use (run, sent delivery,
+packet, target checkpoint, source Gate, round identity). Live and restored durable projections
+share one projector: separate verification command and record ids, attempt vs canonical fields,
+and `proofArtifactsWritten=false`. Every stored attempt and reconciliation is loaded only after
 full binding validation. It stops without creating or sending another repair packet. Bounded
-repair orchestration remains unimplemented; v2.9 remains completed and v2.10 remains next.
+repair orchestration remains unimplemented; v2.9.2 is the completed consistency closeout and
+v2.10 remains next.
 
 ## Compatibility surfaces
 

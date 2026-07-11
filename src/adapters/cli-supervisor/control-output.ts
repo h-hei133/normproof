@@ -67,8 +67,12 @@ export function renderStatus(session: SupervisorSession): string {
     `checkpointCount=${session.checkpointCount}`,
     `lastCheckpoint=${session.lastCheckpoint?.id ?? "none"}`,
     `lastCheckpointStored=${session.lastCheckpoint?.stored ?? false}`,
-    `lastVerificationId=${session.lastVerificationId ?? "none"}`,
+    `lastVerificationCommandId=${session.lastVerificationCommandId ?? "none"}`,
+    `lastVerificationRecordId=${session.lastVerificationRecordId ?? "none"}`,
+    // Compatibility: lastVerificationId is the command id only.
+    `lastVerificationId=${session.lastVerificationCommandId ?? session.lastVerificationId ?? "none"}`,
     `lastGateStatus=${session.lastGateStatus ?? "none"}`,
+    `lastGateId=${session.lastGateId ?? "none"}`,
     `lastRepairPacketId=${session.lastRepairPacketId ?? "none"}`,
     `lastRepairResultRecordId=${session.lastRepairResultRecordId ?? "none"}`,
     `lastReconciliationResultRecordId=${session.lastReconciliationResultRecordId ?? "none"}`,

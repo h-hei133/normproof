@@ -210,6 +210,39 @@ export function bindReconciliationAttemptRecord(input: {
   return { status: "ok", bound: { record, path: input.path } };
 }
 
+/**
+ * Non-null attempt round ids must rederive from a fully bound repair result chain.
+ * Missing/incomplete sources force fail-closed when a non-null id was stored.
+ */
+export async function verifyAttemptRepairRoundId(input: {
+  runRoot: string;
+  runId: string;
+  record: ReconciliationAttemptRecord;
+}): Promise<{ status: "ok" } | { status: "failed"; reason: string; message: string }> {
+  if (input.record.repairRoundId === null) return { status: "ok" };
+  const { loadBoundRepairResultRecord } = await import("./repair-result-store.js");
+  const bound = await loadBoundRepairResultRecord({
+    runRoot: input.runRoot,
+    runId: input.runId,
+    resultRecordId: input.record.requestedResultRecordId
+  });
+  if (bound.status !== "ok") {
+    return {
+      status: "failed",
+      reason: "repair_round_mismatch",
+      message: "attempt repair-round identity cannot be rederived from validated sources"
+    };
+  }
+  if (bound.bound.repairRoundId !== input.record.repairRoundId) {
+    return {
+      status: "failed",
+      reason: "repair_round_mismatch",
+      message: "attempt repair-round identity does not match derived canonical bindings"
+    };
+  }
+  return { status: "ok" };
+}
+
 export async function loadStoredReconciliationAttempt(input: {
   runRoot: string;
   attemptId: string;
@@ -242,11 +275,19 @@ export async function loadStoredReconciliationAttempt(input: {
       message: "reconciliation attempt record is invalid"
     };
   }
-  return bindReconciliationAttemptRecord({
+  const bound = bindReconciliationAttemptRecord({
     runId: input.runId,
     record: read.value,
     path
   });
+  if (bound.status !== "ok") return bound;
+  const round = await verifyAttemptRepairRoundId({
+    runRoot: input.runRoot,
+    runId: input.runId,
+    record: bound.bound.record
+  });
+  if (round.status !== "ok") return round;
+  return bound;
 }
 
 export async function loadBoundReconciliationAttempts(

@@ -72,6 +72,7 @@ describe("current implementation documentation lock", () => {
       "| v2.8.2 | Delivery lifecycle settlement | completed |",
       "| v2.8.3 | Settlement regression closeout | completed |",
       "| v2.9 | Repair result intake and single reconciliation | completed |",
+      "| v2.9.2 | Reconciliation identity and projection closeout | completed |",
       "| v2.10 | Bounded repair loop | next |",
       "| v2.11 | Completion claim and proof preview | planned |",
       "| v2.12 | Final proof | planned |"

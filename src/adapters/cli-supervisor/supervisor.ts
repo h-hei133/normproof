@@ -372,7 +372,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
           ),
           writeDeadlineMs: options.writeDeadlineMs
         });
-        const result = handleControlCommand(session, classified, actionResults);
+        const result = await handleControlCommand(session, classified, actionResults);
         session = result.session;
         for (const message of result.messages) {
           writeLine(options.io.output, message);

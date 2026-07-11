@@ -13,6 +13,11 @@ import {
   loadRepairResultRecords
 } from "../../../src/runtime/agent-reconciliation/index.js";
 import { loadBoundDeliveryRecords } from "../../../src/runtime/agent-delivery/index.js";
+import {
+  buildDurableProcessProjection,
+  diffDurableProjections,
+  durableProjectionFromSession
+} from "../../../src/adapters/cli-supervisor/session-lifecycle/durable-projection.js";
 
 const execFileAsync = promisify(execFile);
 const roots: string[] = [];
@@ -168,14 +173,24 @@ describe("supervisor repair result reconciliation command path", () => {
     expect(liveStatus).toMatch(/lastReconciliationCheckpointId=ckpt_/);
     expect(liveStatus).toMatch(/lastCheckpoint=ckpt_/);
     expect(liveStatus).toMatch(/lastGateStatus=/);
+    expect(liveStatus).toMatch(/lastVerificationCommandId=/);
+    expect(liveStatus).toMatch(/lastVerificationRecordId=verification_/);
     expect(liveStatus).toContain("proofArtifactsWritten=false");
+    const liveCommandId = liveStatus.match(/lastVerificationCommandId=([^\n]+)/)?.[1];
+    const liveRecordId = liveStatus.match(/lastVerificationRecordId=([^\n]+)/)?.[1];
+    expect(liveCommandId).toBeTruthy();
+    expect(liveRecordId).toBeTruthy();
+    expect(liveCommandId).not.toBe(liveRecordId);
 
-    const liveCheckpoint = liveStatus.match(/lastCheckpoint=([^\n]+)/)?.[1];
-    const liveReconcilCheckpoint = liveStatus.match(
-      /lastReconciliationCheckpointId=([^\n]+)/
-    )?.[1];
-    const liveGate = liveStatus.match(/lastGateStatus=([^\n]+)/)?.[1];
-    const liveReconcilGate = liveStatus.match(/lastReconciliationGateStatus=([^\n]+)/)?.[1];
+    const liveDurable = durableProjectionFromSession(started.attached.getSession());
+    const rebuilt = await buildDurableProcessProjection({
+      runRoot: data.runRoot,
+      runId: data.taskId,
+      durableStateRestored: false
+    });
+    expect(rebuilt.status).toBe("ok");
+    if (rebuilt.status !== "ok") return;
+    expect(diffDurableProjections(liveDurable, rebuilt.projection)).toEqual([]);
 
     await started.attached.writeUserLine("/np exit");
     await started.attached.wait();
@@ -194,12 +209,18 @@ describe("supervisor repair result reconciliation command path", () => {
     const restoredStatus = restoredText().slice(
       restoredText().lastIndexOf("normproof supervisor status")
     );
+    const restoredDurable = durableProjectionFromSession(restored.attached.getSession());
+    // Durable fields must match live vs restored (except durableStateRestored flag).
+    expect(
+      diffDurableProjections(
+        { ...liveDurable, durableStateRestored: true },
+        { ...restoredDurable, durableStateRestored: true }
+      )
+    ).toEqual([]);
     expect(restoredStatus).toContain(`lastRepairResultRecordId=${resultRecordId}`);
     expect(restoredStatus).toContain(`lastReconciliationResultRecordId=${resultRecordId}`);
-    expect(restoredStatus).toContain(`lastCheckpoint=${liveCheckpoint}`);
-    expect(restoredStatus).toContain(`lastReconciliationCheckpointId=${liveReconcilCheckpoint}`);
-    expect(restoredStatus).toContain(`lastGateStatus=${liveGate}`);
-    expect(restoredStatus).toContain(`lastReconciliationGateStatus=${liveReconcilGate}`);
+    expect(restoredStatus).toContain(`lastVerificationCommandId=${liveCommandId}`);
+    expect(restoredStatus).toContain(`lastVerificationRecordId=${liveRecordId}`);
 
     const bound = await loadBoundReconciliationRecords(data.runRoot, data.taskId);
     expect(bound.status).toBe("ok");

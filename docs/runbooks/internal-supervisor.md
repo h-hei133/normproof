@@ -112,16 +112,20 @@ ran. The pass creates a post-repair checkpoint when possible, runs only the dete
 allowlisted verification selected by the verification plan (from the source gate, repair
 metadata, instructions, and manifest requirements—never equating evidence ids with command ids
 permanently), builds a new gate when verification succeeds, and stores a reconciliation record.
-An internal deterministic **repair round identity** is derived from run id, source gate id,
-repair packet id, and sent delivery id; mismatches reject before new checkpoint, verification,
-gate, or canonical reconciliation mutation. Late or superseded repair sources are rejected at
-intake. Every stored attempt and every canonical reconciliation is restored only after full
-binding validation. Status exposes attempt fields separately from canonical fields, plus
-`currentRepairRoundId`, `repairRoundAwaitingReconciliation`, and
-`repairRoundStoppedBeforeReconciliation`. The agent claim does not select commands or
+An internal deterministic **repair round identity** is derived from run id, the **repair-bound
+source Gate** id (never the latest Gate), repair packet id, and sent delivery id; mismatches
+reject before new checkpoint, verification, gate, or canonical reconciliation mutation. The
+verification plan includes that exact source Gate id in its deterministic hash. Late or
+superseded repair sources are rejected at intake. Every stored repair result, attempt, and
+canonical reconciliation is restored only after full binding validation. Status projects
+`lastVerificationCommandId` and `lastVerificationRecordId` separately (compatibility field
+`lastVerificationId` means command id only), attempt fields separately from canonical fields,
+plus `currentRepairRoundId`, `repairRoundAwaitingReconciliation`, and
+`repairRoundStoppedBeforeReconciliation`. Live and restored durable process projections use one
+shared projector and must match for durable fields. The agent claim does not select commands or
 observations. A `continue_allowed` gate becomes `accepted_for_next_decision`; a
 `repair_required` gate becomes `needs_repair`. The command stops there: it does not create, send,
-or execute another repair packet. Bounded repair orchestration remains unimplemented.
+or execute another repair packet. Bounded repair orchestration remains unimplemented (v2.10 next).
 
 ## Explicit packet delivery
 

@@ -1,10 +1,14 @@
 export {
   hashCanonicalRepairResult,
   loadRepairResultRecords,
+  loadBoundRepairResultRecord,
+  loadBoundRepairResultRecords,
+  bindRepairResultRecord,
   loadStoredRepairResultRecord,
   storeRepairResult,
   validateRepairResultRecordMeta,
   type LoadedRepairResultRecord,
+  type BoundRepairResultRecord,
   type RepairResultRecordMeta,
   type StoreRepairResultResult
 } from "./repair-result-store.js";

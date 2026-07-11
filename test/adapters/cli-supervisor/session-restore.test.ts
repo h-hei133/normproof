@@ -196,7 +196,17 @@ describe("durable supervisor session projection", () => {
     const latestCapture = [...history.captures].sort((a, b) =>
       compareVerificationRecordOrder(a.capture.meta, b.capture.meta)
     ).at(-1)!;
+    expect(restored.projection.lastVerificationCommandId).toBe(
+      latestCapture.capture.meta.commandId
+    );
+    expect(restored.projection.lastVerificationRecordId).toBe(
+      latestCapture.capture.meta.recordId
+    );
+    // Compatibility: lastVerificationId is command id only.
     expect(restored.projection.lastVerificationId).toBe(latestCapture.capture.meta.commandId);
+    expect(restored.projection.lastVerificationCommandId).not.toBe(
+      restored.projection.lastVerificationRecordId
+    );
     expect(restored.projection.lastGateStatus).toBe("repair_required");
     expect(restored.projection.lastRepairPacketId).toBe(history.repair.packet.repairPacketId);
     expect(restored.projection.proofArtifactsWritten).toBe(false);
@@ -263,6 +273,8 @@ describe("durable supervisor session projection", () => {
       durableStateRestored: true,
       checkpointCount: 2,
       lastCheckpoint: { id: history.second.record.checkpointId },
+      lastVerificationCommandId: latestCapture.capture.meta.commandId,
+      lastVerificationRecordId: latestCapture.capture.meta.recordId,
       lastVerificationId: latestCapture.capture.meta.commandId,
       lastGateStatus: "repair_required",
       lastRepairPacketId: history.repair.packet.repairPacketId,
@@ -270,6 +282,12 @@ describe("durable supervisor session projection", () => {
     });
     expect(text).toContain("liveSessionStatus=attached");
     expect(text).toContain("durableStateRestored=true");
+    expect(text).toContain(
+      `lastVerificationCommandId=${latestCapture.capture.meta.commandId}`
+    );
+    expect(text).toContain(
+      `lastVerificationRecordId=${latestCapture.capture.meta.recordId}`
+    );
     expect(text).toContain(
       `verificationAliases=1=${f.task.allowlist.commands[0]!.commandId},2=${f.task.allowlist.commands[1]!.commandId}`
     );

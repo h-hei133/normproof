@@ -78,6 +78,9 @@ describe("cli-supervisor verification and gate", () => {
     expect(collected.text()).not.toContain("echo:/np verify");
 
     const sessionAfterVerify = attached.getSession();
+    expect(sessionAfterVerify.lastVerificationCommandId).toBe("typecheck");
+    expect(sessionAfterVerify.lastVerificationRecordId).toBeTruthy();
+    expect(sessionAfterVerify.lastVerificationRecordId).not.toBe("typecheck");
     expect(sessionAfterVerify.lastVerificationId).toBe("typecheck");
     expect(sessionAfterVerify.proofArtifactsWritten).toBe(false);
 
@@ -98,7 +101,8 @@ describe("cli-supervisor verification and gate", () => {
     expect(attached.getSession().lastGateStatus).toBe("continue_allowed");
 
     await attached.writeUserLine("/np status");
-    await waitFor(() => collected.text().includes("lastVerificationId=typecheck"));
+    await waitFor(() => collected.text().includes("lastVerificationCommandId=typecheck"));
+    expect(collected.text()).toMatch(/lastVerificationRecordId=verification_/);
     expect(collected.text()).toContain("lastGateStatus=continue_allowed");
     expect(collected.text()).toContain("verificationAliases=1=typecheck");
 

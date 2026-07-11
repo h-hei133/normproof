@@ -73,9 +73,9 @@ describe("unknown delivery child-input quarantine", () => {
     expect(status).toContain("not proof");
   });
 
-  it("handleControlCommand still allows status and exit while quarantined", () => {
+  it("handleControlCommand still allows status and exit while quarantined", async () => {
     const quarantined = quarantineChildInput(markAttached(createSession({ agentCommand: ["echo"] })));
-    const status = handleControlCommand(quarantined, {
+    const status = await handleControlCommand(quarantined, {
       kind: "control",
       command: "/np",
       args: ["status"],
@@ -84,7 +84,7 @@ describe("unknown delivery child-input quarantine", () => {
     expect(status.messages[0]).toContain("childInputQuarantined=true");
     expect(status.shouldStopInput).toBe(false);
 
-    const exit = handleControlCommand(quarantined, {
+    const exit = await handleControlCommand(quarantined, {
       kind: "control",
       command: "/np",
       args: ["exit"],
@@ -111,8 +111,11 @@ describe("unknown delivery child-input quarantine", () => {
         durableStateRestored: true,
         checkpointCount: 0,
         lastCheckpoint: null,
+        lastVerificationCommandId: null,
+        lastVerificationRecordId: null,
         lastVerificationId: null,
         lastGateStatus: null,
+        lastGateId: null,
         lastRepairPacketId: null,
         lastDeliveryId: "delivery_old_unknown",
         lastDeliveryPacketType: "task",

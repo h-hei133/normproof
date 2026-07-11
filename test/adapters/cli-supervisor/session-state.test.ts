@@ -61,7 +61,10 @@ describe("cli-supervisor session state", () => {
         agentCommand: ["node", "echo-agent.js"]
       }),
       {
-        capture: { packet: { commandId: "typecheck" } },
+        capture: {
+          packet: { commandId: "typecheck" },
+          meta: { recordId: "verification_typecheck_1", commandId: "typecheck" }
+        },
         checkpoint: {
           record: { checkpointId: "ckpt_verification_1", createdAt },
           recordPath:
@@ -77,7 +80,7 @@ describe("cli-supervisor session state", () => {
     expect(session.proofArtifactsWritten).toBe(false);
   });
 
-  it("handles /np status, stored /np checkpoint result, and /np exit as control-only actions", () => {
+  it("handles /np status, stored /np checkpoint result, and /np exit as control-only actions", async () => {
     let session = markAttached(
       createSession({
         sessionId: "session_test",
@@ -86,13 +89,13 @@ describe("cli-supervisor session state", () => {
       })
     );
 
-    const status = handleControlCommand(session, control("/np status"));
+    const status = await handleControlCommand(session, control("/np status"));
     expect(status.forwardToAgent).toBe(false);
     expect(status.messages.join("\n")).toContain("status=attached");
     expect(status.messages.join("\n")).toContain("proofArtifactsWritten=false");
     session = status.session;
 
-    const checkpoint = handleControlCommand(session, control("/np checkpoint"), {
+    const checkpoint = await handleControlCommand(session, control("/np checkpoint"), {
       checkpointResult: {
         status: "ok",
         proofEvidence: false,
@@ -143,26 +146,26 @@ describe("cli-supervisor session state", () => {
     expect(checkpoint.session.checkpointCount).toBe(1);
     session = checkpoint.session;
 
-    const exit = handleControlCommand(session, control("/np exit"));
+    const exit = await handleControlCommand(session, control("/np exit"));
     expect(exit.forwardToAgent).toBe(false);
     expect(exit.shouldStopInput).toBe(true);
     expect(exit.session.status).toBe("exiting");
     expect(exit.session.proofArtifactsWritten).toBe(false);
   });
 
-  it("returns controlled errors for unknown /np commands", () => {
+  it("returns controlled errors for unknown /np commands", async () => {
     const session = markAttached(
       createSession({
         agentCommand: ["node", "echo-agent.js"]
       })
     );
-    const unknown = handleControlCommand(session, control("/np finalize"));
+    const unknown = await handleControlCommand(session, control("/np finalize"));
     expect(unknown.forwardToAgent).toBe(false);
     expect(unknown.messages.join("\n")).toMatch(/unknown \/np command: \/np finalize/);
     expect(unknown.messages.join("\n")).toMatch(/\/np repair/);
     expect(unknown.session.lastControlMessage).toMatch(/unknown \/np command/);
 
-    const missingConfig = handleControlCommand(session, control("/np gate"), {
+    const missingConfig = await handleControlCommand(session, control("/np gate"), {
       verificationConfigured: false
     });
     expect(missingConfig.forwardToAgent).toBe(false);

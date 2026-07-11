@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { readdir } from "node:fs/promises";
-import { join, resolve } from "node:path";
 import {
   validateRepairResult,
   type RepairResult
@@ -16,13 +15,16 @@ import {
   requireStr
 } from "../../contracts/v2/common.js";
 import { loadBoundDeliveryRecords } from "../agent-delivery/delivery-store.js";
+import { loadStoredGateRecord } from "../agent-gate/gate-store.js";
 import { loadStoredRepairRecord } from "../agent-repair/repair-store.js";
+import { loadCheckpointRecord } from "../checkpoint/checkpoint-store.js";
 import {
   readContainedValidatedJsonFile,
   writeContainedJsonFileExclusive
 } from "../run-records/json-files.js";
 import { compareCreatedAtAndId } from "../run-records/record-order.js";
 import { assertPhysicalPathContained, resolveContainedRecordPath } from "../run-records/record-paths.js";
+import { deriveRepairRoundId } from "./reconciliation-attempt.js";
 
 const META_KEYS = new Set([
   "resultRecordId",
@@ -266,18 +268,271 @@ export async function storeRepairResult(input: StoreRepairResultInput): Promise<
   return { status: "ok", record: stored.record, reused: false, proofEvidence: false, proofTruth: false, finalizationAllowed: false };
 }
 
-export async function loadRepairResultRecords(runRoot: string, runId: string): Promise<{ status: "ok"; records: LoadedRepairResultRecord[] } | { status: "failed"; reason: string; message: string }> {
+export async function loadRepairResultRecords(
+  runRoot: string,
+  runId: string
+): Promise<
+  | { status: "ok"; records: LoadedRepairResultRecord[] }
+  | { status: "failed"; reason: string; message: string }
+> {
+  const bound = await loadBoundRepairResultRecords(runRoot, runId);
+  if (bound.status !== "ok") return bound;
+  return { status: "ok", records: bound.records.map((entry) => entry.record) };
+}
+
+export type BoundRepairResultRecord = {
+  record: LoadedRepairResultRecord;
+  repairRoundId: string;
+  sourceGateId: string;
+};
+
+/**
+ * Full canonical binding for one accepted repair result:
+ * run → sent delivery → session → packet/hash → target checkpoint → source Gate → round id.
+ */
+export async function bindRepairResultRecord(input: {
+  runRoot: string;
+  runId: string;
+  record: LoadedRepairResultRecord;
+}): Promise<
+  | { status: "ok"; bound: BoundRepairResultRecord }
+  | { status: "failed"; reason: string; message: string }
+> {
+  const { record, runRoot, runId } = input;
+  if (
+    record.meta.proofEvidence !== false ||
+    record.meta.proofTruth !== false ||
+    record.meta.finalizationAllowed !== false
+  ) {
+    return {
+      status: "failed",
+      reason: "repair_result_proof_flag_invalid",
+      message: "repair result proof flags must remain false"
+    };
+  }
+  if (record.meta.runId !== runId || record.result.runId !== runId) {
+    return {
+      status: "failed",
+      reason: "repair_result_run_mismatch",
+      message: "repair result belongs to another run"
+    };
+  }
+  if (hashCanonicalRepairResult(record.result) !== record.meta.canonicalResultHash) {
+    return {
+      status: "failed",
+      reason: "repair_result_record_mismatch",
+      message: "canonical result hash does not match the stored result body"
+    };
+  }
+
+  const deliveries = await loadBoundDeliveryRecords(runRoot, runId);
+  if (deliveries.status !== "ok") {
+    return { status: "failed", reason: deliveries.reason, message: deliveries.message };
+  }
+  const delivery = deliveries.records.find(
+    (r) => r.attempt.deliveryId === record.meta.sourceDeliveryId
+  );
+  if (
+    !delivery ||
+    delivery.outcome !== "sent" ||
+    delivery.attempt.packetType !== "repair" ||
+    delivery.attempt.packetId !== record.meta.repairPacketId ||
+    delivery.attempt.packetHash !== record.meta.repairPacketHash ||
+    delivery.attempt.sessionId !== record.meta.sourceSessionId
+  ) {
+    return {
+      status: "failed",
+      reason: "repair_result_delivery_mismatch",
+      message: "repair result is not bound to a canonical sent repair delivery"
+    };
+  }
+
+  const repair = await loadStoredRepairRecord(runRoot, record.meta.repairPacketId);
+  if (repair.status !== "ok") {
+    return {
+      status: "failed",
+      reason: "repair_result_packet_missing",
+      message: "canonical repair packet is missing or invalid"
+    };
+  }
+  const packetHash = createHash("sha256")
+    .update(JSON.stringify(repair.record.packet))
+    .digest("hex");
+  if (
+    repair.record.packet.runId !== runId ||
+    repair.record.packet.repairPacketId !== record.meta.repairPacketId ||
+    repair.record.packet.targetCheckpointId !== record.meta.targetCheckpointId ||
+    packetHash !== record.meta.repairPacketHash ||
+    repair.record.meta.gateCheckpointId !== record.meta.targetCheckpointId
+  ) {
+    return {
+      status: "failed",
+      reason: "repair_result_packet_mismatch",
+      message: "repair result does not bind to the canonical repair packet"
+    };
+  }
+
+  const targetCheckpoint = await loadCheckpointRecord(
+    runRoot,
+    record.meta.targetCheckpointId,
+    runId
+  );
+  if (targetCheckpoint.status !== "ok") {
+    return {
+      status: "failed",
+      reason: "repair_result_checkpoint_missing",
+      message: targetCheckpoint.message
+    };
+  }
+
+  const sourceGateId = repair.record.meta.gateId;
+  if (typeof sourceGateId !== "string" || sourceGateId.length === 0) {
+    return {
+      status: "failed",
+      reason: "repair_source_gate_missing",
+      message: "repair metadata does not bind a source Gate identity"
+    };
+  }
+  const gate = await loadStoredGateRecord(runRoot, sourceGateId);
+  if (gate.status !== "ok") {
+    return {
+      status: "failed",
+      reason: "repair_source_gate_missing",
+      message: gate.status === "failed" ? gate.message : "source Gate is missing"
+    };
+  }
+  if (gate.record.meta.gateId !== sourceGateId) {
+    return {
+      status: "failed",
+      reason: "repair_source_gate_mismatch",
+      message: "loaded Gate identity does not match repair metadata"
+    };
+  }
+  if (gate.record.packet.runId !== runId) {
+    return {
+      status: "failed",
+      reason: "repair_source_gate_run_mismatch",
+      message: "source Gate belongs to another run"
+    };
+  }
+  if (gate.record.packet.checkpointId !== repair.record.packet.targetCheckpointId) {
+    return {
+      status: "failed",
+      reason: "repair_source_gate_checkpoint_mismatch",
+      message: "source Gate checkpoint does not equal the repair target checkpoint"
+    };
+  }
+  if (
+    gate.record.meta.gateId !== repair.record.meta.gateId ||
+    repair.record.meta.gateCheckpointId !== gate.record.packet.checkpointId
+  ) {
+    return {
+      status: "failed",
+      reason: "repair_source_gate_mismatch",
+      message: "repair metadata Gate binding is inconsistent with the loaded Gate"
+    };
+  }
+
+  let derivedRound: string;
+  try {
+    derivedRound = deriveRepairRoundId({
+      runId,
+      sourceGateId,
+      repairPacketId: record.meta.repairPacketId,
+      sourceDeliveryId: record.meta.sourceDeliveryId
+    });
+  } catch (error) {
+    return {
+      status: "failed",
+      reason: "repair_round_source_incomplete",
+      message: String(error)
+    };
+  }
+  if (record.meta.repairRoundId !== null && record.meta.repairRoundId !== derivedRound) {
+    return {
+      status: "failed",
+      reason: "repair_round_mismatch",
+      message: "stored repair-round identity does not match derived canonical bindings"
+    };
+  }
+  // Normalize in memory when pre-field records omit the stored round id.
+  const normalized: LoadedRepairResultRecord = {
+    ...record,
+    meta: { ...record.meta, repairRoundId: derivedRound }
+  };
+  return {
+    status: "ok",
+    bound: {
+      record: normalized,
+      repairRoundId: derivedRound,
+      sourceGateId
+    }
+  };
+}
+
+export async function loadBoundRepairResultRecord(input: {
+  runRoot: string;
+  runId: string;
+  resultRecordId: string;
+}): Promise<
+  | { status: "ok"; bound: BoundRepairResultRecord; record: LoadedRepairResultRecord }
+  | { status: "missing" }
+  | { status: "failed"; reason: string; message: string }
+> {
+  const loaded = await loadStoredRepairResultRecord({
+    runRoot: input.runRoot,
+    resultRecordId: input.resultRecordId
+  });
+  if (loaded.status === "missing") return { status: "missing" };
+  if (loaded.status !== "ok") return loaded;
+  const bound = await bindRepairResultRecord({
+    runRoot: input.runRoot,
+    runId: input.runId,
+    record: loaded.record
+  });
+  if (bound.status !== "ok") return bound;
+  return { status: "ok", bound: bound.bound, record: bound.bound.record };
+}
+
+export async function loadBoundRepairResultRecords(
+  runRoot: string,
+  runId: string
+): Promise<
+  | { status: "ok"; records: BoundRepairResultRecord[] }
+  | { status: "failed"; reason: string; message: string }
+> {
   const directory = resolveContainedRecordPath(runRoot, "repair-result");
   let entries;
   try {
     await assertPhysicalPathContained(runRoot, directory);
     entries = await readdir(directory, { withFileTypes: true });
   } catch (error) {
-    if (typeof error === "object" && error !== null && "code" in error && (error as { code?: unknown }).code === "ENOENT") return { status: "ok", records: [] };
-    return { status: "failed", reason: "repair_result_store_invalid", message: "repair result directory is unreadable" };
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      (error as { code?: unknown }).code === "ENOENT"
+    ) {
+      return { status: "ok", records: [] };
+    }
+    return {
+      status: "failed",
+      reason: "repair_result_store_invalid",
+      message: "repair result directory is unreadable"
+    };
   }
-  if (entries.some((entry) => !entry.isFile() || (!entry.name.endsWith(".json") && !entry.name.endsWith(".meta.json")))) {
-    return { status: "failed", reason: "repair_result_store_invalid", message: "repair result directory has an invalid layout" };
+  if (
+    entries.some(
+      (entry) =>
+        !entry.isFile() ||
+        (!entry.name.endsWith(".json") && !entry.name.endsWith(".meta.json"))
+    )
+  ) {
+    return {
+      status: "failed",
+      reason: "repair_result_store_invalid",
+      message: "repair result directory has an invalid layout"
+    };
   }
   const ids = entries
     .filter((entry) => entry.name.endsWith(".json") && !entry.name.endsWith(".meta.json"))
@@ -289,14 +544,32 @@ export async function loadRepairResultRecords(runRoot: string, runId: string): P
       .map((entry) => entry.name.slice(0, -10))
   );
   if (ids.some((id) => !metaIds.delete(id)) || metaIds.size > 0) {
-    return { status: "failed", reason: "repair_result_store_invalid", message: "repair result directory has a partial record" };
+    return {
+      status: "failed",
+      reason: "repair_result_store_invalid",
+      message: "repair result directory has a partial record"
+    };
   }
-  const records: LoadedRepairResultRecord[] = [];
+  const records: BoundRepairResultRecord[] = [];
   for (const id of ids) {
-    const loaded = await loadStoredRepairResultRecord({ runRoot, resultRecordId: id });
-    if (loaded.status !== "ok" || loaded.record.meta.runId !== runId) return { status: "failed", reason: "repair_result_store_invalid", message: "repair result store has an invalid binding" };
-    records.push(loaded.record);
+    const bound = await loadBoundRepairResultRecord({ runRoot, runId, resultRecordId: id });
+    if (bound.status === "missing") {
+      return {
+        status: "failed",
+        reason: "repair_result_store_invalid",
+        message: "repair result directory has a partial record"
+      };
+    }
+    if (bound.status !== "ok") {
+      return { status: "failed", reason: bound.reason, message: bound.message };
+    }
+    records.push(bound.bound);
   }
-  records.sort((a, b) => compareCreatedAtAndId({ createdAt: a.meta.receivedAt, id: a.meta.resultRecordId }, { createdAt: b.meta.receivedAt, id: b.meta.resultRecordId }));
+  records.sort((a, b) =>
+    compareCreatedAtAndId(
+      { createdAt: a.record.meta.receivedAt, id: a.record.meta.resultRecordId },
+      { createdAt: b.record.meta.receivedAt, id: b.record.meta.resultRecordId }
+    )
+  );
   return { status: "ok", records };
 }

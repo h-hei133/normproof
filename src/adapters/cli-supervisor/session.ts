@@ -34,8 +34,17 @@ export type SupervisorSession = {
   proofArtifactsWritten: false;
   workspaceRoot: string | null;
   runRoot: string | null;
+  /** Latest verification command id (not a record id). */
+  lastVerificationCommandId: string | null;
+  /** Latest verification record id from the verification store. */
+  lastVerificationRecordId: string | null;
+  /**
+   * Compatibility alias: means lastVerificationCommandId only.
+   * Never reinterpreted as a record id.
+   */
   lastVerificationId: string | null;
   lastGateStatus: string | null;
+  lastGateId: string | null;
   lastRepairPacketId: string | null;
   lastRepairResultRecordId: string | null;
   lastReconciliationResultRecordId: string | null;
@@ -66,8 +75,11 @@ export type SessionProcessProjection = Pick<
   SupervisorSession,
   | "checkpointCount"
   | "lastCheckpoint"
+  | "lastVerificationCommandId"
+  | "lastVerificationRecordId"
   | "lastVerificationId"
   | "lastGateStatus"
+  | "lastGateId"
   | "lastRepairPacketId"
   | "lastDeliveryId"
   | "lastDeliveryPacketType"
@@ -123,8 +135,18 @@ export function createSession(input: CreateSessionInput): SupervisorSession {
     proofArtifactsWritten: projection?.proofArtifactsWritten ?? false,
     workspaceRoot: input.workspaceRoot ?? null,
     runRoot: input.runRoot ?? null,
-    lastVerificationId: projection?.lastVerificationId ?? null,
+    lastVerificationCommandId:
+      projection?.lastVerificationCommandId ??
+      projection?.lastVerificationId ??
+      null,
+    lastVerificationRecordId: projection?.lastVerificationRecordId ?? null,
+    // Compatibility: lastVerificationId is always the command id.
+    lastVerificationId:
+      projection?.lastVerificationCommandId ??
+      projection?.lastVerificationId ??
+      null,
     lastGateStatus: projection?.lastGateStatus ?? null,
+    lastGateId: projection?.lastGateId ?? null,
     lastRepairPacketId: projection?.lastRepairPacketId ?? null,
     lastRepairResultRecordId: projection?.lastRepairResultRecordId ?? null,
     lastReconciliationResultRecordId: projection?.lastReconciliationResultRecordId ?? null,
@@ -363,10 +385,14 @@ export function recordRepairReconciliation(
     status: string;
     checkpointId: string | null;
     gateStatus: string | null;
-    verificationId?: string | null;
+    /** Verification record id from the store (not a command id). */
+    verificationRecordId?: string | null;
+    /** Verification command id from the store. */
+    verificationCommandId?: string | null;
     lastCheckpoint?: SessionCheckpointRef | null;
     checkpointCount?: number;
     lastGateStatus?: string | null;
+    lastGateId?: string | null;
     repairRoundId?: string | null;
   }
 ): SupervisorSession {
@@ -379,6 +405,14 @@ export function recordRepairReconciliation(
           session.lastCheckpoint?.id !== input.checkpointId
         ? session.checkpointCount + 1
         : session.checkpointCount;
+  const nextCommandId =
+    input.verificationCommandId !== undefined
+      ? input.verificationCommandId
+      : session.lastVerificationCommandId;
+  const nextRecordId =
+    input.verificationRecordId !== undefined
+      ? input.verificationRecordId
+      : session.lastVerificationRecordId;
   const next: SupervisorSession = {
     ...session,
     lastRepairResultRecordId: input.resultRecordId,
@@ -388,14 +422,17 @@ export function recordRepairReconciliation(
     lastReconciliationGateStatus: input.gateStatus,
     lastCheckpoint: nextCheckpoint,
     checkpointCount: nextCount,
-    lastVerificationId:
-      input.verificationId !== undefined ? input.verificationId : session.lastVerificationId,
+    lastVerificationCommandId: nextCommandId,
+    lastVerificationRecordId: nextRecordId,
+    lastVerificationId: nextCommandId,
     lastGateStatus:
       input.lastGateStatus !== undefined
         ? input.lastGateStatus
         : input.gateStatus !== null
           ? input.gateStatus
           : session.lastGateStatus,
+    lastGateId:
+      input.lastGateId !== undefined ? input.lastGateId : session.lastGateId,
     currentRepairRoundId:
       input.repairRoundId !== undefined ? input.repairRoundId : session.currentRepairRoundId
   };
@@ -403,6 +440,43 @@ export function recordRepairReconciliation(
   return {
     ...next,
     ...sessionAbnormalRoundFlags(next, hasAnyAttempt)
+  };
+}
+
+/** Merge a durable projection into the live session after storage. */
+export function applyDurableProcessProjection(
+  session: SupervisorSession,
+  projection: SessionProcessProjection
+): SupervisorSession {
+  return {
+    ...session,
+    checkpointCount: projection.checkpointCount,
+    lastCheckpoint: projection.lastCheckpoint,
+    lastVerificationCommandId:
+      projection.lastVerificationCommandId ?? projection.lastVerificationId ?? null,
+    lastVerificationRecordId: projection.lastVerificationRecordId ?? null,
+    lastVerificationId:
+      projection.lastVerificationCommandId ?? projection.lastVerificationId ?? null,
+    lastGateStatus: projection.lastGateStatus,
+    lastGateId: projection.lastGateId ?? null,
+    lastRepairPacketId: projection.lastRepairPacketId,
+    lastRepairResultRecordId: projection.lastRepairResultRecordId ?? null,
+    lastReconciliationResultRecordId: projection.lastReconciliationResultRecordId ?? null,
+    lastReconciliationStatus: projection.lastReconciliationStatus ?? null,
+    lastReconciliationCheckpointId: projection.lastReconciliationCheckpointId ?? null,
+    lastReconciliationGateStatus: projection.lastReconciliationGateStatus ?? null,
+    lastReconciliationAttemptStatus: projection.lastReconciliationAttemptStatus ?? null,
+    lastReconciliationAttemptReason: projection.lastReconciliationAttemptReason ?? null,
+    lastReconciliationAttemptId: projection.lastReconciliationAttemptId ?? null,
+    currentRepairRoundId: projection.currentRepairRoundId ?? null,
+    repairRoundAwaitingReconciliation: projection.repairRoundAwaitingReconciliation ?? false,
+    repairRoundStoppedBeforeReconciliation:
+      projection.repairRoundStoppedBeforeReconciliation ?? false,
+    lastDeliveryId: projection.lastDeliveryId,
+    lastDeliveryPacketType: projection.lastDeliveryPacketType,
+    lastDeliveryStatus: projection.lastDeliveryStatus,
+    proofArtifactsWritten: false,
+    durableStateRestored: projection.durableStateRestored
   };
 }
 
@@ -464,28 +538,43 @@ export function recordStoredCheckpoint(
 export function recordVerification(
   session: SupervisorSession,
   input: {
-    capture: { packet: { commandId: string } };
+    capture: {
+      packet: { commandId: string };
+      meta: { recordId: string; commandId: string };
+    };
     checkpoint: {
       record: { checkpointId: string; createdAt: string };
       recordPath: string;
     };
   }
 ): SupervisorSession {
+  const commandId = input.capture.meta.commandId;
+  const recordId = input.capture.meta.recordId;
   const withVerification: SupervisorSession = {
     ...session,
-    lastVerificationId: input.capture.packet.commandId,
-    lastControlMessage: `verification ${input.capture.packet.commandId} stored`
+    lastVerificationCommandId: commandId,
+    lastVerificationRecordId: recordId,
+    lastVerificationId: commandId,
+    lastControlMessage: `verification ${commandId} stored`
   };
   return recordStoredCheckpoint(withVerification, input.checkpoint);
 }
 
 export function recordGateResult(
   session: SupervisorSession,
-  result: { built: { status: string } }
+  result: { built: { status: string }; resultPath?: string; meta?: { gateId: string } }
 ): SupervisorSession {
+  let gateId = result.meta?.gateId ?? session.lastGateId;
+  if (result.resultPath !== undefined) {
+    const base = result.resultPath.split(/[\\/]/).pop() ?? "";
+    if (base.endsWith(".json")) {
+      gateId = base.slice(0, -".json".length);
+    }
+  }
   return {
     ...session,
     lastGateStatus: result.built.status,
+    lastGateId: gateId,
     lastControlMessage: `gate status ${result.built.status}`
   };
 }

@@ -1,0 +1,297 @@
+import { join } from "node:path";
+import { loadLatestGateRecord } from "../../../runtime/agent-gate/gate-store.js";
+import { loadStoredRepairRecords } from "../../../runtime/agent-repair/repair-store.js";
+import { loadBoundDeliveryRecords } from "../../../runtime/agent-delivery/index.js";
+import {
+  loadBoundReconciliationAttempts,
+  loadBoundReconciliationRecords,
+  loadBoundRepairResultRecords
+} from "../../../runtime/agent-reconciliation/index.js";
+import { loadCheckpointRecordsOrdered } from "../../../runtime/checkpoint/checkpoint-store.js";
+import { loadStoredVerificationResults } from "../../../runtime/verification/verification-store.js";
+import {
+  projectRepairRoundAbnormalStatus,
+  type SessionCheckpointRef,
+  type SessionProcessProjection
+} from "../session.js";
+
+/**
+ * Durable process projection shared by live post-storage mutation and restoration.
+ * Live-only fields (session id, child state, quarantine, ownership cleanup) are excluded.
+ */
+export type DurableProcessProjection = {
+  checkpointCount: number;
+  lastCheckpoint: SessionCheckpointRef | null;
+  lastVerificationCommandId: string | null;
+  lastVerificationRecordId: string | null;
+  lastGateStatus: string | null;
+  lastGateId: string | null;
+  lastRepairPacketId: string | null;
+  lastRepairResultRecordId: string | null;
+  lastReconciliationResultRecordId: string | null;
+  lastReconciliationStatus: string | null;
+  lastReconciliationCheckpointId: string | null;
+  lastReconciliationGateStatus: string | null;
+  lastReconciliationAttemptStatus: string | null;
+  lastReconciliationAttemptReason: string | null;
+  lastReconciliationAttemptId: string | null;
+  currentRepairRoundId: string | null;
+  repairRoundAwaitingReconciliation: boolean;
+  repairRoundStoppedBeforeReconciliation: boolean;
+  lastDeliveryId: string | null;
+  lastDeliveryPacketType: "task" | "repair" | null;
+  lastDeliveryStatus: "sent" | "failed" | "unknown" | null;
+  proofArtifactsWritten: false;
+  durableStateRestored: boolean;
+};
+
+export const DURABLE_PROJECTION_FIELD_KEYS = [
+  "checkpointCount",
+  "lastCheckpoint",
+  "lastVerificationCommandId",
+  "lastVerificationRecordId",
+  "lastGateStatus",
+  "lastGateId",
+  "lastRepairPacketId",
+  "lastRepairResultRecordId",
+  "lastReconciliationResultRecordId",
+  "lastReconciliationStatus",
+  "lastReconciliationCheckpointId",
+  "lastReconciliationGateStatus",
+  "lastReconciliationAttemptStatus",
+  "lastReconciliationAttemptReason",
+  "lastReconciliationAttemptId",
+  "currentRepairRoundId",
+  "repairRoundAwaitingReconciliation",
+  "repairRoundStoppedBeforeReconciliation",
+  "lastDeliveryId",
+  "lastDeliveryPacketType",
+  "lastDeliveryStatus",
+  "proofArtifactsWritten"
+] as const;
+
+export type DurableProjectionFieldKey = (typeof DURABLE_PROJECTION_FIELD_KEYS)[number];
+
+export function toSessionProcessProjection(
+  durable: DurableProcessProjection
+): SessionProcessProjection {
+  return {
+    durableStateRestored: durable.durableStateRestored,
+    checkpointCount: durable.checkpointCount,
+    lastCheckpoint: durable.lastCheckpoint,
+    lastVerificationCommandId: durable.lastVerificationCommandId,
+    lastVerificationRecordId: durable.lastVerificationRecordId,
+    /**
+     * Compatibility: lastVerificationId means command id only.
+     * Derived from lastVerificationCommandId — never from a record id.
+     */
+    lastVerificationId: durable.lastVerificationCommandId,
+    lastGateStatus: durable.lastGateStatus,
+    lastGateId: durable.lastGateId,
+    lastRepairPacketId: durable.lastRepairPacketId,
+    lastRepairResultRecordId: durable.lastRepairResultRecordId,
+    lastReconciliationResultRecordId: durable.lastReconciliationResultRecordId,
+    lastReconciliationStatus: durable.lastReconciliationStatus,
+    lastReconciliationCheckpointId: durable.lastReconciliationCheckpointId,
+    lastReconciliationGateStatus: durable.lastReconciliationGateStatus,
+    lastReconciliationAttemptStatus: durable.lastReconciliationAttemptStatus,
+    lastReconciliationAttemptReason: durable.lastReconciliationAttemptReason,
+    lastReconciliationAttemptId: durable.lastReconciliationAttemptId,
+    currentRepairRoundId: durable.currentRepairRoundId,
+    repairRoundAwaitingReconciliation: durable.repairRoundAwaitingReconciliation,
+    repairRoundStoppedBeforeReconciliation: durable.repairRoundStoppedBeforeReconciliation,
+    lastDeliveryId: durable.lastDeliveryId,
+    lastDeliveryPacketType: durable.lastDeliveryPacketType,
+    lastDeliveryStatus: durable.lastDeliveryStatus,
+    proofArtifactsWritten: false
+  };
+}
+
+/**
+ * Build durable projection from canonical stores after full binding.
+ * Used by restore and by tests comparing live vs restored state.
+ */
+export async function buildDurableProcessProjection(input: {
+  runRoot: string;
+  runId: string;
+  /** When true, mark durableStateRestored (restore path). Live apply uses false. */
+  durableStateRestored: boolean;
+}): Promise<
+  | { status: "ok"; projection: DurableProcessProjection }
+  | { status: "failed"; reason: string; message: string }
+> {
+  const checkpoints = await loadCheckpointRecordsOrdered(input.runRoot, input.runId);
+  if (checkpoints.status !== "ok") return checkpoints;
+
+  const verification = await loadStoredVerificationResults(input.runRoot, input.runId, {
+    pointerValidation: "metadata"
+  });
+  if (verification.status !== "ok") return verification;
+
+  const gate = await loadLatestGateRecord(input.runRoot);
+  if (gate.status === "failed") return gate;
+
+  const repairs = await loadStoredRepairRecords(input.runRoot, input.runId);
+  if (repairs.status !== "ok") return repairs;
+
+  const deliveries = await loadBoundDeliveryRecords(input.runRoot, input.runId);
+  if (deliveries.status !== "ok") return deliveries;
+
+  const repairResults = await loadBoundRepairResultRecords(input.runRoot, input.runId);
+  if (repairResults.status !== "ok") return repairResults;
+
+  const reconciliations = await loadBoundReconciliationRecords(input.runRoot, input.runId);
+  if (reconciliations.status !== "ok") return reconciliations;
+
+  const attempts = await loadBoundReconciliationAttempts(input.runRoot, input.runId);
+  if (attempts.status !== "ok") return attempts;
+
+  const latestCheckpoint = checkpoints.records.at(-1);
+  const latestVerification = verification.records.at(-1);
+  const latestRepair = repairs.records.at(-1);
+  const latestDelivery = deliveries.records.at(-1);
+  const latestRepairResult = repairResults.records.at(-1);
+  const latestAttempt = attempts.records.at(-1);
+
+  const reconcilForLatestResult =
+    latestRepairResult === undefined
+      ? null
+      : reconciliations.records.find(
+          (r) => r.record.resultRecordId === latestRepairResult.record.meta.resultRecordId
+        ) ?? null;
+
+  const currentRepairRoundId =
+    reconcilForLatestResult?.record.repairRoundId ??
+    latestRepairResult?.repairRoundId ??
+    (latestAttempt?.record.repairRoundId ?? null);
+
+  const hasCanonicalForLatestResult = reconcilForLatestResult !== null;
+  const abnormal = projectRepairRoundAbnormalStatus({
+    hasLatestRepairResult: latestRepairResult !== undefined,
+    hasCanonicalForLatestResult,
+    hasAnyAttempt: latestAttempt !== undefined
+  });
+
+  const reconcilGateStatus = reconcilForLatestResult?.record.resultingGateStatus ?? null;
+  const reconcilGateId = reconcilForLatestResult?.record.resultingGateId ?? null;
+
+  const projection: DurableProcessProjection = {
+    durableStateRestored: input.durableStateRestored,
+    checkpointCount: checkpoints.records.length,
+    lastCheckpoint: latestCheckpoint
+      ? {
+          id: latestCheckpoint.checkpointId,
+          createdAt: latestCheckpoint.createdAt,
+          stored: true,
+          recordPath: join(
+            input.runRoot,
+            "checkpoints",
+            `${latestCheckpoint.checkpointId}.json`
+          )
+        }
+      : null,
+    lastVerificationCommandId: latestVerification?.meta.commandId ?? null,
+    lastVerificationRecordId: latestVerification?.meta.recordId ?? null,
+    lastGateStatus:
+      reconcilGateStatus ?? (gate.status === "ok" ? gate.record.packet.status : null),
+    lastGateId:
+      reconcilGateId ?? (gate.status === "ok" ? gate.record.meta.gateId : null),
+    lastRepairPacketId: latestRepair?.packet.repairPacketId ?? null,
+    lastRepairResultRecordId: latestRepairResult?.record.meta.resultRecordId ?? null,
+    lastReconciliationResultRecordId: reconcilForLatestResult?.record.resultRecordId ?? null,
+    lastReconciliationStatus: reconcilForLatestResult?.record.status ?? null,
+    lastReconciliationCheckpointId:
+      reconcilForLatestResult?.record.postRepairCheckpointId ?? null,
+    lastReconciliationGateStatus: reconcilForLatestResult?.record.resultingGateStatus ?? null,
+    lastReconciliationAttemptStatus: latestAttempt?.record.status ?? null,
+    lastReconciliationAttemptReason: latestAttempt?.record.reason ?? null,
+    lastReconciliationAttemptId: latestAttempt?.record.attemptId ?? null,
+    currentRepairRoundId,
+    repairRoundAwaitingReconciliation: abnormal.repairRoundAwaitingReconciliation,
+    repairRoundStoppedBeforeReconciliation: abnormal.repairRoundStoppedBeforeReconciliation,
+    lastDeliveryId: latestDelivery?.attempt.deliveryId ?? null,
+    lastDeliveryPacketType: latestDelivery?.attempt.packetType ?? null,
+    lastDeliveryStatus: latestDelivery?.outcome ?? null,
+    proofArtifactsWritten: false
+  };
+  return { status: "ok", projection };
+}
+
+/** Compare every durable field; returns mismatched keys. */
+export function diffDurableProjections(
+  a: DurableProcessProjection,
+  b: DurableProcessProjection
+): DurableProjectionFieldKey[] {
+  const mismatches: DurableProjectionFieldKey[] = [];
+  for (const key of DURABLE_PROJECTION_FIELD_KEYS) {
+    if (key === "lastCheckpoint") {
+      const ca = a.lastCheckpoint;
+      const cb = b.lastCheckpoint;
+      if (ca === null && cb === null) continue;
+      if (
+        ca === null ||
+        cb === null ||
+        ca.id !== cb.id ||
+        ca.createdAt !== cb.createdAt ||
+        ca.stored !== cb.stored
+      ) {
+        // recordPath may be absolute vs relative; compare id+createdAt+stored only
+        mismatches.push(key);
+      }
+      continue;
+    }
+    if (a[key] !== b[key]) mismatches.push(key);
+  }
+  return mismatches;
+}
+
+export function durableProjectionFromSession(session: {
+  checkpointCount: number;
+  lastCheckpoint: SessionCheckpointRef | null;
+  lastVerificationCommandId: string | null;
+  lastVerificationRecordId: string | null;
+  lastGateStatus: string | null;
+  lastGateId: string | null;
+  lastRepairPacketId: string | null;
+  lastRepairResultRecordId: string | null;
+  lastReconciliationResultRecordId: string | null;
+  lastReconciliationStatus: string | null;
+  lastReconciliationCheckpointId: string | null;
+  lastReconciliationGateStatus: string | null;
+  lastReconciliationAttemptStatus: string | null;
+  lastReconciliationAttemptReason: string | null;
+  lastReconciliationAttemptId: string | null;
+  currentRepairRoundId: string | null;
+  repairRoundAwaitingReconciliation: boolean;
+  repairRoundStoppedBeforeReconciliation: boolean;
+  lastDeliveryId: string | null;
+  lastDeliveryPacketType: "task" | "repair" | null;
+  lastDeliveryStatus: "sent" | "failed" | "unknown" | null;
+  proofArtifactsWritten: false;
+}): DurableProcessProjection {
+  return {
+    durableStateRestored: false,
+    checkpointCount: session.checkpointCount,
+    lastCheckpoint: session.lastCheckpoint,
+    lastVerificationCommandId: session.lastVerificationCommandId,
+    lastVerificationRecordId: session.lastVerificationRecordId,
+    lastGateStatus: session.lastGateStatus,
+    lastGateId: session.lastGateId,
+    lastRepairPacketId: session.lastRepairPacketId,
+    lastRepairResultRecordId: session.lastRepairResultRecordId,
+    lastReconciliationResultRecordId: session.lastReconciliationResultRecordId,
+    lastReconciliationStatus: session.lastReconciliationStatus,
+    lastReconciliationCheckpointId: session.lastReconciliationCheckpointId,
+    lastReconciliationGateStatus: session.lastReconciliationGateStatus,
+    lastReconciliationAttemptStatus: session.lastReconciliationAttemptStatus,
+    lastReconciliationAttemptReason: session.lastReconciliationAttemptReason,
+    lastReconciliationAttemptId: session.lastReconciliationAttemptId,
+    currentRepairRoundId: session.currentRepairRoundId,
+    repairRoundAwaitingReconciliation: session.repairRoundAwaitingReconciliation,
+    repairRoundStoppedBeforeReconciliation: session.repairRoundStoppedBeforeReconciliation,
+    lastDeliveryId: session.lastDeliveryId,
+    lastDeliveryPacketType: session.lastDeliveryPacketType,
+    lastDeliveryStatus: session.lastDeliveryStatus,
+    proofArtifactsWritten: false
+  };
+}
