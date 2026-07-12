@@ -117,10 +117,13 @@ and `proofArtifactsWritten=false`. Every stored attempt and reconciliation is lo
 full binding validation. Post-mutation finalization rebuilds durable state after every mutating
 outcome; validation failure is fail-closed, reports both the operation outcome and durable
 validation outcome, and restricts the current child to status and exit. Trusted Gate validation is
-shared across repair construction, repair-result binding,
-reconciliation, and projection. It stops without creating
-or sending another repair packet. The final consistency closeout is complete; bounded repair
-orchestration remains unimplemented and is the next capability.
+shared across repair construction, repair-result binding, reconciliation, projection, and the
+internal bounded repair control foundation. That foundation stores an immutable bounded policy,
+derives deterministic loop and trusted Gate decision identities, separates action, workflow, and
+durable validation outcomes, emits action intents from a pure transition function, and restores
+append-only transition history by replay with durable no-progress validation. Intents are not
+executed. The manual workflow still stops without creating or sending another repair packet;
+automatic bounded advancement remains unimplemented.
 
 ## Compatibility surfaces
 
@@ -138,7 +141,7 @@ proof truth artifacts.
 
 The supervisor does not implement:
 
-- automatic repair execution or bounded repair orchestration;
+- automatic repair execution or bounded control advancement;
 - completion-claim handling;
 - evidence admission or self-directed execution;
 - proof preview as a terminal result;

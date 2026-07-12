@@ -480,6 +480,7 @@ describe("structure baseline", () => {
       ...(await trackedTsFiles("src/runtime/verification")),
       ...(await trackedTsFiles("src/runtime/agent-gate")),
       ...(await trackedTsFiles("src/runtime/agent-repair")),
+      ...(await trackedTsFiles("src/runtime/repair-control")),
       ...(await trackedTsFiles("src/runtime/run-records"))
     ];
     for (const file of processRecordFiles) {
@@ -492,6 +493,8 @@ describe("structure baseline", () => {
     const structure = await readFile("STRUCTURE.md", "utf8");
     expect(structure).toContain("src/runtime/agent-task");
     expect(structure).toContain("task packet construction and non-proof task record storage");
+    expect(structure).toContain("src/runtime/repair-control");
+    expect(structure).toContain("pure transitions, and replayable non-proof process records");
 
     const supervisorFiles = await trackedTsFiles("src/adapters/cli-supervisor");
     for (const file of supervisorFiles) {

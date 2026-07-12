@@ -132,8 +132,15 @@ Trusted Gate validation is also required before repair construction; repair-resu
 reconciliation require full-bound validation. The agent claim does not select commands or
 observations. A `continue_allowed` gate becomes `accepted_for_next_decision`; a
 `repair_required` gate becomes `needs_repair`. The command stops there: it does not create, send,
-or execute another repair packet. Bounded repair orchestration remains unimplemented and is the
-next capability.
+or execute another repair packet.
+
+An internal bounded repair control foundation now validates immutable policy snapshots, trusted
+Gate decision identities, deterministic loop and round storage identities, explicit workflow
+events, and pure transitions. Its transition records are append-only process data and restoration
+replays every transition, recomputes Gate and no-progress identities, and fails closed on missing,
+conflicting, or tampered bindings. Action outcome, workflow outcome, and durable validation outcome
+remain separate. Emitted action intents are not executed, so the manual command flow is unchanged
+and automatic bounded advancement remains unimplemented.
 
 ## Explicit packet delivery
 
@@ -153,7 +160,7 @@ Canonical JSON packets remain packet truth. Controlled task and repair delivery 
 
 Automatic repair execution is not implemented.
 
-Bounded repair orchestration is not implemented.
+Automatic bounded repair advancement is not implemented.
 
 Completion claim handling is not implemented.
 
@@ -163,4 +170,4 @@ Final proof is not implemented.
 
 The supervisor does not write `verdict.json` or `ledger.json`. `verdict.json` and `ledger.json` remain proof-owned truth artifacts. Task records, session state, leases, checkpoints, observations, verification results, gate results, repair packets, hashes, meta files, agent output, and dogfood records are process records or diagnostics, not proof evidence or proof truth.
 
-The completed internal session is recorded at `docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md`. The explicit delivery session is recorded at `docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md`. The lifecycle settlement exercise is recorded at `docs/dogfood/runs/2026-07-11-delivery-lifecycle-settlement.md`. The repair-result intake and single-reconciliation session is recorded at `docs/dogfood/runs/2026-07-12-repair-result-reconciliation.md`. The next capability direction is bounded repair orchestration.
+The completed internal session is recorded at `docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md`. The explicit delivery session is recorded at `docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md`. The lifecycle settlement exercise is recorded at `docs/dogfood/runs/2026-07-11-delivery-lifecycle-settlement.md`. The repair-result intake and single-reconciliation session is recorded at `docs/dogfood/runs/2026-07-12-repair-result-reconciliation.md`. The bounded control foundation is in progress; automatic action execution remains outside the current capability.

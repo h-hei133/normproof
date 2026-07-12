@@ -14,6 +14,7 @@ No source flat exception remains.
 - `src/engine`: obligation evaluation, norm execution, gates, Task IR, artifact requirements, review, audit, and advisory builders.
 - `src/runtime`: orchestration and validated process-record stores.
 - `src/runtime/agent-task`: task packet construction and non-proof task record storage.
+- `src/runtime/repair-control`: internal bounded repair policy, pure transitions, and replayable non-proof process records.
 - `src/adapters`: filesystem, CLI, process, workspace, capture, and host glue; adapters never decide proof truth.
 - `src/manifest`: task manifest and profile loading.
 - `src/policy`: enforcement and repair/resume policy decisions.

@@ -65,7 +65,7 @@ describe("current implementation documentation lock", () => {
   });
 
   it("keeps the compact product line and current repair boundary", async () => {
-    const plan = await text(PLAN_PATH);
+    const [plan, map] = await Promise.all([text(PLAN_PATH), text(MAP_PATH)]);
     for (const row of [
       "| v2.8 | Controlled packet delivery | completed |",
       "| v2.8.1 | Delivery consistency closeout | completed |",
@@ -74,15 +74,20 @@ describe("current implementation documentation lock", () => {
       "| v2.9 | Repair result intake and single reconciliation | completed |",
       "| v2.9.2 | Reconciliation identity and projection closeout | completed |",
       "| v2.9.3 | Final fail-closed consistency closeout | completed |",
-      "| v2.10 | Bounded repair loop | next |",
+      "| v2.10 | Bounded repair loop | in progress |",
       "| v2.11 | Completion claim and proof preview | planned |",
       "| v2.12 | Final proof | planned |"
     ]) expect(plan).toContain(row);
     expect(plan).not.toContain("### v2.2");
     expect(plan).not.toContain("### v2.3");
     expect(plan).not.toContain("### v2.4");
-    expect(plan).toContain("Bounded repair orchestration is the next capability");
+    expect(plan).toContain("The bounded repair control foundation is in progress");
+    expect(plan).toContain("Automatic intent execution and automatic advancement remain unimplemented");
     expect(plan).toContain("automatic repair execution");
+    expect(map).toContain("internal bounded repair control foundation");
+    expect(map).toContain("append-only transition history by replay");
+    expect(map).toContain("emits action intents from a pure transition function");
+    expect(map).toContain("automatic bounded advancement remains unimplemented");
   });
 
   it("preserves historical paths and keeps compatibility detail discoverable", async () => {
