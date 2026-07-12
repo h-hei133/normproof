@@ -58,6 +58,14 @@ export type ControlCommandOptions = {
   verificationConfigured?: boolean;
 };
 
+type OperationOutcome = "succeeded" | "failed" | "blocked" | "unknown";
+
+function deliveryOutcome(result: NonNullable<ControlCommandOptions["deliveryResult"]>): OperationOutcome {
+  if (result.status === "ok") return "succeeded";
+  if (result.delivery?.deliveryStatus === "unknown") return "unknown";
+  return "failed";
+}
+
 function response(
   session: SupervisorSession,
   message: string,
@@ -80,7 +88,7 @@ async function finalizeAfterMutation(
   session: SupervisorSession,
   applyLocal: ((session: SupervisorSession) => SupervisorSession) | null,
   operationMessage: string,
-  operationSucceeded: boolean
+  operationOutcome: OperationOutcome
 ): Promise<ControlCommandResult> {
   const local = applyLocal ? applyLocal(session) : session;
   if (local.runRoot === null) {
@@ -99,12 +107,11 @@ async function finalizeAfterMutation(
       durable.reason
     );
     const invalidMessage = [
-      operationSucceeded
-        ? "normproof control completed but durable state is invalid"
-        : operationMessage,
+      operationMessage,
+      `operationOutcome=${operationOutcome}`,
       "normproof durable state invalid",
-      `reason=${durable.reason}`,
-      `message=${durable.message}`,
+      `durableStateInvalidReason=${durable.reason}`,
+      `durableStateInvalidMessage=${durable.message}`,
       "mutationsBlocked=true",
       "durableStateValid=false",
       "proofArtifactsWritten=false",
@@ -145,11 +152,11 @@ export async function handleControlCommand(
         session,
         (s) => recordStoredCheckpoint(s, result),
         renderCheckpointResult(result),
-        true
+        "succeeded"
       );
     }
     // Failed outcome may still have partial related state; rebuild when possible.
-    return finalizeAfterMutation(session, null, renderCheckpointResult(result), false);
+    return finalizeAfterMutation(session, null, renderCheckpointResult(result), "failed");
   }
 
   if (control.command === "/np" && control.args[0] === "verify") {
@@ -166,10 +173,10 @@ export async function handleControlCommand(
         session,
         (s) => recordVerification(s, result),
         renderVerificationResult(result),
-        true
+        "succeeded"
       );
     }
-    return finalizeAfterMutation(session, null, renderVerificationResult(result), false);
+    return finalizeAfterMutation(session, null, renderVerificationResult(result), "failed");
   }
 
   if (control.command === "/np" && control.args[0] === "gate") {
@@ -183,10 +190,10 @@ export async function handleControlCommand(
         session,
         (s) => recordGateResult(s, result),
         renderGateResult(result),
-        true
+        "succeeded"
       );
     }
-    return finalizeAfterMutation(session, null, renderGateResult(result), false);
+    return finalizeAfterMutation(session, null, renderGateResult(result), "failed");
   }
 
   if (control.command === "/np" && control.args[0] === "repair") {
@@ -197,10 +204,10 @@ export async function handleControlCommand(
         session,
         (s) => recordRepairResult(s, result),
         renderRepairResult(result),
-        true
+        "succeeded"
       );
     }
-    return finalizeAfterMutation(session, null, renderRepairResult(result), false);
+    return finalizeAfterMutation(session, null, renderRepairResult(result), "failed");
   }
 
   if (control.command === "/np" && control.args[0] === "intake") {
@@ -217,10 +224,10 @@ export async function handleControlCommand(
             repairRoundId: result.record.meta.repairRoundId
           }),
         renderRepairIntakeResult(result),
-        true
+        "succeeded"
       );
     }
-    return finalizeAfterMutation(session, null, renderRepairIntakeResult(result), false);
+    return finalizeAfterMutation(session, null, renderRepairIntakeResult(result), "failed");
   }
 
   if (control.command === "/np" && control.args[0] === "reconcile") {
@@ -247,7 +254,7 @@ export async function handleControlCommand(
             repairRoundId: result.record.repairRoundId
           }),
         renderRepairReconciliationResult(result),
-        true
+        "succeeded"
       );
     }
     if (result.status === "attempt_recorded") {
@@ -262,7 +269,7 @@ export async function handleControlCommand(
             repairRoundId: result.attempt.repairRoundId
           }),
         renderRepairReconciliationResult(result),
-        true
+        "succeeded"
       );
     }
     // Failed reconcil may still have written checkpoint/verification/partial records.
@@ -270,7 +277,7 @@ export async function handleControlCommand(
       session,
       null,
       renderRepairReconciliationResult(result),
-      false
+      result.status === "blocked" ? "blocked" : "failed"
     );
   }
 
@@ -288,10 +295,10 @@ export async function handleControlCommand(
         session,
         (s) => recordDeliveryResult(s, result.delivery!),
         renderPacketSendResult(result),
-        result.status === "ok" || result.delivery !== undefined
+        deliveryOutcome(result)
       );
     }
-    return finalizeAfterMutation(session, null, renderPacketSendResult(result), false);
+    return finalizeAfterMutation(session, null, renderPacketSendResult(result), deliveryOutcome(result));
   }
 
   if (control.command === "/np" && control.args[0] === "exit") {

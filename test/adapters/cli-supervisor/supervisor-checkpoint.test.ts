@@ -258,7 +258,8 @@ describe("cli-supervisor stored checkpoints", () => {
     await writeFile(join(runRoot, "gate", "unexpected.txt"), "invalid layout\n", "utf8");
     await attached.writeUserLine("/np checkpoint");
     await waitFor(() => collected.text().includes("normproof durable state invalid"));
-    expect(collected.text()).toContain("normproof control completed but durable state is invalid");
+    expect(collected.text()).toContain("normproof checkpoint stored");
+    expect(collected.text()).toContain("operationOutcome=succeeded");
     expect(attached.getSession().durableStateValid).toBe(false);
     expect(attached.getSession().mutationsBlocked).toBe(true);
     // The last known valid projection is retained rather than guessing at the partial state.

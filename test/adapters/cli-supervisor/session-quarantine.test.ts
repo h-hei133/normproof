@@ -214,6 +214,12 @@ describe("unknown delivery child-input quarantine", () => {
       await new Promise((r) => setTimeout(r, 10));
     }
     expect(text).toContain("normproof durable state invalid");
+    expect(text).toContain("normproof packet delivery unknown");
+    expect(text).toContain("reason=write_outcome_unknown");
+    expect(text).toContain("packetType=task");
+    expect(text).toContain("deliveryStatus=unknown");
+    expect(text).toContain("partial child input cannot be ruled out");
+    expect(text).toContain("operationOutcome=unknown");
     expect(attached.getSession().childInputQuarantined).toBe(true);
     expect(attached.getSession().lastDeliveryStatus).toBeNull();
     expect(attached.getSession().durableStateValid).toBe(false);

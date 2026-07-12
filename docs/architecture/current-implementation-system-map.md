@@ -115,8 +115,9 @@ packet, target checkpoint, source Gate, round identity). Live and restored durab
 share one projector: separate verification command and record ids, attempt vs canonical fields,
 and `proofArtifactsWritten=false`. Every stored attempt and reconciliation is loaded only after
 full binding validation. Post-mutation finalization rebuilds durable state after every mutating
-outcome; validation failure is fail-closed and restricts the current child to status and exit.
-Trusted Gate validation is shared across repair construction, repair-result binding,
+outcome; validation failure is fail-closed, reports both the operation outcome and durable
+validation outcome, and restricts the current child to status and exit. Trusted Gate validation is
+shared across repair construction, repair-result binding,
 reconciliation, and projection. It stops without creating
 or sending another repair packet. The final consistency closeout is complete; bounded repair
 orchestration remains unimplemented and is the next capability.

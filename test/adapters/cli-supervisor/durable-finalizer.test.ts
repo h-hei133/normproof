@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach } from "vitest";
 import { handleControlCommand } from "../../../src/adapters/cli-supervisor/command-handler.js";
 import { classifyInputLine } from "../../../src/adapters/cli-supervisor/input-classifier.js";
 import {
@@ -16,6 +20,22 @@ function control(line: string) {
   const classified = classifyInputLine(line);
   if (classified.kind !== "control") throw new Error("expected control");
   return classified;
+}
+
+const roots: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+async function sessionWithInvalidProjection(runId: string) {
+  const runRoot = await mkdtemp(join(tmpdir(), "np-durable-output-"));
+  roots.push(runRoot);
+  await mkdir(join(runRoot, "gate"), { recursive: true });
+  await writeFile(join(runRoot, "gate", "unexpected.txt"), "invalid layout\n", "utf8");
+  return markAttached(
+    createSession({ sessionId: `session_${runId}`, runId, agentCommand: ["node", "echo.js"], runRoot })
+  );
 }
 
 describe("durable finalizer and mutation block", () => {
@@ -130,5 +150,132 @@ describe("durable finalizer and mutation block", () => {
     expect(session.lastVerificationCommandId).toBe("typecheck");
     expect(session.durableStateValid).toBe(false);
     expect(session.mutationsBlocked).toBe(true);
+  });
+
+  it("keeps failed checkpoint, intake, and reconciliation outcomes before the durable diagnostic", async () => {
+    const checkpoint = await handleControlCommand(
+      await sessionWithInvalidProjection("run_failed_checkpoint"),
+      control("/np checkpoint"),
+      {
+        checkpointResult: {
+          status: "failed",
+          reason: "checkpoint_write_failed",
+          message: "checkpoint write failed",
+          proofEvidence: false
+        }
+      }
+    );
+    expect(checkpoint.messages[0]).toContain("normproof checkpoint failed");
+    expect(checkpoint.messages[0]).toContain("reason=checkpoint_write_failed");
+    expect(checkpoint.messages[0]).toContain("operationOutcome=failed");
+    expect(checkpoint.messages[0]).toContain("durableStateInvalidReason=gate_meta_invalid");
+    expect(checkpoint.messages[0]).not.toContain("control completed");
+
+    const intake = await handleControlCommand(
+      await sessionWithInvalidProjection("run_failed_intake"),
+      control("/np intake repair delivery_input result.json"),
+      {
+        repairIntakeResult: {
+          status: "failed",
+          reason: "repair_delivery_missing",
+          message: "repair delivery is missing",
+          proofEvidence: false
+        }
+      }
+    );
+    expect(intake.messages[0]).toContain("normproof repair result intake failed");
+    expect(intake.messages[0]).toContain("reason=repair_delivery_missing");
+    expect(intake.messages[0]).toContain("operationOutcome=failed");
+
+    const reconciliation = await handleControlCommand(
+      await sessionWithInvalidProjection("run_blocked_reconciliation"),
+      control("/np reconcile repair result_input"),
+      {
+        reconciliationResult: {
+          status: "blocked",
+          reason: "repair_source_stale",
+          message: "repair source is stale",
+          proofEvidence: false
+        }
+      }
+    );
+    expect(reconciliation.messages[0]).toContain("normproof repair reconciliation failed");
+    expect(reconciliation.messages[0]).toContain("reason=repair_source_stale");
+    expect(reconciliation.messages[0]).toContain("operationOutcome=blocked");
+  });
+
+  it("keeps unknown and failed delivery categories in deterministic combined output", async () => {
+    for (const packetType of ["task", "repair"] as const) {
+      const unknown = await handleControlCommand(
+        await sessionWithInvalidProjection(`run_unknown_${packetType}`),
+        control(`/np send ${packetType}`),
+        {
+          deliveryResult: {
+            status: "failed",
+            reason: "write_outcome_unknown",
+            message: "partial child input cannot be ruled out",
+            delivery: {
+              deliveryId: `delivery_unknown_${packetType}`,
+              packetType,
+              deliveryStatus: "unknown"
+            },
+            proofEvidence: false
+          }
+        }
+      );
+      expect(unknown.messages[0]).toContain("normproof packet delivery unknown");
+      expect(unknown.messages[0]).toContain("reason=write_outcome_unknown");
+      expect(unknown.messages[0]).toContain(`packetType=${packetType}`);
+      expect(unknown.messages[0]).toContain("deliveryStatus=unknown");
+      expect(unknown.messages[0]).toContain("operationOutcome=unknown");
+      expect(unknown.messages[0]).toContain("durableStateInvalidReason=gate_meta_invalid");
+    }
+
+    const failed = await handleControlCommand(
+      await sessionWithInvalidProjection("run_failed_delivery"),
+      control("/np send task"),
+      {
+        deliveryResult: {
+          status: "failed",
+          reason: "child_input_closed",
+          message: "child input is unavailable",
+          delivery: {
+            deliveryId: "delivery_failed_task",
+            packetType: "task",
+            deliveryStatus: "failed"
+          },
+          proofEvidence: false
+        }
+      }
+    );
+    expect(failed.messages[0]).toContain("normproof packet delivery failed");
+    expect(failed.messages[0]).toContain("operationOutcome=failed");
+    expect(failed.messages[0]).not.toContain("control completed");
+
+    const first = await handleControlCommand(
+      await sessionWithInvalidProjection("run_deterministic_a"),
+      control("/np checkpoint"),
+      {
+        checkpointResult: {
+          status: "failed",
+          reason: "checkpoint_write_failed",
+          message: "checkpoint write failed",
+          proofEvidence: false
+        }
+      }
+    );
+    const second = await handleControlCommand(
+      await sessionWithInvalidProjection("run_deterministic_b"),
+      control("/np checkpoint"),
+      {
+        checkpointResult: {
+          status: "failed",
+          reason: "checkpoint_write_failed",
+          message: "checkpoint write failed",
+          proofEvidence: false
+        }
+      }
+    );
+    expect(first.messages).toEqual(second.messages);
   });
 });

@@ -124,9 +124,10 @@ plus `currentRepairRoundId`, `repairRoundAwaitingReconciliation`, and
 `repairRoundStoppedBeforeReconciliation`. Live and restored durable process projections use one
 shared projector and must match for durable fields, including the canonical relative checkpoint
 record path. After every run-mutating control outcome—including failures that still wrote process
-records—the supervisor rebuilds durable state from stores; projection validation failure reports a
-distinct durable-state-invalid condition, restricts the current child to status and exit, retains
-ownership until controlled shutdown, and keeps that condition separate from child-input quarantine.
+records—the supervisor rebuilds durable state from stores; projection validation failure preserves
+the original operation outcome, appends a distinct durable-state-invalid condition, restricts the
+current child to status and exit, retains ownership until controlled shutdown, and keeps that
+condition separate from child-input quarantine.
 Trusted Gate validation is also required before repair construction; repair-result reuse and
 reconciliation require full-bound validation. The agent claim does not select commands or
 observations. A `continue_allowed` gate becomes `accepted_for_next_decision`; a
