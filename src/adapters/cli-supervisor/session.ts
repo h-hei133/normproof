@@ -199,6 +199,28 @@ export function markDurableStateInvalid(
   };
 }
 
+/**
+ * Keep only approved live safety fields from an operation when its durable
+ * records cannot be validated. Durable process fields remain from the last
+ * validated session and must never be copied from the local operation state.
+ */
+export function preserveLiveSafetyState(
+  validated: SupervisorSession,
+  local: SupervisorSession
+): SupervisorSession {
+  return {
+    ...validated,
+    status: local.status,
+    lastError: local.lastError,
+    agentExitCode: local.agentExitCode,
+    agentExitSignal: local.agentExitSignal,
+    childExitKind: local.childExitKind,
+    ownershipCleanupStatus: local.ownershipCleanupStatus,
+    ownershipCleanupError: local.ownershipCleanupError,
+    childInputQuarantined: local.childInputQuarantined
+  };
+}
+
 export function clearDurableStateInvalid(session: SupervisorSession): SupervisorSession {
   return {
     ...session,

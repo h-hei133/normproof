@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { mkdtemp, mkdir, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, type Writable } from "node:stream";
@@ -128,7 +128,7 @@ describe("unknown delivery child-input quarantine", () => {
     expect(restored.durableStateRestored).toBe(true);
   });
 
-  it("unknown delivery quarantines live session: blocks send and ordinary input; keeps status and exit", async () => {
+  it("keeps unknown-delivery quarantine when durable projection fails", async () => {
     const workspaceRoot = await mkdtemp(join(tmpdir(), "np-quarantine-"));
     roots.push(workspaceRoot);
     const runRoot = join(workspaceRoot, "run");
@@ -149,28 +149,35 @@ describe("unknown delivery child-input quarantine", () => {
     if (lease.status !== "ok") return;
     expect((await bindSessionLeaseChildProcess(lease.lease, process.pid)).status).toBe("updated");
 
+    let writeCount = 0;
     const childStdin = new EventEmitter() as Writable;
     Object.assign(childStdin, {
       destroyed: false,
       writableEnded: false,
       writable: true,
-      write: () => false,
+      write: () => {
+        writeCount += 1;
+        return false;
+      },
       end: () => undefined
     });
     childStdin.on("error", () => undefined);
 
+    let closeHandler: ((code: number | null, signal: NodeJS.Signals | null) => void) | null = null;
     const fakeChild = {
-      pid: process.pid,
+      pid: 999999,
       killed: false,
       stdin: childStdin,
       stdout: new PassThrough(),
       stderr: new PassThrough(),
-      kill: () => true,
+      kill: () => {
+        queueMicrotask(() => closeHandler?.(0, null));
+        return true;
+      },
       on: (event: string, handler: (...args: unknown[]) => void) => {
         if (event === "close") {
-          // no-op until dispose
+          closeHandler = handler as (code: number | null, signal: NodeJS.Signals | null) => void;
         }
-        void handler;
         return fakeChild;
       }
     };
@@ -199,14 +206,21 @@ describe("unknown delivery child-input quarantine", () => {
       io: { input: new PassThrough(), output }
     });
 
+    await mkdir(join(runRoot, "gate"), { recursive: true });
+    await writeFile(join(runRoot, "gate", "unexpected.txt"), "invalid layout\n", "utf8");
     await attached.writeUserLine("/np send task");
     const started = Date.now();
-    while (Date.now() - started < 5000 && !text.includes("write_outcome_unknown")) {
+    while (Date.now() - started < 1000 && !text.includes("normproof durable state invalid")) {
       await new Promise((r) => setTimeout(r, 10));
     }
-    expect(text).toContain("write_outcome_unknown");
+    expect(text).toContain("normproof durable state invalid");
     expect(attached.getSession().childInputQuarantined).toBe(true);
-    expect(attached.getSession().lastDeliveryStatus).toBe("unknown");
+    expect(attached.getSession().lastDeliveryStatus).toBeNull();
+    expect(attached.getSession().durableStateValid).toBe(false);
+    expect(attached.getSession().mutationsBlocked).toBe(true);
+    expect(
+      JSON.parse(await readFile(join(runRoot, "session-lease.json"), "utf8"))
+    ).toMatchObject({ leaseToken: lease.lease.leaseToken });
 
     const beforeRecords = await loadDeliveryRecords(runRoot, manifest.taskId);
     expect(beforeRecords).toMatchObject({
@@ -214,18 +228,20 @@ describe("unknown delivery child-input quarantine", () => {
       records: [{ outcome: "unknown", result: null }]
     });
 
+    const writesAfterDelivery = writeCount;
     await attached.writeUserLine("ordinary agent line");
     await attached.writeUserLine("/np send task");
     await attached.writeUserLine("/np checkpoint");
     await new Promise((r) => setTimeout(r, 20));
-    expect(text).toContain("child input is quarantined");
+    expect(writeCount).toBe(writesAfterDelivery);
+    expect(text).toContain("reason=durable_state_invalid");
     expect(await loadDeliveryRecords(runRoot, manifest.taskId)).toEqual(beforeRecords);
     expect(attached.getSession().checkpointCount).toBe(0);
 
     await attached.writeUserLine("/np status");
     await new Promise((r) => setTimeout(r, 20));
     expect(text).toContain("childInputQuarantined=true");
-    expect(text).toContain("partial packet input cannot be ruled out");
+    expect(text).toContain("durableStateValid=false");
 
     await attached.writeUserLine("/np exit");
     const session = await attached.wait();
@@ -233,5 +249,3 @@ describe("unknown delivery child-input quarantine", () => {
     await releaseSessionLease(lease.lease);
   });
 });
-
-

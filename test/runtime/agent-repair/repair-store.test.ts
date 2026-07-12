@@ -70,7 +70,161 @@ async function storeVerification(input: {
   expect(stored.status).toBe("ok");
 }
 
+async function createRepairRequiredGate(runId: string) {
+  const workspace = await createGitWorkspace();
+  const runRoot = join(workspace, ".normproof", "runs", runId);
+  const checkpoint = await createStoredCheckpoint({
+    runId,
+    workspaceRoot: workspace,
+    runRoot,
+    taskManifestHash: HASH,
+    kind: "verification"
+  });
+  if (checkpoint.status !== "ok") throw new Error("checkpoint setup failed");
+  await storeVerification({
+    workspace,
+    runRoot,
+    runId,
+    checkpointId: checkpoint.record.checkpointId,
+    commandId: "typecheck",
+    exitCode: 2
+  });
+  const gate = await buildAndStoreGateResult({
+    runId,
+    checkpointId: checkpoint.record.checkpointId,
+    requiredEvidenceIds: ["typecheck"],
+    runRoot,
+    workspaceRoot: workspace
+  });
+  if (gate.status !== "ok") throw new Error("Gate setup failed");
+  return { workspace, runRoot, runId, checkpoint, gate };
+}
+
 describe("repair store", () => {
+  it("rejects repair construction when the selected Gate verification is missing", async () => {
+    const fixture = await createRepairRequiredGate("run_repair_missing_verification");
+    const meta = JSON.parse(await readFile(fixture.gate.metaPath, "utf8")) as Record<string, unknown>;
+    await writeFile(
+      fixture.gate.metaPath,
+      `${JSON.stringify({ ...meta, selectedVerificationRecordIds: ["verification_absent"] }, null, 2)}\n`
+    );
+
+    const repair = await buildAndStoreRepairFromLatestGate({
+      runId: fixture.runId,
+      runRoot: fixture.runRoot,
+      workspaceRoot: fixture.workspace
+    });
+    expect(repair.status).toBe("failed");
+    expect(existsSync(join(fixture.runRoot, "repair"))).toBe(false);
+  });
+
+  it("rejects repair construction when Gate verification belongs to another checkpoint", async () => {
+    const fixture = await createRepairRequiredGate("run_repair_other_checkpoint");
+    const later = await createStoredCheckpoint({
+      runId: fixture.runId,
+      workspaceRoot: fixture.workspace,
+      runRoot: fixture.runRoot,
+      taskManifestHash: HASH,
+      kind: "turn_end"
+    });
+    expect(later.status).toBe("ok");
+    if (later.status !== "ok") return;
+    await storeVerification({
+      workspace: fixture.workspace,
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      checkpointId: later.record.checkpointId,
+      commandId: "othercheck",
+      exitCode: 2
+    });
+    const meta = JSON.parse(await readFile(fixture.gate.metaPath, "utf8")) as Record<string, unknown>;
+    await writeFile(
+      fixture.gate.metaPath,
+      `${JSON.stringify(
+        { ...meta, selectedVerificationRecordIds: ["verification_othercheck_a"] },
+        null,
+        2
+      )}\n`
+    );
+
+    const repair = await buildAndStoreRepairFromLatestGate({
+      runId: fixture.runId,
+      runRoot: fixture.runRoot,
+      workspaceRoot: fixture.workspace
+    });
+    expect(repair.status).toBe("failed");
+    expect(existsSync(join(fixture.runRoot, "repair"))).toBe(false);
+  });
+
+  it("rejects repair construction when Gate verification is stale or workspace-mismatched", async () => {
+    const stale = await createRepairRequiredGate("run_repair_stale_verification");
+    const stalePath = join(
+      stale.runRoot,
+      "verification",
+      "typecheck",
+      "verification_typecheck_a",
+      "meta.json"
+    );
+    const staleMeta = JSON.parse(await readFile(stalePath, "utf8")) as Record<string, unknown>;
+    const staleRevision = { headSha: "f".repeat(40), dirtyDiffHash: "e".repeat(64) };
+    await writeFile(
+      stalePath,
+      `${JSON.stringify(
+        {
+          ...staleMeta,
+          postExecutionWorkspaceRevision: staleRevision,
+          stale: true
+        },
+        null,
+        2
+      )}\n`
+    );
+    expect(
+      (
+        await buildAndStoreRepairFromLatestGate({
+          runId: stale.runId,
+          runRoot: stale.runRoot,
+          workspaceRoot: stale.workspace
+        })
+      ).status
+    ).toBe("failed");
+    expect(existsSync(join(stale.runRoot, "repair"))).toBe(false);
+
+    const mismatch = await createRepairRequiredGate("run_repair_workspace_mismatch");
+    const mismatchPath = join(
+      mismatch.runRoot,
+      "verification",
+      "typecheck",
+      "verification_typecheck_a",
+      "meta.json"
+    );
+    const mismatchMeta = JSON.parse(await readFile(mismatchPath, "utf8")) as Record<string, unknown>;
+    const mismatchRevision = { headSha: "d".repeat(40), dirtyDiffHash: "c".repeat(64) };
+    await writeFile(
+      mismatchPath,
+      `${JSON.stringify(
+        {
+          ...mismatchMeta,
+          checkpointWorkspaceRevision: mismatchRevision,
+          postExecutionWorkspaceRevision: mismatchRevision,
+          stale: false
+        },
+        null,
+        2
+      )}\n`
+    );
+    expect(
+      (
+        await buildAndStoreRepairFromLatestGate({
+          runId: mismatch.runId,
+          runRoot: mismatch.runRoot,
+          workspaceRoot: mismatch.workspace
+        })
+      ).status
+    ).toBe("failed");
+    expect(existsSync(join(mismatch.runRoot, "repair"))).toBe(false);
+  });
+
   it("rejects a malformed run id before reading repair inputs", async () => {
     const workspace = await createGitWorkspace();
     const runRoot = join(workspace, ".normproof", "runs", "run_invalid_repair");

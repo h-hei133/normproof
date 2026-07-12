@@ -58,7 +58,7 @@ export function renderDurableMutationsBlocked(session: {
     "mutationsBlocked=true",
     "durableStateValid=false",
     "proofArtifactsWritten=false",
-    "note=run mutations are blocked after durable state validation failure; status and exit remain available; not child-input quarantine; not proof truth"
+    "note=durable state validation failure restricts the current child to status and exit; no control or ordinary input is forwarded; not child-input quarantine; not proof truth"
   ].join("\n");
 }
 
@@ -117,7 +117,7 @@ export function renderStatus(session: SupervisorSession): string {
     `durableStateInvalidReason=${session.durableStateInvalidReason ?? "none"}`,
     `mutationsBlocked=${session.mutationsBlocked}`,
     session.mutationsBlocked
-      ? "note=durable state validation failed; further run mutations are blocked; status and exit remain available; not child-input quarantine; not proof truth"
+      ? "note=durable state validation failed; the current child is restricted to status and exit; no control or ordinary input is forwarded; not child-input quarantine; not proof truth"
       : session.childInputQuarantined
         ? "note=current child input is uncertain and quarantined; partial packet input cannot be ruled out; only status and exit remain available; not proof truth"
         : "note=session state and delivery records are process records; delivery status is not proof and not agent acknowledgement"

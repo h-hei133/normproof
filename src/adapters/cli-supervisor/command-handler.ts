@@ -23,6 +23,7 @@ import {
   applyDurableProcessProjection,
   clearDurableStateInvalid,
   markDurableStateInvalid,
+  preserveLiveSafetyState,
   recordControlMessage,
   recordDeliveryResult,
   recordGateResult,
@@ -91,9 +92,12 @@ async function finalizeAfterMutation(
     durableStateRestored: false
   });
   if (durable.status !== "ok") {
-    // Do not retain locally projected fields when canonical validation fails.
-    // The pre-mutation session is the last successfully validated projection.
-    const next = markDurableStateInvalid(session, durable.reason);
+    // Durable fields stay at their last validated values, while approved
+    // live safety restrictions from this operation remain in force.
+    const next = markDurableStateInvalid(
+      preserveLiveSafetyState(session, local),
+      durable.reason
+    );
     const invalidMessage = [
       operationSucceeded
         ? "normproof control completed but durable state is invalid"
@@ -104,7 +108,7 @@ async function finalizeAfterMutation(
       "mutationsBlocked=true",
       "durableStateValid=false",
       "proofArtifactsWritten=false",
-      "note=durable record validation failed; further run mutations are blocked; status and exit remain available; not child-input quarantine; not proof truth"
+      "note=durable record validation failed; the current child is restricted to status and exit; no control or ordinary input is forwarded; not child-input quarantine; not proof truth"
     ].join("\n");
     return response(next, invalidMessage);
   }

@@ -16,8 +16,7 @@ import {
   requireStringArray,
   unique
 } from "../../contracts/v2/common.js";
-import { loadLatestGateRecord } from "../agent-gate/gate-store.js";
-import { loadCheckpointRecord } from "../checkpoint/checkpoint-store.js";
+import { loadLatestTrustedGateBinding } from "../agent-gate/gate-store.js";
 import {
   readContainedValidatedJsonFile,
   writeContainedJsonFileAtomic
@@ -272,8 +271,8 @@ export async function loadStoredRepairRecords(
 }
 
 /**
- * Load latest gate_result, build a repair_packet when repair_required, and store it.
- * Binds to the selected gate's checkpoint record only.
+ * Load the latest trusted Gate, build a repair_packet when repair_required, and store it.
+ * Reuses the checkpoint validated by the Gate binding.
  * Process record only — no agent injection or automatic repair execution.
  */
 export async function buildAndStoreRepairFromLatestGate(input: {
@@ -312,7 +311,7 @@ export async function buildAndStoreRepairFromLatestGate(input: {
     };
   }
 
-  const loadedGate = await loadLatestGateRecord(runRoot);
+  const loadedGate = await loadLatestTrustedGateBinding({ runRoot, runId: input.runId });
   if (loadedGate.status === "missing") {
     return {
       status: "failed",
@@ -324,7 +323,12 @@ export async function buildAndStoreRepairFromLatestGate(input: {
   if (loadedGate.status === "failed") {
     return {
       status: "failed",
-      reason: loadedGate.reason,
+      reason:
+        loadedGate.reason === "gate_checkpoint_missing"
+          ? loadedGate.message.includes("invalid")
+            ? "checkpoint_invalid"
+            : "checkpoint_missing"
+          : loadedGate.reason,
       message: loadedGate.message,
       proofEvidence: false
     };
@@ -360,16 +364,7 @@ export async function buildAndStoreRepairFromLatestGate(input: {
   }
 
   const targetCheckpointId = gateRecord.packet.checkpointId;
-  const checkpoint = await loadCheckpointRecord(runRoot, targetCheckpointId, input.runId);
-  if (checkpoint.status !== "ok") {
-    return {
-      status: "failed",
-      reason: checkpoint.reason,
-      message: checkpoint.message,
-      proofEvidence: false
-    };
-  }
-  const targetWorkspaceRevision = checkpoint.record.workspaceRevision;
+  const targetWorkspaceRevision = loadedGate.checkpoint.workspaceRevision;
 
   const built = buildRepairPacket({
     runId: input.runId,

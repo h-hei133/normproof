@@ -264,6 +264,10 @@ describe("cli-supervisor stored checkpoints", () => {
     // The last known valid projection is retained rather than guessing at the partial state.
     expect(attached.getSession().checkpointCount).toBe(1);
 
+    await attached.writeUserLine("ordinary agent line after durable failure");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(collected.text()).not.toContain("echo:ordinary agent line after durable failure");
+
     await attached.writeUserLine("/np checkpoint");
     await waitFor(() => collected.text().includes("reason=durable_state_invalid"));
     await attached.writeUserLine("/np status");

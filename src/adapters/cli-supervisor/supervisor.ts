@@ -20,9 +20,7 @@ import {
   validateControlOperationSettlementMs
 } from "./session-lifecycle/operation-settlement.js";
 import { buildVerificationAliases } from "./verification-control/aliases.js";
-import {
-  renderControlError
-} from "./control-output.js";
+import { renderControlError, renderDurableMutationsBlocked } from "./control-output.js";
 import {
   createSession,
   markAgentExited,
@@ -313,6 +311,20 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     if (inputClosed || settled) return;
 
     const classified = classifyInputLine(line);
+    const isStatus =
+      classified.kind === "control" &&
+      classified.command === "/np" &&
+      classified.args[0] === "status";
+    const isExit =
+      classified.kind === "control" &&
+      classified.command === "/np" &&
+      classified.args[0] === "exit";
+    if (session.mutationsBlocked && !isStatus && !isExit) {
+      const message = renderDurableMutationsBlocked(session);
+      session = recordControlMessage(session, message);
+      writeLine(options.io.output, message);
+      return;
+    }
     if (classified.kind === "control") {
       const controlName = classified.args[0];
       const isStatus = classified.command === "/np" && controlName === "status";
@@ -325,13 +337,6 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
         return;
       }
       const mutatesRun = classified.command === "/np" && isRunMutatingControl(classified.args);
-      if (session.mutationsBlocked && mutatesRun) {
-        const { renderDurableMutationsBlocked } = await import("./control-output.js");
-        const message = renderDurableMutationsBlocked(session);
-        session = recordControlMessage(session, message);
-        writeLine(options.io.output, message);
-        return;
-      }
       const operationGate: { resolve: (() => void) | null } = { resolve: null };
       if (mutatesRun) {
         activeControlOperation = new Promise<void>((resolve) => {
