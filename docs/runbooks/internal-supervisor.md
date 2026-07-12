@@ -122,10 +122,16 @@ canonical reconciliation is restored only after full binding validation. Status 
 `lastVerificationId` means command id only), attempt fields separately from canonical fields,
 plus `currentRepairRoundId`, `repairRoundAwaitingReconciliation`, and
 `repairRoundStoppedBeforeReconciliation`. Live and restored durable process projections use one
-shared projector and must match for durable fields. The agent claim does not select commands or
+shared projector and must match for durable fields, including the canonical relative checkpoint
+record path. After every run-mutating control outcome—including failures that still wrote process
+records—the supervisor rebuilds durable state from stores; projection validation failure reports a
+distinct durable-state-invalid condition, blocks further mutations, retains ownership until
+controlled shutdown, and keeps status/exit available (not child-input quarantine). Trusted
+repair-result reuse and reconciliation require full-bound validation. The agent claim does not select commands or
 observations. A `continue_allowed` gate becomes `accepted_for_next_decision`; a
 `repair_required` gate becomes `needs_repair`. The command stops there: it does not create, send,
-or execute another repair packet. Bounded repair orchestration remains unimplemented (v2.10 next).
+or execute another repair packet. Bounded repair orchestration remains unimplemented and is the
+next capability.
 
 ## Explicit packet delivery
 

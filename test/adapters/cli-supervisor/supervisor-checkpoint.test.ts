@@ -90,7 +90,15 @@ describe("cli-supervisor stored checkpoints", () => {
 
     const recordPath = session.lastCheckpoint?.recordPath;
     expect(recordPath).toBeTruthy();
-    const recordRaw = await readFile(recordPath!, "utf8");
+    expect(recordPath).toMatch(/^checkpoints\/ckpt_/);
+    const absoluteRecordPath = join(
+      workspace,
+      ".normproof",
+      "runs",
+      "run_ckpt",
+      recordPath!
+    );
+    const recordRaw = await readFile(absoluteRecordPath, "utf8");
     const record = validateCheckpointRecord(JSON.parse(recordRaw));
     expect(record.parentCheckpointId).toBe("root");
     expect(recordRaw).not.toContain("diff --git");
@@ -222,6 +230,46 @@ describe("cli-supervisor stored checkpoints", () => {
     await expect(attached.writeUserLine("/np status")).resolves.toBeUndefined();
     await waitFor(() => collected.text().includes("status=attached"));
     expect(attached.getSession().checkpointCount).toBe(0);
+    attached.dispose();
+  }, 20000);
+
+  it("fails closed after a successful checkpoint when durable projection cannot validate", async () => {
+    const workspace = await createGitWorkspace();
+    const runRoot = join(workspace, ".normproof", "runs", "run_projection_failure");
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const collected = collect(output);
+    const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
+      agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
+      runId: "run_projection_failure",
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: MANIFEST_HASH,
+      io: { input, output }
+    });
+
+    await waitFor(() => collected.text().includes("echo-agent ready"));
+    await attached.writeUserLine("/np checkpoint");
+    await waitFor(() => collected.text().includes("normproof checkpoint stored"));
+    expect(attached.getSession().checkpointCount).toBe(1);
+
+    await mkdir(join(runRoot, "gate"), { recursive: true });
+    await writeFile(join(runRoot, "gate", "unexpected.txt"), "invalid layout\n", "utf8");
+    await attached.writeUserLine("/np checkpoint");
+    await waitFor(() => collected.text().includes("normproof durable state invalid"));
+    expect(collected.text()).toContain("normproof control completed but durable state is invalid");
+    expect(attached.getSession().durableStateValid).toBe(false);
+    expect(attached.getSession().mutationsBlocked).toBe(true);
+    // The last known valid projection is retained rather than guessing at the partial state.
+    expect(attached.getSession().checkpointCount).toBe(1);
+
+    await attached.writeUserLine("/np checkpoint");
+    await waitFor(() => collected.text().includes("reason=durable_state_invalid"));
+    await attached.writeUserLine("/np status");
+    await waitFor(() => collected.text().includes("durableStateValid=false"));
+    await attached.writeUserLine("/np exit");
+    await waitFor(() => collected.text().includes("normproof supervisor exiting"));
     attached.dispose();
   }, 20000);
 });

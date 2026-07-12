@@ -13,6 +13,7 @@ document records only the compact development line and the next bounded capabili
 | v2.8.3 | Settlement regression closeout | completed |
 | v2.9 | Repair result intake and single reconciliation | completed |
 | v2.9.2 | Reconciliation identity and projection closeout | completed |
+| v2.9.3 | Final fail-closed consistency closeout | completed |
 | v2.10 | Bounded repair loop | next |
 | v2.11 | Completion claim and proof preview | planned |
 | v2.12 | Final proof | planned |

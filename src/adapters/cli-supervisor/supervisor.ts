@@ -325,6 +325,13 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
         return;
       }
       const mutatesRun = classified.command === "/np" && isRunMutatingControl(classified.args);
+      if (session.mutationsBlocked && mutatesRun) {
+        const { renderDurableMutationsBlocked } = await import("./control-output.js");
+        const message = renderDurableMutationsBlocked(session);
+        session = recordControlMessage(session, message);
+        writeLine(options.io.output, message);
+        return;
+      }
       const operationGate: { resolve: (() => void) | null } = { resolve: null };
       if (mutatesRun) {
         activeControlOperation = new Promise<void>((resolve) => {

@@ -15,17 +15,21 @@ import {
   requireStr
 } from "../../contracts/v2/common.js";
 import { loadBoundDeliveryRecords } from "../agent-delivery/delivery-store.js";
-import { loadStoredGateRecord } from "../agent-gate/gate-store.js";
-import { loadStoredRepairRecord } from "../agent-repair/repair-store.js";
+import {
+  validateTrustedGateBinding,
+  type LoadedGateRecord
+} from "../agent-gate/gate-store.js";
+import {
+  loadStoredRepairRecord,
+  type LoadedRepairRecord
+} from "../agent-repair/repair-store.js";
 import { loadCheckpointRecord } from "../checkpoint/checkpoint-store.js";
-import { revisionsEqual } from "../checkpoint/workspace-revision.js";
 import {
   readContainedValidatedJsonFile,
   writeContainedJsonFileExclusive
 } from "../run-records/json-files.js";
 import { compareCreatedAtAndId } from "../run-records/record-order.js";
 import { assertPhysicalPathContained, resolveContainedRecordPath } from "../run-records/record-paths.js";
-import { loadStoredVerificationResults } from "../verification/verification-store.js";
 import { deriveRepairRoundId } from "./reconciliation-attempt.js";
 
 const META_KEYS = new Set([
@@ -249,25 +253,85 @@ export async function storeRepairResult(input: StoreRepairResultInput): Promise<
     proofTruth: false,
     finalizationAllowed: false
   };
-  const existing = await loadStoredRepairResultRecord({ runRoot: input.runRoot, resultRecordId });
+  // Duplicate intake authorizes reuse only after full-bound validation.
+  const existing = await loadBoundRepairResultRecord({
+    runRoot: input.runRoot,
+    runId: input.runId,
+    resultRecordId
+  });
   if (existing.status === "ok") {
-    if (existing.record.meta.canonicalResultHash === canonicalResultHash && existing.record.meta.sourceDeliveryId === input.deliveryId) {
-      return { status: "ok", record: existing.record, reused: true, proofEvidence: false, proofTruth: false, finalizationAllowed: false };
+    if (
+      existing.record.meta.canonicalResultHash === canonicalResultHash &&
+      existing.record.meta.sourceDeliveryId === input.deliveryId
+    ) {
+      return {
+        status: "ok",
+        record: existing.record,
+        reused: true,
+        proofEvidence: false,
+        proofTruth: false,
+        finalizationAllowed: false
+      };
     }
-    return { status: "failed", reason: "repair_result_conflict", message: "source delivery already has conflicting repair result content", proofEvidence: false };
+    return {
+      status: "failed",
+      reason: "repair_result_conflict",
+      message: "source delivery already has conflicting repair result content",
+      proofEvidence: false
+    };
   }
-  if (existing.status === "failed") return { status: "failed", reason: existing.reason, message: existing.message, proofEvidence: false };
+  if (existing.status === "failed") {
+    // Schema-present but unbound/broken sources fail closed (no schema-only reuse).
+    const raw = await loadStoredRepairResultRecord({ runRoot: input.runRoot, resultRecordId });
+    if (raw.status === "ok" || raw.status === "failed") {
+      return {
+        status: "failed",
+        reason: existing.reason,
+        message: existing.message,
+        proofEvidence: false
+      };
+    }
+  }
+  // existing.status === "missing" → write new
   let paths;
   try {
     paths = resultPaths(input.runRoot, resultRecordId);
     await writeContainedJsonFileExclusive(input.runRoot, paths.resultPath, result);
     await writeContainedJsonFileExclusive(input.runRoot, paths.metaPath, meta);
   } catch (error) {
-    return { status: "failed", reason: "repair_result_write_failed", message: String(error), proofEvidence: false };
+    return {
+      status: "failed",
+      reason: "repair_result_write_failed",
+      message: String(error),
+      proofEvidence: false
+    };
   }
-  const stored = await loadStoredRepairResultRecord({ runRoot: input.runRoot, resultRecordId });
-  if (stored.status !== "ok") return { status: "failed", reason: "repair_result_write_failed", message: "stored repair result could not be validated", proofEvidence: false };
-  return { status: "ok", record: stored.record, reused: false, proofEvidence: false, proofTruth: false, finalizationAllowed: false };
+  // Post-write success requires full-bound reload.
+  const stored = await loadBoundRepairResultRecord({
+    runRoot: input.runRoot,
+    runId: input.runId,
+    resultRecordId
+  });
+  if (stored.status !== "ok") {
+    return {
+      status: "failed",
+      reason:
+        stored.status === "failed" ? stored.reason : "repair_result_write_failed",
+      message:
+        stored.status === "failed"
+          ? stored.message
+          : "stored repair result could not be fully bound after write",
+      proofEvidence: false
+    };
+  }
+  return {
+    status: "ok",
+    record: stored.record,
+    reused: false,
+    proofEvidence: false,
+    proofTruth: false,
+    finalizationAllowed: false
+  };
 }
 
 export async function loadRepairResultRecords(
@@ -286,6 +350,9 @@ export type BoundRepairResultRecord = {
   record: LoadedRepairResultRecord;
   repairRoundId: string;
   sourceGateId: string;
+  repair: LoadedRepairRecord;
+  sourceGate: LoadedGateRecord;
+  targetCheckpoint: import("../../contracts/v2/checkpoint/index.js").CheckpointRecord;
 };
 
 /**
@@ -395,33 +462,24 @@ export async function bindRepairResultRecord(input: {
       message: "repair metadata does not bind a source Gate identity"
     };
   }
-  const gate = await loadStoredGateRecord(runRoot, sourceGateId);
+  const gate = await validateTrustedGateBinding({
+    runRoot,
+    runId,
+    gateId: sourceGateId,
+    expectedCheckpointId: repair.record.packet.targetCheckpointId
+  });
   if (gate.status !== "ok") {
     return {
       status: "failed",
-      reason: "repair_source_gate_missing",
-      message: gate.status === "failed" ? gate.message : "source Gate is missing"
-    };
-  }
-  if (gate.record.meta.gateId !== sourceGateId) {
-    return {
-      status: "failed",
-      reason: "repair_source_gate_mismatch",
-      message: "loaded Gate identity does not match repair metadata"
-    };
-  }
-  if (gate.record.packet.runId !== runId) {
-    return {
-      status: "failed",
-      reason: "repair_source_gate_run_mismatch",
-      message: "source Gate belongs to another run"
-    };
-  }
-  if (gate.record.packet.checkpointId !== repair.record.packet.targetCheckpointId) {
-    return {
-      status: "failed",
-      reason: "repair_source_gate_checkpoint_mismatch",
-      message: "source Gate checkpoint does not equal the repair target checkpoint"
+      reason:
+        gate.reason === "gate_checkpoint_mismatch"
+          ? "repair_source_gate_checkpoint_mismatch"
+          : gate.reason === "gate_workspace_mismatch"
+            ? "repair_source_gate_workspace_mismatch"
+            : gate.reason.startsWith("gate_verification")
+              ? "repair_source_gate_verification_mismatch"
+              : "repair_source_gate_missing",
+      message: gate.message
     };
   }
   if (
@@ -433,80 +491,6 @@ export async function bindRepairResultRecord(input: {
       reason: "repair_source_gate_mismatch",
       message: "repair metadata Gate binding is inconsistent with the loaded Gate"
     };
-  }
-
-  // Source Gate workspace and verification bindings must remain valid.
-  const gateCheckpoint = await loadCheckpointRecord(
-    runRoot,
-    gate.record.packet.checkpointId,
-    runId
-  );
-  if (gateCheckpoint.status !== "ok") {
-    return {
-      status: "failed",
-      reason: "repair_source_gate_checkpoint_missing",
-      message: gateCheckpoint.message
-    };
-  }
-  if (gate.record.packet.checkpointId === targetCheckpoint.record.checkpointId) {
-    if (
-      !revisionsEqual(
-        gateCheckpoint.record.workspaceRevision,
-        targetCheckpoint.record.workspaceRevision
-      )
-    ) {
-      return {
-        status: "failed",
-        reason: "repair_source_gate_workspace_mismatch",
-        message: "source Gate checkpoint workspace revision is inconsistent"
-      };
-    }
-  }
-  const verification = await loadStoredVerificationResults(runRoot, runId, {
-    pointerValidation: "metadata"
-  });
-  if (verification.status !== "ok") {
-    return {
-      status: "failed",
-      reason: "repair_source_gate_verification_unreadable",
-      message: verification.message
-    };
-  }
-  for (const recordId of gate.record.meta.selectedVerificationRecordIds) {
-    const found = verification.records.find((r) => r.meta.recordId === recordId);
-    if (!found) {
-      return {
-        status: "failed",
-        reason: "repair_source_gate_verification_mismatch",
-        message: "source Gate references a missing verification record"
-      };
-    }
-    if (found.meta.runId !== runId) {
-      return {
-        status: "failed",
-        reason: "repair_source_gate_verification_mismatch",
-        message: "source Gate verification record belongs to another run"
-      };
-    }
-    if (found.meta.checkpointId !== gate.record.packet.checkpointId) {
-      return {
-        status: "failed",
-        reason: "repair_source_gate_verification_mismatch",
-        message: "source Gate verification record is not bound to the Gate checkpoint"
-      };
-    }
-    if (
-      !revisionsEqual(
-        found.meta.checkpointWorkspaceRevision,
-        gateCheckpoint.record.workspaceRevision
-      )
-    ) {
-      return {
-        status: "failed",
-        reason: "repair_source_gate_workspace_mismatch",
-        message: "source Gate verification workspace binding is inconsistent with the checkpoint"
-      };
-    }
   }
 
   let derivedRound: string;
@@ -541,7 +525,10 @@ export async function bindRepairResultRecord(input: {
     bound: {
       record: normalized,
       repairRoundId: derivedRound,
-      sourceGateId
+      sourceGateId,
+      repair: repair.record,
+      sourceGate: gate.record,
+      targetCheckpoint: targetCheckpoint.record
     }
   };
 }

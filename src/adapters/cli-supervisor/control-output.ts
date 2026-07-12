@@ -48,6 +48,20 @@ export function renderControlError(code: ControlOutputError): string {
   }
 }
 
+export function renderDurableMutationsBlocked(session: {
+  durableStateInvalidReason: string | null;
+}): string {
+  return [
+    "normproof control failed",
+    "reason=durable_state_invalid",
+    `message=${session.durableStateInvalidReason ?? "durable state cannot be validated"}`,
+    "mutationsBlocked=true",
+    "durableStateValid=false",
+    "proofArtifactsWritten=false",
+    "note=run mutations are blocked after durable state validation failure; status and exit remain available; not child-input quarantine; not proof truth"
+  ].join("\n");
+}
+
 export function renderUnknownCommand(commandLine: string): string {
   return `error: unknown /np command: ${commandLine}; supported: ${SUPPORTED_COMMANDS}`;
 }
@@ -99,9 +113,14 @@ export function renderStatus(session: SupervisorSession): string {
     `ownershipCleanupError=${session.ownershipCleanupError ?? "none"}`,
     `verificationAliases=${formatVerificationAliases(session.verificationAliases) || "none"}`,
     `proofArtifactsWritten=${session.proofArtifactsWritten}`,
-    session.childInputQuarantined
-      ? "note=current child input is uncertain and quarantined; partial packet input cannot be ruled out; only status and exit remain available; not proof truth"
-      : "note=session state and delivery records are process records; delivery status is not proof and not agent acknowledgement"
+    `durableStateValid=${session.durableStateValid}`,
+    `durableStateInvalidReason=${session.durableStateInvalidReason ?? "none"}`,
+    `mutationsBlocked=${session.mutationsBlocked}`,
+    session.mutationsBlocked
+      ? "note=durable state validation failed; further run mutations are blocked; status and exit remain available; not child-input quarantine; not proof truth"
+      : session.childInputQuarantined
+        ? "note=current child input is uncertain and quarantined; partial packet input cannot be ruled out; only status and exit remain available; not proof truth"
+        : "note=session state and delivery records are process records; delivery status is not proof and not agent acknowledgement"
   ].join("\n");
 }
 

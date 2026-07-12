@@ -1,5 +1,4 @@
-import { join } from "node:path";
-import { loadLatestGateRecord } from "../../../runtime/agent-gate/gate-store.js";
+import { loadLatestTrustedGateBinding } from "../../../runtime/agent-gate/gate-store.js";
 import { loadStoredRepairRecords } from "../../../runtime/agent-repair/repair-store.js";
 import { loadBoundDeliveryRecords } from "../../../runtime/agent-delivery/index.js";
 import {
@@ -128,7 +127,10 @@ export async function buildDurableProcessProjection(input: {
   });
   if (verification.status !== "ok") return verification;
 
-  const gate = await loadLatestGateRecord(input.runRoot);
+  const gate = await loadLatestTrustedGateBinding({
+    runRoot: input.runRoot,
+    runId: input.runId
+  });
   if (gate.status === "failed") return gate;
 
   const repairs = await loadStoredRepairRecords(input.runRoot, input.runId);
@@ -183,11 +185,8 @@ export async function buildDurableProcessProjection(input: {
           id: latestCheckpoint.checkpointId,
           createdAt: latestCheckpoint.createdAt,
           stored: true,
-          recordPath: join(
-            input.runRoot,
-            "checkpoints",
-            `${latestCheckpoint.checkpointId}.json`
-          )
+          // Canonical contained path relative to run root (same live and restored).
+          recordPath: `checkpoints/${latestCheckpoint.checkpointId}.json`
         }
       : null,
     lastVerificationCommandId: latestVerification?.meta.commandId ?? null,
@@ -233,9 +232,9 @@ export function diffDurableProjections(
         cb === null ||
         ca.id !== cb.id ||
         ca.createdAt !== cb.createdAt ||
-        ca.stored !== cb.stored
+        ca.stored !== cb.stored ||
+        (ca.recordPath ?? null) !== (cb.recordPath ?? null)
       ) {
-        // recordPath may be absolute vs relative; compare id+createdAt+stored only
         mismatches.push(key);
       }
       continue;

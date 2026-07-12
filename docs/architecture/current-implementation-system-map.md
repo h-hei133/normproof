@@ -114,9 +114,11 @@ on blocked or failed outcomes. Repair results are fully bound before use (run, s
 packet, target checkpoint, source Gate, round identity). Live and restored durable projections
 share one projector: separate verification command and record ids, attempt vs canonical fields,
 and `proofArtifactsWritten=false`. Every stored attempt and reconciliation is loaded only after
-full binding validation. It stops without creating or sending another repair packet. Bounded
-repair orchestration remains unimplemented; v2.9.2 is the completed consistency closeout and
-v2.10 remains next.
+full binding validation. Post-mutation finalization rebuilds durable state after every mutating
+outcome; validation failure is fail-closed and blocks further mutations. Trusted Gate validation
+is shared across repair-result binding, reconciliation, and projection. It stops without creating
+or sending another repair packet. The final consistency closeout is complete; bounded repair
+orchestration remains unimplemented and is the next capability.
 
 ## Compatibility surfaces
 

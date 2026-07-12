@@ -1,7 +1,6 @@
 import { basename } from "node:path";
 import { requireCompactId } from "../../contracts/v2/common.js";
-import { buildAndStoreGateResult, loadStoredGateRecord } from "../agent-gate/gate-store.js";
-import { loadStoredRepairRecord } from "../agent-repair/repair-store.js";
+import { buildAndStoreGateResult } from "../agent-gate/gate-store.js";
 import { createStoredCheckpoint } from "../checkpoint/checkpoint-store.js";
 import type { PathPolicy } from "../checkpoint/workspace-observation.js";
 import { revisionsEqual } from "../checkpoint/workspace-revision.js";
@@ -304,65 +303,25 @@ export async function reconcileRepairResult(input: {
   const resultRecord = boundIntake.record;
   const repairRoundId = boundIntake.bound.repairRoundId;
   const sourceGateId = boundIntake.bound.sourceGateId;
+  const repair = boundIntake.bound.repair;
+  const sourceGate = boundIntake.bound.sourceGate;
 
-  const repair = await loadStoredRepairRecord(input.runRoot, resultRecord.meta.repairPacketId);
-  if (repair.status !== "ok") {
-    return recordEarlyAttempt({
-      runRoot: input.runRoot,
-      runId: input.runId,
-      requestedResultRecordId: input.resultRecordId,
-      failureStage: "source_validation",
-      status: "blocked",
-      reason: "repair_source_stale",
-      repairRoundId: null
-    });
-  }
-
-  // Exact repair-bound source Gate — never the latest Gate.
-  const sourceGate = await loadStoredGateRecord(input.runRoot, sourceGateId);
-  if (sourceGate.status !== "ok") {
-    return recordEarlyAttempt({
-      runRoot: input.runRoot,
-      runId: input.runId,
-      requestedResultRecordId: input.resultRecordId,
-      failureStage: "source_validation",
-      status: "blocked",
-      reason: "repair_source_gate_missing",
-      repairRoundId: null
-    });
-  }
-  if (
-    sourceGate.record.packet.runId !== input.runId ||
-    sourceGate.record.packet.checkpointId !== repair.record.packet.targetCheckpointId ||
-    sourceGate.record.meta.gateId !== repair.record.meta.gateId
-  ) {
-    return recordEarlyAttempt({
-      runRoot: input.runRoot,
-      runId: input.runId,
-      requestedResultRecordId: input.resultRecordId,
-      failureStage: "source_validation",
-      status: "blocked",
-      reason: "repair_source_gate_mismatch",
-      repairRoundId: null
-    });
-  }
-
-  const sourceGateCheckpointId = sourceGate.record.packet.checkpointId;
+  const sourceGateCheckpointId = sourceGate.packet.checkpointId;
   const requirementIds = [
     ...new Set([
       ...input.requiredEvidenceIds,
-      ...repair.record.packet.requiredEvidenceIds,
-      ...sourceGate.record.packet.missingEvidenceIds
+      ...repair.packet.requiredEvidenceIds,
+      ...sourceGate.packet.missingEvidenceIds
     ])
   ];
-  const instructionTargets = repair.record.packet.instructions
+  const instructionTargets = repair.packet.instructions
     .map((instruction) => instruction.target)
     .filter((target): target is string => typeof target === "string" && target.length > 0);
 
   const plan = buildRepairVerificationPlan({
     requirementIds,
     allowlist: input.allowlist,
-    repairPacketId: repair.record.packet.repairPacketId,
+    repairPacketId: repair.packet.repairPacketId,
     sourceDeliveryId: resultRecord.meta.sourceDeliveryId,
     targetCheckpointId: resultRecord.meta.targetCheckpointId,
     sourceGateId,
@@ -372,7 +331,7 @@ export async function reconcileRepairResult(input: {
 
   const sharedBase = baseRecord({
     resultRecord,
-    targetWorkspaceRevision: repair.record.packet.targetWorkspaceRevision,
+    targetWorkspaceRevision: repair.packet.targetWorkspaceRevision,
     claimedInstructionKinds: resultRecord.result.completedInstructionKinds,
     planHash: plan.planHash,
     selectedCommandIds: plan.selectedCommandIds,
@@ -427,7 +386,7 @@ export async function reconcileRepairResult(input: {
   }
 
   const workspaceChanged = !revisionsEqual(
-    repair.record.packet.targetWorkspaceRevision,
+    repair.packet.targetWorkspaceRevision,
     checkpoint.record.workspaceRevision
   );
   const verificationRecordIds: string[] = [];

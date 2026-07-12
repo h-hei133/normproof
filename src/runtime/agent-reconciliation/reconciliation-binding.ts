@@ -1,17 +1,14 @@
 import { readdir } from "node:fs/promises";
-import { loadBoundDeliveryRecords } from "../agent-delivery/delivery-store.js";
-import { loadStoredRepairRecord } from "../agent-repair/repair-store.js";
 import { loadCheckpointRecord } from "../checkpoint/checkpoint-store.js";
 import { revisionsEqual } from "../checkpoint/workspace-revision.js";
-import { loadStoredGateRecord } from "../agent-gate/gate-store.js";
+import { validateTrustedGateBinding } from "../agent-gate/gate-store.js";
 import { loadStoredVerificationResults } from "../verification/verification-store.js";
 import {
   readContainedValidatedJsonFile
 } from "../run-records/json-files.js";
 import { compareCreatedAtAndId } from "../run-records/record-order.js";
 import { assertPhysicalPathContained, resolveContainedRecordPath } from "../run-records/record-paths.js";
-import { loadStoredRepairResultRecord } from "./repair-result-store.js";
-import { deriveRepairRoundId } from "./reconciliation-attempt.js";
+import { loadBoundRepairResultRecord } from "./repair-result-store.js";
 import {
   reconciliationRecordPath,
   validateRepairReconciliationRecord,
@@ -43,22 +40,24 @@ export async function bindReconciliationRecord(input: {
     return { status: "failed", reason: "reconciliation_proof_flag_invalid", message: "reconciliation proof flags must remain false" };
   }
 
-  const intake = await loadStoredRepairResultRecord({
+  // Full-bound repair result is required for trusted reconciliation binding/reuse.
+  const intake = await loadBoundRepairResultRecord({
     runRoot,
+    runId,
     resultRecordId: record.resultRecordId
   });
-  if (intake.status !== "ok") {
+  if (intake.status === "missing") {
     return {
       status: "failed",
       reason: "reconciliation_result_missing",
       message: "reconciliation is not bound to an accepted repair result"
     };
   }
-  if (intake.record.meta.runId !== runId || intake.record.meta.resultRecordId !== record.resultRecordId) {
+  if (intake.status !== "ok") {
     return {
       status: "failed",
-      reason: "reconciliation_result_mismatch",
-      message: "reconciliation result identity does not match the accepted repair result"
+      reason: intake.reason,
+      message: intake.message
     };
   }
   if (
@@ -73,7 +72,7 @@ export async function bindReconciliationRecord(input: {
     };
   }
 
-  // Terminal early-failure records only need result identity + proof flags.
+  // Terminal early-failure records only need full-bound result identity + proof flags.
   if (
     (record.status === "blocked" || record.status === "failed") &&
     record.failureStage === "source_validation"
@@ -88,36 +87,10 @@ export async function bindReconciliationRecord(input: {
     return { status: "ok", bound: { record, path: input.path } };
   }
 
-  const deliveries = await loadBoundDeliveryRecords(runRoot, runId);
-  if (deliveries.status !== "ok") {
-    return { status: "failed", reason: deliveries.reason, message: deliveries.message };
-  }
-  const delivery = deliveries.records.find((r) => r.attempt.deliveryId === record.sourceDeliveryId);
+  const repair = intake.bound.repair;
   if (
-    !delivery ||
-    delivery.outcome !== "sent" ||
-    delivery.attempt.packetType !== "repair" ||
-    delivery.attempt.packetId !== record.repairPacketId ||
-    delivery.attempt.packetHash !== intake.record.meta.repairPacketHash
-  ) {
-    return {
-      status: "failed",
-      reason: "reconciliation_delivery_mismatch",
-      message: "reconciliation is not bound to a canonical sent repair delivery"
-    };
-  }
-
-  const repair = await loadStoredRepairRecord(runRoot, record.repairPacketId);
-  if (repair.status !== "ok") {
-    return {
-      status: "failed",
-      reason: "reconciliation_repair_missing",
-      message: "reconciliation repair packet is missing or invalid"
-    };
-  }
-  if (
-    repair.record.packet.targetCheckpointId !== record.targetCheckpointId ||
-    !revisionsEqual(repair.record.packet.targetWorkspaceRevision, record.targetWorkspaceRevision)
+    repair.packet.targetCheckpointId !== record.targetCheckpointId ||
+    !revisionsEqual(repair.packet.targetWorkspaceRevision, record.targetWorkspaceRevision)
   ) {
     return {
       status: "failed",
@@ -126,50 +99,17 @@ export async function bindReconciliationRecord(input: {
     };
   }
 
-  // Repair-round identity: derive from fully validated bindings; reject mismatches.
-  if (typeof repair.record.meta.gateId === "string" && repair.record.meta.gateId.length > 0) {
-    let derivedRound: string;
-    try {
-      derivedRound = deriveRepairRoundId({
-        runId,
-        sourceGateId: repair.record.meta.gateId,
-        repairPacketId: record.repairPacketId,
-        sourceDeliveryId: record.sourceDeliveryId
-      });
-    } catch {
-      return {
-        status: "failed",
-        reason: "repair_round_source_incomplete",
-        message: "repair round identity could not be derived from validated bindings"
-      };
-    }
-    if (record.repairRoundId !== null && record.repairRoundId !== derivedRound) {
-      return {
-        status: "failed",
-        reason: "repair_round_mismatch",
-        message: "stored repair round identity does not match derived canonical bindings"
-      };
-    }
-    if (
-      intake.record.meta.repairRoundId !== null &&
-      intake.record.meta.repairRoundId !== derivedRound
-    ) {
-      return {
-        status: "failed",
-        reason: "repair_round_mismatch",
-        message: "accepted repair result round identity does not match derived bindings"
-      };
-    }
-    // Normalize in-memory for projection when pre-field records omit the id.
-    if (record.repairRoundId === null) {
-      record = { ...record, repairRoundId: derivedRound };
-    }
-  } else if (record.repairRoundId !== null) {
+  // Round identity already validated by full-bound repair result.
+  const derivedRound = intake.bound.repairRoundId;
+  if (record.repairRoundId !== null && record.repairRoundId !== derivedRound) {
     return {
       status: "failed",
-      reason: "repair_round_source_incomplete",
-      message: "stored repair round identity cannot be verified without a source gate"
+      reason: "repair_round_mismatch",
+      message: "stored repair round identity does not match derived canonical bindings"
     };
+  }
+  if (record.repairRoundId === null) {
+    record = { ...record, repairRoundId: derivedRound };
   }
 
   const targetCheckpoint = await loadCheckpointRecord(runRoot, record.targetCheckpointId, runId);
@@ -235,18 +175,20 @@ export async function bindReconciliationRecord(input: {
   }
 
   if (record.resultingGateId !== null) {
-    const gate = await loadStoredGateRecord(runRoot, record.resultingGateId);
+    const gate = await validateTrustedGateBinding({
+      runRoot,
+      runId,
+      gateId: record.resultingGateId,
+      expectedCheckpointId: record.postRepairCheckpointId ?? undefined
+    });
     if (gate.status !== "ok") {
       return {
         status: "failed",
         reason: "reconciliation_gate_missing",
-        message: "resulting gate is missing or invalid"
+        message: gate.message
       };
     }
-    if (
-      gate.record.packet.checkpointId !== record.postRepairCheckpointId ||
-      gate.record.packet.status !== record.resultingGateStatus
-    ) {
+    if (gate.record.packet.status !== record.resultingGateStatus) {
       return {
         status: "failed",
         reason: "reconciliation_gate_mismatch",

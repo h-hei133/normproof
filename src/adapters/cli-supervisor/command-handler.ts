@@ -21,6 +21,8 @@ import type { ControlInputClass } from "./input-classifier.js";
 import {
   markExiting,
   applyDurableProcessProjection,
+  clearDurableStateInvalid,
+  markDurableStateInvalid,
   recordControlMessage,
   recordDeliveryResult,
   recordGateResult,
@@ -69,32 +71,51 @@ function response(
 }
 
 /**
- * After a successful run-mutating storage write:
- * 1. apply the local record mutator (always)
- * 2. when runRoot is available, rebuild durable fields from canonical stores
- *    so live state matches the restore projector.
+ * Shared post-mutation finalizer for every run-mutating control outcome
+ * (success or failure after possible store writes). Rebuilds durable state from
+ * canonical stores; fails closed when validation cannot complete.
  */
-async function afterSuccessfulStorage(
+async function finalizeAfterMutation(
   session: SupervisorSession,
-  applyLocal: (session: SupervisorSession) => SupervisorSession,
-  message: string,
-  shouldStopInput = false
+  applyLocal: ((session: SupervisorSession) => SupervisorSession) | null,
+  operationMessage: string,
+  operationSucceeded: boolean
 ): Promise<ControlCommandResult> {
-  let next = applyLocal(session);
-  if (next.runRoot !== null) {
-    const durable = await buildDurableProcessProjection({
-      runRoot: next.runRoot,
-      runId: next.runId,
-      durableStateRestored: false
-    });
-    if (durable.status === "ok") {
-      next = applyDurableProcessProjection(
-        next,
-        toSessionProcessProjection(durable.projection)
-      );
-    }
+  const local = applyLocal ? applyLocal(session) : session;
+  if (local.runRoot === null) {
+    return response(local, operationMessage);
   }
-  return response(next, message, shouldStopInput);
+  const durable = await buildDurableProcessProjection({
+    runRoot: local.runRoot,
+    runId: local.runId,
+    durableStateRestored: false
+  });
+  if (durable.status !== "ok") {
+    // Do not retain locally projected fields when canonical validation fails.
+    // The pre-mutation session is the last successfully validated projection.
+    const next = markDurableStateInvalid(session, durable.reason);
+    const invalidMessage = [
+      operationSucceeded
+        ? "normproof control completed but durable state is invalid"
+        : operationMessage,
+      "normproof durable state invalid",
+      `reason=${durable.reason}`,
+      `message=${durable.message}`,
+      "mutationsBlocked=true",
+      "durableStateValid=false",
+      "proofArtifactsWritten=false",
+      "note=durable record validation failed; further run mutations are blocked; status and exit remain available; not child-input quarantine; not proof truth"
+    ].join("\n");
+    return response(next, invalidMessage);
+  }
+  let next = applyDurableProcessProjection(
+    // Keep live-only state (for example child-input quarantine) from the
+    // operation while canonical durable fields come only from the projector.
+    local,
+    toSessionProcessProjection(durable.projection)
+  );
+  next = clearDurableStateInvalid(next);
+  return response(next, operationMessage);
 }
 
 export async function handleControlCommand(
@@ -116,13 +137,15 @@ export async function handleControlCommand(
     const result = options.checkpointResult;
     if (!result) return response(session, renderControlError("checkpoint_not_configured"));
     if (result.status === "ok") {
-      return afterSuccessfulStorage(
+      return finalizeAfterMutation(
         session,
         (s) => recordStoredCheckpoint(s, result),
-        renderCheckpointResult(result)
+        renderCheckpointResult(result),
+        true
       );
     }
-    return response(session, renderCheckpointResult(result));
+    // Failed outcome may still have partial related state; rebuild when possible.
+    return finalizeAfterMutation(session, null, renderCheckpointResult(result), false);
   }
 
   if (control.command === "/np" && control.args[0] === "verify") {
@@ -135,13 +158,14 @@ export async function handleControlCommand(
     const result = options.verificationResult;
     if (!result) return response(session, renderControlError("verification_result_missing"));
     if (result.status === "ok") {
-      return afterSuccessfulStorage(
+      return finalizeAfterMutation(
         session,
         (s) => recordVerification(s, result),
-        renderVerificationResult(result)
+        renderVerificationResult(result),
+        true
       );
     }
-    return response(session, renderVerificationResult(result));
+    return finalizeAfterMutation(session, null, renderVerificationResult(result), false);
   }
 
   if (control.command === "/np" && control.args[0] === "gate") {
@@ -151,26 +175,28 @@ export async function handleControlCommand(
     const result = options.gateResult;
     if (!result) return response(session, renderControlError("gate_result_missing"));
     if (result.status === "ok") {
-      return afterSuccessfulStorage(
+      return finalizeAfterMutation(
         session,
         (s) => recordGateResult(s, result),
-        renderGateResult(result)
+        renderGateResult(result),
+        true
       );
     }
-    return response(session, renderGateResult(result));
+    return finalizeAfterMutation(session, null, renderGateResult(result), false);
   }
 
   if (control.command === "/np" && control.args[0] === "repair") {
     const result = options.repairResult;
     if (!result) return response(session, renderControlError("repair_result_missing"));
     if (result.status === "ok") {
-      return afterSuccessfulStorage(
+      return finalizeAfterMutation(
         session,
         (s) => recordRepairResult(s, result),
-        renderRepairResult(result)
+        renderRepairResult(result),
+        true
       );
     }
-    return response(session, renderRepairResult(result));
+    return finalizeAfterMutation(session, null, renderRepairResult(result), false);
   }
 
   if (control.command === "/np" && control.args[0] === "intake") {
@@ -180,16 +206,17 @@ export async function handleControlCommand(
     const result = options.repairIntakeResult;
     if (!result) return response(session, renderControlError("repair_result_missing"));
     if (result.status === "ok") {
-      return afterSuccessfulStorage(
+      return finalizeAfterMutation(
         session,
         (s) =>
           recordRepairIntake(s, result.record.meta.resultRecordId, {
             repairRoundId: result.record.meta.repairRoundId
           }),
-        renderRepairIntakeResult(result)
+        renderRepairIntakeResult(result),
+        true
       );
     }
-    return response(session, renderRepairIntakeResult(result));
+    return finalizeAfterMutation(session, null, renderRepairIntakeResult(result), false);
   }
 
   if (control.command === "/np" && control.args[0] === "reconcile") {
@@ -199,7 +226,7 @@ export async function handleControlCommand(
     const result = options.reconciliationResult;
     if (!result) return response(session, renderControlError("repair_result_missing"));
     if (result.status === "ok") {
-      return afterSuccessfulStorage(
+      return finalizeAfterMutation(
         session,
         (s) =>
           recordRepairReconciliation(s, {
@@ -215,11 +242,12 @@ export async function handleControlCommand(
             lastGateId: result.record.resultingGateId,
             repairRoundId: result.record.repairRoundId
           }),
-        renderRepairReconciliationResult(result)
+        renderRepairReconciliationResult(result),
+        true
       );
     }
     if (result.status === "attempt_recorded") {
-      return afterSuccessfulStorage(
+      return finalizeAfterMutation(
         session,
         (s) =>
           recordReconciliationAttempt(s, {
@@ -229,10 +257,17 @@ export async function handleControlCommand(
             requestedResultRecordId: result.attempt.requestedResultRecordId,
             repairRoundId: result.attempt.repairRoundId
           }),
-        renderRepairReconciliationResult(result)
+        renderRepairReconciliationResult(result),
+        true
       );
     }
-    return response(session, renderRepairReconciliationResult(result));
+    // Failed reconcil may still have written checkpoint/verification/partial records.
+    return finalizeAfterMutation(
+      session,
+      null,
+      renderRepairReconciliationResult(result),
+      false
+    );
   }
 
   if (control.command === "/np" && control.args[0] === "send") {
@@ -245,13 +280,14 @@ export async function handleControlCommand(
     const result = options.deliveryResult;
     if (!result) return response(session, renderControlError("delivery_result_missing"));
     if (result.delivery !== undefined) {
-      return afterSuccessfulStorage(
+      return finalizeAfterMutation(
         session,
         (s) => recordDeliveryResult(s, result.delivery!),
-        renderPacketSendResult(result)
+        renderPacketSendResult(result),
+        result.status === "ok" || result.delivery !== undefined
       );
     }
-    return response(session, renderPacketSendResult(result));
+    return finalizeAfterMutation(session, null, renderPacketSendResult(result), false);
   }
 
   if (control.command === "/np" && control.args[0] === "exit") {

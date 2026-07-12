@@ -18,6 +18,7 @@ import {
   requireStringArray,
   unique
 } from "../../contracts/v2/common.js";
+import type { CheckpointRecord } from "../../contracts/v2/checkpoint/index.js";
 import { loadCheckpointRecord } from "../checkpoint/checkpoint-store.js";
 import {
   captureWorkspaceRevision,
@@ -417,6 +418,160 @@ export async function loadStoredGateRecord(
       proofEvidence: false
     }
   };
+}
+
+export type TrustedGateBinding =
+  | {
+      status: "ok";
+      record: LoadedGateRecord;
+      checkpoint: CheckpointRecord;
+    }
+  | { status: "failed"; reason: string; message: string };
+
+/**
+ * Shared trusted Gate validation for restoration, repair-result binding,
+ * reconciliation, and durable projection. Does not invent a new Gate store.
+ */
+export async function validateTrustedGateBinding(input: {
+  runRoot: string;
+  runId: string;
+  gateId: string;
+  /** When set, Gate checkpoint must equal this id. */
+  expectedCheckpointId?: string;
+}): Promise<TrustedGateBinding> {
+  const loaded = await loadStoredGateRecord(input.runRoot, input.gateId);
+  if (loaded.status !== "ok") {
+    return {
+      status: "failed",
+      reason: loaded.status === "missing" ? "gate_missing" : loaded.reason,
+      message: loaded.status === "missing" ? "Gate is missing" : loaded.message
+    };
+  }
+  const { record } = loaded;
+  if (record.meta.proofEvidence !== false || record.meta.proofTruth !== false) {
+    return {
+      status: "failed",
+      reason: "gate_proof_flag_invalid",
+      message: "Gate proof flags must remain false"
+    };
+  }
+  if (record.packet.runId !== input.runId) {
+    return {
+      status: "failed",
+      reason: "gate_run_mismatch",
+      message: "Gate belongs to another run"
+    };
+  }
+  if (record.meta.status !== record.packet.status) {
+    return {
+      status: "failed",
+      reason: "gate_record_mismatch",
+      message: "Gate packet and metadata status fields disagree"
+    };
+  }
+  if (
+    input.expectedCheckpointId !== undefined &&
+    record.packet.checkpointId !== input.expectedCheckpointId
+  ) {
+    return {
+      status: "failed",
+      reason: "gate_checkpoint_mismatch",
+      message: "Gate checkpoint does not match the expected checkpoint"
+    };
+  }
+  const checkpoint = await loadCheckpointRecord(
+    input.runRoot,
+    record.packet.checkpointId,
+    input.runId
+  );
+  if (checkpoint.status !== "ok") {
+    return {
+      status: "failed",
+      reason: "gate_checkpoint_missing",
+      message: checkpoint.message
+    };
+  }
+  const verification = await loadStoredVerificationResults(input.runRoot, input.runId, {
+    pointerValidation: "metadata"
+  });
+  if (verification.status !== "ok") {
+    return {
+      status: "failed",
+      reason: "gate_verification_unreadable",
+      message: verification.message
+    };
+  }
+  for (const recordId of record.meta.selectedVerificationRecordIds) {
+    const found = verification.records.find((r) => r.meta.recordId === recordId);
+    if (!found) {
+      return {
+        status: "failed",
+        reason: "gate_verification_mismatch",
+        message: "Gate references a missing verification record"
+      };
+    }
+    if (found.meta.runId !== input.runId) {
+      return {
+        status: "failed",
+        reason: "gate_verification_mismatch",
+        message: "Gate verification record belongs to another run"
+      };
+    }
+    if (found.meta.checkpointId !== record.packet.checkpointId) {
+      return {
+        status: "failed",
+        reason: "gate_verification_mismatch",
+        message: "Gate verification record is not bound to the Gate checkpoint"
+      };
+    }
+    if (
+      !revisionsEqual(
+        found.meta.checkpointWorkspaceRevision,
+        checkpoint.record.workspaceRevision
+      )
+    ) {
+      return {
+        status: "failed",
+        reason: "gate_workspace_mismatch",
+        message: "Gate verification workspace binding is inconsistent with the checkpoint"
+      };
+    }
+    if (
+      found.meta.stale ||
+      !revisionsEqual(
+        found.meta.postExecutionWorkspaceRevision,
+        checkpoint.record.workspaceRevision
+      )
+    ) {
+      return {
+        status: "failed",
+        reason: "gate_workspace_mismatch",
+        message: "Gate verification does not remain current for the checkpoint workspace"
+      };
+    }
+  }
+  return { status: "ok", record, checkpoint: checkpoint.record };
+}
+
+/**
+ * Select the latest Gate only after applying the same trusted binding used by
+ * repair, reconciliation, restoration, and durable projection.
+ */
+export async function loadLatestTrustedGateBinding(input: {
+  runRoot: string;
+  runId: string;
+}): Promise<
+  | { status: "ok"; record: LoadedGateRecord; checkpoint: CheckpointRecord }
+  | { status: "missing"; reason: "gate_missing" }
+  | { status: "failed"; reason: string; message: string }
+> {
+  const latest = await loadLatestGateRecord(input.runRoot);
+  if (latest.status !== "ok") return latest;
+  return validateTrustedGateBinding({
+    runRoot: input.runRoot,
+    runId: input.runId,
+    gateId: latest.record.meta.gateId
+  });
 }
 
 export async function loadLatestGateRecord(

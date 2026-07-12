@@ -69,6 +69,13 @@ export type SupervisorSession = {
    * Not durable proof state; not restored into a newly attached child.
    */
   childInputQuarantined: boolean;
+  /**
+   * Durable store projection validity. Distinct from child-input quarantine.
+   * When false, further run-mutating controls are blocked until controlled exit.
+   */
+  durableStateValid: boolean;
+  durableStateInvalidReason: string | null;
+  mutationsBlocked: boolean;
 };
 
 export type SessionProcessProjection = Pick<
@@ -167,7 +174,37 @@ export function createSession(input: CreateSessionInput): SupervisorSession {
     verificationAliases: (input.verificationAliases ?? []).map((entry) => ({ ...entry })),
     ownershipCleanupStatus: "not_applicable",
     ownershipCleanupError: null,
-    childInputQuarantined: false
+    childInputQuarantined: false,
+    durableStateValid: true,
+    durableStateInvalidReason: null,
+    mutationsBlocked: false
+  };
+}
+
+/**
+ * Mark durable projection invalid without erasing the last successfully applied
+ * durable fields. Blocks further run mutations; status/exit remain available.
+ */
+export function markDurableStateInvalid(
+  session: SupervisorSession,
+  reason: string
+): SupervisorSession {
+  return {
+    ...session,
+    durableStateValid: false,
+    durableStateInvalidReason: reason,
+    mutationsBlocked: true,
+    proofArtifactsWritten: false,
+    lastControlMessage: `durable state invalid: ${reason}`
+  };
+}
+
+export function clearDurableStateInvalid(session: SupervisorSession): SupervisorSession {
+  return {
+    ...session,
+    durableStateValid: true,
+    durableStateInvalidReason: null,
+    mutationsBlocked: false
   };
 }
 
@@ -529,7 +566,8 @@ export function recordStoredCheckpoint(
       id: input.record.checkpointId,
       createdAt: input.record.createdAt,
       stored: true,
-      recordPath: input.recordPath
+      // Canonical relative path under the run root (not absolute machine paths).
+      recordPath: `checkpoints/${input.record.checkpointId}.json`
     },
     lastControlMessage: `checkpoint ${input.record.checkpointId} stored`
   };

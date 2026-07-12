@@ -47,7 +47,7 @@ describe("cli-supervisor session state", () => {
       id: "ckpt_turn_end_1",
       createdAt: "2026-07-09T00:00:00.000Z",
       stored: true,
-      recordPath: "/tmp/workspace/.normproof/runs/run_test/checkpoints/ckpt_turn_end_1.json"
+      recordPath: "checkpoints/ckpt_turn_end_1.json"
     });
     expect(session.proofArtifactsWritten).toBe(false);
   });
