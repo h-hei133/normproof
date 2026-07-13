@@ -208,7 +208,7 @@ describe("repair control committed transition head", () => {
         state: kind === "state id" ? fixture.initialState : fixture.transition.nextState,
         counters:
           kind === "counters hash"
-            ? { ...fixture.transition.counters, elapsedMs: 1 }
+            ? { ...fixture.transition.counters, verificationDurationMs: 1 }
             : fixture.transition.counters,
         updatedAt: "2026-07-12T04:01:00.000Z"
       });
@@ -306,45 +306,6 @@ describe("repair control committed transition head", () => {
     expect(
       await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: staleWriter })
     ).toMatchObject({ status: "failed", reason: "transition_record_conflict" });
-  });
-
-  it("recomputes elapsed measurement from durable timestamps and rejects invented values", async () => {
-    const fixture = await appendFirst("run_head_counter_rollback");
-    const invented = await appendTransition(
-      fixture,
-      fixture.transition,
-      { type: "elapsed_bound_reached", elapsedMs: 10 },
-      2,
-      policy
-    );
-    expect(
-      await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: invented })
-    ).toMatchObject({ status: "failed", reason: "elapsed_measurement_invalid" });
-    const measured = await appendTransition(
-      fixture,
-      fixture.transition,
-      { type: "elapsed_bound_reached", elapsedMs: 4_000 },
-      2,
-      policy
-    );
-    expect(await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: measured }))
-      .toMatchObject({ status: "ok" });
-    const rollback = createRepairControlTransitionRecord({
-      loopId: fixture.definition.loopId,
-      runId: fixture.runId,
-      sequence: 3,
-      previousState: measured.nextState,
-      event: { type: "elapsed_bound_reached", elapsedMs: 3_999 },
-      nextState: measured.nextState,
-      actionIntents: [],
-      outcomes: { action: "not_started", workflow: measured.nextState.kind, durableValidation: "valid" },
-      counters: { ...measured.counters, elapsedMs: 3_999 },
-      stopReason: null,
-      createdAt: "2026-07-12T04:05:00.000Z"
-    });
-    expect(
-      await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: rollback })
-    ).toMatchObject({ status: "failed", reason: "elapsed_measurement_invalid" });
   });
 
   it("reuses an identical append and rejects conflicting or stale updates", async () => {

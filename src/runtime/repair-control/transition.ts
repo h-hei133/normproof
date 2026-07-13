@@ -81,14 +81,6 @@ function invalidTransition(
   };
 }
 
-function counterRollback(field: string): CoreTransitionResult {
-  return {
-    status: "failed",
-    reason: "counter_rollback",
-    message: `${field} must not decrease`
-  };
-}
-
 function baseIntent(state: RepairControlState) {
   return { loopId: state.loopId, roundStorageId: state.roundStorageId, proofEvidence: false as const };
 }
@@ -97,7 +89,8 @@ function applyGlobalEvent(
   state: RepairControlState,
   event: RepairControlEvent,
   counters: RepairControlCounters,
-  policy: RepairControlPolicy
+  _policy: RepairControlPolicy,
+  elapsedLimitReached: boolean
 ): CoreTransitionResult | null {
   switch (event.type) {
     case "stop_requested":
@@ -106,29 +99,10 @@ function applyGlobalEvent(
       return stopResult(state, counters, "ownership_unconfirmed");
     case "durable_state_invalid":
       return stopResult(state, counters, "durable_state_invalid");
-    case "elapsed_bound_reached": {
-      if (event.elapsedMs < counters.elapsedMs) return counterRollback("elapsedMs");
-      const next = { ...counters, elapsedMs: event.elapsedMs };
-      return event.elapsedMs >= policy.maximumElapsedMs
-        ? stopResult(state, next, "maximum_elapsed_time_reached")
-        : { status: "ok", state, actionIntents: [], counters: next, terminalReason: null };
-    }
-    case "verification_time_bound_reached": {
-      if (event.verificationDurationMs < counters.verificationDurationMs) {
-        return counterRollback("verificationDurationMs");
-      }
-      const next = { ...counters, verificationDurationMs: event.verificationDurationMs };
-      return event.verificationDurationMs >= policy.maximumVerificationDurationMs
-        ? stopResult(state, next, "maximum_verification_time_reached")
-        : { status: "ok", state, actionIntents: [], counters: next, terminalReason: null };
-    }
-    case "storage_bound_reached": {
-      if (event.storageBytes < counters.storageBytes) return counterRollback("storageBytes");
-      const next = { ...counters, storageBytes: event.storageBytes };
-      return event.storageBytes >= policy.maximumStorageBytes
-        ? stopResult(state, next, "storage_budget_reached")
-        : { status: "ok", state, actionIntents: [], counters: next, terminalReason: null };
-    }
+    case "elapsed_limit_reached":
+      return elapsedLimitReached
+        ? stopResult(state, counters, "maximum_elapsed_time_reached")
+        : invalidTransition(state, event);
     default:
       return null;
   }
@@ -139,6 +113,7 @@ function transitionRepairControlCore(input: {
   event: RepairControlEvent;
   policy: RepairControlPolicy;
   counters: RepairControlCounters;
+  elapsedLimitReached?: boolean;
 }): CoreTransitionResult {
   let state: RepairControlState;
   let event: RepairControlEvent;
@@ -163,7 +138,16 @@ function transitionRepairControlCore(input: {
       message: `state ${state.kind} does not accept further workflow events`
     };
   }
-  const global = applyGlobalEvent(state, event, counters, policy);
+  if (input.elapsedLimitReached === true && event.type !== "elapsed_limit_reached" &&
+    !["stop_requested", "ownership_unconfirmed", "durable_state_invalid"].includes(event.type)
+  ) {
+    return {
+      status: "failed",
+      reason: "elapsed_limit_reached",
+      message: "normal workflow transition cannot advance at or beyond the elapsed limit"
+    };
+  }
+  const global = applyGlobalEvent(state, event, counters, policy, input.elapsedLimitReached === true);
   if (global !== null) return global;
 
   switch (state.kind) {
@@ -357,7 +341,6 @@ function transitionRepairControlCore(input: {
         ...counters,
         verificationDurationMs:
           counters.verificationDurationMs + event.verificationDurationDeltaMs,
-        storageBytes: counters.storageBytes,
         repeatedGateDecisionCount: sameGate ? counters.repeatedGateDecisionCount + 1 : 1,
         consecutiveNoProgressRounds: event.substantiveProgress
           ? 0
@@ -367,9 +350,6 @@ function transitionRepairControlCore(input: {
       };
       if (nextCounters.verificationDurationMs >= policy.maximumVerificationDurationMs) {
         return stopResult(state, nextCounters, "maximum_verification_time_reached");
-      }
-      if (nextCounters.storageBytes >= policy.maximumStorageBytes) {
-        return stopResult(state, nextCounters, "storage_budget_reached");
       }
       if (
         sameGate &&
@@ -485,6 +465,7 @@ export function transitionRepairControl(input: {
   event: RepairControlEvent;
   policy: RepairControlPolicy;
   counters: RepairControlCounters;
+  elapsedLimitReached?: boolean;
 }): RepairControlTransitionResult {
   const result = transitionRepairControlCore(input);
   if (result.status !== "ok") return result;

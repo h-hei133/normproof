@@ -160,8 +160,7 @@ function eventRoundMatches(
         event.gateEquivalenceFingerprint === round.resultingGateEquivalenceFingerprint &&
         event.substantiveProgressFingerprint ===
           round.resultingSubstantiveProgressFingerprint &&
-        event.verificationDurationDeltaMs === round.verificationDurationDeltaMs &&
-        event.storageDeltaBytes === round.storageDeltaBytes
+        event.verificationDurationDeltaMs === round.verificationDurationDeltaMs
       );
     }
     case "approval_requested":
@@ -170,9 +169,7 @@ function eventRoundMatches(
         : round.repairPacketId !== null && round.deliveryId === null;
     case "approval_granted":
     case "stop_requested":
-    case "elapsed_bound_reached":
-    case "verification_time_bound_reached":
-    case "storage_bound_reached":
+    case "elapsed_limit_reached":
     case "ownership_unconfirmed":
     case "durable_state_invalid":
       return true;
@@ -320,7 +317,7 @@ export function roundFieldsAreJustified(
         round.deliveryId !== null &&
         deliveryIds.has(round.deliveryId))) &&
     (round.workspaceDeltaContextHash === null || reconciliationJustified) &&
-    ((round.verificationDurationDeltaMs === 0 && round.storageDeltaBytes === 0) ||
+    (round.verificationDurationDeltaMs === 0 ||
       (round.reconciliationId !== null && reconciliationIds.has(round.reconciliationId)))
   );
 }
@@ -397,7 +394,7 @@ export async function validateRoundBindings(input: {
   }
   if (
     input.record.reconciliationId === null &&
-    (input.record.verificationDurationDeltaMs !== 0 || input.record.storageDeltaBytes !== 0)
+    input.record.verificationDurationDeltaMs !== 0
   ) {
     return {
       status: "failed",
@@ -510,13 +507,6 @@ export async function validateRoundBindings(input: {
     }
   }
   if (input.record.reconciliationId !== null) {
-    if (input.record.storageDeltaBytes !== 0) {
-      return {
-        status: "failed",
-        reason: "round_accounting_binding_invalid",
-        message: "reconciliation storage size is not repair-control storage accounting"
-      };
-    }
     if (input.record.repairResultRecordId === null) {
       return {
         status: "failed",

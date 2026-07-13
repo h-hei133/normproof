@@ -17,6 +17,7 @@ document records only the compact development line and the next bounded capabili
 | v2.10 | Bounded repair loop | in progress |
 | v2.10.1 | Durable repair control consistency closeout | completed |
 | v2.10.2 | Repair control integration readiness closeout | completed |
+| v2.10.3 | Canonical measurement closeout | completed |
 | v2.11 | Completion claim and proof preview | planned |
 | v2.12 | Final proof | planned |
 
@@ -71,8 +72,10 @@ records with a committed head, exact durable-round reachability and identity bin
 restoration, semantic Gate equivalence, substantive progress detection, and monotonic counters.
 Required approval is a non-terminal pause that moves delivery into a distinct reachable state only
 once; delivery settlement cannot bypass it. Maximum-round stops retain the active durable round.
-Elapsed time is timestamp-derived, verification duration is bound to reconciliation verification,
-and the storage budget covers repair-control-owned records only. Substantive progress requires an
+Elapsed time is derived for every committed transition, verification duration is bound to canonical
+reconciliation verification records, and the storage budget covers repair-control-owned records only.
+Persistence enforces that budget before every write with the same calculator restoration uses.
+Substantive progress requires an
 improvement without deterioration. Action, workflow, and durable validation outcomes remain
 separate replayed semantics, including distinct unknown and partially-persisted delivery outcomes.
 

@@ -37,7 +37,7 @@ const PREFERRED_FLAT_FILE_LIMIT = 8;
 const FLAT_DIRECTORY_EXCEPTIONS = {
   "src/contracts/proof/project-development-feedback": 9,
   "src/runtime/agent-delivery": 9,
-  "src/runtime/repair-control": 10
+  "src/runtime/repair-control": 11
 } as const;
 
 const EXPECTED_CONTRACT_DIRS = [

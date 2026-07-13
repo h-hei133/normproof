@@ -77,6 +77,7 @@ describe("current implementation documentation lock", () => {
       "| v2.10 | Bounded repair loop | in progress |",
       "| v2.10.1 | Durable repair control consistency closeout | completed |",
       "| v2.10.2 | Repair control integration readiness closeout | completed |",
+      "| v2.10.3 | Canonical measurement closeout | completed |",
       "| v2.11 | Completion claim and proof preview | planned |",
       "| v2.12 | Final proof | planned |"
     ]) expect(plan).toContain(row);

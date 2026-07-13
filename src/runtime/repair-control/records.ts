@@ -68,7 +68,6 @@ export type RepairControlRoundRecord = {
   resultingSubstantiveProgressFingerprint: string | null;
   workspaceDeltaContextHash: string | null;
   verificationDurationDeltaMs: number;
-  storageDeltaBytes: number;
   createdAt: string;
   proofEvidence: false;
   proofTruth: false;
@@ -221,7 +220,6 @@ const ROUND_KEYS = new Set([
   "resultingSubstantiveProgressFingerprint",
   "workspaceDeltaContextHash",
   "verificationDurationDeltaMs",
-  "storageDeltaBytes",
   "createdAt",
   "proofEvidence",
   "proofTruth",
@@ -297,10 +295,6 @@ export function validateRepairControlRoundRecord(value: unknown): RepairControlR
       obj.verificationDurationDeltaMs,
       "RepairControlRoundRecord.verificationDurationDeltaMs"
     ),
-    storageDeltaBytes: requireInt(
-      obj.storageDeltaBytes,
-      "RepairControlRoundRecord.storageDeltaBytes"
-    ),
     createdAt: requireIsoTimestamp(obj.createdAt, "RepairControlRoundRecord.createdAt"),
     proofEvidence: requireFalse(obj.proofEvidence, "RepairControlRoundRecord.proofEvidence"),
     proofTruth: requireFalse(obj.proofTruth, "RepairControlRoundRecord.proofTruth"),
@@ -325,8 +319,8 @@ export function validateRepairControlRoundRecord(value: unknown): RepairControlR
   if (resultingSemanticFields.some((value) => value === null) && resultingSemanticFields.some((value) => value !== null)) {
     throw new Error("resulting Gate semantic bindings must be all present or all null");
   }
-  if (record.verificationDurationDeltaMs < 0 || record.storageDeltaBytes < 0) {
-    throw new Error("round duration and storage deltas must be non-negative");
+  if (record.verificationDurationDeltaMs < 0) {
+    throw new Error("round verification duration delta must be non-negative");
   }
   return record;
 }

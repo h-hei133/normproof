@@ -101,9 +101,6 @@ describe("pure repair control transitions", () => {
   });
 
   it.each([
-    ["elapsed_bound_reached", { type: "elapsed_bound_reached", elapsedMs: 100 }, "maximum_elapsed_time_reached"],
-    ["verification_time_bound_reached", { type: "verification_time_bound_reached", verificationDurationMs: 100 }, "maximum_verification_time_reached"],
-    ["storage_bound_reached", { type: "storage_bound_reached", storageBytes: 1000 }, "storage_budget_reached"],
     ["ownership_unconfirmed", { type: "ownership_unconfirmed" }, "ownership_unconfirmed"],
     ["durable_state_invalid", { type: "durable_state_invalid" }, "durable_state_invalid"],
     ["stop_requested", { type: "stop_requested" }, "operator_stopped"]
@@ -117,14 +114,20 @@ describe("pure repair control transitions", () => {
     if (result.status === "ok") expect(() => validateRepairControlState(result.state)).not.toThrow();
   });
 
-  it.each([
-    ["elapsedMs", { type: "elapsed_bound_reached", elapsedMs: 9 }],
-    ["verificationDurationMs", { type: "verification_time_bound_reached", verificationDurationMs: 9 }],
-    ["storageBytes", { type: "storage_bound_reached", storageBytes: 9 }]
-  ] as const)("rejects rollback of the absolute %s measurement", (counter, event) => {
-    expect(
-      transition(initial, event, { ...EMPTY_REPAIR_CONTROL_COUNTERS, [counter]: 10 })
-    ).toMatchObject({ status: "failed", reason: "counter_rollback" });
+  it("stops for canonical elapsed authorization without a numeric event payload", () => {
+    expect(transitionRepairControl({
+      state: initial,
+      event: { type: "elapsed_limit_reached" },
+      policy,
+      counters: EMPTY_REPAIR_CONTROL_COUNTERS,
+      elapsedLimitReached: true
+    })).toMatchObject({ state: { kind: "stopped", reason: "maximum_elapsed_time_reached" } });
+  });
+
+  it("rejects an elapsed-limit stop before its canonical authorization", () => {
+    expect(transition(initial, { type: "elapsed_limit_reached" })).toMatchObject({
+      status: "failed", reason: "invalid_transition"
+    });
   });
 
   it("validates durable outcome combinations and rejects contradictory ones", () => {
@@ -200,8 +203,7 @@ describe("pure repair control transitions", () => {
       gateEquivalenceFingerprint: equivalenceFingerprint,
       substantiveProgressFingerprint: progressFingerprint,
       substantiveProgress: true,
-      verificationDurationDeltaMs: 1,
-      storageDeltaBytes: 1
+      verificationDurationDeltaMs: 1
     };
     expect(
       transition(reconciliation, {
@@ -272,8 +274,7 @@ describe("pure repair control transitions", () => {
       gateEquivalenceFingerprint: equivalenceFingerprint,
       substantiveProgressFingerprint: progressFingerprint,
       substantiveProgress: false,
-      verificationDurationDeltaMs: 1,
-      storageDeltaBytes: 1
+      verificationDurationDeltaMs: 1
     };
     expect(transition(reconciliation, settled, counters)).toMatchObject({
       state: { kind: "stopped", reason: "repeated_gate_decision" }
@@ -382,8 +383,7 @@ describe("pure repair control transitions", () => {
       gateEquivalenceFingerprint: equivalenceFingerprint,
       substantiveProgressFingerprint: progressFingerprint,
       substantiveProgress: true,
-      verificationDurationDeltaMs: 0,
-      storageDeltaBytes: 0
+      verificationDurationDeltaMs: 0
     }, { ...EMPTY_REPAIR_CONTROL_COUNTERS, roundsStarted: policy.maximumRounds });
     expect(result).toMatchObject({
       status: "ok",
@@ -442,7 +442,7 @@ describe("pure repair control transitions", () => {
       [{ ...base, kind: "needs_repair", gateId: "gate_one", gateDecisionId, repairPacketId: null }, { type: "repair_prepared", repairPacketId: "repair_one" }],
       [{ ...base, kind: "delivery_ready", repairPacketId: "repair_one" }, { type: "delivery_settled", deliveryId: "delivery_one", repairPacketId: "repair_one", outcome: "succeeded" }],
       [{ ...base, kind: "waiting_for_result", repairPacketId: "repair_one", deliveryId: "delivery_one" }, { type: "repair_result_accepted", repairResultRecordId: "result_one" }],
-      [{ ...base, kind: "reconciliation_required", repairResultRecordId: "result_one" }, { type: "reconciliation_settled", reconciliationId: "reconciliation_one", workflowOutcome: "blocked", gateId: null, gateDecisionId: null, gateEquivalenceFingerprint: null, substantiveProgressFingerprint: null, substantiveProgress: false, verificationDurationDeltaMs: 0, storageDeltaBytes: 0 }],
+      [{ ...base, kind: "reconciliation_required", repairResultRecordId: "result_one" }, { type: "reconciliation_settled", reconciliationId: "reconciliation_one", workflowOutcome: "blocked", gateId: null, gateDecisionId: null, gateEquivalenceFingerprint: null, substantiveProgressFingerprint: null, substantiveProgress: false, verificationDurationDeltaMs: 0 }],
       [{ ...base, kind: "approval_required", reason: "before_repair", gateId: "gate_one", gateDecisionId, repairPacketId: null }, { type: "approval_granted" }]
     ];
     expect(cases.map(([state]) => state.kind).sort()).toEqual([...REPAIR_CONTROL_NON_TERMINAL_STATE_KINDS].sort());
@@ -525,8 +525,7 @@ describe("pure repair control transitions", () => {
         gateEquivalenceFingerprint: equivalenceFingerprint,
         substantiveProgressFingerprint: progressFingerprint,
         substantiveProgress: true,
-        verificationDurationDeltaMs: 1,
-        storageDeltaBytes: 1
+        verificationDurationDeltaMs: 1
       },
       reconciliation.counters,
       deliveryApprovalPolicy
@@ -560,21 +559,17 @@ describe("pure repair control transitions", () => {
       { type: "repair_prepared", repairPacketId: "repair_one" },
       { type: "delivery_settled", deliveryId: "delivery_one", repairPacketId: "repair_one", outcome: "succeeded" },
       { type: "repair_result_accepted", repairResultRecordId: "result_one" },
-      { type: "reconciliation_settled", reconciliationId: "reconciliation_one", workflowOutcome: "blocked", gateId: null, gateDecisionId: null, gateEquivalenceFingerprint: null, substantiveProgressFingerprint: null, substantiveProgress: false, verificationDurationDeltaMs: 0, storageDeltaBytes: 0 },
+      { type: "reconciliation_settled", reconciliationId: "reconciliation_one", workflowOutcome: "blocked", gateId: null, gateDecisionId: null, gateEquivalenceFingerprint: null, substantiveProgressFingerprint: null, substantiveProgress: false, verificationDurationDeltaMs: 0 },
       { type: "approval_requested", boundary: "before_repair" },
       { type: "approval_granted" },
       { type: "stop_requested" },
-      { type: "elapsed_bound_reached", elapsedMs: 1 },
-      { type: "verification_time_bound_reached", verificationDurationMs: 1 },
-      { type: "storage_bound_reached", storageBytes: 1 },
+      { type: "elapsed_limit_reached" },
       { type: "ownership_unconfirmed" },
       { type: "durable_state_invalid" }
     ];
     const global = new Set([
       "stop_requested",
-      "elapsed_bound_reached",
-      "verification_time_bound_reached",
-      "storage_bound_reached",
+      "elapsed_limit_reached",
       "ownership_unconfirmed",
       "durable_state_invalid"
     ]);
@@ -642,14 +637,10 @@ describe("pure repair control transitions", () => {
       gateEquivalenceFingerprint: `gate_equivalence_${"f".repeat(64)}`,
       substantiveProgressFingerprint: `substantive_progress_${"f".repeat(64)}`,
       substantiveProgress: false,
-      verificationDurationDeltaMs: 6,
-      storageDeltaBytes: 6
+      verificationDurationDeltaMs: 6
     };
     expect(transition(state, event, { ...EMPTY_REPAIR_CONTROL_COUNTERS, verificationDurationMs: 94 })).toMatchObject({
       state: { kind: "stopped", reason: "maximum_verification_time_reached" }
-    });
-    expect(transition(state, { type: "storage_bound_reached", storageBytes: 1_000 }, { ...EMPTY_REPAIR_CONTROL_COUNTERS, storageBytes: 994 })).toMatchObject({
-      state: { kind: "stopped", reason: "storage_budget_reached" }
     });
     for (const workflowOutcome of ["blocked", "failed"] as const) {
       expect(transition(state, { ...event, workflowOutcome, gateId: null, gateDecisionId: null, gateEquivalenceFingerprint: null, substantiveProgressFingerprint: null, substantiveProgress: false })).toMatchObject({

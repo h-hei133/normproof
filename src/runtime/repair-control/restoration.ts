@@ -22,6 +22,7 @@ import {
 } from "./binding.js";
 import { loopRoot, loopPath, headPath, roundPath, transitionPath } from "./persistence.js";
 import { transitionRepairControl } from "./transition.js";
+import { calculateRepairControlStorageBytes, deriveElapsedMs } from "./measurements.js";
 
 async function readDirectoryFiles(
   runRoot: string,
@@ -229,6 +230,7 @@ export async function restoreRepairControlLoop(input: {
   const referencedRoundIds = new Set<string>([firstRound.roundStorageId]);
   let currentState: RepairControlTransitionRecord["previousState"] | null = null;
   let counters = { ...EMPTY_REPAIR_CONTROL_COUNTERS };
+  let priorCreatedAt: string | null = null;
   for (let index = 0; index < transitionFiles.files.length; index += 1) {
     const expectedSequence = index + 1;
     const expectedName = `${String(expectedSequence).padStart(8, "0")}.json`;
@@ -254,6 +256,15 @@ export async function restoreRepairControlLoop(input: {
       };
     }
     const record = read.value;
+    let elapsedDurationMs: number;
+    try {
+      elapsedDurationMs = deriveElapsedMs(definition.createdAt, record.createdAt);
+    } catch {
+      return { status: "failed", reason: "transition_timestamp_invalid", message: "transition timestamp is before loop creation" };
+    }
+    if (priorCreatedAt !== null && Date.parse(record.createdAt) < Date.parse(priorCreatedAt)) {
+      return { status: "failed", reason: "transition_timestamp_invalid", message: "transition timestamp is not monotonic" };
+    }
     referencedRoundIds.add(record.previousState.roundStorageId);
     referencedRoundIds.add(record.nextState.roundStorageId);
     for (const intent of record.actionIntents) referencedRoundIds.add(intent.roundStorageId);
@@ -300,7 +311,8 @@ export async function restoreRepairControlLoop(input: {
       state: record.previousState,
       event: record.event,
       policy: definition.policy,
-      counters
+      counters,
+      elapsedLimitReached: elapsedDurationMs >= definition.policy.maximumElapsedMs
     });
     if (!replayMatches(record, replayed)) {
       return {
@@ -312,6 +324,7 @@ export async function restoreRepairControlLoop(input: {
     transitions.push(record);
     currentState = record.nextState;
     counters = record.counters;
+    priorCreatedAt = record.createdAt;
   }
   const finalState = currentState ?? initializedState;
   if (
@@ -345,10 +358,9 @@ export async function restoreRepairControlLoop(input: {
       message: "committed head does not match replayed state, counters, or final transition"
     };
   }
-  let totalBytes = 0;
-  for (const file of [loopPath(input.runRoot, input.loopId), headPath(input.runRoot, input.loopId), ...roundFiles.files.map((name) => resolveContainedRecordPath(roundDirectory, name)), ...transitionFiles.files.map((name) => resolveContainedRecordPath(transitionDirectory, name))]) {
-    totalBytes += (await stat(file)).size;
-  }
+  const totalBytes = await calculateRepairControlStorageBytes({
+    physicalPaths: [loopPath(input.runRoot, input.loopId), headPath(input.runRoot, input.loopId), ...roundFiles.files.map((name) => resolveContainedRecordPath(roundDirectory, name)), ...transitionFiles.files.map((name) => resolveContainedRecordPath(transitionDirectory, name))]
+  });
   if (totalBytes > definition.policy.maximumStorageBytes) {
     return {
       status: "failed",

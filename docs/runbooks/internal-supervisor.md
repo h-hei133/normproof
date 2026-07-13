@@ -144,9 +144,10 @@ progress are semantic measurements separate from canonical Gate identity; worksp
 does not reset the progress bound, and progress requires improvement without deterioration. Action
 outcome, workflow outcome, and durable validation outcome remain separate and replayed. Canonical
 counters cannot roll backward. Elapsed
-time is recomputed from repair-control timestamps, verification duration from bound reconciliation
-verification records, and storage accounting covers only repair-control loop, head, round, and
-transition records. Required approval is a non-terminal pause: delivery settlement cannot bypass it,
+time is derived for every committed transition from repair-control timestamps; absolute measurement
+events are not retained. Verification duration derives only from bound reconciliation verification
+records. Storage accounting covers only repair-control loop, head, round, and transition records and
+is checked before every write with the same calculator restoration uses. Required approval is a non-terminal pause: delivery settlement cannot bypass it,
 and approval advances once: the one approval transition advances to delivery-ready. A maximum-round stop remains in the
 active round. Unknown delivery remains ambiguous while partially persisted delivery is
 durable-state-invalid. Emitted action intents are not executed, so the manual command flow is

@@ -87,7 +87,6 @@ async function storedLoop(
     resultingSubstantiveProgressFingerprint: null,
     workspaceDeltaContextHash: null,
     verificationDurationDeltaMs: 0,
-    storageDeltaBytes: 0,
     createdAt: "2026-07-12T01:00:01.000Z",
     proofEvidence: false,
     proofTruth: false,
@@ -395,7 +394,6 @@ describe("repair control durable storage and restoration", () => {
       resultingSubstantiveProgressFingerprint: null,
       workspaceDeltaContextHash: null,
       verificationDurationDeltaMs: 0,
-      storageDeltaBytes: 0,
       createdAt: "2026-07-12T03:00:01.000Z",
       proofEvidence: false,
       proofTruth: false,
@@ -526,7 +524,6 @@ describe("repair control durable storage and restoration", () => {
         resulting: fixture.resultingDecision.workspaceRevision
       }),
       verificationDurationDeltaMs,
-      storageDeltaBytes: 0,
       createdAt: "2026-07-12T03:10:01.000Z",
       proofEvidence: false,
       proofTruth: false,
@@ -552,7 +549,6 @@ describe("repair control durable storage and restoration", () => {
       resultingSubstantiveProgressFingerprint: null,
       workspaceDeltaContextHash: null,
       verificationDurationDeltaMs: 0,
-      storageDeltaBytes: 0,
       createdAt: "2026-07-12T03:10:02.000Z"
     };
     for (const round of [firstRound, secondRound]) {
@@ -601,7 +597,6 @@ describe("repair control durable storage and restoration", () => {
           fixture.resultingDecision.semanticSnapshot
         ),
         verificationDurationDeltaMs: firstRound.verificationDurationDeltaMs,
-        storageDeltaBytes: firstRound.storageDeltaBytes
       }
     ] as const;
     const storedTransitions: RepairControlTransitionRecord[] = [];
@@ -619,7 +614,7 @@ describe("repair control durable storage and restoration", () => {
         outcomes: result.outcomes,
         counters: result.counters,
         stopReason: result.terminalReason,
-        createdAt: `2026-07-12T03:11:0${index}.000Z`
+        createdAt: `2026-07-12T03:10:0${index + 2}.000Z`
       });
       expect(
         await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: transition })
@@ -967,14 +962,17 @@ describe("repair control durable storage and restoration", () => {
     }
   );
 
-  it("fails restoration when durable control records exceed the immutable storage budget", async () => {
-    const stored = await storedLoop("run_storage_budget", { ...policy, maximumStorageBytes: 1 });
-    expect(
-      await restoreRepairControlLoop({
-        runRoot: stored.fixture.runRoot,
-        runId: stored.fixture.runId,
-        loopId: stored.definition.loopId
-      })
-    ).toMatchObject({ status: "failed", reason: "storage_budget_reached" });
+  it("rejects repair-control creation before an immutable storage budget is exceeded", async () => {
+    const fixture = await createRepairControlFixture("run_storage_budget");
+    roots.push(fixture.workspace);
+    const definition = createRepairControlLoopDefinition({
+      runId: fixture.runId,
+      initialGateId: fixture.decision.gateId,
+      initialGateDecisionId: fixture.decision.decisionId,
+      policy: { ...policy, maximumStorageBytes: 1 },
+      createdAt: "2026-07-12T01:00:00.000Z"
+    });
+    expect(await storeRepairControlLoopDefinition({ runRoot: fixture.runRoot, record: definition }))
+      .toMatchObject({ status: "failed", reason: "storage_budget_reached" });
   });
 });

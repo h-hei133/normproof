@@ -1,3 +1,4 @@
+import { readdir } from "node:fs/promises";
 import {
   readContainedValidatedJsonFile,
   writeContainedJsonFileAtomic,
@@ -26,6 +27,38 @@ import {
   type StoreResult
 } from "./binding.js";
 import { transitionRepairControl } from "./transition.js";
+import { calculateRepairControlStorageBytes, deriveElapsedMs, serializedRecordByteSize } from "./measurements.js";
+
+async function ownedRecordPaths(runRoot: string, loopId: string): Promise<string[]> {
+  const root = loopRoot(runRoot, loopId);
+  const paths = [loopPath(runRoot, loopId), headPath(runRoot, loopId)];
+  for (const directory of [resolveContainedRecordPath(root, "rounds"), resolveContainedRecordPath(root, "transitions")]) {
+    try {
+      const entries = await readdir(directory, { withFileTypes: true });
+      paths.push(...entries.filter((entry) => entry.isFile() && entry.name.endsWith(".json")).map((entry) => resolveContainedRecordPath(directory, entry.name)));
+    } catch (error) {
+      if (!(typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT")) throw error;
+    }
+  }
+  return paths;
+}
+
+async function preflightStorageBudget(input: {
+  runRoot: string;
+  loopId: string;
+  maximumStorageBytes: number;
+  path: string;
+  record: unknown;
+}): Promise<StoreResult<never> | null> {
+  const paths = await ownedRecordPaths(input.runRoot, input.loopId);
+  const prospective = await calculateRepairControlStorageBytes({
+    physicalPaths: paths.filter((path) => path !== input.path),
+    candidateByteSizes: [serializedRecordByteSize(input.record)]
+  });
+  return prospective > input.maximumStorageBytes
+    ? { status: "failed", reason: "storage_budget_reached", message: "repair control records exceed the immutable storage budget" }
+    : null;
+}
 
 export function loopRoot(runRoot: string, loopId: string): string {
   return resolveContainedRecordPath(runRoot, "repair-control", loopId);
@@ -115,6 +148,14 @@ export async function storeRepairControlLoopDefinition(input: {
       message: "loop definition initial Gate decision identity is invalid"
     };
   }
+  const budget = await preflightStorageBudget({
+    runRoot: input.runRoot,
+    loopId: record.loopId,
+    maximumStorageBytes: record.policy.maximumStorageBytes,
+    path: loopPath(input.runRoot, record.loopId),
+    record
+  });
+  if (budget !== null) return budget;
   return storeImmutable({
     runRoot: input.runRoot,
     path: loopPath(input.runRoot, record.loopId),
@@ -147,6 +188,14 @@ export async function storeRepairControlCommittedHead(input: {
       message: loop.status === "invalid" ? loop.message : "committed head loop is missing"
     };
   }
+  const budget = await preflightStorageBudget({
+    runRoot: input.runRoot,
+    loopId: record.loopId,
+    maximumStorageBytes: loop.value.policy.maximumStorageBytes,
+    path: headPath(input.runRoot, record.loopId),
+    record
+  });
+  if (budget !== null) return budget;
   if (record.latestCommittedSequence === 0) {
     const firstRound = await readContainedValidatedJsonFile(
       input.runRoot,
@@ -287,10 +336,7 @@ function monotonicRoundUpdate(
     "workspaceDeltaContextHash"
   ] as const;
   if (bindings.some((key) => previous[key] !== null && previous[key] !== next[key])) return false;
-  if (
-    next.verificationDurationDeltaMs < previous.verificationDurationDeltaMs ||
-    next.storageDeltaBytes < previous.storageDeltaBytes
-  ) return false;
+  if (next.verificationDurationDeltaMs < previous.verificationDurationDeltaMs) return false;
   return true;
 }
 
@@ -342,6 +388,14 @@ export async function storeRepairControlRoundRecord(input: {
   const binding = await validateRoundBindings({ runRoot: input.runRoot, record });
   if (binding.status !== "ok") return binding;
   const path = roundPath(input.runRoot, record.loopId, record.roundStorageId);
+  const budget = await preflightStorageBudget({
+    runRoot: input.runRoot,
+    loopId: record.loopId,
+    maximumStorageBytes: loop.value.policy.maximumStorageBytes,
+    path,
+    record
+  });
+  if (budget !== null) return budget;
   const existing = await readContainedValidatedJsonFile(
     input.runRoot,
     path,
@@ -506,31 +560,14 @@ export async function storeRepairControlTransitionRecord(input: {
       };
     }
   }
-  const elapsedMs = Date.parse(record.createdAt) - Date.parse(loop.value.createdAt);
-  if (elapsedMs < 0) {
+  let elapsedDurationMs: number;
+  try {
+    elapsedDurationMs = deriveElapsedMs(loop.value.createdAt, record.createdAt);
+  } catch {
     return {
       status: "failed",
       reason: "transition_timestamp_invalid",
       message: "transition timestamp must not precede loop creation"
-    };
-  }
-  if (record.event.type === "elapsed_bound_reached" &&
-    (record.event.elapsedMs !== elapsedMs || record.counters.elapsedMs !== elapsedMs)
-  ) {
-    return {
-      status: "failed",
-      reason: "elapsed_measurement_invalid",
-      message: "elapsed measurement must be recomputed from durable loop and transition timestamps"
-    };
-  }
-  if (
-    record.event.type === "verification_time_bound_reached" ||
-    record.event.type === "storage_bound_reached"
-  ) {
-    return {
-      status: "failed",
-      reason: "measurement_binding_invalid",
-      message: "absolute verification and storage measurement events are not durable inputs"
     };
   }
   if (
@@ -547,7 +584,8 @@ export async function storeRepairControlTransitionRecord(input: {
     state: record.previousState,
     event: record.event,
     policy: loop.value.policy,
-    counters: priorCounters
+    counters: priorCounters,
+    elapsedLimitReached: elapsedDurationMs >= loop.value.policy.maximumElapsedMs
   });
   if (!replayMatches(record, replayed)) {
     return {
@@ -555,6 +593,26 @@ export async function storeRepairControlTransitionRecord(input: {
       reason: "transition_replay_mismatch",
       message: "transition record differs from pure transition output"
     };
+  }
+  const nextHead = createRepairControlCommittedHead({
+    loopId: record.loopId,
+    runId: record.runId,
+    latestCommittedSequence: record.sequence,
+    latestTransitionHash: record.transitionHash,
+    state: record.nextState,
+    counters: record.counters,
+    updatedAt: record.createdAt
+  });
+  const transitionCandidatePath = transitionPath(input.runRoot, record.loopId, record.sequence);
+  const prospectivePaths = await ownedRecordPaths(input.runRoot, record.loopId);
+  const prospectiveBytes = await calculateRepairControlStorageBytes({
+    physicalPaths: prospectivePaths.filter(
+      (path) => path !== transitionCandidatePath && path !== headPath(input.runRoot, record.loopId)
+    ),
+    candidateByteSizes: [serializedRecordByteSize(record), serializedRecordByteSize(nextHead)]
+  });
+  if (prospectiveBytes > loop.value.policy.maximumStorageBytes) {
+    return { status: "failed", reason: "storage_budget_reached", message: "repair control records exceed the immutable storage budget" };
   }
   if (committedExisting !== null) {
     return {
@@ -572,15 +630,6 @@ export async function storeRepairControlTransitionRecord(input: {
     conflictReason: "transition_record_conflict"
   });
   if (stored.status !== "ok") return stored;
-  const nextHead = createRepairControlCommittedHead({
-    loopId: record.loopId,
-    runId: record.runId,
-    latestCommittedSequence: record.sequence,
-    latestTransitionHash: record.transitionHash,
-    state: record.nextState,
-    counters: record.counters,
-    updatedAt: record.createdAt
-  });
   const committed = await storeRepairControlCommittedHead({
     runRoot: input.runRoot,
     record: nextHead,

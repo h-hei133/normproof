@@ -276,7 +276,6 @@ export async function createInitializedRepairControlLoop(
     resultingSubstantiveProgressFingerprint: null,
     workspaceDeltaContextHash: null,
     verificationDurationDeltaMs: 0,
-    storageDeltaBytes: 0,
     createdAt: "2026-07-12T04:00:01.000Z",
     proofEvidence: false,
     proofTruth: false,

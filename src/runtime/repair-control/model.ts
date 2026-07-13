@@ -102,9 +102,7 @@ export const REPAIR_CONTROL_EVENT_TYPES = [
   "approval_requested",
   "approval_granted",
   "stop_requested",
-  "elapsed_bound_reached",
-  "verification_time_bound_reached",
-  "storage_bound_reached",
+  "elapsed_limit_reached",
   "ownership_unconfirmed",
   "durable_state_invalid"
 ] as const;
@@ -132,14 +130,11 @@ export type RepairControlEvent =
       substantiveProgressFingerprint: string | null;
       substantiveProgress: boolean;
       verificationDurationDeltaMs: number;
-      storageDeltaBytes: number;
     }
   | { type: "approval_requested"; boundary: "before_repair" | "before_delivery" }
   | { type: "approval_granted" }
   | { type: "stop_requested" }
-  | { type: "elapsed_bound_reached"; elapsedMs: number }
-  | { type: "verification_time_bound_reached"; verificationDurationMs: number }
-  | { type: "storage_bound_reached"; storageBytes: number }
+  | { type: "elapsed_limit_reached" }
   | { type: "ownership_unconfirmed" }
   | { type: "durable_state_invalid" };
 
@@ -149,8 +144,6 @@ export const REPAIR_CONTROL_STOP_REASONS = [
   "maximum_verification_time_reached",
   "repeated_gate_decision",
   "no_progress",
-  "storage_budget_reached",
-  "approval_required",
   "ambiguous_delivery",
   "ownership_unconfirmed",
   "durable_state_invalid",
@@ -162,22 +155,18 @@ export type RepairControlStopReason = (typeof REPAIR_CONTROL_STOP_REASONS)[numbe
 
 export type RepairControlCounters = {
   roundsStarted: number;
-  elapsedMs: number;
   verificationDurationMs: number;
   repeatedGateDecisionCount: number;
   consecutiveNoProgressRounds: number;
-  storageBytes: number;
   latestGateEquivalenceFingerprint: string | null;
   latestSubstantiveProgressFingerprint: string | null;
 };
 
 export const EMPTY_REPAIR_CONTROL_COUNTERS: RepairControlCounters = {
   roundsStarted: 0,
-  elapsedMs: 0,
   verificationDurationMs: 0,
   repeatedGateDecisionCount: 0,
   consecutiveNoProgressRounds: 0,
-  storageBytes: 0,
   latestGateEquivalenceFingerprint: null,
   latestSubstantiveProgressFingerprint: null
 };
@@ -385,15 +374,12 @@ const EVENT_KEYS: Record<RepairControlEvent["type"], string[]> = {
     "gateEquivalenceFingerprint",
     "substantiveProgressFingerprint",
     "substantiveProgress",
-    "verificationDurationDeltaMs",
-    "storageDeltaBytes"
+    "verificationDurationDeltaMs"
   ],
   approval_requested: ["type", "boundary"],
   approval_granted: ["type"],
   stop_requested: ["type"],
-  elapsed_bound_reached: ["type", "elapsedMs"],
-  verification_time_bound_reached: ["type", "verificationDurationMs"],
-  storage_bound_reached: ["type", "storageBytes"],
+  elapsed_limit_reached: ["type"],
   ownership_unconfirmed: ["type"],
   durable_state_invalid: ["type"]
 };
@@ -498,10 +484,6 @@ export function validateRepairControlEvent(value: unknown): RepairControlEvent {
         verificationDurationDeltaMs: nonNegativeInt(
           obj.verificationDurationDeltaMs,
           "RepairControlEvent.verificationDurationDeltaMs"
-        ),
-        storageDeltaBytes: nonNegativeInt(
-          obj.storageDeltaBytes,
-          "RepairControlEvent.storageDeltaBytes"
         )
       };
     }
@@ -519,31 +501,16 @@ export function validateRepairControlEvent(value: unknown): RepairControlEvent {
     case "ownership_unconfirmed":
     case "durable_state_invalid":
       return { type };
-    case "elapsed_bound_reached":
-      return { type, elapsedMs: nonNegativeInt(obj.elapsedMs, "RepairControlEvent.elapsedMs") };
-    case "verification_time_bound_reached":
-      return {
-        type,
-        verificationDurationMs: nonNegativeInt(
-          obj.verificationDurationMs,
-          "RepairControlEvent.verificationDurationMs"
-        )
-      };
-    case "storage_bound_reached":
-      return {
-        type,
-        storageBytes: nonNegativeInt(obj.storageBytes, "RepairControlEvent.storageBytes")
-      };
+    case "elapsed_limit_reached":
+      return { type };
   }
 }
 
 const COUNTER_KEYS = new Set([
   "roundsStarted",
-  "elapsedMs",
   "verificationDurationMs",
   "repeatedGateDecisionCount",
   "consecutiveNoProgressRounds",
-  "storageBytes",
   "latestGateEquivalenceFingerprint",
   "latestSubstantiveProgressFingerprint"
 ]);
@@ -553,7 +520,6 @@ export function validateRepairControlCounters(value: unknown): RepairControlCoun
   rejectUnknown(obj, COUNTER_KEYS, "RepairControlCounters");
   return {
     roundsStarted: nonNegativeInt(obj.roundsStarted, "RepairControlCounters.roundsStarted"),
-    elapsedMs: nonNegativeInt(obj.elapsedMs, "RepairControlCounters.elapsedMs"),
     verificationDurationMs: nonNegativeInt(
       obj.verificationDurationMs,
       "RepairControlCounters.verificationDurationMs"
@@ -566,7 +532,6 @@ export function validateRepairControlCounters(value: unknown): RepairControlCoun
       obj.consecutiveNoProgressRounds,
       "RepairControlCounters.consecutiveNoProgressRounds"
     ),
-    storageBytes: nonNegativeInt(obj.storageBytes, "RepairControlCounters.storageBytes"),
     latestGateEquivalenceFingerprint: nullableCompactId(
       obj.latestGateEquivalenceFingerprint,
       "RepairControlCounters.latestGateEquivalenceFingerprint"
