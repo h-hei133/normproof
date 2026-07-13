@@ -51,9 +51,66 @@ export type RepairControlMutationResult<T> =
       settlementError?: string;
     };
 
+function admissionSettlementIsConsistent<T>(result: AdmissionResult<StoreResult<T>>): boolean {
+  const facts = result as {
+    status: string;
+    reason?: string;
+    durableMutation?: DurableMutation;
+    releaseSettlement: string;
+    recoveryRequired: boolean;
+  };
+  if (facts.status === "settled") {
+    if (facts.releaseSettlement !== "confirmed" || facts.recoveryRequired !== false || result.status !== "settled") {
+      return false;
+    }
+    return result.value.status === "ok" || (
+      result.value.durableMutation !== "unknown" && result.value.recoveryRequired !== true
+    );
+  }
+  if (facts.status === "failed") {
+    return (
+      (facts.reason === "repair_control_busy" && facts.releaseSettlement === "not_acquired" && facts.recoveryRequired === false) ||
+      (facts.reason === "repair_control_recovery_required" && facts.releaseSettlement === "existing_recovery_retained" && facts.recoveryRequired === true) ||
+      (facts.reason === "repair_control_admission_failed" && facts.releaseSettlement === "not_acquired" && facts.recoveryRequired === false)
+    );
+  }
+  if (facts.status === "retained") {
+    return facts.releaseSettlement === "retained_for_recovery" && facts.recoveryRequired === true;
+  }
+  if (facts.status === "ownership_lost") {
+    return facts.releaseSettlement === "ownership_lost" && facts.recoveryRequired === true;
+  }
+  if (facts.status === "release_unconfirmed") {
+    return facts.releaseSettlement === "unconfirmed" &&
+      facts.recoveryRequired === true &&
+      facts.durableMutation !== "unknown";
+  }
+  return (
+    facts.status === "retention_unconfirmed" &&
+    facts.releaseSettlement === "unconfirmed" &&
+    facts.recoveryRequired === true
+  );
+}
+
+function durableMutationFromAdmission<T>(result: AdmissionResult<StoreResult<T>>): DurableMutation {
+  if (result.status === "settled") return result.value.durableMutation ?? "not_committed";
+  if (result.status === "failed") return "not_committed";
+  return result.durableMutation;
+}
+
 export function settleRepairControlMutation<T>(
   result: AdmissionResult<StoreResult<T>>
 ): RepairControlMutationResult<T> {
+  if (!admissionSettlementIsConsistent(result)) {
+    return {
+      status: "failed",
+      reason: "repair_control_settlement_invalid",
+      message: "repair control admission settlement facts are contradictory",
+      durableMutation: durableMutationFromAdmission(result),
+      releaseSettlement: "unconfirmed",
+      recoveryRequired: true
+    };
+  }
   if (result.status === "settled") {
     if (result.value.status === "ok" && result.value.durableMutation === "committed") {
       return {

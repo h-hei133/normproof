@@ -340,6 +340,42 @@ describe("repair control composite initialization", () => {
     expect(JSON.parse(await readFile(markerPath, "utf8"))).toEqual(otherMarker);
   });
 
+  it("creates no durable records when admission creation fails", async () => {
+    const fixture = await createRepairControlFixture("run_initialize_admission_failure");
+    roots.push(fixture.workspace);
+    const loopId = createRepairControlLoopDefinition({
+      runId: fixture.runId,
+      initialGateId: fixture.decision.gateId,
+      initialGateDecisionId: fixture.decision.decisionId,
+      policy: basePolicy,
+      createdAt: "2026-07-12T04:00:00.000Z"
+    }).loopId;
+    const result = await initializeRepairControlLoopCommit({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      initialGateId: fixture.decision.gateId,
+      policy: basePolicy,
+      createdAt: "2026-07-12T04:00:00.000Z",
+      io: {
+        admission: {
+          writeExclusive: async () => { throw new Error("forced initialization admission failure"); }
+        }
+      }
+    });
+    expect(result).toMatchObject({
+      status: "failed",
+      reason: "repair_control_admission_failed",
+      message: "Error: forced initialization admission failure",
+      durableMutation: "not_committed",
+      releaseSettlement: "not_acquired",
+      recoveryRequired: false
+    });
+    expect(await snapshotRepairControlOwnedStorage({ runRoot: fixture.runRoot, loopId })).toMatchObject({
+      paths: [],
+      totalBytes: 0
+    });
+  });
+
   it("admits at most one composite initialization writer", async () => {
     const fixture = await createRepairControlFixture("run_initialize_race");
     roots.push(fixture.workspace);

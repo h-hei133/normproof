@@ -22,6 +22,7 @@ document records only the compact development line and the next bounded capabili
 | v2.10.5 | Generation and admission settlement closeout | completed |
 | v2.10.6 | Atomic round and settlement closeout | completed |
 | v2.10.7 | Durable boundary and CI closeout | completed |
+| v2.10.8 | Admission confirmation closeout | in progress |
 | v2.11 | Completion claim and proof preview | planned |
 | v2.12 | Final proof | planned |
 
@@ -88,9 +89,13 @@ the first, while future rounds cannot be created independently and terminal loop
 Complete initialization and complete generation-bound transition commit are the only mutation
 capabilities. Mutation outcome and marker release are separate structured facts. Recovery-required
 acquisition reports that the existing marker remains. An unknown mutation reports retained recovery
-only after the same acquisition token and recovery flag are confirmed; missing, unwritable, or
-ownership-changed markers remain explicitly unconfirmed or ownership-lost. Process-instance inspection
-distinguishes active, unavailable, abandoned, and reused process identities. Repair-round identity is
+only after a contained validated write-after-read confirms the loop identity, acquisition token,
+operational flag, and recovery flag. Missing, invalid, unreadable, or false-flag markers are unconfirmed;
+a changed loop or token is ownership-lost. Exclusive creation errors are classified by post-failure
+marker inspection: only a proven active holder is busy, a validated recovery condition requires recovery,
+and an absent or unclassifiable marker returns `repair_control_admission_failed`. Admission settlement is
+internal process control, not proof evidence. Process-instance inspection distinguishes active,
+unavailable, abandoned, and reused process identities. Repair-round identity is
 mandatory from repair preparation onward, and each durable field is justified only by transitions of
 its own round. Delivery-bound development identities are unsupported and rejected as
 `repair_round_delivery_identity_unsupported`; operators must archive or remove the old development run

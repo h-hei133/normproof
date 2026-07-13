@@ -14,6 +14,10 @@ type AdmissionRecord = {
   recoveryRequired: boolean;
 };
 
+type AdmissionInspection =
+  | { status: "absent" | "active" | "recovery_required" }
+  | { status: "invalid" | "inspection_failed"; message: string };
+
 export type AdmissionResult<T> =
   | { status: "settled"; value: T; releaseSettlement: "confirmed"; recoveryRequired: false }
   | {
@@ -37,10 +41,17 @@ export type AdmissionResult<T> =
     }
   | {
       status: "failed";
-      reason: "repair_control_busy" | "repair_control_recovery_required" | "repair_control_admission_failed";
+      reason: "repair_control_busy" | "repair_control_admission_failed";
       message: string;
-      releaseSettlement: "not_acquired" | "existing_recovery_retained";
-      recoveryRequired: boolean;
+      releaseSettlement: "not_acquired";
+      recoveryRequired: false;
+    }
+  | {
+      status: "failed";
+      reason: "repair_control_recovery_required";
+      message: string;
+      releaseSettlement: "existing_recovery_retained";
+      recoveryRequired: true;
     };
 
 export type RepairControlAdmissionIo = {
@@ -88,6 +99,35 @@ async function processStartIdentity(processId: number): Promise<string | null> {
   }
 }
 
+async function inspectAdmissionMarker(input: {
+  runRoot: string;
+  loopId: string;
+  io?: Pick<RepairControlAdmissionIo, "processStartIdentity">;
+}): Promise<AdmissionInspection> {
+  const marker = await readContainedValidatedJsonFile(
+    input.runRoot,
+    admissionPath(input.runRoot, input.loopId),
+    validateAdmissionRecord
+  );
+  if (marker.status === "missing") return { status: "absent" };
+  if (marker.status === "invalid") return { status: "invalid", message: marker.message };
+  if (marker.value.loopId !== input.loopId || marker.value.recoveryRequired) {
+    return { status: "recovery_required" };
+  }
+  let currentIdentity: string | null;
+  try {
+    currentIdentity = await (input.io?.processStartIdentity ?? processStartIdentity)(marker.value.holderProcessId);
+  } catch (error) {
+    return { status: "inspection_failed", message: String(error) };
+  }
+  if (
+    marker.value.holderProcessStartIdentity === null ||
+    currentIdentity === null ||
+    marker.value.holderProcessStartIdentity !== currentIdentity
+  ) return { status: "recovery_required" };
+  return { status: "active" };
+}
+
 async function markAdmissionRecovery(input: {
   runRoot: string;
   loopId: string;
@@ -111,6 +151,22 @@ async function markAdmissionRecovery(input: {
     );
   } catch (error) {
     return { status: "unconfirmed", message: String(error) };
+  }
+  const confirmed = await readContainedValidatedJsonFile(input.runRoot, path, validateAdmissionRecord);
+  if (confirmed.status === "missing") {
+    return { status: "unconfirmed", message: "repair control admission marker is missing after retention write" };
+  }
+  if (confirmed.status === "invalid") {
+    return { status: "unconfirmed", message: confirmed.message };
+  }
+  if (
+    confirmed.value.loopId !== input.loopId ||
+    confirmed.value.acquisitionToken !== input.acquisitionToken
+  ) {
+    return { status: "ownership_lost", message: "repair control admission marker ownership changed after retention write" };
+  }
+  if (!confirmed.value.operational || !confirmed.value.recoveryRequired) {
+    return { status: "unconfirmed", message: "repair control admission marker recovery flag was not confirmed" };
   }
   return { status: "confirmed" };
 }
@@ -146,21 +202,10 @@ export async function inspectRepairControlAdmission(input: {
   loopId: string;
   io?: Pick<RepairControlAdmissionIo, "processStartIdentity">;
 }): Promise<{ status: "absent" | "busy" | "recovery_required" }> {
-  const marker = await readContainedValidatedJsonFile(
-    input.runRoot,
-    admissionPath(input.runRoot, input.loopId),
-    validateAdmissionRecord
-  );
-  if (marker.status === "missing") return { status: "absent" };
-  if (marker.status === "invalid" || marker.value.loopId !== input.loopId) return { status: "recovery_required" };
-  if (marker.value.recoveryRequired) return { status: "recovery_required" };
-  const currentIdentity = await (input.io?.processStartIdentity ?? processStartIdentity)(marker.value.holderProcessId);
-  if (
-    marker.value.holderProcessStartIdentity === null ||
-    currentIdentity === null ||
-    marker.value.holderProcessStartIdentity !== currentIdentity
-  ) return { status: "recovery_required" };
-  return { status: "busy" };
+  const inspection = await inspectAdmissionMarker(input);
+  if (inspection.status === "absent") return { status: "absent" };
+  if (inspection.status === "active") return { status: "busy" };
+  return { status: "recovery_required" };
 }
 
 /** Serializes one loop's mutations and always returns an explicit release settlement. */
@@ -204,20 +249,30 @@ export async function withRepairControlAdmission<T>(input: {
   try {
     await (input.io?.writeExclusive ?? writeContainedJsonFileExclusive)(input.runRoot, path, marker);
   } catch (error) {
-    const raced = await inspectRepairControlAdmission({ runRoot: input.runRoot, loopId: input.loopId, io: input.io });
+    const creationError = String(error);
+    const raced = await inspectAdmissionMarker({ runRoot: input.runRoot, loopId: input.loopId, io: input.io });
+    if (raced.status === "active") {
+      return {
+        status: "failed",
+        reason: "repair_control_busy",
+        message: creationError,
+        releaseSettlement: "not_acquired",
+        recoveryRequired: false
+      };
+    }
     if (raced.status === "recovery_required") {
       return {
         status: "failed",
         reason: "repair_control_recovery_required",
-        message: "repair control admission marker requires manual recovery",
+        message: creationError,
         releaseSettlement: "existing_recovery_retained",
         recoveryRequired: true
       };
     }
     return {
       status: "failed",
-      reason: "repair_control_busy",
-      message: String(error),
+      reason: "repair_control_admission_failed",
+      message: creationError,
       releaseSettlement: "not_acquired",
       recoveryRequired: false
     };

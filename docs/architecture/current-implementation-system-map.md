@@ -145,9 +145,13 @@ preparation onward and cannot disappear during delivery, result intake, reconcil
 remains usable in later active rounds, a future round is created only by its entering transition, and
 terminal loops are immutable. Mutation outcome and admission release are explicitly settled as separate
 facts: complete initialization and complete transition commit are the only mutations; recovery-required
-acquisition reports the retained existing marker; an unknown mutation claims retention only after token
-and recovery-flag confirmation; missing or unwritable retention is unconfirmed; and ownership loss does
-not overwrite another marker. An active valid marker is busy, while unavailable, abandoned, malformed,
+acquisition reports the retained existing marker; an unknown mutation claims retention only after a
+contained validated write-after-read confirms loop identity, acquisition token, operational state, and
+the recovery flag. Missing, invalid, unreadable, or false-flag retention is unconfirmed, while a changed
+loop or token is ownership-lost and does not overwrite another marker. After exclusive creation fails,
+only a proven active marker is busy and a validated recovery condition requires recovery; an absent or
+unclassifiable marker returns `repair_control_admission_failed`. Admission settlement is internal process
+control, not proof evidence. An active valid marker is busy, while unavailable, abandoned, malformed,
 or reused process identity requires recovery. Delivery-bound development repair-round identities are
 rejected as `repair_round_delivery_identity_unsupported` and require the old development run to be
 archived or removed before reuse. Concurrency tests synchronize on acquired ownership instead of

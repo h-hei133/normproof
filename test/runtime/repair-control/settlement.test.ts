@@ -13,6 +13,11 @@ import {
   type RepairControlTransitionRecord
 } from "../../../src/runtime/repair-control/index.js";
 import { commitRepairControlTransitionCommit } from "../../../src/runtime/repair-control/commit.js";
+import type { AdmissionResult } from "../../../src/runtime/repair-control/admission.js";
+import {
+  settleRepairControlMutation,
+  type StoreResult
+} from "../../../src/runtime/repair-control/settlement.js";
 import { writeContainedJsonFileAtomic } from "../../../src/runtime/run-records/json-files.js";
 import { createActiveSecondRoundRepairControlLoop, createInitializedRepairControlLoop } from "./fixture.js";
 
@@ -57,6 +62,161 @@ function transition(input: {
 }
 
 describe("repair control mutation settlement", () => {
+  it("maps every valid admission settlement combination", () => {
+    const committed: StoreResult<string> = {
+      status: "ok",
+      record: "record",
+      path: "/record.json",
+      reused: false,
+      durableMutation: "committed"
+    };
+    const cases: Array<{
+      name: string;
+      input: AdmissionResult<StoreResult<string>>;
+      expected: Record<string, unknown>;
+    }> = [
+      {
+        name: "ordinary committed release",
+        input: { status: "settled", value: committed, releaseSettlement: "confirmed", recoveryRequired: false },
+        expected: { status: "ok", durableMutation: "committed", releaseSettlement: "confirmed", recoveryRequired: false }
+      },
+      {
+        name: "proven active holder",
+        input: { status: "failed", reason: "repair_control_busy", message: "busy", releaseSettlement: "not_acquired", recoveryRequired: false },
+        expected: { reason: "repair_control_busy", durableMutation: "not_committed", releaseSettlement: "not_acquired", recoveryRequired: false }
+      },
+      {
+        name: "existing recovery marker",
+        input: { status: "failed", reason: "repair_control_recovery_required", message: "recovery", releaseSettlement: "existing_recovery_retained", recoveryRequired: true },
+        expected: { reason: "repair_control_recovery_required", durableMutation: "not_committed", releaseSettlement: "existing_recovery_retained", recoveryRequired: true }
+      },
+      {
+        name: "admission I/O failure",
+        input: { status: "failed", reason: "repair_control_admission_failed", message: "I/O", releaseSettlement: "not_acquired", recoveryRequired: false },
+        expected: { reason: "repair_control_admission_failed", durableMutation: "not_committed", releaseSettlement: "not_acquired", recoveryRequired: false }
+      },
+      {
+        name: "confirmed recovery retention",
+        input: { status: "retained", durableMutation: "unknown", releaseSettlement: "retained_for_recovery", recoveryRequired: true, message: "retained" },
+        expected: { reason: "repair_control_recovery_required", durableMutation: "unknown", releaseSettlement: "retained_for_recovery", recoveryRequired: true }
+      },
+      {
+        name: "confirmed retention after committed mutation",
+        input: { status: "retained", durableMutation: "committed", releaseSettlement: "retained_for_recovery", recoveryRequired: true, message: "retained" },
+        expected: { reason: "repair_control_recovery_required", durableMutation: "committed", releaseSettlement: "retained_for_recovery", recoveryRequired: true }
+      },
+      {
+        name: "confirmed retention after non-committed mutation",
+        input: { status: "retained", durableMutation: "not_committed", releaseSettlement: "retained_for_recovery", recoveryRequired: true, message: "retained" },
+        expected: { reason: "repair_control_recovery_required", durableMutation: "not_committed", releaseSettlement: "retained_for_recovery", recoveryRequired: true }
+      },
+      {
+        name: "unconfirmed recovery retention",
+        input: { status: "retention_unconfirmed", durableMutation: "unknown", releaseSettlement: "unconfirmed", recoveryRequired: true, message: "unconfirmed" },
+        expected: { reason: "repair_control_recovery_retention_unconfirmed", durableMutation: "unknown", releaseSettlement: "unconfirmed", recoveryRequired: true }
+      },
+      {
+        name: "unconfirmed retention after committed mutation",
+        input: { status: "retention_unconfirmed", durableMutation: "committed", releaseSettlement: "unconfirmed", recoveryRequired: true, message: "unconfirmed" },
+        expected: { reason: "repair_control_recovery_retention_unconfirmed", durableMutation: "committed", releaseSettlement: "unconfirmed", recoveryRequired: true }
+      },
+      {
+        name: "unconfirmed retention after non-committed mutation",
+        input: { status: "retention_unconfirmed", durableMutation: "not_committed", releaseSettlement: "unconfirmed", recoveryRequired: true, message: "unconfirmed" },
+        expected: { reason: "repair_control_recovery_retention_unconfirmed", durableMutation: "not_committed", releaseSettlement: "unconfirmed", recoveryRequired: true }
+      },
+      {
+        name: "retention ownership loss",
+        input: { status: "ownership_lost", durableMutation: "unknown", releaseSettlement: "ownership_lost", recoveryRequired: true, message: "lost" },
+        expected: { reason: "repair_control_admission_ownership_lost", durableMutation: "unknown", releaseSettlement: "ownership_lost", recoveryRequired: true }
+      },
+      {
+        name: "ownership loss after committed mutation",
+        input: { status: "ownership_lost", durableMutation: "committed", releaseSettlement: "ownership_lost", recoveryRequired: true, message: "lost" },
+        expected: { reason: "repair_control_admission_ownership_lost", durableMutation: "committed", releaseSettlement: "ownership_lost", recoveryRequired: true }
+      },
+      {
+        name: "ownership loss after non-committed mutation",
+        input: { status: "ownership_lost", durableMutation: "not_committed", releaseSettlement: "ownership_lost", recoveryRequired: true, message: "lost" },
+        expected: { reason: "repair_control_admission_ownership_lost", durableMutation: "not_committed", releaseSettlement: "ownership_lost", recoveryRequired: true }
+      },
+      {
+        name: "committed mutation with unconfirmed release",
+        input: { status: "release_unconfirmed", durableMutation: "committed", releaseSettlement: "unconfirmed", recoveryRequired: true, message: "release" },
+        expected: { reason: "repair_control_release_unconfirmed", durableMutation: "committed", releaseSettlement: "unconfirmed", recoveryRequired: true }
+      },
+      {
+        name: "non-committed mutation with unconfirmed release",
+        input: { status: "release_unconfirmed", durableMutation: "not_committed", releaseSettlement: "unconfirmed", recoveryRequired: true, message: "release" },
+        expected: { reason: "repair_control_release_unconfirmed", durableMutation: "not_committed", releaseSettlement: "unconfirmed", recoveryRequired: true }
+      },
+      {
+        name: "committed failed mutation with confirmed release",
+        input: {
+          status: "settled",
+          value: { status: "failed", reason: "stored_failure", message: "failed", durableMutation: "committed" },
+          releaseSettlement: "confirmed",
+          recoveryRequired: false
+        },
+        expected: { reason: "stored_failure", durableMutation: "committed", releaseSettlement: "confirmed", recoveryRequired: false }
+      },
+      {
+        name: "non-committed failed mutation with confirmed release",
+        input: {
+          status: "settled",
+          value: { status: "failed", reason: "stored_failure", message: "failed", durableMutation: "not_committed" },
+          releaseSettlement: "confirmed",
+          recoveryRequired: false
+        },
+        expected: { reason: "stored_failure", durableMutation: "not_committed", releaseSettlement: "confirmed", recoveryRequired: false }
+      }
+    ];
+    for (const entry of cases) {
+      expect(settleRepairControlMutation(entry.input), entry.name).toMatchObject(entry.expected);
+    }
+  });
+
+  it("rejects contradictory admission settlement combinations", () => {
+    const invalid = [
+      { status: "failed", reason: "repair_control_busy", message: "invalid", releaseSettlement: "not_acquired", recoveryRequired: true },
+      { status: "failed", reason: "repair_control_recovery_required", message: "invalid", releaseSettlement: "existing_recovery_retained", recoveryRequired: false },
+      { status: "failed", reason: "repair_control_admission_failed", message: "invalid", releaseSettlement: "existing_recovery_retained", recoveryRequired: true },
+      { status: "retained", durableMutation: "unknown", releaseSettlement: "unconfirmed", recoveryRequired: true, message: "invalid" },
+      { status: "ownership_lost", durableMutation: "unknown", releaseSettlement: "retained_for_recovery", recoveryRequired: true, message: "invalid" },
+      { status: "retention_unconfirmed", durableMutation: "unknown", releaseSettlement: "confirmed", recoveryRequired: true, message: "invalid" },
+      { status: "release_unconfirmed", durableMutation: "committed", releaseSettlement: "unconfirmed", recoveryRequired: false, message: "invalid" },
+      { status: "release_unconfirmed", durableMutation: "unknown", releaseSettlement: "unconfirmed", recoveryRequired: true, message: "invalid" },
+      {
+        status: "settled",
+        value: { status: "failed", reason: "invalid", message: "invalid", durableMutation: "unknown" },
+        releaseSettlement: "confirmed",
+        recoveryRequired: false
+      },
+      {
+        status: "settled",
+        value: { status: "failed", reason: "invalid", message: "invalid", durableMutation: "committed", recoveryRequired: true },
+        releaseSettlement: "confirmed",
+        recoveryRequired: false
+      },
+      {
+        status: "settled",
+        value: { status: "ok", record: "record", path: "/record.json", reused: false, durableMutation: "committed" },
+        releaseSettlement: "confirmed",
+        recoveryRequired: true
+      }
+    ];
+    for (const input of invalid) {
+      expect(settleRepairControlMutation(
+        input as unknown as AdmissionResult<StoreResult<string>>
+      )).toMatchObject({
+        status: "failed",
+        reason: "repair_control_settlement_invalid",
+        releaseSettlement: "unconfirmed",
+        recoveryRequired: true
+      });
+    }
+  });
+
   it("retains admission when transition creation succeeds and head replacement fails", async () => {
     const fixture = await createInitializedRepairControlLoop("run_transition_head_partial", policy);
     roots.push(fixture.workspace);

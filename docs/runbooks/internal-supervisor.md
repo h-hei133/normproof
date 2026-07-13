@@ -159,10 +159,14 @@ packet and cannot be removed or replaced during delivery, result intake, reconci
 rounds. Later active rounds use the same
 lifecycle; future rounds cannot be created independently, and stopped or completion-candidate loops are
 immutable. Durable mutation and marker release are separate structured settlements. A partial write
-reports retained recovery only after the marker token and recovery flag are confirmed. A missing or
-unwritable marker is unconfirmed, and ownership loss never overwrites or removes the other marker.
-Recovery-required acquisition explicitly reports that the existing marker remains; active holders are
-busy, while unavailable, abandoned, malformed, or reused process identities require recovery. Complete
+reports retained recovery only after a contained validated write-after-read confirms the loop identity,
+marker token, operational flag, and recovery flag. A missing, invalid, unreadable, or false-flag marker is
+unconfirmed; a changed loop or token is ownership-lost and is never overwritten or removed. After
+exclusive creation fails, only a proven active marker is busy and a validated recovery condition requires
+recovery; an absent or unclassifiable marker returns `repair_control_admission_failed`. Admission
+settlement is internal process control, not proof evidence. Recovery-required acquisition explicitly
+reports that the existing marker remains; active holders are busy, while unavailable, abandoned,
+malformed, or reused process identities require recovery. Complete
 initialization and complete generation-bound transition commit are the only repair-control mutations.
 Delivery-bound development repair-round identities are intentionally unsupported and rejected with
 `repair_round_delivery_identity_unsupported`; archive or remove the old development run before reuse.

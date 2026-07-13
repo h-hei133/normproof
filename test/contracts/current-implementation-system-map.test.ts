@@ -82,6 +82,7 @@ describe("current implementation documentation lock", () => {
       "| v2.10.5 | Generation and admission settlement closeout | completed |",
       "| v2.10.6 | Atomic round and settlement closeout | completed |",
       "| v2.10.7 | Durable boundary and CI closeout | completed |",
+      "| v2.10.8 | Admission confirmation closeout | in progress |",
       "| v2.11 | Completion claim and proof preview | planned |",
       "| v2.12 | Final proof | planned |"
     ]) expect(plan).toContain(row);
@@ -106,7 +107,9 @@ describe("current implementation documentation lock", () => {
     expect(map).toContain("shared owned-storage snapshot");
     expect(map).toMatch(/only transitions\s+bound to that round justify its durable fields/);
     expect(map).toContain("repair_round_delivery_identity_unsupported");
-    expect(map).toContain("missing or unwritable retention is unconfirmed");
+    expect(map).toContain("contained validated write-after-read");
+    expect(map).toContain("repair_control_admission_failed");
+    expect(map).toMatch(/Admission settlement is internal process\s+control, not proof evidence/);
     expect(map).toMatch(/Concurrency tests synchronize on acquired ownership/);
     expect(map).toContain("improvement with no deterioration");
     expect(map).toContain("emits action intents from a pure transition function");
