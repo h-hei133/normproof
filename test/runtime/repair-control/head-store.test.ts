@@ -7,13 +7,12 @@ import {
   createRepairControlCommittedHead,
   createRepairControlTransitionRecord,
   restoreRepairControlLoop,
-  storeRepairControlCommittedHead,
-  storeRepairControlTransitionRecord,
   transitionRepairControl,
   type RepairControlCommittedHead,
   type RepairControlPolicy,
   type RepairControlTransitionRecord
 } from "../../../src/runtime/repair-control/index.js";
+import { storeRepairControlCommittedHead, storeRepairControlTransitionRecord } from "../../../src/runtime/repair-control/persistence.js";
 import { createInitializedRepairControlLoop } from "./fixture.js";
 
 const roots: string[] = [];
@@ -456,8 +455,28 @@ describe("repair control committed transition head", () => {
       storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: fixture.transition, expectedHeadHash: fixture.head.headHash })
     ]);
     expect([first.status, second.status].filter((status) => status === "ok")).toHaveLength(1);
-    expect([first, second].some((result) => result.status === "failed" && result.reason === "repair_control_busy")).toBe(true);
+    expect([first, second].some((result) => result.status === "failed" &&
+      ["repair_control_busy", "repair_control_recovery_required"].includes(result.reason))).toBe(true);
     expect(await readFile(fixture.transitionPath, "utf8")).toContain('"sequence": 1');
+  });
+
+  it("accepts at most one of two different transitions from one head", async () => {
+    const fixture = await appendFirst("run_head_concurrent_conflict");
+    const [stop, ownership] = await Promise.all([
+      appendTransition(fixture, fixture.transition, { type: "stop_requested" }, 2, policy),
+      appendTransition(fixture, fixture.transition, { type: "ownership_unconfirmed" }, 2, policy)
+    ]);
+    const results = await Promise.all([
+      storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: stop, expectedHeadHash: fixture.head.headHash }),
+      storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: ownership, expectedHeadHash: fixture.head.headHash })
+    ]);
+    expect(results.filter((result) => result.status === "ok")).toHaveLength(1);
+    expect(results.filter((result) => result.status === "failed")).toHaveLength(1);
+    expect(results.find((result) => result.status === "failed")).toMatchObject({
+      reason: expect.stringMatching(/repair_control_busy|committed_head_conflict/)
+    });
+    expect(await restoreRepairControlLoop({ runRoot: fixture.runRoot, runId: fixture.runId, loopId: fixture.definition.loopId }))
+      .toMatchObject({ status: "ok", restored: { transitions: { length: 2 }, state: { kind: "stopped" } } });
   });
 
   it("fails closed on an abandoned admission marker and releases its own marker after failure", async () => {

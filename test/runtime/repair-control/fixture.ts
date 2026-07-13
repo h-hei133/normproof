@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
@@ -16,21 +16,34 @@ import {
   storeRepairResult
 } from "../../../src/runtime/agent-reconciliation/index.js";
 import { AGENT_PROTOCOL_VERSION } from "../../../src/contracts/v2/agent-protocol/index.js";
-import { deriveTrustedGateDecision } from "../../../src/runtime/repair-control/index.js";
+import {
+  commitRepairControlTransition,
+  createRepairControlTransitionRecord,
+  deriveTrustedGateDecision,
+  hasSubstantiveGateProgress,
+  initializeRepairControlLoop,
+  transitionRepairControl,
+  type RepairControlCommittedHead,
+  type RepairControlCounters,
+  type RepairControlEvent,
+  type RepairControlTransitionRecord
+} from "../../../src/runtime/repair-control/index.js";
 import {
   EMPTY_REPAIR_CONTROL_COUNTERS,
   createRepairControlCommittedHead,
   createRepairControlLoopDefinition,
   deriveRoundStorageId,
-  storeRepairControlCommittedHead,
-  storeRepairControlInitialRoundRecord,
-  storeRepairControlLoopDefinition,
   type RepairControlPolicy,
   type RepairControlRoundRecord,
   type RepairControlState
 } from "../../../src/runtime/repair-control/index.js";
+import {
+  storeRepairControlCommittedHead,
+  storeRepairControlInitialRoundRecord,
+  storeRepairControlLoopDefinition
+} from "../../../src/runtime/repair-control/persistence.js";
 import { createStoredCheckpoint } from "../../../src/runtime/checkpoint/checkpoint-store.js";
-import { runAndStoreVerification } from "../../../src/runtime/verification/verification-store.js";
+import { loadStoredVerificationResults, runAndStoreVerification } from "../../../src/runtime/verification/verification-store.js";
 
 const execFileAsync = promisify(execFile);
 const MANIFEST_HASH = "a".repeat(64);
@@ -243,71 +256,97 @@ export async function createInitializedRepairControlLoop(
   policy: RepairControlPolicy
 ) {
   const fixture = await createRepairControlFixture(runId);
-  const definition = createRepairControlLoopDefinition({
+  const initialized = await initializeRepairControlLoop({
+    runRoot: fixture.runRoot,
     runId,
     initialGateId: fixture.decision.gateId,
-    initialGateDecisionId: fixture.decision.decisionId,
     policy,
     createdAt: "2026-07-12T04:00:00.000Z"
   });
-  const loop = await storeRepairControlLoopDefinition({
-    runRoot: fixture.runRoot,
-    record: definition
-  });
-  if (loop.status !== "ok") throw new Error(loop.message);
-  const roundStorageId = deriveRoundStorageId(definition.loopId, 1);
-  const round: RepairControlRoundRecord = {
-    roundStorageId,
-    loopId: definition.loopId,
-    runId,
-    roundNumber: 1,
-    sourceGateId: fixture.decision.gateId,
-    sourceGateDecisionId: fixture.decision.decisionId,
-    sourceGateEquivalenceFingerprint: fixture.decision.equivalenceFingerprint,
-    sourceSubstantiveProgressFingerprint: fixture.decision.substantiveProgressFingerprint,
-    repairRoundId: null,
-    repairPacketId: null,
-    deliveryId: null,
-    repairResultRecordId: null,
-    reconciliationId: null,
-    resultingGateId: null,
-    resultingGateDecisionId: null,
-    resultingGateEquivalenceFingerprint: null,
-    resultingSubstantiveProgressFingerprint: null,
-    workspaceDeltaContextHash: null,
-    verificationDurationDeltaMs: 0,
-    createdAt: "2026-07-12T04:00:01.000Z",
-    proofEvidence: false,
-    proofTruth: false,
-    finalizationAllowed: false
-  };
-  const storedRound = await storeRepairControlInitialRoundRecord({
-    runRoot: fixture.runRoot,
-    record: round
-  });
-  if (storedRound.status !== "ok") throw new Error(storedRound.message);
+  if (initialized.status !== "ok") throw new Error(initialized.message);
+  const { definition, round, head } = initialized.record;
   const initialState: RepairControlState = {
     kind: "initialized",
     loopId: definition.loopId,
-    roundStorageId,
+    roundStorageId: round.roundStorageId,
     roundNumber: 1,
     gateId: fixture.decision.gateId,
     gateDecisionId: fixture.decision.decisionId
   };
-  const head = createRepairControlCommittedHead({
-    loopId: definition.loopId,
-    runId,
-    latestCommittedSequence: 0,
-    latestTransitionHash: null,
-    state: initialState,
-    counters: EMPTY_REPAIR_CONTROL_COUNTERS,
-    updatedAt: "2026-07-12T04:00:02.000Z"
-  });
-  const storedHead = await storeRepairControlCommittedHead({
-    runRoot: fixture.runRoot,
-    record: head,
-    expectedHeadHash: null
-  });
-  if (storedHead.status !== "ok") throw new Error(storedHead.message);
   return { ...fixture, definition, round, initialState, head };
+}
+
+export async function createActiveSecondRoundRepairControlLoop(
+  runId: string,
+  policyInput: RepairControlPolicy | ((firstVerificationDurationMs: number) => RepairControlPolicy)
+) {
+  const fixture = await createReconciledRepairControlFixture(runId);
+  const verification = await loadStoredVerificationResults(fixture.runRoot, runId, { pointerValidation: "metadata" });
+  if (verification.status !== "ok") throw new Error(verification.message);
+  const verificationDurationDeltaMs = fixture.reconciliation.verificationRecordIds.reduce(
+    (total, recordId) => total + (verification.records.find((entry) => entry.meta.recordId === recordId)?.packet.durationMs ?? 0),
+    0
+  );
+  const policy = typeof policyInput === "function"
+    ? policyInput(verificationDurationDeltaMs)
+    : policyInput;
+  const initialized = await initializeRepairControlLoop({
+    runRoot: fixture.runRoot,
+    runId,
+    initialGateId: fixture.decision.gateId,
+    policy,
+    createdAt: "2026-07-12T04:00:00.000Z"
+  });
+  if (initialized.status !== "ok") throw new Error(initialized.message);
+  let state: RepairControlState = {
+    kind: "initialized",
+    loopId: initialized.record.definition.loopId,
+    roundStorageId: initialized.record.round.roundStorageId,
+    roundNumber: 1,
+    gateId: fixture.decision.gateId,
+    gateDecisionId: fixture.decision.decisionId
+  };
+  let counters: RepairControlCounters = { ...EMPTY_REPAIR_CONTROL_COUNTERS };
+  let sequence = 0;
+  const transitions: RepairControlTransitionRecord[] = [];
+  const expectedHeadHashes: string[] = [];
+  const events: RepairControlEvent[] = [
+    { type: "loop_started", gateId: fixture.decision.gateId, gateDecisionId: fixture.decision.decisionId },
+    ...(policy.approvalBoundary === "before_repair" ? [{ type: "approval_granted" as const }] : []),
+    { type: "repair_prepared", repairPacketId: fixture.repair.repairPacketId },
+    ...(policy.approvalBoundary === "before_delivery" ? [{ type: "approval_granted" as const }] : []),
+    { type: "delivery_settled", deliveryId: fixture.delivery.deliveryId, repairPacketId: fixture.repair.repairPacketId, outcome: "succeeded" },
+    { type: "repair_result_accepted", repairResultRecordId: fixture.result.meta.resultRecordId },
+    {
+      type: "reconciliation_settled",
+      reconciliationId: fixture.reconciliation.reconciliationId,
+      workflowOutcome: "needs_repair",
+      gateId: fixture.resultingDecision.gateId,
+      gateDecisionId: fixture.resultingDecision.decisionId,
+      gateEquivalenceFingerprint: fixture.resultingDecision.equivalenceFingerprint,
+      substantiveProgressFingerprint: fixture.resultingDecision.substantiveProgressFingerprint,
+      substantiveProgress: hasSubstantiveGateProgress(fixture.decision.semanticSnapshot, fixture.resultingDecision.semanticSnapshot),
+      verificationDurationDeltaMs
+    }
+  ];
+  for (const event of events) {
+    const result = transitionRepairControl({ state, event, policy, counters });
+    if (result.status !== "ok") throw new Error(result.message);
+    sequence += 1;
+    const record = createRepairControlTransitionRecord({
+      loopId: state.loopId, runId, sequence, previousState: state, event,
+      nextState: result.state, actionIntents: result.actionIntents, outcomes: result.outcomes,
+      counters: result.counters, stopReason: result.terminalReason,
+      createdAt: `2026-07-12T04:00:0${sequence}.000Z`
+    });
+    const head = JSON.parse(await readFile(`${fixture.runRoot}/repair-control/${state.loopId}/head.json`, "utf8")) as RepairControlCommittedHead;
+    expectedHeadHashes.push(head.headHash);
+    const stored = await commitRepairControlTransition({ runRoot: fixture.runRoot, record, expectedHeadHash: head.headHash });
+    if (stored.status !== "ok") throw new Error(stored.message);
+    transitions.push(record);
+    state = result.state;
+    counters = result.counters;
+  }
+  if (state.kind !== "needs_repair" || state.roundNumber !== 2) throw new Error("second repair round was not entered");
+  return { ...fixture, initialized: initialized.record, state, counters, sequence, policy, transitions, expectedHeadHashes };
 }

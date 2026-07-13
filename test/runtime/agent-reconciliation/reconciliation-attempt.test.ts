@@ -361,6 +361,12 @@ describe("deterministic repair round identity", () => {
     });
     expect(a).toBe(b);
     expect(a).toMatch(/^repair_round_[a-f0-9]{32}$/);
+    expect(deriveRepairRoundId({
+      runId: "run_round",
+      sourceGateId: "gate_abc",
+      repairPacketId: "repair_packet_1",
+      sourceDeliveryId: "delivery_2"
+    })).toBe(a);
     const other = deriveRepairRoundId({
       runId: "run_round",
       sourceGateId: "gate_xyz",

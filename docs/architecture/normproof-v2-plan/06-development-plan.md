@@ -20,6 +20,7 @@ document records only the compact development line and the next bounded capabili
 | v2.10.3 | Canonical measurement closeout | completed |
 | v2.10.4 | Storage admission atomicity closeout | completed |
 | v2.10.5 | Generation and admission settlement closeout | completed |
+| v2.10.6 | Atomic round and settlement closeout | completed |
 | v2.11 | Completion claim and proof preview | planned |
 | v2.12 | Final proof | planned |
 
@@ -79,9 +80,13 @@ reconciliation verification records, and the storage budget covers repair-contro
 Loop-scoped admission serializes storage calculation and mutation against the committed-head generation:
 reuse retains physical bytes, while creation and replacement use exact candidate bytes. Persistence and
 restoration share one owned-storage snapshot, and rejection occurs before durable mutation.
-Initial round creation is separate from generation-bound current-round mutation. Future rounds are
-committed only with their entering transition; admission release remains explicit and recovery-required
-marker state is distinct from active admission. Successful admitted mutations are restored immediately.
+Initialization is one admitted commit that creates the loop definition, initial round, and sequence-zero
+head under one exact storage calculation. Round fields are derived from canonical records and committed
+with their justifying generation-bound transition. A later active round supports the same lifecycle as
+the first, while future rounds cannot be created independently and terminal loops are immutable.
+Mutation outcome and marker release are separate structured facts. A partial write retains its marker
+for manual recovery; process-instance inspection distinguishes active and abandoned valid markers.
+Every ordinary successful commit releases admission and restores immediately.
 Substantive progress requires an
 improvement without deterioration. Action, workflow, and durable validation outcomes remain
 separate replayed semantics, including distinct unknown and partially-persisted delivery outcomes.

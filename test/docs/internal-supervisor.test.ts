@@ -122,6 +122,8 @@ describe("internal supervisor usage surface", () => {
     const runbook = await readText(RUNBOOK_PATH);
     expect(runbook).toContain("an explicit");
     expect(runbook).toContain("committed head");
+    expect(runbook).toContain("sequence-zero head as one admitted commit");
+    expect(runbook).toContain("retains its marker for manual recovery");
     expect(runbook).toContain("workspace-only change");
     expect(runbook).toContain("remain separate and replayed");
     expect(runbook).toContain("cannot roll backward");

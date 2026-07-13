@@ -1,0 +1,179 @@
+import { rm } from "node:fs/promises";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  createRepairControlCommittedHead,
+  createRepairControlLoopDefinition,
+  deriveRoundStorageId,
+  initializeRepairControlLoop,
+  restoreRepairControlLoop,
+  type RepairControlPolicy,
+  type RepairControlRoundRecord,
+  type RepairControlState
+} from "../../../src/runtime/repair-control/index.js";
+import { initializeRepairControlLoopRecords } from "../../../src/runtime/repair-control/persistence.js";
+import { serializedRecordByteSize, snapshotRepairControlOwnedStorage } from "../../../src/runtime/repair-control/measurements.js";
+import { writeContainedJsonFileExclusive } from "../../../src/runtime/run-records/json-files.js";
+import { createRepairControlFixture } from "./fixture.js";
+
+const roots: string[] = [];
+const basePolicy: RepairControlPolicy = {
+  maximumRounds: 3,
+  maximumElapsedMs: 60_000,
+  maximumVerificationDurationMs: 30_000,
+  maximumRepeatedGateDecisions: 3,
+  maximumConsecutiveNoProgressRounds: 3,
+  maximumStorageBytes: 1_000_000,
+  approvalBoundary: "never"
+};
+
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+function prospectiveBytes(input: {
+  runId: string;
+  gateId: string;
+  decisionId: string;
+  equivalenceFingerprint: string;
+  progressFingerprint: string;
+  policy: RepairControlPolicy;
+}) {
+  const createdAt = "2026-07-12T04:00:00.000Z";
+  const definition = createRepairControlLoopDefinition({
+    runId: input.runId,
+    initialGateId: input.gateId,
+    initialGateDecisionId: input.decisionId,
+    policy: input.policy,
+    createdAt
+  });
+  const roundStorageId = deriveRoundStorageId(definition.loopId, 1);
+  const round: RepairControlRoundRecord = {
+    roundStorageId, loopId: definition.loopId, runId: input.runId, roundNumber: 1,
+    sourceGateId: input.gateId, sourceGateDecisionId: input.decisionId,
+    sourceGateEquivalenceFingerprint: input.equivalenceFingerprint,
+    sourceSubstantiveProgressFingerprint: input.progressFingerprint,
+    repairRoundId: null, repairPacketId: null, deliveryId: null,
+    repairResultRecordId: null, reconciliationId: null,
+    resultingGateId: null, resultingGateDecisionId: null,
+    resultingGateEquivalenceFingerprint: null, resultingSubstantiveProgressFingerprint: null,
+    workspaceDeltaContextHash: null, verificationDurationDeltaMs: 0, createdAt,
+    proofEvidence: false, proofTruth: false, finalizationAllowed: false
+  };
+  const state: RepairControlState = {
+    kind: "initialized", loopId: definition.loopId, roundStorageId, roundNumber: 1,
+    gateId: input.gateId, gateDecisionId: input.decisionId
+  };
+  const head = createRepairControlCommittedHead({
+    loopId: definition.loopId, runId: input.runId, latestCommittedSequence: 0,
+    latestTransitionHash: null, state,
+    counters: {
+      roundsStarted: 0, verificationDurationMs: 0, repeatedGateDecisionCount: 0,
+      consecutiveNoProgressRounds: 0, latestGateEquivalenceFingerprint: null,
+      latestSubstantiveProgressFingerprint: null
+    },
+    updatedAt: createdAt
+  });
+  return serializedRecordByteSize(definition) + serializedRecordByteSize(round) + serializedRecordByteSize(head);
+}
+
+describe("repair control composite initialization", () => {
+  it("commits the complete sequence-zero layout and restores immediately", async () => {
+    const fixture = await createRepairControlFixture("run_initialize_complete");
+    roots.push(fixture.workspace);
+    const result = await initializeRepairControlLoop({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      initialGateId: fixture.decision.gateId,
+      policy: basePolicy,
+      createdAt: "2026-07-12T04:00:00.000Z"
+    });
+    expect(result).toMatchObject({ status: "ok", durableMutation: "committed", releaseSettlement: "confirmed", recoveryRequired: false });
+    if (result.status !== "ok") throw new Error(result.message);
+    expect(await restoreRepairControlLoop({ runRoot: fixture.runRoot, runId: fixture.runId, loopId: result.record.definition.loopId }))
+      .toMatchObject({ status: "ok", restored: { rounds: { length: 1 }, transitions: { length: 0 }, state: { kind: "initialized" } } });
+    expect(await initializeRepairControlLoop({
+      runRoot: fixture.runRoot, runId: fixture.runId, initialGateId: fixture.decision.gateId,
+      policy: basePolicy, createdAt: "2026-07-12T04:00:00.000Z"
+    })).toMatchObject({ status: "failed", reason: "repair_control_initialization_conflict", durableMutation: "not_committed" });
+  });
+
+  it("accepts the exact complete budget and rejects one byte less before writing", async () => {
+    for (const offset of [0, -1] as const) {
+      const fixture = await createRepairControlFixture(`run_initialize_boundary_${offset === 0 ? "exact" : "over"}`);
+      roots.push(fixture.workspace);
+      let budget = 2_000;
+      for (let index = 0; index < 8; index += 1) {
+        budget = prospectiveBytes({
+          runId: fixture.runId,
+          gateId: fixture.decision.gateId,
+          decisionId: fixture.decision.decisionId,
+          equivalenceFingerprint: fixture.decision.equivalenceFingerprint,
+          progressFingerprint: fixture.decision.substantiveProgressFingerprint,
+          policy: { ...basePolicy, maximumStorageBytes: budget }
+        });
+      }
+      const policy = { ...basePolicy, maximumStorageBytes: budget + offset };
+      const result = await initializeRepairControlLoop({
+        runRoot: fixture.runRoot, runId: fixture.runId, initialGateId: fixture.decision.gateId,
+        policy, createdAt: "2026-07-12T04:00:00.000Z"
+      });
+      if (offset === 0) {
+        expect(result).toMatchObject({ status: "ok" });
+        if (result.status !== "ok") throw new Error(result.message);
+        expect((await snapshotRepairControlOwnedStorage({ runRoot: fixture.runRoot, loopId: result.record.definition.loopId })).totalBytes).toBe(budget);
+      } else {
+        expect(result).toMatchObject({ status: "failed", reason: "storage_budget_reached", durableMutation: "not_committed", releaseSettlement: "confirmed" });
+        const definition = createRepairControlLoopDefinition({
+          runId: fixture.runId, initialGateId: fixture.decision.gateId,
+          initialGateDecisionId: fixture.decision.decisionId, policy,
+          createdAt: "2026-07-12T04:00:00.000Z"
+        });
+        expect((await snapshotRepairControlOwnedStorage({ runRoot: fixture.runRoot, loopId: definition.loopId })).totalBytes).toBe(0);
+      }
+    }
+  });
+
+  it("reports unknown and retains admission after the first initialization write", async () => {
+    const fixture = await createRepairControlFixture("run_initialize_partial");
+    roots.push(fixture.workspace);
+    let writes = 0;
+    const result = await initializeRepairControlLoopRecords({
+      runRoot: fixture.runRoot, runId: fixture.runId, initialGateId: fixture.decision.gateId,
+      policy: basePolicy, createdAt: "2026-07-12T04:00:00.000Z",
+      io: {
+        writeExclusive: async (...args) => {
+          writes += 1;
+          if (writes === 2) throw new Error("forced initialization write failure");
+          return writeContainedJsonFileExclusive(...args);
+        }
+      }
+    });
+    expect(result).toMatchObject({ status: "failed", durableMutation: "unknown", releaseSettlement: "retained_for_recovery", recoveryRequired: true });
+    const loopId = createRepairControlLoopDefinition({
+      runId: fixture.runId, initialGateId: fixture.decision.gateId,
+      initialGateDecisionId: fixture.decision.decisionId, policy: basePolicy,
+      createdAt: "2026-07-12T04:00:00.000Z"
+    }).loopId;
+    expect(await restoreRepairControlLoop({ runRoot: fixture.runRoot, runId: fixture.runId, loopId }))
+      .toMatchObject({ status: "failed", reason: "repair_control_recovery_required" });
+  });
+
+  it("admits at most one composite initialization writer", async () => {
+    const fixture = await createRepairControlFixture("run_initialize_race");
+    roots.push(fixture.workspace);
+    const input = {
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      initialGateId: fixture.decision.gateId,
+      policy: basePolicy,
+      createdAt: "2026-07-12T04:00:00.000Z"
+    };
+    const results = await Promise.all([initializeRepairControlLoop(input), initializeRepairControlLoop(input)]);
+    expect(results.filter((result) => result.status === "ok")).toHaveLength(1);
+    expect(results.filter((result) => result.status === "failed")).toHaveLength(1);
+    const committed = results.find((result) => result.status === "ok");
+    if (!committed || committed.status !== "ok") throw new Error("initialization race did not commit");
+    expect(await restoreRepairControlLoop({ runRoot: fixture.runRoot, runId: fixture.runId, loopId: committed.record.definition.loopId }))
+      .toMatchObject({ status: "ok" });
+  });
+});

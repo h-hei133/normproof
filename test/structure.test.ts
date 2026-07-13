@@ -497,8 +497,8 @@ describe("structure baseline", () => {
     expect(structure).toContain("src/runtime/repair-control");
     expect(structure).toContain("semantic identities, pure transitions, committed heads");
     expect(structure).toContain("loop-scoped storage admission");
-    expect(structure).toContain("contained persistence, and replay restoration");
-    expect(structure).toContain("`store.ts` preserves the stable storage facade");
+    expect(structure).toContain("complete initialization and transition commits");
+    expect(structure).toContain("`store.ts` exposes only composite initialization");
 
     const supervisorFiles = await trackedTsFiles("src/adapters/cli-supervisor");
     for (const file of supervisorFiles) {

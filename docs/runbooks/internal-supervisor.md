@@ -113,7 +113,8 @@ allowlisted verification selected by the verification plan (from the source gate
 metadata, instructions, and manifest requirements—never equating evidence ids with command ids
 permanently), builds a new gate when verification succeeds, and stores a reconciliation record.
 An internal deterministic **repair round identity** is derived from run id, the **repair-bound
-source Gate** id (never the latest Gate), repair packet id, and sent delivery id; mismatches
+source Gate** id (never the latest Gate) and repair packet id; later delivery and result bindings
+must preserve that identity, and mismatches
 reject before new checkpoint, verification, gate, or canonical reconciliation mutation. The
 verification plan includes that exact source Gate id in its deterministic hash. Late or
 superseded repair sources are rejected at intake. Every stored repair result, attempt, and
@@ -150,10 +151,14 @@ records. Storage accounting covers only repair-control loop, head, round, and tr
 Loop-scoped admission serializes each mutable write against the committed-head generation; reuse keeps
 actual physical bytes, while creation and replacement use exact candidate bytes. The same owned-storage
 snapshot is used before mutation and during restoration, so rejected writes leave durable records unchanged.
-Initial round creation is distinct from generation-bound updates, and a future round is committed only
-with its entering transition. Admission marker release has explicit settlement: an active valid marker
-is busy, a malformed marker requires manual recovery, and an unconfirmed release does not report an
-ordinary successful mutation. The supervisor does not restore or execute repair control state.
+Initialization creates the loop definition, first round, and sequence-zero head as one admitted commit.
+Canonical repair, delivery, result, reconciliation, Gate, workspace, and verification data derive every
+round field change inside its generation-bound transition commit. Later active rounds use the same
+lifecycle; future rounds cannot be created independently, and stopped or completion-candidate loops are
+immutable. Durable mutation and marker release are separate structured settlements. A partial write
+retains its marker for manual recovery; process-instance inspection distinguishes an active holder from
+an abandoned valid marker. Every ordinary successful commit restores immediately. The supervisor does
+not restore or execute repair control state.
 Required approval is a non-terminal pause: delivery settlement cannot bypass it,
 and approval advances once: the one approval transition advances to delivery-ready. A maximum-round stop remains in the
 active round. Unknown delivery remains ambiguous while partially persisted delivery is

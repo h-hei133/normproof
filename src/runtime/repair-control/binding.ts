@@ -31,13 +31,41 @@ import {
 import { transitionRepairControl } from "./transition.js";
 
 export type StoreResult<T> =
-  | { status: "ok"; record: T; path: string; reused: boolean }
+  | {
+      status: "ok";
+      record: T;
+      path: string;
+      reused: boolean;
+      durableMutation?: "committed";
+      releaseSettlement?: "confirmed";
+      recoveryRequired?: false;
+    }
   | {
       status: "failed";
       reason: string;
       message: string;
       durableMutation?: "committed" | "not_committed" | "unknown";
-      releaseSettlement?: "confirmed" | "unconfirmed" | "ownership_lost";
+      releaseSettlement?: "confirmed" | "unconfirmed" | "ownership_lost" | "retained_for_recovery";
+      recoveryRequired?: boolean;
+    };
+
+export type RepairControlMutationResult<T> =
+  | {
+      status: "ok";
+      record: T;
+      path: string;
+      reused: boolean;
+      durableMutation: "committed";
+      releaseSettlement: "confirmed";
+      recoveryRequired: false;
+    }
+  | {
+      status: "failed";
+      reason: string;
+      message: string;
+      durableMutation: "committed" | "not_committed" | "unknown";
+      releaseSettlement: "confirmed" | "unconfirmed" | "ownership_lost" | "retained_for_recovery";
+      recoveryRequired: boolean;
     };
 
 export function replayMatches(
@@ -123,8 +151,8 @@ function intentRoundMatches(
       return intent.repairResultRecordId === round.repairResultRecordId;
     case "request_approval":
       return intent.boundary === "before_repair"
-        ? round.repairPacketId === null
-        : round.repairPacketId !== null && round.deliveryId === null;
+        ? true
+        : round.repairPacketId !== null;
     case "stop":
       return true;
   }
@@ -171,8 +199,8 @@ function eventRoundMatches(
     }
     case "approval_requested":
       return event.boundary === "before_repair"
-        ? round.repairPacketId === null
-        : round.repairPacketId !== null && round.deliveryId === null;
+        ? true
+        : round.repairPacketId !== null;
     case "approval_granted":
     case "stop_requested":
     case "elapsed_limit_reached":
@@ -319,9 +347,7 @@ export function roundFieldsAreJustified(
     absentOrReferenced(round.resultingGateDecisionId, resultingDecisionIds) &&
     (round.repairRoundId === null ||
       (round.repairPacketId !== null &&
-        packetIds.has(round.repairPacketId) &&
-        round.deliveryId !== null &&
-        deliveryIds.has(round.deliveryId))) &&
+        packetIds.has(round.repairPacketId))) &&
     (round.workspaceDeltaContextHash === null || reconciliationJustified) &&
     (round.verificationDurationDeltaMs === 0 ||
       (round.reconciliationId !== null && reconciliationIds.has(round.reconciliationId)))
@@ -437,7 +463,6 @@ export async function validateRoundBindings(input: {
   }
   if (input.record.deliveryId === null) {
     if (
-      input.record.repairRoundId !== null ||
       input.record.repairResultRecordId !== null ||
       input.record.reconciliationId !== null
     ) {
@@ -446,6 +471,13 @@ export async function validateRoundBindings(input: {
         reason: "round_binding_incomplete",
         message: "canonical repair round, result, and reconciliation bindings require a delivery"
       };
+    }
+    if (input.record.repairRoundId !== deriveRepairRoundId({
+      runId: input.record.runId,
+      sourceGateId: input.record.sourceGateId,
+      repairPacketId: input.record.repairPacketId
+    })) {
+      return { status: "failed", reason: "repair_round_mismatch", message: "round canonical repair identity conflicts with its prepared packet" };
     }
     return { status: "ok" };
   }
@@ -471,7 +503,7 @@ export async function validateRoundBindings(input: {
     sourceDeliveryId: input.record.deliveryId
   });
   if (
-    (input.record.repairRoundId !== null || input.record.repairResultRecordId !== null) &&
+    input.record.repairResultRecordId !== null &&
     delivery.outcome !== "sent"
   ) {
     return {

@@ -25,19 +25,17 @@ export function deriveRepairRoundId(input: {
   runId: string;
   sourceGateId: string;
   repairPacketId: string;
-  sourceDeliveryId: string;
+  sourceDeliveryId?: string;
 }): string {
   const runId = requireCompactId(input.runId, "repairRound.runId");
   const sourceGateId = requireCompactId(input.sourceGateId, "repairRound.sourceGateId");
   const repairPacketId = requireCompactId(input.repairPacketId, "repairRound.repairPacketId");
-  const sourceDeliveryId = requireCompactId(input.sourceDeliveryId, "repairRound.sourceDeliveryId");
   const digest = createHash("sha256")
     .update(
       JSON.stringify({
         runId,
         sourceGateId,
-        repairPacketId,
-        sourceDeliveryId
+        repairPacketId
       })
     )
     .digest("hex")

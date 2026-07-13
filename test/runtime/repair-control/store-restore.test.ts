@@ -11,11 +11,6 @@ import {
   hasSubstantiveGateProgress,
   deriveRoundStorageId,
   restoreRepairControlLoop,
-  storeRepairControlLoopDefinition,
-  storeRepairControlCommittedHead,
-  storeRepairControlInitialRoundRecord,
-  storeRepairControlRoundRecord as storeRoundWithGeneration,
-  storeRepairControlTransitionRecord as storeTransitionWithGeneration,
   transitionRepairControl,
   validateRepairControlLoopDefinition,
   validateRepairControlRoundRecord,
@@ -27,6 +22,13 @@ import {
   type RepairControlState,
   type RepairControlTransitionRecord
 } from "../../../src/runtime/repair-control/index.js";
+import {
+  storeRepairControlLoopDefinition,
+  storeRepairControlCommittedHead,
+  storeRepairControlInitialRoundRecord,
+  storeRepairControlRoundRecord as storeRoundWithGeneration,
+  storeRepairControlTransitionRecord as storeTransitionWithGeneration
+} from "../../../src/runtime/repair-control/persistence.js";
 import {
   createBoundRepairControlFixture,
   createReconciledRepairControlFixture,

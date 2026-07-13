@@ -80,6 +80,7 @@ describe("current implementation documentation lock", () => {
       "| v2.10.3 | Canonical measurement closeout | completed |",
       "| v2.10.4 | Storage admission atomicity closeout | completed |",
       "| v2.10.5 | Generation and admission settlement closeout | completed |",
+      "| v2.10.6 | Atomic round and settlement closeout | completed |",
       "| v2.11 | Completion claim and proof preview | planned |",
       "| v2.12 | Final proof | planned |"
     ]) expect(plan).toContain(row);
@@ -92,6 +93,8 @@ describe("current implementation documentation lock", () => {
     expect(map).toContain("internal bounded repair control foundation");
     expect(map).toContain("append-only transition history by replay");
     expect(map).toContain("explicit committed head");
+    expect(map).toContain("creates the loop, first round, and sequence-zero head in one admitted commit");
+    expect(map).toContain("Every ordinary successful commit restores immediately");
     expect(map).toContain("unreferenced rounds");
     expect(map).toContain("workspace churn alone is not progress");
     expect(map).toContain("Accumulated counters are monotonic");

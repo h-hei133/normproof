@@ -67,32 +67,37 @@ export type RestoredRepairControlLoop = {
   counters: RepairControlTransitionRecord["counters"];
 };
 
-export async function restoreRepairControlLoop(input: {
+async function restoreRepairControlLoopInternal(input: {
   runRoot: string;
   runId: string;
   loopId: string;
-}): Promise<
+}, inspectAdmission: boolean): Promise<
   | { status: "ok"; restored: RestoredRepairControlLoop }
   | { status: "failed"; reason: string; message: string }
 > {
-  const admission = await inspectRepairControlAdmission({ runRoot: input.runRoot, loopId: input.loopId });
-  if (admission.status === "busy") {
-    return { status: "failed", reason: "repair_control_busy", message: "repair control admission is active" };
-  }
-  if (admission.status === "recovery_required") {
-    return { status: "failed", reason: "repair_control_recovery_required", message: "repair control admission requires manual recovery" };
+  if (inspectAdmission) {
+    const admission = await inspectRepairControlAdmission({ runRoot: input.runRoot, loopId: input.loopId });
+    if (admission.status === "busy") {
+      return { status: "failed", reason: "repair_control_busy", message: "repair control admission is active" };
+    }
+    if (admission.status === "recovery_required") {
+      return { status: "failed", reason: "repair_control_recovery_required", message: "repair control admission requires manual recovery" };
+    }
   }
   const root = loopRoot(input.runRoot, input.loopId);
   const rootEntries = await readDirectoryFiles(input.runRoot, root, ["rounds", "transitions"]);
   if (rootEntries.status !== "ok") return rootEntries;
-  if (!rootEntries.files.includes("head.json")) {
+  const rootFiles = inspectAdmission
+    ? rootEntries.files
+    : rootEntries.files.filter((name) => name !== ".admission.json");
+  if (!rootFiles.includes("head.json")) {
     return {
       status: "failed",
       reason: "committed_head_missing",
       message: "repair control loop committed head is missing"
     };
   }
-  if (JSON.stringify(rootEntries.files) !== JSON.stringify(["head.json", "loop.json"])) {
+  if (JSON.stringify(rootFiles) !== JSON.stringify(["head.json", "loop.json"])) {
     return {
       status: "failed",
       reason: "repair_control_layout_invalid",
@@ -389,4 +394,20 @@ export async function restoreRepairControlLoop(input: {
       counters
     }
   };
+}
+
+export function restoreRepairControlLoop(input: {
+  runRoot: string;
+  runId: string;
+  loopId: string;
+}) {
+  return restoreRepairControlLoopInternal(input, true);
+}
+
+export function restoreRepairControlLoopDuringAdmission(input: {
+  runRoot: string;
+  runId: string;
+  loopId: string;
+}) {
+  return restoreRepairControlLoopInternal(input, false);
 }

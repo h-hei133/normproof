@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, unlink, writeFile } from "node:fs/promise
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { withRepairControlAdmission } from "../../../src/runtime/repair-control/admission.js";
+import { inspectRepairControlAdmission, withRepairControlAdmission } from "../../../src/runtime/repair-control/admission.js";
 
 const roots: string[] = [];
 const loopId = "repair_loop_marker_test";
@@ -19,13 +19,17 @@ async function markerPath() {
   return { root, path };
 }
 
-function marker(token = "a".repeat(64)) {
+async function marker(token = "a".repeat(64), holderProcessId = process.pid) {
+  const stat = await readFile(`/proc/${holderProcessId}/stat`, "utf8").catch(() => null);
+  const closing = stat?.lastIndexOf(")") ?? -1;
   return {
     loopId,
     acquisitionToken: token,
-    holderProcessId: process.pid,
+    holderProcessId,
+    holderProcessStartIdentity: stat === null ? "missing" : stat.slice(closing + 2).trim().split(/\s+/)[19],
     acquiredAt: "2026-07-13T00:00:00.000Z",
-    operational: true
+    operational: true,
+    recoveryRequired: false
   };
 }
 
@@ -43,13 +47,18 @@ describe("repair control admission settlement", () => {
 
   it("distinguishes valid active and malformed abandoned markers", async () => {
     const busy = await markerPath();
-    await writeFile(busy.path, `${JSON.stringify(marker())}\n`);
+    await writeFile(busy.path, `${JSON.stringify(await marker())}\n`);
     expect(await withRepairControlAdmission({ runRoot: busy.root, loopId, mutate: async () => "never" }))
-      .toMatchObject({ status: "failed", reason: "repair_control_busy" });
+      .toMatchObject({ status: "failed", reason: process.platform === "linux" ? "repair_control_busy" : "repair_control_recovery_required" });
 
     const malformed = await markerPath();
     await writeFile(malformed.path, "{}\n");
     expect(await withRepairControlAdmission({ runRoot: malformed.root, loopId, mutate: async () => "never" }))
+      .toMatchObject({ status: "failed", reason: "repair_control_recovery_required" });
+
+    const abandoned = await markerPath();
+    await writeFile(abandoned.path, `${JSON.stringify({ ...(await marker()), holderProcessId: 2147483647 })}\n`);
+    expect(await withRepairControlAdmission({ runRoot: abandoned.root, loopId, mutate: async () => "never" }))
       .toMatchObject({ status: "failed", reason: "repair_control_recovery_required" });
   });
 
@@ -72,12 +81,14 @@ describe("repair control admission settlement", () => {
       runRoot: fixture.root,
       loopId,
       mutate: async () => {
-        await writeFile(fixture.path, `${JSON.stringify(marker("b".repeat(64)))}\n`);
+        await writeFile(fixture.path, `${JSON.stringify(await marker("b".repeat(64)))}\n`);
         return "committed";
-      }
+      },
+      durableMutation: () => "committed"
     });
     expect(result).toMatchObject({ status: "ownership_lost", value: "committed", releaseSettlement: "ownership_lost" });
-    expect(JSON.parse(await readFile(fixture.path, "utf8"))).toMatchObject({ acquisitionToken: "b".repeat(64) });
+    expect(JSON.parse(await readFile(fixture.path, "utf8"))).toMatchObject({ acquisitionToken: "b".repeat(64), recoveryRequired: true });
+    expect(await inspectRepairControlAdmission({ runRoot: fixture.root, loopId })).toEqual({ status: "recovery_required" });
   });
 
   it("allows exactly one concurrent holder", async () => {
@@ -94,7 +105,54 @@ describe("repair control admission settlement", () => {
     await acquired;
     const second = await withRepairControlAdmission({ runRoot: fixture.root, loopId, mutate: async () => "second" });
     release?.();
-    expect(second).toMatchObject({ status: "failed", reason: "repair_control_busy" });
+    expect(second).toMatchObject({ status: "failed", reason: process.platform === "linux" ? "repair_control_busy" : "repair_control_recovery_required" });
     expect(await first).toMatchObject({ status: "settled", value: "first" });
+  });
+
+  it("retains an unknown mutation marker for manual recovery", async () => {
+    const fixture = await markerPath();
+    const result = await withRepairControlAdmission({
+      runRoot: fixture.root,
+      loopId,
+      mutate: async () => ({ durableMutation: "unknown" as const }),
+      durableMutation: (value) => value.durableMutation
+    });
+    expect(result).toMatchObject({ status: "retained", releaseSettlement: "retained_for_recovery" });
+    expect(JSON.parse(await readFile(fixture.path, "utf8"))).toMatchObject({ recoveryRequired: true });
+    expect(await inspectRepairControlAdmission({ runRoot: fixture.root, loopId })).toEqual({ status: "recovery_required" });
+    expect(await withRepairControlAdmission({ runRoot: fixture.root, loopId, mutate: async () => "never" }))
+      .toMatchObject({ status: "failed", reason: "repair_control_recovery_required" });
+  });
+
+  it("treats an uncaught mutation exception as unknown and preserves its message", async () => {
+    const fixture = await markerPath();
+    const result = await withRepairControlAdmission({
+      runRoot: fixture.root,
+      loopId,
+      mutate: async () => { throw new Error("forced admitted mutation exception"); }
+    });
+    expect(result).toMatchObject({
+      status: "retained",
+      releaseSettlement: "retained_for_recovery",
+      message: "Error: forced admitted mutation exception"
+    });
+    expect(JSON.parse(await readFile(fixture.path, "utf8"))).toMatchObject({ recoveryRequired: true });
+  });
+
+  it("settles from explicit durable mutation rather than operation status", async () => {
+    const fixture = await markerPath();
+    const result = await withRepairControlAdmission({
+      runRoot: fixture.root,
+      loopId,
+      mutate: async () => ({ status: "failed" as const, durableMutation: "committed" as const }),
+      durableMutation: (value) => value.durableMutation,
+      io: { remove: async () => { throw new Error("forced explicit-settlement release failure"); } }
+    });
+    expect(result).toMatchObject({
+      status: "release_unconfirmed",
+      value: { status: "failed", durableMutation: "committed" },
+      releaseSettlement: "unconfirmed"
+    });
+    expect(JSON.parse(await readFile(fixture.path, "utf8"))).toMatchObject({ recoveryRequired: true });
   });
 });
