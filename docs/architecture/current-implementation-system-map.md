@@ -157,6 +157,7 @@ failure is this invocation's uncertain acquisition: confirmed retention uses
 `acquisition_recovery_unconfirmed` and require recovery. Ownership changes during that retention use
 `repair_control_admission_ownership_lost` with `ownership_lost`; process identity acquisition failure
 before marker creation returns `repair_control_admission_failed` without invoking the writer or mutation.
+Creation, inspection, and retention errors remain separately visible in the admission result.
 An active valid marker is busy, while unavailable, abandoned, malformed,
 or reused process identity requires recovery. Delivery-bound development repair-round identities are
 rejected as `repair_round_delivery_identity_unsupported` and require the old development run to be

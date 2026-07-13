@@ -95,6 +95,7 @@ describe("current implementation documentation lock", () => {
     expect(plan).toContain("Busy requires a proven different-token active holder");
     expect(plan).toContain("acquisition_recovery_retained");
     expect(plan).toContain("acquisition_recovery_unconfirmed");
+    expect(plan).toContain("Creation, inspection, and retention errors remain separately visible");
     expect(plan).toContain("Read-only supervisor integration remains unimplemented");
     expect(map).toContain("internal bounded repair control foundation");
     expect(map).toContain("append-only transition history by replay");
@@ -116,6 +117,7 @@ describe("current implementation documentation lock", () => {
     expect(map).toContain("Busy requires a proven different-token active holder");
     expect(map).toContain("acquisition_recovery_retained");
     expect(map).toContain("acquisition_recovery_unconfirmed");
+    expect(map).toContain("Creation, inspection, and retention errors remain separately visible");
     expect(map).toContain("Read-only supervisor integration remains unimplemented");
     expect(map).toMatch(/Admission settlement is internal process\s+control, not proof evidence/);
     expect(map).toMatch(/Concurrency tests synchronize on acquired ownership/);

@@ -128,6 +128,7 @@ describe("internal supervisor usage surface", () => {
     expect(runbook).toContain("Busy requires a proven different-token active holder");
     expect(runbook).toContain("acquisition_recovery_retained");
     expect(runbook).toContain("acquisition_recovery_unconfirmed");
+    expect(runbook).toContain("Creation, inspection, and retention errors remain separately visible");
     expect(runbook).toContain("Read-only supervisor integration remains unimplemented");
     expect(runbook).toMatch(/Admission\s+settlement is internal process control, not proof evidence/);
     expect(runbook).toContain("repair_round_delivery_identity_unsupported");

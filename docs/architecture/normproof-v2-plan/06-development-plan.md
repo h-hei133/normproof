@@ -100,6 +100,7 @@ same-token creation failure is this invocation's uncertain acquisition: confirme
 `acquisition_recovery_unconfirmed` and require recovery. Ownership changes during that retention use
 `repair_control_admission_ownership_lost` with `ownership_lost`; process identity acquisition failure
 before marker creation returns `repair_control_admission_failed` without invoking the writer or mutation.
+Creation, inspection, and retention errors remain separately visible in the admission result.
 Process-instance inspection distinguishes active,
 unavailable, abandoned, and reused process identities. Repair-round identity is
 mandatory from repair preparation onward, and each durable field is justified only by transitions of
