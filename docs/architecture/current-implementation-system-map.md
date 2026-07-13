@@ -128,8 +128,15 @@ Gate equivalence and substantive progress; workspace churn alone is not progress
 executed. Accumulated counters are monotonic and reconciliation accounting uses explicit deltas.
 Each retained state is reachable from initialization; before-delivery approval advances once into
 delivery-ready state, so another approval cannot emit a duplicate send intent. The manual workflow
-still stops without creating or sending another repair packet;
-automatic bounded advancement remains unimplemented.
+still stops without creating or sending another repair packet; automatic bounded advancement remains unimplemented.
+Required approval cannot be bypassed by delivery settlement: approval pauses are
+non-terminal, advance once to delivery-ready, and only that state accepts delivery settlement. A
+maximum-round stop remains bound to its active durable round. Elapsed time is recomputed from
+repair-control timestamps; verification duration derives from bound reconciliation verification
+records; and the storage budget covers only repair-control loop, head, round, and transition
+records. Semantic progress requires an improvement with no deterioration in Gate status or
+unresolved and failed semantic dimensions. Unknown delivery remains ambiguous, whereas partially
+persisted delivery is durable-state-invalid.
 
 ## Compatibility surfaces
 

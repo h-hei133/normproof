@@ -545,6 +545,39 @@ export function validateRepairControlTransitionRecord(
   if (base.nextStateId !== deriveRepairControlStateId(nextState)) {
     throw new Error("next state identity mismatch");
   }
+  if (nextState.kind === "stopped") {
+    if (stopReason === null || stopReason !== nextState.reason) {
+      throw new Error("stopped transition requires its matching stop reason");
+    }
+    const stopIntents = actionIntents.filter((intent) => intent.type === "stop");
+    if (stopIntents.length !== 1 || stopIntents[0]!.reason !== stopReason) {
+      throw new Error("stopped transition requires one matching stop intent");
+    }
+  } else if (stopReason !== null) {
+    throw new Error("non-stopped transition must not contain a stop reason");
+  }
+  if (nextState.kind === "approval_required") {
+    if (outcomes.workflow !== "approval_required" || stopReason !== null) {
+      throw new Error("approval-required transition is a non-terminal workflow pause");
+    }
+  }
+  if (event.type === "reconciliation_settled" &&
+    (event.workflowOutcome === "blocked" || event.workflowOutcome === "failed") &&
+    outcomes.workflow !== event.workflowOutcome
+  ) {
+    throw new Error("reconciliation workflow outcome must be preserved independently of stopped state");
+  }
+  if (event.type === "delivery_settled") {
+    if (event.outcome === "unknown" && stopReason !== "ambiguous_delivery") {
+      throw new Error("unknown delivery must stop as ambiguous delivery");
+    }
+    if (event.outcome === "partially_persisted" && stopReason !== "durable_state_invalid") {
+      throw new Error("partially persisted delivery must stop as durable-state-invalid");
+    }
+    if (event.outcome === "succeeded" && outcomes.durableValidation !== "valid") {
+      throw new Error("succeeded delivery requires valid durable validation");
+    }
+  }
   const transitionHash = requireHash(
     obj.transitionHash,
     "RepairControlTransitionRecord.transitionHash"

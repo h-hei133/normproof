@@ -296,7 +296,8 @@ describe("pure repair control transitions", () => {
     expect(result).toMatchObject({
       state: { kind: "approval_required", reason: "before_repair" },
       actionIntents: [{ type: "request_approval" }],
-      terminalReason: "approval_required"
+      terminalReason: null,
+      outcomes: { workflow: "approval_required" }
     });
 
     const needsRepair: RepairControlState = { ...initial, kind: "needs_repair", repairPacketId: null };
@@ -314,9 +315,18 @@ describe("pure repair control transitions", () => {
         repairPacketId: "repair_approval"
       },
       actionIntents: [{ type: "request_approval", boundary: "before_delivery" }],
-      terminalReason: "approval_required"
+      terminalReason: null,
+      outcomes: { workflow: "approval_required" }
     });
     if (beforeDelivery.status !== "ok") return;
+    expect(
+      transition(beforeDelivery.state, {
+        type: "delivery_settled",
+        deliveryId: "delivery_unapproved",
+        repairPacketId: "repair_approval",
+        outcome: "succeeded"
+      }, beforeDelivery.counters)
+    ).toMatchObject({ status: "failed", reason: "invalid_transition" });
     const granted = transition(beforeDelivery.state, { type: "approval_granted" }, beforeDelivery.counters);
     expect(granted).toMatchObject({
       status: "ok",
@@ -340,6 +350,70 @@ describe("pure repair control transitions", () => {
         granted.counters
       )
     ).toMatchObject({ status: "ok", state: { kind: "waiting_for_result" } });
+  });
+
+  it("allows approval only at the immutable policy boundary", () => {
+    const needsRepair: RepairControlState = { ...initial, kind: "needs_repair", repairPacketId: null };
+    expect(
+      transition(needsRepair, { type: "approval_requested", boundary: "before_repair" })
+    ).toMatchObject({ status: "failed", reason: "invalid_transition" });
+    expect(
+      transition(needsRepair, { type: "approval_requested", boundary: "before_delivery" }, EMPTY_REPAIR_CONTROL_COUNTERS, {
+        ...policy,
+        approvalBoundary: "before_repair"
+      })
+    ).toMatchObject({ status: "failed", reason: "invalid_transition" });
+  });
+
+  it("keeps a maximum-round reconciliation stop in its active durable round", () => {
+    const state: RepairControlState = {
+      kind: "reconciliation_required",
+      loopId,
+      roundStorageId: initial.roundStorageId,
+      roundNumber: 1,
+      repairResultRecordId: "result_maximum_round"
+    };
+    const result = transition(state, {
+      type: "reconciliation_settled",
+      reconciliationId: "reconciliation_maximum_round",
+      workflowOutcome: "needs_repair",
+      gateId: "gate_next",
+      gateDecisionId,
+      gateEquivalenceFingerprint: equivalenceFingerprint,
+      substantiveProgressFingerprint: progressFingerprint,
+      substantiveProgress: true,
+      verificationDurationDeltaMs: 0,
+      storageDeltaBytes: 0
+    }, { ...EMPTY_REPAIR_CONTROL_COUNTERS, roundsStarted: policy.maximumRounds });
+    expect(result).toMatchObject({
+      status: "ok",
+      state: {
+        kind: "stopped",
+        roundStorageId: state.roundStorageId,
+        roundNumber: state.roundNumber,
+        reason: "maximum_rounds_reached"
+      },
+      actionIntents: [{ type: "stop", roundStorageId: state.roundStorageId, reason: "maximum_rounds_reached" }]
+    });
+  });
+
+  it("keeps partial persistence distinct from ambiguous delivery", () => {
+    const ready: RepairControlState = {
+      kind: "delivery_ready",
+      loopId,
+      roundStorageId: initial.roundStorageId,
+      roundNumber: 1,
+      repairPacketId: "repair_partial"
+    };
+    expect(transition(ready, {
+      type: "delivery_settled",
+      deliveryId: "delivery_partial",
+      repairPacketId: "repair_partial",
+      outcome: "partially_persisted"
+    })).toMatchObject({
+      state: { kind: "stopped", reason: "durable_state_invalid" },
+      outcomes: { action: "partially_persisted", durableValidation: "invalid", workflow: "stopped" }
+    });
   });
 
   it("accepts a deterministic stop from every non-terminal state", () => {
@@ -574,7 +648,7 @@ describe("pure repair control transitions", () => {
     expect(transition(state, event, { ...EMPTY_REPAIR_CONTROL_COUNTERS, verificationDurationMs: 94 })).toMatchObject({
       state: { kind: "stopped", reason: "maximum_verification_time_reached" }
     });
-    expect(transition(state, event, { ...EMPTY_REPAIR_CONTROL_COUNTERS, storageBytes: 994 })).toMatchObject({
+    expect(transition(state, { type: "storage_bound_reached", storageBytes: 1_000 }, { ...EMPTY_REPAIR_CONTROL_COUNTERS, storageBytes: 994 })).toMatchObject({
       state: { kind: "stopped", reason: "storage_budget_reached" }
     });
     for (const workflowOutcome of ["blocked", "failed"] as const) {

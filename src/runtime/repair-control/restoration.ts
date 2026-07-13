@@ -1,0 +1,369 @@
+import { readdir, stat } from "node:fs/promises";
+import { readContainedValidatedJsonFile } from "../run-records/json-files.js";
+import { assertPhysicalPathContained, resolveContainedRecordPath } from "../run-records/record-paths.js";
+import { deriveRoundStorageId, deriveTrustedGateDecision } from "./identity.js";
+import { EMPTY_REPAIR_CONTROL_COUNTERS, type RepairControlState } from "./model.js";
+import {
+  deriveRepairControlCountersHash,
+  deriveRepairControlStateId,
+  validateRepairControlCommittedHead,
+  validateRepairControlLoopDefinition,
+  validateRepairControlRoundRecord,
+  validateRepairControlTransitionRecord,
+  type RepairControlLoopDefinition,
+  type RepairControlRoundRecord,
+  type RepairControlTransitionRecord
+} from "./records.js";
+import {
+  replayMatches,
+  roundFieldsAreJustified,
+  transitionRoundBindingsMatch,
+  validateRoundBindings
+} from "./binding.js";
+import { loopRoot, loopPath, headPath, roundPath, transitionPath } from "./persistence.js";
+import { transitionRepairControl } from "./transition.js";
+
+async function readDirectoryFiles(
+  runRoot: string,
+  directory: string,
+  allowedDirectories: string[] = []
+): Promise<{ status: "ok"; files: string[] } | { status: "failed"; reason: string; message: string }> {
+  let entries;
+  try {
+    await assertPhysicalPathContained(runRoot, directory);
+    entries = await readdir(directory, { withFileTypes: true });
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") {
+      return { status: "ok", files: [] };
+    }
+    return { status: "failed", reason: "repair_control_layout_invalid", message: String(error) };
+  }
+  if (
+    entries.some(
+      (entry) =>
+        !(entry.isFile() && entry.name.endsWith(".json")) &&
+        !(entry.isDirectory() && allowedDirectories.includes(entry.name))
+    )
+  ) {
+    return {
+      status: "failed",
+      reason: "repair_control_layout_invalid",
+      message: "repair control directory layout is invalid"
+    };
+  }
+  return {
+    status: "ok",
+    files: entries.filter((entry) => entry.isFile()).map((entry) => entry.name).sort()
+  };
+}
+
+export type RestoredRepairControlLoop = {
+  definition: RepairControlLoopDefinition;
+  rounds: RepairControlRoundRecord[];
+  transitions: RepairControlTransitionRecord[];
+  state: RepairControlTransitionRecord["nextState"];
+  counters: RepairControlTransitionRecord["counters"];
+};
+
+export async function restoreRepairControlLoop(input: {
+  runRoot: string;
+  runId: string;
+  loopId: string;
+}): Promise<
+  | { status: "ok"; restored: RestoredRepairControlLoop }
+  | { status: "failed"; reason: string; message: string }
+> {
+  const root = loopRoot(input.runRoot, input.loopId);
+  const rootEntries = await readDirectoryFiles(input.runRoot, root, ["rounds", "transitions"]);
+  if (rootEntries.status !== "ok") return rootEntries;
+  if (!rootEntries.files.includes("head.json")) {
+    return {
+      status: "failed",
+      reason: "committed_head_missing",
+      message: "repair control loop committed head is missing"
+    };
+  }
+  if (JSON.stringify(rootEntries.files) !== JSON.stringify(["head.json", "loop.json"])) {
+    return {
+      status: "failed",
+      reason: "repair_control_layout_invalid",
+      message: "loop directory must contain exactly head.json, loop.json, and bounded record directories"
+    };
+  }
+  const loopRead = await readContainedValidatedJsonFile(
+    input.runRoot,
+    loopPath(input.runRoot, input.loopId),
+    validateRepairControlLoopDefinition
+  );
+  if (loopRead.status !== "ok") {
+    return {
+      status: "failed",
+      reason: "loop_definition_invalid",
+      message: loopRead.status === "invalid" ? loopRead.message : "loop definition is missing"
+    };
+  }
+  const definition = loopRead.value;
+  if (definition.runId !== input.runId || definition.loopId !== input.loopId) {
+    return {
+      status: "failed",
+      reason: "loop_definition_mismatch",
+      message: "loop definition belongs to another run or identity"
+    };
+  }
+  const initialDecision = await deriveTrustedGateDecision({
+    runRoot: input.runRoot,
+    runId: input.runId,
+    gateId: definition.initialGateId
+  });
+  if (initialDecision.status !== "ok") return initialDecision;
+  if (initialDecision.decision.decisionId !== definition.initialGateDecisionId) {
+    return {
+      status: "failed",
+      reason: "gate_decision_mismatch",
+      message: "initial Gate decision identity changed"
+    };
+  }
+
+  const roundDirectory = resolveContainedRecordPath(root, "rounds");
+  const roundFiles = await readDirectoryFiles(input.runRoot, roundDirectory);
+  if (roundFiles.status !== "ok") return roundFiles;
+  const rounds: RepairControlRoundRecord[] = [];
+  for (const name of roundFiles.files) {
+    const path = resolveContainedRecordPath(roundDirectory, name);
+    const read = await readContainedValidatedJsonFile(
+      input.runRoot,
+      path,
+      validateRepairControlRoundRecord
+    );
+    if (read.status !== "ok" || name !== `${read.value?.roundStorageId}.json`) {
+      return {
+        status: "failed",
+        reason: "round_record_invalid",
+        message: read.status === "invalid" ? read.message : "round record is missing or misnamed"
+      };
+    }
+    if (read.value.loopId !== input.loopId || read.value.runId !== input.runId) {
+      return {
+        status: "failed",
+        reason: "round_record_mismatch",
+        message: "round record belongs to another loop or run"
+      };
+    }
+    const binding = await validateRoundBindings({ runRoot: input.runRoot, record: read.value });
+    if (binding.status !== "ok") return binding;
+    rounds.push(read.value);
+  }
+  rounds.sort((a, b) => a.roundNumber - b.roundNumber);
+  for (let index = 0; index < rounds.length; index += 1) {
+    if (rounds[index]!.roundNumber !== index + 1) {
+      return {
+        status: "failed",
+        reason: "round_sequence_invalid",
+        message: "round numbers are not continuous"
+      };
+    }
+    if (index > 0) {
+      const prior = rounds[index - 1]!;
+      const current = rounds[index]!;
+      if (
+        prior.resultingGateId !== current.sourceGateId ||
+        prior.resultingGateDecisionId !== current.sourceGateDecisionId
+      ) {
+        return {
+          status: "failed",
+          reason: "round_sequence_invalid",
+          message: "round source Gate does not continue the prior resulting Gate"
+        };
+      }
+    }
+  }
+  const firstRound = rounds[0];
+  if (
+    !firstRound ||
+    firstRound.sourceGateId !== definition.initialGateId ||
+    firstRound.sourceGateDecisionId !== definition.initialGateDecisionId
+  ) {
+    return {
+      status: "failed",
+      reason: "round_sequence_invalid",
+      message: "first durable round is missing or not bound to the loop definition"
+    };
+  }
+  const initializedState: RepairControlState = {
+    kind: "initialized",
+    loopId: definition.loopId,
+    roundStorageId: firstRound.roundStorageId,
+    roundNumber: firstRound.roundNumber,
+    gateId: definition.initialGateId,
+    gateDecisionId: definition.initialGateDecisionId
+  };
+  const headRead = await readContainedValidatedJsonFile(
+    input.runRoot,
+    headPath(input.runRoot, input.loopId),
+    validateRepairControlCommittedHead
+  );
+  if (
+    headRead.status !== "ok" ||
+    headRead.value.loopId !== input.loopId ||
+    headRead.value.runId !== input.runId
+  ) {
+    return {
+      status: "failed",
+      reason: "committed_head_invalid",
+      message: headRead.status === "invalid" ? headRead.message : "committed head is missing"
+    };
+  }
+  const head = headRead.value;
+
+  const transitionDirectory = resolveContainedRecordPath(root, "transitions");
+  const transitionFiles = await readDirectoryFiles(input.runRoot, transitionDirectory);
+  if (transitionFiles.status !== "ok") return transitionFiles;
+  if (transitionFiles.files.length !== head.latestCommittedSequence) {
+    return {
+      status: "failed",
+      reason: "committed_head_history_mismatch",
+      message: "committed head sequence does not match stored transition history"
+    };
+  }
+  const transitions: RepairControlTransitionRecord[] = [];
+  const referencedRoundIds = new Set<string>([firstRound.roundStorageId]);
+  let currentState: RepairControlTransitionRecord["previousState"] | null = null;
+  let counters = { ...EMPTY_REPAIR_CONTROL_COUNTERS };
+  for (let index = 0; index < transitionFiles.files.length; index += 1) {
+    const expectedSequence = index + 1;
+    const expectedName = `${String(expectedSequence).padStart(8, "0")}.json`;
+    const name = transitionFiles.files[index]!;
+    if (name !== expectedName) {
+      return {
+        status: "failed",
+        reason: "transition_sequence_invalid",
+        message: "transition sequence is missing or reordered"
+      };
+    }
+    const path = resolveContainedRecordPath(transitionDirectory, name);
+    const read = await readContainedValidatedJsonFile(
+      input.runRoot,
+      path,
+      validateRepairControlTransitionRecord
+    );
+    if (read.status !== "ok") {
+      return {
+        status: "failed",
+        reason: "transition_record_invalid",
+        message: read.status === "invalid" ? read.message : "transition record is missing"
+      };
+    }
+    const record = read.value;
+    referencedRoundIds.add(record.previousState.roundStorageId);
+    referencedRoundIds.add(record.nextState.roundStorageId);
+    for (const intent of record.actionIntents) referencedRoundIds.add(intent.roundStorageId);
+    if (
+      record.sequence !== expectedSequence ||
+      record.loopId !== input.loopId ||
+      record.runId !== input.runId
+    ) {
+      return {
+        status: "failed",
+        reason: "transition_record_mismatch",
+        message: "transition record identity is inconsistent"
+      };
+    }
+    if (!(await transitionRoundBindingsMatch(input.runRoot, record, rounds))) {
+      return {
+        status: "failed",
+        reason: "transition_round_binding_invalid",
+        message: "transition state or action intent is not bound to a durable round record"
+      };
+    }
+    if (currentState !== null && JSON.stringify(record.previousState) !== JSON.stringify(currentState)) {
+      return {
+        status: "failed",
+        reason: "transition_continuity_invalid",
+        message: "transition previous state does not match prior next state"
+      };
+    }
+    if (currentState === null) {
+      if (
+        record.previousState.loopId !== definition.loopId ||
+        record.previousState.kind !== "initialized" ||
+        record.previousState.gateId !== definition.initialGateId ||
+        record.previousState.gateDecisionId !== definition.initialGateDecisionId
+      ) {
+        return {
+          status: "failed",
+          reason: "transition_initial_state_invalid",
+          message: "first transition is not bound to the loop definition"
+        };
+      }
+    }
+    const replayed = transitionRepairControl({
+      state: record.previousState,
+      event: record.event,
+      policy: definition.policy,
+      counters
+    });
+    if (!replayMatches(record, replayed)) {
+      return {
+        status: "failed",
+        reason: "transition_replay_mismatch",
+        message: "stored transition differs from pure replay"
+      };
+    }
+    transitions.push(record);
+    currentState = record.nextState;
+    counters = record.counters;
+  }
+  const finalState = currentState ?? initializedState;
+  if (
+    rounds.some((round) => !referencedRoundIds.has(round.roundStorageId)) ||
+    [...referencedRoundIds].some(
+      (roundStorageId) => !rounds.some((round) => round.roundStorageId === roundStorageId)
+    )
+  ) {
+    return {
+      status: "failed",
+      reason: "round_reachability_invalid",
+      message: "durable rounds must be exactly those referenced by committed history"
+    };
+  }
+  if (rounds.some((round) => !roundFieldsAreJustified(round, transitions))) {
+    return {
+      status: "failed",
+      reason: "round_reachability_invalid",
+      message: "durable round fields must be justified by committed transition history"
+    };
+  }
+  const finalTransition = transitions.at(-1) ?? null;
+  if (
+    head.latestStateId !== deriveRepairControlStateId(finalState) ||
+    head.latestCountersHash !== deriveRepairControlCountersHash(counters) ||
+    head.latestTransitionHash !== (finalTransition?.transitionHash ?? null)
+  ) {
+    return {
+      status: "failed",
+      reason: "committed_head_history_mismatch",
+      message: "committed head does not match replayed state, counters, or final transition"
+    };
+  }
+  let totalBytes = 0;
+  for (const file of [loopPath(input.runRoot, input.loopId), headPath(input.runRoot, input.loopId), ...roundFiles.files.map((name) => resolveContainedRecordPath(roundDirectory, name)), ...transitionFiles.files.map((name) => resolveContainedRecordPath(transitionDirectory, name))]) {
+    totalBytes += (await stat(file)).size;
+  }
+  if (totalBytes > definition.policy.maximumStorageBytes) {
+    return {
+      status: "failed",
+      reason: "storage_budget_reached",
+      message: "repair control records exceed the immutable storage budget"
+    };
+  }
+  return {
+    status: "ok",
+    restored: {
+      definition,
+      rounds,
+      transitions,
+      state: finalState,
+      counters
+    }
+  };
+}

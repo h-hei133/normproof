@@ -174,14 +174,23 @@ export function hasSubstantiveGateProgress(
   const next = validateGateSemanticSnapshot(nextValue);
   const statusRank = (status: string): number =>
     status === "continue_allowed" ? 3 : status === "repair_required" ? 2 : 1;
-  if (statusRank(next.status) > statusRank(previous.status)) return true;
-  if (strictlyReduced(previous.openObligationIds, next.openObligationIds)) return true;
-  if (strictlyReduced(previous.missingEvidenceIds, next.missingEvidenceIds)) return true;
-  if (strictlyReduced(previous.failedEvidenceIds, next.failedEvidenceIds)) return true;
-  return strictlyReduced(
-    previous.failedVerificationOutcomes.map((entry) => `${entry.commandId}:${entry.exitCode}`),
-    next.failedVerificationOutcomes.map((entry) => `${entry.commandId}:${entry.exitCode}`)
-  );
+  const dimensions = [
+    statusRank(next.status) - statusRank(previous.status),
+    setProgress(previous.openObligationIds, next.openObligationIds),
+    setProgress(previous.missingEvidenceIds, next.missingEvidenceIds),
+    setProgress(previous.failedEvidenceIds, next.failedEvidenceIds),
+    setProgress(
+      previous.failedVerificationOutcomes.map((entry) => `${entry.commandId}:${entry.exitCode}`),
+      next.failedVerificationOutcomes.map((entry) => `${entry.commandId}:${entry.exitCode}`)
+    )
+  ];
+  return dimensions.some((value) => value > 0) && dimensions.every((value) => value >= 0);
+}
+
+function setProgress(previous: readonly string[], next: readonly string[]): -1 | 0 | 1 {
+  if (JSON.stringify(previous) === JSON.stringify(next)) return 0;
+  if (strictlyReduced(previous, next)) return 1;
+  return -1;
 }
 
 export type GateDecisionIdentityInput = {

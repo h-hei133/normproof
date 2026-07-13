@@ -526,7 +526,7 @@ describe("repair control durable storage and restoration", () => {
         resulting: fixture.resultingDecision.workspaceRevision
       }),
       verificationDurationDeltaMs,
-      storageDeltaBytes: (await stat(fixture.reconciliationPath)).size,
+      storageDeltaBytes: 0,
       createdAt: "2026-07-12T03:10:01.000Z",
       proofEvidence: false,
       proofTruth: false,
@@ -875,10 +875,16 @@ describe("repair control durable storage and restoration", () => {
       previousState: raw.previousState,
       event: raw.event,
       nextState: wrongState,
-      actionIntents: [],
-      outcomes: raw.outcomes,
+      actionIntents: [{
+        type: "stop",
+        loopId: raw.loopId,
+        roundStorageId: raw.nextState.roundStorageId,
+        reason: "operator_stopped",
+        proofEvidence: false
+      }],
+      outcomes: { ...raw.outcomes, workflow: "stopped" },
       counters: raw.counters,
-      stopReason: null,
+      stopReason: "operator_stopped",
       createdAt: raw.createdAt
     });
     await writeFile(path, `${JSON.stringify(wrong)}\n`);

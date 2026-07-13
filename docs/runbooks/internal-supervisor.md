@@ -141,12 +141,16 @@ committed head. Restoration replays every committed transition and fails closed 
 suffix, an extra round, counter rollback, or a state, event, intent, Gate, repair, delivery, result,
 or reconciliation identity that does not match canonical records. Gate equivalence and substantive
 progress are semantic measurements separate from canonical Gate identity; workspace-only change
-does not reset the progress bound. Action outcome, workflow outcome, and durable validation outcome
-remain separate and replayed. Accumulated counters cannot roll backward, while reconciliation
-duration and storage inputs are per-transition deltas bound to canonical records. All retained
-states have incoming transition paths; approval advances once to delivery-ready state and cannot
-emit the same send intent again. Emitted action intents are not executed, so the manual command flow
-is unchanged and automatic bounded advancement remains unimplemented.
+does not reset the progress bound, and progress requires improvement without deterioration. Action
+outcome, workflow outcome, and durable validation outcome remain separate and replayed. Canonical
+counters cannot roll backward. Elapsed
+time is recomputed from repair-control timestamps, verification duration from bound reconciliation
+verification records, and storage accounting covers only repair-control loop, head, round, and
+transition records. Required approval is a non-terminal pause: delivery settlement cannot bypass it,
+and approval advances once: the one approval transition advances to delivery-ready. A maximum-round stop remains in the
+active round. Unknown delivery remains ambiguous while partially persisted delivery is
+durable-state-invalid. Emitted action intents are not executed, so the manual command flow is
+unchanged and automatic bounded advancement remains unimplemented.
 
 ## Explicit packet delivery
 

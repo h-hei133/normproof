@@ -16,6 +16,7 @@ document records only the compact development line and the next bounded capabili
 | v2.9.3 | Final fail-closed consistency closeout | completed |
 | v2.10 | Bounded repair loop | in progress |
 | v2.10.1 | Durable repair control consistency closeout | completed |
+| v2.10.2 | Repair control integration readiness closeout | completed |
 | v2.11 | Completion claim and proof preview | planned |
 | v2.12 | Final proof | planned |
 
@@ -68,8 +69,12 @@ policy snapshots, deterministic loop and trusted Gate decision identities, expli
 states and events, pure transitions that emit non-proof action intents, append-only transition
 records with a committed head, exact durable-round reachability and identity binding, replay
 restoration, semantic Gate equivalence, substantive progress detection, and monotonic counters.
-One-time approval settlement moves delivery into a distinct reachable state. Action, workflow, and
-durable validation outcomes remain separate replayed semantics.
+Required approval is a non-terminal pause that moves delivery into a distinct reachable state only
+once; delivery settlement cannot bypass it. Maximum-round stops retain the active durable round.
+Elapsed time is timestamp-derived, verification duration is bound to reconciliation verification,
+and the storage budget covers repair-control-owned records only. Substantive progress requires an
+improvement without deterioration. Action, workflow, and durable validation outcomes remain
+separate replayed semantics, including distinct unknown and partially-persisted delivery outcomes.
 
 Automatic intent execution and automatic advancement remain unimplemented. The completed intake
 and reconciliation path still stops after one fresh gate; it does not create or send another repair

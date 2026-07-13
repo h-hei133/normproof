@@ -236,6 +236,19 @@ describe("repair control policy and identities", () => {
     expect(
       hasSubstantiveGateProgress(base, { ...base, status: "continue_allowed" })
     ).toBe(true);
+    expect(
+      hasSubstantiveGateProgress(base, {
+        ...base,
+        openObligationIds: ["obligation_a"],
+        missingEvidenceIds: ["evidence_new"]
+      })
+    ).toBe(false);
+    expect(
+      hasSubstantiveGateProgress(base, {
+        ...base,
+        failedVerificationOutcomes: [{ commandId: "check_b", exitCode: 1 }]
+      })
+    ).toBe(false);
     expect(() => validateGateSemanticSnapshot({ ...base, gateId: "gate_incidental" })).toThrow();
     expect(
       deriveWorkspaceDeltaContextHash({
