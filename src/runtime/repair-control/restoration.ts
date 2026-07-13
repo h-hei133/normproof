@@ -1,7 +1,7 @@
-import { readdir, stat } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { readContainedValidatedJsonFile } from "../run-records/json-files.js";
 import { assertPhysicalPathContained, resolveContainedRecordPath } from "../run-records/record-paths.js";
-import { deriveRoundStorageId, deriveTrustedGateDecision } from "./identity.js";
+import { deriveTrustedGateDecision } from "./identity.js";
 import { EMPTY_REPAIR_CONTROL_COUNTERS, type RepairControlState } from "./model.js";
 import {
   deriveRepairControlCountersHash,
@@ -20,7 +20,7 @@ import {
   transitionRoundBindingsMatch,
   validateRoundBindings
 } from "./binding.js";
-import { loopRoot, loopPath, headPath, roundPath, transitionPath } from "./persistence.js";
+import { loopRoot, loopPath, headPath } from "./layout.js";
 import { transitionRepairControl } from "./transition.js";
 import { deriveElapsedMs, snapshotRepairControlOwnedStorage } from "./measurements.js";
 import { inspectRepairControlAdmission } from "./admission.js";

@@ -3,7 +3,6 @@ import {
   writeContainedJsonFileAtomic,
   writeContainedJsonFileExclusive
 } from "../run-records/json-files.js";
-import { resolveContainedRecordPath } from "../run-records/record-paths.js";
 import { loadBoundDeliveryRecords } from "../agent-delivery/delivery-store.js";
 import { loadStoredRepairRecord } from "../agent-repair/repair-store.js";
 import { loadBoundReconciliationForResult, loadBoundRepairResultRecord } from "../agent-reconciliation/index.js";
@@ -28,20 +27,25 @@ import {
 import {
   replayMatches,
   transitionRoundBindingsMatch,
-  validateRoundBindings,
-  type RepairControlMutationResult,
-  type StoreResult
+  validateRoundBindings
 } from "./binding.js";
 import { isTerminalRepairControlState, transitionRepairControl } from "./transition.js";
 import { deriveElapsedMs, serializedRecordByteSize, snapshotRepairControlOwnedStorage } from "./measurements.js";
 import { withRepairControlAdmission, type RepairControlAdmissionIo } from "./admission.js";
+import { headPath, loopPath, loopRoot, roundPath, transitionPath } from "./layout.js";
+import { restoreRepairControlLoopDuringAdmission } from "./restoration.js";
+import {
+  settleRepairControlMutation,
+  type RepairControlMutationResult,
+  type StoreResult
+} from "./settlement.js";
 
 type RecordMutation<T> =
   | { kind: "reuse"; record: T }
   | { kind: "create" }
   | { kind: "replace"; record: T };
 
-export type RepairControlPersistenceIo = {
+export type RepairControlCommitIo = {
   writeExclusive?: typeof writeContainedJsonFileExclusive;
   writeAtomic?: typeof writeContainedJsonFileAtomic;
   admission?: RepairControlAdmissionIo;
@@ -113,90 +117,13 @@ async function preflightMutation(input: {
     : null;
 }
 
-function admitted<T>(result: Awaited<ReturnType<typeof withRepairControlAdmission<StoreResult<T>>>>): RepairControlMutationResult<T> {
-  if (result.status === "settled") {
-    if (result.value.status === "ok" && result.value.durableMutation === "committed") {
-      return { ...result.value, durableMutation: "committed", releaseSettlement: "confirmed", recoveryRequired: false };
-    }
-    if (result.value.status === "ok") {
-      return {
-        status: "failed",
-        reason: "repair_control_settlement_invalid",
-        message: "successful mutation omitted its durable settlement",
-        durableMutation: "not_committed",
-        releaseSettlement: "confirmed",
-        recoveryRequired: false
-      };
-    }
-    return { ...result.value, durableMutation: result.value.durableMutation ?? "not_committed", releaseSettlement: "confirmed", recoveryRequired: false };
-  }
-  if (result.status === "failed") return {
-    status: "failed", reason: result.reason, message: result.message,
-    durableMutation: "not_committed", releaseSettlement: "confirmed", recoveryRequired: false
-  };
-  if (result.status === "retained") {
-    const value = result.value;
-    return {
-      status: "failed",
-      reason: value?.status === "failed" ? value.reason : "repair_control_admission_failed",
-      message: value?.status === "failed" ? value.message : result.message,
-      durableMutation: "unknown",
-      releaseSettlement: "retained_for_recovery",
-      recoveryRequired: true
-    };
-  }
-  const durableMutation = result.value.durableMutation ?? "not_committed";
-  return {
-    status: "failed",
-    reason: result.status === "ownership_lost"
-      ? "repair_control_admission_ownership_lost"
-      : "repair_control_release_unconfirmed",
-    message: `durable mutation=${durableMutation}; release=${result.releaseSettlement}; ${result.message}`,
-    durableMutation,
-    releaseSettlement: result.releaseSettlement,
-    recoveryRequired: true
-  };
-}
-
-export function loopRoot(runRoot: string, loopId: string): string {
-  return resolveContainedRecordPath(runRoot, "repair-control", loopId);
-}
-
-export function loopPath(runRoot: string, loopId: string): string {
-  return resolveContainedRecordPath(runRoot, "repair-control", loopId, "loop.json");
-}
-
-export function headPath(runRoot: string, loopId: string): string {
-  return resolveContainedRecordPath(runRoot, "repair-control", loopId, "head.json");
-}
-
-export function roundPath(runRoot: string, loopId: string, roundStorageId: string): string {
-  return resolveContainedRecordPath(
-    runRoot,
-    "repair-control",
-    loopId,
-    "rounds",
-    `${roundStorageId}.json`
-  );
-}
-
-export function transitionPath(runRoot: string, loopId: string, sequence: number): string {
-  return resolveContainedRecordPath(
-    runRoot,
-    "repair-control",
-    loopId,
-    "transitions",
-    `${String(sequence).padStart(8, "0")}.json`
-  );
-}
-
 async function storeImmutable<T>(input: {
   runRoot: string;
   path: string;
   record: T;
   validate: (value: unknown) => T;
   conflictReason: string;
-  io?: RepairControlPersistenceIo;
+  io?: RepairControlCommitIo;
 }): Promise<StoreResult<T>> {
   const existing = await readContainedValidatedJsonFile(input.runRoot, input.path, input.validate);
   if (existing.status === "ok") {
@@ -234,16 +161,13 @@ export type InitializedRepairControlRecords = {
   head: RepairControlCommittedHead;
 };
 
-type CommitConfirmation = { status: "ok" } | { status: "failed"; reason: string; message: string };
-
-export async function initializeRepairControlLoopRecords(input: {
+export async function initializeRepairControlLoopCommit(input: {
   runRoot: string;
   runId: string;
   initialGateId: string;
   policy: RepairControlLoopDefinition["policy"];
   createdAt: string;
-  io?: RepairControlPersistenceIo;
-  confirmCommitted?: (records: InitializedRepairControlRecords) => Promise<CommitConfirmation>;
+  io?: RepairControlCommitIo;
 }): Promise<RepairControlMutationResult<InitializedRepairControlRecords>> {
   const trusted = await deriveTrustedGateDecision({
     runRoot: input.runRoot,
@@ -340,108 +264,40 @@ export async function initializeRepairControlLoopRecords(input: {
           return { status: "failed", reason: "repair_control_initialization_failed", message: "repair control initialization record could not be confirmed", durableMutation: "unknown", recoveryRequired: true };
         }
       }
-      if (input.confirmCommitted !== undefined) {
-        const confirmation = await input.confirmCommitted(records);
-        if (confirmation.status !== "ok") {
-          return { ...confirmation, durableMutation: "unknown", recoveryRequired: true };
-        }
+      const restored = await restoreRepairControlLoopDuringAdmission({
+        runRoot: input.runRoot,
+        runId: input.runId,
+        loopId: definition.loopId
+      });
+      if (
+        restored.status !== "ok" ||
+        JSON.stringify(restored.restored.definition) !== JSON.stringify(definition) ||
+        JSON.stringify(restored.restored.rounds) !== JSON.stringify([round]) ||
+        restored.restored.transitions.length !== 0 ||
+        JSON.stringify(restored.restored.state) !== JSON.stringify(state) ||
+        JSON.stringify(restored.restored.counters) !== JSON.stringify(EMPTY_REPAIR_CONTROL_COUNTERS)
+      ) {
+        return {
+          status: "failed",
+          reason: restored.status === "ok" ? "repair_control_restoration_mismatch" : restored.reason,
+          message: restored.status === "ok" ? "initialized repair control state did not restore exactly" : restored.message,
+          durableMutation: "unknown",
+          recoveryRequired: true
+        };
       }
       return { status: "ok", record: records, path: loopRoot(input.runRoot, definition.loopId), reused: false, durableMutation: "committed" };
     }
   });
-  return admitted(admittedResult);
+  return settleRepairControlMutation(admittedResult);
 }
 
-export async function storeRepairControlLoopDefinition(input: {
-  runRoot: string;
-  record: RepairControlLoopDefinition;
-}): Promise<RepairControlMutationResult<RepairControlLoopDefinition>> {
-  return admitted(await withRepairControlAdmission({
-    runRoot: input.runRoot,
-    loopId: input.record.loopId,
-    mutate: () => storeRepairControlLoopDefinitionWithinAdmission(input),
-    durableMutation: (value) => value.durableMutation ?? "not_committed"
-  }));
-}
 
-async function storeRepairControlLoopDefinitionWithinAdmission(input: {
-  runRoot: string;
-  record: RepairControlLoopDefinition;
-}): Promise<StoreResult<RepairControlLoopDefinition>> {
-  let record: RepairControlLoopDefinition;
-  try {
-    record = validateRepairControlLoopDefinition(input.record);
-  } catch (error) {
-    return { status: "failed", reason: "loop_definition_invalid", message: String(error) };
-  }
-  const decision = await deriveTrustedGateDecision({
-    runRoot: input.runRoot,
-    runId: record.runId,
-    gateId: record.initialGateId
-  });
-  if (decision.status !== "ok") return decision;
-  if (decision.decision.decisionId !== record.initialGateDecisionId) {
-    return {
-      status: "failed",
-      reason: "gate_decision_mismatch",
-      message: "loop definition initial Gate decision identity is invalid"
-    };
-  }
-  const path = loopPath(input.runRoot, record.loopId);
-  const mutation = await classifyRecordMutation({
-    runRoot: input.runRoot,
-    path: loopPath(input.runRoot, record.loopId),
-    record,
-    validate: validateRepairControlLoopDefinition,
-    invalidReason: "loop_definition_conflict"
-  });
-  if (isStoreFailure(mutation)) return mutation;
-  if (mutation.kind === "replace") {
-    return { status: "failed", reason: "loop_definition_conflict", message: "stored deterministic record conflicts with requested content" };
-  }
-  if (mutation.kind === "create") {
-    const existingSnapshot = await snapshotRepairControlOwnedStorage({ runRoot: input.runRoot, loopId: record.loopId });
-    if (existingSnapshot.paths.length > 0) {
-      return { status: "failed", reason: "repair_control_layout_invalid", message: "partial repair control loop initialization already exists" };
-    }
-  }
-  const budget = await preflightMutation({
-    runRoot: input.runRoot,
-    loopId: record.loopId,
-    maximumStorageBytes: record.policy.maximumStorageBytes,
-    path,
-    record,
-    mutation
-  });
-  if (budget !== null) return budget;
-  const stored = await storeImmutable({
-    runRoot: input.runRoot,
-    path: loopPath(input.runRoot, record.loopId),
-    record,
-    validate: validateRepairControlLoopDefinition,
-    conflictReason: "loop_definition_conflict"
-  });
-  return stored.status === "ok" ? { ...stored, durableMutation: "committed" } : stored;
-}
-
-export async function storeRepairControlCommittedHead(input: {
-  runRoot: string;
-  record: RepairControlCommittedHead;
-  expectedHeadHash: string | null;
-}): Promise<RepairControlMutationResult<RepairControlCommittedHead>> {
-  return admitted(await withRepairControlAdmission({
-    runRoot: input.runRoot,
-    loopId: input.record.loopId,
-    mutate: () => storeRepairControlCommittedHeadWithinAdmission(input),
-    durableMutation: (value) => value.durableMutation ?? "not_committed"
-  }));
-}
 
 async function storeRepairControlCommittedHeadWithinAdmission(input: {
   runRoot: string;
   record: RepairControlCommittedHead;
   expectedHeadHash: string | null;
-  io?: RepairControlPersistenceIo;
+  io?: RepairControlCommitIo;
 }): Promise<StoreResult<RepairControlCommittedHead>> {
   let record: RepairControlCommittedHead;
   try {
@@ -615,226 +471,22 @@ async function storeRepairControlCommittedHeadWithinAdmission(input: {
   return stored.status === "ok" ? { ...stored, durableMutation: "committed" } : stored;
 }
 
-function monotonicRoundUpdate(
-  previous: RepairControlRoundRecord,
-  next: RepairControlRoundRecord
-): boolean {
-  const immutable = [
-    "roundStorageId",
-    "loopId",
-    "runId",
-    "roundNumber",
-    "sourceGateId",
-    "sourceGateDecisionId",
-    "sourceGateEquivalenceFingerprint",
-    "sourceSubstantiveProgressFingerprint",
-    "createdAt",
-    "proofEvidence",
-    "proofTruth",
-    "finalizationAllowed"
-  ] as const;
-  if (immutable.some((key) => previous[key] !== next[key])) return false;
-  const bindings = [
-    "repairRoundId",
-    "repairPacketId",
-    "deliveryId",
-    "repairResultRecordId",
-    "reconciliationId",
-    "resultingGateId",
-    "resultingGateDecisionId",
-    "resultingGateEquivalenceFingerprint",
-    "resultingSubstantiveProgressFingerprint",
-    "workspaceDeltaContextHash"
-  ] as const;
-  if (bindings.some((key) => previous[key] !== null && previous[key] !== next[key])) return false;
-  if (next.verificationDurationDeltaMs < previous.verificationDurationDeltaMs) return false;
-  return true;
-}
 
-export async function storeRepairControlInitialRoundRecord(input: {
-  runRoot: string;
-  record: RepairControlRoundRecord;
-}): Promise<RepairControlMutationResult<RepairControlRoundRecord>> {
-  return admitted(await withRepairControlAdmission({
-    runRoot: input.runRoot,
-    loopId: input.record.loopId,
-    mutate: () => storeRepairControlRoundRecordWithinAdmission({ ...input, expectedHeadHash: null, initialization: true }),
-    durableMutation: (value) => value.durableMutation ?? "not_committed"
-  }));
-}
 
-async function storeRepairControlRoundRecordWithinAdmission(input: {
-  runRoot: string;
-  record: RepairControlRoundRecord;
-  expectedHeadHash: string | null;
-  initialization: boolean;
-}): Promise<StoreResult<RepairControlRoundRecord>> {
-  let record: RepairControlRoundRecord;
-  try {
-    record = validateRepairControlRoundRecord(input.record);
-  } catch (error) {
-    return { status: "failed", reason: "round_record_invalid", message: String(error) };
-  }
-  const loop = await readContainedValidatedJsonFile(
-    input.runRoot,
-    loopPath(input.runRoot, record.loopId),
-    validateRepairControlLoopDefinition
-  );
-  if (loop.status !== "ok" || loop.value.runId !== record.runId) {
-    return {
-      status: "failed",
-      reason: "round_loop_invalid",
-      message: loop.status === "invalid" ? loop.message : "round loop definition is missing"
-    };
-  }
-  const currentHead = await readContainedValidatedJsonFile(
-    input.runRoot,
-    headPath(input.runRoot, record.loopId),
-    validateRepairControlCommittedHead
-  );
-  if (input.initialization) {
-    if (record.roundNumber !== 1 || currentHead.status !== "missing") {
-      return { status: "failed", reason: "round_initialization_invalid", message: "initial round requires sequence-zero initialization without a committed head" };
-    }
-    const snapshot = await snapshotRepairControlOwnedStorage({ runRoot: input.runRoot, loopId: record.loopId });
-    if (snapshot.paths.some((path) => path !== loopPath(input.runRoot, record.loopId))) {
-      return { status: "failed", reason: "repair_control_layout_invalid", message: "initial round requires an otherwise empty loop layout" };
-    }
-    if (record.sourceGateId !== loop.value.initialGateId || record.sourceGateDecisionId !== loop.value.initialGateDecisionId) {
-      return { status: "failed", reason: "round_initialization_invalid", message: "initial round must bind the loop definition Gate" };
-    }
-  } else if (currentHead.status !== "ok" || currentHead.value.runId !== record.runId) {
-    return { status: "failed", reason: "committed_head_invalid", message: "round mutation requires a valid committed head" };
-  } else if (input.expectedHeadHash !== currentHead.value.headHash) {
-    return { status: "failed", reason: "committed_head_conflict", message: "round update uses an obsolete committed head" };
-  } else {
-    let activeRoundStorageId: string | null = deriveRoundStorageId(record.loopId, 1);
-    if (currentHead.value.latestCommittedSequence > 0) {
-      const latest = await readContainedValidatedJsonFile(
-        input.runRoot,
-        transitionPath(input.runRoot, record.loopId, currentHead.value.latestCommittedSequence),
-        validateRepairControlTransitionRecord
-      );
-      activeRoundStorageId = latest.status === "ok" ? latest.value.nextState.roundStorageId : null;
-    }
-    if (activeRoundStorageId === null || record.roundStorageId !== activeRoundStorageId) {
-      return { status: "failed", reason: "round_record_conflict", message: "round mutation is not bound to the committed active round" };
-    }
-  }
-  if (!input.initialization && record.roundNumber > 1) {
-    return { status: "failed", reason: "future_round_creation_forbidden", message: "future rounds are committed only with their entering transition" };
-  }
-  if (record.roundNumber > 1) {
-    const prior = await readContainedValidatedJsonFile(
-      input.runRoot,
-      roundPath(
-        input.runRoot,
-        record.loopId,
-        deriveRoundStorageId(record.loopId, record.roundNumber - 1)
-      ),
-      validateRepairControlRoundRecord
-    );
-    if (
-      prior.status !== "ok" ||
-      prior.value.loopId !== record.loopId ||
-      prior.value.runId !== record.runId ||
-      prior.value.roundNumber !== record.roundNumber - 1
-    ) {
-      return {
-        status: "failed",
-        reason: "round_sequence_invalid",
-        message: "prior repair control round is missing or inconsistent"
-      };
-    }
-  }
-  const binding = await validateRoundBindings({ runRoot: input.runRoot, record });
-  if (binding.status !== "ok") return binding;
-  const path = roundPath(input.runRoot, record.loopId, record.roundStorageId);
-  const existing = await readContainedValidatedJsonFile(
-    input.runRoot,
-    path,
-    validateRepairControlRoundRecord
-  );
-  const mutation: RecordMutation<RepairControlRoundRecord> = existing.status === "ok"
-    ? JSON.stringify(existing.value) === JSON.stringify(record)
-      ? { kind: "reuse", record: existing.value }
-      : { kind: "replace", record: existing.value }
-    : existing.status === "missing"
-      ? { kind: "create" }
-      : { kind: "create" };
-  if (existing.status === "invalid") {
-    return { status: "failed", reason: "round_record_conflict", message: existing.message };
-  }
-  const budget = await preflightMutation({
-    runRoot: input.runRoot,
-    loopId: record.loopId,
-    maximumStorageBytes: loop.value.policy.maximumStorageBytes,
-    path,
-    record,
-    mutation
-  });
-  if (budget !== null) return budget;
-  if (!input.initialization) {
-    const confirmedHead = await readContainedValidatedJsonFile(
-      input.runRoot,
-      headPath(input.runRoot, record.loopId),
-      validateRepairControlCommittedHead
-    );
-    if (confirmedHead.status !== "ok" || confirmedHead.value.headHash !== input.expectedHeadHash) {
-      return { status: "failed", reason: "committed_head_conflict", message: "round generation changed before mutation" };
-    }
-  }
-  if (existing.status === "ok") {
-    if (JSON.stringify(existing.value) === JSON.stringify(record)) {
-      return { status: "ok", record: existing.value, path, reused: true, durableMutation: "committed" };
-    }
-    if (!monotonicRoundUpdate(existing.value, record)) {
-      return {
-        status: "failed",
-        reason: "round_record_conflict",
-        message: "round record bindings conflict with durable content"
-      };
-    }
-    await writeContainedJsonFileAtomic(input.runRoot, path, record);
-    const confirmed = await readContainedValidatedJsonFile(input.runRoot, path, validateRepairControlRoundRecord);
-    if (confirmed.status !== "ok" || JSON.stringify(confirmed.value) !== JSON.stringify(record)) {
-      return { status: "failed", reason: "round_record_conflict", message: "round replacement could not be confirmed" };
-    }
-    return { status: "ok", record: confirmed.value, path, reused: false, durableMutation: "committed" };
-  }
-  try {
-    await writeContainedJsonFileExclusive(input.runRoot, path, record);
-    return { status: "ok", record, path, reused: false, durableMutation: "committed" };
-  } catch (error) {
-    return { status: "failed", reason: "round_record_conflict", message: String(error) };
-  }
-}
 
-export async function storeRepairControlRoundRecord(input: {
-  runRoot: string;
-  record: RepairControlRoundRecord;
-  expectedHeadHash: string;
-}): Promise<RepairControlMutationResult<RepairControlRoundRecord>> {
-  return admitted(await withRepairControlAdmission({
-    runRoot: input.runRoot,
-    loopId: input.record.loopId,
-    mutate: () => storeRepairControlRoundRecordWithinAdmission({ ...input, initialization: false }),
-    durableMutation: (value) => value.durableMutation ?? "not_committed"
-  }));
-}
 
-export async function storeRepairControlTransitionRecord(input: {
+export async function commitRepairControlTransitionCommit(input: {
   runRoot: string;
   record: RepairControlTransitionRecord;
   expectedHeadHash: string;
-  io?: RepairControlPersistenceIo;
-  confirmCommitted?: (record: RepairControlTransitionRecord) => Promise<CommitConfirmation>;
+  io?: RepairControlCommitIo;
 }): Promise<RepairControlMutationResult<RepairControlTransitionRecord>> {
-  return admitted(await withRepairControlAdmission({
+  return settleRepairControlMutation(await withRepairControlAdmission({
     runRoot: input.runRoot,
     loopId: input.record.loopId,
     mutate: () => storeRepairControlTransitionRecordWithinAdmission(input),
     durableMutation: (value) => value.durableMutation ?? "not_committed",
+    recoveryRequired: (value) => value.status === "failed" && value.recoveryRequired === true,
     io: input.io?.admission
   }));
 }
@@ -950,8 +602,7 @@ async function storeRepairControlTransitionRecordWithinAdmission(input: {
   runRoot: string;
   record: RepairControlTransitionRecord;
   expectedHeadHash: string;
-  io?: RepairControlPersistenceIo;
-  confirmCommitted?: (record: RepairControlTransitionRecord) => Promise<CommitConfirmation>;
+  io?: RepairControlCommitIo;
 }): Promise<StoreResult<RepairControlTransitionRecord>> {
   let record: RepairControlTransitionRecord;
   try {
@@ -1215,7 +866,13 @@ async function storeRepairControlTransitionRecordWithinAdmission(input: {
     return { status: "failed", reason: "transition_record_conflict", message: "transition sequence already has different durable content" };
   }
   if (mutation.kind === "reuse" && committedExisting === null) {
-    return { status: "failed", reason: "repair_control_recovery_required", message: "uncommitted transition content requires manual recovery" };
+    return {
+      status: "failed",
+      reason: "repair_control_recovery_required",
+      message: "uncommitted transition content requires manual recovery",
+      durableMutation: "not_committed",
+      recoveryRequired: true
+    };
   }
   const budget = await preflightMutation({
     runRoot: input.runRoot,
@@ -1236,11 +893,12 @@ async function storeRepairControlTransitionRecordWithinAdmission(input: {
   });
   if (budget !== null) return budget;
   if (committedExisting !== null) {
-    if (input.confirmCommitted !== undefined) {
-      const confirmation = await input.confirmCommitted(committedExisting);
-      if (confirmation.status !== "ok") {
-        return { ...confirmation, durableMutation: "unknown", recoveryRequired: true };
-      }
+    const confirmation = await confirmRestoredTransition({
+      runRoot: input.runRoot,
+      record: committedExisting
+    });
+    if (confirmation.status !== "ok") {
+      return { ...confirmation, durableMutation: "unknown", recoveryRequired: true };
     }
     return {
       status: "ok",
@@ -1307,11 +965,35 @@ async function storeRepairControlTransitionRecordWithinAdmission(input: {
       recoveryRequired: true
     };
   }
-  if (input.confirmCommitted !== undefined) {
-    const confirmation = await input.confirmCommitted(record);
-    if (confirmation.status !== "ok") {
-      return { ...confirmation, durableMutation: "unknown", recoveryRequired: true };
-    }
+  const confirmation = await confirmRestoredTransition({ runRoot: input.runRoot, record });
+  if (confirmation.status !== "ok") {
+    return { ...confirmation, durableMutation: "unknown", recoveryRequired: true };
   }
   return { ...stored, durableMutation: "committed" };
+}
+
+async function confirmRestoredTransition(input: {
+  runRoot: string;
+  record: RepairControlTransitionRecord;
+}): Promise<{ status: "ok" } | { status: "failed"; reason: string; message: string }> {
+  const restored = await restoreRepairControlLoopDuringAdmission({
+    runRoot: input.runRoot,
+    runId: input.record.runId,
+    loopId: input.record.loopId
+  });
+  if (restored.status !== "ok") return restored;
+  const latest = restored.restored.transitions.at(-1);
+  if (
+    latest === undefined ||
+    JSON.stringify(latest) !== JSON.stringify(input.record) ||
+    JSON.stringify(restored.restored.state) !== JSON.stringify(input.record.nextState) ||
+    JSON.stringify(restored.restored.counters) !== JSON.stringify(input.record.counters)
+  ) {
+    return {
+      status: "failed",
+      reason: "repair_control_restoration_mismatch",
+      message: "committed repair control transition did not restore exactly"
+    };
+  }
+  return { status: "ok" };
 }

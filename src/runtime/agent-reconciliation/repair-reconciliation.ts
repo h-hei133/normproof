@@ -40,6 +40,7 @@ export {
   validateReconciliationAttemptRecord,
   deriveReconciliationAttemptId,
   deriveRepairRoundId,
+  validateStoredRepairRoundIdentity,
   type ReconciliationAttemptRecord,
   type BoundReconciliationAttempt
 } from "./reconciliation-attempt.js";

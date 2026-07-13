@@ -81,6 +81,7 @@ describe("current implementation documentation lock", () => {
       "| v2.10.4 | Storage admission atomicity closeout | completed |",
       "| v2.10.5 | Generation and admission settlement closeout | completed |",
       "| v2.10.6 | Atomic round and settlement closeout | completed |",
+      "| v2.10.7 | Durable boundary and CI closeout | in progress |",
       "| v2.11 | Completion claim and proof preview | planned |",
       "| v2.12 | Final proof | planned |"
     ]) expect(plan).toContain(row);
@@ -103,6 +104,10 @@ describe("current implementation documentation lock", () => {
     expect(map).toContain("maximum-round stop remains bound to its active durable round");
     expect(map).toContain("loop-scoped admission boundary");
     expect(map).toContain("shared owned-storage snapshot");
+    expect(map).toMatch(/only transitions\s+bound to that round justify its durable fields/);
+    expect(map).toContain("repair_round_delivery_identity_unsupported");
+    expect(map).toContain("missing or unwritable retention is unconfirmed");
+    expect(map).toMatch(/Concurrency tests synchronize on acquired ownership/);
     expect(map).toContain("improvement with no deterioration");
     expect(map).toContain("emits action intents from a pure transition function");
     expect(map).toContain("automatic bounded advancement remains unimplemented");

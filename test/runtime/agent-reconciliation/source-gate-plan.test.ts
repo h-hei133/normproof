@@ -26,14 +26,12 @@ describe("source Gate participation in verification plan", () => {
     const roundA = deriveRepairRoundId({
       runId: "run_x",
       sourceGateId: "gate_a",
-      repairPacketId: "repair_1",
-      sourceDeliveryId: "delivery_1"
+      repairPacketId: "repair_1"
     });
     const roundB = deriveRepairRoundId({
       runId: "run_x",
       sourceGateId: "gate_b",
-      repairPacketId: "repair_1",
-      sourceDeliveryId: "delivery_1"
+      repairPacketId: "repair_1"
     });
     expect(roundA).not.toBe(roundB);
   });

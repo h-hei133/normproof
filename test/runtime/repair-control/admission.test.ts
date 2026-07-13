@@ -46,20 +46,51 @@ describe("repair control admission settlement", () => {
   });
 
   it("distinguishes valid active and malformed abandoned markers", async () => {
+    const processStartIdentity = async (processId: number) =>
+      processId === process.pid ? "active-process-instance" : null;
     const busy = await markerPath();
-    await writeFile(busy.path, `${JSON.stringify(await marker())}\n`);
-    expect(await withRepairControlAdmission({ runRoot: busy.root, loopId, mutate: async () => "never" }))
-      .toMatchObject({ status: "failed", reason: process.platform === "linux" ? "repair_control_busy" : "repair_control_recovery_required" });
+    await writeFile(busy.path, `${JSON.stringify({ ...(await marker()), holderProcessStartIdentity: "active-process-instance" })}\n`);
+    expect(await withRepairControlAdmission({ runRoot: busy.root, loopId, mutate: async () => "never", io: { processStartIdentity } }))
+      .toMatchObject({
+        status: "failed",
+        reason: "repair_control_busy",
+        releaseSettlement: "not_acquired",
+        recoveryRequired: false
+      });
 
     const malformed = await markerPath();
     await writeFile(malformed.path, "{}\n");
-    expect(await withRepairControlAdmission({ runRoot: malformed.root, loopId, mutate: async () => "never" }))
-      .toMatchObject({ status: "failed", reason: "repair_control_recovery_required" });
+    expect(await withRepairControlAdmission({ runRoot: malformed.root, loopId, mutate: async () => "never", io: { processStartIdentity } }))
+      .toMatchObject({
+        status: "failed",
+        reason: "repair_control_recovery_required",
+        releaseSettlement: "existing_recovery_retained",
+        recoveryRequired: true
+      });
 
     const abandoned = await markerPath();
-    await writeFile(abandoned.path, `${JSON.stringify({ ...(await marker()), holderProcessId: 2147483647 })}\n`);
-    expect(await withRepairControlAdmission({ runRoot: abandoned.root, loopId, mutate: async () => "never" }))
-      .toMatchObject({ status: "failed", reason: "repair_control_recovery_required" });
+    await writeFile(abandoned.path, `${JSON.stringify({ ...(await marker()), holderProcessId: 2147483647, holderProcessStartIdentity: "abandoned-instance" })}\n`);
+    expect(await withRepairControlAdmission({ runRoot: abandoned.root, loopId, mutate: async () => "never", io: { processStartIdentity } }))
+      .toMatchObject({
+        status: "failed",
+        reason: "repair_control_recovery_required",
+        releaseSettlement: "existing_recovery_retained",
+        recoveryRequired: true
+      });
+
+    const reused = await markerPath();
+    await writeFile(reused.path, `${JSON.stringify({ ...(await marker()), holderProcessStartIdentity: "prior-process-instance" })}\n`);
+    expect(await withRepairControlAdmission({ runRoot: reused.root, loopId, mutate: async () => "never", io: { processStartIdentity } }))
+      .toMatchObject({ status: "failed", reason: "repair_control_recovery_required", recoveryRequired: true });
+
+    const unavailable = await markerPath();
+    await writeFile(unavailable.path, `${JSON.stringify({ ...(await marker()), holderProcessStartIdentity: "recorded-instance" })}\n`);
+    expect(await withRepairControlAdmission({
+      runRoot: unavailable.root,
+      loopId,
+      mutate: async () => "never",
+      io: { processStartIdentity: async () => null }
+    })).toMatchObject({ status: "failed", reason: "repair_control_recovery_required", recoveryRequired: true });
   });
 
   it("reports unconfirmed release without hiding the committed mutation", async () => {
@@ -87,8 +118,7 @@ describe("repair control admission settlement", () => {
       durableMutation: () => "committed"
     });
     expect(result).toMatchObject({ status: "ownership_lost", value: "committed", releaseSettlement: "ownership_lost" });
-    expect(JSON.parse(await readFile(fixture.path, "utf8"))).toMatchObject({ acquisitionToken: "b".repeat(64), recoveryRequired: true });
-    expect(await inspectRepairControlAdmission({ runRoot: fixture.root, loopId })).toEqual({ status: "recovery_required" });
+    expect(JSON.parse(await readFile(fixture.path, "utf8"))).toMatchObject({ acquisitionToken: "b".repeat(64), recoveryRequired: false });
   });
 
   it("allows exactly one concurrent holder", async () => {
@@ -124,6 +154,64 @@ describe("repair control admission settlement", () => {
       .toMatchObject({ status: "failed", reason: "repair_control_recovery_required" });
   });
 
+  it("reports unconfirmed retention when the marker is missing", async () => {
+    const fixture = await markerPath();
+    const result = await withRepairControlAdmission({
+      runRoot: fixture.root,
+      loopId,
+      mutate: async () => {
+        await unlink(fixture.path);
+        return { durableMutation: "unknown" as const };
+      },
+      durableMutation: (value) => value.durableMutation
+    });
+    expect(result).toMatchObject({
+      status: "retention_unconfirmed",
+      releaseSettlement: "unconfirmed",
+      recoveryRequired: true,
+      retentionError: "repair control admission marker is missing during retention"
+    });
+    await expect(readFile(fixture.path, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("reports unconfirmed retention when the marker update fails", async () => {
+    const fixture = await markerPath();
+    const result = await withRepairControlAdmission({
+      runRoot: fixture.root,
+      loopId,
+      mutate: async () => ({ durableMutation: "unknown" as const }),
+      durableMutation: (value) => value.durableMutation,
+      io: { writeAtomic: async () => { throw new Error("forced retention write failure"); } }
+    });
+    expect(result).toMatchObject({
+      status: "retention_unconfirmed",
+      releaseSettlement: "unconfirmed",
+      recoveryRequired: true,
+      retentionError: "Error: forced retention write failure"
+    });
+    expect(JSON.parse(await readFile(fixture.path, "utf8"))).toMatchObject({ recoveryRequired: false });
+  });
+
+  it("preserves another owner's marker when ownership changes during retention", async () => {
+    const fixture = await markerPath();
+    const other = await marker("b".repeat(64));
+    const result = await withRepairControlAdmission({
+      runRoot: fixture.root,
+      loopId,
+      mutate: async () => {
+        await writeFile(fixture.path, `${JSON.stringify(other)}\n`);
+        return { durableMutation: "unknown" as const };
+      },
+      durableMutation: (value) => value.durableMutation
+    });
+    expect(result).toMatchObject({
+      status: "ownership_lost",
+      releaseSettlement: "ownership_lost",
+      recoveryRequired: true
+    });
+    expect(JSON.parse(await readFile(fixture.path, "utf8"))).toEqual(other);
+  });
+
   it("treats an uncaught mutation exception as unknown and preserves its message", async () => {
     const fixture = await markerPath();
     const result = await withRepairControlAdmission({
@@ -134,7 +222,8 @@ describe("repair control admission settlement", () => {
     expect(result).toMatchObject({
       status: "retained",
       releaseSettlement: "retained_for_recovery",
-      message: "Error: forced admitted mutation exception"
+      recoveryRequired: true,
+      mutationError: "Error: forced admitted mutation exception"
     });
     expect(JSON.parse(await readFile(fixture.path, "utf8"))).toMatchObject({ recoveryRequired: true });
   });

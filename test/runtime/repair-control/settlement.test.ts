@@ -12,7 +12,7 @@ import {
   type RepairControlState,
   type RepairControlTransitionRecord
 } from "../../../src/runtime/repair-control/index.js";
-import { storeRepairControlTransitionRecord } from "../../../src/runtime/repair-control/persistence.js";
+import { commitRepairControlTransitionCommit } from "../../../src/runtime/repair-control/commit.js";
 import { writeContainedJsonFileAtomic } from "../../../src/runtime/run-records/json-files.js";
 import { createActiveSecondRoundRepairControlLoop, createInitializedRepairControlLoop } from "./fixture.js";
 
@@ -68,7 +68,7 @@ describe("repair control mutation settlement", () => {
       counters: EMPTY_REPAIR_CONTROL_COUNTERS,
       event: { type: "loop_started", gateId: fixture.decision.gateId, gateDecisionId: fixture.decision.decisionId }
     });
-    const stored = await storeRepairControlTransitionRecord({
+    const stored = await commitRepairControlTransitionCommit({
       runRoot: fixture.runRoot,
       record,
       expectedHeadHash: fixture.head.headHash,
@@ -92,7 +92,7 @@ describe("repair control mutation settlement", () => {
       counters: EMPTY_REPAIR_CONTROL_COUNTERS,
       event: { type: "loop_started", gateId: fixture.decision.gateId, gateDecisionId: fixture.decision.decisionId }
     });
-    const stored = await storeRepairControlTransitionRecord({
+    const stored = await commitRepairControlTransitionCommit({
       runRoot: fixture.runRoot,
       record,
       expectedHeadHash: fixture.head.headHash,
@@ -121,7 +121,7 @@ describe("repair control mutation settlement", () => {
       counters: EMPTY_REPAIR_CONTROL_COUNTERS,
       event: { type: "loop_started", gateId: fixture.decision.gateId, gateDecisionId: fixture.decision.decisionId }
     });
-    expect(await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: started, expectedHeadHash: fixture.head.headHash }))
+    expect(await commitRepairControlTransitionCommit({ runRoot: fixture.runRoot, record: started, expectedHeadHash: fixture.head.headHash }))
       .toMatchObject({ status: "ok" });
     const repair = await buildAndStoreRepairFromLatestGate({ runId: fixture.runId, runRoot: fixture.runRoot, workspaceRoot: fixture.workspace });
     if (repair.status !== "ok") throw new Error(repair.message);
@@ -134,7 +134,7 @@ describe("repair control mutation settlement", () => {
       event: { type: "repair_prepared", repairPacketId: repair.packet.repairPacketId }
     });
     const head = JSON.parse(await readFile(`${fixture.runRoot}/repair-control/${fixture.definition.loopId}/head.json`, "utf8")) as RepairControlCommittedHead;
-    const stored = await storeRepairControlTransitionRecord({
+    const stored = await commitRepairControlTransitionCommit({
       runRoot: fixture.runRoot,
       record: prepared,
       expectedHeadHash: head.headHash,
@@ -163,7 +163,7 @@ describe("repair control mutation settlement", () => {
       counters: EMPTY_REPAIR_CONTROL_COUNTERS,
       event: { type: "loop_started", gateId: fixture.decision.gateId, gateDecisionId: fixture.decision.decisionId }
     });
-    expect(await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: started, expectedHeadHash: fixture.head.headHash }))
+    expect(await commitRepairControlTransitionCommit({ runRoot: fixture.runRoot, record: started, expectedHeadHash: fixture.head.headHash }))
       .toMatchObject({ status: "ok" });
     const repair = await buildAndStoreRepairFromLatestGate({ runId: fixture.runId, runRoot: fixture.runRoot, workspaceRoot: fixture.workspace });
     if (repair.status !== "ok") throw new Error(repair.message);
@@ -177,8 +177,8 @@ describe("repair control mutation settlement", () => {
     });
     const head = JSON.parse(await readFile(`${fixture.runRoot}/repair-control/${fixture.definition.loopId}/head.json`, "utf8")) as RepairControlCommittedHead;
     const results = await Promise.all([
-      storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: prepared, expectedHeadHash: head.headHash }),
-      storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: prepared, expectedHeadHash: head.headHash })
+      commitRepairControlTransitionCommit({ runRoot: fixture.runRoot, record: prepared, expectedHeadHash: head.headHash }),
+      commitRepairControlTransitionCommit({ runRoot: fixture.runRoot, record: prepared, expectedHeadHash: head.headHash })
     ]);
     expect(results.filter((result) => result.status === "ok")).toHaveLength(1);
     expect(results.filter((result) => result.status === "failed")).toHaveLength(1);
@@ -205,8 +205,8 @@ describe("repair control mutation settlement", () => {
     });
     const head = JSON.parse(await readFile(`${fixture.runRoot}/repair-control/${fixture.state.loopId}/head.json`, "utf8")) as RepairControlCommittedHead;
     const results = await Promise.all([
-      storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: prepared, expectedHeadHash: head.headHash }),
-      storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: prepared, expectedHeadHash: head.headHash })
+      commitRepairControlTransitionCommit({ runRoot: fixture.runRoot, record: prepared, expectedHeadHash: head.headHash }),
+      commitRepairControlTransitionCommit({ runRoot: fixture.runRoot, record: prepared, expectedHeadHash: head.headHash })
     ]);
     expect(results.filter((result) => result.status === "ok")).toHaveLength(1);
     expect(results.filter((result) => result.status === "failed")).toHaveLength(1);

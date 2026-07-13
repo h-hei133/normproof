@@ -9,6 +9,7 @@ import {
 import { compareCreatedAtAndId } from "../run-records/record-order.js";
 import { assertPhysicalPathContained, resolveContainedRecordPath } from "../run-records/record-paths.js";
 import { loadBoundRepairResultRecord } from "./repair-result-store.js";
+import { validateStoredRepairRoundIdentity } from "./reconciliation-attempt.js";
 import {
   reconciliationRecordPath,
   validateRepairReconciliationRecord,
@@ -101,12 +102,15 @@ export async function bindReconciliationRecord(input: {
 
   // Round identity already validated by full-bound repair result.
   const derivedRound = intake.bound.repairRoundId;
-  if (record.repairRoundId !== null && record.repairRoundId !== derivedRound) {
-    return {
-      status: "failed",
-      reason: "repair_round_mismatch",
-      message: "stored repair round identity does not match derived canonical bindings"
-    };
+  if (record.repairRoundId !== null) {
+    const identity = validateStoredRepairRoundIdentity({
+      repairRoundId: record.repairRoundId,
+      runId,
+      sourceGateId: intake.bound.sourceGateId,
+      repairPacketId: record.repairPacketId,
+      sourceDeliveryId: record.sourceDeliveryId
+    });
+    if (identity.status !== "ok") return identity;
   }
   if (record.repairRoundId === null) {
     record = { ...record, repairRoundId: derivedRound };

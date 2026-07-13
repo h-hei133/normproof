@@ -14,7 +14,7 @@ No source flat exception remains.
 - `src/engine`: obligation evaluation, norm execution, gates, Task IR, artifact requirements, review, audit, and advisory builders.
 - `src/runtime`: orchestration and validated process-record stores.
 - `src/runtime/agent-task`: task packet construction and non-proof task record storage.
-- `src/runtime/repair-control`: internal bounded repair policy, semantic identities, pure transitions, committed heads, canonical binding, exact measurements, loop-scoped storage admission, complete initialization and transition commits, and replay restoration of non-proof process records. `store.ts` exposes only composite initialization, generation-bound transition commit, and restoration; admission, binding, measurements, persistence, and restoration retain their focused internal responsibilities.
+- `src/runtime/repair-control`: internal bounded repair policy, semantic identities, pure transitions, committed heads, canonical binding, exact measurements, loop-scoped storage admission, complete initialization and transition commits, and replay restoration of non-proof process records. `store.ts` exposes only complete initialization, generation-bound transition commit, and restoration; `admission.ts`, `layout.ts`, `settlement.ts`, `commit.ts`, `binding.ts`, `measurements.ts`, and `restoration.ts` retain their focused internal responsibilities.
 - `src/adapters`: filesystem, CLI, process, workspace, capture, and host glue; adapters never decide proof truth.
 - `src/manifest`: task manifest and profile loading.
 - `src/policy`: enforcement and repair/resume policy decisions.

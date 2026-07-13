@@ -14,16 +14,40 @@ type AdmissionRecord = {
   recoveryRequired: boolean;
 };
 
-type AdmissionResult<T> =
-  | { status: "settled"; value: T; releaseSettlement: "confirmed" }
-  | { status: "release_unconfirmed"; value: T; releaseSettlement: "unconfirmed"; message: string }
-  | { status: "ownership_lost"; value: T; releaseSettlement: "ownership_lost"; message: string }
-  | { status: "retained"; value?: T; releaseSettlement: "retained_for_recovery"; message: string }
-  | { status: "failed"; reason: "repair_control_busy" | "repair_control_recovery_required" | "repair_control_admission_failed"; message: string };
+export type AdmissionResult<T> =
+  | { status: "settled"; value: T; releaseSettlement: "confirmed"; recoveryRequired: false }
+  | {
+      status: "release_unconfirmed" | "retention_unconfirmed" | "ownership_lost";
+      value?: T;
+      durableMutation: "committed" | "not_committed" | "unknown";
+      releaseSettlement: "unconfirmed" | "ownership_lost";
+      recoveryRequired: true;
+      message: string;
+      mutationError?: string;
+      retentionError?: string;
+    }
+  | {
+      status: "retained";
+      value?: T;
+      durableMutation: "committed" | "not_committed" | "unknown";
+      releaseSettlement: "retained_for_recovery";
+      recoveryRequired: true;
+      message: string;
+      mutationError?: string;
+    }
+  | {
+      status: "failed";
+      reason: "repair_control_busy" | "repair_control_recovery_required" | "repair_control_admission_failed";
+      message: string;
+      releaseSettlement: "not_acquired" | "existing_recovery_retained";
+      recoveryRequired: boolean;
+    };
 
 export type RepairControlAdmissionIo = {
   remove?: typeof rm;
   writeAtomic?: typeof writeContainedJsonFileAtomic;
+  writeExclusive?: typeof writeContainedJsonFileExclusive;
+  processStartIdentity?: (processId: number) => Promise<string | null>;
 };
 
 const ADMISSION_KEYS = new Set(["loopId", "acquisitionToken", "holderProcessId", "holderProcessStartIdentity", "acquiredAt", "operational", "recoveryRequired"]);
@@ -76,6 +100,9 @@ async function markAdmissionRecovery(input: {
     return { status: "unconfirmed", message: marker.status === "invalid" ? marker.message : "repair control admission marker is missing during retention" };
   }
   const ownershipLost = marker.value.loopId !== input.loopId || marker.value.acquisitionToken !== input.acquisitionToken;
+  if (ownershipLost) {
+    return { status: "ownership_lost", message: "repair control admission marker ownership changed before retention" };
+  }
   try {
     await (input.io?.writeAtomic ?? writeContainedJsonFileAtomic)(
       input.runRoot,
@@ -83,11 +110,9 @@ async function markAdmissionRecovery(input: {
       { ...marker.value, recoveryRequired: true }
     );
   } catch (error) {
-    return { status: ownershipLost ? "ownership_lost" : "unconfirmed", message: String(error) };
+    return { status: "unconfirmed", message: String(error) };
   }
-  return ownershipLost
-    ? { status: "ownership_lost", message: "repair control admission marker ownership changed before retention" }
-    : { status: "confirmed" };
+  return { status: "confirmed" };
 }
 
 async function releaseAdmission(input: {
@@ -102,11 +127,6 @@ async function releaseAdmission(input: {
     return { status: "unconfirmed", message: marker.status === "invalid" ? marker.message : "repair control admission marker is missing during release" };
   }
   if (marker.value.loopId !== input.loopId || marker.value.acquisitionToken !== input.acquisitionToken) {
-    await (input.io?.writeAtomic ?? writeContainedJsonFileAtomic)(
-      input.runRoot,
-      path,
-      { ...marker.value, recoveryRequired: true }
-    ).catch(() => undefined);
     return { status: "ownership_lost", message: "repair control admission marker ownership changed before release" };
   }
   try {
@@ -124,6 +144,7 @@ async function releaseAdmission(input: {
 export async function inspectRepairControlAdmission(input: {
   runRoot: string;
   loopId: string;
+  io?: Pick<RepairControlAdmissionIo, "processStartIdentity">;
 }): Promise<{ status: "absent" | "busy" | "recovery_required" }> {
   const marker = await readContainedValidatedJsonFile(
     input.runRoot,
@@ -133,7 +154,7 @@ export async function inspectRepairControlAdmission(input: {
   if (marker.status === "missing") return { status: "absent" };
   if (marker.status === "invalid" || marker.value.loopId !== input.loopId) return { status: "recovery_required" };
   if (marker.value.recoveryRequired) return { status: "recovery_required" };
-  const currentIdentity = await processStartIdentity(marker.value.holderProcessId);
+  const currentIdentity = await (input.io?.processStartIdentity ?? processStartIdentity)(marker.value.holderProcessId);
   if (
     marker.value.holderProcessStartIdentity === null ||
     currentIdentity === null ||
@@ -148,56 +169,131 @@ export async function withRepairControlAdmission<T>(input: {
   loopId: string;
   mutate: () => Promise<T>;
   durableMutation?: (value: T) => "committed" | "not_committed" | "unknown";
+  recoveryRequired?: (value: T) => boolean;
   io?: RepairControlAdmissionIo;
 }): Promise<AdmissionResult<T>> {
   const path = admissionPath(input.runRoot, input.loopId);
-  const initial = await inspectRepairControlAdmission({ runRoot: input.runRoot, loopId: input.loopId });
+  const initial = await inspectRepairControlAdmission({ runRoot: input.runRoot, loopId: input.loopId, io: input.io });
   if (initial.status === "busy") {
-    return { status: "failed", reason: "repair_control_busy", message: "repair control loop admission is held" };
+    return {
+      status: "failed",
+      reason: "repair_control_busy",
+      message: "repair control loop admission is held",
+      releaseSettlement: "not_acquired",
+      recoveryRequired: false
+    };
   }
   if (initial.status === "recovery_required") {
-    return { status: "failed", reason: "repair_control_recovery_required", message: "repair control admission marker requires manual recovery" };
+    return {
+      status: "failed",
+      reason: "repair_control_recovery_required",
+      message: "repair control admission marker requires manual recovery",
+      releaseSettlement: "existing_recovery_retained",
+      recoveryRequired: true
+    };
   }
   const marker: AdmissionRecord = {
     loopId: input.loopId,
     acquisitionToken: randomBytes(32).toString("hex"),
     holderProcessId: process.pid,
-    holderProcessStartIdentity: await processStartIdentity(process.pid),
+    holderProcessStartIdentity: await (input.io?.processStartIdentity ?? processStartIdentity)(process.pid),
     acquiredAt: new Date().toISOString(),
     operational: true,
     recoveryRequired: false
   };
   try {
-    await writeContainedJsonFileExclusive(input.runRoot, path, marker);
+    await (input.io?.writeExclusive ?? writeContainedJsonFileExclusive)(input.runRoot, path, marker);
   } catch (error) {
-    const raced = await inspectRepairControlAdmission({ runRoot: input.runRoot, loopId: input.loopId });
-    return raced.status === "recovery_required"
-      ? { status: "failed", reason: "repair_control_recovery_required", message: "repair control admission marker requires manual recovery" }
-      : { status: "failed", reason: "repair_control_busy", message: String(error) };
+    const raced = await inspectRepairControlAdmission({ runRoot: input.runRoot, loopId: input.loopId, io: input.io });
+    if (raced.status === "recovery_required") {
+      return {
+        status: "failed",
+        reason: "repair_control_recovery_required",
+        message: "repair control admission marker requires manual recovery",
+        releaseSettlement: "existing_recovery_retained",
+        recoveryRequired: true
+      };
+    }
+    return {
+      status: "failed",
+      reason: "repair_control_busy",
+      message: String(error),
+      releaseSettlement: "not_acquired",
+      recoveryRequired: false
+    };
   }
   let value: T;
   try {
     value = await input.mutate();
   } catch (error) {
-    await markAdmissionRecovery({ ...input, acquisitionToken: marker.acquisitionToken });
-    return { status: "retained", releaseSettlement: "retained_for_recovery", message: String(error) };
-  }
-  if (input.durableMutation?.(value) === "unknown") {
-    await markAdmissionRecovery({ ...input, acquisitionToken: marker.acquisitionToken });
-    return { status: "retained", value, releaseSettlement: "retained_for_recovery", message: "mutation outcome requires manual recovery" };
-  }
-  if (input.durableMutation?.(value) === "committed") {
+    const mutationError = String(error);
     const retained = await markAdmissionRecovery({ ...input, acquisitionToken: marker.acquisitionToken });
-    if (retained.status === "ownership_lost") {
-      return { status: "ownership_lost", value, releaseSettlement: "ownership_lost", message: retained.message };
+    if (retained.status === "confirmed") {
+      return {
+        status: "retained",
+        durableMutation: "unknown",
+        releaseSettlement: "retained_for_recovery",
+        recoveryRequired: true,
+        message: "mutation exception requires manual recovery",
+        mutationError
+      };
     }
-    if (retained.status === "unconfirmed") {
-      return { status: "release_unconfirmed", value, releaseSettlement: "unconfirmed", message: retained.message };
+    return {
+      status: retained.status === "ownership_lost" ? "ownership_lost" : "retention_unconfirmed",
+      durableMutation: "unknown",
+      releaseSettlement: retained.status === "ownership_lost" ? "ownership_lost" : "unconfirmed",
+      recoveryRequired: true,
+      message: "mutation exception recovery guard could not be confirmed",
+      mutationError,
+      retentionError: retained.message
+    };
+  }
+  const durableMutation = input.durableMutation?.(value) ?? "not_committed";
+  if (durableMutation === "unknown" || input.recoveryRequired?.(value) === true) {
+    const retained = await markAdmissionRecovery({ ...input, acquisitionToken: marker.acquisitionToken });
+    if (retained.status === "confirmed") {
+      return {
+        status: "retained",
+        value,
+        durableMutation,
+        releaseSettlement: "retained_for_recovery",
+        recoveryRequired: true,
+        message: "mutation outcome requires manual recovery"
+      };
     }
+    return {
+      status: retained.status === "ownership_lost" ? "ownership_lost" : "retention_unconfirmed",
+      value,
+      durableMutation,
+      releaseSettlement: retained.status === "ownership_lost" ? "ownership_lost" : "unconfirmed",
+      recoveryRequired: true,
+      message: "mutation recovery guard could not be confirmed",
+      retentionError: retained.message
+    };
+  }
+  const retained = await markAdmissionRecovery({ ...input, acquisitionToken: marker.acquisitionToken });
+  if (retained.status !== "confirmed") {
+    return {
+      status: retained.status === "ownership_lost" ? "ownership_lost" : "release_unconfirmed",
+      value,
+      durableMutation,
+      releaseSettlement: retained.status === "ownership_lost" ? "ownership_lost" : "unconfirmed",
+      recoveryRequired: true,
+      message: "release recovery guard could not be confirmed",
+      retentionError: retained.message
+    };
   }
   const release = await releaseAdmission({ runRoot: input.runRoot, loopId: input.loopId, acquisitionToken: marker.acquisitionToken, io: input.io });
-  if (release.status === "confirmed") return { status: "settled", value, releaseSettlement: "confirmed" };
-  return release.status === "ownership_lost"
-    ? { status: "ownership_lost", value, releaseSettlement: "ownership_lost", message: release.message }
-    : { status: "release_unconfirmed", value, releaseSettlement: "unconfirmed", message: release.message };
+  if (release.status === "confirmed") {
+    return { status: "settled", value, releaseSettlement: "confirmed", recoveryRequired: false };
+  }
+  return {
+    status: release.status === "ownership_lost" ? "ownership_lost" : "release_unconfirmed",
+    value,
+    durableMutation,
+    releaseSettlement: release.status === "ownership_lost" ? "ownership_lost" : "unconfirmed",
+    recoveryRequired: true,
+    message: "repair control admission release could not be confirmed",
+    retentionError: release.message
+  };
 }

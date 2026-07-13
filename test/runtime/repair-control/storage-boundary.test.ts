@@ -16,7 +16,6 @@ import {
   type RepairControlRoundRecord,
   type RepairControlState
 } from "../../../src/runtime/repair-control/index.js";
-import { storeRepairControlLoopDefinition } from "../../../src/runtime/repair-control/persistence.js";
 import { serializedRecordByteSize, snapshotRepairControlOwnedStorage } from "../../../src/runtime/repair-control/measurements.js";
 import { loadStoredVerificationResults } from "../../../src/runtime/verification/verification-store.js";
 import { createBoundRepairControlFixture, createReconciledRepairControlFixture, createRepairControlFixture } from "./fixture.js";
@@ -35,25 +34,7 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
-async function definitionAtBoundary(runId: string, adjustment: number) {
-  const fixture = await createRepairControlFixture(runId);
-  roots.push(fixture.workspace);
-  let maximumStorageBytes = 1;
-  let record;
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    record = createRepairControlLoopDefinition({
-      runId,
-      initialGateId: fixture.decision.gateId,
-      initialGateDecisionId: fixture.decision.decisionId,
-      policy: { ...basePolicy, maximumStorageBytes },
-      createdAt: "2026-07-13T00:00:00.000Z"
-    });
-    const next = serializedRecordByteSize(record) + adjustment;
-    if (next === maximumStorageBytes) return { fixture, record };
-    maximumStorageBytes = next;
-  }
-  throw new Error("storage boundary did not converge");
-}
+
 
 async function preparedRoundAtBoundary(runId: string, adjustment: number) {
   const fixture = await createBoundRepairControlFixture(runId);
@@ -226,18 +207,6 @@ async function reconciliationAtBoundary(runId: string, adjustment: number) {
 }
 
 describe("repair control exact storage boundaries", () => {
-  it("admits a loop definition exactly at its serialized budget", async () => {
-    const { fixture, record } = await definitionAtBoundary("run_storage_exact", 0);
-    expect(await storeRepairControlLoopDefinition({ runRoot: fixture.runRoot, record }))
-      .toMatchObject({ status: "ok", reused: false });
-  });
-
-  it("rejects a loop definition one byte over its serialized budget without writing it", async () => {
-    const { fixture, record } = await definitionAtBoundary("run_storage_over", -1);
-    expect(await storeRepairControlLoopDefinition({ runRoot: fixture.runRoot, record }))
-      .toMatchObject({ status: "failed", reason: "storage_budget_reached" });
-  });
-
   it.each([
     { name: "exactly", adjustment: 0, expected: "ok" },
     { name: "one byte over", adjustment: -1, expected: "failed" }

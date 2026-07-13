@@ -2,10 +2,10 @@ import { readFile, rm } from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   commitRepairControlTransition,
+  initializeRepairControlLoop,
   type RepairControlCommittedHead,
   type RepairControlPolicy
 } from "../../../src/runtime/repair-control/index.js";
-import { storeRepairControlInitialRoundRecord, storeRepairControlRoundRecord, storeRepairControlTransitionRecord } from "../../../src/runtime/repair-control/persistence.js";
 import { buildAndStoreRepairFromLatestGate } from "../../../src/runtime/agent-repair/repair-store.js";
 import { createActiveSecondRoundRepairControlLoop, createInitializedRepairControlLoop } from "./fixture.js";
 
@@ -29,11 +29,16 @@ async function headHash(input: { head: RepairControlCommittedHead }) {
 }
 
 describe("repair control committed generation", () => {
-  it("rejects initial round creation after sequence-zero initialization", async () => {
+  it("rejects repeated complete initialization after sequence-zero initialization", async () => {
     const fixture = await createInitializedRepairControlLoop("run_generation_initial", policy);
     roots.push(fixture.workspace);
-    expect(await storeRepairControlInitialRoundRecord({ runRoot: fixture.runRoot, record: fixture.round }))
-      .toMatchObject({ status: "failed", reason: "round_initialization_invalid" });
+    expect(await initializeRepairControlLoop({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      initialGateId: fixture.decision.gateId,
+      policy,
+      createdAt: "2026-07-12T04:00:00.000Z"
+    })).toMatchObject({ status: "failed", reason: "repair_control_initialization_conflict" });
   });
 
   it("rejects identical current-round reuse from a stale generation", async () => {
@@ -53,7 +58,7 @@ describe("repair control committed generation", () => {
     });
     expect(await commitRepairControlTransition({ runRoot: fixture.runRoot, record, expectedHeadHash: initialHash }))
       .toMatchObject({ status: "ok" });
-    expect(await storeRepairControlRoundRecord({ runRoot: fixture.runRoot, record: fixture.round, expectedHeadHash: initialHash }))
+    expect(await commitRepairControlTransition({ runRoot: fixture.runRoot, record, expectedHeadHash: initialHash }))
       .toMatchObject({ status: "failed", reason: "committed_head_conflict" });
   });
 
@@ -81,9 +86,9 @@ describe("repair control committed generation", () => {
       createdAt: "2026-07-12T04:00:03.000Z"
     });
     const current = JSON.parse(await readFile(`${fixture.runRoot}/repair-control/${fixture.definition.loopId}/head.json`, "utf8")) as RepairControlCommittedHead;
-    expect(await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record, expectedHeadHash: current.headHash }))
+    expect(await commitRepairControlTransition({ runRoot: fixture.runRoot, record, expectedHeadHash: current.headHash }))
       .toMatchObject({ status: "ok" });
-    expect(await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record, expectedHeadHash: current.headHash }))
+    expect(await commitRepairControlTransition({ runRoot: fixture.runRoot, record, expectedHeadHash: current.headHash }))
       .toMatchObject({ status: "failed", reason: "committed_head_conflict" });
   });
 
@@ -97,7 +102,7 @@ describe("repair control committed generation", () => {
   it("rejects stale writers after future-round creation and after round-two advancement", async () => {
     const fixture = await createActiveSecondRoundRepairControlLoop("run_generation_later_round", policy);
     roots.push(fixture.workspace);
-    expect(await storeRepairControlTransitionRecord({
+    expect(await commitRepairControlTransition({
       runRoot: fixture.runRoot,
       record: fixture.transitions[4]!,
       expectedHeadHash: fixture.expectedHeadHashes[4]!

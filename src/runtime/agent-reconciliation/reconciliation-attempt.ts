@@ -25,7 +25,6 @@ export function deriveRepairRoundId(input: {
   runId: string;
   sourceGateId: string;
   repairPacketId: string;
-  sourceDeliveryId?: string;
 }): string {
   const runId = requireCompactId(input.runId, "repairRound.runId");
   const sourceGateId = requireCompactId(input.sourceGateId, "repairRound.sourceGateId");
@@ -41,6 +40,46 @@ export function deriveRepairRoundId(input: {
     .digest("hex")
     .slice(0, 32);
   return `repair_round_${digest}`;
+}
+
+function deriveDeliveryBoundRepairRoundId(input: {
+  runId: string;
+  sourceGateId: string;
+  repairPacketId: string;
+  sourceDeliveryId: string;
+}): string {
+  const runId = requireCompactId(input.runId, "repairRound.runId");
+  const sourceGateId = requireCompactId(input.sourceGateId, "repairRound.sourceGateId");
+  const repairPacketId = requireCompactId(input.repairPacketId, "repairRound.repairPacketId");
+  const sourceDeliveryId = requireCompactId(input.sourceDeliveryId, "repairRound.sourceDeliveryId");
+  const digest = createHash("sha256")
+    .update(JSON.stringify({ runId, sourceGateId, repairPacketId, sourceDeliveryId }))
+    .digest("hex")
+    .slice(0, 32);
+  return `repair_round_${digest}`;
+}
+
+export function validateStoredRepairRoundIdentity(input: {
+  repairRoundId: string;
+  runId: string;
+  sourceGateId: string;
+  repairPacketId: string;
+  sourceDeliveryId: string;
+}): { status: "ok" } | { status: "failed"; reason: string; message: string } {
+  const current = deriveRepairRoundId(input);
+  if (input.repairRoundId === current) return { status: "ok" };
+  if (input.repairRoundId === deriveDeliveryBoundRepairRoundId(input)) {
+    return {
+      status: "failed",
+      reason: "repair_round_delivery_identity_unsupported",
+      message: "delivery-bound repair round identity is unsupported; archive or remove the development run before reuse"
+    };
+  }
+  return {
+    status: "failed",
+    reason: "repair_round_mismatch",
+    message: "stored repair round identity does not match canonical preparation bindings"
+  };
 }
 
 export const RECONCILIATION_ATTEMPT_STATUSES = ["blocked", "failed"] as const;
@@ -227,18 +266,19 @@ export async function verifyAttemptRepairRoundId(input: {
   if (bound.status !== "ok") {
     return {
       status: "failed",
-      reason: "repair_round_mismatch",
+      reason: bound.status === "failed" && bound.reason === "repair_round_delivery_identity_unsupported"
+        ? bound.reason
+        : "repair_round_mismatch",
       message: "attempt repair-round identity cannot be rederived from validated sources"
     };
   }
-  if (bound.bound.repairRoundId !== input.record.repairRoundId) {
-    return {
-      status: "failed",
-      reason: "repair_round_mismatch",
-      message: "attempt repair-round identity does not match derived canonical bindings"
-    };
-  }
-  return { status: "ok" };
+  return validateStoredRepairRoundIdentity({
+    repairRoundId: input.record.repairRoundId,
+    runId: input.runId,
+    sourceGateId: bound.bound.sourceGateId,
+    repairPacketId: bound.record.meta.repairPacketId,
+    sourceDeliveryId: bound.record.meta.sourceDeliveryId
+  });
 }
 
 export async function loadStoredReconciliationAttempt(input: {

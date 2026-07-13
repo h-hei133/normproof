@@ -37,7 +37,7 @@ const PREFERRED_FLAT_FILE_LIMIT = 8;
 const FLAT_DIRECTORY_EXCEPTIONS = {
   "src/contracts/proof/project-development-feedback": 9,
   "src/runtime/agent-delivery": 9,
-  "src/runtime/repair-control": 12
+  "src/runtime/repair-control": 14
 } as const;
 
 const EXPECTED_CONTRACT_DIRS = [
@@ -498,7 +498,10 @@ describe("structure baseline", () => {
     expect(structure).toContain("semantic identities, pure transitions, committed heads");
     expect(structure).toContain("loop-scoped storage admission");
     expect(structure).toContain("complete initialization and transition commits");
-    expect(structure).toContain("`store.ts` exposes only composite initialization");
+    expect(structure).toContain("`store.ts` exposes only complete initialization");
+    expect(structure).toContain("`layout.ts`");
+    expect(structure).toContain("`settlement.ts`");
+    expect(structure).toContain("`commit.ts`");
 
     const supervisorFiles = await trackedTsFiles("src/adapters/cli-supervisor");
     for (const file of supervisorFiles) {

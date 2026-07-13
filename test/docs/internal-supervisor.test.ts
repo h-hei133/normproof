@@ -123,7 +123,9 @@ describe("internal supervisor usage surface", () => {
     expect(runbook).toContain("an explicit");
     expect(runbook).toContain("committed head");
     expect(runbook).toContain("sequence-zero head as one admitted commit");
-    expect(runbook).toContain("retains its marker for manual recovery");
+    expect(runbook).toContain("reports retained recovery only after the marker token and recovery flag are confirmed");
+    expect(runbook).toContain("repair_round_delivery_identity_unsupported");
+    expect(runbook).toContain("does not discover, restore, project, or execute repair control state");
     expect(runbook).toContain("workspace-only change");
     expect(runbook).toContain("remain separate and replayed");
     expect(runbook).toContain("cannot roll backward");

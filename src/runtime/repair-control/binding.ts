@@ -4,7 +4,10 @@ import {
   loadBoundReconciliationForResult,
   loadBoundRepairResultRecord
 } from "../agent-reconciliation/index.js";
-import { deriveRepairRoundId } from "../agent-reconciliation/reconciliation-attempt.js";
+import {
+  deriveRepairRoundId,
+  validateStoredRepairRoundIdentity
+} from "../agent-reconciliation/reconciliation-attempt.js";
 import { loadStoredVerificationResults } from "../verification/verification-store.js";
 import {
   deriveWorkspaceDeltaContextHash,
@@ -13,60 +16,16 @@ import {
   type TrustedGateDecision
 } from "./identity.js";
 import {
-  EMPTY_REPAIR_CONTROL_COUNTERS,
   validateRepairControlActionIntent,
   validateRepairControlCounters,
   validateRepairControlOutcomes,
-  validateRepairControlState,
-  type RepairControlState
+  validateRepairControlState
 } from "./model.js";
 import {
-  deriveRepairControlCountersHash,
-  validateRepairControlLoopDefinition,
-  validateRepairControlRoundRecord,
-  validateRepairControlTransitionRecord,
   type RepairControlRoundRecord,
   type RepairControlTransitionRecord
 } from "./records.js";
 import { transitionRepairControl } from "./transition.js";
-
-export type StoreResult<T> =
-  | {
-      status: "ok";
-      record: T;
-      path: string;
-      reused: boolean;
-      durableMutation?: "committed";
-      releaseSettlement?: "confirmed";
-      recoveryRequired?: false;
-    }
-  | {
-      status: "failed";
-      reason: string;
-      message: string;
-      durableMutation?: "committed" | "not_committed" | "unknown";
-      releaseSettlement?: "confirmed" | "unconfirmed" | "ownership_lost" | "retained_for_recovery";
-      recoveryRequired?: boolean;
-    };
-
-export type RepairControlMutationResult<T> =
-  | {
-      status: "ok";
-      record: T;
-      path: string;
-      reused: boolean;
-      durableMutation: "committed";
-      releaseSettlement: "confirmed";
-      recoveryRequired: false;
-    }
-  | {
-      status: "failed";
-      reason: string;
-      message: string;
-      durableMutation: "committed" | "not_committed" | "unknown";
-      releaseSettlement: "confirmed" | "unconfirmed" | "ownership_lost" | "retained_for_recovery";
-      recoveryRequired: boolean;
-    };
 
 export function replayMatches(
   record: RepairControlTransitionRecord,
@@ -291,66 +250,87 @@ export function roundFieldsAreJustified(
   round: RepairControlRoundRecord,
   transitions: RepairControlTransitionRecord[]
 ): boolean {
-  const packetIds = new Set<string>();
-  const deliveryIds = new Set<string>();
-  const resultIds = new Set<string>();
-  const reconciliationIds = new Set<string>();
-  const resultingGateIds = new Set<string>();
-  const resultingDecisionIds = new Set<string>();
-  const collectState = (state: RepairControlState) => {
-    if (
-      state.kind === "delivery_ready" ||
-      state.kind === "waiting_for_result" ||
-      (state.kind === "approval_required" && state.reason === "before_delivery")
-    ) {
-      packetIds.add(state.repairPacketId);
-    }
-    if (state.kind === "waiting_for_result") deliveryIds.add(state.deliveryId);
-    if (state.kind === "reconciliation_required") resultIds.add(state.repairResultRecordId);
-    if (state.kind === "completion_candidate") {
-      resultingGateIds.add(state.gateId);
-      resultingDecisionIds.add(state.gateDecisionId);
-    }
-  };
-  for (const transition of transitions) {
-    collectState(transition.previousState);
-    collectState(transition.nextState);
-    const event = transition.event;
-    if (event.type === "repair_prepared" || event.type === "delivery_settled") {
-      packetIds.add(event.repairPacketId);
-    }
-    if (event.type === "delivery_settled") deliveryIds.add(event.deliveryId);
-    if (event.type === "repair_result_accepted") resultIds.add(event.repairResultRecordId);
-    if (event.type === "reconciliation_settled") {
-      reconciliationIds.add(event.reconciliationId);
-      if (event.gateId !== null) resultingGateIds.add(event.gateId);
-      if (event.gateDecisionId !== null) resultingDecisionIds.add(event.gateDecisionId);
-    }
-    for (const intent of transition.actionIntents) {
-      if (intent.type === "send_repair") packetIds.add(intent.repairPacketId);
-      if (intent.type === "wait_for_result") deliveryIds.add(intent.deliveryId);
-      if (intent.type === "reconcile_result") resultIds.add(intent.repairResultRecordId);
-    }
-  }
-  const absentOrReferenced = (value: string | null, references: Set<string>) =>
-    value === null || references.has(value);
-  const reconciliationJustified = absentOrReferenced(
-    round.reconciliationId,
-    reconciliationIds
+  const ownTransitions = transitions.filter(
+    (transition) =>
+      transition.previousState.loopId === round.loopId &&
+      transition.previousState.roundStorageId === round.roundStorageId &&
+      transition.previousState.roundNumber === round.roundNumber
   );
-  return (
-    absentOrReferenced(round.repairPacketId, packetIds) &&
-    absentOrReferenced(round.deliveryId, deliveryIds) &&
-    absentOrReferenced(round.repairResultRecordId, resultIds) &&
-    reconciliationJustified &&
-    absentOrReferenced(round.resultingGateId, resultingGateIds) &&
-    absentOrReferenced(round.resultingGateDecisionId, resultingDecisionIds) &&
-    (round.repairRoundId === null ||
-      (round.repairPacketId !== null &&
-        packetIds.has(round.repairPacketId))) &&
-    (round.workspaceDeltaContextHash === null || reconciliationJustified) &&
-    (round.verificationDurationDeltaMs === 0 ||
-      (round.reconciliationId !== null && reconciliationIds.has(round.reconciliationId)))
+  const prepared = ownTransitions.find(
+    (transition) =>
+      transition.event.type === "repair_prepared" &&
+      transition.event.repairPacketId === round.repairPacketId
+  );
+  const repairJustified = round.repairPacketId === null
+    ? round.repairRoundId === null
+    : prepared !== undefined &&
+      round.repairRoundId === deriveRepairRoundId({
+        runId: round.runId,
+        sourceGateId: round.sourceGateId,
+        repairPacketId: round.repairPacketId
+      });
+  if (!repairJustified) return false;
+
+  const deliveryJustified = round.deliveryId === null || ownTransitions.some(
+    (transition) =>
+      transition.event.type === "delivery_settled" &&
+      transition.event.deliveryId === round.deliveryId &&
+      transition.event.repairPacketId === round.repairPacketId
+  );
+  if (!deliveryJustified) return false;
+
+  const resultJustified = round.repairResultRecordId === null || ownTransitions.some(
+    (transition) =>
+      transition.event.type === "repair_result_accepted" &&
+      transition.event.repairResultRecordId === round.repairResultRecordId
+  );
+  if (!resultJustified) return false;
+
+  const reconciliation = round.reconciliationId === null
+    ? undefined
+    : ownTransitions.find(
+        (transition) =>
+          transition.event.type === "reconciliation_settled" &&
+          transition.event.reconciliationId === round.reconciliationId &&
+          transition.event.gateId === round.resultingGateId &&
+          transition.event.gateDecisionId === round.resultingGateDecisionId &&
+          transition.event.gateEquivalenceFingerprint ===
+            round.resultingGateEquivalenceFingerprint &&
+          transition.event.substantiveProgressFingerprint ===
+            round.resultingSubstantiveProgressFingerprint &&
+          transition.event.verificationDurationDeltaMs ===
+            round.verificationDurationDeltaMs
+      );
+  if (round.reconciliationId === null) {
+    if (
+      round.resultingGateId !== null ||
+      round.resultingGateDecisionId !== null ||
+      round.resultingGateEquivalenceFingerprint !== null ||
+      round.resultingSubstantiveProgressFingerprint !== null ||
+      round.workspaceDeltaContextHash !== null ||
+      round.verificationDurationDeltaMs !== 0
+    ) {
+      return false;
+    }
+  } else if (reconciliation === undefined) {
+    return false;
+  }
+
+  if (round.roundNumber === 1) return true;
+  return transitions.some(
+    (transition) =>
+      transition.previousState.loopId === round.loopId &&
+      transition.previousState.roundNumber === round.roundNumber - 1 &&
+      transition.nextState.loopId === round.loopId &&
+      transition.nextState.roundStorageId === round.roundStorageId &&
+      transition.nextState.roundNumber === round.roundNumber &&
+      transition.event.type === "reconciliation_settled" &&
+      transition.event.gateId === round.sourceGateId &&
+      transition.event.gateDecisionId === round.sourceGateDecisionId &&
+      transition.event.gateEquivalenceFingerprint ===
+        round.sourceGateEquivalenceFingerprint &&
+      transition.event.substantiveProgressFingerprint ===
+        round.sourceSubstantiveProgressFingerprint
   );
 }
 
@@ -472,6 +452,13 @@ export async function validateRoundBindings(input: {
         message: "canonical repair round, result, and reconciliation bindings require a delivery"
       };
     }
+    if (input.record.repairRoundId === null) {
+      return {
+        status: "failed",
+        reason: "repair_round_binding_required",
+        message: "repair preparation requires the canonical repair round identity"
+      };
+    }
     if (input.record.repairRoundId !== deriveRepairRoundId({
       runId: input.record.runId,
       sourceGateId: input.record.sourceGateId,
@@ -499,8 +486,7 @@ export async function validateRoundBindings(input: {
   const repairRoundId = deriveRepairRoundId({
     runId: input.record.runId,
     sourceGateId: input.record.sourceGateId,
-    repairPacketId: input.record.repairPacketId,
-    sourceDeliveryId: input.record.deliveryId
+    repairPacketId: input.record.repairPacketId
   });
   if (
     input.record.repairResultRecordId !== null &&
@@ -512,20 +498,21 @@ export async function validateRoundBindings(input: {
       message: "canonical repair round binding requires a sent delivery"
     };
   }
-  if (input.record.repairResultRecordId !== null && input.record.repairRoundId === null) {
+  if (input.record.repairRoundId === null) {
     return {
       status: "failed",
       reason: "repair_round_binding_required",
-      message: "accepted repair result requires the canonical repair round identity"
+      message: "repair packet requires the canonical repair round identity"
     };
   }
-  if (input.record.repairRoundId !== null && input.record.repairRoundId !== repairRoundId) {
-    return {
-      status: "failed",
-      reason: "repair_round_mismatch",
-      message: "round canonical repair identity conflicts with source chain"
-    };
-  }
+  const identity = validateStoredRepairRoundIdentity({
+    repairRoundId: input.record.repairRoundId,
+    runId: input.record.runId,
+    sourceGateId: input.record.sourceGateId,
+    repairPacketId: input.record.repairPacketId,
+    sourceDeliveryId: input.record.deliveryId
+  });
+  if (identity.status !== "ok") return identity;
   if (input.record.repairResultRecordId !== null) {
     const result = await loadBoundRepairResultRecord({
       runRoot: input.runRoot,

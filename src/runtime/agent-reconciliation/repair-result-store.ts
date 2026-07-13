@@ -11,8 +11,7 @@ import {
   requireFalse,
   requireHash,
   requireIsoTimestamp,
-  requireObj,
-  requireStr
+  requireObj
 } from "../../contracts/v2/common.js";
 import { loadBoundDeliveryRecords } from "../agent-delivery/delivery-store.js";
 import {
@@ -30,7 +29,10 @@ import {
 } from "../run-records/json-files.js";
 import { compareCreatedAtAndId } from "../run-records/record-order.js";
 import { assertPhysicalPathContained, resolveContainedRecordPath } from "../run-records/record-paths.js";
-import { deriveRepairRoundId } from "./reconciliation-attempt.js";
+import {
+  deriveRepairRoundId,
+  validateStoredRepairRoundIdentity
+} from "./reconciliation-attempt.js";
 
 const META_KEYS = new Set([
   "resultRecordId",
@@ -230,8 +232,7 @@ export async function storeRepairResult(input: StoreRepairResultInput): Promise<
       repairRoundId = deriveRepairRoundId({
         runId: input.runId,
         sourceGateId,
-        repairPacketId: packet.repairPacketId,
-        sourceDeliveryId: input.deliveryId
+        repairPacketId: packet.repairPacketId
       });
     } catch {
       repairRoundId = null;
@@ -498,8 +499,7 @@ export async function bindRepairResultRecord(input: {
     derivedRound = deriveRepairRoundId({
       runId,
       sourceGateId,
-      repairPacketId: record.meta.repairPacketId,
-      sourceDeliveryId: record.meta.sourceDeliveryId
+      repairPacketId: record.meta.repairPacketId
     });
   } catch (error) {
     return {
@@ -508,12 +508,15 @@ export async function bindRepairResultRecord(input: {
       message: String(error)
     };
   }
-  if (record.meta.repairRoundId !== null && record.meta.repairRoundId !== derivedRound) {
-    return {
-      status: "failed",
-      reason: "repair_round_mismatch",
-      message: "stored repair-round identity does not match derived canonical bindings"
-    };
+  if (record.meta.repairRoundId !== null) {
+    const identity = validateStoredRepairRoundIdentity({
+      repairRoundId: record.meta.repairRoundId,
+      runId,
+      sourceGateId,
+      repairPacketId: record.meta.repairPacketId,
+      sourceDeliveryId: record.meta.sourceDeliveryId
+    });
+    if (identity.status !== "ok") return identity;
   }
   // Normalize in memory when pre-field records omit the stored round id.
   const normalized: LoadedRepairResultRecord = {

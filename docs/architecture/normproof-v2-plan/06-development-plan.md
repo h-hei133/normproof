@@ -21,6 +21,7 @@ document records only the compact development line and the next bounded capabili
 | v2.10.4 | Storage admission atomicity closeout | completed |
 | v2.10.5 | Generation and admission settlement closeout | completed |
 | v2.10.6 | Atomic round and settlement closeout | completed |
+| v2.10.7 | Durable boundary and CI closeout | in progress |
 | v2.11 | Completion claim and proof preview | planned |
 | v2.12 | Final proof | planned |
 
@@ -78,14 +79,22 @@ once; delivery settlement cannot bypass it. Maximum-round stops retain the activ
 Elapsed time is derived for every committed transition, verification duration is bound to canonical
 reconciliation verification records, and the storage budget covers repair-control-owned records only.
 Loop-scoped admission serializes storage calculation and mutation against the committed-head generation:
-reuse retains physical bytes, while creation and replacement use exact candidate bytes. Persistence and
-restoration share one owned-storage snapshot, and rejection occurs before durable mutation.
+reuse retains physical bytes, while creation and replacement use exact candidate bytes. Complete commits
+and restoration share one owned-storage snapshot, and rejection occurs before durable mutation.
 Initialization is one admitted commit that creates the loop definition, initial round, and sequence-zero
 head under one exact storage calculation. Round fields are derived from canonical records and committed
 with their justifying generation-bound transition. A later active round supports the same lifecycle as
 the first, while future rounds cannot be created independently and terminal loops are immutable.
-Mutation outcome and marker release are separate structured facts. A partial write retains its marker
-for manual recovery; process-instance inspection distinguishes active and abandoned valid markers.
+Complete initialization and complete generation-bound transition commit are the only mutation
+capabilities. Mutation outcome and marker release are separate structured facts. Recovery-required
+acquisition reports that the existing marker remains. An unknown mutation reports retained recovery
+only after the same acquisition token and recovery flag are confirmed; missing, unwritable, or
+ownership-changed markers remain explicitly unconfirmed or ownership-lost. Process-instance inspection
+distinguishes active, unavailable, abandoned, and reused process identities. Repair-round identity is
+mandatory from repair preparation onward, and each durable field is justified only by transitions of
+its own round. Delivery-bound development identities are unsupported and rejected as
+`repair_round_delivery_identity_unsupported`; operators must archive or remove the old development run
+before reuse. Concurrency tests synchronize on confirmed admission acquisition rather than timing.
 Every ordinary successful commit releases admission and restores immediately.
 Substantive progress requires an
 improvement without deterioration. Action, workflow, and durable validation outcomes remain

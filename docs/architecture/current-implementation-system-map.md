@@ -139,12 +139,19 @@ serializes every mutable write against the committed-head generation; reuse reta
 creation and replacement use exact candidate bytes. The shared owned-storage snapshot is used before
 mutation and during restoration, so accepted concurrent writes cannot exceed policy. Initialization
 creates the loop, first round, and sequence-zero head in one admitted commit. Every later round field is
-derived from canonical records and committed with its generation-bound transition; the same lifecycle
+derived from canonical records and committed with its generation-bound transition, and only transitions
+bound to that round justify its durable fields. Repair-round identity is mandatory from repair
+preparation onward and cannot disappear during delivery, result intake, reconciliation, or later rounds. The same lifecycle
 remains usable in later active rounds, a future round is created only by its entering transition, and
 terminal loops are immutable. Mutation outcome and admission release are explicitly settled as separate
-facts: a partial write retains its marker for manual recovery, an active valid marker is busy, an
-abandoned or malformed marker requires recovery, and an unconfirmed release does not disguise a
-committed mutation. Every ordinary successful commit restores immediately. Semantic progress requires an improvement with no deterioration in Gate status or
+facts: complete initialization and complete transition commit are the only mutations; recovery-required
+acquisition reports the retained existing marker; an unknown mutation claims retention only after token
+and recovery-flag confirmation; missing or unwritable retention is unconfirmed; and ownership loss does
+not overwrite another marker. An active valid marker is busy, while unavailable, abandoned, malformed,
+or reused process identity requires recovery. Delivery-bound development repair-round identities are
+rejected as `repair_round_delivery_identity_unsupported` and require the old development run to be
+archived or removed before reuse. Concurrency tests synchronize on acquired ownership instead of
+scheduling timing. Every ordinary successful commit restores immediately. Semantic progress requires an improvement with no deterioration in Gate status or
 unresolved and failed semantic dimensions. Unknown delivery remains ambiguous, whereas partially
 persisted delivery is durable-state-invalid.
 

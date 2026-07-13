@@ -153,12 +153,21 @@ actual physical bytes, while creation and replacement use exact candidate bytes.
 snapshot is used before mutation and during restoration, so rejected writes leave durable records unchanged.
 Initialization creates the loop definition, first round, and sequence-zero head as one admitted commit.
 Canonical repair, delivery, result, reconciliation, Gate, workspace, and verification data derive every
-round field change inside its generation-bound transition commit. Later active rounds use the same
+round field change inside its generation-bound transition commit, and only transitions bound to that
+round justify those fields. Repair-round identity is mandatory as soon as repair preparation binds a
+packet and cannot be removed or replaced during delivery, result intake, reconciliation, or later
+rounds. Later active rounds use the same
 lifecycle; future rounds cannot be created independently, and stopped or completion-candidate loops are
 immutable. Durable mutation and marker release are separate structured settlements. A partial write
-retains its marker for manual recovery; process-instance inspection distinguishes an active holder from
-an abandoned valid marker. Every ordinary successful commit restores immediately. The supervisor does
-not restore or execute repair control state.
+reports retained recovery only after the marker token and recovery flag are confirmed. A missing or
+unwritable marker is unconfirmed, and ownership loss never overwrites or removes the other marker.
+Recovery-required acquisition explicitly reports that the existing marker remains; active holders are
+busy, while unavailable, abandoned, malformed, or reused process identities require recovery. Complete
+initialization and complete generation-bound transition commit are the only repair-control mutations.
+Delivery-bound development repair-round identities are intentionally unsupported and rejected with
+`repair_round_delivery_identity_unsupported`; archive or remove the old development run before reuse.
+Every ordinary successful commit restores immediately. Concurrency checks synchronize on acquired
+admission ownership, so supported CI behavior does not depend on scheduling order. The supervisor does not discover, restore, project, or execute repair control state.
 Required approval is a non-terminal pause: delivery settlement cannot bypass it,
 and approval advances once: the one approval transition advances to delivery-ready. A maximum-round stop remains in the
 active round. Unknown delivery remains ambiguous while partially persisted delivery is

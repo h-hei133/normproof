@@ -1,4 +1,4 @@
-import { rm } from "node:fs/promises";
+import { readFile, rm, unlink, writeFile } from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   createRepairControlCommittedHead,
@@ -10,7 +10,7 @@ import {
   type RepairControlRoundRecord,
   type RepairControlState
 } from "../../../src/runtime/repair-control/index.js";
-import { initializeRepairControlLoopRecords } from "../../../src/runtime/repair-control/persistence.js";
+import { initializeRepairControlLoopCommit } from "../../../src/runtime/repair-control/commit.js";
 import { serializedRecordByteSize, snapshotRepairControlOwnedStorage } from "../../../src/runtime/repair-control/measurements.js";
 import { writeContainedJsonFileExclusive } from "../../../src/runtime/run-records/json-files.js";
 import { createRepairControlFixture } from "./fixture.js";
@@ -89,8 +89,37 @@ describe("repair control composite initialization", () => {
     });
     expect(result).toMatchObject({ status: "ok", durableMutation: "committed", releaseSettlement: "confirmed", recoveryRequired: false });
     if (result.status !== "ok") throw new Error(result.message);
-    expect(await restoreRepairControlLoop({ runRoot: fixture.runRoot, runId: fixture.runId, loopId: result.record.definition.loopId }))
-      .toMatchObject({ status: "ok", restored: { rounds: { length: 1 }, transitions: { length: 0 }, state: { kind: "initialized" } } });
+    const restored = await restoreRepairControlLoop({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      loopId: result.record.definition.loopId
+    });
+    expect(restored).toMatchObject({
+      status: "ok",
+      restored: {
+        definition: result.record.definition,
+        rounds: [result.record.round],
+        transitions: [],
+        state: { kind: "initialized" },
+        counters: {
+          roundsStarted: 0,
+          repeatedGateDecisionCount: 0,
+          consecutiveNoProgressRounds: 0,
+          verificationDurationMs: 0,
+          latestGateEquivalenceFingerprint: null,
+          latestSubstantiveProgressFingerprint: null
+        }
+      }
+    });
+    await expect(readFile(
+      `${fixture.runRoot}/repair-control/${result.record.definition.loopId}/.admission.json`,
+      "utf8"
+    )).rejects.toMatchObject({ code: "ENOENT" });
+    const storage = await snapshotRepairControlOwnedStorage({
+      runRoot: fixture.runRoot,
+      loopId: result.record.definition.loopId
+    });
+    expect(storage.totalBytes).toBeLessThanOrEqual(basePolicy.maximumStorageBytes);
     expect(await initializeRepairControlLoop({
       runRoot: fixture.runRoot, runId: fixture.runId, initialGateId: fixture.decision.gateId,
       policy: basePolicy, createdAt: "2026-07-12T04:00:00.000Z"
@@ -137,7 +166,8 @@ describe("repair control composite initialization", () => {
     const fixture = await createRepairControlFixture("run_initialize_partial");
     roots.push(fixture.workspace);
     let writes = 0;
-    const result = await initializeRepairControlLoopRecords({
+    let acquisitionToken = "";
+    const result = await initializeRepairControlLoopCommit({
       runRoot: fixture.runRoot, runId: fixture.runId, initialGateId: fixture.decision.gateId,
       policy: basePolicy, createdAt: "2026-07-12T04:00:00.000Z",
       io: {
@@ -145,6 +175,12 @@ describe("repair control composite initialization", () => {
           writes += 1;
           if (writes === 2) throw new Error("forced initialization write failure");
           return writeContainedJsonFileExclusive(...args);
+        },
+        admission: {
+          writeExclusive: async (...args) => {
+            acquisitionToken = (args[2] as { acquisitionToken: string }).acquisitionToken;
+            return writeContainedJsonFileExclusive(...args);
+          }
         }
       }
     });
@@ -154,8 +190,154 @@ describe("repair control composite initialization", () => {
       initialGateDecisionId: fixture.decision.decisionId, policy: basePolicy,
       createdAt: "2026-07-12T04:00:00.000Z"
     }).loopId;
+    const markerPath = `${fixture.runRoot}/repair-control/${loopId}/.admission.json`;
+    const retained = JSON.parse(await readFile(markerPath, "utf8"));
+    expect(retained).toMatchObject({
+      loopId,
+      acquisitionToken,
+      recoveryRequired: true
+    });
     expect(await restoreRepairControlLoop({ runRoot: fixture.runRoot, runId: fixture.runId, loopId }))
       .toMatchObject({ status: "failed", reason: "repair_control_recovery_required" });
+    expect(await initializeRepairControlLoop({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      initialGateId: fixture.decision.gateId,
+      policy: basePolicy,
+      createdAt: "2026-07-12T04:00:00.000Z"
+    })).toMatchObject({
+      status: "failed",
+      reason: "repair_control_recovery_required",
+      durableMutation: "not_committed",
+      releaseSettlement: "existing_recovery_retained",
+      recoveryRequired: true
+    });
+    expect(JSON.parse(await readFile(markerPath, "utf8"))).toEqual(retained);
+  });
+
+  it("reports unconfirmed recovery when the marker disappears during initialization retention", async () => {
+    const fixture = await createRepairControlFixture("run_initialize_marker_missing");
+    roots.push(fixture.workspace);
+    const loopId = createRepairControlLoopDefinition({
+      runId: fixture.runId,
+      initialGateId: fixture.decision.gateId,
+      initialGateDecisionId: fixture.decision.decisionId,
+      policy: basePolicy,
+      createdAt: "2026-07-12T04:00:00.000Z"
+    }).loopId;
+    let writes = 0;
+    const result = await initializeRepairControlLoopCommit({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      initialGateId: fixture.decision.gateId,
+      policy: basePolicy,
+      createdAt: "2026-07-12T04:00:00.000Z",
+      io: {
+        writeExclusive: async (...args) => {
+          writes += 1;
+          if (writes === 2) {
+            await unlink(`${fixture.runRoot}/repair-control/${loopId}/.admission.json`);
+            throw new Error("forced initialization failure after marker removal");
+          }
+          return writeContainedJsonFileExclusive(...args);
+        }
+      }
+    });
+    expect(result).toMatchObject({
+      status: "failed",
+      durableMutation: "unknown",
+      releaseSettlement: "unconfirmed",
+      recoveryRequired: true,
+      settlementError: "repair control admission marker is missing during retention"
+    });
+    expect(await initializeRepairControlLoop({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      initialGateId: fixture.decision.gateId,
+      policy: basePolicy,
+      createdAt: "2026-07-12T04:00:00.000Z"
+    })).toMatchObject({
+      status: "failed",
+      reason: "repair_control_initialization_conflict",
+      recoveryRequired: false
+    });
+  });
+
+  it("preserves a retention write failure as structured initialization settlement", async () => {
+    const fixture = await createRepairControlFixture("run_initialize_retention_write_failure");
+    roots.push(fixture.workspace);
+    let writes = 0;
+    const result = await initializeRepairControlLoopCommit({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      initialGateId: fixture.decision.gateId,
+      policy: basePolicy,
+      createdAt: "2026-07-12T04:00:00.000Z",
+      io: {
+        writeExclusive: async (...args) => {
+          writes += 1;
+          if (writes === 2) throw new Error("forced semantic initialization failure");
+          return writeContainedJsonFileExclusive(...args);
+        },
+        admission: {
+          writeAtomic: async () => { throw new Error("forced retention marker write failure"); }
+        }
+      }
+    });
+    expect(result).toMatchObject({
+      status: "failed",
+      durableMutation: "unknown",
+      releaseSettlement: "unconfirmed",
+      recoveryRequired: true,
+      settlementError: "Error: forced retention marker write failure"
+    });
+  });
+
+  it("does not overwrite another marker owner during initialization retention", async () => {
+    const fixture = await createRepairControlFixture("run_initialize_retention_owner_change");
+    roots.push(fixture.workspace);
+    const loopId = createRepairControlLoopDefinition({
+      runId: fixture.runId,
+      initialGateId: fixture.decision.gateId,
+      initialGateDecisionId: fixture.decision.decisionId,
+      policy: basePolicy,
+      createdAt: "2026-07-12T04:00:00.000Z"
+    }).loopId;
+    const otherMarker = {
+      loopId,
+      acquisitionToken: "b".repeat(64),
+      holderProcessId: process.pid,
+      holderProcessStartIdentity: null,
+      acquiredAt: "2026-07-12T04:00:01.000Z",
+      operational: true,
+      recoveryRequired: false
+    };
+    const markerPath = `${fixture.runRoot}/repair-control/${loopId}/.admission.json`;
+    let writes = 0;
+    const result = await initializeRepairControlLoopCommit({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      initialGateId: fixture.decision.gateId,
+      policy: basePolicy,
+      createdAt: "2026-07-12T04:00:00.000Z",
+      io: {
+        writeExclusive: async (...args) => {
+          writes += 1;
+          if (writes === 2) {
+            await writeFile(markerPath, `${JSON.stringify(otherMarker)}\n`);
+            throw new Error("forced initialization failure after ownership change");
+          }
+          return writeContainedJsonFileExclusive(...args);
+        }
+      }
+    });
+    expect(result).toMatchObject({
+      status: "failed",
+      durableMutation: "unknown",
+      releaseSettlement: "ownership_lost",
+      recoveryRequired: true
+    });
+    expect(JSON.parse(await readFile(markerPath, "utf8"))).toEqual(otherMarker);
   });
 
   it("admits at most one composite initialization writer", async () => {

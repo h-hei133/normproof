@@ -1,6 +1,7 @@
 import { readFile, rm } from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  commitRepairControlTransition,
   EMPTY_REPAIR_CONTROL_COUNTERS,
   createRepairControlTransitionRecord,
   transitionRepairControl,
@@ -9,7 +10,6 @@ import {
   type RepairControlPolicy,
   type RepairControlTransitionRecord
 } from "../../../src/runtime/repair-control/index.js";
-import { storeRepairControlTransitionRecord } from "../../../src/runtime/repair-control/persistence.js";
 import { createInitializedRepairControlLoop } from "./fixture.js";
 
 const roots: string[] = [];
@@ -58,7 +58,7 @@ describe("repair control terminal immutability", () => {
       outcomes: startedResult.outcomes, counters: startedResult.counters,
       stopReason: startedResult.terminalReason, createdAt: "2026-07-12T04:00:01.000Z"
     });
-    expect(await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: started, expectedHeadHash: fixture.head.headHash }))
+    expect(await commitRepairControlTransition({ runRoot: fixture.runRoot, record: started, expectedHeadHash: fixture.head.headHash }))
       .toMatchObject({ status: "ok" });
     const stoppedResult = transitionRepairControl({ state: started.nextState, event: { type: "stop_requested" }, policy, counters: started.counters });
     if (stoppedResult.status !== "ok") throw new Error(stoppedResult.message);
@@ -70,10 +70,10 @@ describe("repair control terminal immutability", () => {
       stopReason: stoppedResult.terminalReason, createdAt: "2026-07-12T04:00:02.000Z"
     });
     let head = JSON.parse(await readFile(`${fixture.runRoot}/repair-control/${fixture.definition.loopId}/head.json`, "utf8")) as RepairControlCommittedHead;
-    expect(await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: stopped, expectedHeadHash: head.headHash }))
+    expect(await commitRepairControlTransition({ runRoot: fixture.runRoot, record: stopped, expectedHeadHash: head.headHash }))
       .toMatchObject({ status: "ok" });
     head = JSON.parse(await readFile(`${fixture.runRoot}/repair-control/${fixture.definition.loopId}/head.json`, "utf8")) as RepairControlCommittedHead;
-    expect(await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: stopped, expectedHeadHash: head.headHash }))
+    expect(await commitRepairControlTransition({ runRoot: fixture.runRoot, record: stopped, expectedHeadHash: head.headHash }))
       .toMatchObject({ status: "ok", reused: true, durableMutation: "committed" });
     const roundPath = `${fixture.runRoot}/repair-control/${fixture.definition.loopId}/rounds/${fixture.round.roundStorageId}.json`;
     const roundBefore = await readFile(roundPath, "utf8");
@@ -84,7 +84,7 @@ describe("repair control terminal immutability", () => {
       counters: stopped.counters, stopReason: stopped.stopReason,
       createdAt: "2026-07-12T04:00:03.000Z"
     });
-    expect(await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: invalid, expectedHeadHash: head.headHash }))
+    expect(await commitRepairControlTransition({ runRoot: fixture.runRoot, record: invalid, expectedHeadHash: head.headHash }))
       .toMatchObject({ status: "failed", reason: "terminal_state", durableMutation: "not_committed" });
     expect(await readFile(roundPath, "utf8")).toBe(roundBefore);
     expect(JSON.parse(await readFile(`${fixture.runRoot}/repair-control/${fixture.definition.loopId}/head.json`, "utf8")))

@@ -1,4 +1,4 @@
-import { readFile, rm } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import { beginDeliveryAttempt, buildRepairProjection, completeDeliveryAttempt } from "../../../src/runtime/agent-delivery/index.js";
 import { buildAndStoreRepairFromLatestGate } from "../../../src/runtime/agent-repair/repair-store.js";
@@ -17,9 +17,10 @@ import {
   type RepairControlCounters,
   type RepairControlEvent,
   type RepairControlPolicy,
+  type RepairControlRoundRecord,
   type RepairControlState
 } from "../../../src/runtime/repair-control/index.js";
-import { storeRepairControlTransitionRecord } from "../../../src/runtime/repair-control/persistence.js";
+import { commitRepairControlTransitionCommit } from "../../../src/runtime/repair-control/commit.js";
 import { loadStoredVerificationResults } from "../../../src/runtime/verification/verification-store.js";
 import { createActiveSecondRoundRepairControlLoop, createRepairControlFixture } from "./fixture.js";
 
@@ -154,23 +155,103 @@ describe("repair control later-round durable outcomes", () => {
       const headPath = `${fixture.runRoot}/repair-control/${state.loopId}/head.json`;
       const head = JSON.parse(await readFile(headPath, "utf8")) as RepairControlCommittedHead;
       if (scenario === "reconciliation_concurrent") {
-        const results = await Promise.all([
-          commitRepairControlTransition({ runRoot: fixture.runRoot, record, expectedHeadHash: head.headHash }),
-          commitRepairControlTransition({ runRoot: fixture.runRoot, record, expectedHeadHash: head.headHash }),
-          commitRepairControlTransition({
+        let releaseAdmission: (() => void) | undefined;
+        let admissionReached: (() => void) | undefined;
+        const held = new Promise<void>((resolve) => { releaseAdmission = resolve; });
+        const reached = new Promise<void>((resolve) => { admissionReached = resolve; });
+        const winner = commitRepairControlTransitionCommit({
+          runRoot: fixture.runRoot,
+          record,
+          expectedHeadHash: head.headHash,
+          io: {
+            admission: {
+              writeExclusive: async (...args) => {
+                const { writeContainedJsonFileExclusive } = await import("../../../src/runtime/run-records/json-files.js");
+                await writeContainedJsonFileExclusive(...args);
+                admissionReached?.();
+                await held;
+              }
+            }
+          }
+        });
+        await reached;
+        const competitors = [
+          commitRepairControlTransitionCommit({ runRoot: fixture.runRoot, record, expectedHeadHash: head.headHash }),
+          commitRepairControlTransitionCommit({
             runRoot: fixture.runRoot,
             record: fixture.transitions[4]!,
             expectedHeadHash: fixture.expectedHeadHashes[4]!
           })
+        ];
+        releaseAdmission?.();
+        const results = await Promise.all([
+          winner,
+          ...competitors
         ]);
         expect(results.filter((entry) => entry.status === "ok")).toHaveLength(1);
         expect(results.filter((entry) => entry.status === "failed")).toHaveLength(2);
         expect(await restoreRepairControlLoop({ runRoot: fixture.runRoot, runId, loopId: state.loopId }))
           .toMatchObject({ status: "ok", restored: { state: { kind: "needs_repair", roundNumber: 3 }, rounds: { length: 3 } } });
+        const roundsRoot = `${fixture.runRoot}/repair-control/${state.loopId}/rounds`;
+        const firstPath = `${roundsRoot}/${deriveRoundStorageId(state.loopId, 1)}.json`;
+        const secondPath = `${roundsRoot}/${deriveRoundStorageId(state.loopId, 2)}.json`;
+        const firstRound = JSON.parse(await readFile(firstPath, "utf8")) as RepairControlRoundRecord;
+        const secondRound = JSON.parse(await readFile(secondPath, "utf8")) as RepairControlRoundRecord;
+        const transpositions: Array<{
+          name: string;
+          change: Partial<RepairControlRoundRecord>;
+        }> = [
+          { name: "later-round repair identity removal", change: { repairRoundId: null } },
+          {
+            name: "repair packet identity",
+            change: {
+              repairPacketId: firstRound.repairPacketId,
+              repairRoundId: firstRound.repairRoundId
+            }
+          },
+          { name: "delivery identity", change: { deliveryId: firstRound.deliveryId } },
+          { name: "result identity", change: { repairResultRecordId: firstRound.repairResultRecordId } },
+          { name: "reconciliation identity", change: { reconciliationId: firstRound.reconciliationId } },
+          {
+            name: "resulting Gate identity",
+            change: {
+              resultingGateId: firstRound.resultingGateId,
+              resultingGateDecisionId: firstRound.resultingGateDecisionId,
+              resultingGateEquivalenceFingerprint: firstRound.resultingGateEquivalenceFingerprint,
+              resultingSubstantiveProgressFingerprint: firstRound.resultingSubstantiveProgressFingerprint
+            }
+          },
+          {
+            name: "workspace context",
+            change: {
+              workspaceDeltaContextHash:
+                firstRound.workspaceDeltaContextHash === secondRound.workspaceDeltaContextHash
+                  ? "f".repeat(64)
+                  : firstRound.workspaceDeltaContextHash
+            }
+          },
+          {
+            name: "verification duration",
+            change: {
+              verificationDurationDeltaMs:
+                firstRound.verificationDurationDeltaMs === secondRound.verificationDurationDeltaMs
+                  ? secondRound.verificationDurationDeltaMs + 1
+                  : firstRound.verificationDurationDeltaMs
+            }
+          }
+        ];
+        for (const transposition of transpositions) {
+          await writeFile(secondPath, `${JSON.stringify({ ...secondRound, ...transposition.change })}\n`);
+          expect(
+            await restoreRepairControlLoop({ runRoot: fixture.runRoot, runId, loopId: state.loopId }),
+            transposition.name
+          ).toMatchObject({ status: "failed" });
+          await writeFile(secondPath, `${JSON.stringify(secondRound)}\n`);
+        }
         return;
       }
       let creations = 0;
-      const stored = await storeRepairControlTransitionRecord({
+      const stored = await commitRepairControlTransitionCommit({
         runRoot: fixture.runRoot, record, expectedHeadHash: head.headHash,
         io: {
           writeExclusive: async (...args) => {

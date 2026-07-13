@@ -4,12 +4,14 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   EMPTY_REPAIR_CONTROL_COUNTERS,
+  commitRepairControlTransition,
   createRepairControlCommittedHead,
   createRepairControlLoopDefinition,
   createRepairControlTransitionRecord,
   deriveWorkspaceDeltaContextHash,
   hasSubstantiveGateProgress,
   deriveRoundStorageId,
+  initializeRepairControlLoop,
   restoreRepairControlLoop,
   transitionRepairControl,
   validateRepairControlLoopDefinition,
@@ -22,13 +24,6 @@ import {
   type RepairControlState,
   type RepairControlTransitionRecord
 } from "../../../src/runtime/repair-control/index.js";
-import {
-  storeRepairControlLoopDefinition,
-  storeRepairControlCommittedHead,
-  storeRepairControlInitialRoundRecord,
-  storeRepairControlRoundRecord as storeRoundWithGeneration,
-  storeRepairControlTransitionRecord as storeTransitionWithGeneration
-} from "../../../src/runtime/repair-control/persistence.js";
 import {
   createBoundRepairControlFixture,
   createReconciledRepairControlFixture,
@@ -56,15 +51,22 @@ async function currentHeadHash(runRoot: string, loopId: string): Promise<string>
   return (JSON.parse(await readFile(path, "utf8")) as RepairControlCommittedHead).headHash;
 }
 
-async function storeRepairControlRoundRecord(input: { runRoot: string; record: RepairControlRoundRecord }) {
-  return storeRoundWithGeneration({
-    ...input,
-    expectedHeadHash: await currentHeadHash(input.runRoot, input.record.loopId)
-  });
+function initializedState(input: {
+  definition: RepairControlLoopDefinition;
+  round: RepairControlRoundRecord;
+}): RepairControlState {
+  return {
+    kind: "initialized",
+    loopId: input.definition.loopId,
+    roundStorageId: input.round.roundStorageId,
+    roundNumber: 1,
+    gateId: input.definition.initialGateId,
+    gateDecisionId: input.definition.initialGateDecisionId
+  };
 }
 
-async function storeRepairControlTransitionRecord(input: { runRoot: string; record: RepairControlTransitionRecord }) {
-  return storeTransitionWithGeneration({
+async function commitTransitionUsingCurrentHead(input: { runRoot: string; record: RepairControlTransitionRecord }) {
+  return commitRepairControlTransition({
     ...input,
     expectedHeadHash: await currentHeadHash(input.runRoot, input.record.loopId)
   });
@@ -77,72 +79,16 @@ async function storedLoop(
 ) {
   const fixture = await createRepairControlFixture(runId);
   roots.push(fixture.workspace);
-  const definition = createRepairControlLoopDefinition({
+  const initialized = await initializeRepairControlLoop({
+    runRoot: fixture.runRoot,
     runId,
     initialGateId: fixture.decision.gateId,
-    initialGateDecisionId: fixture.decision.decisionId,
     policy: selectedPolicy,
     createdAt: "2026-07-12T01:00:00.000Z"
   });
-  const loopStored = await storeRepairControlLoopDefinition({
-    runRoot: fixture.runRoot,
-    record: definition
-  });
-  if (loopStored.status !== "ok") throw new Error(loopStored.message);
-  const roundStorageId = deriveRoundStorageId(definition.loopId, 1);
-  const round: RepairControlRoundRecord = {
-    roundStorageId,
-    loopId: definition.loopId,
-    runId,
-    roundNumber: 1,
-    sourceGateId: fixture.decision.gateId,
-    sourceGateDecisionId: fixture.decision.decisionId,
-    sourceGateEquivalenceFingerprint: fixture.decision.equivalenceFingerprint,
-    sourceSubstantiveProgressFingerprint: fixture.decision.substantiveProgressFingerprint,
-    repairRoundId: null,
-    repairPacketId: null,
-    deliveryId: null,
-    repairResultRecordId: null,
-    reconciliationId: null,
-    resultingGateId: null,
-    resultingGateDecisionId: null,
-    resultingGateEquivalenceFingerprint: null,
-    resultingSubstantiveProgressFingerprint: null,
-    workspaceDeltaContextHash: null,
-    verificationDurationDeltaMs: 0,
-    createdAt: "2026-07-12T01:00:01.000Z",
-    proofEvidence: false,
-    proofTruth: false,
-    finalizationAllowed: false
-  };
-  const roundStored = await storeRepairControlInitialRoundRecord({
-    runRoot: fixture.runRoot,
-    record: round
-  });
-  if (roundStored.status !== "ok") throw new Error(roundStored.message);
-  const initial: RepairControlState = {
-    kind: "initialized",
-    loopId: definition.loopId,
-    roundStorageId,
-    roundNumber: 1,
-    gateId: fixture.decision.gateId,
-    gateDecisionId: fixture.decision.decisionId
-  };
-  const initialHead = createRepairControlCommittedHead({
-    loopId: definition.loopId,
-    runId,
-    latestCommittedSequence: 0,
-    latestTransitionHash: null,
-    state: initial,
-    counters: EMPTY_REPAIR_CONTROL_COUNTERS,
-    updatedAt: "2026-07-12T01:00:01.500Z"
-  });
-  const headStored = await storeRepairControlCommittedHead({
-    runRoot: fixture.runRoot,
-    record: initialHead,
-    expectedHeadHash: null
-  });
-  if (headStored.status !== "ok") throw new Error(headStored.message);
+  if (initialized.status !== "ok") throw new Error(initialized.message);
+  const { definition, round, head: initialHead } = initialized.record;
+  const initial = initializedState(initialized.record);
   const event = {
     type: "loop_started" as const,
     gateId: fixture.decision.gateId,
@@ -169,9 +115,10 @@ async function storedLoop(
     createdAt: "2026-07-12T01:00:02.000Z"
   });
   if (commitTransition) {
-    const transitionStored = await storeRepairControlTransitionRecord({
+    const transitionStored = await commitRepairControlTransition({
       runRoot: fixture.runRoot,
-      record: transition
+      record: transition,
+      expectedHeadHash: initialHead.headHash
     });
     if (transitionStored.status !== "ok") throw new Error(transitionStored.message);
   }
@@ -214,19 +161,8 @@ describe("repair control durable storage and restoration", () => {
 
   it("stores idempotently, replays append-only history, and remains non-proof", async () => {
     const stored = await storedLoop("run_control_restore");
-    const loopAgain = await storeRepairControlLoopDefinition({
-      runRoot: stored.fixture.runRoot,
-      record: stored.definition
-    });
-    expect(loopAgain).toMatchObject({ status: "ok", reused: true });
     expect(
-      await storeRepairControlRoundRecord({
-        runRoot: stored.fixture.runRoot,
-        record: stored.round
-      })
-    ).toMatchObject({ status: "ok", reused: true });
-    expect(
-      await storeRepairControlTransitionRecord({
+      await commitTransitionUsingCurrentHead({
         runRoot: stored.fixture.runRoot,
         record: stored.transition
       })
@@ -268,30 +204,31 @@ describe("repair control durable storage and restoration", () => {
   it("rejects conflicting definitions, round bindings, and transition sequence gaps", async () => {
     const stored = await storedLoop("run_control_conflicts");
     expect(
-      await storeRepairControlLoopDefinition({
+      await initializeRepairControlLoop({
         runRoot: stored.fixture.runRoot,
-        record: { ...stored.definition, createdAt: "2026-07-12T02:00:00.000Z" }
+        runId: stored.fixture.runId,
+        initialGateId: stored.fixture.decision.gateId,
+        policy,
+        createdAt: "2026-07-12T02:00:00.000Z"
       })
-    ).toMatchObject({ status: "failed", reason: "loop_definition_conflict" });
-    expect(
-      await storeRepairControlRoundRecord({
-        runRoot: stored.fixture.runRoot,
-        record: {
-          ...stored.round,
-          repairRoundId: `repair_round_${"f".repeat(64)}`
-        }
-      })
-    ).toMatchObject({ status: "failed" });
-    expect(
-      await storeRepairControlRoundRecord({
-        runRoot: stored.fixture.runRoot,
-        record: {
-          ...stored.round,
-          roundNumber: 3,
-          roundStorageId: deriveRoundStorageId(stored.definition.loopId, 3)
-        }
-      })
-    ).toMatchObject({ status: "failed", reason: "round_record_conflict" });
+    ).toMatchObject({ status: "failed", reason: "repair_control_initialization_conflict" });
+    const roundPath = join(
+      stored.fixture.runRoot,
+      "repair-control",
+      stored.definition.loopId,
+      "rounds",
+      `${stored.round.roundStorageId}.json`
+    );
+    await writeFile(roundPath, `${JSON.stringify({
+      ...stored.round,
+      repairRoundId: `repair_round_${"f".repeat(32)}`
+    })}\n`);
+    expect(await restoreRepairControlLoop({
+      runRoot: stored.fixture.runRoot,
+      runId: stored.fixture.runId,
+      loopId: stored.definition.loopId
+    })).toMatchObject({ status: "failed" });
+    await writeFile(roundPath, `${JSON.stringify(stored.round)}\n`);
 
     const prepared = transitionRepairControl({
       state: stored.transition.nextState,
@@ -314,7 +251,7 @@ describe("repair control durable storage and restoration", () => {
       createdAt: "2026-07-12T02:00:01.000Z"
     });
     expect(
-      await storeRepairControlTransitionRecord({
+      await commitTransitionUsingCurrentHead({
         runRoot: stored.fixture.runRoot,
         record: sequenceGap
       })
@@ -334,7 +271,7 @@ describe("repair control durable storage and restoration", () => {
       createdAt: "2026-07-12T02:00:03.000Z"
     });
     expect(
-      await storeRepairControlTransitionRecord({
+      await commitTransitionUsingCurrentHead({
         runRoot: stored.fixture.runRoot,
         record: conflictingDuplicate
       })
@@ -350,7 +287,7 @@ describe("repair control durable storage and restoration", () => {
       )
     );
     expect(
-      await storeRepairControlTransitionRecord({
+      await commitTransitionUsingCurrentHead({
         runRoot: stored.fixture.runRoot,
         record: stored.transition
       })
@@ -388,88 +325,116 @@ describe("repair control durable storage and restoration", () => {
   it("binds the existing canonical repair round identity and rejects conflicts", async () => {
     const fixture = await createBoundRepairControlFixture("run_control_round_binding");
     roots.push(fixture.workspace);
-    const definition = createRepairControlLoopDefinition({
+    const initialized = await initializeRepairControlLoop({
+      runRoot: fixture.runRoot,
       runId: fixture.runId,
       initialGateId: fixture.decision.gateId,
-      initialGateDecisionId: fixture.decision.decisionId,
       policy,
       createdAt: "2026-07-12T03:00:00.000Z"
     });
-    expect(await storeRepairControlLoopDefinition({ runRoot: fixture.runRoot, record: definition })).toMatchObject({ status: "ok" });
-    const roundStorageId = deriveRoundStorageId(definition.loopId, 1);
-    const initialRound: RepairControlRoundRecord = {
-      roundStorageId,
-      loopId: definition.loopId,
-      runId: fixture.runId,
-      roundNumber: 1,
-      sourceGateId: fixture.decision.gateId,
-      sourceGateDecisionId: fixture.decision.decisionId,
-      sourceGateEquivalenceFingerprint: fixture.decision.equivalenceFingerprint,
-      sourceSubstantiveProgressFingerprint: fixture.decision.substantiveProgressFingerprint,
-      repairRoundId: null,
-      repairPacketId: null,
-      deliveryId: null,
-      repairResultRecordId: null,
-      reconciliationId: null,
-      resultingGateId: null,
-      resultingGateDecisionId: null,
-      resultingGateEquivalenceFingerprint: null,
-      resultingSubstantiveProgressFingerprint: null,
-      workspaceDeltaContextHash: null,
-      verificationDurationDeltaMs: 0,
-      createdAt: "2026-07-12T03:00:01.000Z",
-      proofEvidence: false,
-      proofTruth: false,
-      finalizationAllowed: false
-    };
-    expect(await storeRepairControlInitialRoundRecord({ runRoot: fixture.runRoot, record: initialRound })).toMatchObject({ status: "ok" });
-    const initialState: RepairControlState = {
-      kind: "initialized",
-      loopId: definition.loopId,
-      roundStorageId,
-      roundNumber: 1,
-      gateId: fixture.decision.gateId,
-      gateDecisionId: fixture.decision.decisionId
-    };
-    expect(
-      await storeRepairControlCommittedHead({
-        runRoot: fixture.runRoot,
-        record: createRepairControlCommittedHead({
-          loopId: definition.loopId,
-          runId: fixture.runId,
-          latestCommittedSequence: 0,
-          latestTransitionHash: null,
-          state: initialState,
-          counters: EMPTY_REPAIR_CONTROL_COUNTERS,
-          updatedAt: "2026-07-12T03:00:02.000Z"
-        }),
-        expectedHeadHash: null
-      })
-    ).toMatchObject({ status: "ok" });
-    expect(
-      await restoreRepairControlLoop({
-        runRoot: fixture.runRoot,
+    if (initialized.status !== "ok") throw new Error(initialized.message);
+    let state = initializedState(initialized.record);
+    let counters = EMPTY_REPAIR_CONTROL_COUNTERS;
+    const events = [
+      { type: "loop_started", gateId: fixture.decision.gateId, gateDecisionId: fixture.decision.decisionId },
+      { type: "repair_prepared", repairPacketId: fixture.repair.repairPacketId },
+      {
+        type: "delivery_settled",
+        deliveryId: fixture.delivery.deliveryId,
+        repairPacketId: fixture.repair.repairPacketId,
+        outcome: "succeeded"
+      }
+    ] as const;
+    for (const [index, event] of events.entries()) {
+      const transitioned = transitionRepairControl({ state, event, policy, counters });
+      if (transitioned.status !== "ok") throw new Error(transitioned.message);
+      const record = createRepairControlTransitionRecord({
+        loopId: initialized.record.definition.loopId,
         runId: fixture.runId,
-        loopId: definition.loopId
-      })
-    ).toMatchObject({ status: "ok", restored: { state: { kind: "initialized" } } });
+        sequence: index + 1,
+        previousState: state,
+        event,
+        nextState: transitioned.state,
+        actionIntents: transitioned.actionIntents,
+        outcomes: transitioned.outcomes,
+        counters: transitioned.counters,
+        stopReason: transitioned.terminalReason,
+        createdAt: `2026-07-12T03:00:0${index + 1}.000Z`
+      });
+      expect(await commitTransitionUsingCurrentHead({ runRoot: fixture.runRoot, record }))
+        .toMatchObject({ status: "ok" });
+      state = transitioned.state;
+      counters = transitioned.counters;
+      if (event.type === "repair_prepared") {
+        const preparedRoundPath = join(
+          fixture.runRoot,
+          "repair-control",
+          initialized.record.definition.loopId,
+          "rounds",
+          `${initialized.record.round.roundStorageId}.json`
+        );
+        const preparedRound = JSON.parse(await readFile(preparedRoundPath, "utf8")) as RepairControlRoundRecord;
+        await writeFile(preparedRoundPath, `${JSON.stringify({ ...preparedRound, repairRoundId: null })}\n`);
+        expect(await restoreRepairControlLoop({
+          runRoot: fixture.runRoot,
+          runId: fixture.runId,
+          loopId: initialized.record.definition.loopId
+        })).toMatchObject({ status: "failed", reason: "repair_round_binding_required" });
+        await writeFile(preparedRoundPath, `${JSON.stringify(preparedRound)}\n`);
+      }
+    }
+    const restored = await restoreRepairControlLoop({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      loopId: initialized.record.definition.loopId
+    });
+    expect(restored).toMatchObject({
+      status: "ok",
+      restored: {
+        rounds: [{
+          repairPacketId: fixture.repair.repairPacketId,
+          repairRoundId: fixture.repairRoundId
+        }]
+      }
+    });
+    const roundPath = join(
+      fixture.runRoot,
+      "repair-control",
+      initialized.record.definition.loopId,
+      "rounds",
+      `${initialized.record.round.roundStorageId}.json`
+    );
+    const round = JSON.parse(await readFile(roundPath, "utf8")) as RepairControlRoundRecord;
+    await writeFile(roundPath, `${JSON.stringify({ ...round, repairRoundId: null })}\n`);
+    expect(await restoreRepairControlLoop({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      loopId: initialized.record.definition.loopId
+    })).toMatchObject({ status: "failed", reason: "repair_round_binding_required" });
+    await writeFile(roundPath, `${JSON.stringify(round)}\n`);
+    await writeFile(roundPath, `${JSON.stringify({
+      ...round,
+      repairRoundId: `repair_round_${"f".repeat(32)}`
+    })}\n`);
+    expect(await restoreRepairControlLoop({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      loopId: initialized.record.definition.loopId
+    })).toMatchObject({ status: "failed", reason: "repair_round_mismatch" });
   });
 
   it("restores a complete canonical round through repair, delivery, result, and reconciliation", async () => {
     const fixture = await createReconciledRepairControlFixture("run_control_complete_binding");
     roots.push(fixture.workspace);
-    const definition = createRepairControlLoopDefinition({
+    const initialized = await initializeRepairControlLoop({
+      runRoot: fixture.runRoot,
       runId: fixture.runId,
       initialGateId: fixture.decision.gateId,
-      initialGateDecisionId: fixture.decision.decisionId,
       policy,
       createdAt: "2026-07-12T03:10:00.000Z"
     });
-    expect(
-      await storeRepairControlLoopDefinition({ runRoot: fixture.runRoot, record: definition })
-    ).toMatchObject({ status: "ok" });
-    const firstRoundStorageId = deriveRoundStorageId(definition.loopId, 1);
-    const secondRoundStorageId = deriveRoundStorageId(definition.loopId, 2);
+    if (initialized.status !== "ok") throw new Error(initialized.message);
+    const { definition } = initialized.record;
     const verification = await loadStoredVerificationResults(
       fixture.runRoot,
       fixture.runId,
@@ -483,82 +448,7 @@ describe("repair control durable storage and restoration", () => {
           0),
       0
     );
-    const firstRound: RepairControlRoundRecord = {
-      roundStorageId: firstRoundStorageId,
-      loopId: definition.loopId,
-      runId: fixture.runId,
-      roundNumber: 1,
-      sourceGateId: fixture.decision.gateId,
-      sourceGateDecisionId: fixture.decision.decisionId,
-      sourceGateEquivalenceFingerprint: fixture.decision.equivalenceFingerprint,
-      sourceSubstantiveProgressFingerprint: fixture.decision.substantiveProgressFingerprint,
-      repairRoundId: fixture.repairRoundId,
-      repairPacketId: fixture.repair.repairPacketId,
-      deliveryId: fixture.delivery.deliveryId,
-      repairResultRecordId: fixture.result.meta.resultRecordId,
-      reconciliationId: fixture.reconciliation.reconciliationId,
-      resultingGateId: fixture.resultingDecision.gateId,
-      resultingGateDecisionId: fixture.resultingDecision.decisionId,
-      resultingGateEquivalenceFingerprint: fixture.resultingDecision.equivalenceFingerprint,
-      resultingSubstantiveProgressFingerprint:
-        fixture.resultingDecision.substantiveProgressFingerprint,
-      workspaceDeltaContextHash: deriveWorkspaceDeltaContextHash({
-        source: fixture.decision.workspaceRevision,
-        resulting: fixture.resultingDecision.workspaceRevision
-      }),
-      verificationDurationDeltaMs,
-      createdAt: "2026-07-12T03:10:01.000Z",
-      proofEvidence: false,
-      proofTruth: false,
-      finalizationAllowed: false
-    };
-    const secondRound: RepairControlRoundRecord = {
-      ...firstRound,
-      roundStorageId: secondRoundStorageId,
-      roundNumber: 2,
-      sourceGateId: fixture.resultingDecision.gateId,
-      sourceGateDecisionId: fixture.resultingDecision.decisionId,
-      sourceGateEquivalenceFingerprint: fixture.resultingDecision.equivalenceFingerprint,
-      sourceSubstantiveProgressFingerprint:
-        fixture.resultingDecision.substantiveProgressFingerprint,
-      repairRoundId: null,
-      repairPacketId: null,
-      deliveryId: null,
-      repairResultRecordId: null,
-      reconciliationId: null,
-      resultingGateId: null,
-      resultingGateDecisionId: null,
-      resultingGateEquivalenceFingerprint: null,
-      resultingSubstantiveProgressFingerprint: null,
-      workspaceDeltaContextHash: null,
-      verificationDurationDeltaMs: 0,
-      createdAt: "2026-07-12T03:10:02.000Z"
-    };
-    const storedFirstRound = await storeRepairControlInitialRoundRecord({ runRoot: fixture.runRoot, record: firstRound });
-    if (storedFirstRound.status !== "ok") throw new Error(`${storedFirstRound.reason}: ${storedFirstRound.message}`);
-    let state: RepairControlState = {
-      kind: "initialized",
-      loopId: definition.loopId,
-      roundStorageId: firstRoundStorageId,
-      roundNumber: 1,
-      gateId: fixture.decision.gateId,
-      gateDecisionId: fixture.decision.decisionId
-    };
-    expect(
-      await storeRepairControlCommittedHead({
-        runRoot: fixture.runRoot,
-        record: createRepairControlCommittedHead({
-          loopId: definition.loopId,
-          runId: fixture.runId,
-          latestCommittedSequence: 0,
-          latestTransitionHash: null,
-          state,
-          counters: EMPTY_REPAIR_CONTROL_COUNTERS,
-          updatedAt: "2026-07-12T03:10:03.000Z"
-        }),
-        expectedHeadHash: null
-      })
-    ).toMatchObject({ status: "ok" });
+    let state = initializedState(initialized.record);
     let counters = EMPTY_REPAIR_CONTROL_COUNTERS;
     const events = [
       { type: "loop_started", gateId: fixture.decision.gateId, gateDecisionId: fixture.decision.decisionId },
@@ -577,7 +467,7 @@ describe("repair control durable storage and restoration", () => {
           fixture.decision.semanticSnapshot,
           fixture.resultingDecision.semanticSnapshot
         ),
-        verificationDurationDeltaMs: firstRound.verificationDurationDeltaMs,
+        verificationDurationDeltaMs
       }
     ] as const;
     const storedTransitions: RepairControlTransitionRecord[] = [];
@@ -598,11 +488,30 @@ describe("repair control durable storage and restoration", () => {
         createdAt: `2026-07-12T03:10:0${index + 2}.000Z`
       });
       expect(
-        await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: transition })
+        await commitTransitionUsingCurrentHead({ runRoot: fixture.runRoot, record: transition })
       ).toMatchObject({ status: "ok" });
       storedTransitions.push(transition);
       state = result.state;
       counters = result.counters;
+      if (event.type === "repair_result_accepted") {
+        const roundPath = join(
+          fixture.runRoot,
+          "repair-control",
+          definition.loopId,
+          "rounds",
+          `${initialized.record.round.roundStorageId}.json`
+        );
+        const acceptedRound = JSON.parse(await readFile(roundPath, "utf8")) as RepairControlRoundRecord;
+        for (const repairRoundId of [null, `repair_round_${"e".repeat(32)}`]) {
+          await writeFile(roundPath, `${JSON.stringify({ ...acceptedRound, repairRoundId })}\n`);
+          expect(await restoreRepairControlLoop({
+            runRoot: fixture.runRoot,
+            runId: fixture.runId,
+            loopId: definition.loopId
+          })).toMatchObject({ status: "failed" });
+        }
+        await writeFile(roundPath, `${JSON.stringify(acceptedRound)}\n`);
+      }
     }
     expect(
       await restoreRepairControlLoop({
@@ -946,14 +855,12 @@ describe("repair control durable storage and restoration", () => {
   it("rejects repair-control creation before an immutable storage budget is exceeded", async () => {
     const fixture = await createRepairControlFixture("run_storage_budget");
     roots.push(fixture.workspace);
-    const definition = createRepairControlLoopDefinition({
+    expect(await initializeRepairControlLoop({
+      runRoot: fixture.runRoot,
       runId: fixture.runId,
       initialGateId: fixture.decision.gateId,
-      initialGateDecisionId: fixture.decision.decisionId,
       policy: { ...policy, maximumStorageBytes: 1 },
       createdAt: "2026-07-12T01:00:00.000Z"
-    });
-    expect(await storeRepairControlLoopDefinition({ runRoot: fixture.runRoot, record: definition }))
-      .toMatchObject({ status: "failed", reason: "storage_budget_reached" });
+    })).toMatchObject({ status: "failed", reason: "storage_budget_reached" });
   });
 });

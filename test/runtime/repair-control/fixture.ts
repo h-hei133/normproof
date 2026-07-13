@@ -37,11 +37,6 @@ import {
   type RepairControlRoundRecord,
   type RepairControlState
 } from "../../../src/runtime/repair-control/index.js";
-import {
-  storeRepairControlCommittedHead,
-  storeRepairControlInitialRoundRecord,
-  storeRepairControlLoopDefinition
-} from "../../../src/runtime/repair-control/persistence.js";
 import { createStoredCheckpoint } from "../../../src/runtime/checkpoint/checkpoint-store.js";
 import { loadStoredVerificationResults, runAndStoreVerification } from "../../../src/runtime/verification/verification-store.js";
 
@@ -212,8 +207,7 @@ export async function createBoundRepairControlFixture(runId: string) {
   const repairRoundId = deriveRepairRoundId({
     runId,
     sourceGateId: fixture.decision.gateId,
-    repairPacketId: repair.packet.repairPacketId,
-    sourceDeliveryId: delivery.attempt.deliveryId
+    repairPacketId: repair.packet.repairPacketId
   });
   return { ...fixture, repair: repair.packet, delivery: delivery.attempt, result: result.record, repairRoundId };
 }

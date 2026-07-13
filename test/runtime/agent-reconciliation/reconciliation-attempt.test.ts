@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,7 +24,8 @@ import {
   loadBoundReconciliationRecords,
   persistReconciliationAttempt,
   reconcileRepairResult,
-  storeRepairResult
+  storeRepairResult,
+  validateStoredRepairRoundIdentity
 } from "../../../src/runtime/agent-reconciliation/index.js";
 import { createStoredCheckpoint } from "../../../src/runtime/checkpoint/checkpoint-store.js";
 import { runAndStoreVerification } from "../../../src/runtime/verification/verification-store.js";
@@ -346,32 +348,35 @@ describe("early reconciliation attempt audit", () => {
 });
 
 describe("deterministic repair round identity", () => {
+  it("rejects the delivery-bound durable identity fixture with one stable reason", async () => {
+    const fixture = JSON.parse(await readFile(
+      new URL("../../fixtures/repair-control/delivery-bound-round.json", import.meta.url),
+      "utf8"
+    ));
+    expect(validateStoredRepairRoundIdentity(fixture)).toEqual({
+      status: "failed",
+      reason: "repair_round_delivery_identity_unsupported",
+      message: "delivery-bound repair round identity is unsupported; archive or remove the development run before reuse"
+    });
+  });
+
   it("derives a stable internal identity from canonical bindings", async () => {
     const a = deriveRepairRoundId({
       runId: "run_round",
       sourceGateId: "gate_abc",
-      repairPacketId: "repair_packet_1",
-      sourceDeliveryId: "delivery_1"
+      repairPacketId: "repair_packet_1"
     });
     const b = deriveRepairRoundId({
       runId: "run_round",
       sourceGateId: "gate_abc",
-      repairPacketId: "repair_packet_1",
-      sourceDeliveryId: "delivery_1"
+      repairPacketId: "repair_packet_1"
     });
     expect(a).toBe(b);
     expect(a).toMatch(/^repair_round_[a-f0-9]{32}$/);
-    expect(deriveRepairRoundId({
-      runId: "run_round",
-      sourceGateId: "gate_abc",
-      repairPacketId: "repair_packet_1",
-      sourceDeliveryId: "delivery_2"
-    })).toBe(a);
     const other = deriveRepairRoundId({
       runId: "run_round",
       sourceGateId: "gate_xyz",
-      repairPacketId: "repair_packet_1",
-      sourceDeliveryId: "delivery_1"
+      repairPacketId: "repair_packet_1"
     });
     expect(other).not.toBe(a);
   });
@@ -381,8 +386,7 @@ describe("deterministic repair round identity", () => {
     const expected = deriveRepairRoundId({
       runId: fixture.runId,
       sourceGateId: fixture.gateId,
-      repairPacketId: fixture.repair.repairPacketId,
-      sourceDeliveryId: fixture.delivery.deliveryId
+      repairPacketId: fixture.repair.repairPacketId
     });
     const intake = await storeRepairResult({
       runRoot: fixture.runRoot,
@@ -415,7 +419,7 @@ describe("deterministic repair round identity", () => {
     expect(reconciled.record.repairRoundId).toBe(expected);
   });
 
-  it("rejects a tampered stored repair round identity before reuse", async () => {
+  it("rejects a delivery-bound stored repair round identity before reuse", async () => {
     const fixture = await sentRepairFixture("run_round_tamper");
     const intake = await storeRepairResult({
       runRoot: fixture.runRoot,
@@ -446,12 +450,24 @@ describe("deterministic repair round identity", () => {
 
     const path = reconciled.path;
     const raw = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
+    const deliveryBoundRepairRoundId = `repair_round_${createHash("sha256")
+      .update(JSON.stringify({
+        runId: fixture.runId,
+        sourceGateId: fixture.gateId,
+        repairPacketId: fixture.repair.repairPacketId,
+        sourceDeliveryId: fixture.delivery.deliveryId
+      }))
+      .digest("hex")
+      .slice(0, 32)}`;
     await writeFile(
       path,
-      `${JSON.stringify({ ...raw, repairRoundId: "repair_round_deadbeefdeadbeefdeadbeefdeadbeef" }, null, 2)}\n`
+      `${JSON.stringify({ ...raw, repairRoundId: deliveryBoundRepairRoundId }, null, 2)}\n`
     );
     const loaded = await loadBoundReconciliationRecords(fixture.runRoot, fixture.runId);
-    expect(loaded).toMatchObject({ status: "failed", reason: "repair_round_mismatch" });
+    expect(loaded).toMatchObject({
+      status: "failed",
+      reason: "repair_round_delivery_identity_unsupported"
+    });
   });
 
   it("derives the same identity for pre-field records from validated bindings", async () => {

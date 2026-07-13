@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   EMPTY_REPAIR_CONTROL_COUNTERS,
+  commitRepairControlTransition,
   createRepairControlCommittedHead,
   createRepairControlTransitionRecord,
   restoreRepairControlLoop,
@@ -12,7 +13,6 @@ import {
   type RepairControlPolicy,
   type RepairControlTransitionRecord
 } from "../../../src/runtime/repair-control/index.js";
-import { storeRepairControlCommittedHead, storeRepairControlTransitionRecord } from "../../../src/runtime/repair-control/persistence.js";
 import { createInitializedRepairControlLoop } from "./fixture.js";
 
 const roots: string[] = [];
@@ -99,7 +99,7 @@ async function appendTransition(
 
 async function appendFirst(runId: string) {
   const fixture = await initialized(runId);
-  const stored = await storeRepairControlTransitionRecord({
+  const stored = await commitRepairControlTransition({
     runRoot: fixture.runRoot,
     record: fixture.transition,
     expectedHeadHash: fixture.head.headHash
@@ -170,7 +170,7 @@ describe("repair control committed transition head", () => {
       event: { type: "loop_started", gateId: before.decision.gateId, gateDecisionId: before.decision.decisionId },
       elapsedLimitReached: false
     });
-    expect(await storeRepairControlTransitionRecord({ runRoot: before.runRoot, record: ordinary, expectedHeadHash: await currentHeadHash(before) })).toMatchObject({ status: "ok" });
+    expect(await commitRepairControlTransition({ runRoot: before.runRoot, record: ordinary, expectedHeadHash: await currentHeadHash(before) })).toMatchObject({ status: "ok" });
 
     const exact = await initialized("run_elapsed_exact", bounded);
     const lateOrdinary = elapsedTransition({
@@ -179,7 +179,7 @@ describe("repair control committed transition head", () => {
       event: { type: "loop_started", gateId: exact.decision.gateId, gateDecisionId: exact.decision.decisionId },
       elapsedLimitReached: false
     });
-    expect(await storeRepairControlTransitionRecord({ runRoot: exact.runRoot, record: lateOrdinary, expectedHeadHash: await currentHeadHash(exact) }))
+    expect(await commitRepairControlTransition({ runRoot: exact.runRoot, record: lateOrdinary, expectedHeadHash: await currentHeadHash(exact) }))
       .toMatchObject({ status: "failed", reason: "transition_replay_mismatch" });
 
     const stop = elapsedTransition({
@@ -188,7 +188,7 @@ describe("repair control committed transition head", () => {
       event: { type: "elapsed_limit_reached" },
       elapsedLimitReached: true
     });
-    expect(await storeRepairControlTransitionRecord({ runRoot: exact.runRoot, record: stop, expectedHeadHash: await currentHeadHash(exact) }))
+    expect(await commitRepairControlTransition({ runRoot: exact.runRoot, record: stop, expectedHeadHash: await currentHeadHash(exact) }))
       .toMatchObject({ status: "ok", record: { nextState: { kind: "stopped", roundNumber: 1 } } });
   });
 
@@ -201,7 +201,7 @@ describe("repair control committed transition head", () => {
       event: { type: "elapsed_limit_reached" },
       elapsedLimitReached: true
     });
-    expect(await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: early, expectedHeadHash: await currentHeadHash(fixture) }))
+    expect(await commitRepairControlTransition({ runRoot: fixture.runRoot, record: early, expectedHeadHash: await currentHeadHash(fixture) }))
       .toMatchObject({ status: "failed", reason: "transition_replay_mismatch" });
   });
 
@@ -275,9 +275,6 @@ describe("repair control committed transition head", () => {
 
   it("rejects a head update before its transition is durable", async () => {
     const fixture = await initialized("run_head_before_transition");
-    const initialHead = JSON.parse(
-      await readFile(fixture.headPath, "utf8")
-    ) as RepairControlCommittedHead;
     const nextHead = createRepairControlCommittedHead({
       loopId: fixture.definition.loopId,
       runId: fixture.runId,
@@ -287,13 +284,12 @@ describe("repair control committed transition head", () => {
       counters: fixture.transition.counters,
       updatedAt: fixture.transition.createdAt
     });
-    expect(
-      await storeRepairControlCommittedHead({
-        runRoot: fixture.runRoot,
-        record: nextHead,
-        expectedHeadHash: initialHead.headHash
-      })
-    ).toMatchObject({ status: "failed", reason: "committed_head_binding_invalid" });
+    await writeFile(fixture.headPath, `${JSON.stringify(nextHead)}\n`);
+    expect(await restoreRepairControlLoop({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      loopId: fixture.definition.loopId
+    })).toMatchObject({ status: "failed" });
   });
 
   it.each([
@@ -370,7 +366,7 @@ describe("repair control committed transition head", () => {
     const selectedPolicy = { ...policy, approvalBoundary: "before_repair" as const };
     const fixture = await initialized("run_head_multiple_suffix", selectedPolicy);
     expect(
-      await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: fixture.transition, expectedHeadHash: await currentHeadHash(fixture) })
+      await commitRepairControlTransition({ runRoot: fixture.runRoot, record: fixture.transition, expectedHeadHash: await currentHeadHash(fixture) })
     ).toMatchObject({ status: "ok" });
     const second = await appendTransition(
       fixture,
@@ -380,7 +376,7 @@ describe("repair control committed transition head", () => {
       selectedPolicy
     );
     expect(
-      await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: second, expectedHeadHash: await currentHeadHash(fixture) })
+      await commitRepairControlTransition({ runRoot: fixture.runRoot, record: second, expectedHeadHash: await currentHeadHash(fixture) })
     ).toMatchObject({ status: "ok" });
     const third = await appendTransition(
       fixture,
@@ -390,7 +386,7 @@ describe("repair control committed transition head", () => {
       selectedPolicy
     );
     expect(
-      await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: third, expectedHeadHash: await currentHeadHash(fixture) })
+      await commitRepairControlTransition({ runRoot: fixture.runRoot, record: third, expectedHeadHash: await currentHeadHash(fixture) })
     ).toMatchObject({ status: "ok" });
 
     await unlink(join(fixture.transitionPath, "..", "00000002.json"));
@@ -421,10 +417,10 @@ describe("repair control committed transition head", () => {
       policy
     );
     expect(
-      await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: firstWriter, expectedHeadHash: fixture.head.headHash })
+      await commitRepairControlTransition({ runRoot: fixture.runRoot, record: firstWriter, expectedHeadHash: fixture.head.headHash })
     ).toMatchObject({ status: "ok" });
     expect(
-      await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: staleWriter, expectedHeadHash: fixture.head.headHash })
+      await commitRepairControlTransition({ runRoot: fixture.runRoot, record: staleWriter, expectedHeadHash: fixture.head.headHash })
     ).toMatchObject({ status: "failed", reason: "committed_head_conflict" });
   });
 
@@ -439,7 +435,7 @@ describe("repair control committed transition head", () => {
     );
     const path = join(fixture.headPath, "..", "transitions", "00000002.json");
     expect(
-      await storeRepairControlTransitionRecord({
+      await commitRepairControlTransition({
         runRoot: fixture.runRoot,
         record: next,
         expectedHeadHash: "0".repeat(64)
@@ -451,8 +447,8 @@ describe("repair control committed transition head", () => {
   it("serializes real concurrent appends through a loop admission marker", async () => {
     const fixture = await initialized("run_head_concurrent_append");
     const [first, second] = await Promise.all([
-      storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: fixture.transition, expectedHeadHash: fixture.head.headHash }),
-      storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: fixture.transition, expectedHeadHash: fixture.head.headHash })
+      commitRepairControlTransition({ runRoot: fixture.runRoot, record: fixture.transition, expectedHeadHash: fixture.head.headHash }),
+      commitRepairControlTransition({ runRoot: fixture.runRoot, record: fixture.transition, expectedHeadHash: fixture.head.headHash })
     ]);
     expect([first.status, second.status].filter((status) => status === "ok")).toHaveLength(1);
     expect([first, second].some((result) => result.status === "failed" &&
@@ -467,8 +463,8 @@ describe("repair control committed transition head", () => {
       appendTransition(fixture, fixture.transition, { type: "ownership_unconfirmed" }, 2, policy)
     ]);
     const results = await Promise.all([
-      storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: stop, expectedHeadHash: fixture.head.headHash }),
-      storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: ownership, expectedHeadHash: fixture.head.headHash })
+      commitRepairControlTransition({ runRoot: fixture.runRoot, record: stop, expectedHeadHash: fixture.head.headHash }),
+      commitRepairControlTransition({ runRoot: fixture.runRoot, record: ownership, expectedHeadHash: fixture.head.headHash })
     ]);
     expect(results.filter((result) => result.status === "ok")).toHaveLength(1);
     expect(results.filter((result) => result.status === "failed")).toHaveLength(1);
@@ -484,11 +480,17 @@ describe("repair control committed transition head", () => {
     const marker = join(fixture.headPath, "..", ".admission.json");
     await writeFile(marker, "{}\n");
     expect(
-      await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: fixture.transition, expectedHeadHash: fixture.head.headHash })
-    ).toMatchObject({ status: "failed", reason: "repair_control_recovery_required" });
+      await commitRepairControlTransition({ runRoot: fixture.runRoot, record: fixture.transition, expectedHeadHash: fixture.head.headHash })
+    ).toMatchObject({
+      status: "failed",
+      reason: "repair_control_recovery_required",
+      durableMutation: "not_committed",
+      releaseSettlement: "existing_recovery_retained",
+      recoveryRequired: true
+    });
     expect(existsSync(fixture.transitionPath)).toBe(false);
     await unlink(marker);
-    const invalid = await storeRepairControlTransitionRecord({
+    const invalid = await commitRepairControlTransition({
       runRoot: fixture.runRoot,
       record: { ...fixture.transition, sequence: 0 },
       expectedHeadHash: fixture.head.headHash
@@ -500,7 +502,7 @@ describe("repair control committed transition head", () => {
   it("reuses an identical append and rejects conflicting or stale updates", async () => {
     const fixture = await appendFirst("run_head_append_conflict");
     expect(
-      await storeRepairControlTransitionRecord({
+      await commitRepairControlTransition({
         runRoot: fixture.runRoot,
         record: fixture.transition,
         expectedHeadHash: fixture.head.headHash
@@ -512,26 +514,17 @@ describe("repair control committed transition head", () => {
       createdAt: "2026-07-12T04:02:00.000Z"
     };
     expect(
-      await storeRepairControlTransitionRecord({
+      await commitRepairControlTransition({
         runRoot: fixture.runRoot,
         record: conflict,
         expectedHeadHash: fixture.head.headHash
       })
     ).toMatchObject({ status: "failed" });
 
-    expect(
-      await storeRepairControlCommittedHead({
-        runRoot: fixture.runRoot,
-        record: fixture.head,
-        expectedHeadHash: fixture.head.headHash
-      })
-    ).toMatchObject({ status: "ok", reused: true });
-    expect(
-      await storeRepairControlCommittedHead({
-        runRoot: fixture.runRoot,
-        record: fixture.head,
-        expectedHeadHash: "0".repeat(64)
-      })
-    ).toMatchObject({ status: "failed", reason: "committed_head_conflict" });
+    expect(await commitRepairControlTransition({
+      runRoot: fixture.runRoot,
+      record: fixture.transition,
+      expectedHeadHash: "0".repeat(64)
+    })).toMatchObject({ status: "failed", reason: "committed_head_conflict" });
   });
 });

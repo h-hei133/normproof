@@ -21,6 +21,7 @@ export {
   validateReconciliationAttemptRecord,
   deriveReconciliationAttemptId,
   deriveRepairRoundId,
+  validateStoredRepairRoundIdentity,
   type RepairReconciliationRecord,
   type RepairReconciliationStatus,
   type ReconcileRepairResult,
