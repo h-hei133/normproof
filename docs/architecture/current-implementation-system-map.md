@@ -151,7 +151,13 @@ the recovery flag. Missing, invalid, unreadable, or false-flag retention is unco
 loop or token is ownership-lost and does not overwrite another marker. After exclusive creation fails,
 only a proven active marker is busy and a validated recovery condition requires recovery; an absent or
 unclassifiable marker returns `repair_control_admission_failed`. Admission settlement is internal process
-control, not proof evidence. An active valid marker is busy, while unavailable, abandoned, malformed,
+control, not proof evidence. Busy requires a proven different-token active holder. A same-token creation
+failure is this invocation's uncertain acquisition: confirmed retention uses
+`acquisition_recovery_retained`, while invalid or unclassifiable residual markers use
+`acquisition_recovery_unconfirmed` and require recovery. Ownership changes during that retention use
+`repair_control_admission_ownership_lost` with `ownership_lost`; process identity acquisition failure
+before marker creation returns `repair_control_admission_failed` without invoking the writer or mutation.
+An active valid marker is busy, while unavailable, abandoned, malformed,
 or reused process identity requires recovery. Delivery-bound development repair-round identities are
 rejected as `repair_round_delivery_identity_unsupported` and require the old development run to be
 archived or removed before reuse. Concurrency tests synchronize on acquired ownership instead of
@@ -172,6 +178,8 @@ does not define new proof semantics. Its metadata, command output, and previews 
 proof truth artifacts.
 
 ## Current not-implemented boundaries
+
+Read-only supervisor integration remains unimplemented.
 
 The supervisor does not implement:
 

@@ -46,6 +46,32 @@ describe("repair control admission settlement", () => {
     await expect(readFile(fixture.path, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
   });
 
+  it("returns a structured admission failure when process identity construction throws", async () => {
+    const fixture = await markerPath();
+    let writes = 0;
+    let mutated = false;
+    const result = await withRepairControlAdmission({
+      runRoot: fixture.root,
+      loopId,
+      mutate: async () => { mutated = true; },
+      io: {
+        processStartIdentity: async () => { throw new Error("forced process identity failure"); },
+        writeExclusive: async () => { writes += 1; }
+      }
+    });
+    expect(result).toMatchObject({
+      status: "failed",
+      reason: "repair_control_admission_failed",
+      message: "Error: forced process identity failure",
+      durableMutation: "not_committed",
+      releaseSettlement: "not_acquired",
+      recoveryRequired: false
+    });
+    expect(writes).toBe(0);
+    expect(mutated).toBe(false);
+    await expect(readFile(fixture.path, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
   it("distinguishes valid active and malformed abandoned markers", async () => {
     const processStartIdentity = async (processId: number) =>
       processId === process.pid ? "active-process-instance" : null;
@@ -363,6 +389,193 @@ describe("repair control admission settlement", () => {
     expect(JSON.parse(await readFile(fixture.path, "utf8"))).toMatchObject({ recoveryRequired: true });
   });
 
+  it("retains a same-token marker after exclusive creation throws", async () => {
+    const fixture = await markerPath();
+    let candidateToken = "";
+    let mutated = false;
+    const result = await withRepairControlAdmission({
+      runRoot: fixture.root,
+      loopId,
+      mutate: async () => { mutated = true; },
+      io: {
+        processStartIdentity: async () => "same-token-instance",
+        writeExclusive: async (_root, path, value) => {
+          candidateToken = (value as { acquisitionToken: string }).acquisitionToken;
+          await writeFile(path, `${JSON.stringify(value)}\n`);
+          throw new Error("forced same-token creation failure");
+        }
+      }
+    });
+    expect(result).toMatchObject({
+      status: "failed",
+      reason: "repair_control_admission_failed",
+      message: "Error: forced same-token creation failure",
+      durableMutation: "not_committed",
+      releaseSettlement: "acquisition_recovery_retained",
+      recoveryRequired: true
+    });
+    expect(mutated).toBe(false);
+    expect(JSON.parse(await readFile(fixture.path, "utf8"))).toMatchObject({
+      acquisitionToken: candidateToken,
+      recoveryRequired: true
+    });
+  });
+
+  it("reports unconfirmed same-token retention when the recovery write throws", async () => {
+    const fixture = await markerPath();
+    const result = await withRepairControlAdmission({
+      runRoot: fixture.root,
+      loopId,
+      mutate: async () => "never",
+      io: {
+        writeExclusive: async (_root, path, value) => {
+          await writeFile(path, `${JSON.stringify(value)}\n`);
+          throw new Error("forced same-token creation failure");
+        },
+        writeAtomic: async () => { throw new Error("forced same-token retention failure"); }
+      }
+    });
+    expect(result).toMatchObject({
+      status: "failed",
+      reason: "repair_control_admission_failed",
+      durableMutation: "not_committed",
+      releaseSettlement: "acquisition_recovery_unconfirmed",
+      recoveryRequired: true,
+      message: "Error: forced same-token creation failure",
+      retentionError: "Error: forced same-token retention failure"
+    });
+    expect(JSON.parse(await readFile(fixture.path, "utf8"))).toMatchObject({ recoveryRequired: false });
+  });
+
+  it("reports unconfirmed same-token retention when the writer resolves without setting recovery", async () => {
+    const fixture = await markerPath();
+    const result = await withRepairControlAdmission({
+      runRoot: fixture.root,
+      loopId,
+      mutate: async () => "never",
+      io: {
+        writeExclusive: async (_root, path, value) => {
+          await writeFile(path, `${JSON.stringify(value)}\n`);
+          throw new Error("forced same-token creation failure");
+        },
+        writeAtomic: async () => undefined
+      }
+    });
+    expect(result).toMatchObject({
+      status: "failed",
+      reason: "repair_control_admission_failed",
+      durableMutation: "not_committed",
+      releaseSettlement: "acquisition_recovery_unconfirmed",
+      recoveryRequired: true,
+      retentionError: "repair control admission marker recovery flag was not confirmed"
+    });
+    expect(JSON.parse(await readFile(fixture.path, "utf8"))).toMatchObject({ recoveryRequired: false });
+  });
+
+  it("reports unconfirmed same-token retention when the marker disappears", async () => {
+    const fixture = await markerPath();
+    const result = await withRepairControlAdmission({
+      runRoot: fixture.root,
+      loopId,
+      mutate: async () => "never",
+      io: {
+        writeExclusive: async (_root, path, value) => {
+          await writeFile(path, `${JSON.stringify(value)}\n`);
+          throw new Error("forced same-token creation failure");
+        },
+        writeAtomic: async (_root, path) => { await unlink(path); }
+      }
+    });
+    expect(result).toMatchObject({
+      status: "failed",
+      reason: "repair_control_admission_failed",
+      durableMutation: "not_committed",
+      releaseSettlement: "acquisition_recovery_unconfirmed",
+      recoveryRequired: true,
+      retentionError: "repair control admission marker is missing after retention write"
+    });
+  });
+
+  it("reports unconfirmed same-token retention when the marker becomes invalid", async () => {
+    const fixture = await markerPath();
+    const result = await withRepairControlAdmission({
+      runRoot: fixture.root,
+      loopId,
+      mutate: async () => "never",
+      io: {
+        writeExclusive: async (_root, path, value) => {
+          await writeFile(path, `${JSON.stringify(value)}\n`);
+          throw new Error("forced same-token creation failure");
+        },
+        writeAtomic: async (_root, path) => { await writeFile(path, "{}\n"); }
+      }
+    });
+    expect(result).toMatchObject({
+      status: "failed",
+      reason: "repair_control_admission_failed",
+      durableMutation: "not_committed",
+      releaseSettlement: "acquisition_recovery_unconfirmed",
+      recoveryRequired: true,
+      retentionError: "record file contains invalid data"
+    });
+  });
+
+  it("reports ownership loss when a same-token marker changes during retention", async () => {
+    const fixture = await markerPath();
+    const replacement = { ...(await marker("b".repeat(64))), recoveryRequired: true };
+    const result = await withRepairControlAdmission({
+      runRoot: fixture.root,
+      loopId,
+      mutate: async () => "never",
+      io: {
+        writeExclusive: async (_root, path, value) => {
+          await writeFile(path, `${JSON.stringify(value)}\n`);
+          throw new Error("forced same-token creation failure");
+        },
+        writeAtomic: async (_root, path) => {
+          await writeFile(path, `${JSON.stringify(replacement)}\n`);
+        }
+      }
+    });
+    expect(result).toMatchObject({
+      status: "failed",
+      reason: "repair_control_admission_ownership_lost",
+      durableMutation: "not_committed",
+      releaseSettlement: "ownership_lost",
+      recoveryRequired: true
+    });
+    expect(JSON.parse(await readFile(fixture.path, "utf8"))).toEqual(replacement);
+  });
+
+  it("preserves ownership loss when the retention writer changes the marker before throwing", async () => {
+    const fixture = await markerPath();
+    const replacement = { ...(await marker("c".repeat(64))), recoveryRequired: false };
+    const result = await withRepairControlAdmission({
+      runRoot: fixture.root,
+      loopId,
+      mutate: async () => "never",
+      io: {
+        writeExclusive: async (_root, path, value) => {
+          await writeFile(path, `${JSON.stringify(value)}\n`);
+          throw new Error("forced same-token creation failure");
+        },
+        writeAtomic: async (_root, path) => {
+          await writeFile(path, `${JSON.stringify(replacement)}\n`);
+          throw new Error("forced retention write failure after ownership change");
+        }
+      }
+    });
+    expect(result).toMatchObject({
+      status: "failed",
+      reason: "repair_control_admission_ownership_lost",
+      durableMutation: "not_committed",
+      releaseSettlement: "ownership_lost",
+      recoveryRequired: true,
+      retentionError: expect.stringContaining("forced retention write failure after ownership change")
+    });
+    expect(JSON.parse(await readFile(fixture.path, "utf8"))).toEqual(replacement);
+  });
+
   it("returns busy only when failed creation leaves a proven active marker", async () => {
     const fixture = await markerPath();
     let mutated = false;
@@ -374,7 +587,11 @@ describe("repair control admission settlement", () => {
       io: {
         processStartIdentity: async () => "active-instance",
         writeExclusive: async (_root, path, value) => {
-          racedMarker = { ...(value as object), holderProcessStartIdentity: "active-instance" };
+          racedMarker = {
+            ...(value as object),
+            acquisitionToken: "b".repeat(64),
+            holderProcessStartIdentity: "active-instance"
+          };
           await writeFile(path, `${JSON.stringify(racedMarker)}\n`);
           throw new Error("forced active-marker creation race");
         }
@@ -402,7 +619,11 @@ describe("repair control admission settlement", () => {
       io: {
         processStartIdentity: async () => "active-instance",
         writeExclusive: async (_root, path, value) => {
-          racedMarker = { ...(value as object), recoveryRequired: true };
+          racedMarker = {
+            ...(value as object),
+            acquisitionToken: "b".repeat(64),
+            recoveryRequired: true
+          };
           await writeFile(path, `${JSON.stringify(racedMarker)}\n`);
           throw new Error("forced recovery-marker creation race");
         }
@@ -416,6 +637,39 @@ describe("repair control admission settlement", () => {
       recoveryRequired: true
     });
     expect(mutated).toBe(false);
+    expect(JSON.parse(await readFile(fixture.path, "utf8"))).toEqual(racedMarker);
+  });
+
+  it("requires recovery when a different-token marker cannot prove liveness", async () => {
+    const fixture = await markerPath();
+    let inspections = 0;
+    let racedMarker: unknown;
+    const result = await withRepairControlAdmission({
+      runRoot: fixture.root,
+      loopId,
+      mutate: async () => "never",
+      io: {
+        processStartIdentity: async () => {
+          inspections += 1;
+          if (inspections === 1) return "candidate-instance";
+          throw new Error("forced residual process inspection failure");
+        },
+        writeExclusive: async (_root, path, value) => {
+          racedMarker = { ...(value as object), acquisitionToken: "b".repeat(64) };
+          await writeFile(path, `${JSON.stringify(racedMarker)}\n`);
+          throw new Error("forced different-token creation failure");
+        }
+      }
+    });
+    expect(result).toMatchObject({
+      status: "failed",
+      reason: "repair_control_recovery_required",
+      durableMutation: "not_committed",
+      releaseSettlement: "existing_recovery_retained",
+      recoveryRequired: true,
+      message: "Error: forced different-token creation failure",
+      retentionError: "Error: forced residual process inspection failure"
+    });
     expect(JSON.parse(await readFile(fixture.path, "utf8"))).toEqual(racedMarker);
   });
 
@@ -474,10 +728,37 @@ describe("repair control admission settlement", () => {
       status: "failed",
       reason: "repair_control_admission_failed",
       message: "Error: forced creation failure with invalid marker",
-      releaseSettlement: "not_acquired",
-      recoveryRequired: false
+      durableMutation: "not_committed",
+      releaseSettlement: "acquisition_recovery_unconfirmed",
+      recoveryRequired: true,
+      retentionError: "record file contains invalid data"
     });
     expect(await readFile(fixture.path, "utf8")).toBe("{}\n");
+  });
+
+  it("requires recovery when creation leaves an unreadable marker", async () => {
+    const fixture = await markerPath();
+    await rm(fixture.path, { force: true });
+    const result = await withRepairControlAdmission({
+      runRoot: fixture.root,
+      loopId,
+      mutate: async () => "never",
+      io: {
+        writeExclusive: async (_root, path) => {
+          await mkdir(path);
+          throw new Error("forced creation failure with unreadable marker");
+        }
+      }
+    });
+    expect(result).toMatchObject({
+      status: "failed",
+      reason: "repair_control_admission_failed",
+      message: "Error: forced creation failure with unreadable marker",
+      durableMutation: "not_committed",
+      releaseSettlement: "acquisition_recovery_unconfirmed",
+      recoveryRequired: true,
+      retentionError: "record file is unreadable"
+    });
   });
 
   it("returns admission failed when process inspection fails after marker creation", async () => {
@@ -505,10 +786,15 @@ describe("repair control admission settlement", () => {
       status: "failed",
       reason: "repair_control_admission_failed",
       message: "Error: forced creation failure before process inspection",
-      releaseSettlement: "not_acquired",
-      recoveryRequired: false
+      durableMutation: "not_committed",
+      releaseSettlement: "acquisition_recovery_retained",
+      recoveryRequired: true,
+      retentionError: expect.stringContaining("forced process inspection failure")
     });
-    expect(JSON.parse(await readFile(fixture.path, "utf8"))).toEqual(racedMarker);
+    expect(JSON.parse(await readFile(fixture.path, "utf8"))).toMatchObject({
+      ...racedMarker as object,
+      recoveryRequired: true
+    });
   });
 
   it("classifies an exclusive creation race with exactly one holder", async () => {

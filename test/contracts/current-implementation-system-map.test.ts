@@ -92,6 +92,10 @@ describe("current implementation documentation lock", () => {
     expect(plan).toContain("The bounded repair control foundation is in progress");
     expect(plan).toContain("Automatic intent execution and automatic advancement remain unimplemented");
     expect(plan).toContain("automatic repair execution");
+    expect(plan).toContain("Busy requires a proven different-token active holder");
+    expect(plan).toContain("acquisition_recovery_retained");
+    expect(plan).toContain("acquisition_recovery_unconfirmed");
+    expect(plan).toContain("Read-only supervisor integration remains unimplemented");
     expect(map).toContain("internal bounded repair control foundation");
     expect(map).toContain("append-only transition history by replay");
     expect(map).toContain("explicit committed head");
@@ -109,6 +113,10 @@ describe("current implementation documentation lock", () => {
     expect(map).toContain("repair_round_delivery_identity_unsupported");
     expect(map).toContain("contained validated write-after-read");
     expect(map).toContain("repair_control_admission_failed");
+    expect(map).toContain("Busy requires a proven different-token active holder");
+    expect(map).toContain("acquisition_recovery_retained");
+    expect(map).toContain("acquisition_recovery_unconfirmed");
+    expect(map).toContain("Read-only supervisor integration remains unimplemented");
     expect(map).toMatch(/Admission settlement is internal process\s+control, not proof evidence/);
     expect(map).toMatch(/Concurrency tests synchronize on acquired ownership/);
     expect(map).toContain("improvement with no deterioration");

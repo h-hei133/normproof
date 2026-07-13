@@ -15,8 +15,9 @@ type AdmissionRecord = {
 };
 
 type AdmissionInspection =
-  | { status: "absent" | "active" | "recovery_required" }
-  | { status: "invalid" | "inspection_failed"; message: string };
+  | { status: "absent" }
+  | { status: "active" | "recovery_required"; marker: AdmissionRecord }
+  | { status: "invalid" | "inspection_failed"; message: string; marker?: AdmissionRecord };
 
 export type AdmissionResult<T> =
   | { status: "settled"; value: T; releaseSettlement: "confirmed"; recoveryRequired: false }
@@ -43,15 +44,37 @@ export type AdmissionResult<T> =
       status: "failed";
       reason: "repair_control_busy" | "repair_control_admission_failed";
       message: string;
+      durableMutation: "not_committed";
       releaseSettlement: "not_acquired";
       recoveryRequired: false;
+      retentionError?: string;
     }
   | {
       status: "failed";
       reason: "repair_control_recovery_required";
       message: string;
+      durableMutation: "not_committed";
       releaseSettlement: "existing_recovery_retained";
       recoveryRequired: true;
+      retentionError?: string;
+    }
+  | {
+      status: "failed";
+      reason: "repair_control_admission_failed";
+      message: string;
+      durableMutation: "not_committed";
+      releaseSettlement: "acquisition_recovery_retained" | "acquisition_recovery_unconfirmed";
+      recoveryRequired: true;
+      retentionError?: string;
+    }
+  | {
+      status: "failed";
+      reason: "repair_control_admission_ownership_lost";
+      message: string;
+      durableMutation: "not_committed";
+      releaseSettlement: "ownership_lost";
+      recoveryRequired: true;
+      retentionError?: string;
     };
 
 export type RepairControlAdmissionIo = {
@@ -99,6 +122,11 @@ async function processStartIdentity(processId: number): Promise<string | null> {
   }
 }
 
+function combineAdmissionErrors(...errors: Array<string | undefined>): string | undefined {
+  const present = errors.filter((error): error is string => error !== undefined && error.length > 0);
+  return present.length === 0 ? undefined : present.join("; ");
+}
+
 async function inspectAdmissionMarker(input: {
   runRoot: string;
   loopId: string;
@@ -112,20 +140,20 @@ async function inspectAdmissionMarker(input: {
   if (marker.status === "missing") return { status: "absent" };
   if (marker.status === "invalid") return { status: "invalid", message: marker.message };
   if (marker.value.loopId !== input.loopId || marker.value.recoveryRequired) {
-    return { status: "recovery_required" };
+    return { status: "recovery_required", marker: marker.value };
   }
   let currentIdentity: string | null;
   try {
     currentIdentity = await (input.io?.processStartIdentity ?? processStartIdentity)(marker.value.holderProcessId);
   } catch (error) {
-    return { status: "inspection_failed", message: String(error) };
+    return { status: "inspection_failed", marker: marker.value, message: String(error) };
   }
   if (
     marker.value.holderProcessStartIdentity === null ||
     currentIdentity === null ||
     marker.value.holderProcessStartIdentity !== currentIdentity
-  ) return { status: "recovery_required" };
-  return { status: "active" };
+  ) return { status: "recovery_required", marker: marker.value };
+  return { status: "active", marker: marker.value };
 }
 
 async function markAdmissionRecovery(input: {
@@ -150,7 +178,21 @@ async function markAdmissionRecovery(input: {
       { ...marker.value, recoveryRequired: true }
     );
   } catch (error) {
-    return { status: "unconfirmed", message: String(error) };
+    const writeError = String(error);
+    const afterFailure = await readContainedValidatedJsonFile(input.runRoot, path, validateAdmissionRecord);
+    if (
+      afterFailure.status === "ok" &&
+      (afterFailure.value.loopId !== input.loopId || afterFailure.value.acquisitionToken !== input.acquisitionToken)
+    ) {
+      return {
+        status: "ownership_lost",
+        message: combineAdmissionErrors(
+          writeError,
+          "repair control admission marker ownership changed during retention"
+        ) ?? writeError
+      };
+    }
+    return { status: "unconfirmed", message: writeError };
   }
   const confirmed = await readContainedValidatedJsonFile(input.runRoot, path, validateAdmissionRecord);
   if (confirmed.status === "missing") {
@@ -224,6 +266,7 @@ export async function withRepairControlAdmission<T>(input: {
       status: "failed",
       reason: "repair_control_busy",
       message: "repair control loop admission is held",
+      durableMutation: "not_committed",
       releaseSettlement: "not_acquired",
       recoveryRequired: false
     };
@@ -233,50 +276,121 @@ export async function withRepairControlAdmission<T>(input: {
       status: "failed",
       reason: "repair_control_recovery_required",
       message: "repair control admission marker requires manual recovery",
+      durableMutation: "not_committed",
       releaseSettlement: "existing_recovery_retained",
       recoveryRequired: true
     };
   }
-  const marker: AdmissionRecord = {
-    loopId: input.loopId,
-    acquisitionToken: randomBytes(32).toString("hex"),
-    holderProcessId: process.pid,
-    holderProcessStartIdentity: await (input.io?.processStartIdentity ?? processStartIdentity)(process.pid),
-    acquiredAt: new Date().toISOString(),
-    operational: true,
-    recoveryRequired: false
-  };
+
+  let marker: AdmissionRecord;
+  try {
+    marker = {
+      loopId: input.loopId,
+      acquisitionToken: randomBytes(32).toString("hex"),
+      holderProcessId: process.pid,
+      holderProcessStartIdentity: await (input.io?.processStartIdentity ?? processStartIdentity)(process.pid),
+      acquiredAt: new Date().toISOString(),
+      operational: true,
+      recoveryRequired: false
+    };
+  } catch (error) {
+    return {
+      status: "failed",
+      reason: "repair_control_admission_failed",
+      message: String(error),
+      durableMutation: "not_committed",
+      releaseSettlement: "not_acquired",
+      recoveryRequired: false
+    };
+  }
+
   try {
     await (input.io?.writeExclusive ?? writeContainedJsonFileExclusive)(input.runRoot, path, marker);
   } catch (error) {
     const creationError = String(error);
     const raced = await inspectAdmissionMarker({ runRoot: input.runRoot, loopId: input.loopId, io: input.io });
+    const inspectionError = raced.status === "invalid" || raced.status === "inspection_failed"
+      ? raced.message
+      : undefined;
+
+    if (raced.status !== "absent" && raced.marker?.acquisitionToken === marker.acquisitionToken) {
+      const retained = await markAdmissionRecovery({ ...input, acquisitionToken: marker.acquisitionToken });
+      const retentionError = combineAdmissionErrors(inspectionError, retained.status === "confirmed" ? undefined : retained.message);
+      if (retained.status === "confirmed") {
+        return {
+          status: "failed",
+          reason: "repair_control_admission_failed",
+          message: creationError,
+          durableMutation: "not_committed",
+          releaseSettlement: "acquisition_recovery_retained",
+          recoveryRequired: true,
+          ...(retentionError === undefined ? {} : { retentionError })
+        };
+      }
+      if (retained.status === "ownership_lost") {
+        return {
+          status: "failed",
+          reason: "repair_control_admission_ownership_lost",
+          message: creationError,
+          durableMutation: "not_committed",
+          releaseSettlement: "ownership_lost",
+          recoveryRequired: true,
+          ...(retentionError === undefined ? {} : { retentionError })
+        };
+      }
+      return {
+        status: "failed",
+        reason: "repair_control_admission_failed",
+        message: creationError,
+        durableMutation: "not_committed",
+        releaseSettlement: "acquisition_recovery_unconfirmed",
+        recoveryRequired: true,
+        ...(retentionError === undefined ? {} : { retentionError })
+      };
+    }
+
     if (raced.status === "active") {
       return {
         status: "failed",
         reason: "repair_control_busy",
         message: creationError,
+        durableMutation: "not_committed",
         releaseSettlement: "not_acquired",
         recoveryRequired: false
       };
     }
-    if (raced.status === "recovery_required") {
+    if (raced.status === "recovery_required" || raced.status === "inspection_failed" && raced.marker !== undefined) {
       return {
         status: "failed",
         reason: "repair_control_recovery_required",
         message: creationError,
+        durableMutation: "not_committed",
         releaseSettlement: "existing_recovery_retained",
-        recoveryRequired: true
+        recoveryRequired: true,
+        ...(inspectionError === undefined ? {} : { retentionError: inspectionError })
+      };
+    }
+    if (raced.status === "invalid" || raced.status === "inspection_failed") {
+      return {
+        status: "failed",
+        reason: "repair_control_admission_failed",
+        message: creationError,
+        durableMutation: "not_committed",
+        releaseSettlement: "acquisition_recovery_unconfirmed",
+        recoveryRequired: true,
+        ...(inspectionError === undefined ? {} : { retentionError: inspectionError })
       };
     }
     return {
       status: "failed",
       reason: "repair_control_admission_failed",
       message: creationError,
+      durableMutation: "not_committed",
       releaseSettlement: "not_acquired",
       recoveryRequired: false
     };
   }
+
   let value: T;
   try {
     value = await input.mutate();

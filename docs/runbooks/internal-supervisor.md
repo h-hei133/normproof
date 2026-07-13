@@ -164,13 +164,18 @@ marker token, operational flag, and recovery flag. A missing, invalid, unreadabl
 unconfirmed; a changed loop or token is ownership-lost and is never overwritten or removed. After
 exclusive creation fails, only a proven active marker is busy and a validated recovery condition requires
 recovery; an absent or unclassifiable marker returns `repair_control_admission_failed`. Admission
-settlement is internal process control, not proof evidence. Recovery-required acquisition explicitly
+settlement is internal process control, not proof evidence. Busy requires a proven different-token active holder. A same-token creation failure is this invocation's uncertain acquisition: confirmed retention
+uses `acquisition_recovery_retained`, while invalid or unclassifiable residual markers use
+`acquisition_recovery_unconfirmed` and require recovery. Ownership changes during that retention use
+`repair_control_admission_ownership_lost` with `ownership_lost`; process identity acquisition failure
+before marker creation returns `repair_control_admission_failed` without invoking the writer or mutation.
+Recovery-required acquisition explicitly
 reports that the existing marker remains; active holders are busy, while unavailable, abandoned,
 malformed, or reused process identities require recovery. Complete
 initialization and complete generation-bound transition commit are the only repair-control mutations.
 Delivery-bound development repair-round identities are intentionally unsupported and rejected with
 `repair_round_delivery_identity_unsupported`; archive or remove the old development run before reuse.
-Every ordinary successful commit restores immediately. Concurrency checks synchronize on acquired
+Read-only supervisor integration remains unimplemented. Every ordinary successful commit restores immediately. Concurrency checks synchronize on acquired
 admission ownership, so supported CI behavior does not depend on scheduling order. The supervisor does not discover, restore, project, or execute repair control state.
 Required approval is a non-terminal pause: delivery settlement cannot bypass it,
 and approval advances once: the one approval transition advances to delivery-ready. A maximum-round stop remains in the

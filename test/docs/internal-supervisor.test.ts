@@ -125,6 +125,10 @@ describe("internal supervisor usage surface", () => {
     expect(runbook).toContain("sequence-zero head as one admitted commit");
     expect(runbook).toContain("contained validated write-after-read");
     expect(runbook).toContain("repair_control_admission_failed");
+    expect(runbook).toContain("Busy requires a proven different-token active holder");
+    expect(runbook).toContain("acquisition_recovery_retained");
+    expect(runbook).toContain("acquisition_recovery_unconfirmed");
+    expect(runbook).toContain("Read-only supervisor integration remains unimplemented");
     expect(runbook).toMatch(/Admission\s+settlement is internal process control, not proof evidence/);
     expect(runbook).toContain("repair_round_delivery_identity_unsupported");
     expect(runbook).toContain("does not discover, restore, project, or execute repair control state");

@@ -82,18 +82,33 @@ describe("repair control mutation settlement", () => {
       },
       {
         name: "proven active holder",
-        input: { status: "failed", reason: "repair_control_busy", message: "busy", releaseSettlement: "not_acquired", recoveryRequired: false },
+        input: { status: "failed", reason: "repair_control_busy", message: "busy", durableMutation: "not_committed", releaseSettlement: "not_acquired", recoveryRequired: false },
         expected: { reason: "repair_control_busy", durableMutation: "not_committed", releaseSettlement: "not_acquired", recoveryRequired: false }
       },
       {
         name: "existing recovery marker",
-        input: { status: "failed", reason: "repair_control_recovery_required", message: "recovery", releaseSettlement: "existing_recovery_retained", recoveryRequired: true },
+        input: { status: "failed", reason: "repair_control_recovery_required", message: "recovery", durableMutation: "not_committed", releaseSettlement: "existing_recovery_retained", recoveryRequired: true },
         expected: { reason: "repair_control_recovery_required", durableMutation: "not_committed", releaseSettlement: "existing_recovery_retained", recoveryRequired: true }
       },
       {
         name: "admission I/O failure",
-        input: { status: "failed", reason: "repair_control_admission_failed", message: "I/O", releaseSettlement: "not_acquired", recoveryRequired: false },
+        input: { status: "failed", reason: "repair_control_admission_failed", message: "I/O", durableMutation: "not_committed", releaseSettlement: "not_acquired", recoveryRequired: false },
         expected: { reason: "repair_control_admission_failed", durableMutation: "not_committed", releaseSettlement: "not_acquired", recoveryRequired: false }
+      },
+      {
+        name: "confirmed same-token acquisition recovery",
+        input: { status: "failed", reason: "repair_control_admission_failed", message: "retained", durableMutation: "not_committed", releaseSettlement: "acquisition_recovery_retained", recoveryRequired: true },
+        expected: { reason: "repair_control_admission_failed", durableMutation: "not_committed", releaseSettlement: "acquisition_recovery_retained", recoveryRequired: true }
+      },
+      {
+        name: "unconfirmed same-token acquisition recovery",
+        input: { status: "failed", reason: "repair_control_admission_failed", message: "unconfirmed", durableMutation: "not_committed", releaseSettlement: "acquisition_recovery_unconfirmed", recoveryRequired: true },
+        expected: { reason: "repair_control_admission_failed", durableMutation: "not_committed", releaseSettlement: "acquisition_recovery_unconfirmed", recoveryRequired: true }
+      },
+      {
+        name: "same-token acquisition ownership loss",
+        input: { status: "failed", reason: "repair_control_admission_ownership_lost", message: "lost", durableMutation: "not_committed", releaseSettlement: "ownership_lost", recoveryRequired: true },
+        expected: { reason: "repair_control_admission_ownership_lost", durableMutation: "not_committed", releaseSettlement: "ownership_lost", recoveryRequired: true }
       },
       {
         name: "confirmed recovery retention",
@@ -181,6 +196,10 @@ describe("repair control mutation settlement", () => {
       { status: "failed", reason: "repair_control_busy", message: "invalid", releaseSettlement: "not_acquired", recoveryRequired: true },
       { status: "failed", reason: "repair_control_recovery_required", message: "invalid", releaseSettlement: "existing_recovery_retained", recoveryRequired: false },
       { status: "failed", reason: "repair_control_admission_failed", message: "invalid", releaseSettlement: "existing_recovery_retained", recoveryRequired: true },
+      { status: "failed", reason: "repair_control_admission_failed", message: "invalid", durableMutation: "unknown", releaseSettlement: "not_acquired", recoveryRequired: false },
+      { status: "failed", reason: "repair_control_admission_failed", message: "invalid", durableMutation: "not_committed", releaseSettlement: "acquisition_recovery_retained", recoveryRequired: false },
+      { status: "failed", reason: "repair_control_admission_failed", message: "invalid", durableMutation: "not_committed", releaseSettlement: "acquisition_recovery_unconfirmed", recoveryRequired: false },
+      { status: "failed", reason: "repair_control_admission_ownership_lost", message: "invalid", durableMutation: "not_committed", releaseSettlement: "retained_for_recovery", recoveryRequired: true },
       { status: "retained", durableMutation: "unknown", releaseSettlement: "unconfirmed", recoveryRequired: true, message: "invalid" },
       { status: "ownership_lost", durableMutation: "unknown", releaseSettlement: "retained_for_recovery", recoveryRequired: true, message: "invalid" },
       { status: "retention_unconfirmed", durableMutation: "unknown", releaseSettlement: "confirmed", recoveryRequired: true, message: "invalid" },
@@ -215,6 +234,64 @@ describe("repair control mutation settlement", () => {
         recoveryRequired: true
       });
     }
+  });
+
+  it("does not convert an unknown mutation into not committed", () => {
+    const failed = settleRepairControlMutation({
+      status: "failed",
+      reason: "repair_control_admission_failed",
+      message: "contradictory",
+      durableMutation: "unknown",
+      releaseSettlement: "not_acquired",
+      recoveryRequired: false
+    } as unknown as AdmissionResult<StoreResult<string>>);
+    expect(failed).toMatchObject({
+      status: "failed",
+      reason: "repair_control_settlement_invalid",
+      durableMutation: "unknown",
+      releaseSettlement: "unconfirmed",
+      recoveryRequired: true
+    });
+
+    const successful = settleRepairControlMutation({
+      status: "settled",
+      value: {
+        status: "ok",
+        record: "record",
+        path: "/record.json",
+        reused: false,
+        durableMutation: "unknown"
+      },
+      releaseSettlement: "confirmed",
+      recoveryRequired: false
+    } as unknown as AdmissionResult<StoreResult<string>>);
+    expect(successful).toMatchObject({
+      status: "failed",
+      reason: "repair_control_settlement_invalid",
+      durableMutation: "unknown",
+      releaseSettlement: "unconfirmed",
+      recoveryRequired: true
+    });
+  });
+
+  it("translates acquisition retention errors without losing the failure tuple", () => {
+    expect(settleRepairControlMutation({
+      status: "failed",
+      reason: "repair_control_admission_failed",
+      message: "creation failed",
+      durableMutation: "not_committed",
+      releaseSettlement: "acquisition_recovery_unconfirmed",
+      recoveryRequired: true,
+      retentionError: "residual marker was invalid"
+    })).toMatchObject({
+      status: "failed",
+      reason: "repair_control_admission_failed",
+      message: "creation failed",
+      durableMutation: "not_committed",
+      releaseSettlement: "acquisition_recovery_unconfirmed",
+      recoveryRequired: true,
+      settlementError: "residual marker was invalid"
+    });
   });
 
   it("retains admission when transition creation succeeds and head replacement fails", async () => {

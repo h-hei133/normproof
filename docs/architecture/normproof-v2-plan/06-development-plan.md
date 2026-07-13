@@ -94,7 +94,13 @@ operational flag, and recovery flag. Missing, invalid, unreadable, or false-flag
 a changed loop or token is ownership-lost. Exclusive creation errors are classified by post-failure
 marker inspection: only a proven active holder is busy, a validated recovery condition requires recovery,
 and an absent or unclassifiable marker returns `repair_control_admission_failed`. Admission settlement is
-internal process control, not proof evidence. Process-instance inspection distinguishes active,
+internal process control, not proof evidence. Busy requires a proven different-token active holder. A
+same-token creation failure is this invocation's uncertain acquisition: confirmed retention uses
+`acquisition_recovery_retained`, while invalid or unclassifiable residual markers use
+`acquisition_recovery_unconfirmed` and require recovery. Ownership changes during that retention use
+`repair_control_admission_ownership_lost` with `ownership_lost`; process identity acquisition failure
+before marker creation returns `repair_control_admission_failed` without invoking the writer or mutation.
+Process-instance inspection distinguishes active,
 unavailable, abandoned, and reused process identities. Repair-round identity is
 mandatory from repair preparation onward, and each durable field is justified only by transitions of
 its own round. Delivery-bound development identities are unsupported and rejected as
@@ -105,7 +111,7 @@ Substantive progress requires an
 improvement without deterioration. Action, workflow, and durable validation outcomes remain
 separate replayed semantics, including distinct unknown and partially-persisted delivery outcomes.
 
-Automatic intent execution and automatic advancement remain unimplemented. The completed intake
+Read-only supervisor integration remains unimplemented. Automatic intent execution and automatic advancement remain unimplemented. The completed intake
 and reconciliation path still stops after one fresh gate; it does not create or send another repair
 packet, admit evidence, or produce final proof.
 
