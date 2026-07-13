@@ -137,7 +137,11 @@ Verification duration derives only from bound reconciliation verification record
 covers only repair-control loop, head, round, and transition records. A loop-scoped admission boundary
 serializes every mutable write against the committed-head generation; reuse retains physical bytes, while
 creation and replacement use exact candidate bytes. The shared owned-storage snapshot is used before
-mutation and during restoration, so accepted concurrent writes cannot exceed policy. Semantic progress requires an improvement with no deterioration in Gate status or
+mutation and during restoration, so accepted concurrent writes cannot exceed policy. Initial rounds use
+a restricted initialization path; later round mutations require the current generation, and a future
+round is created only with the transition that enters it. Admission release is explicitly settled:
+an active valid marker is busy, a malformed marker requires recovery, and an unconfirmed release does
+not disguise a committed mutation. Semantic progress requires an improvement with no deterioration in Gate status or
 unresolved and failed semantic dimensions. Unknown delivery remains ambiguous, whereas partially
 persisted delivery is durable-state-invalid.
 

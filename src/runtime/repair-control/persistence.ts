@@ -63,6 +63,7 @@ async function preflightMutation(input: {
   record: unknown;
   mutation: RecordMutation<unknown>;
   additionalReplacement?: { path: string; record: unknown };
+  additionalCreates?: Array<{ path: string; record: unknown }>;
 }): Promise<StoreResult<never> | null> {
   const snapshot = await snapshotRepairControlOwnedStorage({ runRoot: input.runRoot, loopId: input.loopId });
   const priorSize = input.mutation.kind === "replace" ? snapshot.sizes.get(input.path) : undefined;
@@ -79,13 +80,30 @@ async function preflightMutation(input: {
     }
     prospective += serializedRecordByteSize(input.additionalReplacement.record) - oldSize;
   }
+  for (const candidate of input.additionalCreates ?? []) {
+    if (snapshot.sizes.has(candidate.path)) {
+      return { status: "failed", reason: "repair_control_layout_invalid", message: "candidate record already exists before storage admission" };
+    }
+    prospective += serializedRecordByteSize(candidate.record);
+  }
   return prospective > input.maximumStorageBytes
     ? { status: "failed", reason: "storage_budget_reached", message: "repair control records exceed the immutable storage budget" }
     : null;
 }
 
 function admitted<T>(result: Awaited<ReturnType<typeof withRepairControlAdmission<StoreResult<T>>>>): StoreResult<T> {
-  return result.status === "ok" ? result.value : { status: "failed", reason: result.reason, message: result.message };
+  if (result.status === "settled") return result.value;
+  if (result.status === "failed") return { status: "failed", reason: result.reason, message: result.message };
+  const durableMutation = result.value.status === "ok" ? "committed" : "not_committed";
+  return {
+    status: "failed",
+    reason: result.status === "ownership_lost"
+      ? "repair_control_admission_ownership_lost"
+      : "repair_control_release_unconfirmed",
+    message: `durable mutation=${durableMutation}; release=${result.releaseSettlement}; ${result.message}`,
+    durableMutation,
+    releaseSettlement: result.releaseSettlement
+  };
 }
 
 export function loopRoot(runRoot: string, loopId: string): string {
@@ -150,7 +168,11 @@ async function storeImmutable<T>(input: {
     }
     return { status: "failed", reason: input.conflictReason, message: String(error) };
   }
-  return { status: "ok", record: input.record, path: input.path, reused: false };
+  const confirmed = await readContainedValidatedJsonFile(input.runRoot, input.path, input.validate);
+  if (confirmed.status !== "ok" || JSON.stringify(confirmed.value) !== JSON.stringify(input.record)) {
+    return { status: "failed", reason: input.conflictReason, message: "exclusive record creation could not be confirmed" };
+  }
+  return { status: "ok", record: confirmed.value, path: input.path, reused: false };
 }
 
 export async function storeRepairControlLoopDefinition(input: {
@@ -331,6 +353,9 @@ async function storeRepairControlCommittedHeadWithinAdmission(input: {
   }
   if (existing.status === "ok") {
     if (JSON.stringify(existing.value) === JSON.stringify(record)) {
+      if (input.expectedHeadHash !== existing.value.headHash) {
+        return { status: "failed", reason: "committed_head_conflict", message: "committed head reuse uses an obsolete generation" };
+      }
       const budget = await preflightMutation({
         runRoot: input.runRoot,
         loopId: record.loopId,
@@ -444,22 +469,22 @@ function monotonicRoundUpdate(
   return true;
 }
 
-export async function storeRepairControlRoundRecord(input: {
+export async function storeRepairControlInitialRoundRecord(input: {
   runRoot: string;
   record: RepairControlRoundRecord;
-  expectedHeadHash?: string | null;
 }): Promise<StoreResult<RepairControlRoundRecord>> {
   return admitted(await withRepairControlAdmission({
     runRoot: input.runRoot,
     loopId: input.record.loopId,
-    mutate: () => storeRepairControlRoundRecordWithinAdmission(input)
+    mutate: () => storeRepairControlRoundRecordWithinAdmission({ ...input, expectedHeadHash: null, initialization: true })
   }));
 }
 
 async function storeRepairControlRoundRecordWithinAdmission(input: {
   runRoot: string;
   record: RepairControlRoundRecord;
-  expectedHeadHash?: string | null;
+  expectedHeadHash: string | null;
+  initialization: boolean;
 }): Promise<StoreResult<RepairControlRoundRecord>> {
   let record: RepairControlRoundRecord;
   try {
@@ -484,14 +509,37 @@ async function storeRepairControlRoundRecordWithinAdmission(input: {
     headPath(input.runRoot, record.loopId),
     validateRepairControlCommittedHead
   );
-  if (record.roundNumber === 1) {
-    if (currentHead.status === "ok" && input.expectedHeadHash !== undefined && input.expectedHeadHash !== currentHead.value.headHash) {
-      return { status: "failed", reason: "committed_head_conflict", message: "round update uses an obsolete committed head" };
+  if (input.initialization) {
+    if (record.roundNumber !== 1 || currentHead.status !== "missing") {
+      return { status: "failed", reason: "round_initialization_invalid", message: "initial round requires sequence-zero initialization without a committed head" };
+    }
+    const snapshot = await snapshotRepairControlOwnedStorage({ runRoot: input.runRoot, loopId: record.loopId });
+    if (snapshot.paths.some((path) => path !== loopPath(input.runRoot, record.loopId))) {
+      return { status: "failed", reason: "repair_control_layout_invalid", message: "initial round requires an otherwise empty loop layout" };
+    }
+    if (record.sourceGateId !== loop.value.initialGateId || record.sourceGateDecisionId !== loop.value.initialGateDecisionId) {
+      return { status: "failed", reason: "round_initialization_invalid", message: "initial round must bind the loop definition Gate" };
     }
   } else if (currentHead.status !== "ok" || currentHead.value.runId !== record.runId) {
-    return { status: "failed", reason: "committed_head_invalid", message: "round update requires the current committed head" };
-  } else if (input.expectedHeadHash !== undefined && input.expectedHeadHash !== currentHead.value.headHash) {
+    return { status: "failed", reason: "committed_head_invalid", message: "round mutation requires a valid committed head" };
+  } else if (input.expectedHeadHash !== currentHead.value.headHash) {
     return { status: "failed", reason: "committed_head_conflict", message: "round update uses an obsolete committed head" };
+  } else {
+    let activeRoundStorageId: string | null = deriveRoundStorageId(record.loopId, 1);
+    if (currentHead.value.latestCommittedSequence > 0) {
+      const latest = await readContainedValidatedJsonFile(
+        input.runRoot,
+        transitionPath(input.runRoot, record.loopId, currentHead.value.latestCommittedSequence),
+        validateRepairControlTransitionRecord
+      );
+      activeRoundStorageId = latest.status === "ok" ? latest.value.nextState.roundStorageId : null;
+    }
+    if (activeRoundStorageId === null || record.roundStorageId !== activeRoundStorageId) {
+      return { status: "failed", reason: "round_record_conflict", message: "round mutation is not bound to the committed active round" };
+    }
+  }
+  if (!input.initialization && record.roundNumber > 1) {
+    return { status: "failed", reason: "future_round_creation_forbidden", message: "future rounds are committed only with their entering transition" };
   }
   if (record.roundNumber > 1) {
     const prior = await readContainedValidatedJsonFile(
@@ -543,6 +591,16 @@ async function storeRepairControlRoundRecordWithinAdmission(input: {
     mutation
   });
   if (budget !== null) return budget;
+  if (!input.initialization) {
+    const confirmedHead = await readContainedValidatedJsonFile(
+      input.runRoot,
+      headPath(input.runRoot, record.loopId),
+      validateRepairControlCommittedHead
+    );
+    if (confirmedHead.status !== "ok" || confirmedHead.value.headHash !== input.expectedHeadHash) {
+      return { status: "failed", reason: "committed_head_conflict", message: "round generation changed before mutation" };
+    }
+  }
   if (existing.status === "ok") {
     if (JSON.stringify(existing.value) === JSON.stringify(record)) {
       return { status: "ok", record: existing.value, path, reused: true };
@@ -555,7 +613,11 @@ async function storeRepairControlRoundRecordWithinAdmission(input: {
       };
     }
     await writeContainedJsonFileAtomic(input.runRoot, path, record);
-    return { status: "ok", record, path, reused: false };
+    const confirmed = await readContainedValidatedJsonFile(input.runRoot, path, validateRepairControlRoundRecord);
+    if (confirmed.status !== "ok" || JSON.stringify(confirmed.value) !== JSON.stringify(record)) {
+      return { status: "failed", reason: "round_record_conflict", message: "round replacement could not be confirmed" };
+    }
+    return { status: "ok", record: confirmed.value, path, reused: false };
   }
   try {
     await writeContainedJsonFileExclusive(input.runRoot, path, record);
@@ -565,10 +627,22 @@ async function storeRepairControlRoundRecordWithinAdmission(input: {
   }
 }
 
+export async function storeRepairControlRoundRecord(input: {
+  runRoot: string;
+  record: RepairControlRoundRecord;
+  expectedHeadHash: string;
+}): Promise<StoreResult<RepairControlRoundRecord>> {
+  return admitted(await withRepairControlAdmission({
+    runRoot: input.runRoot,
+    loopId: input.record.loopId,
+    mutate: () => storeRepairControlRoundRecordWithinAdmission({ ...input, initialization: false })
+  }));
+}
+
 export async function storeRepairControlTransitionRecord(input: {
   runRoot: string;
   record: RepairControlTransitionRecord;
-  expectedHeadHash?: string;
+  expectedHeadHash: string;
 }): Promise<StoreResult<RepairControlTransitionRecord>> {
   return admitted(await withRepairControlAdmission({
     runRoot: input.runRoot,
@@ -580,7 +654,7 @@ export async function storeRepairControlTransitionRecord(input: {
 async function storeRepairControlTransitionRecordWithinAdmission(input: {
   runRoot: string;
   record: RepairControlTransitionRecord;
-  expectedHeadHash?: string;
+  expectedHeadHash: string;
 }): Promise<StoreResult<RepairControlTransitionRecord>> {
   let record: RepairControlTransitionRecord;
   try {
@@ -612,7 +686,7 @@ async function storeRepairControlTransitionRecordWithinAdmission(input: {
       message: head.status === "invalid" ? head.message : "committed head is missing"
     };
   }
-  if (input.expectedHeadHash !== undefined && input.expectedHeadHash !== head.value.headHash) {
+  if (input.expectedHeadHash !== head.value.headHash) {
     return { status: "failed", reason: "committed_head_conflict", message: "transition append uses an obsolete committed head" };
   }
   let committedExisting: RepairControlTransitionRecord | null = null;
@@ -647,6 +721,45 @@ async function storeRepairControlTransitionRecordWithinAdmission(input: {
       message: "transition append does not extend the current committed head"
     };
   }
+  let enteringRound: RepairControlRoundRecord | null = null;
+  if (record.nextState.kind === "needs_repair" && record.nextState.roundNumber === record.previousState.roundNumber + 1) {
+    if (record.event.type !== "reconciliation_settled" || record.event.gateId === null || record.event.gateDecisionId === null) {
+      return { status: "failed", reason: "future_round_binding_invalid", message: "future round requires a reconciliation Gate" };
+    }
+    const expectedRoundStorageId = deriveRoundStorageId(record.loopId, record.nextState.roundNumber);
+    if (record.nextState.roundStorageId !== expectedRoundStorageId) {
+      return { status: "failed", reason: "future_round_binding_invalid", message: "future round identity is not canonical" };
+    }
+    const source = await deriveTrustedGateDecision({ runRoot: input.runRoot, runId: record.runId, gateId: record.event.gateId });
+    if (source.status !== "ok" || source.decision.decisionId !== record.event.gateDecisionId) {
+      return { status: "failed", reason: "future_round_binding_invalid", message: "future round Gate is not trusted" };
+    }
+    enteringRound = {
+      roundStorageId: expectedRoundStorageId,
+      loopId: record.loopId,
+      runId: record.runId,
+      roundNumber: record.nextState.roundNumber,
+      sourceGateId: source.decision.gateId,
+      sourceGateDecisionId: source.decision.decisionId,
+      sourceGateEquivalenceFingerprint: source.decision.equivalenceFingerprint,
+      sourceSubstantiveProgressFingerprint: source.decision.substantiveProgressFingerprint,
+      repairRoundId: null,
+      repairPacketId: null,
+      deliveryId: null,
+      repairResultRecordId: null,
+      reconciliationId: null,
+      resultingGateId: null,
+      resultingGateDecisionId: null,
+      resultingGateEquivalenceFingerprint: null,
+      resultingSubstantiveProgressFingerprint: null,
+      workspaceDeltaContextHash: null,
+      verificationDurationDeltaMs: 0,
+      createdAt: record.createdAt,
+      proofEvidence: false,
+      proofTruth: false,
+      finalizationAllowed: false
+    };
+  }
   const referencedRoundIds = [
     record.previousState.roundStorageId,
     record.nextState.roundStorageId,
@@ -654,6 +767,10 @@ async function storeRepairControlTransitionRecordWithinAdmission(input: {
   ];
   const referencedRounds: RepairControlRoundRecord[] = [];
   for (const roundStorageId of [...new Set(referencedRoundIds)]) {
+    if (enteringRound !== null && roundStorageId === enteringRound.roundStorageId) {
+      referencedRounds.push(enteringRound);
+      continue;
+    }
     const loaded = await readContainedValidatedJsonFile(
       input.runRoot,
       roundPath(input.runRoot, record.loopId, roundStorageId),
@@ -779,6 +896,9 @@ async function storeRepairControlTransitionRecordWithinAdmission(input: {
     mutation,
     additionalReplacement: committedExisting === null
       ? { path: headPath(input.runRoot, record.loopId), record: nextHead }
+      : undefined,
+    additionalCreates: enteringRound !== null && committedExisting === null
+      ? [{ path: roundPath(input.runRoot, record.loopId, enteringRound.roundStorageId), record: enteringRound }]
       : undefined
   });
   if (budget !== null) return budget;
@@ -790,6 +910,24 @@ async function storeRepairControlTransitionRecordWithinAdmission(input: {
       reused: true
     };
   }
+  const confirmedHead = await readContainedValidatedJsonFile(
+    input.runRoot,
+    headPath(input.runRoot, record.loopId),
+    validateRepairControlCommittedHead
+  );
+  if (confirmedHead.status !== "ok" || confirmedHead.value.headHash !== input.expectedHeadHash) {
+    return { status: "failed", reason: "committed_head_conflict", message: "transition generation changed before mutation" };
+  }
+  if (enteringRound !== null) {
+    const storedRound = await storeImmutable({
+      runRoot: input.runRoot,
+      path: roundPath(input.runRoot, record.loopId, enteringRound.roundStorageId),
+      record: enteringRound,
+      validate: validateRepairControlRoundRecord,
+      conflictReason: "future_round_conflict"
+    });
+    if (storedRound.status !== "ok") return storedRound;
+  }
   const stored = await storeImmutable({
     runRoot: input.runRoot,
     path: transitionPath(input.runRoot, record.loopId, record.sequence),
@@ -797,7 +935,9 @@ async function storeRepairControlTransitionRecordWithinAdmission(input: {
     validate: validateRepairControlTransitionRecord,
     conflictReason: "transition_record_conflict"
   });
-  if (stored.status !== "ok") return stored;
+  if (stored.status !== "ok") {
+    return enteringRound === null ? stored : { status: "failed", reason: "repair_control_partial_mutation", message: "future round may be durable while transition creation failed" };
+  }
   const committed = await storeRepairControlCommittedHeadWithinAdmission({
     runRoot: input.runRoot,
     record: nextHead,
@@ -806,8 +946,8 @@ async function storeRepairControlTransitionRecordWithinAdmission(input: {
   if (committed.status !== "ok") {
     return {
       status: "failed",
-      reason: committed.reason,
-      message: committed.message
+      reason: "repair_control_partial_mutation",
+      message: `transition may be durable while committed head advancement failed: ${committed.reason}:${committed.message}`
     };
   }
   return stored;

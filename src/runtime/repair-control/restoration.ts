@@ -23,6 +23,7 @@ import {
 import { loopRoot, loopPath, headPath, roundPath, transitionPath } from "./persistence.js";
 import { transitionRepairControl } from "./transition.js";
 import { deriveElapsedMs, snapshotRepairControlOwnedStorage } from "./measurements.js";
+import { inspectRepairControlAdmission } from "./admission.js";
 
 async function readDirectoryFiles(
   runRoot: string,
@@ -74,6 +75,13 @@ export async function restoreRepairControlLoop(input: {
   | { status: "ok"; restored: RestoredRepairControlLoop }
   | { status: "failed"; reason: string; message: string }
 > {
+  const admission = await inspectRepairControlAdmission({ runRoot: input.runRoot, loopId: input.loopId });
+  if (admission.status === "busy") {
+    return { status: "failed", reason: "repair_control_busy", message: "repair control admission is active" };
+  }
+  if (admission.status === "recovery_required") {
+    return { status: "failed", reason: "repair_control_recovery_required", message: "repair control admission requires manual recovery" };
+  }
   const root = loopRoot(input.runRoot, input.loopId);
   const rootEntries = await readDirectoryFiles(input.runRoot, root, ["rounds", "transitions"]);
   if (rootEntries.status !== "ok") return rootEntries;

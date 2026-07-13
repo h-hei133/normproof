@@ -13,13 +13,15 @@ import {
   restoreRepairControlLoop,
   storeRepairControlLoopDefinition,
   storeRepairControlCommittedHead,
-  storeRepairControlRoundRecord,
-  storeRepairControlTransitionRecord,
+  storeRepairControlInitialRoundRecord,
+  storeRepairControlRoundRecord as storeRoundWithGeneration,
+  storeRepairControlTransitionRecord as storeTransitionWithGeneration,
   transitionRepairControl,
   validateRepairControlLoopDefinition,
   validateRepairControlRoundRecord,
   validateRepairControlTransitionRecord,
   type RepairControlLoopDefinition,
+  type RepairControlCommittedHead,
   type RepairControlPolicy,
   type RepairControlRoundRecord,
   type RepairControlState,
@@ -46,6 +48,25 @@ const policy: RepairControlPolicy = {
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
+
+async function currentHeadHash(runRoot: string, loopId: string): Promise<string> {
+  const path = join(runRoot, "repair-control", loopId, "head.json");
+  return (JSON.parse(await readFile(path, "utf8")) as RepairControlCommittedHead).headHash;
+}
+
+async function storeRepairControlRoundRecord(input: { runRoot: string; record: RepairControlRoundRecord }) {
+  return storeRoundWithGeneration({
+    ...input,
+    expectedHeadHash: await currentHeadHash(input.runRoot, input.record.loopId)
+  });
+}
+
+async function storeRepairControlTransitionRecord(input: { runRoot: string; record: RepairControlTransitionRecord }) {
+  return storeTransitionWithGeneration({
+    ...input,
+    expectedHeadHash: await currentHeadHash(input.runRoot, input.record.loopId)
+  });
+}
 
 async function storedLoop(
   runId: string,
@@ -92,7 +113,7 @@ async function storedLoop(
     proofTruth: false,
     finalizationAllowed: false
   };
-  const roundStored = await storeRepairControlRoundRecord({
+  const roundStored = await storeRepairControlInitialRoundRecord({
     runRoot: fixture.runRoot,
     record: round
   });
@@ -268,7 +289,7 @@ describe("repair control durable storage and restoration", () => {
           roundStorageId: deriveRoundStorageId(stored.definition.loopId, 3)
         }
       })
-    ).toMatchObject({ status: "failed", reason: "round_sequence_invalid" });
+    ).toMatchObject({ status: "failed", reason: "round_record_conflict" });
 
     const prepared = transitionRepairControl({
       state: stored.transition.nextState,
@@ -399,41 +420,7 @@ describe("repair control durable storage and restoration", () => {
       proofTruth: false,
       finalizationAllowed: false
     };
-    expect(await storeRepairControlRoundRecord({ runRoot: fixture.runRoot, record: initialRound })).toMatchObject({ status: "ok" });
-    expect(
-      await storeRepairControlRoundRecord({
-        runRoot: fixture.runRoot,
-        record: {
-          ...initialRound,
-          resultingGateId: fixture.decision.gateId,
-          resultingGateDecisionId: fixture.decision.decisionId
-        }
-      })
-    ).toMatchObject({ status: "failed", reason: "round_record_invalid" });
-    expect(
-      await storeRepairControlRoundRecord({
-        runRoot: fixture.runRoot,
-        record: {
-          ...initialRound,
-          repairPacketId: fixture.repair.repairPacketId,
-          repairResultRecordId: fixture.result.meta.resultRecordId
-        }
-      })
-    ).toMatchObject({ status: "failed", reason: "round_binding_incomplete" });
-    const bound = {
-      ...initialRound,
-      repairRoundId: fixture.repairRoundId,
-      repairPacketId: fixture.repair.repairPacketId,
-      deliveryId: fixture.delivery.deliveryId,
-      repairResultRecordId: fixture.result.meta.resultRecordId
-    };
-    expect(
-      await storeRepairControlRoundRecord({
-        runRoot: fixture.runRoot,
-        record: { ...bound, repairRoundId: null }
-      })
-    ).toMatchObject({ status: "failed", reason: "repair_round_binding_required" });
-    expect(await storeRepairControlRoundRecord({ runRoot: fixture.runRoot, record: bound })).toMatchObject({ status: "ok", reused: false });
+    expect(await storeRepairControlInitialRoundRecord({ runRoot: fixture.runRoot, record: initialRound })).toMatchObject({ status: "ok" });
     const initialState: RepairControlState = {
       kind: "initialized",
       loopId: definition.loopId,
@@ -463,13 +450,7 @@ describe("repair control durable storage and restoration", () => {
         runId: fixture.runId,
         loopId: definition.loopId
       })
-    ).toMatchObject({ status: "failed", reason: "round_reachability_invalid" });
-    expect(
-      await storeRepairControlRoundRecord({
-        runRoot: fixture.runRoot,
-        record: { ...bound, repairRoundId: `repair_round_${"0".repeat(64)}` }
-      })
-    ).toMatchObject({ status: "failed", reason: "repair_round_mismatch" });
+    ).toMatchObject({ status: "ok", restored: { state: { kind: "initialized" } } });
   });
 
   it("restores a complete canonical round through repair, delivery, result, and reconciliation", async () => {
@@ -551,7 +532,7 @@ describe("repair control durable storage and restoration", () => {
       verificationDurationDeltaMs: 0,
       createdAt: "2026-07-12T03:10:02.000Z"
     };
-    const storedFirstRound = await storeRepairControlRoundRecord({ runRoot: fixture.runRoot, record: firstRound });
+    const storedFirstRound = await storeRepairControlInitialRoundRecord({ runRoot: fixture.runRoot, record: firstRound });
     if (storedFirstRound.status !== "ok") throw new Error(`${storedFirstRound.reason}: ${storedFirstRound.message}`);
     let state: RepairControlState = {
       kind: "initialized",
@@ -576,8 +557,6 @@ describe("repair control durable storage and restoration", () => {
         expectedHeadHash: null
       })
     ).toMatchObject({ status: "ok" });
-    const storedSecondRound = await storeRepairControlRoundRecord({ runRoot: fixture.runRoot, record: secondRound });
-    if (storedSecondRound.status !== "ok") throw new Error(`${storedSecondRound.reason}: ${storedSecondRound.message}`);
     let counters = EMPTY_REPAIR_CONTROL_COUNTERS;
     const events = [
       { type: "loop_started", gateId: fixture.decision.gateId, gateDecisionId: fixture.decision.decisionId },
@@ -631,7 +610,7 @@ describe("repair control durable storage and restoration", () => {
       })
     ).toMatchObject({
       status: "ok",
-      restored: { state: { kind: "needs_repair", roundNumber: 2 }, transitions: { length: 5 } }
+      restored: { state: { kind: "needs_repair", roundNumber: 2 }, rounds: { length: 2 }, transitions: { length: 5 } }
     });
 
     const mismatches = [

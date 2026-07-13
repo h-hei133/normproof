@@ -150,6 +150,10 @@ records. Storage accounting covers only repair-control loop, head, round, and tr
 Loop-scoped admission serializes each mutable write against the committed-head generation; reuse keeps
 actual physical bytes, while creation and replacement use exact candidate bytes. The same owned-storage
 snapshot is used before mutation and during restoration, so rejected writes leave durable records unchanged.
+Initial round creation is distinct from generation-bound updates, and a future round is committed only
+with its entering transition. Admission marker release has explicit settlement: an active valid marker
+is busy, a malformed marker requires manual recovery, and an unconfirmed release does not report an
+ordinary successful mutation. The supervisor does not restore or execute repair control state.
 Required approval is a non-terminal pause: delivery settlement cannot bypass it,
 and approval advances once: the one approval transition advances to delivery-ready. A maximum-round stop remains in the
 active round. Unknown delivery remains ambiguous while partially persisted delivery is

@@ -32,7 +32,13 @@ import { transitionRepairControl } from "./transition.js";
 
 export type StoreResult<T> =
   | { status: "ok"; record: T; path: string; reused: boolean }
-  | { status: "failed"; reason: string; message: string };
+  | {
+      status: "failed";
+      reason: string;
+      message: string;
+      durableMutation?: "committed" | "not_committed" | "unknown";
+      releaseSettlement?: "confirmed" | "unconfirmed" | "ownership_lost";
+    };
 
 export function replayMatches(
   record: RepairControlTransitionRecord,

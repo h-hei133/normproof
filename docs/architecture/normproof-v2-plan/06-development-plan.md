@@ -19,6 +19,7 @@ document records only the compact development line and the next bounded capabili
 | v2.10.2 | Repair control integration readiness closeout | completed |
 | v2.10.3 | Canonical measurement closeout | completed |
 | v2.10.4 | Storage admission atomicity closeout | completed |
+| v2.10.5 | Generation and admission settlement closeout | completed |
 | v2.11 | Completion claim and proof preview | planned |
 | v2.12 | Final proof | planned |
 
@@ -78,6 +79,9 @@ reconciliation verification records, and the storage budget covers repair-contro
 Loop-scoped admission serializes storage calculation and mutation against the committed-head generation:
 reuse retains physical bytes, while creation and replacement use exact candidate bytes. Persistence and
 restoration share one owned-storage snapshot, and rejection occurs before durable mutation.
+Initial round creation is separate from generation-bound current-round mutation. Future rounds are
+committed only with their entering transition; admission release remains explicit and recovery-required
+marker state is distinct from active admission. Successful admitted mutations are restored immediately.
 Substantive progress requires an
 improvement without deterioration. Action, workflow, and durable validation outcomes remain
 separate replayed semantics, including distinct unknown and partially-persisted delivery outcomes.

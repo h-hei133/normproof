@@ -23,8 +23,8 @@ import {
   createRepairControlLoopDefinition,
   deriveRoundStorageId,
   storeRepairControlCommittedHead,
+  storeRepairControlInitialRoundRecord,
   storeRepairControlLoopDefinition,
-  storeRepairControlRoundRecord,
   type RepairControlPolicy,
   type RepairControlRoundRecord,
   type RepairControlState
@@ -281,7 +281,7 @@ export async function createInitializedRepairControlLoop(
     proofTruth: false,
     finalizationAllowed: false
   };
-  const storedRound = await storeRepairControlRoundRecord({
+  const storedRound = await storeRepairControlInitialRoundRecord({
     runRoot: fixture.runRoot,
     record: round
   });
