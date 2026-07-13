@@ -146,8 +146,11 @@ outcome, workflow outcome, and durable validation outcome remain separate and re
 counters cannot roll backward. Elapsed
 time is derived for every committed transition from repair-control timestamps; absolute measurement
 events are not retained. Verification duration derives only from bound reconciliation verification
-records. Storage accounting covers only repair-control loop, head, round, and transition records and
-is checked before every write with the same calculator restoration uses. Required approval is a non-terminal pause: delivery settlement cannot bypass it,
+records. Storage accounting covers only repair-control loop, head, round, and transition records.
+Loop-scoped admission serializes each mutable write against the committed-head generation; reuse keeps
+actual physical bytes, while creation and replacement use exact candidate bytes. The same owned-storage
+snapshot is used before mutation and during restoration, so rejected writes leave durable records unchanged.
+Required approval is a non-terminal pause: delivery settlement cannot bypass it,
 and approval advances once: the one approval transition advances to delivery-ready. A maximum-round stop remains in the
 active round. Unknown delivery remains ambiguous while partially persisted delivery is
 durable-state-invalid. Emitted action intents are not executed, so the manual command flow is

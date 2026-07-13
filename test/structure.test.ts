@@ -37,7 +37,7 @@ const PREFERRED_FLAT_FILE_LIMIT = 8;
 const FLAT_DIRECTORY_EXCEPTIONS = {
   "src/contracts/proof/project-development-feedback": 9,
   "src/runtime/agent-delivery": 9,
-  "src/runtime/repair-control": 11
+  "src/runtime/repair-control": 12
 } as const;
 
 const EXPECTED_CONTRACT_DIRS = [
@@ -496,6 +496,7 @@ describe("structure baseline", () => {
     expect(structure).toContain("task packet construction and non-proof task record storage");
     expect(structure).toContain("src/runtime/repair-control");
     expect(structure).toContain("semantic identities, pure transitions, committed heads");
+    expect(structure).toContain("loop-scoped storage admission");
     expect(structure).toContain("contained persistence, and replay restoration");
     expect(structure).toContain("`store.ts` preserves the stable storage facade");
 

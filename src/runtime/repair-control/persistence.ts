@@ -1,4 +1,3 @@
-import { readdir } from "node:fs/promises";
 import {
   readContainedValidatedJsonFile,
   writeContainedJsonFileAtomic,
@@ -27,37 +26,66 @@ import {
   type StoreResult
 } from "./binding.js";
 import { transitionRepairControl } from "./transition.js";
-import { calculateRepairControlStorageBytes, deriveElapsedMs, serializedRecordByteSize } from "./measurements.js";
+import { deriveElapsedMs, serializedRecordByteSize, snapshotRepairControlOwnedStorage } from "./measurements.js";
+import { withRepairControlAdmission } from "./admission.js";
 
-async function ownedRecordPaths(runRoot: string, loopId: string): Promise<string[]> {
-  const root = loopRoot(runRoot, loopId);
-  const paths = [loopPath(runRoot, loopId), headPath(runRoot, loopId)];
-  for (const directory of [resolveContainedRecordPath(root, "rounds"), resolveContainedRecordPath(root, "transitions")]) {
-    try {
-      const entries = await readdir(directory, { withFileTypes: true });
-      paths.push(...entries.filter((entry) => entry.isFile() && entry.name.endsWith(".json")).map((entry) => resolveContainedRecordPath(directory, entry.name)));
-    } catch (error) {
-      if (!(typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT")) throw error;
-    }
+type RecordMutation<T> =
+  | { kind: "reuse"; record: T }
+  | { kind: "create" }
+  | { kind: "replace"; record: T };
+
+async function classifyRecordMutation<T>(input: {
+  runRoot: string;
+  path: string;
+  record: T;
+  validate: (value: unknown) => T;
+  invalidReason: string;
+}): Promise<RecordMutation<T> | StoreResult<never>> {
+  const existing = await readContainedValidatedJsonFile(input.runRoot, input.path, input.validate);
+  if (existing.status === "missing") return { kind: "create" };
+  if (existing.status === "invalid") {
+    return { status: "failed", reason: input.invalidReason, message: existing.message };
   }
-  return paths;
+  return JSON.stringify(existing.value) === JSON.stringify(input.record)
+    ? { kind: "reuse", record: existing.value }
+    : { kind: "replace", record: existing.value };
 }
 
-async function preflightStorageBudget(input: {
+function isStoreFailure<T>(value: RecordMutation<T> | StoreResult<never>): value is StoreResult<never> {
+  return "status" in value;
+}
+
+async function preflightMutation(input: {
   runRoot: string;
   loopId: string;
   maximumStorageBytes: number;
   path: string;
   record: unknown;
+  mutation: RecordMutation<unknown>;
+  additionalReplacement?: { path: string; record: unknown };
 }): Promise<StoreResult<never> | null> {
-  const paths = await ownedRecordPaths(input.runRoot, input.loopId);
-  const prospective = await calculateRepairControlStorageBytes({
-    physicalPaths: paths.filter((path) => path !== input.path),
-    candidateByteSizes: [serializedRecordByteSize(input.record)]
-  });
+  const snapshot = await snapshotRepairControlOwnedStorage({ runRoot: input.runRoot, loopId: input.loopId });
+  const priorSize = input.mutation.kind === "replace" ? snapshot.sizes.get(input.path) : undefined;
+  if (input.mutation.kind === "replace" && priorSize === undefined) {
+    return { status: "failed", reason: "repair_control_layout_invalid", message: "replacement record changed before storage admission" };
+  }
+  let prospective = snapshot.totalBytes;
+  if (input.mutation.kind === "create") prospective += serializedRecordByteSize(input.record);
+  if (input.mutation.kind === "replace") prospective += serializedRecordByteSize(input.record) - priorSize!;
+  if (input.additionalReplacement !== undefined) {
+    const oldSize = snapshot.sizes.get(input.additionalReplacement.path);
+    if (oldSize === undefined) {
+      return { status: "failed", reason: "committed_head_invalid", message: "committed head changed before storage admission" };
+    }
+    prospective += serializedRecordByteSize(input.additionalReplacement.record) - oldSize;
+  }
   return prospective > input.maximumStorageBytes
     ? { status: "failed", reason: "storage_budget_reached", message: "repair control records exceed the immutable storage budget" }
     : null;
+}
+
+function admitted<T>(result: Awaited<ReturnType<typeof withRepairControlAdmission<StoreResult<T>>>>): StoreResult<T> {
+  return result.status === "ok" ? result.value : { status: "failed", reason: result.reason, message: result.message };
 }
 
 export function loopRoot(runRoot: string, loopId: string): string {
@@ -129,6 +157,17 @@ export async function storeRepairControlLoopDefinition(input: {
   runRoot: string;
   record: RepairControlLoopDefinition;
 }): Promise<StoreResult<RepairControlLoopDefinition>> {
+  return admitted(await withRepairControlAdmission({
+    runRoot: input.runRoot,
+    loopId: input.record.loopId,
+    mutate: () => storeRepairControlLoopDefinitionWithinAdmission(input)
+  }));
+}
+
+async function storeRepairControlLoopDefinitionWithinAdmission(input: {
+  runRoot: string;
+  record: RepairControlLoopDefinition;
+}): Promise<StoreResult<RepairControlLoopDefinition>> {
   let record: RepairControlLoopDefinition;
   try {
     record = validateRepairControlLoopDefinition(input.record);
@@ -148,12 +187,31 @@ export async function storeRepairControlLoopDefinition(input: {
       message: "loop definition initial Gate decision identity is invalid"
     };
   }
-  const budget = await preflightStorageBudget({
+  const path = loopPath(input.runRoot, record.loopId);
+  const mutation = await classifyRecordMutation({
+    runRoot: input.runRoot,
+    path: loopPath(input.runRoot, record.loopId),
+    record,
+    validate: validateRepairControlLoopDefinition,
+    invalidReason: "loop_definition_conflict"
+  });
+  if (isStoreFailure(mutation)) return mutation;
+  if (mutation.kind === "replace") {
+    return { status: "failed", reason: "loop_definition_conflict", message: "stored deterministic record conflicts with requested content" };
+  }
+  if (mutation.kind === "create") {
+    const existingSnapshot = await snapshotRepairControlOwnedStorage({ runRoot: input.runRoot, loopId: record.loopId });
+    if (existingSnapshot.paths.length > 0) {
+      return { status: "failed", reason: "repair_control_layout_invalid", message: "partial repair control loop initialization already exists" };
+    }
+  }
+  const budget = await preflightMutation({
     runRoot: input.runRoot,
     loopId: record.loopId,
     maximumStorageBytes: record.policy.maximumStorageBytes,
-    path: loopPath(input.runRoot, record.loopId),
-    record
+    path,
+    record,
+    mutation
   });
   if (budget !== null) return budget;
   return storeImmutable({
@@ -166,6 +224,18 @@ export async function storeRepairControlLoopDefinition(input: {
 }
 
 export async function storeRepairControlCommittedHead(input: {
+  runRoot: string;
+  record: RepairControlCommittedHead;
+  expectedHeadHash: string | null;
+}): Promise<StoreResult<RepairControlCommittedHead>> {
+  return admitted(await withRepairControlAdmission({
+    runRoot: input.runRoot,
+    loopId: input.record.loopId,
+    mutate: () => storeRepairControlCommittedHeadWithinAdmission(input)
+  }));
+}
+
+async function storeRepairControlCommittedHeadWithinAdmission(input: {
   runRoot: string;
   record: RepairControlCommittedHead;
   expectedHeadHash: string | null;
@@ -188,14 +258,6 @@ export async function storeRepairControlCommittedHead(input: {
       message: loop.status === "invalid" ? loop.message : "committed head loop is missing"
     };
   }
-  const budget = await preflightStorageBudget({
-    runRoot: input.runRoot,
-    loopId: record.loopId,
-    maximumStorageBytes: loop.value.policy.maximumStorageBytes,
-    path: headPath(input.runRoot, record.loopId),
-    record
-  });
-  if (budget !== null) return budget;
   if (record.latestCommittedSequence === 0) {
     const firstRound = await readContainedValidatedJsonFile(
       input.runRoot,
@@ -227,6 +289,11 @@ export async function storeRepairControlCommittedHead(input: {
         message: "sequence-zero committed head is not bound to the initial state and counters"
       };
     }
+    const initializationSnapshot = await snapshotRepairControlOwnedStorage({ runRoot: input.runRoot, loopId: record.loopId });
+    const initialRoundPath = roundPath(input.runRoot, record.loopId, deriveRoundStorageId(record.loopId, 1));
+    if (initializationSnapshot.paths.some((path) => path !== loopPath(input.runRoot, record.loopId) && path !== initialRoundPath && path !== headPath(input.runRoot, record.loopId))) {
+      return { status: "failed", reason: "repair_control_layout_invalid", message: "sequence-zero head requires only the initial durable round" };
+    }
   } else {
     const transition = await readContainedValidatedJsonFile(
       input.runRoot,
@@ -252,8 +319,27 @@ export async function storeRepairControlCommittedHead(input: {
     path,
     validateRepairControlCommittedHead
   );
+  const mutation: RecordMutation<RepairControlCommittedHead> = existing.status === "ok"
+    ? JSON.stringify(existing.value) === JSON.stringify(record)
+      ? { kind: "reuse", record: existing.value }
+      : { kind: "replace", record: existing.value }
+    : existing.status === "missing"
+      ? { kind: "create" }
+      : { kind: "create" };
+  if (existing.status === "invalid") {
+    return { status: "failed", reason: "committed_head_conflict", message: existing.message };
+  }
   if (existing.status === "ok") {
     if (JSON.stringify(existing.value) === JSON.stringify(record)) {
+      const budget = await preflightMutation({
+        runRoot: input.runRoot,
+        loopId: record.loopId,
+        maximumStorageBytes: loop.value.policy.maximumStorageBytes,
+        path,
+        record,
+        mutation
+      });
+      if (budget !== null) return budget;
       return { status: "ok", record: existing.value, path, reused: true };
     }
     if (
@@ -266,6 +352,15 @@ export async function storeRepairControlCommittedHead(input: {
         message: "committed head update is stale, conflicting, or non-monotonic"
       };
     }
+    const budget = await preflightMutation({
+      runRoot: input.runRoot,
+      loopId: record.loopId,
+      maximumStorageBytes: loop.value.policy.maximumStorageBytes,
+      path,
+      record,
+      mutation
+    });
+    if (budget !== null) return budget;
     await writeContainedJsonFileAtomic(input.runRoot, path, record);
     const confirmed = await readContainedValidatedJsonFile(
       input.runRoot,
@@ -281,11 +376,11 @@ export async function storeRepairControlCommittedHead(input: {
     }
     return { status: "ok", record: confirmed.value, path, reused: false };
   }
-  if (existing.status === "invalid" || input.expectedHeadHash !== null) {
+  if (input.expectedHeadHash !== null) {
     return {
       status: "failed",
       reason: "committed_head_conflict",
-      message: existing.status === "invalid" ? existing.message : "committed head is missing"
+      message: "committed head is missing"
     };
   }
   if (record.latestCommittedSequence !== 0) {
@@ -295,6 +390,15 @@ export async function storeRepairControlCommittedHead(input: {
       message: "first committed head must represent sequence zero"
     };
   }
+  const budget = await preflightMutation({
+    runRoot: input.runRoot,
+    loopId: record.loopId,
+    maximumStorageBytes: loop.value.policy.maximumStorageBytes,
+    path,
+    record,
+    mutation
+  });
+  if (budget !== null) return budget;
   return storeImmutable({
     runRoot: input.runRoot,
     path,
@@ -343,6 +447,19 @@ function monotonicRoundUpdate(
 export async function storeRepairControlRoundRecord(input: {
   runRoot: string;
   record: RepairControlRoundRecord;
+  expectedHeadHash?: string | null;
+}): Promise<StoreResult<RepairControlRoundRecord>> {
+  return admitted(await withRepairControlAdmission({
+    runRoot: input.runRoot,
+    loopId: input.record.loopId,
+    mutate: () => storeRepairControlRoundRecordWithinAdmission(input)
+  }));
+}
+
+async function storeRepairControlRoundRecordWithinAdmission(input: {
+  runRoot: string;
+  record: RepairControlRoundRecord;
+  expectedHeadHash?: string | null;
 }): Promise<StoreResult<RepairControlRoundRecord>> {
   let record: RepairControlRoundRecord;
   try {
@@ -361,6 +478,20 @@ export async function storeRepairControlRoundRecord(input: {
       reason: "round_loop_invalid",
       message: loop.status === "invalid" ? loop.message : "round loop definition is missing"
     };
+  }
+  const currentHead = await readContainedValidatedJsonFile(
+    input.runRoot,
+    headPath(input.runRoot, record.loopId),
+    validateRepairControlCommittedHead
+  );
+  if (record.roundNumber === 1) {
+    if (currentHead.status === "ok" && input.expectedHeadHash !== undefined && input.expectedHeadHash !== currentHead.value.headHash) {
+      return { status: "failed", reason: "committed_head_conflict", message: "round update uses an obsolete committed head" };
+    }
+  } else if (currentHead.status !== "ok" || currentHead.value.runId !== record.runId) {
+    return { status: "failed", reason: "committed_head_invalid", message: "round update requires the current committed head" };
+  } else if (input.expectedHeadHash !== undefined && input.expectedHeadHash !== currentHead.value.headHash) {
+    return { status: "failed", reason: "committed_head_conflict", message: "round update uses an obsolete committed head" };
   }
   if (record.roundNumber > 1) {
     const prior = await readContainedValidatedJsonFile(
@@ -388,19 +519,30 @@ export async function storeRepairControlRoundRecord(input: {
   const binding = await validateRoundBindings({ runRoot: input.runRoot, record });
   if (binding.status !== "ok") return binding;
   const path = roundPath(input.runRoot, record.loopId, record.roundStorageId);
-  const budget = await preflightStorageBudget({
-    runRoot: input.runRoot,
-    loopId: record.loopId,
-    maximumStorageBytes: loop.value.policy.maximumStorageBytes,
-    path,
-    record
-  });
-  if (budget !== null) return budget;
   const existing = await readContainedValidatedJsonFile(
     input.runRoot,
     path,
     validateRepairControlRoundRecord
   );
+  const mutation: RecordMutation<RepairControlRoundRecord> = existing.status === "ok"
+    ? JSON.stringify(existing.value) === JSON.stringify(record)
+      ? { kind: "reuse", record: existing.value }
+      : { kind: "replace", record: existing.value }
+    : existing.status === "missing"
+      ? { kind: "create" }
+      : { kind: "create" };
+  if (existing.status === "invalid") {
+    return { status: "failed", reason: "round_record_conflict", message: existing.message };
+  }
+  const budget = await preflightMutation({
+    runRoot: input.runRoot,
+    loopId: record.loopId,
+    maximumStorageBytes: loop.value.policy.maximumStorageBytes,
+    path,
+    record,
+    mutation
+  });
+  if (budget !== null) return budget;
   if (existing.status === "ok") {
     if (JSON.stringify(existing.value) === JSON.stringify(record)) {
       return { status: "ok", record: existing.value, path, reused: true };
@@ -415,9 +557,6 @@ export async function storeRepairControlRoundRecord(input: {
     await writeContainedJsonFileAtomic(input.runRoot, path, record);
     return { status: "ok", record, path, reused: false };
   }
-  if (existing.status === "invalid") {
-    return { status: "failed", reason: "round_record_conflict", message: existing.message };
-  }
   try {
     await writeContainedJsonFileExclusive(input.runRoot, path, record);
     return { status: "ok", record, path, reused: false };
@@ -429,6 +568,19 @@ export async function storeRepairControlRoundRecord(input: {
 export async function storeRepairControlTransitionRecord(input: {
   runRoot: string;
   record: RepairControlTransitionRecord;
+  expectedHeadHash?: string;
+}): Promise<StoreResult<RepairControlTransitionRecord>> {
+  return admitted(await withRepairControlAdmission({
+    runRoot: input.runRoot,
+    loopId: input.record.loopId,
+    mutate: () => storeRepairControlTransitionRecordWithinAdmission(input)
+  }));
+}
+
+async function storeRepairControlTransitionRecordWithinAdmission(input: {
+  runRoot: string;
+  record: RepairControlTransitionRecord;
+  expectedHeadHash?: string;
 }): Promise<StoreResult<RepairControlTransitionRecord>> {
   let record: RepairControlTransitionRecord;
   try {
@@ -459,6 +611,9 @@ export async function storeRepairControlTransitionRecord(input: {
       reason: "committed_head_invalid",
       message: head.status === "invalid" ? head.message : "committed head is missing"
     };
+  }
+  if (input.expectedHeadHash !== undefined && input.expectedHeadHash !== head.value.headHash) {
+    return { status: "failed", reason: "committed_head_conflict", message: "transition append uses an obsolete committed head" };
   }
   let committedExisting: RepairControlTransitionRecord | null = null;
   if (head.value.latestCommittedSequence === record.sequence) {
@@ -604,16 +759,29 @@ export async function storeRepairControlTransitionRecord(input: {
     updatedAt: record.createdAt
   });
   const transitionCandidatePath = transitionPath(input.runRoot, record.loopId, record.sequence);
-  const prospectivePaths = await ownedRecordPaths(input.runRoot, record.loopId);
-  const prospectiveBytes = await calculateRepairControlStorageBytes({
-    physicalPaths: prospectivePaths.filter(
-      (path) => path !== transitionCandidatePath && path !== headPath(input.runRoot, record.loopId)
-    ),
-    candidateByteSizes: [serializedRecordByteSize(record), serializedRecordByteSize(nextHead)]
+  const mutation = await classifyRecordMutation({
+    runRoot: input.runRoot,
+    path: transitionCandidatePath,
+    record,
+    validate: validateRepairControlTransitionRecord,
+    invalidReason: "transition_record_conflict"
   });
-  if (prospectiveBytes > loop.value.policy.maximumStorageBytes) {
-    return { status: "failed", reason: "storage_budget_reached", message: "repair control records exceed the immutable storage budget" };
+  if (isStoreFailure(mutation)) return mutation;
+  if (mutation.kind === "replace") {
+    return { status: "failed", reason: "transition_record_conflict", message: "transition sequence already has different durable content" };
   }
+  const budget = await preflightMutation({
+    runRoot: input.runRoot,
+    loopId: record.loopId,
+    maximumStorageBytes: loop.value.policy.maximumStorageBytes,
+    path: transitionCandidatePath,
+    record,
+    mutation,
+    additionalReplacement: committedExisting === null
+      ? { path: headPath(input.runRoot, record.loopId), record: nextHead }
+      : undefined
+  });
+  if (budget !== null) return budget;
   if (committedExisting !== null) {
     return {
       status: "ok",
@@ -630,7 +798,7 @@ export async function storeRepairControlTransitionRecord(input: {
     conflictReason: "transition_record_conflict"
   });
   if (stored.status !== "ok") return stored;
-  const committed = await storeRepairControlCommittedHead({
+  const committed = await storeRepairControlCommittedHeadWithinAdmission({
     runRoot: input.runRoot,
     record: nextHead,
     expectedHeadHash: head.value.headHash

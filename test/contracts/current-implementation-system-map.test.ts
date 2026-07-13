@@ -78,6 +78,7 @@ describe("current implementation documentation lock", () => {
       "| v2.10.1 | Durable repair control consistency closeout | completed |",
       "| v2.10.2 | Repair control integration readiness closeout | completed |",
       "| v2.10.3 | Canonical measurement closeout | completed |",
+      "| v2.10.4 | Storage admission atomicity closeout | completed |",
       "| v2.11 | Completion claim and proof preview | planned |",
       "| v2.12 | Final proof | planned |"
     ]) expect(plan).toContain(row);
@@ -96,6 +97,8 @@ describe("current implementation documentation lock", () => {
     expect(map).toContain("approval advances once");
     expect(map).toContain("approval cannot be bypassed by delivery");
     expect(map).toContain("maximum-round stop remains bound to its active durable round");
+    expect(map).toContain("loop-scoped admission boundary");
+    expect(map).toContain("shared owned-storage snapshot");
     expect(map).toContain("improvement with no deterioration");
     expect(map).toContain("emits action intents from a pure transition function");
     expect(map).toContain("automatic bounded advancement remains unimplemented");

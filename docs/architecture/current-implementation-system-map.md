@@ -134,8 +134,10 @@ non-terminal, advance once to delivery-ready, and only that state accepts delive
 maximum-round stop remains bound to its active durable round. Elapsed time is derived for every
 committed transition from repair-control timestamps; absolute measurement events are not retained.
 Verification duration derives only from bound reconciliation verification records. The storage budget
-covers only repair-control loop, head, round, and transition records and is checked before every
-write using the same calculator restoration uses. Semantic progress requires an improvement with no deterioration in Gate status or
+covers only repair-control loop, head, round, and transition records. A loop-scoped admission boundary
+serializes every mutable write against the committed-head generation; reuse retains physical bytes, while
+creation and replacement use exact candidate bytes. The shared owned-storage snapshot is used before
+mutation and during restoration, so accepted concurrent writes cannot exceed policy. Semantic progress requires an improvement with no deterioration in Gate status or
 unresolved and failed semantic dimensions. Unknown delivery remains ambiguous, whereas partially
 persisted delivery is durable-state-invalid.
 

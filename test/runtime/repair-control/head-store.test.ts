@@ -1,4 +1,5 @@
 import { mkdir, readFile, rm, unlink, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -108,7 +109,79 @@ async function appendFirst(runId: string) {
   return { ...fixture, head };
 }
 
+function elapsedTransition(input: {
+  fixture: Awaited<ReturnType<typeof initialized>>;
+  createdAt: string;
+  event: Parameters<typeof transitionRepairControl>[0]["event"];
+  elapsedLimitReached: boolean;
+}) {
+  const result = transitionRepairControl({
+    state: input.fixture.initialState,
+    event: input.event,
+    policy: input.fixture.definition.policy,
+    counters: EMPTY_REPAIR_CONTROL_COUNTERS,
+    elapsedLimitReached: input.elapsedLimitReached
+  });
+  if (result.status !== "ok") throw new Error(result.message);
+  return createRepairControlTransitionRecord({
+    loopId: input.fixture.definition.loopId,
+    runId: input.fixture.runId,
+    sequence: 1,
+    previousState: input.fixture.initialState,
+    event: input.event,
+    nextState: result.state,
+    actionIntents: result.actionIntents,
+    outcomes: result.outcomes,
+    counters: result.counters,
+    stopReason: result.terminalReason,
+    createdAt: input.createdAt
+  });
+}
+
 describe("repair control committed transition head", () => {
+  it("persists elapsed authorization from durable timestamps", async () => {
+    const bounded = { ...policy, maximumElapsedMs: 3_000 };
+    const before = await initialized("run_elapsed_before", bounded);
+    const ordinary = elapsedTransition({
+      fixture: before,
+      createdAt: "2026-07-12T04:00:02.999Z",
+      event: { type: "loop_started", gateId: before.decision.gateId, gateDecisionId: before.decision.decisionId },
+      elapsedLimitReached: false
+    });
+    expect(await storeRepairControlTransitionRecord({ runRoot: before.runRoot, record: ordinary })).toMatchObject({ status: "ok" });
+
+    const exact = await initialized("run_elapsed_exact", bounded);
+    const lateOrdinary = elapsedTransition({
+      fixture: exact,
+      createdAt: "2026-07-12T04:00:03.000Z",
+      event: { type: "loop_started", gateId: exact.decision.gateId, gateDecisionId: exact.decision.decisionId },
+      elapsedLimitReached: false
+    });
+    expect(await storeRepairControlTransitionRecord({ runRoot: exact.runRoot, record: lateOrdinary }))
+      .toMatchObject({ status: "failed", reason: "transition_replay_mismatch" });
+
+    const stop = elapsedTransition({
+      fixture: exact,
+      createdAt: "2026-07-12T04:00:03.001Z",
+      event: { type: "elapsed_limit_reached" },
+      elapsedLimitReached: true
+    });
+    expect(await storeRepairControlTransitionRecord({ runRoot: exact.runRoot, record: stop }))
+      .toMatchObject({ status: "ok", record: { nextState: { kind: "stopped", roundNumber: 1 } } });
+  });
+
+  it("rejects a durably early elapsed-limit stop", async () => {
+    const bounded = { ...policy, maximumElapsedMs: 3_000 };
+    const fixture = await initialized("run_elapsed_early", bounded);
+    const early = elapsedTransition({
+      fixture,
+      createdAt: "2026-07-12T04:00:02.999Z",
+      event: { type: "elapsed_limit_reached" },
+      elapsedLimitReached: true
+    });
+    expect(await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: early }))
+      .toMatchObject({ status: "failed", reason: "transition_replay_mismatch" });
+  });
   it("requires an explicit sequence-zero head for initialized restoration", async () => {
     const fixture = await initialized("run_head_zero");
     expect(
@@ -306,6 +379,54 @@ describe("repair control committed transition head", () => {
     expect(
       await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: staleWriter })
     ).toMatchObject({ status: "failed", reason: "transition_record_conflict" });
+  });
+
+  it("rejects an obsolete expected head before creating a transition record", async () => {
+    const fixture = await appendFirst("run_head_generation_rejected");
+    const next = await appendTransition(
+      fixture,
+      fixture.transition,
+      { type: "ownership_unconfirmed" },
+      2,
+      policy
+    );
+    const path = join(fixture.headPath, "..", "transitions", "00000002.json");
+    expect(
+      await storeRepairControlTransitionRecord({
+        runRoot: fixture.runRoot,
+        record: next,
+        expectedHeadHash: "0".repeat(64)
+      })
+    ).toMatchObject({ status: "failed", reason: "committed_head_conflict" });
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it("serializes real concurrent appends through a loop admission marker", async () => {
+    const fixture = await initialized("run_head_concurrent_append");
+    const [first, second] = await Promise.all([
+      storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: fixture.transition }),
+      storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: fixture.transition })
+    ]);
+    expect([first.status, second.status].filter((status) => status === "ok")).toHaveLength(1);
+    expect([first, second].some((result) => result.status === "failed" && result.reason === "repair_control_busy")).toBe(true);
+    expect(await readFile(fixture.transitionPath, "utf8")).toContain('"sequence": 1');
+  });
+
+  it("fails closed on an abandoned admission marker and releases its own marker after failure", async () => {
+    const fixture = await initialized("run_head_admission_marker");
+    const marker = join(fixture.headPath, "..", ".admission.json");
+    await writeFile(marker, "{}\n");
+    expect(
+      await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: fixture.transition })
+    ).toMatchObject({ status: "failed", reason: "repair_control_busy" });
+    expect(existsSync(fixture.transitionPath)).toBe(false);
+    await unlink(marker);
+    const invalid = await storeRepairControlTransitionRecord({
+      runRoot: fixture.runRoot,
+      record: { ...fixture.transition, sequence: 0 }
+    });
+    expect(invalid.status).toBe("failed");
+    expect(existsSync(marker)).toBe(false);
   });
 
   it("reuses an identical append and rejects conflicting or stale updates", async () => {

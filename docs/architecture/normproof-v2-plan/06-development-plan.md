@@ -18,6 +18,7 @@ document records only the compact development line and the next bounded capabili
 | v2.10.1 | Durable repair control consistency closeout | completed |
 | v2.10.2 | Repair control integration readiness closeout | completed |
 | v2.10.3 | Canonical measurement closeout | completed |
+| v2.10.4 | Storage admission atomicity closeout | completed |
 | v2.11 | Completion claim and proof preview | planned |
 | v2.12 | Final proof | planned |
 
@@ -74,7 +75,9 @@ Required approval is a non-terminal pause that moves delivery into a distinct re
 once; delivery settlement cannot bypass it. Maximum-round stops retain the active durable round.
 Elapsed time is derived for every committed transition, verification duration is bound to canonical
 reconciliation verification records, and the storage budget covers repair-control-owned records only.
-Persistence enforces that budget before every write with the same calculator restoration uses.
+Loop-scoped admission serializes storage calculation and mutation against the committed-head generation:
+reuse retains physical bytes, while creation and replacement use exact candidate bytes. Persistence and
+restoration share one owned-storage snapshot, and rejection occurs before durable mutation.
 Substantive progress requires an
 improvement without deterioration. Action, workflow, and durable validation outcomes remain
 separate replayed semantics, including distinct unknown and partially-persisted delivery outcomes.

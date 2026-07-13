@@ -22,7 +22,7 @@ import {
 } from "./binding.js";
 import { loopRoot, loopPath, headPath, roundPath, transitionPath } from "./persistence.js";
 import { transitionRepairControl } from "./transition.js";
-import { calculateRepairControlStorageBytes, deriveElapsedMs } from "./measurements.js";
+import { deriveElapsedMs, snapshotRepairControlOwnedStorage } from "./measurements.js";
 
 async function readDirectoryFiles(
   runRoot: string,
@@ -358,10 +358,13 @@ export async function restoreRepairControlLoop(input: {
       message: "committed head does not match replayed state, counters, or final transition"
     };
   }
-  const totalBytes = await calculateRepairControlStorageBytes({
-    physicalPaths: [loopPath(input.runRoot, input.loopId), headPath(input.runRoot, input.loopId), ...roundFiles.files.map((name) => resolveContainedRecordPath(roundDirectory, name)), ...transitionFiles.files.map((name) => resolveContainedRecordPath(transitionDirectory, name))]
-  });
-  if (totalBytes > definition.policy.maximumStorageBytes) {
+  let snapshot;
+  try {
+    snapshot = await snapshotRepairControlOwnedStorage({ runRoot: input.runRoot, loopId: input.loopId });
+  } catch (error) {
+    return { status: "failed", reason: "repair_control_layout_invalid", message: String(error) };
+  }
+  if (snapshot.totalBytes > definition.policy.maximumStorageBytes) {
     return {
       status: "failed",
       reason: "storage_budget_reached",

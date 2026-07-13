@@ -551,10 +551,8 @@ describe("repair control durable storage and restoration", () => {
       verificationDurationDeltaMs: 0,
       createdAt: "2026-07-12T03:10:02.000Z"
     };
-    for (const round of [firstRound, secondRound]) {
-      const stored = await storeRepairControlRoundRecord({ runRoot: fixture.runRoot, record: round });
-      if (stored.status !== "ok") throw new Error(`${stored.reason}: ${stored.message}`);
-    }
+    const storedFirstRound = await storeRepairControlRoundRecord({ runRoot: fixture.runRoot, record: firstRound });
+    if (storedFirstRound.status !== "ok") throw new Error(`${storedFirstRound.reason}: ${storedFirstRound.message}`);
     let state: RepairControlState = {
       kind: "initialized",
       loopId: definition.loopId,
@@ -578,6 +576,8 @@ describe("repair control durable storage and restoration", () => {
         expectedHeadHash: null
       })
     ).toMatchObject({ status: "ok" });
+    const storedSecondRound = await storeRepairControlRoundRecord({ runRoot: fixture.runRoot, record: secondRound });
+    if (storedSecondRound.status !== "ok") throw new Error(`${storedSecondRound.reason}: ${storedSecondRound.message}`);
     let counters = EMPTY_REPAIR_CONTROL_COUNTERS;
     const events = [
       { type: "loop_started", gateId: fixture.decision.gateId, gateDecisionId: fixture.decision.decisionId },
