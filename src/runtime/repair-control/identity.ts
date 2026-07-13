@@ -1,6 +1,14 @@
 import { createHash } from "node:crypto";
 import type { WorkspaceRevision } from "../../contracts/v2/common.js";
-import { requireCompactId, requireHash } from "../../contracts/v2/common.js";
+import {
+  rejectUnknown,
+  requireCompactId,
+  requireHash,
+  requireInt,
+  requireObj,
+  requireStr,
+  requireStringArray
+} from "../../contracts/v2/common.js";
 import {
   validateTrustedGateBinding,
   type LoadedGateRecord
@@ -23,8 +31,158 @@ export type TrustedGateDecision = {
   checkpointId: string;
   workspaceRevision: WorkspaceRevision;
   identityInput: GateDecisionIdentityInput;
+  semanticSnapshot: GateSemanticSnapshot;
+  equivalenceFingerprint: string;
+  substantiveProgressFingerprint: string;
   record: LoadedGateRecord;
 };
+
+export type GateSemanticSnapshot = {
+  status: string;
+  openObligationIds: string[];
+  missingEvidenceIds: string[];
+  failedEvidenceIds: string[];
+  failedVerificationOutcomes: Array<{ commandId: string; exitCode: number }>;
+};
+
+const GATE_SEMANTIC_KEYS = new Set([
+  "status",
+  "openObligationIds",
+  "missingEvidenceIds",
+  "failedEvidenceIds",
+  "failedVerificationOutcomes"
+]);
+
+function canonicalSemanticIds(value: unknown, label: string): string[] {
+  const parsed = requireStringArray(value, label);
+  parsed.forEach((id) => requireCompactId(id, `${label}[]`));
+  const canonical = sorted(parsed);
+  if (JSON.stringify(parsed) !== JSON.stringify(canonical)) {
+    throw new Error(`${label} must be unique and sorted`);
+  }
+  return canonical;
+}
+
+export function validateGateSemanticSnapshot(value: unknown): GateSemanticSnapshot {
+  const obj = requireObj(value, "GateSemanticSnapshot");
+  rejectUnknown(obj, GATE_SEMANTIC_KEYS, "GateSemanticSnapshot");
+  if (!Array.isArray(obj.failedVerificationOutcomes)) {
+    throw new Error("GateSemanticSnapshot.failedVerificationOutcomes must be an array");
+  }
+  const outcomes = obj.failedVerificationOutcomes.map((entry, index) => {
+    const outcome = requireObj(entry, `GateSemanticSnapshot.failedVerificationOutcomes[${index}]`);
+    rejectUnknown(
+      outcome,
+      new Set(["commandId", "exitCode"]),
+      `GateSemanticSnapshot.failedVerificationOutcomes[${index}]`
+    );
+    return {
+      commandId: requireCompactId(outcome.commandId, "GateSemanticSnapshot.commandId"),
+      exitCode: requireInt(outcome.exitCode, "GateSemanticSnapshot.exitCode")
+    };
+  });
+  const canonicalOutcomes = [...outcomes].sort((a, b) =>
+    a.commandId.localeCompare(b.commandId) || a.exitCode - b.exitCode
+  );
+  if (JSON.stringify(outcomes) !== JSON.stringify(canonicalOutcomes)) {
+    throw new Error("Gate semantic verification outcomes must be sorted");
+  }
+  return {
+    status: requireStr(obj.status, "GateSemanticSnapshot.status"),
+    openObligationIds: canonicalSemanticIds(
+      obj.openObligationIds,
+      "GateSemanticSnapshot.openObligationIds"
+    ),
+    missingEvidenceIds: canonicalSemanticIds(
+      obj.missingEvidenceIds,
+      "GateSemanticSnapshot.missingEvidenceIds"
+    ),
+    failedEvidenceIds: canonicalSemanticIds(
+      obj.failedEvidenceIds,
+      "GateSemanticSnapshot.failedEvidenceIds"
+    ),
+    failedVerificationOutcomes: canonicalOutcomes
+  };
+}
+
+function canonicalizeGateSemanticSnapshot(value: unknown): GateSemanticSnapshot {
+  const obj = requireObj(value, "GateSemanticSnapshot");
+  rejectUnknown(obj, GATE_SEMANTIC_KEYS, "GateSemanticSnapshot");
+  const ids = (field: "openObligationIds" | "missingEvidenceIds" | "failedEvidenceIds") => {
+    const values = requireStringArray(obj[field], `GateSemanticSnapshot.${field}`);
+    values.forEach((id) => requireCompactId(id, `GateSemanticSnapshot.${field}[]`));
+    if (new Set(values).size !== values.length) {
+      throw new Error(`GateSemanticSnapshot.${field} must be unique`);
+    }
+    return [...values].sort((a, b) => a.localeCompare(b));
+  };
+  if (!Array.isArray(obj.failedVerificationOutcomes)) {
+    throw new Error("GateSemanticSnapshot.failedVerificationOutcomes must be an array");
+  }
+  const outcomes = obj.failedVerificationOutcomes.map((entry, index) => {
+    const outcome = requireObj(entry, `GateSemanticSnapshot.failedVerificationOutcomes[${index}]`);
+    rejectUnknown(
+      outcome,
+      new Set(["commandId", "exitCode"]),
+      `GateSemanticSnapshot.failedVerificationOutcomes[${index}]`
+    );
+    return {
+      commandId: requireCompactId(outcome.commandId, "GateSemanticSnapshot.commandId"),
+      exitCode: requireInt(outcome.exitCode, "GateSemanticSnapshot.exitCode")
+    };
+  });
+  const outcomeKeys = outcomes.map((entry) => `${entry.commandId}:${entry.exitCode}`);
+  if (new Set(outcomeKeys).size !== outcomeKeys.length) {
+    throw new Error("Gate semantic verification outcomes must be unique");
+  }
+  return validateGateSemanticSnapshot({
+    status: requireStr(obj.status, "GateSemanticSnapshot.status"),
+    openObligationIds: ids("openObligationIds"),
+    missingEvidenceIds: ids("missingEvidenceIds"),
+    failedEvidenceIds: ids("failedEvidenceIds"),
+    failedVerificationOutcomes: [...outcomes].sort(
+      (a, b) => a.commandId.localeCompare(b.commandId) || a.exitCode - b.exitCode
+    )
+  });
+}
+
+export function deriveGateEquivalenceFingerprint(snapshot: GateSemanticSnapshot): string {
+  return `gate_equivalence_${hashCanonical(canonicalizeGateSemanticSnapshot(snapshot))}`;
+}
+
+export function deriveSubstantiveProgressFingerprint(snapshot: GateSemanticSnapshot): string {
+  return `substantive_progress_${hashCanonical(canonicalizeGateSemanticSnapshot(snapshot))}`;
+}
+
+export function deriveWorkspaceDeltaContextHash(input: {
+  source: WorkspaceRevision;
+  resulting: WorkspaceRevision;
+}): string {
+  return hashCanonical(input);
+}
+
+function strictlyReduced(previous: readonly string[], next: readonly string[]): boolean {
+  const previousSet = new Set(previous);
+  return next.length < previous.length && next.every((value) => previousSet.has(value));
+}
+
+export function hasSubstantiveGateProgress(
+  previousValue: GateSemanticSnapshot,
+  nextValue: GateSemanticSnapshot
+): boolean {
+  const previous = validateGateSemanticSnapshot(previousValue);
+  const next = validateGateSemanticSnapshot(nextValue);
+  const statusRank = (status: string): number =>
+    status === "continue_allowed" ? 3 : status === "repair_required" ? 2 : 1;
+  if (statusRank(next.status) > statusRank(previous.status)) return true;
+  if (strictlyReduced(previous.openObligationIds, next.openObligationIds)) return true;
+  if (strictlyReduced(previous.missingEvidenceIds, next.missingEvidenceIds)) return true;
+  if (strictlyReduced(previous.failedEvidenceIds, next.failedEvidenceIds)) return true;
+  return strictlyReduced(
+    previous.failedVerificationOutcomes.map((entry) => `${entry.commandId}:${entry.exitCode}`),
+    next.failedVerificationOutcomes.map((entry) => `${entry.commandId}:${entry.exitCode}`)
+  );
+}
 
 export type GateDecisionIdentityInput = {
   runId: string;
@@ -111,6 +269,16 @@ export async function deriveTrustedGateDecision(input: {
     openObligationIds: sorted(gate.record.meta.openObligationIds)
   };
   const decisionId = deriveGateDecisionIdentityFromCanonical(identityInput);
+  const semanticSnapshot = validateGateSemanticSnapshot({
+    status: identityInput.status,
+    openObligationIds: identityInput.openObligationIds,
+    missingEvidenceIds: identityInput.missingEvidenceIds,
+    failedEvidenceIds: identityInput.failedEvidenceIds,
+    failedVerificationOutcomes: identityInput.verificationOutcomes
+      .filter((outcome) => outcome.exitCode !== 0)
+      .map((outcome) => ({ commandId: outcome.commandId, exitCode: outcome.exitCode }))
+      .sort((a, b) => a.commandId.localeCompare(b.commandId) || a.exitCode - b.exitCode)
+  });
   return {
     status: "ok",
     decision: {
@@ -119,6 +287,9 @@ export async function deriveTrustedGateDecision(input: {
       checkpointId: gate.record.packet.checkpointId,
       workspaceRevision: gate.checkpoint.workspaceRevision,
       identityInput,
+      semanticSnapshot,
+      equivalenceFingerprint: deriveGateEquivalenceFingerprint(semanticSnapshot),
+      substantiveProgressFingerprint: deriveSubstantiveProgressFingerprint(semanticSnapshot),
       record: gate.record
     }
   };
@@ -146,32 +317,6 @@ export function deriveRoundStorageId(loopId: string, roundNumber: number): strin
     throw new Error("roundNumber must be a positive safe integer");
   }
   return `repair_round_record_${hashCanonical({ loopId, roundNumber })}`;
-}
-
-export type NoProgressFingerprintInput = {
-  openObligationIds: string[];
-  missingEvidenceIds: string[];
-  failedVerificationCommandIds: string[];
-  gateStatus: string;
-  gateDecisionId: string;
-  changedPathIds: string[];
-  workspaceRevisionDelta: string;
-  proofGapCategories: string[];
-};
-
-export function deriveNoProgressFingerprint(input: NoProgressFingerprintInput): string {
-  requireCompactId(input.gateDecisionId, "gateDecisionId");
-  requireHash(input.workspaceRevisionDelta, "workspaceRevisionDelta");
-  return `no_progress_${hashCanonical({
-    openObligationIds: sorted(input.openObligationIds),
-    missingEvidenceIds: sorted(input.missingEvidenceIds),
-    failedVerificationCommandIds: sorted(input.failedVerificationCommandIds),
-    gateStatus: input.gateStatus,
-    gateDecisionId: input.gateDecisionId,
-    changedPathIds: sorted(input.changedPathIds),
-    workspaceRevisionDelta: input.workspaceRevisionDelta,
-    proofGapCategories: sorted(input.proofGapCategories)
-  })}`;
 }
 
 export function hashRepairControlValue(value: unknown): string {

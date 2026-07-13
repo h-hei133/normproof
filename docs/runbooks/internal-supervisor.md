@@ -136,11 +136,17 @@ or execute another repair packet.
 
 An internal bounded repair control foundation now validates immutable policy snapshots, trusted
 Gate decision identities, deterministic loop and round storage identities, explicit workflow
-events, and pure transitions. Its transition records are append-only process data and restoration
-replays every transition, recomputes Gate and no-progress identities, and fails closed on missing,
-conflicting, or tampered bindings. Action outcome, workflow outcome, and durable validation outcome
-remain separate. Emitted action intents are not executed, so the manual command flow is unchanged
-and automatic bounded advancement remains unimplemented.
+events, and pure transitions. Its transition records are append-only process data with an explicit
+committed head. Restoration replays every committed transition and fails closed on a truncated
+suffix, an extra round, counter rollback, or a state, event, intent, Gate, repair, delivery, result,
+or reconciliation identity that does not match canonical records. Gate equivalence and substantive
+progress are semantic measurements separate from canonical Gate identity; workspace-only change
+does not reset the progress bound. Action outcome, workflow outcome, and durable validation outcome
+remain separate and replayed. Accumulated counters cannot roll backward, while reconciliation
+duration and storage inputs are per-transition deltas bound to canonical records. All retained
+states have incoming transition paths; approval advances once to delivery-ready state and cannot
+emit the same send intent again. Emitted action intents are not executed, so the manual command flow
+is unchanged and automatic bounded advancement remains unimplemented.
 
 ## Explicit packet delivery
 

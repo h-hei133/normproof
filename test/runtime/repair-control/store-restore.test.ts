@@ -1,15 +1,18 @@
-import { mkdir, readFile, readdir, rename, rm, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   EMPTY_REPAIR_CONTROL_COUNTERS,
+  createRepairControlCommittedHead,
   createRepairControlLoopDefinition,
   createRepairControlTransitionRecord,
-  deriveNoProgressFingerprint,
+  deriveWorkspaceDeltaContextHash,
+  hasSubstantiveGateProgress,
   deriveRoundStorageId,
   restoreRepairControlLoop,
   storeRepairControlLoopDefinition,
+  storeRepairControlCommittedHead,
   storeRepairControlRoundRecord,
   storeRepairControlTransitionRecord,
   transitionRepairControl,
@@ -22,7 +25,12 @@ import {
   type RepairControlState,
   type RepairControlTransitionRecord
 } from "../../../src/runtime/repair-control/index.js";
-import { createBoundRepairControlFixture, createRepairControlFixture } from "./fixture.js";
+import {
+  createBoundRepairControlFixture,
+  createReconciledRepairControlFixture,
+  createRepairControlFixture
+} from "./fixture.js";
+import { loadStoredVerificationResults } from "../../../src/runtime/verification/verification-store.js";
 
 const roots: string[] = [];
 const policy: RepairControlPolicy = {
@@ -39,7 +47,11 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
-async function storedLoop(runId: string, selectedPolicy: RepairControlPolicy = policy) {
+async function storedLoop(
+  runId: string,
+  selectedPolicy: RepairControlPolicy = policy,
+  commitTransition = true
+) {
   const fixture = await createRepairControlFixture(runId);
   roots.push(fixture.workspace);
   const definition = createRepairControlLoopDefinition({
@@ -62,6 +74,8 @@ async function storedLoop(runId: string, selectedPolicy: RepairControlPolicy = p
     roundNumber: 1,
     sourceGateId: fixture.decision.gateId,
     sourceGateDecisionId: fixture.decision.decisionId,
+    sourceGateEquivalenceFingerprint: fixture.decision.equivalenceFingerprint,
+    sourceSubstantiveProgressFingerprint: fixture.decision.substantiveProgressFingerprint,
     repairRoundId: null,
     repairPacketId: null,
     deliveryId: null,
@@ -69,8 +83,11 @@ async function storedLoop(runId: string, selectedPolicy: RepairControlPolicy = p
     reconciliationId: null,
     resultingGateId: null,
     resultingGateDecisionId: null,
-    noProgressInput: null,
-    noProgressFingerprint: null,
+    resultingGateEquivalenceFingerprint: null,
+    resultingSubstantiveProgressFingerprint: null,
+    workspaceDeltaContextHash: null,
+    verificationDurationDeltaMs: 0,
+    storageDeltaBytes: 0,
     createdAt: "2026-07-12T01:00:01.000Z",
     proofEvidence: false,
     proofTruth: false,
@@ -89,6 +106,21 @@ async function storedLoop(runId: string, selectedPolicy: RepairControlPolicy = p
     gateId: fixture.decision.gateId,
     gateDecisionId: fixture.decision.decisionId
   };
+  const initialHead = createRepairControlCommittedHead({
+    loopId: definition.loopId,
+    runId,
+    latestCommittedSequence: 0,
+    latestTransitionHash: null,
+    state: initial,
+    counters: EMPTY_REPAIR_CONTROL_COUNTERS,
+    updatedAt: "2026-07-12T01:00:01.500Z"
+  });
+  const headStored = await storeRepairControlCommittedHead({
+    runRoot: fixture.runRoot,
+    record: initialHead,
+    expectedHeadHash: null
+  });
+  if (headStored.status !== "ok") throw new Error(headStored.message);
   const event = {
     type: "loop_started" as const,
     gateId: fixture.decision.gateId,
@@ -109,16 +141,19 @@ async function storedLoop(runId: string, selectedPolicy: RepairControlPolicy = p
     event,
     nextState: transitioned.state,
     actionIntents: transitioned.actionIntents,
+    outcomes: transitioned.outcomes,
     counters: transitioned.counters,
     stopReason: transitioned.terminalReason,
     createdAt: "2026-07-12T01:00:02.000Z"
   });
-  const transitionStored = await storeRepairControlTransitionRecord({
-    runRoot: fixture.runRoot,
-    record: transition
-  });
-  if (transitionStored.status !== "ok") throw new Error(transitionStored.message);
-  return { fixture, definition, round, initial, transition };
+  if (commitTransition) {
+    const transitionStored = await storeRepairControlTransitionRecord({
+      runRoot: fixture.runRoot,
+      record: transition
+    });
+    if (transitionStored.status !== "ok") throw new Error(transitionStored.message);
+  }
+  return { fixture, definition, round, initial, initialHead, transition };
 }
 
 function transitionDirectory(input: { fixture: { runRoot: string }; definition: RepairControlLoopDefinition }) {
@@ -126,6 +161,24 @@ function transitionDirectory(input: { fixture: { runRoot: string }; definition: 
 }
 
 describe("repair control durable storage and restoration", () => {
+  it("restores an initialized loop only from an explicit sequence-zero head", async () => {
+    const stored = await storedLoop("run_control_zero_head", policy, false);
+    expect(
+      await restoreRepairControlLoop({
+        runRoot: stored.fixture.runRoot,
+        runId: stored.fixture.runId,
+        loopId: stored.definition.loopId
+      })
+    ).toMatchObject({
+      status: "ok",
+      restored: {
+        state: { kind: "initialized" },
+        transitions: [],
+        counters: EMPTY_REPAIR_CONTROL_COUNTERS
+      }
+    });
+  });
+
   it("strictly rejects unknown, raw, and proof-authoritative record fields", async () => {
     const stored = await storedLoop("run_control_strict_records");
     for (const validate of [
@@ -187,14 +240,7 @@ describe("repair control durable storage and restoration", () => {
         runId: stored.fixture.runId,
         loopId: stored.definition.loopId
       })
-    ).toMatchObject({
-      status: "ok",
-      restored: {
-        state: { kind: "initialized", gateId: stored.fixture.decision.gateId },
-        transitions: [],
-        counters: EMPTY_REPAIR_CONTROL_COUNTERS
-      }
-    });
+    ).toMatchObject({ status: "failed", reason: "committed_head_history_mismatch" });
   });
 
   it("rejects conflicting definitions, round bindings, and transition sequence gaps", async () => {
@@ -240,6 +286,7 @@ describe("repair control durable storage and restoration", () => {
       event: { type: "repair_prepared", repairPacketId: "repair_gap" },
       nextState: prepared.state,
       actionIntents: prepared.actionIntents,
+      outcomes: prepared.outcomes,
       counters: prepared.counters,
       stopReason: prepared.terminalReason,
       createdAt: "2026-07-12T02:00:01.000Z"
@@ -249,7 +296,7 @@ describe("repair control durable storage and restoration", () => {
         runRoot: stored.fixture.runRoot,
         record: sequenceGap
       })
-    ).toMatchObject({ status: "failed", reason: "transition_sequence_invalid" });
+    ).toMatchObject({ status: "failed", reason: "committed_head_conflict" });
 
     const conflictingDuplicate = createRepairControlTransitionRecord({
       loopId: stored.transition.loopId,
@@ -259,6 +306,7 @@ describe("repair control durable storage and restoration", () => {
       event: stored.transition.event,
       nextState: stored.transition.nextState,
       actionIntents: stored.transition.actionIntents,
+      outcomes: stored.transition.outcomes,
       counters: stored.transition.counters,
       stopReason: stored.transition.stopReason,
       createdAt: "2026-07-12T02:00:03.000Z"
@@ -287,6 +335,34 @@ describe("repair control durable storage and restoration", () => {
     ).toMatchObject({ status: "failed", reason: "transition_round_binding_invalid" });
   });
 
+  it("rejects an extra durable round not justified by committed history", async () => {
+    const stored = await storedLoop("run_control_extra_round");
+    const roundStorageId = deriveRoundStorageId(stored.definition.loopId, 2);
+    const extra: RepairControlRoundRecord = {
+      ...stored.round,
+      roundStorageId,
+      roundNumber: 2,
+      createdAt: "2026-07-12T02:10:00.000Z"
+    };
+    await writeFile(
+      join(
+        stored.fixture.runRoot,
+        "repair-control",
+        stored.definition.loopId,
+        "rounds",
+        `${roundStorageId}.json`
+      ),
+      `${JSON.stringify(extra)}\n`
+    );
+    expect(
+      await restoreRepairControlLoop({
+        runRoot: stored.fixture.runRoot,
+        runId: stored.fixture.runId,
+        loopId: stored.definition.loopId
+      })
+    ).toMatchObject({ status: "failed", reason: "round_sequence_invalid" });
+  });
+
   it("binds the existing canonical repair round identity and rejects conflicts", async () => {
     const fixture = await createBoundRepairControlFixture("run_control_round_binding");
     roots.push(fixture.workspace);
@@ -306,6 +382,8 @@ describe("repair control durable storage and restoration", () => {
       roundNumber: 1,
       sourceGateId: fixture.decision.gateId,
       sourceGateDecisionId: fixture.decision.decisionId,
+      sourceGateEquivalenceFingerprint: fixture.decision.equivalenceFingerprint,
+      sourceSubstantiveProgressFingerprint: fixture.decision.substantiveProgressFingerprint,
       repairRoundId: null,
       repairPacketId: null,
       deliveryId: null,
@@ -313,8 +391,11 @@ describe("repair control durable storage and restoration", () => {
       reconciliationId: null,
       resultingGateId: null,
       resultingGateDecisionId: null,
-      noProgressInput: null,
-      noProgressFingerprint: null,
+      resultingGateEquivalenceFingerprint: null,
+      resultingSubstantiveProgressFingerprint: null,
+      workspaceDeltaContextHash: null,
+      verificationDurationDeltaMs: 0,
+      storageDeltaBytes: 0,
       createdAt: "2026-07-12T03:00:01.000Z",
       proofEvidence: false,
       proofTruth: false,
@@ -330,7 +411,7 @@ describe("repair control durable storage and restoration", () => {
           resultingGateDecisionId: fixture.decision.decisionId
         }
       })
-    ).toMatchObject({ status: "failed", reason: "round_binding_incomplete" });
+    ).toMatchObject({ status: "failed", reason: "round_record_invalid" });
     expect(
       await storeRepairControlRoundRecord({
         runRoot: fixture.runRoot,
@@ -355,6 +436,36 @@ describe("repair control durable storage and restoration", () => {
       })
     ).toMatchObject({ status: "failed", reason: "repair_round_binding_required" });
     expect(await storeRepairControlRoundRecord({ runRoot: fixture.runRoot, record: bound })).toMatchObject({ status: "ok", reused: false });
+    const initialState: RepairControlState = {
+      kind: "initialized",
+      loopId: definition.loopId,
+      roundStorageId,
+      roundNumber: 1,
+      gateId: fixture.decision.gateId,
+      gateDecisionId: fixture.decision.decisionId
+    };
+    expect(
+      await storeRepairControlCommittedHead({
+        runRoot: fixture.runRoot,
+        record: createRepairControlCommittedHead({
+          loopId: definition.loopId,
+          runId: fixture.runId,
+          latestCommittedSequence: 0,
+          latestTransitionHash: null,
+          state: initialState,
+          counters: EMPTY_REPAIR_CONTROL_COUNTERS,
+          updatedAt: "2026-07-12T03:00:02.000Z"
+        }),
+        expectedHeadHash: null
+      })
+    ).toMatchObject({ status: "ok" });
+    expect(
+      await restoreRepairControlLoop({
+        runRoot: fixture.runRoot,
+        runId: fixture.runId,
+        loopId: definition.loopId
+      })
+    ).toMatchObject({ status: "failed", reason: "round_reachability_invalid" });
     expect(
       await storeRepairControlRoundRecord({
         runRoot: fixture.runRoot,
@@ -362,6 +473,254 @@ describe("repair control durable storage and restoration", () => {
       })
     ).toMatchObject({ status: "failed", reason: "repair_round_mismatch" });
   });
+
+  it("restores a complete canonical round through repair, delivery, result, and reconciliation", async () => {
+    const fixture = await createReconciledRepairControlFixture("run_control_complete_binding");
+    roots.push(fixture.workspace);
+    const definition = createRepairControlLoopDefinition({
+      runId: fixture.runId,
+      initialGateId: fixture.decision.gateId,
+      initialGateDecisionId: fixture.decision.decisionId,
+      policy,
+      createdAt: "2026-07-12T03:10:00.000Z"
+    });
+    expect(
+      await storeRepairControlLoopDefinition({ runRoot: fixture.runRoot, record: definition })
+    ).toMatchObject({ status: "ok" });
+    const firstRoundStorageId = deriveRoundStorageId(definition.loopId, 1);
+    const secondRoundStorageId = deriveRoundStorageId(definition.loopId, 2);
+    const verification = await loadStoredVerificationResults(
+      fixture.runRoot,
+      fixture.runId,
+      { pointerValidation: "metadata" }
+    );
+    if (verification.status !== "ok") throw new Error(verification.message);
+    const verificationDurationDeltaMs = fixture.reconciliation.verificationRecordIds.reduce(
+      (total, recordId) =>
+        total +
+        (verification.records.find((entry) => entry.meta.recordId === recordId)?.packet.durationMs ??
+          0),
+      0
+    );
+    const firstRound: RepairControlRoundRecord = {
+      roundStorageId: firstRoundStorageId,
+      loopId: definition.loopId,
+      runId: fixture.runId,
+      roundNumber: 1,
+      sourceGateId: fixture.decision.gateId,
+      sourceGateDecisionId: fixture.decision.decisionId,
+      sourceGateEquivalenceFingerprint: fixture.decision.equivalenceFingerprint,
+      sourceSubstantiveProgressFingerprint: fixture.decision.substantiveProgressFingerprint,
+      repairRoundId: fixture.repairRoundId,
+      repairPacketId: fixture.repair.repairPacketId,
+      deliveryId: fixture.delivery.deliveryId,
+      repairResultRecordId: fixture.result.meta.resultRecordId,
+      reconciliationId: fixture.reconciliation.reconciliationId,
+      resultingGateId: fixture.resultingDecision.gateId,
+      resultingGateDecisionId: fixture.resultingDecision.decisionId,
+      resultingGateEquivalenceFingerprint: fixture.resultingDecision.equivalenceFingerprint,
+      resultingSubstantiveProgressFingerprint:
+        fixture.resultingDecision.substantiveProgressFingerprint,
+      workspaceDeltaContextHash: deriveWorkspaceDeltaContextHash({
+        source: fixture.decision.workspaceRevision,
+        resulting: fixture.resultingDecision.workspaceRevision
+      }),
+      verificationDurationDeltaMs,
+      storageDeltaBytes: (await stat(fixture.reconciliationPath)).size,
+      createdAt: "2026-07-12T03:10:01.000Z",
+      proofEvidence: false,
+      proofTruth: false,
+      finalizationAllowed: false
+    };
+    const secondRound: RepairControlRoundRecord = {
+      ...firstRound,
+      roundStorageId: secondRoundStorageId,
+      roundNumber: 2,
+      sourceGateId: fixture.resultingDecision.gateId,
+      sourceGateDecisionId: fixture.resultingDecision.decisionId,
+      sourceGateEquivalenceFingerprint: fixture.resultingDecision.equivalenceFingerprint,
+      sourceSubstantiveProgressFingerprint:
+        fixture.resultingDecision.substantiveProgressFingerprint,
+      repairRoundId: null,
+      repairPacketId: null,
+      deliveryId: null,
+      repairResultRecordId: null,
+      reconciliationId: null,
+      resultingGateId: null,
+      resultingGateDecisionId: null,
+      resultingGateEquivalenceFingerprint: null,
+      resultingSubstantiveProgressFingerprint: null,
+      workspaceDeltaContextHash: null,
+      verificationDurationDeltaMs: 0,
+      storageDeltaBytes: 0,
+      createdAt: "2026-07-12T03:10:02.000Z"
+    };
+    for (const round of [firstRound, secondRound]) {
+      const stored = await storeRepairControlRoundRecord({ runRoot: fixture.runRoot, record: round });
+      if (stored.status !== "ok") throw new Error(`${stored.reason}: ${stored.message}`);
+    }
+    let state: RepairControlState = {
+      kind: "initialized",
+      loopId: definition.loopId,
+      roundStorageId: firstRoundStorageId,
+      roundNumber: 1,
+      gateId: fixture.decision.gateId,
+      gateDecisionId: fixture.decision.decisionId
+    };
+    expect(
+      await storeRepairControlCommittedHead({
+        runRoot: fixture.runRoot,
+        record: createRepairControlCommittedHead({
+          loopId: definition.loopId,
+          runId: fixture.runId,
+          latestCommittedSequence: 0,
+          latestTransitionHash: null,
+          state,
+          counters: EMPTY_REPAIR_CONTROL_COUNTERS,
+          updatedAt: "2026-07-12T03:10:03.000Z"
+        }),
+        expectedHeadHash: null
+      })
+    ).toMatchObject({ status: "ok" });
+    let counters = EMPTY_REPAIR_CONTROL_COUNTERS;
+    const events = [
+      { type: "loop_started", gateId: fixture.decision.gateId, gateDecisionId: fixture.decision.decisionId },
+      { type: "repair_prepared", repairPacketId: fixture.repair.repairPacketId },
+      { type: "delivery_settled", deliveryId: fixture.delivery.deliveryId, repairPacketId: fixture.repair.repairPacketId, outcome: "succeeded" },
+      { type: "repair_result_accepted", repairResultRecordId: fixture.result.meta.resultRecordId },
+      {
+        type: "reconciliation_settled",
+        reconciliationId: fixture.reconciliation.reconciliationId,
+        workflowOutcome: "needs_repair",
+        gateId: fixture.resultingDecision.gateId,
+        gateDecisionId: fixture.resultingDecision.decisionId,
+        gateEquivalenceFingerprint: fixture.resultingDecision.equivalenceFingerprint,
+        substantiveProgressFingerprint: fixture.resultingDecision.substantiveProgressFingerprint,
+        substantiveProgress: hasSubstantiveGateProgress(
+          fixture.decision.semanticSnapshot,
+          fixture.resultingDecision.semanticSnapshot
+        ),
+        verificationDurationDeltaMs: firstRound.verificationDurationDeltaMs,
+        storageDeltaBytes: firstRound.storageDeltaBytes
+      }
+    ] as const;
+    const storedTransitions: RepairControlTransitionRecord[] = [];
+    for (const [index, event] of events.entries()) {
+      const result = transitionRepairControl({ state, event, policy, counters });
+      if (result.status !== "ok") throw new Error(result.message);
+      const transition = createRepairControlTransitionRecord({
+        loopId: definition.loopId,
+        runId: fixture.runId,
+        sequence: index + 1,
+        previousState: state,
+        event,
+        nextState: result.state,
+        actionIntents: result.actionIntents,
+        outcomes: result.outcomes,
+        counters: result.counters,
+        stopReason: result.terminalReason,
+        createdAt: `2026-07-12T03:11:0${index}.000Z`
+      });
+      expect(
+        await storeRepairControlTransitionRecord({ runRoot: fixture.runRoot, record: transition })
+      ).toMatchObject({ status: "ok" });
+      storedTransitions.push(transition);
+      state = result.state;
+      counters = result.counters;
+    }
+    expect(
+      await restoreRepairControlLoop({
+        runRoot: fixture.runRoot,
+        runId: fixture.runId,
+        loopId: definition.loopId
+      })
+    ).toMatchObject({
+      status: "ok",
+      restored: { state: { kind: "needs_repair", roundNumber: 2 }, transitions: { length: 5 } }
+    });
+
+    const mismatches = [
+      {
+        sequence: 2,
+        change: (record: RepairControlTransitionRecord) => ({
+          event: { type: "repair_prepared" as const, repairPacketId: "repair_foreign" },
+          nextState: { ...record.nextState, repairPacketId: "repair_foreign" } as RepairControlState,
+          actionIntents: record.actionIntents.map((intent) =>
+            intent.type === "send_repair"
+              ? { ...intent, repairPacketId: "repair_foreign" }
+              : intent
+          )
+        })
+      },
+      {
+        sequence: 3,
+        change: (record: RepairControlTransitionRecord) => ({
+          event: {
+            type: "delivery_settled" as const,
+            deliveryId: "delivery_foreign",
+            repairPacketId: fixture.repair.repairPacketId,
+            outcome: "succeeded" as const
+          },
+          nextState: { ...record.nextState, deliveryId: "delivery_foreign" } as RepairControlState,
+          actionIntents: record.actionIntents.map((intent) =>
+            intent.type === "wait_for_result"
+              ? { ...intent, deliveryId: "delivery_foreign" }
+              : intent
+          )
+        })
+      },
+      {
+        sequence: 4,
+        change: (record: RepairControlTransitionRecord) => ({
+          event: {
+            type: "repair_result_accepted" as const,
+            repairResultRecordId: "result_foreign"
+          },
+          nextState: {
+            ...record.nextState,
+            repairResultRecordId: "result_foreign"
+          } as RepairControlState,
+          actionIntents: record.actionIntents.map((intent) =>
+            intent.type === "reconcile_result"
+              ? { ...intent, repairResultRecordId: "result_foreign" }
+              : intent
+          )
+        })
+      },
+      {
+        sequence: 5,
+        change: (record: RepairControlTransitionRecord) => ({
+          event:
+            record.event.type === "reconciliation_settled"
+              ? { ...record.event, reconciliationId: "reconciliation_foreign" }
+              : record.event,
+          nextState: record.nextState,
+          actionIntents: record.actionIntents
+        })
+      }
+    ];
+    for (const mismatch of mismatches) {
+      const original = storedTransitions[mismatch.sequence - 1]!;
+      const changedFields = mismatch.change(original);
+      const changed = createRepairControlTransitionRecord({
+        ...original,
+        ...changedFields
+      });
+      const path = join(
+        transitionDirectory({ fixture, definition }),
+        `${String(mismatch.sequence).padStart(8, "0")}.json`
+      );
+      await writeFile(path, `${JSON.stringify(changed)}\n`);
+      expect(
+        await restoreRepairControlLoop({
+          runRoot: fixture.runRoot,
+          runId: fixture.runId,
+          loopId: definition.loopId
+        })
+      ).toMatchObject({ status: "failed", reason: "transition_round_binding_invalid" });
+      await writeFile(path, `${JSON.stringify(original)}\n`);
+    }
+  }, 20_000);
 
   it("fails closed for missing, reordered, tampered, partial, and cross-run records", async () => {
     const mutations: Array<{
@@ -465,7 +824,7 @@ describe("repair control durable storage and restoration", () => {
         }
       },
       {
-        name: "no-progress fingerprint",
+        name: "source semantic fingerprint",
         mutate: async (stored) => {
           const path = join(
             stored.fixture.runRoot,
@@ -479,48 +838,7 @@ describe("repair control durable storage and restoration", () => {
             path,
             `${JSON.stringify({
               ...raw,
-              noProgressInput: {
-                openObligationIds: [],
-                missingEvidenceIds: [],
-                failedVerificationCommandIds: [],
-                gateStatus: "repair_required",
-                gateDecisionId: stored.fixture.decision.decisionId,
-                changedPathIds: [],
-                workspaceRevisionDelta: "a".repeat(64),
-                proofGapCategories: []
-              },
-              noProgressFingerprint: `no_progress_${"f".repeat(64)}`
-            })}\n`
-          );
-        }
-      },
-      {
-        name: "no-progress Gate binding",
-        mutate: async (stored) => {
-          const path = join(
-            stored.fixture.runRoot,
-            "repair-control",
-            stored.definition.loopId,
-            "rounds",
-            `${stored.round.roundStorageId}.json`
-          );
-          const raw = JSON.parse(await readFile(path, "utf8")) as RepairControlRoundRecord;
-          const noProgressInput = {
-            openObligationIds: [],
-            missingEvidenceIds: [],
-            failedVerificationCommandIds: [],
-            gateStatus: "repair_required",
-            gateDecisionId: stored.fixture.decision.decisionId,
-            changedPathIds: [],
-            workspaceRevisionDelta: "a".repeat(64),
-            proofGapCategories: []
-          };
-          await writeFile(
-            path,
-            `${JSON.stringify({
-              ...raw,
-              noProgressInput,
-              noProgressFingerprint: deriveNoProgressFingerprint(noProgressInput)
+              sourceGateEquivalenceFingerprint: `gate_equivalence_${"f".repeat(64)}`
             })}\n`
           );
         }
@@ -543,13 +861,12 @@ describe("repair control durable storage and restoration", () => {
     const stored = await storedLoop("run_replay_mismatch");
     const path = join(transitionDirectory(stored), "00000001.json");
     const raw = JSON.parse(await readFile(path, "utf8")) as RepairControlTransitionRecord;
-    if (stored.transition.nextState.kind !== "needs_repair") {
-      throw new Error("stored transition fixture must require repair");
-    }
     const wrongState: RepairControlState = {
-      ...stored.transition.nextState,
-      kind: "needs_repair",
-      repairPacketId: "repair_wrong"
+      kind: "stopped",
+      loopId: raw.nextState.loopId,
+      roundStorageId: raw.nextState.roundStorageId,
+      roundNumber: raw.nextState.roundNumber,
+      reason: "operator_stopped"
     };
     const wrong = createRepairControlTransitionRecord({
       loopId: raw.loopId,
@@ -559,6 +876,7 @@ describe("repair control durable storage and restoration", () => {
       event: raw.event,
       nextState: wrongState,
       actionIntents: [],
+      outcomes: raw.outcomes,
       counters: raw.counters,
       stopReason: null,
       createdAt: raw.createdAt
@@ -572,6 +890,76 @@ describe("repair control durable storage and restoration", () => {
       })
     ).toMatchObject({ status: "failed", reason: "transition_replay_mismatch" });
   });
+
+  it("rejects durable outcomes that differ from pure replay", async () => {
+    const stored = await storedLoop("run_outcome_replay_mismatch");
+    const path = join(transitionDirectory(stored), "00000001.json");
+    const raw = JSON.parse(await readFile(path, "utf8")) as RepairControlTransitionRecord;
+    const changed = createRepairControlTransitionRecord({
+      loopId: raw.loopId,
+      runId: raw.runId,
+      sequence: raw.sequence,
+      previousState: raw.previousState,
+      event: raw.event,
+      nextState: raw.nextState,
+      actionIntents: raw.actionIntents,
+      outcomes: { ...raw.outcomes, action: "succeeded" },
+      counters: raw.counters,
+      stopReason: raw.stopReason,
+      createdAt: raw.createdAt
+    });
+    await writeFile(path, `${JSON.stringify(changed)}\n`);
+    expect(
+      await restoreRepairControlLoop({
+        runRoot: stored.fixture.runRoot,
+        runId: stored.fixture.runId,
+        loopId: stored.definition.loopId
+      })
+    ).toMatchObject({ status: "failed", reason: "transition_replay_mismatch" });
+  });
+
+  it.each(["state", "event", "intent"] as const)(
+    "rejects a transition whose %s identity is not bound to its durable round",
+    async (kind) => {
+      const stored = await storedLoop(`run_round_${kind}_binding`);
+      const path = join(transitionDirectory(stored), "00000001.json");
+      const raw = JSON.parse(await readFile(path, "utf8")) as RepairControlTransitionRecord;
+      const nextState =
+        kind === "state" && raw.nextState.kind === "needs_repair"
+          ? { ...raw.nextState, gateId: "gate_foreign" }
+          : raw.nextState;
+      const event =
+        kind === "event" && raw.event.type === "loop_started"
+          ? { ...raw.event, gateId: "gate_foreign" }
+          : raw.event;
+      const actionIntents = raw.actionIntents.map((intent) =>
+        kind === "intent" && intent.type === "prepare_repair"
+          ? { ...intent, sourceGateId: "gate_foreign" }
+          : intent
+      );
+      const changed = createRepairControlTransitionRecord({
+        loopId: raw.loopId,
+        runId: raw.runId,
+        sequence: raw.sequence,
+        previousState: raw.previousState,
+        event,
+        nextState,
+        actionIntents,
+        outcomes: raw.outcomes,
+        counters: raw.counters,
+        stopReason: raw.stopReason,
+        createdAt: raw.createdAt
+      });
+      await writeFile(path, `${JSON.stringify(changed)}\n`);
+      expect(
+        await restoreRepairControlLoop({
+          runRoot: stored.fixture.runRoot,
+          runId: stored.fixture.runId,
+          loopId: stored.definition.loopId
+        })
+      ).toMatchObject({ status: "failed", reason: "transition_round_binding_invalid" });
+    }
+  );
 
   it("fails restoration when durable control records exceed the immutable storage budget", async () => {
     const stored = await storedLoop("run_storage_budget", { ...policy, maximumStorageBytes: 1 });

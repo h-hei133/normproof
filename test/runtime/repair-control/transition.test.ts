@@ -6,6 +6,8 @@ import {
   EMPTY_REPAIR_CONTROL_COUNTERS,
   REPAIR_CONTROL_NON_TERMINAL_STATE_KINDS,
   transitionRepairControl,
+  validateRepairControlOutcomes,
+  validateRepairControlState,
   type RepairControlCounters,
   type RepairControlEvent,
   type RepairControlPolicy,
@@ -24,7 +26,8 @@ const policy: RepairControlPolicy = {
 };
 const loopId = `repair_loop_${"a".repeat(64)}`;
 const gateDecisionId = `gate_decision_${"b".repeat(64)}`;
-const fingerprint = `no_progress_${"c".repeat(64)}`;
+const equivalenceFingerprint = `gate_equivalence_${"c".repeat(64)}`;
+const progressFingerprint = `substantive_progress_${"e".repeat(64)}`;
 const initial: RepairControlState = {
   kind: "initialized",
   loopId,
@@ -105,17 +108,133 @@ describe("pure repair control transitions", () => {
     ["durable_state_invalid", { type: "durable_state_invalid" }, "durable_state_invalid"],
     ["stop_requested", { type: "stop_requested" }, "operator_stopped"]
   ] as const)("stops deterministically for %s", (_name, event, reason) => {
-    expect(transition(initial, event)).toMatchObject({
+    const result = transition(initial, event);
+    expect(result).toMatchObject({
       status: "ok",
       state: { kind: "stopped", reason },
       actionIntents: [{ type: "stop", reason }]
+    });
+    if (result.status === "ok") expect(() => validateRepairControlState(result.state)).not.toThrow();
+  });
+
+  it.each([
+    ["elapsedMs", { type: "elapsed_bound_reached", elapsedMs: 9 }],
+    ["verificationDurationMs", { type: "verification_time_bound_reached", verificationDurationMs: 9 }],
+    ["storageBytes", { type: "storage_bound_reached", storageBytes: 9 }]
+  ] as const)("rejects rollback of the absolute %s measurement", (counter, event) => {
+    expect(
+      transition(initial, event, { ...EMPTY_REPAIR_CONTROL_COUNTERS, [counter]: 10 })
+    ).toMatchObject({ status: "failed", reason: "counter_rollback" });
+  });
+
+  it("validates durable outcome combinations and rejects contradictory ones", () => {
+    expect(
+      validateRepairControlOutcomes({
+        action: "succeeded",
+        workflow: "needs_repair",
+        durableValidation: "valid"
+      })
+    ).toEqual({ action: "succeeded", workflow: "needs_repair", durableValidation: "valid" });
+    expect(
+      validateRepairControlOutcomes({
+        action: "unknown",
+        workflow: "stopped",
+        durableValidation: "ambiguous"
+      })
+    ).toEqual({ action: "unknown", workflow: "stopped", durableValidation: "ambiguous" });
+    expect(() =>
+      validateRepairControlOutcomes({
+        action: "unknown",
+        workflow: "needs_repair",
+        durableValidation: "valid"
+      })
+    ).toThrow();
+  });
+
+  it("represents each required action, workflow, and durable validation outcome", () => {
+    const needsRepair: RepairControlState = {
+      ...initial,
+      kind: "needs_repair",
+      repairPacketId: null
+    };
+    expect(
+      transition(needsRepair, { type: "repair_prepared", repairPacketId: "repair_outcome" })
+    ).toMatchObject({
+      outcomes: { action: "succeeded", workflow: "delivery_ready", durableValidation: "valid" }
+    });
+    const deliveryReady: RepairControlState = {
+      kind: "delivery_ready",
+      loopId,
+      roundStorageId: initial.roundStorageId,
+      roundNumber: 1,
+      repairPacketId: "repair_outcome"
+    };
+    for (const [outcome, durableValidation] of [
+      ["failed", "valid"],
+      ["unknown", "ambiguous"],
+      ["partially_persisted", "invalid"]
+    ] as const) {
+      expect(
+        transition(deliveryReady, {
+          type: "delivery_settled",
+          deliveryId: `delivery_${outcome}`,
+          repairPacketId: "repair_outcome",
+          outcome
+        })
+      ).toMatchObject({
+        outcomes: { action: outcome, workflow: "stopped", durableValidation }
+      });
+    }
+    const reconciliation: RepairControlState = {
+      kind: "reconciliation_required",
+      loopId,
+      roundStorageId: initial.roundStorageId,
+      roundNumber: 1,
+      repairResultRecordId: "result_outcome"
+    };
+    const reconciliationBase = {
+      type: "reconciliation_settled" as const,
+      reconciliationId: "reconciliation_outcome",
+      gateId: "gate_outcome",
+      gateDecisionId,
+      gateEquivalenceFingerprint: equivalenceFingerprint,
+      substantiveProgressFingerprint: progressFingerprint,
+      substantiveProgress: true,
+      verificationDurationDeltaMs: 1,
+      storageDeltaBytes: 1
+    };
+    expect(
+      transition(reconciliation, {
+        ...reconciliationBase,
+        workflowOutcome: "needs_repair"
+      })
+    ).toMatchObject({
+      outcomes: { action: "succeeded", workflow: "needs_repair", durableValidation: "valid" }
+    });
+    expect(
+      transition(reconciliation, {
+        ...reconciliationBase,
+        workflowOutcome: "completion_candidate",
+      })
+    ).toMatchObject({
+      outcomes: {
+        action: "succeeded",
+        workflow: "completion_candidate",
+        durableValidation: "valid"
+      }
     });
   });
 
   it("stops for ambiguous delivery, round, repeated-decision, and no-progress bounds", () => {
     const needsRepair: RepairControlState = { ...initial, kind: "needs_repair", repairPacketId: null };
     expect(
-      transition({ ...needsRepair, repairPacketId: "repair_unknown" }, {
+      transition({
+        kind: "delivery_ready",
+        loopId,
+        roundStorageId: initial.roundStorageId,
+        roundNumber: 1,
+        repairPacketId: "repair_unknown"
+      }, {
         type: "delivery_settled",
         deliveryId: "delivery_unknown",
         repairPacketId: "repair_unknown",
@@ -139,8 +258,8 @@ describe("pure repair control transitions", () => {
     };
     const counters = {
       ...EMPTY_REPAIR_CONTROL_COUNTERS,
-      latestGateDecisionId: gateDecisionId,
-      latestNoProgressFingerprint: fingerprint,
+      latestGateEquivalenceFingerprint: equivalenceFingerprint,
+      latestSubstantiveProgressFingerprint: progressFingerprint,
       repeatedGateDecisionCount: 1,
       consecutiveNoProgressRounds: 1
     };
@@ -150,9 +269,11 @@ describe("pure repair control transitions", () => {
       workflowOutcome: "needs_repair" as const,
       gateId: "gate_next",
       gateDecisionId,
-      noProgressFingerprint: fingerprint,
-      verificationDurationMs: 1,
-      storageBytes: 1
+      gateEquivalenceFingerprint: equivalenceFingerprint,
+      substantiveProgressFingerprint: progressFingerprint,
+      substantiveProgress: false,
+      verificationDurationDeltaMs: 1,
+      storageDeltaBytes: 1
     };
     expect(transition(reconciliation, settled, counters)).toMatchObject({
       state: { kind: "stopped", reason: "repeated_gate_decision" }
@@ -196,18 +317,37 @@ describe("pure repair control transitions", () => {
       terminalReason: "approval_required"
     });
     if (beforeDelivery.status !== "ok") return;
-    expect(transition(beforeDelivery.state, { type: "approval_granted" }, beforeDelivery.counters)).toMatchObject({
+    const granted = transition(beforeDelivery.state, { type: "approval_granted" }, beforeDelivery.counters);
+    expect(granted).toMatchObject({
       status: "ok",
+      state: { kind: "delivery_ready", repairPacketId: "repair_approval" },
       actionIntents: [{ type: "send_repair", repairPacketId: "repair_approval" }]
     });
+    if (granted.status !== "ok") return;
+    expect(transition(granted.state, { type: "approval_granted" }, granted.counters)).toMatchObject({
+      status: "failed",
+      reason: "invalid_transition"
+    });
+    expect(
+      transition(
+        granted.state,
+        {
+          type: "delivery_settled",
+          deliveryId: "delivery_approval",
+          repairPacketId: "repair_approval",
+          outcome: "succeeded"
+        },
+        granted.counters
+      )
+    ).toMatchObject({ status: "ok", state: { kind: "waiting_for_result" } });
   });
 
   it("accepts a deterministic stop from every non-terminal state", () => {
     const base = { loopId, roundStorageId: initial.roundStorageId, roundNumber: 1 };
     const states: RepairControlState[] = [
       initial,
+      { ...base, kind: "delivery_ready", repairPacketId: "repair_one" },
       { ...base, kind: "waiting_for_result", repairPacketId: "repair_one", deliveryId: "delivery_one" },
-      { ...base, kind: "result_available", repairResultRecordId: "result_one" },
       { ...base, kind: "reconciliation_required", repairResultRecordId: "result_one" },
       { ...base, kind: "needs_repair", gateId: "gate_one", gateDecisionId, repairPacketId: null },
       { ...base, kind: "approval_required", reason: "before_repair", gateId: "gate_one", gateDecisionId, repairPacketId: null }
@@ -226,15 +366,109 @@ describe("pure repair control transitions", () => {
     const cases: Array<[RepairControlState, RepairControlEvent]> = [
       [initial, { type: "loop_started", gateId: initial.gateId, gateDecisionId }],
       [{ ...base, kind: "needs_repair", gateId: "gate_one", gateDecisionId, repairPacketId: null }, { type: "repair_prepared", repairPacketId: "repair_one" }],
+      [{ ...base, kind: "delivery_ready", repairPacketId: "repair_one" }, { type: "delivery_settled", deliveryId: "delivery_one", repairPacketId: "repair_one", outcome: "succeeded" }],
       [{ ...base, kind: "waiting_for_result", repairPacketId: "repair_one", deliveryId: "delivery_one" }, { type: "repair_result_accepted", repairResultRecordId: "result_one" }],
-      [{ ...base, kind: "result_available", repairResultRecordId: "result_one" }, { type: "repair_result_accepted", repairResultRecordId: "result_one" }],
-      [{ ...base, kind: "reconciliation_required", repairResultRecordId: "result_one" }, { type: "reconciliation_settled", reconciliationId: "reconciliation_one", workflowOutcome: "blocked", gateId: null, gateDecisionId: null, noProgressFingerprint: null, verificationDurationMs: 0, storageBytes: 0 }],
+      [{ ...base, kind: "reconciliation_required", repairResultRecordId: "result_one" }, { type: "reconciliation_settled", reconciliationId: "reconciliation_one", workflowOutcome: "blocked", gateId: null, gateDecisionId: null, gateEquivalenceFingerprint: null, substantiveProgressFingerprint: null, substantiveProgress: false, verificationDurationDeltaMs: 0, storageDeltaBytes: 0 }],
       [{ ...base, kind: "approval_required", reason: "before_repair", gateId: "gate_one", gateDecisionId, repairPacketId: null }, { type: "approval_granted" }]
     ];
     expect(cases.map(([state]) => state.kind).sort()).toEqual([...REPAIR_CONTROL_NON_TERMINAL_STATE_KINDS].sort());
     for (const [state, event] of cases) {
-      expect(transition(state, event), `${state.kind}/${event.type}`).toMatchObject({ status: "ok" });
+      const result = transition(state, event);
+      expect(result, `${state.kind}/${event.type}`).toMatchObject({ status: "ok" });
+      if (result.status === "ok") {
+        expect(() => validateRepairControlState(result.state), `${state.kind}/${event.type}`).not.toThrow();
+      }
     }
+  });
+
+  it("reaches every retained state through actual transition sequences", () => {
+    const reached = new Set<string>([initial.kind]);
+    const advance = (
+      state: RepairControlState,
+      event: RepairControlEvent,
+      counters: RepairControlCounters,
+      selectedPolicy: RepairControlPolicy
+    ) => {
+      const result = transition(state, event, counters, selectedPolicy);
+      if (result.status !== "ok") throw new Error(result.message);
+      reached.add(result.state.kind);
+      return result;
+    };
+
+    const repairApprovalPolicy = { ...policy, approvalBoundary: "before_repair" as const };
+    const approval = advance(
+      initial,
+      { type: "loop_started", gateId: initial.gateId, gateDecisionId },
+      EMPTY_REPAIR_CONTROL_COUNTERS,
+      repairApprovalPolicy
+    );
+    advance(approval.state, { type: "approval_granted" }, approval.counters, repairApprovalPolicy);
+
+    const deliveryApprovalPolicy = { ...policy, approvalBoundary: "before_delivery" as const };
+    const started = advance(
+      initial,
+      { type: "loop_started", gateId: initial.gateId, gateDecisionId },
+      EMPTY_REPAIR_CONTROL_COUNTERS,
+      deliveryApprovalPolicy
+    );
+    const prepared = advance(
+      started.state,
+      { type: "repair_prepared", repairPacketId: "repair_reachable" },
+      started.counters,
+      deliveryApprovalPolicy
+    );
+    const ready = advance(
+      prepared.state,
+      { type: "approval_granted" },
+      prepared.counters,
+      deliveryApprovalPolicy
+    );
+    const waiting = advance(
+      ready.state,
+      {
+        type: "delivery_settled",
+        deliveryId: "delivery_reachable",
+        repairPacketId: "repair_reachable",
+        outcome: "succeeded"
+      },
+      ready.counters,
+      deliveryApprovalPolicy
+    );
+    const reconciliation = advance(
+      waiting.state,
+      { type: "repair_result_accepted", repairResultRecordId: "result_reachable" },
+      waiting.counters,
+      deliveryApprovalPolicy
+    );
+    advance(
+      reconciliation.state,
+      {
+        type: "reconciliation_settled",
+        reconciliationId: "reconciliation_reachable",
+        workflowOutcome: "completion_candidate",
+        gateId: "gate_complete",
+        gateDecisionId,
+        gateEquivalenceFingerprint: equivalenceFingerprint,
+        substantiveProgressFingerprint: progressFingerprint,
+        substantiveProgress: true,
+        verificationDurationDeltaMs: 1,
+        storageDeltaBytes: 1
+      },
+      reconciliation.counters,
+      deliveryApprovalPolicy
+    );
+    advance(initial, { type: "stop_requested" }, EMPTY_REPAIR_CONTROL_COUNTERS, policy);
+
+    expect([...reached].sort()).toEqual([
+      "approval_required",
+      "completion_candidate",
+      "delivery_ready",
+      "initialized",
+      "needs_repair",
+      "reconciliation_required",
+      "stopped",
+      "waiting_for_result"
+    ]);
   });
 
   it("rejects the complete invalid state and event matrix", () => {
@@ -242,8 +476,8 @@ describe("pure repair control transitions", () => {
     const states: RepairControlState[] = [
       initial,
       { ...base, kind: "needs_repair", gateId: "gate_one", gateDecisionId, repairPacketId: null },
+      { ...base, kind: "delivery_ready", repairPacketId: "repair_one" },
       { ...base, kind: "waiting_for_result", repairPacketId: "repair_one", deliveryId: "delivery_one" },
-      { ...base, kind: "result_available", repairResultRecordId: "result_one" },
       { ...base, kind: "reconciliation_required", repairResultRecordId: "result_one" },
       { ...base, kind: "approval_required", reason: "before_repair", gateId: "gate_one", gateDecisionId, repairPacketId: null }
     ];
@@ -252,7 +486,7 @@ describe("pure repair control transitions", () => {
       { type: "repair_prepared", repairPacketId: "repair_one" },
       { type: "delivery_settled", deliveryId: "delivery_one", repairPacketId: "repair_one", outcome: "succeeded" },
       { type: "repair_result_accepted", repairResultRecordId: "result_one" },
-      { type: "reconciliation_settled", reconciliationId: "reconciliation_one", workflowOutcome: "blocked", gateId: null, gateDecisionId: null, noProgressFingerprint: null, verificationDurationMs: 0, storageBytes: 0 },
+      { type: "reconciliation_settled", reconciliationId: "reconciliation_one", workflowOutcome: "blocked", gateId: null, gateDecisionId: null, gateEquivalenceFingerprint: null, substantiveProgressFingerprint: null, substantiveProgress: false, verificationDurationDeltaMs: 0, storageDeltaBytes: 0 },
       { type: "approval_requested", boundary: "before_repair" },
       { type: "approval_granted" },
       { type: "stop_requested" },
@@ -273,8 +507,8 @@ describe("pure repair control transitions", () => {
     const allowed: Record<string, Set<string>> = {
       initialized: new Set(["loop_started"]),
       needs_repair: new Set(["repair_prepared", "approval_requested"]),
+      delivery_ready: new Set(["delivery_settled"]),
       waiting_for_result: new Set(["repair_result_accepted"]),
-      result_available: new Set(["repair_result_accepted"]),
       reconciliation_required: new Set(["reconciliation_settled"]),
       approval_required: new Set(["approval_granted"])
     };
@@ -297,7 +531,7 @@ describe("pure repair control transitions", () => {
       [{ ...base, kind: "needs_repair", gateId: "gate_one", gateDecisionId, repairPacketId: null }, { type: "approval_requested", boundary: "before_delivery" }],
       [{ ...base, kind: "needs_repair", gateId: "gate_one", gateDecisionId, repairPacketId: null }, { type: "delivery_settled", deliveryId: "delivery_invalid", repairPacketId: "repair_unprepared", outcome: "succeeded" }],
       [{ ...base, kind: "waiting_for_result", repairPacketId: "repair_one", deliveryId: "delivery_one" }, { type: "repair_prepared", repairPacketId: "repair_invalid" }],
-      [{ ...base, kind: "result_available", repairResultRecordId: "result_one" }, { type: "repair_prepared", repairPacketId: "repair_invalid" }],
+      [{ ...base, kind: "delivery_ready", repairPacketId: "repair_one" }, { type: "repair_prepared", repairPacketId: "repair_invalid" }],
       [{ ...base, kind: "reconciliation_required", repairResultRecordId: "result_one" }, { type: "approval_granted" }],
       [{ ...base, kind: "approval_required", reason: "before_repair", gateId: "gate_one", gateDecisionId, repairPacketId: null }, { type: "repair_prepared", repairPacketId: "repair_invalid" }]
     ];
@@ -331,9 +565,11 @@ describe("pure repair control transitions", () => {
       workflowOutcome: "needs_repair" as const,
       gateId: "gate_next",
       gateDecisionId: `gate_decision_${"e".repeat(64)}`,
-      noProgressFingerprint: `no_progress_${"f".repeat(64)}`,
-      verificationDurationMs: 6,
-      storageBytes: 6
+      gateEquivalenceFingerprint: `gate_equivalence_${"f".repeat(64)}`,
+      substantiveProgressFingerprint: `substantive_progress_${"f".repeat(64)}`,
+      substantiveProgress: false,
+      verificationDurationDeltaMs: 6,
+      storageDeltaBytes: 6
     };
     expect(transition(state, event, { ...EMPTY_REPAIR_CONTROL_COUNTERS, verificationDurationMs: 94 })).toMatchObject({
       state: { kind: "stopped", reason: "maximum_verification_time_reached" }
@@ -342,7 +578,7 @@ describe("pure repair control transitions", () => {
       state: { kind: "stopped", reason: "storage_budget_reached" }
     });
     for (const workflowOutcome of ["blocked", "failed"] as const) {
-      expect(transition(state, { ...event, workflowOutcome, gateId: null, gateDecisionId: null, noProgressFingerprint: null })).toMatchObject({
+      expect(transition(state, { ...event, workflowOutcome, gateId: null, gateDecisionId: null, gateEquivalenceFingerprint: null, substantiveProgressFingerprint: null, substantiveProgress: false })).toMatchObject({
         state: { kind: "stopped", reason: workflowOutcome }
       });
     }
@@ -363,8 +599,6 @@ describe("pure repair control transitions", () => {
     };
     for (const terminal of [
       { ...terminalBase, kind: "completion_candidate", gateId: "gate_done", gateDecisionId },
-      { ...terminalBase, kind: "blocked", reason: "blocked" },
-      { ...terminalBase, kind: "failed", reason: "failed" },
       { ...terminalBase, kind: "stopped", reason: "operator_stopped" }
     ] as RepairControlState[]) {
       expect(transition(terminal, { type: "stop_requested" })).toMatchObject({

@@ -494,7 +494,8 @@ describe("structure baseline", () => {
     expect(structure).toContain("src/runtime/agent-task");
     expect(structure).toContain("task packet construction and non-proof task record storage");
     expect(structure).toContain("src/runtime/repair-control");
-    expect(structure).toContain("pure transitions, and replayable non-proof process records");
+    expect(structure).toContain("semantic identities, pure transitions, committed heads");
+    expect(structure).toContain("canonical binding, persistence, and replayable non-proof process records");
 
     const supervisorFiles = await trackedTsFiles("src/adapters/cli-supervisor");
     for (const file of supervisorFiles) {

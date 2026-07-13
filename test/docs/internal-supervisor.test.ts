@@ -119,6 +119,13 @@ describe("internal supervisor usage surface", () => {
     ]) {
       expect(await readText(RUNBOOK_PATH)).toContain(requiredText);
     }
+    const runbook = await readText(RUNBOOK_PATH);
+    expect(runbook).toContain("an explicit");
+    expect(runbook).toContain("committed head");
+    expect(runbook).toContain("workspace-only change");
+    expect(runbook).toContain("remain separate and replayed");
+    expect(runbook).toContain("cannot roll backward");
+    expect(runbook).toContain("approval advances once");
   });
 
   it("documents the real controlled packet delivery session", async () => {

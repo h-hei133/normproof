@@ -121,8 +121,14 @@ shared across repair construction, repair-result binding, reconciliation, projec
 internal bounded repair control foundation. That foundation stores an immutable bounded policy,
 derives deterministic loop and trusted Gate decision identities, separates action, workflow, and
 durable validation outcomes, emits action intents from a pure transition function, and restores
-append-only transition history by replay with durable no-progress validation. Intents are not
-executed. The manual workflow still stops without creating or sending another repair packet;
+append-only transition history by replay against an explicit committed head. Restoration rejects
+truncated suffixes, unreferenced rounds, counter rollback, and state, event, or intent identities
+that do not match canonical round records. Canonical Gate identity remains distinct from semantic
+Gate equivalence and substantive progress; workspace churn alone is not progress. Intents are not
+executed. Accumulated counters are monotonic and reconciliation accounting uses explicit deltas.
+Each retained state is reachable from initialization; before-delivery approval advances once into
+delivery-ready state, so another approval cannot emit a duplicate send intent. The manual workflow
+still stops without creating or sending another repair packet;
 automatic bounded advancement remains unimplemented.
 
 ## Compatibility surfaces

@@ -1,18 +1,22 @@
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  deriveNoProgressFingerprint,
   deriveGateDecisionIdentityFromCanonical,
+  deriveGateEquivalenceFingerprint,
   deriveRepairControlLoopId,
   deriveRoundStorageId,
+  deriveSubstantiveProgressFingerprint,
+  deriveWorkspaceDeltaContextHash,
   deriveTrustedGateDecision,
   hashRepairControlPolicy,
+  hasSubstantiveGateProgress,
   REPAIR_CONTROL_POLICY_CEILINGS,
   validateRepairControlPolicy,
+  validateGateSemanticSnapshot,
   type RepairControlPolicy
 } from "../../../src/runtime/repair-control/index.js";
 import type { GateDecisionIdentityInput } from "../../../src/runtime/repair-control/identity.js";
-import { createRepairControlFixture } from "./fixture.js";
+import { createEquivalentGateDecision, createRepairControlFixture } from "./fixture.js";
 
 const roots: string[] = [];
 const policy: RepairControlPolicy = {
@@ -77,31 +81,6 @@ describe("repair control policy and identities", () => {
     expect(deriveRoundStorageId(first, 2)).not.toBe(deriveRoundStorageId(first, 1));
   });
 
-  it("canonicalizes semantic no-progress input ordering", () => {
-    const base = {
-      openObligationIds: ["obligation_b", "obligation_a"],
-      missingEvidenceIds: ["evidence_b", "evidence_a"],
-      failedVerificationCommandIds: ["check_b", "check_a"],
-      gateStatus: "repair_required",
-      gateDecisionId: `gate_decision_${"a".repeat(64)}`,
-      changedPathIds: ["path_b", "path_a"],
-      workspaceRevisionDelta: "c".repeat(64),
-      proofGapCategories: ["missing", "failed"]
-    };
-    const reordered = {
-      ...base,
-      openObligationIds: [...base.openObligationIds].reverse(),
-      missingEvidenceIds: [...base.missingEvidenceIds].reverse(),
-      failedVerificationCommandIds: [...base.failedVerificationCommandIds].reverse(),
-      changedPathIds: [...base.changedPathIds].reverse(),
-      proofGapCategories: [...base.proofGapCategories].reverse()
-    };
-    expect(deriveNoProgressFingerprint(base)).toBe(deriveNoProgressFingerprint(reordered));
-    expect(
-      deriveNoProgressFingerprint({ ...base, gateDecisionId: `gate_decision_${"b".repeat(64)}` })
-    ).not.toBe(deriveNoProgressFingerprint(base));
-  });
-
   it("recomputes trusted Gate decision identity with stable verification ordering", async () => {
     const fixture = await createRepairControlFixture("run_gate_identity");
     roots.push(fixture.workspace);
@@ -129,6 +108,26 @@ describe("repair control policy and identities", () => {
     const changed = await createRepairControlFixture("run_gate_identity_changed");
     roots.push(changed.workspace);
     expect(changed.decision.decisionId).not.toBe(first);
+    expect(changed.decision.gateId).not.toBe(fixture.decision.gateId);
+    expect(changed.decision.equivalenceFingerprint).toBe(
+      fixture.decision.equivalenceFingerprint
+    );
+  });
+
+  it("treats equivalent decisions across different Gate and checkpoint identities as repeated semantics", async () => {
+    const fixture = await createRepairControlFixture("run_gate_semantic_repeat");
+    roots.push(fixture.workspace);
+    const equivalent = await createEquivalentGateDecision({
+      workspace: fixture.workspace,
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      gateId: "gate_semantic_repeat_next"
+    });
+    expect(equivalent.gateId).not.toBe(fixture.decision.gateId);
+    expect(equivalent.checkpointId).not.toBe(fixture.decision.checkpointId);
+    expect(equivalent.decisionId).not.toBe(fixture.decision.decisionId);
+    expect(equivalent.equivalenceFingerprint).toBe(fixture.decision.equivalenceFingerprint);
+    expect(hasSubstantiveGateProgress(fixture.decision.semanticSnapshot, equivalent.semanticSnapshot)).toBe(false);
   });
 
   it("binds every canonical Gate decision input and ignores incidental ordering", () => {
@@ -199,5 +198,56 @@ describe("repair control policy and identities", () => {
     for (const [name, changed] of mutations) {
       expect(deriveGateDecisionIdentityFromCanonical(changed), name).not.toBe(identity);
     }
+  });
+
+  it("separates canonical Gate identity from semantic equivalence and substantive progress", () => {
+    const base = {
+      status: "repair_required",
+      openObligationIds: ["obligation_a", "obligation_b"],
+      missingEvidenceIds: ["evidence_a"],
+      failedEvidenceIds: ["evidence_failed"],
+      failedVerificationOutcomes: [{ commandId: "check_a", exitCode: 1 }]
+    };
+    expect(deriveGateEquivalenceFingerprint(base)).toBe(
+      deriveGateEquivalenceFingerprint({ ...base })
+    );
+    expect(
+      deriveGateEquivalenceFingerprint({
+        ...base,
+        openObligationIds: [...base.openObligationIds].reverse()
+      })
+    ).toBe(deriveGateEquivalenceFingerprint(base));
+    expect(deriveSubstantiveProgressFingerprint(base)).not.toBe(
+      deriveGateEquivalenceFingerprint(base)
+    );
+    expect(hasSubstantiveGateProgress(base, base)).toBe(false);
+    expect(
+      hasSubstantiveGateProgress(base, { ...base, openObligationIds: ["obligation_a"] })
+    ).toBe(true);
+    expect(
+      hasSubstantiveGateProgress(base, { ...base, missingEvidenceIds: [] })
+    ).toBe(true);
+    expect(
+      hasSubstantiveGateProgress(base, { ...base, failedEvidenceIds: [] })
+    ).toBe(true);
+    expect(
+      hasSubstantiveGateProgress(base, { ...base, failedVerificationOutcomes: [] })
+    ).toBe(true);
+    expect(
+      hasSubstantiveGateProgress(base, { ...base, status: "continue_allowed" })
+    ).toBe(true);
+    expect(() => validateGateSemanticSnapshot({ ...base, gateId: "gate_incidental" })).toThrow();
+    expect(
+      deriveWorkspaceDeltaContextHash({
+        source: { headSha: "a", dirtyDiffHash: "c" },
+        resulting: { headSha: "a", dirtyDiffHash: "d" }
+      })
+    ).not.toBe(
+      deriveWorkspaceDeltaContextHash({
+        source: { headSha: "a", dirtyDiffHash: "c" },
+        resulting: { headSha: "a", dirtyDiffHash: "c" }
+      })
+    );
+    expect(hasSubstantiveGateProgress(base, base)).toBe(false);
   });
 });

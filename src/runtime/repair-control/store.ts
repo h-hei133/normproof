@@ -15,22 +15,31 @@ import {
   loadBoundRepairResultRecord
 } from "../agent-reconciliation/index.js";
 import { deriveRepairRoundId } from "../agent-reconciliation/reconciliation-attempt.js";
+import { loadStoredVerificationResults } from "../verification/verification-store.js";
 import {
+  deriveWorkspaceDeltaContextHash,
   deriveRoundStorageId,
   deriveTrustedGateDecision,
+  hasSubstantiveGateProgress,
   type TrustedGateDecision
 } from "./identity.js";
 import {
   EMPTY_REPAIR_CONTROL_COUNTERS,
   validateRepairControlActionIntent,
   validateRepairControlCounters,
+  validateRepairControlOutcomes,
   validateRepairControlState,
   type RepairControlState
 } from "./model.js";
 import {
+  createRepairControlCommittedHead,
+  deriveRepairControlCountersHash,
+  deriveRepairControlStateId,
+  validateRepairControlCommittedHead,
   validateRepairControlLoopDefinition,
   validateRepairControlRoundRecord,
   validateRepairControlTransitionRecord,
+  type RepairControlCommittedHead,
   type RepairControlLoopDefinition,
   type RepairControlRoundRecord,
   type RepairControlTransitionRecord
@@ -51,6 +60,8 @@ function replayMatches(
       JSON.stringify(record.nextState) &&
     JSON.stringify(replayed.actionIntents.map(validateRepairControlActionIntent)) ===
       JSON.stringify(record.actionIntents) &&
+    JSON.stringify(validateRepairControlOutcomes(replayed.outcomes)) ===
+      JSON.stringify(record.outcomes) &&
     JSON.stringify(validateRepairControlCounters(replayed.counters)) ===
       JSON.stringify(record.counters) &&
     replayed.terminalReason === record.stopReason
@@ -69,19 +80,249 @@ function stateRoundMatches(
   ) {
     return false;
   }
-  if (state.kind === "initialized" || state.kind === "needs_repair") {
-    return (
-      round.sourceGateId === state.gateId &&
-      round.sourceGateDecisionId === state.gateDecisionId
-    );
+  switch (state.kind) {
+    case "initialized":
+    case "needs_repair":
+      return (
+        round.sourceGateId === state.gateId &&
+        round.sourceGateDecisionId === state.gateDecisionId &&
+        (state.kind !== "needs_repair" || state.repairPacketId === null)
+      );
+    case "approval_required":
+      return state.reason === "before_repair"
+        ? round.sourceGateId === state.gateId &&
+            round.sourceGateDecisionId === state.gateDecisionId &&
+            state.repairPacketId === null
+        : round.repairPacketId === state.repairPacketId;
+    case "delivery_ready":
+      return round.repairPacketId === state.repairPacketId;
+    case "waiting_for_result":
+      return (
+        round.repairPacketId === state.repairPacketId && round.deliveryId === state.deliveryId
+      );
+    case "reconciliation_required":
+      return round.repairResultRecordId === state.repairResultRecordId;
+    case "completion_candidate":
+      return (
+        round.resultingGateId === state.gateId &&
+        round.resultingGateDecisionId === state.gateDecisionId
+      );
+    case "stopped":
+      return true;
   }
-  if (state.kind === "completion_candidate") {
-    return (
-      round.resultingGateId === state.gateId &&
-      round.resultingGateDecisionId === state.gateDecisionId
-    );
+}
+
+function intentRoundMatches(
+  intent: RepairControlTransitionRecord["actionIntents"][number],
+  round: RepairControlRoundRecord
+): boolean {
+  if (intent.loopId !== round.loopId || intent.roundStorageId !== round.roundStorageId) {
+    return false;
   }
-  return true;
+  switch (intent.type) {
+    case "prepare_repair":
+      return (
+        intent.sourceGateId === round.sourceGateId &&
+        intent.sourceGateDecisionId === round.sourceGateDecisionId
+      );
+    case "send_repair":
+      return intent.repairPacketId === round.repairPacketId;
+    case "wait_for_result":
+      return intent.deliveryId === round.deliveryId;
+    case "reconcile_result":
+      return intent.repairResultRecordId === round.repairResultRecordId;
+    case "request_approval":
+      return intent.boundary === "before_repair"
+        ? round.repairPacketId === null
+        : round.repairPacketId !== null && round.deliveryId === null;
+    case "stop":
+      return true;
+  }
+}
+
+function eventRoundMatches(
+  record: RepairControlTransitionRecord,
+  round: RepairControlRoundRecord
+): boolean {
+  const event = record.event;
+  switch (event.type) {
+    case "loop_started":
+      return (
+        event.gateId === round.sourceGateId &&
+        event.gateDecisionId === round.sourceGateDecisionId
+      );
+    case "repair_prepared":
+      return event.repairPacketId === round.repairPacketId;
+    case "delivery_settled":
+      return (
+        event.repairPacketId === round.repairPacketId && event.deliveryId === round.deliveryId
+      );
+    case "repair_result_accepted":
+      return event.repairResultRecordId === round.repairResultRecordId;
+    case "reconciliation_settled": {
+      const expectedOutcome =
+        round.resultingGateId === null
+          ? record.nextState.kind === "stopped" && record.nextState.reason === "blocked"
+            ? "blocked"
+            : "failed"
+          : record.nextState.kind === "completion_candidate"
+            ? "completion_candidate"
+            : "needs_repair";
+      return (
+        event.reconciliationId === round.reconciliationId &&
+        event.workflowOutcome === expectedOutcome &&
+        event.gateId === round.resultingGateId &&
+        event.gateDecisionId === round.resultingGateDecisionId &&
+        event.gateEquivalenceFingerprint === round.resultingGateEquivalenceFingerprint &&
+        event.substantiveProgressFingerprint ===
+          round.resultingSubstantiveProgressFingerprint &&
+        event.verificationDurationDeltaMs === round.verificationDurationDeltaMs &&
+        event.storageDeltaBytes === round.storageDeltaBytes
+      );
+    }
+    case "approval_requested":
+      return event.boundary === "before_repair"
+        ? round.repairPacketId === null
+        : round.repairPacketId !== null && round.deliveryId === null;
+    case "approval_granted":
+    case "stop_requested":
+    case "elapsed_bound_reached":
+    case "verification_time_bound_reached":
+    case "storage_bound_reached":
+    case "ownership_unconfirmed":
+    case "durable_state_invalid":
+      return true;
+  }
+}
+
+function transitionRoundMatches(
+  record: RepairControlTransitionRecord,
+  rounds: RepairControlRoundRecord[]
+): boolean {
+  const eventRound = rounds.find(
+    (round) => round.roundStorageId === record.previousState.roundStorageId
+  );
+  return (
+    stateRoundMatches(record.previousState, rounds) &&
+    stateRoundMatches(record.nextState, rounds) &&
+    eventRound !== undefined &&
+    eventRoundMatches(record, eventRound) &&
+    record.actionIntents.every((intent) => {
+      const round = rounds.find((entry) => entry.roundStorageId === intent.roundStorageId);
+      return round !== undefined && intentRoundMatches(intent, round);
+    })
+  );
+}
+
+async function transitionRoundBindingsMatch(
+  runRoot: string,
+  record: RepairControlTransitionRecord,
+  rounds: RepairControlRoundRecord[]
+): Promise<boolean> {
+  if (!transitionRoundMatches(record, rounds)) return false;
+  if (record.event.type !== "reconciliation_settled") return true;
+  const round = rounds.find(
+    (entry) => entry.roundStorageId === record.previousState.roundStorageId
+  );
+  if (!round || round.repairResultRecordId === null || round.reconciliationId === null) {
+    return false;
+  }
+  const reconciliation = await loadBoundReconciliationForResult({
+    runRoot,
+    runId: round.runId,
+    resultRecordId: round.repairResultRecordId
+  });
+  if (
+    reconciliation.status !== "ok" ||
+    reconciliation.bound.record.reconciliationId !== round.reconciliationId
+  ) {
+    return false;
+  }
+  const canonicalWorkflowOutcome =
+    reconciliation.bound.record.status === "accepted_for_next_decision"
+      ? "completion_candidate"
+      : reconciliation.bound.record.status;
+  if (record.event.workflowOutcome !== canonicalWorkflowOutcome) return false;
+  if (round.resultingGateId === null) return record.event.substantiveProgress === false;
+  const [source, resulting] = await Promise.all([
+    deriveTrustedGateDecision({ runRoot, runId: round.runId, gateId: round.sourceGateId }),
+    deriveTrustedGateDecision({ runRoot, runId: round.runId, gateId: round.resultingGateId })
+  ]);
+  return (
+    source.status === "ok" &&
+    resulting.status === "ok" &&
+    record.event.substantiveProgress ===
+      hasSubstantiveGateProgress(source.decision.semanticSnapshot, resulting.decision.semanticSnapshot)
+  );
+}
+
+function roundFieldsAreJustified(
+  round: RepairControlRoundRecord,
+  transitions: RepairControlTransitionRecord[]
+): boolean {
+  const packetIds = new Set<string>();
+  const deliveryIds = new Set<string>();
+  const resultIds = new Set<string>();
+  const reconciliationIds = new Set<string>();
+  const resultingGateIds = new Set<string>();
+  const resultingDecisionIds = new Set<string>();
+  const collectState = (state: RepairControlState) => {
+    if (
+      state.kind === "delivery_ready" ||
+      state.kind === "waiting_for_result" ||
+      (state.kind === "approval_required" && state.reason === "before_delivery")
+    ) {
+      packetIds.add(state.repairPacketId);
+    }
+    if (state.kind === "waiting_for_result") deliveryIds.add(state.deliveryId);
+    if (state.kind === "reconciliation_required") resultIds.add(state.repairResultRecordId);
+    if (state.kind === "completion_candidate") {
+      resultingGateIds.add(state.gateId);
+      resultingDecisionIds.add(state.gateDecisionId);
+    }
+  };
+  for (const transition of transitions) {
+    collectState(transition.previousState);
+    collectState(transition.nextState);
+    const event = transition.event;
+    if (event.type === "repair_prepared" || event.type === "delivery_settled") {
+      packetIds.add(event.repairPacketId);
+    }
+    if (event.type === "delivery_settled") deliveryIds.add(event.deliveryId);
+    if (event.type === "repair_result_accepted") resultIds.add(event.repairResultRecordId);
+    if (event.type === "reconciliation_settled") {
+      reconciliationIds.add(event.reconciliationId);
+      if (event.gateId !== null) resultingGateIds.add(event.gateId);
+      if (event.gateDecisionId !== null) resultingDecisionIds.add(event.gateDecisionId);
+    }
+    for (const intent of transition.actionIntents) {
+      if (intent.type === "send_repair") packetIds.add(intent.repairPacketId);
+      if (intent.type === "wait_for_result") deliveryIds.add(intent.deliveryId);
+      if (intent.type === "reconcile_result") resultIds.add(intent.repairResultRecordId);
+    }
+  }
+  const absentOrReferenced = (value: string | null, references: Set<string>) =>
+    value === null || references.has(value);
+  const reconciliationJustified = absentOrReferenced(
+    round.reconciliationId,
+    reconciliationIds
+  );
+  return (
+    absentOrReferenced(round.repairPacketId, packetIds) &&
+    absentOrReferenced(round.deliveryId, deliveryIds) &&
+    absentOrReferenced(round.repairResultRecordId, resultIds) &&
+    reconciliationJustified &&
+    absentOrReferenced(round.resultingGateId, resultingGateIds) &&
+    absentOrReferenced(round.resultingGateDecisionId, resultingDecisionIds) &&
+    (round.repairRoundId === null ||
+      (round.repairPacketId !== null &&
+        packetIds.has(round.repairPacketId) &&
+        round.deliveryId !== null &&
+        deliveryIds.has(round.deliveryId))) &&
+    (round.workspaceDeltaContextHash === null || reconciliationJustified) &&
+    ((round.verificationDurationDeltaMs === 0 && round.storageDeltaBytes === 0) ||
+      (round.reconciliationId !== null && reconciliationIds.has(round.reconciliationId)))
+  );
 }
 
 function loopRoot(runRoot: string, loopId: string): string {
@@ -90,6 +331,10 @@ function loopRoot(runRoot: string, loopId: string): string {
 
 function loopPath(runRoot: string, loopId: string): string {
   return resolveContainedRecordPath(runRoot, "repair-control", loopId, "loop.json");
+}
+
+function headPath(runRoot: string, loopId: string): string {
+  return resolveContainedRecordPath(runRoot, "repair-control", loopId, "head.json");
 }
 
 function roundPath(runRoot: string, loopId: string, roundStorageId: string): string {
@@ -177,6 +422,137 @@ export async function storeRepairControlLoopDefinition(input: {
   });
 }
 
+export async function storeRepairControlCommittedHead(input: {
+  runRoot: string;
+  record: RepairControlCommittedHead;
+  expectedHeadHash: string | null;
+}): Promise<StoreResult<RepairControlCommittedHead>> {
+  let record: RepairControlCommittedHead;
+  try {
+    record = validateRepairControlCommittedHead(input.record);
+  } catch (error) {
+    return { status: "failed", reason: "committed_head_invalid", message: String(error) };
+  }
+  const loop = await readContainedValidatedJsonFile(
+    input.runRoot,
+    loopPath(input.runRoot, record.loopId),
+    validateRepairControlLoopDefinition
+  );
+  if (loop.status !== "ok" || loop.value.runId !== record.runId) {
+    return {
+      status: "failed",
+      reason: "committed_head_loop_invalid",
+      message: loop.status === "invalid" ? loop.message : "committed head loop is missing"
+    };
+  }
+  if (record.latestCommittedSequence === 0) {
+    const firstRound = await readContainedValidatedJsonFile(
+      input.runRoot,
+      roundPath(input.runRoot, record.loopId, deriveRoundStorageId(record.loopId, 1)),
+      validateRepairControlRoundRecord
+    );
+    if (firstRound.status !== "ok") {
+      return {
+        status: "failed",
+        reason: "committed_head_round_invalid",
+        message: "sequence-zero committed head requires the initial durable round"
+      };
+    }
+    const initialState: RepairControlState = {
+      kind: "initialized",
+      loopId: record.loopId,
+      roundStorageId: firstRound.value.roundStorageId,
+      roundNumber: 1,
+      gateId: loop.value.initialGateId,
+      gateDecisionId: loop.value.initialGateDecisionId
+    };
+    if (
+      record.latestStateId !== deriveRepairControlStateId(initialState) ||
+      record.latestCountersHash !== deriveRepairControlCountersHash(EMPTY_REPAIR_CONTROL_COUNTERS)
+    ) {
+      return {
+        status: "failed",
+        reason: "committed_head_binding_invalid",
+        message: "sequence-zero committed head is not bound to the initial state and counters"
+      };
+    }
+  } else {
+    const transition = await readContainedValidatedJsonFile(
+      input.runRoot,
+      transitionPath(input.runRoot, record.loopId, record.latestCommittedSequence),
+      validateRepairControlTransitionRecord
+    );
+    if (
+      transition.status !== "ok" ||
+      transition.value.transitionHash !== record.latestTransitionHash ||
+      transition.value.nextStateId !== record.latestStateId ||
+      deriveRepairControlCountersHash(transition.value.counters) !== record.latestCountersHash
+    ) {
+      return {
+        status: "failed",
+        reason: "committed_head_binding_invalid",
+        message: "committed head does not match its final transition"
+      };
+    }
+  }
+  const path = headPath(input.runRoot, record.loopId);
+  const existing = await readContainedValidatedJsonFile(
+    input.runRoot,
+    path,
+    validateRepairControlCommittedHead
+  );
+  if (existing.status === "ok") {
+    if (JSON.stringify(existing.value) === JSON.stringify(record)) {
+      return { status: "ok", record: existing.value, path, reused: true };
+    }
+    if (
+      input.expectedHeadHash !== existing.value.headHash ||
+      record.latestCommittedSequence !== existing.value.latestCommittedSequence + 1
+    ) {
+      return {
+        status: "failed",
+        reason: "committed_head_conflict",
+        message: "committed head update is stale, conflicting, or non-monotonic"
+      };
+    }
+    await writeContainedJsonFileAtomic(input.runRoot, path, record);
+    const confirmed = await readContainedValidatedJsonFile(
+      input.runRoot,
+      path,
+      validateRepairControlCommittedHead
+    );
+    if (confirmed.status !== "ok" || confirmed.value.headHash !== record.headHash) {
+      return {
+        status: "failed",
+        reason: "committed_head_update_unconfirmed",
+        message: "committed head update could not be confirmed"
+      };
+    }
+    return { status: "ok", record: confirmed.value, path, reused: false };
+  }
+  if (existing.status === "invalid" || input.expectedHeadHash !== null) {
+    return {
+      status: "failed",
+      reason: "committed_head_conflict",
+      message: existing.status === "invalid" ? existing.message : "committed head is missing"
+    };
+  }
+  if (record.latestCommittedSequence !== 0) {
+    return {
+      status: "failed",
+      reason: "committed_head_conflict",
+      message: "first committed head must represent sequence zero"
+    };
+  }
+  return storeImmutable({
+    runRoot: input.runRoot,
+    path,
+    record,
+    validate: validateRepairControlCommittedHead,
+    conflictReason: "committed_head_conflict"
+  });
+}
+
 function monotonicRoundUpdate(
   previous: RepairControlRoundRecord,
   next: RepairControlRoundRecord
@@ -188,6 +564,8 @@ function monotonicRoundUpdate(
     "roundNumber",
     "sourceGateId",
     "sourceGateDecisionId",
+    "sourceGateEquivalenceFingerprint",
+    "sourceSubstantiveProgressFingerprint",
     "createdAt",
     "proofEvidence",
     "proofTruth",
@@ -202,15 +580,15 @@ function monotonicRoundUpdate(
     "reconciliationId",
     "resultingGateId",
     "resultingGateDecisionId",
-    "noProgressFingerprint"
+    "resultingGateEquivalenceFingerprint",
+    "resultingSubstantiveProgressFingerprint",
+    "workspaceDeltaContextHash"
   ] as const;
   if (bindings.some((key) => previous[key] !== null && previous[key] !== next[key])) return false;
   if (
-    previous.noProgressInput !== null &&
-    JSON.stringify(previous.noProgressInput) !== JSON.stringify(next.noProgressInput)
-  ) {
-    return false;
-  }
+    next.verificationDurationDeltaMs < previous.verificationDurationDeltaMs ||
+    next.storageDeltaBytes < previous.storageDeltaBytes
+  ) return false;
   return true;
 }
 
@@ -314,6 +692,50 @@ export async function storeRepairControlTransitionRecord(input: {
       message: loop.status === "invalid" ? loop.message : "transition loop definition is missing"
     };
   }
+  const head = await readContainedValidatedJsonFile(
+    input.runRoot,
+    headPath(input.runRoot, record.loopId),
+    validateRepairControlCommittedHead
+  );
+  if (head.status !== "ok") {
+    return {
+      status: "failed",
+      reason: "committed_head_invalid",
+      message: head.status === "invalid" ? head.message : "committed head is missing"
+    };
+  }
+  let committedExisting: RepairControlTransitionRecord | null = null;
+  if (head.value.latestCommittedSequence === record.sequence) {
+    const existing = await readContainedValidatedJsonFile(
+      input.runRoot,
+      transitionPath(input.runRoot, record.loopId, record.sequence),
+      validateRepairControlTransitionRecord
+    );
+    if (
+      existing.status === "ok" &&
+      JSON.stringify(existing.value) === JSON.stringify(record) &&
+      head.value.latestTransitionHash === record.transitionHash &&
+      head.value.latestStateId === record.nextStateId &&
+      head.value.latestCountersHash === deriveRepairControlCountersHash(record.counters)
+    ) {
+      committedExisting = existing.value;
+    } else {
+      return {
+        status: "failed",
+        reason: "transition_record_conflict",
+        message: "committed sequence conflicts with the requested transition"
+      };
+    }
+  } else if (
+    head.value.latestCommittedSequence !== record.sequence - 1 ||
+    head.value.latestStateId !== record.previousStateId
+  ) {
+    return {
+      status: "failed",
+      reason: "committed_head_conflict",
+      message: "transition append does not extend the current committed head"
+    };
+  }
   const referencedRoundIds = [
     record.previousState.roundStorageId,
     record.nextState.roundStorageId,
@@ -337,15 +759,7 @@ export async function storeRepairControlTransitionRecord(input: {
     if (binding.status !== "ok") return binding;
     referencedRounds.push(loaded.value);
   }
-  if (
-    !stateRoundMatches(record.previousState, referencedRounds) ||
-    !stateRoundMatches(record.nextState, referencedRounds) ||
-    record.actionIntents.some(
-      (intent) =>
-        intent.loopId !== record.loopId ||
-        !referencedRounds.some((round) => round.roundStorageId === intent.roundStorageId)
-    )
-  ) {
+  if (!(await transitionRoundBindingsMatch(input.runRoot, record, referencedRounds))) {
     return {
       status: "failed",
       reason: "transition_round_binding_invalid",
@@ -383,6 +797,16 @@ export async function storeRepairControlTransitionRecord(input: {
     }
     priorCounters = prior.value.counters;
   }
+  if (
+    committedExisting === null &&
+    head.value.latestCountersHash !== deriveRepairControlCountersHash(priorCounters)
+  ) {
+    return {
+      status: "failed",
+      reason: "committed_head_binding_invalid",
+      message: "committed head counters do not match the prior transition"
+    };
+  }
   const replayed = transitionRepairControl({
     state: record.previousState,
     event: record.event,
@@ -396,13 +820,44 @@ export async function storeRepairControlTransitionRecord(input: {
       message: "transition record differs from pure transition output"
     };
   }
-  return storeImmutable({
+  if (committedExisting !== null) {
+    return {
+      status: "ok",
+      record: committedExisting,
+      path: transitionPath(input.runRoot, record.loopId, record.sequence),
+      reused: true
+    };
+  }
+  const stored = await storeImmutable({
     runRoot: input.runRoot,
     path: transitionPath(input.runRoot, record.loopId, record.sequence),
     record,
     validate: validateRepairControlTransitionRecord,
     conflictReason: "transition_record_conflict"
   });
+  if (stored.status !== "ok") return stored;
+  const nextHead = createRepairControlCommittedHead({
+    loopId: record.loopId,
+    runId: record.runId,
+    latestCommittedSequence: record.sequence,
+    latestTransitionHash: record.transitionHash,
+    state: record.nextState,
+    counters: record.counters,
+    updatedAt: record.createdAt
+  });
+  const committed = await storeRepairControlCommittedHead({
+    runRoot: input.runRoot,
+    record: nextHead,
+    expectedHeadHash: head.value.headHash
+  });
+  if (committed.status !== "ok") {
+    return {
+      status: "failed",
+      reason: committed.reason,
+      message: committed.message
+    };
+  }
+  return stored;
 }
 
 async function readDirectoryFiles(
@@ -456,6 +911,18 @@ async function validateRoundBindings(input: {
       message: "round source Gate decision identity changed"
     };
   }
+  if (
+    sourceDecision.decision.equivalenceFingerprint !==
+      input.record.sourceGateEquivalenceFingerprint ||
+    sourceDecision.decision.substantiveProgressFingerprint !==
+      input.record.sourceSubstantiveProgressFingerprint
+  ) {
+    return {
+      status: "failed",
+      reason: "gate_semantic_binding_mismatch",
+      message: "round source Gate semantic fingerprints changed"
+    };
+  }
   let resultingDecision: TrustedGateDecision | null = null;
   if (input.record.resultingGateId !== null) {
     const resulting = await deriveTrustedGateDecision({
@@ -472,6 +939,23 @@ async function validateRoundBindings(input: {
       };
     }
     resultingDecision = resulting.decision;
+    if (
+      resulting.decision.equivalenceFingerprint !==
+        input.record.resultingGateEquivalenceFingerprint ||
+      resulting.decision.substantiveProgressFingerprint !==
+        input.record.resultingSubstantiveProgressFingerprint ||
+      input.record.workspaceDeltaContextHash !==
+        deriveWorkspaceDeltaContextHash({
+          source: sourceDecision.decision.workspaceRevision,
+          resulting: resulting.decision.workspaceRevision
+        })
+    ) {
+      return {
+        status: "failed",
+        reason: "gate_semantic_binding_mismatch",
+        message: "round resulting Gate semantic or workspace context binding changed"
+      };
+    }
   }
   if (resultingDecision !== null && input.record.reconciliationId === null) {
     return {
@@ -480,32 +964,15 @@ async function validateRoundBindings(input: {
       message: "resulting Gate binding requires a canonical reconciliation record"
     };
   }
-  if (input.record.noProgressInput !== null) {
-    const expected = resultingDecision?.identityInput;
-    const failedVerificationCommandIds = expected
-      ? [...new Set(
-          expected.verificationOutcomes
-            .filter((outcome) => outcome.exitCode !== 0)
-            .map((outcome) => outcome.commandId)
-        )].sort((a, b) => a.localeCompare(b))
-      : [];
-    if (
-      !expected ||
-      input.record.noProgressInput.gateDecisionId !== resultingDecision?.decisionId ||
-      input.record.noProgressInput.gateStatus !== expected.status ||
-      JSON.stringify(input.record.noProgressInput.openObligationIds) !==
-        JSON.stringify(expected.openObligationIds) ||
-      JSON.stringify(input.record.noProgressInput.missingEvidenceIds) !==
-        JSON.stringify(expected.missingEvidenceIds) ||
-      JSON.stringify(input.record.noProgressInput.failedVerificationCommandIds) !==
-        JSON.stringify(failedVerificationCommandIds)
-    ) {
-      return {
-        status: "failed",
-        reason: "no_progress_binding_invalid",
-        message: "no-progress input is not bound to the resulting trusted Gate decision"
-      };
-    }
+  if (
+    input.record.reconciliationId === null &&
+    (input.record.verificationDurationDeltaMs !== 0 || input.record.storageDeltaBytes !== 0)
+  ) {
+    return {
+      status: "failed",
+      reason: "round_accounting_binding_invalid",
+      message: "round accounting deltas require a canonical reconciliation record"
+    };
   }
   if (input.record.repairPacketId === null) {
     if (
@@ -634,6 +1101,37 @@ async function validateRoundBindings(input: {
         message: "round reconciliation binding is invalid"
       };
     }
+    const verification = await loadStoredVerificationResults(
+      input.runRoot,
+      input.record.runId,
+      { pointerValidation: "metadata" }
+    );
+    if (verification.status !== "ok") return verification;
+    const selected = reconciliation.bound.record.verificationRecordIds.map((recordId) =>
+      verification.records.find((entry) => entry.meta.recordId === recordId)
+    );
+    if (selected.some((entry) => entry === undefined)) {
+      return {
+        status: "failed",
+        reason: "round_accounting_binding_invalid",
+        message: "reconciliation verification accounting source is missing"
+      };
+    }
+    const verificationDurationDeltaMs = selected.reduce(
+      (total, entry) => total + entry!.packet.durationMs,
+      0
+    );
+    const storageDeltaBytes = (await stat(reconciliation.bound.path)).size;
+    if (
+      input.record.verificationDurationDeltaMs !== verificationDurationDeltaMs ||
+      input.record.storageDeltaBytes !== storageDeltaBytes
+    ) {
+      return {
+        status: "failed",
+        reason: "round_accounting_binding_invalid",
+        message: "round duration or storage delta does not match canonical reconciliation data"
+      };
+    }
   }
   return { status: "ok" };
 }
@@ -657,11 +1155,18 @@ export async function restoreRepairControlLoop(input: {
   const root = loopRoot(input.runRoot, input.loopId);
   const rootEntries = await readDirectoryFiles(input.runRoot, root, ["rounds", "transitions"]);
   if (rootEntries.status !== "ok") return rootEntries;
-  if (JSON.stringify(rootEntries.files) !== JSON.stringify(["loop.json"])) {
+  if (!rootEntries.files.includes("head.json")) {
+    return {
+      status: "failed",
+      reason: "committed_head_missing",
+      message: "repair control loop committed head is missing"
+    };
+  }
+  if (JSON.stringify(rootEntries.files) !== JSON.stringify(["head.json", "loop.json"])) {
     return {
       status: "failed",
       reason: "repair_control_layout_invalid",
-      message: "loop directory must contain exactly loop.json and bounded record directories"
+      message: "loop directory must contain exactly head.json, loop.json, and bounded record directories"
     };
   }
   const loopRead = await readContainedValidatedJsonFile(
@@ -736,6 +1241,20 @@ export async function restoreRepairControlLoop(input: {
         message: "round numbers are not continuous"
       };
     }
+    if (index > 0) {
+      const prior = rounds[index - 1]!;
+      const current = rounds[index]!;
+      if (
+        prior.resultingGateId !== current.sourceGateId ||
+        prior.resultingGateDecisionId !== current.sourceGateDecisionId
+      ) {
+        return {
+          status: "failed",
+          reason: "round_sequence_invalid",
+          message: "round source Gate does not continue the prior resulting Gate"
+        };
+      }
+    }
   }
   const firstRound = rounds[0];
   if (
@@ -757,11 +1276,36 @@ export async function restoreRepairControlLoop(input: {
     gateId: definition.initialGateId,
     gateDecisionId: definition.initialGateDecisionId
   };
+  const headRead = await readContainedValidatedJsonFile(
+    input.runRoot,
+    headPath(input.runRoot, input.loopId),
+    validateRepairControlCommittedHead
+  );
+  if (
+    headRead.status !== "ok" ||
+    headRead.value.loopId !== input.loopId ||
+    headRead.value.runId !== input.runId
+  ) {
+    return {
+      status: "failed",
+      reason: "committed_head_invalid",
+      message: headRead.status === "invalid" ? headRead.message : "committed head is missing"
+    };
+  }
+  const head = headRead.value;
 
   const transitionDirectory = resolveContainedRecordPath(root, "transitions");
   const transitionFiles = await readDirectoryFiles(input.runRoot, transitionDirectory);
   if (transitionFiles.status !== "ok") return transitionFiles;
+  if (transitionFiles.files.length !== head.latestCommittedSequence) {
+    return {
+      status: "failed",
+      reason: "committed_head_history_mismatch",
+      message: "committed head sequence does not match stored transition history"
+    };
+  }
   const transitions: RepairControlTransitionRecord[] = [];
+  const referencedRoundIds = new Set<string>([firstRound.roundStorageId]);
   let currentState: RepairControlTransitionRecord["previousState"] | null = null;
   let counters = { ...EMPTY_REPAIR_CONTROL_COUNTERS };
   for (let index = 0; index < transitionFiles.files.length; index += 1) {
@@ -789,6 +1333,9 @@ export async function restoreRepairControlLoop(input: {
       };
     }
     const record = read.value;
+    referencedRoundIds.add(record.previousState.roundStorageId);
+    referencedRoundIds.add(record.nextState.roundStorageId);
+    for (const intent of record.actionIntents) referencedRoundIds.add(intent.roundStorageId);
     if (
       record.sequence !== expectedSequence ||
       record.loopId !== input.loopId ||
@@ -800,15 +1347,7 @@ export async function restoreRepairControlLoop(input: {
         message: "transition record identity is inconsistent"
       };
     }
-    if (
-      !stateRoundMatches(record.previousState, rounds) ||
-      !stateRoundMatches(record.nextState, rounds) ||
-      record.actionIntents.some(
-        (intent) =>
-          intent.loopId !== input.loopId ||
-          !rounds.some((round) => round.roundStorageId === intent.roundStorageId)
-      )
-    ) {
+    if (!(await transitionRoundBindingsMatch(input.runRoot, record, rounds))) {
       return {
         status: "failed",
         reason: "transition_round_binding_invalid",
@@ -853,8 +1392,40 @@ export async function restoreRepairControlLoop(input: {
     currentState = record.nextState;
     counters = record.counters;
   }
+  const finalState = currentState ?? initializedState;
+  if (
+    rounds.some((round) => !referencedRoundIds.has(round.roundStorageId)) ||
+    [...referencedRoundIds].some(
+      (roundStorageId) => !rounds.some((round) => round.roundStorageId === roundStorageId)
+    )
+  ) {
+    return {
+      status: "failed",
+      reason: "round_reachability_invalid",
+      message: "durable rounds must be exactly those referenced by committed history"
+    };
+  }
+  if (rounds.some((round) => !roundFieldsAreJustified(round, transitions))) {
+    return {
+      status: "failed",
+      reason: "round_reachability_invalid",
+      message: "durable round fields must be justified by committed transition history"
+    };
+  }
+  const finalTransition = transitions.at(-1) ?? null;
+  if (
+    head.latestStateId !== deriveRepairControlStateId(finalState) ||
+    head.latestCountersHash !== deriveRepairControlCountersHash(counters) ||
+    head.latestTransitionHash !== (finalTransition?.transitionHash ?? null)
+  ) {
+    return {
+      status: "failed",
+      reason: "committed_head_history_mismatch",
+      message: "committed head does not match replayed state, counters, or final transition"
+    };
+  }
   let totalBytes = 0;
-  for (const file of [loopPath(input.runRoot, input.loopId), ...roundFiles.files.map((name) => resolveContainedRecordPath(roundDirectory, name)), ...transitionFiles.files.map((name) => resolveContainedRecordPath(transitionDirectory, name))]) {
+  for (const file of [loopPath(input.runRoot, input.loopId), headPath(input.runRoot, input.loopId), ...roundFiles.files.map((name) => resolveContainedRecordPath(roundDirectory, name)), ...transitionFiles.files.map((name) => resolveContainedRecordPath(transitionDirectory, name))]) {
     totalBytes += (await stat(file)).size;
   }
   if (totalBytes > definition.policy.maximumStorageBytes) {
@@ -870,7 +1441,7 @@ export async function restoreRepairControlLoop(input: {
       definition,
       rounds,
       transitions,
-      state: currentState ?? initializedState,
+      state: finalState,
       counters
     }
   };

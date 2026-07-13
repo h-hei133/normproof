@@ -11,21 +11,21 @@ import {
   requireStringArray
 } from "../../contracts/v2/common.js";
 import {
-  deriveNoProgressFingerprint,
   deriveRepairControlLoopId,
   deriveRoundStorageId,
-  hashRepairControlValue,
-  type NoProgressFingerprintInput
+  hashRepairControlValue
 } from "./identity.js";
 import {
   REPAIR_CONTROL_STOP_REASONS,
   validateRepairControlActionIntent,
   validateRepairControlCounters,
   validateRepairControlEvent,
+  validateRepairControlOutcomes,
   validateRepairControlState,
   type RepairControlActionIntent,
   type RepairControlCounters,
   type RepairControlEvent,
+  type RepairControlOutcomes,
   type RepairControlState,
   type RepairControlStopReason
 } from "./model.js";
@@ -55,6 +55,8 @@ export type RepairControlRoundRecord = {
   roundNumber: number;
   sourceGateId: string;
   sourceGateDecisionId: string;
+  sourceGateEquivalenceFingerprint: string;
+  sourceSubstantiveProgressFingerprint: string;
   repairRoundId: string | null;
   repairPacketId: string | null;
   deliveryId: string | null;
@@ -62,8 +64,11 @@ export type RepairControlRoundRecord = {
   reconciliationId: string | null;
   resultingGateId: string | null;
   resultingGateDecisionId: string | null;
-  noProgressInput: NoProgressFingerprintInput | null;
-  noProgressFingerprint: string | null;
+  resultingGateEquivalenceFingerprint: string | null;
+  resultingSubstantiveProgressFingerprint: string | null;
+  workspaceDeltaContextHash: string | null;
+  verificationDurationDeltaMs: number;
+  storageDeltaBytes: number;
   createdAt: string;
   proofEvidence: false;
   proofTruth: false;
@@ -81,10 +86,25 @@ export type RepairControlTransitionRecord = {
   nextStateId: string;
   nextState: RepairControlState;
   actionIntents: RepairControlActionIntent[];
+  outcomes: RepairControlOutcomes;
   counters: RepairControlCounters;
   stopReason: RepairControlStopReason | null;
   transitionHash: string;
   createdAt: string;
+  proofEvidence: false;
+  proofTruth: false;
+  finalizationAllowed: false;
+};
+
+export type RepairControlCommittedHead = {
+  loopId: string;
+  runId: string;
+  latestCommittedSequence: number;
+  latestTransitionHash: string | null;
+  latestStateId: string;
+  latestCountersHash: string;
+  updatedAt: string;
+  headHash: string;
   proofEvidence: false;
   proofTruth: false;
   finalizationAllowed: false;
@@ -171,17 +191,6 @@ export function createRepairControlLoopDefinition(input: {
   });
 }
 
-const NO_PROGRESS_KEYS = new Set([
-  "openObligationIds",
-  "missingEvidenceIds",
-  "failedVerificationCommandIds",
-  "gateStatus",
-  "gateDecisionId",
-  "changedPathIds",
-  "workspaceRevisionDelta",
-  "proofGapCategories"
-]);
-
 function canonicalIds(value: unknown, label: string): string[] {
   const parsed = requireStringArray(value, label);
   for (const id of parsed) requireCompactId(id, `${label}[]`);
@@ -192,42 +201,6 @@ function canonicalIds(value: unknown, label: string): string[] {
   return canonical;
 }
 
-export function validateNoProgressFingerprintInput(value: unknown): NoProgressFingerprintInput {
-  const obj = requireObj(value, "NoProgressFingerprintInput");
-  rejectUnknown(obj, NO_PROGRESS_KEYS, "NoProgressFingerprintInput");
-  return {
-    openObligationIds: canonicalIds(
-      obj.openObligationIds,
-      "NoProgressFingerprintInput.openObligationIds"
-    ),
-    missingEvidenceIds: canonicalIds(
-      obj.missingEvidenceIds,
-      "NoProgressFingerprintInput.missingEvidenceIds"
-    ),
-    failedVerificationCommandIds: canonicalIds(
-      obj.failedVerificationCommandIds,
-      "NoProgressFingerprintInput.failedVerificationCommandIds"
-    ),
-    gateStatus: requireStr(obj.gateStatus, "NoProgressFingerprintInput.gateStatus"),
-    gateDecisionId: requireCompactId(
-      obj.gateDecisionId,
-      "NoProgressFingerprintInput.gateDecisionId"
-    ),
-    changedPathIds: canonicalIds(
-      obj.changedPathIds,
-      "NoProgressFingerprintInput.changedPathIds"
-    ),
-    workspaceRevisionDelta: requireHash(
-      obj.workspaceRevisionDelta,
-      "NoProgressFingerprintInput.workspaceRevisionDelta"
-    ),
-    proofGapCategories: canonicalIds(
-      obj.proofGapCategories,
-      "NoProgressFingerprintInput.proofGapCategories"
-    )
-  };
-}
-
 const ROUND_KEYS = new Set([
   "roundStorageId",
   "loopId",
@@ -235,6 +208,8 @@ const ROUND_KEYS = new Set([
   "roundNumber",
   "sourceGateId",
   "sourceGateDecisionId",
+  "sourceGateEquivalenceFingerprint",
+  "sourceSubstantiveProgressFingerprint",
   "repairRoundId",
   "repairPacketId",
   "deliveryId",
@@ -242,8 +217,11 @@ const ROUND_KEYS = new Set([
   "reconciliationId",
   "resultingGateId",
   "resultingGateDecisionId",
-  "noProgressInput",
-  "noProgressFingerprint",
+  "resultingGateEquivalenceFingerprint",
+  "resultingSubstantiveProgressFingerprint",
+  "workspaceDeltaContextHash",
+  "verificationDurationDeltaMs",
+  "storageDeltaBytes",
   "createdAt",
   "proofEvidence",
   "proofTruth",
@@ -260,21 +238,6 @@ export function validateRepairControlRoundRecord(value: unknown): RepairControlR
   rejectUnknown(obj, ROUND_KEYS, "RepairControlRoundRecord");
   const roundNumber = requireInt(obj.roundNumber, "RepairControlRoundRecord.roundNumber");
   if (roundNumber <= 0) throw new Error("repair control round number must be positive");
-  const noProgressInput =
-    obj.noProgressInput === null ? null : validateNoProgressFingerprintInput(obj.noProgressInput);
-  const noProgressFingerprint = nullableId(
-    obj.noProgressFingerprint,
-    "RepairControlRoundRecord.noProgressFingerprint"
-  );
-  if ((noProgressInput === null) !== (noProgressFingerprint === null)) {
-    throw new Error("no-progress input and fingerprint must be both present or both null");
-  }
-  if (
-    noProgressInput !== null &&
-    noProgressFingerprint !== deriveNoProgressFingerprint(noProgressInput)
-  ) {
-    throw new Error("no-progress fingerprint mismatch");
-  }
   const record: RepairControlRoundRecord = {
     roundStorageId: requireCompactId(
       obj.roundStorageId,
@@ -287,6 +250,14 @@ export function validateRepairControlRoundRecord(value: unknown): RepairControlR
     sourceGateDecisionId: requireCompactId(
       obj.sourceGateDecisionId,
       "RepairControlRoundRecord.sourceGateDecisionId"
+    ),
+    sourceGateEquivalenceFingerprint: requireCompactId(
+      obj.sourceGateEquivalenceFingerprint,
+      "RepairControlRoundRecord.sourceGateEquivalenceFingerprint"
+    ),
+    sourceSubstantiveProgressFingerprint: requireCompactId(
+      obj.sourceSubstantiveProgressFingerprint,
+      "RepairControlRoundRecord.sourceSubstantiveProgressFingerprint"
     ),
     repairRoundId: nullableId(obj.repairRoundId, "RepairControlRoundRecord.repairRoundId"),
     repairPacketId: nullableId(obj.repairPacketId, "RepairControlRoundRecord.repairPacketId"),
@@ -307,8 +278,29 @@ export function validateRepairControlRoundRecord(value: unknown): RepairControlR
       obj.resultingGateDecisionId,
       "RepairControlRoundRecord.resultingGateDecisionId"
     ),
-    noProgressInput,
-    noProgressFingerprint,
+    resultingGateEquivalenceFingerprint: nullableId(
+      obj.resultingGateEquivalenceFingerprint,
+      "RepairControlRoundRecord.resultingGateEquivalenceFingerprint"
+    ),
+    resultingSubstantiveProgressFingerprint: nullableId(
+      obj.resultingSubstantiveProgressFingerprint,
+      "RepairControlRoundRecord.resultingSubstantiveProgressFingerprint"
+    ),
+    workspaceDeltaContextHash:
+      obj.workspaceDeltaContextHash === null
+        ? null
+        : requireHash(
+            obj.workspaceDeltaContextHash,
+            "RepairControlRoundRecord.workspaceDeltaContextHash"
+          ),
+    verificationDurationDeltaMs: requireInt(
+      obj.verificationDurationDeltaMs,
+      "RepairControlRoundRecord.verificationDurationDeltaMs"
+    ),
+    storageDeltaBytes: requireInt(
+      obj.storageDeltaBytes,
+      "RepairControlRoundRecord.storageDeltaBytes"
+    ),
     createdAt: requireIsoTimestamp(obj.createdAt, "RepairControlRoundRecord.createdAt"),
     proofEvidence: requireFalse(obj.proofEvidence, "RepairControlRoundRecord.proofEvidence"),
     proofTruth: requireFalse(obj.proofTruth, "RepairControlRoundRecord.proofTruth"),
@@ -322,6 +314,19 @@ export function validateRepairControlRoundRecord(value: unknown): RepairControlR
   }
   if ((record.resultingGateId === null) !== (record.resultingGateDecisionId === null)) {
     throw new Error("resulting Gate identities must be both present or both null");
+  }
+  const resultingSemanticFields = [
+    record.resultingGateId,
+    record.resultingGateDecisionId,
+    record.resultingGateEquivalenceFingerprint,
+    record.resultingSubstantiveProgressFingerprint,
+    record.workspaceDeltaContextHash
+  ];
+  if (resultingSemanticFields.some((value) => value === null) && resultingSemanticFields.some((value) => value !== null)) {
+    throw new Error("resulting Gate semantic bindings must be all present or all null");
+  }
+  if (record.verificationDurationDeltaMs < 0 || record.storageDeltaBytes < 0) {
+    throw new Error("round duration and storage deltas must be non-negative");
   }
   return record;
 }
@@ -337,6 +342,7 @@ const TRANSITION_KEYS = new Set([
   "nextStateId",
   "nextState",
   "actionIntents",
+  "outcomes",
   "counters",
   "stopReason",
   "transitionHash",
@@ -354,6 +360,108 @@ export function deriveRepairControlEventId(event: RepairControlEvent): string {
   return `repair_event_${hashRepairControlValue(validateRepairControlEvent(event))}`;
 }
 
+export function deriveRepairControlCountersHash(counters: RepairControlCounters): string {
+  return hashRepairControlValue(validateRepairControlCounters(counters));
+}
+
+const HEAD_KEYS = new Set([
+  "loopId",
+  "runId",
+  "latestCommittedSequence",
+  "latestTransitionHash",
+  "latestStateId",
+  "latestCountersHash",
+  "updatedAt",
+  "headHash",
+  "proofEvidence",
+  "proofTruth",
+  "finalizationAllowed"
+]);
+
+function committedHeadHashMaterial(
+  record: Omit<RepairControlCommittedHead, "headHash">
+) {
+  return record;
+}
+
+export function validateRepairControlCommittedHead(
+  value: unknown
+): RepairControlCommittedHead {
+  rejectRawAndSecretCarriers(value, "RepairControlCommittedHead");
+  const obj = requireObj(value, "RepairControlCommittedHead");
+  rejectUnknown(obj, HEAD_KEYS, "RepairControlCommittedHead");
+  const latestCommittedSequence = requireInt(
+    obj.latestCommittedSequence,
+    "RepairControlCommittedHead.latestCommittedSequence"
+  );
+  if (latestCommittedSequence < 0) {
+    throw new Error("committed transition sequence must be non-negative");
+  }
+  const latestTransitionHash =
+    obj.latestTransitionHash === null
+      ? null
+      : requireHash(
+          obj.latestTransitionHash,
+          "RepairControlCommittedHead.latestTransitionHash"
+        );
+  if ((latestCommittedSequence === 0) !== (latestTransitionHash === null)) {
+    throw new Error("sequence-zero head must have no transition hash");
+  }
+  const base = {
+    loopId: requireCompactId(obj.loopId, "RepairControlCommittedHead.loopId"),
+    runId: requireCompactId(obj.runId, "RepairControlCommittedHead.runId"),
+    latestCommittedSequence,
+    latestTransitionHash,
+    latestStateId: requireCompactId(
+      obj.latestStateId,
+      "RepairControlCommittedHead.latestStateId"
+    ),
+    latestCountersHash: requireHash(
+      obj.latestCountersHash,
+      "RepairControlCommittedHead.latestCountersHash"
+    ),
+    updatedAt: requireIsoTimestamp(obj.updatedAt, "RepairControlCommittedHead.updatedAt"),
+    proofEvidence: requireFalse(obj.proofEvidence, "RepairControlCommittedHead.proofEvidence"),
+    proofTruth: requireFalse(obj.proofTruth, "RepairControlCommittedHead.proofTruth"),
+    finalizationAllowed: requireFalse(
+      obj.finalizationAllowed,
+      "RepairControlCommittedHead.finalizationAllowed"
+    )
+  };
+  const headHash = requireHash(obj.headHash, "RepairControlCommittedHead.headHash");
+  if (headHash !== hashRepairControlValue(committedHeadHashMaterial(base))) {
+    throw new Error("repair control committed head hash mismatch");
+  }
+  return { ...base, headHash };
+}
+
+export function createRepairControlCommittedHead(input: {
+  loopId: string;
+  runId: string;
+  latestCommittedSequence: number;
+  latestTransitionHash: string | null;
+  state: RepairControlState;
+  counters: RepairControlCounters;
+  updatedAt: string;
+}): RepairControlCommittedHead {
+  const base = {
+    loopId: input.loopId,
+    runId: input.runId,
+    latestCommittedSequence: input.latestCommittedSequence,
+    latestTransitionHash: input.latestTransitionHash,
+    latestStateId: deriveRepairControlStateId(input.state),
+    latestCountersHash: deriveRepairControlCountersHash(input.counters),
+    updatedAt: input.updatedAt,
+    proofEvidence: false as const,
+    proofTruth: false as const,
+    finalizationAllowed: false as const
+  };
+  return validateRepairControlCommittedHead({
+    ...base,
+    headHash: hashRepairControlValue(committedHeadHashMaterial(base))
+  });
+}
+
 function transitionHashMaterial(record: Omit<RepairControlTransitionRecord, "transitionHash">) {
   return {
     loopId: record.loopId,
@@ -366,6 +474,7 @@ function transitionHashMaterial(record: Omit<RepairControlTransitionRecord, "tra
     nextStateId: record.nextStateId,
     nextState: record.nextState,
     actionIntents: record.actionIntents,
+    outcomes: record.outcomes,
     counters: record.counters,
     stopReason: record.stopReason,
     createdAt: record.createdAt,
@@ -388,6 +497,7 @@ export function validateRepairControlTransitionRecord(
     throw new Error("RepairControlTransitionRecord.actionIntents must be an array");
   }
   const actionIntents = obj.actionIntents.map(validateRepairControlActionIntent);
+  const outcomes = validateRepairControlOutcomes(obj.outcomes);
   const stopReason =
     obj.stopReason === null
       ? null
@@ -415,6 +525,7 @@ export function validateRepairControlTransitionRecord(
     ),
     nextState,
     actionIntents,
+    outcomes,
     counters: validateRepairControlCounters(obj.counters),
     stopReason,
     createdAt: requireIsoTimestamp(obj.createdAt, "RepairControlTransitionRecord.createdAt"),
@@ -452,6 +563,7 @@ export function createRepairControlTransitionRecord(input: {
   event: RepairControlEvent;
   nextState: RepairControlState;
   actionIntents: RepairControlActionIntent[];
+  outcomes: RepairControlOutcomes;
   counters: RepairControlCounters;
   stopReason: RepairControlStopReason | null;
   createdAt: string;
@@ -460,6 +572,7 @@ export function createRepairControlTransitionRecord(input: {
   const event = validateRepairControlEvent(input.event);
   const nextState = validateRepairControlState(input.nextState);
   const actionIntents = input.actionIntents.map(validateRepairControlActionIntent);
+  const outcomes = validateRepairControlOutcomes(input.outcomes);
   const counters = validateRepairControlCounters(input.counters);
   const base = {
     loopId: requireCompactId(input.loopId, "loopId"),
@@ -472,6 +585,7 @@ export function createRepairControlTransitionRecord(input: {
     nextStateId: deriveRepairControlStateId(nextState),
     nextState,
     actionIntents,
+    outcomes,
     counters,
     stopReason: input.stopReason,
     createdAt: input.createdAt,

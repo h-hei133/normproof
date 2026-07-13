@@ -7,12 +7,24 @@ import {
   type RepairControlActionIntent,
   type RepairControlCounters,
   type RepairControlEvent,
+  type RepairControlOutcomes,
   type RepairControlState,
   type RepairControlStopReason
 } from "./model.js";
 import { validateRepairControlPolicy, type RepairControlPolicy } from "./policy.js";
 
 export type RepairControlTransitionResult =
+  | {
+      status: "ok";
+      state: RepairControlState;
+      actionIntents: RepairControlActionIntent[];
+      outcomes: RepairControlOutcomes;
+      counters: RepairControlCounters;
+      terminalReason: RepairControlStopReason | null;
+    }
+  | { status: "failed"; reason: string; message: string };
+
+type CoreTransitionResult =
   | {
       status: "ok";
       state: RepairControlState;
@@ -25,8 +37,6 @@ export type RepairControlTransitionResult =
 export function isTerminalRepairControlState(state: RepairControlState): boolean {
   return (
     state.kind === "completion_candidate" ||
-    state.kind === "blocked" ||
-    state.kind === "failed" ||
     state.kind === "stopped"
   );
 }
@@ -35,8 +45,14 @@ function stopResult(
   state: RepairControlState,
   counters: RepairControlCounters,
   reason: RepairControlStopReason
-): RepairControlTransitionResult {
-  const stopped: RepairControlState = { ...state, kind: "stopped", reason };
+): CoreTransitionResult {
+  const stopped: RepairControlState = {
+    kind: "stopped",
+    loopId: state.loopId,
+    roundStorageId: state.roundStorageId,
+    roundNumber: state.roundNumber,
+    reason
+  };
   return {
     status: "ok",
     state: stopped,
@@ -57,11 +73,19 @@ function stopResult(
 function invalidTransition(
   state: RepairControlState,
   event: RepairControlEvent
-): RepairControlTransitionResult {
+): CoreTransitionResult {
   return {
     status: "failed",
     reason: "invalid_transition",
     message: `event ${event.type} is invalid for state ${state.kind}`
+  };
+}
+
+function counterRollback(field: string): CoreTransitionResult {
+  return {
+    status: "failed",
+    reason: "counter_rollback",
+    message: `${field} must not decrease`
   };
 }
 
@@ -74,7 +98,7 @@ function applyGlobalEvent(
   event: RepairControlEvent,
   counters: RepairControlCounters,
   policy: RepairControlPolicy
-): RepairControlTransitionResult | null {
+): CoreTransitionResult | null {
   switch (event.type) {
     case "stop_requested":
       return stopResult(state, counters, "operator_stopped");
@@ -83,18 +107,23 @@ function applyGlobalEvent(
     case "durable_state_invalid":
       return stopResult(state, counters, "durable_state_invalid");
     case "elapsed_bound_reached": {
+      if (event.elapsedMs < counters.elapsedMs) return counterRollback("elapsedMs");
       const next = { ...counters, elapsedMs: event.elapsedMs };
       return event.elapsedMs >= policy.maximumElapsedMs
         ? stopResult(state, next, "maximum_elapsed_time_reached")
         : { status: "ok", state, actionIntents: [], counters: next, terminalReason: null };
     }
     case "verification_time_bound_reached": {
+      if (event.verificationDurationMs < counters.verificationDurationMs) {
+        return counterRollback("verificationDurationMs");
+      }
       const next = { ...counters, verificationDurationMs: event.verificationDurationMs };
       return event.verificationDurationMs >= policy.maximumVerificationDurationMs
         ? stopResult(state, next, "maximum_verification_time_reached")
         : { status: "ok", state, actionIntents: [], counters: next, terminalReason: null };
     }
     case "storage_bound_reached": {
+      if (event.storageBytes < counters.storageBytes) return counterRollback("storageBytes");
       const next = { ...counters, storageBytes: event.storageBytes };
       return event.storageBytes >= policy.maximumStorageBytes
         ? stopResult(state, next, "storage_budget_reached")
@@ -105,12 +134,12 @@ function applyGlobalEvent(
   }
 }
 
-export function transitionRepairControl(input: {
+function transitionRepairControlCore(input: {
   state: RepairControlState;
   event: RepairControlEvent;
   policy: RepairControlPolicy;
   counters: RepairControlCounters;
-}): RepairControlTransitionResult {
+}): CoreTransitionResult {
   let state: RepairControlState;
   let event: RepairControlEvent;
   let policy: RepairControlPolicy;
@@ -177,19 +206,13 @@ export function transitionRepairControl(input: {
             sourceGateDecisionId: state.gateDecisionId
           }
         ],
-        counters: { ...counters, latestGateDecisionId: state.gateDecisionId },
+        counters,
         terminalReason: null
       };
     }
     case "needs_repair": {
-      if (event.type === "delivery_settled") {
-        if (state.repairPacketId === null || event.repairPacketId !== state.repairPacketId) {
-          return invalidTransition(state, event);
-        }
-        return settleDelivery(state, event, counters);
-      }
       if (event.type === "approval_requested") {
-        if (event.boundary !== "before_repair" || state.repairPacketId !== null) {
+        if (event.boundary !== "before_repair") {
           return invalidTransition(state, event);
         }
         const next: RepairControlState = {
@@ -211,7 +234,6 @@ export function transitionRepairControl(input: {
         };
       }
       if (event.type !== "repair_prepared") return invalidTransition(state, event);
-      if (state.repairPacketId !== null) return invalidTransition(state, event);
       const nextCounters = { ...counters, roundsStarted: counters.roundsStarted + 1 };
       if (nextCounters.roundsStarted > policy.maximumRounds) {
         return stopResult(state, nextCounters, "maximum_rounds_reached");
@@ -237,7 +259,13 @@ export function transitionRepairControl(input: {
       }
       return {
         status: "ok",
-        state: { ...state, repairPacketId: event.repairPacketId },
+        state: {
+          kind: "delivery_ready",
+          loopId: state.loopId,
+          roundStorageId: state.roundStorageId,
+          roundNumber: state.roundNumber,
+          repairPacketId: event.repairPacketId
+        },
         actionIntents: [
           { ...baseIntent(state), type: "send_repair", repairPacketId: event.repairPacketId }
         ],
@@ -253,8 +281,10 @@ export function transitionRepairControl(input: {
       if (event.type !== "approval_granted") return invalidTransition(state, event);
       if (state.reason === "before_repair") {
         const next: RepairControlState = {
-          ...state,
           kind: "needs_repair",
+          loopId: state.loopId,
+          roundStorageId: state.roundStorageId,
+          roundNumber: state.roundNumber,
           gateId: state.gateId,
           gateDecisionId: state.gateDecisionId,
           repairPacketId: null
@@ -276,7 +306,13 @@ export function transitionRepairControl(input: {
       }
       return {
         status: "ok",
-        state,
+        state: {
+          kind: "delivery_ready",
+          loopId: state.loopId,
+          roundStorageId: state.roundStorageId,
+          roundNumber: state.roundNumber,
+          repairPacketId: state.repairPacketId
+        },
         actionIntents: [
           { ...baseIntent(state), type: "send_repair", repairPacketId: state.repairPacketId }
         ],
@@ -284,13 +320,23 @@ export function transitionRepairControl(input: {
         terminalReason: null
       };
     }
+    case "delivery_ready":
+      if (
+        event.type !== "delivery_settled" ||
+        event.repairPacketId !== state.repairPacketId
+      ) {
+        return invalidTransition(state, event);
+      }
+      return settleDelivery(state, event, counters);
     case "waiting_for_result":
       if (event.type !== "repair_result_accepted") return invalidTransition(state, event);
       return {
         status: "ok",
         state: {
-          ...state,
           kind: "reconciliation_required",
+          loopId: state.loopId,
+          roundStorageId: state.roundStorageId,
+          roundNumber: state.roundNumber,
           repairResultRecordId: event.repairResultRecordId
         },
         actionIntents: [
@@ -303,38 +349,22 @@ export function transitionRepairControl(input: {
         counters,
         terminalReason: null
       };
-    case "result_available":
-      if (event.type !== "repair_result_accepted") return invalidTransition(state, event);
-      return {
-        status: "ok",
-        state: { ...state, kind: "reconciliation_required" },
-        actionIntents: [
-          {
-            ...baseIntent(state),
-            type: "reconcile_result",
-            repairResultRecordId: state.repairResultRecordId
-          }
-        ],
-        counters,
-        terminalReason: null
-      };
     case "reconciliation_required": {
       if (event.type !== "reconciliation_settled") return invalidTransition(state, event);
       const sameGate =
-        event.gateDecisionId !== null && event.gateDecisionId === counters.latestGateDecisionId;
-      const sameFingerprint =
-        event.noProgressFingerprint !== null &&
-        event.noProgressFingerprint === counters.latestNoProgressFingerprint;
+        event.gateEquivalenceFingerprint !== null &&
+        event.gateEquivalenceFingerprint === counters.latestGateEquivalenceFingerprint;
       const nextCounters: RepairControlCounters = {
         ...counters,
         verificationDurationMs:
-          counters.verificationDurationMs + event.verificationDurationMs,
-        storageBytes: counters.storageBytes + event.storageBytes,
+          counters.verificationDurationMs + event.verificationDurationDeltaMs,
+        storageBytes: counters.storageBytes + event.storageDeltaBytes,
         repeatedGateDecisionCount: sameGate ? counters.repeatedGateDecisionCount + 1 : 1,
-        consecutiveNoProgressRounds:
-          sameGate || sameFingerprint ? counters.consecutiveNoProgressRounds + 1 : 0,
-        latestGateDecisionId: event.gateDecisionId,
-        latestNoProgressFingerprint: event.noProgressFingerprint
+        consecutiveNoProgressRounds: event.substantiveProgress
+          ? 0
+          : counters.consecutiveNoProgressRounds + 1,
+        latestGateEquivalenceFingerprint: event.gateEquivalenceFingerprint,
+        latestSubstantiveProgressFingerprint: event.substantiveProgressFingerprint
       };
       if (nextCounters.verificationDurationMs >= policy.maximumVerificationDurationMs) {
         return stopResult(state, nextCounters, "maximum_verification_time_reached");
@@ -366,8 +396,10 @@ export function transitionRepairControl(input: {
         return {
           status: "ok",
           state: {
-            ...state,
             kind: "completion_candidate",
+            loopId: state.loopId,
+            roundStorageId: state.roundStorageId,
+            roundNumber: state.roundNumber,
             gateId: event.gateId,
             gateDecisionId: event.gateDecisionId
           },
@@ -406,18 +438,61 @@ export function transitionRepairControl(input: {
       };
     }
     case "completion_candidate":
-    case "blocked":
-    case "failed":
     case "stopped":
       return invalidTransition(state, event);
   }
+}
+
+function transitionOutcomes(
+  event: RepairControlEvent,
+  state: RepairControlState
+): RepairControlOutcomes {
+  let action: RepairControlOutcomes["action"] = "not_started";
+  let durableValidation: RepairControlOutcomes["durableValidation"] = "valid";
+  if (event.type === "delivery_settled") {
+    action = event.outcome;
+    if (event.outcome === "unknown") durableValidation = "ambiguous";
+    if (event.outcome === "partially_persisted") durableValidation = "invalid";
+  } else if (
+    event.type === "repair_prepared" ||
+    event.type === "repair_result_accepted" ||
+    event.type === "reconciliation_settled" ||
+    event.type === "approval_granted"
+  ) {
+    action = "succeeded";
+  } else if (event.type === "ownership_unconfirmed") {
+    action = "unknown";
+    durableValidation = "ambiguous";
+  } else if (event.type === "durable_state_invalid") {
+    action = "partially_persisted";
+    durableValidation = "invalid";
+  }
+  return {
+    action,
+    workflow: state.kind,
+    durableValidation
+  };
+}
+
+export function transitionRepairControl(input: {
+  state: RepairControlState;
+  event: RepairControlEvent;
+  policy: RepairControlPolicy;
+  counters: RepairControlCounters;
+}): RepairControlTransitionResult {
+  const result = transitionRepairControlCore(input);
+  if (result.status !== "ok") return result;
+  return {
+    ...result,
+    outcomes: transitionOutcomes(validateRepairControlEvent(input.event), result.state)
+  };
 }
 
 function settleDelivery(
   state: RepairControlState,
   event: Extract<RepairControlEvent, { type: "delivery_settled" }>,
   counters: RepairControlCounters
-): RepairControlTransitionResult {
+): CoreTransitionResult {
   if (event.outcome === "unknown" || event.outcome === "partially_persisted") {
     return stopResult(state, counters, "ambiguous_delivery");
   }
@@ -446,5 +521,5 @@ function settleDelivery(
 }
 
 export const REPAIR_CONTROL_NON_TERMINAL_STATE_KINDS = REPAIR_CONTROL_STATE_KINDS.filter(
-  (kind) => !["completion_candidate", "blocked", "failed", "stopped"].includes(kind)
+  (kind) => !["completion_candidate", "stopped"].includes(kind)
 );
