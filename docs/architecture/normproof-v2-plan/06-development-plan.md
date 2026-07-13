@@ -22,7 +22,7 @@ document records only the compact development line and the next bounded capabili
 | v2.10.5 | Generation and admission settlement closeout | completed |
 | v2.10.6 | Atomic round and settlement closeout | completed |
 | v2.10.7 | Durable boundary and CI closeout | completed |
-| v2.10.8 | Admission confirmation closeout | in progress |
+| v2.10.8 | Admission confirmation closeout | completed |
 | v2.11 | Completion claim and proof preview | planned |
 | v2.12 | Final proof | planned |
 
