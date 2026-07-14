@@ -24,7 +24,7 @@
     "project-development:self-dev": "tsx src/adapters/project-development-feedback/self-development-workflow-command/index.ts"
   },
   "devDependencies": {
-    "@types/node": "^25.0.0",
+    "@types/node": "^24.0.0",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "vitest": "^4.0.15"
