@@ -60,6 +60,36 @@ describe("repair control stable facade", () => {
     expect(restoration).not.toContain('from "./commit.js"');
   });
 
+  it("keeps internal repair-control types and transition authority out of root source exports", async () => {
+    const source = await readFile(join(process.cwd(), "src", "runtime", "repair-control", "index.ts"), "utf8");
+    for (const name of [
+      "RepairControlEvent",
+      "RepairControlState",
+      "RepairControlActionIntent",
+      "RepairControlTransitionRecord",
+      "RepairControlCommittedHead",
+      "transitionRepairControl",
+      "createRepairControlTransitionRecord",
+      "RepairControlCommitIo",
+      "withRepairControlAdmission",
+      "repairControlLayout",
+      "RepairControlBinding",
+      "snapshotRepairControlOwnedStorage",
+      "settleRepairControlMutation"
+    ]) expect(source).not.toMatch(new RegExp(`\\b${name}\\b`));
+    for (const module of [
+      "admission",
+      "binding",
+      "commit",
+      "identity",
+      "layout",
+      "measurements",
+      "records",
+      "settlement",
+      "transition"
+    ]) expect(source).not.toContain(`./${module}.js`);
+  });
+
   it("keeps observation read-only and independent from mutation commits", async () => {
     const source = await readFile(
       join(process.cwd(), "src", "runtime", "repair-control", "observation.ts"),

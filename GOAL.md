@@ -1,152 +1,186 @@
-# Repository Structure Boundary Hardening
+# Repository Structure Acceptance and CI Repair
 
 ## Objective
 
-Improve repository clarity before the next capability is implemented.
+Complete the structural boundary refactor by restoring every current repository guard that was lost or weakened, correcting active structure documentation, and resolving the current CI failure.
 
-This task is a behavior-preserving structural refactor. Tighten module boundaries, reduce active documentation history, organize governance tests by responsibility, and prevent the completed repair-control foundation from becoming a growing flat subsystem.
-
-Use the smallest coherent changes. Do not redesign working runtime mechanisms.
+This is a behavior-preserving acceptance task. Inspect the actual CI logs before changing code. Apply the smallest coherent fix and do not use the CI failure as permission for unrelated cleanup or product development.
 
 ## Required work
 
-### Clean the active product line
+### Diagnose and repair CI
 
-Update the compact active product table so it contains only product capability entries.
+Inspect the failing GitHub Actions run and identify the exact failing job, command, test, assertion, generated file, or environment difference.
 
-Remove all internal closeout and patch entries from the active table. Preserve historical details only in existing historical material.
+Reproduce the failure locally when possible.
 
-Keep the completed repair-control foundation and the planned capability sequence unchanged.
+Fix the underlying cause rather than weakening, skipping, deleting, or conditionally bypassing a valid check.
 
-Update documentation tests so internal closeout entries cannot return to the active table.
+Do not change benchmark expectations, test totals, package scripts, workflow semantics, or runtime behavior unless the existing repository contract proves they are incorrect.
 
-### Make STRUCTURE.md current-only
+Record the CI root cause and the exact fix in the completion report.
 
-Reduce STRUCTURE.md to current repository truth:
+### Restore adapter mutation boundaries
 
-- directory purpose;
-- dependency direction;
-- public artifact names;
-- stable structure rules;
-- current inventory;
-- explicitly approved current exceptions.
+Restore executable guards proving that adapter source cannot:
 
-Move completed cleanup narratives and historical ordering into one document under:
-
-docs/archive/implementation-history/structure/README.md
-
-Preserve historical meaning during the move. Link the new history location from the existing implementation-history index.
-
-Remove inaccurate claims that contradict executable structure tests. In particular, the active document must not claim that no flat-directory exceptions exist while explicit exceptions remain.
-
-Do not move unrelated documentation or rewrite archive packages.
-
-### Tighten the repair-control facade
-
-Replace wildcard exports in src/runtime/repair-control/index.ts with explicit exports.
-
-The stable root facade may expose only:
-
-- types and constants required by current external source consumers;
-- read-only observation operations;
-- complete initialization, complete generation-bound transition commit, and restoration operations.
-
-The root facade must not expose pure transition execution, arbitrary workflow event construction, durable record internals, low-level admission, layout, binding, measurement, settlement, or commit internals unless an existing external source consumer proves that a specific type is required.
-
-Update source imports to use the narrowest appropriate entry. Internal repair-control source and focused tests may import focused internal modules directly.
-
-Adapters must not:
-
-- invoke the pure transition function;
-- construct arbitrary repair-control workflow events;
-- import internal mutation modules;
+- call initializeRepairControlLoop;
+- call commitRepairControlTransition;
+- invoke transitionRepairControl;
+- create repair-control transition records;
+- construct arbitrary repair-control events;
+- import repair-control commit, transition, store, records, admission, layout, binding, measurements, settlement, model, or internal identity modules;
 - interpret durable transition records;
-- decide the next workflow state.
+- decide the next repair-control workflow state.
 
-Add executable boundary tests that lock the root facade and reject these adapter dependencies.
+Adapters may consume only the stable repair-control facade operations and types explicitly required for observation and projection.
 
-Do not create another public facade file or another abstraction layer.
+Do not remove complete initialization or transition commit from the runtime facade merely to satisfy adapter guards. These operations remain runtime capabilities for future runtime-owned orchestration.
 
-### Freeze the repair-control root
+### Tighten the stable repair-control facade guard
 
-Do not move the completed repair-control implementation files.
+Keep the current explicit root exports.
 
-Do not split model.ts, transition.ts, observation.ts, restoration.ts, admission.ts, or commit.ts.
+Add source-level tests proving the root facade does not export:
 
-Do not add new source files directly under src/runtime/repair-control.
+- RepairControlEvent;
+- RepairControlState;
+- RepairControlActionIntent;
+- RepairControlTransitionRecord;
+- RepairControlCommittedHead;
+- transitionRepairControl;
+- transition-record construction;
+- low-level admission, layout, binding, measurement, settlement, or commit internals.
 
-Document and test that future orchestration capabilities must use responsibility-based subdirectories rather than increasing the flat root allowance. Do not create empty future directories in this task.
+Runtime value-export checks alone are insufficient because type exports are erased.
 
-Do not change any repair-control state, event, transition, identity, storage, admission, restoration, observation, settlement, or proof behavior.
+Do not add another facade or abstraction layer.
 
-### Separate repository governance tests
+### Restore current layout guards
 
-Reduce test/structure.test.ts to current source layout, grouping, flat-directory limits, dependency direction, and public artifact path checks.
+Restore the current structural assertions that were removed during test separation:
 
-Move documentation hierarchy and structure-history assertions into one focused file under test/docs.
+- src/contracts root contains only index.ts;
+- src/engine root contains only index.ts;
+- src/engine/proof root contains its approved current files;
+- src/adapters/pi-shadow has no root TypeScript files;
+- test/engine has no root TypeScript files;
+- benchmark root and cross-domain generated file inventories remain exact;
+- top-level source and test directory inventories remain exact;
+- existing flat-directory limits remain enforced.
 
-Move naming, forbidden dependency, proof-boundary, and facade guards into one focused file under test/guard.
+Keep these checks in test/structure.test.ts.
 
-Create no more than these two new test files. Move existing assertions rather than duplicating them.
+### Restore documentation and archive guards
 
-Keep test ownership clear:
+In the focused documentation test, restore assertions for:
 
-- test/structure.test.ts owns present directory shape;
-- test/docs owns documentation and history placement;
-- test/guard owns prohibited dependencies and semantic boundaries.
+- the complete active hierarchy in docs/DOCS_STATUS.md;
+- compatibility, research, and implementation-history paths;
+- obsolete package manifests resolving all listed files;
+- removed former active directories remaining absent;
+- structure history remaining discoverable from the implementation-history index.
 
-### Preserve product boundaries
+Move or restore assertions without duplicating ownership across test files.
+
+### Restore proof-boundary coverage
+
+Ensure the process-record proof-artifact naming guard covers all current process-record owners, including:
+
+- agent task;
+- checkpoint;
+- verification;
+- Gate;
+- repair;
+- delivery;
+- repair-result and reconciliation;
+- repair-control;
+- run-record storage.
+
+These areas must not name verdict.json or ledger.json as owned outputs.
+
+Keep adapters prohibited from writing proof artifacts or deciding proof truth.
+
+### Complete active structure truth
+
+Update STRUCTURE.md so its current flat-directory exceptions are explicit and match executable tests:
+
+- src/contracts/proof/project-development-feedback with limit 9;
+- src/runtime/agent-delivery with limit 9;
+- src/runtime/repair-control with limit 15.
+
+Restore all currently supported stable artifact names, including:
+
+- evidence/verification-runs.json;
+- repair-plan.json;
+- test/benchmark/summary.json;
+- test/benchmark/report.md;
+- test/benchmark/cross-domain/summary.json;
+- test/benchmark/cross-domain/report.md.
+
+Do not restore historical cleanup narratives to the active document.
+
+### Clean the refactor residue
+
+Rename the broad guard test so its file name accurately reflects repository-wide boundary ownership.
+
+Consolidate duplicate imports introduced by the previous facade refactor.
+
+Do not rename unrelated files or apply broad formatting changes.
+
+The final test ownership must remain:
+
+- test/structure.test.ts for current layout;
+- one focused test under test/docs for documentation and history;
+- one focused test under test/guard for naming, dependency, proof, facade, and adapter boundaries.
+
+Do not add additional governance test files.
+
+## Product boundaries
 
 Do not add or modify:
 
-- supervisor commands;
-- repair-control advancement;
+- Supervisor commands;
+- repair-control initialization commands;
+- manual advancement;
+- event derivation;
 - intent settlement;
 - intent execution;
 - automatic repair;
-- completion-claim intake;
+- automatic advancement;
+- completion claims;
 - proof preview;
-- final proof publication;
-- process-record formats;
+- final proof;
+- state-machine behavior;
 - storage layouts;
+- admission;
+- restoration;
+- observation;
+- process-record contracts;
 - public proof contracts;
 - dependencies;
 - package scripts;
 - benchmark expectations.
 
-No production behavior may change.
+No product behavior may change.
 
 ## Scope control
 
-Every changed line must serve one of these purposes:
+Every change must directly restore a lost boundary, correct current structure truth, clean import residue, or fix the observed CI failure.
 
-- active product-line cleanup;
-- current structure documentation;
-- historical structure relocation;
-- repair-control facade narrowing;
-- repository boundary enforcement;
-- governance test responsibility separation.
+Do not recreate existing validators, readers, storage, transition, projection, testing, or documentation mechanisms.
 
-Do not perform broad formatting, opportunistic cleanup, file renaming, or unrelated refactoring.
-
-Expected changes are limited to:
-
-- GOAL.md;
-- STRUCTURE.md;
-- the compact product plan;
-- the implementation-history index and one structure-history document;
-- src/runtime/repair-control/index.ts;
-- imports required by the narrowed facade;
-- structure, documentation, guard, and facade tests.
+Prefer moving and strengthening existing assertions over introducing new helpers.
 
 ## Validation
 
 Run:
 
-- focused repair-control facade tests;
+- the previously failing CI command locally;
 - focused structure tests;
 - focused documentation tests;
-- focused guard tests;
+- focused repository-boundary tests;
+- focused repair-control facade tests;
 - npm run typecheck;
 - npm test;
 - npm run benchmark:run;
@@ -154,20 +188,21 @@ Run:
 - git diff --check;
 - git diff --cached --check.
 
+Inspect the final GitHub Actions result after pushing when access is available.
+
 Audit the final diff and confirm:
 
+- the CI root cause is fixed;
+- no valid test was weakened or skipped;
+- all lost current guards are restored;
+- no assertions are unnecessarily duplicated;
+- adapter transition authority remains prohibited;
+- facade type and value exports are locked;
+- active structure documentation matches executable truth;
 - no product behavior changed;
-- no repair-control implementation file moved;
-- no additional abstraction or facade was created;
-- no root repair-control source file was added;
-- wildcard repair-control exports are gone;
-- adapters cannot access transition authority;
-- active structure documentation contains current truth only;
-- historical structure detail remains discoverable;
-- governance tests are moved rather than duplicated;
-- active product planning contains no internal closeout entries;
+- no new framework or subsystem was introduced;
 - the worktree is clean after commit.
 
-GOAL.md may be committed with the implementation.
+GOAL.md may be committed with the changes.
 
-After every required check passes, commit the complete structural refactor and report modified files, moved responsibilities, facade changes, validation results, complexity audit, remaining risks, and commit identifier.
+After every required check passes, commit and report the CI root cause, modified files, restored guards, documentation corrections, validation results, complexity audit, remaining risks, and commit identifier.

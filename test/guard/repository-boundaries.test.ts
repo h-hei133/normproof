@@ -38,7 +38,7 @@ async function scanTextFiles(dir: string): Promise<string[]> {
   }))).flat();
 }
 
-describe("repair-control boundaries", () => {
+describe("repository boundaries", () => {
   it("keeps the root entry limited to stable operations and source-consumer types", () => {
     expect(Object.keys(repairControl).sort()).toEqual([
       "commitRepairControlTransition",
@@ -58,8 +58,8 @@ describe("repair-control boundaries", () => {
   it("keeps adapters away from transition authority and internal mutation modules", async () => {
     for (const file of await trackedTsFiles("src/adapters")) {
       const source = await readFile(file, "utf8");
-      expect(source).not.toMatch(/repair-control\/(?:commit|transition|store|records|admission|layout|binding|measurements|settlement)\.js/);
-      expect(source).not.toMatch(/\b(?:transitionRepairControl|createRepairControlTransitionRecord)\b/);
+      expect(source).not.toMatch(/repair-control\/(?!index\.js)/);
+      expect(source).not.toMatch(/\b(?:initializeRepairControlLoop|commitRepairControlTransition|transitionRepairControl|createRepairControlTransitionRecord|RepairControlEvent|RepairControlState|RepairControlTransitionRecord|RepairControlCommittedHead)\b/);
     }
   });
 
@@ -85,11 +85,17 @@ describe("repair-control boundaries", () => {
       expect(await readFile(file, "utf8"), `${file} must not depend on adapters`).not.toMatch(/from\s+["'][^"']*adapters\//);
     }
     const processFiles = [
+      "src/runtime/agent-task/task-packet-builder.ts",
+      "src/runtime/agent-task/task-meta.ts",
+      "src/runtime/agent-task/task-store.ts",
       ...(await trackedTsFiles("src/runtime/checkpoint")),
       ...(await trackedTsFiles("src/runtime/verification")),
       ...(await trackedTsFiles("src/runtime/agent-gate")),
       ...(await trackedTsFiles("src/runtime/agent-repair")),
-      ...(await trackedTsFiles("src/runtime/repair-control"))
+      ...(await trackedTsFiles("src/runtime/agent-delivery")),
+      ...(await trackedTsFiles("src/runtime/agent-reconciliation")),
+      ...(await trackedTsFiles("src/runtime/repair-control")),
+      ...(await trackedTsFiles("src/runtime/run-records"))
     ];
     for (const file of processFiles) expect(await readFile(file, "utf8"), `${file} must not name proof artifact outputs`).not.toMatch(/["'](?:verdict|ledger)\.json["']/);
     for (const file of await trackedTsFiles("src/adapters/cli-supervisor")) {

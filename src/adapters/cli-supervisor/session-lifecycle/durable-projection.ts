@@ -8,13 +8,13 @@ import {
 } from "../../../runtime/agent-reconciliation/index.js";
 import { loadCheckpointRecordsOrdered } from "../../../runtime/checkpoint/checkpoint-store.js";
 import { loadStoredVerificationResults } from "../../../runtime/verification/verification-store.js";
-import type {
-  RepairControlCounters,
-  RepairControlPolicy,
-  RepairControlStateKind,
-  RepairControlStopReason
+import {
+  observeRepairControlLoop,
+  type RepairControlCounters,
+  type RepairControlPolicy,
+  type RepairControlStateKind,
+  type RepairControlStopReason
 } from "../../../runtime/repair-control/index.js";
-import { observeRepairControlLoop } from "../../../runtime/repair-control/index.js";
 import {
   projectRepairRoundAbnormalStatus,
   type SessionCheckpointRef,

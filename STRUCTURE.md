@@ -44,6 +44,12 @@ dependency, proof-boundary, and facade guards.
 - `norm-review-result.json`
 - `feedback-to-norm-proposal.json`
 - `sidecar-result.json`
+- `evidence/verification-runs.json`
+- `repair-plan.json`
+- `test/benchmark/summary.json`
+- `test/benchmark/report.md`
+- `test/benchmark/cross-domain/summary.json`
+- `test/benchmark/cross-domain/report.md`
 
 ## Stable Structure Rules
 
@@ -53,6 +59,9 @@ dependency, proof-boundary, and facade guards.
 - Keep source directories focused and avoid new top-level layers without a documented ownership reason.
 - Future repair-control orchestration belongs in responsibility-based subdirectories; do not increase the root allowance.
 - Explicit current flat-directory exceptions remain subject to executable layout limits.
+- `src/contracts/proof/project-development-feedback`: 9 TypeScript files.
+- `src/runtime/agent-delivery`: 9 TypeScript files.
+- `src/runtime/repair-control`: 15 TypeScript files.
 - Structure work must not change runtime behavior, proof semantics, artifact semantics, benchmark totals, or generated meaning.
 
 ## Current Structure Inventory

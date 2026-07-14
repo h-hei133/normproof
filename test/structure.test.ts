@@ -35,12 +35,18 @@ describe("current source layout", () => {
     expect(await directoryNames("src/engine")).toEqual(["advisory", "artifacts", "audit", "evaluation", "gates", "proof", "task"]);
     expect(await directoryNames("src/engine/proof")).toEqual(["closures"]);
     expect(await directoryNames("test/engine")).toEqual(["advisory", "artifacts", "audit", "evaluation", "gates", "proof", "task"]);
+    expect((await readdir("src/contracts", { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()).toEqual(["index.ts"]);
+    expect((await readdir("src/engine", { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()).toEqual(["index.ts"]);
+    expect((await readdir("src/engine/proof", { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()).toEqual(["compiled-obligations.ts", "norm-engine.ts", "registry.ts"]);
+    expect((await readdir("src/adapters/pi-shadow", { withFileTypes: true })).filter((entry) => entry.isFile() && entry.name.endsWith(".ts")).map((entry) => entry.name)).toEqual([]);
+    expect((await readdir("test/engine", { withFileTypes: true })).filter((entry) => entry.isFile() && entry.name.endsWith(".ts")).map((entry) => entry.name)).toEqual([]);
   });
 
   it("keeps benchmark directories and generated outputs distinct", async () => {
     const directories = await directoryNames("test/benchmark");
     expect(directories).toEqual(["assertions", "cases", "cross-domain", "generated", "real-world", "runners", "runs"]);
     expect((await readdir("test/benchmark", { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()).toEqual(["report.md", "summary.json"]);
+    expect((await readdir("test/benchmark/cross-domain", { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()).toEqual(["benchmark-metrics.json", "report.md", "summary.json"]);
   });
 
   it("keeps flat source directories within explicit limits", async () => {
