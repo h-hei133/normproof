@@ -4,15 +4,19 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   EMPTY_REPAIR_CONTROL_COUNTERS,
-  REPAIR_CONTROL_NON_TERMINAL_STATE_KINDS,
-  transitionRepairControl,
   validateRepairControlOutcomes,
   validateRepairControlState,
   type RepairControlCounters,
   type RepairControlEvent,
-  type RepairControlPolicy,
   type RepairControlState
-} from "../../../src/runtime/repair-control/index.js";
+} from "../../../src/runtime/repair-control/model.js";
+import {
+  REPAIR_CONTROL_NON_TERMINAL_STATE_KINDS,
+  transitionRepairControl
+} from "../../../src/runtime/repair-control/transition.js";
+import {
+  type RepairControlPolicy
+} from "../../../src/runtime/repair-control/policy.js";
 
 const roots: string[] = [];
 const policy: RepairControlPolicy = {

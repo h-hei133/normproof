@@ -18,25 +18,39 @@ import {
 import { AGENT_PROTOCOL_VERSION } from "../../../src/contracts/v2/agent-protocol/index.js";
 import {
   commitRepairControlTransition,
+  initializeRepairControlLoop
+} from "../../../src/runtime/repair-control/store.js";
+import {
   createRepairControlTransitionRecord,
-  deriveTrustedGateDecision,
-  hasSubstantiveGateProgress,
-  initializeRepairControlLoop,
-  transitionRepairControl,
   type RepairControlCommittedHead,
-  type RepairControlCounters,
-  type RepairControlEvent,
   type RepairControlTransitionRecord
-} from "../../../src/runtime/repair-control/index.js";
+} from "../../../src/runtime/repair-control/records.js";
+import {
+  deriveTrustedGateDecision,
+  hasSubstantiveGateProgress
+} from "../../../src/runtime/repair-control/identity.js";
+import {
+  transitionRepairControl
+} from "../../../src/runtime/repair-control/transition.js";
+import {
+  type RepairControlCounters,
+  type RepairControlEvent
+} from "../../../src/runtime/repair-control/model.js";
 import {
   EMPTY_REPAIR_CONTROL_COUNTERS,
+  type RepairControlState
+} from "../../../src/runtime/repair-control/model.js";
+import {
   createRepairControlCommittedHead,
   createRepairControlLoopDefinition,
-  deriveRoundStorageId,
-  type RepairControlPolicy,
-  type RepairControlRoundRecord,
-  type RepairControlState
-} from "../../../src/runtime/repair-control/index.js";
+  type RepairControlRoundRecord
+} from "../../../src/runtime/repair-control/records.js";
+import {
+  deriveRoundStorageId
+} from "../../../src/runtime/repair-control/identity.js";
+import {
+  type RepairControlPolicy
+} from "../../../src/runtime/repair-control/policy.js";
 import { createStoredCheckpoint } from "../../../src/runtime/checkpoint/checkpoint-store.js";
 import { loadStoredVerificationResults, runAndStoreVerification } from "../../../src/runtime/verification/verification-store.js";
 

@@ -4,26 +4,36 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   EMPTY_REPAIR_CONTROL_COUNTERS,
+  type RepairControlState
+} from "../../../src/runtime/repair-control/model.js";
+import {
   commitRepairControlTransition,
+  initializeRepairControlLoop,
+  restoreRepairControlLoop
+} from "../../../src/runtime/repair-control/store.js";
+import {
   createRepairControlCommittedHead,
   createRepairControlLoopDefinition,
   createRepairControlTransitionRecord,
-  deriveWorkspaceDeltaContextHash,
-  hasSubstantiveGateProgress,
-  deriveRoundStorageId,
-  initializeRepairControlLoop,
-  restoreRepairControlLoop,
-  transitionRepairControl,
   validateRepairControlLoopDefinition,
   validateRepairControlRoundRecord,
   validateRepairControlTransitionRecord,
   type RepairControlLoopDefinition,
   type RepairControlCommittedHead,
-  type RepairControlPolicy,
   type RepairControlRoundRecord,
-  type RepairControlState,
   type RepairControlTransitionRecord
-} from "../../../src/runtime/repair-control/index.js";
+} from "../../../src/runtime/repair-control/records.js";
+import {
+  deriveWorkspaceDeltaContextHash,
+  hasSubstantiveGateProgress,
+  deriveRoundStorageId
+} from "../../../src/runtime/repair-control/identity.js";
+import {
+  transitionRepairControl
+} from "../../../src/runtime/repair-control/transition.js";
+import {
+  type RepairControlPolicy
+} from "../../../src/runtime/repair-control/policy.js";
 import {
   createBoundRepairControlFixture,
   createReconciledRepairControlFixture,

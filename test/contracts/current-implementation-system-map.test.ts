@@ -76,6 +76,9 @@ describe("current implementation documentation lock", () => {
       ["Automatic bounded repair advancement", "planned"],
       ["Completion-claim intake", "planned"]
     ]) expect(plan).toMatch(new RegExp(`\\| [^|]+ \\| ${capability} \\| ${status} \\|`));
+    const activeTable = plan.slice(plan.indexOf("## Compact product line"), plan.indexOf("## Established product line"));
+    expect(activeTable).not.toContain("closeout");
+    expect(activeTable).not.toContain("patch");
     expect(plan).not.toContain("### v2.2");
     expect(plan).not.toContain("### v2.3");
     expect(plan).not.toContain("### v2.4");

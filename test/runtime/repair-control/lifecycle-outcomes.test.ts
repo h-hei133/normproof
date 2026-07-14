@@ -6,20 +6,30 @@ import { reconcileRepairResult, storeRepairResult } from "../../../src/runtime/a
 import { AGENT_PROTOCOL_VERSION } from "../../../src/contracts/v2/agent-protocol/index.js";
 import {
   commitRepairControlTransition,
+  initializeRepairControlLoop,
+  restoreRepairControlLoop
+} from "../../../src/runtime/repair-control/store.js";
+import {
   createRepairControlTransitionRecord,
+  type RepairControlCommittedHead,
+  type RepairControlRoundRecord
+} from "../../../src/runtime/repair-control/records.js";
+import {
   deriveRoundStorageId,
   deriveTrustedGateDecision,
-  hasSubstantiveGateProgress,
-  initializeRepairControlLoop,
-  restoreRepairControlLoop,
-  transitionRepairControl,
-  type RepairControlCommittedHead,
+  hasSubstantiveGateProgress
+} from "../../../src/runtime/repair-control/identity.js";
+import {
+  transitionRepairControl
+} from "../../../src/runtime/repair-control/transition.js";
+import {
   type RepairControlCounters,
   type RepairControlEvent,
-  type RepairControlPolicy,
-  type RepairControlRoundRecord,
   type RepairControlState
-} from "../../../src/runtime/repair-control/index.js";
+} from "../../../src/runtime/repair-control/model.js";
+import {
+  type RepairControlPolicy
+} from "../../../src/runtime/repair-control/policy.js";
 import { commitRepairControlTransitionCommit } from "../../../src/runtime/repair-control/commit.js";
 import { loadStoredVerificationResults } from "../../../src/runtime/verification/verification-store.js";
 import { createActiveSecondRoundRepairControlLoop, createRepairControlFixture } from "./fixture.js";

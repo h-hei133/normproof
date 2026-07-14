@@ -3,16 +3,24 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  EMPTY_REPAIR_CONTROL_COUNTERS,
+  EMPTY_REPAIR_CONTROL_COUNTERS
+} from "../../../src/runtime/repair-control/model.js";
+import {
   commitRepairControlTransition,
+  restoreRepairControlLoop
+} from "../../../src/runtime/repair-control/store.js";
+import {
   createRepairControlCommittedHead,
   createRepairControlTransitionRecord,
-  restoreRepairControlLoop,
-  transitionRepairControl,
   type RepairControlCommittedHead,
-  type RepairControlPolicy,
   type RepairControlTransitionRecord
-} from "../../../src/runtime/repair-control/index.js";
+} from "../../../src/runtime/repair-control/records.js";
+import {
+  transitionRepairControl
+} from "../../../src/runtime/repair-control/transition.js";
+import {
+  type RepairControlPolicy
+} from "../../../src/runtime/repair-control/policy.js";
 import { createInitializedRepairControlLoop } from "./fixture.js";
 
 const roots: string[] = [];

@@ -2,20 +2,30 @@ import { readFile, rm, stat, writeFile } from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   EMPTY_REPAIR_CONTROL_COUNTERS,
+  type RepairControlState
+} from "../../../src/runtime/repair-control/model.js";
+import {
   commitRepairControlTransition,
+  initializeRepairControlLoop,
+  restoreRepairControlLoop
+} from "../../../src/runtime/repair-control/store.js";
+import {
   createRepairControlCommittedHead,
   createRepairControlLoopDefinition,
   createRepairControlTransitionRecord,
+  type RepairControlRoundRecord
+} from "../../../src/runtime/repair-control/records.js";
+import {
   deriveRoundStorageId,
   deriveWorkspaceDeltaContextHash,
-  hasSubstantiveGateProgress,
-  initializeRepairControlLoop,
-  restoreRepairControlLoop,
-  transitionRepairControl,
-  type RepairControlPolicy,
-  type RepairControlRoundRecord,
-  type RepairControlState
-} from "../../../src/runtime/repair-control/index.js";
+  hasSubstantiveGateProgress
+} from "../../../src/runtime/repair-control/identity.js";
+import {
+  transitionRepairControl
+} from "../../../src/runtime/repair-control/transition.js";
+import {
+  type RepairControlPolicy
+} from "../../../src/runtime/repair-control/policy.js";
 import { serializedRecordByteSize, snapshotRepairControlOwnedStorage } from "../../../src/runtime/repair-control/measurements.js";
 import { loadStoredVerificationResults } from "../../../src/runtime/verification/verification-store.js";
 import { createBoundRepairControlFixture, createReconciledRepairControlFixture, createRepairControlFixture } from "./fixture.js";

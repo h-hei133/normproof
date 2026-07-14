@@ -8,13 +8,15 @@ import {
   deriveSubstantiveProgressFingerprint,
   deriveWorkspaceDeltaContextHash,
   deriveTrustedGateDecision,
-  hashRepairControlPolicy,
   hasSubstantiveGateProgress,
+  validateGateSemanticSnapshot
+} from "../../../src/runtime/repair-control/identity.js";
+import {
+  hashRepairControlPolicy,
   REPAIR_CONTROL_POLICY_CEILINGS,
   validateRepairControlPolicy,
-  validateGateSemanticSnapshot,
   type RepairControlPolicy
-} from "../../../src/runtime/repair-control/index.js";
+} from "../../../src/runtime/repair-control/policy.js";
 import type { GateDecisionIdentityInput } from "../../../src/runtime/repair-control/identity.js";
 import { createEquivalentGateDecision, createRepairControlFixture } from "./fixture.js";
 

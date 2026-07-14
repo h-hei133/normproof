@@ -7,7 +7,7 @@ import * as store from "../../../src/runtime/repair-control/store.js";
 import * as completeCommits from "../../../src/runtime/repair-control/commit.js";
 
 describe("repair control stable facade", () => {
-  it("exposes only complete initialization, transition commit, and restoration operations", () => {
+  it("keeps complete initialization, transition commit, and restoration internal operations coherent", () => {
     expect(Object.keys(store).sort()).toEqual([
       "commitRepairControlTransition",
       "initializeRepairControlLoop",

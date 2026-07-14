@@ -3,15 +3,23 @@ import { afterEach, describe, expect, it } from "vitest";
 import { buildAndStoreRepairFromLatestGate } from "../../../src/runtime/agent-repair/repair-store.js";
 import {
   EMPTY_REPAIR_CONTROL_COUNTERS,
-  createRepairControlTransitionRecord,
-  restoreRepairControlLoop,
-  transitionRepairControl,
-  type RepairControlCommittedHead,
   type RepairControlEvent,
-  type RepairControlPolicy,
-  type RepairControlState,
+  type RepairControlState
+} from "../../../src/runtime/repair-control/model.js";
+import {
+  createRepairControlTransitionRecord,
+  type RepairControlCommittedHead,
   type RepairControlTransitionRecord
-} from "../../../src/runtime/repair-control/index.js";
+} from "../../../src/runtime/repair-control/records.js";
+import {
+  restoreRepairControlLoop
+} from "../../../src/runtime/repair-control/store.js";
+import {
+  transitionRepairControl
+} from "../../../src/runtime/repair-control/transition.js";
+import {
+  type RepairControlPolicy
+} from "../../../src/runtime/repair-control/policy.js";
 import { commitRepairControlTransitionCommit } from "../../../src/runtime/repair-control/commit.js";
 import type { AdmissionResult } from "../../../src/runtime/repair-control/admission.js";
 import {

@@ -16,9 +16,11 @@ import {
   type DurableProcessProjection
 } from "../../../src/adapters/cli-supervisor/session-lifecycle/durable-projection.js";
 import {
-  EMPTY_REPAIR_CONTROL_COUNTERS,
+  EMPTY_REPAIR_CONTROL_COUNTERS
+} from "../../../src/runtime/repair-control/model.js";
+import {
   type RepairControlPolicy
-} from "../../../src/runtime/repair-control/index.js";
+} from "../../../src/runtime/repair-control/policy.js";
 import { createInitializedRepairControlLoop } from "../../runtime/repair-control/fixture.js";
 
 function control(line: string) {

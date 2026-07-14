@@ -3,13 +3,21 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   createRepairControlCommittedHead,
   createRepairControlLoopDefinition,
-  deriveRoundStorageId,
+  type RepairControlRoundRecord
+} from "../../../src/runtime/repair-control/records.js";
+import {
+  deriveRoundStorageId
+} from "../../../src/runtime/repair-control/identity.js";
+import {
   initializeRepairControlLoop,
-  restoreRepairControlLoop,
-  type RepairControlPolicy,
-  type RepairControlRoundRecord,
+  restoreRepairControlLoop
+} from "../../../src/runtime/repair-control/store.js";
+import {
+  type RepairControlPolicy
+} from "../../../src/runtime/repair-control/policy.js";
+import {
   type RepairControlState
-} from "../../../src/runtime/repair-control/index.js";
+} from "../../../src/runtime/repair-control/model.js";
 import { initializeRepairControlLoopCommit } from "../../../src/runtime/repair-control/commit.js";
 import { serializedRecordByteSize, snapshotRepairControlOwnedStorage } from "../../../src/runtime/repair-control/measurements.js";
 import { writeContainedJsonFileExclusive } from "../../../src/runtime/run-records/json-files.js";

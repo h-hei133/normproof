@@ -4,13 +4,23 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  EMPTY_REPAIR_CONTROL_COUNTERS,
-  commitRepairControlTransition,
-  createRepairControlTransitionRecord,
-  observeRepairControlLoop,
-  transitionRepairControl,
+  EMPTY_REPAIR_CONTROL_COUNTERS
+} from "../../../src/runtime/repair-control/model.js";
+import {
+  commitRepairControlTransition
+} from "../../../src/runtime/repair-control/store.js";
+import {
+  createRepairControlTransitionRecord
+} from "../../../src/runtime/repair-control/records.js";
+import {
+  observeRepairControlLoop
+} from "../../../src/runtime/repair-control/observation.js";
+import {
+  transitionRepairControl
+} from "../../../src/runtime/repair-control/transition.js";
+import {
   type RepairControlPolicy
-} from "../../../src/runtime/repair-control/index.js";
+} from "../../../src/runtime/repair-control/policy.js";
 import {
   createActiveSecondRoundRepairControlLoop,
   createInitializedRepairControlLoop

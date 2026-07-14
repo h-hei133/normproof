@@ -1,6 +1,11 @@
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
-import { restoreRepairControlLoop, type RepairControlPolicy } from "../../../src/runtime/repair-control/index.js";
+import {
+  restoreRepairControlLoop
+} from "../../../src/runtime/repair-control/store.js";
+import {
+  type RepairControlPolicy
+} from "../../../src/runtime/repair-control/policy.js";
 import { createInitializedRepairControlLoop } from "./fixture.js";
 
 const roots: string[] = [];

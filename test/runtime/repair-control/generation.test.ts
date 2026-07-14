@@ -2,10 +2,17 @@ import { readFile, rm } from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   commitRepairControlTransition,
-  initializeRepairControlLoop,
-  type RepairControlCommittedHead,
+  initializeRepairControlLoop
+} from "../../../src/runtime/repair-control/store.js";
+import {
+  type RepairControlCommittedHead
+} from "../../../src/runtime/repair-control/records.js";
+import {
   type RepairControlPolicy
-} from "../../../src/runtime/repair-control/index.js";
+} from "../../../src/runtime/repair-control/policy.js";
+import { EMPTY_REPAIR_CONTROL_COUNTERS } from "../../../src/runtime/repair-control/model.js";
+import { createRepairControlTransitionRecord } from "../../../src/runtime/repair-control/records.js";
+import { transitionRepairControl } from "../../../src/runtime/repair-control/transition.js";
 import { buildAndStoreRepairFromLatestGate } from "../../../src/runtime/agent-repair/repair-store.js";
 import { createActiveSecondRoundRepairControlLoop, createInitializedRepairControlLoop } from "./fixture.js";
 
@@ -45,7 +52,6 @@ describe("repair control committed generation", () => {
     const fixture = await createInitializedRepairControlLoop("run_generation_round_reuse", policy);
     roots.push(fixture.workspace);
     const initialHash = await headHash(fixture);
-    const { transitionRepairControl, createRepairControlTransitionRecord, EMPTY_REPAIR_CONTROL_COUNTERS } = await import("../../../src/runtime/repair-control/index.js");
     const event = { type: "loop_started" as const, gateId: fixture.decision.gateId, gateDecisionId: fixture.decision.decisionId };
     const result = transitionRepairControl({ state: fixture.initialState, event, policy, counters: EMPTY_REPAIR_CONTROL_COUNTERS });
     if (result.status !== "ok") throw new Error(result.message);
@@ -69,7 +75,6 @@ describe("repair control committed generation", () => {
       ...fixture,
       event: { type: "loop_started" as const, gateId: fixture.decision.gateId, gateDecisionId: fixture.decision.decisionId }
     };
-    const { transitionRepairControl, createRepairControlTransitionRecord, EMPTY_REPAIR_CONTROL_COUNTERS } = await import("../../../src/runtime/repair-control/index.js");
     const result = transitionRepairControl({ state: fixture.initialState, event: transition.event, policy: fixture.definition.policy, counters: EMPTY_REPAIR_CONTROL_COUNTERS });
     if (result.status !== "ok") throw new Error(result.message);
     const record = createRepairControlTransitionRecord({
@@ -114,7 +119,6 @@ describe("repair control committed generation", () => {
       workspaceRoot: fixture.workspace
     });
     if (repair.status !== "ok") throw new Error(repair.message);
-    const { transitionRepairControl, createRepairControlTransitionRecord } = await import("../../../src/runtime/repair-control/index.js");
     const event = { type: "repair_prepared" as const, repairPacketId: repair.packet.repairPacketId };
     const result = transitionRepairControl({ state: fixture.state, event, policy, counters: fixture.counters });
     if (result.status !== "ok") throw new Error(result.message);

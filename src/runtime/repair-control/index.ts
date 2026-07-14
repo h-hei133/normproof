@@ -1,7 +1,12 @@
-export * from "./policy.js";
-export * from "./identity.js";
-export * from "./model.js";
-export * from "./transition.js";
-export * from "./records.js";
-export * from "./store.js";
-export * from "./observation.js";
+export {
+  commitRepairControlTransition,
+  initializeRepairControlLoop,
+  restoreRepairControlLoop
+} from "./store.js";
+export { discoverRepairControlLoop, observeRepairControlLoop } from "./observation.js";
+export type {
+  RepairControlCounters,
+  RepairControlStateKind,
+  RepairControlStopReason
+} from "./model.js";
+export type { RepairControlPolicy } from "./policy.js";

@@ -1,127 +1,152 @@
-# Bounded Repair Control Foundation Final Acceptance
+# Repository Structure Boundary Hardening
 
 ## Objective
 
-Complete the final acceptance of the bounded repair-control foundation and close the current product stage.
+Improve repository clarity before the next capability is implemented.
 
-This task is an acceptance closeout. Do not expand product capability, introduce new abstractions, redesign existing mechanisms, or perform broad cleanup. Prefer the smallest change that proves the existing implementation satisfies its stated requirements.
+This task is a behavior-preserving structural refactor. Tighten module boundaries, reduce active documentation history, organize governance tests by responsibility, and prevent the completed repair-control foundation from becoming a growing flat subsystem.
+
+Use the smallest coherent changes. Do not redesign working runtime mechanisms.
 
 ## Required work
 
-### Complete stable observation coverage
+### Clean the active product line
 
-Add deterministic tests for mutations occurring at the existing after-restoration observation boundary.
+Update the compact active product table so it contains only product capability entries.
 
-Cover at least:
+Remove all internal closeout and patch entries from the active table. Preserve historical details only in existing historical material.
 
-- a committed transition after restoration;
-- an admission marker appearing after restoration;
-- durable directory or record content changing after restoration.
+Keep the completed repair-control foundation and the planned capability sequence unchanged.
 
-Each case must return repair_control_snapshot_changed, preserve the external mutation, and prove that observation itself performs no writes.
+Update documentation tests so internal closeout entries cannot return to the active table.
 
-Reuse the existing observation boundary injection. Do not add another synchronization system, retry loop, snapshot format, digest format, storage index, lock, transaction, or restoration mechanism.
+### Make STRUCTURE.md current-only
 
-### Complete mutation projection coverage
+Reduce STRUCTURE.md to current repository truth:
 
-Add a table-driven acceptance test proving that every existing run-mutating supervisor control passes through the shared durable projector and refreshes repair-control fields.
+- directory purpose;
+- dependency direction;
+- public artifact names;
+- stable structure rules;
+- current inventory;
+- explicitly approved current exceptions.
 
-Cover the existing mutation-producing branches for:
+Move completed cleanup narratives and historical ordering into one document under:
 
-- checkpoint;
-- verification;
-- Gate evaluation;
-- repair packet creation;
-- task delivery;
-- repair delivery;
-- repair-result intake;
-- successful reconciliation;
-- recorded reconciliation attempt;
-- failed, blocked, and unknown outcomes that may leave durable records.
+docs/archive/implementation-history/structure/README.md
 
-The test must prove that:
+Preserve historical meaning during the move. Link the new history location from the existing implementation-history index.
 
-- the shared projector is used;
-- repair-control fields are refreshed from canonical durable state;
-- projection failure marks durable state invalid;
-- later mutations are blocked;
-- the last validated projection is retained;
-- status and exit remain available;
-- no proof artifacts are written.
+Remove inaccurate claims that contradict executable structure tests. In particular, the active document must not claim that no flat-directory exceptions exist while explicit exceptions remain.
 
-Prefer shared fixtures and a compact test matrix. Do not create one large duplicate fixture for every command.
+Do not move unrelated documentation or rewrite archive packages.
 
-### Close active product truth
+### Tighten the repair-control facade
 
-Update only active current documentation needed to record completion.
+Replace wildcard exports in src/runtime/repair-control/index.ts with explicit exports.
 
-In the designated compact product planning table:
+The stable root facade may expose only:
 
-- mark the bounded repair-control foundation as completed;
-- remove internal closeout entries from the active product line;
-- record the next planned capabilities as manual generation-bound supervisor advancement, durable intent settlement, controlled intent execution, automatic bounded repair advancement, and completion-claim intake.
+- types and constants required by current external source consumers;
+- read-only observation operations;
+- complete initialization, complete generation-bound transition commit, and restoration operations.
 
-Internal closeout history may remain in existing historical material. Do not rewrite archive, compatibility, research, dogfood, or completed implementation records.
+The root facade must not expose pure transition execution, arbitrary workflow event construction, durable record internals, low-level admission, layout, binding, measurement, settlement, or commit internals unless an existing external source consumer proves that a specific type is required.
 
-Ensure active documentation accurately states:
+Update source imports to use the narrowest appropriate entry. Internal repair-control source and focused tests may import focused internal modules directly.
 
-- stable repair-control observation is implemented;
-- live and restored state use one durable projector;
-- action intents are emitted but not executed;
-- manual and automatic advancement are not implemented;
-- completion claims and proof publication are not implemented;
-- process records are not proof evidence or proof truth;
-- verdict and ledger remain owned by the proof kernel.
+Adapters must not:
 
-### Scope and complexity control
+- invoke the pure transition function;
+- construct arbitrary repair-control workflow events;
+- import internal mutation modules;
+- interpret durable transition records;
+- decide the next workflow state.
 
-Do not add product behavior.
+Add executable boundary tests that lock the root facade and reject these adapter dependencies.
 
-Do not add:
+Do not create another public facade file or another abstraction layer.
 
-- manual transition commands;
-- automatic advancement;
+### Freeze the repair-control root
+
+Do not move the completed repair-control implementation files.
+
+Do not split model.ts, transition.ts, observation.ts, restoration.ts, admission.ts, or commit.ts.
+
+Do not add new source files directly under src/runtime/repair-control.
+
+Document and test that future orchestration capabilities must use responsibility-based subdirectories rather than increasing the flat root allowance. Do not create empty future directories in this task.
+
+Do not change any repair-control state, event, transition, identity, storage, admission, restoration, observation, settlement, or proof behavior.
+
+### Separate repository governance tests
+
+Reduce test/structure.test.ts to current source layout, grouping, flat-directory limits, dependency direction, and public artifact path checks.
+
+Move documentation hierarchy and structure-history assertions into one focused file under test/docs.
+
+Move naming, forbidden dependency, proof-boundary, and facade guards into one focused file under test/guard.
+
+Create no more than these two new test files. Move existing assertions rather than duplicating them.
+
+Keep test ownership clear:
+
+- test/structure.test.ts owns present directory shape;
+- test/docs owns documentation and history placement;
+- test/guard owns prohibited dependencies and semantic boundaries.
+
+### Preserve product boundaries
+
+Do not add or modify:
+
+- supervisor commands;
+- repair-control advancement;
 - intent settlement;
 - intent execution;
 - automatic repair;
-- new process-record types;
-- new public contracts;
-- new storage layouts;
-- new dependencies;
-- new package scripts;
-- new architecture layers;
-- new generic frameworks;
-- new compatibility surfaces;
-- performance redesign;
-- unrelated refactoring.
+- completion-claim intake;
+- proof preview;
+- final proof publication;
+- process-record formats;
+- storage layouts;
+- public proof contracts;
+- dependencies;
+- package scripts;
+- benchmark expectations.
 
-Do not split files merely to reduce line count. Do not move files unless an existing ownership violation makes the task impossible.
+No production behavior may change.
 
-Do not change the current full-content stable observation algorithm during this closeout. Record any performance concern only in the final report as a future risk, without implementing a new optimization mechanism.
+## Scope control
 
-Every changed line must directly satisfy one of the acceptance requirements above.
+Every changed line must serve one of these purposes:
 
-## Naming and content discipline
+- active product-line cleanup;
+- current structure documentation;
+- historical structure relocation;
+- repair-control facade narrowing;
+- repository boundary enforcement;
+- governance test responsibility separation.
 
-Outside the designated product planning table and preserved historical text, new or modified file names, identifiers, tests, comments, and active documentation must not contain:
+Do not perform broad formatting, opportunistic cleanup, file renaming, or unrelated refactoring.
 
-- route;
-- 参考;
-- 学习;
-- names of unrelated repositories;
-- mvp;
-- temporary version or milestone wording.
+Expected changes are limited to:
 
-Use stable capability and ownership names.
+- GOAL.md;
+- STRUCTURE.md;
+- the compact product plan;
+- the implementation-history index and one structure-history document;
+- src/runtime/repair-control/index.ts;
+- imports required by the narrowed facade;
+- structure, documentation, guard, and facade tests.
 
 ## Validation
 
 Run:
 
-- focused observation tests;
-- focused durable projection and finalizer tests;
-- focused supervisor mutation tests;
-- documentation and structure tests;
+- focused repair-control facade tests;
+- focused structure tests;
+- focused documentation tests;
+- focused guard tests;
 - npm run typecheck;
 - npm test;
 - npm run benchmark:run;
@@ -131,24 +156,18 @@ Run:
 
 Audit the final diff and confirm:
 
-- every change maps to an explicit requirement;
-- no later capability was implemented;
-- no duplicate mechanism was introduced;
-- no unnecessary file was created;
-- active product truth is consistent;
+- no product behavior changed;
+- no repair-control implementation file moved;
+- no additional abstraction or facade was created;
+- no root repair-control source file was added;
+- wildcard repair-control exports are gone;
+- adapters cannot access transition authority;
+- active structure documentation contains current truth only;
+- historical structure detail remains discoverable;
+- governance tests are moved rather than duplicated;
+- active product planning contains no internal closeout entries;
 - the worktree is clean after commit.
-
-Do not report completion when any acceptance item is missing.
-
-## Completion
 
 GOAL.md may be committed with the implementation.
 
-After all checks pass, commit the complete closeout and report:
-
-- modified files;
-- acceptance requirements satisfied;
-- validation results;
-- complexity audit;
-- remaining non-blocking risks;
-- commit identifier.
+After every required check passes, commit the complete structural refactor and report modified files, moved responsibilities, facade changes, validation results, complexity audit, remaining risks, and commit identifier.

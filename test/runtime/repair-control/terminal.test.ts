@@ -1,15 +1,23 @@
 import { readFile, rm } from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  commitRepairControlTransition,
+  commitRepairControlTransition
+} from "../../../src/runtime/repair-control/store.js";
+import {
   EMPTY_REPAIR_CONTROL_COUNTERS,
+  type RepairControlEvent
+} from "../../../src/runtime/repair-control/model.js";
+import {
   createRepairControlTransitionRecord,
-  transitionRepairControl,
   type RepairControlCommittedHead,
-  type RepairControlEvent,
-  type RepairControlPolicy,
   type RepairControlTransitionRecord
-} from "../../../src/runtime/repair-control/index.js";
+} from "../../../src/runtime/repair-control/records.js";
+import {
+  transitionRepairControl
+} from "../../../src/runtime/repair-control/transition.js";
+import {
+  type RepairControlPolicy
+} from "../../../src/runtime/repair-control/policy.js";
 import { createInitializedRepairControlLoop } from "./fixture.js";
 
 const roots: string[] = [];

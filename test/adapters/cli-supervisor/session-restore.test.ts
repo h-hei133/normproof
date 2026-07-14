@@ -32,10 +32,14 @@ import {
 } from "../../../src/adapters/cli-supervisor/session-lifecycle/durable-projection.js";
 import { createSession } from "../../../src/adapters/cli-supervisor/session.js";
 import {
-  EMPTY_REPAIR_CONTROL_COUNTERS,
-  initializeRepairControlLoop,
+  EMPTY_REPAIR_CONTROL_COUNTERS
+} from "../../../src/runtime/repair-control/model.js";
+import {
+  initializeRepairControlLoop
+} from "../../../src/runtime/repair-control/store.js";
+import {
   type RepairControlPolicy
-} from "../../../src/runtime/repair-control/index.js";
+} from "../../../src/runtime/repair-control/policy.js";
 
 const execFileAsync = promisify(execFile);
 const roots: string[] = [];

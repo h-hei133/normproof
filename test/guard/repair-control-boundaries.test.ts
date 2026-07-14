@@ -1,0 +1,111 @@
+import { readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import * as repairControl from "../../src/runtime/repair-control/index.js";
+
+const CLEAN_TS_FILE_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)*\.ts$/;
+const FORBIDDEN_WORDING_CODE_POINTS = [
+  [100, 101, 118, 101, 108, 111, 112, 109, 101, 110, 116, 45, 111, 110, 108, 121],
+  [114, 111, 117, 116, 101],
+  [21442, 32771],
+  [23398, 20064],
+  [20854, 20182, 20179, 24211, 21517]
+] as const;
+const FORBIDDEN_WORDING = FORBIDDEN_WORDING_CODE_POINTS.map((codePoints) => String.fromCodePoint(...codePoints));
+const WORDING_SCAN_EXTENSIONS = new Set([".json", ".jsonl", ".md", ".patch", ".porcelain", ".ts", ".txt"]);
+const WORDING_SCAN_EXCLUDED_PATHS = new Set([
+  "test/benchmark/report.md",
+  "test/benchmark/summary.json",
+  "test/benchmark/cross-domain/report.md",
+  "test/benchmark/cross-domain/summary.json"
+]);
+
+async function trackedTsFiles(dir: string): Promise<string[]> {
+  const entries = await readdir(dir, { withFileTypes: true });
+  return (await Promise.all(entries.map(async (entry) => {
+    const path = join(dir, entry.name);
+    return entry.isDirectory() ? trackedTsFiles(path) : path.endsWith(".ts") ? [path] : [];
+  }))).flat();
+}
+
+async function scanTextFiles(dir: string): Promise<string[]> {
+  const entries = await readdir(dir, { withFileTypes: true });
+  return (await Promise.all(entries.map(async (entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return scanTextFiles(path);
+    const extension = entry.name.includes(".") ? `.${entry.name.split(".").at(-1) ?? ""}` : "";
+    return WORDING_SCAN_EXCLUDED_PATHS.has(path.replaceAll("\\", "/")) || !WORDING_SCAN_EXTENSIONS.has(extension) ? [] : [path];
+  }))).flat();
+}
+
+describe("repair-control boundaries", () => {
+  it("keeps the root entry limited to stable operations and source-consumer types", () => {
+    expect(Object.keys(repairControl).sort()).toEqual([
+      "commitRepairControlTransition",
+      "discoverRepairControlLoop",
+      "initializeRepairControlLoop",
+      "observeRepairControlLoop",
+      "restoreRepairControlLoop"
+    ]);
+  });
+
+  it("keeps wildcard exports and internal mutation authority out of the root entry", async () => {
+    const source = await readFile("src/runtime/repair-control/index.ts", "utf8");
+    expect(source).not.toMatch(/export \* from/);
+    for (const name of ["transitionRepairControl", "createRepairControlTransitionRecord", "writeExclusive", "writeAtomic"]) expect(source).not.toContain(name);
+  });
+
+  it("keeps adapters away from transition authority and internal mutation modules", async () => {
+    for (const file of await trackedTsFiles("src/adapters")) {
+      const source = await readFile(file, "utf8");
+      expect(source).not.toMatch(/repair-control\/(?:commit|transition|store|records|admission|layout|binding|measurements|settlement)\.js/);
+      expect(source).not.toMatch(/\b(?:transitionRepairControl|createRepairControlTransitionRecord)\b/);
+    }
+  });
+
+  it("freezes the repair-control root inventory", async () => {
+    const files = (await readdir("src/runtime/repair-control", { withFileTypes: true })).filter((entry) => entry.isFile() && entry.name.endsWith(".ts")).map((entry) => entry.name).sort();
+    expect(files).toEqual(["admission.ts", "binding.ts", "commit.ts", "identity.ts", "index.ts", "layout.ts", "measurements.ts", "model.ts", "observation.ts", "policy.ts", "records.ts", "restoration.ts", "settlement.ts", "store.ts", "transition.ts"]);
+  });
+
+  it("keeps source and test filenames and wording within the repository guard", async () => {
+    const files = [...(await trackedTsFiles("src")), ...(await trackedTsFiles("test"))];
+    for (const file of files) {
+      const name = file.split(/[\\/]/).at(-1) ?? file;
+      expect(CLEAN_TS_FILE_NAME.test(name), `${file} should use lowercase kebab-case naming`).toBe(true);
+    }
+    for (const file of ["STRUCTURE.md", ...(await scanTextFiles("src")), ...(await scanTextFiles("test"))]) {
+      const source = await readFile(file, "utf8");
+      for (const forbidden of FORBIDDEN_WORDING) expect(source.includes(forbidden), `${file} must not contain reserved wording`).toBe(false);
+    }
+  });
+
+  it("keeps runtime, policy, process-record, and supervisor boundaries intact", async () => {
+    for (const file of [...(await trackedTsFiles("src/runtime")), ...(await trackedTsFiles("src/policy"))]) {
+      expect(await readFile(file, "utf8"), `${file} must not depend on adapters`).not.toMatch(/from\s+["'][^"']*adapters\//);
+    }
+    const processFiles = [
+      ...(await trackedTsFiles("src/runtime/checkpoint")),
+      ...(await trackedTsFiles("src/runtime/verification")),
+      ...(await trackedTsFiles("src/runtime/agent-gate")),
+      ...(await trackedTsFiles("src/runtime/agent-repair")),
+      ...(await trackedTsFiles("src/runtime/repair-control"))
+    ];
+    for (const file of processFiles) expect(await readFile(file, "utf8"), `${file} must not name proof artifact outputs`).not.toMatch(/["'](?:verdict|ledger)\.json["']/);
+    for (const file of await trackedTsFiles("src/adapters/cli-supervisor")) {
+      const source = await readFile(file, "utf8");
+      expect(source, `${file} must not write files`).not.toMatch(/\bwriteFile\b/);
+      expect(source, `${file} must not name proof artifact outputs`).not.toMatch(/["'](?:verdict|ledger)\.json["']/);
+    }
+  });
+
+  it("keeps validated readers and narrow runtime public entries in place", async () => {
+    for (const file of ["src/runtime/verification/verification-store.ts", "src/runtime/agent-gate/gate-store.ts", "src/runtime/agent-repair/repair-store.ts"]) {
+      expect(await readFile(file, "utf8"), `${file} must use contained validated reads`).toContain("readContainedValidatedJsonFile");
+    }
+    expect(await readFile("src/runtime/checkpoint/index.ts", "utf8")).not.toContain("readCheckpointRecord");
+    expect(await readFile("src/runtime/verification/index.ts", "utf8")).not.toContain("readStoredVerification");
+    expect(await readFile("src/runtime/agent-gate/index.ts", "utf8")).not.toContain("buildGateResult");
+    expect(await readFile("src/runtime/agent-repair/index.ts", "utf8")).not.toContain("buildRepairPacket");
+  });
+});

@@ -8,12 +8,7 @@ document records only the compact development line and the next bounded capabili
 | Version | Capability | Status |
 | --- | --- | --- |
 | v2.8 | Controlled packet delivery | completed |
-| v2.8.1 | Delivery consistency closeout | completed |
-| v2.8.2 | Delivery lifecycle settlement | completed |
-| v2.8.3 | Settlement regression closeout | completed |
 | v2.9 | Repair result intake and single reconciliation | completed |
-| v2.9.2 | Reconciliation identity and projection closeout | completed |
-| v2.9.3 | Final fail-closed consistency closeout | completed |
 | v2.10 | Bounded repair-control foundation | completed |
 | v2.11 | Manual generation-bound supervisor advancement | planned |
 | v2.12 | Durable intent settlement | planned |
