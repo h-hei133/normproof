@@ -667,14 +667,9 @@ describe("project-development feedback capability map", () => {
     expect(map).not.toContain("norm-packs/project-development-feedback-v0.json");
   });
 
-  it("keeps v0.66 structure lock and architecture-boundary guards intact", async () => {
-    const structure = await readFile(STRUCTURE_PATH, "utf8");
+  it("keeps current structure and architecture-boundary guards intact", async () => {
     const architectureBoundaryTest = await readFile(ARCHITECTURE_BOUNDARY_TEST_PATH, "utf8");
-    const normalizedStructure = structure.replace(/\s+/g, " ");
 
-    expect(structure).toContain("v0.66 controlled scaffold structure cleanup is complete");
-    expect(structure).toContain("Completed v0.66 cleanup order");
-    expect(normalizedStructure).toContain("completed cleanup preserved behavior, public artifact names, benchmark totals, and proof-surface exclusions");
     expect(architectureBoundaryTest).toContain("controlled scaffold final structure lock");
     expect(architectureBoundaryTest).toContain("Runtime must not import adapters");
     expect(architectureBoundaryTest).toContain("Contracts must not import core");

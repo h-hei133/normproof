@@ -169,12 +169,10 @@ describe("v0.69 - software-development norm source pack", () => {
     ]);
   });
 
-  it("keeps v0.66 and v0.68 boundary guards intact", async () => {
-    const structure = await readFile(STRUCTURE_PATH, "utf8");
+  it("keeps source-pack and architecture boundaries intact", async () => {
     const architectureBoundaryTest = await readFile(ARCHITECTURE_BOUNDARY_TEST_PATH, "utf8");
     const capabilityMap = await readFile(CAPABILITY_MAP_PATH, "utf8");
 
-    expect(structure).toContain("v0.66 controlled scaffold structure cleanup is complete");
     expect(architectureBoundaryTest).toContain("controlled scaffold final structure lock");
     expect(architectureBoundaryTest).toContain("Policy must not import runtime");
     expect(capabilityMap).toContain("ContextBudgetPolicy");

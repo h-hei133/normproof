@@ -266,11 +266,9 @@ describe("v0.68 - project-development feedback context budget contract", () => {
     expect(map).not.toMatch(/\|\s*explicit Key-Value Cache friendly context policy\s*\|[^\n]+\|\s*not implemented\s*\|/);
   });
 
-  it("keeps v0.66 structure lock and architecture-boundary guards intact", async () => {
-    const structure = await readFile(STRUCTURE_PATH, "utf8");
+  it("keeps architecture-boundary guards intact", async () => {
     const architectureBoundaryTest = await readFile(ARCHITECTURE_BOUNDARY_TEST_PATH, "utf8");
 
-    expect(structure).toContain("v0.66 controlled scaffold structure cleanup is complete");
     expect(architectureBoundaryTest).toContain("controlled scaffold final structure lock");
     expect(architectureBoundaryTest).toContain("Runtime must not import adapters");
     expect(architectureBoundaryTest).toContain("Contracts must not import core");

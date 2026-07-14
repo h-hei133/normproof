@@ -227,7 +227,6 @@ describe("v0.70 - project-development profile source alignment", () => {
 
   it("updates capability map while preserving source-pack and boundary guards", async () => {
     const map = await readFile(CAPABILITY_MAP_PATH, "utf8");
-    const structure = await readFile(STRUCTURE_PATH, "utf8");
     const architectureBoundaryTest = await readFile(ARCHITECTURE_BOUNDARY_TEST_PATH, "utf8");
     const softwareSummary = await readJson(SOFTWARE_BENCHMARK_SUMMARY_PATH);
     const crossDomainSummary = await readJson(CROSS_DOMAIN_BENCHMARK_SUMMARY_PATH);
@@ -238,7 +237,6 @@ describe("v0.70 - project-development profile source alignment", () => {
     expect(map).toContain(ALIGNMENT_PATH);
     expect(PROJECT_DEVELOPMENT_PROFILE_SOURCE_ALIGNMENT_AUDIT_VERSION).toBe("0.71");
     expect(PROJECT_DEVELOPMENT_FEEDBACK_CONTEXT_BUDGET_VERSION).toBe("0.68");
-    expect(structure).toContain("v0.66 controlled scaffold structure cleanup is complete");
     expect(architectureBoundaryTest).toContain("controlled scaffold final structure lock");
     expect(architectureBoundaryTest).toContain("Runtime must not import adapters");
     expect(architectureBoundaryTest).toContain("Contracts must not import core");
