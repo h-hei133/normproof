@@ -23,6 +23,8 @@ document records only the compact development line and the next bounded capabili
 | v2.10.6 | Atomic round and settlement closeout | completed |
 | v2.10.7 | Durable boundary and CI closeout | completed |
 | v2.10.8 | Admission confirmation closeout | completed |
+| v2.10.9 | Admission ownership closeout | completed |
+| v2.10.10 | Read-only supervisor integration | completed |
 | v2.11 | Completion claim and proof preview | planned |
 | v2.12 | Final proof | planned |
 
@@ -112,7 +114,7 @@ Substantive progress requires an
 improvement without deterioration. Action, workflow, and durable validation outcomes remain
 separate replayed semantics, including distinct unknown and partially-persisted delivery outcomes.
 
-Read-only supervisor integration remains unimplemented. Automatic intent execution and automatic advancement remain unimplemented. The completed intake
+Read-only supervisor integration is implemented through single-loop discovery, existing replay restoration, and in-memory session/status projection; ambiguous, invalid, busy, recovery-required, or uncontained state fails before child spawn. The supervisor never initializes or commits repair-control records. Automatic intent execution and automatic advancement remain unimplemented. The completed intake
 and reconciliation path still stops after one fresh gate; it does not create or send another repair
 packet, admit evidence, or produce final proof.
 

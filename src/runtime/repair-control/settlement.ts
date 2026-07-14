@@ -49,7 +49,10 @@ export type RepairControlMutationResult<T> =
       durableMutation: DurableMutation;
       releaseSettlement: ReleaseSettlement;
       recoveryRequired: boolean;
+      creationError?: string;
+      inspectionError?: string;
       mutationError?: string;
+      retentionError?: string;
       settlementError?: string;
     };
 
@@ -115,7 +118,15 @@ export function settleRepairControlMutation<T>(
       message: "repair control admission settlement facts are contradictory",
       durableMutation: durableMutationFromAdmission(result),
       releaseSettlement: "unconfirmed",
-      recoveryRequired: true
+      recoveryRequired: true,
+      ...(result.status === "settled" ? {} : {
+        ...(result.creationError === undefined ? {} : { creationError: result.creationError }),
+        ...(result.inspectionError === undefined ? {} : { inspectionError: result.inspectionError }),
+        ...(!("mutationError" in result) || result.mutationError === undefined
+          ? {}
+          : { mutationError: result.mutationError }),
+        ...(result.retentionError === undefined ? {} : { retentionError: result.retentionError })
+      })
     };
   }
   if (result.status === "settled") {
@@ -152,7 +163,9 @@ export function settleRepairControlMutation<T>(
       durableMutation: result.durableMutation,
       releaseSettlement: result.releaseSettlement,
       recoveryRequired: result.recoveryRequired,
-      ...(result.retentionError === undefined ? {} : { settlementError: result.retentionError })
+      ...(result.creationError === undefined ? {} : { creationError: result.creationError }),
+      ...(result.inspectionError === undefined ? {} : { inspectionError: result.inspectionError }),
+      ...(result.retentionError === undefined ? {} : { retentionError: result.retentionError, settlementError: result.retentionError })
     };
   }
   const value = result.value;
@@ -163,10 +176,12 @@ export function settleRepairControlMutation<T>(
     durableMutation: result.durableMutation,
     releaseSettlement: result.releaseSettlement,
     recoveryRequired: true as const,
+    ...(result.creationError === undefined ? {} : { creationError: result.creationError }),
+    ...(result.inspectionError === undefined ? {} : { inspectionError: result.inspectionError }),
     ...(result.mutationError === undefined ? {} : { mutationError: result.mutationError }),
     ...(!("retentionError" in result) || result.retentionError === undefined
       ? {}
-      : { settlementError: result.retentionError })
+      : { retentionError: result.retentionError, settlementError: result.retentionError })
   };
   if (result.status === "retained") {
     return {

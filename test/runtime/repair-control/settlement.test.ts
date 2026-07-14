@@ -191,6 +191,27 @@ describe("repair control mutation settlement", () => {
     }
   });
 
+  it("preserves admission error provenance through settlement translation", () => {
+    const settled = settleRepairControlMutation<string>({
+      status: "failed",
+      reason: "repair_control_admission_failed",
+      message: "Error: creation",
+      creationError: "Error: creation",
+      inspectionError: "Error: inspection",
+      retentionError: "Error: retention",
+      durableMutation: "not_committed",
+      releaseSettlement: "acquisition_recovery_unconfirmed",
+      recoveryRequired: true
+    });
+    expect(settled).toMatchObject({
+      reason: "repair_control_admission_failed",
+      creationError: "Error: creation",
+      inspectionError: "Error: inspection",
+      retentionError: "Error: retention",
+      settlementError: "Error: retention"
+    });
+  });
+
   it("rejects contradictory admission settlement combinations", () => {
     const invalid = [
       { status: "failed", reason: "repair_control_busy", message: "invalid", releaseSettlement: "not_acquired", recoveryRequired: true },

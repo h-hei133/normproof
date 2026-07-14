@@ -176,8 +176,9 @@ malformed, or reused process identities require recovery. Complete
 initialization and complete generation-bound transition commit are the only repair-control mutations.
 Delivery-bound development repair-round identities are intentionally unsupported and rejected with
 `repair_round_delivery_identity_unsupported`; archive or remove the old development run before reuse.
-Read-only supervisor integration remains unimplemented. Every ordinary successful commit restores immediately. Concurrency checks synchronize on acquired
-admission ownership, so supported CI behavior does not depend on scheduling order. The supervisor does not discover, restore, project, or execute repair control state.
+Read-only supervisor integration discovers at most one contained repair-control loop and reuses the existing replay restoration path before child spawn. Restored loop identity, committed sequence, active round, state, stop reason, counters, policy bounds, and admission state are projected into the in-memory session and `/np status`; ambiguous, invalid, busy, recovery-required, or uncontained state fails closed. Every ordinary successful commit restores immediately. Concurrency checks synchronize on acquired
+admission ownership, so supported CI behavior does not depend on scheduling order. The supervisor never initializes, commits, mutates, or executes repair-control state.
+Stable status keys use the `repairControl` prefix; an absent loop renders null fields as `none` and restoration status as `absent`.
 Required approval is a non-terminal pause: delivery settlement cannot bypass it,
 and approval advances once: the one approval transition advances to delivery-ready. A maximum-round stop remains in the
 active round. Unknown delivery remains ambiguous while partially persisted delivery is

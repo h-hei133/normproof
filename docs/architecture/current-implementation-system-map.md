@@ -180,7 +180,7 @@ proof truth artifacts.
 
 ## Current not-implemented boundaries
 
-Read-only supervisor integration remains unimplemented.
+Read-only supervisor integration is implemented through one contained loop discovery, the existing replay restoration path, and session/status projection. Ambiguous, invalid, busy, recovery-required, or physically uncontained repair-control state fails before child spawn; the supervisor never initializes, commits, or executes repair-control state.
 
 The supervisor does not implement:
 

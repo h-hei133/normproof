@@ -64,7 +64,7 @@ The repair command stores a process record only. `/np send repair` is a separate
 
 `.normproof/runs/<run-id>/session-lease.json` gives one active supervisor exclusive ownership before any run mutation. Lease creation is complete-before-visible, and the child process id is bound immediately after spawn. A live local owner or child returns `run_in_use`, a lease from another host fails closed, and abandoned local ownership is recovered only when both recorded processes are definitely absent. Token-guarded update and release prevent one process from changing or deleting another process lease.
 
-Before reattach spawns a child, the supervisor validates the task record and all checkpoint, verification, gate, repair, and delivery records. It restores checkpoint count and the latest checkpoint, verification command, gate status, repair packet, and valid delivery summary without loading stdout or stderr bodies. Missing, partial, invalid, stale, cross-run, cross-session, cross-manifest, or inconsistent records fail closed. Stale or superseded repair packets cannot be sent.
+Before reattach spawns a child, the supervisor validates the task record and all checkpoint, verification, gate, repair, delivery, and repair-control records. It restores checkpoint count and the latest checkpoint, verification command, gate status, repair packet, valid delivery summary, and read-only repair-control session fields without loading stdout or stderr bodies. Missing, partial, invalid, stale, cross-run, cross-session, cross-manifest, ambiguous, busy, recovery-required, or physically uncontained records fail closed. Stale or superseded repair packets cannot be sent, and repair-control intents are never executed.
 
 ## Storage layout
 

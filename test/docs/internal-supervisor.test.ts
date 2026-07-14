@@ -129,10 +129,10 @@ describe("internal supervisor usage surface", () => {
     expect(runbook).toContain("acquisition_recovery_retained");
     expect(runbook).toContain("acquisition_recovery_unconfirmed");
     expect(runbook).toContain("Creation, inspection, and retention errors remain separately visible");
-    expect(runbook).toContain("Read-only supervisor integration remains unimplemented");
+    expect(runbook).toContain("Read-only supervisor integration discovers at most one contained repair-control loop");
     expect(runbook).toMatch(/Admission\s+settlement is internal process control, not proof evidence/);
     expect(runbook).toContain("repair_round_delivery_identity_unsupported");
-    expect(runbook).toContain("does not discover, restore, project, or execute repair control state");
+    expect(runbook).toContain("The supervisor never initializes, commits, mutates, or executes repair-control state");
     expect(runbook).toContain("workspace-only change");
     expect(runbook).toContain("remain separate and replayed");
     expect(runbook).toContain("cannot roll backward");

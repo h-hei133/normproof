@@ -4,3 +4,4 @@ export * from "./model.js";
 export * from "./transition.js";
 export * from "./records.js";
 export * from "./store.js";
+export * from "./observation.js";

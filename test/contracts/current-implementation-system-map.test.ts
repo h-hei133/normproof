@@ -83,6 +83,8 @@ describe("current implementation documentation lock", () => {
       "| v2.10.6 | Atomic round and settlement closeout | completed |",
       "| v2.10.7 | Durable boundary and CI closeout | completed |",
       "| v2.10.8 | Admission confirmation closeout | completed |",
+      "| v2.10.9 | Admission ownership closeout | completed |",
+      "| v2.10.10 | Read-only supervisor integration | completed |",
       "| v2.11 | Completion claim and proof preview | planned |",
       "| v2.12 | Final proof | planned |"
     ]) expect(plan).toContain(row);
@@ -96,7 +98,7 @@ describe("current implementation documentation lock", () => {
     expect(plan).toContain("acquisition_recovery_retained");
     expect(plan).toContain("acquisition_recovery_unconfirmed");
     expect(plan).toContain("Creation, inspection, and retention errors remain separately visible");
-    expect(plan).toContain("Read-only supervisor integration remains unimplemented");
+    expect(plan).toContain("Read-only supervisor integration is implemented through single-loop discovery");
     expect(map).toContain("internal bounded repair control foundation");
     expect(map).toContain("append-only transition history by replay");
     expect(map).toContain("explicit committed head");
@@ -118,7 +120,7 @@ describe("current implementation documentation lock", () => {
     expect(map).toContain("acquisition_recovery_retained");
     expect(map).toContain("acquisition_recovery_unconfirmed");
     expect(map).toContain("Creation, inspection, and retention errors remain separately visible");
-    expect(map).toContain("Read-only supervisor integration remains unimplemented");
+    expect(map).toContain("Read-only supervisor integration is implemented through one contained loop discovery");
     expect(map).toMatch(/Admission settlement is internal process\s+control, not proof evidence/);
     expect(map).toMatch(/Concurrency tests synchronize on acquired ownership/);
     expect(map).toContain("improvement with no deterioration");

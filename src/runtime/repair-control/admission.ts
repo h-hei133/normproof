@@ -27,6 +27,8 @@ export type AdmissionResult<T> =
       durableMutation: "committed" | "not_committed" | "unknown";
       releaseSettlement: "unconfirmed" | "ownership_lost";
       recoveryRequired: true;
+      creationError?: string;
+      inspectionError?: string;
       message: string;
       mutationError?: string;
       retentionError?: string;
@@ -38,7 +40,10 @@ export type AdmissionResult<T> =
       releaseSettlement: "retained_for_recovery";
       recoveryRequired: true;
       message: string;
+      creationError?: string;
+      inspectionError?: string;
       mutationError?: string;
+      retentionError?: string;
     }
   | {
       status: "failed";
@@ -47,6 +52,8 @@ export type AdmissionResult<T> =
       durableMutation: "not_committed";
       releaseSettlement: "not_acquired";
       recoveryRequired: false;
+      creationError?: string;
+      inspectionError?: string;
       retentionError?: string;
     }
   | {
@@ -56,6 +63,8 @@ export type AdmissionResult<T> =
       durableMutation: "not_committed";
       releaseSettlement: "existing_recovery_retained";
       recoveryRequired: true;
+      creationError?: string;
+      inspectionError?: string;
       retentionError?: string;
     }
   | {
@@ -65,6 +74,8 @@ export type AdmissionResult<T> =
       durableMutation: "not_committed";
       releaseSettlement: "acquisition_recovery_retained" | "acquisition_recovery_unconfirmed";
       recoveryRequired: true;
+      creationError?: string;
+      inspectionError?: string;
       retentionError?: string;
     }
   | {
@@ -74,6 +85,8 @@ export type AdmissionResult<T> =
       durableMutation: "not_committed";
       releaseSettlement: "ownership_lost";
       recoveryRequired: true;
+      creationError?: string;
+      inspectionError?: string;
       retentionError?: string;
     };
 
@@ -120,11 +133,6 @@ async function processStartIdentity(processId: number): Promise<string | null> {
   } catch {
     return null;
   }
-}
-
-function combineAdmissionErrors(...errors: Array<string | undefined>): string | undefined {
-  const present = errors.filter((error): error is string => error !== undefined && error.length > 0);
-  return present.length === 0 ? undefined : present.join("; ");
 }
 
 async function inspectAdmissionMarker(input: {
@@ -186,10 +194,7 @@ async function markAdmissionRecovery(input: {
     ) {
       return {
         status: "ownership_lost",
-        message: combineAdmissionErrors(
-          writeError,
-          "repair control admission marker ownership changed during retention"
-        ) ?? writeError
+        message: writeError
       };
     }
     return { status: "unconfirmed", message: writeError };
@@ -243,11 +248,19 @@ export async function inspectRepairControlAdmission(input: {
   runRoot: string;
   loopId: string;
   io?: Pick<RepairControlAdmissionIo, "processStartIdentity">;
-}): Promise<{ status: "absent" | "busy" | "recovery_required" }> {
+}): Promise<
+  | { status: "absent" | "busy" }
+  | { status: "recovery_required"; inspectionError?: string }
+> {
   const inspection = await inspectAdmissionMarker(input);
   if (inspection.status === "absent") return { status: "absent" };
   if (inspection.status === "active") return { status: "busy" };
-  return { status: "recovery_required" };
+  return {
+    status: "recovery_required",
+    ...(inspection.status === "invalid" || inspection.status === "inspection_failed"
+      ? { inspectionError: inspection.message }
+      : {})
+  };
 }
 
 /** Serializes one loop's mutations and always returns an explicit release settlement. */
@@ -278,7 +291,8 @@ export async function withRepairControlAdmission<T>(input: {
       message: "repair control admission marker requires manual recovery",
       durableMutation: "not_committed",
       releaseSettlement: "existing_recovery_retained",
-      recoveryRequired: true
+      recoveryRequired: true,
+      ...(initial.inspectionError === undefined ? {} : { inspectionError: initial.inspectionError })
     };
   }
 
@@ -315,12 +329,14 @@ export async function withRepairControlAdmission<T>(input: {
 
     if (raced.status !== "absent" && raced.marker?.acquisitionToken === marker.acquisitionToken) {
       const retained = await markAdmissionRecovery({ ...input, acquisitionToken: marker.acquisitionToken });
-      const retentionError = combineAdmissionErrors(inspectionError, retained.status === "confirmed" ? undefined : retained.message);
+      const retentionError = retained.status === "confirmed" ? undefined : retained.message;
       if (retained.status === "confirmed") {
         return {
           status: "failed",
           reason: "repair_control_admission_failed",
           message: creationError,
+          creationError,
+          ...(inspectionError === undefined ? {} : { inspectionError }),
           durableMutation: "not_committed",
           releaseSettlement: "acquisition_recovery_retained",
           recoveryRequired: true,
@@ -332,6 +348,8 @@ export async function withRepairControlAdmission<T>(input: {
           status: "failed",
           reason: "repair_control_admission_ownership_lost",
           message: creationError,
+          creationError,
+          ...(inspectionError === undefined ? {} : { inspectionError }),
           durableMutation: "not_committed",
           releaseSettlement: "ownership_lost",
           recoveryRequired: true,
@@ -342,6 +360,8 @@ export async function withRepairControlAdmission<T>(input: {
         status: "failed",
         reason: "repair_control_admission_failed",
         message: creationError,
+        creationError,
+        ...(inspectionError === undefined ? {} : { inspectionError }),
         durableMutation: "not_committed",
         releaseSettlement: "acquisition_recovery_unconfirmed",
         recoveryRequired: true,
@@ -354,6 +374,8 @@ export async function withRepairControlAdmission<T>(input: {
         status: "failed",
         reason: "repair_control_busy",
         message: creationError,
+        creationError,
+        ...(inspectionError === undefined ? {} : { inspectionError }),
         durableMutation: "not_committed",
         releaseSettlement: "not_acquired",
         recoveryRequired: false
@@ -364,6 +386,8 @@ export async function withRepairControlAdmission<T>(input: {
         status: "failed",
         reason: "repair_control_recovery_required",
         message: creationError,
+        creationError,
+        ...(inspectionError === undefined ? {} : { inspectionError }),
         durableMutation: "not_committed",
         releaseSettlement: "existing_recovery_retained",
         recoveryRequired: true,
@@ -375,6 +399,8 @@ export async function withRepairControlAdmission<T>(input: {
         status: "failed",
         reason: "repair_control_admission_failed",
         message: creationError,
+        creationError,
+        ...(inspectionError === undefined ? {} : { inspectionError }),
         durableMutation: "not_committed",
         releaseSettlement: "acquisition_recovery_unconfirmed",
         recoveryRequired: true,
@@ -385,6 +411,7 @@ export async function withRepairControlAdmission<T>(input: {
       status: "failed",
       reason: "repair_control_admission_failed",
       message: creationError,
+      creationError,
       durableMutation: "not_committed",
       releaseSettlement: "not_acquired",
       recoveryRequired: false

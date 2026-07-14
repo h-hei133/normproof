@@ -59,4 +59,14 @@ describe("repair control stable facade", () => {
     expect(restoration).toContain('from "./layout.js"');
     expect(restoration).not.toContain('from "./commit.js"');
   });
+
+  it("keeps observation read-only and independent from mutation commits", async () => {
+    const source = await readFile(
+      join(process.cwd(), "src", "runtime", "repair-control", "observation.ts"),
+      "utf8"
+    );
+    expect(source).not.toContain('from "./commit.js"');
+    expect(source).not.toMatch(/\b(?:initializeRepairControlLoop|commitRepairControlTransition)\b/);
+    expect(source).not.toMatch(/writeContainedJsonFile|writeFile|rm\(/);
+  });
 });

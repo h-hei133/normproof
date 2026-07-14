@@ -37,7 +37,7 @@ const PREFERRED_FLAT_FILE_LIMIT = 8;
 const FLAT_DIRECTORY_EXCEPTIONS = {
   "src/contracts/proof/project-development-feedback": 9,
   "src/runtime/agent-delivery": 9,
-  "src/runtime/repair-control": 14
+  "src/runtime/repair-control": 15
 } as const;
 
 const EXPECTED_CONTRACT_DIRS = [
@@ -509,6 +509,12 @@ describe("structure baseline", () => {
       expect(text, `${file} must not write files`).not.toMatch(/\bwriteFile\b/);
       expect(text, `${file} must not name proof artifact outputs`).not.toMatch(
         /["'](?:verdict|ledger)\.json["']/
+      );
+      expect(text, `${file} must not import repair-control mutation entry points`).not.toMatch(
+        /from\s+["'][^"']*repair-control\/(?:commit|transition|store)\.js["']/
+      );
+      expect(text, `${file} must not call repair-control mutation entry points`).not.toMatch(
+        /\b(?:initializeRepairControlLoop|commitRepairControlTransition)\b/
       );
     }
 

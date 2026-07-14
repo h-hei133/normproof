@@ -401,7 +401,7 @@ describe("repair control admission settlement", () => {
         processStartIdentity: async () => "same-token-instance",
         writeExclusive: async (_root, path, value) => {
           candidateToken = (value as { acquisitionToken: string }).acquisitionToken;
-          await writeFile(path, `${JSON.stringify(value)}\n`);
+          await writeContainedJsonFileExclusive(_root, path, value);
           throw new Error("forced same-token creation failure");
         }
       }
@@ -429,7 +429,7 @@ describe("repair control admission settlement", () => {
       mutate: async () => "never",
       io: {
         writeExclusive: async (_root, path, value) => {
-          await writeFile(path, `${JSON.stringify(value)}\n`);
+          await writeContainedJsonFileExclusive(_root, path, value);
           throw new Error("forced same-token creation failure");
         },
         writeAtomic: async () => { throw new Error("forced same-token retention failure"); }
@@ -442,9 +442,44 @@ describe("repair control admission settlement", () => {
       releaseSettlement: "acquisition_recovery_unconfirmed",
       recoveryRequired: true,
       message: "Error: forced same-token creation failure",
+      creationError: "Error: forced same-token creation failure",
       retentionError: "Error: forced same-token retention failure"
     });
     expect(JSON.parse(await readFile(fixture.path, "utf8"))).toMatchObject({ recoveryRequired: false });
+  });
+
+  it("keeps creation, inspection, and retention errors separately observable", async () => {
+    const fixture = await markerPath();
+    let inspections = 0;
+    const result = await withRepairControlAdmission({
+      runRoot: fixture.root,
+      loopId,
+      mutate: async () => "never",
+      io: {
+        processStartIdentity: async () => {
+          inspections += 1;
+          if (inspections === 1) return "same-token-instance";
+          throw new Error("forced inspection error");
+        },
+        writeExclusive: async (_root, path, value) => {
+          await writeContainedJsonFileExclusive(_root, path, value);
+          throw new Error("forced creation error");
+        },
+        writeAtomic: async () => {
+          throw new Error("forced retention error");
+        }
+      }
+    });
+    expect(result).toMatchObject({
+      status: "failed",
+      reason: "repair_control_admission_failed",
+      message: "Error: forced creation error",
+      creationError: "Error: forced creation error",
+      inspectionError: "Error: forced inspection error",
+      retentionError: "Error: forced retention error",
+      releaseSettlement: "acquisition_recovery_unconfirmed",
+      recoveryRequired: true
+    });
   });
 
   it("reports unconfirmed same-token retention when the writer resolves without setting recovery", async () => {
@@ -786,10 +821,11 @@ describe("repair control admission settlement", () => {
       status: "failed",
       reason: "repair_control_admission_failed",
       message: "Error: forced creation failure before process inspection",
+      creationError: "Error: forced creation failure before process inspection",
+      inspectionError: "Error: forced process inspection failure",
       durableMutation: "not_committed",
       releaseSettlement: "acquisition_recovery_retained",
-      recoveryRequired: true,
-      retentionError: expect.stringContaining("forced process inspection failure")
+      recoveryRequired: true
     });
     expect(JSON.parse(await readFile(fixture.path, "utf8"))).toMatchObject({
       ...racedMarker as object,

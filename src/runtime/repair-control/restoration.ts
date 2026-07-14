@@ -63,6 +63,7 @@ export type RestoredRepairControlLoop = {
   definition: RepairControlLoopDefinition;
   rounds: RepairControlRoundRecord[];
   transitions: RepairControlTransitionRecord[];
+  committedSequence: number;
   state: RepairControlTransitionRecord["nextState"];
   counters: RepairControlTransitionRecord["counters"];
 };
@@ -390,6 +391,7 @@ async function restoreRepairControlLoopInternal(input: {
       definition,
       rounds,
       transitions,
+      committedSequence: head.latestCommittedSequence,
       state: finalState,
       counters
     }

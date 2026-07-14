@@ -25,9 +25,23 @@ import {
   preflightInternalTaskInput
 } from "../../../src/adapters/cli-supervisor/internal-attach/task-input.js";
 import { restoreSessionProjection } from "../../../src/adapters/cli-supervisor/session-lifecycle/restore.js";
+import {
+  EMPTY_REPAIR_CONTROL_COUNTERS,
+  initializeRepairControlLoop,
+  type RepairControlPolicy
+} from "../../../src/runtime/repair-control/index.js";
 
 const execFileAsync = promisify(execFile);
 const roots: string[] = [];
+const repairControlPolicy: RepairControlPolicy = {
+  maximumRounds: 3,
+  maximumElapsedMs: 60_000,
+  maximumVerificationDurationMs: 30_000,
+  maximumRepeatedGateDecisions: 3,
+  maximumConsecutiveNoProgressRounds: 3,
+  maximumStorageBytes: 1_000_000,
+  approvalBoundary: "never"
+};
 
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
@@ -213,6 +227,41 @@ describe("durable supervisor session projection", () => {
     expect(await fileSnapshot(f.task.runRoot)).toEqual(before);
   });
 
+  it("projects one restored repair-control loop through the existing session projection", async () => {
+    const f = await fixture("repair_control_projection");
+    await storeHistory(f);
+    const initialized = await initializeRepairControlLoop({
+      runRoot: f.task.runRoot,
+      runId: f.task.runId,
+      initialGateId: "gate_ckpt_turn_end_2_restore",
+      policy: repairControlPolicy,
+      createdAt: "2026-07-10T00:00:04.000Z"
+    });
+    expect(initialized.status).toBe("ok");
+    if (initialized.status !== "ok") return;
+
+    const restored = await restoreSessionProjection({
+      runRoot: f.task.runRoot,
+      runId: f.task.runId,
+      taskManifestHash: f.task.manifestHash,
+      allowedCommandIds: f.task.allowlist.commands.map(({ commandId }) => commandId)
+    });
+    expect(restored).toMatchObject({
+      status: "ok",
+      projection: {
+        repairControlLoopId: initialized.record.definition.loopId,
+        repairControlCommittedSequence: 0,
+        repairControlActiveRoundNumber: 1,
+        repairControlStateKind: "initialized",
+        repairControlStopReason: null,
+        repairControlCounters: EMPTY_REPAIR_CONTROL_COUNTERS,
+        repairControlPolicy,
+        repairControlAdmissionState: "absent",
+        repairControlRestorationStatus: "restored"
+      }
+    });
+  });
+
   it("fails before child spawn for invalid checkpoint, verification, gate, or repair records", async () => {
     const cases = [
       async (f: Awaited<ReturnType<typeof fixture>>, h: Awaited<ReturnType<typeof storeHistory>>) =>
@@ -243,6 +292,57 @@ describe("durable supervisor session projection", () => {
       expect(spawned).toBe(false);
       expect(existsSync(join(f.task.runRoot, "session-lease.json"))).toBe(false);
     }
+  });
+
+  it("fails before child spawn when repair-control discovery fails", async () => {
+    const f = await fixture("invalid_repair_control_layout");
+    const repairRoot = join(f.task.runRoot, "repair-control");
+    await mkdir(repairRoot, { recursive: true });
+    await writeFile(join(repairRoot, "unexpected.json"), "{}\n");
+    let spawned = false;
+    const started = await startInternalAttach({
+      manifestPath: f.manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: () => {
+        spawned = true;
+        throw new Error("must not spawn");
+      }
+    });
+    expect(started).toMatchObject({ status: "failed", reason: "repair_control_layout_invalid" });
+    expect(spawned).toBe(false);
+    expect(existsSync(join(f.task.runRoot, "session-lease.json"))).toBe(false);
+  });
+
+  it("fails before child spawn when repair-control restoration fails", async () => {
+    const f = await fixture("invalid_repair_control_history");
+    await storeHistory(f);
+    const initialized = await initializeRepairControlLoop({
+      runRoot: f.task.runRoot,
+      runId: f.task.runId,
+      initialGateId: "gate_ckpt_turn_end_2_restore",
+      policy: repairControlPolicy,
+      createdAt: "2026-07-10T00:00:04.000Z"
+    });
+    expect(initialized.status).toBe("ok");
+    if (initialized.status !== "ok") return;
+    await writeFile(
+      join(f.task.runRoot, "repair-control", initialized.record.definition.loopId, "head.json"),
+      "{}\n"
+    );
+    let spawned = false;
+    const started = await startInternalAttach({
+      manifestPath: f.manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: () => {
+        spawned = true;
+        throw new Error("must not spawn");
+      }
+    });
+    expect(started).toMatchObject({ status: "failed", reason: "committed_head_invalid" });
+    expect(spawned).toBe(false);
+    expect(existsSync(join(f.task.runRoot, "session-lease.json"))).toBe(false);
   });
 
   it("reattach status distinguishes restored durable state from the live child", async () => {
@@ -282,6 +382,9 @@ describe("durable supervisor session projection", () => {
     });
     expect(text).toContain("liveSessionStatus=attached");
     expect(text).toContain("durableStateRestored=true");
+    expect(text).toContain("repairControlRestorationStatus=absent");
+    expect(text).toContain("repairControlAdmissionState=absent");
+    expect(text).toContain("repairControlLoopId=none");
     expect(text).toContain(
       `lastVerificationCommandId=${latestCapture.capture.meta.commandId}`
     );

@@ -1,3 +1,10 @@
+import type {
+  RepairControlCounters,
+  RepairControlPolicy,
+  RepairControlStateKind,
+  RepairControlStopReason
+} from "../../runtime/repair-control/index.js";
+
 export type SessionStatus =
   | "created"
   | "attached"
@@ -76,6 +83,15 @@ export type SupervisorSession = {
   durableStateValid: boolean;
   durableStateInvalidReason: string | null;
   mutationsBlocked: boolean;
+  repairControlLoopId: string | null;
+  repairControlCommittedSequence: number | null;
+  repairControlActiveRoundNumber: number | null;
+  repairControlStateKind: RepairControlStateKind | null;
+  repairControlStopReason: RepairControlStopReason | null;
+  repairControlCounters: RepairControlCounters | null;
+  repairControlPolicy: RepairControlPolicy | null;
+  repairControlAdmissionState: "absent";
+  repairControlRestorationStatus: "absent" | "restored";
 };
 
 export type SessionProcessProjection = Pick<
@@ -105,6 +121,15 @@ export type SessionProcessProjection = Pick<
   currentRepairRoundId?: string | null;
   repairRoundAwaitingReconciliation?: boolean;
   repairRoundStoppedBeforeReconciliation?: boolean;
+  repairControlLoopId?: string | null;
+  repairControlCommittedSequence?: number | null;
+  repairControlActiveRoundNumber?: number | null;
+  repairControlStateKind?: RepairControlStateKind | null;
+  repairControlStopReason?: RepairControlStopReason | null;
+  repairControlCounters?: RepairControlCounters | null;
+  repairControlPolicy?: RepairControlPolicy | null;
+  repairControlAdmissionState?: "absent";
+  repairControlRestorationStatus?: "absent" | "restored";
 };
 
 export type CreateSessionInput = {
@@ -177,7 +202,16 @@ export function createSession(input: CreateSessionInput): SupervisorSession {
     childInputQuarantined: false,
     durableStateValid: true,
     durableStateInvalidReason: null,
-    mutationsBlocked: false
+    mutationsBlocked: false,
+    repairControlLoopId: projection?.repairControlLoopId ?? null,
+    repairControlCommittedSequence: projection?.repairControlCommittedSequence ?? null,
+    repairControlActiveRoundNumber: projection?.repairControlActiveRoundNumber ?? null,
+    repairControlStateKind: projection?.repairControlStateKind ?? null,
+    repairControlStopReason: projection?.repairControlStopReason ?? null,
+    repairControlCounters: projection?.repairControlCounters ?? null,
+    repairControlPolicy: projection?.repairControlPolicy ?? null,
+    repairControlAdmissionState: projection?.repairControlAdmissionState ?? "absent",
+    repairControlRestorationStatus: projection?.repairControlRestorationStatus ?? "absent"
   };
 }
 
