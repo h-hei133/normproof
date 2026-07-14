@@ -390,8 +390,7 @@ export async function withRepairControlAdmission<T>(input: {
         ...(inspectionError === undefined ? {} : { inspectionError }),
         durableMutation: "not_committed",
         releaseSettlement: "existing_recovery_retained",
-        recoveryRequired: true,
-        ...(inspectionError === undefined ? {} : { retentionError: inspectionError })
+        recoveryRequired: true
       };
     }
     if (raced.status === "invalid" || raced.status === "inspection_failed") {
@@ -403,8 +402,7 @@ export async function withRepairControlAdmission<T>(input: {
         ...(inspectionError === undefined ? {} : { inspectionError }),
         durableMutation: "not_committed",
         releaseSettlement: "acquisition_recovery_unconfirmed",
-        recoveryRequired: true,
-        ...(inspectionError === undefined ? {} : { retentionError: inspectionError })
+        recoveryRequired: true
       };
     }
     return {

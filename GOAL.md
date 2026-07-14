@@ -1,210 +1,166 @@
-# Documentation Truth Closeout
-
-This is a documentation maintenance task and must not be registered as a product release.
-
-GOAL.md is immutable task input.
-Do not edit GOAL.md after work begins.
-Keep the change focused.
-Commit only after all checks pass.
+# Stable Repair Control Observation and Projection Consistency
 
 ## Objective
 
-Close the remaining documentation truth gaps left by the previous reorganization.
+Complete the bounded repair-control foundation by making read-only observation stable under concurrent mutation, making repair-control state part of the shared durable projection, and preserving exact admission error provenance.
 
-The final documentation must preserve:
-
-- one clear active hierarchy
-- accurate current implementation facts
-- an explicit compact product version line
-- immutable historical observations
-- valid research indexes
-- clean separation between current, compatibility, research, and archive material
-
-Code, contracts, and tests remain executable truth.
-
-## Development restrictions
-
-Do not introduce the following wording into new file names, new directories, active documentation prose, test names, or new identifiers:
-
-- route
-- 参考
-- 学习
-- names of unrelated repositories
-- mvp
-- temporary version or milestone labels
-
-GOAL.md, archived historical text, existing contract names, existing release records, and the designated product planning table are exempt.
-
-Version numbers may appear only in the compact product planning table and preserved historical material.
-
-Use stable capability and ownership names.
-Do not create temporary notes, inventories, drafts, migration files, or new documentation frameworks.
-
-## Boundaries
-
-- Do not change runtime behavior.
-- Do not change public contracts.
-- Do not change packet or process-record shapes.
-- Do not change proof semantics.
-- Do not change package scripts or dependencies.
-- Do not change benchmark expectations.
-- Do not rewrite dogfood observations.
-- Do not rewrite completed implementation plans to use current paths.
-- Do not delete unique historical material.
-- Use git moves for any remaining relocation.
-- Reuse existing documentation and structure tests.
-
-## Allowed changes
-
-- GOAL.md only as immutable input
-- README.md
-- STRUCTURE.md
-- docs/**
-- test/docs/**
-- test/structure.test.ts
-- focused documentation contract tests
+The implementation must remain fail-closed, deterministic, replayable, read-only at the supervisor observation boundary, and separate from proof truth.
 
 ## Required work
 
-### Correct active truth
+### Stable repair-control observation
 
-Fix the active protocol documentation so packet names exactly match the exported contract constants, including checkpoint and observation packet names.
+Strengthen the existing read-only observation path without creating another restoration or locking system.
 
-Correct README evidence wording:
+The observation must:
 
-- host final answers are low-authority claim evidence
-- they can prove that a host answered
-- they cannot prove task completion
-- they cannot replace required deterministic or trusted task-source evidence
+- discover at most one physically contained loop;
+- inspect admission before restoration;
+- capture the committed head before restoration;
+- restore through the existing replay restoration capability;
+- inspect admission again after restoration;
+- capture the committed head again after restoration;
+- rediscover the loop directory after restoration;
+- confirm that the directory, loop identity, committed head, generation, sequence, and admission state remained stable;
+- return repair_control_snapshot_changed when a concurrent change prevents a stable snapshot;
+- remain read-only and never create, remove, retain, or modify admission or repair-control records.
 
-Correct the product definition so unimplemented repair-loop behavior is not presented as an existing product identity.
+Busy, recovery-required, invalid, ambiguous, uncontained, and unsupported durable states must continue to fail closed with their existing precise reasons.
 
-Change implemented source and test ownership in the boundaries document from planned ownership to current ownership.
-Keep genuinely unimplemented paths clearly marked as planned.
+Do not add a hidden retry loop. A changed snapshot must be reported explicitly.
 
-### Restore the compact product version line
+### Shared durable projection
 
-Restore a concise product planning table that records:
+Make the shared durable process projector the single owner of repair-control projection.
 
-- v2.8 controlled packet delivery completed
-- v2.8.1 delivery consistency closeout completed
-- v2.8.2 delivery lifecycle settlement completed
-- v2.8.3 settlement regression closeout completed
-- v2.9 repair result intake and single reconciliation next
-- v2.10 bounded repair loop planned
-- v2.11 completion claim and proof preview planned
-- v2.12 final proof planned
+The same canonical projection path must be used by:
 
-Do not restore expanded descriptions of old completed stages.
-Do not place these version labels outside the designated planning section and preserved history.
+- initial restoration before child spawn;
+- live post-mutation finalization;
+- session projection conversion;
+- projection application;
+- live and restored projection comparison;
+- status rendering inputs.
 
-### Preserve historical truth
+The durable projection must include all current repair-control status fields:
 
-Restore original paths and wording inside dogfood records and archived implementation plans where the previous cleanup replaced historical paths with current relocated paths.
+- loop identity;
+- committed sequence;
+- active round number;
+- state kind;
+- stop reason;
+- counters;
+- immutable policy;
+- admission state;
+- restoration status.
 
-Historical records must describe what existed at the time.
+Remove the separate attach-only projection behavior. After every existing run mutation, live status must reflect the latest stable repair-control snapshot or fail closed as durable-state-invalid.
 
-Add short relocation notes only in archive or history navigation files.
-Do not alter recorded commands, run ids, hashes, allowed paths, outcomes, limitations, or verification claims.
+Do not execute intents, initialize loops, commit transitions, create repair packets, send deliveries, or perform automatic advancement.
 
-### Repair research navigation
+### Admission error provenance
 
-Make every research README list only files that actually exist in its own directory.
+Preserve creation, inspection, and retention failures as independent facts.
 
-Use real Markdown links rather than plain file-name text.
+Requirements:
 
-Move obsolete execution roadmaps out of durable research and into the existing obsolete planning archive, including old staged implementation roadmaps and concrete execution plans.
+- creationError describes only exclusive marker creation failure;
+- inspectionError describes only post-failure marker inspection failure;
+- retentionError is present only when a retention operation was attempted and its result was not confirmed;
+- inspectionError must never be copied into retentionError;
+- the primary message must not erase the structured error fields.
 
-Keep durable research focused on:
+### Structure and reuse
 
-- proof obligations
-- evidence authority
-- host-neutral positioning
-- gate, evaluation, trace, and replay
-- safety and governance
-- norm evolution
-- domain constraints
-- context and token cost principles
+Reuse the existing:
 
-Do not preserve obsolete commands or implementation stages as current research guidance.
+- observation and replay restoration;
+- committed-head loading and validation;
+- admission inspection;
+- durable process projector;
+- session projection conversion and application;
+- durable-state-invalid finalization;
+- repair-control tests and fixtures.
 
-### Finish active document separation
+Do not introduce a second state machine, storage layout, transaction mechanism, restoration framework, admission mechanism, or projection subsystem.
 
-Shorten STRUCTURE.md so it primarily owns:
+Keep runtime orchestration in runtime ownership and supervisor integration in adapter ownership. Preserve the established dependency direction.
 
-- directory purpose
-- dependency direction
-- public artifact names
-- stable structure rules
+## Tests
 
-Move or remove detailed historical product-chain narratives that already exist in compatibility or archive material.
+Add deterministic focused and negative tests covering at least:
 
-Shorten current-implementation-system-map.md so it primarily owns:
+- committed head changes during observation;
+- a valid writer admission marker appears during observation;
+- loop directory contents change during observation;
+- loop identity changes during observation;
+- a legal committed transition occurs during observation;
+- unchanged observation succeeds;
+- observation remains read-only;
+- attach and post-mutation projection use the same fields and values;
+- live and restored durable projections remain equal;
+- every existing mutating control refreshes repair-control projection;
+- projection observation failure marks durable state invalid and blocks further mutation;
+- inspection failure is not duplicated into retentionError;
+- retentionError appears only after a real failed retention attempt;
+- existing busy, recovery-required, ambiguous, invalid, uncontained, and unsupported-state behavior remains unchanged.
 
-- currently implemented capabilities
-- capability owners
-- proof and process-record boundaries
-- current not-implemented capabilities
+Concurrency tests must use explicit synchronization or injected boundaries rather than timing assumptions.
 
-Detailed compatibility contract chains, old implementation history, long test inventories, and old release narratives must live in compatibility or archive material rather than the active current map.
+## Documentation
 
-Do not lose facts required to maintain existing compatibility code.
+Update only active current documentation that becomes inaccurate because of this work.
 
-### Clarify the active task entry
+Do not rewrite archived plans, historical observations, compatibility records, or unrelated documentation.
 
-Keep docs/DOCS_STATUS.md accurate:
+The active documentation must continue to state that:
 
-- GOAL.md is the current task input only while it describes the current repository task
-- completed task files must not be treated as permanent implementation truth
-- code, contracts, tests, active architecture, and runbooks remain the sources for current behavior
+- repair-control observation is read-only;
+- action intents are not executed;
+- automatic bounded advancement is not implemented;
+- supervisor process records are not proof evidence or proof truth;
+- verdict and ledger remain owned by the proof kernel.
 
-This GOAL is the active task during this cleanup.
-Do not describe the completed delivery closeout as the current task.
+## Prohibited changes
 
-### Strengthen tests
+Do not add:
 
-Add focused regression checks that verify:
+- supervisor intent execution;
+- manual transition advancement;
+- automatic repair;
+- automatic advancement;
+- completion-claim intake;
+- evidence admission;
+- proof preview;
+- final proof publication;
+- new dependencies;
+- new package scripts;
+- public protocol changes;
+- proof semantic changes;
+- benchmark expectation changes.
 
-- active protocol packet names equal exported contract constants
-- the compact product version line remains present
-- research README links resolve to files in their own directories
-- obsolete roadmaps are not under durable research
-- historical dogfood paths remain the original observed paths
-- active product documentation does not claim the repair loop is implemented
-- README preserves the A4 claim-evidence boundary
-- active indexes and retained manifests resolve
-- current architecture documents do not contain the removed long compatibility chain sections
+## Validation
 
-Prefer importing contract constants over copying packet strings into tests.
+Run and report:
 
-## Final validation
+- focused tests for observation, admission, durable projection, restoration, and supervisor status;
+- npm run typecheck;
+- npm test;
+- npm run benchmark:run;
+- npm run benchmark:cross-domain;
+- git diff --check;
+- static dependency and scope audit.
 
-Run:
+Do not claim completion unless all required checks pass.
 
-- npm run typecheck
-- npm test -- test/docs/
-- npm test -- test/contracts/current-implementation-system-map.test.ts
-- npm test -- test/contracts/project-development-feedback-capability-map.test.ts
-- npm test -- test/contracts/project-development-feedback-contract-architecture-cleanup.test.ts
-- npm test -- test/structure.test.ts
-- npm test
-- npm run benchmark:run
-- npm run benchmark:cross-domain
-- git diff --check
-- git diff --cached --check
+## Completion report
 
-Before committing, confirm:
+Report:
 
-- active documentation matches current contracts and code
-- the compact product version line is restored
-- historical records preserve their original observations
-- research indexes contain no missing files
-- obsolete roadmaps are archived
-- STRUCTURE.md and the current implementation map are materially shorter and more focused
-- compatibility detail remains discoverable
-- all links and manifests resolve
-- no runtime, contract, proof, script, dependency, or benchmark behavior changed
-- GOAL.md remained unchanged
-- the task was not assigned a new product version
-
-Commit all completed changes after every check passes.
+- status;
+- modified files;
+- implementation summary;
+- focused and full checks;
+- preserved compatibility;
+- remaining risks;
+- commit identifier.

@@ -26,6 +26,12 @@ import {
 } from "../../../src/adapters/cli-supervisor/internal-attach/task-input.js";
 import { restoreSessionProjection } from "../../../src/adapters/cli-supervisor/session-lifecycle/restore.js";
 import {
+  buildDurableProcessProjection,
+  diffDurableProjections,
+  durableProjectionFromSession
+} from "../../../src/adapters/cli-supervisor/session-lifecycle/durable-projection.js";
+import { createSession } from "../../../src/adapters/cli-supervisor/session.js";
+import {
   EMPTY_REPAIR_CONTROL_COUNTERS,
   initializeRepairControlLoop,
   type RepairControlPolicy
@@ -260,6 +266,48 @@ describe("durable supervisor session projection", () => {
         repairControlRestorationStatus: "restored"
       }
     });
+  });
+
+  it("uses one durable projector for live and restored repair-control fields", async () => {
+    const f = await fixture("repair_control_shared_projection");
+    await storeHistory(f);
+    const initialized = await initializeRepairControlLoop({
+      runRoot: f.task.runRoot,
+      runId: f.task.runId,
+      initialGateId: "gate_ckpt_turn_end_2_restore",
+      policy: repairControlPolicy,
+      createdAt: "2026-07-10T00:00:04.000Z"
+    });
+    expect(initialized.status).toBe("ok");
+    if (initialized.status !== "ok") return;
+
+    const restored = await restoreSessionProjection({
+      runRoot: f.task.runRoot,
+      runId: f.task.runId,
+      taskManifestHash: f.task.manifestHash,
+      allowedCommandIds: f.task.allowlist.commands.map(({ commandId }) => commandId)
+    });
+    expect(restored.status).toBe("ok");
+    if (restored.status !== "ok") return;
+    const rebuilt = await buildDurableProcessProjection({
+      runRoot: f.task.runRoot,
+      runId: f.task.runId,
+      durableStateRestored: false
+    });
+    expect(rebuilt.status).toBe("ok");
+    if (rebuilt.status !== "ok") return;
+
+    const liveSession = createSession({
+      runId: f.task.runId,
+      agentCommand: ["agent"],
+      processProjection: restored.projection
+    });
+    expect(
+      diffDurableProjections(
+        { ...durableProjectionFromSession(liveSession), durableStateRestored: true },
+        { ...rebuilt.projection, durableStateRestored: true }
+      )
+    ).toEqual([]);
   });
 
   it("fails before child spawn for invalid checkpoint, verification, gate, or repair records", async () => {

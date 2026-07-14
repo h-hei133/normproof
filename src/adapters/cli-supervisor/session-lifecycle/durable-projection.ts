@@ -8,6 +8,13 @@ import {
 } from "../../../runtime/agent-reconciliation/index.js";
 import { loadCheckpointRecordsOrdered } from "../../../runtime/checkpoint/checkpoint-store.js";
 import { loadStoredVerificationResults } from "../../../runtime/verification/verification-store.js";
+import { observeRepairControlLoop } from "../../../runtime/repair-control/observation.js";
+import type {
+  RepairControlCounters,
+  RepairControlPolicy,
+  RepairControlStateKind,
+  RepairControlStopReason
+} from "../../../runtime/repair-control/index.js";
 import {
   projectRepairRoundAbnormalStatus,
   type SessionCheckpointRef,
@@ -40,6 +47,15 @@ export type DurableProcessProjection = {
   lastDeliveryId: string | null;
   lastDeliveryPacketType: "task" | "repair" | null;
   lastDeliveryStatus: "sent" | "failed" | "unknown" | null;
+  repairControlLoopId: string | null;
+  repairControlCommittedSequence: number | null;
+  repairControlActiveRoundNumber: number | null;
+  repairControlStateKind: RepairControlStateKind | null;
+  repairControlStopReason: RepairControlStopReason | null;
+  repairControlCounters: RepairControlCounters | null;
+  repairControlPolicy: RepairControlPolicy | null;
+  repairControlAdmissionState: "absent";
+  repairControlRestorationStatus: "absent" | "restored";
   proofArtifactsWritten: false;
   durableStateRestored: boolean;
 };
@@ -66,6 +82,15 @@ export const DURABLE_PROJECTION_FIELD_KEYS = [
   "lastDeliveryId",
   "lastDeliveryPacketType",
   "lastDeliveryStatus",
+  "repairControlLoopId",
+  "repairControlCommittedSequence",
+  "repairControlActiveRoundNumber",
+  "repairControlStateKind",
+  "repairControlStopReason",
+  "repairControlCounters",
+  "repairControlPolicy",
+  "repairControlAdmissionState",
+  "repairControlRestorationStatus",
   "proofArtifactsWritten"
 ] as const;
 
@@ -102,6 +127,15 @@ export function toSessionProcessProjection(
     lastDeliveryId: durable.lastDeliveryId,
     lastDeliveryPacketType: durable.lastDeliveryPacketType,
     lastDeliveryStatus: durable.lastDeliveryStatus,
+    repairControlLoopId: durable.repairControlLoopId,
+    repairControlCommittedSequence: durable.repairControlCommittedSequence,
+    repairControlActiveRoundNumber: durable.repairControlActiveRoundNumber,
+    repairControlStateKind: durable.repairControlStateKind,
+    repairControlStopReason: durable.repairControlStopReason,
+    repairControlCounters: durable.repairControlCounters,
+    repairControlPolicy: durable.repairControlPolicy,
+    repairControlAdmissionState: durable.repairControlAdmissionState,
+    repairControlRestorationStatus: durable.repairControlRestorationStatus,
     proofArtifactsWritten: false
   };
 }
@@ -147,6 +181,36 @@ export async function buildDurableProcessProjection(input: {
 
   const attempts = await loadBoundReconciliationAttempts(input.runRoot, input.runId);
   if (attempts.status !== "ok") return attempts;
+
+  const repairControl = await observeRepairControlLoop({
+    runRoot: input.runRoot,
+    runId: input.runId
+  });
+  if (repairControl.status === "failed") return repairControl;
+
+  const repairControlFields = repairControl.status === "absent"
+    ? {
+        repairControlLoopId: null,
+        repairControlCommittedSequence: null,
+        repairControlActiveRoundNumber: null,
+        repairControlStateKind: null,
+        repairControlStopReason: null,
+        repairControlCounters: null,
+        repairControlPolicy: null,
+        repairControlAdmissionState: "absent" as const,
+        repairControlRestorationStatus: "absent" as const
+      }
+    : {
+        repairControlLoopId: repairControl.loopId,
+        repairControlCommittedSequence: repairControl.restored.committedSequence,
+        repairControlActiveRoundNumber: repairControl.restored.activeRoundNumber,
+        repairControlStateKind: repairControl.restored.stateKind,
+        repairControlStopReason: repairControl.restored.stopReason,
+        repairControlCounters: repairControl.restored.counters,
+        repairControlPolicy: repairControl.restored.policy,
+        repairControlAdmissionState: repairControl.restored.admissionState,
+        repairControlRestorationStatus: "restored" as const
+      };
 
   const latestCheckpoint = checkpoints.records.at(-1);
   const latestVerification = verification.records.at(-1);
@@ -211,6 +275,7 @@ export async function buildDurableProcessProjection(input: {
     lastDeliveryId: latestDelivery?.attempt.deliveryId ?? null,
     lastDeliveryPacketType: latestDelivery?.attempt.packetType ?? null,
     lastDeliveryStatus: latestDelivery?.outcome ?? null,
+    ...repairControlFields,
     proofArtifactsWritten: false
   };
   return { status: "ok", projection };
@@ -237,6 +302,10 @@ export function diffDurableProjections(
       ) {
         mismatches.push(key);
       }
+      continue;
+    }
+    if (key === "repairControlCounters" || key === "repairControlPolicy") {
+      if (JSON.stringify(a[key]) !== JSON.stringify(b[key])) mismatches.push(key);
       continue;
     }
     if (a[key] !== b[key]) mismatches.push(key);
@@ -266,6 +335,15 @@ export function durableProjectionFromSession(session: {
   lastDeliveryId: string | null;
   lastDeliveryPacketType: "task" | "repair" | null;
   lastDeliveryStatus: "sent" | "failed" | "unknown" | null;
+  repairControlLoopId: string | null;
+  repairControlCommittedSequence: number | null;
+  repairControlActiveRoundNumber: number | null;
+  repairControlStateKind: RepairControlStateKind | null;
+  repairControlStopReason: RepairControlStopReason | null;
+  repairControlCounters: RepairControlCounters | null;
+  repairControlPolicy: RepairControlPolicy | null;
+  repairControlAdmissionState: "absent";
+  repairControlRestorationStatus: "absent" | "restored";
   proofArtifactsWritten: false;
 }): DurableProcessProjection {
   return {
@@ -291,6 +369,15 @@ export function durableProjectionFromSession(session: {
     lastDeliveryId: session.lastDeliveryId,
     lastDeliveryPacketType: session.lastDeliveryPacketType,
     lastDeliveryStatus: session.lastDeliveryStatus,
+    repairControlLoopId: session.repairControlLoopId,
+    repairControlCommittedSequence: session.repairControlCommittedSequence,
+    repairControlActiveRoundNumber: session.repairControlActiveRoundNumber,
+    repairControlStateKind: session.repairControlStateKind,
+    repairControlStopReason: session.repairControlStopReason,
+    repairControlCounters: session.repairControlCounters,
+    repairControlPolicy: session.repairControlPolicy,
+    repairControlAdmissionState: session.repairControlAdmissionState,
+    repairControlRestorationStatus: session.repairControlRestorationStatus,
     proofArtifactsWritten: false
   };
 }

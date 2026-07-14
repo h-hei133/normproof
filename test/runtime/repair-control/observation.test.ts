@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -103,6 +103,150 @@ describe("read-only repair-control observation", () => {
       }
     });
     expect(await readdir(join(fixture.runRoot, "repair-control", fixture.definition.loopId))).toEqual(before);
+  });
+
+  it("reports a changed committed head instead of returning an unstable snapshot", async () => {
+    const fixture = await createInitializedRepairControlLoop("run_observe_head_changed", policy);
+    roots.push(fixture.workspace);
+
+    await expect(
+      observeRepairControlLoop({
+        runRoot: fixture.runRoot,
+        runId: fixture.runId,
+        onBoundary: async (boundary) => {
+          if (boundary === "after_initial_snapshot") await stopLoop(fixture);
+        }
+      })
+    ).resolves.toMatchObject({ status: "failed", reason: "repair_control_snapshot_changed" });
+  });
+
+  it("reports a legal committed transition during observation as a changed snapshot", async () => {
+    const fixture = await createInitializedRepairControlLoop("run_observe_legal_transition", policy);
+    roots.push(fixture.workspace);
+
+    const observed = await observeRepairControlLoop({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      onBoundary: async (boundary) => {
+        if (boundary === "after_initial_snapshot") await stopLoop(fixture);
+      }
+    });
+
+    expect(observed).toMatchObject({ status: "failed", reason: "repair_control_snapshot_changed" });
+  });
+
+  it("reports a writer admission marker appearing during observation", async () => {
+    const fixture = await createInitializedRepairControlLoop("run_observe_admission_changed", policy);
+    roots.push(fixture.workspace);
+    const marker = {
+      loopId: fixture.definition.loopId,
+      acquisitionToken: "a".repeat(64),
+      holderProcessId: process.pid,
+      holderProcessStartIdentity: await currentProcessStartIdentity(),
+      acquiredAt: "2026-07-12T04:00:00.000Z",
+      operational: true,
+      recoveryRequired: false
+    };
+
+    const observed = await observeRepairControlLoop({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      onBoundary: async (boundary) => {
+        if (boundary === "after_initial_snapshot") {
+          await writeFile(
+            join(fixture.runRoot, "repair-control", fixture.definition.loopId, ".admission.json"),
+            `${JSON.stringify(marker)}\n`
+          );
+        }
+      }
+    });
+
+    expect(observed).toMatchObject({ status: "failed", reason: "repair_control_snapshot_changed" });
+    expect(JSON.parse(await readFile(join(fixture.runRoot, "repair-control", fixture.definition.loopId, ".admission.json"), "utf8"))).toEqual(marker);
+  });
+
+  it("reports loop-directory contents changing during observation", async () => {
+    const fixture = await createInitializedRepairControlLoop("run_observe_directory_changed", policy);
+    roots.push(fixture.workspace);
+    const loopRoot = join(fixture.runRoot, "repair-control", fixture.definition.loopId);
+
+    const observed = await observeRepairControlLoop({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      onBoundary: async (boundary) => {
+        if (boundary === "after_initial_snapshot") await writeFile(join(loopRoot, "changed.json"), "{}\n");
+      }
+    });
+
+    expect(observed).toMatchObject({ status: "failed", reason: "repair_control_snapshot_changed" });
+  });
+
+  it("reports loop identity changing during observation", async () => {
+    const fixture = await createInitializedRepairControlLoop("run_observe_identity_changed", policy);
+    roots.push(fixture.workspace);
+    const original = join(fixture.runRoot, "repair-control", fixture.definition.loopId);
+    const replacement = join(fixture.runRoot, "repair-control", "repair_loop_replaced");
+
+    const observed = await observeRepairControlLoop({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      onBoundary: async (boundary) => {
+        if (boundary === "after_initial_snapshot") await rename(original, replacement);
+      }
+    });
+
+    expect(observed).toMatchObject({ status: "failed", reason: "repair_control_snapshot_changed" });
+  });
+
+  it("reports the loop definition identity changing during observation", async () => {
+    const fixture = await createInitializedRepairControlLoop("run_observe_definition_changed", policy);
+    roots.push(fixture.workspace);
+    const loopPath = join(
+      fixture.runRoot,
+      "repair-control",
+      fixture.definition.loopId,
+      "loop.json"
+    );
+
+    const observed = await observeRepairControlLoop({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      onBoundary: async (boundary) => {
+        if (boundary === "after_initial_snapshot") {
+          const definition = JSON.parse(await readFile(loopPath, "utf8")) as Record<string, unknown>;
+          await writeFile(loopPath, `${JSON.stringify({ ...definition, loopId: "repair_loop_replaced" })}\n`);
+        }
+      }
+    });
+
+    expect(observed).toMatchObject({ status: "failed", reason: "repair_control_snapshot_changed" });
+  });
+
+  it("reports same-size durable content changing during observation", async () => {
+    const fixture = await createInitializedRepairControlLoop("run_observe_content_changed", policy);
+    roots.push(fixture.workspace);
+    const loopPath = join(
+      fixture.runRoot,
+      "repair-control",
+      fixture.definition.loopId,
+      "loop.json"
+    );
+
+    const observed = await observeRepairControlLoop({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      onBoundary: async (boundary) => {
+        if (boundary === "after_initial_snapshot") {
+          const definition = JSON.parse(await readFile(loopPath, "utf8")) as Record<string, unknown>;
+          await writeFile(
+            loopPath,
+            `${JSON.stringify({ ...definition, createdAt: "2026-07-12T04:00:01.000Z" }, null, 2)}\n`
+          );
+        }
+      }
+    });
+
+    expect(observed).toMatchObject({ status: "failed", reason: "repair_control_snapshot_changed" });
   });
 
   it("restores a terminal loop with its stop reason", async () => {

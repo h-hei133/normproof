@@ -114,7 +114,7 @@ Substantive progress requires an
 improvement without deterioration. Action, workflow, and durable validation outcomes remain
 separate replayed semantics, including distinct unknown and partially-persisted delivery outcomes.
 
-Read-only supervisor integration is implemented through single-loop discovery, existing replay restoration, and in-memory session/status projection; ambiguous, invalid, busy, recovery-required, or uncontained state fails before child spawn. The supervisor never initializes or commits repair-control records. Automatic intent execution and automatic advancement remain unimplemented. The completed intake
+Read-only supervisor integration is implemented through single-loop discovery, stable admission/head/directory observation, existing replay restoration, and the shared durable process projector used by restoration and live finalization; ambiguous, invalid, busy, recovery-required, snapshot-changed, or uncontained state fails before child spawn or after a run mutation. The supervisor never initializes, commits, or executes repair-control records. Automatic intent execution and automatic advancement remain unimplemented. The completed intake
 and reconciliation path still stops after one fresh gate; it does not create or send another repair
 packet, admit evidence, or produce final proof.
 

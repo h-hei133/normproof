@@ -720,8 +720,9 @@ describe("repair control admission settlement", () => {
       releaseSettlement: "existing_recovery_retained",
       recoveryRequired: true,
       message: "Error: forced different-token creation failure",
-      retentionError: "Error: forced residual process inspection failure"
+      inspectionError: "Error: forced residual process inspection failure"
     });
+    expect(result).not.toHaveProperty("retentionError");
     expect(JSON.parse(await readFile(fixture.path, "utf8"))).toEqual(racedMarker);
   });
 
@@ -783,8 +784,9 @@ describe("repair control admission settlement", () => {
       durableMutation: "not_committed",
       releaseSettlement: "acquisition_recovery_unconfirmed",
       recoveryRequired: true,
-      retentionError: "record file contains invalid data"
+      inspectionError: "record file contains invalid data"
     });
+    expect(result).not.toHaveProperty("retentionError");
     expect(await readFile(fixture.path, "utf8")).toBe("{}\n");
   });
 
@@ -809,8 +811,9 @@ describe("repair control admission settlement", () => {
       durableMutation: "not_committed",
       releaseSettlement: "acquisition_recovery_unconfirmed",
       recoveryRequired: true,
-      retentionError: "record file is unreadable"
+      inspectionError: "record file is unreadable"
     });
+    expect(result).not.toHaveProperty("retentionError");
   });
 
   it("returns admission failed when process inspection fails after marker creation", async () => {

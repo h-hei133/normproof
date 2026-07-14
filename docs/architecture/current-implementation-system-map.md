@@ -180,7 +180,7 @@ proof truth artifacts.
 
 ## Current not-implemented boundaries
 
-Read-only supervisor integration is implemented through one contained loop discovery, the existing replay restoration path, and session/status projection. Ambiguous, invalid, busy, recovery-required, or physically uncontained repair-control state fails before child spawn; the supervisor never initializes, commits, or executes repair-control state.
+Read-only supervisor integration is implemented through one contained loop discovery, stable admission/head/directory observation, the existing replay restoration path, and the shared durable process projector used by restoration and live finalization. Ambiguous, invalid, busy, recovery-required, snapshot-changed, or physically uncontained repair-control state fails before child spawn or after a run mutation; the supervisor never initializes, commits, or executes repair-control state. Repair-control fields in session and status are projections of process records, not proof evidence or proof truth.
 
 The supervisor does not implement:
 

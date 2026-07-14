@@ -568,6 +568,15 @@ export function applyDurableProcessProjection(
     lastDeliveryId: projection.lastDeliveryId,
     lastDeliveryPacketType: projection.lastDeliveryPacketType,
     lastDeliveryStatus: projection.lastDeliveryStatus,
+    repairControlLoopId: projection.repairControlLoopId ?? null,
+    repairControlCommittedSequence: projection.repairControlCommittedSequence ?? null,
+    repairControlActiveRoundNumber: projection.repairControlActiveRoundNumber ?? null,
+    repairControlStateKind: projection.repairControlStateKind ?? null,
+    repairControlStopReason: projection.repairControlStopReason ?? null,
+    repairControlCounters: projection.repairControlCounters ?? null,
+    repairControlPolicy: projection.repairControlPolicy ?? null,
+    repairControlAdmissionState: projection.repairControlAdmissionState ?? "absent",
+    repairControlRestorationStatus: projection.repairControlRestorationStatus ?? "absent",
     proofArtifactsWritten: false,
     durableStateRestored: projection.durableStateRestored
   };

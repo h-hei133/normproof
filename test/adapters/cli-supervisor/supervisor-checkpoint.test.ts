@@ -277,4 +277,42 @@ describe("cli-supervisor stored checkpoints", () => {
     await waitFor(() => collected.text().includes("normproof supervisor exiting"));
     attached.dispose();
   }, 20000);
+
+  it("blocks further mutation when repair-control projection observation fails", async () => {
+    const workspace = await createGitWorkspace();
+    const runRoot = join(workspace, ".normproof", "runs", "run_repair_projection_failure");
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const collected = collect(output);
+    const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
+      agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
+      runId: "run_repair_projection_failure",
+      workspaceRoot: workspace,
+      runRoot,
+      taskManifestHash: MANIFEST_HASH,
+      io: { input, output }
+    });
+
+    await waitFor(() => collected.text().includes("echo-agent ready"));
+    await attached.writeUserLine("/np checkpoint");
+    await waitFor(() => collected.text().includes("normproof checkpoint stored"));
+    expect(attached.getSession().checkpointCount).toBe(1);
+
+    await mkdir(join(runRoot, "repair-control"), { recursive: true });
+    await writeFile(join(runRoot, "repair-control", "unexpected.txt"), "invalid layout\n", "utf8");
+    await attached.writeUserLine("/np checkpoint");
+    await waitFor(() => collected.text().includes("normproof durable state invalid"));
+    expect(collected.text()).toContain("durableStateInvalidReason=repair_control_layout_invalid");
+    expect(attached.getSession().durableStateValid).toBe(false);
+    expect(attached.getSession().mutationsBlocked).toBe(true);
+    expect(attached.getSession().checkpointCount).toBe(1);
+
+    await attached.writeUserLine("/np checkpoint");
+    await waitFor(() => collected.text().includes("reason=durable_state_invalid"));
+    expect(attached.getSession().checkpointCount).toBe(1);
+    await attached.writeUserLine("/np exit");
+    await waitFor(() => collected.text().includes("normproof supervisor exiting"));
+    attached.dispose();
+  }, 20000);
 });

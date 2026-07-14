@@ -4,7 +4,6 @@ import { loadStoredVerificationResults } from "../../../runtime/verification/ver
 import { loadLatestGateRecord } from "../../../runtime/agent-gate/gate-store.js";
 import { loadStoredRepairRecords } from "../../../runtime/agent-repair/repair-store.js";
 import { loadBoundDeliveryRecords } from "../../../runtime/agent-delivery/index.js";
-import { observeRepairControlLoop } from "../../../runtime/repair-control/index.js";
 import type { SessionProcessProjection } from "../session.js";
 import {
   buildDurableProcessProjection,
@@ -104,47 +103,8 @@ export async function restoreSessionProjection(input: {
   const deliveries = await loadBoundDeliveryRecords(input.runRoot, input.runId);
   if (deliveries.status !== "ok") return deliveries;
 
-  const repairControl = await observeRepairControlLoop({
-    runRoot: input.runRoot,
-    runId: input.runId
-  });
-  if (repairControl.status === "failed") return repairControl;
-  const repairControlProjection: Pick<
-    SessionProcessProjection,
-    | "repairControlLoopId"
-    | "repairControlCommittedSequence"
-    | "repairControlActiveRoundNumber"
-    | "repairControlStateKind"
-    | "repairControlStopReason"
-    | "repairControlCounters"
-    | "repairControlPolicy"
-    | "repairControlAdmissionState"
-    | "repairControlRestorationStatus"
-  > = repairControl.status === "absent"
-    ? {
-        repairControlLoopId: null,
-        repairControlCommittedSequence: null,
-        repairControlActiveRoundNumber: null,
-        repairControlStateKind: null,
-        repairControlStopReason: null,
-        repairControlCounters: null,
-        repairControlPolicy: null,
-        repairControlAdmissionState: "absent",
-        repairControlRestorationStatus: "absent"
-      }
-    : {
-        repairControlLoopId: repairControl.loopId,
-        repairControlCommittedSequence: repairControl.restored.committedSequence,
-        repairControlActiveRoundNumber: repairControl.restored.activeRoundNumber,
-        repairControlStateKind: repairControl.restored.stateKind,
-        repairControlStopReason: repairControl.restored.stopReason,
-        repairControlCounters: repairControl.restored.counters,
-        repairControlPolicy: repairControl.restored.policy,
-        repairControlAdmissionState: repairControl.restored.admissionState,
-        repairControlRestorationStatus: "restored"
-      };
-
-  // Full durable projection: bound repair results, attempts, reconciliations, separate verify ids.
+  // Full durable projection: bound repair results, attempts, reconciliations, separate verify ids,
+  // and the stable repair-control snapshot.
   const durable = await buildDurableProcessProjection({
     runRoot: input.runRoot,
     runId: input.runId,
@@ -153,9 +113,6 @@ export async function restoreSessionProjection(input: {
   if (durable.status !== "ok") return durable;
   return {
     status: "ok",
-    projection: {
-      ...toSessionProcessProjection(durable.projection),
-      ...repairControlProjection
-    }
+    projection: toSessionProcessProjection(durable.projection)
   };
 }

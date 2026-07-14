@@ -100,6 +100,15 @@ describe("durable finalizer and mutation block", () => {
       lastDeliveryId: null,
       lastDeliveryPacketType: null,
       lastDeliveryStatus: null,
+      repairControlLoopId: null,
+      repairControlCommittedSequence: null,
+      repairControlActiveRoundNumber: null,
+      repairControlStateKind: null,
+      repairControlStopReason: null,
+      repairControlCounters: null,
+      repairControlPolicy: null,
+      repairControlAdmissionState: "absent",
+      repairControlRestorationStatus: "absent",
       proofArtifactsWritten: false
     };
     const pathMismatch: DurableProcessProjection = {
