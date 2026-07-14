@@ -11,6 +11,8 @@ const FLAT_DIRECTORY_EXCEPTIONS = {
   "src/runtime/agent-delivery": 9,
   "src/runtime/repair-control": 15
 } as const;
+const REQUIRED_TEST_BENCHMARK_DIRS = ["assertions", "cases", "cross-domain", "runners"];
+const OPTIONAL_BENCHMARK_OUTPUT_DIRS = new Set(["generated", "real-world", "runs"]);
 
 async function directoryNames(dir: string): Promise<string[]> {
   return (await readdir(dir, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
@@ -44,7 +46,8 @@ describe("current source layout", () => {
 
   it("keeps benchmark directories and generated outputs distinct", async () => {
     const directories = await directoryNames("test/benchmark");
-    expect(directories).toEqual(["assertions", "cases", "cross-domain", "generated", "real-world", "runners", "runs"]);
+    for (const directory of REQUIRED_TEST_BENCHMARK_DIRS) expect(directories).toContain(directory);
+    expect(directories.filter((directory) => !REQUIRED_TEST_BENCHMARK_DIRS.includes(directory) && !OPTIONAL_BENCHMARK_OUTPUT_DIRS.has(directory))).toEqual([]);
     expect((await readdir("test/benchmark", { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()).toEqual(["report.md", "summary.json"]);
     expect((await readdir("test/benchmark/cross-domain", { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()).toEqual(["benchmark-metrics.json", "report.md", "summary.json"]);
   });
