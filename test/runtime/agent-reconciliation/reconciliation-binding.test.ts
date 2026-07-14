@@ -333,6 +333,85 @@ describe("canonical reconciliation binding", () => {
     expect(lateOld.status).toBe("failed");
   });
 
+  it("does not let delayed reconciliation creation supersede a later delivery", async () => {
+    const fixture = await sentRepairFixture("run_reconcil_delayed");
+    const intake = await storeRepairResult({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_reconcil_bind",
+      deliveryId: fixture.delivery.deliveryId,
+      result: resultFor(
+        fixture.runId,
+        fixture.repair.repairPacketId,
+        fixture.repair.targetCheckpointId,
+        fixture.repair.instructions[0]!.kind
+      ),
+      sourceFileHash: "a".repeat(64),
+      receivedAt: "2026-07-12T00:00:03.000Z"
+    });
+    expect(intake.status).toBe("ok");
+    if (intake.status !== "ok") return;
+
+    const reconciled = await reconcileRepairResult({
+      runRoot: fixture.runRoot,
+      workspaceRoot: fixture.root,
+      runId: fixture.runId,
+      resultRecordId: intake.record.meta.resultRecordId,
+      taskManifestHash: MANIFEST_HASH,
+      allowlist: { commands: [{ commandId: "typecheck", argv: ["node", "-e", "process.exit(1)"] }] },
+      requiredEvidenceIds: ["typecheck"]
+    });
+    expect(reconciled.status).toBe("ok");
+    if (reconciled.status !== "ok") return;
+
+    const raw = JSON.parse(await readFile(reconciled.path, "utf8")) as Record<string, unknown>;
+    await writeFile(
+      reconciled.path,
+      `${JSON.stringify({ ...raw, createdAt: "2026-07-14T00:00:00.000Z" }, null, 2)}\n`
+    );
+
+    const projection = buildRepairProjection(fixture.repair);
+    expect(projection.status).toBe("ok");
+    if (projection.status !== "ok") return;
+    const later = await beginDeliveryAttempt({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_reconcil_delayed_later",
+      childProcessId: process.pid,
+      packetType: "repair",
+      packetId: projection.packetId,
+      packetHash: projection.packetHash,
+      projectionHash: projection.projectionHash,
+      projectionByteSize: projection.projectionByteSize,
+      deliveryId: "delivery_reconcil_delayed_later",
+      attemptedAt: "2026-07-13T00:00:00.000Z"
+    });
+    expect(later.status).toBe("ok");
+    if (later.status !== "ok") return;
+    await completeDeliveryAttempt({
+      runRoot: fixture.runRoot,
+      attempt: later.attempt,
+      status: "sent",
+      completedAt: "2026-07-13T00:00:01.000Z"
+    });
+
+    const accepted = await storeRepairResult({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_reconcil_delayed_later",
+      deliveryId: later.attempt.deliveryId,
+      result: resultFor(
+        fixture.runId,
+        fixture.repair.repairPacketId,
+        fixture.repair.targetCheckpointId,
+        fixture.repair.instructions[0]!.kind
+      ),
+      sourceFileHash: "b".repeat(64),
+      receivedAt: "2026-07-13T00:00:02.000Z"
+    });
+    expect(accepted.status).toBe("ok");
+  });
+
   it("rejects bindings that claim missing checkpoint, verification, or gate identities", async () => {
     const fixture = await sentRepairFixture("run_reconcil_missing_bind");
     const intake = await storeRepairResult({

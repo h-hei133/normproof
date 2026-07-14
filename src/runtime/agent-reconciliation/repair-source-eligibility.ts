@@ -106,7 +106,18 @@ export async function checkRepairResultSourceEligibility(input: {
   }
   const laterReconciliation = reconciliations.records.find((r) => {
     if (r.record.sourceDeliveryId === input.deliveryId) return false;
-    return r.record.createdAt > delivery.attempt.attemptedAt;
+    const sourceDelivery = deliveries.records.find(
+      (candidate) => candidate.attempt.deliveryId === r.record.sourceDeliveryId
+    );
+    // A bound reconciliation should always have a canonical source delivery. If
+    // the snapshot cannot resolve it, keep intake fail-closed rather than treating
+    // an unknown source chronology as eligible.
+    if (!sourceDelivery) return true;
+    return (
+      sourceDelivery.attempt.attemptedAt > delivery.attempt.attemptedAt ||
+      (sourceDelivery.attempt.attemptedAt === delivery.attempt.attemptedAt &&
+        sourceDelivery.attempt.deliveryId > input.deliveryId)
+    );
   });
   if (laterReconciliation) {
     return {
