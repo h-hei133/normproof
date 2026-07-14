@@ -1,166 +1,154 @@
-# Stable Repair Control Observation and Projection Consistency
+# Bounded Repair Control Foundation Final Acceptance
 
 ## Objective
 
-Complete the bounded repair-control foundation by making read-only observation stable under concurrent mutation, making repair-control state part of the shared durable projection, and preserving exact admission error provenance.
+Complete the final acceptance of the bounded repair-control foundation and close the current product stage.
 
-The implementation must remain fail-closed, deterministic, replayable, read-only at the supervisor observation boundary, and separate from proof truth.
+This task is an acceptance closeout. Do not expand product capability, introduce new abstractions, redesign existing mechanisms, or perform broad cleanup. Prefer the smallest change that proves the existing implementation satisfies its stated requirements.
 
 ## Required work
 
-### Stable repair-control observation
+### Complete stable observation coverage
 
-Strengthen the existing read-only observation path without creating another restoration or locking system.
+Add deterministic tests for mutations occurring at the existing after-restoration observation boundary.
 
-The observation must:
+Cover at least:
 
-- discover at most one physically contained loop;
-- inspect admission before restoration;
-- capture the committed head before restoration;
-- restore through the existing replay restoration capability;
-- inspect admission again after restoration;
-- capture the committed head again after restoration;
-- rediscover the loop directory after restoration;
-- confirm that the directory, loop identity, committed head, generation, sequence, and admission state remained stable;
-- return repair_control_snapshot_changed when a concurrent change prevents a stable snapshot;
-- remain read-only and never create, remove, retain, or modify admission or repair-control records.
+- a committed transition after restoration;
+- an admission marker appearing after restoration;
+- durable directory or record content changing after restoration.
 
-Busy, recovery-required, invalid, ambiguous, uncontained, and unsupported durable states must continue to fail closed with their existing precise reasons.
+Each case must return repair_control_snapshot_changed, preserve the external mutation, and prove that observation itself performs no writes.
 
-Do not add a hidden retry loop. A changed snapshot must be reported explicitly.
+Reuse the existing observation boundary injection. Do not add another synchronization system, retry loop, snapshot format, digest format, storage index, lock, transaction, or restoration mechanism.
 
-### Shared durable projection
+### Complete mutation projection coverage
 
-Make the shared durable process projector the single owner of repair-control projection.
+Add a table-driven acceptance test proving that every existing run-mutating supervisor control passes through the shared durable projector and refreshes repair-control fields.
 
-The same canonical projection path must be used by:
+Cover the existing mutation-producing branches for:
 
-- initial restoration before child spawn;
-- live post-mutation finalization;
-- session projection conversion;
-- projection application;
-- live and restored projection comparison;
-- status rendering inputs.
+- checkpoint;
+- verification;
+- Gate evaluation;
+- repair packet creation;
+- task delivery;
+- repair delivery;
+- repair-result intake;
+- successful reconciliation;
+- recorded reconciliation attempt;
+- failed, blocked, and unknown outcomes that may leave durable records.
 
-The durable projection must include all current repair-control status fields:
+The test must prove that:
 
-- loop identity;
-- committed sequence;
-- active round number;
-- state kind;
-- stop reason;
-- counters;
-- immutable policy;
-- admission state;
-- restoration status.
+- the shared projector is used;
+- repair-control fields are refreshed from canonical durable state;
+- projection failure marks durable state invalid;
+- later mutations are blocked;
+- the last validated projection is retained;
+- status and exit remain available;
+- no proof artifacts are written.
 
-Remove the separate attach-only projection behavior. After every existing run mutation, live status must reflect the latest stable repair-control snapshot or fail closed as durable-state-invalid.
+Prefer shared fixtures and a compact test matrix. Do not create one large duplicate fixture for every command.
 
-Do not execute intents, initialize loops, commit transitions, create repair packets, send deliveries, or perform automatic advancement.
+### Close active product truth
 
-### Admission error provenance
+Update only active current documentation needed to record completion.
 
-Preserve creation, inspection, and retention failures as independent facts.
+In the designated compact product planning table:
 
-Requirements:
+- mark the bounded repair-control foundation as completed;
+- remove internal closeout entries from the active product line;
+- record the next planned capabilities as manual generation-bound supervisor advancement, durable intent settlement, controlled intent execution, automatic bounded repair advancement, and completion-claim intake.
 
-- creationError describes only exclusive marker creation failure;
-- inspectionError describes only post-failure marker inspection failure;
-- retentionError is present only when a retention operation was attempted and its result was not confirmed;
-- inspectionError must never be copied into retentionError;
-- the primary message must not erase the structured error fields.
+Internal closeout history may remain in existing historical material. Do not rewrite archive, compatibility, research, dogfood, or completed implementation records.
 
-### Structure and reuse
+Ensure active documentation accurately states:
 
-Reuse the existing:
-
-- observation and replay restoration;
-- committed-head loading and validation;
-- admission inspection;
-- durable process projector;
-- session projection conversion and application;
-- durable-state-invalid finalization;
-- repair-control tests and fixtures.
-
-Do not introduce a second state machine, storage layout, transaction mechanism, restoration framework, admission mechanism, or projection subsystem.
-
-Keep runtime orchestration in runtime ownership and supervisor integration in adapter ownership. Preserve the established dependency direction.
-
-## Tests
-
-Add deterministic focused and negative tests covering at least:
-
-- committed head changes during observation;
-- a valid writer admission marker appears during observation;
-- loop directory contents change during observation;
-- loop identity changes during observation;
-- a legal committed transition occurs during observation;
-- unchanged observation succeeds;
-- observation remains read-only;
-- attach and post-mutation projection use the same fields and values;
-- live and restored durable projections remain equal;
-- every existing mutating control refreshes repair-control projection;
-- projection observation failure marks durable state invalid and blocks further mutation;
-- inspection failure is not duplicated into retentionError;
-- retentionError appears only after a real failed retention attempt;
-- existing busy, recovery-required, ambiguous, invalid, uncontained, and unsupported-state behavior remains unchanged.
-
-Concurrency tests must use explicit synchronization or injected boundaries rather than timing assumptions.
-
-## Documentation
-
-Update only active current documentation that becomes inaccurate because of this work.
-
-Do not rewrite archived plans, historical observations, compatibility records, or unrelated documentation.
-
-The active documentation must continue to state that:
-
-- repair-control observation is read-only;
-- action intents are not executed;
-- automatic bounded advancement is not implemented;
-- supervisor process records are not proof evidence or proof truth;
+- stable repair-control observation is implemented;
+- live and restored state use one durable projector;
+- action intents are emitted but not executed;
+- manual and automatic advancement are not implemented;
+- completion claims and proof publication are not implemented;
+- process records are not proof evidence or proof truth;
 - verdict and ledger remain owned by the proof kernel.
 
-## Prohibited changes
+### Scope and complexity control
+
+Do not add product behavior.
 
 Do not add:
 
-- supervisor intent execution;
-- manual transition advancement;
-- automatic repair;
+- manual transition commands;
 - automatic advancement;
-- completion-claim intake;
-- evidence admission;
-- proof preview;
-- final proof publication;
+- intent settlement;
+- intent execution;
+- automatic repair;
+- new process-record types;
+- new public contracts;
+- new storage layouts;
 - new dependencies;
 - new package scripts;
-- public protocol changes;
-- proof semantic changes;
-- benchmark expectation changes.
+- new architecture layers;
+- new generic frameworks;
+- new compatibility surfaces;
+- performance redesign;
+- unrelated refactoring.
+
+Do not split files merely to reduce line count. Do not move files unless an existing ownership violation makes the task impossible.
+
+Do not change the current full-content stable observation algorithm during this closeout. Record any performance concern only in the final report as a future risk, without implementing a new optimization mechanism.
+
+Every changed line must directly satisfy one of the acceptance requirements above.
+
+## Naming and content discipline
+
+Outside the designated product planning table and preserved historical text, new or modified file names, identifiers, tests, comments, and active documentation must not contain:
+
+- route;
+- 参考;
+- 学习;
+- names of unrelated repositories;
+- mvp;
+- temporary version or milestone wording.
+
+Use stable capability and ownership names.
 
 ## Validation
 
-Run and report:
+Run:
 
-- focused tests for observation, admission, durable projection, restoration, and supervisor status;
+- focused observation tests;
+- focused durable projection and finalizer tests;
+- focused supervisor mutation tests;
+- documentation and structure tests;
 - npm run typecheck;
 - npm test;
 - npm run benchmark:run;
 - npm run benchmark:cross-domain;
 - git diff --check;
-- static dependency and scope audit.
+- git diff --cached --check.
 
-Do not claim completion unless all required checks pass.
+Audit the final diff and confirm:
 
-## Completion report
+- every change maps to an explicit requirement;
+- no later capability was implemented;
+- no duplicate mechanism was introduced;
+- no unnecessary file was created;
+- active product truth is consistent;
+- the worktree is clean after commit.
 
-Report:
+Do not report completion when any acceptance item is missing.
 
-- status;
+## Completion
+
+GOAL.md may be committed with the implementation.
+
+After all checks pass, commit the complete closeout and report:
+
 - modified files;
-- implementation summary;
-- focused and full checks;
-- preserved compatibility;
-- remaining risks;
+- acceptance requirements satisfied;
+- validation results;
+- complexity audit;
+- remaining non-blocking risks;
 - commit identifier.

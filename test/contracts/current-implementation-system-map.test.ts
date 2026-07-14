@@ -66,39 +66,28 @@ describe("current implementation documentation lock", () => {
 
   it("keeps the compact product line and current repair boundary", async () => {
     const [plan, map] = await Promise.all([text(PLAN_PATH), text(MAP_PATH)]);
-    for (const row of [
-      "| v2.8 | Controlled packet delivery | completed |",
-      "| v2.8.1 | Delivery consistency closeout | completed |",
-      "| v2.8.2 | Delivery lifecycle settlement | completed |",
-      "| v2.8.3 | Settlement regression closeout | completed |",
-      "| v2.9 | Repair result intake and single reconciliation | completed |",
-      "| v2.9.2 | Reconciliation identity and projection closeout | completed |",
-      "| v2.9.3 | Final fail-closed consistency closeout | completed |",
-      "| v2.10 | Bounded repair loop | in progress |",
-      "| v2.10.1 | Durable repair control consistency closeout | completed |",
-      "| v2.10.2 | Repair control integration readiness closeout | completed |",
-      "| v2.10.3 | Canonical measurement closeout | completed |",
-      "| v2.10.4 | Storage admission atomicity closeout | completed |",
-      "| v2.10.5 | Generation and admission settlement closeout | completed |",
-      "| v2.10.6 | Atomic round and settlement closeout | completed |",
-      "| v2.10.7 | Durable boundary and CI closeout | completed |",
-      "| v2.10.8 | Admission confirmation closeout | completed |",
-      "| v2.10.9 | Admission ownership closeout | completed |",
-      "| v2.10.10 | Read-only supervisor integration | completed |",
-      "| v2.11 | Completion claim and proof preview | planned |",
-      "| v2.12 | Final proof | planned |"
-    ]) expect(plan).toContain(row);
+    for (const [capability, status] of [
+      ["Controlled packet delivery", "completed"],
+      ["Repair result intake and single reconciliation", "completed"],
+      ["Bounded repair-control foundation", "completed"],
+      ["Manual generation-bound supervisor advancement", "planned"],
+      ["Durable intent settlement", "planned"],
+      ["Controlled intent execution", "planned"],
+      ["Automatic bounded repair advancement", "planned"],
+      ["Completion-claim intake", "planned"]
+    ]) expect(plan).toMatch(new RegExp(`\\| [^|]+ \\| ${capability} \\| ${status} \\|`));
     expect(plan).not.toContain("### v2.2");
     expect(plan).not.toContain("### v2.3");
     expect(plan).not.toContain("### v2.4");
-    expect(plan).toContain("The bounded repair control foundation is in progress");
-    expect(plan).toContain("Automatic intent execution and automatic advancement remain unimplemented");
-    expect(plan).toContain("automatic repair execution");
+    expect(plan).toContain("The bounded repair-control foundation is completed");
+    expect(plan).toContain("Action intents are emitted but not executed");
+    expect(plan).toContain("manual generation-bound advancement, durable intent settlement, controlled intent execution, and automatic advancement remain unimplemented");
+    expect(plan).toContain("automatic bounded repair advancement");
     expect(plan).toContain("Busy requires a proven different-token active holder");
     expect(plan).toContain("acquisition_recovery_retained");
     expect(plan).toContain("acquisition_recovery_unconfirmed");
     expect(plan).toContain("Creation, inspection, and retention errors remain separately visible");
-    expect(plan).toContain("Read-only supervisor integration is implemented through single-loop discovery");
+    expect(plan).toContain("Read-only supervisor integration is implemented through single-loop discovery, stable full-content admission/head/directory observation");
     expect(map).toContain("internal bounded repair control foundation");
     expect(map).toContain("append-only transition history by replay");
     expect(map).toContain("explicit committed head");
@@ -120,7 +109,7 @@ describe("current implementation documentation lock", () => {
     expect(map).toContain("acquisition_recovery_retained");
     expect(map).toContain("acquisition_recovery_unconfirmed");
     expect(map).toContain("Creation, inspection, and retention errors remain separately visible");
-    expect(map).toContain("Read-only supervisor integration is implemented through one contained loop discovery");
+    expect(map).toContain("Read-only supervisor integration is implemented through one contained loop discovery, stable full-content admission/head/directory observation");
     expect(map).toMatch(/Admission settlement is internal process\s+control, not proof evidence/);
     expect(map).toMatch(/Concurrency tests synchronize on acquired ownership/);
     expect(map).toContain("improvement with no deterioration");

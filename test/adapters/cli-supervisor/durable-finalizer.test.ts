@@ -15,6 +15,11 @@ import {
   diffDurableProjections,
   type DurableProcessProjection
 } from "../../../src/adapters/cli-supervisor/session-lifecycle/durable-projection.js";
+import {
+  EMPTY_REPAIR_CONTROL_COUNTERS,
+  type RepairControlPolicy
+} from "../../../src/runtime/repair-control/index.js";
+import { createInitializedRepairControlLoop } from "../../runtime/repair-control/fixture.js";
 
 function control(line: string) {
   const classified = classifyInputLine(line);
@@ -23,6 +28,15 @@ function control(line: string) {
 }
 
 const roots: string[] = [];
+const repairControlPolicy: RepairControlPolicy = {
+  maximumRounds: 3,
+  maximumElapsedMs: 60_000,
+  maximumVerificationDurationMs: 30_000,
+  maximumRepeatedGateDecisions: 3,
+  maximumConsecutiveNoProgressRounds: 3,
+  maximumStorageBytes: 1_000_000,
+  approvalBoundary: "never"
+};
 
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
@@ -39,6 +53,63 @@ async function sessionWithInvalidProjection(runId: string) {
 }
 
 describe("durable finalizer and mutation block", () => {
+  it("projects canonical repair-control fields after every run-mutating control branch", async () => {
+    const checkpoint = {
+      status: "ok",
+      record: { checkpointId: "ckpt_matrix", createdAt: "2026-07-14T00:00:00.000Z", kind: "manual", parentCheckpointId: null, changedFileSummary: { changedCount: 0 } },
+      observation: { diffPointer: { path: "observations/matrix.json", byteSize: 0 } },
+      recordPath: "checkpoints/ckpt_matrix.json",
+      proofEvidence: false
+    } as never;
+    const failed = { status: "failed", reason: "store_failed", message: "store failed", proofEvidence: false } as never;
+    const cases: Array<{ name: string; line: string; options: Parameters<typeof handleControlCommand>[2] }> = [
+      { name: "checkpoint stored", line: "/np checkpoint", options: { checkpointResult: checkpoint } },
+      { name: "checkpoint failed", line: "/np checkpoint", options: { checkpointResult: failed } },
+      { name: "verification stored", line: "/np verify typecheck", options: { verificationConfigured: true, verificationResult: { status: "ok", capture: { packet: { commandId: "typecheck", exitCode: 0, durationMs: 1, checkpointId: "ckpt_matrix", stdoutPointer: "out", stderrPointer: "err", truncated: false }, meta: { recordId: "verification_matrix", commandId: "typecheck" } }, checkpoint } as never } },
+      { name: "verification failed", line: "/np verify typecheck", options: { verificationConfigured: true, verificationResult: failed } },
+      { name: "gate stored", line: "/np gate", options: { verificationConfigured: true, gateResult: { status: "ok", built: { status: "repair_required", packet: { checkpointId: "ckpt_matrix", missingEvidenceIds: [], openObligationIds: [] } }, resultPath: "gate/gate_matrix.json" } as never } },
+      { name: "gate failed", line: "/np gate", options: { verificationConfigured: true, gateResult: failed } },
+      { name: "repair packet stored", line: "/np repair", options: { repairResult: { status: "ok", packet: { repairPacketId: "repair_matrix", targetCheckpointId: "ckpt_matrix", status: "open", requiredEvidenceIds: [], instructions: [] }, resultPath: "repair/repair_matrix.json" } as never } },
+      { name: "repair packet failed", line: "/np repair", options: { repairResult: failed } },
+      ...(["task", "repair"] as const).flatMap((packetType) => [
+        { name: `${packetType} delivery stored`, line: `/np send ${packetType}`, options: { deliveryResult: { status: "ok", delivery: { deliveryId: `delivery_${packetType}`, packetType, deliveryStatus: "sent" }, packetId: "packet_matrix", packetHash: "hash", projectionHash: "projection", proofEvidence: false } as never } },
+        { name: `${packetType} delivery unknown`, line: `/np send ${packetType}`, options: { deliveryResult: { status: "failed", reason: "write_outcome_unknown", message: "unknown", delivery: { deliveryId: `delivery_unknown_${packetType}`, packetType, deliveryStatus: "unknown" }, proofEvidence: false } as never } }
+      ]),
+      { name: "repair-result intake stored", line: "/np intake repair delivery_matrix result.json", options: { repairIntakeResult: { status: "ok", record: { meta: { resultRecordId: "result_matrix", sourceDeliveryId: "delivery_matrix", repairRoundId: "round_matrix" } }, reused: false, proofEvidence: false } as never } },
+      { name: "repair-result intake failed", line: "/np intake repair delivery_matrix result.json", options: { repairIntakeResult: failed } },
+      { name: "reconciliation stored", line: "/np reconcile repair result_matrix", options: { reconciliationResult: { status: "ok", record: { reconciliationId: "reconciliation_matrix", resultRecordId: "result_matrix", status: "reconciled", postRepairCheckpointId: null, resultingGateId: null, resultingGateStatus: null, repairRoundId: "round_matrix", failureStage: null, failureReason: null, verificationPlanHash: "plan", verificationRecordIds: [] }, reused: false, proofEvidence: false } as never } },
+      { name: "reconciliation attempt recorded", line: "/np reconcile repair result_matrix", options: { reconciliationResult: { status: "attempt_recorded", attempt: { attemptId: "attempt_matrix", requestedResultRecordId: "result_matrix", status: "blocked", reason: "source_missing", failureStage: "source", repairRoundId: "round_matrix" }, reused: false, proofEvidence: false } as never } },
+      { name: "reconciliation failed", line: "/np reconcile repair result_matrix", options: { reconciliationResult: failed } },
+      { name: "reconciliation blocked", line: "/np reconcile repair result_matrix", options: { reconciliationResult: { status: "blocked", reason: "repair_source_stale", message: "source is stale", proofEvidence: false } as never } }
+    ];
+
+    const fixture = await createInitializedRepairControlLoop("run_matrix", repairControlPolicy);
+    roots.push(fixture.workspace);
+    for (const entry of cases) {
+      const stale = markAttached(createSession({
+        sessionId: `session_matrix_${entry.name.replaceAll(/[^a-z]+/g, "_")}`,
+        runId: fixture.runId,
+        agentCommand: ["node", "echo.js"],
+        runRoot: fixture.runRoot
+      }));
+      const result = await handleControlCommand(stale, control(entry.line), entry.options);
+
+      expect(result.session.repairControlLoopId, entry.name).toBe(fixture.definition.loopId);
+      expect(result.session.repairControlCommittedSequence, entry.name).toBe(0);
+      expect(result.session.repairControlActiveRoundNumber, entry.name).toBe(1);
+      expect(result.session.repairControlStateKind, entry.name).toBe("initialized");
+      expect(result.session.repairControlStopReason, entry.name).toBeNull();
+      expect(result.session.repairControlCounters, entry.name).toEqual(EMPTY_REPAIR_CONTROL_COUNTERS);
+      expect(result.session.repairControlPolicy, entry.name).toEqual(repairControlPolicy);
+      expect(result.session.repairControlAdmissionState, entry.name).toBe("absent");
+      expect(result.session.repairControlRestorationStatus, entry.name).toBe("restored");
+      expect(result.session.durableStateRestored, entry.name).toBe(false);
+      expect(result.session.durableStateValid, entry.name).toBe(true);
+      expect(result.session.mutationsBlocked, entry.name).toBe(false);
+      expect(result.session.proofArtifactsWritten, entry.name).toBe(false);
+    }
+  });
+
   it("blocks later mutations when durable state is invalid while status and exit remain available", async () => {
     let session = markAttached(
       createSession({

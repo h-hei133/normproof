@@ -14,19 +14,12 @@ document records only the compact development line and the next bounded capabili
 | v2.9 | Repair result intake and single reconciliation | completed |
 | v2.9.2 | Reconciliation identity and projection closeout | completed |
 | v2.9.3 | Final fail-closed consistency closeout | completed |
-| v2.10 | Bounded repair loop | in progress |
-| v2.10.1 | Durable repair control consistency closeout | completed |
-| v2.10.2 | Repair control integration readiness closeout | completed |
-| v2.10.3 | Canonical measurement closeout | completed |
-| v2.10.4 | Storage admission atomicity closeout | completed |
-| v2.10.5 | Generation and admission settlement closeout | completed |
-| v2.10.6 | Atomic round and settlement closeout | completed |
-| v2.10.7 | Durable boundary and CI closeout | completed |
-| v2.10.8 | Admission confirmation closeout | completed |
-| v2.10.9 | Admission ownership closeout | completed |
-| v2.10.10 | Read-only supervisor integration | completed |
-| v2.11 | Completion claim and proof preview | planned |
-| v2.12 | Final proof | planned |
+| v2.10 | Bounded repair-control foundation | completed |
+| v2.11 | Manual generation-bound supervisor advancement | planned |
+| v2.12 | Durable intent settlement | planned |
+| v2.13 | Controlled intent execution | planned |
+| v2.14 | Automatic bounded repair advancement | planned |
+| v2.15 | Completion-claim intake | planned |
 
 The table is the only active version line. The descriptions remain intentionally compact; the
 implementation details belong to the current map, runbook, code, and tests.
@@ -72,7 +65,7 @@ executed, or proof. Ownership is retained until operation and child settlement a
 
 ## Current capability
 
-The bounded repair control foundation is in progress. Its internal runtime owns immutable bounded
+The bounded repair-control foundation is completed. Its internal runtime owns immutable bounded
 policy snapshots, deterministic loop and trusted Gate decision identities, explicit validated
 states and events, pure transitions that emit non-proof action intents, append-only transition
 records with a committed head, exact durable-round reachability and identity binding, replay
@@ -114,14 +107,14 @@ Substantive progress requires an
 improvement without deterioration. Action, workflow, and durable validation outcomes remain
 separate replayed semantics, including distinct unknown and partially-persisted delivery outcomes.
 
-Read-only supervisor integration is implemented through single-loop discovery, stable admission/head/directory observation, existing replay restoration, and the shared durable process projector used by restoration and live finalization; ambiguous, invalid, busy, recovery-required, snapshot-changed, or uncontained state fails before child spawn or after a run mutation. The supervisor never initializes, commits, or executes repair-control records. Automatic intent execution and automatic advancement remain unimplemented. The completed intake
+Read-only supervisor integration is implemented through single-loop discovery, stable full-content admission/head/directory observation, existing replay restoration, and the shared durable process projector used by restoration and live finalization; ambiguous, invalid, busy, recovery-required, snapshot-changed, or uncontained state fails before child spawn or after a run mutation. The supervisor never initializes, commits, or executes repair-control records. Action intents are emitted but not executed; manual generation-bound advancement, durable intent settlement, controlled intent execution, and automatic advancement remain unimplemented. The completed intake
 and reconciliation path still stops after one fresh gate; it does not create or send another repair
 packet, admit evidence, or produce final proof.
 
 ## Not implemented
 
-- automatic repair execution or bounded control advancement;
-- completion-claim handling;
+- manual generation-bound supervisor advancement, durable intent settlement, controlled intent execution, or automatic bounded repair advancement;
+- completion-claim intake;
 - evidence admission or self-directed execution;
 - proof preview as a terminal result;
 - final checkpoint and final proof.

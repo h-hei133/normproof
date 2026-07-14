@@ -135,6 +135,24 @@ describe("read-only repair-control observation", () => {
     expect(observed).toMatchObject({ status: "failed", reason: "repair_control_snapshot_changed" });
   });
 
+  it("reports a committed transition after restoration without changing the external commit", async () => {
+    const fixture = await createInitializedRepairControlLoop("run_observe_after_restore_transition", policy);
+    roots.push(fixture.workspace);
+    const headPath = join(fixture.runRoot, "repair-control", fixture.definition.loopId, "head.json");
+
+    const observed = await observeRepairControlLoop({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      onBoundary: async (boundary) => {
+        if (boundary === "after_restoration") await stopLoop(fixture);
+      }
+    });
+    const committedHead = await readFile(headPath, "utf8");
+
+    expect(observed).toMatchObject({ status: "failed", reason: "repair_control_snapshot_changed" });
+    expect(JSON.parse(committedHead)).toMatchObject({ latestCommittedSequence: 1 });
+  });
+
   it("reports a writer admission marker appearing during observation", async () => {
     const fixture = await createInitializedRepairControlLoop("run_observe_admission_changed", policy);
     roots.push(fixture.workspace);
@@ -163,6 +181,33 @@ describe("read-only repair-control observation", () => {
 
     expect(observed).toMatchObject({ status: "failed", reason: "repair_control_snapshot_changed" });
     expect(JSON.parse(await readFile(join(fixture.runRoot, "repair-control", fixture.definition.loopId, ".admission.json"), "utf8"))).toEqual(marker);
+  });
+
+  it("reports an admission marker after restoration without changing the external marker", async () => {
+    const fixture = await createInitializedRepairControlLoop("run_observe_after_restore_admission", policy);
+    roots.push(fixture.workspace);
+    const admissionPath = join(fixture.runRoot, "repair-control", fixture.definition.loopId, ".admission.json");
+    const marker = {
+      loopId: fixture.definition.loopId,
+      acquisitionToken: "b".repeat(64),
+      holderProcessId: process.pid,
+      holderProcessStartIdentity: await currentProcessStartIdentity(),
+      acquiredAt: "2026-07-14T04:00:00.000Z",
+      operational: true,
+      recoveryRequired: false
+    };
+    const externalMarker = `${JSON.stringify(marker)}\n`;
+
+    const observed = await observeRepairControlLoop({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      onBoundary: async (boundary) => {
+        if (boundary === "after_restoration") await writeFile(admissionPath, externalMarker);
+      }
+    });
+
+    expect(observed).toMatchObject({ status: "failed", reason: "repair_control_snapshot_changed" });
+    expect(await readFile(admissionPath, "utf8")).toBe(externalMarker);
   });
 
   it("reports loop-directory contents changing during observation", async () => {
@@ -247,6 +292,25 @@ describe("read-only repair-control observation", () => {
     });
 
     expect(observed).toMatchObject({ status: "failed", reason: "repair_control_snapshot_changed" });
+  });
+
+  it("reports durable content changed after restoration without changing the external record", async () => {
+    const fixture = await createInitializedRepairControlLoop("run_observe_after_restore_content", policy);
+    roots.push(fixture.workspace);
+    const loopPath = join(fixture.runRoot, "repair-control", fixture.definition.loopId, "loop.json");
+    const definition = JSON.parse(await readFile(loopPath, "utf8")) as Record<string, unknown>;
+    const externalRecord = `${JSON.stringify({ ...definition, createdAt: "2026-07-14T04:00:01.000Z" }, null, 2)}\n`;
+
+    const observed = await observeRepairControlLoop({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      onBoundary: async (boundary) => {
+        if (boundary === "after_restoration") await writeFile(loopPath, externalRecord);
+      }
+    });
+
+    expect(observed).toMatchObject({ status: "failed", reason: "repair_control_snapshot_changed" });
+    expect(await readFile(loopPath, "utf8")).toBe(externalRecord);
   });
 
   it("restores a terminal loop with its stop reason", async () => {
