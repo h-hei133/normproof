@@ -419,6 +419,23 @@ describe("repair control admission settlement", () => {
       acquisitionToken: candidateToken,
       recoveryRequired: true
     });
+
+    let nextMutationRan = false;
+    const next = await withRepairControlAdmission({
+      runRoot: fixture.root,
+      loopId,
+      mutate: async () => {
+        nextMutationRan = true;
+        return "must-not-run";
+      }
+    });
+    expect(next).toMatchObject({
+      status: "failed",
+      reason: "repair_control_recovery_required",
+      releaseSettlement: "existing_recovery_retained",
+      recoveryRequired: true
+    });
+    expect(nextMutationRan).toBe(false);
   });
 
   it("reports unconfirmed same-token retention when the recovery write throws", async () => {
