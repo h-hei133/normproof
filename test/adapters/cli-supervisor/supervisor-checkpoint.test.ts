@@ -271,6 +271,11 @@ describe("cli-supervisor stored checkpoints", () => {
 
     await attached.writeUserLine("/np checkpoint");
     await waitFor(() => collected.text().includes("reason=durable_state_invalid"));
+    for (const command of ["start", "next", "approve", "stop"]) {
+      await attached.writeUserLine(`/np ${command}`);
+    }
+    await waitFor(() => (collected.text().match(/reason=durable_state_invalid/g) ?? []).length >= 5);
+    expect(existsSync(join(runRoot, "repair-control"))).toBe(false);
     await attached.writeUserLine("/np status");
     await waitFor(() => collected.text().includes("durableStateValid=false"));
     await attached.writeUserLine("/np exit");

@@ -55,13 +55,14 @@ finalization flow.
 
 Implemented process-record hardening includes physical path containment, pre-write validation, gate-time workspace freshness, controlled storage failures, a hard byte ceiling, and verification pointer integrity.
 
-## Planned behavior
+## Current repair-control behavior
 
-Repair result intake and single reconciliation are the next capability.
-Bounded repair-loop behavior is planned only.
-Repair result intake, post-work reconciliation, automatic repair, completion-claim handling,
-evidence admission, and final proof remain unimplemented. They must not be described as current
-supervisor behavior.
+Repair result intake and single reconciliation are implemented process-record capabilities.
+Manual generation-bound Supervisor advancement is implemented. Each command commits at most one
+generation, and action intents remain unexecuted.
+
+Durable intent settlement, controlled intent execution, automatic advancement, completion-claim
+handling, evidence admission, and final proof remain unimplemented.
 
 ## Compatibility-only behavior
 

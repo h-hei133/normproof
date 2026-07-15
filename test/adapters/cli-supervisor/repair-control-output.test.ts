@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+import { renderRepairControlActionResult } from "../../../src/adapters/cli-supervisor/repair-control/output.js";
+
+describe("repair control supervisor output", () => {
+  it("renders bounded committed fields and states that intents were not executed", () => {
+    const output = renderRepairControlActionResult({
+      operation: "next",
+      executionPerformed: false,
+      result: {
+        status: "committed",
+        loopId: "loop_output",
+        committedSequence: 2,
+        previousStateKind: "needs_repair",
+        nextStateKind: "delivery_ready",
+        intentKinds: ["send_repair"],
+        durableMutation: "committed",
+        releaseSettlement: "confirmed",
+        recoveryRequired: false,
+        proofEvidence: false,
+        proofTruth: false,
+        finalizationAllowed: false
+      }
+    });
+
+    expect(output).toContain("operation=next");
+    expect(output).toContain("status=committed");
+    expect(output).toContain("loopId=loop_output");
+    expect(output).toContain("committedSequence=2");
+    expect(output).toContain("previousStateKind=needs_repair");
+    expect(output).toContain("nextStateKind=delivery_ready");
+    expect(output).toContain("intentKinds=send_repair; process guidance only; not executed");
+    expect(output).toContain("executionPerformed=false");
+    expect(output).toContain("proofEvidence=false");
+    expect(output).toContain("proofTruth=false");
+    expect(output).toContain("finalizationAllowed=false");
+    expect(output).not.toMatch(/event|transition|committedHead|canonicalRecord|policy=/);
+  });
+
+  it("renders prerequisites, approval control, terminal facts, and structured failures", () => {
+    const base = {
+      durableMutation: "not_committed" as const,
+      releaseSettlement: "not_acquired" as const,
+      recoveryRequired: false,
+      proofEvidence: false as const,
+      proofTruth: false as const,
+      finalizationAllowed: false as const
+    };
+    const notReady = renderRepairControlActionResult({
+      operation: "next",
+      executionPerformed: false,
+      result: { ...base, status: "not_ready", reason: "repair_packet_missing", message: "canonical repair packet is not ready" }
+    });
+    const approval = renderRepairControlActionResult({
+      operation: "next",
+      executionPerformed: false,
+      result: { ...base, status: "approval_required", reason: "explicit_approval_required", message: "approval is required" }
+    });
+    const terminal = renderRepairControlActionResult({
+      operation: "next",
+      executionPerformed: false,
+      result: { ...base, status: "terminal", reason: "repair_control_terminal", message: "loop is terminal", loopId: "loop_terminal", nextStateKind: "stopped" }
+    });
+    const failed = renderRepairControlActionResult({
+      operation: "stop",
+      executionPerformed: false,
+      result: { ...base, status: "failed", reason: "head_invalid", message: "committed head is invalid", durableMutation: "unknown", recoveryRequired: true }
+    });
+
+    expect(notReady).toContain("reason=repair_packet_missing");
+    expect(notReady).toContain("message=canonical repair packet is not ready");
+    expect(notReady).not.toContain("executed prerequisite");
+    expect(approval).toContain("nextControl=/np approve");
+    expect(terminal).toContain("nextStateKind=stopped");
+    expect(failed).toContain("durableMutation=unknown");
+    expect(failed).toContain("recoveryRequired=true");
+  });
+});

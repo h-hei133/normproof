@@ -20,7 +20,7 @@ This is an internal entry, not a stable external release or package-script alias
 
 ## Ownership and flow
 
-The adapter validates the manifest and physical git workspace before child spawn, acquires the exclusive run lease, restores the durable session projection, starts the child in the manifest workspace, routes lines, presents status, and controls shutdown.
+The adapter validates the manifest and physical git workspace before child spawn, acquires the exclusive run lease, restores the durable session projection, starts the child in the manifest workspace, classifies lines, presents status, and controls shutdown.
 
 Runtime modules construct and validate task, checkpoint, observation, verification, gate, repair, and meta records. They preserve deterministic ordering and cross-record bindings. Adapters collect input and run allowed commands, but they do not decide terminal proof truth.
 
@@ -54,11 +54,25 @@ Implemented commands:
 - `/np gate`
 - `/np repair`
 - `/np verify <command-id>`
+- `/np intake repair <delivery-id> <result-file>`
+- `/np reconcile repair <result-record-id>`
+- `/np start`
+- `/np next`
+- `/np approve`
+- `/np stop`
 - `/np exit`
 
 The adapter also accepts a displayed numeric alias such as `/np verify 1`. Aliases never replace deterministic ids in runtime calls or stored records.
 
 The repair command stores a process record only. `/np send repair` is a separate explicit delivery command; it never creates or executes a repair. `/np send task` is likewise explicit, and no packet is sent during attach. Canonical JSON packets remain packet truth. Deterministic projections contain only validated packet data and are child-facing text.
+
+Manual generation-bound Supervisor advancement is implemented. `/np start`, `/np next`, `/np approve`,
+and `/np stop` use the existing ownership check, serialized control operation, stable runtime entry, shared
+durable finalizer, and canonical session projection. Each command initializes or commits at most one
+durable generation. Canonical prerequisites may block without mutation, and an approval pause requires
+explicit `/np approve`. `/np stop` affects only the repair-control loop; `/np exit` owns session shutdown.
+Action intents are process guidance only and are not executed. `completion_candidate` remains a non-proof
+process state. Durable intent settlement, controlled intent execution, and automatic advancement remain unimplemented.
 
 ## Session ownership and restoration
 
@@ -105,6 +119,7 @@ The current interface is line-oriented and pipe-based. It supports children that
 
 ## Unimplemented boundaries
 
-Automatic repair execution is not implemented. Repair result intake is not implemented. Post-work reconciliation is not implemented. Completion claim handling is not implemented. Evidence admission is not implemented. Final proof is not implemented.
+Durable intent settlement, controlled intent execution, and automatic advancement remain unimplemented.
+Completion claim handling, evidence admission, proof preview, and final proof are not implemented.
 
-Internal supervisor lifecycle hardening is complete. Safe manual recovery requires positive absence checks for both the owner and child process; elapsed time alone is insufficient. Controlled packet delivery is complete and always user-initiated: every send confirms durable lease ownership including host match, delivery history is rebound to canonical packets, ownership cleanup waits for active control settlement, unknown delivery quarantines the current child to status and exit only, and child stdin has a lifecycle-level error observer that remains active through disposal until final settlement. Its settlement interval is finite and validated. Committed integration tests lock no-write-after-release behavior, and projection fixtures bind through real canonical delivery storage. Explicit task and repair packet delivery remains required. Repair result intake and single reconciliation are the next capability direction. Pause, resume, automatic repair, result intake, completion admission, proof preview, and final proof must not be presented as implemented until their ownership and proof boundaries exist. Session state, leases, delivery records, child output, and cleanup results are process records, not proof evidence or proof truth.
+Internal supervisor lifecycle hardening is complete. Safe manual recovery requires positive absence checks for both the owner and child process; elapsed time alone is insufficient. Controlled packet delivery is complete and always user-initiated: every send confirms durable lease ownership including host match, delivery history is rebound to canonical packets, ownership cleanup waits for active control settlement, unknown delivery quarantines the current child to status and exit only, and child stdin has a lifecycle-level error observer that remains active through disposal until final settlement. Its settlement interval is finite and validated. Committed integration tests lock no-write-after-release behavior, and projection fixtures bind through real canonical delivery storage. Explicit task and repair packet delivery remains required. Repair result intake, single reconciliation, and manual generation-bound Supervisor advancement are implemented process-record capabilities. Session state, leases, delivery records, repair-control records, child output, and cleanup results are process records, not proof evidence or proof truth.

@@ -5,7 +5,10 @@ import {
 } from "../../../src/adapters/cli-supervisor/session-lifecycle/live-ownership.js";
 
 describe("production ownership for run-mutating controls", () => {
-  it("classifies intake and reconcile as run mutations", () => {
+  it("classifies repair control, intake, and reconcile as run mutations", () => {
+    for (const command of ["start", "next", "approve", "stop"]) {
+      expect(isRunMutatingControl([command])).toBe(true);
+    }
     expect(isRunMutatingControl(["intake", "repair", "delivery_x", "result.json"])).toBe(true);
     expect(isRunMutatingControl(["reconcile", "repair", "result_record_x"])).toBe(true);
     expect(isRunMutatingControl(["checkpoint"])).toBe(true);

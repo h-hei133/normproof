@@ -371,6 +371,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
           pathPolicy: options.pathPolicy,
           verification: options.verification,
           verificationAliases,
+          repairControlPolicy: options.repairControlPolicy,
           deliveryOwnership: options.deliveryOwnership ?? null,
           childStdin: child?.stdin ?? null,
           childSettlementSignal: childSettlement.signal,

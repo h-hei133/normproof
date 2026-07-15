@@ -11,6 +11,7 @@ import {
   markDurableStateInvalid
 } from "../../../src/adapters/cli-supervisor/session.js";
 import { renderDurableMutationsBlocked } from "../../../src/adapters/cli-supervisor/control-output.js";
+import type { RepairControlActionResult } from "../../../src/adapters/cli-supervisor/repair-control/action.js";
 import {
   diffDurableProjections,
   type DurableProcessProjection
@@ -39,6 +40,22 @@ const repairControlPolicy: RepairControlPolicy = {
   maximumStorageBytes: 1_000_000,
   approvalBoundary: "never"
 };
+
+const safeRepairControlFacts = {
+  durableMutation: "not_committed" as const,
+  releaseSettlement: "not_acquired" as const,
+  recoveryRequired: false,
+  proofEvidence: false as const,
+  proofTruth: false as const,
+  finalizationAllowed: false as const
+};
+
+function repairControlAction(
+  operation: RepairControlActionResult["operation"],
+  result: RepairControlActionResult["result"]
+): RepairControlActionResult {
+  return { operation, result, executionPerformed: false };
+}
 
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
@@ -82,7 +99,45 @@ describe("durable finalizer and mutation block", () => {
       { name: "reconciliation stored", line: "/np reconcile repair result_matrix", options: { reconciliationResult: { status: "ok", record: { reconciliationId: "reconciliation_matrix", resultRecordId: "result_matrix", status: "reconciled", postRepairCheckpointId: null, resultingGateId: null, resultingGateStatus: null, repairRoundId: "round_matrix", failureStage: null, failureReason: null, verificationPlanHash: "plan", verificationRecordIds: [] }, reused: false, proofEvidence: false } as never } },
       { name: "reconciliation attempt recorded", line: "/np reconcile repair result_matrix", options: { reconciliationResult: { status: "attempt_recorded", attempt: { attemptId: "attempt_matrix", requestedResultRecordId: "result_matrix", status: "blocked", reason: "source_missing", failureStage: "source", repairRoundId: "round_matrix" }, reused: false, proofEvidence: false } as never } },
       { name: "reconciliation failed", line: "/np reconcile repair result_matrix", options: { reconciliationResult: failed } },
-      { name: "reconciliation blocked", line: "/np reconcile repair result_matrix", options: { reconciliationResult: { status: "blocked", reason: "repair_source_stale", message: "source is stale", proofEvidence: false } as never } }
+      { name: "reconciliation blocked", line: "/np reconcile repair result_matrix", options: { reconciliationResult: { status: "blocked", reason: "repair_source_stale", message: "source is stale", proofEvidence: false } as never } },
+      { name: "repair control committed", line: "/np next", options: { repairControlActionResult: repairControlAction("next", {
+        status: "committed",
+        loopId: "loop_matrix",
+        committedSequence: 1,
+        previousStateKind: "initialized",
+        nextStateKind: "needs_repair",
+        intentKinds: ["prepare_repair"],
+        durableMutation: "committed",
+        releaseSettlement: "confirmed",
+        recoveryRequired: false,
+        proofEvidence: false,
+        proofTruth: false,
+        finalizationAllowed: false
+      }) } },
+      { name: "repair control not ready", line: "/np next", options: { repairControlActionResult: repairControlAction("next", {
+        ...safeRepairControlFacts,
+        status: "not_ready",
+        reason: "repair_packet_missing",
+        message: "repair packet is not ready"
+      }) } },
+      { name: "repair control approval required", line: "/np next", options: { repairControlActionResult: repairControlAction("next", {
+        ...safeRepairControlFacts,
+        status: "approval_required",
+        reason: "explicit_approval_required",
+        message: "approval is required"
+      }) } },
+      { name: "repair control terminal", line: "/np next", options: { repairControlActionResult: repairControlAction("next", {
+        ...safeRepairControlFacts,
+        status: "terminal",
+        reason: "repair_control_terminal",
+        message: "repair control is terminal"
+      }) } },
+      { name: "repair control failed", line: "/np stop", options: { repairControlActionResult: repairControlAction("stop", {
+        ...safeRepairControlFacts,
+        status: "failed",
+        reason: "operation_failed",
+        message: "operation failed"
+      }) } }
     ];
 
     const fixture = await createInitializedRepairControlLoop("run_matrix", repairControlPolicy);
@@ -108,6 +163,87 @@ describe("durable finalizer and mutation block", () => {
       expect(result.session.durableStateRestored, entry.name).toBe(false);
       expect(result.session.durableStateValid, entry.name).toBe(true);
       expect(result.session.mutationsBlocked, entry.name).toBe(false);
+      expect(result.session.proofArtifactsWritten, entry.name).toBe(false);
+    }
+  });
+
+  it("maps repair control outcomes through the shared finalizer", async () => {
+    const cases: Array<{
+      name: string;
+      action: RepairControlActionResult;
+      outcome: string;
+    }> = [
+      {
+        name: "committed",
+        outcome: "succeeded",
+        action: repairControlAction("next", {
+          status: "committed",
+          loopId: "loop_outcome",
+          committedSequence: 1,
+          previousStateKind: "initialized",
+          nextStateKind: "needs_repair",
+          intentKinds: ["prepare_repair"],
+          durableMutation: "committed",
+          releaseSettlement: "confirmed",
+          recoveryRequired: false,
+          proofEvidence: false,
+          proofTruth: false,
+          finalizationAllowed: false
+        })
+      },
+      ...(["not_ready", "approval_required", "terminal"] as const).map((status) => ({
+        name: status,
+        outcome: "blocked",
+        action: repairControlAction("next", {
+          ...safeRepairControlFacts,
+          status,
+          reason: `${status}_reason`,
+          message: `${status} message`
+        })
+      })),
+      {
+        name: "unknown mutation",
+        outcome: "unknown",
+        action: repairControlAction("next", {
+          ...safeRepairControlFacts,
+          status: "failed",
+          reason: "mutation_unknown",
+          message: "mutation is unknown",
+          durableMutation: "unknown"
+        })
+      },
+      {
+        name: "recovery required",
+        outcome: "unknown",
+        action: repairControlAction("next", {
+          ...safeRepairControlFacts,
+          status: "failed",
+          reason: "recovery_required",
+          message: "recovery is required",
+          recoveryRequired: true
+        })
+      },
+      {
+        name: "definitive failure",
+        outcome: "failed",
+        action: repairControlAction("next", {
+          ...safeRepairControlFacts,
+          status: "failed",
+          reason: "operation_failed",
+          message: "operation failed"
+        })
+      }
+    ];
+
+    for (const entry of cases) {
+      const result = await handleControlCommand(
+        await sessionWithInvalidProjection(`run_repair_outcome_${entry.name.replaceAll(" ", "_")}`),
+        control(`/np ${entry.action.operation}`),
+        { repairControlActionResult: entry.action }
+      );
+      expect(result.messages[0], entry.name).toContain(`operationOutcome=${entry.outcome}`);
+      expect(result.messages[0], entry.name).toContain("durableStateValid=false");
+      expect(result.session.mutationsBlocked, entry.name).toBe(true);
       expect(result.session.proofArtifactsWritten, entry.name).toBe(false);
     }
   });

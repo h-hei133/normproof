@@ -17,8 +17,11 @@ import {
 import { buildAndStoreRepairFromLatestGate } from "../../../src/runtime/agent-repair/repair-store.js";
 import {
   beginDeliveryAttempt,
-  buildRepairProjection
+  buildRepairProjection,
+  buildTaskProjection,
+  completeDeliveryAttempt
 } from "../../../src/runtime/agent-delivery/index.js";
+import { initializeStoredTaskRecord } from "../../../src/runtime/agent-task/task-store.js";
 import { initializeRepairControlLoop, restoreRepairControlLoop } from "../../../src/runtime/repair-control/store.js";
 import { createStoredCheckpoint } from "../../../src/runtime/checkpoint/checkpoint-store.js";
 import { runAndStoreVerification } from "../../../src/runtime/verification/verification-store.js";
@@ -225,6 +228,124 @@ describe("repair control advancement", () => {
       });
     }
   }, 20_000);
+
+  it("ignores a canonical task delivery while waiting for the active repair delivery", async () => {
+    const fixture = await createRepairControlFixture("run_task_delivery_ignored");
+    roots.push(fixture.workspace);
+    const task = await initializeStoredTaskRecord({
+      runRoot: fixture.runRoot,
+      manifest: {
+        version: "0.5",
+        taskId: fixture.runId,
+        mode: "software-dev",
+        goal: "Exercise repair delivery classification.",
+        workspace: ".",
+        allowsMutation: true,
+        verification: { required: true, commands: [["npm", "test"]] },
+        constraints: { allowedPaths: ["src/**"], forbiddenPaths: [] }
+      },
+      manifestHash: "a".repeat(64),
+      createdAt: "2026-07-12T04:00:00.000Z"
+    });
+    expect(task.status).toBe("ok");
+    if (task.status !== "ok") return;
+    const taskProjection = buildTaskProjection(task.packet);
+    expect(taskProjection.status).toBe("ok");
+    if (taskProjection.status !== "ok") return;
+    const taskAttempt = await beginDeliveryAttempt({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_task_delivery_ignored",
+      childProcessId: process.pid,
+      packetType: "task",
+      packetId: taskProjection.packetId,
+      packetHash: taskProjection.packetHash,
+      projectionHash: taskProjection.projectionHash,
+      projectionByteSize: taskProjection.projectionByteSize,
+      deliveryId: "delivery_task_existing",
+      attemptedAt: "2026-07-12T04:00:01.000Z"
+    });
+    expect(taskAttempt.status).toBe("ok");
+    if (taskAttempt.status !== "ok") return;
+    expect(await completeDeliveryAttempt({
+      runRoot: fixture.runRoot,
+      attempt: taskAttempt.attempt,
+      status: "sent",
+      completedAt: "2026-07-12T04:00:02.000Z"
+    })).toMatchObject({ status: "ok" });
+
+    const started = await startRepairControl({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      policy,
+      createdAt: "2026-07-12T04:00:03.000Z"
+    });
+    expect(started.status).toBe("committed");
+    expect(await advanceRepairControl({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      createdAt: "2026-07-12T04:00:04.000Z"
+    })).toMatchObject({ status: "committed", nextStateKind: "needs_repair", committedSequence: 1 });
+    const repair = await buildAndStoreRepairFromLatestGate({
+      runId: fixture.runId,
+      runRoot: fixture.runRoot,
+      workspaceRoot: fixture.workspace
+    });
+    expect(repair.status).toBe("ok");
+    if (repair.status !== "ok") return;
+    expect(await advanceRepairControl({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      createdAt: "2026-07-12T04:00:05.000Z"
+    })).toMatchObject({ status: "committed", nextStateKind: "delivery_ready", committedSequence: 2 });
+
+    const missing = await advanceRepairControl({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      createdAt: "2026-07-12T04:00:06.000Z"
+    });
+    expect(missing).toMatchObject({
+      status: "not_ready",
+      reason: "delivery_attempt_missing",
+      committedSequence: 2,
+      durableMutation: "not_committed"
+    });
+
+    const repairProjection = buildRepairProjection(repair.packet);
+    expect(repairProjection.status).toBe("ok");
+    if (repairProjection.status !== "ok") return;
+    const repairAttempt = await beginDeliveryAttempt({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_task_delivery_ignored",
+      childProcessId: process.pid,
+      packetType: "repair",
+      packetId: repairProjection.packetId,
+      packetHash: repairProjection.packetHash,
+      projectionHash: repairProjection.projectionHash,
+      projectionByteSize: repairProjection.projectionByteSize,
+      deliveryId: "delivery_repair_active",
+      attemptedAt: "2026-07-12T04:00:07.000Z"
+    });
+    expect(repairAttempt.status).toBe("ok");
+    if (repairAttempt.status !== "ok") return;
+    expect(await completeDeliveryAttempt({
+      runRoot: fixture.runRoot,
+      attempt: repairAttempt.attempt,
+      status: "sent",
+      completedAt: "2026-07-12T04:00:08.000Z"
+    })).toMatchObject({ status: "ok" });
+    expect(await advanceRepairControl({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      createdAt: "2026-07-12T04:00:09.000Z"
+    })).toMatchObject({
+      status: "committed",
+      previousStateKind: "delivery_ready",
+      nextStateKind: "waiting_for_result",
+      committedSequence: 3
+    });
+  });
 
   it("returns not ready without mutation when the active canonical prerequisite is missing", async () => {
     const fixture = await createRepairControlFixture("run_advancement_not_ready");

@@ -13,6 +13,10 @@ export function isRunMutatingControl(args: string[]): boolean {
     command === "verify" ||
     command === "gate" ||
     command === "repair" ||
+    command === "start" ||
+    command === "next" ||
+    command === "approve" ||
+    command === "stop" ||
     command === "intake" ||
     command === "reconcile" ||
     (command === "send" && (args[1] === "task" || args[1] === "repair"))

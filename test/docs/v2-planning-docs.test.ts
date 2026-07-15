@@ -100,7 +100,7 @@ describe("v2 planning docs direction lock", () => {
 
     expect(productDefinition).toContain("Future stable command direction");
     expect(productDefinition).toContain("tsx src/adapters/cli-supervisor/cli.ts --manifest");
-    expect(productDefinition).toContain("Bounded repair-loop behavior is planned only.");
+    expect(productDefinition).toContain("Manual generation-bound Supervisor advancement is implemented.");
     expect(productDefinition).not.toContain("a repair loop driver");
     expect(boundaries).toContain("## Current source ownership");
     expect(boundaries).toContain("## Current test ownership");
@@ -132,6 +132,9 @@ describe("v2 planning docs direction lock", () => {
     expect(productDefinition).toContain("does not write `verdict.json` or `ledger.json`");
     expect(supervisor).toContain("/np send task");
     expect(supervisor).toContain("/np send repair");
+    for (const command of ["/np start", "/np next", "/np approve", "/np stop"]) {
+      expect(supervisor).toContain(command);
+    }
     expect(supervisor).toContain("child input write outcome");
     expect(supervisor).toContain("never creates or executes a repair");
     expect(supervisor).toContain("tsx src/adapters/cli-supervisor/cli.ts --manifest");
@@ -148,7 +151,7 @@ describe("v2 planning docs direction lock", () => {
 
     for (const heading of [
       "Implemented behavior",
-      "Planned behavior",
+      "Current repair-control behavior",
       "Compatibility-only behavior",
       "Test-only behavior",
       "Proof truth",
@@ -190,8 +193,9 @@ describe("v2 planning docs direction lock", () => {
     expect(checkpointGate).toContain("latest capture is selected before stale classification");
     expect(protocol).toContain("stdout and stderr hashes");
     expect(protocol).toContain("missing, invalid, oversized, or hash-mismatched");
+    expect(productDefinition).toContain("Repair result intake and single reconciliation are implemented process-record capabilities.");
     expect(productDefinition).toContain(
-      "Repair result intake, post-work reconciliation, automatic repair, completion-claim handling,\nevidence admission, and final proof remain unimplemented."
+      "Durable intent settlement, controlled intent execution, automatic advancement, completion-claim\nhandling, evidence admission, and final proof remain unimplemented."
     );
   });
 

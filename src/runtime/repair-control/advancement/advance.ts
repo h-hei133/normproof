@@ -242,10 +242,11 @@ async function deriveCanonicalEvent(
   if (state.kind === "delivery_ready") {
     const deliveries = await loadBoundDeliveryRecords(input.runRoot, input.runId);
     if (deliveries.status !== "ok") return deliveries;
-    const selected = deliveries.records.filter(
-      (record) =>
-        record.attempt.packetType === "repair" &&
-        record.attempt.packetId === state.repairPacketId
+    const repairDeliveries = deliveries.records.filter(
+      (record) => record.attempt.packetType === "repair"
+    );
+    const selected = repairDeliveries.filter(
+      (record) => record.attempt.packetId === state.repairPacketId
     ).at(-1);
     if (!selected) {
       const historicalRepairPacketIds = new Set(
@@ -255,7 +256,7 @@ async function deriveCanonicalEvent(
             : [round.repairPacketId]
         )
       );
-      if (deliveries.records.some((record) => !historicalRepairPacketIds.has(record.attempt.packetId))) {
+      if (repairDeliveries.some((record) => !historicalRepairPacketIds.has(record.attempt.packetId))) {
         return {
           status: "failed",
           reason: "delivery_attempt_binding_invalid",

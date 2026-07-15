@@ -12,6 +12,7 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/runtime/agent-task`: task packet construction and non-proof task record storage.
 - `src/runtime/repair-control`: bounded policy, identities, pure transitions, committed heads, canonical binding, measurements, admission, complete commits, restoration, read-only observation, and high-level advancement of non-proof process records. Its root entry exposes only high-level start, advance, approve, and stop operations, their safe result types, and policy validation.
 - `src/adapters`: filesystem, CLI, process, workspace, capture, and host glue; adapters never decide proof truth.
+- `src/adapters/cli-supervisor/repair-control`: exact repair-control command recognition and bounded operation-result output. `action.ts` calls only the stable runtime entry; `output.ts` renders only safe public fields.
 - `src/manifest`: task manifest and profile loading.
 - `src/policy`: enforcement and repair policy decisions.
 - `src/legacy`: compatibility-only code.
@@ -63,6 +64,7 @@ dependency, proof-boundary, and facade guards.
 - `src/runtime/agent-delivery`: 9 TypeScript files.
 - `src/runtime/repair-control`: 15 TypeScript files.
 - `src/runtime/repair-control/advancement`: 3 TypeScript files.
+- `src/adapters/cli-supervisor/repair-control`: 2 TypeScript files.
 - Structure work must not change runtime behavior, proof semantics, artifact semantics, benchmark totals, or generated meaning.
 
 ## Current Structure Inventory

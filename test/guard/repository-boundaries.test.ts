@@ -59,6 +59,7 @@ describe("repository boundaries", () => {
     for (const file of await trackedTsFiles("src/adapters")) {
       const source = await readFile(file, "utf8");
       expect(source).not.toMatch(/repair-control\/(?:admission|binding|commit|records|restoration|store|transition)\.js/);
+      expect(source).not.toMatch(/repair-control\/advancement\//);
       expect(source).not.toMatch(/\b(?:initializeRepairControlLoop|commitRepairControlTransition|transitionRepairControl|createRepairControlTransitionRecord|RepairControlEvent|RepairControlState|RepairControlTransitionRecord|RepairControlCommittedHead)\b/);
       for (const match of source.matchAll(/from\s+["']([^"']*runtime\/repair-control\/[^"']+)["']/g)) {
         expect(
@@ -72,6 +73,21 @@ describe("repository boundaries", () => {
           .toMatch(/^import\s+type\b/);
       }
     }
+  });
+
+  it("keeps the repair control supervisor adapter limited to the stable entry and two files", async () => {
+    const directory = "src/adapters/cli-supervisor/repair-control";
+    expect((await readdir(directory)).sort()).toEqual(["action.ts", "output.ts"]);
+    const [action, output] = await Promise.all([
+      readFile(join(directory, "action.ts"), "utf8"),
+      readFile(join(directory, "output.ts"), "utf8")
+    ]);
+    for (const match of action.matchAll(/from\s+["']([^"']*runtime\/repair-control\/[^"']+)["']/g)) {
+      expect(match[1]).toMatch(/repair-control\/index\.js$/);
+    }
+    expect(action).toContain('from "../../../runtime/repair-control/index.js"');
+    expect(action).not.toMatch(/RepairControlAt|createdAt|new Date|childStdin|\.stdin|workflow event|committed head/i);
+    expect(output).not.toMatch(/runtime\/repair-control|workflow event|transition record|committed head|canonical record|policy=/i);
   });
 
   it("freezes the repair-control root inventory", async () => {

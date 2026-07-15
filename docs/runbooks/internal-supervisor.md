@@ -51,11 +51,30 @@ The current control commands are:
 - `/np repair`
 - `/np intake repair <delivery-id> <result-file>`
 - `/np reconcile repair <result-record-id>`
+- `/np start`
+- `/np next`
+- `/np approve`
+- `/np stop`
 - `/np exit`
 
 At startup and in status output, allowlisted verification commands are displayed as numeric aliases. For example, `/np verify 1` resolves to the first deterministic command id. Numeric aliases are adapter-only: runtime calls and stored task, verification, gate, and repair records retain full deterministic ids.
 
 Ordinary input lines are forwarded to child stdin. Lines beginning with `/np` are consumed by the supervisor.
+
+Manual generation-bound Supervisor advancement is implemented. `/np start` creates only the
+sequence-zero generation from the current run and its validated immutable repair-control policy.
+`/np next`, `/np approve`, and `/np stop` each call one stable runtime operation and initialize or
+commit at most one durable generation. A missing canonical prerequisite returns `not_ready` with no
+mutation. An approval pause requires explicit `/np approve`; `/np next` does not bypass it. `/np stop`
+stops only the repair-control loop. `/np exit` exits the Supervisor session and owns child shutdown.
+Malformed forms are rejected before a runtime operation.
+
+Action intents are process guidance only and are not executed. They never create or send a repair
+packet, write child stdin, intake a result, reconcile, or advance again. The shared durable finalizer
+rebuilds session fields from canonical stores after every recognized result, including no-mutation and
+failure results. The immutable repair-control policy comes only from the validated manifest; operators
+cannot supply a Gate id, policy field, or operation time. `completion_candidate` is a non-proof process
+state, not completion, proof evidence, proof truth, or finalization authority.
 
 ## Session ownership
 
@@ -179,17 +198,18 @@ initialization and complete generation-bound transition commit are the only repa
 Runtime-owned high-level start, advance, approve, and stop operations restore canonical durable
 state and bind events only from canonical Gate, repair, delivery, result, and reconciliation records.
 Each high-level operation initializes or commits at most one generation, does not retry a stale
-committed head, and returns action intent kinds without executing them. No Supervisor command invokes
-these operations; manual Supervisor advancement and automatic advancement remain unimplemented.
+committed head, and returns action intent kinds without executing them. The four exact Supervisor
+commands invoke these operations through run ownership, serialized control execution, and the shared
+durable finalizer. Manual generation-bound Supervisor advancement is implemented.
 Delivery-bound development repair-round identities are intentionally unsupported and rejected with
 `repair_round_delivery_identity_unsupported`; archive or remove the old development run before reuse.
-Read-only supervisor integration discovers at most one contained repair-control loop, confirms its path is physically contained, hashes owned durable content, inspects admission and the committed head before and after replay restoration, and confirms the loop directory, identity, generation, sequence, admission state, and owned content are unchanged. A changed snapshot returns `repair_control_snapshot_changed`; ambiguous, invalid, busy, recovery-required, or uncontained state keeps its precise fail-closed reason. The same durable projector supplies initial restoration, live post-mutation finalization, session conversion, comparison, and `/np status` inputs. Every ordinary successful commit restores immediately. Observation is read-only and never acquires, retains, releases, or mutates admission. The supervisor never initializes, commits, mutates, or executes repair-control state.
+Supervisor integration discovers at most one contained repair-control loop, confirms its path is physically contained, hashes owned durable content, inspects admission and the committed head before and after replay restoration, and confirms the loop directory, identity, generation, sequence, admission state, and owned content are unchanged. A changed snapshot returns `repair_control_snapshot_changed`; ambiguous, invalid, busy, recovery-required, or uncontained state keeps its precise fail-closed reason. The same durable projector supplies initial restoration, live post-mutation finalization, session conversion, comparison, and `/np status` inputs. Every recognized repair-control result restores through that finalizer. Observation remains read-only and never acquires, retains, releases, or mutates admission. The Supervisor adapter retains no transition authority and does not execute action intents.
 Stable status keys use the `repairControl` prefix; an absent loop renders null fields as `none` and restoration status as `absent`.
 Required approval is a non-terminal pause: delivery settlement cannot bypass it,
 and approval advances once: the one approval transition advances to delivery-ready. A maximum-round stop remains in the
 active round. Unknown delivery remains ambiguous while partially persisted delivery is
-durable-state-invalid. Emitted action intents are not executed, so the manual command flow is
-unchanged and automatic bounded advancement remains unimplemented.
+durable-state-invalid. Action intents are process guidance only and are not executed. Durable intent
+settlement, controlled intent execution, and automatic advancement remain unimplemented.
 
 ## Explicit packet delivery
 
@@ -219,4 +239,4 @@ Final proof is not implemented.
 
 The supervisor does not write `verdict.json` or `ledger.json`. `verdict.json` and `ledger.json` remain proof-owned truth artifacts. Task records, session state, leases, checkpoints, observations, verification results, gate results, repair packets, hashes, meta files, agent output, and dogfood records are process records or diagnostics, not proof evidence or proof truth.
 
-The completed internal session is recorded at `docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md`. The explicit delivery session is recorded at `docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md`. The lifecycle settlement exercise is recorded at `docs/dogfood/runs/2026-07-11-delivery-lifecycle-settlement.md`. The repair-result intake and single-reconciliation session is recorded at `docs/dogfood/runs/2026-07-12-repair-result-reconciliation.md`. Runtime advancement acceptance is complete, and stable operations capture time internally. Action intents remain unexecuted; manual Supervisor advancement, durable intent settlement, controlled intent execution, automatic advancement, completion claims, and proof remain outside the current capability.
+The completed internal session is recorded at `docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md`. The explicit delivery session is recorded at `docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md`. The lifecycle settlement exercise is recorded at `docs/dogfood/runs/2026-07-11-delivery-lifecycle-settlement.md`. The repair-result intake and single-reconciliation session is recorded at `docs/dogfood/runs/2026-07-12-repair-result-reconciliation.md`. Runtime advancement acceptance and manual Supervisor advancement are complete. Durable intent settlement, controlled intent execution, and automatic advancement remain unimplemented. Completion claims and proof remain outside the current capability.

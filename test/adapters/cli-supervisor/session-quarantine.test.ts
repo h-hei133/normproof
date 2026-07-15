@@ -206,24 +206,20 @@ describe("unknown delivery child-input quarantine", () => {
       io: { input: new PassThrough(), output }
     });
 
-    await mkdir(join(runRoot, "gate"), { recursive: true });
-    await writeFile(join(runRoot, "gate", "unexpected.txt"), "invalid layout\n", "utf8");
     await attached.writeUserLine("/np send task");
     const started = Date.now();
-    while (Date.now() - started < 1000 && !text.includes("normproof durable state invalid")) {
+    while (Date.now() - started < 1000 && !text.includes("normproof packet delivery unknown")) {
       await new Promise((r) => setTimeout(r, 10));
     }
-    expect(text).toContain("normproof durable state invalid");
     expect(text).toContain("normproof packet delivery unknown");
     expect(text).toContain("reason=write_outcome_unknown");
     expect(text).toContain("packetType=task");
     expect(text).toContain("deliveryStatus=unknown");
     expect(text).toContain("partial child input cannot be ruled out");
-    expect(text).toContain("operationOutcome=unknown");
     expect(attached.getSession().childInputQuarantined).toBe(true);
-    expect(attached.getSession().lastDeliveryStatus).toBeNull();
-    expect(attached.getSession().durableStateValid).toBe(false);
-    expect(attached.getSession().mutationsBlocked).toBe(true);
+    expect(attached.getSession().lastDeliveryStatus).toBe("unknown");
+    expect(attached.getSession().durableStateValid).toBe(true);
+    expect(attached.getSession().mutationsBlocked).toBe(false);
     expect(
       JSON.parse(await readFile(join(runRoot, "session-lease.json"), "utf8"))
     ).toMatchObject({ leaseToken: lease.lease.leaseToken });
@@ -238,16 +234,48 @@ describe("unknown delivery child-input quarantine", () => {
     await attached.writeUserLine("ordinary agent line");
     await attached.writeUserLine("/np send task");
     await attached.writeUserLine("/np checkpoint");
+    for (const command of ["start", "next", "approve", "stop"]) {
+      await attached.writeUserLine(`/np ${command}`);
+    }
     await new Promise((r) => setTimeout(r, 20));
     expect(writeCount).toBe(writesAfterDelivery);
-    expect(text).toContain("reason=durable_state_invalid");
+    expect((text.match(/error: child input is quarantined after unknown delivery/g) ?? [])).toHaveLength(7);
+    expect(text).not.toMatch(/operation=(?:start|next|approve|stop)/);
     expect(await loadDeliveryRecords(runRoot, manifest.taskId)).toEqual(beforeRecords);
     expect(attached.getSession().checkpointCount).toBe(0);
 
-    await attached.writeUserLine("/np status");
-    await new Promise((r) => setTimeout(r, 20));
-    expect(text).toContain("childInputQuarantined=true");
-    expect(text).toContain("durableStateValid=false");
+    await mkdir(join(runRoot, "gate"), { recursive: true });
+    await writeFile(join(runRoot, "gate", "unexpected.txt"), "invalid layout\n", "utf8");
+    const invalid = await handleControlCommand(
+      attached.getSession(),
+      { kind: "control", command: "/np", args: ["send", "task"], raw: "/np send task" },
+      {
+        deliveryResult: {
+          status: "failed",
+          reason: "write_outcome_unknown",
+          message: "child input write outcome is unknown",
+          delivery: {
+            deliveryId: "delivery_unknown_projection",
+            packetType: "task",
+            deliveryStatus: "unknown"
+          },
+          proofEvidence: false
+        } as never
+      }
+    );
+    expect(invalid.messages[0]).toContain("normproof durable state invalid");
+    expect(invalid.messages[0]).toContain("operationOutcome=unknown");
+    expect(invalid.session.childInputQuarantined).toBe(true);
+    expect(invalid.session.lastDeliveryStatus).toBe("unknown");
+    expect(invalid.session.durableStateValid).toBe(false);
+    expect(invalid.session.mutationsBlocked).toBe(true);
+
+    const status = await handleControlCommand(
+      invalid.session,
+      { kind: "control", command: "/np", args: ["status"], raw: "/np status" }
+    );
+    expect(status.messages[0]).toContain("childInputQuarantined=true");
+    expect(status.messages[0]).toContain("durableStateValid=false");
 
     await attached.writeUserLine("/np exit");
     const session = await attached.wait();

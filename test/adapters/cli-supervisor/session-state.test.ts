@@ -163,6 +163,9 @@ describe("cli-supervisor session state", () => {
     expect(unknown.forwardToAgent).toBe(false);
     expect(unknown.messages.join("\n")).toMatch(/unknown \/np command: \/np finalize/);
     expect(unknown.messages.join("\n")).toMatch(/\/np repair/);
+    for (const command of ["/np start", "/np next", "/np approve", "/np stop"]) {
+      expect(unknown.messages.join("\n")).toContain(command);
+    }
     expect(unknown.session.lastControlMessage).toMatch(/unknown \/np command/);
 
     const missingConfig = await handleControlCommand(session, control("/np gate"), {

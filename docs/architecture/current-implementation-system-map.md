@@ -56,6 +56,10 @@ Implemented controls:
 - `/np repair`
 - `/np intake repair <delivery-id> <result-file>`
 - `/np reconcile repair <result-record-id>`
+- `/np start`
+- `/np next`
+- `/np approve`
+- `/np stop`
 - `/np exit`
 
 The supervisor owns only the direct child and uses a line-oriented, pipe-based interface. Full
@@ -131,8 +135,10 @@ delivery-ready state, so another approval cannot emit a duplicate send intent. T
 still stops without creating or sending another repair packet. Runtime-owned high-level start,
 advance, approve, and stop operations use the same restoration, canonical bindings, transition,
 and generation-bound commit path; one operation initializes or commits at most one generation.
-They return action intent kinds without executing them. No Supervisor command invokes them, and
-automatic bounded advancement remains unimplemented.
+Manual generation-bound Supervisor advancement is implemented through `/np start`, `/np next`,
+`/np approve`, and `/np stop`. The commands reuse run ownership, serialized control execution, the
+stable runtime operations, the shared durable finalizer, and canonical projection. Action intents are
+process guidance only and are not executed. Automatic bounded advancement remains unimplemented.
 Required approval cannot be bypassed by delivery settlement: approval pauses are
 non-terminal, advance once to delivery-ready, and only that state accepts delivery settlement. A
 maximum-round stop remains bound to its active durable round. Elapsed time is derived for every
@@ -184,13 +190,13 @@ proof truth artifacts.
 
 ## Current not-implemented boundaries
 
-Read-only supervisor integration is implemented through one contained loop discovery, stable full-content admission/head/directory observation, the existing replay restoration path, and the shared durable process projector used by restoration and live finalization. Ambiguous, invalid, busy, recovery-required, snapshot-changed, or physically uncontained repair-control state fails before child spawn or after a run mutation; the supervisor never initializes, commits, or executes repair-control state. Repair-control fields in session and status are projections of process records, not proof evidence or proof truth.
+Supervisor integration uses one contained loop discovery, stable full-content admission/head/directory observation, the existing replay restoration path, and the shared durable process projector used by restoration and live finalization. Ambiguous, invalid, busy, recovery-required, snapshot-changed, or physically uncontained repair-control state fails before child spawn or after a run mutation. Repair-control fields in session and status remain projections of process records, not proof evidence or proof truth.
 
-Runtime start, advance, approval, and stop operations are accepted at the stable repair-control boundary and capture operation time internally. They commit at most one generation, return action-intent kinds without executing them, and never create completion claims or proof artifacts. Manual Supervisor advancement, intent settlement, controlled intent execution, and automatic advancement remain unimplemented.
+Runtime start, advance, approval, and stop operations are accepted at the stable repair-control boundary and capture operation time internally. Each command initializes or commits at most one durable generation, returns action-intent kinds without executing them, and never creates completion claims or proof artifacts. Canonical prerequisites and approval pauses block without mutation. `/np stop` stops only the repair-control loop; `/np exit` remains the session shutdown command. `completion_candidate` remains a non-proof process state. Durable intent settlement, controlled intent execution, and automatic advancement remain unimplemented.
 
 The supervisor does not implement:
 
-- manual generation-bound supervisor advancement, durable intent settlement, controlled intent execution, or automatic bounded repair advancement;
+- durable intent settlement, controlled intent execution, or automatic bounded repair advancement;
 - completion-claim intake;
 - evidence admission or self-directed execution;
 - proof preview as a terminal result;

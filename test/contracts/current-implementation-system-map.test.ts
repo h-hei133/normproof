@@ -70,7 +70,7 @@ describe("current implementation documentation lock", () => {
       ["Controlled packet delivery", "completed"],
       ["Repair result intake and single reconciliation", "completed"],
       ["Bounded repair-control foundation", "completed"],
-      ["Manual generation-bound supervisor advancement", "planned"],
+      ["Manual generation-bound supervisor advancement", "completed"],
       ["Durable intent settlement", "planned"],
       ["Controlled intent execution", "planned"],
       ["Automatic bounded repair advancement", "planned"],
@@ -83,15 +83,16 @@ describe("current implementation documentation lock", () => {
     expect(plan).not.toContain("### v2.3");
     expect(plan).not.toContain("### v2.4");
     expect(plan).toContain("The bounded repair-control foundation is completed");
-    expect(plan).toContain("Action intents are emitted but not executed");
-    expect(plan).toContain("manual generation-bound Supervisor advancement, durable intent settlement, controlled intent execution, and automatic advancement remain unimplemented");
+    expect(plan).toContain("Action intents are process guidance only and are not executed");
+    expect(plan).toContain("Manual generation-bound Supervisor advancement is implemented");
+    expect(plan).toContain("Durable intent settlement, controlled intent execution, and automatic advancement remain unimplemented");
     expect(plan).toContain("capture operation time internally");
     expect(plan).toContain("automatic bounded repair advancement");
     expect(plan).toContain("Busy requires a proven different-token active holder");
     expect(plan).toContain("acquisition_recovery_retained");
     expect(plan).toContain("acquisition_recovery_unconfirmed");
     expect(plan).toContain("Creation, inspection, and retention errors remain separately visible");
-    expect(plan).toContain("Read-only supervisor integration is implemented through single-loop discovery, stable full-content admission/head/directory observation");
+    expect(plan).toContain("Supervisor integration uses single-loop discovery, stable full-content admission/head/directory observation");
     expect(map).toContain("internal bounded repair control foundation");
     expect(map).toContain("append-only transition history by replay");
     expect(map).toContain("explicit committed head");
@@ -113,12 +114,12 @@ describe("current implementation documentation lock", () => {
     expect(map).toContain("acquisition_recovery_retained");
     expect(map).toContain("acquisition_recovery_unconfirmed");
     expect(map).toContain("Creation, inspection, and retention errors remain separately visible");
-    expect(map).toContain("Read-only supervisor integration is implemented through one contained loop discovery, stable full-content admission/head/directory observation");
+    expect(map).toContain("Supervisor integration uses one contained loop discovery, stable full-content admission/head/directory observation");
     expect(map).toMatch(/Admission settlement is internal process\s+control, not proof evidence/);
     expect(map).toMatch(/Concurrency tests synchronize on acquired ownership/);
     expect(map).toContain("improvement with no deterioration");
     expect(map).toContain("emits action intents from a pure transition function");
-    expect(map).toContain("automatic bounded advancement remains unimplemented");
+    expect(map).toMatch(/automatic bounded advancement remains unimplemented/i);
     expect(map).toContain("Runtime-owned high-level start,");
     expect(map).toMatch(/start,\s+advance, approve, and stop operations/);
     expect(map).toContain("one operation initializes or commits at most one generation");

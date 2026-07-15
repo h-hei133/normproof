@@ -31,6 +31,11 @@ import {
   type VerificationCommandAlias
 } from "./verification-control/aliases.js";
 import { readRepairResultFile } from "./repair-result/file-reader.js";
+import {
+  executeRepairControlAction,
+  type RepairControlActionResult
+} from "./repair-control/action.js";
+import type { RepairControlPolicy } from "../../runtime/repair-control/index.js";
 
 export type VerificationConfig = {
   allowlist: VerificationAllowlist;
@@ -44,6 +49,7 @@ export type ControlActionOptions = {
   pathPolicy?: PathPolicy;
   verification?: VerificationConfig;
   verificationAliases?: VerificationCommandAlias[];
+  repairControlPolicy?: Readonly<RepairControlPolicy>;
   deliveryOwnership?: DeliveryOwnershipState | null;
   childStdin?: Writable | null;
   childSettlementSignal?: AbortSignal;
@@ -60,6 +66,7 @@ export type ControlActionResults = {
   deliveryResult?: PacketSendResult;
   repairIntakeResult?: StoreRepairResultResult;
   reconciliationResult?: ReconcileRepairResult;
+  repairControlActionResult?: RepairControlActionResult;
   verificationConfigured: boolean;
 };
 
@@ -77,6 +84,14 @@ export async function executeControlAction(
       : session.runRoot ??
         options.runRoot ??
         resolveRunRoot({ workspaceRoot, runId: session.runId });
+  const repairControlRunRoot = session.runRoot ?? options.runRoot ?? runRoot;
+
+  results.repairControlActionResult = await executeRepairControlAction({
+    control,
+    runRoot: repairControlRunRoot,
+    runId: session.runId,
+    policy: options.repairControlPolicy
+  });
 
   if (control.command === "/np" && control.args[0] === "checkpoint") {
     if (!workspaceRoot || !runRoot) {

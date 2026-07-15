@@ -122,7 +122,7 @@ describe("internal supervisor usage surface", () => {
       expect(await readText(RUNBOOK_PATH)).toContain(requiredText);
     }
     const runbook = await readText(RUNBOOK_PATH);
-    expect(runbook).toMatch(/No Supervisor command invokes\s+these operations/);
+    expect(runbook).toContain("The four exact Supervisor");
     expect(runbook).toContain("an explicit");
     expect(runbook).toContain("committed head");
     expect(runbook).toContain("sequence-zero head as one admitted commit");
@@ -132,14 +132,39 @@ describe("internal supervisor usage surface", () => {
     expect(runbook).toContain("acquisition_recovery_retained");
     expect(runbook).toContain("acquisition_recovery_unconfirmed");
     expect(runbook).toContain("Creation, inspection, and retention errors remain separately visible");
-    expect(runbook).toContain("Read-only supervisor integration discovers at most one contained repair-control loop");
+    expect(runbook).toContain("Supervisor integration discovers at most one contained repair-control loop");
     expect(runbook).toMatch(/Admission\s+settlement is internal process control, not proof evidence/);
     expect(runbook).toContain("repair_round_delivery_identity_unsupported");
-    expect(runbook).toContain("The supervisor never initializes, commits, mutates, or executes repair-control state");
+    expect(runbook).toContain("Manual generation-bound Supervisor advancement is implemented");
     expect(runbook).toContain("workspace-only change");
     expect(runbook).toContain("remain separate and replayed");
     expect(runbook).toContain("cannot roll backward");
     expect(runbook).toContain("approval advances once");
+  });
+
+  it("documents explicit single-generation repair control commands and their boundaries", async () => {
+    const [readme, runbook, supervisor, plan] = await Promise.all([
+      readText(README_PATH),
+      readText(RUNBOOK_PATH),
+      readText(SUPERVISOR_ARCHITECTURE_PATH),
+      readText(DEVELOPMENT_PLAN_PATH)
+    ]);
+    for (const document of [readme, runbook, supervisor, plan]) {
+      for (const command of ["/np start", "/np next", "/np approve", "/np stop"]) {
+        expect(document).toContain(command);
+      }
+      expect(document).toMatch(/at most one\s+(?:durable\s+)?generation/i);
+      expect(document).toContain("Action intents are process guidance only and are not executed");
+      expect(document).toContain("completion_candidate");
+    }
+    expect(runbook).toContain("canonical prerequisite");
+    expect(runbook).toContain("approval pause");
+    expect(runbook).toContain("immutable repair-control policy");
+    expect(runbook).toMatch(/`\/np stop`\s+stops only the repair-control loop/);
+    expect(runbook).toMatch(/`\/np exit`\s+exits the Supervisor session/);
+    for (const document of [readme, runbook, supervisor, plan]) {
+      expect(document).toContain("Durable intent settlement, controlled intent execution, and automatic advancement remain unimplemented");
+    }
   });
 
   it("documents the real controlled packet delivery session", async () => {

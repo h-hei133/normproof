@@ -39,6 +39,8 @@ import {
   buildDurableProcessProjection,
   toSessionProcessProjection
 } from "./session-lifecycle/durable-projection.js";
+import type { RepairControlActionResult } from "./repair-control/action.js";
+import { renderRepairControlActionResult } from "./repair-control/output.js";
 
 export type ControlCommandResult = {
   session: SupervisorSession;
@@ -55,6 +57,7 @@ export type ControlCommandOptions = {
   deliveryResult?: import("./packet-delivery/send.js").PacketSendResult;
   repairIntakeResult?: StoreRepairResultResult;
   reconciliationResult?: ReconcileRepairResult;
+  repairControlActionResult?: RepairControlActionResult;
   verificationConfigured?: boolean;
 };
 
@@ -63,6 +66,17 @@ type OperationOutcome = "succeeded" | "failed" | "blocked" | "unknown";
 function deliveryOutcome(result: NonNullable<ControlCommandOptions["deliveryResult"]>): OperationOutcome {
   if (result.status === "ok") return "succeeded";
   if (result.delivery?.deliveryStatus === "unknown") return "unknown";
+  return "failed";
+}
+
+function repairControlOutcome(result: RepairControlActionResult): OperationOutcome {
+  if (result.result.status === "committed") return "succeeded";
+  if (
+    result.result.status === "not_ready" ||
+    result.result.status === "approval_required" ||
+    result.result.status === "terminal"
+  ) return "blocked";
+  if (result.result.durableMutation === "unknown" || result.result.recoveryRequired) return "unknown";
   return "failed";
 }
 
@@ -299,6 +313,16 @@ export async function handleControlCommand(
       );
     }
     return finalizeAfterMutation(session, null, renderPacketSendResult(result), deliveryOutcome(result));
+  }
+
+  if (options.repairControlActionResult) {
+    const result = options.repairControlActionResult;
+    return finalizeAfterMutation(
+      session,
+      null,
+      renderRepairControlActionResult(result),
+      repairControlOutcome(result)
+    );
   }
 
   if (control.command === "/np" && control.args[0] === "exit") {
