@@ -9,3 +9,4 @@ export type {
   RepairControlOperationResult
 } from "./advancement/index.js";
 export { validateRepairControlPolicy } from "./policy.js";
+export type { RepairControlPolicy } from "./policy.js";

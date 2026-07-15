@@ -60,6 +60,17 @@ describe("repository boundaries", () => {
       const source = await readFile(file, "utf8");
       expect(source).not.toMatch(/repair-control\/(?:admission|binding|commit|records|restoration|store|transition)\.js/);
       expect(source).not.toMatch(/\b(?:initializeRepairControlLoop|commitRepairControlTransition|transitionRepairControl|createRepairControlTransitionRecord|RepairControlEvent|RepairControlState|RepairControlTransitionRecord|RepairControlCommittedHead)\b/);
+      for (const match of source.matchAll(/from\s+["']([^"']*runtime\/repair-control\/[^"']+)["']/g)) {
+        expect(
+          match[1],
+          `${file} must use only the stable entry, read-only observation, or projection types`
+        ).toMatch(/repair-control\/(?:index|observation|model)\.js$/);
+      }
+      for (const match of source.matchAll(/import[\s\S]*?;\n/g)) {
+        if (!match[0].includes("repair-control/model.js")) continue;
+        expect(match[0], `${file} may consume repair-control model only as projection types`)
+          .toMatch(/^import\s+type\b/);
+      }
     }
   });
 

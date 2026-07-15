@@ -84,7 +84,8 @@ describe("current implementation documentation lock", () => {
     expect(plan).not.toContain("### v2.4");
     expect(plan).toContain("The bounded repair-control foundation is completed");
     expect(plan).toContain("Action intents are emitted but not executed");
-    expect(plan).toContain("manual generation-bound advancement, durable intent settlement, controlled intent execution, and automatic advancement remain unimplemented");
+    expect(plan).toContain("manual generation-bound Supervisor advancement, durable intent settlement, controlled intent execution, and automatic advancement remain unimplemented");
+    expect(plan).toContain("capture operation time internally");
     expect(plan).toContain("automatic bounded repair advancement");
     expect(plan).toContain("Busy requires a proven different-token active holder");
     expect(plan).toContain("acquisition_recovery_retained");

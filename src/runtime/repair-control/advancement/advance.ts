@@ -3,6 +3,7 @@ import { loadStoredRepairRecords } from "../../agent-repair/repair-store.js";
 import { loadBoundDeliveryRecords } from "../../agent-delivery/delivery-store.js";
 import {
   loadBoundRepairResultRecords,
+  loadBoundReconciliationRecords,
   loadBoundReconciliationForResult
 } from "../../agent-reconciliation/index.js";
 import { loadStoredVerificationResults } from "../../verification/verification-store.js";
@@ -11,16 +12,68 @@ import {
   hasSubstantiveGateProgress
 } from "../identity.js";
 import { deriveElapsedMs } from "../measurements.js";
-import type { RepairControlEvent } from "../model.js";
+import type {
+  RepairControlActionIntent,
+  RepairControlEvent,
+  RepairControlStateKind
+} from "../model.js";
 import { observeRepairControlLoop } from "../observation.js";
 import { restoreRepairControlLoop } from "../restoration.js";
 import { commitRepairControlTransition } from "../store.js";
 import { isTerminalRepairControlState, transitionRepairControl } from "../transition.js";
-import {
-  SAFE_REPAIR_CONTROL_FACTS,
-  type RepairControlOperationInput,
-  type RepairControlOperationResult
-} from "./index.js";
+
+export type RepairControlOperationInput = {
+  runRoot: string;
+  runId: string;
+};
+
+type SafeFacts = {
+  proofEvidence: false;
+  proofTruth: false;
+  finalizationAllowed: false;
+};
+
+type SafeDurableMutation = "committed" | "not_committed" | "unknown";
+type SafeReleaseSettlement =
+  | "confirmed"
+  | "not_acquired"
+  | "existing_recovery_retained"
+  | "acquisition_recovery_retained"
+  | "acquisition_recovery_unconfirmed"
+  | "unconfirmed"
+  | "ownership_lost"
+  | "retained_for_recovery";
+
+export type RepairControlOperationResult =
+  | (SafeFacts & {
+      status: "committed";
+      loopId: string;
+      committedSequence: number;
+      previousStateKind: RepairControlStateKind | null;
+      nextStateKind: RepairControlStateKind;
+      intentKinds: Array<RepairControlActionIntent["type"]>;
+      durableMutation: SafeDurableMutation;
+      releaseSettlement: SafeReleaseSettlement;
+      recoveryRequired: boolean;
+    })
+  | (SafeFacts & {
+      status: "not_ready" | "approval_required" | "terminal" | "failed";
+      reason: string;
+      message: string;
+      loopId?: string;
+      committedSequence?: number;
+      previousStateKind?: RepairControlStateKind | null;
+      nextStateKind?: RepairControlStateKind;
+      durableMutation: SafeDurableMutation;
+      releaseSettlement: SafeReleaseSettlement;
+      recoveryRequired: boolean;
+    });
+
+const SAFE_REPAIR_CONTROL_FACTS = {
+  proofEvidence: false,
+  proofTruth: false,
+  finalizationAllowed: false
+} as const;
 
 type Restored = Awaited<ReturnType<typeof restoreRepairControlLoop>> & { status: "ok" };
 
@@ -161,6 +214,20 @@ async function deriveCanonicalEvent(
     if (repairs.status !== "ok") return repairs;
     const selected = repairs.records.filter((record) => record.meta.gateId === state.gateId).at(-1);
     if (!selected) {
+      const historicalGateIds = new Set(
+        current.rounds.flatMap((round) =>
+          round.roundStorageId === state.roundStorageId ? [] : [round.sourceGateId]
+        )
+      );
+      if (repairs.records.some(
+        (record) => record.meta.gateId === undefined || !historicalGateIds.has(record.meta.gateId)
+      )) {
+        return {
+          status: "failed",
+          reason: "repair_packet_binding_invalid",
+          message: "canonical repair packets do not bind to the active source Gate"
+        };
+      }
       return {
         status: "not_ready",
         reason: "repair_packet_missing",
@@ -181,6 +248,20 @@ async function deriveCanonicalEvent(
         record.attempt.packetId === state.repairPacketId
     ).at(-1);
     if (!selected) {
+      const historicalRepairPacketIds = new Set(
+        current.rounds.flatMap((round) =>
+          round.roundStorageId === state.roundStorageId || round.repairPacketId === null
+            ? []
+            : [round.repairPacketId]
+        )
+      );
+      if (deliveries.records.some((record) => !historicalRepairPacketIds.has(record.attempt.packetId))) {
+        return {
+          status: "failed",
+          reason: "delivery_attempt_binding_invalid",
+          message: "canonical delivery attempts do not bind to the active repair packet"
+        };
+      }
       return {
         status: "not_ready",
         reason: "delivery_attempt_missing",
@@ -215,6 +296,20 @@ async function deriveCanonicalEvent(
         entry.repair.packet.repairPacketId === state.repairPacketId
     ).at(-1);
     if (!selected) {
+      const historicalRepairRoundIds = new Set(
+        current.rounds.flatMap((entry) =>
+          entry.roundStorageId === state.roundStorageId || entry.repairRoundId === null
+            ? []
+            : [entry.repairRoundId]
+        )
+      );
+      if (results.records.some((entry) => !historicalRepairRoundIds.has(entry.repairRoundId))) {
+        return {
+          status: "failed",
+          reason: "repair_result_binding_invalid",
+          message: "canonical repair results do not bind to the active delivery and round"
+        };
+      }
       return {
         status: "not_ready",
         reason: "repair_result_missing",
@@ -236,6 +331,24 @@ async function deriveCanonicalEvent(
       resultRecordId: state.repairResultRecordId
     });
     if (reconciliation.status === "missing") {
+      const reconciliations = await loadBoundReconciliationRecords(input.runRoot, input.runId);
+      if (reconciliations.status !== "ok") return reconciliations;
+      const historicalResultIds = new Set(
+        current.rounds.flatMap((round) =>
+          round.roundStorageId === state.roundStorageId || round.repairResultRecordId === null
+            ? []
+            : [round.repairResultRecordId]
+        )
+      );
+      if (reconciliations.records.some(
+        (entry) => !historicalResultIds.has(entry.record.resultRecordId)
+      )) {
+        return {
+          status: "failed",
+          reason: "reconciliation_binding_invalid",
+          message: "canonical reconciliations do not bind to the current repair result"
+        };
+      }
       return {
         status: "not_ready",
         reason: "reconciliation_missing",
@@ -312,6 +425,13 @@ async function deriveCanonicalEvent(
 }
 
 export async function advanceRepairControl(input: RepairControlOperationInput): Promise<RepairControlOperationResult> {
+  return advanceRepairControlAt(input, new Date().toISOString());
+}
+
+export async function advanceRepairControlAt(
+  input: RepairControlOperationInput,
+  createdAt: string
+): Promise<RepairControlOperationResult> {
   const restored = await restoreStable(input);
   if (restored.status !== "ok") return restored;
   const current = restored.restored;
@@ -331,7 +451,6 @@ export async function advanceRepairControl(input: RepairControlOperationInput): 
       nextStateKind: current.state.kind
     });
   }
-  const createdAt = input.createdAt ?? new Date().toISOString();
   if (deriveElapsedMs(current.definition.createdAt, createdAt) >= current.definition.policy.maximumElapsedMs) {
     return commitOne(input, restored, { type: "elapsed_limit_reached" }, createdAt);
   }
@@ -348,6 +467,13 @@ export async function advanceRepairControl(input: RepairControlOperationInput): 
 }
 
 export async function approveRepairControl(input: RepairControlOperationInput): Promise<RepairControlOperationResult> {
+  return approveRepairControlAt(input, new Date().toISOString());
+}
+
+export async function approveRepairControlAt(
+  input: RepairControlOperationInput,
+  createdAt: string
+): Promise<RepairControlOperationResult> {
   const restored = await restoreStable(input);
   if (restored.status !== "ok") return restored;
   const current = restored.restored;
@@ -359,7 +485,6 @@ export async function approveRepairControl(input: RepairControlOperationInput): 
       nextStateKind: current.state.kind
     });
   }
-  const createdAt = input.createdAt ?? new Date().toISOString();
   const event: RepairControlEvent = deriveElapsedMs(current.definition.createdAt, createdAt)
     >= current.definition.policy.maximumElapsedMs
     ? { type: "elapsed_limit_reached" }
@@ -368,6 +493,13 @@ export async function approveRepairControl(input: RepairControlOperationInput): 
 }
 
 export async function stopRepairControl(input: RepairControlOperationInput): Promise<RepairControlOperationResult> {
+  return stopRepairControlAt(input, new Date().toISOString());
+}
+
+export async function stopRepairControlAt(
+  input: RepairControlOperationInput,
+  createdAt: string
+): Promise<RepairControlOperationResult> {
   const restored = await restoreStable(input);
   if (restored.status !== "ok") return restored;
   const current = restored.restored;
@@ -379,10 +511,5 @@ export async function stopRepairControl(input: RepairControlOperationInput): Pro
       nextStateKind: current.state.kind
     });
   }
-  return commitOne(
-    input,
-    restored,
-    { type: "stop_requested" },
-    input.createdAt ?? new Date().toISOString()
-  );
+  return commitOne(input, restored, { type: "stop_requested" }, createdAt);
 }

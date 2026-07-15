@@ -70,6 +70,22 @@ describe("repair control stable facade", () => {
     expect(restoration).not.toContain('from "./commit.js"');
   });
 
+  it("keeps advancement entry exports pure and stable operation time internal", async () => {
+    const root = join(process.cwd(), "src", "runtime", "repair-control");
+    const [entry, start, advance, stable] = await Promise.all([
+      readFile(join(root, "advancement", "index.ts"), "utf8"),
+      readFile(join(root, "advancement", "start.ts"), "utf8"),
+      readFile(join(root, "advancement", "advance.ts"), "utf8"),
+      readFile(join(root, "index.ts"), "utf8")
+    ]);
+    expect(entry).not.toMatch(/^(?:import|const|let|function|type|interface)\b/m);
+    expect(entry).not.toContain("SAFE_REPAIR_CONTROL_FACTS");
+    expect(entry).not.toContain("createdAt");
+    expect(start).not.toContain('from "./index.js"');
+    expect(advance).not.toContain('from "./index.js"');
+    expect(stable).not.toContain("RepairControlAt");
+  });
+
   it("keeps internal repair-control types and transition authority out of root source exports", async () => {
     const source = await readFile(join(process.cwd(), "src", "runtime", "repair-control", "index.ts"), "utf8");
     for (const name of [

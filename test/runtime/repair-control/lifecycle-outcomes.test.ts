@@ -31,6 +31,7 @@ import {
   type RepairControlPolicy
 } from "../../../src/runtime/repair-control/policy.js";
 import { commitRepairControlTransitionCommit } from "../../../src/runtime/repair-control/commit.js";
+import { advanceRepairControlAt } from "../../../src/runtime/repair-control/advancement/advance.js";
 import { loadStoredVerificationResults } from "../../../src/runtime/verification/verification-store.js";
 import { createActiveSecondRoundRepairControlLoop, createRepairControlFixture } from "./fixture.js";
 
@@ -57,6 +58,8 @@ describe("repair control later-round durable outcomes", () => {
     { scenario: "verification_duration_stop", workflowOutcome: "needs_repair", expectedKind: "stopped", expectedReason: "maximum_verification_time_reached", command: "failing", policyChange: { maximumVerificationDurationMs: 3 } },
     { scenario: "repeated_gate_stop", workflowOutcome: "needs_repair", expectedKind: "stopped", expectedReason: "repeated_gate_decision", command: "failing", policyChange: { maximumRepeatedGateDecisions: 2 } },
     { scenario: "no_progress_stop", workflowOutcome: "needs_repair", expectedKind: "stopped", expectedReason: "no_progress", command: "failing", policyChange: { maximumConsecutiveNoProgressRounds: 2 } },
+    { scenario: "future_round", workflowOutcome: "needs_repair", expectedKind: "needs_repair", expectedReason: null, command: "failing", policyChange: {} },
+    { scenario: "maximum_round_stop", workflowOutcome: "needs_repair", expectedKind: "stopped", expectedReason: "maximum_rounds_reached", command: "failing", policyChange: { maximumRounds: 2 } },
     { scenario: "next_round_partial", workflowOutcome: "needs_repair", expectedKind: "needs_repair", expectedReason: null, command: "failing", policyChange: {} },
     { scenario: "reconciliation_concurrent", workflowOutcome: "needs_repair", expectedKind: "needs_repair", expectedReason: null, command: "failing", policyChange: {} }
   ] as const)("commits $scenario reconciliation in active round two", async ({ scenario, workflowOutcome, expectedKind, expectedReason, command, policyChange }) => {
@@ -281,10 +284,36 @@ describe("repair control later-round durable outcomes", () => {
         .toMatchObject({ status: "failed", reason: "repair_control_recovery_required" });
       return;
     }
-    await commit(reconciliationEvent);
-    expect(state).toMatchObject({ kind: expectedKind, roundNumber: 2, ...(expectedReason === null ? {} : { reason: expectedReason }) });
+    const expectedTransition = transitionRepairControl({
+      state,
+      event: reconciliationEvent,
+      policy: selectedPolicy,
+      counters
+    });
+    if (expectedTransition.status !== "ok") throw new Error(expectedTransition.message);
+    expect(expectedTransition.state).toMatchObject(expectedReason === null ? {} : { reason: expectedReason });
+    const advanced = await advanceRepairControlAt(
+      { runRoot: fixture.runRoot, runId },
+      "2026-07-12T04:00:20.000Z"
+    );
+    expect(advanced).toMatchObject({
+      status: "committed",
+      previousStateKind: "reconciliation_required",
+      nextStateKind: expectedKind
+    });
     const restored = await restoreRepairControlLoop({ runRoot: fixture.runRoot, runId, loopId: state.loopId });
-    expect(restored).toMatchObject({ status: "ok", restored: { state, rounds: { length: 2 } } });
+    expect(restored).toMatchObject({
+      status: "ok",
+      restored: {
+        state: expectedTransition.state,
+        counters: expectedTransition.counters,
+        rounds: { length: expectedKind === "needs_repair" ? 3 : 2 }
+      }
+    });
+    if (restored.status !== "ok") throw new Error(restored.message);
+    state = restored.restored.state;
+    counters = restored.restored.counters;
+    sequence = restored.restored.committedSequence;
 
     if (workflowOutcome === "completion_candidate") {
       const head = JSON.parse(await readFile(`${fixture.runRoot}/repair-control/${state.loopId}/head.json`, "utf8")) as RepairControlCommittedHead;

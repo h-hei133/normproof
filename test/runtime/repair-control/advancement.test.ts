@@ -2,12 +2,12 @@ import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { startRepairControlAt } from "../../../src/runtime/repair-control/advancement/start.js";
 import {
-  advanceRepairControl,
-  approveRepairControl,
-  startRepairControl,
-  stopRepairControl
-} from "../../../src/runtime/repair-control/index.js";
+  advanceRepairControlAt,
+  approveRepairControlAt,
+  stopRepairControlAt
+} from "../../../src/runtime/repair-control/advancement/advance.js";
 import type { RepairControlPolicy } from "../../../src/runtime/repair-control/policy.js";
 import {
   createActiveSecondRoundRepairControlLoop,
@@ -19,7 +19,7 @@ import {
   beginDeliveryAttempt,
   buildRepairProjection
 } from "../../../src/runtime/agent-delivery/index.js";
-import { initializeRepairControlLoop } from "../../../src/runtime/repair-control/store.js";
+import { initializeRepairControlLoop, restoreRepairControlLoop } from "../../../src/runtime/repair-control/store.js";
 import { createStoredCheckpoint } from "../../../src/runtime/checkpoint/checkpoint-store.js";
 import { runAndStoreVerification } from "../../../src/runtime/verification/verification-store.js";
 import { buildAndStoreGateResult } from "../../../src/runtime/agent-gate/gate-store.js";
@@ -34,6 +34,29 @@ const policy: RepairControlPolicy = {
   maximumStorageBytes: 1_000_000,
   approvalBoundary: "never"
 };
+
+const DEFAULT_OPERATION_TIME = "2026-07-12T04:00:00.000Z";
+type TimedOperationInput = { runRoot: string; runId: string; createdAt?: string };
+
+function startRepairControl(input: TimedOperationInput & { policy?: Readonly<RepairControlPolicy> }) {
+  const { createdAt = DEFAULT_OPERATION_TIME, ...operation } = input;
+  return startRepairControlAt(operation, createdAt);
+}
+
+function advanceRepairControl(input: TimedOperationInput) {
+  const { createdAt = DEFAULT_OPERATION_TIME, ...operation } = input;
+  return advanceRepairControlAt(operation, createdAt);
+}
+
+function approveRepairControl(input: TimedOperationInput) {
+  const { createdAt = DEFAULT_OPERATION_TIME, ...operation } = input;
+  return approveRepairControlAt(operation, createdAt);
+}
+
+function stopRepairControl(input: TimedOperationInput) {
+  const { createdAt = DEFAULT_OPERATION_TIME, ...operation } = input;
+  return stopRepairControlAt(operation, createdAt);
+}
 
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
@@ -288,6 +311,14 @@ describe("repair control advancement", () => {
       previousStateKind: "delivery_ready",
       nextStateKind: "stopped",
       committedSequence: 3
+    });
+    expect(await restoreRepairControlLoop({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      loopId: advanced.status === "committed" ? advanced.loopId : "unreachable"
+    })).toMatchObject({
+      status: "ok",
+      restored: { transitions: [expect.anything(), expect.anything(), { event: { outcome: "unknown" } }] }
     });
   });
 

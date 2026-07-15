@@ -2,17 +2,27 @@ import { loadLatestTrustedGateBinding } from "../../agent-gate/gate-store.js";
 import { initializeRepairControlLoop } from "../store.js";
 import { observeRepairControlLoop } from "../observation.js";
 import { validateRepairControlPolicy, type RepairControlPolicy } from "../policy.js";
-import {
-  SAFE_REPAIR_CONTROL_FACTS,
-  type RepairControlOperationResult
-} from "./index.js";
+import type { RepairControlOperationResult } from "./advance.js";
+
+const SAFE_REPAIR_CONTROL_FACTS = {
+  proofEvidence: false,
+  proofTruth: false,
+  finalizationAllowed: false
+} as const;
 
 export async function startRepairControl(input: {
   runRoot: string;
   runId: string;
   policy?: Readonly<RepairControlPolicy>;
-  createdAt?: string;
 }): Promise<RepairControlOperationResult> {
+  return startRepairControlAt(input, new Date().toISOString());
+}
+
+export async function startRepairControlAt(input: {
+  runRoot: string;
+  runId: string;
+  policy?: Readonly<RepairControlPolicy>;
+}, createdAt: string): Promise<RepairControlOperationResult> {
   const observed = await observeRepairControlLoop({ runRoot: input.runRoot, runId: input.runId });
   if (observed.status !== "absent") {
     return {
@@ -73,7 +83,6 @@ export async function startRepairControl(input: {
       recoveryRequired: false
     };
   }
-  const createdAt = input.createdAt ?? new Date().toISOString();
   const initialized = await initializeRepairControlLoop({
     runRoot: input.runRoot,
     runId: input.runId,

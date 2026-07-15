@@ -20,7 +20,7 @@ import type { TaskManifest } from "../../../manifest/task-manifest.js";
 import {
   validateRepairControlPolicy,
   type RepairControlPolicy
-} from "../../../runtime/repair-control/policy.js";
+} from "../../../runtime/repair-control/index.js";
 
 const execFileAsync = promisify(execFile);
 

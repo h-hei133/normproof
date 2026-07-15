@@ -3,7 +3,7 @@ import type {
   RepairControlStateKind,
   RepairControlStopReason
 } from "../../runtime/repair-control/model.js";
-import type { RepairControlPolicy } from "../../runtime/repair-control/policy.js";
+import type { RepairControlPolicy } from "../../runtime/repair-control/index.js";
 
 export type SessionStatus =
   | "created"

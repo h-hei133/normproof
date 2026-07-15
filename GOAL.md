@@ -1,324 +1,199 @@
-# Repair Control Advancement Core
+# Repair Control Advancement Acceptance
 
 ## Objective
 
-Implement the runtime-owned core for explicit generation-bound repair-control advancement.
+Complete acceptance of the runtime-owned repair-control advancement core before Supervisor command integration.
 
-This task prepares the high-level runtime operations required by later Supervisor command integration. It must not add or modify Supervisor commands.
+Strengthen operation-level coverage, remove avoidable public and module-boundary risks, and preserve the existing one-generation, canonical-record, fail-closed behavior.
 
-Reuse the existing repair-control policy validation, state machine, restoration, observation, canonical record loaders, transition records, admission, generation-bound commit, durable rounds, trusted Gate derivation, measurements, and recovery semantics.
+Do not add Supervisor commands or implement later capabilities.
 
-Each high-level operation may initialize or commit at most one durable generation.
+## Runtime structure
 
-## Required work
+Keep the existing production inventory:
 
-### Manifest policy input
+src/runtime/repair-control/advancement/index.ts
+src/runtime/repair-control/advancement/start.ts
+src/runtime/repair-control/advancement/advance.ts
 
-Extend the existing task manifest with one optional repairControl object whose fields directly match the existing RepairControlPolicy:
+Do not add or move production files.
 
-- maximumRounds
-- maximumElapsedMs
-- maximumVerificationDurationMs
-- maximumRepeatedGateDecisions
-- maximumConsecutiveNoProgressRounds
-- maximumStorageBytes
-- approvalBoundary
+Make advancement/index.ts a pure public export entry. Implementation modules must not import runtime values from it.
 
-Keep the existing manifest schema identifier and preserve compatibility for manifests without this field.
+Remove the current runtime import cycle without introducing another shared utility layer. Small immutable proof flags may be kept locally rather than creating a new abstraction.
 
-The manifest parser may parse the bounded object but must not duplicate repair-control policy ceilings or semantic validation.
+## Stable operation boundary
 
-During internal task preflight, validate the parsed object with the existing repair-control policy validator before session ownership acquisition and child spawn.
-
-Carry the validated immutable policy through the existing internal task input and Supervisor options for later use.
-
-When the field is absent, existing task and Supervisor behavior remains unchanged.
-
-Do not introduce another policy shape, validator, configuration file, environment variable, command-line policy input, or default policy.
-
-### Runtime structure
-
-Create only this responsibility-based production directory:
-
-src/runtime/repair-control/advancement
-
-Use no more than:
-
-- index.ts
-- start.ts
-- advance.ts
-
-Do not add files directly under src/runtime/repair-control and do not move or split existing foundation files.
-
-Expose these high-level runtime operations:
+Keep these root operations:
 
 - startRepairControl
 - advanceRepairControl
 - approveRepairControl
 - stopRepairControl
+- validateRepairControlPolicy
 
-The stable repair-control root entry may expose only these high-level operations, their safe result types, and the existing policy validator required by preflight.
+Keep internal states, events, records, committed heads, canonical records, transition functions, storage, admission, and mutation internals hidden.
 
-Continue hiding workflow states, events, transition records, committed-head records, canonical selectors, pure transition authority, admission internals, and storage internals from adapters.
+Narrow safe result fields to existing bounded unions:
 
-### Validated generation restoration
+- state kinds use the existing repair-control state-kind union;
+- intent kinds use the existing action-intent kind union;
+- statuses and settlement fields remain explicit unions.
 
-Reuse the existing restoration path for:
+Do not expose arbitrary strings where an existing closed union provides the authority.
 
-- immutable loop definition and policy;
-- durable rounds;
-- transition history;
-- current state;
-- counters;
-- committed sequence;
-- committed-head validation.
+Remove caller-controlled timestamps from the stable operation inputs.
 
-The advancement implementation needs the already validated expected committed-head hash.
+Production operations must capture current time internally. Preserve deterministic tests through a narrow internal time seam in the existing advancement modules that is not re-exported by the repair-control root entry.
 
-Extend the internal restored result to return that validated hash or a narrow validated generation value.
+Adapters must not provide workflow timestamps.
 
-Do not create another head reader, another restoration path, or another committed-head representation.
+## Read-only adapter boundary
 
-Do not expose the full committed-head record through the stable facade.
+Use the stable repair-control root entry for high-level operations and policy validation.
 
-### Start operation
+Keep the existing durable projector read-only. It may consume only the exact observation and type modules required for projection.
 
-startRepairControl must:
+Strengthen repository guards so adapter imports cannot expand beyond:
 
-1. confirm stable absence through existing repair-control observation;
-2. load the latest trusted Gate through the existing Gate store;
-3. require the Gate to be repair_required;
-4. require a validated manifest policy;
-5. call the existing complete initialization operation;
-6. create only the loop definition, first round, and sequence-zero committed head;
-7. return a bounded safe result.
+- the stable root entry for high-level operations and validation;
+- the existing observation module for read-only observation;
+- type-only imports required for projection.
 
-It must not accept a Gate identifier from callers.
+Adapters must remain unable to import or name transition events, states, committed heads, transition records, restoration, stores, admission, bindings, commit internals, or canonical selectors.
 
-If the loop already exists, the Gate is absent or unsuitable, observation is ambiguous, policy is absent, or initialization fails, return a structured failure without creating another loop.
+Do not add another facade or public entry file.
 
-This operation relies on the existing run ownership and serialized Supervisor pipeline for production invocation. Do not add another run lock or admission mechanism.
+## Operation-level acceptance
 
-### Shared one-generation commit
+Extend focused runtime coverage for the complete high-level operation chain rather than relying only on pure-transition tests.
 
-Implement one internal advancement chain reused by advanceRepairControl, approveRepairControl, and stopRepairControl:
+### Stop behavior
 
-1. restore the stable current loop and validated generation;
-2. capture the operation time once;
-3. derive exactly one event;
-4. call the existing pure transition;
-5. create one existing transition record;
-6. commit against the restored expected head hash;
-7. return a safe summary.
+Verify stopRepairControl from every non-terminal state:
 
-Do not retry after a committed-head conflict.
+- initialized
+- needs_repair
+- approval_required
+- delivery_ready
+- waiting_for_result
+- reconciliation_required
 
-Do not derive or commit another event during the same operation.
+Each case must commit exactly one generation, preserve the active round, produce operator_stopped, and leave terminal loops immutable.
 
-Do not execute emitted action intents.
+### Approval pause
 
-### Normal advancement
+When the restored state is approval_required, advanceRepairControl must:
 
-advanceRepairControl must derive one event from current state and canonical durable records.
+- return approval_required;
+- commit no transition;
+- preserve the committed sequence;
+- expose no executed intent or proof claim.
 
-Rules:
+Approval must still commit exactly one generation, with elapsed-limit priority preserved.
 
-- initialized derives loop_started from restored Gate identities;
-- needs_repair handles the immutable approval boundary and then consumes a canonical repair packet bound to the active source Gate;
-- approval_required returns approval_required without mutation;
-- delivery_ready consumes the latest canonical delivery bound to the active repair packet;
-- waiting_for_result consumes the canonical accepted RepairResult bound to the active delivery and round;
-- reconciliation_required consumes the canonical reconciliation bound to the current accepted result;
-- completion_candidate and stopped return terminal without mutation.
+### Delivery outcomes
 
-Before ordinary advancement, evaluate the existing elapsed-time boundary. When reached, derive elapsed_limit_reached.
+Verify high-level advancement for all canonical delivery outcomes:
 
-#### Later-round approval
+- sent maps to succeeded;
+- failed maps to failed;
+- attempt without result maps to unknown.
 
-For approvalBoundary before_repair, a later round entering needs_repair must first commit approval_requested.
+Each outcome must use the existing bound delivery history and existing transition semantics.
 
-Because approval_granted returns to needs_repair, inspect the latest committed transition to distinguish:
+### Reconciliation outcomes
 
-- approval not yet requested;
-- approval requested and waiting;
-- approval already granted.
+Verify high-level canonical reconciliation advancement for:
 
-Do not infer approval only from the current state shape.
+- needs_repair and future-round creation;
+- completion_candidate;
+- blocked stop;
+- failed stop;
+- maximum verification-duration stop;
+- repeated Gate decision stop;
+- no-progress stop;
+- maximum-round stop.
 
-For approvalBoundary before_delivery, repair_prepared may enter approval_required exactly as defined by the existing state machine.
+Validate the committed transition, resulting round, counters, stop reason, safe result, and full restoration.
 
-#### Delivery outcomes
+Do not recreate reconciliation calculations in tests when existing fixtures and builders can produce the canonical records.
 
-For a delivery bound to the active repair packet:
+### Canonical failures
 
-- no delivery attempt returns not_ready without mutation;
-- a settled sent delivery derives delivery_settled with succeeded;
-- a settled failed delivery derives delivery_settled with failed;
-- an attempt without a result derives delivery_settled with unknown.
+Add operation-level negative coverage proving fail-closed behavior for representative cases:
 
-Do not treat an attempt-only delivery as not_ready.
+- repair not bound to the active source Gate;
+- delivery not bound to the active repair packet;
+- RepairResult not bound to the active delivery or round;
+- partial or invalid RepairResult storage;
+- reconciliation not bound to the current result;
+- missing reconciliation verification accounting;
+- invalid canonical store layout.
 
-Use existing bound delivery loading and ordering. Do not create another delivery classifier.
+Invalid durable data must return failed, not not_ready, and must not commit a repair-control transition.
 
-#### Canonical selection
+A genuinely absent prerequisite may return not_ready with zero mutation.
 
-Use existing validated loaders, bindings, and ordering.
+### Concurrency
 
-Do not use Supervisor session projection fields as event authority.
+Add concurrent start coverage.
 
-Repair selection must bind to the active source Gate.
+For simultaneous startRepairControl calls on the same run:
 
-Delivery selection must bind to the active repair packet.
+- durable storage must contain one loop and one sequence-zero generation only;
+- no caller may create a second loop;
+- a reused or losing operation must not falsely report a fresh durable commit;
+- recovery and release-settlement facts must reflect the existing initialization semantics.
 
-RepairResult selection must bind to the active delivery and repair round.
+Retain the existing stale-head advancement test and confirm no automatic retry occurs.
 
-Reconciliation selection must use the existing result-bound reconciliation loader.
+## Test organization
 
-Invalid, partial, ambiguous, mismatched, or conflicting canonical data must fail closed.
+Keep the existing advancement test focused on normal lifecycle behavior.
 
-Missing required canonical data returns not_ready with zero repair-control mutation.
+If needed, add at most one test file under test/runtime/repair-control for failure, terminal, and concurrency acceptance. Use a short responsibility-based filename.
 
-#### Reconciliation event
+Reuse existing fixtures, canonical stores, lifecycle builders, admission, restoration, and transition assertions. Do not create another test framework or duplicate complete lifecycle setup.
 
-Reuse existing trusted Gate derivation, Gate equivalence, substantive progress calculation, bound verification records, verification-duration accounting, and reconciliation outcome mapping.
+Update facade, repository-boundary, manifest, preflight, and documentation tests only where required by the boundary corrections.
 
-Do not duplicate these rules.
+## Documentation
 
-### Approval operation
+Update current documentation only when needed to reflect:
 
-approveRepairControl is valid only when the restored state is approval_required.
+- stable operations no longer accept caller-controlled timestamps;
+- runtime advancement acceptance is complete;
+- Supervisor commands remain unimplemented;
+- intents remain unexecuted;
+- automatic advancement, intent settlement, completion claims, and proof remain unimplemented.
 
-Before approval, evaluate the elapsed-time boundary. If reached, commit elapsed_limit_reached instead of approval_granted.
+Keep manual Supervisor advancement planned in the active product table.
 
-Otherwise commit exactly one approval_granted event.
+## Scope
 
-Do not combine approval with repair preparation or delivery settlement.
+Do not add or modify:
 
-### Stop operation
-
-stopRepairControl is valid for every non-terminal state and commits exactly one stop_requested event.
-
-It affects only the repair-control loop.
-
-It must not terminate a child process or Supervisor session.
-
-Terminal loops remain immutable.
-
-### Safe results
-
-High-level results may contain only bounded information such as:
-
-- operation status;
-- reason and message;
-- loop identifier;
-- committed sequence;
-- previous state kind;
-- next state kind;
-- emitted intent kinds;
-- durable mutation outcome;
-- release settlement;
-- recovery requirement;
-- proofEvidence false;
-- proofTruth false;
-- finalizationAllowed false.
-
-Do not expose arbitrary state, event, transition-record, committed-head, policy-storage, or canonical-record objects through the stable facade.
-
-### Intent boundary
-
-The existing intents may be returned as summaries but must never be executed.
-
-Do not automatically:
-
-- create a repair packet;
-- send a repair;
-- wait or poll for a result;
-- reconcile a result;
-- approve;
-- stop a child;
-- advance again.
-
-This task must not implement intent settlement, intent execution, automatic advancement, completion claims, proof preview, verdict, ledger, or final proof.
-
-### Tests
-
-Add focused tests for:
-
-- valid optional manifest policy;
-- invalid policy rejected during preflight before ownership and spawn;
-- absent policy preserving existing behavior;
-- initialization from the latest trusted repair-required Gate;
-- absent, unsuitable, ambiguous, and existing-loop initialization failures;
-- one-generation advancement from every non-terminal state;
-- later-round before_repair approval request and grant history;
-- before_delivery approval behavior;
-- approval elapsed-limit priority;
-- stop from every non-terminal state;
-- delivery sent, failed, and attempt-only unknown outcomes;
-- missing canonical prerequisites returning not_ready with zero mutation;
-- invalid, partial, ambiguous, or mismatched records failing closed;
-- exact repair, delivery, result, reconciliation, Gate, and round binding;
-- stale expected head without retry;
-- multiple later records still producing one committed transition;
-- later-round creation and restoration;
-- terminal immutability;
-- emitted intents remaining unexecuted;
-- all proof and finalization flags remaining false.
-
-Reuse existing repair-control fixtures and lifecycle builders. Consolidate duplicated setup where practical, but do not create a parallel testing framework.
-
-Update facade and repository-boundary tests so only the new high-level operations and safe result types are public while adapters retain no transition authority.
-
-### Documentation
-
-Update only current documentation needed to state:
-
-- optional immutable manifest policy is available;
-- runtime high-level advancement operations exist;
-- Supervisor commands are not implemented by this task;
-- one operation commits at most one generation;
-- action intents remain unexecuted;
-- automatic advancement and proof capabilities remain unimplemented.
-
-Do not mark manual Supervisor advancement completed.
-
-## Scope boundaries
-
-Do not add or modify Supervisor command parsing, command handling, command output, mutation classification, child input, or runbook command lists.
-
-Do not change:
-
-- repair-control state kinds;
-- event kinds;
-- intent kinds;
-- transition rules;
-- policy ceilings;
-- record formats;
-- storage layout;
-- admission protocol;
-- observation algorithm;
-- canonical process-record formats;
+- Supervisor command parsing, handling, output, or mutation classification;
+- child input behavior;
+- state, event, intent, counter, or policy semantics;
+- record formats or storage layout;
+- observation or admission algorithms;
+- process-record contracts;
 - proof contracts;
-- package scripts;
-- dependencies;
-- benchmark expectations.
+- package scripts, dependencies, or benchmark expectations.
 
-Do not introduce another state machine, event format, policy validator, durable store, lock, transaction, recovery system, projector, workflow framework, background poller, or automatic retry.
+Do not optimize the existing observation plus restoration sequence in this task unless a failing acceptance test proves a correctness defect.
 
-Every changed line must directly support the runtime advancement core or its acceptance coverage.
-
-## Repository wording
-
-New or modified active filenames, source, tests, comments, and current documentation must not contain route, 参考, 学习, other repository names, mvp, or temporary version and milestone wording.
-
-Existing historical records and the compact active product table may retain their established identifiers.
+Do not add another state machine, store, lock, transaction, recovery system, projector, clock service, workflow framework, polling mechanism, or retry loop.
 
 ## Validation
 
 Run:
 
+- focused advancement lifecycle tests;
+- focused advancement failure, terminal, and concurrency tests;
 - focused manifest and preflight tests;
-- focused repair-control advancement tests;
 - focused facade and repository-boundary tests;
 - focused documentation tests;
 - npm run typecheck;
@@ -328,19 +203,19 @@ Run:
 - git diff --check;
 - git diff --cached --check.
 
-Audit the final diff and confirm:
+Inspect the final diff and confirm:
 
-- no Supervisor command was added;
-- every successful operation initializes or commits at most one generation;
-- later-round approval history is correct;
-- attempt-only delivery becomes unknown rather than not_ready;
-- canonical records are the only event source;
+- advancement/index.ts is export-only;
+- stable inputs contain no caller-provided time;
+- every successful operation commits at most one generation;
+- all non-terminal stop states are covered;
+- canonical failures cannot become not_ready;
 - no intent is executed;
-- adapters retain no transition authority;
-- no parallel state, storage, lock, restoration, recovery, or projection mechanism was introduced;
-- no proof artifact was written;
-- the worktree is clean after commit.
+- no adapter gains transition authority;
+- no Supervisor command is added;
+- no proof artifact is written;
+- no parallel mechanism is introduced.
 
-GOAL.md may be committed.
+After pushing, verify GitHub Actions and report the exact run identifier and result.
 
-After all checks pass, commit and report modified files, manifest policy handling, runtime operation behavior, canonical selection rules, transition coverage, validation results, complexity audit, remaining risks, and commit identifier.
+GOAL.md may be committed. After every required check passes, commit and report modified files, corrected boundaries, added acceptance coverage, validation results, remaining risks, and commit identifier.
