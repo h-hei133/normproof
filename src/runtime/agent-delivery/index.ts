@@ -4,6 +4,7 @@ export {
   completeDeliveryAttempt,
   loadBoundDeliveryRecords,
   loadDeliveryRecords,
+  type DeliveryLoadOptions,
   type LoadedDeliveryRecord,
   type LoadDeliveryRecordsResult
 } from "./delivery-store.js";

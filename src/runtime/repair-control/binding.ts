@@ -337,6 +337,7 @@ export function roundFieldsAreJustified(
 export async function validateRoundBindings(input: {
   runRoot: string;
   record: RepairControlRoundRecord;
+  deliveryOutcome?: "succeeded" | "failed" | "unknown" | "partially_persisted";
 }): Promise<{ status: "ok" } | { status: "failed"; reason: string; message: string }> {
   const sourceDecision = await deriveTrustedGateDecision({
     runRoot: input.runRoot,
@@ -468,7 +469,13 @@ export async function validateRoundBindings(input: {
     }
     return { status: "ok" };
   }
-  const deliveries = await loadBoundDeliveryRecords(input.runRoot, input.record.runId);
+  const deliveries = await loadBoundDeliveryRecords(
+    input.runRoot,
+    input.record.runId,
+    input.deliveryOutcome === "partially_persisted"
+      ? { partiallyPersistedDeliveryId: input.record.deliveryId! }
+      : undefined
+  );
   if (deliveries.status !== "ok") return deliveries;
   const delivery = deliveries.records.find(
     (entry) =>
@@ -481,6 +488,14 @@ export async function validateRoundBindings(input: {
       status: "failed",
       reason: "round_delivery_binding_invalid",
       message: "round delivery binding is invalid"
+    };
+  }
+  const canonicalOutcome = delivery.outcome === "sent" ? "succeeded" : delivery.outcome;
+  if (input.deliveryOutcome !== undefined && canonicalOutcome !== input.deliveryOutcome) {
+    return {
+      status: "failed",
+      reason: "round_delivery_binding_invalid",
+      message: "round delivery outcome is inconsistent"
     };
   }
   const repairRoundId = deriveRepairRoundId({

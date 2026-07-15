@@ -71,7 +71,7 @@ describe("current implementation documentation lock", () => {
       ["Repair result intake and single reconciliation", "completed"],
       ["Bounded repair-control foundation", "completed"],
       ["Manual generation-bound supervisor advancement", "completed"],
-      ["Durable intent settlement", "planned"],
+      ["Deterministic intent fulfilment and execution readiness", "completed"],
       ["Controlled intent execution", "planned"],
       ["Automatic bounded repair advancement", "planned"],
       ["Completion-claim intake", "planned"]
@@ -85,7 +85,8 @@ describe("current implementation documentation lock", () => {
     expect(plan).toContain("The bounded repair-control foundation is completed");
     expect(plan).toContain("Action intents are process guidance only and are not executed");
     expect(plan).toContain("Manual generation-bound Supervisor advancement is implemented");
-    expect(plan).toContain("Durable intent settlement, controlled intent execution, and automatic advancement remain unimplemented");
+    expect(plan).toContain("Deterministic intent fulfilment and execution readiness are implemented");
+    expect(plan).toContain("Controlled intent execution and automatic advancement remain unimplemented");
     expect(plan).toContain("capture operation time internally");
     expect(plan).toContain("automatic bounded repair advancement");
     expect(plan).toContain("Busy requires a proven different-token active holder");

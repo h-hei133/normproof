@@ -43,6 +43,8 @@ describe("repository boundaries", () => {
     expect(Object.keys(repairControl).sort()).toEqual([
       "advanceRepairControl",
       "approveRepairControl",
+      "observeRepairControlLoop",
+      "observeRepairControlReadiness",
       "startRepairControl",
       "stopRepairControl",
       "validateRepairControlPolicy"
@@ -64,13 +66,8 @@ describe("repository boundaries", () => {
       for (const match of source.matchAll(/from\s+["']([^"']*runtime\/repair-control\/[^"']+)["']/g)) {
         expect(
           match[1],
-          `${file} must use only the stable entry, read-only observation, or projection types`
-        ).toMatch(/repair-control\/(?:index|observation|model)\.js$/);
-      }
-      for (const match of source.matchAll(/import[\s\S]*?;\n/g)) {
-        if (!match[0].includes("repair-control/model.js")) continue;
-        expect(match[0], `${file} may consume repair-control model only as projection types`)
-          .toMatch(/^import\s+type\b/);
+          `${file} must use only the stable repair-control entry`
+        ).toMatch(/repair-control\/index\.js$/);
       }
     }
   });
@@ -97,6 +94,10 @@ describe("repository boundaries", () => {
       "advance.ts",
       "index.ts",
       "start.ts"
+    ]);
+    expect((await readdir("src/runtime/repair-control/readiness")).sort()).toEqual([
+      "derive.ts",
+      "index.ts"
     ]);
   });
 

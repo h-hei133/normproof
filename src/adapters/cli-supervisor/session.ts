@@ -1,9 +1,10 @@
 import type {
   RepairControlCounters,
+  RepairControlPolicy,
+  RepairControlReadinessSummary,
   RepairControlStateKind,
   RepairControlStopReason
-} from "../../runtime/repair-control/model.js";
-import type { RepairControlPolicy } from "../../runtime/repair-control/index.js";
+} from "../../runtime/repair-control/index.js";
 
 export type SessionStatus =
   | "created"
@@ -66,7 +67,7 @@ export type SupervisorSession = {
   repairRoundStoppedBeforeReconciliation: boolean;
   lastDeliveryId: string | null;
   lastDeliveryPacketType: "task" | "repair" | null;
-  lastDeliveryStatus: "sent" | "failed" | "unknown" | null;
+  lastDeliveryStatus: "sent" | "failed" | "unknown" | "partially_persisted" | null;
   durableStateRestored: boolean;
   verificationAliases: Array<{ alias: number; commandId: string }>;
   ownershipCleanupStatus: "not_applicable" | "released" | "missing" | "retained" | "failed";
@@ -90,6 +91,7 @@ export type SupervisorSession = {
   repairControlStopReason: RepairControlStopReason | null;
   repairControlCounters: RepairControlCounters | null;
   repairControlPolicy: RepairControlPolicy | null;
+  repairControlReadiness: RepairControlReadinessSummary | null;
   repairControlAdmissionState: "absent";
   repairControlRestorationStatus: "absent" | "restored";
 };
@@ -128,6 +130,7 @@ export type SessionProcessProjection = Pick<
   repairControlStopReason?: RepairControlStopReason | null;
   repairControlCounters?: RepairControlCounters | null;
   repairControlPolicy?: RepairControlPolicy | null;
+  repairControlReadiness?: RepairControlReadinessSummary | null;
   repairControlAdmissionState?: "absent";
   repairControlRestorationStatus?: "absent" | "restored";
 };
@@ -210,6 +213,7 @@ export function createSession(input: CreateSessionInput): SupervisorSession {
     repairControlStopReason: projection?.repairControlStopReason ?? null,
     repairControlCounters: projection?.repairControlCounters ?? null,
     repairControlPolicy: projection?.repairControlPolicy ?? null,
+    repairControlReadiness: projection?.repairControlReadiness ?? null,
     repairControlAdmissionState: projection?.repairControlAdmissionState ?? "absent",
     repairControlRestorationStatus: projection?.repairControlRestorationStatus ?? "absent"
   };
@@ -575,6 +579,7 @@ export function applyDurableProcessProjection(
     repairControlStopReason: projection.repairControlStopReason ?? null,
     repairControlCounters: projection.repairControlCounters ?? null,
     repairControlPolicy: projection.repairControlPolicy ?? null,
+    repairControlReadiness: projection.repairControlReadiness ?? null,
     repairControlAdmissionState: projection.repairControlAdmissionState ?? "absent",
     repairControlRestorationStatus: projection.repairControlRestorationStatus ?? "absent",
     proofArtifactsWritten: false,

@@ -1,16 +1,4 @@
 import { createRepairControlTransitionRecord } from "../records.js";
-import { loadStoredRepairRecords } from "../../agent-repair/repair-store.js";
-import { loadBoundDeliveryRecords } from "../../agent-delivery/delivery-store.js";
-import {
-  loadBoundRepairResultRecords,
-  loadBoundReconciliationRecords,
-  loadBoundReconciliationForResult
-} from "../../agent-reconciliation/index.js";
-import { loadStoredVerificationResults } from "../../verification/verification-store.js";
-import {
-  deriveTrustedGateDecision,
-  hasSubstantiveGateProgress
-} from "../identity.js";
 import { deriveElapsedMs } from "../measurements.js";
 import type {
   RepairControlActionIntent,
@@ -18,6 +6,10 @@ import type {
   RepairControlStateKind
 } from "../model.js";
 import { observeRepairControlLoop } from "../observation.js";
+import {
+  deriveRepairControlDecisionAt,
+  type RepairControlCanonicalDecision
+} from "../readiness/derive.js";
 import { restoreRepairControlLoop } from "../restoration.js";
 import { commitRepairControlTransition } from "../store.js";
 import { isTerminalRepairControlState, transitionRepairControl } from "../transition.js";
@@ -76,11 +68,6 @@ const SAFE_REPAIR_CONTROL_FACTS = {
 } as const;
 
 type Restored = Awaited<ReturnType<typeof restoreRepairControlLoop>> & { status: "ok" };
-
-type EventDerivation =
-  | { status: "ok"; event: RepairControlEvent }
-  | { status: "not_ready"; reason: string; message: string }
-  | { status: "failed"; reason: string; message: string };
 
 function noMutation(
   status: "not_ready" | "approval_required" | "terminal" | "failed",
@@ -190,239 +177,16 @@ async function commitOne(
   };
 }
 
-async function deriveCanonicalEvent(
-  input: RepairControlOperationInput,
-  restored: Restored
-): Promise<EventDerivation> {
-  const current = restored.restored;
-  const state = current.state;
-  if (state.kind === "initialized") {
-    return {
-      status: "ok",
-      event: { type: "loop_started", gateId: state.gateId, gateDecisionId: state.gateDecisionId }
-    };
-  }
-  if (state.kind === "needs_repair") {
-    if (
-      state.roundNumber > 1 &&
-      current.definition.policy.approvalBoundary === "before_repair" &&
-      current.transitions.at(-1)?.event.type !== "approval_granted"
-    ) {
-      return { status: "ok", event: { type: "approval_requested", boundary: "before_repair" } };
-    }
-    const repairs = await loadStoredRepairRecords(input.runRoot, input.runId);
-    if (repairs.status !== "ok") return repairs;
-    const selected = repairs.records.filter((record) => record.meta.gateId === state.gateId).at(-1);
-    if (!selected) {
-      const historicalGateIds = new Set(
-        current.rounds.flatMap((round) =>
-          round.roundStorageId === state.roundStorageId ? [] : [round.sourceGateId]
-        )
-      );
-      if (repairs.records.some(
-        (record) => record.meta.gateId === undefined || !historicalGateIds.has(record.meta.gateId)
-      )) {
-        return {
-          status: "failed",
-          reason: "repair_packet_binding_invalid",
-          message: "canonical repair packets do not bind to the active source Gate"
-        };
-      }
-      return {
-        status: "not_ready",
-        reason: "repair_packet_missing",
-        message: "canonical repair packet bound to the active source Gate is not ready"
+function decisionFacts(decision: RepairControlCanonicalDecision) {
+  const current = decision.restored?.restored;
+  return current === undefined
+    ? {}
+    : {
+        loopId: current.definition.loopId,
+        committedSequence: current.committedSequence,
+        previousStateKind: current.state.kind,
+        nextStateKind: current.state.kind
       };
-    }
-    return {
-      status: "ok",
-      event: { type: "repair_prepared", repairPacketId: selected.packet.repairPacketId }
-    };
-  }
-  if (state.kind === "delivery_ready") {
-    const deliveries = await loadBoundDeliveryRecords(input.runRoot, input.runId);
-    if (deliveries.status !== "ok") return deliveries;
-    const repairDeliveries = deliveries.records.filter(
-      (record) => record.attempt.packetType === "repair"
-    );
-    const selected = repairDeliveries.filter(
-      (record) => record.attempt.packetId === state.repairPacketId
-    ).at(-1);
-    if (!selected) {
-      const historicalRepairPacketIds = new Set(
-        current.rounds.flatMap((round) =>
-          round.roundStorageId === state.roundStorageId || round.repairPacketId === null
-            ? []
-            : [round.repairPacketId]
-        )
-      );
-      if (repairDeliveries.some((record) => !historicalRepairPacketIds.has(record.attempt.packetId))) {
-        return {
-          status: "failed",
-          reason: "delivery_attempt_binding_invalid",
-          message: "canonical delivery attempts do not bind to the active repair packet"
-        };
-      }
-      return {
-        status: "not_ready",
-        reason: "delivery_attempt_missing",
-        message: "canonical delivery attempt bound to the active repair packet is not ready"
-      };
-    }
-    return {
-      status: "ok",
-      event: {
-        type: "delivery_settled",
-        deliveryId: selected.attempt.deliveryId,
-        repairPacketId: state.repairPacketId,
-        outcome: selected.outcome === "sent" ? "succeeded" : selected.outcome
-      }
-    };
-  }
-  if (state.kind === "waiting_for_result") {
-    const round = current.rounds.find((entry) => entry.roundStorageId === state.roundStorageId);
-    if (!round?.repairRoundId) {
-      return {
-        status: "failed",
-        reason: "active_round_binding_invalid",
-        message: "active durable round has no repair identity"
-      };
-    }
-    const results = await loadBoundRepairResultRecords(input.runRoot, input.runId);
-    if (results.status !== "ok") return results;
-    const selected = results.records.filter(
-      (entry) =>
-        entry.record.meta.sourceDeliveryId === state.deliveryId &&
-        entry.repairRoundId === round.repairRoundId &&
-        entry.repair.packet.repairPacketId === state.repairPacketId
-    ).at(-1);
-    if (!selected) {
-      const historicalRepairRoundIds = new Set(
-        current.rounds.flatMap((entry) =>
-          entry.roundStorageId === state.roundStorageId || entry.repairRoundId === null
-            ? []
-            : [entry.repairRoundId]
-        )
-      );
-      if (results.records.some((entry) => !historicalRepairRoundIds.has(entry.repairRoundId))) {
-        return {
-          status: "failed",
-          reason: "repair_result_binding_invalid",
-          message: "canonical repair results do not bind to the active delivery and round"
-        };
-      }
-      return {
-        status: "not_ready",
-        reason: "repair_result_missing",
-        message: "canonical repair result bound to the active delivery and round is not ready"
-      };
-    }
-    return {
-      status: "ok",
-      event: {
-        type: "repair_result_accepted",
-        repairResultRecordId: selected.record.meta.resultRecordId
-      }
-    };
-  }
-  if (state.kind === "reconciliation_required") {
-    const reconciliation = await loadBoundReconciliationForResult({
-      runRoot: input.runRoot,
-      runId: input.runId,
-      resultRecordId: state.repairResultRecordId
-    });
-    if (reconciliation.status === "missing") {
-      const reconciliations = await loadBoundReconciliationRecords(input.runRoot, input.runId);
-      if (reconciliations.status !== "ok") return reconciliations;
-      const historicalResultIds = new Set(
-        current.rounds.flatMap((round) =>
-          round.roundStorageId === state.roundStorageId || round.repairResultRecordId === null
-            ? []
-            : [round.repairResultRecordId]
-        )
-      );
-      if (reconciliations.records.some(
-        (entry) => !historicalResultIds.has(entry.record.resultRecordId)
-      )) {
-        return {
-          status: "failed",
-          reason: "reconciliation_binding_invalid",
-          message: "canonical reconciliations do not bind to the current repair result"
-        };
-      }
-      return {
-        status: "not_ready",
-        reason: "reconciliation_missing",
-        message: "canonical reconciliation bound to the accepted result is not ready"
-      };
-    }
-    if (reconciliation.status !== "ok") return reconciliation;
-    const round = current.rounds.find((entry) => entry.roundStorageId === state.roundStorageId);
-    if (!round) {
-      return {
-        status: "failed",
-        reason: "active_round_binding_invalid",
-        message: "active durable round is missing"
-      };
-    }
-    const source = await deriveTrustedGateDecision({
-      runRoot: input.runRoot,
-      runId: input.runId,
-      gateId: round.sourceGateId
-    });
-    if (source.status !== "ok") return source;
-    const record = reconciliation.bound.record;
-    const resulting = record.resultingGateId === null
-      ? null
-      : await deriveTrustedGateDecision({
-          runRoot: input.runRoot,
-          runId: input.runId,
-          gateId: record.resultingGateId
-        });
-    if (resulting !== null && resulting.status !== "ok") return resulting;
-    const verification = await loadStoredVerificationResults(input.runRoot, input.runId, {
-      pointerValidation: "metadata"
-    });
-    if (verification.status !== "ok") return verification;
-    const selected = record.verificationRecordIds.map((recordId) =>
-      verification.records.find((entry) => entry.meta.recordId === recordId)
-    );
-    if (selected.some((entry) => entry === undefined)) {
-      return {
-        status: "failed",
-        reason: "reconciliation_accounting_invalid",
-        message: "bound reconciliation verification record is missing"
-      };
-    }
-    const nextDecision = resulting?.decision ?? null;
-    const workflowOutcome = record.status === "accepted_for_next_decision"
-      ? "completion_candidate"
-      : record.status;
-    return {
-      status: "ok",
-      event: {
-        type: "reconciliation_settled",
-        reconciliationId: record.reconciliationId,
-        workflowOutcome,
-        gateId: nextDecision?.gateId ?? null,
-        gateDecisionId: nextDecision?.decisionId ?? null,
-        gateEquivalenceFingerprint: nextDecision?.equivalenceFingerprint ?? null,
-        substantiveProgressFingerprint: nextDecision?.substantiveProgressFingerprint ?? null,
-        substantiveProgress: nextDecision === null
-          ? false
-          : hasSubstantiveGateProgress(source.decision.semanticSnapshot, nextDecision.semanticSnapshot),
-        verificationDurationDeltaMs: selected.reduce(
-          (total, entry) => total + entry!.packet.durationMs,
-          0
-        )
-      }
-    };
-  }
-  return {
-    status: "not_ready",
-    reason: "canonical_record_missing",
-    message: "canonical prerequisite is not ready"
-  };
 }
 
 export async function advanceRepairControl(input: RepairControlOperationInput): Promise<RepairControlOperationResult> {
@@ -433,38 +197,31 @@ export async function advanceRepairControlAt(
   input: RepairControlOperationInput,
   createdAt: string
 ): Promise<RepairControlOperationResult> {
-  const restored = await restoreStable(input);
-  if (restored.status !== "ok") return restored;
-  const current = restored.restored;
-  if (isTerminalRepairControlState(current.state)) {
-    return noMutation("terminal", "repair_control_terminal", "repair control loop is terminal", {
-      loopId: current.definition.loopId,
-      committedSequence: current.committedSequence,
-      previousStateKind: current.state.kind,
-      nextStateKind: current.state.kind
-    });
+  const decision = await deriveRepairControlDecisionAt(input, createdAt);
+  if (decision.status === "failed") {
+    return noMutation("failed", decision.reason, decision.message, decisionFacts(decision));
   }
-  if (current.state.kind === "approval_required") {
-    return noMutation("approval_required", "approval_required", "explicit approval is required", {
-      loopId: current.definition.loopId,
-      committedSequence: current.committedSequence,
-      previousStateKind: current.state.kind,
-      nextStateKind: current.state.kind
-    });
+  if (
+    decision.readinessKind === "execute_ready"
+    || decision.readinessKind === "waiting_external"
+  ) {
+    return noMutation("not_ready", decision.reason, decision.message, decisionFacts(decision));
   }
-  if (deriveElapsedMs(current.definition.createdAt, createdAt) >= current.definition.policy.maximumElapsedMs) {
-    return commitOne(input, restored, { type: "elapsed_limit_reached" }, createdAt);
+  if (decision.readinessKind === "approval_required") {
+    return noMutation("approval_required", decision.reason, decision.message, decisionFacts(decision));
   }
-  const derived = await deriveCanonicalEvent(input, restored);
-  if (derived.status !== "ok") {
-    return noMutation(derived.status, derived.reason, derived.message, {
-      loopId: current.definition.loopId,
-      committedSequence: current.committedSequence,
-      previousStateKind: current.state.kind,
-      nextStateKind: current.state.kind
-    });
+  if (decision.readinessKind === "terminal") {
+    return noMutation("terminal", decision.reason, decision.message, decisionFacts(decision));
   }
-  return commitOne(input, restored, derived.event, createdAt);
+  if (decision.restored === null || decision.event === null) {
+    return noMutation(
+      "failed",
+      "repair_control_decision_invalid",
+      "repair control canonical decision is incomplete",
+      decisionFacts(decision)
+    );
+  }
+  return commitOne(input, decision.restored, decision.event, decision.operationTime);
 }
 
 export async function approveRepairControl(input: RepairControlOperationInput): Promise<RepairControlOperationResult> {

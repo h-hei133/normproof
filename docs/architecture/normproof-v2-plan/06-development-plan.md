@@ -11,7 +11,7 @@ document records only the compact development line and the next bounded capabili
 | v2.9 | Repair result intake and single reconciliation | completed |
 | v2.10 | Bounded repair-control foundation | completed |
 | v2.11 | Manual generation-bound supervisor advancement | completed |
-| v2.12 | Durable intent settlement | planned |
+| v2.12 | Deterministic intent fulfilment and execution readiness | completed |
 | v2.13 | Controlled intent execution | planned |
 | v2.14 | Automatic bounded repair advancement | planned |
 | v2.15 | Completion-claim intake | planned |
@@ -102,13 +102,13 @@ Substantive progress requires an
 improvement without deterioration. Action, workflow, and durable validation outcomes remain
 separate replayed semantics, including distinct unknown and partially-persisted delivery outcomes.
 
-Supervisor integration uses single-loop discovery, stable full-content admission/head/directory observation, existing replay restoration, and the shared durable process projector used by restoration and live finalization; ambiguous, invalid, busy, recovery-required, snapshot-changed, or uncontained state fails before child spawn or after a run mutation. Manual generation-bound Supervisor advancement is implemented through `/np start`, `/np next`, `/np approve`, and `/np stop`. Each exact command calls one stable runtime operation and initializes or commits at most one durable generation. Stable runtime operations capture operation time internally. Canonical prerequisites and approval pauses block without mutation. `/np stop` affects only the repair-control loop, while `/np exit` owns session shutdown. Action intents are process guidance only and are not executed. `completion_candidate` remains a non-proof process state. Durable intent settlement, controlled intent execution, and automatic advancement remain unimplemented. The completed intake
+Supervisor integration uses single-loop discovery, stable full-content admission/head/directory observation, existing replay restoration, and the shared durable process projector used by restoration and live finalization; ambiguous, invalid, busy, recovery-required, snapshot-changed, or uncontained state fails before child spawn or after a run mutation. Manual generation-bound Supervisor advancement is implemented through `/np start`, `/np next`, `/np approve`, and `/np stop`. Each exact command calls one stable runtime operation and initializes or commits at most one durable generation. Stable runtime operations capture operation time internally. Canonical prerequisites and approval pauses block without mutation. `/np stop` affects only the repair-control loop, while `/np exit` owns session shutdown. Action intents are process guidance only and are not executed. `completion_candidate` remains a non-proof process state. Deterministic intent fulfilment and execution readiness are implemented as a read-only projection from the canonical decision shared with advancement. It distinguishes advance, controlled action work, external wait, approval, terminal state, and failure. The shared finalizer refreshes the bounded readiness summary after every run mutation, and `/np status` renders it. Canonical action records and the next generation-bound transition remain the durable accounting path; no separate durable intent record or command exists. Controlled intent execution and automatic advancement remain unimplemented. The completed intake
 and reconciliation path still stops after one fresh gate; it does not create or send another repair
 packet, admit evidence, or produce final proof.
 
 ## Not implemented
 
-- durable intent settlement, controlled intent execution, or automatic bounded repair advancement;
+- controlled intent execution or automatic bounded repair advancement;
 - completion-claim intake;
 - evidence admission or self-directed execution;
 - proof preview as a terminal result;

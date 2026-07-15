@@ -61,8 +61,11 @@ Repair result intake and single reconciliation are implemented process-record ca
 Manual generation-bound Supervisor advancement is implemented. Each command commits at most one
 generation, and action intents remain unexecuted.
 
-Durable intent settlement, controlled intent execution, automatic advancement, completion-claim
-handling, evidence admission, and final proof remain unimplemented.
+Deterministic intent fulfilment and execution readiness are implemented as a read-only projection
+from the canonical decision shared with advancement. Canonical action records and the next
+generation-bound transition remain the durable accounting path. No separate durable intent record
+or command exists. Controlled intent execution, automatic advancement, completion-claim handling,
+evidence admission, and final proof remain unimplemented.
 
 ## Compatibility-only behavior
 

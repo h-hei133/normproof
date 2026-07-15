@@ -116,8 +116,12 @@ async function finalizeAfterMutation(
   if (durable.status !== "ok") {
     // Durable fields stay at their last validated values, while approved
     // live safety restrictions from this operation remain in force.
+    const preserved = preserveLiveSafetyState(session, local);
     const next = markDurableStateInvalid(
-      preserveLiveSafetyState(session, local),
+      {
+        ...preserved,
+        repairControlReadiness: durable.repairControlReadiness ?? null
+      },
       durable.reason
     );
     const invalidMessage = [

@@ -9,14 +9,14 @@ import {
 import { loadCheckpointRecordsOrdered } from "../../../runtime/checkpoint/checkpoint-store.js";
 import { loadStoredVerificationResults } from "../../../runtime/verification/verification-store.js";
 import {
-  observeRepairControlLoop
-} from "../../../runtime/repair-control/observation.js";
-import type {
-  RepairControlCounters,
-  RepairControlStateKind,
-  RepairControlStopReason
-} from "../../../runtime/repair-control/model.js";
-import type { RepairControlPolicy } from "../../../runtime/repair-control/index.js";
+  observeRepairControlLoop,
+  observeRepairControlReadiness,
+  type RepairControlCounters,
+  type RepairControlPolicy,
+  type RepairControlReadinessSummary,
+  type RepairControlStateKind,
+  type RepairControlStopReason
+} from "../../../runtime/repair-control/index.js";
 import {
   projectRepairRoundAbnormalStatus,
   type SessionCheckpointRef,
@@ -48,7 +48,7 @@ export type DurableProcessProjection = {
   repairRoundStoppedBeforeReconciliation: boolean;
   lastDeliveryId: string | null;
   lastDeliveryPacketType: "task" | "repair" | null;
-  lastDeliveryStatus: "sent" | "failed" | "unknown" | null;
+  lastDeliveryStatus: "sent" | "failed" | "unknown" | "partially_persisted" | null;
   repairControlLoopId: string | null;
   repairControlCommittedSequence: number | null;
   repairControlActiveRoundNumber: number | null;
@@ -56,6 +56,7 @@ export type DurableProcessProjection = {
   repairControlStopReason: RepairControlStopReason | null;
   repairControlCounters: RepairControlCounters | null;
   repairControlPolicy: RepairControlPolicy | null;
+  repairControlReadiness: RepairControlReadinessSummary | null;
   repairControlAdmissionState: "absent";
   repairControlRestorationStatus: "absent" | "restored";
   proofArtifactsWritten: false;
@@ -91,6 +92,7 @@ export const DURABLE_PROJECTION_FIELD_KEYS = [
   "repairControlStopReason",
   "repairControlCounters",
   "repairControlPolicy",
+  "repairControlReadiness",
   "repairControlAdmissionState",
   "repairControlRestorationStatus",
   "proofArtifactsWritten"
@@ -136,6 +138,7 @@ export function toSessionProcessProjection(
     repairControlStopReason: durable.repairControlStopReason,
     repairControlCounters: durable.repairControlCounters,
     repairControlPolicy: durable.repairControlPolicy,
+    repairControlReadiness: durable.repairControlReadiness,
     repairControlAdmissionState: durable.repairControlAdmissionState,
     repairControlRestorationStatus: durable.repairControlRestorationStatus,
     proofArtifactsWritten: false
@@ -153,7 +156,12 @@ export async function buildDurableProcessProjection(input: {
   durableStateRestored: boolean;
 }): Promise<
   | { status: "ok"; projection: DurableProcessProjection }
-  | { status: "failed"; reason: string; message: string }
+  | {
+      status: "failed";
+      reason: string;
+      message: string;
+      repairControlReadiness?: RepairControlReadinessSummary;
+    }
 > {
   const checkpoints = await loadCheckpointRecordsOrdered(input.runRoot, input.runId);
   if (checkpoints.status !== "ok") return checkpoints;
@@ -172,7 +180,65 @@ export async function buildDurableProcessProjection(input: {
   const repairs = await loadStoredRepairRecords(input.runRoot, input.runId);
   if (repairs.status !== "ok") return repairs;
 
-  const deliveries = await loadBoundDeliveryRecords(input.runRoot, input.runId);
+  const repairControl = await observeRepairControlLoop({
+    runRoot: input.runRoot,
+    runId: input.runId
+  });
+  if (repairControl.status === "failed") return repairControl;
+
+  const repairControlReadiness = repairControl.status === "absent"
+    ? null
+    : await observeRepairControlReadiness({ runRoot: input.runRoot, runId: input.runId });
+  if (repairControlReadiness !== null && repairControlReadiness.committedSequence === null) {
+    return {
+      status: "failed",
+      reason: repairControlReadiness.reason,
+      message: repairControlReadiness.message
+    };
+  }
+  if (
+    repairControl.status === "ok"
+    && repairControlReadiness !== null
+    && (
+      repairControlReadiness.loopId !== repairControl.loopId
+      || repairControlReadiness.committedSequence !== repairControl.restored.committedSequence
+      || repairControlReadiness.currentStateKind !== repairControl.restored.stateKind
+    )
+  ) {
+    return {
+      status: "failed",
+      reason: "repair_control_snapshot_changed",
+      message: "repair control projection changed while deriving readiness"
+    };
+  }
+  const repairControlReadinessSummary: RepairControlReadinessSummary | null =
+    repairControlReadiness === null
+      ? null
+      : {
+          readinessKind: repairControlReadiness.readinessKind,
+          nextControlKind: repairControlReadiness.nextControlKind,
+          intentKind: repairControlReadiness.intentKind,
+          reason: repairControlReadiness.reason,
+          committedSequence: repairControlReadiness.committedSequence!
+        };
+  if (repairControlReadiness?.status === "failed") {
+    return {
+      status: "failed",
+      reason: repairControlReadiness.reason,
+      message: repairControlReadiness.message,
+      repairControlReadiness: repairControlReadinessSummary!
+    };
+  }
+
+  const partialDeliveryId =
+    repairControlReadiness?.requiredCanonicalIdentity?.kind === "repair_delivery"
+      ? repairControlReadiness.requiredCanonicalIdentity.deliveryId
+      : undefined;
+  const deliveries = await loadBoundDeliveryRecords(
+    input.runRoot,
+    input.runId,
+    partialDeliveryId === undefined ? undefined : { partiallyPersistedDeliveryId: partialDeliveryId }
+  );
   if (deliveries.status !== "ok") return deliveries;
 
   const repairResults = await loadBoundRepairResultRecords(input.runRoot, input.runId);
@@ -184,12 +250,6 @@ export async function buildDurableProcessProjection(input: {
   const attempts = await loadBoundReconciliationAttempts(input.runRoot, input.runId);
   if (attempts.status !== "ok") return attempts;
 
-  const repairControl = await observeRepairControlLoop({
-    runRoot: input.runRoot,
-    runId: input.runId
-  });
-  if (repairControl.status === "failed") return repairControl;
-
   const repairControlFields = repairControl.status === "absent"
     ? {
         repairControlLoopId: null,
@@ -199,6 +259,7 @@ export async function buildDurableProcessProjection(input: {
         repairControlStopReason: null,
         repairControlCounters: null,
         repairControlPolicy: null,
+        repairControlReadiness: null,
         repairControlAdmissionState: "absent" as const,
         repairControlRestorationStatus: "absent" as const
       }
@@ -210,6 +271,7 @@ export async function buildDurableProcessProjection(input: {
         repairControlStopReason: repairControl.restored.stopReason,
         repairControlCounters: repairControl.restored.counters,
         repairControlPolicy: repairControl.restored.policy,
+        repairControlReadiness: repairControlReadinessSummary,
         repairControlAdmissionState: repairControl.restored.admissionState,
         repairControlRestorationStatus: "restored" as const
       };
@@ -306,7 +368,11 @@ export function diffDurableProjections(
       }
       continue;
     }
-    if (key === "repairControlCounters" || key === "repairControlPolicy") {
+    if (
+      key === "repairControlCounters"
+      || key === "repairControlPolicy"
+      || key === "repairControlReadiness"
+    ) {
       if (JSON.stringify(a[key]) !== JSON.stringify(b[key])) mismatches.push(key);
       continue;
     }
@@ -336,7 +402,7 @@ export function durableProjectionFromSession(session: {
   repairRoundStoppedBeforeReconciliation: boolean;
   lastDeliveryId: string | null;
   lastDeliveryPacketType: "task" | "repair" | null;
-  lastDeliveryStatus: "sent" | "failed" | "unknown" | null;
+  lastDeliveryStatus: "sent" | "failed" | "unknown" | "partially_persisted" | null;
   repairControlLoopId: string | null;
   repairControlCommittedSequence: number | null;
   repairControlActiveRoundNumber: number | null;
@@ -344,6 +410,7 @@ export function durableProjectionFromSession(session: {
   repairControlStopReason: RepairControlStopReason | null;
   repairControlCounters: RepairControlCounters | null;
   repairControlPolicy: RepairControlPolicy | null;
+  repairControlReadiness: RepairControlReadinessSummary | null;
   repairControlAdmissionState: "absent";
   repairControlRestorationStatus: "absent" | "restored";
   proofArtifactsWritten: false;
@@ -378,6 +445,7 @@ export function durableProjectionFromSession(session: {
     repairControlStopReason: session.repairControlStopReason,
     repairControlCounters: session.repairControlCounters,
     repairControlPolicy: session.repairControlPolicy,
+    repairControlReadiness: session.repairControlReadiness,
     repairControlAdmissionState: session.repairControlAdmissionState,
     repairControlRestorationStatus: session.repairControlRestorationStatus,
     proofArtifactsWritten: false

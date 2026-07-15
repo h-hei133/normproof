@@ -23,11 +23,14 @@ The current supervisor already supports:
 - bounded child-input delivery outcomes;
 - settlement and quarantine behavior;
 - structured repair result intake from a sent repair delivery;
-- one controlled post-repair reconciliation pass.
+- one controlled post-repair reconciliation pass;
+- bounded repair-control state and restoration;
+- manual generation-bound Supervisor advancement;
+- deterministic read-only intent fulfilment and execution readiness.
 
 The current supervisor does not yet complete:
 
-- bounded repair orchestration;
+- controlled intent execution and automatic bounded repair orchestration;
 - completion claim intake;
 - terminal proof preview;
 - final checkpoint and final proof publication.

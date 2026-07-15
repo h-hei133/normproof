@@ -2,7 +2,11 @@
 
 ## Current capability boundary
 
-The current internal supervisor supports explicit task and repair packet delivery without manual JSON handoff. Completing the wider v2 line still requires result intake, reconciliation, and proof-owned finalization.
+The current internal supervisor supports explicit task and repair packet delivery, repair result
+intake, one reconciliation pass, bounded repair control, and manual generation-bound advancement.
+It also projects deterministic intent fulfilment and execution readiness from canonical durable
+records without mutation or execution. Completing the wider v2 line still requires controlled
+execution, automatic advancement, and proof-owned finalization.
 
 The implemented internal supervisor supports this sequence:
 
@@ -16,7 +20,9 @@ The implemented internal supervisor supports this sequence:
 8. Build a gate result from proof obligations and evidence pointers.
 9. Produce a JSON repair packet if evidence is missing or a boundary is violated.
 10. Send the repair packet explicitly with `/np send repair`.
-11. Detect stale repair packets when the workspace has changed.
+11. Intake a structured repair result bound to the sent repair delivery.
+12. Reconcile that result once against canonical verification and Gate records.
+13. Advance the bounded repair-control loop by one explicit generation-bound command.
 
 The supervisor does not run an automatic repair cycle or finalize with `verdict.json` and
 `ledger.json`; those remain proof-owned capabilities outside this flow.
@@ -72,7 +78,7 @@ Database development should cover:
 
 ## Success signal
 
-The controlled delivery run demonstrates that validated packets can cross the child-input boundary
-without becoming proof. The next capability is repair result intake and single reconciliation;
-post-work reconciliation, automatic repair, evidence admission, completion claims, and final proof
-remain unimplemented.
+The current flow demonstrates that validated packets can cross the child-input boundary, return as
+bound repair results, be reconciled once, and produce read-only execution readiness without
+becoming proof. The next capability is controlled intent execution. Automatic advancement,
+evidence admission, completion claims, and final proof remain unimplemented.

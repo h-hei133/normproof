@@ -195,7 +195,10 @@ describe("v2 planning docs direction lock", () => {
     expect(protocol).toContain("missing, invalid, oversized, or hash-mismatched");
     expect(productDefinition).toContain("Repair result intake and single reconciliation are implemented process-record capabilities.");
     expect(productDefinition).toContain(
-      "Durable intent settlement, controlled intent execution, automatic advancement, completion-claim\nhandling, evidence admission, and final proof remain unimplemented."
+      "Deterministic intent fulfilment and execution readiness are implemented as a read-only projection"
+    );
+    expect(productDefinition).toContain(
+      "Controlled intent execution, automatic advancement, completion-claim handling,\nevidence admission, and final proof remain unimplemented."
     );
   });
 

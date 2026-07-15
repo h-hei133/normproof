@@ -21,9 +21,14 @@ import { bindLoadedDeliveryRecords } from "./delivery-binding.js";
 export type LoadedDeliveryRecord = {
   attempt: DeliveryAttemptRecord;
   result: DeliveryResultRecord | null;
-  outcome: "sent" | "failed" | "unknown";
+  outcome: "sent" | "failed" | "unknown" | "partially_persisted";
   attemptPath: string;
   resultPath: string;
+};
+
+export type DeliveryLoadOptions = {
+  partiallyPersistedDeliveryId?: string;
+  partiallyPersistedRepairPacketId?: string;
 };
 
 export type LoadDeliveryRecordsResult =
@@ -45,7 +50,8 @@ function deliveryPaths(runRoot: string, deliveryId: string) {
 
 export async function loadDeliveryRecords(
   runRootInput: string,
-  expectedRunId: string
+  expectedRunId: string,
+  options: DeliveryLoadOptions = {}
 ): Promise<LoadDeliveryRecordsResult> {
   const runRoot = resolve(runRootInput);
   const deliveryRoot = resolveContainedRecordPath(runRoot, "delivery");
@@ -92,6 +98,22 @@ export async function loadDeliveryRecords(
       return { status: "failed", reason: "delivery_run_mismatch", message: "delivery attempt belongs to another run" };
     }
     if (resultRead.status === "invalid") {
+      if (
+        attemptRead.value.packetType === "repair"
+        && (
+          options.partiallyPersistedDeliveryId === attemptRead.value.deliveryId
+          || options.partiallyPersistedRepairPacketId === attemptRead.value.packetId
+        )
+      ) {
+        records.push({
+          attempt: attemptRead.value,
+          result: null,
+          outcome: "partially_persisted",
+          attemptPath: paths.attemptPath,
+          resultPath: paths.resultPath
+        });
+        continue;
+      }
       return { status: "failed", reason: "delivery_record_invalid", message: "delivery result is invalid" };
     }
     const result = resultRead.status === "ok" ? resultRead.value : null;
@@ -251,12 +273,13 @@ export async function completeDeliveryAttempt(input: {
  */
 export async function loadBoundDeliveryRecords(
   runRoot: string,
-  expectedRunId: string
+  expectedRunId: string,
+  options: DeliveryLoadOptions = {}
 ): Promise<
   | { status: "ok"; records: LoadedDeliveryRecord[] }
   | { status: "failed"; reason: string; message: string }
 > {
-  const loaded = await loadDeliveryRecords(runRoot, expectedRunId);
+  const loaded = await loadDeliveryRecords(runRoot, expectedRunId, options);
   if (loaded.status !== "ok") {
     return { status: "failed", reason: loaded.reason, message: loaded.message };
   }

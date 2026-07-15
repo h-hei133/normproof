@@ -10,7 +10,8 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/engine`: obligation evaluation, norm execution, gates, Task IR, artifact requirements, review, audit, and advisory builders.
 - `src/runtime`: orchestration and validated process-record stores.
 - `src/runtime/agent-task`: task packet construction and non-proof task record storage.
-- `src/runtime/repair-control`: bounded policy, identities, pure transitions, committed heads, canonical binding, measurements, admission, complete commits, restoration, read-only observation, and high-level advancement of non-proof process records. Its root entry exposes only high-level start, advance, approve, and stop operations, their safe result types, and policy validation.
+- `src/runtime/repair-control`: bounded policy, identities, pure transitions, committed heads, canonical binding, measurements, admission, complete commits, restoration, read-only observation, shared canonical readiness decision, and high-level advancement of non-proof process records. Its root entry exposes only high-level start, advance, approve, stop, and readiness operations, their safe result types, and policy validation.
+- `src/runtime/repair-control/readiness`: the internal shared canonical decision and the stable bounded read-only readiness projection.
 - `src/adapters`: filesystem, CLI, process, workspace, capture, and host glue; adapters never decide proof truth.
 - `src/adapters/cli-supervisor/repair-control`: exact repair-control command recognition and bounded operation-result output. `action.ts` calls only the stable runtime entry; `output.ts` renders only safe public fields.
 - `src/manifest`: task manifest and profile loading.
@@ -59,11 +60,13 @@ dependency, proof-boundary, and facade guards.
 - Keep public artifact names and exports stable.
 - Keep source directories focused and avoid new top-level layers without a documented ownership reason.
 - Repair-control high-level advancement belongs in `src/runtime/repair-control/advancement`; do not increase the root allowance.
+- Repair-control readiness belongs in `src/runtime/repair-control/readiness`; adapters consume it only through the stable repair-control entry.
 - Explicit current flat-directory exceptions remain subject to executable layout limits.
 - `src/contracts/proof/project-development-feedback`: 9 TypeScript files.
 - `src/runtime/agent-delivery`: 9 TypeScript files.
 - `src/runtime/repair-control`: 15 TypeScript files.
 - `src/runtime/repair-control/advancement`: 3 TypeScript files.
+- `src/runtime/repair-control/readiness`: 2 TypeScript files.
 - `src/adapters/cli-supervisor/repair-control`: 2 TypeScript files.
 - Structure work must not change runtime behavior, proof semantics, artifact semantics, benchmark totals, or generated meaning.
 

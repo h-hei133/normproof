@@ -1,0 +1,629 @@
+import { readFile, readdir, rm, unlink, writeFile } from "node:fs/promises";
+import { join, relative } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  advanceRepairControlAt,
+  approveRepairControlAt,
+  stopRepairControlAt
+} from "../../../src/runtime/repair-control/advancement/advance.js";
+import {
+  observeRepairControlReadiness
+} from "../../../src/runtime/repair-control/index.js";
+import type { RepairControlPolicy } from "../../../src/runtime/repair-control/policy.js";
+import { initializeRepairControlLoop } from "../../../src/runtime/repair-control/store.js";
+import { restoreRepairControlLoop } from "../../../src/runtime/repair-control/restoration.js";
+import { deriveRepairControlDecisionAt } from "../../../src/runtime/repair-control/readiness/derive.js";
+import { reconcileRepairResult } from "../../../src/runtime/agent-reconciliation/index.js";
+import { completeDeliveryAttempt } from "../../../src/runtime/agent-delivery/index.js";
+import { buildAndStoreRepairFromLatestGate } from "../../../src/runtime/agent-repair/repair-store.js";
+import {
+  createActiveSecondRoundRepairControlLoop,
+  createBoundRepairControlFixture,
+  createEquivalentGateDecision,
+  createInitializedRepairControlLoop,
+  createReconciledRepairControlFixture
+} from "./fixture.js";
+
+const roots: string[] = [];
+const policy: RepairControlPolicy = {
+  maximumRounds: 3,
+  maximumElapsedMs: 604_800_000,
+  maximumVerificationDurationMs: 30_000,
+  maximumRepeatedGateDecisions: 3,
+  maximumConsecutiveNoProgressRounds: 3,
+  maximumStorageBytes: 1_000_000,
+  approvalBoundary: "never"
+};
+
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+async function snapshotOwnedFiles(runRoot: string, loopId: string) {
+  const loopRoot = join(runRoot, "repair-control", loopId);
+  const paths: string[] = [];
+  async function collect(directory: string): Promise<void> {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) await collect(path);
+      else paths.push(path);
+    }
+  }
+  await collect(loopRoot);
+  return Promise.all(paths.sort().map(async (path) => ({
+    path: relative(loopRoot, path),
+    bytes: await readFile(path, "utf8")
+  })));
+}
+
+async function initializeRecordedFixture(
+  fixture: Awaited<ReturnType<typeof createBoundRepairControlFixture>>,
+  selectedPolicy: RepairControlPolicy = policy
+) {
+  const initialized = await initializeRepairControlLoop({
+    runRoot: fixture.runRoot,
+    runId: fixture.runId,
+    initialGateId: fixture.decision.gateId,
+    policy: selectedPolicy,
+    createdAt: "2026-07-12T04:00:00.000Z"
+  });
+  if (initialized.status !== "ok") throw new Error(initialized.message);
+  return initialized.record;
+}
+
+async function advanceTimes(runRoot: string, runId: string, count: number) {
+  const results = [];
+  for (let index = 1; index <= count; index += 1) {
+    results.push(await advanceRepairControlAt(
+      { runRoot, runId },
+      `2026-07-12T04:00:${String(index).padStart(2, "0")}.000Z`
+    ));
+  }
+  return results;
+}
+
+describe("repair control readiness", () => {
+  it("projects sequence-zero initialization without inventing an intent", async () => {
+    const fixture = await createInitializedRepairControlLoop("run_readiness_initialized", policy);
+    roots.push(fixture.workspace);
+
+    const readiness = await observeRepairControlReadiness({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId
+    });
+
+    expect(readiness).toEqual({
+      status: "ok",
+      loopId: fixture.definition.loopId,
+      committedSequence: 0,
+      currentStateKind: "initialized",
+      readinessKind: "advance_ready",
+      nextControlKind: "advance",
+      intentKind: null,
+      requiredCanonicalIdentity: null,
+      reason: "canonical_event_ready",
+      message: "canonical repair-control event is ready for one generation-bound transition",
+      mutationPerformed: false,
+      executionPerformed: false,
+      proofEvidence: false,
+      proofTruth: false,
+      finalizationAllowed: false
+    });
+  });
+
+  it("projects a missing repair packet as controlled execution readiness", async () => {
+    const fixture = await createInitializedRepairControlLoop("run_readiness_prepare", policy);
+    roots.push(fixture.workspace);
+    expect(await advanceRepairControlAt({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId
+    }, "2026-07-12T04:00:01.000Z")).toMatchObject({
+      status: "committed",
+      nextStateKind: "needs_repair"
+    });
+
+    const readiness = await observeRepairControlReadiness({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId
+    });
+
+    expect(readiness).toMatchObject({
+      status: "ok",
+      committedSequence: 1,
+      currentStateKind: "needs_repair",
+      readinessKind: "execute_ready",
+      nextControlKind: "execute",
+      intentKind: "prepare_repair",
+      requiredCanonicalIdentity: {
+        kind: "repair_packet",
+        gateId: fixture.decision.gateId
+      },
+      mutationPerformed: false,
+      executionPerformed: false,
+      proofEvidence: false,
+      proofTruth: false,
+      finalizationAllowed: false
+    });
+  });
+
+  it("leaves every owned durable byte unchanged and repeats deterministically", async () => {
+    const fixture = await createInitializedRepairControlLoop("run_readiness_immutable", policy);
+    roots.push(fixture.workspace);
+    const before = await snapshotOwnedFiles(fixture.runRoot, fixture.definition.loopId);
+
+    const first = await observeRepairControlReadiness({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId
+    });
+    const second = await observeRepairControlReadiness({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId
+    });
+
+    expect(second).toEqual(first);
+    expect(await snapshotOwnedFiles(fixture.runRoot, fixture.definition.loopId)).toEqual(before);
+  });
+
+  it("projects every canonical lifecycle prerequisite without consuming it", async () => {
+    const fixture = await createReconciledRepairControlFixture("run_readiness_lifecycle");
+    roots.push(fixture.workspace);
+    await initializeRecordedFixture(fixture);
+
+    const expected = [
+      ["initialized", "advance_ready", "advance", null],
+      ["needs_repair", "advance_ready", "advance", "prepare_repair"],
+      ["delivery_ready", "advance_ready", "advance", "send_repair"],
+      ["waiting_for_result", "advance_ready", "advance", "wait_for_result"],
+      ["reconciliation_required", "advance_ready", "advance", "reconcile_result"]
+    ] as const;
+    for (let sequence = 0; sequence < expected.length; sequence += 1) {
+      const [currentStateKind, readinessKind, nextControlKind, intentKind] = expected[sequence]!;
+      const readiness = await observeRepairControlReadiness({
+        runRoot: fixture.runRoot,
+        runId: fixture.runId
+      });
+      expect(readiness).toMatchObject({
+        status: "ok",
+        committedSequence: sequence,
+        currentStateKind,
+        readinessKind,
+        nextControlKind,
+        intentKind,
+        mutationPerformed: false,
+        executionPerformed: false
+      });
+      if (sequence < expected.length - 1) {
+        expect(await advanceRepairControlAt(
+          { runRoot: fixture.runRoot, runId: fixture.runId },
+          `2026-07-12T04:00:${String(sequence + 1).padStart(2, "0")}.000Z`
+        )).toMatchObject({ status: "committed", committedSequence: sequence + 1 });
+      }
+    }
+  }, 20_000);
+
+  it("distinguishes missing delivery, external result, and reconciliation work", async () => {
+    const missingResult = await createBoundRepairControlFixture("run_readiness_missing_result");
+    roots.push(missingResult.workspace);
+    await unlink(join(
+      missingResult.runRoot,
+      "repair-result",
+      `${missingResult.result.meta.resultRecordId}.json`
+    ));
+    await unlink(join(
+      missingResult.runRoot,
+      "repair-result",
+      `${missingResult.result.meta.resultRecordId}.meta.json`
+    ));
+    await initializeRecordedFixture(missingResult);
+    await advanceTimes(missingResult.runRoot, missingResult.runId, 3);
+    expect(await observeRepairControlReadiness({
+      runRoot: missingResult.runRoot,
+      runId: missingResult.runId
+    })).toMatchObject({
+      currentStateKind: "waiting_for_result",
+      readinessKind: "waiting_external",
+      nextControlKind: "wait",
+      intentKind: "wait_for_result",
+      requiredCanonicalIdentity: {
+        kind: "repair_result",
+        deliveryId: missingResult.delivery.deliveryId,
+        repairPacketId: missingResult.repair.repairPacketId,
+        roundNumber: 1
+      }
+    });
+
+    const missingReconciliation = await createBoundRepairControlFixture(
+      "run_readiness_missing_reconciliation"
+    );
+    roots.push(missingReconciliation.workspace);
+    await initializeRecordedFixture(missingReconciliation);
+    await advanceTimes(missingReconciliation.runRoot, missingReconciliation.runId, 4);
+    expect(await observeRepairControlReadiness({
+      runRoot: missingReconciliation.runRoot,
+      runId: missingReconciliation.runId
+    })).toMatchObject({
+      currentStateKind: "reconciliation_required",
+      readinessKind: "execute_ready",
+      nextControlKind: "execute",
+      intentKind: "reconcile_result",
+      requiredCanonicalIdentity: {
+        kind: "reconciliation",
+        repairResultRecordId: missingReconciliation.result.meta.resultRecordId
+      }
+    });
+  }, 20_000);
+
+  it("projects missing and settled repair delivery states without consuming delivery", async () => {
+    const missing = await createBoundRepairControlFixture("run_readiness_missing_delivery");
+    roots.push(missing.workspace);
+    await rm(join(missing.runRoot, "delivery", missing.delivery.deliveryId), {
+      recursive: true,
+      force: true
+    });
+    await initializeRecordedFixture(missing);
+    await advanceTimes(missing.runRoot, missing.runId, 2);
+    expect(await observeRepairControlReadiness({
+      runRoot: missing.runRoot,
+      runId: missing.runId
+    })).toMatchObject({
+      currentStateKind: "delivery_ready",
+      readinessKind: "execute_ready",
+      nextControlKind: "execute",
+      intentKind: "send_repair",
+      requiredCanonicalIdentity: {
+        kind: "repair_delivery",
+        repairPacketId: missing.repair.repairPacketId
+      }
+    });
+
+    for (const outcome of ["sent", "failed", "unknown", "partially_persisted"] as const) {
+      const fixture = await createBoundRepairControlFixture(`run_readiness_delivery_${outcome}`);
+      roots.push(fixture.workspace);
+      const resultPath = join(
+        fixture.runRoot,
+        "delivery",
+        fixture.delivery.deliveryId,
+        "result.json"
+      );
+      if (outcome !== "sent") await unlink(resultPath);
+      if (outcome === "failed") {
+        expect(await completeDeliveryAttempt({
+          runRoot: fixture.runRoot,
+          attempt: fixture.delivery,
+          status: "failed",
+          errorCode: "child_input_closed",
+          completedAt: "2026-07-12T00:02:03.000Z"
+        })).toMatchObject({ status: "ok" });
+      }
+      if (outcome === "partially_persisted") {
+        await writeFile(resultPath, "{\"status\":", "utf8");
+      }
+      await initializeRecordedFixture(fixture);
+      await advanceTimes(fixture.runRoot, fixture.runId, 2);
+      const decision = await deriveRepairControlDecisionAt(
+        { runRoot: fixture.runRoot, runId: fixture.runId },
+        "2026-07-12T04:00:03.000Z"
+      );
+      expect(decision).toMatchObject({
+        readinessKind: "advance_ready",
+        nextControlKind: "advance",
+        event: {
+          type: "delivery_settled",
+          outcome: outcome === "sent" ? "succeeded" : outcome
+        }
+      });
+      if (outcome === "partially_persisted") {
+        const advanced = await advanceRepairControlAt(
+          { runRoot: fixture.runRoot, runId: fixture.runId },
+          "2026-07-12T04:00:03.000Z"
+        );
+        expect(advanced).toMatchObject({
+          status: "committed",
+          committedSequence: 3,
+          previousStateKind: "delivery_ready",
+          nextStateKind: "stopped"
+        });
+      }
+    }
+  }, 30_000);
+
+  it("uses later-round approval history and never makes approval executable", async () => {
+    const fixture = await createActiveSecondRoundRepairControlLoop("run_readiness_approval", {
+      ...policy,
+      approvalBoundary: "before_repair"
+    });
+    roots.push(fixture.workspace);
+
+    const beforeRequest = await deriveRepairControlDecisionAt(
+      { runRoot: fixture.runRoot, runId: fixture.runId },
+      "2026-07-12T04:00:20.000Z"
+    );
+    expect(beforeRequest).toMatchObject({
+      readinessKind: "advance_ready",
+      nextControlKind: "advance",
+      intentKind: "request_approval",
+      event: { type: "approval_requested", boundary: "before_repair" }
+    });
+    expect(await advanceRepairControlAt(
+      { runRoot: fixture.runRoot, runId: fixture.runId },
+      "2026-07-12T04:00:20.000Z"
+    )).toMatchObject({ status: "committed", nextStateKind: "approval_required" });
+    expect(await deriveRepairControlDecisionAt(
+      { runRoot: fixture.runRoot, runId: fixture.runId },
+      "2026-07-19T04:00:00.000Z"
+    )).toMatchObject({
+      readinessKind: "advance_ready",
+      nextControlKind: "advance",
+      intentKind: null,
+      event: { type: "elapsed_limit_reached" }
+    });
+    expect(await observeRepairControlReadiness({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId
+    })).toMatchObject({
+      readinessKind: "approval_required",
+      nextControlKind: "approve",
+      intentKind: "request_approval",
+      executionPerformed: false
+    });
+    expect(await approveRepairControlAt(
+      { runRoot: fixture.runRoot, runId: fixture.runId },
+      "2026-07-12T04:00:21.000Z"
+    )).toMatchObject({ status: "committed", nextStateKind: "needs_repair" });
+    expect(await observeRepairControlReadiness({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId
+    })).toMatchObject({
+      readinessKind: "execute_ready",
+      nextControlKind: "execute",
+      intentKind: "prepare_repair"
+    });
+  }, 20_000);
+
+  it("preserves the first-round before-repair approval transition", async () => {
+    const fixture = await createInitializedRepairControlLoop("run_readiness_first_approval", {
+      ...policy,
+      approvalBoundary: "before_repair"
+    });
+    roots.push(fixture.workspace);
+    expect(await observeRepairControlReadiness({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId
+    })).toMatchObject({
+      currentStateKind: "initialized",
+      readinessKind: "advance_ready",
+      nextControlKind: "advance",
+      intentKind: null
+    });
+    expect(await advanceRepairControlAt(
+      { runRoot: fixture.runRoot, runId: fixture.runId },
+      "2026-07-12T04:00:01.000Z"
+    )).toMatchObject({
+      status: "committed",
+      previousStateKind: "initialized",
+      nextStateKind: "approval_required"
+    });
+    expect(await observeRepairControlReadiness({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId
+    })).toMatchObject({
+      readinessKind: "approval_required",
+      nextControlKind: "approve",
+      intentKind: "request_approval"
+    });
+  });
+
+  it("gives the elapsed boundary priority and keeps stop terminal without pending intent", async () => {
+    const fixture = await createInitializedRepairControlLoop("run_readiness_elapsed", {
+      ...policy,
+      maximumElapsedMs: 1
+    });
+    roots.push(fixture.workspace);
+    const elapsed = await deriveRepairControlDecisionAt(
+      { runRoot: fixture.runRoot, runId: fixture.runId },
+      "2026-07-12T04:00:01.000Z"
+    );
+    expect(elapsed).toMatchObject({
+      readinessKind: "advance_ready",
+      nextControlKind: "advance",
+      intentKind: null,
+      event: { type: "elapsed_limit_reached" }
+    });
+
+    const stopped = await createInitializedRepairControlLoop("run_readiness_stopped", policy);
+    roots.push(stopped.workspace);
+    expect(await stopRepairControlAt(
+      { runRoot: stopped.runRoot, runId: stopped.runId },
+      "2026-07-12T04:00:01.000Z"
+    )).toMatchObject({ status: "committed", nextStateKind: "stopped" });
+    expect(await observeRepairControlReadiness({
+      runRoot: stopped.runRoot,
+      runId: stopped.runId
+    })).toMatchObject({
+      currentStateKind: "stopped",
+      readinessKind: "terminal",
+      nextControlKind: "none",
+      intentKind: null,
+      requiredCanonicalIdentity: null
+    });
+  });
+
+  it("projects a completion candidate as terminal process metadata", async () => {
+    const fixture = await createBoundRepairControlFixture("run_readiness_completion_candidate");
+    roots.push(fixture.workspace);
+    const reconciliation = await reconcileRepairResult({
+      runRoot: fixture.runRoot,
+      workspaceRoot: fixture.workspace,
+      runId: fixture.runId,
+      resultRecordId: fixture.result.meta.resultRecordId,
+      taskManifestHash: "a".repeat(64),
+      allowlist: {
+        commands: ["check_a", "check_b"].map((commandId) => ({
+          commandId,
+          argv: ["node", "-e", "process.exit(0)"]
+        }))
+      },
+      requiredEvidenceIds: ["check_a", "check_b"]
+    });
+    expect(reconciliation).toMatchObject({
+      status: "ok",
+      record: { status: "accepted_for_next_decision" }
+    });
+    await initializeRecordedFixture(fixture);
+    await advanceTimes(fixture.runRoot, fixture.runId, 5);
+
+    expect(await observeRepairControlReadiness({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId
+    })).toMatchObject({
+      currentStateKind: "completion_candidate",
+      readinessKind: "terminal",
+      nextControlKind: "none",
+      intentKind: null,
+      mutationPerformed: false,
+      executionPerformed: false,
+      proofEvidence: false,
+      proofTruth: false,
+      finalizationAllowed: false
+    });
+  }, 20_000);
+
+  it("fails closed for a partial canonical result instead of waiting", async () => {
+    const fixture = await createBoundRepairControlFixture("run_readiness_partial_result");
+    roots.push(fixture.workspace);
+    await initializeRecordedFixture(fixture);
+    await advanceTimes(fixture.runRoot, fixture.runId, 3);
+    await unlink(join(
+      fixture.runRoot,
+      "repair-result",
+      `${fixture.result.meta.resultRecordId}.meta.json`
+    ));
+
+    expect(await observeRepairControlReadiness({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId
+    })).toMatchObject({
+      status: "failed",
+      readinessKind: "failed",
+      nextControlKind: "none",
+      mutationPerformed: false,
+      executionPerformed: false
+    });
+  }, 20_000);
+
+  it("fails closed when multiple repair packets bind to the active Gate", async () => {
+    const fixture = await createInitializedRepairControlLoop("run_readiness_ambiguous_repair", policy);
+    roots.push(fixture.workspace);
+    expect(await advanceRepairControlAt(
+      { runRoot: fixture.runRoot, runId: fixture.runId },
+      "2026-07-12T04:00:01.000Z"
+    )).toMatchObject({ status: "committed", nextStateKind: "needs_repair" });
+    for (let index = 0; index < 2; index += 1) {
+      expect(await buildAndStoreRepairFromLatestGate({
+        runId: fixture.runId,
+        runRoot: fixture.runRoot,
+        workspaceRoot: fixture.workspace
+      })).toMatchObject({ status: "ok" });
+    }
+
+    expect(await observeRepairControlReadiness({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId
+    })).toMatchObject({
+      status: "failed",
+      readinessKind: "failed",
+      nextControlKind: "none",
+      reason: "repair_packet_binding_ambiguous",
+      mutationPerformed: false,
+      executionPerformed: false
+    });
+  });
+
+  it("fails closed when an active repair packet coexists with an unrelated packet", async () => {
+    const fixture = await createInitializedRepairControlLoop("run_readiness_conflicting_repair", policy);
+    roots.push(fixture.workspace);
+    expect(await advanceRepairControlAt(
+      { runRoot: fixture.runRoot, runId: fixture.runId },
+      "2026-07-12T04:00:01.000Z"
+    )).toMatchObject({ status: "committed", nextStateKind: "needs_repair" });
+    expect(await buildAndStoreRepairFromLatestGate({
+      runId: fixture.runId,
+      runRoot: fixture.runRoot,
+      workspaceRoot: fixture.workspace
+    })).toMatchObject({ status: "ok" });
+    await createEquivalentGateDecision({
+      workspace: fixture.workspace,
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      gateId: "gate_readiness_conflicting_repair"
+    });
+    expect(await buildAndStoreRepairFromLatestGate({
+      runId: fixture.runId,
+      runRoot: fixture.runRoot,
+      workspaceRoot: fixture.workspace
+    })).toMatchObject({ status: "ok" });
+
+    expect(await observeRepairControlReadiness({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId
+    })).toMatchObject({
+      status: "failed",
+      readinessKind: "failed",
+      nextControlKind: "none",
+      reason: "repair_packet_binding_invalid"
+    });
+  });
+
+  it("uses the same internal candidate event for observation and advancement", async () => {
+    const fixture = await createInitializedRepairControlLoop("run_readiness_parity", policy);
+    roots.push(fixture.workspace);
+    const decision = await deriveRepairControlDecisionAt(
+      { runRoot: fixture.runRoot, runId: fixture.runId },
+      "2026-07-12T04:00:01.000Z"
+    );
+    expect(decision).toMatchObject({
+      readinessKind: "advance_ready",
+      event: { type: "loop_started" }
+    });
+
+    const advanced = await advanceRepairControlAt(
+      { runRoot: fixture.runRoot, runId: fixture.runId },
+      "2026-07-12T04:00:01.000Z"
+    );
+    expect(advanced).toMatchObject({ status: "committed", committedSequence: 1 });
+    const restored = await restoreRepairControlLoop({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      loopId: fixture.definition.loopId
+    });
+    expect(restored).toMatchObject({
+      status: "ok",
+      restored: { transitions: [{ event: decision.event }] }
+    });
+  });
+
+  it("fails closed when the committed snapshot changes after candidate selection", async () => {
+    const fixture = await createInitializedRepairControlLoop("run_readiness_snapshot_change", policy);
+    roots.push(fixture.workspace);
+
+    const decision = await deriveRepairControlDecisionAt(
+      { runRoot: fixture.runRoot, runId: fixture.runId },
+      "2026-07-12T04:00:01.000Z",
+      {
+        onBoundary: async () => {
+          expect(await stopRepairControlAt(
+            { runRoot: fixture.runRoot, runId: fixture.runId },
+            "2026-07-12T04:00:01.000Z"
+          )).toMatchObject({ status: "committed", committedSequence: 1 });
+        }
+      }
+    );
+
+    expect(decision).toMatchObject({
+      status: "failed",
+      readinessKind: "failed",
+      reason: "repair_control_snapshot_changed",
+      event: null
+    });
+  });
+});

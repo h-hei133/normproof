@@ -82,6 +82,7 @@ describe("unknown delivery child-input quarantine", () => {
       raw: "/np status"
     });
     expect(status.messages[0]).toContain("childInputQuarantined=true");
+    expect(status.messages[0]).toContain("repairControlReadinessKind=none");
     expect(status.shouldStopInput).toBe(false);
 
     const exit = await handleControlCommand(quarantined, {

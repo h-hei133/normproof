@@ -11,6 +11,8 @@ describe("repair control stable facade", () => {
     expect(Object.keys(repairControl).sort()).toEqual([
       "advanceRepairControl",
       "approveRepairControl",
+      "observeRepairControlLoop",
+      "observeRepairControlReadiness",
       "startRepairControl",
       "stopRepairControl",
       "validateRepairControlPolicy"
@@ -72,10 +74,11 @@ describe("repair control stable facade", () => {
 
   it("keeps advancement entry exports pure and stable operation time internal", async () => {
     const root = join(process.cwd(), "src", "runtime", "repair-control");
-    const [entry, start, advance, stable] = await Promise.all([
+    const [entry, start, advance, readiness, stable] = await Promise.all([
       readFile(join(root, "advancement", "index.ts"), "utf8"),
       readFile(join(root, "advancement", "start.ts"), "utf8"),
       readFile(join(root, "advancement", "advance.ts"), "utf8"),
+      readFile(join(root, "readiness", "index.ts"), "utf8"),
       readFile(join(root, "index.ts"), "utf8")
     ]);
     expect(entry).not.toMatch(/^(?:import|const|let|function|type|interface)\b/m);
@@ -83,6 +86,7 @@ describe("repair control stable facade", () => {
     expect(entry).not.toContain("createdAt");
     expect(start).not.toContain('from "./index.js"');
     expect(advance).not.toContain('from "./index.js"');
+    expect(readiness).not.toMatch(/export\s+(?:async\s+)?function\s+\w+At\b/);
     expect(stable).not.toContain("RepairControlAt");
   });
 

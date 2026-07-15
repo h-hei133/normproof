@@ -144,6 +144,7 @@ async function restoreRepairControlLoopInternal(input: {
   const roundFiles = await readDirectoryFiles(input.runRoot, roundDirectory);
   if (roundFiles.status !== "ok") return roundFiles;
   const rounds: RepairControlRoundRecord[] = [];
+  const deferredRoundBindingIds = new Set<string>();
   for (const name of roundFiles.files) {
     const path = resolveContainedRecordPath(roundDirectory, name);
     const read = await readContainedValidatedJsonFile(
@@ -166,7 +167,13 @@ async function restoreRepairControlLoopInternal(input: {
       };
     }
     const binding = await validateRoundBindings({ runRoot: input.runRoot, record: read.value });
-    if (binding.status !== "ok") return binding;
+    if (binding.status !== "ok") {
+      if (read.value.deliveryId !== null && binding.reason === "delivery_record_invalid") {
+        deferredRoundBindingIds.add(read.value.roundStorageId);
+      } else {
+        return binding;
+      }
+    }
     rounds.push(read.value);
   }
   rounds.sort((a, b) => a.roundNumber - b.roundNumber);
@@ -360,6 +367,22 @@ async function restoreRepairControlLoopInternal(input: {
       reason: "round_reachability_invalid",
       message: "durable round fields must be justified by committed transition history"
     };
+  }
+  for (const round of rounds) {
+    if (!deferredRoundBindingIds.has(round.roundStorageId)) continue;
+    const deliveryTransition = transitions.find(
+      (transition) =>
+        transition.previousState.roundStorageId === round.roundStorageId
+        && transition.event.type === "delivery_settled"
+    );
+    const binding = await validateRoundBindings({
+      runRoot: input.runRoot,
+      record: round,
+      ...(deliveryTransition?.event.type === "delivery_settled"
+        ? { deliveryOutcome: deliveryTransition.event.outcome }
+        : {})
+    });
+    if (binding.status !== "ok") return binding;
   }
   const finalTransition = transitions.at(-1) ?? null;
   if (

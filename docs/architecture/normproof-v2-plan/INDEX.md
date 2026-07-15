@@ -24,5 +24,7 @@ The previous package spread one direction across many documents and a long versi
 package keeps the stable product decision and points implementation status to
 `06-development-plan.md`, the current implementation map, and the runbook. The completed line is
 the terminal supervisor with checkpoint, bounded verification, gate evaluation, repair storage,
-explicit task and repair delivery, and settled shutdown. Repair result intake and single
-reconciliation are next; automatic repair and final proof remain outside the current boundary.
+explicit task and repair delivery, repair result intake, single reconciliation, bounded repair
+control, manual generation-bound advancement, and deterministic intent fulfilment and execution
+readiness. Controlled execution is next; automatic advancement and final proof remain outside the
+current boundary.

@@ -163,7 +163,9 @@ describe("internal supervisor usage surface", () => {
     expect(runbook).toMatch(/`\/np stop`\s+stops only the repair-control loop/);
     expect(runbook).toMatch(/`\/np exit`\s+exits the Supervisor session/);
     for (const document of [readme, runbook, supervisor, plan]) {
-      expect(document).toContain("Durable intent settlement, controlled intent execution, and automatic advancement remain unimplemented");
+      expect(document).toContain("Controlled intent execution");
+      expect(document).toContain("automatic advancement remain unimplemented");
+      expect(document).toContain("readiness");
     }
   });
 

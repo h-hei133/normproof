@@ -1,303 +1,400 @@
-# Manual Supervisor Advancement
+# Repair Control Intent Readiness
 
 ## Objective
 
-Complete explicit operator-controlled repair-control advancement through the existing Supervisor.
+Implement deterministic, read-only repair-control intent fulfilment and execution readiness.
 
-First correct the delivery classification defect where an existing task delivery can be mistaken for an invalid repair delivery. Then add four commands:
+Readiness must be derived from the existing committed transition history, restored state, immutable policy, and action-specific canonical records. It must describe whether the current loop should advance, requires one controlled action, is waiting for an external result, requires approval, is terminal, or is invalid.
 
-- /np start
-- /np next
-- /np approve
-- /np stop
+The next generation-bound transition remains the only durable accounting of an action outcome.
 
-Each command may initialize or commit at most one durable generation. Reuse the accepted runtime advancement operations, ownership checks, serialized control pipeline, shared durable finalizer, canonical projector, and existing failure semantics.
+Do not add an intent settlement store, settlement record, settlement identity, settlement command, durable head, lock, admission path, transaction path, or additional repair-control mutation.
 
-Action intents must remain visible but unexecuted.
+Do not execute action intents in this task.
 
-## Delivery classification correction
+## Planning document alignment
 
-In repair-control advancement, binding checks for a missing active repair delivery must inspect repair deliveries only.
+Before changing runtime behavior, align the active planning documents with current executable truth.
 
-Task deliveries must not affect repair-control delivery readiness.
+Update only the current planning material required to state:
 
-Add a regression test proving:
+- repair-result intake and single reconciliation are complete;
+- the bounded repair-control foundation is complete;
+- manual generation-bound Supervisor advancement is complete;
+- automatic bounded repair orchestration remains incomplete;
+- the next planned capability is deterministic intent fulfilment and execution readiness;
+- controlled intent execution, automatic advancement, and completion-claim intake remain planned.
 
-1. a canonical task delivery already exists;
-2. repair-control reaches delivery_ready;
-3. no delivery exists for the active repair packet;
-4. advancement returns not_ready with delivery_attempt_missing;
-5. the committed sequence remains unchanged;
-6. after the active repair delivery is stored, the next advancement consumes it normally.
+Update:
 
-Keep the existing behavior for repair deliveries bound to an unrelated active identity: those remain fail-closed binding errors.
+- docs/architecture/normproof-v2-plan/INDEX.md
+- docs/architecture/normproof-v2-plan/02-v2-capabilities.md
+- docs/architecture/normproof-v2-plan/06-development-plan.md
+- docs/architecture/normproof-v2-reuse-learning-handbook/current-v2-mapping/README.md
 
-Do not change delivery record formats, storage, ordering, validation, or packet delivery behavior.
+Keep the compact product table as the only active numbered product line.
 
-## Adapter structure
+Do not change permanent reuse knowledge, compatibility records, archives, releases, research, or dogfood observations merely to rewrite historical status.
+
+Mark this capability complete in the compact product table only after its full implementation and acceptance checks pass.
+
+## Runtime structure
 
 Create only:
 
-src/adapters/cli-supervisor/repair-control/action.ts
-src/adapters/cli-supervisor/repair-control/output.ts
+src/runtime/repair-control/readiness/index.ts
+src/runtime/repair-control/readiness/derive.ts
 
-Do not add more production files for this capability.
+Do not add files directly under src/runtime/repair-control.
 
-action.ts owns command recognition and calls only the stable repair-control entry.
+Responsibilities:
 
-output.ts owns bounded human-readable rendering of repair-control operation results.
+- derive.ts owns the internal shared canonical decision used by both readiness observation and advancement;
+- index.ts owns the stable read-only operation, bounded public types, and safe result projection.
 
-Do not create another command dispatcher, finalizer, session projection, ownership system, or output framework.
+Keep index.ts as a narrow public entry without unrelated orchestration.
 
-## Command shapes
+Expose through the stable repair-control entry:
 
-Support exactly:
+- observeRepairControlReadiness
+- RepairControlReadinessResult
+- bounded supporting types required by callers
 
-- /np start
-- /np next
-- /np approve
-- /np stop
+Reuse the existing RepairControlOperationInput rather than adding another run input shape.
 
-Each command accepts no additional argument.
+Do not expose:
 
-Malformed forms must be rejected before any runtime operation or durable mutation.
-
-The commands must never be forwarded to the child.
-
-### /np start
-
-Call startRepairControl with:
-
-- the current run root;
-- the current run id;
-- the validated immutable repair-control policy supplied through the existing Supervisor options.
-
-Do not accept a Gate identifier, policy field, timestamp, or other operator input.
-
-When no policy is configured, return a bounded not-configured failure with zero mutation.
-
-A successful start creates only the existing sequence-zero loop generation.
-
-An existing, ambiguous, invalid, unsuitable, raced, or recovery-required loop remains fail closed.
-
-### /np next
-
-Call advanceRepairControl once.
-
-The command may commit no more than one transition.
-
-Handle results as follows:
-
-- committed: report the one committed generation and emitted intent kinds;
-- not_ready: report the missing canonical prerequisite and no mutation;
-- approval_required: report that explicit /np approve is required and no mutation;
-- terminal: report the immutable terminal state and no mutation;
-- failed: report the structured failure and mutation, release, and recovery facts.
-
-Do not automatically call repair creation, packet delivery, result intake, reconciliation, approval, stop, or another advancement.
-
-### /np approve
-
-Call approveRepairControl once.
-
-It is valid only for an approval pause.
-
-It commits at most the approval generation. It must not also prepare repair or settle delivery.
-
-The existing elapsed-limit priority remains authoritative.
-
-### /np stop
-
-Call stopRepairControl once.
-
-It stops only the repair-control loop.
-
-It must not:
-
-- close child stdin;
-- terminate the child;
-- stop Supervisor input;
-- mark the session as exiting;
-- invoke shutdown behavior.
-
-The existing /np exit command remains the only explicit Supervisor session exit command.
-
-## Stable authority boundary
-
-The adapter may import repair-control runtime values and public result types only from:
-
-src/runtime/repair-control/index.ts
-
-It must not import advancement implementation modules or deterministic test seams.
-
-It must not construct or inspect:
-
-- workflow events;
-- internal states;
+- internal events;
+- full states;
 - transition records;
 - committed heads;
 - restoration results;
-- canonical record stores;
-- admission records;
-- transition or commit internals.
+- canonical process records;
+- internal deterministic time seams;
+- mutation or admission internals.
 
-The adapter must not supply operation timestamps.
+## Shared canonical decision
 
-Update repository guards to keep this boundary executable.
+Refactor the existing advancement implementation so readiness and advanceRepairControl use one internal canonical decision path.
 
-## Existing Supervisor pipeline
+The shared decision must:
 
-Integrate the commands through the current control path:
+1. perform the existing stable loop observation and restoration;
+2. preserve the restored committed generation and transition history;
+3. capture operation time once;
+4. apply the existing elapsed-time rule;
+5. inspect the current state and latest committed transition;
+6. load only the canonical records required by that state;
+7. return one internal decision.
 
-input classification
-→ run-mutation ownership confirmation
-→ executeControlAction
-→ handleControlCommand
-→ shared post-mutation finalizer
-→ durable projection refresh
-→ bounded output
+An internal decision may contain the exact existing RepairControlEvent required by advanceRepairControl, but that event must never cross the stable facade.
 
-Add all four commands to the existing run-mutation ownership classification.
+advanceRepairControl must consume this shared internal decision and preserve its existing behavior:
 
-Pass the existing validated repair-control policy from AttachSupervisorOptions into the repair-control action.
+- commit at most one generation;
+- use the restored expected head hash;
+- never retry a stale head;
+- preserve current mutation, release, and recovery semantics;
+- return no mutation for approval pauses, missing prerequisites, or terminal states.
 
-Extend the existing ControlActionResults and ControlCommandOptions instead of creating a separate settlement path.
+Do not maintain a second copy of canonical selection, approval-history, delivery classification, reconciliation, or elapsed-time logic.
 
-Use the existing shared finalizer for every recognized repair-control command result, including no-mutation and failure results, so the session projection is rebuilt from canonical stores.
+## Readiness model
 
-Map operation outcomes consistently:
+Use a closed readiness kind:
 
-- committed is succeeded;
-- not_ready, approval_required, and terminal are blocked;
-- failed with unknown mutation or required recovery is unknown;
-- other failed results are failed.
+- advance_ready
+- execute_ready
+- waiting_external
+- approval_required
+- terminal
+- failed
 
-Do not add local session repair-control authority. Durable projection remains the only source of session repair-control fields.
+Use a closed next-control kind:
 
-## Output
+- advance
+- execute
+- approve
+- wait
+- none
 
-Render only bounded fields that are present:
+The bounded public result may contain:
 
-- operation;
-- status;
-- reason;
-- message;
+- operation status;
+- reason and message;
 - loop identifier;
 - committed sequence;
-- previous state kind;
-- next state kind;
-- emitted intent kinds;
-- durable mutation;
-- release settlement;
-- recovery requirement;
+- current state kind;
+- readiness kind;
+- next-control kind;
+- relevant action-intent kind or null;
+- required canonical identity when safely bounded;
+- mutationPerformed false;
+- executionPerformed false;
 - proofEvidence false;
 - proofTruth false;
-- finalizationAllowed false;
-- executionPerformed false.
+- finalizationAllowed false.
 
-For approval_required, explicitly show nextControl=/np approve.
+Do not expose the internal candidate event or arbitrary canonical record objects.
 
-For not_ready, report the prerequisite without suggesting that it was executed.
+## Required readiness semantics
 
-For intent kinds, state that they are process guidance only and were not executed.
+### initialized
 
-Do not render raw state, events, transition records, committed heads, canonical records, or the full policy.
+Return advance_ready.
 
-## Safety and failure behavior
+The internal decision must be the existing loop_started event.
 
-Preserve current behavior for:
+Sequence-zero initialization has no prior transition intent and must not invent one.
 
-- session lease ownership failure before mutation;
-- child-input quarantine;
-- durable-state-invalid mutation blocking;
-- serialized control operation settlement;
-- projection refresh after success and failure;
-- projection failure preserving the last validated durable fields;
-- status and exit remaining available;
-- recovery-required and unknown mutation outcomes.
+### needs_repair
 
-A repair-control command must not write to child stdin even when its emitted intent is send_repair.
+Preserve the existing approval-history behavior.
 
-No command may write proof artifacts or claim proof, completion, verdict, ledger, evidence admission, or finalization.
+For an uncompleted later-round before-repair approval boundary:
 
-completion_candidate remains a non-proof process state.
+- return advance_ready;
+- the internal decision is approval_requested.
+
+After approval has been granted:
+
+- if a canonical repair packet bound to the active source Gate exists, return advance_ready;
+- if no such packet exists, return execute_ready with prepare_repair.
+
+Invalid, conflicting, ambiguous, or mismatched repair records return failed rather than execute_ready.
+
+### approval_required
+
+Return approval_required with next-control kind approve.
+
+Do not derive an executable approval action.
+
+Do not mutate or execute anything.
+
+### delivery_ready
+
+Inspect repair deliveries only.
+
+If no delivery exists for the active repair packet:
+
+- return execute_ready with send_repair.
+
+If a canonical active repair delivery exists:
+
+- return advance_ready;
+- preserve the exact existing sent, failed, unknown, or partially-persisted outcome for the internal delivery_settled event.
+
+Existing task deliveries must not affect this decision.
+
+A repair delivery bound to an unrelated active identity remains a fail-closed error.
+
+### waiting_for_result
+
+If the exact accepted RepairResult bound to the active delivery, repair packet, and round exists:
+
+- return advance_ready.
+
+If no such result exists:
+
+- return waiting_external with wait_for_result.
+
+Invalid, partial, conflicting, cross-delivery, cross-packet, or cross-round result data returns failed rather than waiting_external.
+
+Do not poll or inspect ordinary child text.
+
+### reconciliation_required
+
+If the exact reconciliation bound to the current RepairResult exists:
+
+- return advance_ready.
+
+If it is genuinely absent:
+
+- return execute_ready with reconcile_result.
+
+Invalid, partial, conflicting, or mismatched reconciliation data returns failed.
+
+Reuse the existing reconciliation outcome, trusted Gate, verification-duration, semantic equivalence, progress, and round-binding calculations.
+
+### completion_candidate
+
+Return terminal with next-control kind none.
+
+Do not describe completion_candidate as proof, completion proof, evidence admission, verdict, ledger, or finalization permission.
+
+### stopped
+
+Return terminal with next-control kind none.
+
+A stop intent recorded by the terminal transition is already part of that committed transition. It must not be described as pending or executable.
+
+### elapsed boundary
+
+When the existing elapsed boundary has been reached in a non-terminal state:
+
+- return advance_ready;
+- the internal decision must be elapsed_limit_reached.
+
+Do not execute another action first.
+
+## Supervisor projection
+
+Extend the existing durable Supervisor projection with a bounded repair-control readiness summary.
+
+Reuse the existing status, restoration, finalizer, and projection ownership. Do not add another session state or projector.
+
+The projected summary may contain:
+
+- readiness kind;
+- next-control kind;
+- relevant intent kind;
+- reason;
+- committed sequence.
+
+It must remain derived process metadata.
+
+After every existing run mutation, the shared finalizer must refresh the readiness projection from canonical durable records.
+
+The readiness summary must also be available through /np status.
+
+Do not add a new Supervisor command in this task.
+
+Status must remain usable when child input is quarantined. Invalid durable repair-control data must remain fail closed and must not be converted into an actionable readiness result.
+
+## Authority boundaries
+
+The existing authority chain remains:
+
+canonical action record
+→ canonical event derivation
+→ generation-bound transition
+→ committed head
+
+Readiness is a read-only projection of this chain.
+
+It must not become:
+
+- workflow truth;
+- proof evidence;
+- proof truth;
+- a substitute for a transition;
+- an execution receipt;
+- a completion claim;
+- a finalization decision.
+
+Adapters must import the stable readiness operation and safe types only from the repair-control root entry.
+
+Adapters must not import readiness/derive.ts, advancement implementation modules, internal time seams, events, states, transition records, restoration, committed heads, stores, bindings, or admission internals.
+
+Update executable repository guards accordingly.
 
 ## Tests
 
-Add focused adapter and Supervisor coverage for:
+Add focused runtime coverage for:
 
-- all four exact command shapes;
-- extra and missing arguments rejected with zero mutation;
-- commands never forwarded to the child;
-- ownership confirmation for all four commands;
-- policy passed only to start;
-- start without configured policy;
-- successful sequence-zero initialization;
-- duplicate and raced start behavior;
-- next committing exactly one generation;
-- repeated next calls consuming no more than one generation each;
-- next at approval pause returning zero mutation;
-- approve committing one generation;
-- approve outside an approval pause failing without mutation;
-- stop from active states;
-- stop not exiting or terminating the child;
-- terminal results remaining immutable;
-- quarantine blocking all four commands;
-- durable-state-invalid blocking all four commands;
-- successful finalizer projection refresh;
-- finalizer failure preserving the last validated projection and blocking later mutation;
-- status and exit remaining available after failure;
-- emitted intents never causing packet creation, child writes, result intake, reconciliation, or another advancement;
-- adapters not importing internal advancement modules or time seams;
-- the task-delivery regression described above;
-- all proof and finalization facts remaining false.
+- sequence-zero initialized readiness;
+- every non-terminal and terminal state;
+- elapsed-limit priority;
+- first-round and later-round approval history;
+- before-delivery approval behavior;
+- missing repair packet producing execute_ready;
+- existing bound repair packet producing advance_ready;
+- task delivery being ignored;
+- missing repair delivery producing execute_ready;
+- sent, failed, unknown, and partially-persisted repair deliveries producing advance_ready;
+- missing RepairResult producing waiting_external;
+- accepted bound RepairResult producing advance_ready;
+- missing reconciliation producing execute_ready;
+- bound reconciliation producing advance_ready;
+- invalid, partial, ambiguous, conflicting, and mismatched canonical records producing failed;
+- completion_candidate and stopped producing terminal;
+- stop intent never appearing as pending or executable;
+- readiness observation performing no durable mutation;
+- committed head, sequence, transitions, and rounds remaining byte-identical after observation;
+- deterministic repeated readiness;
+- concurrent snapshot changes failing closed;
+- readiness and advance using the same internal candidate event;
+- advance behavior and one-generation semantics remaining unchanged.
 
-Reuse existing Supervisor helpers, ownership fixtures, durable projector fixtures, repair-control runtime fixtures, child-process doubles, and output assertions.
+Add focused Supervisor coverage for:
 
-Add no parallel test harness.
+- /np status rendering the bounded readiness summary;
+- finalizer refresh after start, next, approve, repair, send, intake, reconcile, and stop;
+- execute-ready, advance-ready, waiting, approval, terminal, and failed projections;
+- quarantine preserving status availability;
+- invalid durable state blocking mutation while status remains available;
+- no child input caused by readiness;
+- no new command recognition;
+- no proof or finalization claim.
 
-## Documentation and structure
+Reuse existing repair-control fixtures, lifecycle builders, canonical stores, Supervisor helpers, finalizer fixtures, and projection assertions.
 
-Update current documentation to include:
+Do not create another test harness.
 
-- /np start;
-- /np next;
-- /np approve;
-- /np stop;
-- one committed generation per command;
-- the distinction between /np stop and /np exit;
-- canonical prerequisite handling;
-- approval pauses;
-- unexecuted action intents;
-- immutable manifest policy;
-- non-proof completion candidates.
+## Documentation
 
-Update STRUCTURE.md for the two-file adapter responsibility directory.
+Update current documentation only after behavior is implemented.
 
-After the complete command path and acceptance tests pass, mark manual generation-bound Supervisor advancement completed in the existing compact product table.
+Document:
 
-Keep durable intent settlement, controlled intent execution, automatic advancement, completion claims, proof preview, and final proof unimplemented.
+- readiness is read-only;
+- canonical action records plus the next generation transition remain the durable accounting path;
+- readiness distinguishes advance, controlled action, external wait, approval, terminal, and failure;
+- no settlement store or settlement command exists;
+- no action intent is executed;
+- controlled execution and automatic advancement remain unimplemented.
 
-## Scope
+Update STRUCTURE.md for the readiness directory.
 
-Do not change:
+Do not lengthen the active numbered product line beyond the existing four planned capabilities.
 
-- repair-control states, events, intents, transitions, counters, or policy semantics;
-- canonical record formats or storage layout;
-- restoration, observation, admission, commit, or projection algorithms;
-- delivery behavior beyond the task-delivery classification correction;
-- existing command meanings;
-- package scripts, dependencies, or benchmark expectations.
+## Scope boundaries
 
-Do not introduce automatic retries, polling, background work, multi-generation commands, intent execution, another state machine, another store, another lock, another recovery system, or another projector.
+Do not add or modify:
+
+- repair-control state kinds;
+- event kinds;
+- intent kinds;
+- transition rules;
+- outcome semantics;
+- counter rules;
+- immutable policy fields or ceilings;
+- canonical process-record formats;
+- repair, delivery, RepairResult, or reconciliation storage;
+- committed-head format;
+- admission protocol;
+- generation commit behavior;
+- existing Supervisor command meanings;
+- child input behavior;
+- package scripts;
+- dependencies;
+- benchmark expectations;
+- proof contracts or proof artifact writers.
+
+Do not introduce:
+
+- a settlement store;
+- an execution store;
+- another state machine;
+- another head;
+- another lock;
+- another transaction or recovery system;
+- polling;
+- background work;
+- automatic retries;
+- controlled action execution;
+- automatic advancement;
+- completion claims;
+- proof preview;
+- final proof.
 
 ## Validation
 
 Run:
 
-- focused repair-control delivery regression tests;
-- focused repair-control adapter tests;
-- focused Supervisor ownership, command, finalizer, quarantine, and projection tests;
+- focused readiness runtime tests;
+- focused advancement parity and regression tests;
+- focused Supervisor status, finalizer, quarantine, and projection tests;
 - focused facade, repository-boundary, structure, and documentation tests;
 - npm run typecheck;
 - npm test;
@@ -308,18 +405,17 @@ Run:
 
 Audit the final diff and confirm:
 
-- task deliveries cannot affect repair delivery readiness;
-- every command initializes or commits at most one generation;
+- readiness and advancement share one canonical decision path;
+- readiness performs no durable mutation;
+- no settlement storage or command exists;
 - no action intent is executed;
-- no command writes child input;
-- /np stop does not exit the Supervisor;
-- all four commands require ownership;
+- no current command changes meaning;
+- terminal stop intent is not considered pending;
+- canonical invalid data cannot become execute-ready or waiting;
 - adapters retain no transition authority;
-- no internal time seam is imported;
-- the shared finalizer remains the only post-mutation path;
 - no proof artifact is written;
 - later capabilities remain absent.
 
 After pushing, inspect GitHub Actions and report the exact run identifier and result.
 
-GOAL.md may be committed. After every required check passes, commit and report modified files, corrected delivery behavior, command semantics, ownership and finalization coverage, validation results, remaining risks, and commit identifier.
+GOAL.md may be committed. After every required check passes, commit and report modified files, shared decision design, readiness semantics, projection behavior, validation results, remaining risks, and commit identifier.

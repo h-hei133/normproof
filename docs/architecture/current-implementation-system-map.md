@@ -192,11 +192,11 @@ proof truth artifacts.
 
 Supervisor integration uses one contained loop discovery, stable full-content admission/head/directory observation, the existing replay restoration path, and the shared durable process projector used by restoration and live finalization. Ambiguous, invalid, busy, recovery-required, snapshot-changed, or physically uncontained repair-control state fails before child spawn or after a run mutation. Repair-control fields in session and status remain projections of process records, not proof evidence or proof truth.
 
-Runtime start, advance, approval, and stop operations are accepted at the stable repair-control boundary and capture operation time internally. Each command initializes or commits at most one durable generation, returns action-intent kinds without executing them, and never creates completion claims or proof artifacts. Canonical prerequisites and approval pauses block without mutation. `/np stop` stops only the repair-control loop; `/np exit` remains the session shutdown command. `completion_candidate` remains a non-proof process state. Durable intent settlement, controlled intent execution, and automatic advancement remain unimplemented.
+Runtime start, advance, approval, stop, and readiness operations are accepted at the stable repair-control boundary and capture operation time internally. Readiness and advancement share one internal canonical decision over stable restoration, committed transition history, policy, elapsed time, and action-specific canonical records. Readiness is read-only and distinguishes advance, controlled action work, external wait, approval, terminal state, and failure. The Supervisor durable projector refreshes its bounded readiness summary after every run mutation and exposes it through `/np status`. Each command initializes or commits at most one durable generation, returns action-intent kinds without executing them, and never creates completion claims or proof artifacts. Canonical prerequisites and approval pauses block without mutation. `/np stop` stops only the repair-control loop; `/np exit` remains the session shutdown command. `completion_candidate` remains a non-proof process state. Canonical action records followed by the next generation-bound transition remain the durable accounting path; no separate durable intent record or command exists. Controlled intent execution and automatic advancement remain unimplemented.
 
 The supervisor does not implement:
 
-- durable intent settlement, controlled intent execution, or automatic bounded repair advancement;
+- controlled intent execution or automatic bounded repair advancement;
 - completion-claim intake;
 - evidence admission or self-directed execution;
 - proof preview as a terminal result;

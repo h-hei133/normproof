@@ -8,5 +8,19 @@ export type {
   RepairControlOperationInput,
   RepairControlOperationResult
 } from "./advancement/index.js";
+export { observeRepairControlReadiness } from "./readiness/index.js";
+export type {
+  RepairControlNextControlKind,
+  RepairControlReadinessIntentKind,
+  RepairControlReadinessKind,
+  RepairControlReadinessResult,
+  RepairControlReadinessSummary
+} from "./readiness/index.js";
+export { observeRepairControlLoop } from "./observation.js";
+export type {
+  RepairControlCounters,
+  RepairControlStateKind,
+  RepairControlStopReason
+} from "./model.js";
 export { validateRepairControlPolicy } from "./policy.js";
 export type { RepairControlPolicy } from "./policy.js";

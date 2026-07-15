@@ -515,7 +515,9 @@ async function deriveCurrentRoundReplacement(input: {
       repairPacketId: event.repairPacketId
     };
   } else if (event.type === "delivery_settled") {
-    const deliveries = await loadBoundDeliveryRecords(input.runRoot, input.current.runId);
+    const deliveries = await loadBoundDeliveryRecords(input.runRoot, input.current.runId, {
+      partiallyPersistedDeliveryId: event.deliveryId
+    });
     const delivery = deliveries.status === "ok" ? deliveries.records.find((entry) =>
       entry.attempt.deliveryId === event.deliveryId &&
       entry.attempt.packetType === "repair" &&
@@ -594,7 +596,11 @@ async function deriveCurrentRoundReplacement(input: {
   } catch (error) {
     return { status: "failed", reason: "round_record_invalid", message: String(error) };
   }
-  const binding = await validateRoundBindings({ runRoot: input.runRoot, record: replacement });
+  const binding = await validateRoundBindings({
+    runRoot: input.runRoot,
+    record: replacement,
+    ...(event.type === "delivery_settled" ? { deliveryOutcome: event.outcome } : {})
+  });
   return binding.status === "ok" ? replacement : binding;
 }
 

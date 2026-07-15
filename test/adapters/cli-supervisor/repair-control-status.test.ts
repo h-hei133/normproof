@@ -28,7 +28,12 @@ describe("repair-control supervisor status", () => {
       "repairControlStateKind=none",
       "repairControlStopReason=none",
       "repairControlCounters=none",
-      "repairControlPolicy=none"
+      "repairControlPolicy=none",
+      "repairControlReadinessKind=none",
+      "repairControlNextControlKind=none",
+      "repairControlIntentKind=none",
+      "repairControlReadinessReason=none",
+      "repairControlReadinessCommittedSequence=none"
     ]);
   });
 
@@ -41,6 +46,13 @@ describe("repair-control supervisor status", () => {
       repairControlCommittedSequence: 4,
       repairControlActiveRoundNumber: 2,
       repairControlStateKind: "waiting_for_result",
+      repairControlReadiness: {
+        readinessKind: "waiting_external",
+        nextControlKind: "wait",
+        intentKind: "wait_for_result",
+        reason: "repair_result_missing",
+        committedSequence: 4
+      },
       repairControlCounters: {
         roundsStarted: 2,
         verificationDurationMs: 12,
@@ -67,7 +79,12 @@ describe("repair-control supervisor status", () => {
         latestGateEquivalenceFingerprint: "a".repeat(64),
         latestSubstantiveProgressFingerprint: "b".repeat(64)
       })}`,
-      `repairControlPolicy=${JSON.stringify(policy)}`
+      `repairControlPolicy=${JSON.stringify(policy)}`,
+      "repairControlReadinessKind=waiting_external",
+      "repairControlNextControlKind=wait",
+      "repairControlIntentKind=wait_for_result",
+      "repairControlReadinessReason=repair_result_missing",
+      "repairControlReadinessCommittedSequence=4"
     ]);
     expect(activeStatus).not.toContain("prepare_repair");
     expect(activeStatus).not.toContain("send_repair");
@@ -80,6 +97,13 @@ describe("repair-control supervisor status", () => {
       repairControlActiveRoundNumber: 2,
       repairControlStateKind: "stopped",
       repairControlStopReason: "operator_stopped",
+      repairControlReadiness: {
+        readinessKind: "terminal",
+        nextControlKind: "none",
+        intentKind: null,
+        reason: "repair_control_terminal",
+        committedSequence: 5
+      },
       repairControlCounters: null,
       repairControlPolicy: policy
     });
@@ -92,7 +116,40 @@ describe("repair-control supervisor status", () => {
       "repairControlStateKind=stopped",
       "repairControlStopReason=operator_stopped",
       "repairControlCounters=none",
-      `repairControlPolicy=${JSON.stringify(policy)}`
+      `repairControlPolicy=${JSON.stringify(policy)}`,
+      "repairControlReadinessKind=terminal",
+      "repairControlNextControlKind=none",
+      "repairControlIntentKind=none",
+      "repairControlReadinessReason=repair_control_terminal",
+      "repairControlReadinessCommittedSequence=5"
     ]);
+  });
+
+  it.each([
+    ["advance_ready", "advance", null, "canonical_event_ready"],
+    ["execute_ready", "execute", "prepare_repair", "repair_packet_missing"],
+    ["approval_required", "approve", "request_approval", "approval_required"],
+    ["failed", "none", null, "repair_packet_binding_invalid"]
+  ] as const)("renders %s as bounded process metadata", (
+    readinessKind,
+    nextControlKind,
+    intentKind,
+    reason
+  ) => {
+    const status = renderStatus({
+      ...createSession({ agentCommand: ["agent"] }),
+      repairControlReadiness: {
+        readinessKind,
+        nextControlKind,
+        intentKind,
+        reason,
+        committedSequence: 2
+      }
+    });
+    expect(status).toContain(`repairControlReadinessKind=${readinessKind}`);
+    expect(status).toContain(`repairControlNextControlKind=${nextControlKind}`);
+    expect(status).toContain(`repairControlIntentKind=${intentKind ?? "none"}`);
+    expect(status).toContain(`repairControlReadinessReason=${reason}`);
+    expect(status).toContain("proofArtifactsWritten=false");
   });
 });

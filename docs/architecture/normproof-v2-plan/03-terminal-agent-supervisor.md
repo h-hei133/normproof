@@ -72,7 +72,9 @@ durable finalizer, and canonical session projection. Each command initializes or
 durable generation. Canonical prerequisites may block without mutation, and an approval pause requires
 explicit `/np approve`. `/np stop` affects only the repair-control loop; `/np exit` owns session shutdown.
 Action intents are process guidance only and are not executed. `completion_candidate` remains a non-proof
-process state. Durable intent settlement, controlled intent execution, and automatic advancement remain unimplemented.
+process state. Deterministic readiness is read-only, shares canonical decision derivation with
+advancement, and is refreshed in `/np status` after every run mutation. It adds no command and no
+separate durable intent record. Controlled intent execution and automatic advancement remain unimplemented.
 
 ## Session ownership and restoration
 
@@ -119,7 +121,7 @@ The current interface is line-oriented and pipe-based. It supports children that
 
 ## Unimplemented boundaries
 
-Durable intent settlement, controlled intent execution, and automatic advancement remain unimplemented.
+Controlled intent execution and automatic advancement remain unimplemented.
 Completion claim handling, evidence admission, proof preview, and final proof are not implemented.
 
 Internal supervisor lifecycle hardening is complete. Safe manual recovery requires positive absence checks for both the owner and child process; elapsed time alone is insufficient. Controlled packet delivery is complete and always user-initiated: every send confirms durable lease ownership including host match, delivery history is rebound to canonical packets, ownership cleanup waits for active control settlement, unknown delivery quarantines the current child to status and exit only, and child stdin has a lifecycle-level error observer that remains active through disposal until final settlement. Its settlement interval is finite and validated. Committed integration tests lock no-write-after-release behavior, and projection fixtures bind through real canonical delivery storage. Explicit task and repair packet delivery remains required. Repair result intake, single reconciliation, and manual generation-bound Supervisor advancement are implemented process-record capabilities. Session state, leases, delivery records, repair-control records, child output, and cleanup results are process records, not proof evidence or proof truth.

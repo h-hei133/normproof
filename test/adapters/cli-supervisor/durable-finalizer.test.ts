@@ -22,7 +22,16 @@ import {
 import {
   type RepairControlPolicy
 } from "../../../src/runtime/repair-control/policy.js";
-import { createInitializedRepairControlLoop } from "../../runtime/repair-control/fixture.js";
+import {
+  createEquivalentGateDecision,
+  createInitializedRepairControlLoop
+} from "../../runtime/repair-control/fixture.js";
+import { advanceRepairControlAt } from "../../../src/runtime/repair-control/advancement/advance.js";
+import { buildAndStoreRepairFromLatestGate } from "../../../src/runtime/agent-repair/repair-store.js";
+import {
+  beginDeliveryAttempt,
+  buildRepairProjection
+} from "../../../src/runtime/agent-delivery/index.js";
 
 function control(line: string) {
   const classified = classifyInputLine(line);
@@ -158,6 +167,12 @@ describe("durable finalizer and mutation block", () => {
       expect(result.session.repairControlStopReason, entry.name).toBeNull();
       expect(result.session.repairControlCounters, entry.name).toEqual(EMPTY_REPAIR_CONTROL_COUNTERS);
       expect(result.session.repairControlPolicy, entry.name).toEqual(repairControlPolicy);
+      expect(result.session.repairControlReadiness, entry.name).toMatchObject({
+        readinessKind: "advance_ready",
+        nextControlKind: "advance",
+        intentKind: null,
+        committedSequence: 0
+      });
       expect(result.session.repairControlAdmissionState, entry.name).toBe("absent");
       expect(result.session.repairControlRestorationStatus, entry.name).toBe("restored");
       expect(result.session.durableStateRestored, entry.name).toBe(false);
@@ -165,7 +180,7 @@ describe("durable finalizer and mutation block", () => {
       expect(result.session.mutationsBlocked, entry.name).toBe(false);
       expect(result.session.proofArtifactsWritten, entry.name).toBe(false);
     }
-  });
+  }, 20_000);
 
   it("maps repair control outcomes through the shared finalizer", async () => {
     const cases: Array<{
@@ -280,6 +295,307 @@ describe("durable finalizer and mutation block", () => {
     expect(exit.session.status).toBe("exiting");
   });
 
+  it("projects failed readiness and blocks mutation while status remains available", async () => {
+    const fixture = await createInitializedRepairControlLoop(
+      "run_failed_readiness_projection",
+      { ...repairControlPolicy, maximumElapsedMs: 604_800_000 }
+    );
+    roots.push(fixture.workspace);
+    expect(await advanceRepairControlAt(
+      { runRoot: fixture.runRoot, runId: fixture.runId },
+      "2026-07-12T04:00:01.000Z"
+    )).toMatchObject({ status: "committed", nextStateKind: "needs_repair" });
+    await createEquivalentGateDecision({
+      workspace: fixture.workspace,
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      gateId: "gate_failed_readiness_projection"
+    });
+    expect(await buildAndStoreRepairFromLatestGate({
+      runId: fixture.runId,
+      runRoot: fixture.runRoot,
+      workspaceRoot: fixture.workspace
+    })).toMatchObject({ status: "ok" });
+
+    const session = markAttached(createSession({
+      sessionId: "session_failed_readiness_projection",
+      runId: fixture.runId,
+      agentCommand: ["node", "echo.js"],
+      runRoot: fixture.runRoot
+    }));
+    const finalized = await handleControlCommand(session, control("/np checkpoint"), {
+      checkpointResult: {
+        status: "failed",
+        reason: "checkpoint_store_failed",
+        message: "checkpoint store failed",
+        proofEvidence: false
+      } as never
+    });
+
+    expect(finalized.session).toMatchObject({
+      durableStateValid: false,
+      mutationsBlocked: true,
+      repairControlReadiness: {
+        readinessKind: "failed",
+        nextControlKind: "none",
+        intentKind: null,
+        reason: "repair_packet_binding_invalid",
+        committedSequence: 1
+      },
+      proofArtifactsWritten: false
+    });
+    const status = await handleControlCommand(finalized.session, control("/np status"));
+    expect(status.messages.join("\n")).toContain("repairControlReadinessKind=failed");
+    expect(status.messages.join("\n")).toContain("mutationsBlocked=true");
+    expect(status.shouldStopInput).toBe(false);
+  }, 20_000);
+
+  it("clears stale actionable readiness when an earlier durable loader fails", async () => {
+    const session = {
+      ...(await sessionWithInvalidProjection("run_stale_readiness_clear")),
+      repairControlReadiness: {
+        readinessKind: "execute_ready" as const,
+        nextControlKind: "execute" as const,
+        intentKind: "prepare_repair" as const,
+        reason: "repair_packet_missing",
+        committedSequence: 1
+      }
+    };
+    const finalized = await handleControlCommand(session, control("/np checkpoint"), {
+      checkpointResult: {
+        status: "failed",
+        reason: "checkpoint_store_failed",
+        message: "checkpoint store failed",
+        proofEvidence: false
+      } as never
+    });
+
+    expect(finalized.session).toMatchObject({
+      repairControlReadiness: null,
+      durableStateValid: false,
+      mutationsBlocked: true,
+      proofArtifactsWritten: false
+    });
+    const status = await handleControlCommand(finalized.session, control("/np status"));
+    expect(status.messages.join("\n")).toContain("repairControlReadinessKind=none");
+    expect(status.shouldStopInput).toBe(false);
+  });
+
+  it("refreshes terminal readiness after a partially persisted repair delivery", async () => {
+    const fixture = await createInitializedRepairControlLoop(
+      "run_partial_readiness_projection",
+      { ...repairControlPolicy, maximumElapsedMs: 604_800_000 }
+    );
+    roots.push(fixture.workspace);
+    expect(await advanceRepairControlAt(
+      { runRoot: fixture.runRoot, runId: fixture.runId },
+      "2026-07-12T04:00:01.000Z"
+    )).toMatchObject({ status: "committed", nextStateKind: "needs_repair" });
+    const repair = await buildAndStoreRepairFromLatestGate({
+      runId: fixture.runId,
+      runRoot: fixture.runRoot,
+      workspaceRoot: fixture.workspace
+    });
+    if (repair.status !== "ok") throw new Error(repair.message);
+    expect(await advanceRepairControlAt(
+      { runRoot: fixture.runRoot, runId: fixture.runId },
+      "2026-07-12T04:00:02.000Z"
+    )).toMatchObject({ status: "committed", nextStateKind: "delivery_ready" });
+    const projection = buildRepairProjection(repair.packet);
+    if (projection.status !== "ok") throw new Error(projection.message);
+    const delivery = await beginDeliveryAttempt({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_partial_readiness_projection",
+      childProcessId: process.pid,
+      packetType: "repair",
+      packetId: projection.packetId,
+      packetHash: projection.packetHash,
+      projectionHash: projection.projectionHash,
+      projectionByteSize: projection.projectionByteSize,
+      deliveryId: "delivery_partial_readiness_projection",
+      attemptedAt: "2026-07-12T04:00:03.000Z"
+    });
+    if (delivery.status !== "ok") throw new Error(delivery.message);
+    await writeFile(delivery.resultPath, "{\"status\":", "utf8");
+    const advanced = await advanceRepairControlAt(
+      { runRoot: fixture.runRoot, runId: fixture.runId },
+      "2026-07-12T04:00:04.000Z"
+    );
+    expect(advanced).toMatchObject({
+      status: "committed",
+      committedSequence: 3,
+      nextStateKind: "stopped"
+    });
+
+    const session = markAttached(createSession({
+      sessionId: "session_partial_readiness_projection",
+      runId: fixture.runId,
+      agentCommand: ["node", "echo.js"],
+      runRoot: fixture.runRoot
+    }));
+    const finalized = await handleControlCommand(session, control("/np next"), {
+      repairControlActionResult: repairControlAction("next", advanced)
+    });
+    expect(finalized.session).toMatchObject({
+      durableStateValid: true,
+      mutationsBlocked: false,
+      lastDeliveryStatus: "partially_persisted",
+      repairControlStateKind: "stopped",
+      repairControlReadiness: {
+        readinessKind: "terminal",
+        nextControlKind: "none",
+        intentKind: null,
+        committedSequence: 3
+      },
+      proofArtifactsWritten: false
+    });
+    const status = await handleControlCommand(finalized.session, control("/np status"));
+    expect(status.messages.join("\n")).toContain("repairControlReadinessKind=terminal");
+    expect(status.messages.join("\n")).toContain("proofArtifactsWritten=false");
+  }, 20_000);
+
+  it("preserves actionable readiness for an active partially persisted repair delivery", async () => {
+    const fixture = await createInitializedRepairControlLoop(
+      "run_active_partial_readiness_projection",
+      { ...repairControlPolicy, maximumElapsedMs: 604_800_000 }
+    );
+    roots.push(fixture.workspace);
+    expect(await advanceRepairControlAt(
+      { runRoot: fixture.runRoot, runId: fixture.runId },
+      "2026-07-12T04:00:01.000Z"
+    )).toMatchObject({ status: "committed", nextStateKind: "needs_repair" });
+    const repair = await buildAndStoreRepairFromLatestGate({
+      runId: fixture.runId,
+      runRoot: fixture.runRoot,
+      workspaceRoot: fixture.workspace
+    });
+    if (repair.status !== "ok") throw new Error(repair.message);
+    expect(await advanceRepairControlAt(
+      { runRoot: fixture.runRoot, runId: fixture.runId },
+      "2026-07-12T04:00:02.000Z"
+    )).toMatchObject({ status: "committed", nextStateKind: "delivery_ready" });
+    const projection = buildRepairProjection(repair.packet);
+    if (projection.status !== "ok") throw new Error(projection.message);
+    const delivery = await beginDeliveryAttempt({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_active_partial_readiness_projection",
+      childProcessId: process.pid,
+      packetType: "repair",
+      packetId: projection.packetId,
+      packetHash: projection.packetHash,
+      projectionHash: projection.projectionHash,
+      projectionByteSize: projection.projectionByteSize,
+      deliveryId: "delivery_active_partial_readiness_projection",
+      attemptedAt: "2026-07-12T04:00:03.000Z"
+    });
+    if (delivery.status !== "ok") throw new Error(delivery.message);
+    await writeFile(delivery.resultPath, "{\"status\":", "utf8");
+
+    const session = markAttached(createSession({
+      sessionId: "session_active_partial_readiness_projection",
+      runId: fixture.runId,
+      agentCommand: ["node", "echo.js"],
+      runRoot: fixture.runRoot
+    }));
+    const finalized = await handleControlCommand(session, control("/np checkpoint"), {
+      checkpointResult: {
+        status: "failed",
+        reason: "checkpoint_store_failed",
+        message: "checkpoint store failed",
+        proofEvidence: false
+      } as never
+    });
+    expect(finalized.session).toMatchObject({
+      durableStateValid: true,
+      mutationsBlocked: false,
+      lastDeliveryId: delivery.attempt.deliveryId,
+      lastDeliveryStatus: "partially_persisted",
+      repairControlStateKind: "delivery_ready",
+      repairControlReadiness: {
+        readinessKind: "advance_ready",
+        nextControlKind: "advance",
+        committedSequence: 2
+      },
+      proofArtifactsWritten: false
+    });
+  }, 20_000);
+
+  it("rejects an unattested invalid repair delivery result", async () => {
+    const fixture = await createInitializedRepairControlLoop(
+      "run_unattested_partial_projection",
+      { ...repairControlPolicy, maximumElapsedMs: 604_800_000 }
+    );
+    roots.push(fixture.workspace);
+    const repair = await buildAndStoreRepairFromLatestGate({
+      runId: fixture.runId,
+      runRoot: fixture.runRoot,
+      workspaceRoot: fixture.workspace
+    });
+    if (repair.status !== "ok") throw new Error(repair.message);
+    const projection = buildRepairProjection(repair.packet);
+    if (projection.status !== "ok") throw new Error(projection.message);
+    const delivery = await beginDeliveryAttempt({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_unattested_partial_projection",
+      childProcessId: process.pid,
+      packetType: "repair",
+      packetId: projection.packetId,
+      packetHash: projection.packetHash,
+      projectionHash: projection.projectionHash,
+      projectionByteSize: projection.projectionByteSize,
+      deliveryId: "delivery_unattested_partial_projection",
+      attemptedAt: "2026-07-12T04:00:01.000Z"
+    });
+    if (delivery.status !== "ok") throw new Error(delivery.message);
+    await writeFile(delivery.resultPath, "{\"status\":", "utf8");
+
+    const session = markAttached(createSession({
+      sessionId: "session_unattested_partial_projection",
+      runId: fixture.runId,
+      agentCommand: ["node", "echo.js"],
+      runRoot: fixture.runRoot,
+      processProjection: {
+        durableStateRestored: false,
+        checkpointCount: 0,
+        lastCheckpoint: null,
+        lastVerificationCommandId: null,
+        lastVerificationRecordId: null,
+        lastVerificationId: null,
+        lastGateStatus: null,
+        lastGateId: null,
+        lastRepairPacketId: null,
+        lastDeliveryId: null,
+        lastDeliveryPacketType: null,
+        lastDeliveryStatus: null,
+        proofArtifactsWritten: false,
+        repairControlReadiness: {
+          readinessKind: "advance_ready",
+          nextControlKind: "advance",
+          intentKind: null,
+          reason: "canonical_event_ready",
+          committedSequence: 0
+        }
+      }
+    }));
+    const finalized = await handleControlCommand(session, control("/np checkpoint"), {
+      checkpointResult: {
+        status: "failed",
+        reason: "checkpoint_store_failed",
+        message: "checkpoint store failed",
+        proofEvidence: false
+      } as never
+    });
+    expect(finalized.session).toMatchObject({
+      durableStateValid: false,
+      mutationsBlocked: true,
+      repairControlReadiness: null,
+      proofArtifactsWritten: false
+    });
+  }, 20_000);
+
   it("includes checkpoint record path in durable projection equality", () => {
     const base: DurableProcessProjection = {
       durableStateRestored: false,
@@ -316,6 +632,7 @@ describe("durable finalizer and mutation block", () => {
       repairControlStopReason: null,
       repairControlCounters: null,
       repairControlPolicy: null,
+      repairControlReadiness: null,
       repairControlAdmissionState: "absent",
       repairControlRestorationStatus: "absent",
       proofArtifactsWritten: false
