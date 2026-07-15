@@ -26,6 +26,8 @@ Supported manifest fields:
 - `allowsMutation` must be `true` because the child is not sandboxed.
 - `verification.required` and `verification.commands` define required evidence ids and the explicit argv allowlist.
 - `constraints.allowedPaths` and `constraints.forbiddenPaths` constrain checkpoint observation and gate freshness checks.
+- The task manifest may carry one optional immutable `repairControl` policy. Preflight validates it
+  with the runtime policy validator before session ownership and child spawn.
 
 Rejected manifest fields and values:
 
@@ -174,6 +176,11 @@ Recovery-required acquisition explicitly
 reports that the existing marker remains; active holders are busy, while unavailable, abandoned,
 malformed, or reused process identities require recovery. Complete
 initialization and complete generation-bound transition commit are the only repair-control mutations.
+Runtime-owned high-level start, advance, approve, and stop operations restore canonical durable
+state and bind events only from canonical Gate, repair, delivery, result, and reconciliation records.
+Each high-level operation initializes or commits at most one generation, does not retry a stale
+committed head, and returns action intent kinds without executing them. No Supervisor command invokes
+these operations; manual Supervisor advancement and automatic advancement remain unimplemented.
 Delivery-bound development repair-round identities are intentionally unsupported and rejected with
 `repair_round_delivery_identity_unsupported`; archive or remove the old development run before reuse.
 Read-only supervisor integration discovers at most one contained repair-control loop, confirms its path is physically contained, hashes owned durable content, inspects admission and the committed head before and after replay restoration, and confirms the loop directory, identity, generation, sequence, admission state, and owned content are unchanged. A changed snapshot returns `repair_control_snapshot_changed`; ambiguous, invalid, busy, recovery-required, or uncontained state keeps its precise fail-closed reason. The same durable projector supplies initial restoration, live post-mutation finalization, session conversion, comparison, and `/np status` inputs. Every ordinary successful commit restores immediately. Observation is read-only and never acquires, retains, releases, or mutates admission. The supervisor never initializes, commits, mutates, or executes repair-control state.

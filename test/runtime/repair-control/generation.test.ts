@@ -13,6 +13,7 @@ import {
 import { EMPTY_REPAIR_CONTROL_COUNTERS } from "../../../src/runtime/repair-control/model.js";
 import { createRepairControlTransitionRecord } from "../../../src/runtime/repair-control/records.js";
 import { transitionRepairControl } from "../../../src/runtime/repair-control/transition.js";
+import { restoreRepairControlLoop } from "../../../src/runtime/repair-control/restoration.js";
 import { buildAndStoreRepairFromLatestGate } from "../../../src/runtime/agent-repair/repair-store.js";
 import { createActiveSecondRoundRepairControlLoop, createInitializedRepairControlLoop } from "./fixture.js";
 
@@ -36,6 +37,22 @@ async function headHash(input: { head: RepairControlCommittedHead }) {
 }
 
 describe("repair control committed generation", () => {
+  it("returns the validated committed head hash from restoration", async () => {
+    const fixture = await createInitializedRepairControlLoop("run_restored_generation", policy);
+    roots.push(fixture.workspace);
+
+    const restored = await restoreRepairControlLoop({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      loopId: fixture.definition.loopId
+    });
+
+    expect(restored).toMatchObject({
+      status: "ok",
+      restored: { expectedCommittedHeadHash: fixture.head.headHash }
+    });
+  });
+
   it("rejects repeated complete initialization after sequence-zero initialization", async () => {
     const fixture = await createInitializedRepairControlLoop("run_generation_initial", policy);
     roots.push(fixture.workspace);

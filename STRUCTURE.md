@@ -10,7 +10,7 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/engine`: obligation evaluation, norm execution, gates, Task IR, artifact requirements, review, audit, and advisory builders.
 - `src/runtime`: orchestration and validated process-record stores.
 - `src/runtime/agent-task`: task packet construction and non-proof task record storage.
-- `src/runtime/repair-control`: bounded policy, identities, pure transitions, committed heads, canonical binding, measurements, admission, complete commits, restoration, and read-only observation of non-proof process records. Its root entry exposes only observation, complete initialization, complete generation-bound transition commit, restoration, and source-consumer types.
+- `src/runtime/repair-control`: bounded policy, identities, pure transitions, committed heads, canonical binding, measurements, admission, complete commits, restoration, read-only observation, and high-level advancement of non-proof process records. Its root entry exposes only high-level start, advance, approve, and stop operations, their safe result types, and policy validation.
 - `src/adapters`: filesystem, CLI, process, workspace, capture, and host glue; adapters never decide proof truth.
 - `src/manifest`: task manifest and profile loading.
 - `src/policy`: enforcement and repair policy decisions.
@@ -57,11 +57,12 @@ dependency, proof-boundary, and facade guards.
 - Keep responsibilities grouped by stable ownership, not temporary mechanics.
 - Keep public artifact names and exports stable.
 - Keep source directories focused and avoid new top-level layers without a documented ownership reason.
-- Future repair-control orchestration belongs in responsibility-based subdirectories; do not increase the root allowance.
+- Repair-control high-level advancement belongs in `src/runtime/repair-control/advancement`; do not increase the root allowance.
 - Explicit current flat-directory exceptions remain subject to executable layout limits.
 - `src/contracts/proof/project-development-feedback`: 9 TypeScript files.
 - `src/runtime/agent-delivery`: 9 TypeScript files.
 - `src/runtime/repair-control`: 15 TypeScript files.
+- `src/runtime/repair-control/advancement`: 3 TypeScript files.
 - Structure work must not change runtime behavior, proof semantics, artifact semantics, benchmark totals, or generated meaning.
 
 ## Current Structure Inventory

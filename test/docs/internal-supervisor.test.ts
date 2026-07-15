@@ -114,12 +114,15 @@ describe("internal supervisor usage surface", () => {
       "Delivery status does not prove agent receipt, understanding, execution, or repair success.",
       "Automatic repair execution is not implemented.",
       "Automatic bounded repair advancement is not implemented.",
+      "The task manifest may carry one optional immutable `repairControl` policy",
+      "Each high-level operation initializes or commits at most one generation",
       "Completion claim handling is not implemented.",
       "Final proof is not implemented."
     ]) {
       expect(await readText(RUNBOOK_PATH)).toContain(requiredText);
     }
     const runbook = await readText(RUNBOOK_PATH);
+    expect(runbook).toMatch(/No Supervisor command invokes\s+these operations/);
     expect(runbook).toContain("an explicit");
     expect(runbook).toContain("committed head");
     expect(runbook).toContain("sequence-zero head as one admitted commit");

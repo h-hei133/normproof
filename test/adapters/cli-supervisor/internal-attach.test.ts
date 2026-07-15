@@ -147,6 +147,84 @@ describe("internal v2 attach entry", () => {
     expect(existsSync(runRoot)).toBe(false);
   });
 
+  it("carries a validated repair control policy into supervisor options", async () => {
+    const repairControl = {
+      maximumRounds: 3,
+      maximumElapsedMs: 60_000,
+      maximumVerificationDurationMs: 20_000,
+      maximumRepeatedGateDecisions: 2,
+      maximumConsecutiveNoProgressRounds: 2,
+      maximumStorageBytes: 1_000_000,
+      approvalBoundary: "before_delivery"
+    } as const;
+    const { manifestPath } = await fixture({ taskId: "run_policy_input", repairControl });
+    let received: AttachSupervisorOptions | undefined;
+
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: (options) => {
+        received = options;
+        return attachedFor(options);
+      }
+    });
+
+    expect(started.status).toBe("ok");
+    expect(received?.repairControlPolicy).toEqual(repairControl);
+    expect(Object.isFrozen(received?.repairControlPolicy)).toBe(true);
+    if (started.status === "ok") await started.attached.wait();
+  });
+
+  it("rejects an invalid repair control policy before ownership and child spawn", async () => {
+    const { workspace, manifestPath } = await fixture({
+      taskId: "run_invalid_policy",
+      repairControl: {
+        maximumRounds: 0,
+        maximumElapsedMs: 60_000,
+        maximumVerificationDurationMs: 20_000,
+        maximumRepeatedGateDecisions: 2,
+        maximumConsecutiveNoProgressRounds: 2,
+        maximumStorageBytes: 1_000_000,
+        approvalBoundary: "before_repair"
+      }
+    });
+    let spawned = false;
+
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: (options) => {
+        spawned = true;
+        return attachedFor(options);
+      }
+    });
+
+    expect(started).toMatchObject({ status: "failed", reason: "invalid_repair_control_policy" });
+    expect(spawned).toBe(false);
+    expect(existsSync(join(workspace, ".normproof", "runs", "run_invalid_policy"))).toBe(false);
+  });
+
+  it("keeps repair control policy absent for existing manifests", async () => {
+    const { manifestPath } = await fixture({ taskId: "run_without_policy" });
+    let received: AttachSupervisorOptions | undefined;
+
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: (options) => {
+        received = options;
+        return attachedFor(options);
+      }
+    });
+
+    expect(started.status).toBe("ok");
+    expect(received?.repairControlPolicy).toBeUndefined();
+    if (started.status === "ok") await started.attached.wait();
+  });
+
   it("rejects changed manifest bytes before task record initialization", async () => {
     const { workspace, manifestPath, manifest } = await fixture({ taskId: "run_manifest_changed" });
     const preflight = await preflightInternalTaskInput(manifestPath);

@@ -3,6 +3,7 @@ import { createInterface, type Interface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import type { PathPolicy } from "../../runtime/checkpoint/index.js";
 import type { DeliveryOwnershipState } from "../../runtime/agent-delivery/index.js";
+import type { RepairControlPolicy } from "../../runtime/repair-control/policy.js";
 import { handleControlCommand } from "./command-handler.js";
 import {
   executeControlAction,
@@ -64,6 +65,7 @@ export type AttachSupervisorOptions = {
   verification?: VerificationConfig;
   processProjection?: SessionProcessProjection;
   deliveryOwnership?: DeliveryOwnershipState;
+  repairControlPolicy?: Readonly<RepairControlPolicy>;
   /** Internal lifecycle bound for one serialized run-mutating control operation. */
   controlOperationSettlementMs?: number;
   /** Internal only: bounded child write deadline (tests / lifecycle settlement). */

@@ -24,6 +24,7 @@ export type TaskManifest = {
     includePatterns?: string[];
     excludePatterns?: string[];
   };
+  repairControl?: unknown;
 };
 
 function fail(path: string, message: string): never {
@@ -32,6 +33,12 @@ function fail(path: string, message: string): never {
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseRepairControl(value: unknown, path: string): Record<string, unknown> | undefined {
+  if (value === undefined) return undefined;
+  if (!isObject(value)) fail(path, "repairControl must be a JSON object");
+  return { ...value };
 }
 
 function requiredString(value: unknown, name: string, path: string): string {
@@ -158,6 +165,9 @@ export function parseTaskManifest(text: string, path = "task.json"): TaskManifes
     workspace: requiredString(parsed.workspace, "workspace", path),
     allowsMutation: requiredBoolean(parsed.allowsMutation, "allowsMutation", path),
     verification: parseVerification(parsed.verification, path),
-    constraints: parseConstraints(parsed.constraints, path)
+    constraints: parseConstraints(parsed.constraints, path),
+    ...(parsed.repairControl !== undefined
+      ? { repairControl: parseRepairControl(parsed.repairControl, path)! }
+      : {})
   };
 }

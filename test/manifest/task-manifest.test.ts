@@ -30,6 +30,35 @@ describe("task manifest", () => {
     expect(manifest.allowsMutation).toBe(true);
     expect(manifest.verification.commands).toEqual([["npm", "test"]]);
     expect(manifest.constraints?.forbiddenPaths).toContain("node_modules/**");
+    expect(manifest).not.toHaveProperty("repairControl");
+  });
+
+  it("parses an optional repair control policy without changing the schema identifier", () => {
+    const repairControl = {
+      maximumRounds: 3,
+      maximumElapsedMs: 60_000,
+      maximumVerificationDurationMs: 20_000,
+      maximumRepeatedGateDecisions: 2,
+      maximumConsecutiveNoProgressRounds: 2,
+      maximumStorageBytes: 1_000_000,
+      approvalBoundary: "before_repair"
+    } as const;
+
+    const manifest = parseTaskManifest(
+      JSON.stringify({
+        version: "0.5",
+        taskId: "repair-control-policy",
+        mode: "software-dev",
+        goal: "Exercise repair control policy input.",
+        workspace: ".",
+        allowsMutation: true,
+        verification: { required: true, commands: [["npm", "test"]] },
+        repairControl
+      })
+    );
+
+    expect(manifest.version).toBe("0.5");
+    expect(manifest.repairControl).toEqual(repairControl);
   });
 
   it("rejects invalid enforcement mode without overloading task mode", async () => {

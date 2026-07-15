@@ -17,6 +17,10 @@ import {
   isWithinRoot
 } from "../../../runtime/run-records/record-paths.js";
 import type { TaskManifest } from "../../../manifest/task-manifest.js";
+import {
+  validateRepairControlPolicy,
+  type RepairControlPolicy
+} from "../../../runtime/repair-control/policy.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -30,6 +34,7 @@ export type InternalTaskInput = {
   allowlist: VerificationAllowlist;
   requiredEvidenceIds: string[];
   pathPolicy: PathPolicy;
+  repairControlPolicy?: Readonly<RepairControlPolicy>;
 };
 
 export type InternalTaskPreflight = Omit<
@@ -105,6 +110,19 @@ export async function preflightInternalTaskInput(
     return { status: "failed", reason: "unsupported_manifest_feature", message: unsupported };
   }
 
+  let repairControlPolicy: Readonly<RepairControlPolicy> | undefined;
+  if (parsed.manifest.repairControl !== undefined) {
+    try {
+      repairControlPolicy = Object.freeze(validateRepairControlPolicy(parsed.manifest.repairControl));
+    } catch (error) {
+      return {
+        status: "failed",
+        reason: "invalid_repair_control_policy",
+        message: String(error)
+      };
+    }
+  }
+
   const declaredWorkspaceRoot = resolve(
     isAbsolute(parsed.manifest.workspace) ? parsed.manifest.workspace : dirname(manifestPath),
     isAbsolute(parsed.manifest.workspace) ? "." : parsed.manifest.workspace
@@ -132,6 +150,7 @@ export async function preflightInternalTaskInput(
       workspaceRoot,
       runRoot,
       runId,
+      ...(repairControlPolicy !== undefined ? { repairControlPolicy } : {}),
       pathPolicy: {
         allowedPathPatterns: parsed.manifest.constraints?.allowedPaths ?? [],
         forbiddenPathPatterns: parsed.manifest.constraints?.forbiddenPaths ?? []
@@ -181,6 +200,9 @@ export async function initializeInternalTaskInput(
       taskRecord: initialized,
       allowlist: { commands: initialized.meta.commandMappings },
       requiredEvidenceIds: initialized.packet.requiredEvidenceIds,
+      ...(preflight.repairControlPolicy !== undefined
+        ? { repairControlPolicy: preflight.repairControlPolicy }
+        : {}),
       pathPolicy: preflight.pathPolicy
     }
   };

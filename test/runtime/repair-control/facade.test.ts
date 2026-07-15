@@ -7,6 +7,16 @@ import * as store from "../../../src/runtime/repair-control/store.js";
 import * as completeCommits from "../../../src/runtime/repair-control/commit.js";
 
 describe("repair control stable facade", () => {
+  it("exports only high-level operations and the preflight policy validator", () => {
+    expect(Object.keys(repairControl).sort()).toEqual([
+      "advanceRepairControl",
+      "approveRepairControl",
+      "startRepairControl",
+      "stopRepairControl",
+      "validateRepairControlPolicy"
+    ]);
+  });
+
   it("keeps complete initialization, transition commit, and restoration internal operations coherent", () => {
     expect(Object.keys(store).sort()).toEqual([
       "commitRepairControlTransition",

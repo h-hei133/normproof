@@ -128,7 +128,11 @@ Gate equivalence and substantive progress; workspace churn alone is not progress
 executed. Accumulated counters are monotonic and reconciliation accounting uses explicit deltas.
 Each retained state is reachable from initialization; before-delivery approval advances once into
 delivery-ready state, so another approval cannot emit a duplicate send intent. The manual workflow
-still stops without creating or sending another repair packet; automatic bounded advancement remains unimplemented.
+still stops without creating or sending another repair packet. Runtime-owned high-level start,
+advance, approve, and stop operations use the same restoration, canonical bindings, transition,
+and generation-bound commit path; one operation initializes or commits at most one generation.
+They return action intent kinds without executing them. No Supervisor command invokes them, and
+automatic bounded advancement remains unimplemented.
 Required approval cannot be bypassed by delivery settlement: approval pauses are
 non-terminal, advance once to delivery-ready, and only that state accepts delivery settlement. A
 maximum-round stop remains bound to its active durable round. Elapsed time is derived for every

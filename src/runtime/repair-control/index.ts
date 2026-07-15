@@ -1,12 +1,11 @@
 export {
-  commitRepairControlTransition,
-  initializeRepairControlLoop,
-  restoreRepairControlLoop
-} from "./store.js";
-export { discoverRepairControlLoop, observeRepairControlLoop } from "./observation.js";
+  startRepairControl,
+  advanceRepairControl,
+  approveRepairControl,
+  stopRepairControl
+} from "./advancement/index.js";
 export type {
-  RepairControlCounters,
-  RepairControlStateKind,
-  RepairControlStopReason
-} from "./model.js";
-export type { RepairControlPolicy } from "./policy.js";
+  RepairControlOperationInput,
+  RepairControlOperationResult
+} from "./advancement/index.js";
+export { validateRepairControlPolicy } from "./policy.js";

@@ -41,11 +41,11 @@ async function scanTextFiles(dir: string): Promise<string[]> {
 describe("repository boundaries", () => {
   it("keeps the root entry limited to stable operations and source-consumer types", () => {
     expect(Object.keys(repairControl).sort()).toEqual([
-      "commitRepairControlTransition",
-      "discoverRepairControlLoop",
-      "initializeRepairControlLoop",
-      "observeRepairControlLoop",
-      "restoreRepairControlLoop"
+      "advanceRepairControl",
+      "approveRepairControl",
+      "startRepairControl",
+      "stopRepairControl",
+      "validateRepairControlPolicy"
     ]);
   });
 
@@ -58,7 +58,7 @@ describe("repository boundaries", () => {
   it("keeps adapters away from transition authority and internal mutation modules", async () => {
     for (const file of await trackedTsFiles("src/adapters")) {
       const source = await readFile(file, "utf8");
-      expect(source).not.toMatch(/repair-control\/(?!index\.js)/);
+      expect(source).not.toMatch(/repair-control\/(?:admission|binding|commit|records|restoration|store|transition)\.js/);
       expect(source).not.toMatch(/\b(?:initializeRepairControlLoop|commitRepairControlTransition|transitionRepairControl|createRepairControlTransitionRecord|RepairControlEvent|RepairControlState|RepairControlTransitionRecord|RepairControlCommittedHead)\b/);
     }
   });
@@ -66,6 +66,11 @@ describe("repository boundaries", () => {
   it("freezes the repair-control root inventory", async () => {
     const files = (await readdir("src/runtime/repair-control", { withFileTypes: true })).filter((entry) => entry.isFile() && entry.name.endsWith(".ts")).map((entry) => entry.name).sort();
     expect(files).toEqual(["admission.ts", "binding.ts", "commit.ts", "identity.ts", "index.ts", "layout.ts", "measurements.ts", "model.ts", "observation.ts", "policy.ts", "records.ts", "restoration.ts", "settlement.ts", "store.ts", "transition.ts"]);
+    expect((await readdir("src/runtime/repair-control/advancement")).sort()).toEqual([
+      "advance.ts",
+      "index.ts",
+      "start.ts"
+    ]);
   });
 
   it("keeps source and test filenames and wording within the repository guard", async () => {

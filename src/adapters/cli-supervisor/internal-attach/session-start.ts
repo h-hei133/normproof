@@ -150,6 +150,9 @@ export async function startInternalAttach(input: {
     runRoot: loaded.value.runRoot,
     taskManifestHash: loaded.value.manifestHash,
     pathPolicy: loaded.value.pathPolicy,
+    ...(loaded.value.repairControlPolicy !== undefined
+      ? { repairControlPolicy: loaded.value.repairControlPolicy }
+      : {}),
     verification: {
       allowlist: loaded.value.allowlist,
       requiredEvidenceIds: loaded.value.requiredEvidenceIds

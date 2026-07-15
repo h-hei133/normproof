@@ -9,12 +9,14 @@ import {
 import { loadCheckpointRecordsOrdered } from "../../../runtime/checkpoint/checkpoint-store.js";
 import { loadStoredVerificationResults } from "../../../runtime/verification/verification-store.js";
 import {
-  observeRepairControlLoop,
-  type RepairControlCounters,
-  type RepairControlPolicy,
-  type RepairControlStateKind,
-  type RepairControlStopReason
-} from "../../../runtime/repair-control/index.js";
+  observeRepairControlLoop
+} from "../../../runtime/repair-control/observation.js";
+import type {
+  RepairControlCounters,
+  RepairControlStateKind,
+  RepairControlStopReason
+} from "../../../runtime/repair-control/model.js";
+import type { RepairControlPolicy } from "../../../runtime/repair-control/policy.js";
 import {
   projectRepairRoundAbnormalStatus,
   type SessionCheckpointRef,
