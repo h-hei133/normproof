@@ -102,7 +102,12 @@ async function finalizeAfterMutation(
   session: SupervisorSession,
   applyLocal: ((session: SupervisorSession) => SupervisorSession) | null,
   operationMessage: string,
-  operationOutcome: OperationOutcome
+  operationOutcome: OperationOutcome,
+  options: {
+    clearInvalidOnSuccess?: boolean;
+    durableStateRestored?: boolean;
+    projectFailureReadiness?: boolean;
+  } = {}
 ): Promise<ControlCommandResult> {
   const local = applyLocal ? applyLocal(session) : session;
   if (local.runRoot === null) {
@@ -111,16 +116,30 @@ async function finalizeAfterMutation(
   const durable = await buildDurableProcessProjection({
     runRoot: local.runRoot,
     runId: local.runId,
-    durableStateRestored: false
+    durableStateRestored: options.durableStateRestored ?? false
   });
   if (durable.status !== "ok") {
     // Durable fields stay at their last validated values, while approved
     // live safety restrictions from this operation remain in force.
     const preserved = preserveLiveSafetyState(session, local);
+    const failedReadiness = durable.repairControlReadiness ?? (
+      options.projectFailureReadiness
+        ? {
+            readinessKind: "failed" as const,
+            nextControlKind: "none" as const,
+            intentKind: null,
+            reason: durable.reason,
+            committedSequence:
+              preserved.repairControlCommittedSequence
+              ?? preserved.repairControlReadiness?.committedSequence
+              ?? null
+          }
+        : null
+    );
     const next = markDurableStateInvalid(
       {
         ...preserved,
-        repairControlReadiness: durable.repairControlReadiness ?? null
+        repairControlReadiness: failedReadiness
       },
       durable.reason
     );
@@ -143,7 +162,7 @@ async function finalizeAfterMutation(
     local,
     toSessionProcessProjection(durable.projection)
   );
-  next = clearDurableStateInvalid(next);
+  if (options.clearInvalidOnSuccess !== false) next = clearDurableStateInvalid(next);
   return response(next, operationMessage);
 }
 
@@ -159,7 +178,12 @@ export async function handleControlCommand(
   }
 
   if (control.command === "/np" && control.args[0] === "status") {
-    return response(session, renderStatus(session));
+    const refreshed = await finalizeAfterMutation(session, null, "", "succeeded", {
+      clearInvalidOnSuccess: false,
+      durableStateRestored: session.durableStateRestored,
+      projectFailureReadiness: true
+    });
+    return response(refreshed.session, renderStatus(refreshed.session));
   }
 
   if (control.command === "/np" && control.args[0] === "checkpoint") {

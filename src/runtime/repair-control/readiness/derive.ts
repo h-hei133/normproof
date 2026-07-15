@@ -314,9 +314,21 @@ async function deriveFromCanonicalRecords(
         restored
       );
     }
-    const selected = repairDeliveries.filter(
+    const activeDeliveries = repairDeliveries.filter(
       (record) => record.attempt.packetId === state.repairPacketId
-    ).at(-1);
+    );
+    if (
+      activeDeliveries.length > 1
+      && activeDeliveries.some((record) => record.outcome === "partially_persisted")
+    ) {
+      return failed(
+        operationTime,
+        "delivery_attempt_binding_ambiguous",
+        "a partially persisted delivery cannot coexist with another active repair delivery",
+        restored
+      );
+    }
+    const selected = activeDeliveries.at(-1);
     if (!selected) {
       return pendingDecision({
         restored,

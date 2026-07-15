@@ -5,6 +5,8 @@ import {
   type RepairControlRequiredCanonicalIdentity
 } from "./derive.js";
 
+export type { RepairControlRequiredCanonicalIdentity } from "./derive.js";
+
 export type RepairControlReadinessKind =
   | "advance_ready"
   | "execute_ready"
@@ -22,7 +24,7 @@ export type RepairControlReadinessSummary = {
   nextControlKind: RepairControlNextControlKind;
   intentKind: RepairControlReadinessIntentKind | null;
   reason: string;
-  committedSequence: number;
+  committedSequence: number | null;
 };
 
 export type RepairControlReadinessResult = {

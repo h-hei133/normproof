@@ -11,6 +11,7 @@ export type {
 export { observeRepairControlReadiness } from "./readiness/index.js";
 export type {
   RepairControlNextControlKind,
+  RepairControlRequiredCanonicalIdentity,
   RepairControlReadinessIntentKind,
   RepairControlReadinessKind,
   RepairControlReadinessResult,

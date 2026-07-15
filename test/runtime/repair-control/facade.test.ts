@@ -3,10 +3,29 @@ import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import * as repairControl from "../../../src/runtime/repair-control/index.js";
+import type {
+  RepairControlRequiredCanonicalIdentity
+} from "../../../src/runtime/repair-control/index.js";
 import * as store from "../../../src/runtime/repair-control/store.js";
 import * as completeCommits from "../../../src/runtime/repair-control/commit.js";
 
 describe("repair control stable facade", () => {
+  it("exports the bounded canonical identity type through the stable entry", async () => {
+    const identity: RepairControlRequiredCanonicalIdentity = {
+      kind: "repair_delivery",
+      repairPacketId: "repair_packet_facade",
+      deliveryId: "delivery_facade"
+    };
+    expect(identity.kind).toBe("repair_delivery");
+    const root = join(process.cwd(), "src", "runtime", "repair-control");
+    const [stable, readiness] = await Promise.all([
+      readFile(join(root, "index.ts"), "utf8"),
+      readFile(join(root, "readiness", "index.ts"), "utf8")
+    ]);
+    expect(stable).toContain("RepairControlRequiredCanonicalIdentity");
+    expect(readiness).toMatch(/export\s+type\s*\{\s*RepairControlRequiredCanonicalIdentity\s*\}/);
+  });
+
   it("exports only high-level operations and the preflight policy validator", () => {
     expect(Object.keys(repairControl).sort()).toEqual([
       "advanceRepairControl",

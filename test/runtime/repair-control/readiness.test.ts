@@ -13,8 +13,16 @@ import type { RepairControlPolicy } from "../../../src/runtime/repair-control/po
 import { initializeRepairControlLoop } from "../../../src/runtime/repair-control/store.js";
 import { restoreRepairControlLoop } from "../../../src/runtime/repair-control/restoration.js";
 import { deriveRepairControlDecisionAt } from "../../../src/runtime/repair-control/readiness/derive.js";
-import { reconcileRepairResult } from "../../../src/runtime/agent-reconciliation/index.js";
-import { completeDeliveryAttempt } from "../../../src/runtime/agent-delivery/index.js";
+import {
+  reconcileRepairResult,
+  storeRepairResult
+} from "../../../src/runtime/agent-reconciliation/index.js";
+import {
+  beginDeliveryAttempt,
+  buildRepairProjection,
+  completeDeliveryAttempt
+} from "../../../src/runtime/agent-delivery/index.js";
+import { AGENT_PROTOCOL_VERSION } from "../../../src/contracts/v2/agent-protocol/index.js";
 import { buildAndStoreRepairFromLatestGate } from "../../../src/runtime/agent-repair/repair-store.js";
 import {
   createActiveSecondRoundRepairControlLoop,
@@ -80,6 +88,111 @@ async function advanceTimes(runRoot: string, runId: string, count: number) {
     ));
   }
   return results;
+}
+
+async function createDeliveryReadyFixture(runId: string) {
+  const fixture = await createInitializedRepairControlLoop(runId, policy);
+  roots.push(fixture.workspace);
+  expect(await advanceRepairControlAt(
+    { runRoot: fixture.runRoot, runId: fixture.runId },
+    "2026-07-12T04:00:01.000Z"
+  )).toMatchObject({ status: "committed", nextStateKind: "needs_repair" });
+  const repair = await buildAndStoreRepairFromLatestGate({
+    runId: fixture.runId,
+    runRoot: fixture.runRoot,
+    workspaceRoot: fixture.workspace
+  });
+  if (repair.status !== "ok") throw new Error(repair.message);
+  expect(await advanceRepairControlAt(
+    { runRoot: fixture.runRoot, runId: fixture.runId },
+    "2026-07-12T04:00:02.000Z"
+  )).toMatchObject({ status: "committed", nextStateKind: "delivery_ready" });
+  const projection = buildRepairProjection(repair.packet);
+  if (projection.status !== "ok") throw new Error(projection.message);
+  return { ...fixture, repair: repair.packet, projection };
+}
+
+async function addDelivery(
+  fixture: Awaited<ReturnType<typeof createDeliveryReadyFixture>>,
+  input: {
+    deliveryId: string;
+    attemptedAt: string;
+    outcome: "sent" | "failed" | "unknown";
+  }
+) {
+  const delivery = await beginDeliveryAttempt({
+    runRoot: fixture.runRoot,
+    runId: fixture.runId,
+    sessionId: `session_${input.deliveryId}`,
+    childProcessId: process.pid,
+    packetType: "repair",
+    packetId: fixture.projection.packetId,
+    packetHash: fixture.projection.packetHash,
+    projectionHash: fixture.projection.projectionHash,
+    projectionByteSize: fixture.projection.projectionByteSize,
+    deliveryId: input.deliveryId,
+    attemptedAt: input.attemptedAt
+  });
+  if (delivery.status !== "ok") throw new Error(delivery.message);
+  if (input.outcome === "sent" || input.outcome === "failed") {
+    const settled = await completeDeliveryAttempt({
+      runRoot: fixture.runRoot,
+      attempt: delivery.attempt,
+      status: input.outcome,
+      ...(input.outcome === "failed" ? { errorCode: "child_input_closed" } : {}),
+      completedAt: "2026-07-12T04:00:10.000Z"
+    });
+    if (settled.status !== "ok") throw new Error(settled.message);
+  }
+  return delivery.attempt;
+}
+
+async function addCurrentRoundResult(
+  fixture: Awaited<ReturnType<typeof createBoundRepairControlFixture>>,
+  suffix: string
+) {
+  const projection = buildRepairProjection(fixture.repair);
+  if (projection.status !== "ok") throw new Error(projection.message);
+  const delivery = await beginDeliveryAttempt({
+    runRoot: fixture.runRoot,
+    runId: fixture.runId,
+    sessionId: `session_${suffix}`,
+    childProcessId: process.pid,
+    packetType: "repair",
+    packetId: projection.packetId,
+    packetHash: projection.packetHash,
+    projectionHash: projection.projectionHash,
+    projectionByteSize: projection.projectionByteSize,
+    deliveryId: `delivery_${suffix}`,
+    attemptedAt: "2026-07-12T00:03:00.000Z"
+  });
+  if (delivery.status !== "ok") throw new Error(delivery.message);
+  const settled = await completeDeliveryAttempt({
+    runRoot: fixture.runRoot,
+    attempt: delivery.attempt,
+    status: "sent",
+    completedAt: "2026-07-12T00:03:01.000Z"
+  });
+  if (settled.status !== "ok") throw new Error(settled.message);
+  const result = await storeRepairResult({
+    runRoot: fixture.runRoot,
+    runId: fixture.runId,
+    sessionId: delivery.attempt.sessionId,
+    deliveryId: delivery.attempt.deliveryId,
+    result: {
+      type: "normproof.repair_result",
+      version: AGENT_PROTOCOL_VERSION,
+      runId: fixture.runId,
+      repairPacketId: fixture.repair.repairPacketId,
+      checkpointId: fixture.repair.targetCheckpointId,
+      status: "applied",
+      completedInstructionKinds: [fixture.repair.instructions[0]!.kind]
+    },
+    sourceFileHash: "e".repeat(64),
+    receivedAt: "2026-07-12T00:03:02.000Z"
+  });
+  if (result.status !== "ok") throw new Error(result.message);
+  return result.record;
 }
 
 describe("repair control readiness", () => {
@@ -573,6 +686,131 @@ describe("repair control readiness", () => {
       reason: "repair_packet_binding_invalid"
     });
   });
+
+  it.each([
+    ["partial_before_sent", "partially_persisted", "sent"],
+    ["sent_before_partial", "sent", "partially_persisted"],
+    ["partial_before_failed", "partially_persisted", "failed"],
+    ["failed_before_partial", "failed", "partially_persisted"],
+    ["partial_before_unknown", "partially_persisted", "unknown"]
+  ] as const)("fails closed for active delivery coexistence %s", async (suffix, first, second) => {
+    const fixture = await createDeliveryReadyFixture(`run_readiness_${suffix}`);
+    const firstAttempt = await addDelivery(fixture, {
+      deliveryId: `delivery_${suffix}_first`,
+      attemptedAt: "2026-07-12T04:00:03.000Z",
+      outcome: first === "partially_persisted" ? "unknown" : first
+    });
+    await addDelivery(fixture, {
+      deliveryId: `delivery_${suffix}_second`,
+      attemptedAt: "2026-07-12T04:00:04.000Z",
+      outcome: second === "partially_persisted" ? "unknown" : second
+    });
+    const partialId = first === "partially_persisted"
+      ? firstAttempt.deliveryId
+      : `delivery_${suffix}_second`;
+    await writeFile(
+      join(fixture.runRoot, "delivery", partialId, "result.json"),
+      "{\"status\":",
+      "utf8"
+    );
+
+    const readiness = await observeRepairControlReadiness({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId
+    });
+    expect(readiness).toMatchObject({
+      status: "failed",
+      readinessKind: "failed",
+      nextControlKind: "none",
+      reason: "delivery_attempt_binding_ambiguous",
+      mutationPerformed: false,
+      executionPerformed: false
+    });
+    expect(await advanceRepairControlAt(
+      { runRoot: fixture.runRoot, runId: fixture.runId },
+      "2026-07-12T04:00:05.000Z"
+    )).toMatchObject({
+      status: "failed",
+      reason: "delivery_attempt_binding_ambiguous",
+      durableMutation: "not_committed"
+    });
+  });
+
+  it("keeps the latest nonpartial active delivery as the canonical candidate", async () => {
+    const fixture = await createDeliveryReadyFixture("run_readiness_multiple_nonpartial_delivery");
+    await addDelivery(fixture, {
+      deliveryId: "delivery_multiple_nonpartial_sent",
+      attemptedAt: "2026-07-12T04:00:03.000Z",
+      outcome: "sent"
+    });
+    const failed = await addDelivery(fixture, {
+      deliveryId: "delivery_multiple_nonpartial_failed",
+      attemptedAt: "2026-07-12T04:00:04.000Z",
+      outcome: "failed"
+    });
+    expect(await deriveRepairControlDecisionAt(
+      { runRoot: fixture.runRoot, runId: fixture.runId },
+      "2026-07-12T04:00:05.000Z"
+    )).toMatchObject({
+      readinessKind: "advance_ready",
+      event: {
+        type: "delivery_settled",
+        deliveryId: failed.deliveryId,
+        outcome: "failed"
+      }
+    });
+  });
+
+  it("fails closed when an active RepairResult coexists with a current nonactive result", async () => {
+    const fixture = await createBoundRepairControlFixture("run_readiness_result_coexistence");
+    roots.push(fixture.workspace);
+    await initializeRecordedFixture(fixture);
+    await advanceTimes(fixture.runRoot, fixture.runId, 3);
+    await addCurrentRoundResult(fixture, "result_coexistence_extra");
+
+    expect(await observeRepairControlReadiness({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId
+    })).toMatchObject({
+      status: "failed",
+      readinessKind: "failed",
+      nextControlKind: "none",
+      reason: "repair_result_binding_invalid"
+    });
+  }, 20_000);
+
+  it("fails closed when a current reconciliation coexists with a nonhistorical reconciliation", async () => {
+    const fixture = await createReconciledRepairControlFixture("run_readiness_reconciliation_coexistence");
+    roots.push(fixture.workspace);
+    await initializeRecordedFixture(fixture);
+    await advanceTimes(fixture.runRoot, fixture.runId, 4);
+    const extraResult = await addCurrentRoundResult(fixture, "reconciliation_coexistence_extra");
+    const extraReconciliation = await reconcileRepairResult({
+      runRoot: fixture.runRoot,
+      workspaceRoot: fixture.workspace,
+      runId: fixture.runId,
+      resultRecordId: extraResult.meta.resultRecordId,
+      taskManifestHash: "a".repeat(64),
+      allowlist: {
+        commands: ["check_a", "check_b"].map((commandId) => ({
+          commandId,
+          argv: ["node", "-e", "process.exit(1)"]
+        }))
+      },
+      requiredEvidenceIds: ["check_a", "check_b"]
+    });
+    expect(extraReconciliation).toMatchObject({ status: "ok" });
+
+    expect(await observeRepairControlReadiness({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId
+    })).toMatchObject({
+      status: "failed",
+      readinessKind: "failed",
+      nextControlKind: "none",
+      reason: "reconciliation_binding_invalid"
+    });
+  }, 30_000);
 
   it("uses the same internal candidate event for observation and advancement", async () => {
     const fixture = await createInitializedRepairControlLoop("run_readiness_parity", policy);

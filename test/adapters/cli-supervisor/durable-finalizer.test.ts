@@ -377,7 +377,8 @@ describe("durable finalizer and mutation block", () => {
       proofArtifactsWritten: false
     });
     const status = await handleControlCommand(finalized.session, control("/np status"));
-    expect(status.messages.join("\n")).toContain("repairControlReadinessKind=none");
+    expect(status.messages.join("\n")).toContain("repairControlReadinessKind=failed");
+    expect(status.messages.join("\n")).toContain("repairControlReadinessReason=gate_meta_invalid");
     expect(status.shouldStopInput).toBe(false);
   });
 
