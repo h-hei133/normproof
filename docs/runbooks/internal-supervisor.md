@@ -263,7 +263,7 @@ Canonical JSON packets remain packet truth. Controlled task and repair delivery 
 
 Automatic repair execution is not implemented.
 
-Completion claim handling is not implemented.
+Completion-claim intake is implemented through exact `/np intake completion <claim-file>`.
 
 Evidence admission is not implemented.
 
@@ -271,4 +271,4 @@ Final proof is not implemented.
 
 The supervisor does not write `verdict.json` or `ledger.json`. `verdict.json` and `ledger.json` remain proof-owned truth artifacts. Task records, session state, leases, checkpoints, observations, verification results, gate results, repair packets, hashes, meta files, agent output, and dogfood records are process records or diagnostics, not proof evidence or proof truth.
 
-The completed internal session is recorded at `docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md`. The explicit delivery session is recorded at `docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md`. The lifecycle settlement exercise is recorded at `docs/dogfood/runs/2026-07-11-delivery-lifecycle-settlement.md`. The repair-result intake and single-reconciliation session is recorded at `docs/dogfood/runs/2026-07-12-repair-result-reconciliation.md`. Runtime advancement acceptance, manual Supervisor advancement, deterministic readiness, controlled intent execution, and automatic bounded advancement are complete. Completion claims and proof remain outside the current capability.
+The completed internal session is recorded at `docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md`. The explicit delivery session is recorded at `docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md`. The lifecycle settlement exercise is recorded at `docs/dogfood/runs/2026-07-11-delivery-lifecycle-settlement.md`. The repair-result intake and single-reconciliation session is recorded at `docs/dogfood/runs/2026-07-12-repair-result-reconciliation.md`. Runtime advancement acceptance, manual Supervisor advancement, deterministic readiness, controlled intent execution, automatic bounded advancement, and completion-claim intake are complete. Evidence admission and final proof remain outside the current capability.

@@ -7,6 +7,8 @@ const STRUCTURE_PATH = "STRUCTURE.md";
 const SYSTEM_MAP_PATH = "docs/architecture/current-implementation-system-map.md";
 const SUPERVISOR_ARCHITECTURE_PATH =
   "docs/architecture/normproof-v2-plan/03-terminal-agent-supervisor.md";
+const PRODUCT_DEFINITION_PATH =
+  "docs/architecture/normproof-v2-plan/01-product-definition.md";
 const DEVELOPMENT_PLAN_PATH = "docs/architecture/normproof-v2-plan/06-development-plan.md";
 const RUNBOOK_PATH = "docs/runbooks/internal-supervisor.md";
 const EXAMPLE_PATH = "examples/internal-supervisor/task.json";
@@ -116,7 +118,7 @@ describe("internal supervisor usage surface", () => {
       "Automatic bounded repair advancement is implemented through exact `/np run`.",
       "The task manifest may carry one optional immutable `repairControl` policy",
       "Each high-level operation initializes or commits at most one generation",
-      "Completion claim handling is not implemented.",
+      "Completion-claim intake is implemented through exact `/np intake completion <claim-file>`.",
       "Final proof is not implemented."
     ]) {
       expect(await readText(RUNBOOK_PATH)).toContain(requiredText);
@@ -140,6 +142,33 @@ describe("internal supervisor usage surface", () => {
     expect(runbook).toContain("remain separate and replayed");
     expect(runbook).toContain("cannot roll backward");
     expect(runbook).toContain("approval advances once");
+  });
+
+  it("documents implemented completion intake and bounded advancement without stale boundaries", async () => {
+    const [product, supervisor, map, runbook] = await Promise.all([
+      readText(PRODUCT_DEFINITION_PATH),
+      readText(SUPERVISOR_ARCHITECTURE_PATH),
+      readText(SYSTEM_MAP_PATH),
+      readText(RUNBOOK_PATH)
+    ]);
+
+    expect(product).toContain("Completion-claim intake is implemented");
+    expect(supervisor).toContain("Completion-claim intake is explicit");
+    expect(map).toContain("Automatic bounded repair advancement is implemented");
+    expect(runbook).toContain("Completion-claim intake is implemented");
+
+    for (const document of [product, supervisor, runbook]) {
+      expect(document).not.toMatch(/completion[ -]claim handling[^.]*not implemented/i);
+      expect(document).not.toMatch(/completion[ -]claims?[^.]*outside the current capability/i);
+    }
+    expect(map).not.toMatch(/automatic bounded (?:repair )?advancement[^.]*not implemented/i);
+
+    for (const document of [product, supervisor, map, runbook]) {
+      expect(document).toMatch(/evidence admission[^.]*(?:not implemented|unimplemented)|does not implement[^.]*evidence admission/i);
+      expect(document).toMatch(/final proof[^.]*(?:not implemented|unimplemented)|does not implement[^.]*final proof/i);
+      expect(document).toContain("verdict.json");
+      expect(document).toContain("ledger.json");
+    }
   });
 
   it("documents explicit single-generation repair control commands and their boundaries", async () => {

@@ -139,6 +139,7 @@ The current interface is line-oriented and pipe-based. It supports children that
 
 ## Unimplemented boundaries
 
-Completion claim handling, evidence admission, proof preview, and final proof are not implemented.
+Evidence admission, proof evaluation, verdict, ledger, final proof summary, and the public stable entry are
+not implemented. Completion-claim intake remains implemented process handling without proof authority.
 
 Internal supervisor lifecycle hardening is complete. Safe manual recovery requires positive absence checks for both the owner and child process; elapsed time alone is insufficient. Controlled packet delivery is complete and always user-initiated: every send confirms durable lease ownership including host match, delivery history is rebound to canonical packets, ownership cleanup waits for active control settlement, unknown delivery quarantines the current child to status and exit only, and child stdin has a lifecycle-level error observer that remains active through disposal until final settlement. Its settlement interval is finite and validated. Committed integration tests lock no-write-after-release behavior, and projection fixtures bind through real canonical delivery storage. Explicit task and repair packet delivery remains required. Repair result intake, single reconciliation, and manual generation-bound Supervisor advancement are implemented process-record capabilities. Session state, leases, delivery records, repair-control records, child output, and cleanup results are process records, not proof evidence or proof truth.

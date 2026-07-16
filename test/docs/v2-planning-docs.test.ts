@@ -199,7 +199,9 @@ describe("v2 planning docs direction lock", () => {
       "Deterministic intent fulfilment and execution readiness are implemented as a read-only projection"
     );
     expect(productDefinition).toMatch(/Automatic bounded repair advancement is implemented\s+through exact `\/np run`/);
-    expect(productDefinition).toMatch(/Completion-claim handling, evidence admission, and final\s+proof remain unimplemented/);
+    expect(productDefinition).toContain("Completion-claim intake is implemented");
+    expect(productDefinition).toMatch(/Evidence admission, proof\s+evaluation, verdict, ledger, final proof summary, and the public stable entry remain unimplemented/);
+    expect(productDefinition).not.toMatch(/Completion-claim handling[^.]*unimplemented/i);
   });
 
   it("locks the compact capability stages and rejects the old long version line as active plan", async () => {

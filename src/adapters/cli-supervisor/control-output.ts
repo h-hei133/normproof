@@ -20,6 +20,7 @@ export type ControlOutputError =
   | "verification_result_missing"
   | "gate_result_missing"
   | "repair_result_missing"
+  | "completion_claim_result_missing"
   | "delivery_target_invalid"
   | "delivery_result_missing"
   | "child_input_quarantined";
@@ -40,6 +41,8 @@ export function renderControlError(code: ControlOutputError): string {
       return "error: gate builder did not return a result";
     case "repair_result_missing":
       return "error: repair builder did not return a result";
+    case "completion_claim_result_missing":
+      return "error: completion claim intake did not return a result";
     case "delivery_target_invalid":
       return "error: delivery target must be exactly task or repair";
     case "delivery_result_missing":
@@ -152,15 +155,25 @@ export function renderRepairIntakeResult(result: StoreRepairResultResult): strin
 }
 
 export function renderCompletionClaimIntakeResult(result: CompletionClaimIntakeResult): string {
+  const message = (
+    result.status === "stored"
+      ? "canonical completion claim stored"
+      : result.status === "reused"
+        ? "canonical completion claim already stored"
+        : "completion claim intake failed; inspect reason"
+  )
+    .replace(/[\r\n\u2028\u2029]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 152);
   const fields = [
     `operation=${result.operation}`,
     `status=${result.status}`,
     `reason=${result.reason}`,
-    `message=${result.message}`
+    `message=${message}`
   ];
   if (result.status === "stored" || result.status === "reused") {
     fields.push(
-      `recordId=${result.recordId}`,
       `claimId=${result.claimId}`,
       `committedSequence=${result.committedSequence}`,
       `gateId=${result.gateId}`,

@@ -5,6 +5,7 @@ import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
 import { AGENT_PROTOCOL_VERSION } from "../../../src/contracts/v2/agent-protocol/index.js";
 import { startInternalAttach } from "../../../src/adapters/cli-supervisor/internal-attach/session-start.js";
+import { renderCompletionClaimIntakeResult } from "../../../src/adapters/cli-supervisor/control-output.js";
 import { reconcileRepairResult } from "../../../src/runtime/agent-reconciliation/index.js";
 import { advanceRepairControlAt } from "../../../src/runtime/repair-control/advancement/advance.js";
 import { initializeRepairControlLoop } from "../../../src/runtime/repair-control/store.js";
@@ -91,6 +92,67 @@ async function candidateFixture(runId: string) {
 }
 
 describe("supervisor completion claim intake", () => {
+  it("renders bounded safe messages without lower-level detail", () => {
+    const unsafe = [
+      { reason: "completion_claim_conflict", message: "/tmp/private/completion-claim.json" },
+      { reason: "completion_claim_store_invalid", message: "contained record failed\nrestoration exception" },
+      { reason: "completion_claim_record_mismatch", message: `Gate observation failed ${"x".repeat(1_000)}` },
+      { reason: "completion_claim_binding_invalid", message: `hash=${"a".repeat(64)} summary=private sessionToken=secret` }
+    ];
+
+    for (const [index, entry] of unsafe.entries()) {
+      const output = renderCompletionClaimIntakeResult({
+        operation: "completion_claim_intake",
+        status: index % 2 === 0 ? "blocked" : "failed",
+        reason: entry.reason,
+        message: entry.message,
+        mutationPerformed: false,
+        proofEvidence: false,
+        proofTruth: false,
+        finalizationAllowed: false
+      });
+      const renderedMessage = output.split("\n").find((line) => line.startsWith("message="));
+
+      expect(output).toContain(`reason=${entry.reason}`);
+      expect(renderedMessage).toBe("message=completion claim intake failed; inspect reason");
+      expect(renderedMessage!.length).toBeLessThanOrEqual(160);
+      expect(output).not.toContain(entry.message);
+      expect(output).not.toMatch(/\/tmp|\.json|[a-f0-9]{64}|private|secret|exception/i);
+      expect(output).toContain("mutationPerformed=false");
+      expect(output).toContain("proofEvidence=false");
+      expect(output).toContain("proofTruth=false");
+      expect(output).toContain("finalizationAllowed=false");
+    }
+  });
+
+  it("does not render hash-derived record identity for stored or reused outcomes", () => {
+    for (const status of ["stored", "reused"] as const) {
+      const output = renderCompletionClaimIntakeResult({
+        operation: "completion_claim_intake",
+        status,
+        reason: `completion_claim_${status}`,
+        message: "canonical completion claim stored",
+        recordId: `completion_claim_${"b".repeat(64)}`,
+        claimId: "claim_safe",
+        committedSequence: 4,
+        gateId: "gate_safe",
+        checkpointId: "checkpoint_safe",
+        mutationPerformed: status === "stored",
+        proofEvidence: false,
+        proofTruth: false,
+        finalizationAllowed: false
+      });
+
+      expect(output).not.toContain("recordId=");
+      expect(output).not.toContain("b".repeat(64));
+      expect(output).not.toMatch(/summary|source.*path|session.*token|raw.*content/i);
+      expect(output).toContain(`mutationPerformed=${status === "stored"}`);
+      expect(output).toContain("proofEvidence=false");
+      expect(output).toContain("proofTruth=false");
+      expect(output).toContain("finalizationAllowed=false");
+    }
+  });
+
   it("rejects malformed forms before storage and stores then reuses one bounded non-proof claim", async () => {
     const data = await candidateFixture("run_supervisor_completion_claim");
     const childInputPath = join(data.runRoot, "child-input.txt");

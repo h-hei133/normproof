@@ -150,7 +150,12 @@ describe("completion claim store", () => {
     expect(await storeCompletionClaim({
       ...input,
       claim: claim(fixture.runId, "claim_agent", "different content")
-    })).toMatchObject({ status: "blocked", reason: "completion_claim_conflict", mutationPerformed: false });
+    })).toMatchObject({
+      status: "blocked",
+      reason: "completion_claim_conflict",
+      message: "completion claim intake failed; inspect reason",
+      mutationPerformed: false
+    });
     expect(await storeCompletionClaim({
       ...input,
       claim: claim(fixture.runId, "claim_other", "different content")
@@ -219,6 +224,18 @@ describe("completion claim store", () => {
       status: "failed",
       reason: "completion_claim_store_invalid"
     });
+    expect(await storeCompletionClaim({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_completion_claim",
+      claim: claim(fixture.runId),
+      sourceFileHash: "f".repeat(64)
+    })).toMatchObject({
+      status: "failed",
+      reason: "completion_claim_store_invalid",
+      message: "completion claim intake failed; inspect reason",
+      mutationPerformed: false
+    });
     expect(JSON.parse(await readFile(current.record.claimPath, "utf8"))).toMatchObject({
       claimId: "claim_agent",
       proofEvidence: false
@@ -245,6 +262,18 @@ describe("completion claim store", () => {
     expect(await loadCompletionClaimRecords(fixture.runRoot, fixture.runId)).toMatchObject({
       status: "failed",
       reason: "completion_claim_record_mismatch"
+    });
+    expect(await storeCompletionClaim({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_completion_claim",
+      claim: claim(fixture.runId),
+      sourceFileHash: "a".repeat(64)
+    })).toMatchObject({
+      status: "failed",
+      reason: "completion_claim_record_mismatch",
+      message: "completion claim intake failed; inspect reason",
+      mutationPerformed: false
     });
     await unlink(join(directory, "completion_claim_duplicate.json"));
     await unlink(join(directory, "completion_claim_duplicate.meta.json"));

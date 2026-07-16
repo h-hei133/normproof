@@ -124,6 +124,7 @@ describe("current implementation documentation lock", () => {
     expect(map).toContain("improvement with no deterioration");
     expect(map).toContain("emits action intents from a pure transition function");
     expect(map).toContain("Automatic bounded repair advancement is implemented");
+    expect(map).not.toMatch(/automatic bounded (?:repair )?advancement[^.]*not implemented/i);
     expect(map).toContain("Runtime-owned high-level start,");
     expect(map).toMatch(/start,\s+advance, approve, and stop operations/);
     expect(map).toContain("one operation initializes or commits at most one generation");

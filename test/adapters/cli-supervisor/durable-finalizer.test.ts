@@ -112,6 +112,54 @@ async function sessionWithInvalidProjection(runId: string) {
 }
 
 describe("durable finalizer and mutation block", () => {
+  it("uses a completion-specific error when exact intake has no action result", async () => {
+    const session = markAttached(createSession({
+      sessionId: "session_completion_result_missing",
+      runId: "run_completion_result_missing",
+      agentCommand: ["node", "echo.js"]
+    }));
+    const result = await handleControlCommand(
+      session,
+      control("/np intake completion claim.json")
+    );
+
+    expect(result.messages).toEqual([
+      "error: completion claim intake did not return a result"
+    ]);
+    expect(result.messages.join("\n")).not.toContain("repair builder");
+    expect(result.session.proofArtifactsWritten).toBe(false);
+  });
+
+  it("keeps completion failure output safe when the shared finalizer rejects durable state", async () => {
+    const session = await sessionWithInvalidProjection("run_completion_durable_invalid");
+    const result = await handleControlCommand(
+      session,
+      control("/np intake completion claim.json"),
+      {
+        completionClaimIntakeResult: {
+          operation: "completion_claim_intake",
+          status: "failed",
+          reason: "completion_claim_store_invalid",
+          message: `/tmp/private/record.json\n${"c".repeat(64)} summary=private`,
+          mutationPerformed: false,
+          proofEvidence: false,
+          proofTruth: false,
+          finalizationAllowed: false
+        }
+      }
+    );
+    const output = result.messages.join("\n");
+
+    expect(output).toContain("reason=completion_claim_store_invalid");
+    expect(output).toContain("message=completion claim intake failed; inspect reason");
+    expect(output).toContain("durableStateInvalidMessage=completion claim intake durable projection failed");
+    expect(output).toContain("operationOutcome=failed");
+    expect(output).toContain("proofArtifactsWritten=false");
+    expect(output).not.toMatch(/\/tmp|\.json|[a-f0-9]{64}|summary=|private/i);
+    expect(result.session.mutationsBlocked).toBe(true);
+    expect(result.session.proofArtifactsWritten).toBe(false);
+  });
+
   it("projects canonical repair-control fields after every run-mutating control branch", async () => {
     const checkpoint = {
       status: "ok",

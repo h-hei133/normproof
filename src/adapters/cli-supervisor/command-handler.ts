@@ -134,6 +134,7 @@ async function finalizeAfterMutation(
   operationOutcome: OperationOutcome,
   options: {
     clearInvalidOnSuccess?: boolean;
+    completionClaimIntake?: boolean;
     durableStateRestored?: boolean;
     projectFailureReadiness?: boolean;
   } = {}
@@ -177,7 +178,11 @@ async function finalizeAfterMutation(
       `operationOutcome=${operationOutcome}`,
       "normproof durable state invalid",
       `durableStateInvalidReason=${durable.reason}`,
-      `durableStateInvalidMessage=${durable.message}`,
+      `durableStateInvalidMessage=${
+        options.completionClaimIntake
+          ? "completion claim intake durable projection failed"
+          : durable.message
+      }`,
       "mutationsBlocked=true",
       "durableStateValid=false",
       "proofArtifactsWritten=false",
@@ -284,7 +289,7 @@ export async function handleControlCommand(
   if (control.command === "/np" && control.args[0] === "intake") {
     if (control.args[1] === "completion" && control.args.length === 3) {
       const result = options.completionClaimIntakeResult;
-      if (!result) return response(session, renderControlError("repair_result_missing"));
+      if (!result) return response(session, renderControlError("completion_claim_result_missing"));
       return finalizeAfterMutation(
         session,
         null,
@@ -293,7 +298,8 @@ export async function handleControlCommand(
           ? "succeeded"
           : result.status === "blocked"
             ? "blocked"
-            : "failed"
+            : "failed",
+        { completionClaimIntake: true }
       );
     }
     if (control.args[1] !== "repair" || control.args.length !== 4) {

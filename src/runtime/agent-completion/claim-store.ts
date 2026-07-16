@@ -102,12 +102,12 @@ export type CompletionClaimIntakeResult =
       finalizationAllowed: false;
     };
 
-function failed(status: "blocked" | "failed", reason: string, message: string): CompletionClaimIntakeResult {
+function failed(status: "blocked" | "failed", reason: string): CompletionClaimIntakeResult {
   return {
     operation: "completion_claim_intake",
     status,
     reason,
-    message,
+    message: "completion claim intake failed; inspect reason",
     mutationPerformed: false,
     proofEvidence: false,
     proofTruth: false,
@@ -397,15 +397,15 @@ export async function storeCompletionClaim(input: {
     receivedAt = input.receivedAt ?? new Date().toISOString();
     requireIsoTimestamp(receivedAt, "receivedAt");
   } catch {
-    return failed("failed", "completion_claim_invalid", "completion claim intake fields are invalid");
+    return failed("failed", "completion_claim_invalid");
   }
   if (claim.runId !== input.runId) {
-    return failed("blocked", "completion_claim_run_mismatch", "completion claim belongs to another run");
+    return failed("blocked", "completion_claim_run_mismatch");
   }
   const candidate = await restoreCurrentCandidate(input);
-  if (candidate.status !== "ok") return failed(candidate.status, candidate.reason, candidate.message);
+  if (candidate.status !== "ok") return failed(candidate.status, candidate.reason);
   const loaded = await loadCompletionClaimRecords(input.runRoot, input.runId);
-  if (loaded.status !== "ok") return failed("failed", loaded.reason, loaded.message);
+  if (loaded.status !== "ok") return failed("failed", loaded.reason);
   const canonicalClaimHash = hashCanonicalCompletionClaim(claim);
   const recordId = recordIdFor(candidate.candidateIdentity);
   const sameCandidate = loaded.records.find((record) => record.meta.candidateIdentity === candidate.candidateIdentity);
@@ -413,7 +413,7 @@ export async function storeCompletionClaim(input: {
     (record) => record.meta.claimId === claim.claimId && record.meta.candidateIdentity !== candidate.candidateIdentity
   );
   if (sameClaimElsewhere !== undefined) {
-    return failed("blocked", "completion_claim_conflict", "completion claim id is already bound to another candidate");
+    return failed("blocked", "completion_claim_conflict");
   }
   if (sameCandidate !== undefined) {
     if (sameCandidate.meta.recordId === recordId && sameCandidate.meta.canonicalClaimHash === canonicalClaimHash) {
@@ -433,12 +433,12 @@ export async function storeCompletionClaim(input: {
         finalizationAllowed: false
       };
     }
-    return failed("blocked", "completion_claim_conflict", "completion candidate already has different claim content");
+    return failed("blocked", "completion_claim_conflict");
   }
   const fresh = await restoreCurrentCandidate(input);
-  if (fresh.status !== "ok") return failed(fresh.status, fresh.reason, fresh.message);
+  if (fresh.status !== "ok") return failed(fresh.status, fresh.reason);
   if (fresh.candidateIdentity !== candidate.candidateIdentity) {
-    return failed("blocked", "completion_candidate_changed", "completion candidate changed before persistence");
+    return failed("blocked", "completion_candidate_changed");
   }
   const meta: CompletionClaimRecordMeta = {
     ...candidate.binding,
@@ -458,18 +458,13 @@ export async function storeCompletionClaim(input: {
     await writeContainedJsonFileExclusive(input.runRoot, paths.claimPath, claim);
     await writeContainedJsonFileExclusive(input.runRoot, paths.metaPath, meta);
   } catch {
-    return failed(
-      "failed",
-      "completion_claim_write_failed",
-      "completion claim record could not be written exclusively"
-    );
+    return failed("failed", "completion_claim_write_failed");
   }
   const confirmed = await loadCompletionClaimRecord({ runRoot: input.runRoot, runId: input.runId, recordId });
   if (confirmed.status !== "ok") {
     return failed(
       "failed",
-      confirmed.status === "failed" ? confirmed.reason : "completion_claim_write_failed",
-      confirmed.status === "failed" ? confirmed.message : "stored completion claim could not be confirmed"
+      confirmed.status === "failed" ? confirmed.reason : "completion_claim_write_failed"
     );
   }
   const finalCandidate = await restoreCurrentCandidate(input);
@@ -478,7 +473,7 @@ export async function storeCompletionClaim(input: {
       operation: "completion_claim_intake",
       status: "failed",
       reason: "completion_candidate_changed",
-      message: "completion candidate changed before confirmed persistence",
+      message: "completion claim intake failed; inspect reason",
       mutationPerformed: true,
       proofEvidence: false,
       proofTruth: false,

@@ -70,9 +70,10 @@ through exact `/np run`. Every internal step starts from fresh canonical readine
 exact-bound action or commits at most one generation. The invocation has a fixed internal ceiling of 16
 steps and stops on external wait, approval, terminal state, reconciliation attempt, unknown delivery,
 failure, recovery requirement, no progress, or the fixed ceiling. Initialization, approval, repair-result
-intake, and session exit remain explicit. Actions and generations retain separate durable boundaries. No
-driver record or enclosing transaction exists. Completion-claim handling, evidence admission, and final
-proof remain unimplemented.
+intake, completion-claim intake, and session exit remain explicit. Actions and generations retain separate
+durable boundaries. No driver record or enclosing transaction exists. Completion-claim intake is implemented
+through exact `/np intake completion <claim-file>` as non-proof process handling. Evidence admission, proof
+evaluation, verdict, ledger, final proof summary, and the public stable entry remain unimplemented.
 
 ## Compatibility-only behavior
 
