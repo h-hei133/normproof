@@ -12,6 +12,7 @@ import {
 } from "../../../src/adapters/cli-supervisor/session.js";
 import { renderDurableMutationsBlocked } from "../../../src/adapters/cli-supervisor/control-output.js";
 import type { RepairControlActionResult } from "../../../src/adapters/cli-supervisor/repair-control/action.js";
+import type { RepairControlIntentExecution } from "../../../src/adapters/cli-supervisor/repair-control/execution.js";
 import {
   diffDurableProjections,
   type DurableProcessProjection
@@ -64,6 +65,36 @@ function repairControlAction(
   result: RepairControlActionResult["result"]
 ): RepairControlActionResult {
   return { operation, result, executionPerformed: false };
+}
+
+function repairControlExecution(
+  status: RepairControlIntentExecution["result"]["status"]
+): RepairControlIntentExecution {
+  return {
+    result: {
+      operation: "execute",
+      status,
+      reason: `execution_${status}`,
+      message: `execution ${status}`,
+      readinessKind: status === "blocked" ? "advance_ready" : "execute_ready",
+      actionKind: status === "blocked" ? null : "prepare_repair",
+      requiredCanonicalIdentity: status === "blocked"
+        ? null
+        : { kind: "repair_packet", gateId: "gate_execution_finalizer" },
+      executionPerformed: status === "executed" || status === "unknown",
+      generationCommitted: false,
+      canonicalMutation: status === "executed"
+        ? "repair_created"
+        : status === "already_satisfied"
+          ? "repair_reused"
+          : null,
+      quarantineRequired: status === "unknown",
+      recoveryRequired: status === "unknown",
+      proofEvidence: false,
+      proofTruth: false,
+      finalizationAllowed: false
+    }
+  };
 }
 
 afterEach(async () => {
@@ -260,6 +291,24 @@ describe("durable finalizer and mutation block", () => {
       expect(result.messages[0], entry.name).toContain("durableStateValid=false");
       expect(result.session.mutationsBlocked, entry.name).toBe(true);
       expect(result.session.proofArtifactsWritten, entry.name).toBe(false);
+    }
+
+    for (const [status, outcome] of [
+      ["executed", "succeeded"],
+      ["already_satisfied", "succeeded"],
+      ["blocked", "blocked"],
+      ["failed", "failed"],
+      ["unknown", "unknown"]
+    ] as const) {
+      const result = await handleControlCommand(
+        await sessionWithInvalidProjection(`run_execution_outcome_${status}`),
+        control("/np execute"),
+        { repairControlExecution: repairControlExecution(status) }
+      );
+      expect(result.messages[0], status).toContain(`operationOutcome=${outcome}`);
+      expect(result.messages[0], status).toContain("durableStateValid=false");
+      expect(result.session.mutationsBlocked, status).toBe(true);
+      expect(result.session.proofArtifactsWritten, status).toBe(false);
     }
   });
 

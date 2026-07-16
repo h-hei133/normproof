@@ -41,6 +41,8 @@ import {
 } from "./session-lifecycle/durable-projection.js";
 import type { RepairControlActionResult } from "./repair-control/action.js";
 import { renderRepairControlActionResult } from "./repair-control/output.js";
+import { renderRepairControlExecutionResult } from "./repair-control/output.js";
+import type { RepairControlIntentExecution } from "./repair-control/execution.js";
 
 export type ControlCommandResult = {
   session: SupervisorSession;
@@ -58,6 +60,7 @@ export type ControlCommandOptions = {
   repairIntakeResult?: StoreRepairResultResult;
   reconciliationResult?: ReconcileRepairResult;
   repairControlActionResult?: RepairControlActionResult;
+  repairControlExecution?: RepairControlIntentExecution;
   verificationConfigured?: boolean;
 };
 
@@ -77,6 +80,17 @@ function repairControlOutcome(result: RepairControlActionResult): OperationOutco
     result.result.status === "terminal"
   ) return "blocked";
   if (result.result.durableMutation === "unknown" || result.result.recoveryRequired) return "unknown";
+  return "failed";
+}
+
+function repairControlExecutionOutcome(
+  execution: RepairControlIntentExecution
+): OperationOutcome {
+  if (execution.result.status === "executed" || execution.result.status === "already_satisfied") {
+    return "succeeded";
+  }
+  if (execution.result.status === "blocked") return "blocked";
+  if (execution.result.status === "unknown") return "unknown";
   return "failed";
 }
 
@@ -341,6 +355,50 @@ export async function handleControlCommand(
       );
     }
     return finalizeAfterMutation(session, null, renderPacketSendResult(result), deliveryOutcome(result));
+  }
+
+  if (control.command === "/np" && control.args[0] === "execute") {
+    const execution = options.repairControlExecution;
+    if (!execution) return response(session, renderControlError("repair_result_missing"));
+    let applyLocal: ((current: SupervisorSession) => SupervisorSession) | null = null;
+    if (execution.sessionUpdate?.kind === "repair") {
+      const repairPacketId = execution.sessionUpdate.repairPacketId;
+      applyLocal = (current) => recordRepairResult(current, { packet: { repairPacketId } });
+    } else if (execution.sessionUpdate?.kind === "delivery") {
+      const delivery = execution.sessionUpdate.delivery;
+      applyLocal = (current) => recordDeliveryResult(current, delivery);
+    } else if (execution.sessionUpdate?.kind === "reconciliation") {
+      const reconciliation = execution.sessionUpdate;
+      applyLocal = (current) => recordRepairReconciliation(current, {
+        resultRecordId: reconciliation.resultRecordId,
+        status: reconciliation.status,
+        checkpointId: reconciliation.checkpointId,
+        gateStatus: reconciliation.gateStatus,
+        verificationRecordId: reconciliation.verificationRecordId,
+        lastGateStatus:
+          reconciliation.gateStatus === null
+            ? undefined
+            : reconciliation.gateStatus,
+        lastGateId: reconciliation.lastGateId,
+        repairRoundId: reconciliation.repairRoundId
+      });
+    } else if (execution.sessionUpdate?.kind === "reconciliation_attempt") {
+      const attempt = execution.sessionUpdate;
+      applyLocal = (current) => recordReconciliationAttempt(current, {
+        attemptId: attempt.attemptId,
+        status: attempt.status,
+        reason: attempt.reason,
+        requestedResultRecordId: attempt.requestedResultRecordId,
+        repairRoundId: attempt.repairRoundId
+      });
+    }
+    return finalizeAfterMutation(
+      session,
+      applyLocal,
+      renderRepairControlExecutionResult(execution.result),
+      repairControlExecutionOutcome(execution),
+      { projectFailureReadiness: true }
+    );
   }
 
   if (options.repairControlActionResult) {

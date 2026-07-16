@@ -101,6 +101,46 @@ async function createRepairRequiredGate(runId: string) {
 }
 
 describe("repair store", () => {
+  it("fails closed when the latest trusted Gate differs from the expected Gate", async () => {
+    const fixture = await createRepairRequiredGate("run_repair_expected_gate");
+
+    const repair = await buildAndStoreRepairFromLatestGate({
+      runId: fixture.runId,
+      runRoot: fixture.runRoot,
+      workspaceRoot: fixture.workspace,
+      expectedGateId: "gate_other"
+    });
+
+    expect(repair).toMatchObject({ status: "failed", reason: "gate_identity_mismatch" });
+    expect(existsSync(join(fixture.runRoot, "repair"))).toBe(false);
+  });
+
+  it("reuses the exact Gate repair packet without creating a duplicate", async () => {
+    const fixture = await createRepairRequiredGate("run_repair_exact_reuse");
+    const gateMeta = JSON.parse(await readFile(fixture.gate.metaPath, "utf8")) as { gateId: string };
+
+    const first = await buildAndStoreRepairFromLatestGate({
+      runId: fixture.runId,
+      runRoot: fixture.runRoot,
+      workspaceRoot: fixture.workspace,
+      expectedGateId: gateMeta.gateId
+    });
+    const second = await buildAndStoreRepairFromLatestGate({
+      runId: fixture.runId,
+      runRoot: fixture.runRoot,
+      workspaceRoot: fixture.workspace,
+      expectedGateId: gateMeta.gateId
+    });
+
+    expect(first).toMatchObject({ status: "ok", reused: false });
+    expect(second).toMatchObject({
+      status: "ok",
+      reused: true,
+      packet: { repairPacketId: first.status === "ok" ? first.packet.repairPacketId : "missing" }
+    });
+    expect(await readdir(join(fixture.runRoot, "repair"))).toHaveLength(2);
+  });
+
   it("rejects repair construction when the selected Gate verification is missing", async () => {
     const fixture = await createRepairRequiredGate("run_repair_missing_verification");
     const meta = JSON.parse(await readFile(fixture.gate.metaPath, "utf8")) as Record<string, unknown>;

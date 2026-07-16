@@ -235,13 +235,13 @@ describe("unknown delivery child-input quarantine", () => {
     await attached.writeUserLine("ordinary agent line");
     await attached.writeUserLine("/np send task");
     await attached.writeUserLine("/np checkpoint");
-    for (const command of ["start", "next", "approve", "stop"]) {
+    for (const command of ["start", "next", "approve", "stop", "execute"]) {
       await attached.writeUserLine(`/np ${command}`);
     }
     await new Promise((r) => setTimeout(r, 20));
     expect(writeCount).toBe(writesAfterDelivery);
-    expect((text.match(/error: child input is quarantined after unknown delivery/g) ?? [])).toHaveLength(7);
-    expect(text).not.toMatch(/operation=(?:start|next|approve|stop)/);
+    expect((text.match(/error: child input is quarantined after unknown delivery/g) ?? [])).toHaveLength(8);
+    expect(text).not.toMatch(/operation=(?:start|next|approve|stop|execute)/);
     expect(await loadDeliveryRecords(runRoot, manifest.taskId)).toEqual(beforeRecords);
     expect(attached.getSession().checkpointCount).toBe(0);
 

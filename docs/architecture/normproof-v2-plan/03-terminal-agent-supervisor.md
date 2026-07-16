@@ -60,6 +60,7 @@ Implemented commands:
 - `/np next`
 - `/np approve`
 - `/np stop`
+- `/np execute`
 - `/np exit`
 
 The adapter also accepts a displayed numeric alias such as `/np verify 1`. Aliases never replace deterministic ids in runtime calls or stored records.
@@ -71,16 +72,18 @@ and `/np stop` use the existing ownership check, serialized control operation, s
 durable finalizer, and canonical session projection. Each command initializes or commits at most one
 durable generation. Canonical prerequisites may block without mutation, and an approval pause requires
 explicit `/np approve`. `/np stop` affects only the repair-control loop; `/np exit` owns session shutdown.
-Action intents are process guidance only and are not executed. `completion_candidate` remains a non-proof
-process state. Deterministic readiness is read-only, shares canonical decision derivation with
-advancement, and is refreshed in `/np status` after every run mutation. It adds no command and no
-separate durable intent record. Controlled intent execution and automatic advancement remain unimplemented.
+Readiness intents remain process guidance. `completion_candidate` remains a non-proof process state.
+Deterministic readiness is read-only, shares canonical decision derivation with advancement, and is
+refreshed in `/np status` after every run mutation. Controlled intent execution is implemented through
+exact `/np execute`. It consumes one fresh readiness decision, performs at most one exact-bound repair
+preparation, delivery, or reconciliation, never advances a generation, and never retries, polls,
+approves, stops, or calls `/np next`. Automatic advancement remains unimplemented.
 
 ## Session ownership and restoration
 
 `.normproof/runs/<run-id>/session-lease.json` gives one active supervisor exclusive ownership before any run mutation. Lease creation is complete-before-visible, and the child process id is bound immediately after spawn. A live local owner or child returns `run_in_use`, a lease from another host fails closed, and abandoned local ownership is recovered only when both recorded processes are definitely absent. Token-guarded update and release prevent one process from changing or deleting another process lease.
 
-Before reattach spawns a child, the supervisor validates the task record and all checkpoint, verification, gate, repair, delivery, and repair-control records. It restores checkpoint count and the latest checkpoint, verification command, gate status, repair packet, valid delivery summary, and read-only repair-control session fields without loading stdout or stderr bodies. Missing, partial, invalid, stale, cross-run, cross-session, cross-manifest, ambiguous, busy, recovery-required, or physically uncontained records fail closed. Stale or superseded repair packets cannot be sent, and repair-control intents are never executed.
+Before reattach spawns a child, the supervisor validates the task record and all checkpoint, verification, gate, repair, delivery, and repair-control records. It restores checkpoint count and the latest checkpoint, verification command, gate status, repair packet, valid delivery summary, and read-only repair-control session fields without loading stdout or stderr bodies. Missing, partial, invalid, stale, cross-run, cross-session, cross-manifest, ambiguous, busy, recovery-required, or physically uncontained records fail closed. Stale or superseded repair packets cannot be sent, and restored readiness never causes execution without exact `/np execute`.
 
 ## Storage layout
 
@@ -121,7 +124,7 @@ The current interface is line-oriented and pipe-based. It supports children that
 
 ## Unimplemented boundaries
 
-Controlled intent execution and automatic advancement remain unimplemented.
+Automatic bounded advancement remains unimplemented.
 Completion claim handling, evidence admission, proof preview, and final proof are not implemented.
 
 Internal supervisor lifecycle hardening is complete. Safe manual recovery requires positive absence checks for both the owner and child process; elapsed time alone is insufficient. Controlled packet delivery is complete and always user-initiated: every send confirms durable lease ownership including host match, delivery history is rebound to canonical packets, ownership cleanup waits for active control settlement, unknown delivery quarantines the current child to status and exit only, and child stdin has a lifecycle-level error observer that remains active through disposal until final settlement. Its settlement interval is finite and validated. Committed integration tests lock no-write-after-release behavior, and projection fixtures bind through real canonical delivery storage. Explicit task and repair packet delivery remains required. Repair result intake, single reconciliation, and manual generation-bound Supervisor advancement are implemented process-record capabilities. Session state, leases, delivery records, repair-control records, child output, and cleanup results are process records, not proof evidence or proof truth.

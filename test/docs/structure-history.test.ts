@@ -11,7 +11,7 @@ describe("structure documentation", () => {
       "`src/contracts/proof/project-development-feedback`: 9",
       "`src/runtime/agent-delivery`: 9",
       "`src/runtime/repair-control`: 15",
-      "`src/adapters/cli-supervisor/repair-control`: 2",
+      "`src/adapters/cli-supervisor/repair-control`: 3",
       "evidence/verification-runs.json",
       "repair-plan.json",
       "test/benchmark/summary.json",

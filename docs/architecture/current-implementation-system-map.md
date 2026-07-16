@@ -137,8 +137,10 @@ advance, approve, and stop operations use the same restoration, canonical bindin
 and generation-bound commit path; one operation initializes or commits at most one generation.
 Manual generation-bound Supervisor advancement is implemented through `/np start`, `/np next`,
 `/np approve`, and `/np stop`. The commands reuse run ownership, serialized control execution, the
-stable runtime operations, the shared durable finalizer, and canonical projection. Action intents are
-process guidance only and are not executed. Automatic bounded advancement remains unimplemented.
+stable runtime operations, the shared durable finalizer, and canonical projection. Readiness intents
+remain process guidance. Controlled intent execution is implemented through exact `/np execute`, which
+performs at most one fresh exact-bound action and never commits a generation. Automatic bounded
+advancement remains unimplemented.
 Required approval cannot be bypassed by delivery settlement: approval pauses are
 non-terminal, advance once to delivery-ready, and only that state accepts delivery settlement. A
 maximum-round stop remains bound to its active durable round. Elapsed time is derived for every
@@ -192,11 +194,11 @@ proof truth artifacts.
 
 Supervisor integration uses one contained loop discovery, stable full-content admission/head/directory observation, the existing replay restoration path, and the shared durable process projector used by restoration and live finalization. Ambiguous, invalid, busy, recovery-required, snapshot-changed, or physically uncontained repair-control state fails before child spawn or after a run mutation. Repair-control fields in session and status remain projections of process records, not proof evidence or proof truth.
 
-Runtime start, advance, approval, stop, and readiness operations are accepted at the stable repair-control boundary and capture operation time internally. Readiness and advancement share one internal canonical decision over stable restoration, committed transition history, policy, elapsed time, and action-specific canonical records. Readiness is read-only and distinguishes advance, controlled action work, external wait, approval, terminal state, and failure. The Supervisor durable projector refreshes its bounded readiness summary after every run mutation and exposes it through `/np status`. Each command initializes or commits at most one durable generation, returns action-intent kinds without executing them, and never creates completion claims or proof artifacts. Canonical prerequisites and approval pauses block without mutation. `/np stop` stops only the repair-control loop; `/np exit` remains the session shutdown command. `completion_candidate` remains a non-proof process state. Canonical action records followed by the next generation-bound transition remain the durable accounting path; no separate durable intent record or command exists. Controlled intent execution and automatic advancement remain unimplemented.
+Runtime start, advance, approval, stop, and readiness operations are accepted at the stable repair-control boundary and capture operation time internally. Readiness and advancement share one internal canonical decision over stable restoration, committed transition history, policy, elapsed time, and action-specific canonical records. Readiness is read-only and distinguishes advance, controlled action work, external wait, approval, terminal state, and failure. The Supervisor durable projector refreshes its bounded readiness summary after every run mutation and exposes it through `/np status`. Manual generation commands initialize or commit at most one durable generation. Exact `/np execute` confirms ownership, derives fresh readiness inside serialized control execution, and performs at most one selected repair preparation, delivery, or reconciliation without advancing the generation. It reuses existing builders, delivery settlement, reconciliation, canonical stores, session updates, quarantine, and the shared finalizer. Exact existing work is reused; changed binding, failed readiness, and invalid canonical state fail closed. Waiting does not poll, approval requires explicit `/np approve`, terminal readiness does not stop the child or session, and unknown delivery is not resent. `/np stop` stops only the repair-control loop; `/np exit` remains the session shutdown command. `completion_candidate` remains a non-proof process state. Canonical action records followed by the next explicit generation-bound transition remain the durable accounting path; no separate durable intent record exists. Automatic bounded advancement remains unimplemented.
 
 The supervisor does not implement:
 
-- controlled intent execution or automatic bounded repair advancement;
+- automatic bounded repair advancement;
 - completion-claim intake;
 - evidence admission or self-directed execution;
 - proof preview as a terminal result;

@@ -1,7 +1,43 @@
 import { describe, expect, it } from "vitest";
-import { renderRepairControlActionResult } from "../../../src/adapters/cli-supervisor/repair-control/output.js";
+import {
+  renderRepairControlActionResult,
+  renderRepairControlExecutionResult
+} from "../../../src/adapters/cli-supervisor/repair-control/output.js";
 
 describe("repair control supervisor output", () => {
+  it("renders only bounded controlled execution fields", () => {
+    const output = renderRepairControlExecutionResult({
+      operation: "execute",
+      status: "executed",
+      reason: "repair_created",
+      message: "one exact-bound repair packet was created",
+      readinessKind: "execute_ready",
+      actionKind: "prepare_repair",
+      requiredCanonicalIdentity: { kind: "repair_packet", gateId: "gate_output" },
+      executionPerformed: true,
+      generationCommitted: false,
+      canonicalMutation: "repair_created",
+      nextControl: "/np next",
+      quarantineRequired: false,
+      recoveryRequired: false,
+      proofEvidence: false,
+      proofTruth: false,
+      finalizationAllowed: false
+    });
+
+    expect(output).toContain("operation=execute");
+    expect(output).toContain("status=executed");
+    expect(output).toContain("readinessKind=execute_ready");
+    expect(output).toContain("actionKind=prepare_repair");
+    expect(output).toContain("requiredCanonicalIdentity=repair_packet:gate_output");
+    expect(output).toContain("generationCommitted=false");
+    expect(output).toContain("nextControl=/np next");
+    expect(output).toContain("proofEvidence=false");
+    expect(output).toContain("proofTruth=false");
+    expect(output).toContain("finalizationAllowed=false");
+    expect(output).not.toMatch(/event|transition|committedHead|canonicalRecord|packetBody|path=/);
+  });
+
   it("renders bounded committed fields and states that intents were not executed", () => {
     const output = renderRepairControlActionResult({
       operation: "next",

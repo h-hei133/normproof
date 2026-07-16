@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { promisify } from "node:util";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startInternalAttach } from "../../../src/adapters/cli-supervisor/internal-attach/session-start.js";
 import {
   buildRepairProjection,
@@ -18,6 +18,8 @@ import type { RepairControlPolicy } from "../../../src/runtime/repair-control/in
 
 const execFileAsync = promisify(execFile);
 const roots: string[] = [];
+
+beforeEach(() => vi.useRealTimers());
 
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
@@ -65,8 +67,8 @@ async function fixture(taskId: string, repairControl?: Readonly<RepairControlPol
   const childScript = [
     "const fs=require('node:fs');",
     "const path=process.argv[1];",
-    "process.stdin.on('data',chunk=>fs.appendFileSync(path,chunk));",
-    "process.stdin.resume();"
+    "const buffer=Buffer.alloc(65536);",
+    "for(;;){const size=fs.readSync(0,buffer,0,buffer.length,null);if(size===0)break;fs.appendFileSync(path,buffer.subarray(0,size));}"
   ].join("");
   return { workspace, manifestPath, runRoot, childInputPath, childScript };
 }
@@ -78,6 +80,81 @@ function collect(stream: PassThrough) {
 }
 
 describe("explicit supervisor packet delivery", () => {
+  it("executes one fresh exact-bound repair action without advancing the generation", async () => {
+    const repairControl: RepairControlPolicy = {
+      maximumRounds: 3,
+      maximumElapsedMs: 60_000,
+      maximumVerificationDurationMs: 30_000,
+      maximumRepeatedGateDecisions: 3,
+      maximumConsecutiveNoProgressRounds: 3,
+      maximumStorageBytes: 1_000_000,
+      approvalBoundary: "never"
+    };
+    const fixtureData = await fixture("run_controlled_execute", repairControl);
+    const output = new PassThrough();
+    const outputText = collect(output);
+    const started = await startInternalAttach({
+      manifestPath: fixtureData.manifestPath,
+      agentCommand: [process.execPath, "-e", fixtureData.childScript, fixtureData.childInputPath],
+      io: { input: new PassThrough(), output }
+    });
+    expect(started.status).toBe("ok");
+    if (started.status !== "ok") return;
+
+    await started.attached.writeUserLine("/np checkpoint");
+    await waitFor(() => outputText().includes("normproof checkpoint stored"));
+    await started.attached.writeUserLine("/np verify 1");
+    await waitFor(() => outputText().includes("normproof verification stored"));
+    await started.attached.writeUserLine("/np gate");
+    await waitFor(() => outputText().includes("status=repair_required"));
+    await started.attached.writeUserLine("/np start");
+    await waitFor(() => outputText().includes("operation=start"));
+    await started.attached.writeUserLine("/np next");
+    await waitFor(() => outputText().includes("committedSequence=1"));
+
+    await started.attached.writeUserLine("/np execute");
+    await waitFor(() => outputText().includes("canonicalMutation=repair_created"));
+    expect(started.attached.getSession()).toMatchObject({
+      repairControlCommittedSequence: 1,
+      repairControlReadiness: { readinessKind: "advance_ready" },
+      lastRepairPacketId: expect.stringMatching(/^repair_/),
+      proofArtifactsWritten: false
+    });
+    expect(existsSync(fixtureData.childInputPath)).toBe(false);
+    expect(await loadStoredRepairRecords(fixtureData.runRoot, "run_controlled_execute")).toMatchObject({
+      status: "ok",
+      records: [{ meta: { gateId: expect.stringMatching(/^gate_/) } }]
+    });
+
+    await started.attached.writeUserLine("/np next");
+    await waitFor(() => outputText().includes("committedSequence=2"));
+    await started.attached.writeUserLine("/np execute");
+    await waitFor(() => outputText().includes("canonicalMutation=repair_sent"));
+    await waitFor(() => existsSync(fixtureData.childInputPath));
+    const childAfterSend = await readFile(fixtureData.childInputPath, "utf8");
+    expect(childAfterSend).not.toContain("/np execute");
+    expect(started.attached.getSession()).toMatchObject({
+      repairControlCommittedSequence: 2,
+      repairControlReadiness: { readinessKind: "advance_ready" },
+      lastDeliveryStatus: "sent",
+      proofArtifactsWritten: false
+    });
+
+    await started.attached.writeUserLine("/np execute");
+    await waitFor(() => outputText().includes("reason=canonical_event_ready"));
+    expect(started.attached.getSession().repairControlCommittedSequence).toBe(2);
+    expect(await readFile(fixtureData.childInputPath, "utf8")).toBe(childAfterSend);
+    const deliveries = await loadDeliveryRecords(fixtureData.runRoot, "run_controlled_execute");
+    expect(deliveries.status === "ok" ? deliveries.records : []).toHaveLength(1);
+    expect(outputText()).toContain("generationCommitted=false");
+    expect(outputText()).toContain("nextControl=/np next");
+    expect(existsSync(join(fixtureData.runRoot, "verdict.json"))).toBe(false);
+    expect(existsSync(join(fixtureData.runRoot, "ledger.json"))).toBe(false);
+
+    await started.attached.writeUserLine("/np exit");
+    await started.attached.wait();
+  }, 30_000);
+
   it("sends the exact task projection only on command and rejects duplicate or unknown sends", async () => {
     const fixtureData = await fixture("run_send_task");
     const output = new PassThrough();
@@ -315,10 +392,10 @@ describe("explicit supervisor packet delivery", () => {
     expect(started.status).toBe("ok");
     if (started.status !== "ok") return;
 
-    for (const command of ["start", "next", "approve", "stop"]) {
+    for (const command of ["start", "next", "approve", "stop", "execute"]) {
       await started.attached.writeUserLine(`/np ${command} extra`);
     }
-    await waitFor(() => (outputText().match(/reason=repair_control_command_invalid/g) ?? []).length === 4);
+    await waitFor(() => (outputText().match(/reason=repair_control_command_invalid/g) ?? []).length === 5);
     expect(existsSync(join(fixtureData.runRoot, "repair-control"))).toBe(false);
     await started.attached.writeUserLine("/np");
     await waitFor(() => outputText().includes("error: unknown /np command; supported:"));

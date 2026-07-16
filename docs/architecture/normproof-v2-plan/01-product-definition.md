@@ -58,14 +58,14 @@ Implemented process-record hardening includes physical path containment, pre-wri
 ## Current repair-control behavior
 
 Repair result intake and single reconciliation are implemented process-record capabilities.
-Manual generation-bound Supervisor advancement is implemented. Each command commits at most one
-generation, and action intents remain unexecuted.
+Manual generation-bound Supervisor advancement is implemented. Each manual command commits at most one
+generation. Readiness intents remain process guidance.
 
 Deterministic intent fulfilment and execution readiness are implemented as a read-only projection
 from the canonical decision shared with advancement. Canonical action records and the next
-generation-bound transition remain the durable accounting path. No separate durable intent record
-or command exists. Controlled intent execution, automatic advancement, completion-claim handling,
-evidence admission, and final proof remain unimplemented.
+generation-bound transition remain the durable accounting path. Controlled intent execution is
+implemented through exact `/np execute`. Each invocation selects one fresh exact-bound action, performs
+at most that action, and never advances a generation. Automatic advancement, completion-claim handling, evidence admission, and final proof remain unimplemented.
 
 ## Compatibility-only behavior
 

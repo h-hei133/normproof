@@ -37,6 +37,7 @@ export type StoreRepairPacketOk = {
   missingEvidenceIds: string[];
   failedEvidenceIds: string[];
   openObligationIds: string[];
+  reused?: boolean;
   proofEvidence: false;
   proofTruth: false;
 };
@@ -279,6 +280,7 @@ export async function buildAndStoreRepairFromLatestGate(input: {
   runId: string;
   runRoot: string;
   workspaceRoot: string;
+  expectedGateId?: string;
 }): Promise<StoreRepairPacketResult> {
   try {
     requireCompactId(input.runId, "runId");
@@ -335,6 +337,18 @@ export async function buildAndStoreRepairFromLatestGate(input: {
   }
   const gateRecord = loadedGate.record;
 
+  if (
+    input.expectedGateId !== undefined
+    && gateRecord.meta.gateId !== input.expectedGateId
+  ) {
+    return {
+      status: "failed",
+      reason: "gate_identity_mismatch",
+      message: "latest trusted Gate does not match the expected Gate",
+      proofEvidence: false
+    };
+  }
+
   if (gateRecord.packet.runId !== input.runId) {
     return {
       status: "failed",
@@ -361,6 +375,37 @@ export async function buildAndStoreRepairFromLatestGate(input: {
         "workspace changed after the target checkpoint; create a new checkpoint, rerun required verification, and run the gate again",
       proofEvidence: false
     };
+  }
+
+  if (input.expectedGateId !== undefined) {
+    const stored = await loadStoredRepairRecords(runRoot, input.runId);
+    if (stored.status !== "ok") {
+      return { ...stored, proofEvidence: false };
+    }
+    const exact = stored.records.filter((record) => record.meta.gateId === input.expectedGateId);
+    if (exact.length > 1) {
+      return {
+        status: "failed",
+        reason: "repair_record_invalid",
+        message: "multiple repair packets bind to the expected Gate",
+        proofEvidence: false
+      };
+    }
+    if (exact.length === 1) {
+      const record = exact[0]!;
+      return {
+        status: "ok",
+        packet: record.packet,
+        resultPath: record.resultPath,
+        metaPath: record.metaPath,
+        missingEvidenceIds: record.meta.missingEvidenceIds,
+        failedEvidenceIds: record.meta.failedEvidenceIds,
+        openObligationIds: record.meta.openObligationIds,
+        reused: true,
+        proofEvidence: false,
+        proofTruth: false
+      };
+    }
   }
 
   const targetCheckpointId = gateRecord.packet.checkpointId;
@@ -467,6 +512,7 @@ export async function buildAndStoreRepairFromLatestGate(input: {
     missingEvidenceIds: built.missingEvidenceIds,
     failedEvidenceIds: built.failedEvidenceIds,
     openObligationIds: built.openObligationIds,
+    ...(input.expectedGateId === undefined ? {} : { reused: false }),
     proofEvidence: false,
     proofTruth: false
   };

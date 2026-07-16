@@ -1,4 +1,5 @@
 import type { RepairControlActionResult } from "./action.js";
+import type { RepairControlExecutionResult } from "./execution.js";
 
 function bounded(value: string): string {
   return value.replace(/\s+/g, " ").slice(0, 240);
@@ -35,5 +36,45 @@ export function renderRepairControlActionResult(action: RepairControlActionResul
     `executionPerformed=${action.executionPerformed}`
   );
   if (result.status === "approval_required") fields.push("nextControl=/np approve");
+  return fields.join("\n");
+}
+
+function canonicalIdentity(result: RepairControlExecutionResult): string {
+  const identity = result.requiredCanonicalIdentity;
+  if (identity === null) return "none";
+  if (identity.kind === "repair_packet") return `${identity.kind}:${identity.gateId}`;
+  if (identity.kind === "repair_delivery") {
+    return [identity.kind, identity.repairPacketId, identity.deliveryId].filter(Boolean).join(":");
+  }
+  if (identity.kind === "repair_result") {
+    return [
+      identity.kind,
+      identity.deliveryId,
+      identity.repairPacketId,
+      identity.roundNumber
+    ].join(":");
+  }
+  return `${identity.kind}:${identity.repairResultRecordId}`;
+}
+
+export function renderRepairControlExecutionResult(result: RepairControlExecutionResult): string {
+  const fields = [
+    `operation=${result.operation}`,
+    `status=${result.status}`,
+    `reason=${bounded(result.reason)}`,
+    `message=${bounded(result.message)}`,
+    `readinessKind=${result.readinessKind ?? "none"}`,
+    `actionKind=${result.actionKind ?? "none"}`,
+    `requiredCanonicalIdentity=${canonicalIdentity(result)}`,
+    `executionPerformed=${result.executionPerformed}`,
+    `generationCommitted=${result.generationCommitted}`,
+    `canonicalMutation=${result.canonicalMutation ?? "none"}`,
+    `quarantineRequired=${result.quarantineRequired}`,
+    `recoveryRequired=${result.recoveryRequired}`,
+    `proofEvidence=${result.proofEvidence}`,
+    `proofTruth=${result.proofTruth}`,
+    `finalizationAllowed=${result.finalizationAllowed}`
+  ];
+  if (result.nextControl !== undefined) fields.push(`nextControl=${result.nextControl}`);
   return fields.join("\n");
 }

@@ -72,7 +72,7 @@ describe("current implementation documentation lock", () => {
       ["Bounded repair-control foundation", "completed"],
       ["Manual generation-bound supervisor advancement", "completed"],
       ["Deterministic intent fulfilment and execution readiness", "completed"],
-      ["Controlled intent execution", "planned"],
+      ["Controlled intent execution", "completed"],
       ["Automatic bounded repair advancement", "planned"],
       ["Completion-claim intake", "planned"]
     ]) expect(plan).toMatch(new RegExp(`\\| [^|]+ \\| ${capability} \\| ${status} \\|`));
@@ -83,10 +83,11 @@ describe("current implementation documentation lock", () => {
     expect(plan).not.toContain("### v2.3");
     expect(plan).not.toContain("### v2.4");
     expect(plan).toContain("The bounded repair-control foundation is completed");
-    expect(plan).toContain("Action intents are process guidance only and are not executed");
+    expect(plan).toContain("Readiness intents remain process guidance");
     expect(plan).toContain("Manual generation-bound Supervisor advancement is implemented");
     expect(plan).toContain("Deterministic intent fulfilment and execution readiness are implemented");
-    expect(plan).toContain("Controlled intent execution and automatic advancement remain unimplemented");
+    expect(plan).toContain("Controlled intent execution is implemented");
+    expect(plan).toContain("Automatic bounded repair advancement remains unimplemented");
     expect(plan).toContain("capture operation time internally");
     expect(plan).toContain("automatic bounded repair advancement");
     expect(plan).toContain("Busy requires a proven different-token active holder");

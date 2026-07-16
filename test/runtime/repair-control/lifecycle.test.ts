@@ -1,5 +1,5 @@
 import { readFile, rm } from "node:fs/promises";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildAndStoreRepairFromLatestGate } from "../../../src/runtime/agent-repair/repair-store.js";
 import { beginDeliveryAttempt, buildRepairProjection, completeDeliveryAttempt } from "../../../src/runtime/agent-delivery/index.js";
 import { reconcileRepairResult, storeRepairResult } from "../../../src/runtime/agent-reconciliation/index.js";
@@ -32,6 +32,8 @@ import { loadStoredVerificationResults } from "../../../src/runtime/verification
 import { createRepairControlFixture } from "./fixture.js";
 
 const roots: string[] = [];
+
+beforeEach(() => vi.useRealTimers());
 const policy: RepairControlPolicy = {
   maximumRounds: 3,
   maximumElapsedMs: 600_000,

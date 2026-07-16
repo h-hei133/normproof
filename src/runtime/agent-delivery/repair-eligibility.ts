@@ -23,6 +23,7 @@ export type RepairDeliveryRejectedReason =
   | "repair_missing"
   | "repair_invalid"
   | "repair_not_ready"
+  | "repair_packet_identity_mismatch"
   | "repair_stale"
   | "repair_superseded"
   | "checkpoint_mismatch"
@@ -55,6 +56,7 @@ export async function checkRepairDeliveryEligibility(input: {
   runRoot: string;
   workspaceRoot: string;
   session: DeliverySessionState;
+  expectedRepairPacketId?: string;
 }): Promise<RepairDeliveryEligibilityResult> {
   const task = await checkTaskDeliveryEligibility({ runRoot: input.runRoot, session: input.session });
   if (task.status !== "eligible") return task;
@@ -76,6 +78,15 @@ export async function checkRepairDeliveryEligibility(input: {
   if (repairs.status !== "ok") return rejected("repair_invalid", repairs.message);
   const repair = repairs.records[repairs.records.length - 1];
   if (repair === undefined) return rejected("repair_missing", "no stored repair packet is available");
+  if (
+    input.expectedRepairPacketId !== undefined
+    && repair.packet.repairPacketId !== input.expectedRepairPacketId
+  ) {
+    return rejected(
+      "repair_packet_identity_mismatch",
+      "latest repair packet does not match the expected repair packet"
+    );
+  }
   if (repair.packet.status === "stale") return rejected("repair_stale", "repair packet is stale");
   if (repair.packet.status !== "ready") {
     return rejected("repair_not_ready", `repair packet status is ${repair.packet.status}`);

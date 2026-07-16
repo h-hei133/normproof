@@ -181,6 +181,7 @@ export type PacketSendResult =
 
 export async function sendPacketToChild(input: {
   packetType: "task" | "repair";
+  expectedRepairPacketId?: string;
   session: SupervisorSession;
   runRoot: string;
   workspaceRoot: string;
@@ -205,7 +206,8 @@ export async function sendPacketToChild(input: {
     : await checkRepairDeliveryEligibility({
         runRoot: input.runRoot,
         workspaceRoot: input.workspaceRoot,
-        session: deliverySession
+        session: deliverySession,
+        expectedRepairPacketId: input.expectedRepairPacketId
       });
   if (eligibility.status !== "eligible") {
     return {

@@ -6,7 +6,7 @@ import {
 
 describe("production ownership for run-mutating controls", () => {
   it("classifies repair control, intake, and reconcile as run mutations", () => {
-    for (const command of ["start", "next", "approve", "stop"]) {
+    for (const command of ["start", "next", "approve", "stop", "execute"]) {
       expect(isRunMutatingControl([command])).toBe(true);
     }
     expect(isRunMutatingControl(["intake", "repair", "delivery_x", "result.json"])).toBe(true);

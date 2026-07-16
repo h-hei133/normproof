@@ -132,7 +132,7 @@ describe("v2 planning docs direction lock", () => {
     expect(productDefinition).toContain("does not write `verdict.json` or `ledger.json`");
     expect(supervisor).toContain("/np send task");
     expect(supervisor).toContain("/np send repair");
-    for (const command of ["/np start", "/np next", "/np approve", "/np stop"]) {
+    for (const command of ["/np start", "/np next", "/np approve", "/np stop", "/np execute"]) {
       expect(supervisor).toContain(command);
     }
     expect(supervisor).toContain("child input write outcome");
@@ -198,7 +198,7 @@ describe("v2 planning docs direction lock", () => {
       "Deterministic intent fulfilment and execution readiness are implemented as a read-only projection"
     );
     expect(productDefinition).toContain(
-      "Controlled intent execution, automatic advancement, completion-claim handling,\nevidence admission, and final proof remain unimplemented."
+      "Automatic advancement, completion-claim handling, evidence admission, and final proof remain unimplemented."
     );
   });
 

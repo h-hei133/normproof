@@ -90,6 +90,20 @@ async function setupRepair() {
 }
 
 describe("repair delivery eligibility", () => {
+  it("rejects a ready packet that differs from the expected repair packet", async () => {
+    const fixture = await setupRepair();
+
+    const result = await checkRepairDeliveryEligibility({
+      ...fixture,
+      expectedRepairPacketId: "repair_other"
+    });
+
+    expect(result).toMatchObject({
+      status: "rejected",
+      reason: "repair_packet_identity_mismatch"
+    });
+  });
+
   it("accepts the latest ready repair bound to the current gate, checkpoint, and workspace", async () => {
     const fixture = await setupRepair();
 

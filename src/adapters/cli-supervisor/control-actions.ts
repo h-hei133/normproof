@@ -36,6 +36,10 @@ import {
   type RepairControlActionResult
 } from "./repair-control/action.js";
 import type { RepairControlPolicy } from "../../runtime/repair-control/index.js";
+import {
+  executeRepairControlIntent,
+  type RepairControlIntentExecution
+} from "./repair-control/execution.js";
 
 export type VerificationConfig = {
   allowlist: VerificationAllowlist;
@@ -67,6 +71,7 @@ export type ControlActionResults = {
   repairIntakeResult?: StoreRepairResultResult;
   reconciliationResult?: ReconcileRepairResult;
   repairControlActionResult?: RepairControlActionResult;
+  repairControlExecution?: RepairControlIntentExecution;
   verificationConfigured: boolean;
 };
 
@@ -92,6 +97,23 @@ export async function executeControlAction(
     runId: session.runId,
     policy: options.repairControlPolicy
   });
+  if (control.command === "/np" && control.args[0] === "execute") {
+    results.repairControlExecution = await executeRepairControlIntent({
+      control,
+      runRoot: repairControlRunRoot,
+      runId: session.runId,
+      workspaceRoot: workspaceRoot ?? null,
+      taskManifestHash: options.taskManifestHash,
+      verification: options.verification,
+      pathPolicy: options.pathPolicy,
+      session,
+      deliveryOwnership: options.deliveryOwnership ?? null,
+      childStdin: options.childStdin ?? null,
+      childSettlementSignal: options.childSettlementSignal,
+      childInputAvailable: options.childInputAvailable ?? false,
+      writeDeadlineMs: options.writeDeadlineMs
+    });
+  }
 
   if (control.command === "/np" && control.args[0] === "checkpoint") {
     if (!workspaceRoot || !runRoot) {

@@ -150,11 +150,11 @@ describe("internal supervisor usage surface", () => {
       readText(DEVELOPMENT_PLAN_PATH)
     ]);
     for (const document of [readme, runbook, supervisor, plan]) {
-      for (const command of ["/np start", "/np next", "/np approve", "/np stop"]) {
+      for (const command of ["/np start", "/np next", "/np approve", "/np stop", "/np execute"]) {
         expect(document).toContain(command);
       }
       expect(document).toMatch(/at most one\s+(?:durable\s+)?generation/i);
-      expect(document).toContain("Action intents are process guidance only and are not executed");
+      expect(document).toContain("Readiness intents remain process guidance");
       expect(document).toContain("completion_candidate");
     }
     expect(runbook).toContain("canonical prerequisite");
@@ -163,8 +163,8 @@ describe("internal supervisor usage surface", () => {
     expect(runbook).toMatch(/`\/np stop`\s+stops only the repair-control loop/);
     expect(runbook).toMatch(/`\/np exit`\s+exits the Supervisor session/);
     for (const document of [readme, runbook, supervisor, plan]) {
-      expect(document).toContain("Controlled intent execution");
-      expect(document).toContain("automatic advancement remain unimplemented");
+      expect(document).toContain("Controlled intent execution is implemented");
+      expect(document).toMatch(/automatic (?:bounded )?(?:repair )?advancement remains? unimplemented/i);
       expect(document).toContain("readiness");
     }
   });

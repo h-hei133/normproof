@@ -17,6 +17,7 @@ export function isRunMutatingControl(args: string[]): boolean {
     command === "next" ||
     command === "approve" ||
     command === "stop" ||
+    command === "execute" ||
     command === "intake" ||
     command === "reconcile" ||
     (command === "send" && (args[1] === "task" || args[1] === "repair"))
