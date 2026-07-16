@@ -448,6 +448,36 @@ async function deriveFromCanonicalRecords(
         restored
       );
     }
+    const results = await loadBoundRepairResultRecords(input.runRoot, input.runId);
+    if (results.status !== "ok") {
+      return failed(operationTime, results.reason, results.message, restored);
+    }
+    const historicalRepairRoundIds = new Set(current.rounds.flatMap((round) =>
+      round.roundStorageId === state.roundStorageId || round.repairRoundId === null
+        ? []
+        : [round.repairRoundId]
+    ));
+    const selectedResults = results.records.filter(
+      (entry) => entry.record.meta.resultRecordId === state.repairResultRecordId
+    );
+    if (results.records.some(
+      (entry) => !selectedResults.includes(entry) && !historicalRepairRoundIds.has(entry.repairRoundId)
+    )) {
+      return failed(
+        operationTime,
+        "repair_result_binding_invalid",
+        "canonical repair results do not bind to the current or historical repair-control round",
+        restored
+      );
+    }
+    if (selectedResults.length !== 1) {
+      return failed(
+        operationTime,
+        "repair_result_binding_invalid",
+        "the accepted repair result is not uniquely bound to the current repair-control round",
+        restored
+      );
+    }
     const reconciliation = await loadBoundReconciliationForResult({
       runRoot: input.runRoot,
       runId: input.runId,

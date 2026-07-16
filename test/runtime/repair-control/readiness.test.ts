@@ -779,6 +779,24 @@ describe("repair control readiness", () => {
     });
   }, 20_000);
 
+  it("fails closed when an extra current RepairResult appears after reconciliation becomes required", async () => {
+    const fixture = await createBoundRepairControlFixture("run_readiness_late_result_coexistence");
+    roots.push(fixture.workspace);
+    await initializeRecordedFixture(fixture);
+    await advanceTimes(fixture.runRoot, fixture.runId, 4);
+    await addCurrentRoundResult(fixture, "late_result_coexistence_extra");
+
+    expect(await observeRepairControlReadiness({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId
+    })).toMatchObject({
+      status: "failed",
+      readinessKind: "failed",
+      nextControlKind: "none",
+      reason: "repair_result_binding_invalid"
+    });
+  }, 20_000);
+
   it("fails closed when a current reconciliation coexists with a nonhistorical reconciliation", async () => {
     const fixture = await createReconciledRepairControlFixture("run_readiness_reconciliation_coexistence");
     roots.push(fixture.workspace);
