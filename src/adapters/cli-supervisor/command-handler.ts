@@ -40,9 +40,13 @@ import {
   toSessionProcessProjection
 } from "./session-lifecycle/durable-projection.js";
 import type { RepairControlActionResult } from "./repair-control/action.js";
-import { renderRepairControlActionResult } from "./repair-control/output.js";
-import { renderRepairControlExecutionResult } from "./repair-control/output.js";
+import {
+  renderRepairControlActionResult,
+  renderRepairControlDriverResult,
+  renderRepairControlExecutionResult
+} from "./repair-control/output.js";
 import type { RepairControlIntentExecution } from "./repair-control/execution.js";
+import type { RepairControlDriverExecution } from "./repair-control/driver.js";
 
 export type ControlCommandResult = {
   session: SupervisorSession;
@@ -61,6 +65,7 @@ export type ControlCommandOptions = {
   reconciliationResult?: ReconcileRepairResult;
   repairControlActionResult?: RepairControlActionResult;
   repairControlExecution?: RepairControlIntentExecution;
+  repairControlDriver?: RepairControlDriverExecution;
   verificationConfigured?: boolean;
 };
 
@@ -92,6 +97,13 @@ function repairControlExecutionOutcome(
   if (execution.result.status === "blocked") return "blocked";
   if (execution.result.status === "unknown") return "unknown";
   return "failed";
+}
+
+function repairControlDriverOutcome(driver: RepairControlDriverExecution): OperationOutcome {
+  if (driver.result.status === "unknown") return "unknown";
+  if (driver.result.status === "failed") return "failed";
+  if (driver.result.status === "paused" || driver.result.status === "terminal") return "blocked";
+  return driver.result.mutationPerformed ? "succeeded" : "blocked";
 }
 
 function response(
@@ -397,6 +409,23 @@ export async function handleControlCommand(
       applyLocal,
       renderRepairControlExecutionResult(execution.result),
       repairControlExecutionOutcome(execution),
+      { projectFailureReadiness: true }
+    );
+  }
+
+  if (control.command === "/np" && control.args[0] === "run") {
+    const driver = options.repairControlDriver;
+    if (!driver) return response(session, renderControlError("repair_result_missing"));
+    const message = renderRepairControlDriverResult(driver.result);
+    if (driver.result.stopReason === "command_invalid") return response(session, message);
+    const applyLocal = driver.sessionUpdate === undefined
+      ? null
+      : (current: SupervisorSession) => recordDeliveryResult(current, driver.sessionUpdate!.delivery);
+    return finalizeAfterMutation(
+      session,
+      applyLocal,
+      message,
+      repairControlDriverOutcome(driver),
       { projectFailureReadiness: true }
     );
   }

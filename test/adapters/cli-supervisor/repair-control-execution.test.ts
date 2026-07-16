@@ -26,7 +26,10 @@ vi.mock("../../../src/runtime/agent-reconciliation/index.js", () => ({
   loadBoundReconciliationForResult: operations.loadReconciliation
 }));
 
-import { executeRepairControlIntent } from "../../../src/adapters/cli-supervisor/repair-control/execution.js";
+import {
+  executeRepairControlIntent,
+  executeSelectedRepairControlIntent
+} from "../../../src/adapters/cli-supervisor/repair-control/execution.js";
 import { executeControlAction } from "../../../src/adapters/cli-supervisor/control-actions.js";
 import { handleControlCommand } from "../../../src/adapters/cli-supervisor/command-handler.js";
 import { createSession } from "../../../src/adapters/cli-supervisor/session.js";
@@ -52,16 +55,16 @@ function readiness(input: {
     message: "fresh canonical decision",
     loopId: "loop_execute",
     committedSequence: 7,
-    currentStateKind: "needs_repair",
+    currentStateKind: "needs_repair" as const,
     readinessKind: input.readinessKind ?? "execute_ready",
-    nextControlKind: "execute",
+    nextControlKind: "execute" as const,
     intentKind: input.intentKind ?? null,
     requiredCanonicalIdentity: input.requiredCanonicalIdentity ?? null,
-    mutationPerformed: false,
-    executionPerformed: false,
-    proofEvidence: false,
-    proofTruth: false,
-    finalizationAllowed: false
+    mutationPerformed: false as const,
+    executionPerformed: false as const,
+    proofEvidence: false as const,
+    proofTruth: false as const,
+    finalizationAllowed: false as const
   };
 }
 
@@ -122,6 +125,40 @@ describe("repair control controlled execution", () => {
     expect(operations.repair).not.toHaveBeenCalled();
     expect(operations.send).not.toHaveBeenCalled();
     expect(operations.reconcile).not.toHaveBeenCalled();
+  });
+
+  it("executes one selected readiness without observing another decision", async () => {
+    const selected = readiness({
+      intentKind: "prepare_repair",
+      requiredCanonicalIdentity: { kind: "repair_packet", gateId: "gate_selected" }
+    });
+    operations.repair.mockResolvedValue({
+      status: "ok",
+      packet: { repairPacketId: "repair_selected" },
+      reused: false,
+      proofEvidence: false,
+      proofTruth: false
+    });
+    const { control: _control, ...executionInput } = input("execute");
+
+    const result = await executeSelectedRepairControlIntent({
+      ...executionInput,
+      readiness: selected
+    });
+
+    expect(operations.readiness).not.toHaveBeenCalled();
+    expect(operations.repair).toHaveBeenCalledWith({
+      runId: "run_execute",
+      runRoot: "/run",
+      workspaceRoot: "/workspace",
+      expectedGateId: "gate_selected"
+    });
+    expect(result.result).toMatchObject({
+      status: "executed",
+      actionKind: "prepare_repair",
+      executionPerformed: true,
+      canonicalMutation: "repair_created"
+    });
   });
 
   it("derives fresh readiness and prepares only the exact selected Gate", async () => {

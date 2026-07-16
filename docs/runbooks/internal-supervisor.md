@@ -56,6 +56,7 @@ The current control commands are:
 - `/np approve`
 - `/np stop`
 - `/np execute`
+- `/np run`
 - `/np exit`
 
 At startup and in status output, allowlisted verification commands are displayed as numeric aliases. For example, `/np verify 1` resolves to the first deterministic command id. Numeric aliases are adapter-only: runtime calls and stored task, verification, gate, and repair records retain full deterministic ids.
@@ -79,6 +80,16 @@ polls, approves, stops the loop, or calls `/np next`. Successful or reused work 
 `/np next`; external wait pauses without polling; approval pauses for explicit `/np approve`; terminal
 readiness does not stop the child or Supervisor; unknown delivery preserves quarantine and recovery
 requirements without resend.
+
+Automatic bounded repair advancement is implemented through exact `/np run`. It accepts no arguments,
+confirms live ownership, and executes inside the existing serialized Supervisor operation. Every internal
+step starts from fresh canonical readiness and performs one exact-bound action or commits at most one
+generation. The invocation has a fixed internal ceiling of 16 steps and stops on external wait, approval,
+terminal state, reconciliation attempt, unknown delivery, failure, recovery requirement, no progress, or
+the fixed ceiling. Initialization remains explicit through `/np start`; approval remains explicit through
+`/np approve`; repair-result intake and session exit remain explicit. Actions and generations retain
+separate durable boundaries. No driver record or enclosing transaction exists. The existing durable
+finalizer runs once after the invocation.
 
 Readiness intents remain process guidance. `/np execute` performs only the one exact-bound process
 action selected by its first fresh readiness decision. It does not create proof evidence, proof truth,
@@ -222,8 +233,8 @@ and approval advances once: the one approval transition advances to delivery-rea
 active round. Unknown delivery remains ambiguous while partially persisted delivery is
 durable-state-invalid. Readiness intents remain process guidance. Canonical
 action records and the next generation-bound transition remain the durable accounting path; no
-separate durable intent record or command exists. Controlled intent execution and automatic
-advancement remain unimplemented.
+separate durable intent record or command exists. Controlled intent execution and automatic bounded
+advancement are implemented without adding durable authority.
 
 ## Explicit packet delivery
 
@@ -243,8 +254,6 @@ Canonical JSON packets remain packet truth. Controlled task and repair delivery 
 
 Automatic repair execution is not implemented.
 
-Automatic bounded repair advancement is not implemented.
-
 Completion claim handling is not implemented.
 
 Evidence admission is not implemented.
@@ -253,4 +262,4 @@ Final proof is not implemented.
 
 The supervisor does not write `verdict.json` or `ledger.json`. `verdict.json` and `ledger.json` remain proof-owned truth artifacts. Task records, session state, leases, checkpoints, observations, verification results, gate results, repair packets, hashes, meta files, agent output, and dogfood records are process records or diagnostics, not proof evidence or proof truth.
 
-The completed internal session is recorded at `docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md`. The explicit delivery session is recorded at `docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md`. The lifecycle settlement exercise is recorded at `docs/dogfood/runs/2026-07-11-delivery-lifecycle-settlement.md`. The repair-result intake and single-reconciliation session is recorded at `docs/dogfood/runs/2026-07-12-repair-result-reconciliation.md`. Runtime advancement acceptance, manual Supervisor advancement, deterministic readiness, and controlled intent execution are complete. Automatic bounded advancement remains unimplemented. Completion claims and proof remain outside the current capability.
+The completed internal session is recorded at `docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md`. The explicit delivery session is recorded at `docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md`. The lifecycle settlement exercise is recorded at `docs/dogfood/runs/2026-07-11-delivery-lifecycle-settlement.md`. The repair-result intake and single-reconciliation session is recorded at `docs/dogfood/runs/2026-07-12-repair-result-reconciliation.md`. Runtime advancement acceptance, manual Supervisor advancement, deterministic readiness, controlled intent execution, and automatic bounded advancement are complete. Completion claims and proof remain outside the current capability.

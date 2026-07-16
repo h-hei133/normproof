@@ -13,7 +13,7 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/runtime/repair-control`: bounded policy, identities, pure transitions, committed heads, canonical binding, measurements, admission, complete commits, restoration, read-only observation, shared canonical readiness decision, and high-level advancement of non-proof process records. Its root entry exposes only high-level start, advance, approve, stop, and readiness operations, their safe result types, and policy validation.
 - `src/runtime/repair-control/readiness`: the internal shared canonical decision and the stable bounded read-only readiness projection.
 - `src/adapters`: filesystem, CLI, process, workspace, capture, and host glue; adapters never decide proof truth.
-- `src/adapters/cli-supervisor/repair-control`: exact repair-control command recognition, controlled execution, and bounded operation-result output. `action.ts` owns manual generation controls; `execution.ts` selects at most one exact-bound action from fresh readiness; `output.ts` renders only safe public fields.
+- `src/adapters/cli-supervisor/repair-control`: exact repair-control command recognition, controlled execution, finite coordination, and bounded operation-result output. `action.ts` owns manual generation controls; `execution.ts` performs at most one exact-bound action from selected fresh readiness; `driver.ts` coordinates fresh readiness, one action or one generation per step, and a fixed ceiling of 16 steps; `output.ts` renders only safe public fields. No driver record or enclosing transaction exists.
 - `src/manifest`: task manifest and profile loading.
 - `src/policy`: enforcement and repair policy decisions.
 - `src/legacy`: compatibility-only code.
@@ -67,7 +67,7 @@ dependency, proof-boundary, and facade guards.
 - `src/runtime/repair-control`: 15 TypeScript files.
 - `src/runtime/repair-control/advancement`: 3 TypeScript files.
 - `src/runtime/repair-control/readiness`: 2 TypeScript files.
-- `src/adapters/cli-supervisor/repair-control`: 3 TypeScript files.
+- `src/adapters/cli-supervisor/repair-control`: 4 TypeScript files.
 - Structure work must not change runtime behavior, proof semantics, artifact semantics, benchmark totals, or generated meaning.
 
 ## Current Structure Inventory

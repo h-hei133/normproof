@@ -178,6 +178,29 @@ describe("durable finalizer and mutation block", () => {
         reason: "operation_failed",
         message: "operation failed"
       }) } }
+      ,{ name: "repair control run paused", line: "/np run", options: { repairControlDriver: {
+        result: {
+          operation: "run",
+          status: "paused",
+          stopReason: "waiting_external",
+          message: "waiting for an external repair result",
+          stepsPerformed: 0,
+          generationsCommitted: 0,
+          actionsExecuted: 0,
+          actionsReused: 0,
+          finalReadinessKind: "waiting_external",
+          finalStateKind: "waiting_for_result",
+          finalCommittedSequence: 0,
+          nextOperatorControl: null,
+          quarantineRequired: false,
+          recoveryRequired: false,
+          mutationPerformed: false,
+          executionPerformed: false,
+          proofEvidence: false,
+          proofTruth: false,
+          finalizationAllowed: false
+        }
+      } } as never }
     ];
 
     const fixture = await createInitializedRepairControlLoop("run_matrix", repairControlPolicy);

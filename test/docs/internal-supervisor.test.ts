@@ -113,7 +113,7 @@ describe("internal supervisor usage surface", () => {
       "Canonical JSON packets remain packet truth.",
       "Delivery status does not prove agent receipt, understanding, execution, or repair success.",
       "Automatic repair execution is not implemented.",
-      "Automatic bounded repair advancement is not implemented.",
+      "Automatic bounded repair advancement is implemented through exact `/np run`.",
       "The task manifest may carry one optional immutable `repairControl` policy",
       "Each high-level operation initializes or commits at most one generation",
       "Completion claim handling is not implemented.",
@@ -150,7 +150,7 @@ describe("internal supervisor usage surface", () => {
       readText(DEVELOPMENT_PLAN_PATH)
     ]);
     for (const document of [readme, runbook, supervisor, plan]) {
-      for (const command of ["/np start", "/np next", "/np approve", "/np stop", "/np execute"]) {
+      for (const command of ["/np start", "/np next", "/np approve", "/np stop", "/np execute", "/np run"]) {
         expect(document).toContain(command);
       }
       expect(document).toMatch(/at most one\s+(?:durable\s+)?generation/i);
@@ -164,9 +164,13 @@ describe("internal supervisor usage surface", () => {
     expect(runbook).toMatch(/`\/np exit`\s+exits the Supervisor session/);
     for (const document of [readme, runbook, supervisor, plan]) {
       expect(document).toContain("Controlled intent execution is implemented");
-      expect(document).toMatch(/automatic (?:bounded )?(?:repair )?advancement remains? unimplemented/i);
+      expect(document).toMatch(/fixed internal ceiling of 16 steps/);
+      expect(document).toMatch(/No driver\s+record or enclosing transaction exists/);
       expect(document).toContain("readiness");
     }
+    expect(runbook).toMatch(/external wait, approval,\s+terminal state, reconciliation attempt, unknown delivery, failure, recovery requirement, no progress, or\s+the fixed ceiling/);
+    expect(plan).toContain("Completion-claim intake");
+    expect(plan).toContain("planned");
   });
 
   it("documents the real controlled packet delivery session", async () => {

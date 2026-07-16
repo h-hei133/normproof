@@ -1,141 +1,427 @@
-# Controlled Execution Acceptance Closeout
+# Automatic Bounded Repair Advancement
 
 ## Objective
 
-Close the remaining execution-result semantics without adding product capability or changing the controlled execution architecture.
+Add one explicit Supervisor command:
 
-Keep the existing command, readiness, exact-binding, ownership, serialization, durable finalization, quarantine, and generation boundaries unchanged.
+- /np run
 
-Do not add production files.
+The command coordinates existing repair-control readiness, controlled execution, and generation advancement within one finite invocation.
 
-## Reconciliation Attempt Reuse
+It must repeatedly restore current durable truth, perform at most one bounded step, then restore again until reaching a mandatory pause, terminal state, failure, unknown outcome, no-progress condition, or the invocation step ceiling.
 
-The existing reconciliation operation may return an attempt_recorded result with reused true.
+It is not a background worker, retry loop, polling loop, transaction, or substitute for the existing repair-control state machine.
 
-Map it accurately:
+Repair-control initialization remains explicit through /np start.
 
-- reused false:
-  - status executed;
-  - executionPerformed true;
-  - canonical fact reconciliation_attempt_stored.
+## Structure
 
-- reused true:
-  - status already_satisfied;
-  - executionPerformed false;
-  - canonical fact reconciliation_attempt_reused.
+Add only:
 
-Do not describe a reused attempt as newly stored or newly executed.
+src/adapters/cli-supervisor/repair-control/driver.ts
 
-Preserve the existing attempt session projection and shared finalizer behavior.
+Keep responsibilities clear:
 
-## Late Delivery Race
+- action.ts owns start, next, approve, and stop;
+- execution.ts owns one exact-bound controlled action;
+- driver.ts owns finite coordination;
+- output.ts owns bounded command output.
 
-A canonical delivery may appear after the first fresh readiness decision but before the selected send action begins.
+Do not add production files under the runtime repair-control directory.
 
-When the existing sender returns packet_already_sent or packet_delivery_unknown:
+Do not place driver behavior in readiness derivation, execution.ts, the command handler, or the Supervisor shell.
 
-1. Load and validate canonical bound delivery records through the existing delivery runtime facade.
-2. Select only records bound to the exact repair packet chosen by the original readiness decision.
-3. Do not derive readiness again to select another action.
-4. Do not resend or write to child input.
+## Shared Execution Core
 
-Required outcomes:
+Refine execution.ts only enough to expose an internal adapter-level function that executes one already-selected execute-ready decision.
 
-### Exact sent delivery
+The existing /np execute wrapper must continue to:
 
-When exactly one valid matching sent delivery proves that the action was completed:
+1. validate the exact command;
+2. derive fresh readiness;
+3. call the shared one-action function.
 
-- return already_satisfied;
-- executionPerformed false;
-- expose a bounded reuse fact;
-- provide the existing delivery summary for session projection;
-- quarantineRequired false;
-- recoveryRequired false;
-- direct the operator to /np next.
+The driver must call the same one-action function after deriving readiness for its current step.
 
-### Exact unknown delivery
+The shared function must preserve all existing exact Gate, repair packet, delivery, RepairResult, canonical reuse, late delivery, quarantine, and reconciliation behavior.
 
-When exactly one valid matching attempt-only delivery proves an unknown outcome:
+Do not synthesize control commands or recursively call:
 
-- return unknown;
-- executionPerformed false;
-- expose a bounded unknown-reuse fact;
-- provide the existing unknown delivery summary for session projection;
-- quarantineRequired true;
-- recoveryRequired true;
-- do not provide an automatic next control.
+- executeControlAction;
+- handleControlCommand;
+- /np execute;
+- /np next.
 
-### Invalid or ambiguous history
+Keep the shared function inside execution.ts. Do not create a generic executor framework.
 
-Fail closed when:
+## Command Contract
 
-- no exact matching canonical record supports the sender result;
-- more than one matching record prevents unique selection;
-- the record belongs to another packet, run, or invalid binding;
-- sent and unknown records conflict;
-- the delivery store is invalid, partial, or unreadable.
+Support exactly:
 
-An unrelated delivery must never satisfy the selected action.
+- /np run
 
-Do not trust the sender reason alone as proof of reuse. The returned execution classification must be justified by reloaded canonical records.
+It accepts no arguments.
 
-## Result Model
+Reject malformed forms before readiness derivation, action execution, child write, or durable mutation.
 
-Extend the existing closed canonical fact union only as required to distinguish:
+The command is run-mutating for ownership, serialization, shutdown settlement, and mutation-blocking purposes.
 
-- reconciliation attempt stored;
+It must:
+
+- require an attached configured run;
+- confirm live ownership before beginning;
+- execute inside the existing serialized Supervisor operation;
+- never be forwarded to the child;
+- respect durable-invalid and child-input quarantine restrictions;
+- use the existing shared finalizer once when the invocation ends.
+
+## Invocation Ceiling
+
+Define one fixed internal hard ceiling for the number of bounded steps in a single invocation.
+
+The ceiling:
+
+- is not user configurable;
+- is not part of immutable repair-control policy;
+- is not stored in durable records;
+- does not add a state, event, intent, counter, or stop reason to repair control;
+- allows a later explicit /np run to continue from durable state.
+
+A step is exactly one of:
+
+- one successful generation commit;
+- one controlled action attempt;
+- one canonical action reuse.
+
+Readiness observation does not consume a step.
+
+Every loop iteration must either consume one step or stop. No zero-progress cycle is permitted.
+
+## Driver Algorithm
+
+Each iteration must begin with a fresh stable readiness observation.
+
+### advance_ready
+
+Call the existing stable advanceRepairControl operation once.
+
+A committed result:
+
+- consumes one step;
+- increments the generation count;
+- requires a new readiness observation before any further work.
+
+A blocked, terminal, failed, unknown, recovery-required, busy, ownership-lost, or otherwise non-committed result stops the driver without retry.
+
+The driver must not reproduce event derivation or transition logic.
+
+### execute_ready
+
+Call the shared exact-bound execution function with the readiness decision from this iteration.
+
+An executed or already-satisfied result:
+
+- consumes one step;
+- updates executed or reused action counts;
+- requires a new readiness observation before any further work.
+
+The following execution outcomes stop immediately:
+
+- unknown;
+- failed;
+- blocked;
+- reconciliation attempt newly stored;
 - reconciliation attempt reused;
-- repair delivery reused as sent;
-- repair delivery reused with unknown outcome.
+- recovery required;
+- quarantine required.
 
-Keep output bounded. Do not expose full delivery records, paths, packet bodies, hashes, internal states, transitions, or readiness internals.
+The driver must not derive a different action and execute it within the same step.
 
-Generation committed remains false for every result.
+### waiting_external
+
+Pause immediately.
+
+Do not poll files, child output, child state, or ordinary text.
+
+Do not create or intake a RepairResult.
+
+### approval_required
+
+Pause immediately and direct the operator to /np approve.
+
+The driver may advance a canonical approval_requested transition when readiness says advance_ready, but it must stop once the resulting state requires approval.
+
+It must never call the approval operation.
+
+### terminal
+
+End the invocation.
+
+completion_candidate remains a non-proof process state.
+
+stopped ends repair-control advancement only and must not stop the child or Supervisor session.
+
+### failed readiness
+
+Fail closed without action or generation mutation.
+
+## No-Progress Protection
+
+After every successful or reused step, compare the next fresh readiness with the decision and durable sequence that justified the previous step.
+
+Stop with a bounded no-progress failure when an operation reports success or reuse but durable truth does not move to a justifiable next condition.
+
+Examples include:
+
+- a committed advancement whose committed sequence does not increase;
+- an executed or reused action that leaves the identical execute-ready identity active;
+- a result claiming progress while canonical state remains unchanged;
+- a transition or action result inconsistent with the next restored readiness.
+
+Do not retry and do not silently skip to another target.
+
+## Required Pause Conditions
+
+The invocation must stop on:
+
+- external result wait;
+- approval pause;
+- completion candidate;
+- stopped loop;
+- failed readiness;
+- failed action;
+- reconciliation attempt;
+- unknown delivery;
+- child-input quarantine;
+- durable state invalid;
+- repair-control recovery requirement;
+- ownership loss;
+- admission uncertainty;
+- operation settlement uncertainty;
+- no progress;
+- invocation ceiling.
+
+Manual commands remain available according to their existing safety rules after the invocation.
+
+## Live Safety State
+
+The driver itself stores no session or workflow state.
+
+Canonical durable projection is rebuilt by the existing finalizer when the invocation ends.
+
+The driver result may carry only the minimal live session update needed to preserve safety that cannot be reconstructed as current-child authority.
+
+In particular:
+
+- an unknown delivery must preserve the existing delivery summary;
+- the finalizer must set child-input quarantine for the current child;
+- no further driver step may occur after that unknown result;
+- a restored historical unknown delivery alone must not invent live quarantine for a new child.
+
+Other action summaries should be reconstructed from canonical durable records whenever possible.
+
+## Bounded Result
+
+Return a closed bounded result with fields such as:
+
+- operation run;
+- status paused, terminal, failed, unknown, or limit_reached;
+- stop reason;
+- message;
+- steps performed;
+- generations committed;
+- actions executed;
+- actions reused;
+- final readiness kind;
+- final state kind;
+- final committed sequence;
+- next operator control when applicable;
+- quarantine required;
+- recovery required;
+- mutation performed;
+- execution performed;
+- proofEvidence false;
+- proofTruth false;
+- finalizationAllowed false.
+
+Do not expose:
+
+- internal step arrays;
+- events;
+- states;
+- transitions;
+- committed heads;
+- complete readiness decisions;
+- canonical records;
+- packet bodies;
+- child text;
+- filesystem paths;
+- hashes;
+- internal timing seams.
+
+mutationPerformed may be true only when at least one existing canonical operation committed or stored its normal process record.
+
+executionPerformed may be true only when at least one controlled action performed new work.
+
+## Supervisor Integration
+
+Extend the existing control action and command result structures.
+
+After /np run:
+
+- apply any required live unknown-delivery update;
+- invoke the shared durable finalizer once;
+- rebuild the final canonical projection and readiness;
+- preserve durable-invalid and quarantine safety;
+- render one bounded aggregate result.
+
+Do not recursively finalize every internal step.
+
+The outer Supervisor operation remains active until the driver and finalizer settle, so existing shutdown settlement rules continue to apply.
+
+Existing commands retain their exact meanings:
+
+- /np start initializes only;
+- /np next commits at most one generation;
+- /np execute performs at most one controlled action;
+- /np approve performs one explicit approval;
+- /np stop stops only the repair-control loop;
+- /np exit ends the Supervisor session.
+
+## Automatic Flow
+
+A normal invocation may advance an initialized loop through:
+
+- loop start transition;
+- repair preparation;
+- repair-prepared transition;
+- repair delivery;
+- delivery-settled transition;
+- external result wait.
+
+When a valid accepted RepairResult already exists, it may continue through:
+
+- result-accepted transition;
+- reconciliation;
+- reconciliation-settled transition;
+- completion candidate or another bounded repair round.
+
+Every action and transition remains independently durable through its existing store or generation commit.
+
+The driver creates no enclosing transaction and provides no rollback.
+
+## Existing Risk Closeout
+
+Keep the strict delivery reuse semantics established by controlled execution.
+
+Do not weaken unique exact-record validation by selecting an arbitrary latest delivery from complex history.
+
+Add one integrated Supervisor test, using existing seams, that exercises canonical sent or unknown delivery appearing after readiness selection and confirms:
+
+- no additional child write;
+- canonical reload determines the result;
+- sent reuse may continue safely;
+- unknown reuse stops and quarantines;
+- generation remains unchanged until an advancement step.
+
+Add operation-count coverage proving that:
+
+- readiness is freshly observed before each step;
+- the number of action and advancement calls cannot exceed the step ceiling;
+- the driver cannot spin when durable state does not change.
+
+Do not add production-only injection points solely for tests.
 
 ## Tests
 
 Add focused coverage for:
 
-- a newly stored reconciliation attempt;
-- an identical reused reconciliation attempt;
-- consistent status, executionPerformed, and canonical fact values;
-- a sent delivery appearing after readiness and before send;
-- an unknown attempt appearing after readiness and before send;
-- no child write or resend in either race;
-- sent reuse refreshing the delivery session projection;
-- unknown reuse enabling quarantine and recovery;
-- unrelated delivery records not satisfying the action;
-- multiple or conflicting exact delivery records failing closed;
-- invalid delivery storage failing closed;
-- committed sequence remaining unchanged;
-- shared finalizer behavior for already_satisfied and unknown;
-- existing prepare, send, reconciliation, blocked-state, ownership, serialization, quarantine, and manual-command behavior remaining unchanged.
+- exact /np run recognition and argument rejection;
+- ownership confirmation before driver work;
+- serialized execution and shutdown settlement;
+- no child forwarding;
+- absent or uninitialized loop directing to /np start;
+- automatic advancement from initialized state to external wait;
+- alternating action and generation steps;
+- current sequence and exact identity restoration before each step;
+- approval request advancement followed by mandatory approval pause;
+- no automatic approval;
+- completion candidate termination;
+- stopped-loop termination without child shutdown;
+- accepted result continuing through reconciliation;
+- another repair round continuing only while safely actionable;
+- reconciliation attempt stopping immediately, including reused attempts;
+- unknown delivery stopping immediately and preserving quarantine;
+- late sent and unknown delivery reuse through canonical reload;
+- failed action and failed readiness stopping without retry;
+- recovery, busy, ownership-lost, and admission uncertainty stopping;
+- deterministic invocation ceiling;
+- no-progress detection;
+- action completion before generation advancement and safe restart;
+- generation completion before the next action and safe restart;
+- stored reconciliation before generation advancement and safe restart;
+- manual and automatic command interoperation;
+- committed sequence changing only through advancement;
+- one child write maximum per delivery action;
+- no polling or ordinary child-text interpretation;
+- finalizer success and failure;
+- bounded output without internal records;
+- no proof or finalization authority.
 
-Reuse existing mocks, delivery loaders, binding helpers, session updates, finalizer fixtures, and end-to-end Supervisor fixtures.
+Reuse existing lifecycle fixtures, readiness builders, execution mocks, advancement operations, delivery stores, reconciliation fixtures, ownership helpers, Supervisor integration fixtures, fake clocks, and durable projector assertions.
 
-Do not create another test harness.
+Do not create a parallel test harness.
+
+## Documentation
+
+After full acceptance passes:
+
+- document /np run as an explicit finite invocation;
+- document the fixed internal step ceiling;
+- document every mandatory pause condition;
+- state that initialization, approval, external result intake, and session exit remain explicit;
+- state that actions and generations retain separate durable boundaries;
+- state that no driver record or transaction exists;
+- mark automatic bounded repair advancement completed in the compact product table;
+- keep completion-claim intake planned;
+- update STRUCTURE.md for driver.ts.
+
+Do not describe automatic advancement as proof, evidence admission, completion proof, verdict, ledger, or finalization.
 
 ## Scope Boundaries
 
-Do not add or change:
+Do not change:
 
-- commands;
-- repair-control states, events, intents, transitions, counters, or policy;
-- readiness derivation semantics;
-- generation commits;
-- delivery, reconciliation, or repair record formats;
-- retry, polling, approval, stop, or automatic advancement behavior;
-- storage mechanisms, heads, locks, state machines, transaction systems, or recovery systems;
-- completion claims or proof behavior;
-- dependencies, package scripts, or benchmark expectations.
+- repair-control states, events, intents, transitions, counters, or immutable policy;
+- readiness semantics or canonical event derivation;
+- generation commit and committed-head formats;
+- repair, delivery, RepairResult, reconciliation, or attempt record formats;
+- proof contracts or proof writers;
+- existing manual command behavior;
+- package scripts, dependencies, or benchmark expectations.
 
-Do not refactor unrelated code.
+Do not add:
 
-Documentation changes are unnecessary unless an existing current statement becomes false.
+- automatic start;
+- automatic approval;
+- result polling;
+- ordinary child-text interpretation;
+- background execution;
+- automatic retry;
+- stop-intent execution;
+- completion claims;
+- evidence admission;
+- proof preview;
+- final proof;
+- driver storage;
+- driver head;
+- another lock;
+- another state machine;
+- another transaction or recovery mechanism.
 
 ## Validation
 
-Run focused execution, delivery race, reconciliation attempt, finalizer, quarantine, ownership, serialization, and regression tests.
+Run focused driver, execution, advancement, delivery race, reconciliation, ownership, serialization, shutdown settlement, quarantine, finalizer, manual-command, repository-boundary, structure, and documentation tests.
 
 Then run:
 
@@ -148,14 +434,18 @@ Then run:
 
 Review the final diff and confirm:
 
-- reused work is never reported as newly executed;
-- late sent and unknown delivery records are classified only after canonical reload;
-- no blind resend is possible;
-- unknown delivery always preserves quarantine and recovery;
-- no generation is committed;
-- no new product capability or durable authority is introduced;
+- every iteration restores fresh canonical readiness;
+- every iteration consumes one step or stops;
+- the ceiling is deterministic and cannot be bypassed;
+- actions and generation commits remain separate;
+- no action is retried after unknown or failure;
+- approval and external wait always pause;
+- reconciliation attempts always pause;
+- no child write is duplicated;
+- no new durable authority exists;
+- manual controls remain exact;
 - no proof artifact is written.
 
-After all checks pass, commit and push. Inspect GitHub Actions and report the commit identifier, run identifier, modified files, focused cases, validation results, and remaining risks.
+After all checks pass, commit and push. Inspect GitHub Actions and report the commit identifier, run identifier, modified files, driver algorithm, ceiling behavior, pause conditions, integrated scenarios, validation results, and remaining risks.
 
 GOAL.md may be committed.

@@ -22,7 +22,7 @@ describe("current implementation documentation lock", () => {
       "## Terminal supervisor",
       "## Supervisor process records",
       "## Compatibility surfaces",
-      "## Current not-implemented boundaries",
+      "## Current boundaries",
       "verdict.json",
       "ledger.json",
       "process records",
@@ -73,9 +73,9 @@ describe("current implementation documentation lock", () => {
       ["Manual generation-bound supervisor advancement", "completed"],
       ["Deterministic intent fulfilment and execution readiness", "completed"],
       ["Controlled intent execution", "completed"],
-      ["Automatic bounded repair advancement", "planned"],
+      ["Automatic bounded repair advancement", "completed"],
       ["Completion-claim intake", "planned"]
-    ]) expect(plan).toMatch(new RegExp(`\\| [^|]+ \\| ${capability} \\| ${status} \\|`));
+    ]) expect(plan).toContain(`| ${capability} | ${status} |`);
     const activeTable = plan.slice(plan.indexOf("## Compact product line"), plan.indexOf("## Established product line"));
     expect(activeTable).not.toContain("closeout");
     expect(activeTable).not.toContain("patch");
@@ -87,9 +87,8 @@ describe("current implementation documentation lock", () => {
     expect(plan).toContain("Manual generation-bound Supervisor advancement is implemented");
     expect(plan).toContain("Deterministic intent fulfilment and execution readiness are implemented");
     expect(plan).toContain("Controlled intent execution is implemented");
-    expect(plan).toContain("Automatic bounded repair advancement remains unimplemented");
+    expect(plan).toContain("Automatic bounded repair advancement is implemented");
     expect(plan).toContain("capture operation time internally");
-    expect(plan).toContain("automatic bounded repair advancement");
     expect(plan).toContain("Busy requires a proven different-token active holder");
     expect(plan).toContain("acquisition_recovery_retained");
     expect(plan).toContain("acquisition_recovery_unconfirmed");
@@ -121,7 +120,7 @@ describe("current implementation documentation lock", () => {
     expect(map).toMatch(/Concurrency tests synchronize on acquired ownership/);
     expect(map).toContain("improvement with no deterioration");
     expect(map).toContain("emits action intents from a pure transition function");
-    expect(map).toMatch(/automatic bounded advancement remains unimplemented/i);
+    expect(map).toContain("Automatic bounded repair advancement is implemented");
     expect(map).toContain("Runtime-owned high-level start,");
     expect(map).toMatch(/start,\s+advance, approve, and stop operations/);
     expect(map).toContain("one operation initializes or commits at most one generation");

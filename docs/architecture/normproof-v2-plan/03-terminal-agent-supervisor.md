@@ -61,6 +61,7 @@ Implemented commands:
 - `/np approve`
 - `/np stop`
 - `/np execute`
+- `/np run`
 - `/np exit`
 
 The adapter also accepts a displayed numeric alias such as `/np verify 1`. Aliases never replace deterministic ids in runtime calls or stored records.
@@ -77,7 +78,13 @@ Deterministic readiness is read-only, shares canonical decision derivation with 
 refreshed in `/np status` after every run mutation. Controlled intent execution is implemented through
 exact `/np execute`. It consumes one fresh readiness decision, performs at most one exact-bound repair
 preparation, delivery, or reconciliation, never advances a generation, and never retries, polls,
-approves, stops, or calls `/np next`. Automatic advancement remains unimplemented.
+approves, stops, or calls `/np next`. Automatic bounded repair advancement is implemented through exact
+`/np run`. Every internal step starts from fresh canonical readiness and performs one exact-bound action
+or commits at most one generation. The invocation has a fixed internal ceiling of 16 steps and stops on
+external wait, approval, terminal state, reconciliation attempt, unknown delivery, failure, recovery
+requirement, no progress, or the fixed ceiling. Initialization, approval, repair-result intake, and
+session exit remain explicit. Actions and generations retain separate durable boundaries. No driver
+record or enclosing transaction exists. The existing durable finalizer runs once after the invocation.
 
 ## Session ownership and restoration
 
@@ -124,7 +131,6 @@ The current interface is line-oriented and pipe-based. It supports children that
 
 ## Unimplemented boundaries
 
-Automatic bounded advancement remains unimplemented.
 Completion claim handling, evidence admission, proof preview, and final proof are not implemented.
 
 Internal supervisor lifecycle hardening is complete. Safe manual recovery requires positive absence checks for both the owner and child process; elapsed time alone is insufficient. Controlled packet delivery is complete and always user-initiated: every send confirms durable lease ownership including host match, delivery history is rebound to canonical packets, ownership cleanup waits for active control settlement, unknown delivery quarantines the current child to status and exit only, and child stdin has a lifecycle-level error observer that remains active through disposal until final settlement. Its settlement interval is finite and validated. Committed integration tests lock no-write-after-release behavior, and projection fixtures bind through real canonical delivery storage. Explicit task and repair packet delivery remains required. Repair result intake, single reconciliation, and manual generation-bound Supervisor advancement are implemented process-record capabilities. Session state, leases, delivery records, repair-control records, child output, and cleanup results are process records, not proof evidence or proof truth.

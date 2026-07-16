@@ -1,10 +1,42 @@
 import { describe, expect, it } from "vitest";
 import {
   renderRepairControlActionResult,
+  renderRepairControlDriverResult,
   renderRepairControlExecutionResult
 } from "../../../src/adapters/cli-supervisor/repair-control/output.js";
 
 describe("repair control supervisor output", () => {
+  it("renders only bounded aggregate driver fields", () => {
+    const output = renderRepairControlDriverResult({
+      operation: "run",
+      status: "paused",
+      stopReason: "waiting_external",
+      message: "waiting for an external repair result",
+      stepsPerformed: 5,
+      generationsCommitted: 3,
+      actionsExecuted: 2,
+      actionsReused: 0,
+      finalReadinessKind: "waiting_external",
+      finalStateKind: "waiting_for_result",
+      finalCommittedSequence: 3,
+      nextOperatorControl: null,
+      quarantineRequired: false,
+      recoveryRequired: false,
+      mutationPerformed: true,
+      executionPerformed: true,
+      proofEvidence: false,
+      proofTruth: false,
+      finalizationAllowed: false
+    });
+
+    expect(output).toContain("operation=run");
+    expect(output).toContain("stepsPerformed=5");
+    expect(output).toContain("generationsCommitted=3");
+    expect(output).toContain("finalReadinessKind=waiting_external");
+    expect(output).toContain("proofEvidence=false");
+    expect(output).not.toMatch(/requiredCanonicalIdentity|event|transition|committedHead|canonicalRecord|packetBody|path=|hash=/);
+  });
+
   it("renders only bounded controlled execution fields", () => {
     const output = renderRepairControlExecutionResult({
       operation: "execute",

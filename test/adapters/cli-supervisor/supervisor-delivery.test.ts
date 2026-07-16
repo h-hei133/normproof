@@ -6,10 +6,29 @@ import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const observation = vi.hoisted(() => ({
+  afterReadiness: null as null | ((decision: import("../../../src/runtime/repair-control/index.js").RepairControlReadinessResult) => Promise<void>)
+}));
+
+vi.mock("../../../src/runtime/repair-control/index.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../src/runtime/repair-control/index.js")>();
+  return {
+    ...actual,
+    observeRepairControlReadiness: async (input: { runRoot: string; runId: string }) => {
+      const decision = await actual.observeRepairControlReadiness(input);
+      await observation.afterReadiness?.(decision);
+      return decision;
+    }
+  };
+});
+
 import { startInternalAttach } from "../../../src/adapters/cli-supervisor/internal-attach/session-start.js";
 import {
+  beginDeliveryAttempt,
   buildRepairProjection,
   buildTaskProjection,
+  completeDeliveryAttempt,
   loadDeliveryRecords
 } from "../../../src/runtime/agent-delivery/index.js";
 import { loadStoredRepairRecords } from "../../../src/runtime/agent-repair/repair-store.js";
@@ -19,16 +38,19 @@ import type { RepairControlPolicy } from "../../../src/runtime/repair-control/in
 const execFileAsync = promisify(execFile);
 const roots: string[] = [];
 
-beforeEach(() => vi.useRealTimers());
+beforeEach(() => {
+  vi.useRealTimers();
+  observation.afterReadiness = null;
+});
 
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
 async function waitFor(check: () => boolean | Promise<boolean>, timeoutMs = 5000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
+  const deadline = performance.now() + timeoutMs;
   while (!(await check())) {
-    if (Date.now() >= deadline) throw new Error("timed out waiting for delivery output");
+    if (performance.now() >= deadline) throw new Error("timed out waiting for delivery output");
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
 }
@@ -80,6 +102,240 @@ function collect(stream: PassThrough) {
 }
 
 describe("explicit supervisor packet delivery", () => {
+  it("runs bounded alternating steps from initialized state to external wait", async () => {
+    const repairControl: RepairControlPolicy = {
+      maximumRounds: 3,
+      maximumElapsedMs: 60_000,
+      maximumVerificationDurationMs: 30_000,
+      maximumRepeatedGateDecisions: 3,
+      maximumConsecutiveNoProgressRounds: 3,
+      maximumStorageBytes: 1_000_000,
+      approvalBoundary: "never"
+    };
+    const fixtureData = await fixture("run_bounded_automatic", repairControl);
+    const output = new PassThrough();
+    const outputText = collect(output);
+    const started = await startInternalAttach({
+      manifestPath: fixtureData.manifestPath,
+      agentCommand: [process.execPath, "-e", fixtureData.childScript, fixtureData.childInputPath],
+      io: { input: new PassThrough(), output }
+    });
+    expect(started.status).toBe("ok");
+    if (started.status !== "ok") return;
+
+    await started.attached.writeUserLine("/np checkpoint");
+    await waitFor(() => outputText().includes("normproof checkpoint stored"));
+    await started.attached.writeUserLine("/np verify 1");
+    await waitFor(() => outputText().includes("normproof verification stored"));
+    await started.attached.writeUserLine("/np gate");
+    await waitFor(() => outputText().includes("status=repair_required"));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-07-16T20:00:00.000Z"));
+    await started.attached.writeUserLine("/np start");
+    await waitFor(() => outputText().includes("operation=start"));
+
+    vi.setSystemTime(new Date("2026-07-16T20:00:01.000Z"));
+    await started.attached.writeUserLine("/np run");
+    await waitFor(() => outputText().includes("stopReason=waiting_external"));
+    await waitFor(() => existsSync(fixtureData.childInputPath));
+
+    expect(outputText()).toContain("stepsPerformed=5");
+    expect(outputText()).toContain("generationsCommitted=3");
+    expect(outputText()).toContain("actionsExecuted=2");
+    expect(started.attached.getSession()).toMatchObject({
+      repairControlCommittedSequence: 3,
+      repairControlStateKind: "waiting_for_result",
+      repairControlReadiness: { readinessKind: "waiting_external" },
+      lastDeliveryStatus: "sent",
+      proofArtifactsWritten: false
+    });
+    const childAfterRun = await readFile(fixtureData.childInputPath, "utf8");
+    expect(childAfterRun).not.toContain("/np run");
+    const deliveries = await loadDeliveryRecords(fixtureData.runRoot, "run_bounded_automatic");
+    expect(deliveries.status === "ok" ? deliveries.records : []).toHaveLength(1);
+    expect(existsSync(join(fixtureData.runRoot, "verdict.json"))).toBe(false);
+    expect(existsSync(join(fixtureData.runRoot, "ledger.json"))).toBe(false);
+
+    await started.attached.writeUserLine("/np run");
+    await waitFor(() => outputText().split("stopReason=waiting_external").length === 3);
+    expect(await readFile(fixtureData.childInputPath, "utf8")).toBe(childAfterRun);
+
+    await started.attached.writeUserLine("/np exit");
+    await started.attached.wait();
+  }, 20_000);
+
+  it("reloads late sent and unknown deliveries without another child write", async () => {
+    const repairControl: RepairControlPolicy = {
+      maximumRounds: 3,
+      maximumElapsedMs: 60_000,
+      maximumVerificationDurationMs: 30_000,
+      maximumRepeatedGateDecisions: 3,
+      maximumConsecutiveNoProgressRounds: 3,
+      maximumStorageBytes: 1_000_000,
+      approvalBoundary: "never"
+    };
+
+    for (const outcome of ["sent", "unknown"] as const) {
+      const runId = `run_late_${outcome}`;
+      const fixtureData = await fixture(runId, repairControl);
+      const output = new PassThrough();
+      const outputText = collect(output);
+      const started = await startInternalAttach({
+        manifestPath: fixtureData.manifestPath,
+        agentCommand: [process.execPath, "-e", fixtureData.childScript, fixtureData.childInputPath],
+        io: { input: new PassThrough(), output }
+      });
+      expect(started.status).toBe("ok");
+      if (started.status !== "ok") continue;
+
+      await started.attached.writeUserLine("/np checkpoint");
+      await waitFor(() => outputText().includes("normproof checkpoint stored"));
+      await started.attached.writeUserLine("/np verify 1");
+      await waitFor(() => outputText().includes("normproof verification stored"));
+      await started.attached.writeUserLine("/np gate");
+      await waitFor(() => outputText().includes("status=repair_required"));
+      await started.attached.writeUserLine("/np start");
+      await waitFor(() => outputText().includes("operation=start"));
+
+      observation.afterReadiness = async (decision) => {
+        if (
+          decision.readinessKind !== "execute_ready"
+          || decision.intentKind !== "send_repair"
+          || decision.requiredCanonicalIdentity?.kind !== "repair_delivery"
+        ) return;
+        observation.afterReadiness = null;
+        const repairs = await loadStoredRepairRecords(fixtureData.runRoot, runId);
+        expect(repairs.status).toBe("ok");
+        if (repairs.status !== "ok") return;
+        const repair = repairs.records.at(-1);
+        expect(repair).toBeDefined();
+        if (repair === undefined) return;
+        const projection = buildRepairProjection(repair.packet);
+        expect(projection.status).toBe("ok");
+        if (projection.status !== "ok") return;
+        const attempt = await beginDeliveryAttempt({
+          runRoot: fixtureData.runRoot,
+          runId,
+          sessionId: started.attached.getSession().sessionId,
+          childProcessId: started.attached.childProcessId!,
+          packetType: "repair",
+          packetId: projection.packetId,
+          packetHash: projection.packetHash,
+          projectionHash: projection.projectionHash,
+          projectionByteSize: projection.projectionByteSize,
+          deliveryId: `delivery_late_${outcome}`,
+          attemptedAt: "2026-07-16T08:00:00.000Z"
+        });
+        expect(attempt.status).toBe("ok");
+        if (attempt.status !== "ok" || outcome === "unknown") return;
+        expect(await completeDeliveryAttempt({
+          runRoot: fixtureData.runRoot,
+          attempt: attempt.attempt,
+          status: "sent",
+          completedAt: "2026-07-16T08:00:01.000Z"
+        })).toMatchObject({ status: "ok" });
+      };
+
+      await started.attached.writeUserLine("/np run");
+      await waitFor(() => outputText().includes(
+        outcome === "sent" ? "stopReason=waiting_external" : "stopReason=unknown_delivery"
+      ));
+
+      expect(existsSync(fixtureData.childInputPath)).toBe(false);
+      expect(outputText()).toContain("actionsReused=1");
+      expect(started.attached.getSession()).toMatchObject(outcome === "sent"
+        ? {
+            repairControlCommittedSequence: 3,
+            repairControlReadiness: { readinessKind: "waiting_external" },
+            lastDeliveryStatus: "sent",
+            childInputQuarantined: false
+          }
+        : {
+            repairControlCommittedSequence: 2,
+            lastDeliveryStatus: "unknown",
+            childInputQuarantined: true
+          });
+      const deliveries = await loadDeliveryRecords(fixtureData.runRoot, runId);
+      expect(deliveries.status === "ok" ? deliveries.records : []).toHaveLength(1);
+      expect(existsSync(join(fixtureData.runRoot, "verdict.json"))).toBe(false);
+      expect(existsSync(join(fixtureData.runRoot, "ledger.json"))).toBe(false);
+
+      await started.attached.writeUserLine("/np exit");
+      await started.attached.wait();
+    }
+  }, 20_000);
+
+  it("pauses for approval and resumes only after the explicit approval command", async () => {
+    const repairControl: RepairControlPolicy = {
+      maximumRounds: 3,
+      maximumElapsedMs: 60_000,
+      maximumVerificationDurationMs: 30_000,
+      maximumRepeatedGateDecisions: 3,
+      maximumConsecutiveNoProgressRounds: 3,
+      maximumStorageBytes: 1_000_000,
+      approvalBoundary: "before_delivery"
+    };
+    const fixtureData = await fixture("run_explicit_approval", repairControl);
+    const output = new PassThrough();
+    const outputText = collect(output);
+    const started = await startInternalAttach({
+      manifestPath: fixtureData.manifestPath,
+      agentCommand: [process.execPath, "-e", fixtureData.childScript, fixtureData.childInputPath],
+      io: { input: new PassThrough(), output }
+    });
+    expect(started.status).toBe("ok");
+    if (started.status !== "ok") return;
+
+    await started.attached.writeUserLine("/np checkpoint");
+    await waitFor(() => outputText().includes("normproof checkpoint stored"));
+    await started.attached.writeUserLine("/np verify 1");
+    await waitFor(() => outputText().includes("normproof verification stored"));
+    await started.attached.writeUserLine("/np gate");
+    await waitFor(() => outputText().includes("status=repair_required"));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-07-16T21:00:00.000Z"));
+    await started.attached.writeUserLine("/np start");
+    await waitFor(() => outputText().includes("operation=start"));
+
+    vi.setSystemTime(new Date("2026-07-16T21:00:01.000Z"));
+    await started.attached.writeUserLine("/np run");
+    await waitFor(() => outputText().includes("stopReason=approval_required"));
+    expect(outputText()).toContain("stepsPerformed=3");
+    expect(outputText()).toContain("nextOperatorControl=/np approve");
+    expect(started.attached.getSession()).toMatchObject({
+      repairControlCommittedSequence: 2,
+      repairControlStateKind: "approval_required",
+      repairControlReadiness: { readinessKind: "approval_required" }
+    });
+    expect(existsSync(fixtureData.childInputPath)).toBe(false);
+
+    await started.attached.writeUserLine("/np approve");
+    await waitFor(() => outputText().includes("operation=approve") && outputText().includes("committedSequence=3"));
+    await started.attached.writeUserLine("/np run");
+    await waitFor(() => outputText().includes("stopReason=waiting_external"));
+    await waitFor(() => existsSync(fixtureData.childInputPath));
+    expect(started.attached.getSession()).toMatchObject({
+      repairControlCommittedSequence: 4,
+      repairControlStateKind: "waiting_for_result",
+      repairControlReadiness: { readinessKind: "waiting_external" }
+    });
+
+    await started.attached.writeUserLine("/np stop");
+    await waitFor(() => outputText().includes("operation=stop"));
+    const stoppedSequence = started.attached.getSession().repairControlCommittedSequence;
+    await started.attached.writeUserLine("/np run");
+    await waitFor(() => outputText().includes("stopReason=terminal"));
+    expect(started.attached.getSession()).toMatchObject({
+      repairControlCommittedSequence: stoppedSequence,
+      repairControlStateKind: "stopped"
+    });
+    await started.attached.writeUserLine("child remains available");
+    await waitFor(async () => (await readFile(fixtureData.childInputPath, "utf8")).includes("child remains available"));
+
+    await started.attached.writeUserLine("/np exit");
+    await started.attached.wait();
+  }, 20_000);
+
   it("executes one fresh exact-bound repair action without advancing the generation", async () => {
     const repairControl: RepairControlPolicy = {
       maximumRounds: 3,
@@ -107,8 +363,11 @@ describe("explicit supervisor packet delivery", () => {
     await waitFor(() => outputText().includes("normproof verification stored"));
     await started.attached.writeUserLine("/np gate");
     await waitFor(() => outputText().includes("status=repair_required"));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-07-16T22:00:00.000Z"));
     await started.attached.writeUserLine("/np start");
     await waitFor(() => outputText().includes("operation=start"));
+    vi.setSystemTime(new Date("2026-07-16T22:00:01.000Z"));
     await started.attached.writeUserLine("/np next");
     await waitFor(() => outputText().includes("committedSequence=1"));
 
@@ -396,6 +655,9 @@ describe("explicit supervisor packet delivery", () => {
       await started.attached.writeUserLine(`/np ${command} extra`);
     }
     await waitFor(() => (outputText().match(/reason=repair_control_command_invalid/g) ?? []).length === 5);
+    expect(existsSync(join(fixtureData.runRoot, "repair-control"))).toBe(false);
+    await started.attached.writeUserLine("/np run extra");
+    await waitFor(() => outputText().includes("stopReason=command_invalid"));
     expect(existsSync(join(fixtureData.runRoot, "repair-control"))).toBe(false);
     await started.attached.writeUserLine("/np");
     await waitFor(() => outputText().includes("error: unknown /np command; supported:"));

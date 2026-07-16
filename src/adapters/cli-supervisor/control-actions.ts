@@ -40,6 +40,10 @@ import {
   executeRepairControlIntent,
   type RepairControlIntentExecution
 } from "./repair-control/execution.js";
+import {
+  runRepairControlDriver,
+  type RepairControlDriverExecution
+} from "./repair-control/driver.js";
 
 export type VerificationConfig = {
   allowlist: VerificationAllowlist;
@@ -72,6 +76,7 @@ export type ControlActionResults = {
   reconciliationResult?: ReconcileRepairResult;
   repairControlActionResult?: RepairControlActionResult;
   repairControlExecution?: RepairControlIntentExecution;
+  repairControlDriver?: RepairControlDriverExecution;
   verificationConfigured: boolean;
 };
 
@@ -99,6 +104,23 @@ export async function executeControlAction(
   });
   if (control.command === "/np" && control.args[0] === "execute") {
     results.repairControlExecution = await executeRepairControlIntent({
+      control,
+      runRoot: repairControlRunRoot,
+      runId: session.runId,
+      workspaceRoot: workspaceRoot ?? null,
+      taskManifestHash: options.taskManifestHash,
+      verification: options.verification,
+      pathPolicy: options.pathPolicy,
+      session,
+      deliveryOwnership: options.deliveryOwnership ?? null,
+      childStdin: options.childStdin ?? null,
+      childSettlementSignal: options.childSettlementSignal,
+      childInputAvailable: options.childInputAvailable ?? false,
+      writeDeadlineMs: options.writeDeadlineMs
+    });
+  }
+  if (control.command === "/np" && control.args[0] === "run") {
+    results.repairControlDriver = await runRepairControlDriver({
       control,
       runRoot: repairControlRunRoot,
       runId: session.runId,

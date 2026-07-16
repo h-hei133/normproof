@@ -65,7 +65,14 @@ Deterministic intent fulfilment and execution readiness are implemented as a rea
 from the canonical decision shared with advancement. Canonical action records and the next
 generation-bound transition remain the durable accounting path. Controlled intent execution is
 implemented through exact `/np execute`. Each invocation selects one fresh exact-bound action, performs
-at most that action, and never advances a generation. Automatic advancement, completion-claim handling, evidence admission, and final proof remain unimplemented.
+at most that action, and never advances a generation. Automatic bounded repair advancement is implemented
+through exact `/np run`. Every internal step starts from fresh canonical readiness and performs one
+exact-bound action or commits at most one generation. The invocation has a fixed internal ceiling of 16
+steps and stops on external wait, approval, terminal state, reconciliation attempt, unknown delivery,
+failure, recovery requirement, no progress, or the fixed ceiling. Initialization, approval, repair-result
+intake, and session exit remain explicit. Actions and generations retain separate durable boundaries. No
+driver record or enclosing transaction exists. Completion-claim handling, evidence admission, and final
+proof remain unimplemented.
 
 ## Compatibility-only behavior
 

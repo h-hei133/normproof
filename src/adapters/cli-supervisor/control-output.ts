@@ -9,7 +9,7 @@ import type { SupervisorSession } from "./session.js";
 import { formatVerificationAliases } from "./verification-control/aliases.js";
 
 export const SUPPORTED_COMMANDS =
-  "/np status, /np checkpoint, /np verify <commandId>, /np gate, /np repair, /np send task, /np send repair, /np intake repair <deliveryId> <result-file>, /np reconcile repair <result-record-id>, /np start, /np next, /np approve, /np stop, /np execute, /np exit";
+  "/np status, /np checkpoint, /np verify <commandId>, /np gate, /np repair, /np send task, /np send repair, /np intake repair <deliveryId> <result-file>, /np reconcile repair <result-record-id>, /np start, /np next, /np approve, /np stop, /np execute, /np run, /np exit";
 
 export type ControlOutputError =
   | "unknown_empty"

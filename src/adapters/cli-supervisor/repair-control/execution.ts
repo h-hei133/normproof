@@ -10,6 +10,7 @@ import {
 import {
   observeRepairControlReadiness,
   type RepairControlReadinessKind,
+  type RepairControlReadinessResult,
   type RepairControlRequiredCanonicalIdentity
 } from "../../../runtime/repair-control/index.js";
 import type { PathPolicy } from "../../../runtime/checkpoint/index.js";
@@ -110,6 +111,14 @@ export type RepairControlIntentExecutionInput = {
   writeDeadlineMs?: number;
 };
 
+export type SelectedRepairControlIntentExecutionInput = Omit<
+  RepairControlIntentExecutionInput,
+  "control" | "runRoot"
+> & {
+  runRoot: string;
+  readiness: RepairControlReadinessResult;
+};
+
 function result(
   fields: Omit<RepairControlExecutionResult,
     | "operation"
@@ -195,6 +204,19 @@ export async function executeRepairControlIntent(
   if (readiness.status === "failed" || readiness.readinessKind !== "execute_ready") {
     return blockedFromReadiness(readiness);
   }
+
+  const { control: _control, ...selectedInput } = input;
+  return executeSelectedRepairControlIntent({
+    ...selectedInput,
+    runRoot: input.runRoot,
+    readiness
+  });
+}
+
+export async function executeSelectedRepairControlIntent(
+  input: SelectedRepairControlIntentExecutionInput
+): Promise<RepairControlIntentExecution> {
+  const readiness = input.readiness;
 
   const identity = readiness.requiredCanonicalIdentity;
   if (readiness.intentKind === "prepare_repair" && identity?.kind === "repair_packet") {

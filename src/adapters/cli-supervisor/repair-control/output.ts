@@ -1,5 +1,6 @@
 import type { RepairControlActionResult } from "./action.js";
 import type { RepairControlExecutionResult } from "./execution.js";
+import type { RepairControlDriverResult } from "./driver.js";
 
 function bounded(value: string): string {
   return value.replace(/\s+/g, " ").slice(0, 240);
@@ -76,5 +77,32 @@ export function renderRepairControlExecutionResult(result: RepairControlExecutio
     `finalizationAllowed=${result.finalizationAllowed}`
   ];
   if (result.nextControl !== undefined) fields.push(`nextControl=${result.nextControl}`);
+  return fields.join("\n");
+}
+
+export function renderRepairControlDriverResult(result: RepairControlDriverResult): string {
+  const fields = [
+    `operation=${result.operation}`,
+    `status=${result.status}`,
+    `stopReason=${result.stopReason}`,
+    `message=${bounded(result.message)}`,
+    `stepsPerformed=${result.stepsPerformed}`,
+    `generationsCommitted=${result.generationsCommitted}`,
+    `actionsExecuted=${result.actionsExecuted}`,
+    `actionsReused=${result.actionsReused}`,
+    `finalReadinessKind=${result.finalReadinessKind ?? "none"}`,
+    `finalStateKind=${result.finalStateKind ?? "none"}`,
+    `finalCommittedSequence=${result.finalCommittedSequence ?? "none"}`,
+    `quarantineRequired=${result.quarantineRequired}`,
+    `recoveryRequired=${result.recoveryRequired}`,
+    `mutationPerformed=${result.mutationPerformed}`,
+    `executionPerformed=${result.executionPerformed}`,
+    `proofEvidence=${result.proofEvidence}`,
+    `proofTruth=${result.proofTruth}`,
+    `finalizationAllowed=${result.finalizationAllowed}`
+  ];
+  if (result.nextOperatorControl !== null) {
+    fields.push(`nextOperatorControl=${result.nextOperatorControl}`);
+  }
   return fields.join("\n");
 }

@@ -96,6 +96,12 @@ describe("repair control later-round durable outcomes", () => {
     if (sourceState.kind !== "needs_repair") throw new Error("round two is not active");
     const source = await deriveTrustedGateDecision({ runRoot: fixture.runRoot, runId, gateId: sourceState.gateId });
     if (source.status !== "ok") throw new Error(source.message);
+    const firstRepairMetaPath = `${fixture.runRoot}/repair/${fixture.repair.repairPacketId}.meta.json`;
+    const firstRepairMeta = JSON.parse(await readFile(firstRepairMetaPath, "utf8")) as Record<string, unknown>;
+    await writeFile(firstRepairMetaPath, `${JSON.stringify({
+      ...firstRepairMeta,
+      createdAt: "2026-07-12T00:01:30.000Z"
+    }, null, 2)}\n`);
     const repair = await buildAndStoreRepairFromLatestGate({ runId, runRoot: fixture.runRoot, workspaceRoot: fixture.workspace });
     if (repair.status !== "ok") throw new Error(repair.message);
     await commit({ type: "repair_prepared", repairPacketId: repair.packet.repairPacketId });

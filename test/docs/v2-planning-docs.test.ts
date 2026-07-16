@@ -132,7 +132,7 @@ describe("v2 planning docs direction lock", () => {
     expect(productDefinition).toContain("does not write `verdict.json` or `ledger.json`");
     expect(supervisor).toContain("/np send task");
     expect(supervisor).toContain("/np send repair");
-    for (const command of ["/np start", "/np next", "/np approve", "/np stop", "/np execute"]) {
+    for (const command of ["/np start", "/np next", "/np approve", "/np stop", "/np execute", "/np run"]) {
       expect(supervisor).toContain(command);
     }
     expect(supervisor).toContain("child input write outcome");
@@ -197,9 +197,8 @@ describe("v2 planning docs direction lock", () => {
     expect(productDefinition).toContain(
       "Deterministic intent fulfilment and execution readiness are implemented as a read-only projection"
     );
-    expect(productDefinition).toContain(
-      "Automatic advancement, completion-claim handling, evidence admission, and final proof remain unimplemented."
-    );
+    expect(productDefinition).toMatch(/Automatic bounded repair advancement is implemented\s+through exact `\/np run`/);
+    expect(productDefinition).toMatch(/Completion-claim handling, evidence admission, and final\s+proof remain unimplemented/);
   });
 
   it("locks the compact capability stages and rejects the old long version line as active plan", async () => {
@@ -213,6 +212,8 @@ describe("v2 planning docs direction lock", () => {
     expect(developmentPlan).toContain("Repair packet flow");
     expect(developmentPlan).toContain("First internal supervisor session");
     expect(developmentPlan).toContain("Internal lifecycle hardening");
+    expect(developmentPlan).toContain("| Automatic bounded repair advancement | completed |");
+    expect(developmentPlan).toContain("| Completion-claim intake | planned |");
     expect(index).toContain("long version line");
     expect(index).toContain("completed line is");
     expect(developmentPlan).not.toContain("| v1.100 |");
