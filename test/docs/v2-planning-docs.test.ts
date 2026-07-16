@@ -139,6 +139,7 @@ describe("v2 planning docs direction lock", () => {
     expect(supervisor).toContain("never creates or executes a repair");
     expect(supervisor).toContain("tsx src/adapters/cli-supervisor/cli.ts --manifest");
     expect(developmentPlan).toContain("First internal supervisor session");
+    expect(developmentPlan).toContain("`/np stop`, `/np execute`, `/np run`, and `/np exit`.");
     expect(dogfood).toContain("run_v26_20260710_first");
     expect(dogfood).toContain("continue_allowed");
     expect(dogfood).toContain("No proof artifacts were written");

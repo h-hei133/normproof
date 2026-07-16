@@ -3,7 +3,6 @@ import {
   observeRepairControlReadiness,
   type RepairControlOperationResult,
   type RepairControlReadinessResult,
-  type RepairControlRequiredCanonicalIdentity,
   type RepairControlStateKind
 } from "../../../runtime/repair-control/index.js";
 import {
@@ -110,23 +109,6 @@ function boundedResult(input: {
   };
 }
 
-function sameIdentity(
-  left: RepairControlRequiredCanonicalIdentity | null,
-  right: RepairControlRequiredCanonicalIdentity | null
-): boolean {
-  if (left === null || right === null || left.kind !== right.kind) return left === right;
-  if (left.kind === "repair_packet" && right.kind === "repair_packet") {
-    return left.gateId === right.gateId;
-  }
-  if (left.kind === "repair_delivery" && right.kind === "repair_delivery") {
-    return left.repairPacketId === right.repairPacketId && left.deliveryId === right.deliveryId;
-  }
-  if (left.kind === "reconciliation" && right.kind === "reconciliation") {
-    return left.repairResultRecordId === right.repairResultRecordId;
-  }
-  return false;
-}
-
 function isCanonicalReuse(
   mutation: RepairControlIntentExecution["result"]["canonicalMutation"]
 ): boolean {
@@ -186,6 +168,19 @@ function stoppedAdvancement(
   totals: Totals,
   readiness: RepairControlReadinessResult
 ): RepairControlDriverExecution {
+  if (result.durableMutation === "unknown") {
+    totals.mutationPerformed = true;
+    return {
+      result: boundedResult({
+        status: "unknown",
+        stopReason: "settlement_uncertain",
+        message: result.message,
+        totals,
+        readiness,
+        recoveryRequired: true
+      })
+    };
+  }
   const settlementStop = settlementFailure(result.releaseSettlement);
   if (settlementStop !== null) {
     return {
@@ -514,15 +509,12 @@ export async function runRepairControlDriver(
       }
 
       const restored = await observeRepairControlReadiness(common);
-      if (restored.loopId !== previous.loopId || restored.committedSequence !== previous.committedSequence) {
-        return noProgress(totals, restored, "controlled action changed the committed generation");
-      }
       if (
-        restored.readinessKind === "execute_ready"
-        && restored.intentKind === previous.intentKind
-        && sameIdentity(restored.requiredCanonicalIdentity, previous.requiredCanonicalIdentity)
+        restored.loopId !== previous.loopId
+        || restored.committedSequence !== previous.committedSequence
+        || restored.readinessKind !== "advance_ready"
       ) {
-        return noProgress(totals, restored, "controlled action left the same exact identity active");
+        return noProgress(totals, restored, "controlled action did not restore exact advancement readiness");
       }
       readiness = restored;
       continue;

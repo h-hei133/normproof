@@ -42,7 +42,7 @@ current specifications or proof evidence.
 The current internal entry is the manifest-driven supervisor documented in
 `docs/runbooks/internal-supervisor.md`. It supports `/np status`, `/np send task`,
 `/np send repair`, `/np checkpoint`, `/np verify`, `/np gate`, `/np repair`, `/np intake repair`,
-`/np reconcile repair`, `/np start`, `/np next`, `/np approve`, `/np stop`, `/np execute`, and `/np exit`.
+`/np reconcile repair`, `/np start`, `/np next`, `/np approve`, `/np stop`, `/np execute`, `/np run`, and `/np exit`.
 Task, checkpoint, observation, verification, gate, repair, lease, delivery, hash, and meta files
 are process records. `verdict.json` and `ledger.json` remain proof truth, and this flow does not
 write them.

@@ -236,6 +236,93 @@ describe("bounded repair control driver", () => {
     });
   });
 
+  it.each([
+    {
+      name: "different execute identity",
+      next: readiness({
+        sequence: 7,
+        readinessKind: "execute_ready",
+        intentKind: "prepare_repair",
+        identity: { kind: "repair_packet", gateId: "gate_two" },
+        stateKind: "needs_repair"
+      }),
+      execution: action({ status: "executed", canonicalMutation: "repair_created" }),
+      actionsExecuted: 1,
+      actionsReused: 0
+    },
+    {
+      name: "external wait",
+      next: readiness({ sequence: 7, readinessKind: "waiting_external", stateKind: "waiting_for_result" }),
+      execution: action({ status: "executed", canonicalMutation: "repair_created" }),
+      actionsExecuted: 1,
+      actionsReused: 0
+    },
+    {
+      name: "approval pause",
+      next: readiness({ sequence: 7, readinessKind: "approval_required", stateKind: "needs_repair" }),
+      execution: action({ status: "executed", canonicalMutation: "repair_created" }),
+      actionsExecuted: 1,
+      actionsReused: 0
+    },
+    {
+      name: "terminal state",
+      next: readiness({ sequence: 7, readinessKind: "terminal", stateKind: "completion_candidate" }),
+      execution: action({ status: "executed", canonicalMutation: "repair_created" }),
+      actionsExecuted: 1,
+      actionsReused: 0
+    },
+    {
+      name: "failed readiness",
+      next: readiness({
+        sequence: 7,
+        readinessKind: "failed",
+        status: "failed",
+        reason: "repair_control_snapshot_changed",
+        stateKind: "needs_repair"
+      }),
+      execution: action({ status: "executed", canonicalMutation: "repair_created" }),
+      actionsExecuted: 1,
+      actionsReused: 0
+    },
+    {
+      name: "canonical reuse without advancement readiness",
+      next: readiness({ sequence: 7, readinessKind: "waiting_external", stateKind: "waiting_for_result" }),
+      execution: action({
+        status: "already_satisfied",
+        canonicalMutation: "repair_reused",
+        executionPerformed: false
+      }),
+      actionsExecuted: 0,
+      actionsReused: 1
+    }
+  ])("fails closed after a completed action followed by $name", async (entry) => {
+    const selected = readiness({
+      sequence: 7,
+      readinessKind: "execute_ready",
+      intentKind: "prepare_repair",
+      identity: { kind: "repair_packet", gateId: "gate_one" },
+      stateKind: "needs_repair"
+    });
+    operations.observe
+      .mockResolvedValueOnce(selected)
+      .mockResolvedValueOnce(entry.next);
+    operations.execute.mockResolvedValue(entry.execution);
+
+    const result = await runRepairControlDriver(input("run"));
+
+    expect(operations.observe).toHaveBeenCalledTimes(2);
+    expect(operations.execute).toHaveBeenCalledTimes(1);
+    expect(operations.advance).not.toHaveBeenCalled();
+    expect(result.result).toMatchObject({
+      status: "failed",
+      stopReason: "no_progress",
+      stepsPerformed: 1,
+      actionsExecuted: entry.actionsExecuted,
+      actionsReused: entry.actionsReused,
+      finalCommittedSequence: 7
+    });
+  });
+
   it("counts a failed action as one step and does not try again", async () => {
     operations.observe.mockResolvedValue(readiness({
       sequence: 3,
@@ -605,6 +692,38 @@ describe("bounded repair control driver", () => {
       stopReason: "settlement_uncertain",
       recoveryRequired: true,
       stepsPerformed: 0
+    });
+  });
+
+  it("reports an unknown non-committed advancement without retrying", async () => {
+    operations.observe.mockResolvedValue(readiness({ sequence: 8, readinessKind: "advance_ready" }));
+    operations.advance.mockResolvedValue({
+      status: "failed",
+      reason: "repair_control_mutation_unknown",
+      message: "the generation mutation outcome is unknown",
+      durableMutation: "unknown",
+      releaseSettlement: "confirmed",
+      recoveryRequired: false,
+      proofEvidence: false,
+      proofTruth: false,
+      finalizationAllowed: false
+    });
+
+    const result = await runRepairControlDriver(input("run"));
+
+    expect(operations.observe).toHaveBeenCalledTimes(1);
+    expect(operations.advance).toHaveBeenCalledTimes(1);
+    expect(operations.execute).not.toHaveBeenCalled();
+    expect(result.result).toMatchObject({
+      status: "unknown",
+      stopReason: "settlement_uncertain",
+      stepsPerformed: 0,
+      generationsCommitted: 0,
+      mutationPerformed: true,
+      recoveryRequired: true,
+      proofEvidence: false,
+      proofTruth: false,
+      finalizationAllowed: false
     });
   });
 

@@ -333,6 +333,42 @@ describe("durable finalizer and mutation block", () => {
       expect(result.session.mutationsBlocked, status).toBe(true);
       expect(result.session.proofArtifactsWritten, status).toBe(false);
     }
+
+    const unknownAdvancement = await handleControlCommand(
+      await sessionWithInvalidProjection("run_driver_unknown_mutation"),
+      control("/np run"),
+      {
+        repairControlDriver: {
+          result: {
+            operation: "run",
+            status: "unknown",
+            stopReason: "settlement_uncertain",
+            message: "the generation mutation outcome is unknown",
+            stepsPerformed: 0,
+            generationsCommitted: 0,
+            actionsExecuted: 0,
+            actionsReused: 0,
+            finalReadinessKind: "advance_ready",
+            finalStateKind: "needs_repair",
+            finalCommittedSequence: 8,
+            nextOperatorControl: null,
+            quarantineRequired: false,
+            recoveryRequired: true,
+            mutationPerformed: true,
+            executionPerformed: false,
+            proofEvidence: false,
+            proofTruth: false,
+            finalizationAllowed: false
+          }
+        }
+      }
+    );
+    expect(unknownAdvancement.messages[0]).toContain("status=unknown");
+    expect(unknownAdvancement.messages[0]).toContain("mutationPerformed=true");
+    expect(unknownAdvancement.messages[0]).toContain("operationOutcome=unknown");
+    expect(unknownAdvancement.messages[0]).toContain("durableStateValid=false");
+    expect(unknownAdvancement.session.mutationsBlocked).toBe(true);
+    expect(unknownAdvancement.session.proofArtifactsWritten).toBe(false);
   });
 
   it("blocks later mutations when durable state is invalid while status and exit remain available", async () => {
