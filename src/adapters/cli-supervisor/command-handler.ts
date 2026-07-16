@@ -4,6 +4,7 @@ import type { CreateStoredCheckpointResult } from "../../runtime/checkpoint/inde
 import type { RunVerificationResult } from "../../runtime/verification/index.js";
 import type { StoreRepairResultResult } from "../../runtime/agent-reconciliation/index.js";
 import type { ReconcileRepairResult } from "../../runtime/agent-reconciliation/index.js";
+import type { CompletionClaimIntakeResult } from "../../runtime/agent-completion/index.js";
 import {
   renderCheckpointResult,
   renderControlError,
@@ -12,6 +13,7 @@ import {
   renderPacketSendResult,
   renderRepairResult,
   renderRepairIntakeResult,
+  renderCompletionClaimIntakeResult,
   renderRepairReconciliationResult,
   renderStatus,
   renderUnknownCommand,
@@ -62,6 +64,7 @@ export type ControlCommandOptions = {
   repairResult?: StoreRepairPacketResult;
   deliveryResult?: import("./packet-delivery/send.js").PacketSendResult;
   repairIntakeResult?: StoreRepairResultResult;
+  completionClaimIntakeResult?: CompletionClaimIntakeResult;
   reconciliationResult?: ReconcileRepairResult;
   repairControlActionResult?: RepairControlActionResult;
   repairControlExecution?: RepairControlIntentExecution;
@@ -279,6 +282,20 @@ export async function handleControlCommand(
   }
 
   if (control.command === "/np" && control.args[0] === "intake") {
+    if (control.args[1] === "completion" && control.args.length === 3) {
+      const result = options.completionClaimIntakeResult;
+      if (!result) return response(session, renderControlError("repair_result_missing"));
+      return finalizeAfterMutation(
+        session,
+        null,
+        renderCompletionClaimIntakeResult(result),
+        result.status === "stored" || result.status === "reused"
+          ? "succeeded"
+          : result.status === "blocked"
+            ? "blocked"
+            : "failed"
+      );
+    }
     if (control.args[1] !== "repair" || control.args.length !== 4) {
       return response(session, renderUnknownCommand(commandLine));
     }

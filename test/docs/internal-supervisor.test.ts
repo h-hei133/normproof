@@ -169,8 +169,14 @@ describe("internal supervisor usage surface", () => {
       expect(document).toContain("readiness");
     }
     expect(runbook).toMatch(/external wait, approval,\s+terminal state, reconciliation attempt, unknown delivery, failure, recovery requirement, no progress, or\s+the fixed ceiling/);
-    expect(plan).toContain("Completion-claim intake");
-    expect(plan).toContain("planned");
+    expect(plan).toContain("| Completion-claim intake | completed |");
+    for (const document of [readme, runbook, supervisor, plan]) {
+      expect(document).toContain("/np intake completion <claim-file>");
+      expect(document).toContain("CompletionClaim");
+      expect(document).toContain("proof");
+    }
+    expect(runbook).toContain("exact canonical claim");
+    expect(runbook).toContain("partial or ambiguous storage fails closed");
   });
 
   it("documents the real controlled packet delivery session", async () => {
@@ -254,6 +260,5 @@ describe("internal supervisor usage surface", () => {
     const developmentPlan = documents[4]!;
     expect(developmentPlan).toContain("Internal lifecycle hardening");
     expect(developmentPlan).toMatch(/repair result intake and single reconciliation/i);
-    expect(developmentPlan).not.toContain("A future milestone may harden the internal release");
   });
 });

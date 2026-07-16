@@ -1,427 +1,323 @@
-# Automatic Bounded Repair Advancement
+# Completion Claim Intake
 
 ## Objective
 
 Add one explicit Supervisor command:
 
-- /np run
+- /np intake completion <claim-file>
 
-The command coordinates existing repair-control readiness, controlled execution, and generation advancement within one finite invocation.
+The command accepts one structured CompletionClaim as a canonical process record bound to the current completion candidate.
 
-It must repeatedly restore current durable truth, perform at most one bounded step, then restore again until reaching a mandatory pause, terminal state, failure, unknown outcome, no-progress condition, or the invocation step ceiling.
-
-It is not a background worker, retry loop, polling loop, transaction, or substitute for the existing repair-control state machine.
-
-Repair-control initialization remains explicit through /np start.
+A completion claim is an agent claim only. It is not proof evidence, proof truth, evidence admission, a verdict, a ledger entry, or authorization to finalize the run.
 
 ## Structure
 
-Add only:
+Add focused modules consistent with the existing repository layout:
 
-src/adapters/cli-supervisor/repair-control/driver.ts
+- src/adapters/cli-supervisor/completion-claim/file-reader.ts
+- src/runtime/agent-completion/claim-store.ts
+- src/runtime/agent-completion/index.ts
 
-Keep responsibilities clear:
+Responsibilities:
 
-- action.ts owns start, next, approve, and stop;
-- execution.ts owns one exact-bound controlled action;
-- driver.ts owns finite coordination;
-- output.ts owns bounded command output.
+- the adapter file reader owns bounded external file access and protocol validation;
+- the runtime store owns canonical eligibility, binding, persistence, loading, reuse, conflict, and ambiguity checks;
+- existing Supervisor files own command integration, session projection, output, ownership, serialization, and finalization.
 
-Do not add production files under the runtime repair-control directory.
+Do not place claim intake in repair-control driver, controlled execution, repair-result storage, or the Proof Kernel.
 
-Do not place driver behavior in readiness derivation, execution.ts, the command handler, or the Supervisor shell.
-
-## Shared Execution Core
-
-Refine execution.ts only enough to expose an internal adapter-level function that executes one already-selected execute-ready decision.
-
-The existing /np execute wrapper must continue to:
-
-1. validate the exact command;
-2. derive fresh readiness;
-3. call the shared one-action function.
-
-The driver must call the same one-action function after deriving readiness for its current step.
-
-The shared function must preserve all existing exact Gate, repair packet, delivery, RepairResult, canonical reuse, late delivery, quarantine, and reconciliation behavior.
-
-Do not synthesize control commands or recursively call:
-
-- executeControlAction;
-- handleControlCommand;
-- /np execute;
-- /np next.
-
-Keep the shared function inside execution.ts. Do not create a generic executor framework.
+Reuse existing containment, JSON validation, hashing, deterministic identity, record loading, durable projection, session update, and finalizer primitives. Do not create a generic intake framework or duplicate filesystem infrastructure.
 
 ## Command Contract
 
 Support exactly:
 
-- /np run
+- /np intake completion <claim-file>
 
-It accepts no arguments.
+The command accepts one safe relative file path and no other arguments.
 
-Reject malformed forms before readiness derivation, action execution, child write, or durable mutation.
+Malformed forms must be rejected before file access, readiness observation, canonical loading, or durable mutation.
 
-The command is run-mutating for ownership, serialization, shutdown settlement, and mutation-blocking purposes.
-
-It must:
+The command is run-mutating and must:
 
 - require an attached configured run;
-- confirm live ownership before beginning;
+- confirm existing live ownership;
 - execute inside the existing serialized Supervisor operation;
 - never be forwarded to the child;
 - respect durable-invalid and child-input quarantine restrictions;
-- use the existing shared finalizer once when the invocation ends.
+- invoke the existing shared finalizer once after the result.
 
-## Invocation Ceiling
+It must not call /np run, /np next, /np execute, /np approve, /np stop, or /np exit.
 
-Define one fixed internal hard ceiling for the number of bounded steps in a single invocation.
+## Source File
 
-The ceiling:
+Read the claim file using the same safety model as repair-result intake:
 
-- is not user configurable;
-- is not part of immutable repair-control policy;
-- is not stored in durable records;
-- does not add a state, event, intent, counter, or stop reason to repair control;
-- allows a later explicit /np run to continue from durable state.
+- relative path only;
+- physical containment inside the workspace;
+- regular non-symlink file;
+- path-policy enforcement;
+- bounded byte size;
+- one bounded read;
+- JSON parsing through validateCompletionClaim;
+- source file hash derived from the exact bytes.
 
-A step is exactly one of:
+Reject missing, unreadable, oversized, malformed, policy-denied, escaping, symlinked, or replaced sources.
 
-- one successful generation commit;
-- one controlled action attempt;
-- one canonical action reuse.
+Do not expose the physical source path, raw bytes, summary, or source hash in command output.
 
-Readiness observation does not consume a step.
+## Canonical Eligibility
 
-Every loop iteration must either consume one step or stop. No zero-progress cycle is permitted.
+The runtime store must independently restore current durable truth. Do not rely on session-cached repair-control fields.
 
-## Driver Algorithm
+Intake is eligible only when:
 
-Each iteration must begin with a fresh stable readiness observation.
+- exactly one valid repair-control loop exists for the run;
+- the current committed state is completion_candidate;
+- the committed head, sequence, active round, Gate, and Gate decision bindings validate;
+- the candidate Gate resolves to its canonical checkpoint;
+- the claim runId matches the current run;
+- no admission, recovery, ambiguity, or durable validation failure exists.
 
-### advance_ready
+An absent loop, non-candidate state, changed candidate, invalid Gate binding, stale sequence, or ambiguous durable state must fail closed before claim storage.
 
-Call the existing stable advanceRepairControl operation once.
+The intake operation does not change repair-control state, sequence, counters, events, transitions, intents, or policy.
 
-A committed result:
+## Candidate Identity
 
-- consumes one step;
-- increments the generation count;
-- requires a new readiness observation before any further work.
+Derive one deterministic completion-candidate identity from canonical durable fields, including:
 
-A blocked, terminal, failed, unknown, recovery-required, busy, ownership-lost, or otherwise non-committed result stops the driver without retry.
+- runId;
+- loopId;
+- committed sequence;
+- round storage identity;
+- round number;
+- Gate ID;
+- Gate decision ID;
+- checkpoint ID.
 
-The driver must not reproduce event derivation or transition logic.
+Derive the stored claim record identity from this canonical candidate identity, not from the agent-supplied claimId.
 
-### execute_ready
+Use existing deterministic hashing and compact identity conventions.
 
-Call the shared exact-bound execution function with the readiness decision from this iteration.
+Revalidate the candidate immediately before persistence. A changed sequence, state, Gate, round, or checkpoint must fail closed.
 
-An executed or already-satisfied result:
+## Canonical Records
 
-- consumes one step;
-- updates executed or reused action counts;
-- requires a new readiness observation before any further work.
+Store one candidate-bound pair:
 
-The following execution outcomes stop immediately:
+- completion-claim/<record-id>.json
+- completion-claim/<record-id>.meta.json
 
-- unknown;
-- failed;
-- blocked;
-- reconciliation attempt newly stored;
-- reconciliation attempt reused;
-- recovery required;
-- quarantine required.
+The JSON record is the validated CompletionClaim.
 
-The driver must not derive a different action and execute it within the same step.
+The metadata must bind at least:
 
-### waiting_external
-
-Pause immediately.
-
-Do not poll files, child output, child state, or ordinary text.
-
-Do not create or intake a RepairResult.
-
-### approval_required
-
-Pause immediately and direct the operator to /np approve.
-
-The driver may advance a canonical approval_requested transition when readiness says advance_ready, but it must stop once the resulting state requires approval.
-
-It must never call the approval operation.
-
-### terminal
-
-End the invocation.
-
-completion_candidate remains a non-proof process state.
-
-stopped ends repair-control advancement only and must not stop the child or Supervisor session.
-
-### failed readiness
-
-Fail closed without action or generation mutation.
-
-## No-Progress Protection
-
-After every successful or reused step, compare the next fresh readiness with the decision and durable sequence that justified the previous step.
-
-Stop with a bounded no-progress failure when an operation reports success or reuse but durable truth does not move to a justifiable next condition.
-
-Examples include:
-
-- a committed advancement whose committed sequence does not increase;
-- an executed or reused action that leaves the identical execute-ready identity active;
-- a result claiming progress while canonical state remains unchanged;
-- a transition or action result inconsistent with the next restored readiness.
-
-Do not retry and do not silently skip to another target.
-
-## Required Pause Conditions
-
-The invocation must stop on:
-
-- external result wait;
-- approval pause;
-- completion candidate;
-- stopped loop;
-- failed readiness;
-- failed action;
-- reconciliation attempt;
-- unknown delivery;
-- child-input quarantine;
-- durable state invalid;
-- repair-control recovery requirement;
-- ownership loss;
-- admission uncertainty;
-- operation settlement uncertainty;
-- no progress;
-- invocation ceiling.
-
-Manual commands remain available according to their existing safety rules after the invocation.
-
-## Live Safety State
-
-The driver itself stores no session or workflow state.
-
-Canonical durable projection is rebuilt by the existing finalizer when the invocation ends.
-
-The driver result may carry only the minimal live session update needed to preserve safety that cannot be reconstructed as current-child authority.
-
-In particular:
-
-- an unknown delivery must preserve the existing delivery summary;
-- the finalizer must set child-input quarantine for the current child;
-- no further driver step may occur after that unknown result;
-- a restored historical unknown delivery alone must not invent live quarantine for a new child.
-
-Other action summaries should be reconstructed from canonical durable records whenever possible.
-
-## Bounded Result
-
-Return a closed bounded result with fields such as:
-
-- operation run;
-- status paused, terminal, failed, unknown, or limit_reached;
-- stop reason;
-- message;
-- steps performed;
-- generations committed;
-- actions executed;
-- actions reused;
-- final readiness kind;
-- final state kind;
-- final committed sequence;
-- next operator control when applicable;
-- quarantine required;
-- recovery required;
-- mutation performed;
-- execution performed;
+- record ID;
+- payload claimId;
+- runId;
+- source session ID;
+- source file hash;
+- canonical claim hash;
+- loopId;
+- committed sequence;
+- round storage ID;
+- round number;
+- Gate ID;
+- Gate decision ID;
+- checkpoint ID;
+- received timestamp;
 - proofEvidence false;
 - proofTruth false;
 - finalizationAllowed false.
 
-Do not expose:
+Use contained, validated, exclusive writes and confirmed rereads.
 
-- internal step arrays;
-- events;
-- states;
-- transitions;
-- committed heads;
-- complete readiness decisions;
-- canonical records;
-- packet bodies;
-- child text;
-- filesystem paths;
-- hashes;
-- internal timing seams.
+A partially written, invalid, mismatched, physically uncontained, or conflicting pair must fail closed.
 
-mutationPerformed may be true only when at least one existing canonical operation committed or stored its normal process record.
+Do not add another transaction, lock, head, state machine, recovery mechanism, or mutable index.
 
-executionPerformed may be true only when at least one controlled action performed new work.
+## Loading and Durable Projection
 
-## Supervisor Integration
+Provide one stable runtime loader for completion-claim records.
 
-Extend the existing control action and command result structures.
+The loader must:
 
-After /np run:
+- validate every JSON and metadata pair;
+- verify canonical hashes and cross-record bindings;
+- reject orphaned or partial files;
+- reject duplicate record identities;
+- reject more than one claim bound to the same completion candidate;
+- reject reuse of one payload claimId across different candidates;
+- preserve valid historical claims without treating them as current;
+- identify at most one claim bound to the current candidate.
 
-- apply any required live unknown-delivery update;
-- invoke the shared durable finalizer once;
-- rebuild the final canonical projection and readiness;
-- preserve durable-invalid and quarantine safety;
-- render one bounded aggregate result.
+Extend the existing durable process projection and restoration path to expose only bounded current-claim metadata such as:
 
-Do not recursively finalize every internal step.
+- record ID;
+- claimId;
+- committed sequence;
+- Gate ID;
+- checkpoint ID.
 
-The outer Supervisor operation remains active until the driver and finalizer settle, so existing shutdown settlement rules continue to apply.
+Do not place the claim summary or hashes in Supervisor session output.
 
-Existing commands retain their exact meanings:
+Invalid completion-claim storage must make durable projection fail closed and block later mutations through the existing mechanism.
 
-- /np start initializes only;
-- /np next commits at most one generation;
-- /np execute performs at most one controlled action;
-- /np approve performs one explicit approval;
-- /np stop stops only the repair-control loop;
-- /np exit ends the Supervisor session.
+## Idempotency and Conflicts
 
-## Automatic Flow
+Return exact reuse only when the current candidate binding and canonical CompletionClaim content match the stored record.
 
-A normal invocation may advance an initialized loop through:
+Formatting-only source-file differences may reuse the same canonical claim. Do not rewrite original provenance metadata during reuse.
 
-- loop start transition;
-- repair preparation;
-- repair-prepared transition;
-- repair delivery;
-- delivery-settled transition;
-- external result wait.
+Fail closed when:
 
-When a valid accepted RepairResult already exists, it may continue through:
+- the current candidate already has different claim content;
+- the same claimId appears with different content;
+- the same claimId is bound to another candidate;
+- multiple records claim the current candidate;
+- the expected record pair is partial or invalid;
+- a conflicting record appears during write;
+- the candidate changes before confirmed persistence.
 
-- result-accepted transition;
-- reconciliation;
-- reconciliation-settled transition;
-- completion candidate or another bounded repair round.
+Never select the latest claim or silently replace an existing record.
 
-Every action and transition remains independently durable through its existing store or generation commit.
+## Result and Output
 
-The driver creates no enclosing transaction and provides no rollback.
+Return a closed bounded result with statuses:
 
-## Existing Risk Closeout
+- stored;
+- reused;
+- blocked;
+- failed.
 
-Keep the strict delivery reuse semantics established by controlled execution.
+Expose only safe fields:
 
-Do not weaken unique exact-record validation by selecting an arbitrary latest delivery from complex history.
+- operation;
+- status;
+- reason;
+- message;
+- record ID when available;
+- claimId when available;
+- committed sequence when available;
+- Gate ID when available;
+- checkpoint ID when available;
+- mutationPerformed;
+- proofEvidence false;
+- proofTruth false;
+- finalizationAllowed false.
 
-Add one integrated Supervisor test, using existing seams, that exercises canonical sent or unknown delivery appearing after readiness selection and confirms:
+mutationPerformed is true only for a newly confirmed canonical record pair.
 
-- no additional child write;
-- canonical reload determines the result;
-- sent reuse may continue safely;
-- unknown reuse stops and quarantines;
-- generation remains unchanged until an advancement step.
+Reuse is not a mutation.
 
-Add operation-count coverage proving that:
+Do not output:
 
-- readiness is freshly observed before each step;
-- the number of action and advancement calls cannot exceed the step ceiling;
-- the driver cannot spin when durable state does not change.
+- claim summary;
+- raw claim content;
+- source path;
+- file hash;
+- canonical hash;
+- session token;
+- complete repair-control state;
+- internal record paths;
+- proof claims.
 
-Do not add production-only injection points solely for tests.
+## Session and Finalizer
+
+Add the minimal session projection needed to display and restore the current completion claim.
+
+After every command outcome:
+
+- use the existing shared durable finalizer once;
+- rebuild canonical projection from durable stores;
+- preserve existing live safety restrictions;
+- fail closed on invalid claim storage;
+- keep proofArtifactsWritten false.
+
+A successful or reused intake does not stop the child, exit the Supervisor, advance repair control, or initiate proof work.
 
 ## Tests
 
 Add focused coverage for:
 
-- exact /np run recognition and argument rejection;
-- ownership confirmation before driver work;
-- serialized execution and shutdown settlement;
+- exact command recognition;
+- argument rejection before file access;
+- ownership confirmation and serialization;
 - no child forwarding;
-- absent or uninitialized loop directing to /np start;
-- automatic advancement from initialized state to external wait;
-- alternating action and generation steps;
-- current sequence and exact identity restoration before each step;
-- approval request advancement followed by mandatory approval pause;
-- no automatic approval;
-- completion candidate termination;
-- stopped-loop termination without child shutdown;
-- accepted result continuing through reconciliation;
-- another repair round continuing only while safely actionable;
-- reconciliation attempt stopping immediately, including reused attempts;
-- unknown delivery stopping immediately and preserving quarantine;
-- late sent and unknown delivery reuse through canonical reload;
-- failed action and failed readiness stopping without retry;
-- recovery, busy, ownership-lost, and admission uncertainty stopping;
-- deterministic invocation ceiling;
-- no-progress detection;
-- action completion before generation advancement and safe restart;
-- generation completion before the next action and safe restart;
-- stored reconciliation before generation advancement and safe restart;
-- manual and automatic command interoperation;
-- committed sequence changing only through advancement;
-- one child write maximum per delivery action;
-- no polling or ordinary child-text interpretation;
-- finalizer success and failure;
-- bounded output without internal records;
-- no proof or finalization authority.
+- safe relative file reading;
+- physical containment, symlink, policy, size, JSON, and protocol rejection;
+- runId mismatch;
+- absent loop and non-candidate state;
+- exact completion-candidate binding;
+- candidate change before persistence;
+- deterministic candidate-bound record identity;
+- successful storage and confirmed reread;
+- exact canonical reuse;
+- formatting-only source differences reusing;
+- same candidate with different claim conflict;
+- same claimId across candidates conflict;
+- partial JSON or metadata failure;
+- invalid hashes and bindings;
+- multiple current claims failing closed;
+- valid historical claims not satisfying the current candidate;
+- durable restoration and status projection;
+- invalid storage causing mutation block;
+- one shared finalizer invocation;
+- no repair-control sequence or state change;
+- no execution, advancement, polling, verification, evidence admission, or proof writes;
+- bounded output excluding summary, paths, hashes, and raw content;
+- existing repair-result intake, driver, manual commands, quarantine, ownership, and finalizer behavior remaining unchanged.
 
-Reuse existing lifecycle fixtures, readiness builders, execution mocks, advancement operations, delivery stores, reconciliation fixtures, ownership helpers, Supervisor integration fixtures, fake clocks, and durable projector assertions.
+Reuse existing protocol fixtures, path-safety tests, contained JSON helpers, repair-result intake patterns, repair-control fixtures, Supervisor integration fixtures, durable projector tests, and structure guards.
 
-Do not create a parallel test harness.
+Do not create a parallel test harness or production-only injection points.
 
 ## Documentation
 
-After full acceptance passes:
+After acceptance passes:
 
-- document /np run as an explicit finite invocation;
-- document the fixed internal step ceiling;
-- document every mandatory pause condition;
-- state that initialization, approval, external result intake, and session exit remain explicit;
-- state that actions and generations retain separate durable boundaries;
-- state that no driver record or transaction exists;
-- mark automatic bounded repair advancement completed in the compact product table;
-- keep completion-claim intake planned;
-- update STRUCTURE.md for driver.ts.
+- document /np intake completion <claim-file>;
+- document that intake requires the canonical completion_candidate state;
+- document candidate binding, exact reuse, conflict, and ambiguity behavior;
+- state that CompletionClaim is a process record and not proof;
+- mark completion-claim intake completed in the compact product table;
+- state that the compact Supervisor capability line is complete;
+- keep evidence admission, proof evaluation, verdict, ledger, final proof summary, and public stable entry outside this capability;
+- update STRUCTURE.md for the new modules.
 
-Do not describe automatic advancement as proof, evidence admission, completion proof, verdict, ledger, or finalization.
+Do not describe claim intake as completion proof or finalization.
 
 ## Scope Boundaries
 
 Do not change:
 
-- repair-control states, events, intents, transitions, counters, or immutable policy;
-- readiness semantics or canonical event derivation;
-- generation commit and committed-head formats;
-- repair, delivery, RepairResult, reconciliation, or attempt record formats;
-- proof contracts or proof writers;
-- existing manual command behavior;
+- CompletionClaim protocol shape or protocol version;
+- repair-control states, events, intents, transitions, counters, policy, or committed-head format;
+- repair-result or reconciliation record formats;
+- proof contracts, evidence admission, verdict logic, ledger logic, or proof writers;
+- existing command meanings;
 - package scripts, dependencies, or benchmark expectations.
 
 Do not add:
 
-- automatic start;
-- automatic approval;
-- result polling;
-- ordinary child-text interpretation;
-- background execution;
-- automatic retry;
-- stop-intent execution;
-- completion claims;
+- automatic claim discovery;
+- child-output parsing;
+- directory polling;
+- automatic checkpoint or verification;
+- automatic repair-control advancement;
 - evidence admission;
 - proof preview;
-- final proof;
-- driver storage;
-- driver head;
-- another lock;
-- another state machine;
-- another transaction or recovery mechanism.
+- Proof Kernel evaluation;
+- verdict or ledger writes;
+- final proof summary generation;
+- automatic child shutdown;
+- background work;
+- retry loops.
 
 ## Validation
 
-Run focused driver, execution, advancement, delivery race, reconciliation, ownership, serialization, shutdown settlement, quarantine, finalizer, manual-command, repository-boundary, structure, and documentation tests.
+Run focused completion-claim, file safety, canonical storage, durable projection, ownership, serialization, finalizer, command parser, structure, documentation, and regression tests.
 
 Then run:
 
@@ -434,18 +330,15 @@ Then run:
 
 Review the final diff and confirm:
 
-- every iteration restores fresh canonical readiness;
-- every iteration consumes one step or stops;
-- the ceiling is deterministic and cannot be bypassed;
-- actions and generation commits remain separate;
-- no action is retried after unknown or failure;
-- approval and external wait always pause;
-- reconciliation attempts always pause;
-- no child write is duplicated;
-- no new durable authority exists;
-- manual controls remain exact;
-- no proof artifact is written.
+- claim intake is authorized only by fresh canonical completion_candidate state;
+- record identity comes from the candidate, not the agent claimId;
+- exact reuse is deterministic;
+- conflicting, stale, partial, or ambiguous records fail closed;
+- historical claims cannot satisfy a new candidate;
+- no repair-control generation changes;
+- no proof authority or proof artifact is introduced;
+- existing commands and safety boundaries remain intact.
 
-After all checks pass, commit and push. Inspect GitHub Actions and report the commit identifier, run identifier, modified files, driver algorithm, ceiling behavior, pause conditions, integrated scenarios, validation results, and remaining risks.
+After all checks pass, commit and push. Inspect GitHub Actions and report the commit identifier, run identifier, modified files, canonical binding, reuse and conflict behavior, projection behavior, validation results, and remaining risks.
 
 GOAL.md may be committed.

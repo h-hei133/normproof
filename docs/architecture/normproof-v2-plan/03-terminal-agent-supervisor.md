@@ -55,6 +55,7 @@ Implemented commands:
 - `/np repair`
 - `/np verify <command-id>`
 - `/np intake repair <delivery-id> <result-file>`
+- `/np intake completion <claim-file>`
 - `/np reconcile repair <result-record-id>`
 - `/np start`
 - `/np next`
@@ -85,6 +86,13 @@ external wait, approval, terminal state, reconciliation attempt, unknown deliver
 requirement, no progress, or the fixed ceiling. Initialization, approval, repair-result intake, and
 session exit remain explicit. Actions and generations retain separate durable boundaries. No driver
 record or enclosing transaction exists. The existing durable finalizer runs once after the invocation.
+
+Completion-claim intake is explicit and accepts one safe relative JSON file only when fresh durable
+repair control is exactly `completion_candidate`. The canonical record identity comes from the current
+loop, committed sequence, round, Gate decision, and checkpoint rather than the payload claim id. Exact
+canonical content is reused without rewriting provenance. Conflicting, stale, partial, or ambiguous
+records fail closed. A CompletionClaim remains a process record and cannot admit evidence, authorize
+finalization, or write proof artifacts.
 
 ## Session ownership and restoration
 

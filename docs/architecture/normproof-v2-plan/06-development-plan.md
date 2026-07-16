@@ -1,7 +1,7 @@
 # Development Plan
 
 The product line is capability-based. The current implementation and tests are authoritative; this
-document records only the compact development line and the next bounded capability.
+document records only the compact development line and current bounded capability boundary.
 
 ## Compact product line
 
@@ -14,7 +14,7 @@ document records only the compact development line and the next bounded capabili
 | Deterministic intent fulfilment and execution readiness | completed |
 | Controlled intent execution | completed |
 | Automatic bounded repair advancement | completed |
-| Completion-claim intake | planned |
+| Completion-claim intake | completed |
 
 The table is the active product line. The descriptions remain intentionally compact; the
 implementation details belong to the current map, runbook, code, and tests.
@@ -42,7 +42,7 @@ current specifications or proof evidence.
 The current internal entry is the manifest-driven supervisor documented in
 `docs/runbooks/internal-supervisor.md`. It supports `/np status`, `/np send task`,
 `/np send repair`, `/np checkpoint`, `/np verify`, `/np gate`, `/np repair`, `/np intake repair`,
-`/np reconcile repair`, `/np start`, `/np next`, `/np approve`, `/np stop`, `/np execute`, `/np run`, and `/np exit`.
+`/np intake completion <claim-file>`, `/np reconcile repair`, `/np start`, `/np next`, `/np approve`, `/np stop`, `/np execute`, `/np run`, and `/np exit`.
 Task, checkpoint, observation, verification, gate, repair, lease, delivery, hash, and meta files
 are process records. `verdict.json` and `ledger.json` remain proof truth, and this flow does not
 write them.
@@ -102,11 +102,10 @@ Substantive progress requires an
 improvement without deterioration. Action, workflow, and durable validation outcomes remain
 separate replayed semantics, including distinct unknown and partially-persisted delivery outcomes.
 
-Supervisor integration uses single-loop discovery, stable full-content admission/head/directory observation, existing replay restoration, and the shared durable process projector used by restoration and live finalization; ambiguous, invalid, busy, recovery-required, snapshot-changed, or uncontained state fails before child spawn or after a run mutation. Manual generation-bound Supervisor advancement is implemented through `/np start`, `/np next`, `/np approve`, and `/np stop`. Each exact command calls one stable runtime operation and initializes or commits at most one durable generation. Stable runtime operations capture operation time internally. Canonical prerequisites and approval pauses block without mutation. `/np stop` affects only the repair-control loop, while `/np exit` owns session shutdown. Readiness intents remain process guidance. `completion_candidate` remains a non-proof process state. Deterministic intent fulfilment and execution readiness are implemented as a read-only projection from the canonical decision shared with advancement. It distinguishes advance, controlled action work, external wait, approval, terminal state, and failure. Controlled intent execution is implemented through exact `/np execute`: one fresh readiness decision selects at most one exact-bound repair preparation, delivery, or reconciliation; the command reuses canonical operations and records, never advances a generation, and never retries, polls, approves, stops, or calls `/np next`. Binding changes fail closed, exact existing work is reused, and unknown delivery preserves quarantine without resend. Automatic bounded repair advancement is implemented through exact `/np run`. Every internal step starts from fresh canonical readiness and performs one exact-bound action or commits at most one generation. The invocation has a fixed internal ceiling of 16 steps and stops on external wait, approval, terminal state, reconciliation attempt, unknown delivery, failure, recovery requirement, no progress, or the fixed ceiling. Initialization, approval, repair-result intake, and session exit remain explicit. Actions and generations retain separate durable boundaries. No driver record or enclosing transaction exists. The shared finalizer refreshes the bounded readiness summary once after the invocation, and `/np status` renders it.
+Supervisor integration uses single-loop discovery, stable full-content admission/head/directory observation, existing replay restoration, and the shared durable process projector used by restoration and live finalization; ambiguous, invalid, busy, recovery-required, snapshot-changed, or uncontained state fails before child spawn or after a run mutation. Manual generation-bound Supervisor advancement is implemented through `/np start`, `/np next`, `/np approve`, and `/np stop`. Each exact command calls one stable runtime operation and initializes or commits at most one durable generation. Stable runtime operations capture operation time internally. Canonical prerequisites and approval pauses block without mutation. `/np stop` affects only the repair-control loop, while `/np exit` owns session shutdown. Readiness intents remain process guidance. Deterministic intent fulfilment and execution readiness are implemented as a read-only projection from the canonical decision shared with advancement. It distinguishes advance, controlled action work, external wait, approval, terminal state, and failure. Controlled intent execution is implemented through exact `/np execute`: one fresh readiness decision selects at most one exact-bound repair preparation, delivery, or reconciliation; the command reuses canonical operations and records, never advances a generation, and never retries, polls, approves, stops, or calls `/np next`. Binding changes fail closed, exact existing work is reused, and unknown delivery preserves quarantine without resend. Automatic bounded repair advancement is implemented through exact `/np run`. Every internal step starts from fresh canonical readiness and performs one exact-bound action or commits at most one generation. The invocation has a fixed internal ceiling of 16 steps and stops on external wait, approval, terminal state, reconciliation attempt, unknown delivery, failure, recovery requirement, no progress, or the fixed ceiling. Initialization, approval, repair-result intake, completion-claim intake, and session exit remain explicit. Actions and generations retain separate durable boundaries. No driver record or enclosing transaction exists. Exact `/np intake completion <claim-file>` requires fresh canonical `completion_candidate`, binds one CompletionClaim to the loop sequence, round, Gate decision, and checkpoint, reuses only matching canonical content, and fails closed on stale, conflicting, partial, or ambiguous storage. It changes no repair-control generation and grants no proof authority. The compact Supervisor capability line is complete; evidence admission, proof evaluation, verdict, ledger, final proof summary, and the public stable entry remain outside it. The shared finalizer refreshes the bounded process projection once after each recognized outcome, and `/np status` renders it.
 
 ## Not implemented
 
-- completion-claim intake;
 - evidence admission or self-directed execution;
 - proof preview as a terminal result;
 - final checkpoint and final proof.

@@ -5,11 +5,12 @@ import type { RunVerificationResult } from "../../runtime/verification/index.js"
 import type { PacketSendResult } from "./packet-delivery/send.js";
 import type { StoreRepairResultResult } from "../../runtime/agent-reconciliation/index.js";
 import type { ReconcileRepairResult } from "../../runtime/agent-reconciliation/index.js";
+import type { CompletionClaimIntakeResult } from "../../runtime/agent-completion/index.js";
 import type { SupervisorSession } from "./session.js";
 import { formatVerificationAliases } from "./verification-control/aliases.js";
 
 export const SUPPORTED_COMMANDS =
-  "/np status, /np checkpoint, /np verify <commandId>, /np gate, /np repair, /np send task, /np send repair, /np intake repair <deliveryId> <result-file>, /np reconcile repair <result-record-id>, /np start, /np next, /np approve, /np stop, /np execute, /np run, /np exit";
+  "/np status, /np checkpoint, /np verify <commandId>, /np gate, /np repair, /np send task, /np send repair, /np intake repair <deliveryId> <result-file>, /np intake completion <claim-file>, /np reconcile repair <result-record-id>, /np start, /np next, /np approve, /np stop, /np execute, /np run, /np exit";
 
 export type ControlOutputError =
   | "unknown_empty"
@@ -103,6 +104,11 @@ export function renderStatus(session: SupervisorSession): string {
     `lastGateId=${session.lastGateId ?? "none"}`,
     `lastRepairPacketId=${session.lastRepairPacketId ?? "none"}`,
     `lastRepairResultRecordId=${session.lastRepairResultRecordId ?? "none"}`,
+    `currentCompletionClaimRecordId=${session.currentCompletionClaimRecordId ?? "none"}`,
+    `currentCompletionClaimId=${session.currentCompletionClaimId ?? "none"}`,
+    `currentCompletionClaimCommittedSequence=${session.currentCompletionClaimCommittedSequence ?? "none"}`,
+    `currentCompletionClaimGateId=${session.currentCompletionClaimGateId ?? "none"}`,
+    `currentCompletionClaimCheckpointId=${session.currentCompletionClaimCheckpointId ?? "none"}`,
     `lastReconciliationResultRecordId=${session.lastReconciliationResultRecordId ?? "none"}`,
     `lastRepairResultReconciled=${
       session.lastRepairResultRecordId !== null &&
@@ -143,6 +149,32 @@ export function renderRepairIntakeResult(result: StoreRepairResultResult): strin
     return ["normproof repair result intake failed", `reason=${result.reason}`, `message=${result.message}`, "note=repair result is a process claim, not proof truth"].join("\n");
   }
   return ["normproof repair result intake stored", `resultRecordId=${result.record.meta.resultRecordId}`, `deliveryId=${result.record.meta.sourceDeliveryId}`, `reused=${result.reused}`, "proofEvidence=false", "note=repair result is an agent claim and process record, not proof truth"].join("\n");
+}
+
+export function renderCompletionClaimIntakeResult(result: CompletionClaimIntakeResult): string {
+  const fields = [
+    `operation=${result.operation}`,
+    `status=${result.status}`,
+    `reason=${result.reason}`,
+    `message=${result.message}`
+  ];
+  if (result.status === "stored" || result.status === "reused") {
+    fields.push(
+      `recordId=${result.recordId}`,
+      `claimId=${result.claimId}`,
+      `committedSequence=${result.committedSequence}`,
+      `gateId=${result.gateId}`,
+      `checkpointId=${result.checkpointId}`
+    );
+  }
+  fields.push(
+    `mutationPerformed=${result.mutationPerformed}`,
+    "proofEvidence=false",
+    "proofTruth=false",
+    "finalizationAllowed=false",
+    "note=completion claim is a process record, not proof truth or finalization authority"
+  );
+  return fields.join("\n");
 }
 
 export function renderRepairReconciliationResult(result: ReconcileRepairResult): string {

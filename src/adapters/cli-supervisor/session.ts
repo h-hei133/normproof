@@ -55,6 +55,11 @@ export type SupervisorSession = {
   lastGateId: string | null;
   lastRepairPacketId: string | null;
   lastRepairResultRecordId: string | null;
+  currentCompletionClaimRecordId: string | null;
+  currentCompletionClaimId: string | null;
+  currentCompletionClaimCommittedSequence: number | null;
+  currentCompletionClaimGateId: string | null;
+  currentCompletionClaimCheckpointId: string | null;
   lastReconciliationResultRecordId: string | null;
   lastReconciliationStatus: string | null;
   lastReconciliationCheckpointId: string | null;
@@ -113,6 +118,11 @@ export type SessionProcessProjection = Pick<
   | "durableStateRestored"
 > & {
   lastRepairResultRecordId?: string | null;
+  currentCompletionClaimRecordId?: string | null;
+  currentCompletionClaimId?: string | null;
+  currentCompletionClaimCommittedSequence?: number | null;
+  currentCompletionClaimGateId?: string | null;
+  currentCompletionClaimCheckpointId?: string | null;
   lastReconciliationResultRecordId?: string | null;
   lastReconciliationStatus?: string | null;
   lastReconciliationCheckpointId?: string | null;
@@ -184,6 +194,12 @@ export function createSession(input: CreateSessionInput): SupervisorSession {
     lastGateId: projection?.lastGateId ?? null,
     lastRepairPacketId: projection?.lastRepairPacketId ?? null,
     lastRepairResultRecordId: projection?.lastRepairResultRecordId ?? null,
+    currentCompletionClaimRecordId: projection?.currentCompletionClaimRecordId ?? null,
+    currentCompletionClaimId: projection?.currentCompletionClaimId ?? null,
+    currentCompletionClaimCommittedSequence:
+      projection?.currentCompletionClaimCommittedSequence ?? null,
+    currentCompletionClaimGateId: projection?.currentCompletionClaimGateId ?? null,
+    currentCompletionClaimCheckpointId: projection?.currentCompletionClaimCheckpointId ?? null,
     lastReconciliationResultRecordId: projection?.lastReconciliationResultRecordId ?? null,
     lastReconciliationStatus: projection?.lastReconciliationStatus ?? null,
     lastReconciliationCheckpointId: projection?.lastReconciliationCheckpointId ?? null,
@@ -558,6 +574,12 @@ export function applyDurableProcessProjection(
     lastGateId: projection.lastGateId ?? null,
     lastRepairPacketId: projection.lastRepairPacketId,
     lastRepairResultRecordId: projection.lastRepairResultRecordId ?? null,
+    currentCompletionClaimRecordId: projection.currentCompletionClaimRecordId ?? null,
+    currentCompletionClaimId: projection.currentCompletionClaimId ?? null,
+    currentCompletionClaimCommittedSequence:
+      projection.currentCompletionClaimCommittedSequence ?? null,
+    currentCompletionClaimGateId: projection.currentCompletionClaimGateId ?? null,
+    currentCompletionClaimCheckpointId: projection.currentCompletionClaimCheckpointId ?? null,
     lastReconciliationResultRecordId: projection.lastReconciliationResultRecordId ?? null,
     lastReconciliationStatus: projection.lastReconciliationStatus ?? null,
     lastReconciliationCheckpointId: projection.lastReconciliationCheckpointId ?? null,

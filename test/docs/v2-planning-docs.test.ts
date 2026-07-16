@@ -214,7 +214,8 @@ describe("v2 planning docs direction lock", () => {
     expect(developmentPlan).toContain("First internal supervisor session");
     expect(developmentPlan).toContain("Internal lifecycle hardening");
     expect(developmentPlan).toContain("| Automatic bounded repair advancement | completed |");
-    expect(developmentPlan).toContain("| Completion-claim intake | planned |");
+    expect(developmentPlan).toContain("| Completion-claim intake | completed |");
+    expect(developmentPlan).toContain("compact Supervisor capability line is complete");
     expect(index).toContain("long version line");
     expect(index).toContain("completed line is");
     expect(developmentPlan).not.toContain("| v1.100 |");

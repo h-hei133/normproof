@@ -23,6 +23,10 @@ import {
   type ReconcileRepairResult,
   type StoreRepairResultResult
 } from "../../runtime/agent-reconciliation/index.js";
+import {
+  storeCompletionClaim,
+  type CompletionClaimIntakeResult
+} from "../../runtime/agent-completion/index.js";
 import type { ControlInputClass } from "./input-classifier.js";
 import type { SupervisorSession } from "./session.js";
 import { sendPacketToChild, type PacketSendResult } from "./packet-delivery/send.js";
@@ -31,6 +35,7 @@ import {
   type VerificationCommandAlias
 } from "./verification-control/aliases.js";
 import { readRepairResultFile } from "./repair-result/file-reader.js";
+import { readCompletionClaimFile } from "./completion-claim/file-reader.js";
 import {
   executeRepairControlAction,
   type RepairControlActionResult
@@ -73,6 +78,7 @@ export type ControlActionResults = {
   repairResult?: StoreRepairPacketResult;
   deliveryResult?: PacketSendResult;
   repairIntakeResult?: StoreRepairResultResult;
+  completionClaimIntakeResult?: CompletionClaimIntakeResult;
   reconciliationResult?: ReconcileRepairResult;
   repairControlActionResult?: RepairControlActionResult;
   repairControlExecution?: RepairControlIntentExecution;
@@ -248,6 +254,50 @@ export async function executeControlAction(
         runRoot,
         workspaceRoot
       });
+    }
+  }
+
+  if (
+    control.command === "/np" &&
+    control.args[0] === "intake" &&
+    control.args[1] === "completion" &&
+    control.args.length === 3
+  ) {
+    if (!workspaceRoot || !runRoot) {
+      results.completionClaimIntakeResult = {
+        operation: "completion_claim_intake",
+        status: "failed",
+        reason: "workspace_root_missing",
+        message: "workspaceRoot is required for completion claim intake",
+        mutationPerformed: false,
+        proofEvidence: false,
+        proofTruth: false,
+        finalizationAllowed: false
+      };
+    } else {
+      const source = await readCompletionClaimFile({
+        workspaceRoot,
+        relativePath: control.args[2]!,
+        pathPolicy: options.pathPolicy
+      });
+      results.completionClaimIntakeResult = source.status === "ok"
+        ? await storeCompletionClaim({
+            runRoot,
+            runId: session.runId,
+            sessionId: session.sessionId,
+            claim: source.claim,
+            sourceFileHash: source.sourceFileHash
+          })
+        : {
+            operation: "completion_claim_intake",
+            status: "failed",
+            reason: source.reason,
+            message: source.message,
+            mutationPerformed: false,
+            proofEvidence: false,
+            proofTruth: false,
+            finalizationAllowed: false
+          };
     }
   }
 

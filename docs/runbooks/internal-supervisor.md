@@ -50,6 +50,7 @@ The current control commands are:
 - `/np gate`
 - `/np repair`
 - `/np intake repair <delivery-id> <result-file>`
+- `/np intake completion <claim-file>`
 - `/np reconcile repair <result-record-id>`
 - `/np start`
 - `/np next`
@@ -98,6 +99,14 @@ rebuilds session fields from canonical stores after every recognized result, inc
 failure results. The immutable repair-control policy comes only from the validated manifest; operators
 cannot supply a Gate id, policy field, or operation time. `completion_candidate` is a non-proof process
 state, not completion, proof evidence, proof truth, or finalization authority.
+
+`/np intake completion <claim-file>` accepts one bounded regular JSON file under the workspace path
+policy. It requires fresh canonical `completion_candidate` and binds the validated CompletionClaim to
+the current loop, committed sequence, round, Gate decision, and checkpoint. An exact canonical claim
+is reused without changing its original provenance. A different claim for that candidate, a claim id
+already bound elsewhere, stale candidate state, or partial or ambiguous storage fails closed. Output
+contains only bounded identifiers and non-proof flags; it excludes the summary, source path, and hashes.
+The command does not advance repair control, run verification, admit evidence, or create proof artifacts.
 
 ## Session ownership
 

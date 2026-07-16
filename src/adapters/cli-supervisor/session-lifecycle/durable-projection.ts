@@ -6,6 +6,10 @@ import {
   loadBoundReconciliationRecords,
   loadBoundRepairResultRecords
 } from "../../../runtime/agent-reconciliation/index.js";
+import {
+  loadCompletionClaimRecords,
+  loadCurrentCompletionClaim
+} from "../../../runtime/agent-completion/index.js";
 import { loadCheckpointRecordsOrdered } from "../../../runtime/checkpoint/checkpoint-store.js";
 import { loadStoredVerificationResults } from "../../../runtime/verification/verification-store.js";
 import {
@@ -36,6 +40,11 @@ export type DurableProcessProjection = {
   lastGateId: string | null;
   lastRepairPacketId: string | null;
   lastRepairResultRecordId: string | null;
+  currentCompletionClaimRecordId: string | null;
+  currentCompletionClaimId: string | null;
+  currentCompletionClaimCommittedSequence: number | null;
+  currentCompletionClaimGateId: string | null;
+  currentCompletionClaimCheckpointId: string | null;
   lastReconciliationResultRecordId: string | null;
   lastReconciliationStatus: string | null;
   lastReconciliationCheckpointId: string | null;
@@ -72,6 +81,11 @@ export const DURABLE_PROJECTION_FIELD_KEYS = [
   "lastGateId",
   "lastRepairPacketId",
   "lastRepairResultRecordId",
+  "currentCompletionClaimRecordId",
+  "currentCompletionClaimId",
+  "currentCompletionClaimCommittedSequence",
+  "currentCompletionClaimGateId",
+  "currentCompletionClaimCheckpointId",
   "lastReconciliationResultRecordId",
   "lastReconciliationStatus",
   "lastReconciliationCheckpointId",
@@ -118,6 +132,11 @@ export function toSessionProcessProjection(
     lastGateId: durable.lastGateId,
     lastRepairPacketId: durable.lastRepairPacketId,
     lastRepairResultRecordId: durable.lastRepairResultRecordId,
+    currentCompletionClaimRecordId: durable.currentCompletionClaimRecordId,
+    currentCompletionClaimId: durable.currentCompletionClaimId,
+    currentCompletionClaimCommittedSequence: durable.currentCompletionClaimCommittedSequence,
+    currentCompletionClaimGateId: durable.currentCompletionClaimGateId,
+    currentCompletionClaimCheckpointId: durable.currentCompletionClaimCheckpointId,
     lastReconciliationResultRecordId: durable.lastReconciliationResultRecordId,
     lastReconciliationStatus: durable.lastReconciliationStatus,
     lastReconciliationCheckpointId: durable.lastReconciliationCheckpointId,
@@ -185,6 +204,20 @@ export async function buildDurableProcessProjection(input: {
     runId: input.runId
   });
   if (repairControl.status === "failed") return repairControl;
+
+  const completionClaims = await loadCompletionClaimRecords(input.runRoot, input.runId);
+  if (completionClaims.status !== "ok") return completionClaims;
+  const currentCompletionClaim = repairControl.status === "ok" &&
+    repairControl.restored.stateKind === "completion_candidate"
+    ? await loadCurrentCompletionClaim({ runRoot: input.runRoot, runId: input.runId })
+    : null;
+  if (currentCompletionClaim !== null && currentCompletionClaim.status !== "ok") {
+    return {
+      status: "failed",
+      reason: currentCompletionClaim.reason,
+      message: currentCompletionClaim.message
+    };
+  }
 
   const repairControlReadiness = repairControl.status === "absent"
     ? null
@@ -282,6 +315,7 @@ export async function buildDurableProcessProjection(input: {
   const latestDelivery = deliveries.records.at(-1);
   const latestRepairResult = repairResults.records.at(-1);
   const latestAttempt = attempts.records.at(-1);
+  const currentClaim = currentCompletionClaim?.record ?? null;
 
   const reconcilForLatestResult =
     latestRepairResult === undefined
@@ -325,6 +359,11 @@ export async function buildDurableProcessProjection(input: {
       reconcilGateId ?? (gate.status === "ok" ? gate.record.meta.gateId : null),
     lastRepairPacketId: latestRepair?.packet.repairPacketId ?? null,
     lastRepairResultRecordId: latestRepairResult?.record.meta.resultRecordId ?? null,
+    currentCompletionClaimRecordId: currentClaim?.meta.recordId ?? null,
+    currentCompletionClaimId: currentClaim?.meta.claimId ?? null,
+    currentCompletionClaimCommittedSequence: currentClaim?.meta.committedSequence ?? null,
+    currentCompletionClaimGateId: currentClaim?.meta.gateId ?? null,
+    currentCompletionClaimCheckpointId: currentClaim?.meta.checkpointId ?? null,
     lastReconciliationResultRecordId: reconcilForLatestResult?.record.resultRecordId ?? null,
     lastReconciliationStatus: reconcilForLatestResult?.record.status ?? null,
     lastReconciliationCheckpointId:
@@ -390,6 +429,11 @@ export function durableProjectionFromSession(session: {
   lastGateId: string | null;
   lastRepairPacketId: string | null;
   lastRepairResultRecordId: string | null;
+  currentCompletionClaimRecordId: string | null;
+  currentCompletionClaimId: string | null;
+  currentCompletionClaimCommittedSequence: number | null;
+  currentCompletionClaimGateId: string | null;
+  currentCompletionClaimCheckpointId: string | null;
   lastReconciliationResultRecordId: string | null;
   lastReconciliationStatus: string | null;
   lastReconciliationCheckpointId: string | null;
@@ -425,6 +469,11 @@ export function durableProjectionFromSession(session: {
     lastGateId: session.lastGateId,
     lastRepairPacketId: session.lastRepairPacketId,
     lastRepairResultRecordId: session.lastRepairResultRecordId,
+    currentCompletionClaimRecordId: session.currentCompletionClaimRecordId,
+    currentCompletionClaimId: session.currentCompletionClaimId,
+    currentCompletionClaimCommittedSequence: session.currentCompletionClaimCommittedSequence,
+    currentCompletionClaimGateId: session.currentCompletionClaimGateId,
+    currentCompletionClaimCheckpointId: session.currentCompletionClaimCheckpointId,
     lastReconciliationResultRecordId: session.lastReconciliationResultRecordId,
     lastReconciliationStatus: session.lastReconciliationStatus,
     lastReconciliationCheckpointId: session.lastReconciliationCheckpointId,

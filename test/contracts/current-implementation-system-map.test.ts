@@ -74,7 +74,7 @@ describe("current implementation documentation lock", () => {
       ["Deterministic intent fulfilment and execution readiness", "completed"],
       ["Controlled intent execution", "completed"],
       ["Automatic bounded repair advancement", "completed"],
-      ["Completion-claim intake", "planned"]
+      ["Completion-claim intake", "completed"]
     ]) expect(plan).toContain(`| ${capability} | ${status} |`);
     const activeTable = plan.slice(plan.indexOf("## Compact product line"), plan.indexOf("## Established product line"));
     expect(activeTable).not.toContain("closeout");
@@ -88,6 +88,9 @@ describe("current implementation documentation lock", () => {
     expect(plan).toContain("Deterministic intent fulfilment and execution readiness are implemented");
     expect(plan).toContain("Controlled intent execution is implemented");
     expect(plan).toContain("Automatic bounded repair advancement is implemented");
+    expect(plan).toContain("/np intake completion <claim-file>");
+    expect(plan).toContain("compact Supervisor capability line is complete");
+    expect(plan).toContain("grants no proof authority");
     expect(plan).toContain("capture operation time internally");
     expect(plan).toContain("Busy requires a proven different-token active holder");
     expect(plan).toContain("acquisition_recovery_retained");

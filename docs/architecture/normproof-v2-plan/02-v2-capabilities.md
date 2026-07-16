@@ -3,10 +3,11 @@
 ## Current capability boundary
 
 The current internal supervisor supports explicit task and repair packet delivery, repair result
-intake, one reconciliation pass, bounded repair control, and manual generation-bound advancement.
-It also projects deterministic intent fulfilment and execution readiness from canonical durable
-records without mutation or execution. Completing the wider v2 line still requires controlled
-execution, automatic advancement, and proof-owned finalization.
+intake, one reconciliation pass, bounded repair control, manual generation-bound advancement, and
+candidate-bound completion-claim intake. It also projects deterministic intent fulfilment and
+execution readiness from canonical durable records without mutation or execution. Evidence admission,
+proof evaluation, verdict, ledger, final proof summary, and the public stable entry remain outside this
+compact Supervisor capability.
 
 The implemented internal supervisor supports this sequence:
 
@@ -23,6 +24,7 @@ The implemented internal supervisor supports this sequence:
 11. Intake a structured repair result bound to the sent repair delivery.
 12. Reconcile that result once against canonical verification and Gate records.
 13. Advance the bounded repair-control loop by one explicit generation-bound command.
+14. Intake one CompletionClaim bound to a fresh canonical `completion_candidate`.
 
 The supervisor does not run an automatic repair cycle or finalize with `verdict.json` and
 `ledger.json`; those remain proof-owned capabilities outside this flow.
@@ -80,5 +82,6 @@ Database development should cover:
 
 The current flow demonstrates that validated packets can cross the child-input boundary, return as
 bound repair results, be reconciled once, and produce read-only execution readiness without
-becoming proof. The next capability is controlled intent execution. Automatic advancement,
-evidence admission, completion claims, and final proof remain unimplemented.
+becoming proof. Completion-claim intake is complete with deterministic candidate binding, exact
+canonical reuse, and fail-closed conflict or ambiguity handling. Evidence admission, proof evaluation,
+verdict, ledger, final proof summary, and the public stable entry remain unimplemented.

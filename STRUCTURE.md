@@ -10,10 +10,12 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/engine`: obligation evaluation, norm execution, gates, Task IR, artifact requirements, review, audit, and advisory builders.
 - `src/runtime`: orchestration and validated process-record stores.
 - `src/runtime/agent-task`: task packet construction and non-proof task record storage.
+- `src/runtime/agent-completion`: canonical completion-candidate binding and validated non-proof CompletionClaim record storage.
 - `src/runtime/repair-control`: bounded policy, identities, pure transitions, committed heads, canonical binding, measurements, admission, complete commits, restoration, read-only observation, shared canonical readiness decision, and high-level advancement of non-proof process records. Its root entry exposes only high-level start, advance, approve, stop, and readiness operations, their safe result types, and policy validation.
 - `src/runtime/repair-control/readiness`: the internal shared canonical decision and the stable bounded read-only readiness projection.
 - `src/adapters`: filesystem, CLI, process, workspace, capture, and host glue; adapters never decide proof truth.
 - `src/adapters/cli-supervisor/repair-control`: exact repair-control command recognition, controlled execution, finite coordination, and bounded operation-result output. `action.ts` owns manual generation controls; `execution.ts` performs at most one exact-bound action from selected fresh readiness; `driver.ts` coordinates fresh readiness, one action or one generation per step, and a fixed ceiling of 16 steps; `output.ts` renders only safe public fields. No driver record or enclosing transaction exists.
+- `src/adapters/cli-supervisor/completion-claim`: bounded workspace file access and CompletionClaim protocol validation for explicit intake.
 - `src/manifest`: task manifest and profile loading.
 - `src/policy`: enforcement and repair policy decisions.
 - `src/legacy`: compatibility-only code.
