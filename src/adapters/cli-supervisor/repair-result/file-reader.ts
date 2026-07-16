@@ -1,71 +1,52 @@
-import { createHash } from "node:crypto";
-import { lstat, readFile, realpath } from "node:fs/promises";
-import { isAbsolute, relative, resolve } from "node:path";
 import { validateRepairResult, type RepairResult } from "../../../contracts/v2/agent-protocol/index.js";
-import { matchesAnyPath, normalizeRelPath } from "../../../runtime/checkpoint/path-safety.js";
 import type { PathPolicy } from "../../../runtime/checkpoint/workspace-observation.js";
+import {
+  readBoundedStructuredInputFile,
+  type StructuredInputFailureCategory
+} from "../structured-input/file-reader.js";
 
 export const MAX_REPAIR_RESULT_FILE_BYTES = 256 * 1024;
 
 export type ReadRepairResultFileResult =
-  | { status: "ok"; result: RepairResult; sourceFileHash: string; sourcePath: string }
+  | { status: "ok"; result: RepairResult; sourceFileHash: string }
   | { status: "failed"; reason: string; message: string };
+
+function repairResultFileFailure(category: StructuredInputFailureCategory): ReadRepairResultFileResult {
+  switch (category) {
+    case "unsafe_path":
+      return { status: "failed", reason: "repair_result_file_unsafe", message: "repair result file path must be a safe relative path" };
+    case "policy_denied":
+      return { status: "failed", reason: "repair_result_file_policy_denied", message: "repair result file is outside the workspace path policy" };
+    case "invalid_file":
+      return { status: "failed", reason: "repair_result_file_invalid", message: "repair result file must be a regular non-symlink file" };
+    case "oversized":
+      return { status: "failed", reason: "repair_result_file_oversized", message: "repair result file exceeds the byte limit" };
+    case "physical_escape":
+      return { status: "failed", reason: "repair_result_file_escape", message: "repair result file escapes physical workspace containment" };
+    case "replaced":
+      return { status: "failed", reason: "repair_result_file_replaced", message: "repair result file changed while reading" };
+    case "cleanup_failed":
+    case "read_failed":
+    case "missing":
+      return { status: "failed", reason: "repair_result_file_missing", message: "repair result file is missing or unreadable" };
+  }
+}
 
 export async function readRepairResultFile(input: {
   workspaceRoot: string;
   relativePath: string;
   pathPolicy?: PathPolicy;
 }): Promise<ReadRepairResultFileResult> {
-  if (!input.relativePath || isAbsolute(input.relativePath) || input.relativePath.replaceAll("\\", "/").split("/").includes("..")) {
-    return { status: "failed", reason: "repair_result_file_unsafe", message: "repair result file path must be a safe relative path" };
-  }
-  const workspaceRoot = resolve(input.workspaceRoot);
-  const candidate = resolve(workspaceRoot, input.relativePath);
-  if (relative(workspaceRoot, candidate).startsWith("..")) {
-    return { status: "failed", reason: "repair_result_file_unsafe", message: "repair result file path escapes the workspace" };
-  }
-  const normalizedPath = normalizeRelPath(relative(workspaceRoot, candidate));
-  if (
-    input.pathPolicy !== undefined &&
-    ((input.pathPolicy.allowedPathPatterns.length > 0 && !matchesAnyPath(normalizedPath, input.pathPolicy.allowedPathPatterns)) ||
-      matchesAnyPath(normalizedPath, input.pathPolicy.forbiddenPathPatterns))
-  ) {
-    return { status: "failed", reason: "repair_result_file_policy_denied", message: "repair result file is outside the workspace path policy" };
-  }
-  let rootPhysical: string;
-  let sourcePhysical: string;
-  let stat;
-  try {
-    rootPhysical = await realpath(workspaceRoot);
-    stat = await lstat(candidate);
-    if (!stat.isFile() || stat.isSymbolicLink()) {
-      return { status: "failed", reason: "repair_result_file_invalid", message: "repair result file must be a regular non-symlink file" };
-    }
-    if (stat.size > MAX_REPAIR_RESULT_FILE_BYTES) {
-      return { status: "failed", reason: "repair_result_file_oversized", message: "repair result file exceeds the byte limit" };
-    }
-    sourcePhysical = await realpath(candidate);
-  } catch {
-    return { status: "failed", reason: "repair_result_file_missing", message: "repair result file is missing or unreadable" };
-  }
-  if (relative(rootPhysical, sourcePhysical).startsWith("..")) {
-    return { status: "failed", reason: "repair_result_file_escape", message: "repair result file escapes physical workspace containment" };
-  }
-  let bytes: Buffer;
-  try {
-    bytes = await readFile(sourcePhysical);
-  } catch {
-    return { status: "failed", reason: "repair_result_file_missing", message: "repair result file is unreadable" };
-  }
-  if (bytes.byteLength > MAX_REPAIR_RESULT_FILE_BYTES) {
-    return { status: "failed", reason: "repair_result_file_oversized", message: "repair result file exceeds the byte limit" };
-  }
+  const source = await readBoundedStructuredInputFile({
+    ...input,
+    maximumBytes: MAX_REPAIR_RESULT_FILE_BYTES
+  });
+  if (source.status === "failed") return repairResultFileFailure(source.category);
   try {
     return {
       status: "ok",
-      result: validateRepairResult(JSON.parse(bytes.toString("utf8"))),
-      sourceFileHash: createHash("sha256").update(bytes).digest("hex"),
-      sourcePath: sourcePhysical
+      result: validateRepairResult(JSON.parse(source.bytes.toString("utf8"))),
+      sourceFileHash: source.sourceFileHash
     };
   } catch (error) {
     return { status: "failed", reason: "repair_result_file_invalid", message: error instanceof Error ? error.message : String(error) };

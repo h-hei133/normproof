@@ -121,10 +121,16 @@ The implemented process-record layout is:
   gate/<gate-id>.meta.json
   repair/<repair-packet-id>.json
   repair/<repair-packet-id>.meta.json
-  delivery/
-    <delivery-id>/
-      attempt.json
-      result.json
+  delivery/<delivery-id>/{attempt.json,result.json}
+  repair-result/<result-record-id>.{json,meta.json}
+  reconciliation/<result-record-id>.json
+  reconciliation/attempts/<attempt-id>.json
+  repair-control/<loop-id>/
+    loop.json
+    head.json
+    rounds/<round-storage-id>.json
+    transitions/<sequence>.json
+  completion-claim/<record-id>.{json,meta.json}
 ```
 
 The lease exists only while a supervisor owns the run. Verification stdout and stderr are bounded pointer files inside their record directories.

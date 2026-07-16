@@ -326,7 +326,7 @@ export async function handleControlCommand(
       return response(session, renderUnknownCommand(commandLine));
     }
     const result = options.reconciliationResult;
-    if (!result) return response(session, renderControlError("repair_result_missing"));
+    if (!result) return response(session, renderControlError("repair_reconciliation_result_missing"));
     if (result.status === "ok") {
       return finalizeAfterMutation(
         session,
@@ -394,7 +394,7 @@ export async function handleControlCommand(
 
   if (control.command === "/np" && control.args[0] === "execute") {
     const execution = options.repairControlExecution;
-    if (!execution) return response(session, renderControlError("repair_result_missing"));
+    if (!execution) return response(session, renderControlError("controlled_execution_result_missing"));
     let applyLocal: ((current: SupervisorSession) => SupervisorSession) | null = null;
     if (execution.sessionUpdate?.kind === "repair") {
       const repairPacketId = execution.sessionUpdate.repairPacketId;
@@ -438,7 +438,7 @@ export async function handleControlCommand(
 
   if (control.command === "/np" && control.args[0] === "run") {
     const driver = options.repairControlDriver;
-    if (!driver) return response(session, renderControlError("repair_result_missing"));
+    if (!driver) return response(session, renderControlError("bounded_advancement_result_missing"));
     const message = renderRepairControlDriverResult(driver.result);
     if (driver.result.stopReason === "command_invalid") return response(session, message);
     const applyLocal = driver.sessionUpdate === undefined

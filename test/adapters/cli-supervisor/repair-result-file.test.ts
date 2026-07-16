@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,11 +25,18 @@ function resultJson(): string {
 describe("repair result file reader", () => {
   it("reads a bounded contained regular repair result file", async () => {
     const root = await workspace();
-    await writeFile(join(root, "result.json"), resultJson());
-    await expect(readRepairResultFile({ workspaceRoot: root, relativePath: "result.json" })).resolves.toMatchObject({ status: "ok", sourceFileHash: expect.stringMatching(/^[a-f0-9]{64}$/) });
+    const bytes = Buffer.from(resultJson(), "utf8");
+    await writeFile(join(root, "result.json"), bytes);
+    const read = await readRepairResultFile({ workspaceRoot: root, relativePath: "result.json" });
+    expect(read).toMatchObject({
+      status: "ok",
+      result: { repairPacketId: "repair_file", completedInstructionKinds: ["fix_failed_test"] },
+      sourceFileHash: createHash("sha256").update(bytes).digest("hex")
+    });
+    expect(read).not.toHaveProperty("sourcePath");
   });
 
-  it("rejects absolute, traversal, missing, directory, symlink, and oversized result files", async () => {
+  it("rejects unsafe, missing, non-regular, oversized, malformed, and policy-denied result files", async () => {
     const root = await workspace();
     const outside = await mkdtemp(join(tmpdir(), "np-repair-result-outside-"));
     roots.push(outside);
@@ -36,9 +44,26 @@ describe("repair result file reader", () => {
     await mkdir(join(root, "directory"));
     await symlink(join(outside, "result.json"), join(root, "link.json"));
     await writeFile(join(root, "large.json"), " ".repeat(MAX_REPAIR_RESULT_FILE_BYTES + 1));
-    for (const relativePath of ["/tmp/result.json", "../result.json", "missing.json", "directory", "link.json", "large.json"]) {
+    await writeFile(join(root, "malformed.json"), "{not-json");
+    await writeFile(join(root, "invalid.json"), "{}");
+    await writeFile(join(root, "denied.json"), resultJson());
+    for (const relativePath of [
+      "/tmp/result.json",
+      "../result.json",
+      "missing.json",
+      "directory",
+      "link.json",
+      "large.json",
+      "malformed.json",
+      "invalid.json"
+    ]) {
       const read = await readRepairResultFile({ workspaceRoot: root, relativePath });
       expect(read.status).toBe("failed");
     }
+    await expect(readRepairResultFile({
+      workspaceRoot: root,
+      relativePath: "denied.json",
+      pathPolicy: { allowedPathPatterns: ["accepted/**"], forbiddenPathPatterns: [] }
+    })).resolves.toMatchObject({ status: "failed", reason: "repair_result_file_policy_denied" });
   });
 });

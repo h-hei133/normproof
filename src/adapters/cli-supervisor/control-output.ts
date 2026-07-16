@@ -21,6 +21,9 @@ export type ControlOutputError =
   | "gate_result_missing"
   | "repair_result_missing"
   | "completion_claim_result_missing"
+  | "controlled_execution_result_missing"
+  | "bounded_advancement_result_missing"
+  | "repair_reconciliation_result_missing"
   | "delivery_target_invalid"
   | "delivery_result_missing"
   | "child_input_quarantined";
@@ -43,6 +46,12 @@ export function renderControlError(code: ControlOutputError): string {
       return "error: repair builder did not return a result";
     case "completion_claim_result_missing":
       return "error: completion claim intake did not return a result";
+    case "controlled_execution_result_missing":
+      return "error: controlled execution did not return a result";
+    case "bounded_advancement_result_missing":
+      return "error: bounded advancement did not return a result";
+    case "repair_reconciliation_result_missing":
+      return "error: repair reconciliation did not return a result";
     case "delivery_target_invalid":
       return "error: delivery target must be exactly task or repair";
     case "delivery_result_missing":

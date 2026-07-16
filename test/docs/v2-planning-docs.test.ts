@@ -201,7 +201,14 @@ describe("v2 planning docs direction lock", () => {
     expect(productDefinition).toMatch(/Automatic bounded repair advancement is implemented\s+through exact `\/np run`/);
     expect(productDefinition).toContain("Completion-claim intake is implemented");
     expect(productDefinition).toMatch(/Evidence admission, proof\s+evaluation, verdict, ledger, final proof summary, and the public stable entry remain unimplemented/);
-    expect(productDefinition).not.toMatch(/Completion-claim handling[^.]*unimplemented/i);
+    const supervisor = await readText(SUPERVISOR_PATH);
+    for (const path of [
+      "repair-result/<result-record-id>.{json,meta.json}",
+      "reconciliation/<result-record-id>.json",
+      "reconciliation/attempts/<attempt-id>.json",
+      "repair-control/<loop-id>/",
+      "completion-claim/<record-id>.{json,meta.json}"
+    ]) expect(supervisor).toContain(path);
   });
 
   it("locks the compact capability stages and rejects the old long version line as active plan", async () => {

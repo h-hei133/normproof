@@ -39,6 +39,17 @@ async function scanTextFiles(dir: string): Promise<string[]> {
 }
 
 describe("repository boundaries", () => {
+  it("keeps static imports before executable declarations", async () => {
+    for (const file of await trackedTsFiles("src")) {
+      const source = await readFile(file, "utf8");
+      const firstExecutable = source.search(/^[ \t]*(?:export\s+)?(?:async\s+)?(?:abstract\s+)?(?:function|class|enum|const|let|var)\b/m);
+      if (firstExecutable < 0) continue;
+      for (const match of source.matchAll(/^[ \t]*import\b/gm)) {
+        expect(match.index, `${file} must keep imports at the module header`).toBeLessThan(firstExecutable);
+      }
+    }
+  });
+
   it("keeps the root entry limited to stable operations and source-consumer types", () => {
     expect(Object.keys(repairControl).sort()).toEqual([
       "advanceRepairControl",
@@ -135,6 +146,7 @@ describe("repository boundaries", () => {
       ...(await trackedTsFiles("src/runtime/agent-repair")),
       ...(await trackedTsFiles("src/runtime/agent-delivery")),
       ...(await trackedTsFiles("src/runtime/agent-reconciliation")),
+      ...(await trackedTsFiles("src/runtime/agent-completion")),
       ...(await trackedTsFiles("src/runtime/repair-control")),
       ...(await trackedTsFiles("src/runtime/run-records"))
     ];
@@ -154,5 +166,29 @@ describe("repository boundaries", () => {
     expect(await readFile("src/runtime/verification/index.ts", "utf8")).not.toContain("readStoredVerification");
     expect(await readFile("src/runtime/agent-gate/index.ts", "utf8")).not.toContain("buildGateResult");
     expect(await readFile("src/runtime/agent-repair/index.ts", "utf8")).not.toContain("buildRepairPacket");
+  });
+
+  it("keeps domain input validation separate from shared file mechanics", async () => {
+    const files = [
+      "src/adapters/cli-supervisor/repair-result/file-reader.ts",
+      "src/adapters/cli-supervisor/completion-claim/file-reader.ts"
+    ];
+    for (const file of files) {
+      const source = await readFile(file, "utf8");
+      expect(source).toContain("structured-input/file-reader.js");
+      expect(source).not.toMatch(/node:fs|node:path|path-safety/);
+    }
+  });
+
+  it("reuses one durable completion candidate fixture", async () => {
+    for (const file of [
+      "test/runtime/agent-completion/claim-store.test.ts",
+      "test/adapters/cli-supervisor/supervisor-completion-claim.test.ts"
+    ]) {
+      const source = await readFile(file, "utf8");
+      expect(source).toContain("createCompletionCandidateFixture");
+      expect(source).not.toContain("reconcileRepairResult");
+      expect(source).not.toContain("advanceRepairControlAt");
+    }
   });
 });

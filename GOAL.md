@@ -1,323 +1,132 @@
-# Completion Claim Intake
+# Repository Structure and Input Safety Cleanup
 
 ## Objective
 
-Add one explicit Supervisor command:
+Clean the current Supervisor implementation without changing product behavior, command semantics, durable record formats, proof authority, public output fields, or benchmark meaning.
 
-- /np intake completion <claim-file>
+This work must remove accumulated patch artifacts, consolidate duplicated external-file safety logic, strengthen repository guards, and bring active documentation into agreement with the implemented system.
 
-The command accepts one structured CompletionClaim as a canonical process record bound to the current completion candidate.
+## Module Hygiene
 
-A completion claim is an agent claim only. It is not proof evidence, proof truth, evidence admission, a verdict, a ledger entry, or authorization to finalize the run.
+Clean module organization across the touched Supervisor files.
 
-## Structure
+Requirements:
 
-Add focused modules consistent with the existing repository layout:
+- move every import to the module header;
+- remove unused imports, fields, paths, and result data;
+- preserve dependency direction and stable public entry points;
+- add a lightweight executable guard that rejects imports appearing after executable declarations;
+- add runtime agent-completion files to the existing process-record and proof-artifact boundary checks;
+- do not introduce a formatter, linter dependency, broad style framework, or unrelated repository-wide rewrite.
 
-- src/adapters/cli-supervisor/completion-claim/file-reader.ts
-- src/runtime/agent-completion/claim-store.ts
-- src/runtime/agent-completion/index.ts
+## Structured Input Reader
 
-Responsibilities:
+Create one narrow adapter-owned primitive for bounded structured input file access.
 
-- the adapter file reader owns bounded external file access and protocol validation;
-- the runtime store owns canonical eligibility, binding, persistence, loading, reuse, conflict, and ambiguity checks;
-- existing Supervisor files own command integration, session projection, output, ownership, serialization, and finalization.
+Use a focused location under:
 
-Do not place claim intake in repair-control driver, controlled execution, repair-result storage, or the Proof Kernel.
+- src/adapters/cli-supervisor/structured-input/
 
-Reuse existing containment, JSON validation, hashing, deterministic identity, record loading, durable projection, session update, and finalizer primitives. Do not create a generic intake framework or duplicate filesystem infrastructure.
+The primitive owns only:
 
-## Command Contract
+- safe relative path validation;
+- workspace path-policy validation;
+- physical containment;
+- regular non-symlink file validation;
+- fixed byte limits;
+- file identity checks before and after reading;
+- replacement detection;
+- one bounded exact-byte read;
+- exact-byte hashing;
+- safe handle cleanup;
+- stable mechanical failure categories.
 
-Support exactly:
+RepairResult and CompletionClaim readers must reuse this primitive while retaining their own:
 
-- /np intake completion <claim-file>
+- protocol validator;
+- domain-specific result type;
+- reason mapping;
+- public message policy;
+- byte-limit constant when required.
 
-The command accepts one safe relative file path and no other arguments.
+Bring repair-result reading to the same replacement-detection standard as completion-claim reading.
 
-Malformed forms must be rejected before file access, readiness observation, canonical loading, or durable mutation.
+Remove the unused repair-result source path from its result contract and consumers.
 
-The command is run-mutating and must:
+A file-handle cleanup failure must return a stable failed result rather than reject outside the declared result union.
 
-- require an attached configured run;
-- confirm existing live ownership;
-- execute inside the existing serialized Supervisor operation;
-- never be forwarded to the child;
-- respect durable-invalid and child-input quarantine restrictions;
-- invoke the existing shared finalizer once after the result.
+Do not create a generic intake framework, generic process-record store, automatic retry, polling, rollback, lock, transaction, mutable index, or new durable state.
 
-It must not call /np run, /np next, /np execute, /np approve, /np stop, or /np exit.
+## Supervisor Diagnostics
 
-## Source File
+Add precise missing-result errors for:
 
-Read the claim file using the same safety model as repair-result intake:
+- controlled execution;
+- bounded advancement;
+- repair reconciliation.
 
-- relative path only;
-- physical containment inside the workspace;
-- regular non-symlink file;
-- path-policy enforcement;
-- bounded byte size;
-- one bounded read;
-- JSON parsing through validateCompletionClaim;
-- source file hash derived from the exact bytes.
+Do not reuse repair packet or repair result diagnostics for unrelated operations.
 
-Reject missing, unreadable, oversized, malformed, policy-denied, escaping, symlinked, or replaced sources.
+Keep malformed command ordering, ownership confirmation, serialization, quarantine, one-finalizer behavior, mutation accounting, and proof flags unchanged.
 
-Do not expose the physical source path, raw bytes, summary, or source hash in command output.
+Do not redesign the command pipeline in this task.
 
-## Canonical Eligibility
+## Test Structure
 
-The runtime store must independently restore current durable truth. Do not rely on session-cached repair-control fields.
+Extract one shared durable completion-candidate fixture for runtime and Supervisor tests.
 
-Intake is eligible only when:
+The fixture must:
 
-- exactly one valid repair-control loop exists for the run;
-- the current committed state is completion_candidate;
-- the committed head, sequence, active round, Gate, and Gate decision bindings validate;
-- the candidate Gate resolves to its canonical checkpoint;
-- the claim runId matches the current run;
-- no admission, recovery, ambiguity, or durable validation failure exists.
-
-An absent loop, non-candidate state, changed candidate, invalid Gate binding, stale sequence, or ambiguous durable state must fail closed before claim storage.
-
-The intake operation does not change repair-control state, sequence, counters, events, transitions, intents, or policy.
-
-## Candidate Identity
-
-Derive one deterministic completion-candidate identity from canonical durable fields, including:
-
-- runId;
-- loopId;
-- committed sequence;
-- round storage identity;
-- round number;
-- Gate ID;
-- Gate decision ID;
-- checkpoint ID.
-
-Derive the stored claim record identity from this canonical candidate identity, not from the agent-supplied claimId.
-
-Use existing deterministic hashing and compact identity conventions.
-
-Revalidate the candidate immediately before persistence. A changed sequence, state, Gate, round, or checkpoint must fail closed.
-
-## Canonical Records
-
-Store one candidate-bound pair:
-
-- completion-claim/<record-id>.json
-- completion-claim/<record-id>.meta.json
-
-The JSON record is the validated CompletionClaim.
-
-The metadata must bind at least:
-
-- record ID;
-- payload claimId;
-- runId;
-- source session ID;
-- source file hash;
-- canonical claim hash;
-- loopId;
-- committed sequence;
-- round storage ID;
-- round number;
-- Gate ID;
-- Gate decision ID;
-- checkpoint ID;
-- received timestamp;
-- proofEvidence false;
-- proofTruth false;
-- finalizationAllowed false.
-
-Use contained, validated, exclusive writes and confirmed rereads.
-
-A partially written, invalid, mismatched, physically uncontained, or conflicting pair must fail closed.
-
-Do not add another transaction, lock, head, state machine, recovery mechanism, or mutable index.
-
-## Loading and Durable Projection
-
-Provide one stable runtime loader for completion-claim records.
-
-The loader must:
-
-- validate every JSON and metadata pair;
-- verify canonical hashes and cross-record bindings;
-- reject orphaned or partial files;
-- reject duplicate record identities;
-- reject more than one claim bound to the same completion candidate;
-- reject reuse of one payload claimId across different candidates;
-- preserve valid historical claims without treating them as current;
-- identify at most one claim bound to the current candidate.
-
-Extend the existing durable process projection and restoration path to expose only bounded current-claim metadata such as:
-
-- record ID;
-- claimId;
-- committed sequence;
-- Gate ID;
-- checkpoint ID.
-
-Do not place the claim summary or hashes in Supervisor session output.
-
-Invalid completion-claim storage must make durable projection fail closed and block later mutations through the existing mechanism.
-
-## Idempotency and Conflicts
-
-Return exact reuse only when the current candidate binding and canonical CompletionClaim content match the stored record.
-
-Formatting-only source-file differences may reuse the same canonical claim. Do not rewrite original provenance metadata during reuse.
-
-Fail closed when:
-
-- the current candidate already has different claim content;
-- the same claimId appears with different content;
-- the same claimId is bound to another candidate;
-- multiple records claim the current candidate;
-- the expected record pair is partial or invalid;
-- a conflicting record appears during write;
-- the candidate changes before confirmed persistence.
-
-Never select the latest claim or silently replace an existing record.
-
-## Result and Output
-
-Return a closed bounded result with statuses:
-
-- stored;
-- reused;
-- blocked;
-- failed.
-
-Expose only safe fields:
-
-- operation;
-- status;
-- reason;
-- message;
-- record ID when available;
-- claimId when available;
-- committed sequence when available;
-- Gate ID when available;
-- checkpoint ID when available;
-- mutationPerformed;
-- proofEvidence false;
-- proofTruth false;
-- finalizationAllowed false.
-
-mutationPerformed is true only for a newly confirmed canonical record pair.
-
-Reuse is not a mutation.
-
-Do not output:
-
-- claim summary;
-- raw claim content;
-- source path;
-- file hash;
-- canonical hash;
-- session token;
-- complete repair-control state;
-- internal record paths;
-- proof claims.
-
-## Session and Finalizer
-
-Add the minimal session projection needed to display and restore the current completion claim.
-
-After every command outcome:
-
-- use the existing shared durable finalizer once;
-- rebuild canonical projection from durable stores;
-- preserve existing live safety restrictions;
-- fail closed on invalid claim storage;
-- keep proofArtifactsWritten false.
-
-A successful or reused intake does not stop the child, exit the Supervisor, advance repair control, or initiate proof work.
-
-## Tests
+- build canonical durable process records only;
+- remain independent of Supervisor process spawning;
+- allow Supervisor tests to add their own manifest and child process;
+- avoid production-only injection points.
 
 Add focused coverage for:
 
-- exact command recognition;
-- argument rejection before file access;
-- ownership confirmation and serialization;
-- no child forwarding;
-- safe relative file reading;
-- physical containment, symlink, policy, size, JSON, and protocol rejection;
-- runId mismatch;
-- absent loop and non-candidate state;
-- exact completion-candidate binding;
-- candidate change before persistence;
-- deterministic candidate-bound record identity;
-- successful storage and confirmed reread;
-- exact canonical reuse;
-- formatting-only source differences reusing;
-- same candidate with different claim conflict;
-- same claimId across candidates conflict;
-- partial JSON or metadata failure;
-- invalid hashes and bindings;
-- multiple current claims failing closed;
-- valid historical claims not satisfying the current candidate;
-- durable restoration and status projection;
-- invalid storage causing mutation block;
-- one shared finalizer invocation;
-- no repair-control sequence or state change;
-- no execution, advancement, polling, verification, evidence admission, or proof writes;
-- bounded output excluding summary, paths, hashes, and raw content;
-- existing repair-result intake, driver, manual commands, quarantine, ownership, and finalizer behavior remaining unchanged.
-
-Reuse existing protocol fixtures, path-safety tests, contained JSON helpers, repair-result intake patterns, repair-control fixtures, Supervisor integration fixtures, durable projector tests, and structure guards.
-
-Do not create a parallel test harness or production-only injection points.
+- import placement;
+- agent-completion proof boundary;
+- both domain readers using the shared bounded reader;
+- path policy, physical containment, symlink, size, replacement, read, and cleanup failures;
+- unchanged hashes and protocol validation;
+- repair-result output compatibility after removing source path;
+- exact operation-specific missing-result diagnostics;
+- unchanged ownership, serialization, quarantine, finalizer, durable projection, and proof flags.
 
 ## Documentation
 
-After acceptance passes:
+Update active documentation to describe the current implementation consistently.
 
-- document /np intake completion <claim-file>;
-- document that intake requires the canonical completion_candidate state;
-- document candidate binding, exact reuse, conflict, and ambiguity behavior;
-- state that CompletionClaim is a process record and not proof;
-- mark completion-claim intake completed in the compact product table;
-- state that the compact Supervisor capability line is complete;
-- keep evidence admission, proof evaluation, verdict, ledger, final proof summary, and public stable entry outside this capability;
-- update STRUCTURE.md for the new modules.
+Requirements:
 
-Do not describe claim intake as completion proof or finalization.
+- remove the stale statement that automatic bounded advancement is unimplemented;
+- distinguish the current direct internal Supervisor command from the future stable entry;
+- complete the documented process-record storage layout, including repair results, reconciliation, repair control, and completion claims;
+- keep evidence admission, proof evaluation, verdict, ledger, final proof summary, and the public stable entry outside the Supervisor capability;
+- consolidate current-capability negative assertions so stale implementation claims are checked in one clear documentation test;
+- keep detailed historical implementation material outside active architecture descriptions.
+
+GOAL.md becomes the active cleanup goal and may be committed.
 
 ## Scope Boundaries
 
 Do not change:
 
-- CompletionClaim protocol shape or protocol version;
-- repair-control states, events, intents, transitions, counters, policy, or committed-head format;
-- repair-result or reconciliation record formats;
-- proof contracts, evidence admission, verdict logic, ledger logic, or proof writers;
-- existing command meanings;
-- package scripts, dependencies, or benchmark expectations.
+- command names or arguments;
+- repair-control state, event, intent, transition, policy, sequence, or head formats;
+- CompletionClaim or RepairResult protocols;
+- process-record identities or storage layouts;
+- session status keys;
+- public result fields or established reason meanings;
+- Proof Kernel contracts or proof artifacts;
+- package dependencies or scripts;
+- benchmark totals, cases, or generated meaning.
 
-Do not add:
-
-- automatic claim discovery;
-- child-output parsing;
-- directory polling;
-- automatic checkpoint or verification;
-- automatic repair-control advancement;
-- evidence admission;
-- proof preview;
-- Proof Kernel evaluation;
-- verdict or ledger writes;
-- final proof summary generation;
-- automatic child shutdown;
-- background work;
-- retry loops.
+Do not begin typed command-pipeline restructuring, durable snapshot restructuring, session-state restructuring, evidence admission, proof handoff, or final proof work.
 
 ## Validation
 
-Run focused completion-claim, file safety, canonical storage, durable projection, ownership, serialization, finalizer, command parser, structure, documentation, and regression tests.
+Run focused tests for the shared reader, domain readers, Supervisor diagnostics, guards, fixtures, and documentation.
 
 Then run:
 
@@ -330,15 +139,12 @@ Then run:
 
 Review the final diff and confirm:
 
-- claim intake is authorized only by fresh canonical completion_candidate state;
-- record identity comes from the candidate, not the agent claimId;
-- exact reuse is deterministic;
-- conflicting, stale, partial, or ambiguous records fail closed;
-- historical claims cannot satisfy a new candidate;
-- no repair-control generation changes;
-- no proof authority or proof artifact is introduced;
-- existing commands and safety boundaries remain intact.
+- duplicated file-safety mechanics were removed;
+- domain-specific validation and messages remain separate;
+- no command or durable behavior changed;
+- no proof authority was introduced;
+- no new dependency or broad abstraction was added;
+- active documentation matches the implementation;
+- existing tests and benchmarks remain unchanged in meaning.
 
-After all checks pass, commit and push. Inspect GitHub Actions and report the commit identifier, run identifier, modified files, canonical binding, reuse and conflict behavior, projection behavior, validation results, and remaining risks.
-
-GOAL.md may be committed.
+After all checks pass, commit and push, inspect GitHub Actions, and report the commit, run identifier, modified files, reused primitives, guard coverage, documentation changes, validation results, and remaining risks.

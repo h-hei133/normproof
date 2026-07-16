@@ -12,9 +12,8 @@ import {
   loadCurrentCompletionClaim,
   storeCompletionClaim
 } from "../../../src/runtime/agent-completion/index.js";
-import { reconcileRepairResult } from "../../../src/runtime/agent-reconciliation/index.js";
-import { advanceRepairControlAt } from "../../../src/runtime/repair-control/advancement/advance.js";
 import { initializeRepairControlLoop } from "../../../src/runtime/repair-control/store.js";
+import { createCompletionCandidateFixture } from "./fixture.js";
 import { createBoundRepairControlFixture } from "../repair-control/fixture.js";
 
 const roots: string[] = [];
@@ -45,40 +44,8 @@ function claim(runId: string, claimId = "claim_agent", summary = "work completed
 }
 
 async function completionCandidate(runId: string) {
-  const fixture = await createBoundRepairControlFixture(runId);
+  const fixture = await createCompletionCandidateFixture(runId);
   roots.push(fixture.workspace);
-  const reconciliation = await reconcileRepairResult({
-    runRoot: fixture.runRoot,
-    workspaceRoot: fixture.workspace,
-    runId,
-    resultRecordId: fixture.result.meta.resultRecordId,
-    taskManifestHash: "a".repeat(64),
-    allowlist: {
-      commands: ["check_a", "check_b"].map((commandId) => ({
-        commandId,
-        argv: ["node", "-e", "process.exit(0)"]
-      }))
-    },
-    requiredEvidenceIds: ["check_a", "check_b"]
-  });
-  if (reconciliation.status !== "ok") {
-    throw new Error("message" in reconciliation ? reconciliation.message : reconciliation.status);
-  }
-  const initialized = await initializeRepairControlLoop({
-    runRoot: fixture.runRoot,
-    runId,
-    initialGateId: fixture.decision.gateId,
-    policy,
-    createdAt: "2026-07-16T00:00:00.000Z"
-  });
-  if (initialized.status !== "ok") throw new Error(initialized.message);
-  for (let index = 1; index <= 5; index += 1) {
-    const advanced = await advanceRepairControlAt(
-      { runRoot: fixture.runRoot, runId },
-      `2026-07-16T00:00:0${index}.000Z`
-    );
-    if (advanced.status !== "committed") throw new Error(advanced.message);
-  }
   return fixture;
 }
 

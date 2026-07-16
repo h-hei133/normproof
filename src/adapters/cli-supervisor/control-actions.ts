@@ -49,6 +49,8 @@ import {
   runRepairControlDriver,
   type RepairControlDriverExecution
 } from "./repair-control/driver.js";
+import type { Writable } from "node:stream";
+import type { DeliveryOwnershipState } from "../../runtime/agent-delivery/index.js";
 
 export type VerificationConfig = {
   allowlist: VerificationAllowlist;
@@ -398,5 +400,3 @@ export async function executeControlAction(
 
   return results;
 }
-import type { Writable } from "node:stream";
-import type { DeliveryOwnershipState } from "../../runtime/agent-delivery/index.js";

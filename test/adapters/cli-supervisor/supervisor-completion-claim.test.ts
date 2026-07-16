@@ -6,10 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AGENT_PROTOCOL_VERSION } from "../../../src/contracts/v2/agent-protocol/index.js";
 import { startInternalAttach } from "../../../src/adapters/cli-supervisor/internal-attach/session-start.js";
 import { renderCompletionClaimIntakeResult } from "../../../src/adapters/cli-supervisor/control-output.js";
-import { reconcileRepairResult } from "../../../src/runtime/agent-reconciliation/index.js";
-import { advanceRepairControlAt } from "../../../src/runtime/repair-control/advancement/advance.js";
-import { initializeRepairControlLoop } from "../../../src/runtime/repair-control/store.js";
-import { createBoundRepairControlFixture } from "../../runtime/repair-control/fixture.js";
+import { createCompletionCandidateFixture } from "../../runtime/agent-completion/fixture.js";
 
 const roots: string[] = [];
 
@@ -34,48 +31,8 @@ function collect(stream: PassThrough) {
 }
 
 async function candidateFixture(runId: string) {
-  const fixture = await createBoundRepairControlFixture(runId);
+  const fixture = await createCompletionCandidateFixture(runId);
   roots.push(fixture.workspace);
-  const reconciliation = await reconcileRepairResult({
-    runRoot: fixture.runRoot,
-    workspaceRoot: fixture.workspace,
-    runId,
-    resultRecordId: fixture.result.meta.resultRecordId,
-    taskManifestHash: "a".repeat(64),
-    allowlist: {
-      commands: ["check_a", "check_b"].map((commandId) => ({
-        commandId,
-        argv: ["node", "-e", "process.exit(0)"]
-      }))
-    },
-    requiredEvidenceIds: ["check_a", "check_b"]
-  });
-  if (reconciliation.status !== "ok") {
-    throw new Error("message" in reconciliation ? reconciliation.message : reconciliation.status);
-  }
-  const initialized = await initializeRepairControlLoop({
-    runRoot: fixture.runRoot,
-    runId,
-    initialGateId: fixture.decision.gateId,
-    policy: {
-      maximumRounds: 3,
-      maximumElapsedMs: 604_800_000,
-      maximumVerificationDurationMs: 30_000,
-      maximumRepeatedGateDecisions: 3,
-      maximumConsecutiveNoProgressRounds: 3,
-      maximumStorageBytes: 1_000_000,
-      approvalBoundary: "never"
-    },
-    createdAt: "2026-07-16T00:00:00.000Z"
-  });
-  if (initialized.status !== "ok") throw new Error(initialized.message);
-  for (let index = 1; index <= 5; index += 1) {
-    const advanced = await advanceRepairControlAt(
-      { runRoot: fixture.runRoot, runId },
-      `2026-07-16T00:00:0${index}.000Z`
-    );
-    if (advanced.status !== "committed") throw new Error(advanced.message);
-  }
   const manifestPath = join(fixture.workspace, "config", "task.json");
   await import("node:fs/promises").then(({ mkdir }) => mkdir(dirname(manifestPath), { recursive: true }));
   await writeFile(manifestPath, `${JSON.stringify({

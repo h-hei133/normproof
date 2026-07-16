@@ -130,6 +130,26 @@ describe("durable finalizer and mutation block", () => {
     expect(result.session.proofArtifactsWritten).toBe(false);
   });
 
+  it("uses operation-specific errors when exact control results are missing", async () => {
+    const session = markAttached(createSession({
+      sessionId: "session_control_result_missing",
+      runId: "run_control_result_missing",
+      agentCommand: ["node", "echo.js"]
+    }));
+    const cases = [
+      ["/np execute", "error: controlled execution did not return a result"],
+      ["/np run", "error: bounded advancement did not return a result"],
+      ["/np reconcile repair result_input", "error: repair reconciliation did not return a result"]
+    ] as const;
+
+    for (const [line, message] of cases) {
+      const result = await handleControlCommand(session, control(line));
+      expect(result.messages).toEqual([message]);
+      expect(result.messages.join("\n")).not.toContain("repair builder");
+      expect(result.session.proofArtifactsWritten).toBe(false);
+    }
+  });
+
   it("keeps completion failure output safe when the shared finalizer rejects durable state", async () => {
     const session = await sessionWithInvalidProjection("run_completion_durable_invalid");
     const result = await handleControlCommand(

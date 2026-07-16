@@ -74,6 +74,9 @@ repair-result/<result-record-id>.{json,meta.json}
 completion-claim/<record-id>.{json,meta.json}
 reconciliation/<result-record-id>.json
 reconciliation/attempts/<attempt-id>.json
+repair-control/<loop-id>/{loop.json,head.json}
+repair-control/<loop-id>/rounds/<round-storage-id>.json
+repair-control/<loop-id>/transitions/<sequence>.json
 ```
 
 Records are validated before use, bound to run/session/checkpoint/workspace state, ordered
@@ -134,8 +137,8 @@ Manual generation-bound Supervisor advancement is implemented through `/np start
 `/np approve`, and `/np stop`. The commands reuse run ownership, serialized control execution, the
 stable runtime operations, the shared durable finalizer, and canonical projection. Readiness intents
 remain process guidance. Controlled intent execution is implemented through exact `/np execute`, which
-performs at most one fresh exact-bound action and never commits a generation. Automatic bounded
-advancement remains unimplemented.
+performs at most one fresh exact-bound action and never commits a generation. Automatic bounded repair
+advancement is implemented through exact `/np run`, with fresh readiness per step and a fixed ceiling.
 Required approval cannot be bypassed by delivery settlement: approval pauses are
 non-terminal, advance once to delivery-ready, and only that state accepts delivery settlement. A
 maximum-round stop remains bound to its active durable round. Elapsed time is derived for every
