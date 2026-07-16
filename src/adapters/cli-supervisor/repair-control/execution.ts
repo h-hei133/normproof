@@ -20,7 +20,10 @@ import {
   sendPacketToChild,
   type PacketSendSummary
 } from "../packet-delivery/send.js";
-import type { DeliveryOwnershipState } from "../../../runtime/agent-delivery/index.js";
+import {
+  loadBoundDeliveryRecords,
+  type DeliveryOwnershipState
+} from "../../../runtime/agent-delivery/index.js";
 
 export type RepairControlExecutionStatus =
   | "executed"
@@ -48,9 +51,12 @@ export type RepairControlExecutionResult = {
     | "repair_created"
     | "repair_reused"
     | "repair_sent"
+    | "repair_delivery_reused_sent"
+    | "repair_delivery_reused_unknown"
     | "reconciliation_stored"
     | "reconciliation_reused"
     | "reconciliation_attempt_stored"
+    | "reconciliation_attempt_reused"
     | null;
   nextControl?: "/np next" | "/np approve";
   quarantineRequired: boolean;
@@ -258,6 +264,83 @@ export async function executeRepairControlIntent(
       childInputAvailable: input.childInputAvailable,
       writeDeadlineMs: input.writeDeadlineMs
     });
+    if (
+      deliveryResult.status === "failed"
+      && (
+        deliveryResult.reason === "packet_already_sent"
+        || deliveryResult.reason === "packet_delivery_unknown"
+      )
+    ) {
+      const deliveries = await loadBoundDeliveryRecords(input.runRoot, input.runId);
+      if (deliveries.status !== "ok") {
+        return {
+          result: result({
+            status: "failed",
+            reason: deliveries.reason,
+            message: deliveries.message,
+            readinessKind: readiness.readinessKind,
+            actionKind: "send_repair",
+            requiredCanonicalIdentity: identity,
+            executionPerformed: false,
+            canonicalMutation: null,
+            quarantineRequired: false,
+            recoveryRequired: false
+          })
+        };
+      }
+      const matching = deliveries.records.filter(({ attempt }) =>
+        attempt.packetType === "repair"
+        && attempt.packetId === identity.repairPacketId
+        && attempt.sessionId === input.session.sessionId
+        && (identity.deliveryId === undefined || attempt.deliveryId === identity.deliveryId)
+      );
+      const expectedOutcome = deliveryResult.reason === "packet_already_sent" ? "sent" : "unknown";
+      const canonical = matching.length === 1 && matching[0]!.outcome === expectedOutcome
+        ? matching[0]
+        : undefined;
+      if (canonical === undefined) {
+        return {
+          result: result({
+            status: "failed",
+            reason: "delivery_reuse_not_proven",
+            message: "canonical delivery records do not prove one exact reusable outcome",
+            readinessKind: readiness.readinessKind,
+            actionKind: "send_repair",
+            requiredCanonicalIdentity: identity,
+            executionPerformed: false,
+            canonicalMutation: null,
+            quarantineRequired: false,
+            recoveryRequired: false
+          })
+        };
+      }
+      const unknownReuse = canonical.outcome === "unknown";
+      const delivery: PacketSendSummary = {
+        deliveryId: canonical.attempt.deliveryId,
+        packetType: "repair",
+        deliveryStatus: unknownReuse ? "unknown" : "sent"
+      };
+      return {
+        result: result({
+          status: unknownReuse ? "unknown" : "already_satisfied",
+          reason: unknownReuse ? "exact_delivery_unknown" : "exact_delivery_already_sent",
+          message: unknownReuse
+            ? "the exact repair delivery has an unknown canonical outcome"
+            : "the exact repair delivery was already sent",
+          readinessKind: readiness.readinessKind,
+          actionKind: "send_repair",
+          requiredCanonicalIdentity: identity,
+          executionPerformed: false,
+          canonicalMutation: unknownReuse
+            ? "repair_delivery_reused_unknown"
+            : "repair_delivery_reused_sent",
+          ...(unknownReuse ? {} : { nextControl: "/np next" as const }),
+          quarantineRequired: unknownReuse,
+          recoveryRequired: unknownReuse
+        }),
+        sessionUpdate: { kind: "delivery", delivery }
+      };
+    }
     const unknown = deliveryResult.status === "failed"
       && deliveryResult.delivery?.deliveryStatus === "unknown";
     const performed = deliveryResult.delivery !== undefined;
@@ -406,16 +489,21 @@ export async function executeRepairControlIntent(
       };
     }
     if (reconciliationResult.status === "attempt_recorded") {
+      const reused = reconciliationResult.reused;
       return {
         result: result({
-          status: "executed",
+          status: reused ? "already_satisfied" : "executed",
           reason: reconciliationResult.attempt.reason,
-          message: "one exact-bound reconciliation attempt was stored",
+          message: reused
+            ? "the exact reconciliation attempt already exists"
+            : "one exact-bound reconciliation attempt was stored",
           readinessKind: readiness.readinessKind,
           actionKind: "reconcile_result",
           requiredCanonicalIdentity: identity,
-          executionPerformed: !reconciliationResult.reused,
-          canonicalMutation: "reconciliation_attempt_stored",
+          executionPerformed: !reused,
+          canonicalMutation: reused
+            ? "reconciliation_attempt_reused"
+            : "reconciliation_attempt_stored",
           quarantineRequired: false,
           recoveryRequired: false
         }),

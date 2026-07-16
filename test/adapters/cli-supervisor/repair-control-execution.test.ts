@@ -4,6 +4,7 @@ const operations = vi.hoisted(() => ({
   readiness: vi.fn(),
   repair: vi.fn(),
   send: vi.fn(),
+  loadDeliveries: vi.fn(),
   reconcile: vi.fn(),
   loadReconciliation: vi.fn()
 }));
@@ -17,6 +18,9 @@ vi.mock("../../../src/runtime/agent-repair/index.js", () => ({
 vi.mock("../../../src/adapters/cli-supervisor/packet-delivery/send.js", () => ({
   sendPacketToChild: operations.send
 }));
+vi.mock("../../../src/runtime/agent-delivery/index.js", () => ({
+  loadBoundDeliveryRecords: operations.loadDeliveries
+}));
 vi.mock("../../../src/runtime/agent-reconciliation/index.js", () => ({
   reconcileRepairResult: operations.reconcile,
   loadBoundReconciliationForResult: operations.loadReconciliation
@@ -24,6 +28,7 @@ vi.mock("../../../src/runtime/agent-reconciliation/index.js", () => ({
 
 import { executeRepairControlIntent } from "../../../src/adapters/cli-supervisor/repair-control/execution.js";
 import { executeControlAction } from "../../../src/adapters/cli-supervisor/control-actions.js";
+import { handleControlCommand } from "../../../src/adapters/cli-supervisor/command-handler.js";
 import { createSession } from "../../../src/adapters/cli-supervisor/session.js";
 
 function control(...args: string[]) {
@@ -75,9 +80,31 @@ function input(...args: string[]) {
   };
 }
 
+function deliveryRecord(input: {
+  deliveryId: string;
+  packetId: string;
+  outcome: "sent" | "unknown";
+  sessionId?: string;
+}) {
+  return {
+    attempt: {
+      deliveryId: input.deliveryId,
+      runId: "run_execute",
+      sessionId: input.sessionId ?? "session_execute",
+      packetType: "repair",
+      packetId: input.packetId
+    },
+    result: input.outcome === "sent" ? { status: "sent" } : null,
+    outcome: input.outcome,
+    attemptPath: "/internal/attempt.json",
+    resultPath: "/internal/result.json"
+  };
+}
+
 describe("repair control controlled execution", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    operations.loadDeliveries.mockResolvedValue({ status: "ok", records: [] });
     operations.loadReconciliation.mockResolvedValue({ status: "missing" });
   });
 
@@ -214,6 +241,169 @@ describe("repair control controlled execution", () => {
     });
   });
 
+  it("reuses one exact sent delivery after the send decision", async () => {
+    operations.readiness.mockResolvedValue(readiness({
+      intentKind: "send_repair",
+      requiredCanonicalIdentity: { kind: "repair_delivery", repairPacketId: "repair_selected" }
+    }));
+    operations.send.mockResolvedValue({
+      status: "failed",
+      reason: "packet_already_sent",
+      message: "packet was already sent",
+      proofEvidence: false
+    });
+    operations.loadDeliveries.mockResolvedValue({
+      status: "ok",
+      records: [deliveryRecord({
+        deliveryId: "delivery_sent",
+        packetId: "repair_selected",
+        outcome: "sent"
+      })]
+    });
+
+    const result = await executeRepairControlIntent(input("execute"));
+
+    expect(operations.readiness).toHaveBeenCalledTimes(1);
+    expect(operations.send).toHaveBeenCalledTimes(1);
+    expect(operations.loadDeliveries).toHaveBeenCalledWith("/run", "run_execute");
+    expect(result).toMatchObject({
+      result: {
+        status: "already_satisfied",
+        executionPerformed: false,
+        canonicalMutation: "repair_delivery_reused_sent",
+        nextControl: "/np next",
+        quarantineRequired: false,
+        recoveryRequired: false,
+        generationCommitted: false
+      },
+      sessionUpdate: {
+        kind: "delivery",
+        delivery: { deliveryId: "delivery_sent", packetType: "repair", deliveryStatus: "sent" }
+      }
+    });
+    expect(JSON.stringify(result)).not.toMatch(/attemptPath|resultPath|packetHash|projectionHash/);
+    const finalized = await handleControlCommand(
+      input("execute").session,
+      control("execute"),
+      { repairControlExecution: result! }
+    );
+    expect(finalized.session).toMatchObject({
+      lastDeliveryId: "delivery_sent",
+      lastDeliveryStatus: "sent",
+      childInputQuarantined: false
+    });
+  });
+
+  it("reuses one exact unknown delivery after the send decision", async () => {
+    operations.readiness.mockResolvedValue(readiness({
+      intentKind: "send_repair",
+      requiredCanonicalIdentity: { kind: "repair_delivery", repairPacketId: "repair_selected" }
+    }));
+    operations.send.mockResolvedValue({
+      status: "failed",
+      reason: "packet_delivery_unknown",
+      message: "packet delivery is unknown",
+      proofEvidence: false
+    });
+    operations.loadDeliveries.mockResolvedValue({
+      status: "ok",
+      records: [deliveryRecord({
+        deliveryId: "delivery_unknown",
+        packetId: "repair_selected",
+        outcome: "unknown"
+      })]
+    });
+
+    const result = await executeRepairControlIntent(input("execute"));
+
+    expect(operations.readiness).toHaveBeenCalledTimes(1);
+    expect(operations.send).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({
+      result: {
+        status: "unknown",
+        executionPerformed: false,
+        canonicalMutation: "repair_delivery_reused_unknown",
+        quarantineRequired: true,
+        recoveryRequired: true,
+        generationCommitted: false
+      },
+      sessionUpdate: {
+        kind: "delivery",
+        delivery: { deliveryId: "delivery_unknown", packetType: "repair", deliveryStatus: "unknown" }
+      }
+    });
+    expect(result?.result).not.toHaveProperty("nextControl");
+    const finalized = await handleControlCommand(
+      input("execute").session,
+      control("execute"),
+      { repairControlExecution: result! }
+    );
+    expect(finalized.session).toMatchObject({
+      lastDeliveryId: "delivery_unknown",
+      lastDeliveryStatus: "unknown",
+      childInputQuarantined: true
+    });
+  });
+
+  it.each([
+    {
+      name: "an unrelated packet",
+      loaded: {
+        status: "ok",
+        records: [deliveryRecord({ deliveryId: "delivery_other", packetId: "repair_other", outcome: "sent" })]
+      }
+    },
+    {
+      name: "multiple exact records",
+      loaded: {
+        status: "ok",
+        records: [
+          deliveryRecord({ deliveryId: "delivery_one", packetId: "repair_selected", outcome: "sent" }),
+          deliveryRecord({ deliveryId: "delivery_two", packetId: "repair_selected", outcome: "sent" })
+        ]
+      }
+    },
+    {
+      name: "conflicting exact records",
+      loaded: {
+        status: "ok",
+        records: [
+          deliveryRecord({ deliveryId: "delivery_sent", packetId: "repair_selected", outcome: "sent" }),
+          deliveryRecord({ deliveryId: "delivery_unknown", packetId: "repair_selected", outcome: "unknown" })
+        ]
+      }
+    },
+    {
+      name: "invalid delivery storage",
+      loaded: { status: "failed", reason: "delivery_record_invalid", message: "delivery record is invalid" }
+    }
+  ])("fails closed for $name after a sender reuse result", async ({ loaded }) => {
+    operations.readiness.mockResolvedValue(readiness({
+      intentKind: "send_repair",
+      requiredCanonicalIdentity: { kind: "repair_delivery", repairPacketId: "repair_selected" }
+    }));
+    operations.send.mockResolvedValue({
+      status: "failed",
+      reason: "packet_already_sent",
+      message: "packet was already sent",
+      proofEvidence: false
+    });
+    operations.loadDeliveries.mockResolvedValue(loaded);
+
+    const result = await executeRepairControlIntent(input("execute"));
+
+    expect(operations.send).toHaveBeenCalledTimes(1);
+    expect(result?.result).toMatchObject({
+      status: "failed",
+      executionPerformed: false,
+      canonicalMutation: null,
+      quarantineRequired: false,
+      recoveryRequired: false,
+      generationCommitted: false
+    });
+    expect(result).not.toHaveProperty("sessionUpdate");
+  });
+
   it("reconciles only the selected result identity and reports canonical reuse", async () => {
     operations.readiness.mockResolvedValue(readiness({
       intentKind: "reconcile_result",
@@ -253,6 +443,70 @@ describe("repair control controlled execution", () => {
     });
     expect(Object.keys(result ?? {}).sort()).toEqual(["result", "sessionUpdate"]);
     expect(JSON.stringify(result)).not.toMatch(/path|verificationRecordIds|canonicalRecord/);
+  });
+
+  it.each([
+    {
+      reused: false,
+      status: "executed",
+      executionPerformed: true,
+      canonicalMutation: "reconciliation_attempt_stored",
+      message: "one exact-bound reconciliation attempt was stored"
+    },
+    {
+      reused: true,
+      status: "already_satisfied",
+      executionPerformed: false,
+      canonicalMutation: "reconciliation_attempt_reused",
+      message: "the exact reconciliation attempt already exists"
+    }
+  ])("maps reconciliation attempt reuse=$reused accurately", async (expected) => {
+    operations.readiness.mockResolvedValue(readiness({
+      intentKind: "reconcile_result",
+      requiredCanonicalIdentity: {
+        kind: "reconciliation",
+        repairResultRecordId: "repair_result_selected"
+      }
+    }));
+    operations.reconcile.mockResolvedValue({
+      status: "attempt_recorded",
+      attempt: {
+        attemptId: "attempt_selected",
+        status: "blocked",
+        reason: "verification_blocked",
+        requestedResultRecordId: "repair_result_selected",
+        repairRoundId: "round_selected"
+      },
+      reused: expected.reused,
+      proofEvidence: false
+    });
+
+    const result = await executeRepairControlIntent(input("execute"));
+
+    expect(result).toMatchObject({
+      result: {
+        status: expected.status,
+        executionPerformed: expected.executionPerformed,
+        canonicalMutation: expected.canonicalMutation,
+        message: expected.message,
+        generationCommitted: false
+      },
+      sessionUpdate: {
+        kind: "reconciliation_attempt",
+        attemptId: "attempt_selected",
+        requestedResultRecordId: "repair_result_selected"
+      }
+    });
+    const finalized = await handleControlCommand(
+      input("execute").session,
+      control("execute"),
+      { repairControlExecution: result! }
+    );
+    expect(finalized.session).toMatchObject({
+      lastReconciliationAttemptId: "attempt_selected",
+      lastReconciliationAttemptStatus: "blocked",
+      lastReconciliationAttemptReason: "verification_blocked"
+    });
   });
 
   it("fails closed when reconciliation readiness changes before the action begins", async () => {
