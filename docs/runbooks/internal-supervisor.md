@@ -64,11 +64,14 @@ At startup and in status output, allowlisted verification commands are displayed
 
 Ordinary input lines are forwarded to child stdin. Lines beginning with `/np` are consumed by the supervisor.
 
-The repair-control runtime does not execute intents by itself. Explicit Supervisor controls may
-execute one exact intent through `/np execute`. Restoration validates repair-result,
-reconciliation, and completion-claim records as non-proof process state. `/np status` uses
-read-only durable projection refresh. Run-mutating controls use run-mutation finalization and
-rebuild the canonical durable projection once.
+The repair-control runtime does not execute intents by itself. Typed Supervisor controls may
+execute one exact intent through `/np execute`. The projector validates repair-result,
+reconciliation, and completion-claim records during restoration as non-proof process state. Each
+projection builds one canonical durable snapshot: it restores repair-control once, loads completion
+records once, and derives readiness and current completion claim from the same restored history.
+Current-claim selection is pure and performs no file access. `/np status` uses read-only durable
+projection refresh. Run-mutating controls use run-mutation finalization and rebuild the canonical
+durable projection once.
 
 Manual generation-bound Supervisor advancement is implemented. `/np start` creates only the
 sequence-zero generation from the current run and its validated immutable repair-control policy.
@@ -138,7 +141,7 @@ Elapsed time alone is not sufficient for recovery, and ownership from another ho
 
 ## Durable status restoration
 
-Reattaching to the same manifest validates the stored task record, checkpoints, verification results, gate result, repair packets, delivery records, repair-result records, and reconciliation records before child spawn. Delivery history is rebound to canonical task and repair packets during loading and restoration. Invalid, partial, stale, cross-run, cross-session, cross-manifest, or inconsistent bindings fail closed.
+Reattaching to the same manifest validates the stored task record, checkpoints, verification results, gate result, repair packets, delivery records, and repair-result, reconciliation, and completion-claim records during restoration before child spawn. Delivery history is rebound to canonical task and repair packets during loading and restoration. Invalid, partial, stale, cross-run, cross-session, cross-manifest, or inconsistent bindings fail closed.
 
 The restored status includes checkpoint count, latest checkpoint, latest verification command, latest gate status, latest repair packet, latest accepted repair result, reconciliation status, post-repair checkpoint, resulting gate, and latest valid bound delivery summary. Restoration reads verification pointer metadata without loading stdout or stderr bodies and does not rewrite stored records.
 

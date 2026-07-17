@@ -10,9 +10,9 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/engine`: obligation evaluation, norm execution, gates, Task IR, artifact requirements, review, audit, and advisory builders.
 - `src/runtime`: orchestration and validated process-record stores.
 - `src/runtime/agent-task`: task packet construction and non-proof task record storage.
-- `src/runtime/agent-completion`: canonical completion-candidate binding and validated non-proof CompletionClaim record storage.
-- `src/runtime/repair-control`: bounded policy, identities, pure transitions, committed heads, canonical binding, measurements, admission, complete commits, restoration, read-only observation, shared canonical readiness decision, and high-level advancement of non-proof process records. Its root entry exposes only high-level start, advance, approve, stop, and readiness operations, their safe result types, and policy validation.
-- `src/runtime/repair-control/readiness`: the internal shared canonical decision and the stable bounded read-only readiness projection.
+- `src/runtime/agent-completion`: canonical completion-candidate binding, pure current-claim selection, validated record loading, and non-proof CompletionClaim storage. `candidate.ts` owns candidate identity, snapshot binding, and selection without file access.
+- `src/runtime/repair-control`: bounded policy, identities, pure transitions, committed heads, canonical binding, measurements, admission, complete commits, restoration, read-only observation, canonical durable snapshot construction, shared canonical readiness decision, and high-level advancement of non-proof process records. Its root entry exposes high-level start, advance, approve, stop, readiness, and durable snapshot operations, their safe result types, and policy validation.
+- `src/runtime/repair-control/readiness`: the internal shared canonical decision, canonical durable snapshot construction, and the stable bounded read-only readiness projection.
 - `src/adapters`: filesystem, CLI, process, workspace, capture, and host glue; adapters never decide proof truth.
 - `src/adapters/cli-supervisor/command/command-model.ts`: exact command recognition, typed Supervisor operation arguments, access classification, and supported-command display data.
 - `src/adapters/cli-supervisor/control-actions.ts`: one typed Supervisor operation executes at most one matching action and returns one discriminated result.
@@ -20,7 +20,7 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/adapters/cli-supervisor/session-lifecycle/durable-refresh.ts`: read-only durable projection refresh for status and mutation finalization.
 - `src/adapters/cli-supervisor/session-lifecycle/mutation-finalizer.ts`: run-mutation finalization, approved live safety projection, and fail-closed durable validation.
 - `src/adapters/cli-supervisor/structured-input/file-reader.ts`: bounded contained file access and stable source hashing for structured input. Completion-claim and repair-result readers retain protocol-specific validation and failure identities.
-- `src/adapters/cli-supervisor/repair-control`: exact repair-control command recognition, controlled execution, finite coordination, and bounded operation-result output. `action.ts` owns manual generation controls; `execution.ts` performs at most one exact-bound action from selected fresh readiness; `driver.ts` coordinates fresh readiness, one action or one generation per step, and a fixed ceiling of 16 steps; `output.ts` renders only safe public fields. No driver record or enclosing transaction exists.
+- `src/adapters/cli-supervisor/repair-control`: typed manual control, controlled execution, finite coordination, and bounded operation-result output. These modules receive typed operations and do not parse CLI strings. `action.ts` owns manual generation controls; `execution.ts` performs at most one exact-bound action from selected fresh readiness; `driver.ts` coordinates fresh readiness, one action or one generation per step, and a fixed ceiling of 16 steps; `output.ts` renders only safe public fields. No driver record or enclosing transaction exists.
 - `src/adapters/cli-supervisor/completion-claim`: bounded workspace file access and CompletionClaim protocol validation for explicit intake.
 - `src/manifest`: task manifest and profile loading.
 - `src/policy`: enforcement and repair policy decisions.
@@ -68,14 +68,14 @@ dependency, proof-boundary, and facade guards.
 - Keep public artifact names and exports stable.
 - Keep source directories focused and avoid new top-level layers without a documented ownership reason.
 - Repair-control high-level advancement belongs in `src/runtime/repair-control/advancement`; do not increase the root allowance.
-- Repair-control readiness belongs in `src/runtime/repair-control/readiness`; adapters consume it only through the stable repair-control entry.
+- Repair-control readiness and canonical durable snapshot construction belong in `src/runtime/repair-control/readiness`; adapters consume them only through the stable repair-control entry.
 - Explicit current flat-directory exceptions remain subject to executable layout limits.
 - `src/contracts/proof/project-development-feedback`: 9 TypeScript files.
 - `src/runtime/agent-delivery`: 9 TypeScript files.
 - `src/runtime/repair-control`: 15 TypeScript files.
 - `src/runtime/repair-control/advancement`: 3 TypeScript files.
-- `src/runtime/repair-control/readiness`: 2 TypeScript files.
-- `src/adapters/cli-supervisor/repair-control`: 4 TypeScript files.
+- `src/runtime/repair-control/readiness`: at most 6 TypeScript files.
+- `src/adapters/cli-supervisor/repair-control`: at most 6 TypeScript files.
 - Structure work must not change runtime behavior, proof semantics, artifact semantics, benchmark totals, or generated meaning.
 
 ## Current Structure Inventory
@@ -93,6 +93,11 @@ dependency, proof-boundary, and facade guards.
 
 `NER_ARCHITECTURE.md` owns the long-term model. The implementation map records current ownership
 and boundaries. `docs/architecture/normproof-v2-plan/` owns the compact product line for the
-terminal-first proof sidecar and agent supervisor with entry `np attach <agent-cli>`. The internal
-supervisor runbook owns operator usage. Historical structure detail is under
+terminal-first proof sidecar and agent supervisor. The current internal Supervisor entry remains
+the manifest-driven `tsx` command; the future stable command direction is `np attach <agent-cli>`.
+The internal supervisor runbook owns operator usage. Historical structure detail is under
 `docs/archive/implementation-history/structure/`.
+
+Each Supervisor projection builds one canonical durable snapshot. It restores repair-control once,
+loads completion records once, and derives readiness and current completion claim from the same
+restored history. Current-claim selection is pure and performs no file access.

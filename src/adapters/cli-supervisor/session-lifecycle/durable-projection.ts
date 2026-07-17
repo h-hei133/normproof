@@ -1,20 +1,15 @@
 import { loadLatestTrustedGateBinding } from "../../../runtime/agent-gate/gate-store.js";
-import { loadStoredRepairRecords } from "../../../runtime/agent-repair/repair-store.js";
-import { loadBoundDeliveryRecords } from "../../../runtime/agent-delivery/index.js";
 import {
-  loadBoundReconciliationAttempts,
-  loadBoundReconciliationRecords,
-  loadBoundRepairResultRecords
-} from "../../../runtime/agent-reconciliation/index.js";
-import {
-  loadCompletionClaimRecords,
-  loadCurrentCompletionClaim
+  deriveCompletionCandidateFromSnapshot,
+  loadCompletionClaimRecordFiles,
+  selectCurrentCompletionClaim,
+  validateCompletionClaimRecords,
+  type LoadedCompletionClaimRecord
 } from "../../../runtime/agent-completion/index.js";
 import { loadCheckpointRecordsOrdered } from "../../../runtime/checkpoint/checkpoint-store.js";
-import { loadStoredVerificationResults } from "../../../runtime/verification/verification-store.js";
 import {
-  observeRepairControlLoop,
-  observeRepairControlReadiness,
+  confirmRepairControlDurableSnapshot,
+  observeRepairControlDurableSnapshot,
   type RepairControlCounters,
   type RepairControlPolicy,
   type RepairControlReadinessSummary,
@@ -173,6 +168,7 @@ export async function buildDurableProcessProjection(input: {
   runId: string;
   /** When true, mark durableStateRestored (restore path). Live apply uses false. */
   durableStateRestored: boolean;
+  onSnapshotBoundary?: () => void | Promise<void>;
 }): Promise<
   | { status: "ok"; projection: DurableProcessProjection }
   | {
@@ -185,43 +181,69 @@ export async function buildDurableProcessProjection(input: {
   const checkpoints = await loadCheckpointRecordsOrdered(input.runRoot, input.runId);
   if (checkpoints.status !== "ok") return checkpoints;
 
-  const verification = await loadStoredVerificationResults(input.runRoot, input.runId, {
-    pointerValidation: "metadata"
-  });
-  if (verification.status !== "ok") return verification;
-
   const gate = await loadLatestTrustedGateBinding({
     runRoot: input.runRoot,
     runId: input.runId
   });
   if (gate.status === "failed") return gate;
 
-  const repairs = await loadStoredRepairRecords(input.runRoot, input.runId);
-  if (repairs.status !== "ok") return repairs;
-
-  const repairControl = await observeRepairControlLoop({
+  const durableSnapshot = await observeRepairControlDurableSnapshot({
     runRoot: input.runRoot,
     runId: input.runId
   });
-  if (repairControl.status === "failed") return repairControl;
+  if (durableSnapshot.status !== "ok") return durableSnapshot;
+  const {
+    repairControl,
+    readiness: repairControlReadiness,
+    repairs,
+    deliveries,
+    repairResults,
+    reconciliations,
+    attempts,
+    verification,
+    trustedGates
+  } = durableSnapshot.snapshot;
 
-  const completionClaims = await loadCompletionClaimRecords(input.runRoot, input.runId);
+  const completionRecordFiles = await loadCompletionClaimRecordFiles(input.runRoot, input.runId);
+  if (completionRecordFiles.status !== "ok") return completionRecordFiles;
+  const completionClaims = await validateCompletionClaimRecords({
+    runRoot: input.runRoot,
+    runId: input.runId,
+    records: completionRecordFiles.records,
+    repairControl: repairControl.status === "ok" ? repairControl.snapshot : null
+  });
   if (completionClaims.status !== "ok") return completionClaims;
-  const currentCompletionClaim = repairControl.status === "ok" &&
-    repairControl.restored.stateKind === "completion_candidate"
-    ? await loadCurrentCompletionClaim({ runRoot: input.runRoot, runId: input.runId })
-    : null;
-  if (currentCompletionClaim !== null && currentCompletionClaim.status !== "ok") {
-    return {
-      status: "failed",
-      reason: currentCompletionClaim.reason,
-      message: currentCompletionClaim.message
-    };
+
+  let currentClaim: LoadedCompletionClaimRecord | null = null;
+  if (repairControl.status === "ok" && repairControl.snapshot.state.kind === "completion_candidate") {
+    const candidate = deriveCompletionCandidateFromSnapshot({
+      runId: input.runId,
+      repairControl: repairControl.snapshot,
+      trustedGate: trustedGates.get(repairControl.snapshot.state.gateId) ?? {
+        status: "failed",
+        reason: "gate_missing",
+        message: "trusted Gate decision is missing from the canonical snapshot"
+      }
+    });
+    if (candidate.status !== "ok") {
+      return { status: "failed", reason: candidate.reason, message: candidate.message };
+    }
+    const selected = selectCurrentCompletionClaim({
+      records: completionClaims.records,
+      candidateIdentity: candidate.candidateIdentity
+    });
+    if (selected.status !== "ok") return selected;
+    currentClaim = selected.record;
   }
 
-  const repairControlReadiness = repairControl.status === "absent"
-    ? null
-    : await observeRepairControlReadiness({ runRoot: input.runRoot, runId: input.runId });
+  await input.onSnapshotBoundary?.();
+  const confirmedRepairControl = await confirmRepairControlDurableSnapshot({
+    runRoot: input.runRoot,
+    runId: input.runId,
+    expected: durableSnapshot.snapshot
+  });
+  if (confirmedRepairControl.status !== "ok") return confirmedRepairControl;
+
   if (repairControlReadiness !== null && repairControlReadiness.committedSequence === null) {
     return {
       status: "failed",
@@ -234,8 +256,8 @@ export async function buildDurableProcessProjection(input: {
     && repairControlReadiness !== null
     && (
       repairControlReadiness.loopId !== repairControl.loopId
-      || repairControlReadiness.committedSequence !== repairControl.restored.committedSequence
-      || repairControlReadiness.currentStateKind !== repairControl.restored.stateKind
+      || repairControlReadiness.committedSequence !== repairControl.snapshot.committedSequence
+      || repairControlReadiness.currentStateKind !== repairControl.snapshot.state.kind
     )
   ) {
     return {
@@ -263,26 +285,6 @@ export async function buildDurableProcessProjection(input: {
     };
   }
 
-  const partialDeliveryId =
-    repairControlReadiness?.requiredCanonicalIdentity?.kind === "repair_delivery"
-      ? repairControlReadiness.requiredCanonicalIdentity.deliveryId
-      : undefined;
-  const deliveries = await loadBoundDeliveryRecords(
-    input.runRoot,
-    input.runId,
-    partialDeliveryId === undefined ? undefined : { partiallyPersistedDeliveryId: partialDeliveryId }
-  );
-  if (deliveries.status !== "ok") return deliveries;
-
-  const repairResults = await loadBoundRepairResultRecords(input.runRoot, input.runId);
-  if (repairResults.status !== "ok") return repairResults;
-
-  const reconciliations = await loadBoundReconciliationRecords(input.runRoot, input.runId);
-  if (reconciliations.status !== "ok") return reconciliations;
-
-  const attempts = await loadBoundReconciliationAttempts(input.runRoot, input.runId);
-  if (attempts.status !== "ok") return attempts;
-
   const repairControlFields = repairControl.status === "absent"
     ? {
         repairControlLoopId: null,
@@ -298,12 +300,15 @@ export async function buildDurableProcessProjection(input: {
       }
     : {
         repairControlLoopId: repairControl.loopId,
-        repairControlCommittedSequence: repairControl.restored.committedSequence,
-        repairControlActiveRoundNumber: repairControl.restored.activeRoundNumber,
-        repairControlStateKind: repairControl.restored.stateKind,
-        repairControlStopReason: repairControl.restored.stopReason,
-        repairControlCounters: repairControl.restored.counters,
-        repairControlPolicy: repairControl.restored.policy,
+        repairControlCommittedSequence: repairControl.snapshot.committedSequence,
+        repairControlActiveRoundNumber: repairControl.snapshot.state.roundNumber,
+        repairControlStateKind: repairControl.snapshot.state.kind,
+        repairControlStopReason:
+          repairControl.snapshot.state.kind === "stopped"
+            ? repairControl.snapshot.state.reason
+            : null,
+        repairControlCounters: repairControl.snapshot.counters,
+        repairControlPolicy: repairControl.snapshot.definition.policy,
         repairControlReadiness: repairControlReadinessSummary,
         repairControlAdmissionState: repairControl.restored.admissionState,
         repairControlRestorationStatus: "restored" as const
@@ -315,7 +320,6 @@ export async function buildDurableProcessProjection(input: {
   const latestDelivery = deliveries.records.at(-1);
   const latestRepairResult = repairResults.records.at(-1);
   const latestAttempt = attempts.records.at(-1);
-  const currentClaim = currentCompletionClaim?.record ?? null;
 
   const reconcilForLatestResult =
     latestRepairResult === undefined

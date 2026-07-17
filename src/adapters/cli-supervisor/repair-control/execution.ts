@@ -15,7 +15,7 @@ import {
 } from "../../../runtime/repair-control/index.js";
 import type { PathPolicy } from "../../../runtime/checkpoint/index.js";
 import type { VerificationAllowlist } from "../../../runtime/verification/index.js";
-import type { ControlInputClass } from "../input-classifier.js";
+import type { SupervisorOperation } from "../command/command-model.js";
 import type { SupervisorSession } from "../session.js";
 import {
   sendPacketToChild,
@@ -92,8 +92,7 @@ export type RepairControlIntentExecution = {
       };
 };
 
-export type RepairControlIntentExecutionInput = {
-  control: ControlInputClass;
+export type RepairControlExecutionContext = {
   runRoot: string | null;
   runId: string;
   workspaceRoot: string | null;
@@ -111,9 +110,13 @@ export type RepairControlIntentExecutionInput = {
   writeDeadlineMs?: number;
 };
 
+export type RepairControlIntentExecutionInput = RepairControlExecutionContext & {
+  operation: Extract<SupervisorOperation, { kind: "execute" }>;
+};
+
 export type SelectedRepairControlIntentExecutionInput = Omit<
-  RepairControlIntentExecutionInput,
-  "control" | "runRoot"
+  RepairControlExecutionContext,
+  "runRoot"
 > & {
   runRoot: string;
   readiness: RepairControlReadinessResult;
@@ -185,14 +188,7 @@ function blockedFromReadiness(input: {
 
 export async function executeRepairControlIntent(
   input: RepairControlIntentExecutionInput
-): Promise<RepairControlIntentExecution | undefined> {
-  if (input.control.command !== "/np" || input.control.args[0] !== "execute") return undefined;
-  if (input.control.args.length !== 1) {
-    return failed(
-      "repair_control_command_invalid",
-      "repair control execute accepts no additional arguments"
-    );
-  }
+): Promise<RepairControlIntentExecution> {
   if (input.runRoot === null) {
     return failed("repair_control_not_configured", "repair control requires a current run root");
   }
@@ -205,7 +201,7 @@ export async function executeRepairControlIntent(
     return blockedFromReadiness(readiness);
   }
 
-  const { control: _control, ...selectedInput } = input;
+  const { operation: _operation, ...selectedInput } = input;
   return executeSelectedRepairControlIntent({
     ...selectedInput,
     runRoot: input.runRoot,

@@ -25,11 +25,14 @@ The adapter validates the manifest and physical git workspace before child spawn
 
 Runtime modules construct and validate task, checkpoint, observation, verification, gate, repair, and meta records. They preserve deterministic ordering and cross-record bindings. Adapters collect input and run allowed commands, but they do not decide terminal proof truth.
 
-The repair-control runtime does not execute intents by itself. Explicit Supervisor controls may
+The repair-control runtime does not execute intents by itself. Typed Supervisor controls may
 execute one exact intent through `/np execute`. Restoration validates repair-result,
-reconciliation, and completion-claim records as non-proof process state. Status uses read-only
-durable projection refresh. Run-mutating controls use run-mutation finalization and rebuild the
-canonical durable projection once.
+reconciliation, and completion-claim records as non-proof process state. Each projection builds one
+canonical durable snapshot: it restores repair-control once, loads completion records once, and
+derives readiness and current completion claim from the same restored history. Current-claim
+selection is pure and performs no file access. Status uses read-only durable projection refresh.
+Run-mutating controls use run-mutation finalization and rebuild the canonical durable projection
+once.
 
 Input flow:
 

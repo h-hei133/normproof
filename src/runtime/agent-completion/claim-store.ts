@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { readdir } from "node:fs/promises";
 import {
   validateCompletionClaim,
@@ -14,14 +13,22 @@ import {
   requireIsoTimestamp,
   requireObj
 } from "../../contracts/v2/common.js";
-import { deriveTrustedGateDecision, hashRepairControlValue } from "../repair-control/identity.js";
+import { deriveTrustedGateDecision } from "../repair-control/identity.js";
 import { observeRepairControlLoop } from "../repair-control/observation.js";
-import { restoreRepairControlLoop } from "../repair-control/restoration.js";
+import type { RestoredRepairControlLoop } from "../repair-control/restoration.js";
 import {
   readContainedValidatedJsonFile,
   writeContainedJsonFileExclusive
 } from "../run-records/json-files.js";
 import { assertPhysicalPathContained, resolveContainedRecordPath } from "../run-records/record-paths.js";
+import {
+  completionClaimRecordId,
+  deriveCompletionCandidateFromSnapshot,
+  deriveCompletionCandidateIdentity,
+  hashCanonicalCompletionClaim,
+  selectCurrentCompletionClaim,
+  type CompletionCandidateBinding
+} from "./candidate.js";
 
 const META_KEYS = new Set([
   "recordId",
@@ -43,17 +50,6 @@ const META_KEYS = new Set([
   "proofTruth",
   "finalizationAllowed"
 ]);
-
-export type CompletionCandidateBinding = {
-  runId: string;
-  loopId: string;
-  committedSequence: number;
-  roundStorageId: string;
-  roundNumber: number;
-  gateId: string;
-  gateDecisionId: string;
-  checkpointId: string;
-};
 
 export type CompletionClaimRecordMeta = CompletionCandidateBinding & {
   recordId: string;
@@ -102,29 +98,27 @@ export type CompletionClaimIntakeResult =
       finalizationAllowed: false;
     };
 
-function failed(status: "blocked" | "failed", reason: string): CompletionClaimIntakeResult {
+export type CompletionClaimStoreBoundary =
+  | "before_storage_validation"
+  | "after_claim_write"
+  | "after_record_write"
+  | "after_storage_validation";
+
+function failed(
+  status: "blocked" | "failed",
+  reason: string,
+  mutationPerformed = false
+): CompletionClaimIntakeResult {
   return {
     operation: "completion_claim_intake",
     status,
     reason,
     message: "completion claim intake failed; inspect reason",
-    mutationPerformed: false,
+    mutationPerformed,
     proofEvidence: false,
     proofTruth: false,
     finalizationAllowed: false
   };
-}
-
-export function hashCanonicalCompletionClaim(claim: CompletionClaim): string {
-  return createHash("sha256").update(JSON.stringify(claim)).digest("hex");
-}
-
-export function deriveCompletionCandidateIdentity(binding: CompletionCandidateBinding): string {
-  return hashRepairControlValue(binding);
-}
-
-function recordIdFor(candidateIdentity: string): string {
-  return `completion_claim_${candidateIdentity}`;
 }
 
 export function validateCompletionClaimRecordMeta(data: unknown): CompletionClaimRecordMeta {
@@ -204,20 +198,21 @@ async function loadCompletionClaimRecord(input: {
     claim.claimId !== meta.claimId ||
     hashCanonicalCompletionClaim(claim) !== meta.canonicalClaimHash ||
     deriveCompletionCandidateIdentity(binding) !== meta.candidateIdentity ||
-    recordIdFor(meta.candidateIdentity) !== meta.recordId
+    completionClaimRecordId(meta.candidateIdentity) !== meta.recordId
   ) {
     return { status: "failed", reason: "completion_claim_record_mismatch", message: "completion claim and metadata are inconsistent" };
   }
   return { status: "ok", record: { claim, meta, ...paths } };
 }
 
-export async function loadCompletionClaimRecords(
+export type CompletionClaimRecordLoadResult =
+  | { status: "ok"; records: LoadedCompletionClaimRecord[] }
+  | { status: "failed"; reason: string; message: string };
+
+export async function loadCompletionClaimRecordFiles(
   runRoot: string,
   runId: string
-): Promise<
-  | { status: "ok"; records: LoadedCompletionClaimRecord[] }
-  | { status: "failed"; reason: string; message: string }
-> {
+): Promise<CompletionClaimRecordLoadResult> {
   const directory = resolveContainedRecordPath(runRoot, "completion-claim");
   let entries;
   try {
@@ -259,26 +254,31 @@ export async function loadCompletionClaimRecords(
     }
     records.push(loaded.record);
   }
+  return { status: "ok", records };
+}
+
+export async function validateCompletionClaimRecords(input: {
+  runRoot: string;
+  runId: string;
+  records: LoadedCompletionClaimRecord[];
+  repairControl: RestoredRepairControlLoop | null;
+}): Promise<CompletionClaimRecordLoadResult> {
+  const { records } = input;
   if (records.length > 0) {
-    const observed = await observeRepairControlLoop({ runRoot, runId });
-    if (observed.status !== "ok") {
+    if (input.repairControl === null) {
       return {
         status: "failed",
         reason: "completion_claim_binding_invalid",
         message: "completion claim records require one valid repair control loop"
       };
     }
-    const restored = await restoreRepairControlLoop({ runRoot, runId, loopId: observed.loopId });
-    if (restored.status !== "ok") {
-      return { status: "failed", reason: restored.reason, message: restored.message };
-    }
     for (const record of records) {
-      const transition = restored.restored.transitions.find(
+      const transition = input.repairControl.transitions.find(
         (entry) => entry.sequence === record.meta.committedSequence
       );
       const state = transition?.nextState;
       if (
-        record.meta.loopId !== observed.loopId ||
+        record.meta.loopId !== input.repairControl.definition.loopId ||
         state?.kind !== "completion_candidate" ||
         state.loopId !== record.meta.loopId ||
         state.roundStorageId !== record.meta.roundStorageId ||
@@ -292,7 +292,11 @@ export async function loadCompletionClaimRecords(
           message: "completion claim candidate binding is not present in canonical durable history"
         };
       }
-      const gate = await deriveTrustedGateDecision({ runRoot, runId, gateId: record.meta.gateId });
+      const gate = await deriveTrustedGateDecision({
+        runRoot: input.runRoot,
+        runId: input.runId,
+        gateId: record.meta.gateId
+      });
       if (
         gate.status !== "ok" ||
         gate.decision.decisionId !== record.meta.gateDecisionId ||
@@ -322,6 +326,21 @@ export async function loadCompletionClaimRecords(
   return { status: "ok", records };
 }
 
+export async function loadCompletionClaimRecords(
+  runRoot: string,
+  runId: string
+): Promise<CompletionClaimRecordLoadResult> {
+  const loaded = await loadCompletionClaimRecordFiles(runRoot, runId);
+  if (loaded.status !== "ok" || loaded.records.length === 0) return loaded;
+  const observed = await observeRepairControlLoop({ runRoot, runId });
+  return validateCompletionClaimRecords({
+    runRoot,
+    runId,
+    records: loaded.records,
+    repairControl: observed.status === "ok" ? observed.snapshot : null
+  });
+}
+
 async function restoreCurrentCandidate(input: {
   runRoot: string;
   runId: string;
@@ -336,28 +355,28 @@ async function restoreCurrentCandidate(input: {
   if (observed.status !== "ok") {
     return { status: "failed", reason: observed.reason, message: observed.message };
   }
-  const restored = await restoreRepairControlLoop({ ...input, loopId: observed.loopId });
-  if (restored.status !== "ok") return { status: "failed", reason: restored.reason, message: restored.message };
-  const state = restored.restored.state;
+  const state = observed.snapshot.state;
   if (state.kind !== "completion_candidate") {
-    return { status: "blocked", reason: "completion_candidate_required", message: "completion claim intake requires canonical completion_candidate state" };
+    return deriveCompletionCandidateFromSnapshot({
+      runId: input.runId,
+      repairControl: observed.snapshot,
+      trustedGate: {
+        status: "failed",
+        reason: "completion_candidate_required",
+        message: "completion claim intake requires canonical completion_candidate state"
+      }
+    });
   }
-  const gate = await deriveTrustedGateDecision({ runRoot: input.runRoot, runId: input.runId, gateId: state.gateId });
-  if (gate.status !== "ok") return { status: "failed", reason: gate.reason, message: gate.message };
-  if (gate.decision.decisionId !== state.gateDecisionId) {
-    return { status: "failed", reason: "completion_candidate_gate_mismatch", message: "completion candidate Gate decision binding is invalid" };
-  }
-  const binding: CompletionCandidateBinding = {
+  const trustedGate = await deriveTrustedGateDecision({
+    runRoot: input.runRoot,
     runId: input.runId,
-    loopId: state.loopId,
-    committedSequence: restored.restored.committedSequence,
-    roundStorageId: state.roundStorageId,
-    roundNumber: state.roundNumber,
-    gateId: state.gateId,
-    gateDecisionId: state.gateDecisionId,
-    checkpointId: gate.decision.checkpointId
-  };
-  return { status: "ok", binding, candidateIdentity: deriveCompletionCandidateIdentity(binding) };
+    gateId: state.gateId
+  });
+  return deriveCompletionCandidateFromSnapshot({
+    runId: input.runId,
+    repairControl: observed.snapshot,
+    trustedGate
+  });
 }
 
 export async function loadCurrentCompletionClaim(input: {
@@ -367,15 +386,41 @@ export async function loadCurrentCompletionClaim(input: {
   | { status: "ok"; record: LoadedCompletionClaimRecord | null }
   | { status: "blocked" | "failed"; reason: string; message: string }
 > {
-  const candidate = await restoreCurrentCandidate(input);
-  if (candidate.status !== "ok") return candidate;
-  const loaded = await loadCompletionClaimRecords(input.runRoot, input.runId);
-  if (loaded.status !== "ok") return loaded;
-  const current = loaded.records.filter((record) => record.meta.candidateIdentity === candidate.candidateIdentity);
-  if (current.length > 1) {
-    return { status: "failed", reason: "completion_claim_store_ambiguous", message: "more than one claim is bound to the current completion candidate" };
+  const observed = await observeRepairControlLoop(input);
+  if (observed.status === "absent") {
+    return { status: "blocked", reason: "completion_candidate_absent", message: "completion claim intake requires one canonical repair control loop" };
   }
-  return { status: "ok", record: current[0] ?? null };
+  if (observed.status !== "ok") return observed;
+  const state = observed.snapshot.state;
+  const trustedGate = state.kind === "completion_candidate"
+    ? await deriveTrustedGateDecision({
+        runRoot: input.runRoot,
+        runId: input.runId,
+        gateId: state.gateId
+      })
+    : {
+        status: "failed" as const,
+        reason: "completion_candidate_required",
+        message: "completion claim intake requires canonical completion_candidate state"
+      };
+  const candidate = deriveCompletionCandidateFromSnapshot({
+    runId: input.runId,
+    repairControl: observed.snapshot,
+    trustedGate
+  });
+  if (candidate.status !== "ok") return candidate;
+  const loaded = await loadCompletionClaimRecordFiles(input.runRoot, input.runId);
+  if (loaded.status !== "ok") return loaded;
+  const validated = await validateCompletionClaimRecords({
+    ...input,
+    records: loaded.records,
+    repairControl: observed.snapshot
+  });
+  if (validated.status !== "ok") return validated;
+  return selectCurrentCompletionClaim({
+    records: validated.records,
+    candidateIdentity: candidate.candidateIdentity
+  });
 }
 
 export async function storeCompletionClaim(input: {
@@ -385,6 +430,7 @@ export async function storeCompletionClaim(input: {
   claim: CompletionClaim;
   sourceFileHash: string;
   receivedAt?: string;
+  onBoundary?: (boundary: CompletionClaimStoreBoundary) => void | Promise<void>;
 }): Promise<CompletionClaimIntakeResult> {
   let claim: CompletionClaim;
   let sourceFileHash: string;
@@ -407,7 +453,7 @@ export async function storeCompletionClaim(input: {
   const loaded = await loadCompletionClaimRecords(input.runRoot, input.runId);
   if (loaded.status !== "ok") return failed("failed", loaded.reason);
   const canonicalClaimHash = hashCanonicalCompletionClaim(claim);
-  const recordId = recordIdFor(candidate.candidateIdentity);
+  const recordId = completionClaimRecordId(candidate.candidateIdentity);
   const sameCandidate = loaded.records.find((record) => record.meta.candidateIdentity === candidate.candidateIdentity);
   const sameClaimElsewhere = loaded.records.find(
     (record) => record.meta.claimId === claim.claimId && record.meta.candidateIdentity !== candidate.candidateIdentity
@@ -435,6 +481,7 @@ export async function storeCompletionClaim(input: {
     }
     return failed("blocked", "completion_claim_conflict");
   }
+  await input.onBoundary?.("before_storage_validation");
   const fresh = await restoreCurrentCandidate(input);
   if (fresh.status !== "ok") return failed(fresh.status, fresh.reason);
   if (fresh.candidateIdentity !== candidate.candidateIdentity) {
@@ -454,19 +501,25 @@ export async function storeCompletionClaim(input: {
     finalizationAllowed: false
   };
   const paths = recordPaths(input.runRoot, recordId);
+  let mutationPerformed = false;
   try {
     await writeContainedJsonFileExclusive(input.runRoot, paths.claimPath, claim);
+    mutationPerformed = true;
+    await input.onBoundary?.("after_claim_write");
     await writeContainedJsonFileExclusive(input.runRoot, paths.metaPath, meta);
+    await input.onBoundary?.("after_record_write");
   } catch {
-    return failed("failed", "completion_claim_write_failed");
+    return failed("failed", "completion_claim_write_failed", mutationPerformed);
   }
   const confirmed = await loadCompletionClaimRecord({ runRoot: input.runRoot, runId: input.runId, recordId });
   if (confirmed.status !== "ok") {
     return failed(
       "failed",
-      confirmed.status === "failed" ? confirmed.reason : "completion_claim_write_failed"
+      confirmed.status === "failed" ? confirmed.reason : "completion_claim_write_failed",
+      true
     );
   }
+  await input.onBoundary?.("after_storage_validation");
   const finalCandidate = await restoreCurrentCandidate(input);
   if (finalCandidate.status !== "ok" || finalCandidate.candidateIdentity !== candidate.candidateIdentity) {
     return {

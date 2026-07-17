@@ -185,7 +185,7 @@ describe("v2 planning docs direction lock", () => {
     ]) expect(supervisor).toContain(path);
   });
 
-  it("locks the compact capability stages and rejects the old long version line as active plan", async () => {
+  it("locks the compact implemented capability and remaining boundary", async () => {
     const index = await readText(INDEX_PATH);
     const developmentPlan = await readText(DEVELOPMENT_PLAN_PATH);
 
@@ -199,8 +199,11 @@ describe("v2 planning docs direction lock", () => {
     expect(developmentPlan).toContain("| Automatic bounded repair advancement | completed |");
     expect(developmentPlan).toContain("| Completion-claim intake | completed |");
     expect(developmentPlan).toContain("compact Supervisor capability line is complete");
-    expect(index).toContain("long version line");
-    expect(index).toContain("completed line is");
+    expect(index).toContain("## Current implementation line");
+    expect(index).toMatch(
+      /Controlled execution and automatic bounded\s+repair advancement are implemented/
+    );
+    expect(index).not.toContain("Controlled execution is next");
     expect(developmentPlan).not.toContain("| v1.100 |");
     expect(developmentPlan).not.toContain("v1.0 to v1.100");
   });

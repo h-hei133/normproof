@@ -1,144 +1,158 @@
-# Supervisor Command Pipeline Cleanup
+# Durable Projection and Typed Boundary Consolidation
 
 ## Objective
 
-Replace duplicated Supervisor command interpretation and optional result bags with one typed command pipeline. Separate read-only durable refresh from mutation finalization without changing behavior, durable records, public output, ownership, proof authority, or benchmark meaning.
+Complete the Supervisor structure cleanup by closing the typed command boundary, deriving durable session state from one canonical repair-control snapshot, removing repeated completion-store scans, and replacing rigid file inventories with responsibility-based guards.
 
-This goal must produce production code changes. Adding tests alone does not complete the task.
+Preserve all command behavior, durable records, public output, safety semantics, proof authority, and benchmark meaning.
 
-## Typed Command Model
+## Typed Repair-Control Boundary
 
-Create one focused command model inside the Supervisor adapter.
-
-It must define every supported command as a closed discriminated operation and own:
-
-- exact command and argument recognition;
-- operation identity and typed arguments;
-- read-only, run-mutating, and session-exit classification;
-- supported-command display data;
-- operation-specific result identity.
-
-The processing flow must be:
-
-user input
-→ classify control input
-→ parse one typed operation
-→ reject malformed or unknown input
-→ confirm ownership when required
-→ execute one matching action
-→ handle one matching result
-→ refresh or finalize durable state
-→ render output
-
-Malformed input must be rejected before ownership checks, file access, durable observation, child writes, or mutation.
-
-Supported-command output and mutation classification must derive from the same command model. Do not preserve parallel command lists.
-
-## Action Execution and Results
-
-Replace the optional ControlActionResults bag with one closed discriminated result type.
+Keep CLI grammar ownership inside the Supervisor command model.
 
 Requirements:
 
-- one operation produces at most one matching result;
-- TypeScript must enforce operation and result pairing;
-- action execution must consume typed arguments rather than reinterpret raw argument arrays;
-- command handling must not search unrelated optional fields;
-- missing-result diagnostics remain operation-specific;
-- existing runtime operations remain the execution authority;
-- runtime public boundaries may retain defensive validation.
+- remove operationControlInput and all typed-operation conversion back into ControlInputClass;
+- make manual repair-control action, controlled execution, and bounded advancement consume typed inputs directly;
+- remove command-name and argument-count parsing from repair-control action, execution, and driver modules;
+- retain runtime validation of durable state, bindings, policy, readiness, ownership, and execution prerequisites;
+- preserve every existing malformed-command message at the command-model boundary;
+- represent missing action output as an explicit discriminated state rather than an absent unrelated field;
+- keep one typed operation paired with one matching typed result.
 
-Do not create a repository-wide command framework or duplicate existing runtime behavior.
+Do not create a general command framework or duplicate runtime operations.
 
-## Durable Refresh and Finalization
+## Canonical Durable Snapshot
 
-Separate the current combined finalizer into:
+Build one canonical repair-control snapshot for each durable projection.
 
-- read-only durable projection refresh;
-- run-mutation finalization.
+The snapshot must contain the restored loop state, committed history required by projection, canonical readiness inputs, and the information needed to validate completion-claim bindings.
 
-Status must use only the read-only refresh.
+Derive from that snapshot:
 
-Mutation finalization must:
+- repair-control projection fields;
+- readiness and required canonical identity;
+- active round and stop state;
+- current completion candidate identity;
+- completion-claim selection.
 
-- apply approved live safety state;
-- rebuild canonical durable projection once;
-- preserve one-finalizer behavior;
-- keep operation outcome separate from durable validation outcome;
-- preserve fail-closed mutation blocking;
-- preserve proofArtifactsWritten false.
+Requirements:
 
-Replace completion-specific finalizer flags with a narrow generic safe durable-failure message option.
+- restore repair-control durable state once per projection;
+- derive readiness without a second durable restoration;
+- scan and load completion-claim records once per projection;
+- validate completion records against the same restored history;
+- select the current completion claim through a pure function with no file access;
+- keep completion candidate and record ambiguity fail closed;
+- preserve snapshot-change detection where separate external stores must still be observed;
+- keep process-record validation and proofArtifactsWritten false.
 
-Do not change durable projection loading or begin snapshot consolidation in this task.
+Do not weaken binding checks or accept partially observed state.
 
-## Ownership and Compatibility
+## Completion Intake Safety
+
+Completion intake must retain independent write-time safety.
 
 Preserve:
 
-- ownership confirmation before every valid run mutation;
-- serialized control execution;
-- child-input quarantine;
-- shutdown and recovery behavior;
-- one-action and one-generation limits;
-- bounded advancement ceiling and stop conditions;
-- command names, arguments, output fields, and reason meanings;
-- session status keys;
-- process-record schemas, identities, paths, and persistence;
-- repair-control states, events, intents, transitions, policy, counters, sequence, and heads;
-- CompletionClaim and RepairResult contracts;
-- proof boundaries and proof writers;
-- dependencies, scripts, and benchmark meaning.
+- candidate validation before storage;
+- exact canonical reuse and conflict handling;
+- exclusive claim and metadata writes;
+- post-write record validation;
+- final candidate revalidation after storage;
+- mutationPerformed reporting when storage occurred before a later failure.
 
-Do not begin session restructuring, store restructuring, single-snapshot durable projection, evidence admission, proof handoff, verdict, ledger, or final proof work.
+Projection reuse must not turn write-time validation into stale cached acceptance.
 
-## File Structure
+## Module Responsibilities
 
-Use focused names and locations under the existing Supervisor adapter.
+Keep files grouped by stable responsibility.
 
-Keep command parsing, action execution, result handling, output, ownership classification, durable refresh, and mutation finalization clearly separated.
+Suggested ownership:
 
-Avoid oversized registries, broad utility modules, pass-through wrappers, circular imports, duplicate parsers, and unnecessary facades.
+- agent-completion candidate binding and pure selection;
+- completion record loading and validation;
+- completion storage;
+- durable snapshot construction;
+- durable projection mapping;
+- typed repair-control action, execution, and bounded coordination.
 
-Preserve stable entry points where compatibility requires them.
+Split large files only where the extracted module owns a complete responsibility. Avoid one-function wrappers, mirrored directory trees, generic stores, and broad utility modules.
+
+Preserve existing public imports through narrow entry files when needed.
+
+## Repository Guards
+
+Replace exact source-file inventories that prevent legitimate decomposition.
+
+Guards must enforce:
+
+- stable public entry modules;
+- dependency direction;
+- adapter and runtime authority boundaries;
+- process-record and proof-artifact separation;
+- bounded directory width;
+- prohibited internal imports;
+- no proof writers in Supervisor or process-record modules.
+
+Do not freeze exact private filenames when responsibility and dependency checks provide the intended protection.
+
+Benchmark output inventories and public artifact names remain exact where they are contractual.
 
 ## Documentation
 
-Complete the remaining active documentation work:
+Finish the active documentation cleanup by replacing stale text rather than adding competing statements.
 
-- document structured-input ownership in STRUCTURE.md;
-- distinguish the current internal Supervisor entry from the future stable command direction;
-- state that repair-control runtime does not execute intents by itself while explicit Supervisor controls may execute one exact intent;
-- include repair-result, reconciliation, and completion-claim records in restoration descriptions;
-- centralize cross-document current-capability consistency assertions in one documentation test;
-- keep other documentation tests limited to their own document or package ownership.
+Requirements:
 
-Evidence admission, proof evaluation, verdict, ledger, final proof summary, and the public stable entry remain outside the Supervisor capability.
+- remove the unqualified statement that intents are not executed;
+- state that repair-control runtime does not execute intents by itself and typed Supervisor controls may execute one exact intent;
+- rewrite the restoration description to include repair-result, reconciliation, and completion-claim records;
+- distinguish the current internal Supervisor entry from the future stable command direction in STRUCTURE.md;
+- describe the canonical durable snapshot and pure readiness and completion selection flow;
+- strengthen the centralized capability test to reject stale contradictory wording;
+- keep package and document-specific tests limited to their own ownership.
 
-GOAL.md is the active task source and must be included in the final commit so the implementation and CI input remain reproducible.
+Evidence admission, proof evaluation, verdict, ledger, final proof summary, and the public stable entry remain outside this task.
+
+## Compatibility Boundaries
+
+Do not change:
+
+- command names, arguments, public fields, messages, or established reason meanings;
+- ownership confirmation, serialized execution, quarantine, shutdown, or recovery;
+- one-action, one-generation, advancement ceiling, or stop conditions;
+- process-record schemas, identities, paths, ordering, or persistence;
+- CompletionClaim or RepairResult contracts;
+- repair-control policy, states, transitions, counters, committed heads, or settlement;
+- session status keys;
+- proof authority or proof artifact writers;
+- dependencies, scripts, or benchmark baselines.
+
+Do not begin evidence admission, proof handoff, verdict, ledger, or final proof work.
+
+GOAL.md is the active task source and must be committed with the implementation.
 
 ## Tests
 
-Add focused coverage for:
+Add focused tests that prove:
 
-- every supported command and exact typed operation;
-- malformed and unknown rejection ordering;
-- read-only, mutating, and exit classification;
-- supported-command text derived from the command model;
-- one operation producing one matching result;
-- operation-specific missing-result diagnostics;
-- no ownership check, file access, child write, observation, or mutation for malformed commands;
-- ownership confirmation before every valid mutation;
-- status using read-only refresh;
-- every mutation using mutation finalization once;
-- durable-invalid, quarantine, shutdown, intake, reconciliation, manual advancement, controlled execution, and bounded advancement behavior remaining unchanged;
-- documentation ownership and consistency.
-
-Keep the recently added completion finalizer regression matrix, but do not treat it as completion of this goal.
+- typed operations are never converted back into raw command input;
+- repair-control modules do not parse CLI command strings;
+- every operation has one matching completed or missing result;
+- existing malformed-command output remains unchanged;
+- one durable projection performs one repair-control restoration;
+- readiness derives from the restored snapshot without additional file observation;
+- completion records are loaded once and current selection performs no file access;
+- invalid, partial, stale, changed, and ambiguous durable state remains fail closed;
+- completion intake still revalidates before and after storage;
+- status and mutation finalization consume the same canonical projection flow;
+- guards allow responsible decomposition while preserving authority boundaries;
+- stale documentation statements are rejected.
 
 ## Validation
 
-Run focused command, ownership, finalizer, Supervisor, documentation, and regression tests.
+Run focused typed-boundary, durable snapshot, completion intake, projection, guard, documentation, and Supervisor tests.
 
 Then run:
 
@@ -149,6 +163,6 @@ Then run:
 - git diff --check
 - git diff --cached --check
 
-Inspect the final diff for duplicate command interpretation, parallel mutation lists, optional result bags, operation-specific finalizer flags, dependency inversion, proof authority changes, and unintended behavior changes.
+Inspect the final diff for repeated command parsing, repeated repair-control restoration, repeated completion scans, hidden file access in pure selection, weakened fail-closed behavior, rigid private inventories, dependency inversion, and proof authority changes.
 
-After all checks pass, commit and push, inspect GitHub Actions, and report the commit, run identifier, final command flow, modified structure, compatibility evidence, validation results, and remaining risks.
+After all checks pass, commit and push, inspect GitHub Actions, and report the commit, run identifier, final typed flow, snapshot flow, module changes, validation results, and remaining risks.

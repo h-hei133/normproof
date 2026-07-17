@@ -48,10 +48,13 @@ are process records. `verdict.json` and `ledger.json` remain proof truth, and th
 write them.
 
 The future stable command direction is `np attach <agent-cli>`. The repair-control runtime does not
-execute intents by itself; explicit Supervisor controls may execute one exact intent through
+execute intents by itself; typed Supervisor controls may execute one exact intent through
 `/np execute`. Restoration validates repair-result, reconciliation, and completion-claim records
-as non-proof process state. Status uses read-only durable projection refresh. Run-mutating controls
-use run-mutation finalization and rebuild the canonical durable projection once.
+as non-proof process state. Each projection builds one canonical durable snapshot: it restores
+repair-control once, loads completion records once, and derives readiness and current completion
+claim from the same restored history. Current-claim selection is pure and performs no file access.
+Status uses read-only durable projection refresh. Run-mutating controls use run-mutation
+finalization and rebuild the canonical durable projection once.
 
 Lifecycle hardening is complete-before-visible: ownership is published before mutation, and
 settlement must be confirmed before cleanup.

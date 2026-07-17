@@ -34,10 +34,6 @@ import { executeControlAction } from "../../../src/adapters/cli-supervisor/contr
 import { handleControlCommand } from "../../../src/adapters/cli-supervisor/command-handler.js";
 import { createSession } from "../../../src/adapters/cli-supervisor/session.js";
 
-function control(...args: string[]) {
-  return { kind: "control" as const, command: "/np", args, raw: ["/np", ...args].join(" ") };
-}
-
 function readiness(input: {
   readinessKind?: "advance_ready" | "execute_ready" | "waiting_external" | "approval_required" | "terminal" | "failed";
   intentKind?: "prepare_repair" | "send_repair" | "reconcile_result" | null;
@@ -68,9 +64,9 @@ function readiness(input: {
   };
 }
 
-function input(...args: string[]) {
+function input(..._args: string[]) {
   return {
-    control: control(...args),
+    operation: { kind: "execute" as const },
     runRoot: "/run",
     runId: "run_execute",
     workspaceRoot: "/workspace",
@@ -111,22 +107,6 @@ describe("repair control controlled execution", () => {
     operations.loadReconciliation.mockResolvedValue({ status: "missing" });
   });
 
-  it("rejects arguments before deriving readiness or invoking an action", async () => {
-    const result = await executeRepairControlIntent(input("execute", "extra"));
-
-    expect(result?.result).toMatchObject({
-      operation: "execute",
-      status: "failed",
-      reason: "repair_control_command_invalid",
-      executionPerformed: false,
-      generationCommitted: false
-    });
-    expect(operations.readiness).not.toHaveBeenCalled();
-    expect(operations.repair).not.toHaveBeenCalled();
-    expect(operations.send).not.toHaveBeenCalled();
-    expect(operations.reconcile).not.toHaveBeenCalled();
-  });
-
   it("executes one selected readiness without observing another decision", async () => {
     const selected = readiness({
       intentKind: "prepare_repair",
@@ -139,7 +119,7 @@ describe("repair control controlled execution", () => {
       proofEvidence: false,
       proofTruth: false
     });
-    const { control: _control, ...executionInput } = input("execute");
+    const { operation: _operation, ...executionInput } = input();
 
     const result = await executeSelectedRepairControlIntent({
       ...executionInput,
@@ -218,8 +198,8 @@ describe("repair control controlled execution", () => {
 
     expect(operations.readiness).toHaveBeenCalledTimes(1);
     expect(results.operation).toBe("execute");
-    if (results.operation !== "execute") return;
-    expect(results.result?.result).toMatchObject({
+    if (results.operation !== "execute" || results.output !== "completed") return;
+    expect(results.result.result).toMatchObject({
       status: "blocked",
       readinessKind: "advance_ready",
       nextControl: "/np next"
@@ -323,7 +303,7 @@ describe("repair control controlled execution", () => {
     expect(JSON.stringify(result)).not.toMatch(/attemptPath|resultPath|packetHash|projectionHash/);
     const finalized = await handleControlCommand(
       input("execute").session,
-      { operation: "execute", result: result! }
+      { operation: "execute", output: "completed", result: result! }
     );
     expect(finalized.session).toMatchObject({
       lastDeliveryId: "delivery_sent",
@@ -373,7 +353,7 @@ describe("repair control controlled execution", () => {
     expect(result?.result).not.toHaveProperty("nextControl");
     const finalized = await handleControlCommand(
       input("execute").session,
-      { operation: "execute", result: result! }
+      { operation: "execute", output: "completed", result: result! }
     );
     expect(finalized.session).toMatchObject({
       lastDeliveryId: "delivery_unknown",
@@ -536,7 +516,7 @@ describe("repair control controlled execution", () => {
     });
     const finalized = await handleControlCommand(
       input("execute").session,
-      { operation: "execute", result: result! }
+      { operation: "execute", output: "completed", result: result! }
     );
     expect(finalized.session).toMatchObject({
       lastReconciliationAttemptId: "attempt_selected",

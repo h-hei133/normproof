@@ -19,10 +19,6 @@ import type { RepairControlIntentExecution } from "../../../src/adapters/cli-sup
 import { executeControlAction } from "../../../src/adapters/cli-supervisor/control-actions.js";
 import { createSession } from "../../../src/adapters/cli-supervisor/session.js";
 
-function control(...args: string[]) {
-  return { kind: "control" as const, command: "/np", args, raw: ["/np", ...args].join(" ") };
-}
-
 function readiness(input: {
   sequence?: number | null;
   readinessKind?: "advance_ready" | "execute_ready" | "waiting_external" | "approval_required" | "terminal" | "failed";
@@ -56,9 +52,9 @@ function readiness(input: {
   };
 }
 
-function input(...args: string[]) {
+function input(..._args: string[]) {
   return {
-    control: control(...args),
+    operation: { kind: "run" as const },
     runRoot: "/run",
     runId: "run_driver",
     workspaceRoot: "/workspace",
@@ -125,22 +121,6 @@ describe("bounded repair control driver", () => {
     vi.resetAllMocks();
   });
 
-  it("rejects additional arguments before observing readiness", async () => {
-    const result = await runRepairControlDriver(input("run", "extra"));
-
-    expect(result.result).toMatchObject({
-      operation: "run",
-      status: "failed",
-      stopReason: "command_invalid",
-      stepsPerformed: 0,
-      mutationPerformed: false,
-      executionPerformed: false
-    });
-    expect(operations.observe).not.toHaveBeenCalled();
-    expect(operations.advance).not.toHaveBeenCalled();
-    expect(operations.execute).not.toHaveBeenCalled();
-  });
-
   it("extends the existing control action result for the exact run command", async () => {
     operations.observe.mockResolvedValue(readiness({
       sequence: 2,
@@ -156,13 +136,13 @@ describe("bounded repair control driver", () => {
     const results = await executeControlAction(session, { kind: "run" }, {});
 
     expect(results.operation).toBe("run");
-    if (results.operation !== "run") return;
+    if (results.operation !== "run" || results.output !== "completed") return;
     expect(results.result?.result).toMatchObject({
       operation: "run",
       status: "paused",
       stopReason: "waiting_external"
     });
-    expect(Object.keys(results).sort()).toEqual(["operation", "result"]);
+    expect(Object.keys(results).sort()).toEqual(["operation", "output", "result"]);
   });
 
   it("pauses an absent loop and directs the operator to start", async () => {

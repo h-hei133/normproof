@@ -3,21 +3,33 @@ import {
   approveRepairControl,
   startRepairControl,
   stopRepairControl,
-  type RepairControlOperationResult,
   type RepairControlPolicy
 } from "../../../runtime/repair-control/index.js";
-import type { ControlInputClass } from "../input-classifier.js";
+import type { SupervisorOperation } from "../command/command-model.js";
 
 export type RepairControlOperation = "start" | "next" | "approve" | "stop";
+export type RepairControlOperationInput = Extract<
+  SupervisorOperation,
+  { kind: "start" | "next" | "approve" | "stop" }
+>;
 
-export type RepairControlActionResult = {
-  operation: RepairControlOperation;
-  result: RepairControlOperationResult;
-  executionPerformed: false;
+type RepairControlResultByOperation = {
+  start: Awaited<ReturnType<typeof startRepairControl>>;
+  next: Awaited<ReturnType<typeof advanceRepairControl>>;
+  approve: Awaited<ReturnType<typeof approveRepairControl>>;
+  stop: Awaited<ReturnType<typeof stopRepairControl>>;
 };
 
+export type RepairControlActionResult = {
+  [Operation in RepairControlOperation]: {
+    operation: Operation;
+    result: RepairControlResultByOperation[Operation];
+    executionPerformed: false;
+  }
+}[RepairControlOperation];
+
 type RepairControlActionInput = {
-  control: ControlInputClass;
+  operation: RepairControlOperationInput;
   runRoot: string | null;
   runId: string;
   policy?: Readonly<RepairControlPolicy>;
@@ -45,26 +57,10 @@ function failed(
   };
 }
 
-function operationName(control: ControlInputClass): RepairControlOperation | null {
-  if (control.command !== "/np") return null;
-  const name = control.args[0];
-  return name === "start" || name === "next" || name === "approve" || name === "stop"
-    ? name
-    : null;
-}
-
 export async function executeRepairControlAction(
   input: RepairControlActionInput
-): Promise<RepairControlActionResult | undefined> {
-  const operation = operationName(input.control);
-  if (operation === null) return undefined;
-  if (input.control.args.length !== 1) {
-    return failed(
-      operation,
-      "repair_control_command_invalid",
-      "repair control commands accept no additional arguments"
-    );
-  }
+): Promise<RepairControlActionResult> {
+  const operation = input.operation.kind;
   if (input.runRoot === null) {
     return failed(
       operation,
@@ -81,12 +77,18 @@ export async function executeRepairControlAction(
   }
 
   const common = { runRoot: input.runRoot, runId: input.runId };
-  const result = operation === "start"
-    ? await startRepairControl({ ...common, policy: input.policy! })
-    : operation === "next"
-      ? await advanceRepairControl(common)
-      : operation === "approve"
-        ? await approveRepairControl(common)
-        : await stopRepairControl(common);
-  return { operation, result, executionPerformed: false };
+  switch (operation) {
+    case "start":
+      return {
+        operation,
+        result: await startRepairControl({ ...common, policy: input.policy! }),
+        executionPerformed: false
+      };
+    case "next":
+      return { operation, result: await advanceRepairControl(common), executionPerformed: false };
+    case "approve":
+      return { operation, result: await approveRepairControl(common), executionPerformed: false };
+    case "stop":
+      return { operation, result: await stopRepairControl(common), executionPerformed: false };
+  }
 }

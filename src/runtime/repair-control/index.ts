@@ -9,6 +9,14 @@ export type {
   RepairControlOperationResult
 } from "./advancement/index.js";
 export { observeRepairControlReadiness } from "./readiness/index.js";
+export {
+  confirmRepairControlDurableSnapshot,
+  observeRepairControlDurableSnapshot
+} from "./readiness/durable-snapshot.js";
+export type {
+  RepairControlDurableSnapshot,
+  RepairControlDurableSnapshotResult
+} from "./readiness/durable-snapshot.js";
 export type {
   RepairControlNextControlKind,
   RepairControlRequiredCanonicalIdentity,

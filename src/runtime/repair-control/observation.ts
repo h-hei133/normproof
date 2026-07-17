@@ -11,7 +11,8 @@ import {
   type RepairControlCommittedHead
 } from "./records.js";
 import {
-  restoreRepairControlLoopDuringAdmission
+  restoreRepairControlLoopDuringAdmission,
+  type RestoredRepairControlLoop
 } from "./restoration.js";
 import { snapshotRepairControlOwnedStorage } from "./measurements.js";
 import type {
@@ -47,6 +48,8 @@ export type RepairControlObservationResult =
       status: "ok";
       loopId: string;
       restored: RepairControlObservation;
+      snapshot: RestoredRepairControlLoop;
+      fingerprint: string;
     }
   | { status: "failed"; reason: string; message: string };
 
@@ -297,6 +300,17 @@ function snapshotChanged(message: string): { status: "failed"; reason: "repair_c
   return { status: "failed", reason: "repair_control_snapshot_changed", message };
 }
 
+function discoveryFingerprint(discovery: Extract<LoopDiscovery, { status: "ok" }>): string {
+  return createHash("sha256").update(JSON.stringify({
+    loopId: discovery.loopId,
+    rootEntries: discovery.rootEntries,
+    loopEntries: discovery.loopEntries,
+    ownedPaths: discovery.ownedPaths,
+    ownedSizes: discovery.ownedSizes,
+    ownedContentHashes: discovery.ownedContentHashes
+  })).digest("hex");
+}
+
 /**
  * Discover and restore the single durable repair-control loop for one run.
  * This operation is read-only: it never acquires admission or commits records.
@@ -420,6 +434,8 @@ export async function observeRepairControlLoop(input: {
   return {
     status: "ok",
     loopId: initial.loopId,
+    snapshot: restored.restored,
+    fingerprint: discoveryFingerprint(final),
     restored: {
       loopId: initial.loopId,
       committedSequence: restored.restored.committedSequence,
@@ -431,6 +447,46 @@ export async function observeRepairControlLoop(input: {
       admissionState: "absent"
     }
   };
+}
+
+export async function confirmRepairControlObservation(input: {
+  runRoot: string;
+  runId: string;
+  expected: Extract<RepairControlObservationResult, { status: "ok" | "absent" }>;
+}): Promise<{ status: "ok" } | { status: "failed"; reason: "repair_control_snapshot_changed"; message: string }> {
+  const current = await discoverLoop({ runRoot: input.runRoot });
+  if (input.expected.status === "absent") {
+    return current.status === "absent"
+      ? { status: "ok" }
+      : snapshotChanged("repair control loop changed after canonical record loading");
+  }
+  if (current.status !== "ok" || current.loopId !== input.expected.loopId) {
+    return snapshotChanged("repair control loop changed after canonical record loading");
+  }
+  const binding = await validateLoopBinding({
+    runRoot: input.runRoot,
+    runId: input.runId,
+    loopId: current.loopId
+  });
+  if (binding.status !== "ok") {
+    return snapshotChanged("repair control loop binding changed after canonical record loading");
+  }
+  const admission = await inspectRepairControlAdmission({
+    runRoot: input.runRoot,
+    loopId: current.loopId
+  });
+  if (admission.status !== "absent") {
+    return snapshotChanged("repair control admission changed after canonical record loading");
+  }
+  const head = await readHead({ runRoot: input.runRoot, loopId: current.loopId });
+  if (
+    head.status !== "ok"
+    || head.head.headHash !== input.expected.snapshot.expectedCommittedHeadHash
+    || discoveryFingerprint(current) !== input.expected.fingerprint
+  ) {
+    return snapshotChanged("repair control durable content changed after canonical record loading");
+  }
+  return { status: "ok" };
 }
 
 /** Stable discovery name for supervisor callers; it is the same read-only operation. */

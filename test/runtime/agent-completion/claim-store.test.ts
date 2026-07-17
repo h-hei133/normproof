@@ -10,6 +10,7 @@ import {
   deriveCompletionCandidateIdentity,
   loadCompletionClaimRecords,
   loadCurrentCompletionClaim,
+  selectCurrentCompletionClaim,
   storeCompletionClaim
 } from "../../../src/runtime/agent-completion/index.js";
 import { initializeRepairControlLoop } from "../../../src/runtime/repair-control/store.js";
@@ -50,6 +51,123 @@ async function completionCandidate(runId: string) {
 }
 
 describe("completion claim store", () => {
+  it("selects the current claim without file access", async () => {
+    expect(selectCurrentCompletionClaim({ records: [], candidateIdentity: "a".repeat(64) }))
+      .toEqual({ status: "ok", record: null });
+    const source = await readFile("src/runtime/agent-completion/candidate.ts", "utf8");
+    expect(source).not.toMatch(/node:fs|readdir|readFile|writeFile/);
+    expect(source).not.toContain("deriveTrustedGateDecision");
+    expect(source).not.toMatch(/async function deriveCompletionCandidateFromSnapshot/);
+    expect(source).toContain("selectCurrentCompletionClaim");
+  });
+
+  it("revalidates the candidate independently before and after storage", async () => {
+    for (const boundary of ["before_storage_validation", "after_storage_validation"] as const) {
+      const fixture = await completionCandidate(`run_completion_claim_${boundary}`);
+      const [loopId] = await readdir(join(fixture.runRoot, "repair-control"));
+      const headPath = join(fixture.runRoot, "repair-control", loopId!, "head.json");
+      let boundaryCalls = 0;
+      const result = await storeCompletionClaim({
+        runRoot: fixture.runRoot,
+        runId: fixture.runId,
+        sessionId: "session_completion_claim_boundary",
+        claim: claim(fixture.runId),
+        sourceFileHash: "9".repeat(64),
+        onBoundary: async (current) => {
+          if (current !== boundary) return;
+          boundaryCalls += 1;
+          await unlink(headPath);
+        }
+      } as Parameters<typeof storeCompletionClaim>[0] & {
+        onBoundary: (current: typeof boundary) => Promise<void>;
+      });
+
+      expect(boundaryCalls).toBe(1);
+      expect(result).toMatchObject({
+        status: "failed",
+        mutationPerformed: boundary === "after_storage_validation"
+      });
+      if (boundary === "after_storage_validation") {
+        expect(result).toMatchObject({ reason: "completion_candidate_changed" });
+      }
+      const claimDirectory = join(fixture.runRoot, "completion-claim");
+      expect(existsSync(claimDirectory)).toBe(boundary === "after_storage_validation");
+      if (boundary === "after_storage_validation") {
+        expect((await readdir(claimDirectory)).sort()).toHaveLength(2);
+      }
+    }
+  }, 45_000);
+
+  it("reports mutation when metadata storage fails after the claim write", async () => {
+    const fixture = await completionCandidate("run_completion_claim_partial_write");
+    let boundaryCalls = 0;
+    const result = await storeCompletionClaim({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_completion_claim_partial_write",
+      claim: claim(fixture.runId),
+      sourceFileHash: "9".repeat(64),
+      onBoundary: async (current) => {
+        if (current !== "after_claim_write") return;
+        boundaryCalls += 1;
+        const directory = join(fixture.runRoot, "completion-claim");
+        const claimFile = (await readdir(directory)).find(
+          (name) => name.endsWith(".json") && !name.endsWith(".meta.json")
+        );
+        if (claimFile === undefined) throw new Error("claim write is missing");
+        await writeFile(
+          join(directory, claimFile.replace(/\.json$/, ".meta.json")),
+          "{}\n",
+          { flag: "wx" }
+        );
+      }
+    } as Parameters<typeof storeCompletionClaim>[0] & {
+      onBoundary: (
+        current: "before_storage_validation" | "after_claim_write" | "after_storage_validation"
+      ) => Promise<void>;
+    });
+
+    expect(boundaryCalls).toBe(1);
+    expect(result).toMatchObject({
+      status: "failed",
+      reason: "completion_claim_write_failed",
+      mutationPerformed: true
+    });
+  }, 45_000);
+
+  it("reports mutation when post-write record validation fails", async () => {
+    const fixture = await completionCandidate("run_completion_claim_post_write_invalid");
+    let boundaryCalls = 0;
+    const result = await storeCompletionClaim({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_completion_claim_post_write_invalid",
+      claim: claim(fixture.runId),
+      sourceFileHash: "9".repeat(64),
+      onBoundary: async (current) => {
+        if (current !== "after_record_write") return;
+        boundaryCalls += 1;
+        const directory = join(fixture.runRoot, "completion-claim");
+        const claimFile = (await readdir(directory)).find(
+          (name) => name.endsWith(".json") && !name.endsWith(".meta.json")
+        );
+        if (claimFile === undefined) throw new Error("claim write is missing");
+        await writeFile(join(directory, claimFile), "not json\n", "utf8");
+      }
+    } as Parameters<typeof storeCompletionClaim>[0] & {
+      onBoundary: (
+        current:
+          | "before_storage_validation"
+          | "after_claim_write"
+          | "after_record_write"
+          | "after_storage_validation"
+      ) => Promise<void>;
+    });
+
+    expect(boundaryCalls).toBe(1);
+    expect(result).toMatchObject({ status: "failed", mutationPerformed: true });
+  }, 45_000);
+
   it("stores a confirmed candidate-bound pair with deterministic non-proof metadata", async () => {
     const fixture = await completionCandidate("run_completion_claim_store");
     const [loopId] = await readdir(join(fixture.runRoot, "repair-control"));

@@ -54,8 +54,8 @@ Implemented controls include `/np status`, `/np send task`, `/np send repair`, `
 The supervisor owns only the direct child and uses a line-oriented, pipe-based interface. Full
 terminal/PTY behavior and detached workspace-mutating descendants are unsupported.
 
-The repair-control runtime does not execute intents by itself. Explicit Supervisor controls may execute one exact intent through `/np execute`; `/np run` coordinates only the existing bounded operations and generation commits.
-Restoration validates repair-result, reconciliation, and completion-claim records as non-proof process state. `/np status` uses read-only durable projection refresh.
+The repair-control runtime does not execute intents by itself. Typed Supervisor controls may execute one exact intent through `/np execute`; `/np run` coordinates only the existing bounded operations and generation commits.
+Restoration validates repair-result, reconciliation, and completion-claim records as non-proof process state. Each projection builds one canonical durable snapshot: it restores repair-control once, loads completion records once, and derives readiness and current completion claim from the same restored history. Current-claim selection is pure and performs no file access. `/np status` uses read-only durable projection refresh.
 Run-mutating controls use run-mutation finalization, which preserves approved live safety state and rebuilds the canonical durable projection once.
 
 ## Supervisor process records

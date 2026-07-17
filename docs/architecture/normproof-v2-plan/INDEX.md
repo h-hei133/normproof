@@ -1,6 +1,6 @@
 # NormProof v2 Planning Package
 
-This package supersedes the earlier v2 planning package. It keeps the same product decision, but removes excessive detail, non-English planning text, and the long version line.
+This index defines the active v2 planning package and its current implementation boundary.
 
 ## Product decision
 
@@ -15,16 +15,14 @@ It should wrap a terminal agent session, preserve the agent's normal interaction
 3. `03-terminal-agent-supervisor.md` — how `np attach <agent-cli>` should work.
 4. `04-checkpoint-gate.md` — checkpoint, gate, stale detection, and proof-boundary rules.
 5. `05-json-protocol-and-artifacts.md` — agent-facing JSON and stored files.
-6. `06-development-plan.md` — compact established product line and next capability.
+6. `06-development-plan.md` — current implementation line and remaining boundary.
 7. `07-boundaries-and-decisions.md` — rules that protect the proof kernel and project structure.
 
-## Replacement intent
+## Current implementation line
 
-The previous package spread one direction across many documents and a long version line. This
-package keeps the stable product decision and points implementation status to
-`06-development-plan.md`, the current implementation map, and the runbook. The completed line is
-the terminal supervisor with checkpoint, bounded verification, gate evaluation, repair storage,
-explicit task and repair delivery, repair result intake, single reconciliation, bounded repair
-control, manual generation-bound advancement, and deterministic intent fulfilment and execution
-readiness. Controlled execution is next; automatic advancement and final proof remain outside the
-current boundary.
+The terminal supervisor implements checkpoint, bounded verification, gate evaluation, repair
+storage, explicit task and repair delivery, repair result intake, single reconciliation, bounded
+repair control, manual generation-bound advancement, deterministic readiness, controlled
+execution, and automatic bounded repair advancement. Controlled execution and automatic bounded
+repair advancement are implemented. Evidence admission, proof evaluation, verdict, ledger, final
+proof summary, and the public stable entry remain outside the current boundary.

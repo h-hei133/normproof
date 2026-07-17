@@ -75,12 +75,12 @@ describe("unknown delivery child-input quarantine", () => {
 
   it("handleControlCommand still allows status and exit while quarantined", async () => {
     const quarantined = quarantineChildInput(markAttached(createSession({ agentCommand: ["echo"] })));
-    const status = await handleControlCommand(quarantined, { operation: "status" });
+    const status = await handleControlCommand(quarantined, { operation: "status", output: "completed" });
     expect(status.messages[0]).toContain("childInputQuarantined=true");
     expect(status.messages[0]).toContain("repairControlReadinessKind=none");
     expect(status.shouldStopInput).toBe(false);
 
-    const exit = await handleControlCommand(quarantined, { operation: "exit" });
+    const exit = await handleControlCommand(quarantined, { operation: "exit", output: "completed" });
     expect(exit.shouldStopInput).toBe(true);
     expect(exit.session.status).toBe("exiting");
   });
@@ -242,7 +242,7 @@ describe("unknown delivery child-input quarantine", () => {
       {
         operation: "send",
         packetType: "task",
-        result: {
+        output: "completed", result: {
           status: "failed",
           reason: "write_outcome_unknown",
           message: "child input write outcome is unknown",
@@ -264,7 +264,7 @@ describe("unknown delivery child-input quarantine", () => {
 
     const status = await handleControlCommand(
       invalid.session,
-      { operation: "status" }
+      { operation: "status", output: "completed" }
     );
     expect(status.messages[0]).toContain("childInputQuarantined=true");
     expect(status.messages[0]).toContain("durableStateValid=false");

@@ -50,7 +50,7 @@ export type ControlCommandResult = {
 };
 
 function deliveryOutcome(
-  result: NonNullable<Extract<ControlActionResult, { operation: "send" }>["result"]>
+  result: Extract<ControlActionResult, { operation: "send"; output: "completed" }>["result"]
 ): OperationOutcome {
   if (result.status === "ok") return "succeeded";
   if (result.delivery?.deliveryStatus === "unknown") return "unknown";
@@ -207,8 +207,8 @@ export async function handleControlCommand(
       return response(next, renderStatus(next));
     }
     case "checkpoint": {
+      if (action.output === "missing") return response(session, renderControlError("checkpoint_not_configured"));
       const result = action.result;
-      if (!result) return response(session, renderControlError("checkpoint_not_configured"));
       if (result.status === "ok") {
         return finalizeRunMutation({
           session,
@@ -223,8 +223,8 @@ export async function handleControlCommand(
       if (!action.verificationConfigured) {
         return response(session, renderControlError("verification_not_configured"));
       }
+      if (action.output === "missing") return response(session, renderControlError("verification_result_missing"));
       const result = action.result;
-      if (!result) return response(session, renderControlError("verification_result_missing"));
       if (result.status === "ok") {
         return finalizeRunMutation({
           session,
@@ -239,8 +239,8 @@ export async function handleControlCommand(
       if (!action.verificationConfigured) {
         return response(session, renderControlError("verification_not_configured"));
       }
+      if (action.output === "missing") return response(session, renderControlError("gate_result_missing"));
       const result = action.result;
-      if (!result) return response(session, renderControlError("gate_result_missing"));
       if (result.status === "ok") {
         return finalizeRunMutation({
           session,
@@ -252,8 +252,8 @@ export async function handleControlCommand(
       return finalizeRunMutation({ session, applyLocal: null, operationMessage: renderGateResult(result), operationOutcome: "failed" });
     }
     case "repair": {
+      if (action.output === "missing") return response(session, renderControlError("repair_result_missing"));
       const result = action.result;
-      if (!result) return response(session, renderControlError("repair_result_missing"));
       if (result.status === "ok") {
         return finalizeRunMutation({
           session,
@@ -265,8 +265,8 @@ export async function handleControlCommand(
       return finalizeRunMutation({ session, applyLocal: null, operationMessage: renderRepairResult(result), operationOutcome: "failed" });
     }
     case "intake_completion": {
+      if (action.output === "missing") return response(session, renderControlError("completion_claim_result_missing"));
       const result = action.result;
-      if (!result) return response(session, renderControlError("completion_claim_result_missing"));
       return finalizeRunMutation({
         session,
         applyLocal: null,
@@ -280,8 +280,8 @@ export async function handleControlCommand(
       });
     }
     case "intake_repair": {
+      if (action.output === "missing") return response(session, renderControlError("repair_intake_result_missing"));
       const result = action.result;
-      if (!result) return response(session, renderControlError("repair_intake_result_missing"));
       if (result.status === "ok") {
         return finalizeRunMutation({
           session,
@@ -296,10 +296,10 @@ export async function handleControlCommand(
       return finalizeRunMutation({ session, applyLocal: null, operationMessage: renderRepairIntakeResult(result), operationOutcome: "failed" });
     }
     case "reconcile_repair": {
-      const result = action.result;
-      if (!result) {
+      if (action.output === "missing") {
         return response(session, renderControlError("repair_reconciliation_result_missing"));
       }
+      const result = action.result;
       if (result.status === "ok") {
         return finalizeRunMutation({
           session,
@@ -344,8 +344,8 @@ export async function handleControlCommand(
       });
     }
     case "send": {
+      if (action.output === "missing") return response(session, renderControlError("delivery_result_missing"));
       const result = action.result;
-      if (!result) return response(session, renderControlError("delivery_result_missing"));
       if (result.delivery !== undefined) {
         return finalizeRunMutation({
           session,
@@ -362,10 +362,10 @@ export async function handleControlCommand(
       });
     }
     case "execute": {
-      const execution = action.result;
-      if (!execution) {
+      if (action.output === "missing") {
         return response(session, renderControlError("controlled_execution_result_missing"));
       }
+      const execution = action.result;
       let applyLocal: ((current: SupervisorSession) => SupervisorSession) | null = null;
       if (execution.sessionUpdate?.kind === "repair") {
         const repairPacketId = execution.sessionUpdate.repairPacketId;
@@ -405,8 +405,8 @@ export async function handleControlCommand(
       });
     }
     case "run": {
+      if (action.output === "missing") return response(session, renderControlError("bounded_advancement_result_missing"));
       const driver = action.result;
-      if (!driver) return response(session, renderControlError("bounded_advancement_result_missing"));
       const message = renderRepairControlDriverResult(driver.result);
       if (driver.result.stopReason === "command_invalid") return response(session, message);
       const applyLocal = driver.sessionUpdate === undefined
@@ -425,8 +425,8 @@ export async function handleControlCommand(
     case "next":
     case "approve":
     case "stop": {
+      if (action.output === "missing") return response(session, renderControlError("repair_control_result_missing"));
       const result = action.result;
-      if (!result) return response(session, renderControlError("repair_control_result_missing"));
       return finalizeRunMutation({
         session,
         applyLocal: null,

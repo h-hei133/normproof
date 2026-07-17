@@ -44,10 +44,6 @@ const committed = {
   finalizationAllowed: false as const
 };
 
-function control(...args: string[]) {
-  return { kind: "control" as const, command: "/np", args, raw: ["/np", ...args].join(" ") };
-}
-
 describe("repair control supervisor action", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -65,7 +61,7 @@ describe("repair control supervisor action", () => {
     for (const [name, operation, expectedInput] of cases) {
       vi.clearAllMocks();
       const result = await executeRepairControlAction({
-        control: control(name),
+        operation: { kind: name },
         runRoot: "/run",
         runId: "run_action",
         policy
@@ -77,32 +73,9 @@ describe("repair control supervisor action", () => {
     }
   });
 
-  it("rejects additional arguments and ignores a missing action before runtime", async () => {
-    for (const name of ["start", "next", "approve", "stop"] as const) {
-      const result = await executeRepairControlAction({
-        control: control(name, "extra"),
-        runRoot: "/run",
-        runId: "run_action",
-        policy
-      });
-      expect(result).toMatchObject({
-        operation: name,
-        result: { status: "failed", reason: "repair_control_command_invalid", durableMutation: "not_committed" },
-        executionPerformed: false
-      });
-    }
-    expect(await executeRepairControlAction({
-      control: control(),
-      runRoot: "/run",
-      runId: "run_action",
-      policy
-    })).toBeUndefined();
-    expect(Object.values(operations).every((operation) => operation.mock.calls.length === 0)).toBe(true);
-  });
-
   it("returns a bounded failure without mutation when start has no configured policy", async () => {
     const result = await executeRepairControlAction({
-      control: control("start"),
+      operation: { kind: "start" },
       runRoot: "/run",
       runId: "run_action"
     });
@@ -130,7 +103,7 @@ describe("repair control supervisor action", () => {
     }));
     const results = await executeControlAction(session, { kind: "next" }, {});
     expect(results.operation).toBe("next");
-    if (results.operation !== "next") return;
+    if (results.operation !== "next" || results.output !== "completed") return;
     expect(results.result).toMatchObject({
       operation: "next",
       result: { status: "committed" }

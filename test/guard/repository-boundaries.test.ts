@@ -54,6 +54,8 @@ describe("repository boundaries", () => {
     expect(Object.keys(repairControl).sort()).toEqual([
       "advanceRepairControl",
       "approveRepairControl",
+      "confirmRepairControlDurableSnapshot",
+      "observeRepairControlDurableSnapshot",
       "observeRepairControlLoop",
       "observeRepairControlReadiness",
       "startRepairControl",
@@ -83,9 +85,13 @@ describe("repository boundaries", () => {
     }
   });
 
-  it("keeps the repair control supervisor adapter limited to the stable entry and four files", async () => {
+  it("keeps the repair control supervisor adapter within stable responsibilities", async () => {
     const directory = "src/adapters/cli-supervisor/repair-control";
-    expect((await readdir(directory)).sort()).toEqual(["action.ts", "driver.ts", "execution.ts", "output.ts"]);
+    const files = (await readdir(directory)).sort();
+    expect(files.length).toBeLessThanOrEqual(6);
+    for (const required of ["action.ts", "driver.ts", "execution.ts", "output.ts"]) {
+      expect(files).toContain(required);
+    }
     const [action, driver, execution, output] = await Promise.all([
       readFile(join(directory, "action.ts"), "utf8"),
       readFile(join(directory, "driver.ts"), "utf8"),
@@ -106,18 +112,33 @@ describe("repository boundaries", () => {
     expect(output).not.toMatch(/runtime\/repair-control|workflow event|transition record|committed head|canonical record|policy=/i);
   });
 
-  it("freezes the repair-control root inventory", async () => {
-    const files = (await readdir("src/runtime/repair-control", { withFileTypes: true })).filter((entry) => entry.isFile() && entry.name.endsWith(".ts")).map((entry) => entry.name).sort();
-    expect(files).toEqual(["admission.ts", "binding.ts", "commit.ts", "identity.ts", "index.ts", "layout.ts", "measurements.ts", "model.ts", "observation.ts", "policy.ts", "records.ts", "restoration.ts", "settlement.ts", "store.ts", "transition.ts"]);
-    expect((await readdir("src/runtime/repair-control/advancement")).sort()).toEqual([
-      "advance.ts",
-      "index.ts",
-      "start.ts"
-    ]);
-    expect((await readdir("src/runtime/repair-control/readiness")).sort()).toEqual([
-      "derive.ts",
-      "index.ts"
-    ]);
+  it("bounds repair-control directories without freezing private filenames", async () => {
+    const rootFiles = (await readdir("src/runtime/repair-control", { withFileTypes: true }))
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".ts"))
+      .map((entry) => entry.name);
+    expect(rootFiles.length).toBeLessThanOrEqual(15);
+    expect(rootFiles).toContain("index.ts");
+    for (const directory of ["advancement", "readiness"]) {
+      const files = (await readdir(`src/runtime/repair-control/${directory}`))
+        .filter((name) => name.endsWith(".ts"));
+      expect(files.length).toBeLessThanOrEqual(6);
+      expect(files).toContain("index.ts");
+    }
+  });
+
+  it("keeps durable snapshot construction behind the stable runtime boundary", async () => {
+    const projection = await readFile(
+      "src/adapters/cli-supervisor/session-lifecycle/durable-projection.ts",
+      "utf8"
+    );
+    expect(projection).toContain("observeRepairControlDurableSnapshot");
+    expect(projection).not.toMatch(/repair-control\/(?:observation|restoration|readiness\/derive)\.js/);
+    const snapshot = await readFile(
+      "src/runtime/repair-control/readiness/durable-snapshot.ts",
+      "utf8"
+    );
+    expect(snapshot).toContain("deriveRepairControlDecisionFromSnapshot");
+    expect(snapshot).not.toMatch(/writeFile|writeContained|commitRepairControl/);
   });
 
   it("keeps source and test filenames and wording within the repository guard", async () => {

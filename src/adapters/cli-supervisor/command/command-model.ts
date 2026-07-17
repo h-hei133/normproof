@@ -157,23 +157,3 @@ export function parseSupervisorOperation(control: ControlInputClass): Supervisor
       return rejected(control, "unknown");
   }
 }
-
-export function operationControlInput(operation: SupervisorOperation): ControlInputClass {
-  const args = (() => {
-    switch (operation.kind) {
-      case "verify":
-        return ["verify", operation.commandId];
-      case "send":
-        return ["send", operation.packetType];
-      case "intake_repair":
-        return ["intake", "repair", operation.deliveryId, operation.resultFile];
-      case "intake_completion":
-        return ["intake", "completion", operation.claimFile];
-      case "reconcile_repair":
-        return ["reconcile", "repair", operation.resultRecordId];
-      default:
-        return [operation.kind];
-    }
-  })();
-  return { kind: "control", command: "/np", args, raw: ["/np", ...args].join(" ") };
-}

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 const paths = {
   readme: "README.md",
   structure: "STRUCTURE.md",
+  index: "docs/architecture/normproof-v2-plan/INDEX.md",
   systemMap: "docs/architecture/current-implementation-system-map.md",
   product: "docs/architecture/normproof-v2-plan/01-product-definition.md",
   supervisor: "docs/architecture/normproof-v2-plan/03-terminal-agent-supervisor.md",
@@ -25,6 +26,12 @@ describe("current Supervisor capability consistency", () => {
     expect(docs.structure).toContain("typed Supervisor operation");
     expect(docs.structure).toContain("structured-input/file-reader.ts");
     expect(docs.structure).toContain("protocol-specific validation");
+    expect(docs.structure).toContain("current internal Supervisor entry");
+    expect(docs.structure).toContain("future stable command direction");
+    expect(docs.index).toMatch(
+      /Controlled execution and automatic bounded\s+repair advancement are implemented/
+    );
+    expect(docs.index).not.toContain("Controlled execution is next");
 
     for (const text of [docs.readme, docs.systemMap, docs.product, docs.supervisor, docs.plan, docs.runbook]) {
       expect(text).toContain("current internal entry");
@@ -39,6 +46,13 @@ describe("current Supervisor capability consistency", () => {
       expect(text).toMatch(/repair-result,\s+reconciliation, and\s+completion-claim records/);
       expect(text).toMatch(/read-only\s+durable\s+projection\s+refresh/);
       expect(text).toContain("run-mutation finalization");
+      expect(text).toContain("canonical durable snapshot");
+      expect(text).toMatch(/readiness and current completion\s+claim/);
+      expect(text).not.toMatch(/\bintents are not executed\b/i);
     }
+
+    expect(docs.runbook).toContain(
+      "repair-result, reconciliation, and completion-claim records during restoration"
+    );
   });
 });

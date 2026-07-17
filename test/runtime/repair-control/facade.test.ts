@@ -30,6 +30,8 @@ describe("repair control stable facade", () => {
     expect(Object.keys(repairControl).sort()).toEqual([
       "advanceRepairControl",
       "approveRepairControl",
+      "confirmRepairControlDurableSnapshot",
+      "observeRepairControlDurableSnapshot",
       "observeRepairControlLoop",
       "observeRepairControlReadiness",
       "startRepairControl",

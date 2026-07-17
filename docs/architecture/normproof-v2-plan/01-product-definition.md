@@ -64,11 +64,14 @@ Repair result intake and single reconciliation are implemented process-record ca
 Manual generation-bound Supervisor advancement is implemented. Each manual command commits at most one
 generation. Readiness intents remain process guidance.
 
-The repair-control runtime does not execute intents by itself. Explicit Supervisor controls may
+The repair-control runtime does not execute intents by itself. Typed Supervisor controls may
 execute one exact intent through `/np execute`. Restoration validates repair-result,
-reconciliation, and completion-claim records as non-proof process state. Status uses read-only
-durable projection refresh, while run-mutating controls use run-mutation finalization and rebuild
-the canonical durable projection once.
+reconciliation, and completion-claim records as non-proof process state. Each projection builds one
+canonical durable snapshot: it restores repair-control once, loads completion records once, and
+derives readiness and current completion claim from the same restored history. Current-claim
+selection is pure and performs no file access. Status uses read-only durable projection refresh,
+while run-mutating controls use run-mutation finalization and rebuild the canonical durable
+projection once.
 
 Deterministic intent fulfilment and execution readiness are implemented as a read-only projection
 from the canonical decision shared with advancement. Canonical action records and the next

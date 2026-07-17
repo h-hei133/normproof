@@ -93,7 +93,7 @@ describe("cli-supervisor session state", () => {
       })
     );
 
-    const status = await handleControlCommand(session, { operation: "status" });
+    const status = await handleControlCommand(session, { operation: "status", output: "completed" });
     expect(status.forwardToAgent).toBe(false);
     expect(status.messages.join("\n")).toContain("status=attached");
     expect(status.messages.join("\n")).toContain("proofArtifactsWritten=false");
@@ -101,7 +101,7 @@ describe("cli-supervisor session state", () => {
 
     const checkpoint = await handleControlCommand(session, {
       operation: "checkpoint",
-      result: {
+      output: "completed", result: {
         status: "ok",
         proofEvidence: false,
         proofTruth: false,
@@ -151,7 +151,7 @@ describe("cli-supervisor session state", () => {
     expect(checkpoint.session.checkpointCount).toBe(1);
     session = checkpoint.session;
 
-    const exit = await handleControlCommand(session, { operation: "exit" });
+    const exit = await handleControlCommand(session, { operation: "exit", output: "completed" });
     expect(exit.forwardToAgent).toBe(false);
     expect(exit.shouldStopInput).toBe(true);
     expect(exit.session.status).toBe("exiting");
@@ -177,7 +177,8 @@ describe("cli-supervisor session state", () => {
 
     const missingConfig = await handleControlCommand(session, {
       operation: "gate",
-      verificationConfigured: false
+      verificationConfigured: false,
+      output: "completed"
     });
     expect(missingConfig.forwardToAgent).toBe(false);
     expect(missingConfig.messages.join("\n")).toMatch(/verification configuration is not configured/);

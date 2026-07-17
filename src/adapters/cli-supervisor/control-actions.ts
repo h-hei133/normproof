@@ -27,10 +27,7 @@ import {
   storeCompletionClaim,
   type CompletionClaimIntakeResult
 } from "../../runtime/agent-completion/index.js";
-import {
-  operationControlInput,
-  type SupervisorOperation
-} from "./command/command-model.js";
+import type { SupervisorOperation } from "./command/command-model.js";
 import type { SupervisorSession } from "./session.js";
 import { sendPacketToChild, type PacketSendResult } from "./packet-delivery/send.js";
 import {
@@ -41,7 +38,8 @@ import { readRepairResultFile } from "./repair-result/file-reader.js";
 import { readCompletionClaimFile } from "./completion-claim/file-reader.js";
 import {
   executeRepairControlAction,
-  type RepairControlActionResult
+  type RepairControlActionResult,
+  type RepairControlOperation
 } from "./repair-control/action.js";
 import type { RepairControlPolicy } from "../../runtime/repair-control/index.js";
 import {
@@ -76,25 +74,62 @@ export type ControlActionOptions = {
   writeDeadlineMs?: number;
 };
 
+type ManualRepairControlActionResult = {
+  [Operation in RepairControlOperation]: { operation: Operation } & (
+    | {
+        output: "completed";
+        result: Extract<RepairControlActionResult, { operation: Operation }>;
+      }
+    | { output: "missing" }
+  )
+}[RepairControlOperation];
+
 export type ControlActionResult =
-  | { operation: "status" }
-  | { operation: "checkpoint"; result?: CreateStoredCheckpointResult }
-  | { operation: "verify"; verificationConfigured: false }
-  | { operation: "verify"; verificationConfigured: true; result?: RunVerificationResult }
-  | { operation: "gate"; verificationConfigured: false }
-  | { operation: "gate"; verificationConfigured: true; result?: StoreGateResultResult }
-  | { operation: "repair"; result?: StoreRepairPacketResult }
-  | { operation: "send"; packetType: "task" | "repair"; result?: PacketSendResult }
-  | { operation: "intake_repair"; result?: StoreRepairResultResult }
-  | { operation: "intake_completion"; result?: CompletionClaimIntakeResult }
-  | { operation: "reconcile_repair"; result?: ReconcileRepairResult }
-  | {
-      operation: "start" | "next" | "approve" | "stop";
-      result?: RepairControlActionResult;
-    }
-  | { operation: "execute"; result?: RepairControlIntentExecution }
-  | { operation: "run"; result?: RepairControlDriverExecution }
-  | { operation: "exit" };
+  | { operation: "status"; output: "completed" | "missing" }
+  | ({ operation: "checkpoint" } & (
+      | { output: "completed"; result: CreateStoredCheckpointResult }
+      | { output: "missing" }
+    ))
+  | { operation: "verify"; verificationConfigured: false; output: "completed" | "missing" }
+  | ({ operation: "verify"; verificationConfigured: true } & (
+      | { output: "completed"; result: RunVerificationResult }
+      | { output: "missing" }
+    ))
+  | { operation: "gate"; verificationConfigured: false; output: "completed" | "missing" }
+  | ({ operation: "gate"; verificationConfigured: true } & (
+      | { output: "completed"; result: StoreGateResultResult }
+      | { output: "missing" }
+    ))
+  | ({ operation: "repair" } & (
+      | { output: "completed"; result: StoreRepairPacketResult }
+      | { output: "missing" }
+    ))
+  | ({ operation: "send"; packetType: "task" | "repair" } & (
+      | { output: "completed"; result: PacketSendResult }
+      | { output: "missing" }
+    ))
+  | ({ operation: "intake_repair" } & (
+      | { output: "completed"; result: StoreRepairResultResult }
+      | { output: "missing" }
+    ))
+  | ({ operation: "intake_completion" } & (
+      | { output: "completed"; result: CompletionClaimIntakeResult }
+      | { output: "missing" }
+    ))
+  | ({ operation: "reconcile_repair" } & (
+      | { output: "completed"; result: ReconcileRepairResult }
+      | { output: "missing" }
+    ))
+  | ManualRepairControlActionResult
+  | ({ operation: "execute" } & (
+      | { output: "completed"; result: RepairControlIntentExecution }
+      | { output: "missing" }
+    ))
+  | ({ operation: "run" } & (
+      | { output: "completed"; result: RepairControlDriverExecution }
+      | { output: "missing" }
+    ))
+  | { operation: "exit"; output: "completed" | "missing" };
 
 export async function executeControlAction(
   session: SupervisorSession,
@@ -113,24 +148,33 @@ export async function executeControlAction(
 
   switch (operation.kind) {
     case "status":
-      return { operation: "status" };
+      return { operation: "status", output: "completed" };
     case "exit":
-      return { operation: "exit" };
+      return { operation: "exit", output: "completed" };
     case "start":
     case "next":
     case "approve":
     case "stop": {
       const result = await executeRepairControlAction({
-        control: operationControlInput(operation),
+        operation,
         runRoot: repairControlRunRoot,
         runId: session.runId,
         policy: options.repairControlPolicy
       });
-      return { operation: operation.kind, ...(result === undefined ? {} : { result }) };
+      switch (result.operation) {
+        case "start":
+          return { operation: "start", output: "completed", result };
+        case "next":
+          return { operation: "next", output: "completed", result };
+        case "approve":
+          return { operation: "approve", output: "completed", result };
+        case "stop":
+          return { operation: "stop", output: "completed", result };
+      }
     }
     case "execute": {
       const result = await executeRepairControlIntent({
-        control: operationControlInput(operation),
+        operation,
         runRoot: repairControlRunRoot,
         runId: session.runId,
         workspaceRoot: workspaceRoot ?? null,
@@ -144,11 +188,11 @@ export async function executeControlAction(
         childInputAvailable: options.childInputAvailable ?? false,
         writeDeadlineMs: options.writeDeadlineMs
       });
-      return { operation: "execute", ...(result === undefined ? {} : { result }) };
+      return { operation: "execute", output: "completed", result };
     }
     case "run": {
       const result = await runRepairControlDriver({
-        control: operationControlInput(operation),
+        operation,
         runRoot: repairControlRunRoot,
         runId: session.runId,
         workspaceRoot: workspaceRoot ?? null,
@@ -162,7 +206,7 @@ export async function executeControlAction(
         childInputAvailable: options.childInputAvailable ?? false,
         writeDeadlineMs: options.writeDeadlineMs
       });
-      return { operation: "run", result };
+      return { operation: "run", output: "completed", result };
     }
     case "checkpoint": {
       let result: CreateStoredCheckpointResult;
@@ -190,11 +234,11 @@ export async function executeControlAction(
           kind: "turn_end"
         });
       }
-      return { operation: "checkpoint", result };
+      return { operation: "checkpoint", output: "completed", result };
     }
     case "verify": {
       if (!verificationConfigured) {
-        return { operation: "verify", verificationConfigured: false };
+        return { operation: "verify", verificationConfigured: false, output: "completed" };
       }
       const resolved = resolveVerificationAlias(
         operation.commandId,
@@ -204,6 +248,7 @@ export async function executeControlAction(
         return {
           operation: "verify",
           verificationConfigured: true,
+          output: "completed",
           result: {
             status: "failed",
             reason: resolved.reason,
@@ -217,6 +262,7 @@ export async function executeControlAction(
         return {
           operation: "verify",
           verificationConfigured: true,
+          output: "completed",
           result: await runAndStoreVerification({
             runId: session.runId,
             workspaceRoot,
@@ -233,6 +279,7 @@ export async function executeControlAction(
         return {
           operation: "verify",
           verificationConfigured: true,
+          output: "completed",
           result: {
             status: "failed",
             reason: "workspace_root_missing",
@@ -245,6 +292,7 @@ export async function executeControlAction(
         return {
           operation: "verify",
           verificationConfigured: true,
+          output: "completed",
           result: {
             status: "failed",
             reason: "task_manifest_hash_missing",
@@ -253,10 +301,10 @@ export async function executeControlAction(
           }
         };
       }
-      return { operation: "verify", verificationConfigured: true };
+      return { operation: "verify", verificationConfigured: true, output: "missing" };
     }
     case "gate": {
-      if (!verificationConfigured) return { operation: "gate", verificationConfigured: false };
+      if (!verificationConfigured) return { operation: "gate", verificationConfigured: false, output: "completed" };
       let result: StoreGateResultResult;
       if (!workspaceRoot || !runRoot || !options.verification) {
         result = {
@@ -281,7 +329,7 @@ export async function executeControlAction(
           workspaceRoot
         });
       }
-      return { operation: "gate", verificationConfigured: true, result };
+      return { operation: "gate", verificationConfigured: true, output: "completed", result };
     }
     case "repair": {
       let result: StoreRepairPacketResult;
@@ -299,7 +347,7 @@ export async function executeControlAction(
           workspaceRoot
         });
       }
-      return { operation: "repair", result };
+      return { operation: "repair", output: "completed", result };
     }
     case "intake_completion": {
       let result: CompletionClaimIntakeResult;
@@ -339,7 +387,7 @@ export async function executeControlAction(
               finalizationAllowed: false
             };
       }
-      return { operation: "intake_completion", result };
+      return { operation: "intake_completion", output: "completed", result };
     }
     case "intake_repair": {
       let result: StoreRepairResultResult;
@@ -372,7 +420,7 @@ export async function executeControlAction(
               sourceFileHash: source.sourceFileHash
             });
       }
-      return { operation: "intake_repair", result };
+      return { operation: "intake_repair", output: "completed", result };
     }
     case "reconcile_repair": {
       let result: ReconcileRepairResult;
@@ -396,7 +444,7 @@ export async function executeControlAction(
           requiredEvidenceIds: options.verification.requiredEvidenceIds
         });
       }
-      return { operation: "reconcile_repair", result };
+      return { operation: "reconcile_repair", output: "completed", result };
     }
     case "send": {
       let result: PacketSendResult;
@@ -421,7 +469,7 @@ export async function executeControlAction(
           writeDeadlineMs: options.writeDeadlineMs
         });
       }
-      return { operation: "send", packetType: operation.packetType, result };
+      return { operation: "send", packetType: operation.packetType, output: "completed", result };
     }
   }
 }

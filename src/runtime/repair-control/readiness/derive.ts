@@ -23,6 +23,83 @@ import { isTerminalRepairControlState } from "../transition.js";
 
 type Restored = Awaited<ReturnType<typeof restoreRepairControlLoop>> & { status: "ok" };
 
+type RepairRecords = Awaited<ReturnType<typeof loadStoredRepairRecords>>;
+type DeliveryRecords = Awaited<ReturnType<typeof loadBoundDeliveryRecords>>;
+type RepairResultRecords = Awaited<ReturnType<typeof loadBoundRepairResultRecords>>;
+type ReconciliationRecords = Awaited<ReturnType<typeof loadBoundReconciliationRecords>>;
+type ReconciliationForResult = Awaited<ReturnType<typeof loadBoundReconciliationForResult>>;
+type VerificationRecords = Awaited<ReturnType<typeof loadStoredVerificationResults>>;
+type TrustedGateDecision = Awaited<ReturnType<typeof deriveTrustedGateDecision>>;
+
+export type RepairControlReadinessRecordSnapshot = {
+  repairs: RepairRecords;
+  deliveries: DeliveryRecords;
+  repairResults: RepairResultRecords;
+  reconciliations: ReconciliationRecords;
+  verification: VerificationRecords;
+  trustedGates: ReadonlyMap<string, TrustedGateDecision>;
+};
+
+type CanonicalRecordSource = {
+  repairs: () => Promise<RepairRecords>;
+  deliveries: (options?: Parameters<typeof loadBoundDeliveryRecords>[2]) => Promise<DeliveryRecords>;
+  repairResults: () => Promise<RepairResultRecords>;
+  reconciliations: () => Promise<ReconciliationRecords>;
+  reconciliationForResult: (resultRecordId: string) => Promise<ReconciliationForResult>;
+  verification: () => Promise<VerificationRecords>;
+  trustedGate: (gateId: string) => Promise<TrustedGateDecision>;
+};
+
+function filesystemSource(input: RepairControlOperationInput): CanonicalRecordSource {
+  return {
+    repairs: () => loadStoredRepairRecords(input.runRoot, input.runId),
+    deliveries: (options) => loadBoundDeliveryRecords(input.runRoot, input.runId, options),
+    repairResults: () => loadBoundRepairResultRecords(input.runRoot, input.runId),
+    reconciliations: () => loadBoundReconciliationRecords(input.runRoot, input.runId),
+    reconciliationForResult: (resultRecordId) => loadBoundReconciliationForResult({
+      runRoot: input.runRoot,
+      runId: input.runId,
+      resultRecordId
+    }),
+    verification: () => loadStoredVerificationResults(input.runRoot, input.runId, {
+      pointerValidation: "metadata"
+    }),
+    trustedGate: (gateId) => deriveTrustedGateDecision({
+      runRoot: input.runRoot,
+      runId: input.runId,
+      gateId
+    })
+  };
+}
+
+function snapshotSource(snapshot: RepairControlReadinessRecordSnapshot): CanonicalRecordSource {
+  return {
+    repairs: async () => snapshot.repairs,
+    deliveries: async () => snapshot.deliveries,
+    repairResults: async () => snapshot.repairResults,
+    reconciliations: async () => snapshot.reconciliations,
+    reconciliationForResult: async (resultRecordId) => {
+      if (snapshot.reconciliations.status !== "ok") return snapshot.reconciliations;
+      const matches = snapshot.reconciliations.records.filter(
+        (entry) => entry.record.resultRecordId === resultRecordId
+      );
+      if (matches.length === 0) return { status: "missing" };
+      if (matches.length === 1) return { status: "ok", bound: matches[0]! };
+      return {
+        status: "failed",
+        reason: "reconciliation_binding_ambiguous",
+        message: "multiple canonical reconciliations bind to one repair result"
+      };
+    },
+    verification: async () => snapshot.verification,
+    trustedGate: async (gateId) => snapshot.trustedGates.get(gateId) ?? {
+      status: "failed",
+      reason: "gate_missing",
+      message: "trusted Gate decision is missing from the canonical snapshot"
+    }
+  };
+}
+
 export type RepairControlRequiredCanonicalIdentity =
   | { kind: "repair_packet"; gateId: string }
   | { kind: "repair_delivery"; repairPacketId: string; deliveryId?: string }
@@ -130,7 +207,12 @@ async function confirmSnapshot(
 ): Promise<RepairControlCanonicalDecision> {
   if (decision.restored === null) return decision;
   await onBoundary?.("after_candidate");
-  const repeated = await deriveCurrentDecision(input, decision.restored, decision.operationTime);
+  const repeated = await deriveCurrentDecision(
+    input,
+    decision.restored,
+    decision.operationTime,
+    filesystemSource(input)
+  );
   if (!sameCandidate(decision, repeated)) {
     return failed(
       decision.operationTime,
@@ -217,7 +299,8 @@ function pendingDecision(input: {
 async function deriveFromCanonicalRecords(
   input: RepairControlOperationInput,
   restored: Restored,
-  operationTime: string
+  operationTime: string,
+  source: CanonicalRecordSource
 ): Promise<RepairControlCanonicalDecision> {
   const current = restored.restored;
   const state = current.state;
@@ -246,7 +329,7 @@ async function deriveFromCanonicalRecords(
         "request_approval"
       );
     }
-    const repairs = await loadStoredRepairRecords(input.runRoot, input.runId);
+    const repairs = await source.repairs();
     if (repairs.status !== "ok") return failed(operationTime, repairs.reason, repairs.message, restored);
     const historicalGateIds = new Set(current.rounds.flatMap((round) =>
       round.roundStorageId === state.roundStorageId ? [] : [round.sourceGateId]
@@ -292,7 +375,7 @@ async function deriveFromCanonicalRecords(
     );
   }
   if (state.kind === "delivery_ready") {
-    const deliveries = await loadBoundDeliveryRecords(input.runRoot, input.runId, {
+    const deliveries = await source.deliveries({
       partiallyPersistedRepairPacketId: state.repairPacketId
     });
     if (deliveries.status !== "ok") return failed(operationTime, deliveries.reason, deliveries.message, restored);
@@ -372,7 +455,7 @@ async function deriveFromCanonicalRecords(
         restored
       );
     }
-    const results = await loadBoundRepairResultRecords(input.runRoot, input.runId);
+    const results = await source.repairResults();
     if (results.status !== "ok") return failed(operationTime, results.reason, results.message, restored);
     const historicalRepairRoundIds = new Set(current.rounds.flatMap((entry) =>
       entry.roundStorageId === state.roundStorageId || entry.repairRoundId === null
@@ -427,7 +510,7 @@ async function deriveFromCanonicalRecords(
     );
   }
   if (state.kind === "reconciliation_required") {
-    const reconciliations = await loadBoundReconciliationRecords(input.runRoot, input.runId);
+    const reconciliations = await source.reconciliations();
     if (reconciliations.status !== "ok") {
       return failed(operationTime, reconciliations.reason, reconciliations.message, restored);
     }
@@ -448,7 +531,7 @@ async function deriveFromCanonicalRecords(
         restored
       );
     }
-    const results = await loadBoundRepairResultRecords(input.runRoot, input.runId);
+    const results = await source.repairResults();
     if (results.status !== "ok") {
       return failed(operationTime, results.reason, results.message, restored);
     }
@@ -478,11 +561,7 @@ async function deriveFromCanonicalRecords(
         restored
       );
     }
-    const reconciliation = await loadBoundReconciliationForResult({
-      runRoot: input.runRoot,
-      runId: input.runId,
-      resultRecordId: state.repairResultRecordId
-    });
+    const reconciliation = await source.reconciliationForResult(state.repairResultRecordId);
     if (reconciliation.status === "missing") {
       return pendingDecision({
         restored,
@@ -505,26 +584,18 @@ async function deriveFromCanonicalRecords(
     if (!round) {
       return failed(operationTime, "active_round_binding_invalid", "active durable round is missing", restored);
     }
-    const source = await deriveTrustedGateDecision({
-      runRoot: input.runRoot,
-      runId: input.runId,
-      gateId: round.sourceGateId
-    });
-    if (source.status !== "ok") return failed(operationTime, source.reason, source.message, restored);
+    const sourceGate = await source.trustedGate(round.sourceGateId);
+    if (sourceGate.status !== "ok") {
+      return failed(operationTime, sourceGate.reason, sourceGate.message, restored);
+    }
     const record = reconciliation.bound.record;
     const resulting = record.resultingGateId === null
       ? null
-      : await deriveTrustedGateDecision({
-          runRoot: input.runRoot,
-          runId: input.runId,
-          gateId: record.resultingGateId
-        });
+      : await source.trustedGate(record.resultingGateId);
     if (resulting !== null && resulting.status !== "ok") {
       return failed(operationTime, resulting.reason, resulting.message, restored);
     }
-    const verification = await loadStoredVerificationResults(input.runRoot, input.runId, {
-      pointerValidation: "metadata"
-    });
+    const verification = await source.verification();
     if (verification.status !== "ok") {
       return failed(operationTime, verification.reason, verification.message, restored);
     }
@@ -552,7 +623,7 @@ async function deriveFromCanonicalRecords(
       substantiveProgressFingerprint: nextDecision?.substantiveProgressFingerprint ?? null,
       substantiveProgress: nextDecision === null
         ? false
-        : hasSubstantiveGateProgress(source.decision.semanticSnapshot, nextDecision.semanticSnapshot),
+        : hasSubstantiveGateProgress(sourceGate.decision.semanticSnapshot, nextDecision.semanticSnapshot),
       verificationDurationDeltaMs: selected.reduce(
         (total, entry) => total + entry!.packet.durationMs,
         0
@@ -570,7 +641,8 @@ async function deriveFromCanonicalRecords(
 async function deriveCurrentDecision(
   input: RepairControlOperationInput,
   restored: Restored,
-  operationTime: string
+  operationTime: string,
+  source: CanonicalRecordSource
 ): Promise<RepairControlCanonicalDecision> {
   const current = restored.restored;
   if (isTerminalRepairControlState(current.state)) {
@@ -626,7 +698,23 @@ async function deriveCurrentDecision(
       operationTime
     };
   }
-  return deriveFromCanonicalRecords(input, restored, operationTime);
+  return deriveFromCanonicalRecords(input, restored, operationTime, source);
+}
+
+export async function deriveRepairControlDecisionFromSnapshot(input: {
+  runRoot: string;
+  runId: string;
+  repairControl: Restored["restored"];
+  records: RepairControlReadinessRecordSnapshot;
+  operationTime: string;
+}): Promise<RepairControlCanonicalDecision> {
+  const restored = { status: "ok" as const, restored: input.repairControl } as Restored;
+  return deriveCurrentDecision(
+    { runRoot: input.runRoot, runId: input.runId },
+    restored,
+    input.operationTime,
+    snapshotSource(input.records)
+  );
 }
 
 export async function deriveRepairControlDecisionAt(
@@ -636,6 +724,11 @@ export async function deriveRepairControlDecisionAt(
 ): Promise<RepairControlCanonicalDecision> {
   const restored = await restoreStable(input, operationTime);
   if ("readinessKind" in restored) return restored;
-  const decision = await deriveCurrentDecision(input, restored, operationTime);
+  const decision = await deriveCurrentDecision(
+    input,
+    restored,
+    operationTime,
+    filesystemSource(input)
+  );
   return confirmSnapshot(input, decision, options.onBoundary);
 }

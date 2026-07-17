@@ -8,8 +8,9 @@ import {
 import {
   executeSelectedRepairControlIntent,
   type RepairControlIntentExecution,
-  type RepairControlIntentExecutionInput
+  type RepairControlExecutionContext
 } from "./execution.js";
+import type { SupervisorOperation } from "../command/command-model.js";
 
 const INVOCATION_STEP_CEILING = 16;
 
@@ -70,6 +71,10 @@ type DeliverySessionUpdate = Extract<
 export type RepairControlDriverExecution = {
   result: RepairControlDriverResult;
   sessionUpdate?: DeliverySessionUpdate;
+};
+
+export type RepairControlDriverInput = RepairControlExecutionContext & {
+  operation: Extract<SupervisorOperation, { kind: "run" }>;
 };
 
 type Totals = {
@@ -241,7 +246,7 @@ function stoppedAdvancement(
 }
 
 export async function runRepairControlDriver(
-  input: RepairControlIntentExecutionInput
+  input: RepairControlDriverInput
 ): Promise<RepairControlDriverExecution> {
   const totals: Totals = {
     stepsPerformed: 0,
@@ -251,28 +256,6 @@ export async function runRepairControlDriver(
     mutationPerformed: false,
     executionPerformed: false
   };
-  if (input.control.command !== "/np" || input.control.args[0] !== "run") {
-    return {
-      result: boundedResult({
-        status: "failed",
-        stopReason: "command_invalid",
-        message: "repair control run command is invalid",
-        totals,
-        readiness: null
-      })
-    };
-  }
-  if (input.control.args.length !== 1) {
-    return {
-      result: boundedResult({
-        status: "failed",
-        stopReason: "command_invalid",
-        message: "repair control run accepts no additional arguments",
-        totals,
-        readiness: null
-      })
-    };
-  }
   if (input.runRoot === null) {
     return {
       result: boundedResult({
@@ -287,7 +270,7 @@ export async function runRepairControlDriver(
 
   const runRoot = input.runRoot;
   const common = { runRoot, runId: input.runId };
-  const { control: _control, runRoot: _nullableRunRoot, ...executionInput } = input;
+  const { operation: _operation, runRoot: _nullableRunRoot, ...executionInput } = input;
   let readiness = await observeRepairControlReadiness(common);
 
   while (true) {
