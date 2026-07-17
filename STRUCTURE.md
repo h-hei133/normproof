@@ -18,6 +18,7 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/adapters/cli-supervisor/control-actions.ts`: one typed Supervisor operation executes at most one matching action and returns one discriminated result.
 - `src/adapters/cli-supervisor/command-handler.ts`: matching result handling and public output selection; it does not parse raw command arguments.
 - `src/adapters/cli-supervisor/session-lifecycle/durable-refresh.ts`: read-only durable projection refresh for status and mutation finalization.
+- `src/adapters/cli-supervisor/session-lifecycle/canonical-durable/context.ts`: one canonical context and task load with active-session binding checks.
 - `src/adapters/cli-supervisor/session-lifecycle/mutation-finalizer.ts`: run-mutation finalization, approved live safety projection, and fail-closed durable validation.
 - `src/adapters/cli-supervisor/structured-input/file-reader.ts`: bounded contained file access and stable source hashing for structured input. Completion-claim and repair-result readers retain protocol-specific validation and failure identities.
 - `src/adapters/cli-supervisor/repair-control`: typed manual control, controlled execution, finite coordination, and bounded operation-result output. These modules receive typed operations and do not parse CLI strings. `action.ts` owns manual generation controls; `execution.ts` performs at most one exact-bound action from selected fresh readiness; `driver.ts` coordinates fresh readiness, one action or one generation per step, and a fixed ceiling of 16 steps; `output.ts` renders only safe public fields. No driver record or enclosing transaction exists.
@@ -30,6 +31,8 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 Tests mirror these responsibilities. `test/structure.test.ts` owns current directory shape;
 `test/docs` owns documentation hierarchy and historical placement; `test/guard` owns naming,
 dependency, proof-boundary, and facade guards.
+
+The exact `/np observe final` command consumes `run-norm-context/context.json` and stores at most one `final-candidate-observations/<candidate-identity>.json`. `normProfile` accepts one safe single-segment profile selector; an explicit `enforcementMode` is rejected before ownership and child spawn. The canonical context separates the full command allowlist from required final commands, so optional allowlisted commands are never run automatically. Projection order is the initial bounded fingerprint, one validated context, task and bound process records, pure projection, and final bounded confirmation. `FinalCandidateObservation` reports final verification eligibility only and remains a non-proof process record, not proof evidence or proof truth.
 
 ## Dependency Direction
 

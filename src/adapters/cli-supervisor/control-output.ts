@@ -132,7 +132,7 @@ export function renderStatus(session: SupervisorSession): string {
     `currentCompletionClaimGateId=${session.currentCompletionClaimGateId ?? "none"}`,
     `currentCompletionClaimCheckpointId=${session.currentCompletionClaimCheckpointId ?? "none"}`,
     `currentFinalObservationId=${session.currentFinalObservationId ?? "none"}`,
-    `currentFinalObservationEligibility=${session.currentFinalObservationEligibility ?? "none"}`,
+    `currentFinalVerificationEligibility=${session.currentFinalVerificationEligibility ?? "none"}`,
     `currentFinalObservationCheckpointId=${session.currentFinalObservationCheckpointId ?? "none"}`,
     `currentFinalObservationGateId=${session.currentFinalObservationGateId ?? "none"}`,
     `currentFinalObservationGateStatus=${session.currentFinalObservationGateStatus ?? "none"}`,
@@ -334,7 +334,7 @@ export function renderFinalCandidateObservation(result: ObserveFinalCandidateRes
       ? "normproof final candidate observation stored"
       : "normproof final candidate observation reused",
     `observationId=${result.observation.observationId}`,
-    `eligibility=${result.observation.eligibility}`,
+    `finalVerificationEligibility=${result.observation.eligibility}`,
     `finalCheckpointId=${result.observation.finalCheckpointId}`,
     `finalGateId=${result.observation.finalGateId}`,
     `finalGateStatus=${result.observation.finalGateStatus}`,

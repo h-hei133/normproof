@@ -24,9 +24,10 @@ async function setup(
   commands: string[][] = [
     [process.execPath, "-e", "process.exit(0)"],
     [process.execPath, "-e", "process.stdout.write('fresh')"]
-  ]
+  ],
+  required = true
 ): Promise<ObserveFinalCandidateInput> {
-  const fixture = await createFinalObservationFixture(runId, commands);
+  const fixture = await createFinalObservationFixture(runId, commands, required);
   roots.push(fixture.workspace);
   return fixture.input;
 }
@@ -156,6 +157,24 @@ describe("final candidate observation", () => {
     expect(claimAfter).toEqual(claimBefore);
     expect(existsSync(join(input.runRoot, "verdict.json"))).toBe(false);
     expect(existsSync(join(input.runRoot, "ledger.json"))).toBe(false);
+  }, 20_000);
+
+  it("does not execute optional allowlisted commands during final observation", async () => {
+    const input = await setup("run_observe_final_optional", [
+      [process.execPath, "-e", "require('node:fs').writeFileSync('optional-ran.txt','x')"]
+    ], false);
+
+    const observed = await observeFinalCandidate(input);
+
+    expect(observed).toMatchObject({
+      status: "stored",
+      observation: {
+        finalVerificationRecordIds: [],
+        finalGateStatus: "continue_allowed",
+        eligibility: "eligible"
+      }
+    });
+    expect(existsSync(join(input.workspaceRoot, "optional-ran.txt"))).toBe(false);
   }, 20_000);
 
   it("fails closed without an observation when verification changes the workspace", async () => {

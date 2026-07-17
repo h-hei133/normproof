@@ -31,13 +31,20 @@ describe("final candidate observation boundaries", () => {
 
   it("uses one existing manifest parser, norm loader, compiler, and durable snapshot", async () => {
     const resolved = await source("src/runtime/run-norm-context/resolve.ts");
-    expect(resolved).toContain("loadNormProfile");
-    expect(resolved).toContain("parseNormProfile");
+    expect(resolved).toContain("loadNormProfileSource");
+    expect(resolved).toContain("confirmNormProfileSource");
     expect(resolved).toContain("compileNormProfile");
-    expect(resolved).not.toContain("JSON.parse");
+    expect(resolved).not.toMatch(/readFile|parseNormProfile|JSON\.parse/);
     const finalizer = await source("src/adapters/cli-supervisor/session-lifecycle/mutation-finalizer.ts");
     expect(finalizer.match(/refreshDurableProjection/g)).toHaveLength(2);
     const execution = await source("src/adapters/cli-supervisor/final-candidate-observation/execution.ts");
     expect(execution).not.toMatch(/retry|poll|setInterval|setTimeout/);
+  });
+
+  it("keeps low-level run norm context storage private", async () => {
+    const entry = await source("src/runtime/run-norm-context/index.ts");
+    expect(entry).not.toMatch(/loadStoredRunNormContext|storeRunNormContext|LoadStoredRunNormContextResult/);
+    expect(entry).toContain("resolveRunNormContext");
+    expect(entry).toContain("confirmRunNormContextSource");
   });
 });

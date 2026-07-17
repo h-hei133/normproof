@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseTaskManifest } from "../../../src/manifest/task-manifest.js";
+import { resolveRunNormContext } from "../../../src/runtime/run-norm-context/index.js";
 import {
   loadStoredRunNormContext,
-  resolveRunNormContext,
   storeRunNormContext
-} from "../../../src/runtime/run-norm-context/index.js";
+} from "../../../src/runtime/run-norm-context/store.js";
 
 const roots: string[] = [];
 

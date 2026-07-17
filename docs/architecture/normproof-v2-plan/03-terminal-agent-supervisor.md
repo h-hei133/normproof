@@ -62,6 +62,8 @@ Agent output is not strong proof. It remains host output or a claim until admitt
 
 ## Control command namespace
 
+The exact `/np observe final` command consumes `run-norm-context/context.json` and stores at most one `final-candidate-observations/<candidate-identity>.json`. `normProfile` accepts one safe single-segment profile selector; an explicit `enforcementMode` is rejected before ownership and child spawn. The canonical context separates the full command allowlist from required final commands, so optional allowlisted commands are never run automatically. Projection order is the initial bounded fingerprint, one validated context, task and bound process records, pure projection, and final bounded confirmation. `FinalCandidateObservation` reports final verification eligibility only and remains a non-proof process record, not proof evidence or proof truth.
+
 Implemented commands:
 
 - `/np status`
@@ -127,6 +129,7 @@ The implemented process-record layout is:
   task/
     task-packet.json
     meta.json
+  run-norm-context/context.json
   checkpoints/<checkpoint-id>.json
   observations/observation-<checkpoint-id>.json
   verification/<command-id>/<record-id>/
@@ -148,6 +151,7 @@ The implemented process-record layout is:
     rounds/<round-storage-id>.json
     transitions/<sequence>.json
   completion-claim/<record-id>.{json,meta.json}
+  final-candidate-observations/<candidate-identity>.json
 ```
 
 The lease exists only while a supervisor owns the run. Verification stdout and stderr are bounded pointer files inside their record directories.

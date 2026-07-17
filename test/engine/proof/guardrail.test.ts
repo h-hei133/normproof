@@ -501,7 +501,7 @@ describe("engine guardrails", () => {
   });
 
   it("data-analysis and paper-writing profiles use evidence_presence_only and do not use generic_evidence_rules", async () => {
-    const dataAnalysisProfile = await loadNormProfile("data-analysis/v0");
+    const dataAnalysisProfile = await loadNormProfile("data-analysis-v0");
     for (const template of dataAnalysisProfile.obligationTemplates) {
       expect(template.closureId).not.toBe("generic_evidence_rules");
       if (template.id !== "final_answer_exists" && template.id !== "verification_passed_if_required") {
@@ -509,7 +509,7 @@ describe("engine guardrails", () => {
       }
     }
 
-    const paperWritingProfile = await loadNormProfile("paper-writing/v0");
+    const paperWritingProfile = await loadNormProfile("paper-writing-v0");
     for (const template of paperWritingProfile.obligationTemplates) {
       expect(template.closureId).not.toBe("generic_evidence_rules");
       if (template.id !== "final_answer_exists" && template.id !== "verification_passed_if_required") {
@@ -601,11 +601,11 @@ describe("engine guardrails", () => {
   });
 
   it("all current norm packs declare requiredAuthority", async () => {
-    const dataAnalysis = await loadNormProfile("data-analysis/v0");
+    const dataAnalysis = await loadNormProfile("data-analysis-v0");
     for (const t of dataAnalysis.obligationTemplates) {
       expect(["A0", "A1", "A2", "A3", "A4"]).toContain(t.requiredAuthority);
     }
-    const paperWriting = await loadNormProfile("paper-writing/v0");
+    const paperWriting = await loadNormProfile("paper-writing-v0");
     for (const t of paperWriting.obligationTemplates) {
       expect(["A0", "A1", "A2", "A3", "A4"]).toContain(t.requiredAuthority);
     }
@@ -672,8 +672,8 @@ describe("engine guardrails", () => {
 
     // Load the three current norm profiles
     const softwareCompletion = await loadNormProfile("software-completion-v0");
-    const dataAnalysis = await loadNormProfile("data-analysis/v0");
-    const paperWriting = await loadNormProfile("paper-writing/v0");
+    const dataAnalysis = await loadNormProfile("data-analysis-v0");
+    const paperWriting = await loadNormProfile("paper-writing-v0");
 
     // Collect all declared closureIds
     const closureIds = new Set<string>();

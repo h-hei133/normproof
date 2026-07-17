@@ -1,158 +1,138 @@
-# Final Candidate Observation and Norm Context
+# Final Observation Consistency Closeout
 
 ## Objective
 
-Build the final non-proof observation boundary that must exist before evidence admission.
+Close the remaining safety and semantic gaps around immutable run norm context and final candidate observation before evidence admission begins.
 
-The flow must be:
+Do not add evidence admission, proof evaluation, obligation closure, verdict writing, ledger writing, proof publication, or stable external entry work.
 
-CompletionClaim
-→ final checkpoint
-→ final workspace observation
-→ required verification rerun
-→ final Gate
-→ immutable FinalCandidateObservation
+## Shared Norm Profile Loading
 
-This work must not admit evidence, evaluate proof, publish proof artifacts, or grant finalization authority.
+Harden the existing shared norm profile loader instead of adding checks only inside run norm context.
 
-## Immutable Run Norm Context
+The loader must:
 
-Resolve the run norm context before lease acquisition and child spawn.
+- validate the profile identifier as one safe path segment
+- resolve one canonical norm-packs root
+- enforce lexical and physical containment
+- reject symlink escape and non-ordinary source files
+- apply a bounded source byte limit
+- read and validate the source through one shared operation
+- return the validated profile, exact source fingerprint, and canonical source identity
+- preserve existing parser and compiler behavior
 
-The context must bind:
+Remove repeated direct profile reads from run norm context resolution and confirmation. All callers must reuse the hardened shared loader result and confirmation capability.
 
-- run identity
-- exact manifest hash
-- selected norm profile identity
-- norm profile source fingerprint
-- compiled obligations fingerprint
-- required evidence set fingerprint
-- verification plan fingerprint
+## Canonical Run Norm Context
 
-The selected norm profile must remain immutable for the run and must be reused by task initialization, Gate construction, repair derivation, completion candidacy, final observation, and future proof work.
+Make the stored run norm context a validated member of the shared canonical durable snapshot rather than fingerprint-only state.
 
-Enforcement policy must remain separate from proof selection. It may be immutable run configuration, but it must not affect the proof input fingerprint or compiled obligation identity.
+The shared projection flow must be:
 
-Reuse the existing manifest parser, norm profile loader, obligation compiler, task records, checkpoint contracts, verification capture, Gate construction, trusted Gate validation, workspace revision capture, durable projection, ownership, serialization, and mutation finalizer.
+initial bounded fingerprint
+→ load and validate one canonical run norm context
+→ compare it with the active expected context when supplied
+→ load task, checkpoints, Gate records, repair-control records, completion records, final observations, and verification records
+→ validate all manifest and norm-context bindings
+→ derive projections without file access
+→ final confirmation and bounded fingerprint
+→ return the pure projection
 
-Do not create a second norm loader, verifier, Gate evaluator, checkpoint model, manifest parser, or proof evaluator.
+Do not load the context before the initial fingerprint and then trust that earlier value.
 
-## Final Candidate Observation
+The final observation projection must validate:
 
-Add one cohesive runtime-owned capability for final candidate observation.
-
-It must require:
-
-- fresh canonical completion_candidate state
-- one current candidate-bound CompletionClaim
-- immutable run norm context
-- current manifest and task binding
-- live run ownership for mutation
-- a stable workspace throughout the operation
-
-The operation must:
-
-1. create a checkpoint using the existing final checkpoint kind
-2. capture a fresh bounded workspace observation
-3. derive the required verification plan from the immutable run context
-4. execute every required allowlisted verification command for the final checkpoint
-5. build a Gate bound only to the final checkpoint and its fresh verification records
-6. store one deterministic FinalCandidateObservation process record
-7. rebuild the shared canonical durable projection once
-
-Verification records bound to earlier checkpoints must never satisfy the final Gate.
-
-The FinalCandidateObservation must bind:
-
-- run identity
 - manifest hash
 - norm context identity
-- CompletionClaim record identity
-- repair-control loop, sequence, round, Gate, and candidate identity
-- source candidate checkpoint
-- final checkpoint
-- final workspace revision
-- final verification record identities
-- final Gate identity and status
-- deterministic observation fingerprint
-- proofEvidence false
-- proofTruth false
-- admissionAllowed false
-- proofArtifactsWritten false
+- final checkpoint binding
+- final verification binding
+- final Gate binding
+- current CompletionClaim binding
 
-The record may report eligible or ineligible for later admission, but it must not itself admit evidence or authorize proof publication.
+Remove avoidable duplicate context loads. Preserve one repair-control restoration, one completion protocol load, and one final observation load per projection.
 
-Use complete-before-visible storage, exact reuse for identical canonical content, conflict rejection for different content, bounded contained paths, deterministic identities, and fail-closed loading.
+Add a deterministic race test that replaces the context after an early caller read and before the canonical projection boundary. The operation must fail closed.
 
-Include the new store in restoration, canonical durable projection, fingerprint confirmation, status projection, and reattach validation without duplicating protocol loading.
+## Verification Plan Semantics
 
-## Failure Semantics
+Separate the allowlisted command set from the required final command set.
 
-Fail closed when:
+Define one canonical required final command list in the run norm context.
 
-- completion candidacy or CompletionClaim binding is absent, stale, conflicting, partial, or ambiguous
-- the manifest or norm context changes
-- the workspace changes during final observation
-- required verification cannot run or cannot be validated
-- a verification record is bound to another checkpoint
-- final Gate construction is unreliable
-- an existing final observation conflicts
-- durable state changes during projection or finalization
+Required behavior:
 
-A failed final Gate must not silently reopen repair control, rewrite the CompletionClaim, advance a generation, admit evidence, or write proof artifacts.
+- required verification with no required commands fails before child spawn
+- optional allowlisted commands are not executed automatically during final observation
+- final observation executes every required final command exactly once
+- final Gate selects only fresh records from the final checkpoint
+- prior checkpoint records cannot satisfy the final Gate
+- missing, stale, mismatched, failed, or workspace-mutating required verification makes the observation ineligible or fails closed according to the existing Gate contract
 
-## Supervisor Integration
+Keep the final Gate as a non-proof verification eligibility decision. Do not treat it as proof that every compiled obligation is satisfied.
 
-Add one exact typed Supervisor operation for final candidate observation.
+Make naming and output clearly distinguish final verification eligibility from later evidence-admission eligibility.
 
-Keep command recognition in the existing command model. The handler must consume only the matching discriminated result. Reuse ownership, serialized control execution, run-mutation finalization, safe output projection, and quarantine behavior.
+## Enforcement Configuration
 
-Do not add multiple overlapping commands, raw argument reparsing, a second transaction layer, a background driver, retry loops, polling, or automatic human approval.
+Until Supervisor enforcement is connected to a proof verdict, reject an explicitly supplied enforcement mode before ownership and child spawn.
 
-## Structure
+Keep enforcement policy outside norm context identity and compiled obligation identity.
 
-Place contracts, runtime logic, storage, adapter orchestration, and tests under their existing ownership layers.
+Do not add partial enforcement behavior in this work.
 
-Prefer a small cohesive module over adding logic to repair-control, command-handler, or durable-projection central files.
+## Runtime Surface
 
-Do not expose private storage helpers through stable runtime entries. Add only the narrow capability and result types required by Supervisor and future proof admission.
+Keep storage helpers private where possible.
+
+The run norm context public runtime entry should expose only the narrow high-level capabilities needed by initialization, restoration, final observation, and future admission work.
+
+Do not expose low-level storage operations through a stable facade unless an existing internal dependency cannot be cleanly moved to a direct internal module import.
+
+Do not add a generic filesystem framework, a second profile loader, a second snapshot system, or a second projection pipeline.
+
+## Documentation
+
+Update active documentation to match the implementation:
+
+- README
+- STRUCTURE
+- current implementation system map
+- active architecture documents
+- internal Supervisor runbook
+- command list
+- process-record layout
+- manifest support and rejection rules
+- final observation semantics
+- proof-authority boundary
+
+Archived design records are historical and must not be used as the current implementation description.
 
 ## Tests
 
 Add focused tests for:
 
-- norm context resolution and immutable restoration
-- manifest or profile mismatch rejection
-- enforcement policy exclusion from proof context identity
-- final checkpoint creation from a valid completion candidate
-- mandatory fresh verification for the final checkpoint
-- rejection of verification records from an earlier checkpoint
-- final Gate binding and stale workspace rejection
-- exact final observation reuse
-- conflict, partial write, tampering, ambiguity, and cross-run rejection
-- reattach and live projection equivalence
-- durable fingerprint coverage for the new store
-- no evidence admission, proof evaluation, verdict write, ledger write, or obligation closure
-- typed command parsing, ownership, finalization, and safe output behavior
+- traversal and symlink profile source rejection
+- source byte limit and non-ordinary file rejection
+- one shared profile source read path
+- context mutation before and during canonical projection
+- manifest and norm-context mismatch in final observation projection
+- required verification with an empty command plan
+- optional commands not running automatically
+- each required command running exactly once
+- failed and workspace-mutating required commands
+- final Gate selecting only the expected final records
+- enforcement mode rejection before ownership
+- private runtime facade boundaries
+- live and restored projection equivalence
+- active documentation consistency
+- absence of evidence admission and proof artifact writes
 
-## Compatibility
-
-Preserve existing commands, messages, reason identities, record formats, ownership, serialization, quarantine, repair-control semantics, CompletionClaim behavior, sidecar proof behavior, public artifact meanings, and benchmark results unless the new capability requires an explicitly tested additive contract.
-
-Do not modify evidence admission, controlled proof reevaluation, proof publication, stable external entry, optional integrations, or domain expansion.
+Preserve existing identity, ownership, serialization, quarantine, CompletionClaim, repair-control, checkpoint, verification, Gate, output safety, benchmark, and proof-authority behavior.
 
 ## Verification
 
-Run focused contract, norm context, final checkpoint, verification, Gate, completion, projection, command, restoration, and guard tests.
+Run focused tests for profile loading, run norm context, final observation, durable snapshot, restoration, command behavior, documentation, and guards.
 
-Then run:
+Then run typecheck, the full test suite, the software benchmark, the cross-domain benchmark, diff checks, and scans for duplicate loaders, duplicate snapshots, hidden file access, unbounded reads, proof writers, retries, polling, dependency violations, and forbidden content.
 
-- typecheck
-- full test suite
-- software benchmark
-- cross-domain benchmark
-- diff checks
-- dependency and proof-authority guards
-- duplicate parser, loader, restoration, proof writer, retry, polling, hidden file access, and forbidden-content scans
-
-Commit GOAL.md with the implementation. Push the completed commit and inspect GitHub Actions before reporting completion.
+Commit and push the complete implementation. Inspect the exact pushed commit in GitHub Actions before reporting completion.

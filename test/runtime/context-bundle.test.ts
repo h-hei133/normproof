@@ -9,6 +9,7 @@ import { runSidecarCheck } from "../../src/runtime/sidecar-check-run.js";
 import { EventLogger } from "../../src/utils/event-logger.js";
 import type { EvidenceContentReader } from "../../src/contracts/base/types.js";
 import { SIDECAR_ARTIFACT_PATHS } from "../../src/contracts/sidecar/sidecar-contracts.js";
+import type { SidecarCheckInput } from "../../src/contracts/sidecar/sidecar-contracts.js";
 import {
   softwareBenchmarkCases,
   type SoftwareBenchmarkCase
@@ -18,7 +19,11 @@ class SilentTestLogger extends EventLogger {
   override log(): void {}
 }
 
-async function runCase(benchmarkCase: SoftwareBenchmarkCase, bundleMode: "blocking-only" | "full-cards" = "blocking-only") {
+async function runCase(
+  benchmarkCase: SoftwareBenchmarkCase,
+  bundleMode: "blocking-only" | "full-cards" = "blocking-only",
+  sidecarInput: SidecarCheckInput = benchmarkCase.input
+) {
   const reader: EvidenceContentReader = async (evidence) => {
     if (!evidence.present) {
       return { content: null, error: evidence.error ?? "missing" };
@@ -30,7 +35,7 @@ async function runCase(benchmarkCase: SoftwareBenchmarkCase, bundleMode: "blocki
     }
   };
 
-  const sidecar = await runSidecarCheck(benchmarkCase.input, {
+  const sidecar = await runSidecarCheck(sidecarInput, {
     reader,
     artifactWriter: async () => {},
     logger: new SilentTestLogger()
@@ -38,7 +43,7 @@ async function runCase(benchmarkCase: SoftwareBenchmarkCase, bundleMode: "blocki
 
   return buildContextBundleFromSidecarResult({
     sidecar,
-    sidecarInput: benchmarkCase.input,
+    sidecarInput,
     bundleMode
   });
 }
@@ -361,6 +366,26 @@ describe("context bundle", () => {
         "full-host-final-answer"
       ])
     );
+  });
+
+  it("projects the safe profile selector as the omitted source path", async () => {
+    const benchmarkCase = softwareBenchmarkCases.find(
+      (entry) => entry.id === "controlled-mutation-valid-verification"
+    );
+    expect(benchmarkCase?.input.taskManifest).toBeDefined();
+    if (!benchmarkCase?.input.taskManifest) return;
+    const sidecarInput: SidecarCheckInput = {
+      ...benchmarkCase.input,
+      taskManifest: {
+        ...benchmarkCase.input.taskManifest,
+        normProfile: "data-analysis-v0"
+      }
+    };
+
+    const bundle = await runCase(benchmarkCase, "blocking-only", sidecarInput);
+    const note = bundle.omittedContextNotes.find(({ group }) => group === "full-norm-profile");
+
+    expect(note?.sourceArtifactPath).toBe("norm-packs/data-analysis-v0/profile.json");
   });
 
   it("generates a valid metadata-only bundle for every benchmark case", async () => {

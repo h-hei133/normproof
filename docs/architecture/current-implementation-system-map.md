@@ -37,6 +37,7 @@ Evidence pointers are metadata-only until a specific closure rule or verifier ex
 content. Missing, denied, invalid, oversized, or stale evidence remains a proof gap.
 
 ## Terminal supervisor
+The exact `/np observe final` command consumes `run-norm-context/context.json` and stores at most one `final-candidate-observations/<candidate-identity>.json`. `normProfile` accepts one safe single-segment profile selector; an explicit `enforcementMode` is rejected before ownership and child spawn. The canonical context separates the full command allowlist from required final commands, so optional allowlisted commands are never run automatically. Projection order is the initial bounded fingerprint, one validated context, task and bound process records, pure projection, and final bounded confirmation. `FinalCandidateObservation` reports final verification eligibility only and remains a non-proof process record, not proof evidence or proof truth; `verdict.json` and `ledger.json` stay proof-owned.
 
 The implemented terminal supervisor is a terminal-first proof sidecar and agent supervisor. The
 future stable command direction is `np attach <agent-cli>`. The current internal entry is
@@ -64,8 +65,8 @@ The process-record layout is rooted at `.normproof/runs/<run-id>/`:
 
 ```text
 session-lease.json
-task/task-packet.json
-task/meta.json
+task/task-packet.json  task/meta.json
+run-norm-context/context.json
 checkpoints/<checkpoint-id>.json
 observations/observation-<checkpoint-id>.json
 verification/<command-id>/<record-id>/{result.json,meta.json,stdout.txt,stderr.txt}
@@ -76,6 +77,7 @@ repair/<repair-packet-id>.meta.json
 delivery/<delivery-id>/{attempt.json,result.json}
 repair-result/<result-record-id>.{json,meta.json}
 completion-claim/<record-id>.{json,meta.json}
+final-candidate-observations/<candidate-identity>.json
 reconciliation/<result-record-id>.json
 reconciliation/attempts/<attempt-id>.json
 repair-control/<loop-id>/{loop.json,head.json}

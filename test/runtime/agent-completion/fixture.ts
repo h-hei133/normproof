@@ -13,14 +13,17 @@ const completionCandidatePolicy = {
   approvalBoundary: "never" as const
 };
 
-export async function createCompletionCandidateFixture(runId: string) {
-  const fixture = await createBoundRepairControlFixture(runId);
+export async function createCompletionCandidateFixture(
+  runId: string,
+  taskManifestHash = "a".repeat(64)
+) {
+  const fixture = await createBoundRepairControlFixture(runId, taskManifestHash);
   const reconciliation = await reconcileRepairResult({
     runRoot: fixture.runRoot,
     workspaceRoot: fixture.workspace,
     runId,
     resultRecordId: fixture.result.meta.resultRecordId,
-    taskManifestHash: "a".repeat(64),
+    taskManifestHash,
     allowlist: {
       commands: ["check_a", "check_b"].map((commandId) => ({
         commandId,

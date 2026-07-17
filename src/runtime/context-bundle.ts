@@ -305,7 +305,9 @@ function omittedContextNotes(sidecar: SidecarRuntimeOutput, sidecarInput: Sideca
       group: "full-norm-profile",
       reason: "The full norm profile is omitted; obligation cards keep compact rule metadata.",
       sourceArtifactPath: sidecar.ledger.normProfile?.id
-        ? `norm-packs/${sidecar.ledger.normProfile.id}/profile.json`
+        ? `norm-packs/${
+            sidecarInput.taskManifest?.normProfile ?? sidecar.ledger.normProfile.id
+          }/profile.json`
         : undefined
     },
     {

@@ -27,19 +27,25 @@ async function fixture() {
   return { rootDir, sourcePath };
 }
 
-function manifest(enforcementMode: "blocking" | "shadow") {
+function manifest(input: {
+  enforcementMode?: "blocking" | "shadow";
+  required?: boolean;
+  commands?: string[][];
+} = {}) {
   return parseTaskManifest(JSON.stringify({
     version: "0.5",
     taskId: "run_norm_context",
     normProfile: "software-completion-v0",
     mode: "software-dev",
-    enforcementMode,
+    ...(input.enforcementMode !== undefined
+      ? { enforcementMode: input.enforcementMode }
+      : {}),
     goal: "Verify a software task.",
     workspace: ".",
     allowsMutation: true,
     verification: {
-      required: true,
-      commands: [[process.execPath, "-e", "process.exit(0)"]]
+      required: input.required ?? true,
+      commands: input.commands ?? [[process.execPath, "-e", "process.exit(0)"]]
     }
   }));
 }
@@ -49,12 +55,12 @@ describe("immutable run norm context", () => {
     const { rootDir, sourcePath } = await fixture();
     const enforced = await resolveRunNormContext({
       rootDir,
-      manifest: manifest("blocking"),
+      manifest: manifest({ enforcementMode: "blocking" }),
       manifestHash: "a".repeat(64)
     });
     const reporting = await resolveRunNormContext({
       rootDir,
-      manifest: manifest("shadow"),
+      manifest: manifest({ enforcementMode: "shadow" }),
       manifestHash: "b".repeat(64)
     });
 
@@ -64,9 +70,14 @@ describe("immutable run norm context", () => {
     expect(enforced.requiredEvidenceIds).toContain("final_answer");
     expect(enforced.requiredEvidenceIds).toContain("verification_exit_code");
     expect(enforced.requiredEvidenceIds).toEqual([...enforced.requiredEvidenceIds].sort());
-    expect(enforced.finalVerificationEvidenceIds).toHaveLength(1);
-    expect(enforced.finalVerificationEvidenceIds[0]).toMatch(/^verify_[a-f0-9]{64}$/);
-    expect(enforced.verificationPlan.commandIds).toEqual(enforced.finalVerificationEvidenceIds);
+    expect(enforced.profile.sourceIdentity).toBe(
+      "norm-packs/software-completion-v0/profile.json"
+    );
+    expect(enforced.verificationPlan.requiredFinalCommandIds).toHaveLength(1);
+    expect(enforced.verificationPlan.requiredFinalCommandIds[0]).toMatch(/^verify_[a-f0-9]{64}$/);
+    expect(enforced.verificationPlan.commandIds).toEqual(
+      enforced.verificationPlan.requiredFinalCommandIds
+    );
     expect(enforced).toMatchObject({ proofEvidence: false, proofTruth: false });
 
     await writeFile(sourcePath, (await readFile(sourcePath, "utf8")).replace(
@@ -75,7 +86,7 @@ describe("immutable run norm context", () => {
     ));
     const changed = await resolveRunNormContext({
       rootDir,
-      manifest: manifest("blocking"),
+      manifest: manifest({ enforcementMode: "blocking" }),
       manifestHash: "a".repeat(64)
     });
     expect(changed.profile.sourceFingerprint).not.toBe(enforced.profile.sourceFingerprint);
@@ -84,5 +95,27 @@ describe("immutable run norm context", () => {
       status: "failed",
       reason: "norm_profile_source_changed"
     });
+  });
+
+  it("keeps optional allowlisted commands out of the required final command list", async () => {
+    const { rootDir } = await fixture();
+    const context = await resolveRunNormContext({
+      rootDir,
+      manifest: manifest({ required: false }),
+      manifestHash: "c".repeat(64)
+    });
+
+    expect(context.verificationPlan.commandIds).toHaveLength(1);
+    expect(context.verificationPlan.requiredFinalCommandIds).toEqual([]);
+  });
+
+  it("rejects required verification without a required final command", async () => {
+    const { rootDir } = await fixture();
+
+    await expect(resolveRunNormContext({
+      rootDir,
+      manifest: manifest({ required: true, commands: [] }),
+      manifestHash: "d".repeat(64)
+    })).rejects.toThrow(/required final command/);
   });
 });

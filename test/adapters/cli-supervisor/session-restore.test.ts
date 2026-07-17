@@ -14,7 +14,22 @@ import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const restoreCounters = vi.hoisted(() => ({ contextLoads: 0 }));
+
+vi.mock("../../../src/runtime/run-norm-context/store.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../../src/runtime/run-norm-context/store.js")>();
+  return {
+    ...original,
+    loadStoredRunNormContext: async (
+      ...args: Parameters<typeof original.loadStoredRunNormContext>
+    ) => {
+      restoreCounters.contextLoads += 1;
+      return original.loadStoredRunNormContext(...args);
+    }
+  };
+});
 import { buildAndStoreGateResult } from "../../../src/runtime/agent-gate/gate-store.js";
 import { buildAndStoreRepairFromLatestGate } from "../../../src/runtime/agent-repair/repair-store.js";
 import { createStoredCheckpoint } from "../../../src/runtime/checkpoint/checkpoint-store.js";
@@ -221,6 +236,22 @@ describe("durable supervisor session projection", () => {
       status: "failed",
       reason: "run_norm_context_mismatch"
     });
+  });
+
+  it("loads run norm context once through the shared restored projection", async () => {
+    const f = await fixture("single_context_load");
+    restoreCounters.contextLoads = 0;
+
+    const restored = await restoreSessionProjection({
+      runRoot: f.task.runRoot,
+      runId: f.task.runId,
+      taskManifestHash: f.task.manifestHash,
+      allowedCommandIds: f.task.allowlist.commands.map(({ commandId }) => commandId),
+      expectedNormContext: f.task.normContext
+    });
+
+    expect(restored.status).toBe("ok");
+    expect(restoreCounters.contextLoads).toBe(1);
   });
 
   it("restores deterministic latest checkpoint, verification, gate, and repair state", async () => {

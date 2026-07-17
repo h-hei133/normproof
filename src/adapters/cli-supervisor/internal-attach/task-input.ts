@@ -20,9 +20,9 @@ import type { TaskManifest } from "../../../manifest/task-manifest.js";
 import {
   resolveRunNormContext,
   confirmRunNormContextSource,
-  storeRunNormContext,
   type RunNormContext
 } from "../../../runtime/run-norm-context/index.js";
+import { storeRunNormContext } from "../../../runtime/run-norm-context/store.js";
 import {
   validateRepairControlPolicy,
   type RepairControlPolicy
@@ -63,6 +63,9 @@ function unsupportedManifestFeature(manifest: TaskManifest): string | null {
   if (!manifest.allowsMutation) return "allowsMutation=false is unsupported for an unsandboxed child";
   if (manifest.mode === "read_only" || manifest.mode === "no-mutation") {
     return `mode=${manifest.mode} is unsupported for the internal coding workflow`;
+  }
+  if (manifest.enforcementMode !== undefined) {
+    return "enforcementMode is unsupported until Supervisor enforcement consumes a proof verdict";
   }
   if (manifest.constraints?.includePatterns !== undefined) {
     return "constraints.includePatterns is not implemented";
@@ -238,7 +241,7 @@ export async function initializeInternalTaskInput(
     JSON.stringify(initialized.meta.commandMappings)
       !== JSON.stringify(storedNormContext.context.verificationPlan.commandMappings)
     || JSON.stringify(initialized.packet.requiredEvidenceIds)
-      !== JSON.stringify(storedNormContext.context.finalVerificationEvidenceIds)
+      !== JSON.stringify(storedNormContext.context.verificationPlan.requiredFinalCommandIds)
   ) {
     return {
       status: "failed",
@@ -261,7 +264,7 @@ export async function initializeInternalTaskInput(
       runId: preflight.runId,
       taskRecord: initialized,
       allowlist: { commands: storedNormContext.context.verificationPlan.commandMappings },
-      requiredEvidenceIds: storedNormContext.context.finalVerificationEvidenceIds,
+      requiredEvidenceIds: storedNormContext.context.verificationPlan.requiredFinalCommandIds,
       normContext: storedNormContext.context,
       ...(preflight.repairControlPolicy !== undefined
         ? { repairControlPolicy: preflight.repairControlPolicy }

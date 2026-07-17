@@ -4,9 +4,24 @@ const counters = vi.hoisted(() => ({
   repairControlObservations: 0,
   repairControlConfirmations: 0,
   completionLoads: 0,
+  contextLoads: 0,
   fingerprintObservations: 0,
   fingerprintEvents: [] as string[]
 }));
+
+vi.mock("../../../src/runtime/run-norm-context/store.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../../src/runtime/run-norm-context/store.js")>();
+  return {
+    ...original,
+    loadStoredRunNormContext: async (
+      ...args: Parameters<typeof original.loadStoredRunNormContext>
+    ) => {
+      counters.contextLoads += 1;
+      counters.fingerprintEvents.push("context_loader");
+      return original.loadStoredRunNormContext(...args);
+    }
+  };
+});
 
 vi.mock("../../../src/runtime/repair-control/index.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("../../../src/runtime/repair-control/index.js")>();
@@ -75,6 +90,7 @@ import { beginDeliveryAttempt, completeDeliveryAttempt } from "../../../src/runt
 import { buildTaskProjection } from "../../../src/runtime/agent-delivery/packet-projection.js";
 import { initializeStoredTaskRecord, taskRecordPaths } from "../../../src/runtime/agent-task/index.js";
 import { createCompletionCandidateFixture } from "../../runtime/agent-completion/fixture.js";
+import { createFinalObservationFixture } from "../../runtime/final-candidate-observation/fixture.js";
 
 const roots: string[] = [];
 
@@ -85,6 +101,7 @@ afterEach(async () => {
 describe("canonical durable snapshot", () => {
   type StoreLoadBoundary =
     | "after_checkpoints"
+    | "after_norm_context"
     | "after_gate"
     | "after_repairs"
     | "after_delivery"
@@ -96,6 +113,7 @@ describe("canonical durable snapshot", () => {
     counters.repairControlObservations = 0;
     counters.repairControlConfirmations = 0;
     counters.completionLoads = 0;
+    counters.contextLoads = 0;
     counters.fingerprintObservations = 0;
     counters.fingerprintEvents = [];
 
@@ -112,9 +130,12 @@ describe("canonical durable snapshot", () => {
     expect(counters.repairControlObservations).toBe(1);
     expect(counters.repairControlConfirmations).toBe(1);
     expect(counters.completionLoads).toBe(1);
+    expect(counters.contextLoads).toBe(1);
     expect(counters.fingerprintObservations).toBe(2);
     expect(counters.fingerprintEvents).toEqual([
       "fingerprint_1",
+      "context_loader",
+      "after_norm_context",
       "after_checkpoints",
       "after_gate",
       "repair_control_loader",
@@ -126,6 +147,52 @@ describe("canonical durable snapshot", () => {
       "repair_control_confirmation",
       "fingerprint_2"
     ]);
+  }, 30_000);
+
+  it("fails closed when context changes at the canonical projection boundary", async () => {
+    const fixture = await createFinalObservationFixture("run_context_boundary_change");
+    roots.push(fixture.workspace);
+    const path = join(fixture.input.runRoot, "run-norm-context", "context.json");
+    const projection = await buildDurableProcessProjection({
+      runRoot: fixture.input.runRoot,
+      runId: fixture.input.runId,
+      durableStateRestored: false,
+      expectedNormContext: fixture.input.expectedNormContext,
+      onContextBoundary: async () => {
+        const stored = JSON.parse(await readFile(path, "utf8"));
+        stored.manifestHash = "b".repeat(64);
+        await writeFile(path, `${JSON.stringify(stored)}\n`);
+      }
+    } as Parameters<typeof buildDurableProcessProjection>[0] & {
+      expectedNormContext: typeof fixture.input.expectedNormContext;
+      onContextBoundary: () => Promise<void>;
+    });
+
+    expect(projection).toMatchObject({
+      status: "failed",
+      reason: "repair_control_snapshot_changed"
+    });
+  }, 30_000);
+
+  it("fails closed when context changes after its canonical load", async () => {
+    const fixture = await createFinalObservationFixture("run_context_after_load_change");
+    roots.push(fixture.workspace);
+    const path = join(fixture.input.runRoot, "run-norm-context", "context.json");
+    const projection = await buildDurableProcessProjection({
+      runRoot: fixture.input.runRoot,
+      runId: fixture.input.runId,
+      durableStateRestored: false,
+      expectedNormContext: fixture.input.expectedNormContext,
+      onStoreLoadBoundary: async (boundary) => {
+        if (boundary !== "after_norm_context") return;
+        await changedFile(path);
+      }
+    });
+
+    expect(projection).toMatchObject({
+      status: "failed",
+      reason: "repair_control_snapshot_changed"
+    });
   }, 30_000);
 
   async function addTaskDelivery(runRoot: string, runId: string): Promise<void> {

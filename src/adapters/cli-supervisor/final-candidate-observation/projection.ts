@@ -5,7 +5,7 @@ import type { StoredVerificationRecord } from "../../../runtime/verification/ver
 
 export type FinalObservationProjection = {
   currentFinalObservationId: string | null;
-  currentFinalObservationEligibility: "eligible" | "ineligible" | null;
+  currentFinalVerificationEligibility: "eligible" | "ineligible" | null;
   currentFinalObservationCheckpointId: string | null;
   currentFinalObservationGateId: string | null;
   currentFinalObservationGateStatus: string | null;
@@ -13,7 +13,7 @@ export type FinalObservationProjection = {
 
 const emptyProjection: FinalObservationProjection = {
   currentFinalObservationId: null,
-  currentFinalObservationEligibility: null,
+  currentFinalVerificationEligibility: null,
   currentFinalObservationCheckpointId: null,
   currentFinalObservationGateId: null,
   currentFinalObservationGateStatus: null
@@ -21,6 +21,9 @@ const emptyProjection: FinalObservationProjection = {
 
 export function projectFinalObservation(input: {
   runId: string;
+  manifestHash: string | null;
+  normContextIdentity: string | null;
+  requiredFinalCommandIds: string[] | null;
   records: FinalCandidateObservation[];
   currentClaim: LoadedCompletionClaimRecord | null;
   checkpoints: CheckpointRecord[];
@@ -50,6 +53,8 @@ export function projectFinalObservation(input: {
   const record = current[0]!;
   const claim = input.currentClaim.meta;
   if (record.runId !== input.runId
+      || record.manifestHash !== input.manifestHash
+      || record.normContextIdentity !== input.normContextIdentity
       || record.completionClaimRecordId !== claim.recordId
       || record.loopId !== claim.loopId
       || record.committedSequence !== claim.committedSequence
@@ -66,6 +71,7 @@ export function projectFinalObservation(input: {
   if (!checkpoint
       || checkpoint.kind !== "final"
       || checkpoint.runId !== input.runId
+      || checkpoint.taskManifestHash !== input.manifestHash
       || checkpoint.taskManifestHash !== record.manifestHash
       || JSON.stringify(checkpoint.workspaceRevision) !== JSON.stringify(record.finalWorkspaceRevision)) {
     return { status: "failed", reason: "final_observation_checkpoint_invalid", message: "final observation checkpoint binding is invalid" };
@@ -82,14 +88,17 @@ export function projectFinalObservation(input: {
     input.verification.find(({ meta }) => meta.recordId === recordId)
   );
   if (selected.some((entry) => entry === undefined)
-      || selected.some((entry) => entry!.packet.checkpointId !== record.finalCheckpointId)) {
+      || selected.some((entry) => entry!.packet.checkpointId !== record.finalCheckpointId)
+      || input.requiredFinalCommandIds === null
+      || JSON.stringify(selected.map((entry) => entry!.packet.commandId))
+        !== JSON.stringify(input.requiredFinalCommandIds)) {
     return { status: "failed", reason: "final_observation_verification_invalid", message: "final observation verification binding is invalid" };
   }
   return {
     status: "ok",
     projection: {
       currentFinalObservationId: record.observationId,
-      currentFinalObservationEligibility: record.eligibility,
+      currentFinalVerificationEligibility: record.eligibility,
       currentFinalObservationCheckpointId: record.finalCheckpointId,
       currentFinalObservationGateId: record.finalGateId,
       currentFinalObservationGateStatus: record.finalGateStatus

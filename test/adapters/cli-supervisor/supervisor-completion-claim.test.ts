@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { readFile, rm, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -31,11 +32,7 @@ function collect(stream: PassThrough) {
 }
 
 async function candidateFixture(runId: string) {
-  const fixture = await createCompletionCandidateFixture(runId);
-  roots.push(fixture.workspace);
-  const manifestPath = join(fixture.workspace, "config", "task.json");
-  await import("node:fs/promises").then(({ mkdir }) => mkdir(dirname(manifestPath), { recursive: true }));
-  await writeFile(manifestPath, `${JSON.stringify({
+  const manifestText = `${JSON.stringify({
     version: "0.5",
     taskId: runId,
     mode: "software-dev",
@@ -44,7 +41,13 @@ async function candidateFixture(runId: string) {
     allowsMutation: true,
     verification: { required: true, commands: [[process.execPath, "-e", "process.exit(0)"]] },
     constraints: { allowedPaths: ["**"], forbiddenPaths: [] }
-  }, null, 2)}\n`);
+  }, null, 2)}\n`;
+  const manifestHash = createHash("sha256").update(manifestText).digest("hex");
+  const fixture = await createCompletionCandidateFixture(runId, manifestHash);
+  roots.push(fixture.workspace);
+  const manifestPath = join(fixture.workspace, "config", "task.json");
+  await import("node:fs/promises").then(({ mkdir }) => mkdir(dirname(manifestPath), { recursive: true }));
+  await writeFile(manifestPath, manifestText);
   return { ...fixture, manifestPath };
 }
 
@@ -126,7 +129,7 @@ describe("supervisor completion claim intake", () => {
       agentCommand: [process.execPath, "-e", childScript, childInputPath],
       io: { input: new PassThrough(), output }
     });
-    expect(started.status).toBe("ok");
+    expect(started).toMatchObject({ status: "ok" });
     if (started.status !== "ok") return;
 
     await started.attached.writeUserLine("/np intake completion");

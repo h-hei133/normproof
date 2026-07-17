@@ -18,9 +18,9 @@ import type { PathPolicy } from "../checkpoint/workspace-observation.js";
 import {
   fingerprintRunNormValue,
   confirmRunNormContextSource,
-  loadStoredRunNormContext,
   type RunNormContext
 } from "../run-norm-context/index.js";
+import { loadStoredRunNormContext } from "../run-norm-context/store.js";
 import type { VerificationAllowlist } from "../verification/index.js";
 import { runAndStoreVerification } from "../verification/verification-store.js";
 import { buildFinalCandidateObservation, type FinalCandidateObservation } from "./model.js";
@@ -109,7 +109,7 @@ async function confirmContextAndTask(input: ObserveFinalCandidateInput) {
       || task.meta.manifestHash !== input.manifestHash
       || JSON.stringify(task.meta.commandMappings) !== JSON.stringify(context.context.verificationPlan.commandMappings)
       || JSON.stringify(task.packet.requiredEvidenceIds)
-        !== JSON.stringify(context.context.finalVerificationEvidenceIds)) {
+        !== JSON.stringify(context.context.verificationPlan.requiredFinalCommandIds)) {
     return { status: "failed" as const, reason: "task_norm_context_mismatch", message: "stored task record does not match the immutable run norm context" };
   }
   return { status: "ok" as const, context: context.context, task };
@@ -235,7 +235,7 @@ export async function observeFinalCandidate(
   const mutationPerformed = true;
   const verificationRecordIds: string[] = [];
   let verificationFailure: { reason: string; message: string } | null = null;
-  for (const commandId of initialBinding.context.verificationPlan.commandIds) {
+  for (const commandId of initialBinding.context.verificationPlan.requiredFinalCommandIds) {
     const recordId = `final_verify_${fingerprintRunNormValue({
       checkpointId: checkpoint.record.checkpointId,
       commandId
@@ -279,7 +279,7 @@ export async function observeFinalCandidate(
   const gate = await buildAndStoreGateResult({
     runId: input.runId,
     checkpointId: checkpoint.record.checkpointId,
-    requiredEvidenceIds: initialBinding.context.finalVerificationEvidenceIds,
+    requiredEvidenceIds: initialBinding.context.verificationPlan.requiredFinalCommandIds,
     runRoot: input.runRoot,
     workspaceRoot: input.workspaceRoot,
     gateId: finalGateId,

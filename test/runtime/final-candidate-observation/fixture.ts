@@ -4,9 +4,9 @@ import { storeCompletionClaim } from "../../../src/runtime/agent-completion/inde
 import { initializeStoredTaskRecord } from "../../../src/runtime/agent-task/index.js";
 import type { ObserveFinalCandidateInput } from "../../../src/runtime/final-candidate-observation/index.js";
 import {
-  resolveRunNormContext,
-  storeRunNormContext
+  resolveRunNormContext
 } from "../../../src/runtime/run-norm-context/index.js";
+import { storeRunNormContext } from "../../../src/runtime/run-norm-context/store.js";
 import { createCompletionCandidateFixture } from "../agent-completion/fixture.js";
 
 export async function createFinalObservationFixture(
@@ -14,9 +14,9 @@ export async function createFinalObservationFixture(
   commands: string[][] = [
     [process.execPath, "-e", "process.exit(0)"],
     [process.execPath, "-e", "process.stdout.write('fresh')"]
-  ]
+  ],
+  required = true
 ): Promise<{ input: ObserveFinalCandidateInput; workspace: string; manifestPath: string }> {
-  const fixture = await createCompletionCandidateFixture(runId);
   const manifestText = JSON.stringify({
     version: "0.5",
     taskId: runId,
@@ -24,14 +24,15 @@ export async function createFinalObservationFixture(
     goal: "Observe one final candidate.",
     workspace: ".",
     allowsMutation: true,
-    verification: { required: true, commands },
+    verification: { required, commands },
     constraints: { allowedPaths: ["src/**"], forbiddenPaths: [] }
   }, null, 2);
+  const manifestHash = createHash("sha256").update(`${manifestText}\n`).digest("hex");
+  const fixture = await createCompletionCandidateFixture(runId, manifestHash);
   const manifest = parseTaskManifest(manifestText);
   const manifestPath = join(fixture.workspace, "config", "task.json");
   await mkdir(dirname(manifestPath), { recursive: true });
   await writeFile(manifestPath, `${manifestText}\n`);
-  const manifestHash = createHash("sha256").update(`${manifestText}\n`).digest("hex");
   const normContext = await resolveRunNormContext({ manifest, manifestHash });
   const contextStored = await storeRunNormContext({
     runRoot: fixture.runRoot,

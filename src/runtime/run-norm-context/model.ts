@@ -21,7 +21,6 @@ const CONTEXT_KEYS = new Set([
   "compiledObligations",
   "compiledObligationsFingerprint",
   "requiredEvidenceIds",
-  "finalVerificationEvidenceIds",
   "requiredEvidenceSetFingerprint",
   "verificationPlan",
   "verificationPlanFingerprint",
@@ -29,14 +28,25 @@ const CONTEXT_KEYS = new Set([
   "proofEvidence",
   "proofTruth"
 ]);
-const PROFILE_KEYS = new Set(["id", "version", "sourceFingerprint"]);
+const PROFILE_KEYS = new Set([
+  "id",
+  "version",
+  "sourceSelector",
+  "sourceFingerprint",
+  "sourceIdentity"
+]);
 const COMPILED_KEYS = new Set(["profile", "obligations", "sourceSummary"]);
 const PROFILE_REF_KEYS = new Set(["id", "version"]);
 const OBLIGATION_KEYS = new Set([
   "id", "templateId", "title", "source", "type", "severity", "status", "reason",
   "requiredWhen", "requiredEvidence", "evidenceRefs", "requiredAuthority", "profile", "closureId"
 ]);
-const PLAN_KEYS = new Set(["required", "commandIds", "commandMappings"]);
+const PLAN_KEYS = new Set([
+  "required",
+  "commandIds",
+  "requiredFinalCommandIds",
+  "commandMappings"
+]);
 const MAPPING_KEYS = new Set(["commandId", "argv"]);
 const REQUIRED_WHEN = [
   "always",
@@ -47,6 +57,7 @@ const REQUIRED_WHEN = [
   "task.mode == controlled_mutation",
   "task.goal includes package.json scripts"
 ] as const;
+const PROFILE_IDENTITY = /^[a-z][a-z0-9_-]*(?:\/[a-z][a-z0-9_-]*)?$/;
 
 export type RunNormContext = {
   runId: string;
@@ -54,16 +65,18 @@ export type RunNormContext = {
   profile: {
     id: string;
     version: string;
+    sourceSelector: string;
     sourceFingerprint: string;
+    sourceIdentity: string;
   };
   compiledObligations: CompiledObligationDocument;
   compiledObligationsFingerprint: string;
   requiredEvidenceIds: string[];
-  finalVerificationEvidenceIds: string[];
   requiredEvidenceSetFingerprint: string;
   verificationPlan: {
     required: boolean;
     commandIds: string[];
+    requiredFinalCommandIds: string[];
     commandMappings: TaskCommandMapping[];
   };
   verificationPlanFingerprint: string;
@@ -81,7 +94,9 @@ export function fingerprintRunNormValue(value: unknown): string {
 function validateProfileRef(value: unknown, label: string) {
   const obj = requireObj(value, label);
   rejectUnknown(obj, PROFILE_REF_KEYS, label);
-  return { id: requireCompactId(obj.id, `${label}.id`), version: requireStr(obj.version, `${label}.version`) };
+  const id = requireStr(obj.id, `${label}.id`);
+  if (!PROFILE_IDENTITY.test(id)) throw new Error(`${label}.id is not a valid profile identity`);
+  return { id, version: requireStr(obj.version, `${label}.version`) };
 }
 
 function validateCompiledObligations(value: unknown): CompiledObligationDocument {
@@ -128,10 +143,21 @@ export function validateRunNormContext(value: unknown): RunNormContext {
   const profileObj = requireObj(obj.profile, "RunNormContext.profile");
   rejectUnknown(profileObj, PROFILE_KEYS, "RunNormContext.profile");
   const profile = {
-    id: requireCompactId(profileObj.id, "RunNormContext.profile.id"),
+    id: requireStr(profileObj.id, "RunNormContext.profile.id"),
     version: requireStr(profileObj.version, "RunNormContext.profile.version"),
-    sourceFingerprint: requireHash(profileObj.sourceFingerprint, "RunNormContext.profile.sourceFingerprint")
+    sourceSelector: requireCompactId(
+      profileObj.sourceSelector,
+      "RunNormContext.profile.sourceSelector"
+    ),
+    sourceFingerprint: requireHash(profileObj.sourceFingerprint, "RunNormContext.profile.sourceFingerprint"),
+    sourceIdentity: requireStr(profileObj.sourceIdentity, "RunNormContext.profile.sourceIdentity")
   };
+  if (!PROFILE_IDENTITY.test(profile.id)) {
+    throw new Error("RunNormContext profile identity is invalid");
+  }
+  if (profile.sourceIdentity !== `norm-packs/${profile.sourceSelector}/profile.json`) {
+    throw new Error("RunNormContext profile source identity is not canonical");
+  }
   const compiledObligations = validateCompiledObligations(obj.compiledObligations);
   if (compiledObligations.profile.id !== profile.id || compiledObligations.profile.version !== profile.version) {
     throw new Error("RunNormContext compiled profile must match selected profile");
@@ -141,6 +167,16 @@ export function validateRunNormContext(value: unknown): RunNormContext {
   const required = requireBoolean(planObj.required, "RunNormContext.verificationPlan.required");
   const commandIds = unique(requireStringArray(planObj.commandIds, "RunNormContext.verificationPlan.commandIds"), "RunNormContext.verificationPlan.commandIds");
   for (const id of commandIds) requireCompactId(id, "RunNormContext.verificationPlan.commandIds[]");
+  const requiredFinalCommandIds = unique(
+    requireStringArray(
+      planObj.requiredFinalCommandIds,
+      "RunNormContext.verificationPlan.requiredFinalCommandIds"
+    ),
+    "RunNormContext.verificationPlan.requiredFinalCommandIds"
+  );
+  for (const id of requiredFinalCommandIds) {
+    requireCompactId(id, "RunNormContext.verificationPlan.requiredFinalCommandIds[]");
+  }
   if (!Array.isArray(planObj.commandMappings)) throw new Error("RunNormContext.verificationPlan.commandMappings must be an array");
   const commandMappings = planObj.commandMappings.map((value, index) => {
     const label = `RunNormContext.verificationPlan.commandMappings[${index}]`;
@@ -157,6 +193,12 @@ export function validateRunNormContext(value: unknown): RunNormContext {
   if (JSON.stringify(commandIds) !== JSON.stringify(commandMappings.map(({ commandId }) => commandId))) {
     throw new Error("RunNormContext verification command ids do not match mappings");
   }
+  if (required && requiredFinalCommandIds.length === 0) {
+    throw new Error("RunNormContext required verification needs at least one required final command");
+  }
+  if (JSON.stringify(requiredFinalCommandIds) !== JSON.stringify(required ? commandIds : [])) {
+    throw new Error("RunNormContext required final commands do not match verification policy");
+  }
   const requiredEvidenceIds = unique(requireStringArray(obj.requiredEvidenceIds, "RunNormContext.requiredEvidenceIds"), "RunNormContext.requiredEvidenceIds");
   if (JSON.stringify(requiredEvidenceIds) !== JSON.stringify([...requiredEvidenceIds].sort())) {
     throw new Error("RunNormContext required evidence must be sorted");
@@ -167,14 +209,12 @@ export function validateRunNormContext(value: unknown): RunNormContext {
   if (JSON.stringify(requiredEvidenceIds) !== JSON.stringify(expectedRequiredEvidence)) {
     throw new Error("RunNormContext required evidence does not match compiled obligations");
   }
-  const finalVerificationEvidenceIds = unique(
-    requireStringArray(obj.finalVerificationEvidenceIds, "RunNormContext.finalVerificationEvidenceIds"),
-    "RunNormContext.finalVerificationEvidenceIds"
-  );
-  if (JSON.stringify(finalVerificationEvidenceIds) !== JSON.stringify(required ? commandIds : [])) {
-    throw new Error("RunNormContext final verification evidence does not match verification plan");
-  }
-  const verificationPlan = { required, commandIds, commandMappings };
+  const verificationPlan = {
+    required,
+    commandIds,
+    requiredFinalCommandIds,
+    commandMappings
+  };
   const compiledObligationsFingerprint = requireHash(obj.compiledObligationsFingerprint, "RunNormContext.compiledObligationsFingerprint");
   const requiredEvidenceSetFingerprint = requireHash(obj.requiredEvidenceSetFingerprint, "RunNormContext.requiredEvidenceSetFingerprint");
   const verificationPlanFingerprint = requireHash(obj.verificationPlanFingerprint, "RunNormContext.verificationPlanFingerprint");
@@ -201,7 +241,6 @@ export function validateRunNormContext(value: unknown): RunNormContext {
     compiledObligations,
     compiledObligationsFingerprint,
     requiredEvidenceIds,
-    finalVerificationEvidenceIds,
     requiredEvidenceSetFingerprint,
     verificationPlan,
     verificationPlanFingerprint,
@@ -224,12 +263,12 @@ export function freezeRunNormContext(context: RunNormContext): Readonly<RunNormC
   Object.freeze(context.compiledObligations.sourceSummary);
   Object.freeze(context.compiledObligations);
   Object.freeze(context.requiredEvidenceIds);
-  Object.freeze(context.finalVerificationEvidenceIds);
   for (const mapping of context.verificationPlan.commandMappings) {
     Object.freeze(mapping.argv);
     Object.freeze(mapping);
   }
   Object.freeze(context.verificationPlan.commandIds);
+  Object.freeze(context.verificationPlan.requiredFinalCommandIds);
   Object.freeze(context.verificationPlan.commandMappings);
   Object.freeze(context.verificationPlan);
   return Object.freeze(context);

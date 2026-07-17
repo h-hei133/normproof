@@ -910,7 +910,7 @@ describe("durable finalizer and mutation block", () => {
           currentCompletionClaimGateId: null,
           currentCompletionClaimCheckpointId: null,
       currentFinalObservationId: null,
-      currentFinalObservationEligibility: null,
+      currentFinalVerificationEligibility: null,
       currentFinalObservationCheckpointId: null,
       currentFinalObservationGateId: null,
       currentFinalObservationGateStatus: null,

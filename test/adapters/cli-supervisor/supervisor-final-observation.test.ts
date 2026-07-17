@@ -32,7 +32,7 @@ describe("typed Supervisor final observation", () => {
       pathPolicy: fixture.input.pathPolicy,
       verification: {
         allowlist: fixture.input.allowlist,
-        requiredEvidenceIds: fixture.input.expectedNormContext.finalVerificationEvidenceIds
+        requiredEvidenceIds: fixture.input.expectedNormContext.verificationPlan.requiredFinalCommandIds
       }
     } as Parameters<typeof executeControlAction>[2] & {
       manifestPath: string;
@@ -52,7 +52,7 @@ describe("typed Supervisor final observation", () => {
         currentFinalObservationId: action.result.status === "stored"
           ? action.result.observation.observationId
           : null,
-        currentFinalObservationEligibility: "eligible",
+        currentFinalVerificationEligibility: "eligible",
         durableStateValid: true,
         proofArtifactsWritten: false
       }
@@ -70,7 +70,9 @@ describe("typed Supervisor final observation", () => {
     expect(status.messages[0]).toContain(
       `currentFinalObservationId=${handled.session.currentFinalObservationId}`
     );
-    expect(status.messages[0]).toContain("currentFinalObservationEligibility=eligible");
+    expect(status.messages[0]).toContain("currentFinalVerificationEligibility=eligible");
+    expect(status.messages[0]).not.toContain("currentFinalObservationEligibility=");
+    expect(handled.messages[0]).toContain("finalVerificationEligibility=eligible");
   }, 30_000);
 
   it("rejects a missing mismatched result without refreshing durable state", async () => {
@@ -101,7 +103,7 @@ describe("typed Supervisor final observation", () => {
       runNormContext: fixture.input.expectedNormContext,
       verification: {
         allowlist: fixture.input.allowlist,
-        requiredEvidenceIds: fixture.input.expectedNormContext.finalVerificationEvidenceIds
+        requiredEvidenceIds: fixture.input.expectedNormContext.verificationPlan.requiredFinalCommandIds
       },
       pathPolicy: fixture.input.pathPolicy
     });
@@ -131,7 +133,7 @@ describe("typed Supervisor final observation", () => {
       pathPolicy: fixture.input.pathPolicy,
       verification: {
         allowlist: fixture.input.allowlist,
-        requiredEvidenceIds: fixture.input.expectedNormContext.finalVerificationEvidenceIds
+        requiredEvidenceIds: fixture.input.expectedNormContext.verificationPlan.requiredFinalCommandIds
       }
     });
     expect(action).toMatchObject({ operation: "observe_final", output: "completed", result: { status: "stored" } });

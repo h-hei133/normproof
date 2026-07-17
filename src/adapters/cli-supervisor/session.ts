@@ -61,7 +61,7 @@ export type SupervisorSession = {
   currentCompletionClaimGateId: string | null;
   currentCompletionClaimCheckpointId: string | null;
   currentFinalObservationId: string | null;
-  currentFinalObservationEligibility: "eligible" | "ineligible" | null;
+  currentFinalVerificationEligibility: "eligible" | "ineligible" | null;
   currentFinalObservationCheckpointId: string | null;
   currentFinalObservationGateId: string | null;
   currentFinalObservationGateStatus: string | null;
@@ -129,7 +129,7 @@ export type SessionProcessProjection = Pick<
   currentCompletionClaimGateId?: string | null;
   currentCompletionClaimCheckpointId?: string | null;
   currentFinalObservationId?: string | null;
-  currentFinalObservationEligibility?: "eligible" | "ineligible" | null;
+  currentFinalVerificationEligibility?: "eligible" | "ineligible" | null;
   currentFinalObservationCheckpointId?: string | null;
   currentFinalObservationGateId?: string | null;
   currentFinalObservationGateStatus?: string | null;
@@ -211,7 +211,7 @@ export function createSession(input: CreateSessionInput): SupervisorSession {
     currentCompletionClaimGateId: projection?.currentCompletionClaimGateId ?? null,
     currentCompletionClaimCheckpointId: projection?.currentCompletionClaimCheckpointId ?? null,
     currentFinalObservationId: projection?.currentFinalObservationId ?? null,
-    currentFinalObservationEligibility: projection?.currentFinalObservationEligibility ?? null,
+    currentFinalVerificationEligibility: projection?.currentFinalVerificationEligibility ?? null,
     currentFinalObservationCheckpointId: projection?.currentFinalObservationCheckpointId ?? null,
     currentFinalObservationGateId: projection?.currentFinalObservationGateId ?? null,
     currentFinalObservationGateStatus: projection?.currentFinalObservationGateStatus ?? null,
@@ -596,7 +596,7 @@ export function applyDurableProcessProjection(
     currentCompletionClaimGateId: projection.currentCompletionClaimGateId ?? null,
     currentCompletionClaimCheckpointId: projection.currentCompletionClaimCheckpointId ?? null,
     currentFinalObservationId: projection.currentFinalObservationId ?? null,
-    currentFinalObservationEligibility: projection.currentFinalObservationEligibility ?? null,
+    currentFinalVerificationEligibility: projection.currentFinalVerificationEligibility ?? null,
     currentFinalObservationCheckpointId: projection.currentFinalObservationCheckpointId ?? null,
     currentFinalObservationGateId: projection.currentFinalObservationGateId ?? null,
     currentFinalObservationGateStatus: projection.currentFinalObservationGateStatus ?? null,

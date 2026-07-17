@@ -3,7 +3,11 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { observeFinalCandidate } from "../../../src/runtime/final-candidate-observation/index.js";
 import { loadCurrentCompletionClaim } from "../../../src/runtime/agent-completion/index.js";
+import { loadLatestTrustedGateBinding } from "../../../src/runtime/agent-gate/gate-store.js";
+import { loadCheckpointRecordsOrdered } from "../../../src/runtime/checkpoint/checkpoint-store.js";
+import { loadStoredVerificationResults } from "../../../src/runtime/verification/verification-store.js";
 import { buildDurableProcessProjection } from "../../../src/adapters/cli-supervisor/session-lifecycle/durable-projection.js";
+import { projectFinalObservation } from "../../../src/adapters/cli-supervisor/final-candidate-observation/projection.js";
 import { createFinalObservationFixture } from "../../runtime/final-candidate-observation/fixture.js";
 
 const roots: string[] = [];
@@ -13,6 +17,83 @@ afterEach(async () => {
 });
 
 describe("final observation durable projection", () => {
+  async function projectionInput(runId: string) {
+    const fixture = await createFinalObservationFixture(runId);
+    roots.push(fixture.workspace);
+    const observed = await observeFinalCandidate(fixture.input);
+    if (observed.status !== "stored" && observed.status !== "reused") {
+      throw new Error(observed.message);
+    }
+    const claim = await loadCurrentCompletionClaim({
+      runRoot: fixture.input.runRoot,
+      runId: fixture.input.runId
+    });
+    const checkpoints = await loadCheckpointRecordsOrdered(
+      fixture.input.runRoot,
+      fixture.input.runId
+    );
+    const verification = await loadStoredVerificationResults(
+      fixture.input.runRoot,
+      fixture.input.runId
+    );
+    const gate = await loadLatestTrustedGateBinding({
+      runRoot: fixture.input.runRoot,
+      runId: fixture.input.runId
+    });
+    if (claim.status !== "ok" || claim.record === null
+        || checkpoints.status !== "ok" || verification.status !== "ok"
+        || gate.status !== "ok") {
+      throw new Error("canonical final observation fixture is incomplete");
+    }
+    return { fixture, observed, claim: claim.record, checkpoints, verification, gate };
+  }
+
+  it("rejects an active manifest mismatch in the pure final projection", async () => {
+    const input = await projectionInput("run_final_projection_manifest_mismatch");
+    const projected = projectFinalObservation({
+      runId: input.fixture.input.runId,
+      manifestHash: "b".repeat(64),
+      normContextIdentity: input.fixture.input.expectedNormContext.normContextIdentity,
+      requiredFinalCommandIds: input.fixture.input.expectedNormContext.verificationPlan.requiredFinalCommandIds,
+      records: [input.observed.observation],
+      currentClaim: input.claim,
+      checkpoints: input.checkpoints.records,
+      verification: input.verification.records,
+      latestGate: input.gate
+    } as Parameters<typeof projectFinalObservation>[0] & {
+      manifestHash: string;
+      normContextIdentity: string;
+    });
+
+    expect(projected).toMatchObject({
+      status: "failed",
+      reason: "final_observation_binding_invalid"
+    });
+  }, 30_000);
+
+  it("rejects an active norm context mismatch in the pure final projection", async () => {
+    const input = await projectionInput("run_final_projection_context_mismatch");
+    const projected = projectFinalObservation({
+      runId: input.fixture.input.runId,
+      manifestHash: input.fixture.input.manifestHash,
+      normContextIdentity: "b".repeat(64),
+      requiredFinalCommandIds: input.fixture.input.expectedNormContext.verificationPlan.requiredFinalCommandIds,
+      records: [input.observed.observation],
+      currentClaim: input.claim,
+      checkpoints: input.checkpoints.records,
+      verification: input.verification.records,
+      latestGate: input.gate
+    } as Parameters<typeof projectFinalObservation>[0] & {
+      manifestHash: string;
+      normContextIdentity: string;
+    });
+
+    expect(projected).toMatchObject({
+      status: "failed",
+      reason: "final_observation_binding_invalid"
+    });
+  }, 30_000);
+
   it("projects the same canonical final observation for live refresh and reattach", async () => {
     const fixture = await createFinalObservationFixture("run_final_projection");
     roots.push(fixture.workspace);
@@ -38,7 +119,7 @@ describe("final observation durable projection", () => {
       status: "ok",
       projection: {
         currentFinalObservationId: observed.observation.observationId,
-        currentFinalObservationEligibility: "eligible",
+        currentFinalVerificationEligibility: "eligible",
         currentFinalObservationCheckpointId: observed.observation.finalCheckpointId,
         currentFinalObservationGateId: observed.observation.finalGateId,
         currentFinalObservationGateStatus: "continue_allowed",

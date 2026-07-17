@@ -24,7 +24,8 @@ Supported manifest fields:
 - `goal` supplies the task packet goal.
 - `workspace` must resolve to the physical git top-level containing the manifest.
 - `allowsMutation` must be `true` because the child is not sandboxed.
-- `verification.required` and `verification.commands` define required evidence ids and the explicit argv allowlist.
+- `verification.commands` defines the explicit argv allowlist. When `verification.required` is `true`, every listed command becomes a required final command; when it is `false`, every listed command remains optional.
+- `normProfile` accepts one safe single-segment profile selector.
 - `constraints.allowedPaths` and `constraints.forbiddenPaths` constrain checkpoint observation and gate freshness checks.
 - The task manifest may carry one optional immutable `repairControl` policy. Preflight validates it
   with the runtime policy validator before session ownership and child spawn.
@@ -33,7 +34,7 @@ Rejected manifest fields and values:
 
 - `read_only` and `no-mutation` modes are rejected.
 - `allowsMutation: false` is rejected.
-- `normProfile` and `enforcementMode` are rejected because selection is not implemented.
+- An explicit `enforcementMode` is rejected before ownership and child spawn because Supervisor enforcement does not consume a proof verdict.
 - `constraints.includePatterns` and `constraints.excludePatterns` are rejected because their supervisor meaning is not implemented.
 
 Unsupported semantics fail before child spawn. The supervisor reuses the existing manifest parser and preserves the exact-byte manifest hash.
@@ -51,6 +52,7 @@ The current control commands are:
 - `/np repair`
 - `/np intake repair <delivery-id> <result-file>`
 - `/np intake completion <claim-file>`
+- `/np observe final`
 - `/np reconcile repair <result-record-id>`
 - `/np start`
 - `/np next`
@@ -63,6 +65,8 @@ The current control commands are:
 At startup and in status output, allowlisted verification commands are displayed as numeric aliases. For example, `/np verify 1` resolves to the first deterministic command id. Numeric aliases are adapter-only: runtime calls and stored task, verification, gate, and repair records retain full deterministic ids.
 
 Ordinary input lines are forwarded to child stdin. Lines beginning with `/np` are consumed by the supervisor.
+
+The exact `/np observe final` command consumes `run-norm-context/context.json` and stores at most one `final-candidate-observations/<candidate-identity>.json`. The canonical context separates the full command allowlist from required final commands, so optional allowlisted commands are never run automatically. Projection order is the initial bounded fingerprint, one validated context, task and bound process records, pure projection, and final bounded confirmation. `FinalCandidateObservation` reports final verification eligibility only and remains a non-proof process record, not proof evidence or proof truth; it does not grant evidence-admission eligibility or write `verdict.json` or `ledger.json`.
 
 The repair-control runtime does not execute intents by itself. Typed Supervisor controls may
 execute one exact intent through `/np execute`. The projector validates repair-result,

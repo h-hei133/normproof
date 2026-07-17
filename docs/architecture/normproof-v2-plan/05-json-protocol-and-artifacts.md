@@ -70,13 +70,17 @@ Examples:
 ```text
 observations/changed-files-<checkpoint-id>.json
 observations/diff-<checkpoint-id>.patch
+run-norm-context/context.json
 verification/<command-id>/<record-id>/result.json
 verification/<command-id>/<record-id>/meta.json
 verification/<command-id>/<record-id>/stdout.txt
 verification/<command-id>/<record-id>/stderr.txt
 delivery/<delivery-id>/attempt.json
 delivery/<delivery-id>/result.json
+final-candidate-observations/<candidate-identity>.json
 ```
+
+The immutable context separates the complete allowlist from required final commands. Exact `/np observe final` runs each required final command once, runs no optional allowlisted commands automatically, binds the fresh records to one final Gate, and stores one `FinalCandidateObservation`. Its final verification eligibility is process state, not proof evidence or proof truth, and cannot authorize evidence admission, proof evaluation, `verdict.json`, `ledger.json`, or publication.
 
 Each verification capture has a stable internal record id and created time. Gate selection is deterministic: it chooses the latest valid capture for the target run and checkpoint by created time and stable record id. Earlier captures remain stored.
 

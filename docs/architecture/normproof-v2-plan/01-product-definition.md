@@ -40,7 +40,11 @@ is `np attach <agent-cli>` and remains outside the current entry.
 
 The implemented supervisor supports task packet initialization, internal attach, explicit task and repair
 packet delivery, checkpoint, allowlisted verification capture, gate result, optional repair packet
-storage, and exit. The internal and controlled-delivery sessions are recorded under
+storage, exact `/np observe final`, and exit. `run-norm-context/context.json` stores one immutable
+selection and `final-candidate-observations/<candidate-identity>.json` stores one candidate-bound
+`FinalCandidateObservation`. Required final commands run once at the final checkpoint; optional
+allowlisted commands do not run automatically. The result reports final verification eligibility
+only and remains a process record, not proof evidence or proof truth. The internal and controlled-delivery sessions are recorded under
 `docs/dogfood/runs/`; those records are historical observations. Delivery requires `/np send task`
 or `/np send repair`; packets are not sent automatically or automatically executed. Every send
 confirms durable lease ownership, delivery history is rebound to canonical packets, and a write

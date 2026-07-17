@@ -1,14 +1,4 @@
-import { loadStoredTaskRecord } from "../../../runtime/agent-task/task-store.js";
-import { loadCheckpointRecordsOrdered } from "../../../runtime/checkpoint/checkpoint-store.js";
-import { loadStoredVerificationResults } from "../../../runtime/verification/verification-store.js";
-import { loadLatestGateRecord } from "../../../runtime/agent-gate/gate-store.js";
-import { loadStoredRepairRecords } from "../../../runtime/agent-repair/repair-store.js";
-import { loadBoundDeliveryRecords } from "../../../runtime/agent-delivery/index.js";
-import {
-  loadStoredRunNormContext,
-  confirmRunNormContextSource,
-  type RunNormContext
-} from "../../../runtime/run-norm-context/index.js";
+import type { RunNormContext } from "../../../runtime/run-norm-context/index.js";
 import type { SessionProcessProjection } from "../session.js";
 import {
   buildDurableProcessProjection,
@@ -19,10 +9,6 @@ export type RestoreSessionProjectionResult =
   | { status: "ok"; projection: SessionProcessProjection }
   | { status: "failed"; reason: string; message: string };
 
-function sameStrings(a: string[], b: string[]): boolean {
-  return a.length === b.length && a.every((value, index) => value === b[index]);
-}
-
 export async function restoreSessionProjection(input: {
   runRoot: string;
   runId: string;
@@ -30,107 +16,15 @@ export async function restoreSessionProjection(input: {
   allowedCommandIds: string[];
   expectedNormContext?: Readonly<RunNormContext>;
 }): Promise<RestoreSessionProjectionResult> {
-  if (input.expectedNormContext !== undefined) {
-    const context = await loadStoredRunNormContext({
-      runRoot: input.runRoot,
-      runId: input.runId
-    });
-    if (context.status === "absent") {
-      return { status: "failed", reason: "run_norm_context_missing", message: "stored run norm context is missing" };
-    }
-    if (context.status !== "ok") return context;
-    if (JSON.stringify(context.context) !== JSON.stringify(input.expectedNormContext)
-        || context.context.manifestHash !== input.taskManifestHash) {
-      return { status: "failed", reason: "run_norm_context_mismatch", message: "stored run norm context does not match preflight" };
-    }
-    const source = await confirmRunNormContextSource({ context: context.context });
-    if (source.status !== "ok") return source;
-  }
-  const task = await loadStoredTaskRecord(input.runRoot);
-  if (task.status === "missing") {
-    return { status: "failed", reason: "task_record_missing", message: "stored task record is missing" };
-  }
-  if (task.status === "failed") return task;
-  if (
-    task.packet.runId !== input.runId ||
-    task.meta.runId !== input.runId ||
-    task.meta.manifestHash !== input.taskManifestHash ||
-    !sameStrings(
-      task.meta.commandMappings.map(({ commandId }) => commandId),
-      input.allowedCommandIds
-    )
-  ) {
-    return {
-      status: "failed",
-      reason: "task_record_mismatch",
-      message: "stored task record does not match the active manifest"
-    };
-  }
-
-  // Preserve existing fail-closed checks for gate/repair/checkpoint bindings.
-  const checkpoints = await loadCheckpointRecordsOrdered(input.runRoot, input.runId);
-  if (checkpoints.status !== "ok") return checkpoints;
-  const checkpointIds = new Set(checkpoints.records.map((record) => record.checkpointId));
-
-  const verification = await loadStoredVerificationResults(input.runRoot, input.runId, {
-    pointerValidation: "metadata"
-  });
-  if (verification.status !== "ok") return verification;
-  for (const record of verification.records) {
-    if (!checkpointIds.has(record.meta.checkpointId)) {
-      return {
-        status: "failed",
-        reason: "verification_checkpoint_mismatch",
-        message: "stored verification references an unknown checkpoint"
-      };
-    }
-  }
-
-  const gate = await loadLatestGateRecord(input.runRoot);
-  if (gate.status === "failed") return gate;
-  if (gate.status === "ok") {
-    if (!checkpointIds.has(gate.record.packet.checkpointId)) {
-      return {
-        status: "failed",
-        reason: "gate_checkpoint_mismatch",
-        message: "stored gate references an unknown checkpoint"
-      };
-    }
-    for (const recordId of gate.record.meta.selectedVerificationRecordIds) {
-      if (!verification.records.some((record) => record.meta.recordId === recordId)) {
-        return {
-          status: "failed",
-          reason: "gate_verification_mismatch",
-          message: "stored gate references an unknown verification record"
-        };
-      }
-    }
-  }
-
-  const repairs = await loadStoredRepairRecords(input.runRoot, input.runId);
-  if (repairs.status !== "ok") return repairs;
-  if (repairs.records.length > 0 && gate.status === "missing") {
-    return { status: "failed", reason: "repair_gate_mismatch", message: "stored repair has no gate record" };
-  }
-  for (const record of repairs.records) {
-    if (!checkpointIds.has(record.packet.targetCheckpointId)) {
-      return {
-        status: "failed",
-        reason: "repair_checkpoint_mismatch",
-        message: "stored repair references an unknown checkpoint"
-      };
-    }
-  }
-
-  const deliveries = await loadBoundDeliveryRecords(input.runRoot, input.runId);
-  if (deliveries.status !== "ok") return deliveries;
-
-  // Full durable projection: bound repair results, attempts, reconciliations, separate verify ids,
-  // and the stable repair-control snapshot.
   const durable = await buildDurableProcessProjection({
     runRoot: input.runRoot,
     runId: input.runId,
-    durableStateRestored: true
+    durableStateRestored: true,
+    expectedManifestHash: input.taskManifestHash,
+    expectedAllowedCommandIds: input.allowedCommandIds,
+    ...(input.expectedNormContext !== undefined
+      ? { expectedNormContext: input.expectedNormContext }
+      : {})
   });
   if (durable.status !== "ok") return durable;
   return {

@@ -25,7 +25,7 @@ import { attachSupervisor } from "../../../src/adapters/cli-supervisor/superviso
 import { sendPacketToChild } from "../../../src/adapters/cli-supervisor/packet-delivery/send.js";
 import { loadDeliveryRecords } from "../../../src/runtime/agent-delivery/index.js";
 import { initializeStoredTaskRecord } from "../../../src/runtime/agent-task/index.js";
-import { loadStoredRunNormContext } from "../../../src/runtime/run-norm-context/index.js";
+import { loadStoredRunNormContext } from "../../../src/runtime/run-norm-context/store.js";
 import {
   acquireSessionLease,
   releaseSessionLease
@@ -159,8 +159,7 @@ describe("internal v2 attach entry", () => {
   it("stores the preflight norm context exactly during task initialization", async () => {
     const { manifestPath } = await fixture({
       taskId: "run_norm_initialized",
-      normProfile: "software-completion-v0",
-      enforcementMode: "blocking"
+      normProfile: "software-completion-v0"
     });
     const preflight = await preflightInternalTaskInput(manifestPath);
     expect(preflight.status).toBe("ok");
@@ -202,6 +201,48 @@ describe("internal v2 attach entry", () => {
     expect(started).toMatchObject({ status: "failed", reason: "norm_context_resolution_failed" });
     expect(spawned).toBe(false);
     expect(existsSync(join(workspace, ".normproof", "runs", "run_unknown_norm"))).toBe(false);
+  });
+
+  it("rejects required verification without commands before ownership and child spawn", async () => {
+    const { workspace, manifestPath } = await fixture({
+      taskId: "run_empty_required_verification",
+      verification: { required: true, commands: [] }
+    });
+    let spawned = false;
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: (options) => {
+        spawned = true;
+        return attachedFor(options);
+      }
+    });
+
+    expect(started).toMatchObject({ status: "failed", reason: "norm_context_resolution_failed" });
+    expect(spawned).toBe(false);
+    expect(existsSync(join(workspace, ".normproof", "runs", "run_empty_required_verification"))).toBe(false);
+  });
+
+  it("rejects explicit enforcement before ownership and child spawn", async () => {
+    const { workspace, manifestPath } = await fixture({
+      taskId: "run_inactive_enforcement",
+      enforcementMode: "blocking"
+    });
+    let spawned = false;
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: (options) => {
+        spawned = true;
+        return attachedFor(options);
+      }
+    });
+
+    expect(started).toMatchObject({ status: "failed", reason: "unsupported_manifest_feature" });
+    expect(spawned).toBe(false);
+    expect(existsSync(join(workspace, ".normproof", "runs", "run_inactive_enforcement"))).toBe(false);
   });
 
   it("carries a validated repair control policy into supervisor options", async () => {

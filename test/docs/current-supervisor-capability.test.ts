@@ -75,4 +75,22 @@ describe("current Supervisor capability consistency", () => {
       "repair-result, reconciliation, and completion-claim records during restoration"
     );
   });
+
+  it("documents canonical context and final verification behavior on every current surface", async () => {
+    const docs = await documents();
+    for (const text of [docs.readme, docs.structure, docs.systemMap, docs.supervisor, docs.plan, docs.runbook]) {
+      expect(text).toContain("/np observe final");
+      expect(text).toContain("run-norm-context/context.json");
+      expect(text).toContain("final-candidate-observations/<candidate-identity>.json");
+      expect(text).toContain("required final commands");
+      expect(text).toContain("optional allowlisted commands");
+      expect(text).toContain("FinalCandidateObservation");
+      expect(text).toContain("not proof evidence or proof truth");
+    }
+    for (const text of [docs.readme, docs.systemMap, docs.supervisor, docs.runbook]) {
+      expect(text).toContain("safe single-segment profile selector");
+      expect(text).toContain("explicit `enforcementMode` is rejected before ownership and child spawn");
+      expect(text).toContain("final verification eligibility");
+    }
+  });
 });

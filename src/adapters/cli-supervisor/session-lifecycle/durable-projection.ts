@@ -7,6 +7,7 @@ import {
   type LoadedCompletionClaimRecord
 } from "../../../runtime/agent-completion/index.js";
 import { loadCheckpointRecordsOrdered } from "../../../runtime/checkpoint/checkpoint-store.js";
+import type { RunNormContext } from "../../../runtime/run-norm-context/model.js";
 import {
   confirmRepairControlDurableSnapshot,
   observeRepairControlDurableSnapshot,
@@ -24,6 +25,7 @@ import {
 import {
   projectFinalObservation
 } from "../final-candidate-observation/projection.js";
+import { loadCanonicalRunBinding } from "./canonical-durable/context.js";
 
 /**
  * Durable process projection shared by live post-storage mutation and restoration.
@@ -44,7 +46,7 @@ export type DurableProcessProjection = {
   currentCompletionClaimGateId: string | null;
   currentCompletionClaimCheckpointId: string | null;
   currentFinalObservationId: string | null;
-  currentFinalObservationEligibility: "eligible" | "ineligible" | null;
+  currentFinalVerificationEligibility: "eligible" | "ineligible" | null;
   currentFinalObservationCheckpointId: string | null;
   currentFinalObservationGateId: string | null;
   currentFinalObservationGateStatus: string | null;
@@ -90,7 +92,7 @@ export const DURABLE_PROJECTION_FIELD_KEYS = [
   "currentCompletionClaimGateId",
   "currentCompletionClaimCheckpointId",
   "currentFinalObservationId",
-  "currentFinalObservationEligibility",
+  "currentFinalVerificationEligibility",
   "currentFinalObservationCheckpointId",
   "currentFinalObservationGateId",
   "currentFinalObservationGateStatus",
@@ -146,7 +148,7 @@ export function toSessionProcessProjection(
     currentCompletionClaimGateId: durable.currentCompletionClaimGateId,
     currentCompletionClaimCheckpointId: durable.currentCompletionClaimCheckpointId,
     currentFinalObservationId: durable.currentFinalObservationId,
-    currentFinalObservationEligibility: durable.currentFinalObservationEligibility,
+    currentFinalVerificationEligibility: durable.currentFinalVerificationEligibility,
     currentFinalObservationCheckpointId: durable.currentFinalObservationCheckpointId,
     currentFinalObservationGateId: durable.currentFinalObservationGateId,
     currentFinalObservationGateStatus: durable.currentFinalObservationGateStatus,
@@ -186,9 +188,13 @@ export async function buildDurableProcessProjection(input: {
   runId: string;
   /** When true, mark durableStateRestored (restore path). Live apply uses false. */
   durableStateRestored: boolean;
+  expectedNormContext?: Readonly<RunNormContext>;
+  expectedManifestHash?: string;
+  expectedAllowedCommandIds?: string[];
+  onContextBoundary?: () => void | Promise<void>;
   onSnapshotBoundary?: () => void | Promise<void>;
   onStoreLoadBoundary?: (
-    boundary: "after_checkpoints" | "after_gate" | "after_repairs" | "after_delivery" | "after_completion" | "after_final_observations"
+    boundary: "after_norm_context" | "after_checkpoints" | "after_gate" | "after_repairs" | "after_delivery" | "after_completion" | "after_final_observations"
   ) => void | Promise<void>;
 }): Promise<
   | { status: "ok"; projection: DurableProcessProjection }
@@ -222,8 +228,37 @@ export async function buildDurableProcessProjection(input: {
         };
   };
 
+  const canonical = await loadCanonicalRunBinding({
+    runRoot: input.runRoot,
+    runId: input.runId,
+    ...(input.expectedNormContext !== undefined
+      ? { expectedNormContext: input.expectedNormContext }
+      : {}),
+    ...(input.expectedManifestHash !== undefined
+      ? { expectedManifestHash: input.expectedManifestHash }
+      : {}),
+    ...(input.expectedAllowedCommandIds !== undefined
+      ? { expectedAllowedCommandIds: input.expectedAllowedCommandIds }
+      : {}),
+    ...(input.onContextBoundary !== undefined
+      ? { onContextBoundary: input.onContextBoundary }
+      : {}),
+    onContextLoaded: async () => input.onStoreLoadBoundary?.("after_norm_context")
+  });
+  if (canonical.status !== "ok") return failureAfterFingerprint(canonical);
+  const { normContext } = canonical;
+
   const checkpoints = await loadCheckpointRecordsOrdered(input.runRoot, input.runId);
   if (checkpoints.status !== "ok") return failureAfterFingerprint(checkpoints);
+  if (normContext !== null && checkpoints.records.some(
+    ({ taskManifestHash }) => taskManifestHash !== normContext!.manifestHash
+  )) {
+    return failureAfterFingerprint({
+      status: "failed",
+      reason: "checkpoint_manifest_mismatch",
+      message: "stored checkpoint does not match the canonical manifest"
+    });
+  }
   await input.onStoreLoadBoundary?.("after_checkpoints");
 
   const gate = await loadLatestTrustedGateBinding({
@@ -236,6 +271,7 @@ export async function buildDurableProcessProjection(input: {
   const durableSnapshot = await observeRepairControlDurableSnapshot({
     runRoot: input.runRoot,
     runId: input.runId,
+    normContext,
     initialFingerprint: initialFingerprint.fingerprint,
     onStoreLoadBoundary: input.onStoreLoadBoundary
   });
@@ -252,6 +288,29 @@ export async function buildDurableProcessProjection(input: {
     finalObservations,
     trustedGates
   } = durableSnapshot.snapshot;
+
+  const checkpointIds = new Set(checkpoints.records.map(({ checkpointId }) => checkpointId));
+  if (verification.records.some(({ meta }) => !checkpointIds.has(meta.checkpointId))) {
+    return failureAfterFingerprint({
+      status: "failed",
+      reason: "verification_checkpoint_mismatch",
+      message: "stored verification references an unknown checkpoint"
+    });
+  }
+  if (repairs.records.length > 0 && gate.status === "missing") {
+    return failureAfterFingerprint({
+      status: "failed",
+      reason: "repair_gate_mismatch",
+      message: "stored repair has no Gate record"
+    });
+  }
+  if (repairs.records.some(({ packet }) => !checkpointIds.has(packet.targetCheckpointId))) {
+    return failureAfterFingerprint({
+      status: "failed",
+      reason: "repair_checkpoint_mismatch",
+      message: "stored repair references an unknown checkpoint"
+    });
+  }
 
   const completionRecordFiles = await loadCompletionClaimRecordFiles(input.runRoot, input.runId);
   if (completionRecordFiles.status !== "ok") return failureAfterFingerprint(completionRecordFiles);
@@ -292,6 +351,9 @@ export async function buildDurableProcessProjection(input: {
 
   const finalObservation = projectFinalObservation({
     runId: input.runId,
+    manifestHash: normContext?.manifestHash ?? null,
+    normContextIdentity: normContext?.normContextIdentity ?? null,
+    requiredFinalCommandIds: normContext?.verificationPlan.requiredFinalCommandIds ?? null,
     records: finalObservations.records,
     currentClaim,
     checkpoints: checkpoints.records,
@@ -504,7 +566,7 @@ export function durableProjectionFromSession(session: {
   currentCompletionClaimGateId: string | null;
   currentCompletionClaimCheckpointId: string | null;
   currentFinalObservationId: string | null;
-  currentFinalObservationEligibility: "eligible" | "ineligible" | null;
+  currentFinalVerificationEligibility: "eligible" | "ineligible" | null;
   currentFinalObservationCheckpointId: string | null;
   currentFinalObservationGateId: string | null;
   currentFinalObservationGateStatus: string | null;
@@ -549,7 +611,7 @@ export function durableProjectionFromSession(session: {
     currentCompletionClaimGateId: session.currentCompletionClaimGateId,
     currentCompletionClaimCheckpointId: session.currentCompletionClaimCheckpointId,
     currentFinalObservationId: session.currentFinalObservationId,
-    currentFinalObservationEligibility: session.currentFinalObservationEligibility,
+    currentFinalVerificationEligibility: session.currentFinalVerificationEligibility,
     currentFinalObservationCheckpointId: session.currentFinalObservationCheckpointId,
     currentFinalObservationGateId: session.currentFinalObservationGateId,
     currentFinalObservationGateStatus: session.currentFinalObservationGateStatus,

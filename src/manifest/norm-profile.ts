@@ -1,5 +1,7 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { createHash } from "node:crypto";
+import type { Stats } from "node:fs";
+import { lstat, open, realpath } from "node:fs/promises";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { RequiredWhen } from "../engine/proof/compiled-obligations.js";
 import type { EvidenceAuthority } from "../contracts/base/types.js";
 
@@ -27,6 +29,21 @@ export type NormProfile = {
 export type LoadNormProfileOptions = {
   rootDir?: string;
 };
+
+export type LoadedNormProfileSource = {
+  profile: NormProfile;
+  sourceSelector: string;
+  sourceFingerprint: string;
+  sourceIdentity: string;
+};
+
+export const MAX_NORM_PROFILE_SOURCE_BYTES = 512 * 1024;
+
+const SAFE_PROFILE_ID = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/;
+const COMPATIBLE_DECLARED_PROFILE_IDS: Readonly<Record<string, string>> = Object.freeze({
+  "data-analysis-v0": "data-analysis/v0",
+  "paper-writing-v0": "paper-writing/v0"
+});
 
 const REQUIRED_WHEN_VALUES = new Set<RequiredWhen>([
   "always",
@@ -129,17 +146,115 @@ export function parseNormProfile(text: string, path = "profile.json"): NormProfi
   };
 }
 
+function contained(root: string, candidate: string): boolean {
+  const relation = relative(root, candidate);
+  return relation === "" || (
+    relation !== ".."
+    && !relation.startsWith(`..${sep}`)
+    && !isAbsolute(relation)
+  );
+}
+
+function sameFile(left: Stats, right: Stats): boolean {
+  return left.isFile()
+    && right.isFile()
+    && left.dev === right.dev
+    && left.ino === right.ino
+    && left.size === right.size
+    && left.mtimeMs === right.mtimeMs
+    && left.ctimeMs === right.ctimeMs;
+}
+
+export async function loadNormProfileSource(
+  profileId = DEFAULT_NORM_PROFILE_ID,
+  options: LoadNormProfileOptions = {}
+): Promise<LoadedNormProfileSource> {
+  if (!SAFE_PROFILE_ID.test(profileId) || profileId === "." || profileId === "..") {
+    throw new Error("norm profile identifier must be one safe segment");
+  }
+  const rootDir = resolve(options.rootDir ?? process.cwd());
+  const canonicalProjectRoot = await realpath(rootDir);
+  const normPacksPath = resolve(rootDir, "norm-packs");
+  const canonicalNormPacksRoot = await realpath(normPacksPath);
+  if (!contained(canonicalProjectRoot, canonicalNormPacksRoot)) {
+    throw new Error("canonical norm-packs root is not physically contained in the project root");
+  }
+  const sourcePath = resolve(normPacksPath, profileId, "profile.json");
+  if (!contained(normPacksPath, sourcePath)) {
+    throw new Error("norm profile source is not lexically contained in the canonical root");
+  }
+  const sourcePathInfo = await lstat(sourcePath);
+  if (!sourcePathInfo.isFile()) {
+    throw new Error("norm profile source must be an ordinary file");
+  }
+  const canonicalSourcePath = await realpath(sourcePath);
+  if (!contained(canonicalNormPacksRoot, canonicalSourcePath)) {
+    throw new Error("norm profile source is not physically contained in the canonical root");
+  }
+  const sourceIdentity = `norm-packs/${relative(
+    canonicalNormPacksRoot,
+    canonicalSourcePath
+  ).replaceAll("\\", "/")}`;
+  const handle = await open(sourcePath, "r");
+  try {
+    const before = await handle.stat();
+    if (!before.isFile()) {
+      throw new Error("norm profile source must be an ordinary file");
+    }
+    if (before.size > MAX_NORM_PROFILE_SOURCE_BYTES) {
+      throw new Error(`norm profile source exceeds the ${MAX_NORM_PROFILE_SOURCE_BYTES} byte limit`);
+    }
+    const bytes = await handle.readFile();
+    const after = await handle.stat();
+    if (!sameFile(before, after) || bytes.byteLength !== before.size) {
+      throw new Error("norm profile source changed during the bounded read");
+    }
+    const currentCanonicalSourcePath = await realpath(sourcePath);
+    const currentPathInfo = await lstat(sourcePath);
+    if (
+      currentCanonicalSourcePath !== canonicalSourcePath
+      || !currentPathInfo.isFile()
+      || currentPathInfo.dev !== before.dev
+      || currentPathInfo.ino !== before.ino
+    ) {
+      throw new Error("norm profile source identity changed during the bounded read");
+    }
+    const profile = parseNormProfile(bytes.toString("utf8"), sourceIdentity);
+    const expectedDeclaredId = COMPATIBLE_DECLARED_PROFILE_IDS[profileId] ?? profileId;
+    if (profile.id !== expectedDeclaredId) {
+      fail(sourceIdentity, `profile id ${profile.id} does not match requested id ${profileId}`);
+    }
+    return {
+      profile,
+      sourceSelector: profileId,
+      sourceFingerprint: createHash("sha256").update(bytes).digest("hex"),
+      sourceIdentity
+    };
+  } finally {
+    await handle.close();
+  }
+}
+
+export async function confirmNormProfileSource(input: {
+  sourceSelector: string;
+  profileId: string;
+  sourceFingerprint: string;
+  sourceIdentity: string;
+  rootDir?: string;
+}): Promise<boolean> {
+  try {
+    const loaded = await loadNormProfileSource(input.sourceSelector, { rootDir: input.rootDir });
+    return loaded.profile.id === input.profileId
+      && loaded.sourceFingerprint === input.sourceFingerprint
+      && loaded.sourceIdentity === input.sourceIdentity;
+  } catch {
+    return false;
+  }
+}
+
 export async function loadNormProfile(
   profileId = DEFAULT_NORM_PROFILE_ID,
   options: LoadNormProfileOptions = {}
 ): Promise<NormProfile> {
-  const rootDir = options.rootDir ?? process.cwd();
-  const path = join(rootDir, "norm-packs", profileId, "profile.json");
-  const profile = parseNormProfile(await readFile(path, "utf8"), path);
-
-  if (profile.id !== profileId) {
-    fail(path, `profile id ${profile.id} does not match requested id ${profileId}`);
-  }
-
-  return profile;
+  return (await loadNormProfileSource(profileId, options)).profile;
 }

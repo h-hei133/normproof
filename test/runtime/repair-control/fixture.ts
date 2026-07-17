@@ -57,7 +57,10 @@ import { loadStoredVerificationResults, runAndStoreVerification } from "../../..
 const execFileAsync = promisify(execFile);
 const MANIFEST_HASH = "a".repeat(64);
 
-export async function createRepairControlFixture(runId: string) {
+export async function createRepairControlFixture(
+  runId: string,
+  taskManifestHash = MANIFEST_HASH
+) {
   const workspace = await mkdtemp(join(tmpdir(), "np-repair-control-"));
   await execFileAsync("git", ["init"], { cwd: workspace });
   await execFileAsync("git", ["config", "user.email", "test@example.com"], { cwd: workspace });
@@ -70,7 +73,7 @@ export async function createRepairControlFixture(runId: string) {
     runId,
     workspaceRoot: workspace,
     runRoot,
-    taskManifestHash: MANIFEST_HASH
+    taskManifestHash
   });
   if (checkpoint.status !== "ok") throw new Error("checkpoint fixture failed");
   const commands = ["check_a", "check_b"];
@@ -83,7 +86,7 @@ export async function createRepairControlFixture(runId: string) {
       commandId,
       recordId: `verification_${commandId}`,
       createdAt: `2026-07-12T00:00:0${index}.000Z`,
-      taskManifestHash: MANIFEST_HASH,
+      taskManifestHash,
       allowlist: {
         commands: [{ commandId, argv: ["node", "-e", "process.exit(1)"] }]
       },
@@ -169,8 +172,11 @@ export async function createEquivalentGateDecision(input: {
   return decision.decision;
 }
 
-export async function createBoundRepairControlFixture(runId: string) {
-  const fixture = await createRepairControlFixture(runId);
+export async function createBoundRepairControlFixture(
+  runId: string,
+  taskManifestHash = MANIFEST_HASH
+) {
+  const fixture = await createRepairControlFixture(runId, taskManifestHash);
   const repair = await buildAndStoreRepairFromLatestGate({
     runId,
     runRoot: fixture.runRoot,

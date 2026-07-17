@@ -22,6 +22,7 @@ import {
 } from "./derive.js";
 import type { RepairControlReadinessResult } from "./index.js";
 import { assertPhysicalPathContained, resolveContainedRecordPath } from "../../run-records/record-paths.js";
+import type { RunNormContext } from "../../run-norm-context/model.js";
 
 type RestoredObservation = Extract<RepairControlObservationResult, { status: "ok" }>;
 type AbsentObservation = Extract<RepairControlObservationResult, { status: "absent" }>;
@@ -74,6 +75,7 @@ type RepairControlDurableFingerprintResult =
   | { status: "failed"; reason: "repair_control_snapshot_changed"; message: string };
 
 export type RepairControlDurableSnapshot = {
+  normContext: Readonly<RunNormContext> | null;
   repairControl: RestoredObservation | AbsentObservation;
   readiness: RepairControlReadinessResult | null;
   repairs: Extract<Awaited<ReturnType<typeof loadStoredRepairRecords>>, { status: "ok" }>;
@@ -296,11 +298,13 @@ export function observeRepairControlDurableSnapshot(input: {
 export function observeRepairControlDurableSnapshot(input: {
   runRoot: string;
   runId: string;
+  normContext?: Readonly<RunNormContext> | null;
   operationTime?: string;
 }): Promise<RepairControlDurableSnapshotResult>;
 export function observeRepairControlDurableSnapshot(input: {
   runRoot: string;
   runId: string;
+  normContext?: Readonly<RunNormContext> | null;
   operationTime?: string;
   initialFingerprint: RepairControlDurableFingerprint;
   onStoreLoadBoundary?: (boundary: "after_repairs" | "after_delivery" | "after_final_observations") => void | Promise<void>;
@@ -310,6 +314,7 @@ export async function observeRepairControlDurableSnapshot(input:
   | {
       runRoot: string;
       runId: string;
+      normContext?: Readonly<RunNormContext> | null;
       operationTime?: string;
       initialFingerprint?: RepairControlDurableFingerprint;
       onStoreLoadBoundary?: (boundary: "after_repairs" | "after_delivery" | "after_final_observations") => void | Promise<void>;
@@ -377,6 +382,7 @@ export async function observeRepairControlDurableSnapshot(input:
   return {
     status: "ok",
     snapshot: {
+      normContext: input.normContext ?? null,
       repairControl,
       readiness,
       repairs,

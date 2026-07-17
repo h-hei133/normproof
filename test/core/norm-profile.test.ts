@@ -1,12 +1,19 @@
+import { mkdtemp, mkdir, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { loadNormProfile } from "../../src/manifest/norm-profile.js";
+import {
+  confirmNormProfileSource,
+  loadNormProfile,
+  loadNormProfileSource
+} from "../../src/manifest/norm-profile.js";
 import { CLOSURE_EVALUATORS } from "../../src/engine/proof/registry.js";
 
 describe("norm profile contracts", () => {
   const profiles = [
     "software-completion-v0",
-    "data-analysis/v0",
-    "paper-writing/v0",
+    "data-analysis-v0",
+    "paper-writing-v0",
     "data-analysis-review-v0",
     "paper-writing-review-v0"
   ];
@@ -54,5 +61,89 @@ describe("norm profile contracts", () => {
         }
       }
     }
+  });
+
+  const profileText = (id: string, description = "bounded profile") => JSON.stringify({
+    id,
+    version: "0",
+    name: "Test profile",
+    description,
+    obligationTemplates: []
+  });
+
+  it("rejects a profile selector that is not one safe segment", async () => {
+    const rootDir = await mkdtemp(join(tmpdir(), "normproof-profile-selector-"));
+    const directory = join(rootDir, "outside");
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(directory, "profile.json"), profileText("../outside"));
+
+    await expect(loadNormProfile("../outside", { rootDir })).rejects.toThrow(/safe segment/);
+  });
+
+  it("rejects a profile source that escapes through a symlink", async () => {
+    const rootDir = await mkdtemp(join(tmpdir(), "normproof-profile-symlink-"));
+    const external = await mkdtemp(join(tmpdir(), "normproof-profile-external-"));
+    await mkdir(join(rootDir, "norm-packs"), { recursive: true });
+    await writeFile(join(external, "profile.json"), profileText("escaped"));
+    await symlink(external, join(rootDir, "norm-packs", "escaped"), "dir");
+
+    await expect(loadNormProfile("escaped", { rootDir })).rejects.toThrow(/contain/);
+  });
+
+  it("rejects a profile source that is not an ordinary file", async () => {
+    const rootDir = await mkdtemp(join(tmpdir(), "normproof-profile-kind-"));
+    await mkdir(join(rootDir, "norm-packs", "directory-source", "profile.json"), {
+      recursive: true
+    });
+
+    await expect(loadNormProfile("directory-source", { rootDir })).rejects.toThrow(/ordinary file/);
+  });
+
+  it("rejects a profile source beyond the bounded byte limit", async () => {
+    const rootDir = await mkdtemp(join(tmpdir(), "normproof-profile-size-"));
+    const directory = join(rootDir, "norm-packs", "oversized");
+    await mkdir(directory, { recursive: true });
+    await writeFile(
+      join(directory, "profile.json"),
+      profileText("oversized", "x".repeat(1024 * 1024))
+    );
+
+    await expect(loadNormProfile("oversized", { rootDir })).rejects.toThrow(/byte limit/);
+  });
+
+  it("returns and confirms one canonical source identity and exact fingerprint", async () => {
+    const rootDir = await mkdtemp(join(tmpdir(), "normproof-profile-source-"));
+    const directory = join(rootDir, "norm-packs", "canonical-source");
+    const sourcePath = join(directory, "profile.json");
+    await mkdir(directory, { recursive: true });
+    await writeFile(sourcePath, profileText("canonical-source"));
+
+    const loaded = await loadNormProfileSource("canonical-source", { rootDir });
+    expect(loaded).toMatchObject({
+      profile: { id: "canonical-source" },
+      sourceIdentity: "norm-packs/canonical-source/profile.json"
+    });
+    expect(loaded.sourceFingerprint).toMatch(/^[a-f0-9]{64}$/);
+    await expect(confirmNormProfileSource({
+      sourceSelector: loaded.sourceSelector,
+      profileId: loaded.profile.id,
+      sourceFingerprint: loaded.sourceFingerprint,
+      sourceIdentity: loaded.sourceIdentity,
+      rootDir
+    })).resolves.toBe(true);
+    await writeFile(sourcePath, profileText("canonical-source", "changed"));
+    await expect(confirmNormProfileSource({
+      sourceSelector: loaded.sourceSelector,
+      profileId: loaded.profile.id,
+      sourceFingerprint: loaded.sourceFingerprint,
+      sourceIdentity: loaded.sourceIdentity,
+      rootDir
+    })).resolves.toBe(false);
+  });
+
+  it("keeps a stable declared profile identity behind a safe source selector", async () => {
+    const profile = await loadNormProfile("data-analysis-v0");
+
+    expect(profile.id).toBe("data-analysis/v0");
   });
 });
