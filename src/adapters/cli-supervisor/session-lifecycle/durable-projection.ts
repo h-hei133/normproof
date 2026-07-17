@@ -170,7 +170,7 @@ export async function buildDurableProcessProjection(input: {
   durableStateRestored: boolean;
   onSnapshotBoundary?: () => void | Promise<void>;
   onStoreLoadBoundary?: (
-    boundary: "after_checkpoints" | "after_gate" | "after_repairs" | "after_completion"
+    boundary: "after_checkpoints" | "after_gate" | "after_repairs" | "after_delivery" | "after_completion"
   ) => void | Promise<void>;
 }): Promise<
   | { status: "ok"; projection: DurableProcessProjection }
@@ -272,16 +272,10 @@ export async function buildDurableProcessProjection(input: {
   }
 
   await input.onSnapshotBoundary?.();
-  const finalFingerprint = await observeRepairControlDurableSnapshot({
-    runRoot: input.runRoot,
-    fingerprintOnly: true
-  });
-  if (finalFingerprint.status !== "ok") return finalFingerprint;
   const confirmedRepairControl = await confirmRepairControlDurableSnapshot({
     runRoot: input.runRoot,
     runId: input.runId,
-    expected: durableSnapshot.snapshot,
-    currentFingerprint: finalFingerprint.fingerprint
+    expected: durableSnapshot.snapshot
   });
   if (confirmedRepairControl.status !== "ok") return confirmedRepairControl;
 

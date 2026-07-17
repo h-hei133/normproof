@@ -28,6 +28,7 @@ type AbsentObservation = Extract<RepairControlObservationResult, { status: "abse
 const DURABLE_STORE_DIRECTORIES = [
   "checkpoints",
   "gate",
+  "task",
   "completion-claim",
   "repair",
   "delivery",
@@ -43,13 +44,24 @@ const MAX_DURABLE_CONFIRMATION_BYTES = 64 * 1024 * 1024;
 
 type DurableFileIdentity = {
   path: string;
-  identity: string;
+  device: string;
+  inode: string;
   size: number;
   hash: string;
+  mtimeNs: string;
+  ctimeNs: string;
+};
+
+type DurableDirectoryIdentity = {
+  path: string;
+  device: string;
+  inode: string;
+  mtimeNs: string;
+  ctimeNs: string;
 };
 
 type RepairControlDurableFingerprint = {
-  directories: string[];
+  directories: DurableDirectoryIdentity[];
   files: DurableFileIdentity[];
   totalBytes: number;
 };
@@ -91,7 +103,7 @@ function missingFileError(error: unknown): boolean {
 async function observeRepairControlDurableFingerprint(
   runRoot: string
 ): Promise<RepairControlDurableFingerprintResult> {
-  const directories: string[] = [];
+  const directories: DurableDirectoryIdentity[] = [];
   const files: DurableFileIdentity[] = [];
   let totalBytes = 0;
 
@@ -101,14 +113,23 @@ async function observeRepairControlDurableFingerprint(
       || relativeDirectory.split("/").length > MAX_DURABLE_CONFIRMATION_DEPTH
     ) return false;
     let entries;
+    let beforeDirectory;
     try {
       await assertPhysicalPathContained(runRoot, absoluteDirectory);
+      beforeDirectory = await lstat(absoluteDirectory, { bigint: true });
+      if (!beforeDirectory.isDirectory()) return false;
       entries = await readdir(absoluteDirectory, { withFileTypes: true });
     } catch (error) {
       if (missingFileError(error)) return true;
       return false;
     }
-    directories.push(relativeDirectory);
+    directories.push({
+      path: relativeDirectory,
+      device: beforeDirectory.dev.toString(),
+      inode: beforeDirectory.ino.toString(),
+      mtimeNs: beforeDirectory.mtimeNs.toString(),
+      ctimeNs: beforeDirectory.ctimeNs.toString()
+    });
     for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
       const relativePath = join(relativeDirectory, entry.name).replaceAll("\\", "/");
       const absolutePath = resolveContainedRecordPath(runRoot, ...relativePath.split("/"));
@@ -129,20 +150,33 @@ async function observeRepairControlDurableFingerprint(
           || before.size !== after.size
           || before.mtimeNs !== after.mtimeNs
           || before.ctimeNs !== after.ctimeNs
+          || BigInt(bytes.byteLength) !== before.size
         ) return false;
         totalBytes += bytes.byteLength;
         if (totalBytes > MAX_DURABLE_CONFIRMATION_BYTES) return false;
         files.push({
           path: relativePath,
-          identity: `${before.dev}:${before.ino}`,
+          device: before.dev.toString(),
+          inode: before.ino.toString(),
           size: bytes.byteLength,
-          hash: createHash("sha256").update(bytes).digest("hex")
+          hash: createHash("sha256").update(bytes).digest("hex"),
+          mtimeNs: before.mtimeNs.toString(),
+          ctimeNs: before.ctimeNs.toString()
         });
       } catch {
         return false;
       }
     }
-    return true;
+    try {
+      const afterDirectory = await lstat(absoluteDirectory, { bigint: true });
+      return afterDirectory.isDirectory()
+        && beforeDirectory.dev === afterDirectory.dev
+        && beforeDirectory.ino === afterDirectory.ino
+        && beforeDirectory.mtimeNs === afterDirectory.mtimeNs
+        && beforeDirectory.ctimeNs === afterDirectory.ctimeNs;
+    } catch {
+      return false;
+    }
   };
 
   for (const name of DURABLE_STORE_DIRECTORIES) {
@@ -154,7 +188,7 @@ async function observeRepairControlDurableFingerprint(
   return {
     status: "ok",
     fingerprint: {
-      directories: directories.sort(),
+      directories: directories.sort((left, right) => left.path.localeCompare(right.path)),
       files: files.sort((left, right) => left.path.localeCompare(right.path)),
       totalBytes
     }
@@ -265,7 +299,7 @@ export function observeRepairControlDurableSnapshot(input: {
   runId: string;
   operationTime?: string;
   initialFingerprint: RepairControlDurableFingerprint;
-  onStoreLoadBoundary?: (boundary: "after_repairs") => void | Promise<void>;
+  onStoreLoadBoundary?: (boundary: "after_repairs" | "after_delivery") => void | Promise<void>;
 }): Promise<RepairControlDurableSnapshotResult>;
 export async function observeRepairControlDurableSnapshot(input:
   | { runRoot: string; fingerprintOnly: true }
@@ -274,7 +308,7 @@ export async function observeRepairControlDurableSnapshot(input:
       runId: string;
       operationTime?: string;
       initialFingerprint?: RepairControlDurableFingerprint;
-      onStoreLoadBoundary?: (boundary: "after_repairs") => void | Promise<void>;
+      onStoreLoadBoundary?: (boundary: "after_repairs" | "after_delivery") => void | Promise<void>;
     }
 ): Promise<RepairControlDurableSnapshotResult | RepairControlDurableFingerprintResult> {
   if ("fingerprintOnly" in input) {
@@ -296,6 +330,7 @@ export async function observeRepairControlDurableSnapshot(input:
     deliveryObservationOptions(repairControl)
   );
   if (deliveries.status !== "ok") return deliveries;
+  await input.onStoreLoadBoundary?.("after_delivery");
   const repairResults = await loadBoundRepairResultRecords(input.runRoot, input.runId);
   if (repairResults.status !== "ok") return repairResults;
   const reconciliations = await loadBoundReconciliationRecords(input.runRoot, input.runId);

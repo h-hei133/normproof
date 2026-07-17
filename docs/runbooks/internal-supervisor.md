@@ -69,11 +69,14 @@ execute one exact intent through `/np execute`. The projector validates repair-r
 reconciliation, and completion-claim records during restoration as non-proof process state. Each
 projection builds one canonical durable snapshot: it restores repair-control once, loads completion
 records once, and derives readiness and current completion claim from the same restored history.
-Current-claim selection is pure and performs no file access. Final confirmation covers checkpoint records, the latest trusted Gate
-binding, and the completion-claim directory and record pairs through bounded file identity
-confirmation without another restoration or protocol load. Snapshot timing establishes an initial bounded file
+Current-claim selection is pure and performs no file access. Snapshot timing establishes an initial bounded file
 fingerprint before any canonical store loader and a second bounded file fingerprint after all protocol
-loads; the two must match. `/np status` uses read-only durable
+loads; the two must match. Final confirmation covers the task packet and meta plus every canonical
+process-record directory through bounded file identity confirmation without another restoration or protocol load.
+It confirms the repair-control observation before the second bounded file fingerprint, which is the projection's
+last durable store observation. Each file records device, inode, size, hash, mtimeNs, and ctimeNs; each directory
+records directory path, device, inode, mtimeNs, and ctimeNs so persistent, partial, and ABA changes fail closed.
+`/np status` uses read-only durable
 projection refresh. Run-mutating controls use run-mutation finalization and rebuild the canonical
 durable projection once.
 

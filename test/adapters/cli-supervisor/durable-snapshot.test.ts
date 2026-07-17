@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const counters = vi.hoisted(() => ({
   repairControlObservations: 0,
+  repairControlConfirmations: 0,
   completionLoads: 0,
   fingerprintObservations: 0,
   fingerprintEvents: [] as string[]
@@ -11,6 +12,14 @@ vi.mock("../../../src/runtime/repair-control/index.js", async (importOriginal) =
   const original = await importOriginal<typeof import("../../../src/runtime/repair-control/index.js")>();
   return {
     ...original,
+    confirmRepairControlDurableSnapshot: async (
+      ...args: Parameters<typeof original.confirmRepairControlDurableSnapshot>
+    ) => {
+      const result = await original.confirmRepairControlDurableSnapshot(...args);
+      counters.fingerprintObservations += 1;
+      counters.fingerprintEvents.push(`fingerprint_${counters.fingerprintObservations}`);
+      return result;
+    },
     observeRepairControlDurableSnapshot: async (
       ...args: Parameters<typeof original.observeRepairControlDurableSnapshot>
     ) => {
@@ -31,6 +40,7 @@ vi.mock("../../../src/runtime/agent-completion/index.js", async (importOriginal)
       ...args: Parameters<typeof original.loadCompletionClaimRecordFiles>
     ) => {
       counters.completionLoads += 1;
+      counters.fingerprintEvents.push("completion_loader");
       return original.loadCompletionClaimRecordFiles(...args);
     }
   };
@@ -40,18 +50,30 @@ vi.mock("../../../src/runtime/repair-control/observation.js", async (importOrigi
   const original = await importOriginal<typeof import("../../../src/runtime/repair-control/observation.js")>();
   return {
     ...original,
+    confirmRepairControlObservation: async (
+      ...args: Parameters<typeof original.confirmRepairControlObservation>
+    ) => {
+      const result = await original.confirmRepairControlObservation(...args);
+      counters.repairControlConfirmations += 1;
+      counters.fingerprintEvents.push("repair_control_confirmation");
+      return result;
+    },
     observeRepairControlLoop: async (...args: Parameters<typeof original.observeRepairControlLoop>) => {
       counters.repairControlObservations += 1;
+      counters.fingerprintEvents.push("repair_control_loader");
       return original.observeRepairControlLoop(...args);
     }
   };
 });
 
-import { copyFile, mkdir, readFile, readdir, rm, unlink, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, readdir, rename, rm, unlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { buildDurableProcessProjection } from "../../../src/adapters/cli-supervisor/session-lifecycle/durable-projection.js";
 import { AGENT_PROTOCOL_VERSION, type CompletionClaim } from "../../../src/contracts/v2/agent-protocol/index.js";
 import { storeCompletionClaim } from "../../../src/runtime/agent-completion/index.js";
+import { beginDeliveryAttempt, completeDeliveryAttempt } from "../../../src/runtime/agent-delivery/index.js";
+import { buildTaskProjection } from "../../../src/runtime/agent-delivery/packet-projection.js";
+import { initializeStoredTaskRecord, taskRecordPaths } from "../../../src/runtime/agent-task/index.js";
 import { createCompletionCandidateFixture } from "../../runtime/agent-completion/fixture.js";
 
 const roots: string[] = [];
@@ -61,10 +83,18 @@ afterEach(async () => {
 });
 
 describe("canonical durable snapshot", () => {
+  type StoreLoadBoundary =
+    | "after_checkpoints"
+    | "after_gate"
+    | "after_repairs"
+    | "after_delivery"
+    | "after_completion";
+
   it("restores repair control once and scans completion records once per projection", async () => {
     const fixture = await createCompletionCandidateFixture("run_single_durable_snapshot");
     roots.push(fixture.workspace);
     counters.repairControlObservations = 0;
+    counters.repairControlConfirmations = 0;
     counters.completionLoads = 0;
     counters.fingerprintObservations = 0;
     counters.fingerprintEvents = [];
@@ -72,21 +102,72 @@ describe("canonical durable snapshot", () => {
     const projection = await buildDurableProcessProjection({
       runRoot: fixture.runRoot,
       runId: fixture.runId,
-      durableStateRestored: false
+      durableStateRestored: false,
+      onStoreLoadBoundary: (boundary) => {
+        counters.fingerprintEvents.push(boundary);
+      }
     });
 
     expect(projection.status).toBe("ok");
     expect(counters.repairControlObservations).toBe(1);
+    expect(counters.repairControlConfirmations).toBe(1);
     expect(counters.completionLoads).toBe(1);
     expect(counters.fingerprintObservations).toBe(2);
-    expect(counters.fingerprintEvents).toEqual(["fingerprint_1", "fingerprint_2"]);
+    expect(counters.fingerprintEvents).toEqual([
+      "fingerprint_1",
+      "after_checkpoints",
+      "after_gate",
+      "repair_control_loader",
+      "after_repairs",
+      "after_delivery",
+      "completion_loader",
+      "after_completion",
+      "repair_control_confirmation",
+      "fingerprint_2"
+    ]);
   }, 30_000);
 
-  type StoreLoadBoundary =
-    | "after_checkpoints"
-    | "after_gate"
-    | "after_repairs"
-    | "after_completion";
+  async function addTaskDelivery(runRoot: string, runId: string): Promise<void> {
+    const task = await initializeStoredTaskRecord({
+      runRoot,
+      manifest: {
+        version: "0.5",
+        taskId: runId,
+        mode: "software-dev",
+        goal: "Exercise durable task delivery binding.",
+        workspace: ".",
+        allowsMutation: true,
+        verification: { required: true, commands: [["npm", "test"]] },
+        constraints: { allowedPaths: ["src/**"], forbiddenPaths: [] }
+      },
+      manifestHash: "a".repeat(64),
+      createdAt: "2026-07-17T00:00:00.000Z"
+    });
+    if (task.status !== "ok") throw new Error(task.message);
+    const projection = buildTaskProjection(task.packet);
+    if (projection.status !== "ok") throw new Error(projection.message);
+    const attempt = await beginDeliveryAttempt({
+      runRoot,
+      runId,
+      sessionId: "session_task_snapshot",
+      childProcessId: process.pid,
+      packetType: "task",
+      packetId: projection.packetId,
+      packetHash: projection.packetHash,
+      projectionHash: projection.projectionHash,
+      projectionByteSize: projection.projectionByteSize,
+      deliveryId: "delivery_task_snapshot",
+      attemptedAt: "2026-07-17T00:00:01.000Z"
+    });
+    if (attempt.status !== "ok") throw new Error(attempt.message);
+    const completed = await completeDeliveryAttempt({
+      runRoot,
+      attempt: attempt.attempt,
+      status: "sent",
+      completedAt: "2026-07-17T00:00:02.000Z"
+    });
+    if (completed.status !== "ok") throw new Error(completed.message);
+  }
 
   async function changedFile(path: string): Promise<void> {
     const original = await readFile(path, "utf8");
@@ -170,12 +251,84 @@ describe("canonical durable snapshot", () => {
       reason: "repair_control_snapshot_changed"
     });
     expect(counters.fingerprintObservations).toBe(2);
-    expect(counters.fingerprintEvents).toEqual([
-      "fingerprint_1",
-      "after_completion",
-      "fingerprint_2"
-    ]);
+    expect(counters.fingerprintEvents[0]).toBe("fingerprint_1");
+    expect(counters.fingerprintEvents).toContain("after_completion");
+    expect(counters.fingerprintEvents.at(-1)).toBe("fingerprint_2");
   }, 45_000);
+
+  for (const taskFile of ["packet", "meta"] as const) {
+    it(`fails closed when task delivery binding ${taskFile} changes after its loader returns`, async () => {
+      const fixture = await createCompletionCandidateFixture(`run_task_${taskFile}_snapshot`);
+      roots.push(fixture.workspace);
+      await addTaskDelivery(fixture.runRoot, fixture.runId);
+      const paths = taskRecordPaths(fixture.runRoot);
+      const path = taskFile === "packet" ? paths.packetPath : paths.metaPath;
+      counters.fingerprintObservations = 0;
+      counters.fingerprintEvents = [];
+
+      const projection = await buildDurableProcessProjection({
+        runRoot: fixture.runRoot,
+        runId: fixture.runId,
+        durableStateRestored: false,
+        onStoreLoadBoundary: async (current: StoreLoadBoundary) => {
+          if (current !== "after_delivery") return;
+          counters.fingerprintEvents.push(current);
+          await changedFile(path);
+        }
+      } as Parameters<typeof buildDurableProcessProjection>[0] & {
+        onStoreLoadBoundary: (current: StoreLoadBoundary) => Promise<void>;
+      });
+
+      expect(projection).toMatchObject({
+        status: "failed",
+        reason: "repair_control_snapshot_changed"
+      });
+      expect(counters.fingerprintObservations).toBe(2);
+      expect(counters.fingerprintEvents[0]).toBe("fingerprint_1");
+      expect(counters.fingerprintEvents).toContain("after_delivery");
+      expect(counters.fingerprintEvents.at(-1)).toBe("fingerprint_2");
+    }, 45_000);
+  }
+
+  for (const change of ["content_restored", "file_restored", "member_removed"] as const) {
+    it(`fails closed for deterministic ${change} ABA change`, async () => {
+      const fixture = await createCompletionCandidateFixture(`run_${change}_snapshot`);
+      roots.push(fixture.workspace);
+      const directory = join(fixture.runRoot, "gate");
+      const file = (await readdir(directory)).find(
+        (name) => name.endsWith(".json") && !name.endsWith(".meta.json")
+      );
+      if (file === undefined) throw new Error("trusted Gate fixture is missing");
+      const path = join(directory, file);
+      const original = await readFile(path);
+
+      const projection = await buildDurableProcessProjection({
+        runRoot: fixture.runRoot,
+        runId: fixture.runId,
+        durableStateRestored: false,
+        onSnapshotBoundary: async () => {
+          if (change === "content_restored") {
+            await writeFile(path, Buffer.concat([original, Buffer.from(" ")]));
+            await writeFile(path, original);
+            await utimes(path, new Date(1_700_000_000_000), new Date(1_700_000_000_000));
+          } else if (change === "file_restored") {
+            const saved = `${path}.saved`;
+            await rename(path, saved);
+            await writeFile(path, original);
+            await unlink(path);
+            await rename(saved, path);
+          } else {
+            const transient = join(directory, "transient.json");
+            await writeFile(transient, "{}\n");
+            await unlink(transient);
+            await utimes(directory, new Date(1_700_000_000_000), new Date(1_700_000_000_000));
+          }
+        }
+      });
+
+      expect(projection).toMatchObject({ status: "failed", reason: "repair_control_snapshot_changed" });
+    }, 45_000);
+  }
 
   it("fails closed when repair control changes after canonical records are loaded", async () => {
     const fixture = await createCompletionCandidateFixture("run_changed_durable_snapshot");

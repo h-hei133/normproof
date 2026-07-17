@@ -100,8 +100,11 @@ The internal supervisor runbook owns operator usage. Historical structure detail
 
 Each Supervisor projection builds one canonical durable snapshot. It restores repair-control once,
 loads completion records once, and derives readiness and current completion claim from the same
-restored history. Final confirmation covers checkpoint records, the latest trusted Gate binding,
-and the completion-claim directory and record pairs through bounded file identity confirmation
-without another restoration or protocol load. Snapshot timing establishes an initial bounded file
-fingerprint before any canonical store loader and a second bounded file fingerprint after all protocol
-loads; the two must match. Current-claim selection is pure and performs no file access.
+restored history. Snapshot timing establishes an initial bounded file fingerprint before any
+canonical store loader and a second bounded file fingerprint after all protocol loads; the two must
+match. Final confirmation covers the task packet and meta plus every canonical process-record
+directory through bounded file identity confirmation without another restoration or protocol load.
+It confirms the repair-control observation before the second bounded file fingerprint, which is the
+projection's last durable store observation. Each file records device, inode, size, hash, mtimeNs,
+and ctimeNs; each directory records directory path, device, inode, mtimeNs, and ctimeNs so persistent,
+partial, and ABA changes fail closed. Current-claim selection is pure and performs no file access.
