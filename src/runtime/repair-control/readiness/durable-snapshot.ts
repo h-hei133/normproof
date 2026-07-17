@@ -9,6 +9,7 @@ import {
 } from "../../agent-reconciliation/index.js";
 import { loadStoredRepairRecords } from "../../agent-repair/repair-store.js";
 import { loadStoredVerificationResults } from "../../verification/verification-store.js";
+import { loadFinalCandidateObservations } from "../../final-candidate-observation/store.js";
 import { deriveTrustedGateDecision } from "../identity.js";
 import {
   confirmRepairControlObservation,
@@ -29,7 +30,9 @@ const DURABLE_STORE_DIRECTORIES = [
   "checkpoints",
   "gate",
   "task",
+  "run-norm-context",
   "completion-claim",
+  "final-candidate-observations",
   "repair",
   "delivery",
   "repair-result",
@@ -79,6 +82,7 @@ export type RepairControlDurableSnapshot = {
   reconciliations: Extract<Awaited<ReturnType<typeof loadBoundReconciliationRecords>>, { status: "ok" }>;
   attempts: Extract<Awaited<ReturnType<typeof loadBoundReconciliationAttempts>>, { status: "ok" }>;
   verification: Extract<Awaited<ReturnType<typeof loadStoredVerificationResults>>, { status: "ok" }>;
+  finalObservations: Extract<Awaited<ReturnType<typeof loadFinalCandidateObservations>>, { status: "ok" }>;
   trustedGates: Map<string, Awaited<ReturnType<typeof deriveTrustedGateDecision>>>;
   externalStores: RepairControlDurableFingerprint;
 };
@@ -299,7 +303,7 @@ export function observeRepairControlDurableSnapshot(input: {
   runId: string;
   operationTime?: string;
   initialFingerprint: RepairControlDurableFingerprint;
-  onStoreLoadBoundary?: (boundary: "after_repairs" | "after_delivery") => void | Promise<void>;
+  onStoreLoadBoundary?: (boundary: "after_repairs" | "after_delivery" | "after_final_observations") => void | Promise<void>;
 }): Promise<RepairControlDurableSnapshotResult>;
 export async function observeRepairControlDurableSnapshot(input:
   | { runRoot: string; fingerprintOnly: true }
@@ -308,7 +312,7 @@ export async function observeRepairControlDurableSnapshot(input:
       runId: string;
       operationTime?: string;
       initialFingerprint?: RepairControlDurableFingerprint;
-      onStoreLoadBoundary?: (boundary: "after_repairs" | "after_delivery") => void | Promise<void>;
+      onStoreLoadBoundary?: (boundary: "after_repairs" | "after_delivery" | "after_final_observations") => void | Promise<void>;
     }
 ): Promise<RepairControlDurableSnapshotResult | RepairControlDurableFingerprintResult> {
   if ("fingerprintOnly" in input) {
@@ -341,6 +345,9 @@ export async function observeRepairControlDurableSnapshot(input:
     pointerValidation: "metadata"
   });
   if (verification.status !== "ok") return verification;
+  const finalObservations = await loadFinalCandidateObservations(input);
+  if (finalObservations.status !== "ok") return finalObservations;
+  await input.onStoreLoadBoundary?.("after_final_observations");
 
   let readiness: RepairControlReadinessResult | null = null;
   const trustedGates = await loadTrustedGates({
@@ -378,6 +385,7 @@ export async function observeRepairControlDurableSnapshot(input:
       reconciliations,
       attempts,
       verification,
+      finalObservations,
       trustedGates,
       externalStores: initial.fingerprint
     }

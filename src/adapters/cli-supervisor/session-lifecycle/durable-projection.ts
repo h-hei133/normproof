@@ -21,6 +21,9 @@ import {
   type SessionCheckpointRef,
   type SessionProcessProjection
 } from "../session.js";
+import {
+  projectFinalObservation
+} from "../final-candidate-observation/projection.js";
 
 /**
  * Durable process projection shared by live post-storage mutation and restoration.
@@ -40,6 +43,11 @@ export type DurableProcessProjection = {
   currentCompletionClaimCommittedSequence: number | null;
   currentCompletionClaimGateId: string | null;
   currentCompletionClaimCheckpointId: string | null;
+  currentFinalObservationId: string | null;
+  currentFinalObservationEligibility: "eligible" | "ineligible" | null;
+  currentFinalObservationCheckpointId: string | null;
+  currentFinalObservationGateId: string | null;
+  currentFinalObservationGateStatus: string | null;
   lastReconciliationResultRecordId: string | null;
   lastReconciliationStatus: string | null;
   lastReconciliationCheckpointId: string | null;
@@ -81,6 +89,11 @@ export const DURABLE_PROJECTION_FIELD_KEYS = [
   "currentCompletionClaimCommittedSequence",
   "currentCompletionClaimGateId",
   "currentCompletionClaimCheckpointId",
+  "currentFinalObservationId",
+  "currentFinalObservationEligibility",
+  "currentFinalObservationCheckpointId",
+  "currentFinalObservationGateId",
+  "currentFinalObservationGateStatus",
   "lastReconciliationResultRecordId",
   "lastReconciliationStatus",
   "lastReconciliationCheckpointId",
@@ -132,6 +145,11 @@ export function toSessionProcessProjection(
     currentCompletionClaimCommittedSequence: durable.currentCompletionClaimCommittedSequence,
     currentCompletionClaimGateId: durable.currentCompletionClaimGateId,
     currentCompletionClaimCheckpointId: durable.currentCompletionClaimCheckpointId,
+    currentFinalObservationId: durable.currentFinalObservationId,
+    currentFinalObservationEligibility: durable.currentFinalObservationEligibility,
+    currentFinalObservationCheckpointId: durable.currentFinalObservationCheckpointId,
+    currentFinalObservationGateId: durable.currentFinalObservationGateId,
+    currentFinalObservationGateStatus: durable.currentFinalObservationGateStatus,
     lastReconciliationResultRecordId: durable.lastReconciliationResultRecordId,
     lastReconciliationStatus: durable.lastReconciliationStatus,
     lastReconciliationCheckpointId: durable.lastReconciliationCheckpointId,
@@ -170,7 +188,7 @@ export async function buildDurableProcessProjection(input: {
   durableStateRestored: boolean;
   onSnapshotBoundary?: () => void | Promise<void>;
   onStoreLoadBoundary?: (
-    boundary: "after_checkpoints" | "after_gate" | "after_repairs" | "after_delivery" | "after_completion"
+    boundary: "after_checkpoints" | "after_gate" | "after_repairs" | "after_delivery" | "after_completion" | "after_final_observations"
   ) => void | Promise<void>;
 }): Promise<
   | { status: "ok"; projection: DurableProcessProjection }
@@ -231,6 +249,7 @@ export async function buildDurableProcessProjection(input: {
     reconciliations,
     attempts,
     verification,
+    finalObservations,
     trustedGates
   } = durableSnapshot.snapshot;
 
@@ -270,6 +289,16 @@ export async function buildDurableProcessProjection(input: {
     if (selected.status !== "ok") return failureAfterFingerprint(selected);
     currentClaim = selected.record;
   }
+
+  const finalObservation = projectFinalObservation({
+    runId: input.runId,
+    records: finalObservations.records,
+    currentClaim,
+    checkpoints: checkpoints.records,
+    verification: verification.records,
+    latestGate: gate
+  });
+  if (finalObservation.status !== "ok") return failureAfterFingerprint(finalObservation);
 
   await input.onSnapshotBoundary?.();
   const confirmedRepairControl = await confirmRepairControlDurableSnapshot({
@@ -403,6 +432,7 @@ export async function buildDurableProcessProjection(input: {
     currentCompletionClaimCommittedSequence: currentClaim?.meta.committedSequence ?? null,
     currentCompletionClaimGateId: currentClaim?.meta.gateId ?? null,
     currentCompletionClaimCheckpointId: currentClaim?.meta.checkpointId ?? null,
+    ...finalObservation.projection,
     lastReconciliationResultRecordId: reconcilForLatestResult?.record.resultRecordId ?? null,
     lastReconciliationStatus: reconcilForLatestResult?.record.status ?? null,
     lastReconciliationCheckpointId:
@@ -473,6 +503,11 @@ export function durableProjectionFromSession(session: {
   currentCompletionClaimCommittedSequence: number | null;
   currentCompletionClaimGateId: string | null;
   currentCompletionClaimCheckpointId: string | null;
+  currentFinalObservationId: string | null;
+  currentFinalObservationEligibility: "eligible" | "ineligible" | null;
+  currentFinalObservationCheckpointId: string | null;
+  currentFinalObservationGateId: string | null;
+  currentFinalObservationGateStatus: string | null;
   lastReconciliationResultRecordId: string | null;
   lastReconciliationStatus: string | null;
   lastReconciliationCheckpointId: string | null;
@@ -513,6 +548,11 @@ export function durableProjectionFromSession(session: {
     currentCompletionClaimCommittedSequence: session.currentCompletionClaimCommittedSequence,
     currentCompletionClaimGateId: session.currentCompletionClaimGateId,
     currentCompletionClaimCheckpointId: session.currentCompletionClaimCheckpointId,
+    currentFinalObservationId: session.currentFinalObservationId,
+    currentFinalObservationEligibility: session.currentFinalObservationEligibility,
+    currentFinalObservationCheckpointId: session.currentFinalObservationCheckpointId,
+    currentFinalObservationGateId: session.currentFinalObservationGateId,
+    currentFinalObservationGateStatus: session.currentFinalObservationGateStatus,
     lastReconciliationResultRecordId: session.lastReconciliationResultRecordId,
     lastReconciliationStatus: session.lastReconciliationStatus,
     lastReconciliationCheckpointId: session.lastReconciliationCheckpointId,

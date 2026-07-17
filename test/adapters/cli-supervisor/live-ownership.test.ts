@@ -20,6 +20,7 @@ describe("production ownership for run-mutating controls", () => {
     }
     expect(access("intake", "repair", "delivery_x", "result.json")).toBe("run_mutating");
     expect(access("reconcile", "repair", "result_record_x")).toBe("run_mutating");
+    expect(access("observe", "final")).toBe("run_mutating");
     expect(access("checkpoint")).toBe("run_mutating");
     expect(access("status")).toBe("read_only");
     expect(access("exit")).toBe("session_exit");

@@ -126,7 +126,8 @@ export async function startInternalAttach(input: {
     runRoot: loaded.value.runRoot,
     runId: loaded.value.runId,
     taskManifestHash: loaded.value.manifestHash,
-    allowedCommandIds: loaded.value.allowlist.commands.map(({ commandId }) => commandId)
+    allowedCommandIds: loaded.value.allowlist.commands.map(({ commandId }) => commandId),
+    expectedNormContext: loaded.value.normContext
   });
   if (restored.status !== "ok") {
     return finishFailedStart(restored, acquired.lease);
@@ -149,6 +150,8 @@ export async function startInternalAttach(input: {
     workspaceRoot: loaded.value.workspaceRoot,
     runRoot: loaded.value.runRoot,
     taskManifestHash: loaded.value.manifestHash,
+    manifestPath: loaded.value.manifestPath,
+    runNormContext: loaded.value.normContext,
     pathPolicy: loaded.value.pathPolicy,
     ...(loaded.value.repairControlPolicy !== undefined
       ? { repairControlPolicy: loaded.value.repairControlPolicy }

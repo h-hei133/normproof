@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import {
   mkdtemp,
   mkdir,
+  readFile,
   readdir,
   rm,
   stat,
@@ -199,6 +200,27 @@ describe("durable supervisor session projection", () => {
       }
     });
     expect(await fileSnapshot(f.task.runRoot)).toEqual(before);
+  });
+
+  it("fails reattach when the stored run norm context differs from preflight", async () => {
+    const f = await fixture("norm_context_mismatch");
+    const path = join(f.task.runRoot, "run-norm-context", "context.json");
+    const context = JSON.parse(await readFile(path, "utf8"));
+    context.manifestHash = "f".repeat(64);
+    await writeFile(path, `${JSON.stringify(context)}\n`);
+    const restored = await restoreSessionProjection({
+      runRoot: f.task.runRoot,
+      runId: f.task.runId,
+      taskManifestHash: f.task.manifestHash,
+      allowedCommandIds: f.task.allowlist.commands.map(({ commandId }) => commandId),
+      expectedNormContext: f.task.normContext
+    } as Parameters<typeof restoreSessionProjection>[0] & {
+      expectedNormContext: typeof f.task.normContext;
+    });
+    expect(restored).toMatchObject({
+      status: "failed",
+      reason: "run_norm_context_mismatch"
+    });
   });
 
   it("restores deterministic latest checkpoint, verification, gate, and repair state", async () => {

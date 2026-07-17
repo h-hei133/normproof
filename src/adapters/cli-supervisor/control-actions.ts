@@ -52,6 +52,11 @@ import {
 } from "./repair-control/driver.js";
 import type { Writable } from "node:stream";
 import type { DeliveryOwnershipState } from "../../runtime/agent-delivery/index.js";
+import type { RunNormContext } from "../../runtime/run-norm-context/index.js";
+import {
+  executeFinalCandidateObservation
+} from "./final-candidate-observation/execution.js";
+import type { ObserveFinalCandidateResult } from "../../runtime/final-candidate-observation/index.js";
 
 export type VerificationConfig = {
   allowlist: VerificationAllowlist;
@@ -62,6 +67,8 @@ export type ControlActionOptions = {
   workspaceRoot?: string;
   runRoot?: string;
   taskManifestHash?: string;
+  manifestPath?: string;
+  runNormContext?: Readonly<RunNormContext>;
   pathPolicy?: PathPolicy;
   verification?: VerificationConfig;
   verificationAliases?: VerificationCommandAlias[];
@@ -120,6 +127,10 @@ export type ControlActionResult =
       | { output: "completed"; result: ReconcileRepairResult }
       | { output: "missing" }
     ))
+  | ({ operation: "observe_final" } & (
+      | { output: "completed"; result: ObserveFinalCandidateResult }
+      | { output: "missing" }
+    ))
   | ManualRepairControlActionResult
   | ({ operation: "execute" } & (
       | { output: "completed"; result: RepairControlIntentExecution }
@@ -151,6 +162,19 @@ export async function executeControlAction(
       return { operation: "status", output: "completed" };
     case "exit":
       return { operation: "exit", output: "completed" };
+    case "observe_final": {
+      const result = await executeFinalCandidateObservation({
+        runId: session.runId,
+        workspaceRoot: workspaceRoot ?? undefined,
+        runRoot: runRoot ?? undefined,
+        manifestPath: options.manifestPath,
+        manifestHash: options.taskManifestHash,
+        normContext: options.runNormContext,
+        allowlist: options.verification?.allowlist,
+        pathPolicy: options.pathPolicy
+      });
+      return { operation: "observe_final", output: "completed", result };
+    }
     case "start":
     case "next":
     case "approve":

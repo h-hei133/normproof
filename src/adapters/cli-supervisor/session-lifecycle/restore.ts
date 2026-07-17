@@ -4,6 +4,11 @@ import { loadStoredVerificationResults } from "../../../runtime/verification/ver
 import { loadLatestGateRecord } from "../../../runtime/agent-gate/gate-store.js";
 import { loadStoredRepairRecords } from "../../../runtime/agent-repair/repair-store.js";
 import { loadBoundDeliveryRecords } from "../../../runtime/agent-delivery/index.js";
+import {
+  loadStoredRunNormContext,
+  confirmRunNormContextSource,
+  type RunNormContext
+} from "../../../runtime/run-norm-context/index.js";
 import type { SessionProcessProjection } from "../session.js";
 import {
   buildDurableProcessProjection,
@@ -23,7 +28,24 @@ export async function restoreSessionProjection(input: {
   runId: string;
   taskManifestHash: string;
   allowedCommandIds: string[];
+  expectedNormContext?: Readonly<RunNormContext>;
 }): Promise<RestoreSessionProjectionResult> {
+  if (input.expectedNormContext !== undefined) {
+    const context = await loadStoredRunNormContext({
+      runRoot: input.runRoot,
+      runId: input.runId
+    });
+    if (context.status === "absent") {
+      return { status: "failed", reason: "run_norm_context_missing", message: "stored run norm context is missing" };
+    }
+    if (context.status !== "ok") return context;
+    if (JSON.stringify(context.context) !== JSON.stringify(input.expectedNormContext)
+        || context.context.manifestHash !== input.taskManifestHash) {
+      return { status: "failed", reason: "run_norm_context_mismatch", message: "stored run norm context does not match preflight" };
+    }
+    const source = await confirmRunNormContextSource({ context: context.context });
+    if (source.status !== "ok") return source;
+  }
   const task = await loadStoredTaskRecord(input.runRoot);
   if (task.status === "missing") {
     return { status: "failed", reason: "task_record_missing", message: "stored task record is missing" };

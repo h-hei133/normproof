@@ -120,6 +120,7 @@ describe("canonical durable snapshot", () => {
       "repair_control_loader",
       "after_repairs",
       "after_delivery",
+      "after_final_observations",
       "completion_loader",
       "after_completion",
       "repair_control_confirmation",

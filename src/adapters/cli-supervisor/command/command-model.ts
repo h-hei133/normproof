@@ -10,6 +10,7 @@ export type SupervisorOperation =
   | { kind: "intake_repair"; deliveryId: string; resultFile: string }
   | { kind: "intake_completion"; claimFile: string }
   | { kind: "reconcile_repair"; resultRecordId: string }
+  | { kind: "observe_final" }
   | { kind: "start" }
   | { kind: "next" }
   | { kind: "approve" }
@@ -66,6 +67,7 @@ const OPERATION_DEFINITIONS: readonly OperationDefinition[] = [
     access: "run_mutating",
     displays: ["/np reconcile repair <result-record-id>"]
   },
+  { kind: "observe_final", access: "run_mutating", displays: ["/np observe final"] },
   { kind: "start", access: "run_mutating", displays: ["/np start"] },
   { kind: "next", access: "run_mutating", displays: ["/np next"] },
   { kind: "approve", access: "run_mutating", displays: ["/np approve"] },
@@ -152,6 +154,10 @@ export function parseSupervisorOperation(control: ControlInputClass): Supervisor
     case "reconcile":
       return args.length === 2 && args[0] === "repair"
         ? { status: "ok", operation: { kind: "reconcile_repair", resultRecordId: args[1]! } }
+        : rejected(control, "unknown");
+    case "observe":
+      return args.length === 1 && args[0] === "final"
+        ? { status: "ok", operation: { kind: "observe_final" } }
         : rejected(control, "unknown");
     default:
       return rejected(control, "unknown");

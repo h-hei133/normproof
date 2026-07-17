@@ -3,6 +3,7 @@ import {
   renderControlError,
   renderExit,
   renderGateResult,
+  renderFinalCandidateObservation,
   renderPacketSendResult,
   renderRepairResult,
   renderRepairIntakeResult,
@@ -250,6 +251,21 @@ export async function handleControlCommand(
         });
       }
       return finalizeRunMutation({ session, applyLocal: null, operationMessage: renderGateResult(result), operationOutcome: "failed" });
+    }
+    case "observe_final": {
+      if (action.output === "missing") {
+        return response(session, renderControlError("final_observation_result_missing"));
+      }
+      const result = action.result;
+      return finalizeRunMutation({
+        session,
+        applyLocal: null,
+        operationMessage: renderFinalCandidateObservation(result),
+        operationOutcome: result.status === "stored" || result.status === "reused"
+          ? "succeeded"
+          : "failed",
+        durableFailureMessage: "final candidate observation durable projection failed"
+      });
     }
     case "repair": {
       if (action.output === "missing") return response(session, renderControlError("repair_result_missing"));

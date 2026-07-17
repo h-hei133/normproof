@@ -1,0 +1,122 @@
+import { readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { observeFinalCandidate } from "../../../src/runtime/final-candidate-observation/index.js";
+import { loadCurrentCompletionClaim } from "../../../src/runtime/agent-completion/index.js";
+import { buildDurableProcessProjection } from "../../../src/adapters/cli-supervisor/session-lifecycle/durable-projection.js";
+import { createFinalObservationFixture } from "../../runtime/final-candidate-observation/fixture.js";
+
+const roots: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+describe("final observation durable projection", () => {
+  it("projects the same canonical final observation for live refresh and reattach", async () => {
+    const fixture = await createFinalObservationFixture("run_final_projection");
+    roots.push(fixture.workspace);
+    const observed = await observeFinalCandidate(fixture.input);
+    expect(observed.status).toBe("stored");
+    if (observed.status !== "stored" && observed.status !== "reused") return;
+    let loads = 0;
+    const live = await buildDurableProcessProjection({
+      runRoot: fixture.input.runRoot,
+      runId: fixture.input.runId,
+      durableStateRestored: false,
+      onStoreLoadBoundary: async (boundary) => {
+        if ((boundary as string) === "after_final_observations") loads += 1;
+      }
+    });
+    const restored = await buildDurableProcessProjection({
+      runRoot: fixture.input.runRoot,
+      runId: fixture.input.runId,
+      durableStateRestored: true
+    });
+    expect(loads).toBe(1);
+    expect(live).toMatchObject({
+      status: "ok",
+      projection: {
+        currentFinalObservationId: observed.observation.observationId,
+        currentFinalObservationEligibility: "eligible",
+        currentFinalObservationCheckpointId: observed.observation.finalCheckpointId,
+        currentFinalObservationGateId: observed.observation.finalGateId,
+        currentFinalObservationGateStatus: "continue_allowed",
+        proofArtifactsWritten: false
+      }
+    });
+    expect(restored).toMatchObject({ status: "ok" });
+    if (live.status !== "ok" || restored.status !== "ok") return;
+    expect({ ...restored.projection, durableStateRestored: false }).toEqual(live.projection);
+  }, 30_000);
+
+  it("fails confirmation when the final observation changes after loading", async () => {
+    const fixture = await createFinalObservationFixture("run_final_projection_changed");
+    roots.push(fixture.workspace);
+    const observed = await observeFinalCandidate(fixture.input);
+    expect(observed.status).toBe("stored");
+    if (observed.status !== "stored" && observed.status !== "reused") return;
+    const path = join(
+      fixture.input.runRoot,
+      "final-candidate-observations",
+      `${observed.observation.candidateIdentity}.json`
+    );
+    const projected = await buildDurableProcessProjection({
+      runRoot: fixture.input.runRoot,
+      runId: fixture.input.runId,
+      durableStateRestored: false,
+      onSnapshotBoundary: async () => {
+        const text = await readFile(path, "utf8");
+        await writeFile(path, text.replace("\n", " \n"));
+      }
+    });
+    expect(projected).toMatchObject({
+      status: "failed",
+      reason: "repair_control_snapshot_changed"
+    });
+  }, 30_000);
+
+  it("keeps the final Gate latest when the source Gate has a future timestamp", async () => {
+    const fixture = await createFinalObservationFixture("run_final_gate_order");
+    roots.push(fixture.workspace);
+    const claim = await loadCurrentCompletionClaim({
+      runRoot: fixture.input.runRoot,
+      runId: fixture.input.runId
+    });
+    expect(claim.status).toBe("ok");
+    if (claim.status !== "ok" || claim.record === null) return;
+    const metaPath = join(fixture.input.runRoot, "gate", `${claim.record.meta.gateId}.meta.json`);
+    const meta = JSON.parse(await readFile(metaPath, "utf8"));
+    meta.createdAt = "2099-01-01T00:00:00.000Z";
+    await writeFile(metaPath, `${JSON.stringify(meta)}\n`);
+
+    const observed = await observeFinalCandidate(fixture.input);
+    expect(observed.status).toBe("stored");
+    const projected = await buildDurableProcessProjection({
+      runRoot: fixture.input.runRoot,
+      runId: fixture.input.runId,
+      durableStateRestored: false
+    });
+    expect(projected).toMatchObject({
+      status: "ok",
+      projection: { currentFinalObservationGateId: observed.status === "stored" ? observed.observation.finalGateId : null }
+    });
+  }, 30_000);
+
+  it("fails reattach when an observation no longer has its current CompletionClaim", async () => {
+    const fixture = await createFinalObservationFixture("run_final_claim_missing");
+    roots.push(fixture.workspace);
+    const observed = await observeFinalCandidate(fixture.input);
+    expect(observed.status).toBe("stored");
+    await rm(join(fixture.input.runRoot, "completion-claim"), { recursive: true, force: true });
+    const projected = await buildDurableProcessProjection({
+      runRoot: fixture.input.runRoot,
+      runId: fixture.input.runId,
+      durableStateRestored: true
+    });
+    expect(projected).toMatchObject({
+      status: "failed",
+      reason: "final_observation_binding_invalid"
+    });
+  }, 30_000);
+});

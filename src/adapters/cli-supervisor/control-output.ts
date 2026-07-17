@@ -6,6 +6,7 @@ import type { PacketSendResult } from "./packet-delivery/send.js";
 import type { StoreRepairResultResult } from "../../runtime/agent-reconciliation/index.js";
 import type { ReconcileRepairResult } from "../../runtime/agent-reconciliation/index.js";
 import type { CompletionClaimIntakeResult } from "../../runtime/agent-completion/index.js";
+import type { ObserveFinalCandidateResult } from "../../runtime/final-candidate-observation/index.js";
 import type { SupervisorSession } from "./session.js";
 import { formatVerificationAliases } from "./verification-control/aliases.js";
 import { SUPPORTED_COMMANDS } from "./command/command-model.js";
@@ -26,6 +27,7 @@ export type ControlOutputError =
   | "controlled_execution_result_missing"
   | "bounded_advancement_result_missing"
   | "repair_reconciliation_result_missing"
+  | "final_observation_result_missing"
   | "delivery_target_invalid"
   | "delivery_result_missing"
   | "child_input_quarantined";
@@ -58,6 +60,8 @@ export function renderControlError(code: ControlOutputError): string {
       return "error: bounded advancement did not return a result";
     case "repair_reconciliation_result_missing":
       return "error: repair reconciliation did not return a result";
+    case "final_observation_result_missing":
+      return "error: final candidate observation did not return a result";
     case "delivery_target_invalid":
       return "error: delivery target must be exactly task or repair";
     case "delivery_result_missing":
@@ -127,6 +131,11 @@ export function renderStatus(session: SupervisorSession): string {
     `currentCompletionClaimCommittedSequence=${session.currentCompletionClaimCommittedSequence ?? "none"}`,
     `currentCompletionClaimGateId=${session.currentCompletionClaimGateId ?? "none"}`,
     `currentCompletionClaimCheckpointId=${session.currentCompletionClaimCheckpointId ?? "none"}`,
+    `currentFinalObservationId=${session.currentFinalObservationId ?? "none"}`,
+    `currentFinalObservationEligibility=${session.currentFinalObservationEligibility ?? "none"}`,
+    `currentFinalObservationCheckpointId=${session.currentFinalObservationCheckpointId ?? "none"}`,
+    `currentFinalObservationGateId=${session.currentFinalObservationGateId ?? "none"}`,
+    `currentFinalObservationGateStatus=${session.currentFinalObservationGateStatus ?? "none"}`,
     `lastReconciliationResultRecordId=${session.lastReconciliationResultRecordId ?? "none"}`,
     `lastRepairResultReconciled=${
       session.lastRepairResultRecordId !== null &&
@@ -304,6 +313,36 @@ export function renderGateResult(result: StoreGateResultResult): string {
     `resultPath=${result.resultPath}`,
     "proofEvidence=false",
     "note=gate results are process records, not proof truth; repair packets are not sent automatically"
+  ].join("\n");
+}
+
+export function renderFinalCandidateObservation(result: ObserveFinalCandidateResult): string {
+  if (result.status === "failed") {
+    return [
+      "normproof final candidate observation failed",
+      `reason=${result.reason}`,
+      "message=final candidate observation failed; inspect reason",
+      `mutationPerformed=${result.mutationPerformed}`,
+      "proofEvidence=false",
+      "proofTruth=false",
+      "admissionAllowed=false",
+      "proofArtifactsWritten=false"
+    ].join("\n");
+  }
+  return [
+    result.status === "stored"
+      ? "normproof final candidate observation stored"
+      : "normproof final candidate observation reused",
+    `observationId=${result.observation.observationId}`,
+    `eligibility=${result.observation.eligibility}`,
+    `finalCheckpointId=${result.observation.finalCheckpointId}`,
+    `finalGateId=${result.observation.finalGateId}`,
+    `finalGateStatus=${result.observation.finalGateStatus}`,
+    `verificationRecordCount=${result.observation.finalVerificationRecordIds.length}`,
+    "proofEvidence=false",
+    "proofTruth=false",
+    "admissionAllowed=false",
+    "proofArtifactsWritten=false"
   ].join("\n");
 }
 

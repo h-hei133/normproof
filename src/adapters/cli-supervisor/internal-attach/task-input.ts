@@ -18,6 +18,12 @@ import {
 } from "../../../runtime/run-records/record-paths.js";
 import type { TaskManifest } from "../../../manifest/task-manifest.js";
 import {
+  resolveRunNormContext,
+  confirmRunNormContextSource,
+  storeRunNormContext,
+  type RunNormContext
+} from "../../../runtime/run-norm-context/index.js";
+import {
   validateRepairControlPolicy,
   type RepairControlPolicy
 } from "../../../runtime/repair-control/index.js";
@@ -33,6 +39,7 @@ export type InternalTaskInput = {
   taskRecord: StoredTaskRecord;
   allowlist: VerificationAllowlist;
   requiredEvidenceIds: string[];
+  normContext: Readonly<RunNormContext>;
   pathPolicy: PathPolicy;
   repairControlPolicy?: Readonly<RepairControlPolicy>;
 };
@@ -57,8 +64,6 @@ function unsupportedManifestFeature(manifest: TaskManifest): string | null {
   if (manifest.mode === "read_only" || manifest.mode === "no-mutation") {
     return `mode=${manifest.mode} is unsupported for the internal coding workflow`;
   }
-  if (manifest.normProfile !== undefined) return "normProfile selection is not implemented";
-  if (manifest.enforcementMode !== undefined) return "enforcementMode selection is not implemented";
   if (manifest.constraints?.includePatterns !== undefined) {
     return "constraints.includePatterns is not implemented";
   }
@@ -141,6 +146,19 @@ export async function preflightInternalTaskInput(
   } catch (error) {
     return { status: "failed", reason: "unsafe_run_root", message: String(error) };
   }
+  let normContext: Readonly<RunNormContext>;
+  try {
+    normContext = await resolveRunNormContext({
+      manifest: parsed.manifest,
+      manifestHash: parsed.manifestHash
+    });
+  } catch (error) {
+    return {
+      status: "failed",
+      reason: "norm_context_resolution_failed",
+      message: String(error)
+    };
+  }
   return {
     status: "ok",
     value: {
@@ -150,6 +168,7 @@ export async function preflightInternalTaskInput(
       workspaceRoot,
       runRoot,
       runId,
+      normContext,
       ...(repairControlPolicy !== undefined ? { repairControlPolicy } : {}),
       pathPolicy: {
         allowedPathPatterns: parsed.manifest.constraints?.allowedPaths ?? [],
@@ -176,6 +195,16 @@ export async function initializeInternalTaskInput(
       message: "manifest bytes changed after session ownership was acquired"
     };
   }
+  const currentNormSource = await confirmRunNormContextSource({
+    context: preflight.normContext
+  });
+  if (currentNormSource.status !== "ok") {
+    return {
+      status: "failed",
+      reason: currentNormSource.reason,
+      message: currentNormSource.message
+    };
+  }
   const initialized = await initializeStoredTaskRecord({
     runRoot: preflight.runRoot,
     manifest: preflight.manifest,
@@ -183,6 +212,39 @@ export async function initializeInternalTaskInput(
   });
   if (initialized.status !== "ok") {
     return { status: "failed", reason: initialized.reason, message: initialized.message };
+  }
+  const confirmedNormSource = await confirmRunNormContextSource({
+    context: preflight.normContext
+  });
+  if (confirmedNormSource.status !== "ok") {
+    return {
+      status: "failed",
+      reason: confirmedNormSource.reason,
+      message: confirmedNormSource.message
+    };
+  }
+  const storedNormContext = await storeRunNormContext({
+    runRoot: preflight.runRoot,
+    context: preflight.normContext
+  });
+  if (storedNormContext.status !== "ok") {
+    return {
+      status: "failed",
+      reason: storedNormContext.reason,
+      message: storedNormContext.message
+    };
+  }
+  if (
+    JSON.stringify(initialized.meta.commandMappings)
+      !== JSON.stringify(storedNormContext.context.verificationPlan.commandMappings)
+    || JSON.stringify(initialized.packet.requiredEvidenceIds)
+      !== JSON.stringify(storedNormContext.context.finalVerificationEvidenceIds)
+  ) {
+    return {
+      status: "failed",
+      reason: "task_norm_context_mismatch",
+      message: "stored task record does not match the immutable run norm context"
+    };
   }
   try {
     await assertOrdinaryDirectoryPathContained(preflight.workspaceRoot, preflight.runRoot);
@@ -198,8 +260,9 @@ export async function initializeInternalTaskInput(
       runRoot: preflight.runRoot,
       runId: preflight.runId,
       taskRecord: initialized,
-      allowlist: { commands: initialized.meta.commandMappings },
-      requiredEvidenceIds: initialized.packet.requiredEvidenceIds,
+      allowlist: { commands: storedNormContext.context.verificationPlan.commandMappings },
+      requiredEvidenceIds: storedNormContext.context.finalVerificationEvidenceIds,
+      normContext: storedNormContext.context,
       ...(preflight.repairControlPolicy !== undefined
         ? { repairControlPolicy: preflight.repairControlPolicy }
         : {}),

@@ -4,6 +4,7 @@ import type { Readable, Writable } from "node:stream";
 import type { PathPolicy } from "../../runtime/checkpoint/index.js";
 import type { DeliveryOwnershipState } from "../../runtime/agent-delivery/index.js";
 import type { RepairControlPolicy } from "../../runtime/repair-control/index.js";
+import type { RunNormContext } from "../../runtime/run-norm-context/index.js";
 import { handleControlCommand, handleControlRejection } from "./command-handler.js";
 import {
   executeControlAction,
@@ -61,6 +62,8 @@ export type AttachSupervisorOptions = {
   /** Optional explicit run root; defaults to workspaceRoot/.normproof/runs/<runId>. */
   runRoot?: string;
   taskManifestHash?: string;
+  runNormContext?: Readonly<RunNormContext>;
+  manifestPath?: string;
   pathPolicy?: PathPolicy;
   /** When set, enables /np verify and /np gate. */
   verification?: VerificationConfig;
@@ -374,6 +377,8 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
           workspaceRoot: options.workspaceRoot,
           runRoot: options.runRoot,
           taskManifestHash,
+          manifestPath: options.manifestPath,
+          runNormContext: options.runNormContext,
           pathPolicy: options.pathPolicy,
           verification: options.verification,
           verificationAliases,

@@ -24,6 +24,8 @@ import { createSession, type SupervisorSession } from "../../../src/adapters/cli
 import { attachSupervisor } from "../../../src/adapters/cli-supervisor/supervisor.js";
 import { sendPacketToChild } from "../../../src/adapters/cli-supervisor/packet-delivery/send.js";
 import { loadDeliveryRecords } from "../../../src/runtime/agent-delivery/index.js";
+import { initializeStoredTaskRecord } from "../../../src/runtime/agent-task/index.js";
+import { loadStoredRunNormContext } from "../../../src/runtime/run-norm-context/index.js";
 import {
   acquireSessionLease,
   releaseSessionLease
@@ -141,10 +143,65 @@ describe("internal v2 attach entry", () => {
       value: {
         runId: "run_v26_attach",
         workspaceRoot: resolve(workspace),
-        runRoot
+        runRoot,
+        normContext: {
+          runId: "run_v26_attach",
+          manifestHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+          normContextIdentity: expect.stringMatching(/^[a-f0-9]{64}$/),
+          proofEvidence: false,
+          proofTruth: false
+        }
       }
     });
     expect(existsSync(runRoot)).toBe(false);
+  });
+
+  it("stores the preflight norm context exactly during task initialization", async () => {
+    const { manifestPath } = await fixture({
+      taskId: "run_norm_initialized",
+      normProfile: "software-completion-v0",
+      enforcementMode: "blocking"
+    });
+    const preflight = await preflightInternalTaskInput(manifestPath);
+    expect(preflight.status).toBe("ok");
+    if (preflight.status !== "ok") return;
+    const acquired = await acquireSessionLease({
+      runRoot: preflight.value.runRoot,
+      runId: preflight.value.runId
+    });
+    expect(acquired.status).toBe("ok");
+    if (acquired.status !== "ok") return;
+
+    const initialized = await initializeInternalTaskInput(preflight.value);
+    expect(initialized).toMatchObject({
+      status: "ok",
+      value: { normContext: preflight.value.normContext }
+    });
+    expect(await loadStoredRunNormContext({
+      runRoot: preflight.value.runRoot,
+      runId: preflight.value.runId
+    })).toMatchObject({ status: "ok", context: preflight.value.normContext });
+    expect(await releaseSessionLease(acquired.lease)).toEqual({ status: "released" });
+  });
+
+  it("rejects an unknown norm profile before ownership and child spawn", async () => {
+    const { workspace, manifestPath } = await fixture({
+      taskId: "run_unknown_norm",
+      normProfile: "unknown_norm"
+    });
+    let spawned = false;
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: (options) => {
+        spawned = true;
+        return attachedFor(options);
+      }
+    });
+    expect(started).toMatchObject({ status: "failed", reason: "norm_context_resolution_failed" });
+    expect(spawned).toBe(false);
+    expect(existsSync(join(workspace, ".normproof", "runs", "run_unknown_norm"))).toBe(false);
   });
 
   it("carries a validated repair control policy into supervisor options", async () => {
@@ -244,6 +301,34 @@ describe("internal v2 attach entry", () => {
     const taskRoot = join(workspace, ".normproof", "runs", "run_manifest_changed", "task");
     expect(existsSync(join(taskRoot, "task-packet.json"))).toBe(false);
     expect(existsSync(join(taskRoot, "meta.json"))).toBe(false);
+    expect(await releaseSessionLease(acquired.lease)).toEqual({ status: "released" });
+  });
+
+  it("does not poison a legacy task record with context from a conflicting manifest", async () => {
+    const { manifestPath, manifest } = await fixture({ taskId: "run_legacy_context_conflict" });
+    const original = await preflightInternalTaskInput(manifestPath);
+    expect(original.status).toBe("ok");
+    if (original.status !== "ok") return;
+    expect(await initializeStoredTaskRecord({
+      runRoot: original.value.runRoot,
+      manifest: original.value.manifest,
+      manifestHash: original.value.manifestHash
+    })).toMatchObject({ status: "ok" });
+    await writeFile(manifestPath, `${JSON.stringify({ ...manifest, goal: "Conflicting goal." }, null, 2)}\n`);
+    const conflicting = await preflightInternalTaskInput(manifestPath);
+    expect(conflicting.status).toBe("ok");
+    if (conflicting.status !== "ok") return;
+    const acquired = await acquireSessionLease({
+      runRoot: conflicting.value.runRoot,
+      runId: conflicting.value.runId
+    });
+    expect(acquired.status).toBe("ok");
+    if (acquired.status !== "ok") return;
+    expect(await initializeInternalTaskInput(conflicting.value)).toMatchObject({
+      status: "failed",
+      reason: "task_conflict"
+    });
+    expect(existsSync(join(conflicting.value.runRoot, "run-norm-context"))).toBe(false);
     expect(await releaseSessionLease(acquired.lease)).toEqual({ status: "released" });
   });
 
@@ -529,8 +614,6 @@ describe("internal v2 attach entry", () => {
       fixture({ allowsMutation: false }),
       fixture({ mode: "read_only" }),
       fixture({ mode: "no-mutation" }),
-      fixture({ normProfile: "software" }),
-      fixture({ enforcementMode: "blocking" }),
       fixture({ constraints: { allowedPaths: ["src/**"], includePatterns: ["src/**"] } }),
       fixture({ constraints: { forbiddenPaths: ["secrets/**"], excludePatterns: ["docs/**"] } })
     ]);
