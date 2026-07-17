@@ -29,6 +29,7 @@ import {
 } from "../../runtime/repair-control/fixture.js";
 import { advanceRepairControlAt } from "../../../src/runtime/repair-control/advancement/advance.js";
 import { buildAndStoreRepairFromLatestGate } from "../../../src/runtime/agent-repair/repair-store.js";
+import type { CompletionClaimIntakeResult } from "../../../src/runtime/agent-completion/index.js";
 import {
   beginDeliveryAttempt,
   buildRepairProjection
@@ -178,6 +179,96 @@ describe("durable finalizer and mutation block", () => {
     expect(output).not.toMatch(/\/tmp|\.json|[a-f0-9]{64}|summary=|private/i);
     expect(result.session.mutationsBlocked).toBe(true);
     expect(result.session.proofArtifactsWritten).toBe(false);
+  });
+
+  it("keeps every completion intake outcome safe through the shared finalizer", async () => {
+    const session = await sessionWithInvalidProjection("run_completion_outcome_matrix");
+    const unsafeMessage = `/tmp/private/claim.json\n${"d".repeat(64)} summary=private sessionToken=secret`;
+    const cases: CompletionClaimIntakeResult[] = [
+      {
+        operation: "completion_claim_intake",
+        status: "stored" as const,
+        reason: "completion_claim_stored",
+        message: unsafeMessage,
+        mutationPerformed: true,
+        recordId: `completion_claim_${"e".repeat(64)}`,
+        claimId: "claim_stored",
+        committedSequence: 4,
+        gateId: "gate_stored",
+        checkpointId: "checkpoint_stored",
+        proofEvidence: false,
+        proofTruth: false,
+        finalizationAllowed: false
+      },
+      {
+        operation: "completion_claim_intake",
+        status: "reused" as const,
+        reason: "completion_claim_reused",
+        message: unsafeMessage,
+        mutationPerformed: false,
+        recordId: `completion_claim_${"f".repeat(64)}`,
+        claimId: "claim_reused",
+        committedSequence: 4,
+        gateId: "gate_reused",
+        checkpointId: "checkpoint_reused",
+        proofEvidence: false,
+        proofTruth: false,
+        finalizationAllowed: false
+      },
+      {
+        operation: "completion_claim_intake",
+        status: "blocked" as const,
+        reason: "completion_claim_conflict",
+        message: unsafeMessage,
+        mutationPerformed: false,
+        proofEvidence: false,
+        proofTruth: false,
+        finalizationAllowed: false
+      },
+      {
+        operation: "completion_claim_intake",
+        status: "failed" as const,
+        reason: "completion_claim_store_invalid",
+        message: unsafeMessage,
+        mutationPerformed: false,
+        proofEvidence: false,
+        proofTruth: false,
+        finalizationAllowed: false
+      },
+      {
+        operation: "completion_claim_intake",
+        status: "failed" as const,
+        reason: "completion_claim_store_ambiguous",
+        message: unsafeMessage,
+        mutationPerformed: false,
+        proofEvidence: false,
+        proofTruth: false,
+        finalizationAllowed: false
+      }
+    ];
+
+    for (const entry of cases) {
+      const handled = await handleControlCommand(
+        session,
+        control("/np intake completion claim.json"),
+        {
+          completionClaimIntakeResult: entry
+        }
+      );
+      const output = handled.messages.join("\n");
+
+      expect(output).toContain(`status=${entry.status}`);
+      expect(output).toContain(`reason=${entry.reason}`);
+      expect(output).toContain(`mutationPerformed=${entry.mutationPerformed}`);
+      expect(output).toContain("proofEvidence=false");
+      expect(output).toContain("proofTruth=false");
+      expect(output).toContain("finalizationAllowed=false");
+      expect(output).toContain("durableStateInvalidMessage=completion claim intake durable projection failed");
+      expect(output).not.toContain(unsafeMessage);
+      expect(output).not.toMatch(/\/tmp|\.json|[a-f0-9]{64}|summary=|sessionToken=|secret|recordId=/i);
+      expect(handled.session.mutationsBlocked).toBe(true);
+      expect(handled.session.proofArtifactsWritten).toBe(false);
+    }
   });
 
   it("projects canonical repair-control fields after every run-mutating control branch", async () => {
