@@ -153,15 +153,16 @@ describe("bounded repair control driver", () => {
       workspaceRoot: "/workspace"
     };
 
-    const results = await executeControlAction(session, control("run"), {});
+    const results = await executeControlAction(session, { kind: "run" }, {});
 
-    expect(results.repairControlDriver?.result).toMatchObject({
+    expect(results.operation).toBe("run");
+    if (results.operation !== "run") return;
+    expect(results.result?.result).toMatchObject({
       operation: "run",
       status: "paused",
       stopReason: "waiting_external"
     });
-    expect(results.repairControlExecution).toBeUndefined();
-    expect(results.repairControlActionResult).toBeUndefined();
+    expect(Object.keys(results).sort()).toEqual(["operation", "result"]);
   });
 
   it("pauses an absent loop and directs the operator to start", async () => {

@@ -33,6 +33,9 @@ The agent-facing payload should be JSON-first. A second language model is not re
 
 The terminal supervisor is the main v2 user surface.
 
+The current internal entry is the manifest-driven Supervisor. The future stable command direction
+is `np attach <agent-cli>` and remains outside the current entry.
+
 ## Implemented behavior
 
 The implemented supervisor supports task packet initialization, internal attach, explicit task and repair
@@ -60,6 +63,12 @@ Implemented process-record hardening includes physical path containment, pre-wri
 Repair result intake and single reconciliation are implemented process-record capabilities.
 Manual generation-bound Supervisor advancement is implemented. Each manual command commits at most one
 generation. Readiness intents remain process guidance.
+
+The repair-control runtime does not execute intents by itself. Explicit Supervisor controls may
+execute one exact intent through `/np execute`. Restoration validates repair-result,
+reconciliation, and completion-claim records as non-proof process state. Status uses read-only
+durable projection refresh, while run-mutating controls use run-mutation finalization and rebuild
+the canonical durable projection once.
 
 Deterministic intent fulfilment and execution readiness are implemented as a read-only projection
 from the canonical decision shared with advancement. Canonical action records and the next

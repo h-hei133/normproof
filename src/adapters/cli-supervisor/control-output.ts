@@ -8,9 +8,9 @@ import type { ReconcileRepairResult } from "../../runtime/agent-reconciliation/i
 import type { CompletionClaimIntakeResult } from "../../runtime/agent-completion/index.js";
 import type { SupervisorSession } from "./session.js";
 import { formatVerificationAliases } from "./verification-control/aliases.js";
+import { SUPPORTED_COMMANDS } from "./command/command-model.js";
 
-export const SUPPORTED_COMMANDS =
-  "/np status, /np checkpoint, /np verify <commandId>, /np gate, /np repair, /np send task, /np send repair, /np intake repair <deliveryId> <result-file>, /np intake completion <claim-file>, /np reconcile repair <result-record-id>, /np start, /np next, /np approve, /np stop, /np execute, /np run, /np exit";
+export { SUPPORTED_COMMANDS } from "./command/command-model.js";
 
 export type ControlOutputError =
   | "unknown_empty"
@@ -20,6 +20,8 @@ export type ControlOutputError =
   | "verification_result_missing"
   | "gate_result_missing"
   | "repair_result_missing"
+  | "repair_intake_result_missing"
+  | "repair_control_result_missing"
   | "completion_claim_result_missing"
   | "controlled_execution_result_missing"
   | "bounded_advancement_result_missing"
@@ -44,6 +46,10 @@ export function renderControlError(code: ControlOutputError): string {
       return "error: gate builder did not return a result";
     case "repair_result_missing":
       return "error: repair builder did not return a result";
+    case "repair_intake_result_missing":
+      return "error: repair result intake did not return a result";
+    case "repair_control_result_missing":
+      return "error: repair control operation did not return a result";
     case "completion_claim_result_missing":
       return "error: completion claim intake did not return a result";
     case "controlled_execution_result_missing":

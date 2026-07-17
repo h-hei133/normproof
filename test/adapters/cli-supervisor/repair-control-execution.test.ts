@@ -214,10 +214,12 @@ describe("repair control controlled execution", () => {
       }
     };
 
-    const results = await executeControlAction(stale, control("execute"), {});
+    const results = await executeControlAction(stale, { kind: "execute" }, {});
 
     expect(operations.readiness).toHaveBeenCalledTimes(1);
-    expect(results.repairControlExecution?.result).toMatchObject({
+    expect(results.operation).toBe("execute");
+    if (results.operation !== "execute") return;
+    expect(results.result?.result).toMatchObject({
       status: "blocked",
       readinessKind: "advance_ready",
       nextControl: "/np next"
@@ -321,8 +323,7 @@ describe("repair control controlled execution", () => {
     expect(JSON.stringify(result)).not.toMatch(/attemptPath|resultPath|packetHash|projectionHash/);
     const finalized = await handleControlCommand(
       input("execute").session,
-      control("execute"),
-      { repairControlExecution: result! }
+      { operation: "execute", result: result! }
     );
     expect(finalized.session).toMatchObject({
       lastDeliveryId: "delivery_sent",
@@ -372,8 +373,7 @@ describe("repair control controlled execution", () => {
     expect(result?.result).not.toHaveProperty("nextControl");
     const finalized = await handleControlCommand(
       input("execute").session,
-      control("execute"),
-      { repairControlExecution: result! }
+      { operation: "execute", result: result! }
     );
     expect(finalized.session).toMatchObject({
       lastDeliveryId: "delivery_unknown",
@@ -536,8 +536,7 @@ describe("repair control controlled execution", () => {
     });
     const finalized = await handleControlCommand(
       input("execute").session,
-      control("execute"),
-      { repairControlExecution: result! }
+      { operation: "execute", result: result! }
     );
     expect(finalized.session).toMatchObject({
       lastReconciliationAttemptId: "attempt_selected",

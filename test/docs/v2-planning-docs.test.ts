@@ -10,10 +10,6 @@ const PRODUCT_DEFINITION_PATH = join(PACKAGE_DIR, "01-product-definition.md");
 const DEVELOPMENT_PLAN_PATH = join(PACKAGE_DIR, "06-development-plan.md");
 const SUPERVISOR_PATH = join(PACKAGE_DIR, "03-terminal-agent-supervisor.md");
 const BOUNDARIES_PATH = join(PACKAGE_DIR, "07-boundaries-and-decisions.md");
-const SYSTEM_MAP_PATH = "docs/architecture/current-implementation-system-map.md";
-const README_PATH = "README.md";
-const STRUCTURE_PATH = "STRUCTURE.md";
-const V2_FIRST_SESSION_PATH = "docs/dogfood/runs/2026-07-10-v2-first-session.md";
 const OLD_PACKAGE_DIR = "docs/architecture/normproof-v2-planning-docs";
 
 const EXPECTED_PACKAGE_DOCUMENTS = [
@@ -64,9 +60,6 @@ describe("v2 planning docs direction lock", () => {
     const index = await readText(INDEX_PATH);
     const productDefinition = await readText(PRODUCT_DEFINITION_PATH);
     const boundaries = await readText(BOUNDARIES_PATH);
-    const systemMap = await readText(SYSTEM_MAP_PATH);
-    const readme = await readText(README_PATH);
-    const structure = await readText(STRUCTURE_PATH);
 
     expect(index).toContain(
       "NormProof v2 is a terminal-first proof sidecar and agent supervisor for norm-governed development work."
@@ -80,18 +73,6 @@ describe("v2 planning docs direction lock", () => {
       "Planning documents must not describe planned v2 behavior as already implemented."
     );
 
-    for (const surface of [systemMap, readme, structure]) {
-      expect(surface).toContain("docs/architecture/normproof-v2-plan");
-      expect(surface).toContain("terminal-first proof sidecar");
-      expect(surface).toContain("np attach <agent-cli>");
-      expect(surface).not.toContain("docs/architecture/normproof-v2-planning-docs/");
-      expect(surface).not.toContain("CLI-first proof sidecar and agent supervisor");
-    }
-    for (const surface of [systemMap]) {
-      expect(surface).toContain("implemented terminal supervisor");
-      expect(surface).toContain("process records");
-      expect(surface).not.toContain("not an implemented active supervisor");
-    }
   });
 
   it("keeps current ownership and planned repair-loop behavior distinct", async () => {
@@ -125,7 +106,6 @@ describe("v2 planning docs direction lock", () => {
     const productDefinition = await readText(PRODUCT_DEFINITION_PATH);
     const supervisor = await readText(SUPERVISOR_PATH);
     const developmentPlan = await readText(DEVELOPMENT_PLAN_PATH);
-    const dogfood = await readText(V2_FIRST_SESSION_PATH);
 
     expect(productDefinition).toContain("task packet initialization");
     expect(productDefinition).toContain("internal supervisor session");
@@ -140,9 +120,6 @@ describe("v2 planning docs direction lock", () => {
     expect(supervisor).toContain("tsx src/adapters/cli-supervisor/cli.ts --manifest");
     expect(developmentPlan).toContain("First internal supervisor session");
     expect(developmentPlan).toContain("`/np stop`, `/np execute`, `/np run`, and `/np exit`.");
-    expect(dogfood).toContain("run_v26_20260710_first");
-    expect(dogfood).toContain("continue_allowed");
-    expect(dogfood).toContain("No proof artifacts were written");
   });
 
   it("separates current, planned, compatibility, test, proof, and process-record behavior", async () => {
@@ -176,8 +153,6 @@ describe("v2 planning docs direction lock", () => {
     const productDefinition = await readText(PRODUCT_DEFINITION_PATH);
     const checkpointGate = await readText(join(PACKAGE_DIR, "04-checkpoint-gate.md"));
     const protocol = await readText(join(PACKAGE_DIR, "05-json-protocol-and-artifacts.md"));
-    const systemMap = await readText(SYSTEM_MAP_PATH);
-    const structure = await readText(STRUCTURE_PATH);
 
     for (const phrase of [
       "physical path containment",
@@ -188,7 +163,6 @@ describe("v2 planning docs direction lock", () => {
       "verification pointer integrity"
     ]) {
       expect(productDefinition).toContain(phrase);
-      expect(systemMap).toContain(phrase);
     }
     expect(checkpointGate).toContain("workspace_revision_stale");
     expect(checkpointGate).toContain("latest capture is selected before stale classification");

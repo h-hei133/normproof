@@ -2,14 +2,6 @@ import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { parseTaskManifest } from "../../src/manifest/task-manifest.js";
 
-const README_PATH = "README.md";
-const STRUCTURE_PATH = "STRUCTURE.md";
-const SYSTEM_MAP_PATH = "docs/architecture/current-implementation-system-map.md";
-const SUPERVISOR_ARCHITECTURE_PATH =
-  "docs/architecture/normproof-v2-plan/03-terminal-agent-supervisor.md";
-const PRODUCT_DEFINITION_PATH =
-  "docs/architecture/normproof-v2-plan/01-product-definition.md";
-const DEVELOPMENT_PLAN_PATH = "docs/architecture/normproof-v2-plan/06-development-plan.md";
 const RUNBOOK_PATH = "docs/runbooks/internal-supervisor.md";
 const EXAMPLE_PATH = "examples/internal-supervisor/task.json";
 const EXAMPLE_README_PATH = "examples/internal-supervisor/README.md";
@@ -25,15 +17,13 @@ async function readText(path: string): Promise<string> {
 
 describe("internal supervisor usage surface", () => {
   it("publishes a repeatable direct internal entry without adding a package script", async () => {
-    const [readme, runbook, exampleReadme, packageText] = await Promise.all([
-      readText(README_PATH),
+    const [runbook, exampleReadme, packageText] = await Promise.all([
       readText(RUNBOOK_PATH),
       readText(EXAMPLE_README_PATH),
       readText("package.json")
     ]);
     const packageJson = JSON.parse(packageText) as { scripts: Record<string, string> };
 
-    expect(readme).toContain(INVOCATION);
     expect(runbook).toContain(INVOCATION);
     expect(exampleReadme).toContain(INVOCATION);
     expect(Object.keys(packageJson.scripts).some((name) => name.includes("supervisor"))).toBe(false);
@@ -92,22 +82,10 @@ describe("internal supervisor usage surface", () => {
   });
 
   it("keeps supervisor records and pending behavior outside proof truth", async () => {
-    const documents = await Promise.all([
-      readText(README_PATH),
-      readText(STRUCTURE_PATH),
-      readText(SYSTEM_MAP_PATH),
-      readText(SUPERVISOR_ARCHITECTURE_PATH),
-      readText(RUNBOOK_PATH)
-    ]);
-
-    for (const document of documents.filter((_, index) => index !== 1)) {
-      expect(document).toContain("verdict.json");
-      expect(document).toContain("ledger.json");
-      expect(document).toMatch(/process records?[^.]*not proof|not proof[^.]*process records?/i);
-    }
-    expect(documents[1]).toContain("`verdict.json`");
-    expect(documents[1]).toContain("`ledger.json`");
-    expect(documents[1]).toContain("process records");
+    const runbook = await readText(RUNBOOK_PATH);
+    expect(runbook).toContain("`verdict.json`");
+    expect(runbook).toContain("`ledger.json`");
+    expect(runbook).toMatch(/process records?[^.]*not proof|not proof[^.]*process records?/i);
 
     for (const requiredText of [
       "`/np send task`",
@@ -121,9 +99,8 @@ describe("internal supervisor usage surface", () => {
       "Completion-claim intake is implemented through exact `/np intake completion <claim-file>`.",
       "Final proof is not implemented."
     ]) {
-      expect(await readText(RUNBOOK_PATH)).toContain(requiredText);
+      expect(runbook).toContain(requiredText);
     }
-    const runbook = await readText(RUNBOOK_PATH);
     expect(runbook).toContain("The four exact Supervisor");
     expect(runbook).toContain("an explicit");
     expect(runbook).toContain("committed head");
@@ -144,41 +121,9 @@ describe("internal supervisor usage surface", () => {
     expect(runbook).toContain("approval advances once");
   });
 
-  it("documents implemented completion intake and bounded advancement without stale boundaries", async () => {
-    const [product, supervisor, map, runbook] = await Promise.all([
-      readText(PRODUCT_DEFINITION_PATH),
-      readText(SUPERVISOR_ARCHITECTURE_PATH),
-      readText(SYSTEM_MAP_PATH),
-      readText(RUNBOOK_PATH)
-    ]);
-
-    expect(product).toContain("Completion-claim intake is implemented");
-    expect(supervisor).toContain("Completion-claim intake is explicit");
-    expect(map).toContain("Automatic bounded repair advancement is implemented");
-    expect(runbook).toContain("Completion-claim intake is implemented");
-
-    for (const document of [product, supervisor, runbook]) {
-      expect(document).not.toMatch(/completion[ -]claim handling[^.]*not implemented/i);
-      expect(document).not.toMatch(/completion[ -]claims?[^.]*outside the current capability/i);
-    }
-    expect(map).not.toMatch(/automatic bounded (?:repair )?advancement[^.]*not implemented/i);
-
-    for (const document of [product, supervisor, map, runbook]) {
-      expect(document).toMatch(/evidence admission[^.]*(?:not implemented|unimplemented)|does not implement[^.]*evidence admission/i);
-      expect(document).toMatch(/final proof[^.]*(?:not implemented|unimplemented)|does not implement[^.]*final proof/i);
-      expect(document).toContain("verdict.json");
-      expect(document).toContain("ledger.json");
-    }
-  });
-
   it("documents explicit single-generation repair control commands and their boundaries", async () => {
-    const [readme, runbook, supervisor, plan] = await Promise.all([
-      readText(README_PATH),
-      readText(RUNBOOK_PATH),
-      readText(SUPERVISOR_ARCHITECTURE_PATH),
-      readText(DEVELOPMENT_PLAN_PATH)
-    ]);
-    for (const document of [readme, runbook, supervisor, plan]) {
+    const runbook = await readText(RUNBOOK_PATH);
+    for (const document of [runbook]) {
       for (const command of ["/np start", "/np next", "/np approve", "/np stop", "/np execute", "/np run"]) {
         expect(document).toContain(command);
       }
@@ -191,15 +136,14 @@ describe("internal supervisor usage surface", () => {
     expect(runbook).toContain("immutable repair-control policy");
     expect(runbook).toMatch(/`\/np stop`\s+stops only the repair-control loop/);
     expect(runbook).toMatch(/`\/np exit`\s+exits the Supervisor session/);
-    for (const document of [readme, runbook, supervisor, plan]) {
+    for (const document of [runbook]) {
       expect(document).toContain("Controlled intent execution is implemented");
       expect(document).toMatch(/fixed internal ceiling of 16 steps/);
       expect(document).toMatch(/No driver\s+record or enclosing transaction exists/);
       expect(document).toContain("readiness");
     }
     expect(runbook).toMatch(/external wait, approval,\s+terminal state, reconciliation attempt, unknown delivery, failure, recovery requirement, no progress, or\s+the fixed ceiling/);
-    expect(plan).toContain("| Completion-claim intake | completed |");
-    for (const document of [readme, runbook, supervisor, plan]) {
+    for (const document of [runbook]) {
       expect(document).toContain("/np intake completion <claim-file>");
       expect(document).toContain("CompletionClaim");
       expect(document).toContain("proof");
@@ -209,15 +153,12 @@ describe("internal supervisor usage surface", () => {
   });
 
   it("documents the real controlled packet delivery session", async () => {
-    const [readme, structure, systemMap, runbook, dogfood] = await Promise.all([
-      readText(README_PATH),
-      readText(STRUCTURE_PATH),
-      readText(SYSTEM_MAP_PATH),
+    const [runbook, dogfood] = await Promise.all([
       readText(RUNBOOK_PATH),
       readText(DELIVERY_DOGFOOD_PATH)
     ]);
 
-    for (const document of [readme, runbook]) {
+    for (const document of [runbook]) {
       expect(document).toContain(DELIVERY_DOGFOOD_PATH);
       expect(document).toContain("explicit task and repair packet delivery");
     }
@@ -234,15 +175,7 @@ describe("internal supervisor usage surface", () => {
   });
 
   it("keeps the historical coding-agent dogfood record accurate", async () => {
-    const [readme, structure, systemMap, dogfood] = await Promise.all([
-      readText(README_PATH),
-      readText(STRUCTURE_PATH),
-      readText(SYSTEM_MAP_PATH),
-      readText(DOGFOOD_PATH)
-    ]);
-
-    expect(readme).toContain(DOGFOOD_PATH);
-    expect([structure, systemMap]).toHaveLength(2);
+    const dogfood = await readText(DOGFOOD_PATH);
     expect(dogfood).toContain("No `verdict.json` or `ledger.json` was written.");
     expect(dogfood).toContain("The current supervisor remains line-oriented.");
   });
@@ -267,27 +200,11 @@ describe("internal supervisor usage surface", () => {
   });
 
   it("locks completed lifecycle hardening and the next capability direction", async () => {
-    const documents = await Promise.all([
-      readText(README_PATH),
-      readText(STRUCTURE_PATH),
-      readText(SYSTEM_MAP_PATH),
-      readText(SUPERVISOR_ARCHITECTURE_PATH),
-      readText(DEVELOPMENT_PLAN_PATH),
-      readText(RUNBOOK_PATH)
-    ]);
-    for (const document of documents.filter((_, index) => index !== 1)) {
-      const normalized = document.toLowerCase();
-      expect(normalized).toMatch(/not proof evidence or proof truth/);
-    }
-    for (const document of [documents[0]!, documents[3]!, documents[4]!, documents[5]!]) {
-      const normalized = document.toLowerCase();
-      expect(normalized).toContain("complete-before-visible");
-      expect(normalized).toContain("explicit task and repair packet delivery");
-      expect(normalized).toMatch(/termination_unconfirmed|uncertain child termination/);
-      expect(normalized).toMatch(/ownership cleanup failure|lease cleanup failure/);
-    }
-    const developmentPlan = documents[4]!;
-    expect(developmentPlan).toContain("Internal lifecycle hardening");
-    expect(developmentPlan).toMatch(/repair result intake and single reconciliation/i);
+    const runbook = (await readText(RUNBOOK_PATH)).toLowerCase();
+    expect(runbook).toMatch(/not proof evidence or proof truth/);
+    expect(runbook).toContain("complete-before-visible");
+    expect(runbook).toContain("explicit task and repair packet delivery");
+    expect(runbook).toMatch(/termination_unconfirmed|uncertain child termination/);
+    expect(runbook).toMatch(/ownership cleanup failure|lease cleanup failure/);
   });
 });

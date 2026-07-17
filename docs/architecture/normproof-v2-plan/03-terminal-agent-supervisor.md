@@ -2,7 +2,8 @@
 
 ## Goal
 
-The future stable direction is `np attach <agent-cli>`. The implemented internal surface supervises an external coding agent while keeping host work, process records, and proof truth separate.
+The current internal entry supervises an external coding agent while keeping host work, process
+records, and proof truth separate. The future stable command direction is `np attach <agent-cli>`.
 
 The current direct entry is:
 
@@ -23,6 +24,12 @@ This is an internal entry, not a stable external release or package-script alias
 The adapter validates the manifest and physical git workspace before child spawn, acquires the exclusive run lease, restores the durable session projection, starts the child in the manifest workspace, classifies lines, presents status, and controls shutdown.
 
 Runtime modules construct and validate task, checkpoint, observation, verification, gate, repair, and meta records. They preserve deterministic ordering and cross-record bindings. Adapters collect input and run allowed commands, but they do not decide terminal proof truth.
+
+The repair-control runtime does not execute intents by itself. Explicit Supervisor controls may
+execute one exact intent through `/np execute`. Restoration validates repair-result,
+reconciliation, and completion-claim records as non-proof process state. Status uses read-only
+durable projection refresh. Run-mutating controls use run-mutation finalization and rebuild the
+canonical durable projection once.
 
 Input flow:
 

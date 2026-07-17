@@ -128,8 +128,10 @@ describe("repair control supervisor action", () => {
       runRoot: "/current-run",
       agentCommand: ["agent"]
     }));
-    const results = await executeControlAction(session, control("next"), {});
-    expect(results.repairControlActionResult).toMatchObject({
+    const results = await executeControlAction(session, { kind: "next" }, {});
+    expect(results.operation).toBe("next");
+    if (results.operation !== "next") return;
+    expect(results.result).toMatchObject({
       operation: "next",
       result: { status: "committed" }
     });

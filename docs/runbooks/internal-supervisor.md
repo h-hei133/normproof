@@ -1,6 +1,6 @@
 # Internal Supervisor Runbook
 
-This runbook describes the current manifest-driven terminal supervisor for internal NormProof development. It is not an external release surface.
+This runbook describes the current manifest-driven terminal supervisor for internal NormProof development. The current internal entry is documented below; the future stable command direction is `np attach <agent-cli>`. It is not an external release surface.
 
 ## Start a session
 
@@ -64,6 +64,12 @@ At startup and in status output, allowlisted verification commands are displayed
 
 Ordinary input lines are forwarded to child stdin. Lines beginning with `/np` are consumed by the supervisor.
 
+The repair-control runtime does not execute intents by itself. Explicit Supervisor controls may
+execute one exact intent through `/np execute`. Restoration validates repair-result,
+reconciliation, and completion-claim records as non-proof process state. `/np status` uses
+read-only durable projection refresh. Run-mutating controls use run-mutation finalization and
+rebuild the canonical durable projection once.
+
 Manual generation-bound Supervisor advancement is implemented. `/np start` creates only the
 sequence-zero generation from the current run and its validated immutable repair-control policy.
 `/np next`, `/np approve`, and `/np stop` each call one stable runtime operation and initialize or
@@ -94,7 +100,7 @@ finalizer runs once after the invocation.
 
 Readiness intents remain process guidance. `/np execute` performs only the one exact-bound process
 action selected by its first fresh readiness decision. It does not create proof evidence, proof truth,
-or finalization authority. The shared durable finalizer
+or finalization authority. Run-mutation finalization
 rebuilds session fields from canonical stores after every recognized result, including no-mutation and
 failure results. The immutable repair-control policy comes only from the validated manifest; operators
 cannot supply a Gate id, policy field, or operation time. `completion_candidate` is a non-proof process
@@ -235,7 +241,7 @@ commands invoke these operations through run ownership, serialized control execu
 durable finalizer. Manual generation-bound Supervisor advancement is implemented.
 Delivery-bound development repair-round identities are intentionally unsupported and rejected with
 `repair_round_delivery_identity_unsupported`; archive or remove the old development run before reuse.
-Supervisor integration discovers at most one contained repair-control loop, confirms its path is physically contained, hashes owned durable content, inspects admission and the committed head before and after replay restoration, and confirms the loop directory, identity, generation, sequence, admission state, and owned content are unchanged. A changed snapshot returns `repair_control_snapshot_changed`; ambiguous, invalid, busy, recovery-required, or uncontained state keeps its precise fail-closed reason. The same durable projector supplies initial restoration, live post-mutation finalization, session conversion, comparison, and `/np status` inputs. Every recognized repair-control result restores through that finalizer. Observation remains read-only and never acquires, retains, releases, or mutates admission. Readiness and advancement share one internal canonical decision. Readiness performs no mutation and never crosses into proof or finalization authority. Controlled execution consumes only a bounded readiness identity and retains no transition authority.
+Supervisor integration discovers at most one contained repair-control loop, confirms its path is physically contained, hashes owned durable content, inspects admission and the committed head before and after replay restoration, and confirms the loop directory, identity, generation, sequence, admission state, and owned content are unchanged. A changed snapshot returns `repair_control_snapshot_changed`; ambiguous, invalid, busy, recovery-required, or uncontained state keeps its precise fail-closed reason. The same durable projector supplies initial restoration, read-only refresh, run-mutation finalization, session conversion, and comparison. Every recognized repair-control result uses run-mutation finalization once. Observation remains read-only and never acquires, retains, releases, or mutates admission. Readiness and advancement share one internal canonical decision. Readiness performs no mutation and never crosses into proof or finalization authority. Controlled execution consumes only a bounded readiness identity and retains no transition authority.
 Stable status keys use the `repairControl` prefix; an absent loop renders null fields as `none` and restoration status as `absent`. The bounded readiness summary contains its readiness kind, next control kind, relevant intent kind, reason, and committed sequence. Invalid canonical data produces failed readiness and blocks further mutation while status and exit remain available.
 Required approval is a non-terminal pause: delivery settlement cannot bypass it,
 and approval advances once: the one approval transition advances to delivery-ready. A maximum-round stop remains in the

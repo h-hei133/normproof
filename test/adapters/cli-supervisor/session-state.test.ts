@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { handleControlCommand } from "../../../src/adapters/cli-supervisor/command-handler.js";
+import {
+  handleControlCommand,
+  handleControlRejection
+} from "../../../src/adapters/cli-supervisor/command-handler.js";
+import { parseSupervisorOperation } from "../../../src/adapters/cli-supervisor/command/command-model.js";
 import { classifyInputLine } from "../../../src/adapters/cli-supervisor/input-classifier.js";
 import {
   createSession,
@@ -89,14 +93,15 @@ describe("cli-supervisor session state", () => {
       })
     );
 
-    const status = await handleControlCommand(session, control("/np status"));
+    const status = await handleControlCommand(session, { operation: "status" });
     expect(status.forwardToAgent).toBe(false);
     expect(status.messages.join("\n")).toContain("status=attached");
     expect(status.messages.join("\n")).toContain("proofArtifactsWritten=false");
     session = status.session;
 
-    const checkpoint = await handleControlCommand(session, control("/np checkpoint"), {
-      checkpointResult: {
+    const checkpoint = await handleControlCommand(session, {
+      operation: "checkpoint",
+      result: {
         status: "ok",
         proofEvidence: false,
         proofTruth: false,
@@ -146,7 +151,7 @@ describe("cli-supervisor session state", () => {
     expect(checkpoint.session.checkpointCount).toBe(1);
     session = checkpoint.session;
 
-    const exit = await handleControlCommand(session, control("/np exit"));
+    const exit = await handleControlCommand(session, { operation: "exit" });
     expect(exit.forwardToAgent).toBe(false);
     expect(exit.shouldStopInput).toBe(true);
     expect(exit.session.status).toBe("exiting");
@@ -159,7 +164,9 @@ describe("cli-supervisor session state", () => {
         agentCommand: ["node", "echo-agent.js"]
       })
     );
-    const unknown = await handleControlCommand(session, control("/np finalize"));
+    const parsed = parseSupervisorOperation(control("/np finalize"));
+    if (parsed.status !== "rejected") throw new Error("expected rejected command");
+    const unknown = handleControlRejection(session, parsed);
     expect(unknown.forwardToAgent).toBe(false);
     expect(unknown.messages.join("\n")).toMatch(/unknown \/np command: \/np finalize/);
     expect(unknown.messages.join("\n")).toMatch(/\/np repair/);
@@ -168,7 +175,8 @@ describe("cli-supervisor session state", () => {
     }
     expect(unknown.session.lastControlMessage).toMatch(/unknown \/np command/);
 
-    const missingConfig = await handleControlCommand(session, control("/np gate"), {
+    const missingConfig = await handleControlCommand(session, {
+      operation: "gate",
       verificationConfigured: false
     });
     expect(missingConfig.forwardToAgent).toBe(false);

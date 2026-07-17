@@ -75,22 +75,12 @@ describe("unknown delivery child-input quarantine", () => {
 
   it("handleControlCommand still allows status and exit while quarantined", async () => {
     const quarantined = quarantineChildInput(markAttached(createSession({ agentCommand: ["echo"] })));
-    const status = await handleControlCommand(quarantined, {
-      kind: "control",
-      command: "/np",
-      args: ["status"],
-      raw: "/np status"
-    });
+    const status = await handleControlCommand(quarantined, { operation: "status" });
     expect(status.messages[0]).toContain("childInputQuarantined=true");
     expect(status.messages[0]).toContain("repairControlReadinessKind=none");
     expect(status.shouldStopInput).toBe(false);
 
-    const exit = await handleControlCommand(quarantined, {
-      kind: "control",
-      command: "/np",
-      args: ["exit"],
-      raw: "/np exit"
-    });
+    const exit = await handleControlCommand(quarantined, { operation: "exit" });
     expect(exit.shouldStopInput).toBe(true);
     expect(exit.session.status).toBe("exiting");
   });
@@ -249,9 +239,10 @@ describe("unknown delivery child-input quarantine", () => {
     await writeFile(join(runRoot, "gate", "unexpected.txt"), "invalid layout\n", "utf8");
     const invalid = await handleControlCommand(
       attached.getSession(),
-      { kind: "control", command: "/np", args: ["send", "task"], raw: "/np send task" },
       {
-        deliveryResult: {
+        operation: "send",
+        packetType: "task",
+        result: {
           status: "failed",
           reason: "write_outcome_unknown",
           message: "child input write outcome is unknown",
@@ -273,7 +264,7 @@ describe("unknown delivery child-input quarantine", () => {
 
     const status = await handleControlCommand(
       invalid.session,
-      { kind: "control", command: "/np", args: ["status"], raw: "/np status" }
+      { operation: "status" }
     );
     expect(status.messages[0]).toContain("childInputQuarantined=true");
     expect(status.messages[0]).toContain("durableStateValid=false");

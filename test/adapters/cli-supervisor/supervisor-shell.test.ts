@@ -38,6 +38,39 @@ async function waitFor(predicate: () => boolean, timeoutMs = 3000): Promise<void
 }
 
 describe("cli-supervisor shell", () => {
+  it("rejects malformed controls before ownership and child input", async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const collected = collect(output);
+    const attached = attachSupervisor({
+      agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
+      sessionId: "session_malformed_order",
+      runId: "run_malformed_order",
+      io: { input, output }
+    });
+
+    await waitFor(() => collected.text().includes("echo-agent ready"));
+    await attached.writeUserLine("/np checkpoint extra");
+    await attached.writeUserLine("/np verify");
+    await attached.writeUserLine("/np start extra");
+    await attached.writeUserLine("/np run extra");
+    await waitFor(() => collected.text().includes("stopReason=command_invalid"));
+
+    expect(collected.text()).toContain("unknown /np command: /np checkpoint extra");
+    expect(collected.text()).toContain("/np verify requires a command id");
+    expect(collected.text()).toContain("reason=repair_control_command_invalid");
+    expect(collected.text()).not.toContain("reason=ownership_missing");
+    expect(collected.text()).not.toMatch(/echo:\/np/);
+    expect(attached.getSession()).toMatchObject({
+      checkpointCount: 0,
+      proofArtifactsWritten: false
+    });
+
+    await attached.writeUserLine("/np exit");
+    await attached.wait();
+    attached.dispose();
+  }, 15_000);
+
   it("preserves agent input/output, intercepts /np commands, and never writes proof artifacts", async () => {
     const input = new PassThrough();
     const output = new PassThrough();

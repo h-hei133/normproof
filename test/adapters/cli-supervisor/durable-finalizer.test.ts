@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach } from "vitest";
 import { handleControlCommand } from "../../../src/adapters/cli-supervisor/command-handler.js";
+import type { ControlActionResult } from "../../../src/adapters/cli-supervisor/control-actions.js";
 import { classifyInputLine } from "../../../src/adapters/cli-supervisor/input-classifier.js";
 import {
   createSession,
@@ -121,7 +122,7 @@ describe("durable finalizer and mutation block", () => {
     }));
     const result = await handleControlCommand(
       session,
-      control("/np intake completion claim.json")
+      { operation: "intake_completion" }
     );
 
     expect(result.messages).toEqual([
@@ -138,13 +139,15 @@ describe("durable finalizer and mutation block", () => {
       agentCommand: ["node", "echo.js"]
     }));
     const cases = [
-      ["/np execute", "error: controlled execution did not return a result"],
-      ["/np run", "error: bounded advancement did not return a result"],
-      ["/np reconcile repair result_input", "error: repair reconciliation did not return a result"]
+      [{ operation: "execute" }, "error: controlled execution did not return a result"],
+      [{ operation: "run" }, "error: bounded advancement did not return a result"],
+      [{ operation: "reconcile_repair" }, "error: repair reconciliation did not return a result"],
+      [{ operation: "intake_repair" }, "error: repair result intake did not return a result"],
+      [{ operation: "start" }, "error: repair control operation did not return a result"]
     ] as const;
 
-    for (const [line, message] of cases) {
-      const result = await handleControlCommand(session, control(line));
+    for (const [action, message] of cases) {
+      const result = await handleControlCommand(session, action);
       expect(result.messages).toEqual([message]);
       expect(result.messages.join("\n")).not.toContain("repair builder");
       expect(result.session.proofArtifactsWritten).toBe(false);
@@ -155,9 +158,9 @@ describe("durable finalizer and mutation block", () => {
     const session = await sessionWithInvalidProjection("run_completion_durable_invalid");
     const result = await handleControlCommand(
       session,
-      control("/np intake completion claim.json"),
       {
-        completionClaimIntakeResult: {
+        operation: "intake_completion",
+        result: {
           operation: "completion_claim_intake",
           status: "failed",
           reason: "completion_claim_store_invalid",
@@ -250,9 +253,9 @@ describe("durable finalizer and mutation block", () => {
     for (const entry of cases) {
       const handled = await handleControlCommand(
         session,
-        control("/np intake completion claim.json"),
         {
-          completionClaimIntakeResult: entry
+          operation: "intake_completion",
+          result: entry
         }
       );
       const output = handled.messages.join("\n");
@@ -280,28 +283,28 @@ describe("durable finalizer and mutation block", () => {
       proofEvidence: false
     } as never;
     const failed = { status: "failed", reason: "store_failed", message: "store failed", proofEvidence: false } as never;
-    const cases: Array<{ name: string; line: string; options: Parameters<typeof handleControlCommand>[2] }> = [
-      { name: "checkpoint stored", line: "/np checkpoint", options: { checkpointResult: checkpoint } },
-      { name: "checkpoint failed", line: "/np checkpoint", options: { checkpointResult: failed } },
-      { name: "verification stored", line: "/np verify typecheck", options: { verificationConfigured: true, verificationResult: { status: "ok", capture: { packet: { commandId: "typecheck", exitCode: 0, durationMs: 1, checkpointId: "ckpt_matrix", stdoutPointer: "out", stderrPointer: "err", truncated: false }, meta: { recordId: "verification_matrix", commandId: "typecheck" } }, checkpoint } as never } },
-      { name: "verification failed", line: "/np verify typecheck", options: { verificationConfigured: true, verificationResult: failed } },
-      { name: "gate stored", line: "/np gate", options: { verificationConfigured: true, gateResult: { status: "ok", built: { status: "repair_required", packet: { checkpointId: "ckpt_matrix", missingEvidenceIds: [], openObligationIds: [] } }, resultPath: "gate/gate_matrix.json" } as never } },
-      { name: "gate failed", line: "/np gate", options: { verificationConfigured: true, gateResult: failed } },
-      { name: "repair packet stored", line: "/np repair", options: { repairResult: { status: "ok", packet: { repairPacketId: "repair_matrix", targetCheckpointId: "ckpt_matrix", status: "open", requiredEvidenceIds: [], instructions: [] }, resultPath: "repair/repair_matrix.json" } as never } },
-      { name: "repair packet failed", line: "/np repair", options: { repairResult: failed } },
-      ...(["task", "repair"] as const).flatMap((packetType) => [
-        { name: `${packetType} delivery stored`, line: `/np send ${packetType}`, options: { deliveryResult: { status: "ok", delivery: { deliveryId: `delivery_${packetType}`, packetType, deliveryStatus: "sent" }, packetId: "packet_matrix", packetHash: "hash", projectionHash: "projection", proofEvidence: false } as never } },
-        { name: `${packetType} delivery unknown`, line: `/np send ${packetType}`, options: { deliveryResult: { status: "failed", reason: "write_outcome_unknown", message: "unknown", delivery: { deliveryId: `delivery_unknown_${packetType}`, packetType, deliveryStatus: "unknown" }, proofEvidence: false } as never } }
-      ]),
-      { name: "repair-result intake stored", line: "/np intake repair delivery_matrix result.json", options: { repairIntakeResult: { status: "ok", record: { meta: { resultRecordId: "result_matrix", sourceDeliveryId: "delivery_matrix", repairRoundId: "round_matrix" } }, reused: false, proofEvidence: false } as never } },
-      { name: "repair-result intake failed", line: "/np intake repair delivery_matrix result.json", options: { repairIntakeResult: failed } },
-      { name: "completion claim intake stored", line: "/np intake completion claim.json", options: { completionClaimIntakeResult: { operation: "completion_claim_intake", status: "stored", reason: "completion_claim_stored", message: "canonical completion claim stored", recordId: "completion_claim_matrix", claimId: "claim_matrix", committedSequence: 0, gateId: "gate_matrix", checkpointId: "ckpt_matrix", mutationPerformed: true, proofEvidence: false, proofTruth: false, finalizationAllowed: false } } },
-      { name: "completion claim intake failed", line: "/np intake completion claim.json", options: { completionClaimIntakeResult: { operation: "completion_claim_intake", status: "failed", reason: "completion_claim_invalid", message: "completion claim intake fields are invalid", mutationPerformed: false, proofEvidence: false, proofTruth: false, finalizationAllowed: false } } },
-      { name: "reconciliation stored", line: "/np reconcile repair result_matrix", options: { reconciliationResult: { status: "ok", record: { reconciliationId: "reconciliation_matrix", resultRecordId: "result_matrix", status: "reconciled", postRepairCheckpointId: null, resultingGateId: null, resultingGateStatus: null, repairRoundId: "round_matrix", failureStage: null, failureReason: null, verificationPlanHash: "plan", verificationRecordIds: [] }, reused: false, proofEvidence: false } as never } },
-      { name: "reconciliation attempt recorded", line: "/np reconcile repair result_matrix", options: { reconciliationResult: { status: "attempt_recorded", attempt: { attemptId: "attempt_matrix", requestedResultRecordId: "result_matrix", status: "blocked", reason: "source_missing", failureStage: "source", repairRoundId: "round_matrix" }, reused: false, proofEvidence: false } as never } },
-      { name: "reconciliation failed", line: "/np reconcile repair result_matrix", options: { reconciliationResult: failed } },
-      { name: "reconciliation blocked", line: "/np reconcile repair result_matrix", options: { reconciliationResult: { status: "blocked", reason: "repair_source_stale", message: "source is stale", proofEvidence: false } as never } },
-      { name: "repair control committed", line: "/np next", options: { repairControlActionResult: repairControlAction("next", {
+    const cases: Array<{ name: string; action: ControlActionResult }> = [
+      { name: "checkpoint stored", action: { operation: "checkpoint", result: checkpoint } },
+      { name: "checkpoint failed", action: { operation: "checkpoint", result: failed } },
+      { name: "verification stored", action: { operation: "verify", verificationConfigured: true, result: { status: "ok", capture: { packet: { commandId: "typecheck", exitCode: 0, durationMs: 1, checkpointId: "ckpt_matrix", stdoutPointer: "out", stderrPointer: "err", truncated: false }, meta: { recordId: "verification_matrix", commandId: "typecheck" } }, checkpoint } as never } },
+      { name: "verification failed", action: { operation: "verify", verificationConfigured: true, result: failed } },
+      { name: "gate stored", action: { operation: "gate", verificationConfigured: true, result: { status: "ok", built: { status: "repair_required", packet: { checkpointId: "ckpt_matrix", missingEvidenceIds: [], openObligationIds: [] } }, resultPath: "gate/gate_matrix.json" } as never } },
+      { name: "gate failed", action: { operation: "gate", verificationConfigured: true, result: failed } },
+      { name: "repair packet stored", action: { operation: "repair", result: { status: "ok", packet: { repairPacketId: "repair_matrix", targetCheckpointId: "ckpt_matrix", status: "open", requiredEvidenceIds: [], instructions: [] }, resultPath: "repair/repair_matrix.json" } as never } },
+      { name: "repair packet failed", action: { operation: "repair", result: failed } },
+      { name: "task delivery stored", action: { operation: "send", packetType: "task", result: { status: "ok", delivery: { deliveryId: "delivery_task", packetType: "task", deliveryStatus: "sent" }, packetId: "packet_matrix", packetHash: "hash", projectionHash: "projection", proofEvidence: false } as never } },
+      { name: "task delivery unknown", action: { operation: "send", packetType: "task", result: { status: "failed", reason: "write_outcome_unknown", message: "unknown", delivery: { deliveryId: "delivery_unknown_task", packetType: "task", deliveryStatus: "unknown" }, proofEvidence: false } as never } },
+      { name: "repair delivery stored", action: { operation: "send", packetType: "repair", result: { status: "ok", delivery: { deliveryId: "delivery_repair", packetType: "repair", deliveryStatus: "sent" }, packetId: "packet_matrix", packetHash: "hash", projectionHash: "projection", proofEvidence: false } as never } },
+      { name: "repair delivery unknown", action: { operation: "send", packetType: "repair", result: { status: "failed", reason: "write_outcome_unknown", message: "unknown", delivery: { deliveryId: "delivery_unknown_repair", packetType: "repair", deliveryStatus: "unknown" }, proofEvidence: false } as never } },
+      { name: "repair-result intake stored", action: { operation: "intake_repair", result: { status: "ok", record: { meta: { resultRecordId: "result_matrix", sourceDeliveryId: "delivery_matrix", repairRoundId: "round_matrix" } }, reused: false, proofEvidence: false } as never } },
+      { name: "repair-result intake failed", action: { operation: "intake_repair", result: failed } },
+      { name: "completion claim intake stored", action: { operation: "intake_completion", result: { operation: "completion_claim_intake", status: "stored", reason: "completion_claim_stored", message: "canonical completion claim stored", recordId: "completion_claim_matrix", claimId: "claim_matrix", committedSequence: 0, gateId: "gate_matrix", checkpointId: "ckpt_matrix", mutationPerformed: true, proofEvidence: false, proofTruth: false, finalizationAllowed: false } } },
+      { name: "completion claim intake failed", action: { operation: "intake_completion", result: { operation: "completion_claim_intake", status: "failed", reason: "completion_claim_invalid", message: "completion claim intake fields are invalid", mutationPerformed: false, proofEvidence: false, proofTruth: false, finalizationAllowed: false } } },
+      { name: "reconciliation stored", action: { operation: "reconcile_repair", result: { status: "ok", record: { reconciliationId: "reconciliation_matrix", resultRecordId: "result_matrix", status: "reconciled", postRepairCheckpointId: null, resultingGateId: null, resultingGateStatus: null, repairRoundId: "round_matrix", failureStage: null, failureReason: null, verificationPlanHash: "plan", verificationRecordIds: [] }, reused: false, proofEvidence: false } as never } },
+      { name: "reconciliation attempt recorded", action: { operation: "reconcile_repair", result: { status: "attempt_recorded", attempt: { attemptId: "attempt_matrix", requestedResultRecordId: "result_matrix", status: "blocked", reason: "source_missing", failureStage: "source", repairRoundId: "round_matrix" }, reused: false, proofEvidence: false } as never } },
+      { name: "reconciliation failed", action: { operation: "reconcile_repair", result: failed } },
+      { name: "reconciliation blocked", action: { operation: "reconcile_repair", result: { status: "blocked", reason: "repair_source_stale", message: "source is stale", proofEvidence: false } as never } },
+      { name: "repair control committed", action: { operation: "next", result: repairControlAction("next", {
         status: "committed",
         loopId: "loop_matrix",
         committedSequence: 1,
@@ -315,31 +318,31 @@ describe("durable finalizer and mutation block", () => {
         proofTruth: false,
         finalizationAllowed: false
       }) } },
-      { name: "repair control not ready", line: "/np next", options: { repairControlActionResult: repairControlAction("next", {
+      { name: "repair control not ready", action: { operation: "next", result: repairControlAction("next", {
         ...safeRepairControlFacts,
         status: "not_ready",
         reason: "repair_packet_missing",
         message: "repair packet is not ready"
       }) } },
-      { name: "repair control approval required", line: "/np next", options: { repairControlActionResult: repairControlAction("next", {
+      { name: "repair control approval required", action: { operation: "next", result: repairControlAction("next", {
         ...safeRepairControlFacts,
         status: "approval_required",
         reason: "explicit_approval_required",
         message: "approval is required"
       }) } },
-      { name: "repair control terminal", line: "/np next", options: { repairControlActionResult: repairControlAction("next", {
+      { name: "repair control terminal", action: { operation: "next", result: repairControlAction("next", {
         ...safeRepairControlFacts,
         status: "terminal",
         reason: "repair_control_terminal",
         message: "repair control is terminal"
       }) } },
-      { name: "repair control failed", line: "/np stop", options: { repairControlActionResult: repairControlAction("stop", {
+      { name: "repair control failed", action: { operation: "stop", result: repairControlAction("stop", {
         ...safeRepairControlFacts,
         status: "failed",
         reason: "operation_failed",
         message: "operation failed"
       }) } }
-      ,{ name: "repair control run paused", line: "/np run", options: { repairControlDriver: {
+      ,{ name: "repair control run paused", action: { operation: "run", result: {
         result: {
           operation: "run",
           status: "paused",
@@ -373,7 +376,7 @@ describe("durable finalizer and mutation block", () => {
         agentCommand: ["node", "echo.js"],
         runRoot: fixture.runRoot
       }));
-      const result = await handleControlCommand(stale, control(entry.line), entry.options);
+      const result = await handleControlCommand(stale, entry.action);
 
       expect(result.session.repairControlLoopId, entry.name).toBe(fixture.definition.loopId);
       expect(result.session.repairControlCommittedSequence, entry.name).toBe(0);
@@ -468,8 +471,7 @@ describe("durable finalizer and mutation block", () => {
     for (const entry of cases) {
       const result = await handleControlCommand(
         await sessionWithInvalidProjection(`run_repair_outcome_${entry.name.replaceAll(" ", "_")}`),
-        control(`/np ${entry.action.operation}`),
-        { repairControlActionResult: entry.action }
+        { operation: entry.action.operation, result: entry.action }
       );
       expect(result.messages[0], entry.name).toContain(`operationOutcome=${entry.outcome}`);
       expect(result.messages[0], entry.name).toContain("durableStateValid=false");
@@ -486,8 +488,7 @@ describe("durable finalizer and mutation block", () => {
     ] as const) {
       const result = await handleControlCommand(
         await sessionWithInvalidProjection(`run_execution_outcome_${status}`),
-        control("/np execute"),
-        { repairControlExecution: repairControlExecution(status) }
+        { operation: "execute", result: repairControlExecution(status) }
       );
       expect(result.messages[0], status).toContain(`operationOutcome=${outcome}`);
       expect(result.messages[0], status).toContain("durableStateValid=false");
@@ -497,9 +498,9 @@ describe("durable finalizer and mutation block", () => {
 
     const unknownAdvancement = await handleControlCommand(
       await sessionWithInvalidProjection("run_driver_unknown_mutation"),
-      control("/np run"),
       {
-        repairControlDriver: {
+        operation: "run",
+        result: {
           result: {
             operation: "run",
             status: "unknown",
@@ -553,13 +554,13 @@ describe("durable finalizer and mutation block", () => {
     expect(blockedMsg).not.toMatch(/child input is quarantined/);
 
     // Status and exit still work through the command handler.
-    const status = await handleControlCommand(session, control("/np status"));
+    const status = await handleControlCommand(session, { operation: "status" });
     expect(status.messages.join("\n")).toContain("durableStateValid=false");
     expect(status.messages.join("\n")).toContain("mutationsBlocked=true");
     expect(status.messages.join("\n")).toContain("proofArtifactsWritten=false");
     expect(status.shouldStopInput).toBe(false);
 
-    const exit = await handleControlCommand(session, control("/np exit"));
+    const exit = await handleControlCommand(session, { operation: "exit" });
     expect(exit.shouldStopInput).toBe(true);
     expect(exit.session.status).toBe("exiting");
   });
@@ -592,8 +593,9 @@ describe("durable finalizer and mutation block", () => {
       agentCommand: ["node", "echo.js"],
       runRoot: fixture.runRoot
     }));
-    const finalized = await handleControlCommand(session, control("/np checkpoint"), {
-      checkpointResult: {
+    const finalized = await handleControlCommand(session, {
+      operation: "checkpoint",
+      result: {
         status: "failed",
         reason: "checkpoint_store_failed",
         message: "checkpoint store failed",
@@ -613,7 +615,7 @@ describe("durable finalizer and mutation block", () => {
       },
       proofArtifactsWritten: false
     });
-    const status = await handleControlCommand(finalized.session, control("/np status"));
+    const status = await handleControlCommand(finalized.session, { operation: "status" });
     expect(status.messages.join("\n")).toContain("repairControlReadinessKind=failed");
     expect(status.messages.join("\n")).toContain("mutationsBlocked=true");
     expect(status.shouldStopInput).toBe(false);
@@ -630,8 +632,9 @@ describe("durable finalizer and mutation block", () => {
         committedSequence: 1
       }
     };
-    const finalized = await handleControlCommand(session, control("/np checkpoint"), {
-      checkpointResult: {
+    const finalized = await handleControlCommand(session, {
+      operation: "checkpoint",
+      result: {
         status: "failed",
         reason: "checkpoint_store_failed",
         message: "checkpoint store failed",
@@ -645,7 +648,7 @@ describe("durable finalizer and mutation block", () => {
       mutationsBlocked: true,
       proofArtifactsWritten: false
     });
-    const status = await handleControlCommand(finalized.session, control("/np status"));
+    const status = await handleControlCommand(finalized.session, { operation: "status" });
     expect(status.messages.join("\n")).toContain("repairControlReadinessKind=failed");
     expect(status.messages.join("\n")).toContain("repairControlReadinessReason=gate_meta_invalid");
     expect(status.shouldStopInput).toBe(false);
@@ -704,8 +707,9 @@ describe("durable finalizer and mutation block", () => {
       agentCommand: ["node", "echo.js"],
       runRoot: fixture.runRoot
     }));
-    const finalized = await handleControlCommand(session, control("/np next"), {
-      repairControlActionResult: repairControlAction("next", advanced)
+    const finalized = await handleControlCommand(session, {
+      operation: "next",
+      result: repairControlAction("next", advanced)
     });
     expect(finalized.session).toMatchObject({
       durableStateValid: true,
@@ -720,7 +724,7 @@ describe("durable finalizer and mutation block", () => {
       },
       proofArtifactsWritten: false
     });
-    const status = await handleControlCommand(finalized.session, control("/np status"));
+    const status = await handleControlCommand(finalized.session, { operation: "status" });
     expect(status.messages.join("\n")).toContain("repairControlReadinessKind=terminal");
     expect(status.messages.join("\n")).toContain("proofArtifactsWritten=false");
   }, 20_000);
@@ -769,8 +773,9 @@ describe("durable finalizer and mutation block", () => {
       agentCommand: ["node", "echo.js"],
       runRoot: fixture.runRoot
     }));
-    const finalized = await handleControlCommand(session, control("/np checkpoint"), {
-      checkpointResult: {
+    const finalized = await handleControlCommand(session, {
+      operation: "checkpoint",
+      result: {
         status: "failed",
         reason: "checkpoint_store_failed",
         message: "checkpoint store failed",
@@ -850,8 +855,9 @@ describe("durable finalizer and mutation block", () => {
         }
       }
     }));
-    const finalized = await handleControlCommand(session, control("/np checkpoint"), {
-      checkpointResult: {
+    const finalized = await handleControlCommand(session, {
+      operation: "checkpoint",
+      result: {
         status: "failed",
         reason: "checkpoint_store_failed",
         message: "checkpoint store failed",
@@ -965,9 +971,9 @@ describe("durable finalizer and mutation block", () => {
   it("keeps failed checkpoint, intake, and reconciliation outcomes before the durable diagnostic", async () => {
     const checkpoint = await handleControlCommand(
       await sessionWithInvalidProjection("run_failed_checkpoint"),
-      control("/np checkpoint"),
       {
-        checkpointResult: {
+        operation: "checkpoint",
+        result: {
           status: "failed",
           reason: "checkpoint_write_failed",
           message: "checkpoint write failed",
@@ -983,9 +989,9 @@ describe("durable finalizer and mutation block", () => {
 
     const intake = await handleControlCommand(
       await sessionWithInvalidProjection("run_failed_intake"),
-      control("/np intake repair delivery_input result.json"),
       {
-        repairIntakeResult: {
+        operation: "intake_repair",
+        result: {
           status: "failed",
           reason: "repair_delivery_missing",
           message: "repair delivery is missing",
@@ -999,9 +1005,9 @@ describe("durable finalizer and mutation block", () => {
 
     const reconciliation = await handleControlCommand(
       await sessionWithInvalidProjection("run_blocked_reconciliation"),
-      control("/np reconcile repair result_input"),
       {
-        reconciliationResult: {
+        operation: "reconcile_repair",
+        result: {
           status: "blocked",
           reason: "repair_source_stale",
           message: "repair source is stale",
@@ -1018,9 +1024,10 @@ describe("durable finalizer and mutation block", () => {
     for (const packetType of ["task", "repair"] as const) {
       const unknown = await handleControlCommand(
         await sessionWithInvalidProjection(`run_unknown_${packetType}`),
-        control(`/np send ${packetType}`),
         {
-          deliveryResult: {
+          operation: "send",
+          packetType,
+          result: {
             status: "failed",
             reason: "write_outcome_unknown",
             message: "partial child input cannot be ruled out",
@@ -1043,9 +1050,10 @@ describe("durable finalizer and mutation block", () => {
 
     const failed = await handleControlCommand(
       await sessionWithInvalidProjection("run_failed_delivery"),
-      control("/np send task"),
       {
-        deliveryResult: {
+        operation: "send",
+        packetType: "task",
+        result: {
           status: "failed",
           reason: "child_input_closed",
           message: "child input is unavailable",
@@ -1064,9 +1072,9 @@ describe("durable finalizer and mutation block", () => {
 
     const first = await handleControlCommand(
       await sessionWithInvalidProjection("run_deterministic_a"),
-      control("/np checkpoint"),
       {
-        checkpointResult: {
+        operation: "checkpoint",
+        result: {
           status: "failed",
           reason: "checkpoint_write_failed",
           message: "checkpoint write failed",
@@ -1076,9 +1084,9 @@ describe("durable finalizer and mutation block", () => {
     );
     const second = await handleControlCommand(
       await sessionWithInvalidProjection("run_deterministic_b"),
-      control("/np checkpoint"),
       {
-        checkpointResult: {
+        operation: "checkpoint",
+        result: {
           status: "failed",
           reason: "checkpoint_write_failed",
           message: "checkpoint write failed",

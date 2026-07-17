@@ -6,25 +6,6 @@ export type LiveOwnershipFailure = {
   message: string;
 };
 
-export function isRunMutatingControl(args: string[]): boolean {
-  const command = args[0];
-  return (
-    command === "checkpoint" ||
-    command === "verify" ||
-    command === "gate" ||
-    command === "repair" ||
-    command === "start" ||
-    command === "next" ||
-    command === "approve" ||
-    command === "stop" ||
-    command === "execute" ||
-    command === "run" ||
-    command === "intake" ||
-    command === "reconcile" ||
-    (command === "send" && (args[1] === "task" || args[1] === "repair"))
-  );
-}
-
 /**
  * Confirm a durable lease immediately before a run-mutating supervisor control.
  * Production paths must supply ownership. Ownership-free behavior is test-only.

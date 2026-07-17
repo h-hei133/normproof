@@ -1,0 +1,61 @@
+import {
+  applyDurableProcessProjection,
+  type SupervisorSession
+} from "../session.js";
+import {
+  buildDurableProcessProjection,
+  toSessionProcessProjection
+} from "./durable-projection.js";
+
+export type DurableRefreshResult =
+  | { status: "ok"; session: SupervisorSession }
+  | {
+      status: "failed";
+      reason: string;
+      message: string;
+      repairControlReadiness: SupervisorSession["repairControlReadiness"];
+    };
+
+export async function refreshDurableProjection(
+  session: SupervisorSession,
+  options: {
+    durableStateRestored?: boolean;
+    projectFailureReadiness?: boolean;
+  } = {}
+): Promise<DurableRefreshResult> {
+  if (session.runRoot === null) return { status: "ok", session };
+  const durable = await buildDurableProcessProjection({
+    runRoot: session.runRoot,
+    runId: session.runId,
+    durableStateRestored: options.durableStateRestored ?? false
+  });
+  if (durable.status !== "ok") {
+    const repairControlReadiness = durable.repairControlReadiness ?? (
+      options.projectFailureReadiness
+        ? {
+            readinessKind: "failed" as const,
+            nextControlKind: "none" as const,
+            intentKind: null,
+            reason: durable.reason,
+            committedSequence:
+              session.repairControlCommittedSequence
+              ?? session.repairControlReadiness?.committedSequence
+              ?? null
+          }
+        : null
+    );
+    return {
+      status: "failed",
+      reason: durable.reason,
+      message: durable.message,
+      repairControlReadiness
+    };
+  }
+  return {
+    status: "ok",
+    session: applyDurableProcessProjection(
+      session,
+      toSessionProcessProjection(durable.projection)
+    )
+  };
+}

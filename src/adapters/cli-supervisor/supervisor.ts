@@ -4,18 +4,19 @@ import type { Readable, Writable } from "node:stream";
 import type { PathPolicy } from "../../runtime/checkpoint/index.js";
 import type { DeliveryOwnershipState } from "../../runtime/agent-delivery/index.js";
 import type { RepairControlPolicy } from "../../runtime/repair-control/index.js";
-import { handleControlCommand } from "./command-handler.js";
+import { handleControlCommand, handleControlRejection } from "./command-handler.js";
 import {
   executeControlAction,
   type VerificationConfig
 } from "./control-actions.js";
 import { classifyInputLine } from "./input-classifier.js";
+import { operationClass, parseSupervisorOperation } from "./command/command-model.js";
 import {
   createShutdownController,
   installShutdownSignalHandlers
 } from "./session-lifecycle/shutdown.js";
 import { isProcessDefinitelyAbsent } from "./session-lifecycle/lease.js";
-import { confirmControlOwnership, isRunMutatingControl } from "./session-lifecycle/live-ownership.js";
+import { confirmControlOwnership } from "./session-lifecycle/live-ownership.js";
 import {
   DEFAULT_CONTROL_OPERATION_SETTLEMENT_MS,
   validateControlOperationSettlementMs
@@ -313,24 +314,29 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     if (inputClosed || settled) return;
 
     const classified = classifyInputLine(line);
-    const isStatus =
-      classified.kind === "control" &&
-      classified.command === "/np" &&
-      classified.args[0] === "status";
-    const isExit =
-      classified.kind === "control" &&
-      classified.command === "/np" &&
-      classified.args[0] === "exit";
-    if (session.mutationsBlocked && !isStatus && !isExit) {
+    if (classified.kind !== "control" && session.mutationsBlocked) {
       const message = renderDurableMutationsBlocked(session);
       session = recordControlMessage(session, message);
       writeLine(options.io.output, message);
       return;
     }
     if (classified.kind === "control") {
-      const controlName = classified.args[0];
-      const isStatus = classified.command === "/np" && controlName === "status";
-      const isExit = classified.command === "/np" && controlName === "exit";
+      const parsed = parseSupervisorOperation(classified);
+      if (parsed.status === "rejected") {
+        const result = handleControlRejection(session, parsed);
+        session = result.session;
+        for (const message of result.messages) writeLine(options.io.output, message);
+        return;
+      }
+      const access = operationClass(parsed.operation);
+      const isStatus = access === "read_only";
+      const isExit = access === "session_exit";
+      if (session.mutationsBlocked && !isStatus && !isExit) {
+        const message = renderDurableMutationsBlocked(session);
+        session = recordControlMessage(session, message);
+        writeLine(options.io.output, message);
+        return;
+      }
       if (session.childInputQuarantined && !isStatus && !isExit) {
         // Quarantine: reject without run mutation or child write.
         const message = renderControlError("child_input_quarantined");
@@ -338,7 +344,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
         writeLine(options.io.output, message);
         return;
       }
-      const mutatesRun = classified.command === "/np" && isRunMutatingControl(classified.args);
+      const mutatesRun = access === "run_mutating";
       const operationGate: { resolve: (() => void) | null } = { resolve: null };
       if (mutatesRun) {
         activeControlOperation = new Promise<void>((resolve) => {
@@ -364,7 +370,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
             return;
           }
         }
-        const actionResults = await executeControlAction(session, classified, {
+        const actionResult = await executeControlAction(session, parsed.operation, {
           workspaceRoot: options.workspaceRoot,
           runRoot: options.runRoot,
           taskManifestHash,
@@ -387,7 +393,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
           ),
           writeDeadlineMs: options.writeDeadlineMs
         });
-        const result = await handleControlCommand(session, classified, actionResults);
+        const result = await handleControlCommand(session, actionResult);
         session = result.session;
         for (const message of result.messages) {
           writeLine(options.io.output, message);

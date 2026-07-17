@@ -14,6 +14,12 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/runtime/repair-control`: bounded policy, identities, pure transitions, committed heads, canonical binding, measurements, admission, complete commits, restoration, read-only observation, shared canonical readiness decision, and high-level advancement of non-proof process records. Its root entry exposes only high-level start, advance, approve, stop, and readiness operations, their safe result types, and policy validation.
 - `src/runtime/repair-control/readiness`: the internal shared canonical decision and the stable bounded read-only readiness projection.
 - `src/adapters`: filesystem, CLI, process, workspace, capture, and host glue; adapters never decide proof truth.
+- `src/adapters/cli-supervisor/command/command-model.ts`: exact command recognition, typed Supervisor operation arguments, access classification, and supported-command display data.
+- `src/adapters/cli-supervisor/control-actions.ts`: one typed Supervisor operation executes at most one matching action and returns one discriminated result.
+- `src/adapters/cli-supervisor/command-handler.ts`: matching result handling and public output selection; it does not parse raw command arguments.
+- `src/adapters/cli-supervisor/session-lifecycle/durable-refresh.ts`: read-only durable projection refresh for status and mutation finalization.
+- `src/adapters/cli-supervisor/session-lifecycle/mutation-finalizer.ts`: run-mutation finalization, approved live safety projection, and fail-closed durable validation.
+- `src/adapters/cli-supervisor/structured-input/file-reader.ts`: bounded contained file access and stable source hashing for structured input. Completion-claim and repair-result readers retain protocol-specific validation and failure identities.
 - `src/adapters/cli-supervisor/repair-control`: exact repair-control command recognition, controlled execution, finite coordination, and bounded operation-result output. `action.ts` owns manual generation controls; `execution.ts` performs at most one exact-bound action from selected fresh readiness; `driver.ts` coordinates fresh readiness, one action or one generation per step, and a fixed ceiling of 16 steps; `output.ts` renders only safe public fields. No driver record or enclosing transaction exists.
 - `src/adapters/cli-supervisor/completion-claim`: bounded workspace file access and CompletionClaim protocol validation for explicit intake.
 - `src/manifest`: task manifest and profile loading.

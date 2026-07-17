@@ -1,10 +1,3 @@
-import type { StoreGateResultResult } from "../../runtime/agent-gate/index.js";
-import type { StoreRepairPacketResult } from "../../runtime/agent-repair/index.js";
-import type { CreateStoredCheckpointResult } from "../../runtime/checkpoint/index.js";
-import type { RunVerificationResult } from "../../runtime/verification/index.js";
-import type { StoreRepairResultResult } from "../../runtime/agent-reconciliation/index.js";
-import type { ReconcileRepairResult } from "../../runtime/agent-reconciliation/index.js";
-import type { CompletionClaimIntakeResult } from "../../runtime/agent-completion/index.js";
 import {
   renderCheckpointResult,
   renderControlError,
@@ -19,13 +12,11 @@ import {
   renderUnknownCommand,
   renderVerificationResult
 } from "./control-output.js";
-import type { ControlInputClass } from "./input-classifier.js";
+import type { ControlActionResult } from "./control-actions.js";
+import type { SupervisorOperationRejection } from "./command/command-model.js";
 import {
   markExiting,
-  applyDurableProcessProjection,
-  clearDurableStateInvalid,
   markDurableStateInvalid,
-  preserveLiveSafetyState,
   recordControlMessage,
   recordDeliveryResult,
   recordGateResult,
@@ -37,10 +28,11 @@ import {
   recordVerification,
   type SupervisorSession
 } from "./session.js";
+import { refreshDurableProjection } from "./session-lifecycle/durable-refresh.js";
 import {
-  buildDurableProcessProjection,
-  toSessionProcessProjection
-} from "./session-lifecycle/durable-projection.js";
+  finalizeRunMutation,
+  type OperationOutcome
+} from "./session-lifecycle/mutation-finalizer.js";
 import type { RepairControlActionResult } from "./repair-control/action.js";
 import {
   renderRepairControlActionResult,
@@ -57,24 +49,9 @@ export type ControlCommandResult = {
   shouldStopInput: boolean;
 };
 
-export type ControlCommandOptions = {
-  checkpointResult?: CreateStoredCheckpointResult;
-  verificationResult?: RunVerificationResult;
-  gateResult?: StoreGateResultResult;
-  repairResult?: StoreRepairPacketResult;
-  deliveryResult?: import("./packet-delivery/send.js").PacketSendResult;
-  repairIntakeResult?: StoreRepairResultResult;
-  completionClaimIntakeResult?: CompletionClaimIntakeResult;
-  reconciliationResult?: ReconcileRepairResult;
-  repairControlActionResult?: RepairControlActionResult;
-  repairControlExecution?: RepairControlIntentExecution;
-  repairControlDriver?: RepairControlDriverExecution;
-  verificationConfigured?: boolean;
-};
-
-type OperationOutcome = "succeeded" | "failed" | "blocked" | "unknown";
-
-function deliveryOutcome(result: NonNullable<ControlCommandOptions["deliveryResult"]>): OperationOutcome {
+function deliveryOutcome(
+  result: NonNullable<Extract<ControlActionResult, { operation: "send" }>["result"]>
+): OperationOutcome {
   if (result.status === "ok") return "succeeded";
   if (result.delivery?.deliveryStatus === "unknown") return "unknown";
   return "failed";
@@ -122,350 +99,342 @@ function response(
   };
 }
 
-/**
- * Shared post-mutation finalizer for every run-mutating control outcome
- * (success or failure after possible store writes). Rebuilds durable state from
- * canonical stores; fails closed when validation cannot complete.
- */
-async function finalizeAfterMutation(
+export function handleControlRejection(
   session: SupervisorSession,
-  applyLocal: ((session: SupervisorSession) => SupervisorSession) | null,
-  operationMessage: string,
-  operationOutcome: OperationOutcome,
-  options: {
-    clearInvalidOnSuccess?: boolean;
-    completionClaimIntake?: boolean;
-    durableStateRestored?: boolean;
-    projectFailureReadiness?: boolean;
-  } = {}
-): Promise<ControlCommandResult> {
-  const local = applyLocal ? applyLocal(session) : session;
-  if (local.runRoot === null) {
-    return response(local, operationMessage);
+  rejection: SupervisorOperationRejection
+): ControlCommandResult {
+  if (rejection.kind === "empty") {
+    return response(session, renderControlError("unknown_empty"));
   }
-  const durable = await buildDurableProcessProjection({
-    runRoot: local.runRoot,
-    runId: local.runId,
-    durableStateRestored: options.durableStateRestored ?? false
-  });
-  if (durable.status !== "ok") {
-    // Durable fields stay at their last validated values, while approved
-    // live safety restrictions from this operation remain in force.
-    const preserved = preserveLiveSafetyState(session, local);
-    const failedReadiness = durable.repairControlReadiness ?? (
-      options.projectFailureReadiness
-        ? {
-            readinessKind: "failed" as const,
-            nextControlKind: "none" as const,
-            intentKind: null,
-            reason: durable.reason,
-            committedSequence:
-              preserved.repairControlCommittedSequence
-              ?? preserved.repairControlReadiness?.committedSequence
-              ?? null
-          }
-        : null
-    );
-    const next = markDurableStateInvalid(
-      {
-        ...preserved,
-        repairControlReadiness: failedReadiness
-      },
-      durable.reason
-    );
-    const invalidMessage = [
-      operationMessage,
-      `operationOutcome=${operationOutcome}`,
-      "normproof durable state invalid",
-      `durableStateInvalidReason=${durable.reason}`,
-      `durableStateInvalidMessage=${
-        options.completionClaimIntake
-          ? "completion claim intake durable projection failed"
-          : durable.message
-      }`,
-      "mutationsBlocked=true",
-      "durableStateValid=false",
-      "proofArtifactsWritten=false",
-      "note=durable record validation failed; the current child is restricted to status and exit; no control or ordinary input is forwarded; not child-input quarantine; not proof truth"
-    ].join("\n");
-    return response(next, invalidMessage);
+  if (rejection.kind === "verification_id_missing") {
+    return response(session, renderControlError("verification_id_missing"));
   }
-  let next = applyDurableProcessProjection(
-    // Keep live-only state (for example child-input quarantine) from the
-    // operation while canonical durable fields come only from the projector.
-    local,
-    toSessionProcessProjection(durable.projection)
-  );
-  if (options.clearInvalidOnSuccess !== false) next = clearDurableStateInvalid(next);
-  return response(next, operationMessage);
+  if (rejection.kind === "delivery_target_invalid") {
+    return response(session, renderControlError("delivery_target_invalid"));
+  }
+  if (
+    rejection.kind === "repair_control_invalid"
+    && rejection.operation !== undefined
+    && rejection.operation !== "execute"
+    && rejection.operation !== "run"
+  ) {
+    return response(
+      session,
+      renderRepairControlActionResult({
+        operation: rejection.operation,
+        executionPerformed: false,
+        result: {
+          status: "failed",
+          reason: "repair_control_command_invalid",
+          message: "repair control commands accept no additional arguments",
+          durableMutation: "not_committed",
+          releaseSettlement: "not_acquired",
+          recoveryRequired: false,
+          proofEvidence: false,
+          proofTruth: false,
+          finalizationAllowed: false
+        }
+      })
+    );
+  }
+  if (rejection.kind === "repair_control_invalid" && rejection.operation === "execute") {
+    return response(
+      session,
+      renderRepairControlExecutionResult({
+        operation: "execute",
+        status: "failed",
+        reason: "repair_control_command_invalid",
+        message: "repair control execute accepts no additional arguments",
+        readinessKind: null,
+        actionKind: null,
+        requiredCanonicalIdentity: null,
+        executionPerformed: false,
+        generationCommitted: false,
+        canonicalMutation: null,
+        quarantineRequired: false,
+        recoveryRequired: false,
+        proofEvidence: false,
+        proofTruth: false,
+        finalizationAllowed: false
+      })
+    );
+  }
+  if (rejection.kind === "bounded_advancement_invalid") {
+    return response(
+      session,
+      renderRepairControlDriverResult({
+        operation: "run",
+        status: "failed",
+        stopReason: "command_invalid",
+        message: "repair control run accepts no additional arguments",
+        stepsPerformed: 0,
+        generationsCommitted: 0,
+        actionsExecuted: 0,
+        actionsReused: 0,
+        finalReadinessKind: null,
+        finalStateKind: null,
+        finalCommittedSequence: null,
+        nextOperatorControl: null,
+        quarantineRequired: false,
+        recoveryRequired: false,
+        mutationPerformed: false,
+        executionPerformed: false,
+        proofEvidence: false,
+        proofTruth: false,
+        finalizationAllowed: false
+      })
+    );
+  }
+  return response(session, renderUnknownCommand(rejection.commandLine));
 }
 
 export async function handleControlCommand(
   session: SupervisorSession,
-  control: ControlInputClass,
-  options: ControlCommandOptions = {}
+  action: ControlActionResult
 ): Promise<ControlCommandResult> {
-  const commandLine = [control.command, ...control.args].join(" ").trim();
-
-  if (control.command === "/np" && control.args.length === 0) {
-    return response(session, renderControlError("unknown_empty"));
-  }
-
-  if (control.command === "/np" && control.args[0] === "status") {
-    const refreshed = await finalizeAfterMutation(session, null, "", "succeeded", {
-      clearInvalidOnSuccess: false,
-      durableStateRestored: session.durableStateRestored,
-      projectFailureReadiness: true
-    });
-    return response(refreshed.session, renderStatus(refreshed.session));
-  }
-
-  if (control.command === "/np" && control.args[0] === "checkpoint") {
-    const result = options.checkpointResult;
-    if (!result) return response(session, renderControlError("checkpoint_not_configured"));
-    if (result.status === "ok") {
-      return finalizeAfterMutation(
-        session,
-        (s) => recordStoredCheckpoint(s, result),
-        renderCheckpointResult(result),
-        "succeeded"
-      );
+  switch (action.operation) {
+    case "status": {
+      const refreshed = await refreshDurableProjection(session, {
+        durableStateRestored: session.durableStateRestored,
+        projectFailureReadiness: true
+      });
+      const next = refreshed.status === "ok"
+        ? refreshed.session
+        : markDurableStateInvalid(
+            { ...session, repairControlReadiness: refreshed.repairControlReadiness },
+            refreshed.reason
+          );
+      return response(next, renderStatus(next));
     }
-    // Failed outcome may still have partial related state; rebuild when possible.
-    return finalizeAfterMutation(session, null, renderCheckpointResult(result), "failed");
-  }
-
-  if (control.command === "/np" && control.args[0] === "verify") {
-    if (!options.verificationConfigured) {
-      return response(session, renderControlError("verification_not_configured"));
+    case "checkpoint": {
+      const result = action.result;
+      if (!result) return response(session, renderControlError("checkpoint_not_configured"));
+      if (result.status === "ok") {
+        return finalizeRunMutation({
+          session,
+          applyLocal: (current) => recordStoredCheckpoint(current, result),
+          operationMessage: renderCheckpointResult(result),
+          operationOutcome: "succeeded"
+        });
+      }
+      return finalizeRunMutation({ session, applyLocal: null, operationMessage: renderCheckpointResult(result), operationOutcome: "failed" });
     }
-    if (!control.args[1]) {
-      return response(session, renderControlError("verification_id_missing"));
+    case "verify": {
+      if (!action.verificationConfigured) {
+        return response(session, renderControlError("verification_not_configured"));
+      }
+      const result = action.result;
+      if (!result) return response(session, renderControlError("verification_result_missing"));
+      if (result.status === "ok") {
+        return finalizeRunMutation({
+          session,
+          applyLocal: (current) => recordVerification(current, result),
+          operationMessage: renderVerificationResult(result),
+          operationOutcome: "succeeded"
+        });
+      }
+      return finalizeRunMutation({ session, applyLocal: null, operationMessage: renderVerificationResult(result), operationOutcome: "failed" });
     }
-    const result = options.verificationResult;
-    if (!result) return response(session, renderControlError("verification_result_missing"));
-    if (result.status === "ok") {
-      return finalizeAfterMutation(
-        session,
-        (s) => recordVerification(s, result),
-        renderVerificationResult(result),
-        "succeeded"
-      );
+    case "gate": {
+      if (!action.verificationConfigured) {
+        return response(session, renderControlError("verification_not_configured"));
+      }
+      const result = action.result;
+      if (!result) return response(session, renderControlError("gate_result_missing"));
+      if (result.status === "ok") {
+        return finalizeRunMutation({
+          session,
+          applyLocal: (current) => recordGateResult(current, result),
+          operationMessage: renderGateResult(result),
+          operationOutcome: "succeeded"
+        });
+      }
+      return finalizeRunMutation({ session, applyLocal: null, operationMessage: renderGateResult(result), operationOutcome: "failed" });
     }
-    return finalizeAfterMutation(session, null, renderVerificationResult(result), "failed");
-  }
-
-  if (control.command === "/np" && control.args[0] === "gate") {
-    if (!options.verificationConfigured) {
-      return response(session, renderControlError("verification_not_configured"));
+    case "repair": {
+      const result = action.result;
+      if (!result) return response(session, renderControlError("repair_result_missing"));
+      if (result.status === "ok") {
+        return finalizeRunMutation({
+          session,
+          applyLocal: (current) => recordRepairResult(current, result),
+          operationMessage: renderRepairResult(result),
+          operationOutcome: "succeeded"
+        });
+      }
+      return finalizeRunMutation({ session, applyLocal: null, operationMessage: renderRepairResult(result), operationOutcome: "failed" });
     }
-    const result = options.gateResult;
-    if (!result) return response(session, renderControlError("gate_result_missing"));
-    if (result.status === "ok") {
-      return finalizeAfterMutation(
-        session,
-        (s) => recordGateResult(s, result),
-        renderGateResult(result),
-        "succeeded"
-      );
-    }
-    return finalizeAfterMutation(session, null, renderGateResult(result), "failed");
-  }
-
-  if (control.command === "/np" && control.args[0] === "repair") {
-    const result = options.repairResult;
-    if (!result) return response(session, renderControlError("repair_result_missing"));
-    if (result.status === "ok") {
-      return finalizeAfterMutation(
-        session,
-        (s) => recordRepairResult(s, result),
-        renderRepairResult(result),
-        "succeeded"
-      );
-    }
-    return finalizeAfterMutation(session, null, renderRepairResult(result), "failed");
-  }
-
-  if (control.command === "/np" && control.args[0] === "intake") {
-    if (control.args[1] === "completion" && control.args.length === 3) {
-      const result = options.completionClaimIntakeResult;
+    case "intake_completion": {
+      const result = action.result;
       if (!result) return response(session, renderControlError("completion_claim_result_missing"));
-      return finalizeAfterMutation(
+      return finalizeRunMutation({
         session,
-        null,
-        renderCompletionClaimIntakeResult(result),
-        result.status === "stored" || result.status === "reused"
+        applyLocal: null,
+        operationMessage: renderCompletionClaimIntakeResult(result),
+        operationOutcome: result.status === "stored" || result.status === "reused"
           ? "succeeded"
           : result.status === "blocked"
             ? "blocked"
             : "failed",
-        { completionClaimIntake: true }
-      );
-    }
-    if (control.args[1] !== "repair" || control.args.length !== 4) {
-      return response(session, renderUnknownCommand(commandLine));
-    }
-    const result = options.repairIntakeResult;
-    if (!result) return response(session, renderControlError("repair_result_missing"));
-    if (result.status === "ok") {
-      return finalizeAfterMutation(
-        session,
-        (s) =>
-          recordRepairIntake(s, result.record.meta.resultRecordId, {
-            repairRoundId: result.record.meta.repairRoundId
-          }),
-        renderRepairIntakeResult(result),
-        "succeeded"
-      );
-    }
-    return finalizeAfterMutation(session, null, renderRepairIntakeResult(result), "failed");
-  }
-
-  if (control.command === "/np" && control.args[0] === "reconcile") {
-    if (control.args[1] !== "repair" || control.args.length !== 3) {
-      return response(session, renderUnknownCommand(commandLine));
-    }
-    const result = options.reconciliationResult;
-    if (!result) return response(session, renderControlError("repair_reconciliation_result_missing"));
-    if (result.status === "ok") {
-      return finalizeAfterMutation(
-        session,
-        (s) =>
-          recordRepairReconciliation(s, {
-            resultRecordId: result.record.resultRecordId,
-            status: result.record.status,
-            checkpointId: result.record.postRepairCheckpointId,
-            gateStatus: result.record.resultingGateStatus,
-            verificationRecordId: result.record.verificationRecordIds.at(-1) ?? null,
-            lastGateStatus:
-              result.record.resultingGateStatus === null
-                ? undefined
-                : result.record.resultingGateStatus,
-            lastGateId: result.record.resultingGateId,
-            repairRoundId: result.record.repairRoundId
-          }),
-        renderRepairReconciliationResult(result),
-        "succeeded"
-      );
-    }
-    if (result.status === "attempt_recorded") {
-      return finalizeAfterMutation(
-        session,
-        (s) =>
-          recordReconciliationAttempt(s, {
-            attemptId: result.attempt.attemptId,
-            status: result.attempt.status,
-            reason: result.attempt.reason,
-            requestedResultRecordId: result.attempt.requestedResultRecordId,
-            repairRoundId: result.attempt.repairRoundId
-          }),
-        renderRepairReconciliationResult(result),
-        "succeeded"
-      );
-    }
-    // Failed reconcil may still have written checkpoint/verification/partial records.
-    return finalizeAfterMutation(
-      session,
-      null,
-      renderRepairReconciliationResult(result),
-      result.status === "blocked" ? "blocked" : "failed"
-    );
-  }
-
-  if (control.command === "/np" && control.args[0] === "send") {
-    if (
-      control.args.length !== 2 ||
-      (control.args[1] !== "task" && control.args[1] !== "repair")
-    ) {
-      return response(session, renderControlError("delivery_target_invalid"));
-    }
-    const result = options.deliveryResult;
-    if (!result) return response(session, renderControlError("delivery_result_missing"));
-    if (result.delivery !== undefined) {
-      return finalizeAfterMutation(
-        session,
-        (s) => recordDeliveryResult(s, result.delivery!),
-        renderPacketSendResult(result),
-        deliveryOutcome(result)
-      );
-    }
-    return finalizeAfterMutation(session, null, renderPacketSendResult(result), deliveryOutcome(result));
-  }
-
-  if (control.command === "/np" && control.args[0] === "execute") {
-    const execution = options.repairControlExecution;
-    if (!execution) return response(session, renderControlError("controlled_execution_result_missing"));
-    let applyLocal: ((current: SupervisorSession) => SupervisorSession) | null = null;
-    if (execution.sessionUpdate?.kind === "repair") {
-      const repairPacketId = execution.sessionUpdate.repairPacketId;
-      applyLocal = (current) => recordRepairResult(current, { packet: { repairPacketId } });
-    } else if (execution.sessionUpdate?.kind === "delivery") {
-      const delivery = execution.sessionUpdate.delivery;
-      applyLocal = (current) => recordDeliveryResult(current, delivery);
-    } else if (execution.sessionUpdate?.kind === "reconciliation") {
-      const reconciliation = execution.sessionUpdate;
-      applyLocal = (current) => recordRepairReconciliation(current, {
-        resultRecordId: reconciliation.resultRecordId,
-        status: reconciliation.status,
-        checkpointId: reconciliation.checkpointId,
-        gateStatus: reconciliation.gateStatus,
-        verificationRecordId: reconciliation.verificationRecordId,
-        lastGateStatus:
-          reconciliation.gateStatus === null
-            ? undefined
-            : reconciliation.gateStatus,
-        lastGateId: reconciliation.lastGateId,
-        repairRoundId: reconciliation.repairRoundId
-      });
-    } else if (execution.sessionUpdate?.kind === "reconciliation_attempt") {
-      const attempt = execution.sessionUpdate;
-      applyLocal = (current) => recordReconciliationAttempt(current, {
-        attemptId: attempt.attemptId,
-        status: attempt.status,
-        reason: attempt.reason,
-        requestedResultRecordId: attempt.requestedResultRecordId,
-        repairRoundId: attempt.repairRoundId
+        durableFailureMessage: "completion claim intake durable projection failed"
       });
     }
-    return finalizeAfterMutation(
-      session,
-      applyLocal,
-      renderRepairControlExecutionResult(execution.result),
-      repairControlExecutionOutcome(execution),
-      { projectFailureReadiness: true }
-    );
+    case "intake_repair": {
+      const result = action.result;
+      if (!result) return response(session, renderControlError("repair_intake_result_missing"));
+      if (result.status === "ok") {
+        return finalizeRunMutation({
+          session,
+          applyLocal: (current) =>
+            recordRepairIntake(current, result.record.meta.resultRecordId, {
+              repairRoundId: result.record.meta.repairRoundId
+            }),
+          operationMessage: renderRepairIntakeResult(result),
+          operationOutcome: "succeeded"
+        });
+      }
+      return finalizeRunMutation({ session, applyLocal: null, operationMessage: renderRepairIntakeResult(result), operationOutcome: "failed" });
+    }
+    case "reconcile_repair": {
+      const result = action.result;
+      if (!result) {
+        return response(session, renderControlError("repair_reconciliation_result_missing"));
+      }
+      if (result.status === "ok") {
+        return finalizeRunMutation({
+          session,
+          applyLocal: (current) =>
+            recordRepairReconciliation(current, {
+              resultRecordId: result.record.resultRecordId,
+              status: result.record.status,
+              checkpointId: result.record.postRepairCheckpointId,
+              gateStatus: result.record.resultingGateStatus,
+              verificationRecordId: result.record.verificationRecordIds.at(-1) ?? null,
+              lastGateStatus:
+                result.record.resultingGateStatus === null
+                  ? undefined
+                  : result.record.resultingGateStatus,
+              lastGateId: result.record.resultingGateId,
+              repairRoundId: result.record.repairRoundId
+            }),
+          operationMessage: renderRepairReconciliationResult(result),
+          operationOutcome: "succeeded"
+        });
+      }
+      if (result.status === "attempt_recorded") {
+        return finalizeRunMutation({
+          session,
+          applyLocal: (current) =>
+            recordReconciliationAttempt(current, {
+              attemptId: result.attempt.attemptId,
+              status: result.attempt.status,
+              reason: result.attempt.reason,
+              requestedResultRecordId: result.attempt.requestedResultRecordId,
+              repairRoundId: result.attempt.repairRoundId
+            }),
+          operationMessage: renderRepairReconciliationResult(result),
+          operationOutcome: "succeeded"
+        });
+      }
+      return finalizeRunMutation({
+        session,
+        applyLocal: null,
+        operationMessage: renderRepairReconciliationResult(result),
+        operationOutcome: result.status === "blocked" ? "blocked" : "failed"
+      });
+    }
+    case "send": {
+      const result = action.result;
+      if (!result) return response(session, renderControlError("delivery_result_missing"));
+      if (result.delivery !== undefined) {
+        return finalizeRunMutation({
+          session,
+          applyLocal: (current) => recordDeliveryResult(current, result.delivery!),
+          operationMessage: renderPacketSendResult(result),
+          operationOutcome: deliveryOutcome(result)
+        });
+      }
+      return finalizeRunMutation({
+        session,
+        applyLocal: null,
+        operationMessage: renderPacketSendResult(result),
+        operationOutcome: deliveryOutcome(result)
+      });
+    }
+    case "execute": {
+      const execution = action.result;
+      if (!execution) {
+        return response(session, renderControlError("controlled_execution_result_missing"));
+      }
+      let applyLocal: ((current: SupervisorSession) => SupervisorSession) | null = null;
+      if (execution.sessionUpdate?.kind === "repair") {
+        const repairPacketId = execution.sessionUpdate.repairPacketId;
+        applyLocal = (current) => recordRepairResult(current, { packet: { repairPacketId } });
+      } else if (execution.sessionUpdate?.kind === "delivery") {
+        const delivery = execution.sessionUpdate.delivery;
+        applyLocal = (current) => recordDeliveryResult(current, delivery);
+      } else if (execution.sessionUpdate?.kind === "reconciliation") {
+        const reconciliation = execution.sessionUpdate;
+        applyLocal = (current) => recordRepairReconciliation(current, {
+          resultRecordId: reconciliation.resultRecordId,
+          status: reconciliation.status,
+          checkpointId: reconciliation.checkpointId,
+          gateStatus: reconciliation.gateStatus,
+          verificationRecordId: reconciliation.verificationRecordId,
+          lastGateStatus:
+            reconciliation.gateStatus === null ? undefined : reconciliation.gateStatus,
+          lastGateId: reconciliation.lastGateId,
+          repairRoundId: reconciliation.repairRoundId
+        });
+      } else if (execution.sessionUpdate?.kind === "reconciliation_attempt") {
+        const attempt = execution.sessionUpdate;
+        applyLocal = (current) => recordReconciliationAttempt(current, {
+          attemptId: attempt.attemptId,
+          status: attempt.status,
+          reason: attempt.reason,
+          requestedResultRecordId: attempt.requestedResultRecordId,
+          repairRoundId: attempt.repairRoundId
+        });
+      }
+      return finalizeRunMutation({
+        session,
+        applyLocal,
+        operationMessage: renderRepairControlExecutionResult(execution.result),
+        operationOutcome: repairControlExecutionOutcome(execution),
+        projectFailureReadiness: true
+      });
+    }
+    case "run": {
+      const driver = action.result;
+      if (!driver) return response(session, renderControlError("bounded_advancement_result_missing"));
+      const message = renderRepairControlDriverResult(driver.result);
+      if (driver.result.stopReason === "command_invalid") return response(session, message);
+      const applyLocal = driver.sessionUpdate === undefined
+        ? null
+        : (current: SupervisorSession) =>
+            recordDeliveryResult(current, driver.sessionUpdate!.delivery);
+      return finalizeRunMutation({
+        session,
+        applyLocal,
+        operationMessage: message,
+        operationOutcome: repairControlDriverOutcome(driver),
+        projectFailureReadiness: true
+      });
+    }
+    case "start":
+    case "next":
+    case "approve":
+    case "stop": {
+      const result = action.result;
+      if (!result) return response(session, renderControlError("repair_control_result_missing"));
+      return finalizeRunMutation({
+        session,
+        applyLocal: null,
+        operationMessage: renderRepairControlActionResult(result),
+        operationOutcome: repairControlOutcome(result)
+      });
+    }
+    case "exit":
+      return response(markExiting(session), renderExit(), true);
   }
-
-  if (control.command === "/np" && control.args[0] === "run") {
-    const driver = options.repairControlDriver;
-    if (!driver) return response(session, renderControlError("bounded_advancement_result_missing"));
-    const message = renderRepairControlDriverResult(driver.result);
-    if (driver.result.stopReason === "command_invalid") return response(session, message);
-    const applyLocal = driver.sessionUpdate === undefined
-      ? null
-      : (current: SupervisorSession) => recordDeliveryResult(current, driver.sessionUpdate!.delivery);
-    return finalizeAfterMutation(
-      session,
-      applyLocal,
-      message,
-      repairControlDriverOutcome(driver),
-      { projectFailureReadiness: true }
-    );
-  }
-
-  if (options.repairControlActionResult) {
-    const result = options.repairControlActionResult;
-    return finalizeAfterMutation(
-      session,
-      null,
-      renderRepairControlActionResult(result),
-      repairControlOutcome(result)
-    );
-  }
-
-  if (control.command === "/np" && control.args[0] === "exit") {
-    return response(markExiting(session), renderExit(), true);
-  }
-
-  return response(session, renderUnknownCommand(commandLine));
 }

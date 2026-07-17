@@ -200,12 +200,7 @@ describe("repair-control supervisor status", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-07-12T04:00:02.000Z"));
 
-    const status = await handleControlCommand(stale, {
-      kind: "control",
-      command: "/np",
-      args: ["status"],
-      raw: "/np status"
-    });
+    const status = await handleControlCommand(stale, { operation: "status" });
 
     expect(status.session).toMatchObject({
       repairControlLoopId: fixture.definition.loopId,
@@ -255,12 +250,7 @@ describe("repair-control supervisor status", () => {
       runRoot: fixture.runRoot
     })));
 
-    const status = await handleControlCommand(quarantined, {
-      kind: "control",
-      command: "/np",
-      args: ["status"],
-      raw: "/np status"
-    });
+    const status = await handleControlCommand(quarantined, { operation: "status" });
 
     expect(status.session).toMatchObject({
       childInputQuarantined: true,
@@ -295,12 +285,7 @@ describe("repair-control supervisor status", () => {
       runRoot: fixture.runRoot
     })));
 
-    const status = await handleControlCommand(quarantined, {
-      kind: "control",
-      command: "/np",
-      args: ["status"],
-      raw: "/np status"
-    });
+    const status = await handleControlCommand(quarantined, { operation: "status" });
 
     expect(status.session).toMatchObject({
       childInputQuarantined: true,

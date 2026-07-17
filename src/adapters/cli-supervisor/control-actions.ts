@@ -27,7 +27,10 @@ import {
   storeCompletionClaim,
   type CompletionClaimIntakeResult
 } from "../../runtime/agent-completion/index.js";
-import type { ControlInputClass } from "./input-classifier.js";
+import {
+  operationControlInput,
+  type SupervisorOperation
+} from "./command/command-model.js";
 import type { SupervisorSession } from "./session.js";
 import { sendPacketToChild, type PacketSendResult } from "./packet-delivery/send.js";
 import {
@@ -73,28 +76,32 @@ export type ControlActionOptions = {
   writeDeadlineMs?: number;
 };
 
-export type ControlActionResults = {
-  checkpointResult?: CreateStoredCheckpointResult;
-  verificationResult?: RunVerificationResult;
-  gateResult?: StoreGateResultResult;
-  repairResult?: StoreRepairPacketResult;
-  deliveryResult?: PacketSendResult;
-  repairIntakeResult?: StoreRepairResultResult;
-  completionClaimIntakeResult?: CompletionClaimIntakeResult;
-  reconciliationResult?: ReconcileRepairResult;
-  repairControlActionResult?: RepairControlActionResult;
-  repairControlExecution?: RepairControlIntentExecution;
-  repairControlDriver?: RepairControlDriverExecution;
-  verificationConfigured: boolean;
-};
+export type ControlActionResult =
+  | { operation: "status" }
+  | { operation: "checkpoint"; result?: CreateStoredCheckpointResult }
+  | { operation: "verify"; verificationConfigured: false }
+  | { operation: "verify"; verificationConfigured: true; result?: RunVerificationResult }
+  | { operation: "gate"; verificationConfigured: false }
+  | { operation: "gate"; verificationConfigured: true; result?: StoreGateResultResult }
+  | { operation: "repair"; result?: StoreRepairPacketResult }
+  | { operation: "send"; packetType: "task" | "repair"; result?: PacketSendResult }
+  | { operation: "intake_repair"; result?: StoreRepairResultResult }
+  | { operation: "intake_completion"; result?: CompletionClaimIntakeResult }
+  | { operation: "reconcile_repair"; result?: ReconcileRepairResult }
+  | {
+      operation: "start" | "next" | "approve" | "stop";
+      result?: RepairControlActionResult;
+    }
+  | { operation: "execute"; result?: RepairControlIntentExecution }
+  | { operation: "run"; result?: RepairControlDriverExecution }
+  | { operation: "exit" };
 
 export async function executeControlAction(
   session: SupervisorSession,
-  control: ControlInputClass,
+  operation: SupervisorOperation,
   options: ControlActionOptions
-): Promise<ControlActionResults> {
+): Promise<ControlActionResult> {
   const verificationConfigured = Boolean(options.verification);
-  const results: ControlActionResults = { verificationConfigured };
   const workspaceRoot = session.workspaceRoot ?? options.workspaceRoot;
   const runRoot =
     workspaceRoot == null
@@ -104,299 +111,317 @@ export async function executeControlAction(
         resolveRunRoot({ workspaceRoot, runId: session.runId });
   const repairControlRunRoot = session.runRoot ?? options.runRoot ?? runRoot;
 
-  results.repairControlActionResult = await executeRepairControlAction({
-    control,
-    runRoot: repairControlRunRoot,
-    runId: session.runId,
-    policy: options.repairControlPolicy
-  });
-  if (control.command === "/np" && control.args[0] === "execute") {
-    results.repairControlExecution = await executeRepairControlIntent({
-      control,
-      runRoot: repairControlRunRoot,
-      runId: session.runId,
-      workspaceRoot: workspaceRoot ?? null,
-      taskManifestHash: options.taskManifestHash,
-      verification: options.verification,
-      pathPolicy: options.pathPolicy,
-      session,
-      deliveryOwnership: options.deliveryOwnership ?? null,
-      childStdin: options.childStdin ?? null,
-      childSettlementSignal: options.childSettlementSignal,
-      childInputAvailable: options.childInputAvailable ?? false,
-      writeDeadlineMs: options.writeDeadlineMs
-    });
-  }
-  if (control.command === "/np" && control.args[0] === "run") {
-    results.repairControlDriver = await runRepairControlDriver({
-      control,
-      runRoot: repairControlRunRoot,
-      runId: session.runId,
-      workspaceRoot: workspaceRoot ?? null,
-      taskManifestHash: options.taskManifestHash,
-      verification: options.verification,
-      pathPolicy: options.pathPolicy,
-      session,
-      deliveryOwnership: options.deliveryOwnership ?? null,
-      childStdin: options.childStdin ?? null,
-      childSettlementSignal: options.childSettlementSignal,
-      childInputAvailable: options.childInputAvailable ?? false,
-      writeDeadlineMs: options.writeDeadlineMs
-    });
-  }
-
-  if (control.command === "/np" && control.args[0] === "checkpoint") {
-    if (!workspaceRoot || !runRoot) {
-      results.checkpointResult = {
-        status: "failed",
-        reason: "workspace_root_missing",
-        message: "workspaceRoot is required for checkpoint storage",
-        proofEvidence: false
-      };
-    } else if (!options.taskManifestHash) {
-      results.checkpointResult = {
-        status: "failed",
-        reason: "task_manifest_hash_missing",
-        message: "taskManifestHash is required for checkpoint storage",
-        proofEvidence: false
-      };
-    } else {
-      results.checkpointResult = await createStoredCheckpoint({
+  switch (operation.kind) {
+    case "status":
+      return { operation: "status" };
+    case "exit":
+      return { operation: "exit" };
+    case "start":
+    case "next":
+    case "approve":
+    case "stop": {
+      const result = await executeRepairControlAction({
+        control: operationControlInput(operation),
+        runRoot: repairControlRunRoot,
         runId: session.runId,
-        workspaceRoot,
-        runRoot,
+        policy: options.repairControlPolicy
+      });
+      return { operation: operation.kind, ...(result === undefined ? {} : { result }) };
+    }
+    case "execute": {
+      const result = await executeRepairControlIntent({
+        control: operationControlInput(operation),
+        runRoot: repairControlRunRoot,
+        runId: session.runId,
+        workspaceRoot: workspaceRoot ?? null,
         taskManifestHash: options.taskManifestHash,
+        verification: options.verification,
         pathPolicy: options.pathPolicy,
-        kind: "turn_end"
-      });
-    }
-  }
-
-  if (control.command === "/np" && control.args[0] === "verify" && verificationConfigured) {
-    const commandInput = control.args[1];
-    const resolved =
-      commandInput === undefined
-        ? null
-        : resolveVerificationAlias(commandInput, options.verificationAliases ?? []);
-    if (resolved?.status === "failed") {
-      results.verificationResult = {
-        status: "failed",
-        reason: resolved.reason,
-        message: resolved.message,
-        proofEvidence: false
-      };
-      return results;
-    }
-    const commandId = resolved?.commandId;
-    if (commandId && workspaceRoot && runRoot && options.verification && options.taskManifestHash) {
-      results.verificationResult = await runAndStoreVerification({
-        runId: session.runId,
-        workspaceRoot,
-        runRoot,
-        commandId,
-        allowlist: options.verification.allowlist,
-        taskManifestHash: options.taskManifestHash,
-        pathPolicy: options.pathPolicy,
-        checkpointId: session.lastCheckpoint?.id
-      });
-    } else if (commandId && (!workspaceRoot || !runRoot)) {
-      results.verificationResult = {
-        status: "failed",
-        reason: "workspace_root_missing",
-        message: "workspaceRoot is required for verification capture",
-        proofEvidence: false
-      };
-    } else if (commandId && !options.taskManifestHash) {
-      results.verificationResult = {
-        status: "failed",
-        reason: "task_manifest_hash_missing",
-        message: "taskManifestHash is required for verification capture",
-        proofEvidence: false
-      };
-    }
-  }
-
-  if (control.command === "/np" && control.args[0] === "gate" && verificationConfigured) {
-    if (!workspaceRoot || !runRoot || !options.verification) {
-      results.gateResult = {
-        status: "failed",
-        reason: "workspace_root_missing",
-        message: "workspaceRoot is required for gate results",
-        proofEvidence: false
-      };
-    } else if (!session.lastCheckpoint) {
-      results.gateResult = {
-        status: "failed",
-        reason: "checkpoint_missing",
-        message: "a stored checkpoint is required for gate construction",
-        proofEvidence: false
-      };
-    } else {
-      results.gateResult = await buildAndStoreGateResult({
-        runId: session.runId,
-        checkpointId: session.lastCheckpoint.id,
-        requiredEvidenceIds: options.verification.requiredEvidenceIds,
-        runRoot,
-        workspaceRoot
-      });
-    }
-  }
-
-  if (control.command === "/np" && control.args[0] === "repair") {
-    if (!workspaceRoot || !runRoot) {
-      results.repairResult = {
-        status: "failed",
-        reason: "workspace_root_missing",
-        message: "workspaceRoot is required for repair packets",
-        proofEvidence: false
-      };
-    } else {
-      results.repairResult = await buildAndStoreRepairFromLatestGate({
-        runId: session.runId,
-        runRoot,
-        workspaceRoot
-      });
-    }
-  }
-
-  if (
-    control.command === "/np" &&
-    control.args[0] === "intake" &&
-    control.args[1] === "completion" &&
-    control.args.length === 3
-  ) {
-    if (!workspaceRoot || !runRoot) {
-      results.completionClaimIntakeResult = {
-        operation: "completion_claim_intake",
-        status: "failed",
-        reason: "workspace_root_missing",
-        message: "completion claim intake failed; inspect reason",
-        mutationPerformed: false,
-        proofEvidence: false,
-        proofTruth: false,
-        finalizationAllowed: false
-      };
-    } else {
-      const source = await readCompletionClaimFile({
-        workspaceRoot,
-        relativePath: control.args[2]!,
-        pathPolicy: options.pathPolicy
-      });
-      results.completionClaimIntakeResult = source.status === "ok"
-        ? await storeCompletionClaim({
-            runRoot,
-            runId: session.runId,
-            sessionId: session.sessionId,
-            claim: source.claim,
-            sourceFileHash: source.sourceFileHash
-          })
-        : {
-            operation: "completion_claim_intake",
-            status: "failed",
-            reason: source.reason,
-            message: "completion claim intake failed; inspect reason",
-            mutationPerformed: false,
-            proofEvidence: false,
-            proofTruth: false,
-            finalizationAllowed: false
-          };
-    }
-  }
-
-  if (
-    control.command === "/np" &&
-    control.args[0] === "intake" &&
-    control.args[1] === "repair" &&
-    control.args.length === 4
-  ) {
-    if (!workspaceRoot || !runRoot) {
-      results.repairIntakeResult = {
-        status: "failed",
-        reason: "workspace_root_missing",
-        message: "workspaceRoot is required for repair result intake",
-        proofEvidence: false
-      };
-    } else {
-      const source = await readRepairResultFile({
-        workspaceRoot,
-        relativePath: control.args[3]!,
-        pathPolicy: options.pathPolicy
-      });
-      if (source.status !== "ok") {
-        results.repairIntakeResult = {
-          status: "failed",
-          reason: source.reason,
-          message: source.message,
-          proofEvidence: false
-        };
-      } else {
-        results.repairIntakeResult = await storeRepairResult({
-          runRoot,
-          runId: session.runId,
-          sessionId: session.sessionId,
-          deliveryId: control.args[2]!,
-          result: source.result,
-          sourceFileHash: source.sourceFileHash
-        });
-      }
-    }
-  }
-
-  if (
-    control.command === "/np" &&
-    control.args[0] === "reconcile" &&
-    control.args[1] === "repair" &&
-    control.args.length === 3
-  ) {
-    if (!workspaceRoot || !runRoot || !options.taskManifestHash || !options.verification) {
-      results.reconciliationResult = {
-        status: "failed",
-        reason: "reconciliation_not_configured",
-        message: "workspace, manifest hash, and verification configuration are required for reconciliation",
-        proofEvidence: false
-      };
-    } else {
-      results.reconciliationResult = await reconcileRepairResult({
-        runRoot,
-        workspaceRoot,
-        runId: session.runId,
-        resultRecordId: control.args[2]!,
-        taskManifestHash: options.taskManifestHash,
-        pathPolicy: options.pathPolicy,
-        allowlist: options.verification.allowlist,
-        requiredEvidenceIds: options.verification.requiredEvidenceIds
-      });
-    }
-  }
-
-  if (
-    control.command === "/np" &&
-    control.args[0] === "send" &&
-    control.args.length === 2 &&
-    (control.args[1] === "task" || control.args[1] === "repair")
-  ) {
-    if (!workspaceRoot || !runRoot || !options.taskManifestHash) {
-      results.deliveryResult = {
-        status: "failed",
-        reason: "delivery_not_configured",
-        message: "workspace, run root, and task manifest hash are required for delivery",
-        proofEvidence: false
-      };
-    } else {
-      results.deliveryResult = await sendPacketToChild({
-        packetType: control.args[1],
         session,
-        runRoot,
-        workspaceRoot,
-        manifestHash: options.taskManifestHash,
-        ownership: options.deliveryOwnership ?? null,
-        stdin: options.childStdin ?? null,
-        settlementSignal: options.childSettlementSignal,
+        deliveryOwnership: options.deliveryOwnership ?? null,
+        childStdin: options.childStdin ?? null,
+        childSettlementSignal: options.childSettlementSignal,
         childInputAvailable: options.childInputAvailable ?? false,
         writeDeadlineMs: options.writeDeadlineMs
       });
+      return { operation: "execute", ...(result === undefined ? {} : { result }) };
+    }
+    case "run": {
+      const result = await runRepairControlDriver({
+        control: operationControlInput(operation),
+        runRoot: repairControlRunRoot,
+        runId: session.runId,
+        workspaceRoot: workspaceRoot ?? null,
+        taskManifestHash: options.taskManifestHash,
+        verification: options.verification,
+        pathPolicy: options.pathPolicy,
+        session,
+        deliveryOwnership: options.deliveryOwnership ?? null,
+        childStdin: options.childStdin ?? null,
+        childSettlementSignal: options.childSettlementSignal,
+        childInputAvailable: options.childInputAvailable ?? false,
+        writeDeadlineMs: options.writeDeadlineMs
+      });
+      return { operation: "run", result };
+    }
+    case "checkpoint": {
+      let result: CreateStoredCheckpointResult;
+      if (!workspaceRoot || !runRoot) {
+        result = {
+          status: "failed",
+          reason: "workspace_root_missing",
+          message: "workspaceRoot is required for checkpoint storage",
+          proofEvidence: false
+        };
+      } else if (!options.taskManifestHash) {
+        result = {
+          status: "failed",
+          reason: "task_manifest_hash_missing",
+          message: "taskManifestHash is required for checkpoint storage",
+          proofEvidence: false
+        };
+      } else {
+        result = await createStoredCheckpoint({
+          runId: session.runId,
+          workspaceRoot,
+          runRoot,
+          taskManifestHash: options.taskManifestHash,
+          pathPolicy: options.pathPolicy,
+          kind: "turn_end"
+        });
+      }
+      return { operation: "checkpoint", result };
+    }
+    case "verify": {
+      if (!verificationConfigured) {
+        return { operation: "verify", verificationConfigured: false };
+      }
+      const resolved = resolveVerificationAlias(
+        operation.commandId,
+        options.verificationAliases ?? []
+      );
+      if (resolved.status === "failed") {
+        return {
+          operation: "verify",
+          verificationConfigured: true,
+          result: {
+            status: "failed",
+            reason: resolved.reason,
+            message: resolved.message,
+            proofEvidence: false
+          }
+        };
+      }
+      const commandId = resolved.commandId;
+      if (workspaceRoot && runRoot && options.verification && options.taskManifestHash) {
+        return {
+          operation: "verify",
+          verificationConfigured: true,
+          result: await runAndStoreVerification({
+            runId: session.runId,
+            workspaceRoot,
+            runRoot,
+            commandId,
+            allowlist: options.verification.allowlist,
+            taskManifestHash: options.taskManifestHash,
+            pathPolicy: options.pathPolicy,
+            checkpointId: session.lastCheckpoint?.id
+          })
+        };
+      }
+      if (!workspaceRoot || !runRoot) {
+        return {
+          operation: "verify",
+          verificationConfigured: true,
+          result: {
+            status: "failed",
+            reason: "workspace_root_missing",
+            message: "workspaceRoot is required for verification capture",
+            proofEvidence: false
+          }
+        };
+      }
+      if (!options.taskManifestHash) {
+        return {
+          operation: "verify",
+          verificationConfigured: true,
+          result: {
+            status: "failed",
+            reason: "task_manifest_hash_missing",
+            message: "taskManifestHash is required for verification capture",
+            proofEvidence: false
+          }
+        };
+      }
+      return { operation: "verify", verificationConfigured: true };
+    }
+    case "gate": {
+      if (!verificationConfigured) return { operation: "gate", verificationConfigured: false };
+      let result: StoreGateResultResult;
+      if (!workspaceRoot || !runRoot || !options.verification) {
+        result = {
+          status: "failed",
+          reason: "workspace_root_missing",
+          message: "workspaceRoot is required for gate results",
+          proofEvidence: false
+        };
+      } else if (!session.lastCheckpoint) {
+        result = {
+          status: "failed",
+          reason: "checkpoint_missing",
+          message: "a stored checkpoint is required for gate construction",
+          proofEvidence: false
+        };
+      } else {
+        result = await buildAndStoreGateResult({
+          runId: session.runId,
+          checkpointId: session.lastCheckpoint.id,
+          requiredEvidenceIds: options.verification.requiredEvidenceIds,
+          runRoot,
+          workspaceRoot
+        });
+      }
+      return { operation: "gate", verificationConfigured: true, result };
+    }
+    case "repair": {
+      let result: StoreRepairPacketResult;
+      if (!workspaceRoot || !runRoot) {
+        result = {
+          status: "failed",
+          reason: "workspace_root_missing",
+          message: "workspaceRoot is required for repair packets",
+          proofEvidence: false
+        };
+      } else {
+        result = await buildAndStoreRepairFromLatestGate({
+          runId: session.runId,
+          runRoot,
+          workspaceRoot
+        });
+      }
+      return { operation: "repair", result };
+    }
+    case "intake_completion": {
+      let result: CompletionClaimIntakeResult;
+      if (!workspaceRoot || !runRoot) {
+        result = {
+          operation: "completion_claim_intake",
+          status: "failed",
+          reason: "workspace_root_missing",
+          message: "completion claim intake failed; inspect reason",
+          mutationPerformed: false,
+          proofEvidence: false,
+          proofTruth: false,
+          finalizationAllowed: false
+        };
+      } else {
+        const source = await readCompletionClaimFile({
+          workspaceRoot,
+          relativePath: operation.claimFile,
+          pathPolicy: options.pathPolicy
+        });
+        result = source.status === "ok"
+          ? await storeCompletionClaim({
+              runRoot,
+              runId: session.runId,
+              sessionId: session.sessionId,
+              claim: source.claim,
+              sourceFileHash: source.sourceFileHash
+            })
+          : {
+              operation: "completion_claim_intake",
+              status: "failed",
+              reason: source.reason,
+              message: "completion claim intake failed; inspect reason",
+              mutationPerformed: false,
+              proofEvidence: false,
+              proofTruth: false,
+              finalizationAllowed: false
+            };
+      }
+      return { operation: "intake_completion", result };
+    }
+    case "intake_repair": {
+      let result: StoreRepairResultResult;
+      if (!workspaceRoot || !runRoot) {
+        result = {
+          status: "failed",
+          reason: "workspace_root_missing",
+          message: "workspaceRoot is required for repair result intake",
+          proofEvidence: false
+        };
+      } else {
+        const source = await readRepairResultFile({
+          workspaceRoot,
+          relativePath: operation.resultFile,
+          pathPolicy: options.pathPolicy
+        });
+        result = source.status !== "ok"
+          ? {
+              status: "failed",
+              reason: source.reason,
+              message: source.message,
+              proofEvidence: false
+            }
+          : await storeRepairResult({
+              runRoot,
+              runId: session.runId,
+              sessionId: session.sessionId,
+              deliveryId: operation.deliveryId,
+              result: source.result,
+              sourceFileHash: source.sourceFileHash
+            });
+      }
+      return { operation: "intake_repair", result };
+    }
+    case "reconcile_repair": {
+      let result: ReconcileRepairResult;
+      if (!workspaceRoot || !runRoot || !options.taskManifestHash || !options.verification) {
+        result = {
+          status: "failed",
+          reason: "reconciliation_not_configured",
+          message:
+            "workspace, manifest hash, and verification configuration are required for reconciliation",
+          proofEvidence: false
+        };
+      } else {
+        result = await reconcileRepairResult({
+          runRoot,
+          workspaceRoot,
+          runId: session.runId,
+          resultRecordId: operation.resultRecordId,
+          taskManifestHash: options.taskManifestHash,
+          pathPolicy: options.pathPolicy,
+          allowlist: options.verification.allowlist,
+          requiredEvidenceIds: options.verification.requiredEvidenceIds
+        });
+      }
+      return { operation: "reconcile_repair", result };
+    }
+    case "send": {
+      let result: PacketSendResult;
+      if (!workspaceRoot || !runRoot || !options.taskManifestHash) {
+        result = {
+          status: "failed",
+          reason: "delivery_not_configured",
+          message: "workspace, run root, and task manifest hash are required for delivery",
+          proofEvidence: false
+        };
+      } else {
+        result = await sendPacketToChild({
+          packetType: operation.packetType,
+          session,
+          runRoot,
+          workspaceRoot,
+          manifestHash: options.taskManifestHash,
+          ownership: options.deliveryOwnership ?? null,
+          stdin: options.childStdin ?? null,
+          settlementSignal: options.childSettlementSignal,
+          childInputAvailable: options.childInputAvailable ?? false,
+          writeDeadlineMs: options.writeDeadlineMs
+        });
+      }
+      return { operation: "send", packetType: operation.packetType, result };
     }
   }
-
-  return results;
 }
