@@ -1,6 +1,27 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const counters = vi.hoisted(() => ({ repairControlObservations: 0, completionLoads: 0 }));
+const counters = vi.hoisted(() => ({
+  repairControlObservations: 0,
+  completionLoads: 0,
+  fingerprintObservations: 0,
+  fingerprintEvents: [] as string[]
+}));
+
+vi.mock("../../../src/runtime/repair-control/index.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../../src/runtime/repair-control/index.js")>();
+  return {
+    ...original,
+    observeRepairControlDurableSnapshot: async (
+      ...args: Parameters<typeof original.observeRepairControlDurableSnapshot>
+    ) => {
+      if ("fingerprintOnly" in args[0] && args[0].fingerprintOnly === true) {
+        counters.fingerprintObservations += 1;
+        counters.fingerprintEvents.push(`fingerprint_${counters.fingerprintObservations}`);
+      }
+      return original.observeRepairControlDurableSnapshot(...args);
+    }
+  };
+});
 
 vi.mock("../../../src/runtime/agent-completion/index.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("../../../src/runtime/agent-completion/index.js")>();
@@ -45,6 +66,8 @@ describe("canonical durable snapshot", () => {
     roots.push(fixture.workspace);
     counters.repairControlObservations = 0;
     counters.completionLoads = 0;
+    counters.fingerprintObservations = 0;
+    counters.fingerprintEvents = [];
 
     const projection = await buildDurableProcessProjection({
       runRoot: fixture.runRoot,
@@ -55,7 +78,104 @@ describe("canonical durable snapshot", () => {
     expect(projection.status).toBe("ok");
     expect(counters.repairControlObservations).toBe(1);
     expect(counters.completionLoads).toBe(1);
+    expect(counters.fingerprintObservations).toBe(2);
+    expect(counters.fingerprintEvents).toEqual(["fingerprint_1", "fingerprint_2"]);
   }, 30_000);
+
+  type StoreLoadBoundary =
+    | "after_checkpoints"
+    | "after_gate"
+    | "after_repairs"
+    | "after_completion";
+
+  async function changedFile(path: string): Promise<void> {
+    const original = await readFile(path, "utf8");
+    await writeFile(path, `${original} `, "utf8");
+  }
+
+  for (const boundary of ["after_checkpoints", "after_gate", "after_repairs"] as const) {
+    it(`fails closed when ${boundary} storage changes after its loader returns`, async () => {
+      const fixture = await createCompletionCandidateFixture(`run_timing_${boundary}`);
+      roots.push(fixture.workspace);
+      const area = boundary === "after_checkpoints"
+        ? "checkpoints"
+        : boundary === "after_gate"
+          ? "gate"
+          : "repair";
+      const file = (await readdir(join(fixture.runRoot, area))).find(
+        (name) => name.endsWith(".json") && !name.endsWith(".meta.json")
+      );
+      if (file === undefined) throw new Error(`${area} fixture is missing`);
+      counters.fingerprintObservations = 0;
+      counters.fingerprintEvents = [];
+
+      const projection = await buildDurableProcessProjection({
+        runRoot: fixture.runRoot,
+        runId: fixture.runId,
+        durableStateRestored: false,
+        onStoreLoadBoundary: async (current: StoreLoadBoundary) => {
+          if (current !== boundary) return;
+          counters.fingerprintEvents.push(current);
+          await changedFile(join(fixture.runRoot, area, file));
+        }
+      } as Parameters<typeof buildDurableProcessProjection>[0] & {
+        onStoreLoadBoundary: (current: StoreLoadBoundary) => Promise<void>;
+      });
+
+      expect(projection).toMatchObject({
+        status: "failed",
+        reason: "repair_control_snapshot_changed"
+      });
+      expect(counters.fingerprintObservations).toBe(2);
+      expect(counters.fingerprintEvents[0]).toBe("fingerprint_1");
+      expect(counters.fingerprintEvents).toContain(boundary);
+      expect(counters.fingerprintEvents.at(-1)).toBe("fingerprint_2");
+    }, 45_000);
+  }
+
+  it("fails closed when a completion pair changes after its loader returns", async () => {
+    const fixture = await createCompletionCandidateFixture("run_timing_after_completion");
+    roots.push(fixture.workspace);
+    const stored = await storeCompletionClaim({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_timing",
+      claim: claim(fixture.runId),
+      sourceFileHash: "b".repeat(64)
+    });
+    if (stored.status !== "stored") throw new Error(stored.message);
+    const directory = join(fixture.runRoot, "completion-claim");
+    const claimFile = (await readdir(directory)).find(
+      (name) => name.endsWith(".json") && !name.endsWith(".meta.json")
+    );
+    if (claimFile === undefined) throw new Error("completion claim fixture is missing");
+    counters.fingerprintObservations = 0;
+    counters.fingerprintEvents = [];
+
+    const projection = await buildDurableProcessProjection({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      durableStateRestored: false,
+      onStoreLoadBoundary: async (current: StoreLoadBoundary) => {
+        if (current !== "after_completion") return;
+        counters.fingerprintEvents.push(current);
+        await changedFile(join(directory, claimFile));
+      }
+    } as Parameters<typeof buildDurableProcessProjection>[0] & {
+      onStoreLoadBoundary: (current: StoreLoadBoundary) => Promise<void>;
+    });
+
+    expect(projection).toMatchObject({
+      status: "failed",
+      reason: "repair_control_snapshot_changed"
+    });
+    expect(counters.fingerprintObservations).toBe(2);
+    expect(counters.fingerprintEvents).toEqual([
+      "fingerprint_1",
+      "after_completion",
+      "fingerprint_2"
+    ]);
+  }, 45_000);
 
   it("fails closed when repair control changes after canonical records are loaded", async () => {
     const fixture = await createCompletionCandidateFixture("run_changed_durable_snapshot");

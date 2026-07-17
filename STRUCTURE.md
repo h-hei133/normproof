@@ -102,4 +102,6 @@ Each Supervisor projection builds one canonical durable snapshot. It restores re
 loads completion records once, and derives readiness and current completion claim from the same
 restored history. Final confirmation covers checkpoint records, the latest trusted Gate binding,
 and the completion-claim directory and record pairs through bounded file identity confirmation
-without another restoration or protocol load. Current-claim selection is pure and performs no file access.
+without another restoration or protocol load. Snapshot timing establishes an initial bounded file
+fingerprint before any canonical store loader and a second bounded file fingerprint after all protocol
+loads; the two must match. Current-claim selection is pure and performs no file access.

@@ -53,6 +53,19 @@ describe("current Supervisor capability consistency", () => {
       expect(text).not.toMatch(/\bintents\s+are\s+not\s+executed\b/i);
     }
 
+    for (const text of [
+      docs.readme,
+      docs.structure,
+      docs.systemMap,
+      docs.product,
+      docs.supervisor,
+      docs.plan,
+      docs.runbook
+    ]) {
+      expect(text).toMatch(/initial\s+bounded\s+file\s+fingerprint\s+before\s+any\s+canonical\s+store\s+loader/);
+      expect(text).toMatch(/second\s+bounded\s+file\s+fingerprint\s+after\s+all\s+protocol\s+loads/);
+    }
+
     expect(docs.runbook).toContain(
       "repair-result, reconciliation, and completion-claim records during restoration"
     );

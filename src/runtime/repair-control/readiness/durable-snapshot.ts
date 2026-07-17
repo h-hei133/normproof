@@ -33,7 +33,8 @@ const DURABLE_STORE_DIRECTORIES = [
   "delivery",
   "repair-result",
   "reconciliation",
-  "verification"
+  "verification",
+  "repair-control"
 ] as const;
 const MAX_DURABLE_CONFIRMATION_FILES = 512;
 const MAX_DURABLE_CONFIRMATION_DIRECTORIES = 256;
@@ -47,11 +48,15 @@ type DurableFileIdentity = {
   hash: string;
 };
 
-type DurableFileSetSnapshot = {
+type RepairControlDurableFingerprint = {
   directories: string[];
   files: DurableFileIdentity[];
   totalBytes: number;
 };
+
+type RepairControlDurableFingerprintResult =
+  | { status: "ok"; fingerprint: RepairControlDurableFingerprint }
+  | { status: "failed"; reason: "repair_control_snapshot_changed"; message: string };
 
 export type RepairControlDurableSnapshot = {
   repairControl: RestoredObservation | AbsentObservation;
@@ -63,7 +68,7 @@ export type RepairControlDurableSnapshot = {
   attempts: Extract<Awaited<ReturnType<typeof loadBoundReconciliationAttempts>>, { status: "ok" }>;
   verification: Extract<Awaited<ReturnType<typeof loadStoredVerificationResults>>, { status: "ok" }>;
   trustedGates: Map<string, Awaited<ReturnType<typeof deriveTrustedGateDecision>>>;
-  externalStores: DurableFileSetSnapshot;
+  externalStores: RepairControlDurableFingerprint;
 };
 
 export type RepairControlDurableSnapshotResult =
@@ -83,10 +88,9 @@ function missingFileError(error: unknown): boolean {
     && (error as { code?: unknown }).code === "ENOENT";
 }
 
-async function observeDurableFileSet(runRoot: string): Promise<
-  | { status: "ok"; snapshot: DurableFileSetSnapshot }
-  | { status: "failed"; reason: "repair_control_snapshot_changed"; message: string }
-> {
+async function observeRepairControlDurableFingerprint(
+  runRoot: string
+): Promise<RepairControlDurableFingerprintResult> {
   const directories: string[] = [];
   const files: DurableFileIdentity[] = [];
   let totalBytes = 0;
@@ -149,7 +153,7 @@ async function observeDurableFileSet(runRoot: string): Promise<
   }
   return {
     status: "ok",
-    snapshot: {
+    fingerprint: {
       directories: directories.sort(),
       files: files.sort((left, right) => left.path.localeCompare(right.path)),
       totalBytes
@@ -227,6 +231,7 @@ export async function confirmRepairControlDurableSnapshot(input: {
   runRoot: string;
   runId: string;
   expected: RepairControlDurableSnapshot;
+  currentFingerprint?: RepairControlDurableFingerprint;
 }): Promise<
   | { status: "ok" }
   | { status: "failed"; reason: "repair_control_snapshot_changed"; message: string }
@@ -237,23 +242,54 @@ export async function confirmRepairControlDurableSnapshot(input: {
     expected: input.expected.repairControl
   });
   if (repairControl.status !== "ok") return repairControl;
-  const current = await observeDurableFileSet(input.runRoot);
+  const current = input.currentFingerprint === undefined
+    ? await observeRepairControlDurableFingerprint(input.runRoot)
+    : { status: "ok" as const, fingerprint: input.currentFingerprint };
   if (current.status !== "ok") return current;
-  return JSON.stringify(input.expected.externalStores) === JSON.stringify(current.snapshot)
+  return JSON.stringify(input.expected.externalStores) === JSON.stringify(current.fingerprint)
     ? { status: "ok" }
     : snapshotChanged("canonical durable files changed after loading");
 }
 
-export async function observeRepairControlDurableSnapshot(input: {
+export function observeRepairControlDurableSnapshot(input: {
+  runRoot: string;
+  fingerprintOnly: true;
+}): Promise<RepairControlDurableFingerprintResult>;
+export function observeRepairControlDurableSnapshot(input: {
   runRoot: string;
   runId: string;
   operationTime?: string;
-}): Promise<RepairControlDurableSnapshotResult> {
+}): Promise<RepairControlDurableSnapshotResult>;
+export function observeRepairControlDurableSnapshot(input: {
+  runRoot: string;
+  runId: string;
+  operationTime?: string;
+  initialFingerprint: RepairControlDurableFingerprint;
+  onStoreLoadBoundary?: (boundary: "after_repairs") => void | Promise<void>;
+}): Promise<RepairControlDurableSnapshotResult>;
+export async function observeRepairControlDurableSnapshot(input:
+  | { runRoot: string; fingerprintOnly: true }
+  | {
+      runRoot: string;
+      runId: string;
+      operationTime?: string;
+      initialFingerprint?: RepairControlDurableFingerprint;
+      onStoreLoadBoundary?: (boundary: "after_repairs") => void | Promise<void>;
+    }
+): Promise<RepairControlDurableSnapshotResult | RepairControlDurableFingerprintResult> {
+  if ("fingerprintOnly" in input) {
+    return observeRepairControlDurableFingerprint(input.runRoot);
+  }
+  const initial = input.initialFingerprint === undefined
+    ? await observeRepairControlDurableFingerprint(input.runRoot)
+    : { status: "ok" as const, fingerprint: input.initialFingerprint };
+  if (initial.status !== "ok") return initial;
   const repairControl = await observeRepairControlLoop(input);
   if (repairControl.status === "failed") return repairControl;
 
   const repairs = await loadStoredRepairRecords(input.runRoot, input.runId);
   if (repairs.status !== "ok") return repairs;
+  await input.onStoreLoadBoundary?.("after_repairs");
   const deliveries = await loadBoundDeliveryRecords(
     input.runRoot,
     input.runId,
@@ -270,8 +306,6 @@ export async function observeRepairControlDurableSnapshot(input: {
     pointerValidation: "metadata"
   });
   if (verification.status !== "ok") return verification;
-  const externalStores = await observeDurableFileSet(input.runRoot);
-  if (externalStores.status !== "ok") return externalStores;
 
   let readiness: RepairControlReadinessResult | null = null;
   const trustedGates = await loadTrustedGates({
@@ -310,7 +344,7 @@ export async function observeRepairControlDurableSnapshot(input: {
       attempts,
       verification,
       trustedGates,
-      externalStores: externalStores.snapshot
+      externalStores: initial.fingerprint
     }
   };
 }

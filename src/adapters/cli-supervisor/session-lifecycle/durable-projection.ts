@@ -169,6 +169,9 @@ export async function buildDurableProcessProjection(input: {
   /** When true, mark durableStateRestored (restore path). Live apply uses false. */
   durableStateRestored: boolean;
   onSnapshotBoundary?: () => void | Promise<void>;
+  onStoreLoadBoundary?: (
+    boundary: "after_checkpoints" | "after_gate" | "after_repairs" | "after_completion"
+  ) => void | Promise<void>;
 }): Promise<
   | { status: "ok"; projection: DurableProcessProjection }
   | {
@@ -178,20 +181,47 @@ export async function buildDurableProcessProjection(input: {
       repairControlReadiness?: RepairControlReadinessSummary;
     }
 > {
+  const initialFingerprint = await observeRepairControlDurableSnapshot({
+    runRoot: input.runRoot,
+    fingerprintOnly: true
+  });
+  if (initialFingerprint.status !== "ok") return initialFingerprint;
+
+  const failureAfterFingerprint = async <Failure extends { status: "failed"; reason: string; message: string }>(
+    failure: Failure
+  ): Promise<Failure | { status: "failed"; reason: "repair_control_snapshot_changed"; message: string }> => {
+    const current = await observeRepairControlDurableSnapshot({
+      runRoot: input.runRoot,
+      fingerprintOnly: true
+    });
+    if (current.status !== "ok") return current;
+    return JSON.stringify(initialFingerprint.fingerprint) === JSON.stringify(current.fingerprint)
+      ? failure
+      : {
+          status: "failed",
+          reason: "repair_control_snapshot_changed",
+          message: "canonical durable files changed after loading"
+        };
+  };
+
   const checkpoints = await loadCheckpointRecordsOrdered(input.runRoot, input.runId);
-  if (checkpoints.status !== "ok") return checkpoints;
+  if (checkpoints.status !== "ok") return failureAfterFingerprint(checkpoints);
+  await input.onStoreLoadBoundary?.("after_checkpoints");
 
   const gate = await loadLatestTrustedGateBinding({
     runRoot: input.runRoot,
     runId: input.runId
   });
-  if (gate.status === "failed") return gate;
+  if (gate.status === "failed") return failureAfterFingerprint(gate);
+  await input.onStoreLoadBoundary?.("after_gate");
 
   const durableSnapshot = await observeRepairControlDurableSnapshot({
     runRoot: input.runRoot,
-    runId: input.runId
+    runId: input.runId,
+    initialFingerprint: initialFingerprint.fingerprint,
+    onStoreLoadBoundary: input.onStoreLoadBoundary
   });
-  if (durableSnapshot.status !== "ok") return durableSnapshot;
+  if (durableSnapshot.status !== "ok") return failureAfterFingerprint(durableSnapshot);
   const {
     repairControl,
     readiness: repairControlReadiness,
@@ -205,14 +235,15 @@ export async function buildDurableProcessProjection(input: {
   } = durableSnapshot.snapshot;
 
   const completionRecordFiles = await loadCompletionClaimRecordFiles(input.runRoot, input.runId);
-  if (completionRecordFiles.status !== "ok") return completionRecordFiles;
+  if (completionRecordFiles.status !== "ok") return failureAfterFingerprint(completionRecordFiles);
+  await input.onStoreLoadBoundary?.("after_completion");
   const completionClaims = await validateCompletionClaimRecords({
     runRoot: input.runRoot,
     runId: input.runId,
     records: completionRecordFiles.records,
     repairControl: repairControl.status === "ok" ? repairControl.snapshot : null
   });
-  if (completionClaims.status !== "ok") return completionClaims;
+  if (completionClaims.status !== "ok") return failureAfterFingerprint(completionClaims);
 
   let currentClaim: LoadedCompletionClaimRecord | null = null;
   if (repairControl.status === "ok" && repairControl.snapshot.state.kind === "completion_candidate") {
@@ -226,21 +257,31 @@ export async function buildDurableProcessProjection(input: {
       }
     });
     if (candidate.status !== "ok") {
-      return { status: "failed", reason: candidate.reason, message: candidate.message };
+      return failureAfterFingerprint({
+        status: "failed",
+        reason: candidate.reason,
+        message: candidate.message
+      });
     }
     const selected = selectCurrentCompletionClaim({
       records: completionClaims.records,
       candidateIdentity: candidate.candidateIdentity
     });
-    if (selected.status !== "ok") return selected;
+    if (selected.status !== "ok") return failureAfterFingerprint(selected);
     currentClaim = selected.record;
   }
 
   await input.onSnapshotBoundary?.();
+  const finalFingerprint = await observeRepairControlDurableSnapshot({
+    runRoot: input.runRoot,
+    fingerprintOnly: true
+  });
+  if (finalFingerprint.status !== "ok") return finalFingerprint;
   const confirmedRepairControl = await confirmRepairControlDurableSnapshot({
     runRoot: input.runRoot,
     runId: input.runId,
-    expected: durableSnapshot.snapshot
+    expected: durableSnapshot.snapshot,
+    currentFingerprint: finalFingerprint.fingerprint
   });
   if (confirmedRepairControl.status !== "ok") return confirmedRepairControl;
 
