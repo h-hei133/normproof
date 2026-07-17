@@ -100,4 +100,6 @@ The internal supervisor runbook owns operator usage. Historical structure detail
 
 Each Supervisor projection builds one canonical durable snapshot. It restores repair-control once,
 loads completion records once, and derives readiness and current completion claim from the same
-restored history. Current-claim selection is pure and performs no file access.
+restored history. Final confirmation covers checkpoint records, the latest trusted Gate binding,
+and the completion-claim directory and record pairs through bounded file identity confirmation
+without another restoration or protocol load. Current-claim selection is pure and performs no file access.

@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const counters = vi.hoisted(() => ({ repairControlObservations: 0, completionScans: 0 }));
+const counters = vi.hoisted(() => ({ repairControlObservations: 0, completionLoads: 0 }));
 
-vi.mock("node:fs/promises", async (importOriginal) => {
-  const original = await importOriginal<typeof import("node:fs/promises")>();
+vi.mock("../../../src/runtime/agent-completion/index.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../../src/runtime/agent-completion/index.js")>();
   return {
     ...original,
-    readdir: async (...args: Parameters<typeof original.readdir>) => {
-      if (String(args[0]).replaceAll("\\", "/").endsWith("/completion-claim")) {
-        counters.completionScans += 1;
-      }
-      return Reflect.apply(original.readdir, original, args);
+    loadCompletionClaimRecordFiles: async (
+      ...args: Parameters<typeof original.loadCompletionClaimRecordFiles>
+    ) => {
+      counters.completionLoads += 1;
+      return original.loadCompletionClaimRecordFiles(...args);
     }
   };
 });
@@ -26,8 +26,11 @@ vi.mock("../../../src/runtime/repair-control/observation.js", async (importOrigi
   };
 });
 
-import { readdir, rm, unlink } from "node:fs/promises";
+import { copyFile, mkdir, readFile, readdir, rm, unlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { buildDurableProcessProjection } from "../../../src/adapters/cli-supervisor/session-lifecycle/durable-projection.js";
+import { AGENT_PROTOCOL_VERSION, type CompletionClaim } from "../../../src/contracts/v2/agent-protocol/index.js";
+import { storeCompletionClaim } from "../../../src/runtime/agent-completion/index.js";
 import { createCompletionCandidateFixture } from "../../runtime/agent-completion/fixture.js";
 
 const roots: string[] = [];
@@ -41,7 +44,7 @@ describe("canonical durable snapshot", () => {
     const fixture = await createCompletionCandidateFixture("run_single_durable_snapshot");
     roots.push(fixture.workspace);
     counters.repairControlObservations = 0;
-    counters.completionScans = 0;
+    counters.completionLoads = 0;
 
     const projection = await buildDurableProcessProjection({
       runRoot: fixture.runRoot,
@@ -51,7 +54,7 @@ describe("canonical durable snapshot", () => {
 
     expect(projection.status).toBe("ok");
     expect(counters.repairControlObservations).toBe(1);
-    expect(counters.completionScans).toBe(1);
+    expect(counters.completionLoads).toBe(1);
   }, 30_000);
 
   it("fails closed when repair control changes after canonical records are loaded", async () => {
@@ -101,5 +104,148 @@ describe("canonical durable snapshot", () => {
       reason: "repair_control_snapshot_changed"
     });
     expect(counters.repairControlObservations).toBe(1);
+  }, 30_000);
+
+  for (const change of ["added", "deleted"] as const) {
+    it(`fails closed when a checkpoint is ${change} after canonical records are loaded`, async () => {
+      const fixture = await createCompletionCandidateFixture(`run_checkpoint_${change}_snapshot`);
+      roots.push(fixture.workspace);
+      const directory = join(fixture.runRoot, "checkpoints");
+      const [checkpointFile] = await readdir(directory);
+      if (checkpointFile === undefined) throw new Error("checkpoint fixture is missing");
+
+      const projection = await buildDurableProcessProjection({
+        runRoot: fixture.runRoot,
+        runId: fixture.runId,
+        durableStateRestored: false,
+        onSnapshotBoundary: async () => {
+          if (change === "added") {
+            await copyFile(join(directory, checkpointFile), join(directory, "checkpoint_added.json"));
+          } else {
+            await unlink(join(directory, checkpointFile));
+          }
+        }
+      });
+
+      expect(projection).toMatchObject({ status: "failed", reason: "repair_control_snapshot_changed" });
+    }, 30_000);
+  }
+
+  it("fails closed when the latest trusted Gate is replaced after canonical records are loaded", async () => {
+    const fixture = await createCompletionCandidateFixture("run_replaced_gate_snapshot");
+    roots.push(fixture.workspace);
+    const gateFile = (await readdir(join(fixture.runRoot, "gate"))).find(
+      (name) => name.endsWith(".json") && !name.endsWith(".meta.json")
+    );
+    if (gateFile === undefined) throw new Error("trusted Gate fixture is missing");
+    const path = join(fixture.runRoot, "gate", gateFile);
+    const original = await readFile(path, "utf8");
+
+    const projection = await buildDurableProcessProjection({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      durableStateRestored: false,
+      onSnapshotBoundary: async () => {
+        await writeFile(path, `${original} `, "utf8");
+      }
+    });
+
+    expect(projection).toMatchObject({ status: "failed", reason: "repair_control_snapshot_changed" });
+  }, 30_000);
+
+  function claim(runId: string): CompletionClaim {
+    return {
+      type: "normproof.completion_claim",
+      version: AGENT_PROTOCOL_VERSION,
+      runId,
+      claimId: "claim_snapshot",
+      summary: "work completed",
+      isProof: false,
+      proofEvidence: false
+    };
+  }
+
+  for (const change of ["added", "deleted", "replaced", "partial"] as const) {
+    it(`fails closed when a completion claim pair is ${change} after canonical records are loaded`, async () => {
+      const fixture = await createCompletionCandidateFixture(`run_completion_${change}_snapshot`);
+      roots.push(fixture.workspace);
+      const stored = await storeCompletionClaim({
+        runRoot: fixture.runRoot,
+        runId: fixture.runId,
+        sessionId: "session_snapshot",
+        claim: claim(fixture.runId),
+        sourceFileHash: "a".repeat(64)
+      });
+      if (stored.status !== "stored") throw new Error(stored.message);
+      const directory = join(fixture.runRoot, "completion-claim");
+      const entries = await readdir(directory);
+      const claimFile = entries.find((name) => name.endsWith(".json") && !name.endsWith(".meta.json"));
+      const metaFile = entries.find((name) => name.endsWith(".meta.json"));
+      if (claimFile === undefined || metaFile === undefined) throw new Error("completion claim fixture is missing");
+
+      const projection = await buildDurableProcessProjection({
+        runRoot: fixture.runRoot,
+        runId: fixture.runId,
+        durableStateRestored: false,
+        onSnapshotBoundary: async () => {
+          if (change === "added") {
+            await copyFile(join(directory, claimFile), join(directory, "completion_claim_added.json"));
+            await copyFile(join(directory, metaFile), join(directory, "completion_claim_added.meta.json"));
+          } else if (change === "deleted") {
+            await unlink(join(directory, claimFile));
+            await unlink(join(directory, metaFile));
+          } else if (change === "replaced") {
+            const original = await readFile(join(directory, claimFile), "utf8");
+            await writeFile(join(directory, claimFile), `${original} `, "utf8");
+          } else {
+            await unlink(join(directory, metaFile));
+          }
+        }
+      });
+
+      expect(projection).toMatchObject({ status: "failed", reason: "repair_control_snapshot_changed" });
+    }, 45_000);
+  }
+
+  it("keeps confirmation file observation bounded for a wider completion directory", async () => {
+    const fixture = await createCompletionCandidateFixture("run_bounded_snapshot_confirmation");
+    roots.push(fixture.workspace);
+    const directory = join(fixture.runRoot, "completion-claim");
+    await mkdir(directory, { recursive: true });
+    await Promise.all(Array.from({ length: 260 }, async (_, index) => {
+      const id = `unbound_${String(index).padStart(3, "0")}`;
+      await writeFile(join(directory, `${id}.json`), "{}\n");
+      await writeFile(join(directory, `${id}.meta.json`), "{}\n");
+    }));
+    let boundaryCalls = 0;
+    const projection = await buildDurableProcessProjection({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      durableStateRestored: false,
+      onSnapshotBoundary: () => { boundaryCalls += 1; }
+    });
+    expect(projection).toMatchObject({
+      status: "failed",
+      reason: "repair_control_snapshot_changed",
+      message: "canonical durable file observation changed or exceeded its bound"
+    });
+    expect(boundaryCalls).toBe(0);
+  }, 30_000);
+
+  it("keeps confirmation directory observation bounded", async () => {
+    const fixture = await createCompletionCandidateFixture("run_bounded_snapshot_directories");
+    roots.push(fixture.workspace);
+    const nested = Array.from({ length: 17 }, (_, index) => `nested_${index}`).join("/");
+    await mkdir(join(fixture.runRoot, "completion-claim", nested), { recursive: true });
+    const projection = await buildDurableProcessProjection({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      durableStateRestored: false
+    });
+    expect(projection).toMatchObject({
+      status: "failed",
+      reason: "repair_control_snapshot_changed",
+      message: "canonical durable file observation changed or exceeded its bound"
+    });
   }, 30_000);
 });

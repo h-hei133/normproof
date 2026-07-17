@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { lstat, readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
 import { loadBoundDeliveryRecords } from "../../agent-delivery/index.js";
 import {
   loadBoundReconciliationAttempts,
@@ -17,9 +20,38 @@ import {
   type RepairControlReadinessRecordSnapshot
 } from "./derive.js";
 import type { RepairControlReadinessResult } from "./index.js";
+import { assertPhysicalPathContained, resolveContainedRecordPath } from "../../run-records/record-paths.js";
 
 type RestoredObservation = Extract<RepairControlObservationResult, { status: "ok" }>;
 type AbsentObservation = Extract<RepairControlObservationResult, { status: "absent" }>;
+
+const DURABLE_STORE_DIRECTORIES = [
+  "checkpoints",
+  "gate",
+  "completion-claim",
+  "repair",
+  "delivery",
+  "repair-result",
+  "reconciliation",
+  "verification"
+] as const;
+const MAX_DURABLE_CONFIRMATION_FILES = 512;
+const MAX_DURABLE_CONFIRMATION_DIRECTORIES = 256;
+const MAX_DURABLE_CONFIRMATION_DEPTH = 16;
+const MAX_DURABLE_CONFIRMATION_BYTES = 64 * 1024 * 1024;
+
+type DurableFileIdentity = {
+  path: string;
+  identity: string;
+  size: number;
+  hash: string;
+};
+
+type DurableFileSetSnapshot = {
+  directories: string[];
+  files: DurableFileIdentity[];
+  totalBytes: number;
+};
 
 export type RepairControlDurableSnapshot = {
   repairControl: RestoredObservation | AbsentObservation;
@@ -31,6 +63,7 @@ export type RepairControlDurableSnapshot = {
   attempts: Extract<Awaited<ReturnType<typeof loadBoundReconciliationAttempts>>, { status: "ok" }>;
   verification: Extract<Awaited<ReturnType<typeof loadStoredVerificationResults>>, { status: "ok" }>;
   trustedGates: Map<string, Awaited<ReturnType<typeof deriveTrustedGateDecision>>>;
+  externalStores: DurableFileSetSnapshot;
 };
 
 export type RepairControlDurableSnapshotResult =
@@ -43,6 +76,85 @@ function snapshotChanged(message: string): {
   message: string;
 } {
   return { status: "failed", reason: "repair_control_snapshot_changed", message };
+}
+
+function missingFileError(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error
+    && (error as { code?: unknown }).code === "ENOENT";
+}
+
+async function observeDurableFileSet(runRoot: string): Promise<
+  | { status: "ok"; snapshot: DurableFileSetSnapshot }
+  | { status: "failed"; reason: "repair_control_snapshot_changed"; message: string }
+> {
+  const directories: string[] = [];
+  const files: DurableFileIdentity[] = [];
+  let totalBytes = 0;
+
+  const visit = async (absoluteDirectory: string, relativeDirectory: string): Promise<boolean> => {
+    if (
+      directories.length >= MAX_DURABLE_CONFIRMATION_DIRECTORIES
+      || relativeDirectory.split("/").length > MAX_DURABLE_CONFIRMATION_DEPTH
+    ) return false;
+    let entries;
+    try {
+      await assertPhysicalPathContained(runRoot, absoluteDirectory);
+      entries = await readdir(absoluteDirectory, { withFileTypes: true });
+    } catch (error) {
+      if (missingFileError(error)) return true;
+      return false;
+    }
+    directories.push(relativeDirectory);
+    for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
+      const relativePath = join(relativeDirectory, entry.name).replaceAll("\\", "/");
+      const absolutePath = resolveContainedRecordPath(runRoot, ...relativePath.split("/"));
+      if (entry.isDirectory()) {
+        if (!await visit(absolutePath, relativePath)) return false;
+        continue;
+      }
+      if (!entry.isFile() || files.length >= MAX_DURABLE_CONFIRMATION_FILES) return false;
+      try {
+        await assertPhysicalPathContained(runRoot, absolutePath);
+        const before = await lstat(absolutePath, { bigint: true });
+        if (!before.isFile()) return false;
+        const bytes = await readFile(absolutePath);
+        const after = await lstat(absolutePath, { bigint: true });
+        if (
+          before.dev !== after.dev
+          || before.ino !== after.ino
+          || before.size !== after.size
+          || before.mtimeNs !== after.mtimeNs
+          || before.ctimeNs !== after.ctimeNs
+        ) return false;
+        totalBytes += bytes.byteLength;
+        if (totalBytes > MAX_DURABLE_CONFIRMATION_BYTES) return false;
+        files.push({
+          path: relativePath,
+          identity: `${before.dev}:${before.ino}`,
+          size: bytes.byteLength,
+          hash: createHash("sha256").update(bytes).digest("hex")
+        });
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  for (const name of DURABLE_STORE_DIRECTORIES) {
+    const directory = resolveContainedRecordPath(runRoot, name);
+    if (!await visit(directory, name)) {
+      return snapshotChanged("canonical durable file observation changed or exceeded its bound");
+    }
+  }
+  return {
+    status: "ok",
+    snapshot: {
+      directories: directories.sort(),
+      files: files.sort((left, right) => left.path.localeCompare(right.path)),
+      totalBytes
+    }
+  };
 }
 
 function deliveryObservationOptions(
@@ -111,22 +223,6 @@ async function loadTrustedGates(input: {
   return trustedGates;
 }
 
-function sameLoadedRecords(
-  expected: RepairControlDurableSnapshot,
-  current: RepairControlDurableSnapshot
-): boolean {
-  const comparable = (snapshot: RepairControlDurableSnapshot) => ({
-    repairs: snapshot.repairs,
-    deliveries: snapshot.deliveries,
-    repairResults: snapshot.repairResults,
-    reconciliations: snapshot.reconciliations,
-    attempts: snapshot.attempts,
-    verification: snapshot.verification,
-    trustedGates: [...snapshot.trustedGates.entries()]
-  });
-  return JSON.stringify(comparable(expected)) === JSON.stringify(comparable(current));
-}
-
 export async function confirmRepairControlDurableSnapshot(input: {
   runRoot: string;
   runId: string;
@@ -141,45 +237,11 @@ export async function confirmRepairControlDurableSnapshot(input: {
     expected: input.expected.repairControl
   });
   if (repairControl.status !== "ok") return repairControl;
-
-  const repairs = await loadStoredRepairRecords(input.runRoot, input.runId);
-  if (repairs.status !== "ok") return snapshotChanged("canonical repair records changed after loading");
-  const deliveries = await loadBoundDeliveryRecords(
-    input.runRoot,
-    input.runId,
-    deliveryObservationOptions(input.expected.repairControl)
-  );
-  if (deliveries.status !== "ok") return snapshotChanged("canonical delivery records changed after loading");
-  const repairResults = await loadBoundRepairResultRecords(input.runRoot, input.runId);
-  if (repairResults.status !== "ok") return snapshotChanged("canonical repair result records changed after loading");
-  const reconciliations = await loadBoundReconciliationRecords(input.runRoot, input.runId);
-  if (reconciliations.status !== "ok") return snapshotChanged("canonical reconciliation records changed after loading");
-  const attempts = await loadBoundReconciliationAttempts(input.runRoot, input.runId);
-  if (attempts.status !== "ok") return snapshotChanged("canonical reconciliation attempts changed after loading");
-  const verification = await loadStoredVerificationResults(input.runRoot, input.runId, {
-    pointerValidation: "metadata"
-  });
-  if (verification.status !== "ok") return snapshotChanged("canonical verification records changed after loading");
-  const trustedGates = await loadTrustedGates({
-    runRoot: input.runRoot,
-    runId: input.runId,
-    repairControl: input.expected.repairControl,
-    reconciliations
-  });
-  const current: RepairControlDurableSnapshot = {
-    repairControl: input.expected.repairControl,
-    readiness: input.expected.readiness,
-    repairs,
-    deliveries,
-    repairResults,
-    reconciliations,
-    attempts,
-    verification,
-    trustedGates
-  };
-  return sameLoadedRecords(input.expected, current)
+  const current = await observeDurableFileSet(input.runRoot);
+  if (current.status !== "ok") return current;
+  return JSON.stringify(input.expected.externalStores) === JSON.stringify(current.snapshot)
     ? { status: "ok" }
-    : snapshotChanged("canonical process records changed after loading");
+    : snapshotChanged("canonical durable files changed after loading");
 }
 
 export async function observeRepairControlDurableSnapshot(input: {
@@ -208,6 +270,8 @@ export async function observeRepairControlDurableSnapshot(input: {
     pointerValidation: "metadata"
   });
   if (verification.status !== "ok") return verification;
+  const externalStores = await observeDurableFileSet(input.runRoot);
+  if (externalStores.status !== "ok") return externalStores;
 
   let readiness: RepairControlReadinessResult | null = null;
   const trustedGates = await loadTrustedGates({
@@ -245,7 +309,8 @@ export async function observeRepairControlDurableSnapshot(input: {
       reconciliations,
       attempts,
       verification,
-      trustedGates
+      trustedGates,
+      externalStores: externalStores.snapshot
     }
   };
 }

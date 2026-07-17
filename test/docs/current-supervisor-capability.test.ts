@@ -48,7 +48,9 @@ describe("current Supervisor capability consistency", () => {
       expect(text).toContain("run-mutation finalization");
       expect(text).toContain("canonical durable snapshot");
       expect(text).toMatch(/readiness and current completion\s+claim/);
-      expect(text).not.toMatch(/\bintents are not executed\b/i);
+      expect(text).toMatch(/checkpoint\s+records,\s+the\s+latest\s+trusted\s+Gate\s+binding,\s+and\s+the\s+completion-claim\s+directory\s+and\s+record\s+pairs/);
+      expect(text).toMatch(/bounded file identity\s+confirmation/);
+      expect(text).not.toMatch(/\bintents\s+are\s+not\s+executed\b/i);
     }
 
     expect(docs.runbook).toContain(

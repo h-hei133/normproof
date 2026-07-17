@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { readFile } from "node:fs/promises";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   executeControlAction,
   type ControlActionResult
@@ -80,5 +81,19 @@ describe("supervisor control action result", () => {
   it("exposes a closed operation discriminant", () => {
     const result = { operation: "exit", output: "completed" } satisfies ControlActionResult;
     expect(result.operation).toBe("exit");
+  });
+
+  it("keeps status and exit output completed-only", async () => {
+    expectTypeOf<Extract<ControlActionResult, { operation: "status" }>["output"]>()
+      .toEqualTypeOf<"completed">();
+    expectTypeOf<Extract<ControlActionResult, { operation: "exit" }>["output"]>()
+      .toEqualTypeOf<"completed">();
+    expectTypeOf<Extract<ControlActionResult, { operation: "verify"; verificationConfigured: false }>["output"]>()
+      .toEqualTypeOf<"completed">();
+    expectTypeOf<Extract<ControlActionResult, { operation: "gate"; verificationConfigured: false }>["output"]>()
+      .toEqualTypeOf<"completed">();
+    const source = await readFile("src/adapters/cli-supervisor/control-actions.ts", "utf8");
+    expect(source).toContain('{ operation: "status"; output: "completed" }');
+    expect(source).toContain('{ operation: "exit"; output: "completed" }');
   });
 });

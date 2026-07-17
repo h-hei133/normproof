@@ -53,6 +53,8 @@ execute intents by itself; typed Supervisor controls may execute one exact inten
 as non-proof process state. Each projection builds one canonical durable snapshot: it restores
 repair-control once, loads completion records once, and derives readiness and current completion
 claim from the same restored history. Current-claim selection is pure and performs no file access.
+Final confirmation covers checkpoint records, the latest trusted Gate binding, and the completion-claim
+directory and record pairs through bounded file identity confirmation without another restoration or protocol load.
 Status uses read-only durable projection refresh. Run-mutating controls use run-mutation
 finalization and rebuild the canonical durable projection once.
 

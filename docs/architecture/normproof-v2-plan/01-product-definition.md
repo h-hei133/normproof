@@ -69,7 +69,9 @@ execute one exact intent through `/np execute`. Restoration validates repair-res
 reconciliation, and completion-claim records as non-proof process state. Each projection builds one
 canonical durable snapshot: it restores repair-control once, loads completion records once, and
 derives readiness and current completion claim from the same restored history. Current-claim
-selection is pure and performs no file access. Status uses read-only durable projection refresh,
+selection is pure and performs no file access. Final confirmation covers checkpoint records, the latest trusted Gate
+binding, and the completion-claim directory and record pairs through bounded file identity
+confirmation without another restoration or protocol load. Status uses read-only durable projection refresh,
 while run-mutating controls use run-mutation finalization and rebuild the canonical durable
 projection once.
 

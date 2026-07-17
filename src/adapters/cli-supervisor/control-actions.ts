@@ -85,17 +85,17 @@ type ManualRepairControlActionResult = {
 }[RepairControlOperation];
 
 export type ControlActionResult =
-  | { operation: "status"; output: "completed" | "missing" }
+  | { operation: "status"; output: "completed" }
   | ({ operation: "checkpoint" } & (
       | { output: "completed"; result: CreateStoredCheckpointResult }
       | { output: "missing" }
     ))
-  | { operation: "verify"; verificationConfigured: false; output: "completed" | "missing" }
+  | { operation: "verify"; verificationConfigured: false; output: "completed" }
   | ({ operation: "verify"; verificationConfigured: true } & (
       | { output: "completed"; result: RunVerificationResult }
       | { output: "missing" }
     ))
-  | { operation: "gate"; verificationConfigured: false; output: "completed" | "missing" }
+  | { operation: "gate"; verificationConfigured: false; output: "completed" }
   | ({ operation: "gate"; verificationConfigured: true } & (
       | { output: "completed"; result: StoreGateResultResult }
       | { output: "missing" }
@@ -129,7 +129,7 @@ export type ControlActionResult =
       | { output: "completed"; result: RepairControlDriverExecution }
       | { output: "missing" }
     ))
-  | { operation: "exit"; output: "completed" | "missing" };
+  | { operation: "exit"; output: "completed" };
 
 export async function executeControlAction(
   session: SupervisorSession,

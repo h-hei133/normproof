@@ -55,7 +55,7 @@ The supervisor owns only the direct child and uses a line-oriented, pipe-based i
 terminal/PTY behavior and detached workspace-mutating descendants are unsupported.
 
 The repair-control runtime does not execute intents by itself. Typed Supervisor controls may execute one exact intent through `/np execute`; `/np run` coordinates only the existing bounded operations and generation commits.
-Restoration validates repair-result, reconciliation, and completion-claim records as non-proof process state. Each projection builds one canonical durable snapshot: it restores repair-control once, loads completion records once, and derives readiness and current completion claim from the same restored history. Current-claim selection is pure and performs no file access. `/np status` uses read-only durable projection refresh.
+Restoration validates repair-result, reconciliation, and completion-claim records as non-proof process state. Each projection builds one canonical durable snapshot: it restores repair-control once, loads completion records once, and derives readiness and current completion claim from the same restored history. Final confirmation covers checkpoint records, the latest trusted Gate binding, and the completion-claim directory and record pairs through bounded file identity confirmation without another restoration or protocol load. Current-claim selection is pure and performs no file access. `/np status` uses read-only durable projection refresh.
 Run-mutating controls use run-mutation finalization, which preserves approved live safety state and rebuilds the canonical durable projection once.
 
 ## Supervisor process records
@@ -130,8 +130,7 @@ durable validation outcomes, emits action intents from a pure transition functio
 append-only transition history by replay against an explicit committed head. Restoration rejects
 truncated suffixes, unreferenced rounds, counter rollback, and state, event, or intent identities
 that do not match canonical round records. Canonical Gate identity remains distinct from semantic
-Gate equivalence and substantive progress; workspace churn alone is not progress. Intents are not
-executed. Accumulated counters are monotonic and reconciliation accounting uses explicit deltas.
+Gate equivalence and substantive progress; workspace churn alone is not progress. Accumulated counters are monotonic and reconciliation accounting uses explicit deltas.
 Each retained state is reachable from initialization; before-delivery approval advances once into
 delivery-ready state, so another approval cannot emit a duplicate send intent. The manual workflow
 still stops without creating or sending another repair packet. Runtime-owned high-level start,
