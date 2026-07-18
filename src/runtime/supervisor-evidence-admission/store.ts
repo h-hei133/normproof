@@ -4,22 +4,22 @@ import {
   validateSupervisorAdmissionBinding,
   validateSupervisorAdmissionEligibility,
   validateSupervisorAdmissionRecord,
-  supervisorAdmissionRecordId,
+  validateSupervisorAdmissionSource,
   type SupervisorAdmissionBinding,
   type SupervisorAdmissionEligibility,
-  type SupervisorAdmissionRecord
+  type SupervisorAdmissionRecord,
+  type SupervisorAdmissionSource
 } from "../../contracts/v2/supervisor-admission/index.js";
 import {
   evidenceAdmissionPolicyFingerprint,
   validateEvidenceAdmissionAudit,
   validateEvidenceAdmissionAttempt,
-  validateEvidenceAdmissionOutputPair,
   validateEvidenceAdmissionResult,
   type EvidenceAdmissionAudit,
   type EvidenceAdmissionAttempt,
   type EvidenceAdmissionResult
 } from "../../contracts/proof/evidence-admission/index.js";
-import { supervisorAdmissionPolicy } from "./index.js";
+import { replaySupervisorAdmission, supervisorAdmissionPolicy } from "./index.js";
 import {
   readContainedValidatedJsonFile,
   writeContainedJsonFileExclusive
@@ -29,7 +29,16 @@ import { assertPhysicalPathContained } from "../run-records/record-paths.js";
 const STORE = "supervisor-evidence-admissions";
 const MAX_RECORDS = 128;
 const MAX_COMPONENT_BYTES = 1024 * 1024;
-const FILES = ["eligibility.json", "attempt.json", "result.json", "audit.json", "binding.json"] as const;
+const FILES = [
+  "source.json",
+  "eligibility.json",
+  "attempt.json",
+  "result.json",
+  "audit.json",
+  "binding.json"
+] as const;
+
+type Failure = { status: "failed"; reason: string; message: string };
 
 function root(runRoot: string): string {
   return resolve(runRoot, STORE);
@@ -40,15 +49,45 @@ function missing(error: unknown): boolean {
     && (error as { code?: unknown }).code === "ENOENT";
 }
 
-function failed(reason: string, message: string): { status: "failed"; reason: string; message: string } {
+function failed(reason: string, message: string): Failure {
   return { status: "failed", reason, message };
 }
 
-async function loadRecord(runRoot: string, attemptId: string): Promise<
+async function readCanonical<T>(input: {
+  runRoot: string;
+  directory: string;
+  name: typeof FILES[number];
+  validator: (value: unknown) => T;
+}): Promise<{ status: "ok"; value: T } | { status: "invalid"; message: string }> {
+  const path = join(input.directory, input.name);
+  try {
+    await assertPhysicalPathContained(input.runRoot, path);
+    const inspected = await lstat(path);
+    if (!inspected.isFile() || inspected.size > MAX_COMPONENT_BYTES) {
+      return { status: "invalid", message: "record component exceeds its bound" };
+    }
+  } catch {
+    return { status: "invalid", message: "record component is unreadable" };
+  }
+  const loaded = await readContainedValidatedJsonFile(input.runRoot, path, input.validator);
+  if (loaded.status !== "ok") {
+    return { status: "invalid", message: loaded.status === "missing" ? "record component is missing" : loaded.message };
+  }
+  try {
+    const text = await readFile(path, "utf8");
+    return text === `${JSON.stringify(loaded.value, null, 2)}\n`
+      ? loaded
+      : { status: "invalid", message: "record component is not canonical JSON" };
+  } catch {
+    return { status: "invalid", message: "record component is unreadable" };
+  }
+}
+
+async function loadRecord(runRoot: string, recordId: string): Promise<
   | { status: "ok"; record: SupervisorAdmissionRecord }
-  | { status: "failed"; reason: string; message: string }
+  | Failure
 > {
-  const directory = join(root(runRoot), attemptId);
+  const directory = join(root(runRoot), recordId);
   let entries;
   try {
     await assertPhysicalPathContained(runRoot, directory);
@@ -62,54 +101,34 @@ async function loadRecord(runRoot: string, attemptId: string): Promise<
       || entries.some((entry) => !entry.isFile() || !FILES.includes(entry.name as typeof FILES[number]))) {
     return failed("supervisor_admission_partial", "Supervisor admission record directory is partial or contains unknown files");
   }
-  const read = async <T>(name: typeof FILES[number], validator: (value: unknown) => T) => {
-    const path = join(directory, name);
-    try {
-      await assertPhysicalPathContained(runRoot, path);
-      const inspected = await lstat(path);
-      if (!inspected.isFile() || inspected.size > MAX_COMPONENT_BYTES) {
-        return { status: "invalid" as const, message: "record component exceeds its bound" };
-      }
-    } catch {
-      return { status: "invalid" as const, message: "record component is unreadable" };
-    }
-    const loaded = await readContainedValidatedJsonFile(runRoot, path, validator);
-    if (loaded.status !== "ok") return loaded;
-    try {
-      const text = await readFile(path, "utf8");
-      return text === `${JSON.stringify(loaded.value, null, 2)}\n`
-        ? loaded
-        : { status: "invalid" as const, message: "record component is not canonical JSON" };
-    } catch {
-      return { status: "invalid" as const, message: "record component is unreadable" };
-    }
-  };
-  const eligibility = await read("eligibility.json", validateSupervisorAdmissionEligibility);
-  const attempt = await read("attempt.json", validateEvidenceAdmissionAttempt);
-  const result = await read("result.json", validateEvidenceAdmissionResult);
-  const audit = await read("audit.json", validateEvidenceAdmissionAudit);
-  const binding = await read("binding.json", validateSupervisorAdmissionBinding);
-  if ([eligibility, attempt, result, audit, binding].some((value) => value.status !== "ok")) {
+  const source = await readCanonical({ runRoot, directory, name: "source.json", validator: validateSupervisorAdmissionSource });
+  const eligibility = await readCanonical({
+    runRoot,
+    directory,
+    name: "eligibility.json",
+    validator: validateSupervisorAdmissionEligibility
+  });
+  const attempt = await readCanonical({ runRoot, directory, name: "attempt.json", validator: validateEvidenceAdmissionAttempt });
+  const result = await readCanonical({ runRoot, directory, name: "result.json", validator: validateEvidenceAdmissionResult });
+  const audit = await readCanonical({ runRoot, directory, name: "audit.json", validator: validateEvidenceAdmissionAudit });
+  const binding = await readCanonical({
+    runRoot,
+    directory,
+    name: "binding.json",
+    validator: validateSupervisorAdmissionBinding
+  });
+  if ([source, eligibility, attempt, result, audit, binding].some((value) => value.status !== "ok")) {
     return failed("supervisor_admission_invalid", "Supervisor admission record contains an invalid component");
   }
   try {
-    const output = validateEvidenceAdmissionOutputPair(
-      (attempt as { status: "ok"; value: EvidenceAdmissionAttempt }).value,
-      (result as { status: "ok"; value: EvidenceAdmissionResult }).value,
-      (audit as { status: "ok"; value: EvidenceAdmissionAudit }).value
-    );
-    if (output.attempt.policyFingerprint !== evidenceAdmissionPolicyFingerprint(supervisorAdmissionPolicy())) {
-      return failed("supervisor_admission_policy_mismatch", "Supervisor admission record uses a different policy");
-    }
-    if (output.attempt.attemptId !== attemptId) {
-      return failed("supervisor_admission_ambiguous", "Supervisor admission directory does not match its attempt");
-    }
+    const replayed = replaySupervisorAdmission((source as { status: "ok"; value: SupervisorAdmissionSource }).value);
     const record = validateSupervisorAdmissionRecord({
-      recordId: supervisorAdmissionRecordId(output.attempt.attemptId),
+      recordId,
+      source: (source as { status: "ok"; value: SupervisorAdmissionSource }).value,
       eligibility: (eligibility as { status: "ok"; value: SupervisorAdmissionEligibility }).value,
-      attempt: output.attempt,
-      result: output.result,
-      audit: output.audit,
+      attempt: (attempt as { status: "ok"; value: EvidenceAdmissionAttempt }).value,
+      result: (result as { status: "ok"; value: EvidenceAdmissionResult }).value,
+      audit: (audit as { status: "ok"; value: EvidenceAdmissionAudit }).value,
       binding: (binding as { status: "ok"; value: SupervisorAdmissionBinding }).value,
       proofEvidence: false,
       proofTruth: false,
@@ -120,20 +139,24 @@ async function loadRecord(runRoot: string, attemptId: string): Promise<
       canWriteLedger: false,
       canPublishArtifacts: false,
       canEnforcePolicy: false
-    });
+    }, replayed);
+    if (record.recordId !== recordId) {
+      return failed("supervisor_admission_ambiguous", "Supervisor admission directory does not match its record");
+    }
     return { status: "ok", record };
   } catch {
-    return failed("supervisor_admission_invalid", "Supervisor admission record failed semantic validation");
+    return failed("supervisor_admission_invalid", "Supervisor admission record failed canonical replay");
   }
 }
 
 export type LoadSupervisorAdmissionRecordsResult =
   | { status: "ok"; records: SupervisorAdmissionRecord[] }
-  | { status: "failed"; reason: string; message: string };
+  | Failure;
 
 export async function loadSupervisorAdmissionRecords(
   runRoot: string,
-  expectedRunId: string
+  expectedRunId: string,
+  ignoredPendingRecordId?: string
 ): Promise<LoadSupervisorAdmissionRecordsResult> {
   const directory = root(runRoot);
   let entries;
@@ -144,13 +167,19 @@ export async function loadSupervisorAdmissionRecords(
     if (missing(error)) return { status: "ok", records: [] };
     return failed("supervisor_admission_invalid", "Supervisor admission store is unreadable");
   }
-  if (entries.length > MAX_RECORDS || entries.some((entry) => !entry.isDirectory())) {
+  const ignoredPendingName = ignoredPendingRecordId === undefined
+    ? null
+    : `.${ignoredPendingRecordId}.pending`;
+  const visibleEntries = entries.filter((entry) =>
+    !(entry.isDirectory() && entry.name === ignoredPendingName)
+  );
+  if (visibleEntries.length > MAX_RECORDS || visibleEntries.some((entry) => !entry.isDirectory())) {
     return failed("supervisor_admission_ambiguous", "Supervisor admission store contains an invalid record set");
   }
   const records: SupervisorAdmissionRecord[] = [];
-  for (const entry of [...entries].sort((a, b) => a.name.localeCompare(b.name))) {
-    if (!/^evidence_admission_attempt_[a-f0-9]{64}$/.test(entry.name)) {
-      return failed("supervisor_admission_ambiguous", "Supervisor admission store contains an invalid attempt directory");
+  for (const entry of [...visibleEntries].sort((left, right) => left.name.localeCompare(right.name))) {
+    if (!/^supervisor_admission_[a-f0-9]{64}$/.test(entry.name)) {
+      return failed("supervisor_admission_ambiguous", "Supervisor admission store contains an invalid record directory");
     }
     const loaded = await loadRecord(runRoot, entry.name);
     if (loaded.status !== "ok") return loaded;
@@ -162,76 +191,119 @@ export async function loadSupervisorAdmissionRecords(
   return { status: "ok", records };
 }
 
+export function selectCurrentSupervisorAdmission(
+  records: readonly SupervisorAdmissionRecord[],
+  source: SupervisorAdmissionSource
+): { status: "ok"; record: SupervisorAdmissionRecord | null; historicalRecordCount: number } | Failure {
+  const matching = records.filter((record) =>
+    record.source.sourceId === source.sourceId
+      && JSON.stringify(record.source.confirmedWorkspaceRevision)
+        === JSON.stringify(source.confirmedWorkspaceRevision)
+  );
+  if (matching.length > 1) {
+    return failed("supervisor_admission_duplicate_current", "multiple Supervisor admissions claim the current source");
+  }
+  return {
+    status: "ok",
+    record: matching[0] ?? null,
+    historicalRecordCount: records.length - matching.length
+  };
+}
+
 export async function storeSupervisorAdmissionRecord(input: {
   runRoot: string;
-  eligibility: SupervisorAdmissionEligibility;
-  attempt: EvidenceAdmissionAttempt;
-  result: EvidenceAdmissionResult;
-  audit: EvidenceAdmissionAudit;
-  binding: SupervisorAdmissionBinding;
+  source: SupervisorAdmissionSource;
+  eligibility?: SupervisorAdmissionEligibility;
+  attempt?: EvidenceAdmissionAttempt;
+  result?: EvidenceAdmissionResult;
+  audit?: EvidenceAdmissionAudit;
+  binding?: SupervisorAdmissionBinding;
+  beforePublish?: (recordId: string) => Promise<{ status: "ok" } | Failure>;
 }): Promise<
   | { status: "ok"; reused: boolean; record: SupervisorAdmissionRecord; path: string }
-  | { status: "failed"; reason: string; message: string }
+  | Failure
 > {
-  const output = validateEvidenceAdmissionOutputPair(input.attempt, input.result, input.audit);
-  if (output.attempt.policyFingerprint !== evidenceAdmissionPolicyFingerprint(supervisorAdmissionPolicy())) {
+  if (input.attempt !== undefined
+      && input.attempt.policyFingerprint !== evidenceAdmissionPolicyFingerprint(supervisorAdmissionPolicy())) {
     return failed("supervisor_admission_policy_mismatch", "Supervisor admission uses a different policy");
   }
-  const record = validateSupervisorAdmissionRecord({
-    recordId: supervisorAdmissionRecordId(output.attempt.attemptId),
-    eligibility: input.eligibility,
-    attempt: output.attempt,
-    result: output.result,
-    audit: output.audit,
-    binding: input.binding,
-    proofEvidence: false,
-    proofTruth: false,
-    canMutateRunInputs: false,
-    canEvaluateProof: false,
-    canCloseObligations: false,
-    canWriteVerdict: false,
-    canWriteLedger: false,
-    canPublishArtifacts: false,
-    canEnforcePolicy: false
-  });
-  if ([record.eligibility, record.attempt, record.result, record.audit, record.binding].some(
+  let replayed: SupervisorAdmissionRecord;
+  try {
+    replayed = replaySupervisorAdmission(input.source);
+    const supplied = [input.eligibility, input.attempt, input.result, input.audit, input.binding];
+    if (supplied.some((component) => component !== undefined)) {
+      if (supplied.some((component) => component === undefined)) {
+        return failed("supervisor_admission_source_mismatch", "Supervisor admission output pair is incomplete");
+      }
+      validateSupervisorAdmissionRecord({
+        ...replayed,
+        eligibility: input.eligibility,
+        attempt: input.attempt,
+        result: input.result,
+        audit: input.audit,
+        binding: input.binding
+      }, replayed);
+    }
+  } catch {
+    return failed("supervisor_admission_source_mismatch", "Supervisor admission output does not match canonical source replay");
+  }
+  const components = [
+    replayed.source,
+    replayed.eligibility,
+    replayed.attempt,
+    replayed.result,
+    replayed.audit,
+    replayed.binding
+  ];
+  if (components.some(
     (component) => Buffer.byteLength(`${JSON.stringify(component, null, 2)}\n`, "utf8") > MAX_COMPONENT_BYTES
   )) {
     return failed("supervisor_admission_component_too_large", "Supervisor admission component exceeds its bound");
   }
-  const directory = join(root(input.runRoot), output.attempt.attemptId);
-  const existing = await loadRecord(input.runRoot, output.attempt.attemptId);
+  const directory = join(root(input.runRoot), replayed.recordId);
+  const existing = await loadRecord(input.runRoot, replayed.recordId);
   if (existing.status === "ok") {
-    return JSON.stringify(existing.record) === JSON.stringify(record)
+    return JSON.stringify(existing.record) === JSON.stringify(replayed)
       ? { status: "ok", reused: true, record: existing.record, path: directory }
       : failed("supervisor_admission_conflict", "a different Supervisor admission record already exists");
   }
   if (existing.reason !== "supervisor_admission_missing") return existing;
-  const stagingDirectory = join(root(input.runRoot), `.${output.attempt.attemptId}.pending`);
+  const stagingDirectory = join(root(input.runRoot), `.${replayed.recordId}.pending`);
+  let publicationStarted = false;
   try {
     await assertPhysicalPathContained(input.runRoot, root(input.runRoot));
     await mkdir(root(input.runRoot), { recursive: true });
     await assertPhysicalPathContained(input.runRoot, stagingDirectory);
     await mkdir(stagingDirectory);
-    await writeContainedJsonFileExclusive(input.runRoot, join(stagingDirectory, "eligibility.json"), record.eligibility);
-    await writeContainedJsonFileExclusive(input.runRoot, join(stagingDirectory, "attempt.json"), record.attempt);
-    await writeContainedJsonFileExclusive(input.runRoot, join(stagingDirectory, "result.json"), record.result);
-    await writeContainedJsonFileExclusive(input.runRoot, join(stagingDirectory, "audit.json"), record.audit);
-    await writeContainedJsonFileExclusive(input.runRoot, join(stagingDirectory, "binding.json"), record.binding);
+    await writeContainedJsonFileExclusive(input.runRoot, join(stagingDirectory, "source.json"), replayed.source);
+    await writeContainedJsonFileExclusive(input.runRoot, join(stagingDirectory, "eligibility.json"), replayed.eligibility);
+    await writeContainedJsonFileExclusive(input.runRoot, join(stagingDirectory, "attempt.json"), replayed.attempt);
+    await writeContainedJsonFileExclusive(input.runRoot, join(stagingDirectory, "result.json"), replayed.result);
+    await writeContainedJsonFileExclusive(input.runRoot, join(stagingDirectory, "audit.json"), replayed.audit);
+    await writeContainedJsonFileExclusive(input.runRoot, join(stagingDirectory, "binding.json"), replayed.binding);
+    const beforePublish = await input.beforePublish?.(replayed.recordId) ?? { status: "ok" as const };
+    if (beforePublish.status !== "ok") {
+      await rm(stagingDirectory, { recursive: true, force: true });
+      return beforePublish;
+    }
+    publicationStarted = true;
     await rename(stagingDirectory, directory);
   } catch {
     await rm(stagingDirectory, { recursive: true, force: true });
-    return failed("supervisor_admission_write_failed", "Supervisor admission record could not be stored completely");
+    return publicationStarted
+      ? failed("supervisor_admission_write_unknown", "Supervisor admission publication outcome is unknown")
+      : failed("supervisor_admission_write_failed", "Supervisor admission record could not be staged completely");
   }
-  const confirmed = await loadRecord(input.runRoot, output.attempt.attemptId);
+  const confirmed = await loadRecord(input.runRoot, replayed.recordId);
   if (confirmed.status !== "ok") return confirmed;
-  return JSON.stringify(confirmed.record) === JSON.stringify(record)
+  return JSON.stringify(confirmed.record) === JSON.stringify(replayed)
     ? { status: "ok", reused: false, record: confirmed.record, path: directory }
-    : failed("supervisor_admission_write_failed", "Supervisor admission record could not be confirmed");
+    : failed("supervisor_admission_write_unknown", "Supervisor admission record could not be confirmed");
 }
 
 export type SupervisorAdmissionStatusSummary = {
   admissionPresent: boolean;
+  historicalRecordCount: number;
   attemptId: string | null;
   eligibility: "eligible" | "ineligible" | null;
   decision: "admitted" | "partial" | "rejected" | "ineligible" | null;
@@ -242,11 +314,12 @@ export type SupervisorAdmissionStatusSummary = {
 };
 
 export function supervisorAdmissionStatusSummary(
-  records: readonly SupervisorAdmissionRecord[]
+  record: SupervisorAdmissionRecord | null,
+  historicalRecordCount = 0
 ): SupervisorAdmissionStatusSummary {
-  const record = records.at(-1);
   return {
-    admissionPresent: record !== undefined,
+    admissionPresent: record !== null,
+    historicalRecordCount,
     attemptId: record?.attempt.attemptId ?? null,
     eligibility: record?.eligibility.eligible ? "eligible" : record ? "ineligible" : null,
     decision: record?.result.decision ?? null,

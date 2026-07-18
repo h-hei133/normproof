@@ -44,6 +44,8 @@ The exact `/np observe final` command consumes `run-norm-context/context.json` a
 
 The final checkpoint is implemented: `/np observe final` creates it, runs fresh final verification for every required command exactly once, and stores `FinalCandidateObservation` as verification eligibility only. One frozen active run binding retains the startup run, manifest, norm-context, profile-source, allowed-command, and required-final-command identities. Status refresh, restoration, final observation, and every run-mutation finalization transfer that binding with one explicit canonical profile resource root into the shared durable projector. Neither the binding nor the absolute resource root enters process projection, status output, proof input, or proof truth. The internal `/np admit` command performs bounded Supervisor eligibility and candidate assembly through shared admission and stores durable non-proof process records; proof preview, proof publication, and final proof artifacts remain outside the Supervisor.
 
+Canonical source replay, workspace freshness confirmation, historical attempt preservation, exact current-source selection, and frozen norm evidence target mapping are implemented within the Supervisor admission non-proof boundary.
+
 The current internal entry is the manifest-driven supervisor documented in
 `docs/runbooks/internal-supervisor.md`. It supports `/np status`, `/np send task`,
 `/np send repair`, `/np checkpoint`, `/np verify`, `/np gate`, `/np repair`, `/np intake repair`,

@@ -12,6 +12,7 @@ export type RestoreSessionProjectionResult =
 
 export async function restoreSessionProjection(input: {
   runRoot: string;
+  workspaceRoot?: string;
   runId: string;
   taskManifestHash: string;
   allowedCommandIds: readonly string[];
@@ -35,6 +36,7 @@ export async function restoreSessionProjection(input: {
   }
   const durable = await buildDurableProcessProjection({
     runRoot: input.runRoot,
+    ...(input.workspaceRoot !== undefined ? { workspaceRoot: input.workspaceRoot } : {}),
     runId: input.runId,
     durableStateRestored: true,
     expectedManifestHash: input.taskManifestHash,

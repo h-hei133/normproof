@@ -5,7 +5,14 @@ import { createActiveRunBinding } from "../../../src/adapters/cli-supervisor/ses
 import { createSession } from "../../../src/adapters/cli-supervisor/session.js";
 import { createFinalObservationFixture } from "../../runtime/final-candidate-observation/fixture.js";
 import { loadSupervisorAdmissionRecords } from "../../../src/runtime/supervisor-evidence-admission/store.js";
+import { storeSupervisorAdmissionRecord } from "../../../src/runtime/supervisor-evidence-admission/store.js";
+import {
+  replaySupervisorAdmission,
+  type SupervisorAdmissionSource
+} from "../../../src/runtime/supervisor-evidence-admission/index.js";
 import { buildDurableProcessProjection } from "../../../src/adapters/cli-supervisor/session-lifecycle/durable-projection.js";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 
 describe("Supervisor admission control", () => {
   it("stores and reuses one eligible audited admission from the canonical final state", async () => {
@@ -34,12 +41,15 @@ describe("Supervisor admission control", () => {
       leaseToken: "a".repeat(64),
       childProcessId: process.pid
     };
+    const projectedSource: { value: SupervisorAdmissionSource | null } = { value: null };
     const before = await buildDurableProcessProjection({
       runRoot: fixture.input.runRoot,
+      workspaceRoot: fixture.workspace,
       runId,
       durableStateRestored: true,
       activeRunBinding: session.activeRunBinding!,
-      profileResourceRoot: session.profileResourceRoot!
+      profileResourceRoot: session.profileResourceRoot!,
+      onCanonicalAdmissionSource: (source) => { projectedSource.value = source; }
     });
     expect(before).toMatchObject({
       status: "ok",
@@ -49,6 +59,16 @@ describe("Supervisor admission control", () => {
         proofArtifactsWritten: false
       }
     });
+    if (projectedSource.value === null) throw new Error("expected canonical admission source");
+    const targetPlan = projectedSource.value.evidenceTargetPlan;
+    expect(targetPlan.requiredEvidenceTargets).toEqual(expect.arrayContaining([
+      { evidenceId: "verification_command", requiredAuthority: "A0" },
+      { evidenceId: "verification_exit_code", requiredAuthority: "A0" },
+      { evidenceId: "verification_output", requiredAuthority: "A0" }
+    ]));
+    expect(targetPlan.requiredEvidenceTargets.map(({ evidenceId }) => evidenceId)).not.toEqual(
+      expect.arrayContaining(targetPlan.requiredFinalCommandIds)
+    );
     expect(await executeSupervisorAdmission({ session, ownership: null })).toMatchObject({
       status: "blocked",
       reason: "ownership_missing",
@@ -112,4 +132,101 @@ describe("Supervisor admission control", () => {
       mutationPerformed: false
     });
   });
+
+  it("prevents admission when the current workspace no longer matches the final observation", async () => {
+    const runId = "run_supervisor_admission_changed";
+    const fixture = await createFinalObservationFixture(runId);
+    expect(await observeFinalCandidate(fixture.input)).toMatchObject({ status: "stored" });
+    const normContext = fixture.input.expectedNormContext;
+    const session = createSession({
+      sessionId: "session_supervisor_admission_changed",
+      runId,
+      agentCommand: ["agent"],
+      workspaceRoot: fixture.workspace,
+      runRoot: fixture.input.runRoot,
+      activeRunBinding: createActiveRunBinding({
+        runId,
+        manifestHash: fixture.input.manifestHash,
+        normContext
+      }),
+      profileResourceRoot: fixture.input.profileResourceRoot
+    });
+    await writeFile(join(fixture.workspace, "changed-after-observation.txt"), "changed\n");
+    expect(await executeSupervisorAdmission({
+      session,
+      ownership: {
+        runId,
+        sessionId: session.sessionId,
+        leaseToken: "b".repeat(64),
+        childProcessId: process.pid
+      }
+    })).toMatchObject({
+      status: "failed",
+      reason: "supervisor_admission_workspace_changed",
+      mutationPerformed: false
+    });
+    expect(await loadSupervisorAdmissionRecords(fixture.input.runRoot, runId)).toEqual({
+      status: "ok",
+      records: []
+    });
+  }, 45_000);
+
+  it("preserves an old ineligible attempt when the same run later becomes eligible", async () => {
+    const runId = "run_supervisor_admission_history";
+    const fixture = await createFinalObservationFixture(runId);
+    const normContext = fixture.input.expectedNormContext;
+    const session = createSession({
+      sessionId: "session_supervisor_admission_history",
+      runId,
+      agentCommand: ["agent"],
+      workspaceRoot: fixture.workspace,
+      runRoot: fixture.input.runRoot,
+      activeRunBinding: createActiveRunBinding({
+        runId,
+        manifestHash: fixture.input.manifestHash,
+        normContext
+      }),
+      profileResourceRoot: fixture.input.profileResourceRoot
+    });
+    const sourceHolder: { value: SupervisorAdmissionSource | null } = { value: null };
+    expect(await buildDurableProcessProjection({
+      runRoot: fixture.input.runRoot,
+      workspaceRoot: fixture.workspace,
+      runId,
+      durableStateRestored: false,
+      activeRunBinding: session.activeRunBinding!,
+      profileResourceRoot: session.profileResourceRoot!,
+      onCanonicalAdmissionSource: (source) => { sourceHolder.value = source; }
+    })).toMatchObject({ status: "ok" });
+    if (sourceHolder.value === null) throw new Error("expected ineligible source");
+    const historical = replaySupervisorAdmission(sourceHolder.value);
+    expect(historical.eligibility.eligible).toBe(false);
+    expect(await storeSupervisorAdmissionRecord({
+      runRoot: fixture.input.runRoot,
+      source: historical.source,
+      eligibility: historical.eligibility,
+      attempt: historical.attempt,
+      result: historical.result,
+      audit: historical.audit,
+      binding: historical.binding
+    })).toMatchObject({ status: "ok" });
+
+    expect(await observeFinalCandidate(fixture.input)).toMatchObject({ status: "stored" });
+    const admitted = await executeSupervisorAdmission({
+      session,
+      ownership: {
+        runId,
+        sessionId: session.sessionId,
+        leaseToken: "c".repeat(64),
+        childProcessId: process.pid
+      }
+    });
+    expect(admitted).toMatchObject({ status: "stored", eligibility: "eligible" });
+    const records = await loadSupervisorAdmissionRecords(fixture.input.runRoot, runId);
+    expect(records.status).toBe("ok");
+    if (records.status === "ok") {
+      expect(records.records).toHaveLength(2);
+      expect(records.records.map((record) => record.eligibility.eligible).sort()).toEqual([false, true]);
+    }
+  }, 45_000);
 });

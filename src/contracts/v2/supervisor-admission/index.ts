@@ -7,6 +7,9 @@ import {
   requireHash,
   requireObj,
   requireStringArray,
+  requireInt,
+  requireNumber,
+  requireEnum,
   requireStr,
   requireWorkspaceRevision,
   unique
@@ -22,6 +25,8 @@ import {
 import type {
   SupervisorAdmissionBinding,
   SupervisorAdmissionEligibility,
+  SupervisorAdmissionEvidenceTargetPlan,
+  SupervisorAdmissionSource,
   SupervisorAdmissionRecord
 } from "./types.js";
 
@@ -30,7 +35,8 @@ const ELIGIBILITY_KEYS = new Set([
   "profileSourceIdentity", "profileSourceFingerprint", "completionClaimRecordId",
   "completionCandidateIdentity", "finalCheckpointId", "finalWorkspaceRevision",
   "finalGateId", "finalGateDecisionId", "finalObservationId", "finalObservationEligibility",
-  "requiredVerificationRecordIds", "sourceStateFingerprint", "eligible", "reasonIds",
+  "requiredVerificationRecordIds", "sourceId", "evidenceTargetPlanFingerprint",
+  "confirmedWorkspaceRevision", "sourceStateFingerprint", "eligible", "reasonIds",
   "proofEvidence", "proofTruth"
 ]);
 
@@ -38,6 +44,7 @@ const BINDING_KEYS = new Set([
   "runId", "manifestHash", "normContextIdentity", "profileSourceFingerprint",
   "completionClaimRecordId", "completionCandidateIdentity", "finalCheckpointId",
   "finalGateId", "finalGateDecisionId", "finalObservationId", "requiredVerificationRecordIds",
+  "sourceId", "evidenceTargetPlanFingerprint", "confirmedWorkspaceRevision",
   "sourceStateFingerprint", "attemptId", "resultId", "auditId", "proofEvidence", "proofTruth"
 ]);
 
@@ -82,6 +89,15 @@ function validateEligibility(value: unknown): SupervisorAdmissionEligibility {
         ? obj.finalObservationEligibility
         : (() => { throw new Error("SupervisorAdmissionEligibility.finalObservationEligibility is invalid"); })(),
     requiredVerificationRecordIds: sortedUnique(obj.requiredVerificationRecordIds, "SupervisorAdmissionEligibility.requiredVerificationRecordIds"),
+    sourceId: requireCompactId(obj.sourceId, "SupervisorAdmissionEligibility.sourceId"),
+    evidenceTargetPlanFingerprint: requireHash(
+      obj.evidenceTargetPlanFingerprint,
+      "SupervisorAdmissionEligibility.evidenceTargetPlanFingerprint"
+    ),
+    confirmedWorkspaceRevision: requireWorkspaceRevision(
+      obj.confirmedWorkspaceRevision,
+      "SupervisorAdmissionEligibility.confirmedWorkspaceRevision"
+    ),
     sourceStateFingerprint: requireHash(obj.sourceStateFingerprint, "SupervisorAdmissionEligibility.sourceStateFingerprint"),
     eligible: requireBoolean(obj.eligible, "SupervisorAdmissionEligibility.eligible"),
     reasonIds: sortedUnique(obj.reasonIds, "SupervisorAdmissionEligibility.reasonIds"),
@@ -111,6 +127,15 @@ function validateBinding(value: unknown): SupervisorAdmissionBinding {
     finalGateDecisionId: nullableId(obj.finalGateDecisionId, "SupervisorAdmissionBinding.finalGateDecisionId"),
     finalObservationId: nullableId(obj.finalObservationId, "SupervisorAdmissionBinding.finalObservationId"),
     requiredVerificationRecordIds: sortedUnique(obj.requiredVerificationRecordIds, "SupervisorAdmissionBinding.requiredVerificationRecordIds"),
+    sourceId: requireCompactId(obj.sourceId, "SupervisorAdmissionBinding.sourceId"),
+    evidenceTargetPlanFingerprint: requireHash(
+      obj.evidenceTargetPlanFingerprint,
+      "SupervisorAdmissionBinding.evidenceTargetPlanFingerprint"
+    ),
+    confirmedWorkspaceRevision: requireWorkspaceRevision(
+      obj.confirmedWorkspaceRevision,
+      "SupervisorAdmissionBinding.confirmedWorkspaceRevision"
+    ),
     sourceStateFingerprint: requireHash(obj.sourceStateFingerprint, "SupervisorAdmissionBinding.sourceStateFingerprint"),
     attemptId: requireCompactId(obj.attemptId, "SupervisorAdmissionBinding.attemptId"),
     resultId: requireCompactId(obj.resultId, "SupervisorAdmissionBinding.resultId"),
@@ -120,17 +145,280 @@ function validateBinding(value: unknown): SupervisorAdmissionBinding {
   };
 }
 
-export function supervisorAdmissionRecordId(attemptId: string): string {
-  return `supervisor_admission_${attemptId.replace(/^evidence_admission_attempt_/, "")}`;
+export function supervisorAdmissionRecordId(sourceId: string, attemptId?: string): string {
+  const content = attemptId === undefined ? sourceId : hash({ sourceId, attemptId });
+  return `supervisor_admission_${content.replace(/^evidence_admission_attempt_/, "")}`;
 }
 
-export function validateSupervisorAdmissionRecord(value: unknown): SupervisorAdmissionRecord {
+const SOURCE_KEYS = new Set([
+  "sourceId", "runId", "manifestHash", "normContextIdentity", "profileSelector",
+  "profileSourceIdentity", "profileSourceFingerprint", "profileSourceConfirmed", "activeRunBinding",
+  "completionClaim", "completionCandidate", "finalCheckpoint", "finalGate", "finalObservation",
+  "evidenceTargetPlan", "finalVerificationRecords", "confirmedWorkspaceRevision",
+  "durableSourceFingerprint", "sourceStateFingerprint"
+]);
+
+export function validateSupervisorAdmissionSource(value: unknown): SupervisorAdmissionSource {
+  const obj = requireObj(value, "SupervisorAdmissionSource");
+  rejectUnknown(obj, SOURCE_KEYS, "SupervisorAdmissionSource");
+  const sourceId = requireCompactId(obj.sourceId, "SupervisorAdmissionSource.sourceId");
+  const sourceStateFingerprint = requireHash(
+    obj.sourceStateFingerprint,
+    "SupervisorAdmissionSource.sourceStateFingerprint"
+  );
+  if (sourceId !== `supervisor_admission_source_${sourceStateFingerprint}`) {
+    throw new Error("SupervisorAdmissionSource identity mismatch");
+  }
+  const runId = requireCompactId(obj.runId, "SupervisorAdmissionSource.runId");
+  const manifestHash = requireHash(obj.manifestHash, "SupervisorAdmissionSource.manifestHash");
+  const normContextIdentity = requireHash(obj.normContextIdentity, "SupervisorAdmissionSource.normContextIdentity");
+  const profileSelector = requireCompactId(obj.profileSelector, "SupervisorAdmissionSource.profileSelector");
+  const profileSourceIdentity = requireStr(obj.profileSourceIdentity, "SupervisorAdmissionSource.profileSourceIdentity");
+  const profileSourceFingerprint = requireHash(obj.profileSourceFingerprint, "SupervisorAdmissionSource.profileSourceFingerprint");
+  const profileSourceConfirmed = requireBoolean(obj.profileSourceConfirmed, "SupervisorAdmissionSource.profileSourceConfirmed");
+  const binding = requireObj(obj.activeRunBinding, "SupervisorAdmissionSource.activeRunBinding");
+  rejectUnknown(binding, new Set([
+    "runId", "manifestHash", "normContextIdentity", "profileSelector",
+    "profileSourceFingerprint", "profileSourceIdentity", "allowedCommandIds", "requiredFinalCommandIds"
+  ]), "SupervisorAdmissionSource.activeRunBinding");
+  const activeRunBinding = {
+    runId: requireCompactId(binding.runId, "SupervisorAdmissionSource.activeRunBinding.runId"),
+    manifestHash: requireHash(binding.manifestHash, "SupervisorAdmissionSource.activeRunBinding.manifestHash"),
+    normContextIdentity: requireHash(binding.normContextIdentity, "SupervisorAdmissionSource.activeRunBinding.normContextIdentity"),
+    profileSelector: requireCompactId(binding.profileSelector, "SupervisorAdmissionSource.activeRunBinding.profileSelector"),
+    profileSourceFingerprint: requireHash(binding.profileSourceFingerprint, "SupervisorAdmissionSource.activeRunBinding.profileSourceFingerprint"),
+    profileSourceIdentity: requireStr(binding.profileSourceIdentity, "SupervisorAdmissionSource.activeRunBinding.profileSourceIdentity"),
+    allowedCommandIds: unique(requireStringArray(binding.allowedCommandIds, "SupervisorAdmissionSource.activeRunBinding.allowedCommandIds"), "SupervisorAdmissionSource.activeRunBinding.allowedCommandIds").sort(),
+    requiredFinalCommandIds: unique(requireStringArray(binding.requiredFinalCommandIds, "SupervisorAdmissionSource.activeRunBinding.requiredFinalCommandIds"), "SupervisorAdmissionSource.activeRunBinding.requiredFinalCommandIds").sort()
+  };
+  const plan = requireObj(obj.evidenceTargetPlan, "SupervisorAdmissionSource.evidenceTargetPlan");
+  rejectUnknown(plan, new Set([
+    "requiredEvidenceTargets", "obligationRequirements", "requiredFinalCommandIds", "commandMappings", "fingerprint"
+  ]), "SupervisorAdmissionSource.evidenceTargetPlan");
+  if (!Array.isArray(plan.requiredEvidenceTargets) || !Array.isArray(plan.obligationRequirements)
+      || !Array.isArray(plan.commandMappings)) throw new Error("SupervisorAdmissionSource evidence target plan arrays are required");
+  const requiredEvidenceTargets = plan.requiredEvidenceTargets.map((item, index) => {
+    const target = requireObj(item, `SupervisorAdmissionSource.evidenceTargetPlan.requiredEvidenceTargets[${index}]`);
+    rejectUnknown(target, new Set(["evidenceId", "requiredAuthority"]), "SupervisorAdmissionSource.evidenceTargetPlan.target");
+    return {
+      evidenceId: requireCompactId(target.evidenceId, "SupervisorAdmissionSource.evidenceTargetPlan.evidenceId"),
+      requiredAuthority: requireEnum(target.requiredAuthority, ["A0", "A1", "A2", "A3", "A4"] as const, "SupervisorAdmissionSource.evidenceTargetPlan.requiredAuthority")
+    };
+  }).sort((left, right) => left.evidenceId.localeCompare(right.evidenceId));
+  const obligationRequirements = plan.obligationRequirements.map((item, index) => {
+    const requirement = requireObj(item, `SupervisorAdmissionSource.evidenceTargetPlan.obligationRequirements[${index}]`);
+    rejectUnknown(requirement, new Set(["obligationId", "requiredEvidenceIds", "requiredAuthority"]), "SupervisorAdmissionSource.evidenceTargetPlan.obligation");
+    return {
+      obligationId: requireCompactId(requirement.obligationId, "SupervisorAdmissionSource.evidenceTargetPlan.obligationId"),
+      requiredEvidenceIds: unique(requireStringArray(requirement.requiredEvidenceIds, "SupervisorAdmissionSource.evidenceTargetPlan.requiredEvidenceIds"), "SupervisorAdmissionSource.evidenceTargetPlan.requiredEvidenceIds").sort(),
+      requiredAuthority: requireEnum(requirement.requiredAuthority, ["A0", "A1", "A2", "A3", "A4"] as const, "SupervisorAdmissionSource.evidenceTargetPlan.requiredAuthority")
+    };
+  }).sort((left, right) => left.obligationId.localeCompare(right.obligationId));
+  const requiredFinalCommandIds = unique(requireStringArray(plan.requiredFinalCommandIds, "SupervisorAdmissionSource.evidenceTargetPlan.requiredFinalCommandIds"), "SupervisorAdmissionSource.evidenceTargetPlan.requiredFinalCommandIds").sort();
+  const commandMappings = plan.commandMappings.map((item, index) => {
+    const mapping = requireObj(item, `SupervisorAdmissionSource.evidenceTargetPlan.commandMappings[${index}]`);
+    rejectUnknown(mapping, new Set(["commandId", "argv"]), "SupervisorAdmissionSource.evidenceTargetPlan.commandMapping");
+    return {
+      commandId: requireCompactId(mapping.commandId, "SupervisorAdmissionSource.evidenceTargetPlan.commandId"),
+      argv: requireStringArray(mapping.argv, "SupervisorAdmissionSource.evidenceTargetPlan.argv")
+    };
+  }).sort((left, right) => left.commandId.localeCompare(right.commandId));
+  if (new Set(requiredEvidenceTargets.map(({ evidenceId }) => evidenceId)).size !== requiredEvidenceTargets.length
+      || new Set(obligationRequirements.map(({ obligationId }) => obligationId)).size !== obligationRequirements.length
+      || new Set(commandMappings.map(({ commandId }) => commandId)).size !== commandMappings.length) {
+    throw new Error("SupervisorAdmissionSource evidence target plan identities must be unique");
+  }
+  const mappedCommandIds = new Set(commandMappings.map(({ commandId }) => commandId));
+  if (requiredFinalCommandIds.some((commandId) => !mappedCommandIds.has(commandId))) {
+    throw new Error("SupervisorAdmissionSource required command mapping is missing");
+  }
+  const evidenceTargetPlan = {
+    requiredEvidenceTargets,
+    obligationRequirements,
+    requiredFinalCommandIds,
+    commandMappings,
+    fingerprint: requireHash(plan.fingerprint, "SupervisorAdmissionSource.evidenceTargetPlan.fingerprint")
+  };
+  const completionClaim = obj.completionClaim === null ? null : (() => {
+    const claim = requireObj(obj.completionClaim, "SupervisorAdmissionSource.completionClaim");
+    rejectUnknown(claim, new Set([
+      "recordId", "candidateIdentity", "runId", "loopId", "committedSequence", "roundStorageId",
+      "roundNumber", "gateId", "gateDecisionId", "checkpointId"
+    ]), "SupervisorAdmissionSource.completionClaim");
+    return {
+      recordId: requireCompactId(claim.recordId, "SupervisorAdmissionSource.completionClaim.recordId"),
+      candidateIdentity: requireHash(claim.candidateIdentity, "SupervisorAdmissionSource.completionClaim.candidateIdentity"),
+      runId: requireCompactId(claim.runId, "SupervisorAdmissionSource.completionClaim.runId"),
+      loopId: requireCompactId(claim.loopId, "SupervisorAdmissionSource.completionClaim.loopId"),
+      committedSequence: requireInt(claim.committedSequence, "SupervisorAdmissionSource.completionClaim.committedSequence"),
+      roundStorageId: requireCompactId(claim.roundStorageId, "SupervisorAdmissionSource.completionClaim.roundStorageId"),
+      roundNumber: requireInt(claim.roundNumber, "SupervisorAdmissionSource.completionClaim.roundNumber"),
+      gateId: requireCompactId(claim.gateId, "SupervisorAdmissionSource.completionClaim.gateId"),
+      gateDecisionId: requireCompactId(claim.gateDecisionId, "SupervisorAdmissionSource.completionClaim.gateDecisionId"),
+      checkpointId: requireCompactId(claim.checkpointId, "SupervisorAdmissionSource.completionClaim.checkpointId")
+    };
+  })();
+  const completionCandidate = obj.completionCandidate === null ? null : (() => {
+    const candidate = requireObj(obj.completionCandidate, "SupervisorAdmissionSource.completionCandidate");
+    rejectUnknown(candidate, new Set([
+      "runId", "loopId", "committedSequence", "roundStorageId", "roundNumber", "gateId",
+      "gateDecisionId", "checkpointId"
+    ]), "SupervisorAdmissionSource.completionCandidate");
+    return {
+      runId: requireCompactId(candidate.runId, "SupervisorAdmissionSource.completionCandidate.runId"),
+      loopId: requireCompactId(candidate.loopId, "SupervisorAdmissionSource.completionCandidate.loopId"),
+      committedSequence: requireInt(candidate.committedSequence, "SupervisorAdmissionSource.completionCandidate.committedSequence"),
+      roundStorageId: requireCompactId(candidate.roundStorageId, "SupervisorAdmissionSource.completionCandidate.roundStorageId"),
+      roundNumber: requireInt(candidate.roundNumber, "SupervisorAdmissionSource.completionCandidate.roundNumber"),
+      gateId: requireCompactId(candidate.gateId, "SupervisorAdmissionSource.completionCandidate.gateId"),
+      gateDecisionId: requireCompactId(candidate.gateDecisionId, "SupervisorAdmissionSource.completionCandidate.gateDecisionId"),
+      checkpointId: requireCompactId(candidate.checkpointId, "SupervisorAdmissionSource.completionCandidate.checkpointId")
+    };
+  })();
+  const finalCheckpoint = obj.finalCheckpoint === null ? null : (() => {
+    const checkpoint = requireObj(obj.finalCheckpoint, "SupervisorAdmissionSource.finalCheckpoint");
+    rejectUnknown(checkpoint, new Set([
+      "runId", "checkpointId", "kind", "workspaceRevision", "taskManifestHash"
+    ]), "SupervisorAdmissionSource.finalCheckpoint");
+    return {
+      runId: requireCompactId(checkpoint.runId, "SupervisorAdmissionSource.finalCheckpoint.runId"),
+      checkpointId: requireCompactId(checkpoint.checkpointId, "SupervisorAdmissionSource.finalCheckpoint.checkpointId"),
+      kind: requireEnum(checkpoint.kind, ["before", "turn_end", "verification", "repair", "final"] as const, "SupervisorAdmissionSource.finalCheckpoint.kind"),
+      workspaceRevision: requireWorkspaceRevision(checkpoint.workspaceRevision, "SupervisorAdmissionSource.finalCheckpoint.workspaceRevision"),
+      taskManifestHash: requireHash(checkpoint.taskManifestHash, "SupervisorAdmissionSource.finalCheckpoint.taskManifestHash")
+    };
+  })();
+  const finalGate = obj.finalGate === null ? null : (() => {
+    const gate = requireObj(obj.finalGate, "SupervisorAdmissionSource.finalGate");
+    rejectUnknown(gate, new Set([
+      "gateId", "decisionId", "checkpointId", "status", "selectedVerificationRecordIds"
+    ]), "SupervisorAdmissionSource.finalGate");
+    return {
+      gateId: requireCompactId(gate.gateId, "SupervisorAdmissionSource.finalGate.gateId"),
+      decisionId: requireCompactId(gate.decisionId, "SupervisorAdmissionSource.finalGate.decisionId"),
+      checkpointId: requireCompactId(gate.checkpointId, "SupervisorAdmissionSource.finalGate.checkpointId"),
+      status: requireEnum(gate.status, ["continue_allowed", "repair_required", "blocked", "failed"] as const, "SupervisorAdmissionSource.finalGate.status"),
+      selectedVerificationRecordIds: unique(requireStringArray(gate.selectedVerificationRecordIds, "SupervisorAdmissionSource.finalGate.selectedVerificationRecordIds"), "SupervisorAdmissionSource.finalGate.selectedVerificationRecordIds").sort()
+    };
+  })();
+  const finalObservation = obj.finalObservation === null ? null : (() => {
+    const observation = requireObj(obj.finalObservation, "SupervisorAdmissionSource.finalObservation");
+    rejectUnknown(observation, new Set([
+      "observationId", "runId", "manifestHash", "normContextIdentity", "completionClaimRecordId",
+      "candidateIdentity", "finalCheckpointId", "finalWorkspaceRevision", "finalGateId",
+      "finalVerificationRecordIds", "eligibility"
+    ]), "SupervisorAdmissionSource.finalObservation");
+    return {
+      observationId: requireCompactId(observation.observationId, "SupervisorAdmissionSource.finalObservation.observationId"),
+      runId: requireCompactId(observation.runId, "SupervisorAdmissionSource.finalObservation.runId"),
+      manifestHash: requireHash(observation.manifestHash, "SupervisorAdmissionSource.finalObservation.manifestHash"),
+      normContextIdentity: requireHash(observation.normContextIdentity, "SupervisorAdmissionSource.finalObservation.normContextIdentity"),
+      completionClaimRecordId: requireCompactId(observation.completionClaimRecordId, "SupervisorAdmissionSource.finalObservation.completionClaimRecordId"),
+      candidateIdentity: requireHash(observation.candidateIdentity, "SupervisorAdmissionSource.finalObservation.candidateIdentity"),
+      finalCheckpointId: requireCompactId(observation.finalCheckpointId, "SupervisorAdmissionSource.finalObservation.finalCheckpointId"),
+      finalWorkspaceRevision: requireWorkspaceRevision(observation.finalWorkspaceRevision, "SupervisorAdmissionSource.finalObservation.finalWorkspaceRevision"),
+      finalGateId: requireCompactId(observation.finalGateId, "SupervisorAdmissionSource.finalObservation.finalGateId"),
+      finalVerificationRecordIds: unique(requireStringArray(observation.finalVerificationRecordIds, "SupervisorAdmissionSource.finalObservation.finalVerificationRecordIds"), "SupervisorAdmissionSource.finalObservation.finalVerificationRecordIds").sort(),
+      eligibility: requireEnum(observation.eligibility, ["eligible", "ineligible"] as const, "SupervisorAdmissionSource.finalObservation.eligibility")
+    };
+  })();
+  const confirmedWorkspaceRevision = requireWorkspaceRevision(
+    obj.confirmedWorkspaceRevision,
+    "SupervisorAdmissionSource.confirmedWorkspaceRevision"
+  );
+  const finalVerificationRecords = requireObj(obj, "SupervisorAdmissionSource").finalVerificationRecords;
+  if (!Array.isArray(finalVerificationRecords)) throw new Error("SupervisorAdmissionSource.finalVerificationRecords must be an array");
+  const verificationRecords = finalVerificationRecords.map((item, index) => {
+    const record = requireObj(item, `SupervisorAdmissionSource.finalVerificationRecords[${index}]`);
+    rejectUnknown(record, new Set([
+      "recordId", "commandId", "checkpointId", "checkpointWorkspaceRevision", "postExecutionWorkspaceRevision",
+      "exitCode", "stdoutPointer", "stderrPointer", "stdoutHash", "stderrHash", "stdoutByteSize", "stderrByteSize", "stale"
+    ]), "SupervisorAdmissionSource.finalVerificationRecord");
+    const normalized = {
+      recordId: requireCompactId(record.recordId, "SupervisorAdmissionSource.finalVerificationRecords.recordId"),
+      commandId: requireCompactId(record.commandId, "SupervisorAdmissionSource.finalVerificationRecords.commandId"),
+      checkpointId: requireCompactId(record.checkpointId, "SupervisorAdmissionSource.finalVerificationRecords.checkpointId"),
+      checkpointWorkspaceRevision: requireWorkspaceRevision(record.checkpointWorkspaceRevision, "SupervisorAdmissionSource.finalVerificationRecords.checkpointWorkspaceRevision"),
+      postExecutionWorkspaceRevision: requireWorkspaceRevision(record.postExecutionWorkspaceRevision, "SupervisorAdmissionSource.finalVerificationRecords.postExecutionWorkspaceRevision"),
+      exitCode: requireInt(record.exitCode, "SupervisorAdmissionSource.finalVerificationRecords.exitCode"),
+      stdoutPointer: requireStr(record.stdoutPointer, "SupervisorAdmissionSource.finalVerificationRecords.stdoutPointer"),
+      stderrPointer: requireStr(record.stderrPointer, "SupervisorAdmissionSource.finalVerificationRecords.stderrPointer"),
+      stdoutHash: nullableHash(record.stdoutHash, "SupervisorAdmissionSource.finalVerificationRecords.stdoutHash"),
+      stderrHash: nullableHash(record.stderrHash, "SupervisorAdmissionSource.finalVerificationRecords.stderrHash"),
+      stdoutByteSize: record.stdoutByteSize === null ? null : requireNumber(record.stdoutByteSize, "SupervisorAdmissionSource.finalVerificationRecords.stdoutByteSize"),
+      stderrByteSize: record.stderrByteSize === null ? null : requireNumber(record.stderrByteSize, "SupervisorAdmissionSource.finalVerificationRecords.stderrByteSize"),
+      stale: requireBoolean(record.stale, "SupervisorAdmissionSource.finalVerificationRecords.stale")
+    };
+    for (const pointer of [normalized.stdoutPointer, normalized.stderrPointer]) {
+      if (pointer.startsWith("/") || pointer.startsWith("\\")
+          || pointer.split(/[\\/]/u).some((part) => part === ".." || part === "")) {
+        throw new Error("SupervisorAdmissionSource verification pointer must be a contained relative path");
+      }
+    }
+    for (const byteSize of [normalized.stdoutByteSize, normalized.stderrByteSize]) {
+      if (byteSize !== null && (!Number.isSafeInteger(byteSize) || byteSize < 0)) {
+        throw new Error("SupervisorAdmissionSource verification byte size is invalid");
+      }
+    }
+    return normalized;
+  }).sort((left, right) => left.recordId.localeCompare(right.recordId));
+  if (new Set(verificationRecords.map(({ recordId }) => recordId)).size !== verificationRecords.length) {
+    throw new Error("SupervisorAdmissionSource verification record identities must be unique");
+  }
+  const source = {
+    sourceId,
+    runId,
+    manifestHash,
+    normContextIdentity,
+    profileSelector,
+    profileSourceIdentity,
+    profileSourceFingerprint,
+    profileSourceConfirmed,
+    activeRunBinding,
+    completionClaim,
+    completionCandidate,
+    finalCheckpoint,
+    finalGate,
+    finalObservation,
+    evidenceTargetPlan,
+    finalVerificationRecords: verificationRecords,
+    confirmedWorkspaceRevision,
+    durableSourceFingerprint: requireHash(obj.durableSourceFingerprint, "SupervisorAdmissionSource.durableSourceFingerprint"),
+    sourceStateFingerprint
+  } as SupervisorAdmissionSource;
+  const planFingerprint = hash({
+    requiredEvidenceTargets: evidenceTargetPlan.requiredEvidenceTargets,
+    obligationRequirements: evidenceTargetPlan.obligationRequirements,
+    requiredFinalCommandIds: evidenceTargetPlan.requiredFinalCommandIds,
+    commandMappings: evidenceTargetPlan.commandMappings
+  });
+  if (evidenceTargetPlan.fingerprint !== planFingerprint) {
+    throw new Error("SupervisorAdmissionSource evidence target plan fingerprint mismatch");
+  }
+  const {
+    sourceId: _sourceId,
+    sourceStateFingerprint: _sourceStateFingerprint,
+    ...sourceBody
+  } = source;
+  const expectedSourceFingerprint = hash(sourceBody);
+  if (source.sourceStateFingerprint !== expectedSourceFingerprint
+      || source.sourceId !== `supervisor_admission_source_${expectedSourceFingerprint}`) {
+    throw new Error("SupervisorAdmissionSource fingerprint mismatch");
+  }
+  return source;
+}
+
+export function validateSupervisorAdmissionRecord(
+  value: unknown,
+  replayed: SupervisorAdmissionRecord
+): SupervisorAdmissionRecord {
   const obj = requireObj(value, "SupervisorAdmissionRecord");
   rejectUnknown(obj, new Set([
-    "recordId", "eligibility", "attempt", "result", "audit", "binding", "proofEvidence", "proofTruth",
+    "recordId", "source", "eligibility", "attempt", "result", "audit", "binding", "proofEvidence", "proofTruth",
     "canMutateRunInputs", "canEvaluateProof", "canCloseObligations", "canWriteVerdict", "canWriteLedger",
     "canPublishArtifacts", "canEnforcePolicy"
   ]), "SupervisorAdmissionRecord");
+  const source = validateSupervisorAdmissionSource(obj.source);
   const eligibility = validateEligibility(obj.eligibility);
   const attempt = validateEvidenceAdmissionAttempt(obj.attempt);
   const result = validateEvidenceAdmissionResult(obj.result);
@@ -155,15 +443,24 @@ export function validateSupervisorAdmissionRecord(value: unknown): SupervisorAdm
       || binding.finalGateId !== eligibility.finalGateId
       || binding.finalGateDecisionId !== eligibility.finalGateDecisionId
       || binding.finalObservationId !== eligibility.finalObservationId
+      || binding.sourceId !== source.sourceId
+      || binding.sourceId !== eligibility.sourceId
+      || binding.evidenceTargetPlanFingerprint !== source.evidenceTargetPlan.fingerprint
+      || binding.evidenceTargetPlanFingerprint !== eligibility.evidenceTargetPlanFingerprint
+      || JSON.stringify(binding.confirmedWorkspaceRevision)
+        !== JSON.stringify(source.confirmedWorkspaceRevision)
+      || JSON.stringify(binding.confirmedWorkspaceRevision)
+        !== JSON.stringify(eligibility.confirmedWorkspaceRevision)
       || binding.sourceStateFingerprint !== eligibility.sourceStateFingerprint
       || JSON.stringify(binding.requiredVerificationRecordIds)
         !== JSON.stringify(eligibility.requiredVerificationRecordIds)) {
     throw new Error("SupervisorAdmissionRecord binding mismatch");
   }
-  const recordId = supervisorAdmissionRecordId(attempt.attemptId);
+  const recordId = supervisorAdmissionRecordId(source.sourceId, attempt.attemptId);
   if (obj.recordId !== recordId) throw new Error("SupervisorAdmissionRecord identity mismatch");
-  return {
+  const record: SupervisorAdmissionRecord = {
     recordId: requireCompactId(obj.recordId, "SupervisorAdmissionRecord.recordId"),
+    source,
     eligibility,
     attempt,
     result,
@@ -179,6 +476,10 @@ export function validateSupervisorAdmissionRecord(value: unknown): SupervisorAdm
     canPublishArtifacts: requireFalse(obj.canPublishArtifacts, "SupervisorAdmissionRecord.canPublishArtifacts"),
     canEnforcePolicy: requireFalse(obj.canEnforcePolicy, "SupervisorAdmissionRecord.canEnforcePolicy")
   };
+  if (JSON.stringify(record) !== JSON.stringify(replayed)) {
+    throw new Error("SupervisorAdmissionRecord canonical replay mismatch");
+  }
+  return record;
 }
 
 export {
@@ -188,5 +489,7 @@ export {
 export type {
   SupervisorAdmissionBinding,
   SupervisorAdmissionEligibility,
+  SupervisorAdmissionEvidenceTargetPlan,
+  SupervisorAdmissionSource,
   SupervisorAdmissionRecord
 } from "./types.js";

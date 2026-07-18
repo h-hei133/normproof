@@ -42,6 +42,7 @@ export async function refreshDurableProjection(
   }
   const durable = await buildDurableProcessProjection({
     runRoot: session.runRoot,
+    ...(session.workspaceRoot !== null ? { workspaceRoot: session.workspaceRoot } : {}),
     runId: session.runId,
     durableStateRestored: options.durableStateRestored ?? false,
     activeRunBinding: session.activeRunBinding,

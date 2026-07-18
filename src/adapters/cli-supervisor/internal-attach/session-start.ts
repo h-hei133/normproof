@@ -140,6 +140,7 @@ export async function startInternalAttach(input: {
 
   const restored = await restoreSessionProjection({
     runRoot: loaded.value.runRoot,
+    workspaceRoot: loaded.value.workspaceRoot,
     runId: loaded.value.runId,
     taskManifestHash: loaded.value.manifestHash,
     allowedCommandIds: loaded.value.allowlist.commands.map(({ commandId }) => commandId),

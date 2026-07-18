@@ -1,12 +1,12 @@
 import type { SupervisorSession } from "../session.js";
 import { buildDurableProcessProjection } from "../session-lifecycle/durable-projection.js";
 import {
-  buildSupervisorAdmission,
   type SupervisorAdmissionSource
 } from "../../../runtime/supervisor-evidence-admission/index.js";
-import { deriveCompletionCandidateIdentity } from "../../../runtime/agent-completion/candidate.js";
 import { storeSupervisorAdmissionRecord } from "../../../runtime/supervisor-evidence-admission/store.js";
 import type { DeliveryOwnershipState } from "../../../runtime/agent-delivery/index.js";
+import { captureWorkspaceRevision } from "../../../runtime/checkpoint/workspace-revision.js";
+import { relative } from "node:path";
 
 export type SupervisorAdmissionExecutionResult = {
   operation: "supervisor_admission";
@@ -48,7 +48,8 @@ export async function executeSupervisorAdmission(input: {
   session: SupervisorSession;
   ownership: DeliveryOwnershipState | null;
 }): Promise<SupervisorAdmissionExecutionResult> {
-  if (input.session.runRoot === null || input.session.activeRunBinding === null
+  if (input.session.runRoot === null || input.session.workspaceRoot === null
+      || input.session.activeRunBinding === null
       || input.session.profileResourceRoot === null) {
     return failed("supervisor_admission_not_configured", "Supervisor admission requires an active durable run binding");
   }
@@ -60,9 +61,17 @@ export async function executeSupervisorAdmission(input: {
   if (!input.session.durableStateValid || input.session.mutationsBlocked) {
     return failed("durable_state_invalid", "Supervisor admission is blocked by invalid durable state", "blocked");
   }
+  const initialWorkspace = await captureWorkspaceRevision(input.session.workspaceRoot, {
+    ignoredPathPrefixes: [relative(input.session.workspaceRoot, input.session.runRoot).replaceAll("\\", "/")]
+  });
+  if (initialWorkspace.status !== "ok") {
+    return failed("supervisor_admission_workspace_unavailable", "current workspace revision could not be confirmed");
+  }
   const sourceHolder: { value: SupervisorAdmissionSource | null } = { value: null };
   const projection = await buildDurableProcessProjection({
     runRoot: input.session.runRoot,
+    workspaceRoot: input.session.workspaceRoot,
+    confirmedWorkspaceRevision: initialWorkspace.revision,
     runId: input.session.runId,
     durableStateRestored: false,
     activeRunBinding: input.session.activeRunBinding,
@@ -72,35 +81,30 @@ export async function executeSupervisorAdmission(input: {
   if (projection.status !== "ok") return failed(projection.reason, projection.message);
   const source = sourceHolder.value;
   if (source === null) return failed("supervisor_admission_source_missing", "canonical Supervisor admission source was not built");
-  const built = buildSupervisorAdmission(source);
-  const binding = {
-    runId: source.runId,
-    manifestHash: source.manifestHash,
-    normContextIdentity: source.normContextIdentity,
-    profileSourceFingerprint: source.profileSourceFingerprint,
-    completionClaimRecordId: source.completionClaim?.meta.recordId ?? null,
-    completionCandidateIdentity: source.completionCandidate === null
-      ? null
-      : deriveCompletionCandidateIdentity(source.completionCandidate),
-    finalCheckpointId: source.finalCheckpoint?.checkpointId ?? null,
-    finalGateId: source.finalGate?.gateId ?? null,
-    finalGateDecisionId: source.finalGate?.decisionId ?? null,
-    finalObservationId: source.finalObservation?.observationId ?? null,
-    requiredVerificationRecordIds: built.eligibility.requiredVerificationRecordIds,
-    sourceStateFingerprint: source.sourceStateFingerprint,
-    attemptId: built.output.attempt.attemptId,
-    resultId: built.output.result.resultId,
-    auditId: built.output.audit.auditId,
-    proofEvidence: false as const,
-    proofTruth: false as const
-  };
   const stored = await storeSupervisorAdmissionRecord({
     runRoot: input.session.runRoot,
-    eligibility: built.eligibility,
-    attempt: built.output.attempt,
-    result: built.output.result,
-    audit: built.output.audit,
-    binding
+    source,
+    beforePublish: async (recordId) => {
+      const finalSourceHolder: { value: SupervisorAdmissionSource | null } = { value: null };
+      const confirmed = await buildDurableProcessProjection({
+        runRoot: input.session.runRoot!,
+        workspaceRoot: input.session.workspaceRoot!,
+        runId: input.session.runId,
+        durableStateRestored: false,
+        activeRunBinding: input.session.activeRunBinding!,
+        profileResourceRoot: input.session.profileResourceRoot!,
+        ignoredAdmissionStagingRecordId: recordId,
+        onCanonicalAdmissionSource: (value) => { finalSourceHolder.value = value; }
+      });
+      if (confirmed.status !== "ok") return confirmed;
+      return finalSourceHolder.value?.sourceId === source.sourceId
+        ? { status: "ok" as const }
+        : {
+            status: "failed" as const,
+            reason: "supervisor_admission_source_changed",
+            message: "workspace or canonical durable source changed before publication"
+          };
+    }
   });
   if (stored.status !== "ok") return failed(stored.reason, stored.message);
   return {

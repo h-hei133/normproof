@@ -1,252 +1,233 @@
-# Supervisor Evidence Admission Integration
+# Supervisor Admission Integration Closeout
 
 ## Objective
 
-Connect the existing terminal Supervisor final-state records to the shared evidence admission capability.
+Close the existing Supervisor admission integration by making every stored admission replayable from its canonical source, binding admission to the current workspace, preserving historical attempts safely, and mapping candidates to frozen norm evidence requirements.
 
-Build one canonical admission source snapshot, derive Supervisor-owned eligibility and bounded evidence candidates, execute the shared admission runtime once, validate the complete output pair, and store one durable non-proof admission record.
+Do not implement proof preview, RunInputs projection, Proof Kernel evaluation, obligation closure, verdict, ledger, final proof artifacts, publication, enforcement, or a stable external interface.
 
-Do not implement RunInputs projection, proof preview, proof evaluation, obligation closure, verdict writing, ledger writing, final proof artifacts, publication, enforcement, or a stable external interface.
+## Canonical Source Replay
 
-## Existing Foundations
+Create one bounded canonical Supervisor admission source contract sufficient to deterministically rebuild:
 
-Reuse the existing:
-
-- active run binding
-- canonical durable projection
-- profile source confirmation
-- CompletionClaim
-- completion candidate
-- final checkpoint
-- final verification records
-- Gate validation
-- FinalCandidateObservation
-- bounded durable fingerprint
-- ownership and serialized mutation controls
-- complete-before-visible stores
-- shared evidence admission contracts, runtime, audit, and output-pair validator
-
-Do not create another snapshot system, evidence model, authority model, hash framework, path framework, ownership mechanism, transaction framework, or proof engine.
-
-## Canonical Admission Source
-
-Build the admission source from one validated canonical durable projection.
-
-The source must bind:
-
-- run identity
-- manifest hash
-- norm-context identity
-- profile selector
-- profile source identity and fingerprint
-- active run binding
-- CompletionClaim record and completion candidate identity
-- final checkpoint and workspace revision
-- final Gate identity, decision, and checkpoint binding
-- FinalCandidateObservation identity and eligibility
-- required final verification command and record identities
-- canonical source-state fingerprint
-
-Use one explicit profile resource root and the same active binding already owned by the live session.
-
-Do not reload or reinterpret the profile through the caller working directory.
-
-The source-state fingerprint must avoid a circular dependency on the admission record being written. Reuse the existing bounded snapshot capability and define one narrow source fingerprint that excludes only the admission store while the complete durable fingerprint continues covering the admission store itself.
-
-Any missing, stale, conflicting, replaced, partially written, or mismatched source record must fail closed before admission storage.
-
-## Supervisor Eligibility
-
-Add one immutable Supervisor-specific eligibility contract.
-
-Eligibility determines only whether the shared admission attempt may proceed. It is not evidence and must never be converted into an evidence candidate.
-
-Eligibility must verify:
-
-- active run and canonical context bindings
-- one current completion candidate and matching CompletionClaim
-- one matching final checkpoint
-- final workspace revision consistency
-- a passing final Gate bound to that checkpoint
-- one matching FinalCandidateObservation
-- fresh successful verification for every required final command
-- exact required command and verification record coverage
-- profile source confirmation
-- source-state fingerprint consistency
-
-Produce stable sorted reason identities for every failed condition.
-
-Derive the neutral eligibility identity from canonical Supervisor eligibility content without placing claim summaries, absolute resource paths, raw output, or mutable session state into the neutral contract.
-
-## Evidence Candidate Assembly
-
-Assemble candidates only from existing canonical evidence-bearing records and pointer metadata.
-
-Candidate sources may include:
-
-- final workspace observation pointers
-- bounded changed-file or diff metadata already represented by canonical records
-- fresh required final verification records
-- verified stdout and stderr pointers
-- task or manifest source evidence
-- norm-required artifact pointers already described by existing contracts
-
-Use the authority and target evidence identity defined by existing norm, task, or evidence requirements. Do not infer stronger authority from process success or agent claims.
-
-Every candidate must contain only the metadata accepted by the shared admission contract:
-
-- candidate identity
-- target evidence identity
-- source identity
-- normalized contained path when applicable
-- authority
-- declared byte size
-- canonical hash metadata
-- source kind
-
-Do not include raw file content, diff bodies, command output bodies, claim summaries, callbacks, handles, or unrestricted paths.
-
-CompletionClaim, completion candidate, checkpoint, Gate, FinalCandidateObservation, active run binding, eligibility, admission result, and admission audit must never become evidence candidates.
-
-Optional allowlisted verification commands must not be included automatically. Only required final verification records bound to the final checkpoint may participate.
-
-## Admission Execution
-
-Add one internal exact Supervisor control for the admission operation.
-
-The operation must:
-
-- require current ownership
-- use existing serialized control execution
-- reject invalid or mutation-blocked durable state
-- build one canonical admission source
-- derive one Supervisor eligibility value
-- assemble one bounded candidate set
-- translate to one neutral admission input
-- call the shared admission runtime exactly once
-- validate the returned attempt, result, and audit as one output pair
-- store the durable record
-- run the existing mutation finalizer once
-- rebuild the canonical durable projection once
-
-The Supervisor and adapter must not duplicate shared authority, size, hash, path, identity, conflict, disposition, decision, or audit semantics.
-
-## Durable Admission Record
-
-Store each admission under the existing run root using one dedicated admission store beside the other canonical process-record stores.
-
-Use one deterministic attempt-owned directory containing:
-
-- Supervisor eligibility record
-- shared attempt
+- Supervisor eligibility
+- neutral admission policy
+- complete evidence candidate set
+- shared admission attempt
 - shared result
 - shared audit
-- binding metadata
+- Supervisor binding
+- complete Supervisor admission record
 
-The binding metadata must connect the stored output to:
+Persist the bounded canonical source descriptor with each admission record. Prefer one dedicated source component beside the existing eligibility, attempt, result, audit, and binding components.
 
-- run identity
-- manifest hash
-- norm-context identity
-- profile source fingerprint
-- completion candidate
-- final checkpoint
-- final Gate
-- FinalCandidateObservation
-- required verification records
-- source-state fingerprint
+The source descriptor must contain only canonical metadata needed for replay. It must not contain raw file content, command output bodies, claim summaries, callbacks, handles, mutable session state, or absolute resource paths.
 
-Use canonical JSON, bounded sizes, physical containment, pre-write validation, complete-before-visible publication, deterministic identities, and exact byte reuse.
+Store writing, loading, restoration, and status projection must use the same pure replay function.
 
-An identical invocation must reuse the existing record without changing provenance.
+A loaded record is valid only when replaying its stored source descriptor produces the exact stored eligibility, attempt, result, audit, binding, and record identity.
 
-A conflicting record, partial directory, unknown file, invalid audit pair, source mismatch, or changed canonical source must fail closed and block further mutations through the existing durable-invalid behavior.
+Do not accept a record merely because its internal identities are self-consistent.
 
-The record is process state only. It must explicitly state that it:
+Keep shared admission as the only owner of policy, disposition, conflict, decision, and audit semantics.
 
-- is not proof evidence
-- is not proof truth
-- cannot mutate RunInputs
-- cannot evaluate proof
-- cannot close obligations
-- cannot write verdict or ledger artifacts
-- cannot publish final proof artifacts
-- cannot enforce policy
+## Current Workspace Freshness
 
-## Restoration and Status
+Admission must confirm that the live workspace still equals the final workspace revision.
 
-Extend the canonical durable projection to load and validate the admission store once.
+Reuse the existing workspace revision capture and comparison capabilities used by final candidate observation.
 
-Restoration, live status, and mutation finalization must use the same loader and binding validation.
+Use the same run-root exclusion semantics and do not create another workspace snapshot implementation.
 
-Runs without an admission record remain valid and backward compatible.
+Before building an admission:
 
-Expose only a bounded status summary such as:
+- capture the current workspace revision
+- require it to match the final checkpoint revision
+- require it to match the FinalCandidateObservation revision
 
-- admission presence
-- attempt identity
-- eligibility state
-- admission decision
-- admitted and rejected counts
-- audit status
-- proof artifacts written as false
+Include the confirmed workspace revision in the canonical admission source, source identity, stored binding, and replay validation.
 
-Do not expose claim summaries, raw candidate paths, hashes, command output, absolute resource paths, or evidence content in ordinary terminal status.
+Before publishing the staged record:
 
-## Failure Semantics
+- capture the workspace revision again
+- reconfirm the canonical durable source
+- require both to remain identical to the initial confirmed values
 
-Invalid canonical source state must prevent the admission attempt.
+After publication, use the existing mutation finalizer and canonical projection confirmation.
 
-A valid but ineligible canonical source may produce and store an audited ineligible admission record.
+A workspace or durable source change before publication must prevent publication.
 
-Storage or finalization failure must preserve the operation outcome and durable validation outcome separately.
+An unknown publication outcome must use the existing durable-invalid and quarantine behavior.
 
-Unknown write state must use the existing quarantine behavior and permit only status and controlled exit.
+Do not rerun verification or create another checkpoint, Gate, CompletionClaim, completion candidate, or FinalCandidateObservation.
 
-Do not retry writes, poll files, start background work, execute verification again, create a new checkpoint, create a new Gate, or create a new FinalCandidateObservation during admission.
+## Historical Admission Lifecycle
+
+Admission records are append-only process history.
+
+Every historical record must remain independently valid through replay of its own stored source descriptor.
+
+A historical record is not required to match the current canonical source.
+
+Determine the current admission only by exact canonical source identity and current workspace revision.
+
+Required behavior:
+
+- no matching record means current admission is absent
+- one exact matching record means it is current
+- repeated identical admission reuses that record
+- a stale historical record remains valid history
+- an old ineligible record must not block later process progress
+- an ineligible attempt may later be followed by an eligible attempt
+- multiple different records claiming the same current source must fail closed
+- malformed, partial, copied, conflicting, or non-replayable history must fail closed
+
+Do not select the current record by lexical attempt identity, directory order, or insertion accident.
+
+Status must report only the current matching admission. It may report that historical records exist without exposing their candidate details.
+
+## Frozen Evidence Target Plan
+
+Do not use verification command identities as proof evidence target identities.
+
+Derive one immutable evidence target plan from the validated RunNormContext:
+
+- required evidence identities
+- compiled obligation requirements
+- required authority for each evidence identity
+- required final verification commands
+- canonical command mappings
+
+Bind the target plan and its fingerprint into the canonical admission source.
+
+Candidate target identities and authorities must come from this frozen plan.
+
+For verification-backed requirements, derive bounded canonical candidate descriptors from the complete required final verification set.
+
+Support the existing verification evidence requirements only where canonical metadata exists, including:
+
+- verification command
+- verification exit code
+- verification output
+
+When several verification records support one evidence requirement, build one deterministic aggregate descriptor from sorted canonical record metadata rather than creating conflicting candidates for the same target.
+
+The aggregate descriptor may contain only bounded metadata such as:
+
+- record identities
+- command identities
+- canonical command bindings
+- exit codes
+- stdout and stderr pointer identities
+- hashes
+- declared byte sizes
+- checkpoint and workspace bindings
+
+Its identity, hash, and declared size must be derived from canonical serialized metadata.
+
+Do not aggregate raw stdout, stderr, command output, diff bodies, or workspace content.
+
+Only create candidates for required evidence identities present in the frozen norm context.
+
+If canonical source metadata does not exist for changed files, diff, task source, manifest source, or required artifacts, leave that evidence target without a candidate. Do not fabricate evidence.
+
+CompletionClaim, completion candidate, checkpoint, Gate, FinalCandidateObservation, active binding, eligibility, admission source, admission result, and admission audit must never become evidence candidates.
+
+An admitted candidate means only that the candidate metadata passed admission. It must not imply that all proof obligations are closed.
+
+## Store and Projection
+
+Keep the dedicated admission store bounded and complete-before-visible.
+
+The store must provide:
+
+- canonical JSON
+- component size limits
+- physical containment
+- exclusive staging writes
+- one atomic directory publication
+- exact byte reuse
+- replay validation
+- bounded record count
+- unknown file rejection
+- partial directory rejection
+- duplicate current-source rejection
+
+The source-state fingerprint must continue excluding the admission store to avoid a circular dependency.
+
+The full durable fingerprint must continue covering the admission store.
+
+Restoration and status must:
+
+- load the admission store once
+- replay every historical record once
+- derive the current canonical source once
+- select the exact current matching record
+- expose only bounded current admission status
+
+Keep runs without admission history backward compatible.
+
+## Contract Boundaries
+
+Reuse the existing proof admission contracts, RunNormContext, durable fingerprint, workspace revision, active binding, ownership, mutation finalizer, record path, JSON storage, and canonical projection capabilities.
+
+Remove duplicate local definitions when the contract already owns the type.
+
+The exported Supervisor admission record validator must perform or require complete shared output-pair validation and canonical source replay. Shape validation alone is insufficient.
+
+Do not introduce another evidence model, policy system, hashing framework, snapshot system, transaction framework, storage abstraction, proof engine, or generic workflow layer.
+
+Keep files narrowly owned and place helpers beside the contract, runtime, store, or adapter that owns their responsibility.
 
 ## Tests
 
-Add deterministic focused tests for:
+Add focused deterministic tests for:
 
-- exact command parsing and ownership
-- serialized execution
-- eligible admission
-- every eligibility failure reason
-- ineligible durable record
-- exact final checkpoint and Gate binding
-- exact required final verification coverage
-- optional command exclusion
-- profile source confirmation
-- source-state fingerprint stability
-- source-state mutation rejection
-- no circular fingerprint dependency
-- canonical candidate assembly
-- authority and target mapping from existing requirements
+- exact replay of a valid stored record
+- self-consistent forged eligibility rejection
+- self-consistent forged candidate rejection
+- self-consistent forged result and audit rejection
+- current workspace changed before admission
+- workspace changed before publication
+- durable source changed before publication
+- workspace revision binding during restoration
+- ineligible attempt followed by later eligible attempt
+- stale historical attempt preservation
+- current record selected by source identity rather than directory order
+- duplicate current-source record rejection
+- malformed historical record rejection
+- missing current admission with valid history
+- exact record reuse
+- required evidence target mapping
+- obligation authority mapping
+- command identity never used as an evidence target
+- deterministic verification aggregate identity
+- reordered verification records producing identical output
+- aggregate changes when command, exit code, pointer, hash, size, checkpoint, or workspace changes
+- unsupported evidence targets remaining absent
 - process records never becoming candidates
-- raw content exclusion
-- one shared runtime call
-- output-pair validation
-- deterministic record identity
-- identical byte reuse
-- conflicting record rejection
-- partial and unknown store rejection
-- restoration and status summary
-- old runs without admission records
-- bounded loader call counts
-- durable invalidation and mutation blocking
+- no raw output or workspace content in source or candidates
+- exactly one shared admission runtime call
+- exact output-pair validation
+- bounded store loading
+- restoration and status summaries
 - no RunInputs mutation
 - no proof evaluation
-- no verdict or ledger writes
-- no publication, enforcement, retry, polling, or background execution
+- no verdict, ledger, publication, enforcement, retry, polling, background work, or command execution
 
-Preserve all existing Supervisor, ownership, repair-control, CompletionClaim, checkpoint, verification, Gate, final observation, compatibility, benchmark, and proof-authority behavior.
+Preserve all existing Supervisor, ownership, CompletionClaim, checkpoint, verification, Gate, final observation, repair-control, compatibility, benchmark, and proof-authority behavior.
+
+## Development Restrictions
+
+New or modified filenames, source, tests, comments, and active documentation must not contain route、参考、学习、其他仓库名、mvp, or temporary development version numbers, stage numbers, and milestone numbers.
+
+Existing stable protocol constants, product identifiers, historical compatibility data, fixtures, and dependency versions may remain when required.
 
 ## Local Completion Gate
 
-The task is not complete until every required local check succeeds on the final working tree.
+The task is incomplete until every required local check passes on the final working tree.
 
-Run focused tests while developing. After implementation, run:
+Run focused tests during development. After implementation, run:
 
 - typecheck
 - standard complete test suite
@@ -262,10 +243,21 @@ Run focused tests while developing. After implementation, run:
 - retry and polling scans
 - forbidden-content scans
 
-If any check fails, do not finish, commit, or push. Fix the actual cause, rerun the failed checks, and then rerun the complete local gate.
+If any check fails:
 
-Do not weaken fail-closed behavior, remove valid tests, bypass ownership or binding checks, or use a reduced test command to obtain a passing result.
+- do not finish
+- do not commit
+- do not push
+- identify and fix the actual cause
+- rerun the failing checks
+- rerun the complete local gate
 
-Only after every local check passes, review the final diff, commit, push, and confirm the working tree is clean and HEAD matches the pushed branch.
+Do not weaken assertions, bypass ownership or binding checks, delete valid tests, or use a reduced test command.
 
-Do not inspect, poll, wait for, or report remote continuous integration results. The operator will verify them separately.
+After every local check passes, review the final diff, commit, push, and confirm:
+
+- the working tree is clean
+- HEAD matches the pushed branch
+- no generated or benchmark residue remains
+
+Do not inspect, poll, wait for, or judge remote continuous integration. State that remote continuous integration was not checked and will be verified separately by the operator.

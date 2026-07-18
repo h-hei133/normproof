@@ -1136,4 +1136,45 @@ describe("durable finalizer and mutation block", () => {
     );
     expect(first.messages).toEqual(second.messages);
   });
+
+  it("keeps an unknown Supervisor admission publication durably invalid after a successful refresh", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-admission-unknown-"));
+    roots.push(runRoot);
+    const runId = "run_admission_unknown";
+    const bound = await createBoundRunFixture({ runRoot, runId });
+    const session = markAttached(createSession({
+      sessionId: "session_admission_unknown",
+      runId,
+      agentCommand: ["node", "echo.js"],
+      runRoot,
+      ...bound
+    }));
+    const finalized = await handleControlCommand(session, {
+      operation: "admit",
+      output: "completed",
+      result: {
+        operation: "supervisor_admission",
+        status: "failed",
+        reason: "supervisor_admission_write_unknown",
+        message: "publication outcome is unknown",
+        attemptId: null,
+        decision: null,
+        eligibility: null,
+        admittedCount: 0,
+        rejectedCount: 0,
+        auditStatus: null,
+        mutationPerformed: false,
+        proofEvidence: false,
+        proofTruth: false,
+        finalizationAllowed: false
+      }
+    });
+    expect(finalized.messages[0]).toContain("operationOutcome=unknown");
+    expect(finalized.session).toMatchObject({
+      durableStateValid: false,
+      durableStateInvalidReason: "supervisor_admission_write_unknown",
+      mutationsBlocked: true,
+      proofArtifactsWritten: false
+    });
+  });
 });

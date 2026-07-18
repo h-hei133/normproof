@@ -32,6 +32,7 @@ export async function finalizeRunMutation(input: {
   operationOutcome: OperationOutcome;
   durableFailureMessage?: string;
   projectFailureReadiness?: boolean;
+  unknownOutcomeInvalidatesDurableState?: boolean;
 }): Promise<MutationFinalization> {
   const local = input.applyLocal ? input.applyLocal(input.session) : input.session;
   if (local.runRoot === null) return result(local, input.operationMessage);
@@ -39,6 +40,24 @@ export async function finalizeRunMutation(input: {
     projectFailureReadiness: input.projectFailureReadiness
   });
   if (refreshed.status === "ok") {
+    if (input.operationOutcome === "unknown" && input.unknownOutcomeInvalidatesDurableState) {
+      const invalid = markDurableStateInvalid(
+        preserveLiveSafetyState(input.session, refreshed.session),
+        "supervisor_admission_write_unknown"
+      );
+      return result(
+        invalid,
+        [
+          input.operationMessage,
+          "operationOutcome=unknown",
+          "normproof durable state invalid",
+          "durableStateInvalidReason=supervisor_admission_write_unknown",
+          "mutationsBlocked=true",
+          "durableStateValid=false",
+          "proofArtifactsWritten=false"
+        ].join("\n")
+      );
+    }
     return result(clearDurableStateInvalid(refreshed.session), input.operationMessage);
   }
 

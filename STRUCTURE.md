@@ -36,6 +36,8 @@ The exact `/np observe final` command consumes `run-norm-context/context.json` a
 
 The final checkpoint is implemented: `/np observe final` creates it, runs fresh final verification for every required command exactly once, and stores `FinalCandidateObservation` as verification eligibility only. One frozen active run binding retains the startup run, manifest, norm-context, profile-source, allowed-command, and required-final-command identities. Status refresh, restoration, final observation, and every run-mutation finalization transfer that binding with one explicit canonical profile resource root into the shared durable projector. Neither the binding nor the absolute resource root enters process projection, status output, proof input, or proof truth. The internal `/np admit` command performs bounded Supervisor eligibility and candidate assembly through shared admission and stores durable non-proof process records; proof preview, proof publication, and final proof artifacts remain outside the Supervisor.
 
+Supervisor admission storage persists a bounded canonical source beside each output pair and accepts records only after exact replay. Current selection uses source identity plus the confirmed workspace revision, replayable older records remain history, and frozen norm evidence requirements own candidate targets and authority.
+
 ## Dependency Direction
 
 - `contracts` may depend only on contracts and domain-neutral utilities.

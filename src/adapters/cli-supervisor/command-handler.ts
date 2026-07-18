@@ -276,7 +276,10 @@ export async function handleControlCommand(
         operationMessage: renderSupervisorAdmission(result),
         operationOutcome: result.status === "stored" || result.status === "reused"
           ? "succeeded"
-          : result.status === "blocked" ? "blocked" : "failed",
+          : result.status === "blocked"
+            ? "blocked"
+            : result.reason === "supervisor_admission_write_unknown" ? "unknown" : "failed",
+        unknownOutcomeInvalidatesDurableState: result.reason === "supervisor_admission_write_unknown",
         durableFailureMessage: "Supervisor admission durable projection failed"
       });
     }

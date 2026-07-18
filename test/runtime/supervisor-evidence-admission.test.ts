@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { appendFile, cp, mkdtemp, rm } from "node:fs/promises";
+import { appendFile, cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -11,12 +11,14 @@ import {
 import { admitEvidence } from "../../src/runtime/evidence-admission/index.js";
 import {
   buildSupervisorAdmission,
+  replaySupervisorAdmission,
   supervisorAdmissionDurableSourceFingerprint,
   supervisorAdmissionSourceFromInput,
   type SupervisorAdmissionSource
 } from "../../src/runtime/supervisor-evidence-admission/index.js";
 import {
   loadSupervisorAdmissionRecords,
+  selectCurrentSupervisorAdmission,
   storeSupervisorAdmissionRecord
 } from "../../src/runtime/supervisor-evidence-admission/store.js";
 
@@ -50,9 +52,82 @@ function source(overrides: Partial<Omit<SupervisorAdmissionSource, "sourceStateF
     finalObservation: null,
     requiredFinalCommandIds: ["required_check"],
     finalVerificationRecords: [],
+    confirmedWorkspaceRevision: { headSha: "abcdef1", dirtyDiffHash: "1234567890abcdef" },
+    evidenceTargetPlan: {
+      requiredEvidenceTargets: [
+        { evidenceId: "unsupported_target", requiredAuthority: "A0" },
+        { evidenceId: "verification_command", requiredAuthority: "A0" },
+        { evidenceId: "verification_exit_code", requiredAuthority: "A0" },
+        { evidenceId: "verification_output", requiredAuthority: "A0" }
+      ],
+      obligationRequirements: [
+        {
+          obligationId: "verification_required",
+          requiredEvidenceIds: ["verification_command", "verification_exit_code", "verification_output"],
+          requiredAuthority: "A0"
+        }
+      ],
+      requiredFinalCommandIds: ["required_check"],
+      commandMappings: [{ commandId: "required_check", argv: ["npm", "test"] }],
+      fingerprint: "f".repeat(64)
+    },
     durableSourceFingerprint: "e".repeat(64),
     ...overrides
-  });
+  } as never);
+}
+
+function storeInput(runRoot: string, built: ReturnType<typeof buildSupervisorAdmission>) {
+  const replayed = replaySupervisorAdmission(built.source);
+  return {
+    runRoot,
+    source: built.source,
+    eligibility: replayed.eligibility,
+    attempt: replayed.attempt,
+    result: replayed.result,
+    audit: replayed.audit,
+    binding: replayed.binding
+  };
+}
+
+function aggregateRecord() {
+  const hash = createHash("sha256").update("aggregate").digest("hex");
+  const revision = { headSha: "abcdef1", dirtyDiffHash: "1234567890abcdef" };
+  return {
+    packet: {
+      type: "normproof.verification_result",
+      version: "2.1",
+      runId: "run_admission",
+      checkpointId: "checkpoint_final",
+      commandId: "required_check",
+      commandText: "hidden command",
+      exitCode: 0,
+      stdoutPointer: "verification/required_check/record_aggregate/stdout.txt",
+      stderrPointer: "verification/required_check/record_aggregate/stderr.txt",
+      truncated: false,
+      durationMs: 1
+    },
+    meta: {
+      recordId: "record_aggregate",
+      createdAt: "2026-07-18T00:00:00.000Z",
+      runId: "run_admission",
+      checkpointId: "checkpoint_final",
+      commandId: "required_check",
+      checkpointWorkspaceRevision: revision,
+      postExecutionWorkspaceRevision: revision,
+      stale: false,
+      resultPath: "verification/required_check/record_aggregate/result.json",
+      stdoutPointer: "verification/required_check/record_aggregate/stdout.txt",
+      stderrPointer: "verification/required_check/record_aggregate/stderr.txt",
+      stdoutHash: hash,
+      stderrHash: hash,
+      stdoutByteSize: 9,
+      stderrByteSize: 9,
+      proofEvidence: false,
+      proofTruth: false
+    },
+    resultPath: "verification/required_check/record_aggregate/result.json",
+    metaPath: "verification/required_check/record_aggregate/meta.json"
+  } as const;
 }
 
 describe("Supervisor evidence admission", () => {
@@ -149,18 +224,48 @@ describe("Supervisor evidence admission", () => {
       },
       finalVerificationRecords: [record as never, optionalRecord as never]
     }));
+    const reordered = buildSupervisorAdmission(source({
+      completionCandidate: {
+        runId: "run_admission",
+        loopId: "loop_a",
+        committedSequence: 2,
+        roundStorageId: "round_a",
+        roundNumber: 1,
+        gateId: "gate_a",
+        gateDecisionId: "decision_a",
+        checkpointId: "checkpoint_final"
+      },
+      finalGate: {
+        gateId: "gate_a",
+        decisionId: "decision_a",
+        checkpointId: "checkpoint_final",
+        status: "continue_allowed",
+        selectedVerificationRecordIds: ["record_a", "record_optional"]
+      },
+      finalVerificationRecords: [optionalRecord as never, record as never]
+    }));
 
-    expect(output.output.attempt.candidates).toHaveLength(1);
+    expect(output.output.attempt.candidates).toHaveLength(3);
     expect(output.output.attempt.candidates.map((candidate) => candidate.targetEvidenceId)).toEqual([
-      "required_check"
+      "verification_exit_code",
+      "verification_command",
+      "verification_output"
     ]);
-    expect(output.output.attempt.candidates[0]).toMatchObject({
-      targetEvidenceId: "required_check",
+    expect(output.output.attempt.candidates).toEqual(expect.arrayContaining([expect.objectContaining({
       authority: "A0",
       sourceKind: "command",
-      sourceIdentity: record.meta.stdoutPointer
-    });
+      hashStrategy: "sha256"
+    })]));
+    expect(output.output.attempt.candidates.map(({ targetEvidenceId }) => targetEvidenceId)).not.toContain(
+      "required_check"
+    );
+    expect(output.output.attempt.candidates.map(({ targetEvidenceId }) => targetEvidenceId)).not.toContain(
+      "unsupported_target"
+    );
     expect(JSON.stringify(output.output)).not.toContain("npm test");
+    expect(JSON.stringify(output.source)).not.toContain("npm test");
+    expect(reordered.source).toEqual(output.source);
+    expect(reordered.output).toEqual(output.output);
   });
 
   it("reuses identical durable bytes and rejects a partial store", async () => {
@@ -188,19 +293,21 @@ describe("Supervisor evidence admission", () => {
       };
       const first = await storeSupervisorAdmissionRecord({
         runRoot,
+        source: built.source,
         eligibility: built.eligibility,
         attempt: built.output.attempt,
         result: built.output.result,
         audit: built.output.audit,
-        binding: bindingRecord
+        binding: replaySupervisorAdmission(built.source).binding
       });
       const second = await storeSupervisorAdmissionRecord({
         runRoot,
+        source: built.source,
         eligibility: built.eligibility,
         attempt: built.output.attempt,
         result: built.output.result,
         audit: built.output.audit,
-        binding: bindingRecord
+        binding: replaySupervisorAdmission(built.source).binding
       });
       expect(first).toMatchObject({ status: "ok", reused: false });
       expect(second).toMatchObject({ status: "ok", reused: true });
@@ -208,7 +315,7 @@ describe("Supervisor evidence admission", () => {
         status: "ok",
         records: [{ attempt: { attemptId: built.output.attempt.attemptId } }]
       });
-      await rm(join(runRoot, "supervisor-evidence-admissions", built.output.attempt.attemptId, "audit.json"));
+      await rm(join(runRoot, "supervisor-evidence-admissions", replaySupervisorAdmission(built.source).recordId, "audit.json"));
       expect(await loadSupervisorAdmissionRecords(runRoot, "run_admission")).toMatchObject({
         status: "failed",
         reason: "supervisor_admission_partial"
@@ -243,22 +350,23 @@ describe("Supervisor evidence admission", () => {
       };
       await storeSupervisorAdmissionRecord({
         runRoot,
+        source: built.source,
         eligibility: built.eligibility,
         attempt: built.output.attempt,
         result: built.output.result,
         audit: built.output.audit,
-        binding: bindingRecord
+        binding: replaySupervisorAdmission(built.source).binding
       });
-      const original = join(runRoot, "supervisor-evidence-admissions", built.output.attempt.attemptId);
+      const original = join(runRoot, "supervisor-evidence-admissions", replaySupervisorAdmission(built.source).recordId);
       const duplicate = join(
         runRoot,
         "supervisor-evidence-admissions",
-        `evidence_admission_attempt_${"f".repeat(64)}`
+        `supervisor_admission_${"f".repeat(64)}`
       );
       await cp(original, duplicate, { recursive: true });
       expect(await loadSupervisorAdmissionRecords(runRoot, "run_admission")).toMatchObject({
         status: "failed",
-        reason: "supervisor_admission_ambiguous"
+        reason: "supervisor_admission_invalid"
       });
     } finally {
       await rm(runRoot, { recursive: true, force: true });
@@ -290,19 +398,37 @@ describe("Supervisor evidence admission", () => {
       };
       await storeSupervisorAdmissionRecord({
         runRoot,
+        source: built.source,
         eligibility: built.eligibility,
         attempt: built.output.attempt,
         result: built.output.result,
         audit: built.output.audit,
-        binding: bindingRecord
+        binding: replaySupervisorAdmission(built.source).binding
       });
       await appendFile(
-        join(runRoot, "supervisor-evidence-admissions", built.output.attempt.attemptId, "audit.json"),
+        join(runRoot, "supervisor-evidence-admissions", replaySupervisorAdmission(built.source).recordId, "audit.json"),
         " ".repeat(1_048_576)
       );
       expect(await loadSupervisorAdmissionRecords(runRoot, "run_admission")).toMatchObject({
         status: "failed",
         reason: "supervisor_admission_invalid"
+      });
+    } finally {
+      await rm(runRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects an abandoned staging directory during ordinary loading", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "supervisor-admission-staging-"));
+    try {
+      await mkdir(join(
+        runRoot,
+        "supervisor-evidence-admissions",
+        `.supervisor_admission_${"a".repeat(64)}.pending`
+      ), { recursive: true });
+      expect(await loadSupervisorAdmissionRecords(runRoot, "run_admission")).toMatchObject({
+        status: "failed",
+        reason: "supervisor_admission_ambiguous"
       });
     } finally {
       await rm(runRoot, { recursive: true, force: true });
@@ -368,11 +494,12 @@ describe("Supervisor evidence admission", () => {
 
       expect(await storeSupervisorAdmissionRecord({
         runRoot,
+        source: built.source,
         eligibility: built.eligibility,
         attempt: alternateOutput.attempt,
         result: alternateOutput.result,
         audit: alternateOutput.audit,
-        binding: bindingRecord
+        binding: bindingRecord as never
       })).toMatchObject({
         status: "failed",
         reason: "supervisor_admission_policy_mismatch"
@@ -380,6 +507,123 @@ describe("Supervisor evidence admission", () => {
     } finally {
       await rm(runRoot, { recursive: true, force: true });
     }
+  });
+
+  it("rejects a replayable-looking output that does not match its canonical source", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "supervisor-admission-replay-"));
+    try {
+      const canonical = buildSupervisorAdmission(source());
+      const forged = buildSupervisorAdmission(source({ profileSourceConfirmed: false }));
+      expect(await storeSupervisorAdmissionRecord({
+        runRoot,
+        source: canonical.source,
+        eligibility: forged.eligibility,
+        attempt: forged.output.attempt,
+        result: forged.output.result,
+        audit: forged.output.audit,
+        binding: {
+          runId: forged.source.runId,
+          manifestHash: forged.source.manifestHash,
+          normContextIdentity: forged.source.normContextIdentity,
+          profileSourceFingerprint: forged.source.profileSourceFingerprint,
+          completionClaimRecordId: null,
+          completionCandidateIdentity: null,
+          finalCheckpointId: null,
+          finalGateId: null,
+          finalGateDecisionId: null,
+          finalObservationId: null,
+          requiredVerificationRecordIds: forged.eligibility.requiredVerificationRecordIds,
+          sourceStateFingerprint: forged.source.sourceStateFingerprint,
+          attemptId: forged.output.attempt.attemptId,
+          resultId: forged.output.result.resultId,
+          auditId: forged.output.audit.auditId,
+          proofEvidence: false,
+          proofTruth: false
+        }
+      } as never)).toMatchObject({
+        status: "failed",
+        reason: "supervisor_admission_source_mismatch"
+      });
+    } finally {
+      await rm(runRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("selects only the exact current source while preserving replayable history", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "supervisor-admission-history-"));
+    try {
+      const oldBuilt = buildSupervisorAdmission(source({ profileSourceConfirmed: false }));
+      const currentBuilt = buildSupervisorAdmission(source());
+      expect(await storeSupervisorAdmissionRecord(storeInput(runRoot, oldBuilt))).toMatchObject({ status: "ok" });
+      expect(await loadSupervisorAdmissionRecords(runRoot, "run_admission")).toMatchObject({
+        status: "ok",
+        records: [{ source: { sourceId: oldBuilt.source.sourceId } }]
+      });
+      const historical = await loadSupervisorAdmissionRecords(runRoot, "run_admission");
+      if (historical.status !== "ok") throw new Error(historical.message);
+      expect(selectCurrentSupervisorAdmission(historical.records, currentBuilt.source)).toEqual({
+        status: "ok",
+        record: null,
+        historicalRecordCount: 1
+      });
+      expect(await storeSupervisorAdmissionRecord(storeInput(runRoot, currentBuilt))).toMatchObject({ status: "ok" });
+      const loaded = await loadSupervisorAdmissionRecords(runRoot, "run_admission");
+      if (loaded.status !== "ok") throw new Error(loaded.message);
+      expect(selectCurrentSupervisorAdmission([...loaded.records].reverse(), currentBuilt.source)).toMatchObject({
+        status: "ok",
+        record: { source: { sourceId: currentBuilt.source.sourceId } },
+        historicalRecordCount: 1
+      });
+    } finally {
+      await rm(runRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps staged records invisible when the workspace or durable source changes before publication", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "supervisor-admission-freshness-"));
+    try {
+      const built = buildSupervisorAdmission(source());
+      expect(await storeSupervisorAdmissionRecord({
+        ...storeInput(runRoot, built),
+        beforePublish: async () => ({
+          status: "failed" as const,
+          reason: "supervisor_admission_source_changed",
+          message: "changed"
+        })
+      })).toMatchObject({ status: "failed", reason: "supervisor_admission_source_changed" });
+      expect(await loadSupervisorAdmissionRecords(runRoot, "run_admission")).toEqual({
+        status: "ok",
+        records: []
+      });
+    } finally {
+      await rm(runRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("changes verification aggregate identity for every bound metadata class", () => {
+    const record = aggregateRecord();
+    const candidates = (value: typeof record) => buildSupervisorAdmission(source({
+      finalGate: {
+        gateId: "gate_a",
+        decisionId: "decision_a",
+        checkpointId: value.meta.checkpointId,
+        status: "continue_allowed",
+        selectedVerificationRecordIds: [value.meta.recordId]
+      },
+      finalVerificationRecords: [value as never]
+    })).output.attempt.candidates.map(({ candidateId }) => candidateId);
+    const baseline = candidates(record);
+    const changedRevision = { headSha: "fedcba9", dirtyDiffHash: "abcdef1234567890" };
+    const variants = [
+      { ...record, packet: { ...record.packet, commandId: "different_check" }, meta: { ...record.meta, commandId: "different_check" } },
+      { ...record, packet: { ...record.packet, exitCode: 1 } },
+      { ...record, meta: { ...record.meta, stdoutPointer: "verification/required_check/record_aggregate/other.txt" } },
+      { ...record, meta: { ...record.meta, stdoutHash: "f".repeat(64) } },
+      { ...record, meta: { ...record.meta, stdoutByteSize: 10 } },
+      { ...record, packet: { ...record.packet, checkpointId: "checkpoint_other" }, meta: { ...record.meta, checkpointId: "checkpoint_other" } },
+      { ...record, meta: { ...record.meta, postExecutionWorkspaceRevision: changedRevision } }
+    ];
+    for (const variant of variants) expect(candidates(variant as typeof record)).not.toEqual(baseline);
   });
 
   it("fails closed when canonical bindings do not match the admission source", () => {
