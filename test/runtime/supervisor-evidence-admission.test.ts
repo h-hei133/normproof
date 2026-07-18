@@ -600,6 +600,48 @@ describe("Supervisor evidence admission", () => {
     }
   });
 
+  it("keeps an uncertain published record and returns unknown write after publication confirmation fails", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "supervisor-admission-post-publish-"));
+    try {
+      const built = buildSupervisorAdmission(source());
+      expect(await storeSupervisorAdmissionRecord({
+        ...storeInput(runRoot, built),
+        afterPublish: async () => ({
+          status: "failed" as const,
+          reason: "supervisor_admission_current_record_mismatch",
+          message: "changed after publication"
+        })
+      })).toMatchObject({ status: "failed", reason: "supervisor_admission_write_unknown" });
+      const loaded = await loadSupervisorAdmissionRecords(runRoot, "run_admission");
+      expect(loaded).toMatchObject({
+        status: "ok",
+        records: [{ recordId: replaySupervisorAdmission(built.source).recordId }]
+      });
+    } finally {
+      await rm(runRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("returns unknown write when a published record is missing during final confirmation", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "supervisor-admission-missing-published-"));
+    try {
+      const built = buildSupervisorAdmission(source());
+      const recordId = replaySupervisorAdmission(built.source).recordId;
+      expect(await storeSupervisorAdmissionRecord({
+        ...storeInput(runRoot, built),
+        afterPublish: async () => {
+          await rm(join(runRoot, "supervisor-evidence-admissions", recordId), {
+            recursive: true,
+            force: true
+          });
+          return { status: "ok" as const };
+        }
+      })).toMatchObject({ status: "failed", reason: "supervisor_admission_write_unknown" });
+    } finally {
+      await rm(runRoot, { recursive: true, force: true });
+    }
+  });
+
   it("changes verification aggregate identity for every bound metadata class", () => {
     const record = aggregateRecord();
     const candidates = (value: typeof record) => buildSupervisorAdmission(source({

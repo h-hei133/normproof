@@ -484,9 +484,6 @@ export async function buildDurableProcessProjection(input: {
       }
       confirmedWorkspaceRevision = captured.revision;
     }
-    if (confirmedWorkspaceRevision === undefined && finalCheckpoint !== null) {
-      confirmedWorkspaceRevision = finalCheckpoint.workspaceRevision;
-    }
     if (confirmedWorkspaceRevision !== undefined && finalCheckpoint !== null
         && !revisionsEqual(confirmedWorkspaceRevision, finalCheckpoint.workspaceRevision)) {
       return failureAfterFingerprint({

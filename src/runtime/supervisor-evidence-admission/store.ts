@@ -219,6 +219,7 @@ export async function storeSupervisorAdmissionRecord(input: {
   audit?: EvidenceAdmissionAudit;
   binding?: SupervisorAdmissionBinding;
   beforePublish?: (recordId: string) => Promise<{ status: "ok" } | Failure>;
+  afterPublish?: (recordId: string) => Promise<{ status: "ok" } | Failure>;
 }): Promise<
   | { status: "ok"; reused: boolean; record: SupervisorAdmissionRecord; path: string }
   | Failure
@@ -294,8 +295,18 @@ export async function storeSupervisorAdmissionRecord(input: {
       ? failed("supervisor_admission_write_unknown", "Supervisor admission publication outcome is unknown")
       : failed("supervisor_admission_write_failed", "Supervisor admission record could not be staged completely");
   }
+  try {
+    const afterPublish = await input.afterPublish?.(replayed.recordId) ?? { status: "ok" as const };
+    if (afterPublish.status !== "ok") {
+      return failed("supervisor_admission_write_unknown", "Supervisor admission publication could not be confirmed");
+    }
+  } catch {
+    return failed("supervisor_admission_write_unknown", "Supervisor admission publication could not be confirmed");
+  }
   const confirmed = await loadRecord(input.runRoot, replayed.recordId);
-  if (confirmed.status !== "ok") return confirmed;
+  if (confirmed.status !== "ok") {
+    return failed("supervisor_admission_write_unknown", "Supervisor admission record could not be confirmed");
+  }
   return JSON.stringify(confirmed.record) === JSON.stringify(replayed)
     ? { status: "ok", reused: false, record: confirmed.record, path: directory }
     : failed("supervisor_admission_write_unknown", "Supervisor admission record could not be confirmed");

@@ -1,6 +1,7 @@
 import type { SupervisorSession } from "../session.js";
 import { buildDurableProcessProjection } from "../session-lifecycle/durable-projection.js";
 import {
+  replaySupervisorAdmission,
   type SupervisorAdmissionSource
 } from "../../../runtime/supervisor-evidence-admission/index.js";
 import { storeSupervisorAdmissionRecord } from "../../../runtime/supervisor-evidence-admission/store.js";
@@ -104,6 +105,29 @@ export async function executeSupervisorAdmission(input: {
             reason: "supervisor_admission_source_changed",
             message: "workspace or canonical durable source changed before publication"
           };
+    },
+    afterPublish: async () => {
+      const confirmedSource: { value: SupervisorAdmissionSource | null } = { value: null };
+      const confirmed = await buildDurableProcessProjection({
+        runRoot: input.session.runRoot!,
+        workspaceRoot: input.session.workspaceRoot!,
+        runId: input.session.runId,
+        durableStateRestored: false,
+        activeRunBinding: input.session.activeRunBinding!,
+        profileResourceRoot: input.session.profileResourceRoot!,
+        onCanonicalAdmissionSource: (value) => { confirmedSource.value = value; }
+      });
+      if (confirmed.status !== "ok") return confirmed;
+      if (confirmedSource.value?.sourceId !== source.sourceId
+          || !confirmed.projection.supervisorAdmissionPresent
+          || confirmed.projection.supervisorAdmissionAttemptId !== replaySupervisorAdmission(source).attempt.attemptId) {
+        return {
+          status: "failed" as const,
+          reason: "supervisor_admission_current_record_mismatch",
+          message: "published Supervisor admission is not the current record"
+        };
+      }
+      return { status: "ok" as const };
     }
   });
   if (stored.status !== "ok") return failed(stored.reason, stored.message);

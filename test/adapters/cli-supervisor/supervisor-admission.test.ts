@@ -89,6 +89,7 @@ describe("Supervisor admission control", () => {
     const second = await executeSupervisorAdmission({ session, ownership });
     const restored = await buildDurableProcessProjection({
       runRoot: fixture.input.runRoot,
+      workspaceRoot: fixture.workspace,
       runId,
       durableStateRestored: true,
       activeRunBinding: session.activeRunBinding!,
@@ -121,6 +122,42 @@ describe("Supervisor admission control", () => {
         supervisorAdmissionAuditStatus: "passed",
         proofArtifactsWritten: false
       }
+    });
+  }, 45_000);
+
+  it("does not use a checkpoint revision when admission history lacks a current workspace observation", async () => {
+    const runId = "run_supervisor_admission_requires_workspace";
+    const fixture = await createFinalObservationFixture(runId);
+    expect(await observeFinalCandidate(fixture.input)).toMatchObject({ status: "stored" });
+    const session = createSession({
+      sessionId: "session_supervisor_admission_requires_workspace",
+      runId,
+      agentCommand: ["agent"],
+      workspaceRoot: fixture.workspace,
+      runRoot: fixture.input.runRoot,
+      activeRunBinding: createActiveRunBinding({
+        runId,
+        manifestHash: fixture.input.manifestHash,
+        normContext: fixture.input.expectedNormContext
+      }),
+      profileResourceRoot: fixture.input.profileResourceRoot
+    });
+    const ownership = {
+      runId,
+      sessionId: session.sessionId,
+      leaseToken: "d".repeat(64),
+      childProcessId: process.pid
+    };
+    expect(await executeSupervisorAdmission({ session, ownership })).toMatchObject({ status: "stored" });
+    expect(await buildDurableProcessProjection({
+      runRoot: fixture.input.runRoot,
+      runId,
+      durableStateRestored: true,
+      activeRunBinding: session.activeRunBinding!,
+      profileResourceRoot: session.profileResourceRoot!
+    })).toMatchObject({
+      status: "failed",
+      reason: "supervisor_admission_workspace_unavailable"
     });
   }, 45_000);
 
