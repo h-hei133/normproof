@@ -4,10 +4,25 @@ const counters = vi.hoisted(() => ({
   repairControlObservations: 0,
   repairControlConfirmations: 0,
   completionLoads: 0,
+  finalObservationLoads: 0,
   contextLoads: 0,
   fingerprintObservations: 0,
   fingerprintEvents: [] as string[]
 }));
+
+vi.mock("../../../src/runtime/final-candidate-observation/store.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../../src/runtime/final-candidate-observation/store.js")>();
+  return {
+    ...original,
+    loadFinalCandidateObservations: async (
+      ...args: Parameters<typeof original.loadFinalCandidateObservations>
+    ) => {
+      counters.finalObservationLoads += 1;
+      counters.fingerprintEvents.push("final_observation_loader");
+      return original.loadFinalCandidateObservations(...args);
+    }
+  };
+});
 
 vi.mock("../../../src/runtime/run-norm-context/store.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("../../../src/runtime/run-norm-context/store.js")>();
@@ -84,6 +99,7 @@ vi.mock("../../../src/runtime/repair-control/observation.js", async (importOrigi
 import { copyFile, mkdir, readFile, readdir, rename, rm, unlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { buildDurableProcessProjection } from "../../../src/adapters/cli-supervisor/session-lifecycle/durable-projection.js";
+import { createActiveRunBinding } from "../../../src/adapters/cli-supervisor/session-lifecycle/active-run-binding/index.js";
 import { AGENT_PROTOCOL_VERSION, type CompletionClaim } from "../../../src/contracts/v2/agent-protocol/index.js";
 import { storeCompletionClaim } from "../../../src/runtime/agent-completion/index.js";
 import { beginDeliveryAttempt, completeDeliveryAttempt } from "../../../src/runtime/agent-delivery/index.js";
@@ -108,19 +124,26 @@ describe("canonical durable snapshot", () => {
     | "after_completion";
 
   it("restores repair control once and scans completion records once per projection", async () => {
-    const fixture = await createCompletionCandidateFixture("run_single_durable_snapshot");
+    const fixture = await createFinalObservationFixture("run_single_durable_snapshot");
     roots.push(fixture.workspace);
     counters.repairControlObservations = 0;
     counters.repairControlConfirmations = 0;
     counters.completionLoads = 0;
+    counters.finalObservationLoads = 0;
     counters.contextLoads = 0;
     counters.fingerprintObservations = 0;
     counters.fingerprintEvents = [];
 
     const projection = await buildDurableProcessProjection({
-      runRoot: fixture.runRoot,
-      runId: fixture.runId,
+      runRoot: fixture.input.runRoot,
+      runId: fixture.input.runId,
       durableStateRestored: false,
+      activeRunBinding: createActiveRunBinding({
+        runId: fixture.input.runId,
+        manifestHash: fixture.input.manifestHash,
+        normContext: fixture.input.expectedNormContext
+      }),
+      profileResourceRoot: fixture.input.profileResourceRoot,
       onStoreLoadBoundary: (boundary) => {
         counters.fingerprintEvents.push(boundary);
       }
@@ -130,6 +153,7 @@ describe("canonical durable snapshot", () => {
     expect(counters.repairControlObservations).toBe(1);
     expect(counters.repairControlConfirmations).toBe(1);
     expect(counters.completionLoads).toBe(1);
+    expect(counters.finalObservationLoads).toBe(1);
     expect(counters.contextLoads).toBe(1);
     expect(counters.fingerprintObservations).toBe(2);
     expect(counters.fingerprintEvents).toEqual([
@@ -141,6 +165,7 @@ describe("canonical durable snapshot", () => {
       "repair_control_loader",
       "after_repairs",
       "after_delivery",
+      "final_observation_loader",
       "after_final_observations",
       "completion_loader",
       "after_completion",

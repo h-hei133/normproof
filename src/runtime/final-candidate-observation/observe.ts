@@ -35,6 +35,7 @@ export type ObserveFinalCandidateInput = {
   runId: string;
   manifestHash: string;
   expectedNormContext: Readonly<RunNormContext>;
+  profileResourceRoot: string;
   allowlist: VerificationAllowlist;
   pathPolicy: PathPolicy;
   confirmCurrentManifest: () => Promise<boolean>;
@@ -95,7 +96,10 @@ async function confirmContextAndTask(input: ObserveFinalCandidateInput) {
       || context.context.manifestHash !== input.manifestHash) {
     return { status: "failed" as const, reason: "run_norm_context_mismatch", message: "stored run norm context does not match the active session" };
   }
-  const source = await confirmRunNormContextSource({ context: context.context });
+  const source = await confirmRunNormContextSource({
+    rootDir: input.profileResourceRoot,
+    context: context.context
+  });
   if (source.status !== "ok") return source;
   const task = await loadStoredTaskRecord(input.runRoot);
   if (task.status !== "ok") {

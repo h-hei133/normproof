@@ -125,7 +125,13 @@ async function sessionWithInvalidProjection(runId: string) {
   await mkdir(join(runRoot, "gate"), { recursive: true });
   await writeFile(join(runRoot, "gate", "unexpected.txt"), "invalid layout\n", "utf8");
   return markAttached(
-    createSession({ sessionId: `session_${runId}`, runId, agentCommand: ["node", "echo.js"], runRoot })
+    createSession({
+      sessionId: `session_${runId}`,
+      runId,
+      agentCommand: ["node", "echo.js"],
+      runRoot,
+      allowUnboundDurableRefreshForTests: true
+    })
   );
 }
 
@@ -390,7 +396,8 @@ describe("durable finalizer and mutation block", () => {
         sessionId: `session_matrix_${entry.name.replaceAll(/[^a-z]+/g, "_")}`,
         runId: fixture.runId,
         agentCommand: ["node", "echo.js"],
-        runRoot: fixture.runRoot
+        runRoot: fixture.runRoot,
+        allowUnboundDurableRefreshForTests: true
       }));
       const result = await handleControlCommand(stale, entry.action);
 
@@ -607,7 +614,8 @@ describe("durable finalizer and mutation block", () => {
       sessionId: "session_failed_readiness_projection",
       runId: fixture.runId,
       agentCommand: ["node", "echo.js"],
-      runRoot: fixture.runRoot
+      runRoot: fixture.runRoot,
+      allowUnboundDurableRefreshForTests: true
     }));
     const finalized = await handleControlCommand(session, {
       operation: "checkpoint",
@@ -721,7 +729,8 @@ describe("durable finalizer and mutation block", () => {
       sessionId: "session_partial_readiness_projection",
       runId: fixture.runId,
       agentCommand: ["node", "echo.js"],
-      runRoot: fixture.runRoot
+      runRoot: fixture.runRoot,
+      allowUnboundDurableRefreshForTests: true
     }));
     const finalized = await handleControlCommand(session, {
       operation: "next",
@@ -787,7 +796,8 @@ describe("durable finalizer and mutation block", () => {
       sessionId: "session_active_partial_readiness_projection",
       runId: fixture.runId,
       agentCommand: ["node", "echo.js"],
-      runRoot: fixture.runRoot
+      runRoot: fixture.runRoot,
+      allowUnboundDurableRefreshForTests: true
     }));
     const finalized = await handleControlCommand(session, {
       operation: "checkpoint",
@@ -848,6 +858,7 @@ describe("durable finalizer and mutation block", () => {
       runId: fixture.runId,
       agentCommand: ["node", "echo.js"],
       runRoot: fixture.runRoot,
+      allowUnboundDurableRefreshForTests: true,
       processProjection: {
         durableStateRestored: false,
         checkpointCount: 0,

@@ -37,7 +37,7 @@ Evidence pointers are metadata-only until a specific closure rule or verifier ex
 content. Missing, denied, invalid, oversized, or stale evidence remains a proof gap.
 
 ## Terminal supervisor
-The exact `/np observe final` command consumes `run-norm-context/context.json` and stores at most one `final-candidate-observations/<candidate-identity>.json`. `normProfile` accepts one safe single-segment profile selector; an explicit `enforcementMode` is rejected before ownership and child spawn. The canonical context separates the full command allowlist from required final commands, so optional allowlisted commands are never run automatically. Projection order is the initial bounded fingerprint, one validated context, task and bound process records, pure projection, and final bounded confirmation. `FinalCandidateObservation` reports final verification eligibility only and remains a non-proof process record, not proof evidence or proof truth; `verdict.json` and `ledger.json` stay proof-owned.
+The exact `/np observe final` command consumes `run-norm-context/context.json` and stores at most one `final-candidate-observations/<candidate-identity>.json`. `normProfile` accepts one safe single-segment profile selector; an explicit `enforcementMode` is rejected before ownership and child spawn. The canonical context separates the full command allowlist from required final commands, so optional allowlisted commands are never run automatically. Projection order is the initial bounded fingerprint, one validated context, task and bound process records, pure projection, and final bounded confirmation. `FinalCandidateObservation` reports final verification eligibility only and remains a non-proof process record, not proof evidence or proof truth; `verdict.json` and `ledger.json` stay proof-owned. The final checkpoint is implemented: `/np observe final` creates it, runs fresh final verification for every required command exactly once, and stores `FinalCandidateObservation` as verification eligibility only. One frozen active run binding retains the startup run, manifest, norm-context, profile-source, allowed-command, and required-final-command identities. Status refresh, restoration, final observation, and every run-mutation finalization transfer that binding with one explicit canonical profile resource root into the shared durable projector. Neither the binding nor the absolute resource root enters process projection, status output, proof input, or proof truth. Evidence admission, proof preview, proof publication, and final proof artifacts are not implemented by the Supervisor.
 
 The implemented terminal supervisor is a terminal-first proof sidecar and agent supervisor. The
 future stable command direction is `np attach <agent-cli>`. The current internal entry is
@@ -203,7 +203,7 @@ The supervisor does not implement:
 
 - evidence admission or self-directed execution;
 - proof preview as a terminal result;
-- final checkpoint and final proof.
+- final proof artifact derivation and publication.
 
 The older project-development metadata surfaces also do not perform real unrestricted file
 scanning, arbitrary file reading, command execution, command-output validation, diff validation,

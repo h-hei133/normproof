@@ -13,9 +13,10 @@ export async function resolveRunNormContext(input: {
   manifest: TaskManifest;
   manifestHash: string;
 }): Promise<Readonly<RunNormContext>> {
-  const rootDir = input.rootDir ?? process.cwd();
   const profileId = input.manifest.normProfile ?? DEFAULT_NORM_PROFILE_ID;
-  const loadedProfile = await loadNormProfileSource(profileId, { rootDir });
+  const loadedProfile = await loadNormProfileSource(profileId, {
+    ...(input.rootDir !== undefined ? { rootDir: input.rootDir } : {})
+  });
   const profile = loadedProfile.profile;
 
   const compiledObligations = compileNormProfile(profile, input.manifest);

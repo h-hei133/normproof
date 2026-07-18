@@ -5,6 +5,7 @@ import type { PathPolicy } from "../../runtime/checkpoint/index.js";
 import type { DeliveryOwnershipState } from "../../runtime/agent-delivery/index.js";
 import type { RepairControlPolicy } from "../../runtime/repair-control/index.js";
 import type { RunNormContext } from "../../runtime/run-norm-context/index.js";
+import type { ActiveRunBinding } from "./session-lifecycle/active-run-binding/index.js";
 import { handleControlCommand, handleControlRejection } from "./command-handler.js";
 import {
   executeControlAction,
@@ -63,6 +64,8 @@ export type AttachSupervisorOptions = {
   runRoot?: string;
   taskManifestHash?: string;
   runNormContext?: Readonly<RunNormContext>;
+  activeRunBinding?: ActiveRunBinding;
+  profileResourceRoot?: string;
   manifestPath?: string;
   pathPolicy?: PathPolicy;
   /** When set, enables /np verify and /np gate. */
@@ -79,6 +82,8 @@ export type AttachSupervisorOptions = {
    * Must remain unset on the production attach path.
    */
   allowMissingOwnershipForTests?: boolean;
+  /** Test-only compatibility for fixtures that predate run norm context storage. */
+  allowUnboundDurableRefreshForTests?: boolean;
 };
 
 export type AttachedSupervisor = {
@@ -124,6 +129,10 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     agentCommand: options.agentCommand,
     workspaceRoot: options.workspaceRoot,
     runRoot: options.runRoot,
+    activeRunBinding: options.activeRunBinding,
+    profileResourceRoot: options.profileResourceRoot,
+    allowUnboundDurableRefreshForTests:
+      options.allowUnboundDurableRefreshForTests ?? options.allowMissingOwnershipForTests,
     processProjection: options.processProjection,
     verificationAliases
   });
@@ -132,6 +141,8 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   const [command, ...args] = options.agentCommand;
   const errorOutput = options.io.errorOutput ?? options.io.output;
   const taskManifestHash = options.taskManifestHash;
+  const runNormContext = options.runNormContext;
+  const profileResourceRoot = options.profileResourceRoot;
 
   let child: ChildProcessWithoutNullStreams | null = null;
   let inputClosed = false;
@@ -378,7 +389,8 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
           runRoot: options.runRoot,
           taskManifestHash,
           manifestPath: options.manifestPath,
-          runNormContext: options.runNormContext,
+          runNormContext,
+          profileResourceRoot,
           pathPolicy: options.pathPolicy,
           verification: options.verification,
           verificationAliases,

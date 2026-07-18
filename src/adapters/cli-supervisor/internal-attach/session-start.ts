@@ -24,6 +24,7 @@ import {
   preflightInternalTaskInput,
   type InternalTaskInput
 } from "./task-input.js";
+import { resolveInternalProfileResourceRoot } from "./profile-resource-root.js";
 
 export type AttachSupervisorFn = (options: AttachSupervisorOptions) => AttachedSupervisor;
 
@@ -104,11 +105,26 @@ function withSessionLease(
 
 export async function startInternalAttach(input: {
   manifestPath: string;
+  profileResourceRoot?: string;
   agentCommand: string[];
   io: AttachSupervisorOptions["io"];
   attachSupervisorFn?: AttachSupervisorFn;
 }): Promise<StartInternalAttachResult> {
-  const preflight = await preflightInternalTaskInput(input.manifestPath);
+  let profileResourceRoot: string;
+  try {
+    profileResourceRoot = input.profileResourceRoot
+      ?? await resolveInternalProfileResourceRoot();
+  } catch (error) {
+    void error;
+    return {
+      status: "failed",
+      reason: "profile_resource_root_invalid",
+      message: "profile resource root is unavailable or invalid"
+    };
+  }
+  const preflight = await preflightInternalTaskInput(input.manifestPath, {
+    profileResourceRoot
+  });
   if (preflight.status !== "ok") return preflight;
 
   const acquired = await acquireSessionLease({
@@ -127,7 +143,9 @@ export async function startInternalAttach(input: {
     runId: loaded.value.runId,
     taskManifestHash: loaded.value.manifestHash,
     allowedCommandIds: loaded.value.allowlist.commands.map(({ commandId }) => commandId),
-    expectedNormContext: loaded.value.normContext
+    expectedNormContext: loaded.value.normContext,
+    activeRunBinding: loaded.value.activeRunBinding,
+    profileResourceRoot: loaded.value.profileResourceRoot
   });
   if (restored.status !== "ok") {
     return finishFailedStart(restored, acquired.lease);
@@ -152,6 +170,8 @@ export async function startInternalAttach(input: {
     taskManifestHash: loaded.value.manifestHash,
     manifestPath: loaded.value.manifestPath,
     runNormContext: loaded.value.normContext,
+    activeRunBinding: loaded.value.activeRunBinding,
+    profileResourceRoot: loaded.value.profileResourceRoot,
     pathPolicy: loaded.value.pathPolicy,
     ...(loaded.value.repairControlPolicy !== undefined
       ? { repairControlPolicy: loaded.value.repairControlPolicy }

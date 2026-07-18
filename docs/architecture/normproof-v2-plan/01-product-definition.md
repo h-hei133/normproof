@@ -54,6 +54,8 @@ records state child-input write outcomes without proving receipt, understanding,
 success. These are process records only, and the supervisor does not write `verdict.json` or
 `ledger.json`.
 
+The final checkpoint is implemented: `/np observe final` creates it, runs fresh final verification for every required command exactly once, and stores `FinalCandidateObservation` as verification eligibility only. One frozen active run binding retains the startup run, manifest, norm-context, profile-source, allowed-command, and required-final-command identities. Status refresh, restoration, final observation, and every run-mutation finalization transfer that binding with one explicit canonical profile resource root into the shared durable projector. Neither the binding nor the absolute resource root enters process projection, status output, proof input, or proof truth. Evidence admission, proof preview, proof publication, and final proof artifacts are not implemented by the Supervisor.
+
 The supervisor does not write `verdict.json` or `ledger.json`; those artifacts remain proof-owned
 truth and cannot be replaced by process records.
 

@@ -2,6 +2,7 @@ import { loadStoredTaskRecord } from "../../../../runtime/agent-task/index.js";
 import { confirmRunNormContextSource } from "../../../../runtime/run-norm-context/resolve.js";
 import { loadStoredRunNormContext } from "../../../../runtime/run-norm-context/store.js";
 import type { RunNormContext } from "../../../../runtime/run-norm-context/model.js";
+import type { ActiveRunBinding } from "../active-run-binding/index.js";
 
 export type CanonicalRunBindingResult =
   | { status: "ok"; normContext: Readonly<RunNormContext> | null }
@@ -12,7 +13,9 @@ export async function loadCanonicalRunBinding(input: {
   runId: string;
   expectedNormContext?: Readonly<RunNormContext>;
   expectedManifestHash?: string;
-  expectedAllowedCommandIds?: string[];
+  expectedAllowedCommandIds?: readonly string[];
+  activeRunBinding?: ActiveRunBinding;
+  profileResourceRoot?: string;
   onContextBoundary?: () => void | Promise<void>;
   onContextLoaded?: () => void | Promise<void>;
 }): Promise<CanonicalRunBindingResult> {
@@ -46,7 +49,30 @@ export async function loadCanonicalRunBinding(input: {
         message: "stored run norm context does not match the active session"
       };
     }
-    const source = await confirmRunNormContextSource({ context: normContext });
+    if (input.activeRunBinding !== undefined && (
+      normContext.runId !== input.activeRunBinding.runId
+      || normContext.manifestHash !== input.activeRunBinding.manifestHash
+      || normContext.normContextIdentity !== input.activeRunBinding.normContextIdentity
+      || normContext.profile.sourceSelector !== input.activeRunBinding.profileSelector
+      || normContext.profile.sourceFingerprint !== input.activeRunBinding.profileSourceFingerprint
+      || normContext.profile.sourceIdentity !== input.activeRunBinding.profileSourceIdentity
+      || JSON.stringify(normContext.verificationPlan.commandIds)
+        !== JSON.stringify(input.activeRunBinding.allowedCommandIds)
+      || JSON.stringify(normContext.verificationPlan.requiredFinalCommandIds)
+        !== JSON.stringify(input.activeRunBinding.requiredFinalCommandIds)
+    )) {
+      return {
+        status: "failed",
+        reason: "run_norm_context_mismatch",
+        message: "stored run norm context does not match the active session"
+      };
+    }
+    const source = await confirmRunNormContextSource({
+      ...(input.profileResourceRoot !== undefined
+        ? { rootDir: input.profileResourceRoot }
+        : {}),
+      context: normContext
+    });
     if (source.status !== "ok") return source;
   }
   await input.onContextLoaded?.();
@@ -70,6 +96,11 @@ export async function loadCanonicalRunBinding(input: {
       && task.meta.manifestHash !== input.expectedManifestHash)
     || (input.expectedAllowedCommandIds !== undefined
       && JSON.stringify(taskCommandIds) !== JSON.stringify(input.expectedAllowedCommandIds))
+    || (input.activeRunBinding !== undefined && (
+      task.meta.manifestHash !== input.activeRunBinding.manifestHash
+      || JSON.stringify(taskCommandIds)
+        !== JSON.stringify(input.activeRunBinding.allowedCommandIds)
+    ))
     || (normContext !== null && (
       task.meta.manifestHash !== normContext.manifestHash
       || JSON.stringify(task.meta.commandMappings)

@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -10,6 +10,19 @@ import {
 import { CLOSURE_EVALUATORS } from "../../src/engine/proof/registry.js";
 
 describe("norm profile contracts", () => {
+  it("uses package resources instead of the process working directory by default", async () => {
+    const unrelated = await mkdtemp(join(tmpdir(), "norm-profile-unrelated-"));
+    const previous = process.cwd();
+    process.chdir(unrelated);
+    try {
+      const profile = await loadNormProfile("software-completion-v0");
+      expect(profile.id).toBe("software-completion-v0");
+    } finally {
+      process.chdir(previous);
+      await rm(unrelated, { recursive: true, force: true });
+    }
+  });
+
   const profiles = [
     "software-completion-v0",
     "data-analysis-v0",

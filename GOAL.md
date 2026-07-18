@@ -1,138 +1,123 @@
-# Final Observation Consistency Closeout
+# Active Run Binding Closeout
 
 ## Objective
 
-Close the remaining safety and semantic gaps around immutable run norm context and final candidate observation before evidence admission begins.
+Ensure every live Supervisor refresh proves that the active execution configuration matches the canonical durable run state.
 
-Do not add evidence admission, proof evaluation, obligation closure, verdict writing, ledger writing, proof publication, or stable external entry work.
+Also make norm-profile resource resolution independent of the caller working directory and remove remaining contradictions from active documentation.
 
-## Shared Norm Profile Loading
+Do not implement evidence admission, proof preview, proof evaluation, obligation closure, verdict writing, ledger writing, proof publication, enforcement, or a stable external entry.
 
-Harden the existing shared norm profile loader instead of adding checks only inside run norm context.
+## Immutable Active Run Binding
 
-The loader must:
+Add one narrow immutable lifecycle value owned by the Supervisor session.
 
-- validate the profile identifier as one safe path segment
-- resolve one canonical norm-packs root
-- enforce lexical and physical containment
-- reject symlink escape and non-ordinary source files
-- apply a bounded source byte limit
-- read and validate the source through one shared operation
-- return the validated profile, exact source fingerprint, and canonical source identity
-- preserve existing parser and compiler behavior
+It must bind:
 
-Remove repeated direct profile reads from run norm context resolution and confirmation. All callers must reuse the hardened shared loader result and confirmation capability.
-
-## Canonical Run Norm Context
-
-Make the stored run norm context a validated member of the shared canonical durable snapshot rather than fingerprint-only state.
-
-The shared projection flow must be:
-
-initial bounded fingerprint
-→ load and validate one canonical run norm context
-→ compare it with the active expected context when supplied
-→ load task, checkpoints, Gate records, repair-control records, completion records, final observations, and verification records
-→ validate all manifest and norm-context bindings
-→ derive projections without file access
-→ final confirmation and bounded fingerprint
-→ return the pure projection
-
-Do not load the context before the initial fingerprint and then trust that earlier value.
-
-The final observation projection must validate:
-
+- run identity
 - manifest hash
 - norm context identity
-- final checkpoint binding
-- final verification binding
-- final Gate binding
-- current CompletionClaim binding
+- allowed verification command identities
+- required final command identities
 
-Remove avoidable duplicate context loads. Preserve one repair-control restoration, one completion protocol load, and one final observation load per projection.
+Create and freeze it from validated preflight data before child spawn.
 
-Add a deterministic race test that replaces the context after an early caller read and before the canonical projection boundary. The operation must fail closed.
+It is a non-proof lifecycle binding, not a durable process record, evidence object, proof input, proof truth, or public artifact.
 
-## Verification Plan Semantics
+Do not duplicate the complete RunNormContext inside ordinary session projection fields.
 
-Separate the allowlisted command set from the required final command set.
+## Live Refresh Consistency
 
-Define one canonical required final command list in the run norm context.
+Every read-only status refresh and every run-mutation finalizer must compare the active run binding with the canonical durable state.
 
-Required behavior:
+The canonical projection must validate:
 
-- required verification with no required commands fails before child spawn
-- optional allowlisted commands are not executed automatically during final observation
-- final observation executes every required final command exactly once
-- final Gate selects only fresh records from the final checkpoint
-- prior checkpoint records cannot satisfy the final Gate
-- missing, stale, mismatched, failed, or workspace-mutating required verification makes the observation ineligible or fails closed according to the existing Gate contract
+- stored RunNormContext identity and manifest hash
+- stored task manifest and command mappings
+- allowed command identities
+- required final command identities
+- checkpoint manifest bindings
+- verification command and checkpoint bindings
+- final observation context and manifest bindings
 
-Keep the final Gate as a non-proof verification eligibility decision. Do not treat it as proof that every compiled obligation is satisfied.
+Refresh callers must not be able to omit the active binding accidentally. Centralize the expectation transfer in the existing lifecycle refresh capability.
 
-Make naming and output clearly distinguish final verification eligibility from later evidence-admission eligibility.
+When the durable context and task are replaced between Supervisor operations, even when the replacement pair is internally self-consistent, the next status or mutation refresh must:
 
-## Enforcement Configuration
+- fail closed
+- mark durable state invalid
+- block further mutations
+- preserve status and controlled exit
+- avoid forwarding ordinary child input
+- avoid evidence or proof behavior
 
-Until Supervisor enforcement is connected to a proof verdict, reject an explicitly supplied enforcement mode before ownership and child spawn.
+Preserve one context load, one repair-control restoration, one completion-protocol load, one final-observation load, and one shared projection refresh per operation.
 
-Keep enforcement policy outside norm context identity and compiled obligation identity.
+## Profile Resource Root
 
-Do not add partial enforcement behavior in this work.
+Remove the implicit dependency on process working directory.
 
-## Runtime Surface
+Resolve one canonical norm-profile resource root in the adapter startup boundary and pass it explicitly through:
 
-Keep storage helpers private where possible.
+- preflight context resolution
+- source confirmation
+- task initialization
+- restoration
+- live durable refresh
+- final candidate observation
 
-The run norm context public runtime entry should expose only the narrow high-level capabilities needed by initialization, restoration, final observation, and future admission work.
+The internal source entry must derive the resource root from its installed or repository asset location, not from the caller working directory.
 
-Do not expose low-level storage operations through a stable facade unless an existing internal dependency cannot be cleanly moved to a direct internal module import.
+Do not store an absolute resource root in RunNormContext, durable records, proof identities, terminal output, or public artifacts.
 
-Do not add a generic filesystem framework, a second profile loader, a second snapshot system, or a second projection pipeline.
+Keep selector, canonical source identity, and source fingerprint as the portable binding.
+
+Do not add a generic resource locator or filesystem framework.
 
 ## Documentation
 
-Update active documentation to match the implementation:
+Correct active documentation so it consistently states:
 
-- README
-- STRUCTURE
-- current implementation system map
-- active architecture documents
-- internal Supervisor runbook
-- command list
-- process-record layout
-- manifest support and rejection rules
-- final observation semantics
-- proof-authority boundary
+- final checkpoint and final verification observation are implemented
+- /np observe final is an active internal command
+- FinalCandidateObservation reports verification eligibility only
+- evidence admission, proof preview, proof publication, and final proof artifacts are not implemented
 
-Archived design records are historical and must not be used as the current implementation description.
+Update documentation tests so the same active document cannot claim that final checkpoint is both implemented and unimplemented.
 
 ## Tests
 
-Add focused tests for:
+Add focused deterministic tests for:
 
-- traversal and symlink profile source rejection
-- source byte limit and non-ordinary file rejection
-- one shared profile source read path
-- context mutation before and during canonical projection
-- manifest and norm-context mismatch in final observation projection
-- required verification with an empty command plan
-- optional commands not running automatically
-- each required command running exactly once
-- failed and workspace-mutating required commands
-- final Gate selecting only the expected final records
-- enforcement mode rejection before ownership
-- private runtime facade boundaries
-- live and restored projection equivalence
+- live session binding creation and freezing
+- status refresh rejecting a self-consistent replacement context and task
+- mutation finalizer rejecting the same replacement
+- durable invalid state blocking later mutations
+- restoration and live refresh using identical binding checks
+- execution from a working directory outside the repository
+- reattach from a different working directory
+- profile source confirmation using the explicit resource root
+- no absolute resource root in durable or public surfaces
+- unchanged canonical loader and fingerprint call counts
 - active documentation consistency
 - absence of evidence admission and proof artifact writes
 
-Preserve existing identity, ownership, serialization, quarantine, CompletionClaim, repair-control, checkpoint, verification, Gate, output safety, benchmark, and proof-authority behavior.
+Preserve existing ownership, serialization, quarantine, repair-control, CompletionClaim, checkpoint, verification, Gate, final observation, output safety, benchmark, compatibility, and proof-authority behavior.
+
+## Structure
+
+Reuse the existing session lifecycle, durable projection, RunNormContext, shared profile loader, restoration, mutation finalizer, and status refresh.
+
+Prefer one small lifecycle binding module and one narrow resource-root resolver.
+
+Do not create a second session model, context store, profile loader, projection pipeline, snapshot mechanism, transaction layer, retry loop, polling mechanism, or background process.
+
+New or modified filenames, code, tests, comments, and active documentation must not contain route、参考、学习、其他仓库名、mvp, or temporary development version numbers, stage numbers, and milestone numbers. Existing stable protocol constants, product identifiers, fixture compatibility values, and dependency versions may remain when required.
 
 ## Verification
 
-Run focused tests for profile loading, run norm context, final observation, durable snapshot, restoration, command behavior, documentation, and guards.
+Run focused lifecycle, profile loading, restoration, durable projection, final observation, documentation, and guard tests.
 
-Then run typecheck, the full test suite, the software benchmark, the cross-domain benchmark, diff checks, and scans for duplicate loaders, duplicate snapshots, hidden file access, unbounded reads, proof writers, retries, polling, dependency violations, and forbidden content.
+Then run typecheck, the full test suite, the software benchmark, the cross-domain benchmark, diff checks, and scans for duplicate foundations, hidden file access, unbounded reads, proof writers, retries, polling, dependency violations, forbidden content, and accidental public surface expansion.
 
-Commit and push the complete implementation. Inspect the exact pushed commit in GitHub Actions before reporting completion.
+Commit and push the completed implementation. Inspect GitHub Actions for the exact pushed commit before reporting completion.

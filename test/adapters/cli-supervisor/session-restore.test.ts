@@ -201,7 +201,9 @@ describe("durable supervisor session projection", () => {
       runRoot: f.task.runRoot,
       runId: f.task.runId,
       taskManifestHash: f.task.manifestHash,
-      allowedCommandIds: f.task.allowlist.commands.map(({ commandId }) => commandId)
+      allowedCommandIds: f.task.allowlist.commands.map(({ commandId }) => commandId),
+      activeRunBinding: f.task.activeRunBinding,
+      profileResourceRoot: f.task.profileResourceRoot
     });
     expect(restored).toMatchObject({
       status: "ok",
@@ -228,7 +230,9 @@ describe("durable supervisor session projection", () => {
       runId: f.task.runId,
       taskManifestHash: f.task.manifestHash,
       allowedCommandIds: f.task.allowlist.commands.map(({ commandId }) => commandId),
-      expectedNormContext: f.task.normContext
+      expectedNormContext: f.task.normContext,
+      activeRunBinding: f.task.activeRunBinding,
+      profileResourceRoot: f.task.profileResourceRoot
     } as Parameters<typeof restoreSessionProjection>[0] & {
       expectedNormContext: typeof f.task.normContext;
     });
@@ -247,7 +251,9 @@ describe("durable supervisor session projection", () => {
       runId: f.task.runId,
       taskManifestHash: f.task.manifestHash,
       allowedCommandIds: f.task.allowlist.commands.map(({ commandId }) => commandId),
-      expectedNormContext: f.task.normContext
+      expectedNormContext: f.task.normContext,
+      activeRunBinding: f.task.activeRunBinding,
+      profileResourceRoot: f.task.profileResourceRoot
     });
 
     expect(restored.status).toBe("ok");
@@ -263,7 +269,9 @@ describe("durable supervisor session projection", () => {
       runRoot: f.task.runRoot,
       runId: f.task.runId,
       taskManifestHash: f.task.manifestHash,
-      allowedCommandIds: f.task.allowlist.commands.map(({ commandId }) => commandId)
+      allowedCommandIds: f.task.allowlist.commands.map(({ commandId }) => commandId),
+      activeRunBinding: f.task.activeRunBinding,
+      profileResourceRoot: f.task.profileResourceRoot
     });
     expect(restored.status).toBe("ok");
     if (restored.status !== "ok") return;
@@ -307,7 +315,9 @@ describe("durable supervisor session projection", () => {
       runRoot: f.task.runRoot,
       runId: f.task.runId,
       taskManifestHash: f.task.manifestHash,
-      allowedCommandIds: f.task.allowlist.commands.map(({ commandId }) => commandId)
+      allowedCommandIds: f.task.allowlist.commands.map(({ commandId }) => commandId),
+      activeRunBinding: f.task.activeRunBinding,
+      profileResourceRoot: f.task.profileResourceRoot
     });
     expect(restored).toMatchObject({
       status: "ok",
@@ -342,7 +352,9 @@ describe("durable supervisor session projection", () => {
       runRoot: f.task.runRoot,
       runId: f.task.runId,
       taskManifestHash: f.task.manifestHash,
-      allowedCommandIds: f.task.allowlist.commands.map(({ commandId }) => commandId)
+      allowedCommandIds: f.task.allowlist.commands.map(({ commandId }) => commandId),
+      activeRunBinding: f.task.activeRunBinding,
+      profileResourceRoot: f.task.profileResourceRoot
     });
     expect(restored.status).toBe("ok");
     if (restored.status !== "ok") return;

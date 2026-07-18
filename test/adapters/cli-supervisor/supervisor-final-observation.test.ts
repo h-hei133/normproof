@@ -6,6 +6,7 @@ import { executeControlAction } from "../../../src/adapters/cli-supervisor/contr
 import { handleControlCommand } from "../../../src/adapters/cli-supervisor/command-handler.js";
 import { createSession } from "../../../src/adapters/cli-supervisor/session.js";
 import { createFinalObservationFixture } from "../../runtime/final-candidate-observation/fixture.js";
+import { createActiveRunBinding } from "../../../src/adapters/cli-supervisor/session-lifecycle/active-run-binding/index.js";
 
 const roots: string[] = [];
 
@@ -21,7 +22,13 @@ describe("typed Supervisor final observation", () => {
       runId: fixture.input.runId,
       agentCommand: [process.execPath, "-e", "process.exit(0)"],
       workspaceRoot: fixture.input.workspaceRoot,
-      runRoot: fixture.input.runRoot
+      runRoot: fixture.input.runRoot,
+      activeRunBinding: createActiveRunBinding({
+        runId: fixture.input.runId,
+        manifestHash: fixture.input.manifestHash,
+        normContext: fixture.input.expectedNormContext
+      }),
+      profileResourceRoot: fixture.input.profileResourceRoot
     });
     const action = await executeControlAction(session, { kind: "observe_final" }, {
       workspaceRoot: fixture.input.workspaceRoot,
@@ -29,6 +36,7 @@ describe("typed Supervisor final observation", () => {
       manifestPath: fixture.manifestPath,
       taskManifestHash: fixture.input.manifestHash,
       runNormContext: fixture.input.expectedNormContext,
+      profileResourceRoot: fixture.input.profileResourceRoot,
       pathPolicy: fixture.input.pathPolicy,
       verification: {
         allowlist: fixture.input.allowlist,
@@ -95,12 +103,19 @@ describe("typed Supervisor final observation", () => {
       runId: fixture.input.runId,
       agentCommand: ["agent"],
       workspaceRoot: fixture.input.workspaceRoot,
-      runRoot: fixture.input.runRoot
+      runRoot: fixture.input.runRoot,
+      activeRunBinding: createActiveRunBinding({
+        runId: fixture.input.runId,
+        manifestHash: fixture.input.manifestHash,
+        normContext: fixture.input.expectedNormContext
+      }),
+      profileResourceRoot: fixture.input.profileResourceRoot
     });
     const action = await executeControlAction(session, { kind: "observe_final" }, {
       manifestPath: fixture.manifestPath,
       taskManifestHash: fixture.input.manifestHash,
       runNormContext: fixture.input.expectedNormContext,
+      profileResourceRoot: fixture.input.profileResourceRoot,
       verification: {
         allowlist: fixture.input.allowlist,
         requiredEvidenceIds: fixture.input.expectedNormContext.verificationPlan.requiredFinalCommandIds
@@ -122,7 +137,13 @@ describe("typed Supervisor final observation", () => {
       runId: fixture.input.runId,
       agentCommand: ["agent"],
       workspaceRoot: fixture.input.workspaceRoot,
-      runRoot: fixture.input.runRoot
+      runRoot: fixture.input.runRoot,
+      activeRunBinding: createActiveRunBinding({
+        runId: fixture.input.runId,
+        manifestHash: fixture.input.manifestHash,
+        normContext: fixture.input.expectedNormContext
+      }),
+      profileResourceRoot: fixture.input.profileResourceRoot
     });
     const action = await executeControlAction(session, { kind: "observe_final" }, {
       workspaceRoot: fixture.input.workspaceRoot,
@@ -130,6 +151,7 @@ describe("typed Supervisor final observation", () => {
       manifestPath: fixture.manifestPath,
       taskManifestHash: fixture.input.manifestHash,
       runNormContext: fixture.input.expectedNormContext,
+      profileResourceRoot: fixture.input.profileResourceRoot,
       pathPolicy: fixture.input.pathPolicy,
       verification: {
         allowlist: fixture.input.allowlist,

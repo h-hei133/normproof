@@ -187,7 +187,8 @@ describe("repair-control supervisor status", () => {
         sessionId: "session_status_elapsed_refresh",
         runId: fixture.runId,
         agentCommand: ["node", "echo.js"],
-        runRoot: fixture.runRoot
+        runRoot: fixture.runRoot,
+        allowUnboundDurableRefreshForTests: true
       })),
       repairControlReadiness: {
         readinessKind: "advance_ready" as const,
@@ -247,7 +248,8 @@ describe("repair-control supervisor status", () => {
       sessionId: "session_status_failed_refresh",
       runId: fixture.runId,
       agentCommand: ["node", "echo.js"],
-      runRoot: fixture.runRoot
+      runRoot: fixture.runRoot,
+      allowUnboundDurableRefreshForTests: true
     })));
 
     const status = await handleControlCommand(quarantined, { operation: "status", output: "completed" });
@@ -282,7 +284,8 @@ describe("repair-control supervisor status", () => {
       sessionId: "session_status_early_failed_refresh",
       runId: fixture.runId,
       agentCommand: ["node", "echo.js"],
-      runRoot: fixture.runRoot
+      runRoot: fixture.runRoot,
+      allowUnboundDurableRefreshForTests: true
     })));
 
     const status = await handleControlCommand(quarantined, { operation: "status", output: "completed" });

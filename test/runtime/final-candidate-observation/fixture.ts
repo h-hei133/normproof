@@ -1,4 +1,5 @@
 import { AGENT_PROTOCOL_VERSION } from "../../../src/contracts/v2/agent-protocol/index.js";
+import { fileURLToPath } from "node:url";
 import { parseTaskManifest } from "../../../src/manifest/task-manifest.js";
 import { storeCompletionClaim } from "../../../src/runtime/agent-completion/index.js";
 import { initializeStoredTaskRecord } from "../../../src/runtime/agent-task/index.js";
@@ -71,6 +72,7 @@ export async function createFinalObservationFixture(
       runId,
       manifestHash,
       expectedNormContext: normContext,
+      profileResourceRoot: fileURLToPath(new URL("../../..", import.meta.url)),
       allowlist: { commands: normContext.verificationPlan.commandMappings },
       pathPolicy: { allowedPathPatterns: ["src/**"], forbiddenPathPatterns: [] },
       confirmCurrentManifest: async () => true

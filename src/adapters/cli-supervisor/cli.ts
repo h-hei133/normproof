@@ -1,6 +1,7 @@
 import { pathToFileURL } from "node:url";
 import type { SupervisorIo } from "./supervisor.js";
 import { startInternalAttach, type AttachSupervisorFn } from "./internal-attach/session-start.js";
+import { resolveInternalProfileResourceRoot } from "./internal-attach/profile-resource-root.js";
 
 export type InternalAttachArgs = {
   manifestPath: string;
@@ -33,8 +34,19 @@ export async function runInternalAttach(input: {
     input.io.output.write(`normproof internal attach failed: ${String(error)}\n`);
     return 1;
   }
+  let profileResourceRoot: string;
+  try {
+    profileResourceRoot = await resolveInternalProfileResourceRoot();
+  } catch (error) {
+    void error;
+    input.io.output.write(
+      "normproof internal attach failed [profile_resource_root_invalid]: profile resource root is unavailable or invalid\n"
+    );
+    return 1;
+  }
   const started = await startInternalAttach({
     ...parsed,
+    profileResourceRoot,
     io: input.io,
     attachSupervisorFn: input.attachSupervisorFn
   });

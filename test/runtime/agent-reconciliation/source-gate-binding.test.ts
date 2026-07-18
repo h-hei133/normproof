@@ -265,8 +265,8 @@ describe("source Gate binding fail-closed and exact Gate selection", () => {
       runId: fixture.runId,
       taskManifestHash: MANIFEST_HASH,
       allowedCommandIds: ["typecheck"]
-    });
-    // Restore requires a matching task record; without it it fails for task reasons.
+    } as unknown as Parameters<typeof restoreSessionProjection>[0]);
+    // Restore requires lifecycle binding before it can inspect the missing task record.
     // Bound result loading still fails closed via list path used by durable projection.
     expect(restored.status === "failed" || list.status === "failed").toBe(true);
   });

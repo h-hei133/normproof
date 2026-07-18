@@ -69,6 +69,7 @@ export type ControlActionOptions = {
   taskManifestHash?: string;
   manifestPath?: string;
   runNormContext?: Readonly<RunNormContext>;
+  profileResourceRoot?: string;
   pathPolicy?: PathPolicy;
   verification?: VerificationConfig;
   verificationAliases?: VerificationCommandAlias[];
@@ -170,6 +171,7 @@ export async function executeControlAction(
         manifestPath: options.manifestPath,
         manifestHash: options.taskManifestHash,
         normContext: options.runNormContext,
+        profileResourceRoot: options.profileResourceRoot,
         allowlist: options.verification?.allowlist,
         pathPolicy: options.pathPolicy
       });

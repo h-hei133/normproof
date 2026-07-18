@@ -64,12 +64,15 @@ Agent output is not strong proof. It remains host output or a claim until admitt
 
 The exact `/np observe final` command consumes `run-norm-context/context.json` and stores at most one `final-candidate-observations/<candidate-identity>.json`. `normProfile` accepts one safe single-segment profile selector; an explicit `enforcementMode` is rejected before ownership and child spawn. The canonical context separates the full command allowlist from required final commands, so optional allowlisted commands are never run automatically. Projection order is the initial bounded fingerprint, one validated context, task and bound process records, pure projection, and final bounded confirmation. `FinalCandidateObservation` reports final verification eligibility only and remains a non-proof process record, not proof evidence or proof truth.
 
+The final checkpoint is implemented: `/np observe final` creates it, runs fresh final verification for every required command exactly once, and stores `FinalCandidateObservation` as verification eligibility only. One frozen active run binding retains the startup run, manifest, norm-context, profile-source, allowed-command, and required-final-command identities. Status refresh, restoration, final observation, and every run-mutation finalization transfer that binding with one explicit canonical profile resource root into the shared durable projector. Neither the binding nor the absolute resource root enters process projection, status output, proof input, or proof truth. Evidence admission, proof preview, proof publication, and final proof artifacts are not implemented by the Supervisor.
+
 Implemented commands:
 
 - `/np status`
 - `/np send task`
 - `/np send repair`
 - `/np checkpoint`
+- `/np observe final`
 - `/np gate`
 - `/np repair`
 - `/np verify <command-id>`
@@ -166,7 +169,6 @@ The current interface is line-oriented and pipe-based. It supports children that
 
 ## Unimplemented boundaries
 
-Evidence admission, proof evaluation, verdict, ledger, final proof summary, and the public stable entry are
-not implemented. Completion-claim intake remains implemented process handling without proof authority.
+Evidence admission, proof preview, proof publication, final proof artifacts, verdict, ledger, and the public stable entry are not implemented. Completion-claim intake remains implemented process handling without proof authority.
 
 Internal supervisor lifecycle hardening is complete. Safe manual recovery requires positive absence checks for both the owner and child process; elapsed time alone is insufficient. Controlled packet delivery is complete and always user-initiated: every send confirms durable lease ownership including host match, delivery history is rebound to canonical packets, ownership cleanup waits for active control settlement, unknown delivery quarantines the current child to status and exit only, and child stdin has a lifecycle-level error observer that remains active through disposal until final settlement. Its settlement interval is finite and validated. Committed integration tests lock no-write-after-release behavior, and projection fixtures bind through real canonical delivery storage. Explicit task and repair packet delivery remains required. Repair result intake, single reconciliation, and manual generation-bound Supervisor advancement are implemented process-record capabilities. Session state, leases, delivery records, repair-control records, child output, and cleanup results are process records, not proof evidence or proof truth.

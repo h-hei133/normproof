@@ -150,9 +150,28 @@ describe("internal v2 attach entry", () => {
           normContextIdentity: expect.stringMatching(/^[a-f0-9]{64}$/),
           proofEvidence: false,
           proofTruth: false
+        },
+        activeRunBinding: {
+          runId: "run_v26_attach",
+          manifestHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+          normContextIdentity: expect.stringMatching(/^[a-f0-9]{64}$/),
+          profileSelector: "software-completion-v0",
+          profileSourceFingerprint: expect.stringMatching(/^[a-f0-9]{64}$/),
+          profileSourceIdentity: "norm-packs/software-completion-v0/profile.json",
+          allowedCommandIds: [
+            expect.stringMatching(/^verify_[a-f0-9]+$/),
+            expect.stringMatching(/^verify_[a-f0-9]+$/)
+          ],
+          requiredFinalCommandIds: [
+            expect.stringMatching(/^verify_[a-f0-9]+$/),
+            expect.stringMatching(/^verify_[a-f0-9]+$/)
+          ]
         }
       }
     });
+    if (result.status !== "ok") return;
+    expect(Object.isFrozen(result.value.activeRunBinding)).toBe(true);
+    expect(Object.isFrozen(result.value.activeRunBinding.allowedCommandIds)).toBe(true);
     expect(existsSync(runRoot)).toBe(false);
   });
 

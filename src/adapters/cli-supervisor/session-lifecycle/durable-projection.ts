@@ -26,6 +26,7 @@ import {
   projectFinalObservation
 } from "../final-candidate-observation/projection.js";
 import { loadCanonicalRunBinding } from "./canonical-durable/context.js";
+import type { ActiveRunBinding } from "./active-run-binding/index.js";
 
 /**
  * Durable process projection shared by live post-storage mutation and restoration.
@@ -190,7 +191,9 @@ export async function buildDurableProcessProjection(input: {
   durableStateRestored: boolean;
   expectedNormContext?: Readonly<RunNormContext>;
   expectedManifestHash?: string;
-  expectedAllowedCommandIds?: string[];
+  expectedAllowedCommandIds?: readonly string[];
+  activeRunBinding?: ActiveRunBinding;
+  profileResourceRoot?: string;
   onContextBoundary?: () => void | Promise<void>;
   onSnapshotBoundary?: () => void | Promise<void>;
   onStoreLoadBoundary?: (
@@ -239,6 +242,12 @@ export async function buildDurableProcessProjection(input: {
       : {}),
     ...(input.expectedAllowedCommandIds !== undefined
       ? { expectedAllowedCommandIds: input.expectedAllowedCommandIds }
+      : {}),
+    ...(input.activeRunBinding !== undefined
+      ? { activeRunBinding: input.activeRunBinding }
+      : {}),
+    ...(input.profileResourceRoot !== undefined
+      ? { profileResourceRoot: input.profileResourceRoot }
       : {}),
     ...(input.onContextBoundary !== undefined
       ? { onContextBoundary: input.onContextBoundary }

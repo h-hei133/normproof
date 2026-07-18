@@ -8,6 +8,8 @@ const paths = {
   systemMap: "docs/architecture/current-implementation-system-map.md",
   product: "docs/architecture/normproof-v2-plan/01-product-definition.md",
   supervisor: "docs/architecture/normproof-v2-plan/03-terminal-agent-supervisor.md",
+  checkpoint: "docs/architecture/normproof-v2-plan/04-checkpoint-gate.md",
+  protocol: "docs/architecture/normproof-v2-plan/05-json-protocol-and-artifacts.md",
   plan: "docs/architecture/normproof-v2-plan/06-development-plan.md",
   runbook: "docs/runbooks/internal-supervisor.md"
 } as const;
@@ -20,6 +22,38 @@ async function documents() {
 }
 
 describe("current Supervisor capability consistency", () => {
+  it("keeps implemented final observation separate from unavailable proof work", async () => {
+    const docs = await documents();
+    for (const text of [
+      docs.readme,
+      docs.structure,
+      docs.systemMap,
+      docs.product,
+      docs.supervisor,
+      docs.checkpoint,
+      docs.protocol,
+      docs.plan,
+      docs.runbook
+    ]) {
+      expect(text).toContain("final checkpoint is implemented");
+      expect(text).toContain("fresh final verification");
+      expect(text).toContain("FinalCandidateObservation");
+      expect(text).not.toMatch(/(?:does not implement|not implemented)[^\n]*final checkpoint/i);
+      expect(text).not.toMatch(/final checkpoint(?: is| remains)? not implemented/i);
+    }
+    expect(docs.systemMap).not.toContain("final checkpoint and final proof");
+    expect(docs.plan).not.toContain("final checkpoint and final proof");
+    expect(docs.runbook).toContain("- `/np observe final`");
+    expect(docs.supervisor).toContain("- `/np observe final`");
+    expect(docs.plan).toContain("`/np observe final`");
+    for (const text of [docs.readme, docs.systemMap, docs.supervisor, docs.plan, docs.runbook]) {
+      expect(text).toMatch(/evidence admission/i);
+      expect(text).toMatch(/proof preview/i);
+      expect(text).toMatch(/proof publication/i);
+      expect(text).toMatch(/final proof artifacts/i);
+    }
+  });
+
   it("keeps command, durable state, restoration, and proof boundaries aligned", async () => {
     const docs = await documents();
 

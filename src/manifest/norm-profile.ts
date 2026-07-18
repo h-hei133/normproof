@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { Stats } from "node:fs";
 import { lstat, open, realpath } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { RequiredWhen } from "../engine/proof/compiled-obligations.js";
 import type { EvidenceAuthority } from "../contracts/base/types.js";
 
@@ -40,6 +41,7 @@ export type LoadedNormProfileSource = {
 export const MAX_NORM_PROFILE_SOURCE_BYTES = 512 * 1024;
 
 const SAFE_PROFILE_ID = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/;
+const DEFAULT_PROFILE_RESOURCE_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const COMPATIBLE_DECLARED_PROFILE_IDS: Readonly<Record<string, string>> = Object.freeze({
   "data-analysis-v0": "data-analysis/v0",
   "paper-writing-v0": "paper-writing/v0"
@@ -172,7 +174,7 @@ export async function loadNormProfileSource(
   if (!SAFE_PROFILE_ID.test(profileId) || profileId === "." || profileId === "..") {
     throw new Error("norm profile identifier must be one safe segment");
   }
-  const rootDir = resolve(options.rootDir ?? process.cwd());
+  const rootDir = resolve(options.rootDir ?? DEFAULT_PROFILE_RESOURCE_ROOT);
   const canonicalProjectRoot = await realpath(rootDir);
   const normPacksPath = resolve(rootDir, "norm-packs");
   const canonicalNormPacksRoot = await realpath(normPacksPath);

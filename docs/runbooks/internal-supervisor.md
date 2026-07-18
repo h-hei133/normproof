@@ -68,6 +68,8 @@ Ordinary input lines are forwarded to child stdin. Lines beginning with `/np` ar
 
 The exact `/np observe final` command consumes `run-norm-context/context.json` and stores at most one `final-candidate-observations/<candidate-identity>.json`. The canonical context separates the full command allowlist from required final commands, so optional allowlisted commands are never run automatically. Projection order is the initial bounded fingerprint, one validated context, task and bound process records, pure projection, and final bounded confirmation. `FinalCandidateObservation` reports final verification eligibility only and remains a non-proof process record, not proof evidence or proof truth; it does not grant evidence-admission eligibility or write `verdict.json` or `ledger.json`.
 
+The final checkpoint is implemented: `/np observe final` creates it, runs fresh final verification for every required command exactly once, and stores `FinalCandidateObservation` as verification eligibility only. One frozen active run binding retains the startup run, manifest, norm-context, profile-source, allowed-command, and required-final-command identities. Status refresh, restoration, final observation, and every run-mutation finalization transfer that binding with one explicit canonical profile resource root into the shared durable projector. Neither the binding nor the absolute resource root enters process projection, status output, proof input, or proof truth. Evidence admission, proof preview, proof publication, and final proof artifacts are not implemented by the Supervisor.
+
 The repair-control runtime does not execute intents by itself. Typed Supervisor controls may
 execute one exact intent through `/np execute`. The projector validates repair-result,
 reconciliation, and completion-claim records during restoration as non-proof process state. Each
@@ -285,7 +287,7 @@ Automatic repair execution is not implemented.
 
 Completion-claim intake is implemented through exact `/np intake completion <claim-file>`.
 
-Evidence admission is not implemented.
+Evidence admission, proof preview, proof publication, and final proof artifacts are not implemented.
 
 Final proof is not implemented.
 

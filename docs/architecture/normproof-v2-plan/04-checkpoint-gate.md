@@ -84,9 +84,11 @@ Gate status values:
 
 The following is the future proof-owned boundary, not part of the current supervisor flow.
 
+The final checkpoint is implemented: `/np observe final` creates it, runs fresh final verification for every required command exactly once, and stores `FinalCandidateObservation` as verification eligibility only. One frozen active run binding retains the startup run, manifest, norm-context, profile-source, allowed-command, and required-final-command identities. Status refresh, restoration, final observation, and every run-mutation finalization transfer that binding with one explicit canonical profile resource root into the shared durable projector. Neither the binding nor the absolute resource root enters process projection, status output, proof input, or proof truth. Evidence admission, proof preview, proof publication, and final proof artifacts are not implemented by the Supervisor.
+
 Final proof requires:
 
-1. final checkpoint;
+1. the implemented final checkpoint and its fresh verification records;
 2. completion claim;
 3. evidence pointers;
 4. proof evaluation;

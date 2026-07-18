@@ -185,6 +185,7 @@ describe("unknown delivery child-input quarantine", () => {
       childProcessId: process.pid
     };
     const attached = attachSupervisor({
+      allowUnboundDurableRefreshForTests: true,
       agentCommand: ["fake-agent"],
       sessionId: lease.lease.record.sessionId,
       runId: manifest.taskId,

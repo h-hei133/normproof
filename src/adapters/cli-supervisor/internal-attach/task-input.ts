@@ -22,11 +22,16 @@ import {
   confirmRunNormContextSource,
   type RunNormContext
 } from "../../../runtime/run-norm-context/index.js";
+import {
+  createActiveRunBinding,
+  type ActiveRunBinding
+} from "../session-lifecycle/active-run-binding/index.js";
 import { storeRunNormContext } from "../../../runtime/run-norm-context/store.js";
 import {
   validateRepairControlPolicy,
   type RepairControlPolicy
 } from "../../../runtime/repair-control/index.js";
+import { resolveInternalProfileResourceRoot } from "./profile-resource-root.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -40,6 +45,8 @@ export type InternalTaskInput = {
   allowlist: VerificationAllowlist;
   requiredEvidenceIds: string[];
   normContext: Readonly<RunNormContext>;
+  activeRunBinding: ActiveRunBinding;
+  profileResourceRoot: string;
   pathPolicy: PathPolicy;
   repairControlPolicy?: Readonly<RepairControlPolicy>;
 };
@@ -95,8 +102,22 @@ async function resolveGitWorkspace(workspaceRoot: string, manifestPath: string):
 }
 
 export async function preflightInternalTaskInput(
-  manifestPathInput: string
+  manifestPathInput: string,
+  input?: { profileResourceRoot: string }
 ): Promise<PreflightInternalTaskInputResult> {
+  let profileResourceRoot: string;
+  try {
+    profileResourceRoot = await realpath(
+      input?.profileResourceRoot ?? await resolveInternalProfileResourceRoot()
+    );
+  } catch (error) {
+    void error;
+    return {
+      status: "failed",
+      reason: "profile_resource_root_invalid",
+      message: "profile resource root is unavailable or invalid"
+    };
+  }
   const manifestPath = resolve(manifestPathInput);
   let manifestText: string;
   try {
@@ -152,14 +173,16 @@ export async function preflightInternalTaskInput(
   let normContext: Readonly<RunNormContext>;
   try {
     normContext = await resolveRunNormContext({
+      rootDir: profileResourceRoot,
       manifest: parsed.manifest,
       manifestHash: parsed.manifestHash
     });
   } catch (error) {
+    void error;
     return {
       status: "failed",
       reason: "norm_context_resolution_failed",
-      message: String(error)
+      message: "norm context resolution failed"
     };
   }
   return {
@@ -172,6 +195,12 @@ export async function preflightInternalTaskInput(
       runRoot,
       runId,
       normContext,
+      activeRunBinding: createActiveRunBinding({
+        runId,
+        manifestHash: parsed.manifestHash,
+        normContext
+      }),
+      profileResourceRoot,
       ...(repairControlPolicy !== undefined ? { repairControlPolicy } : {}),
       pathPolicy: {
         allowedPathPatterns: parsed.manifest.constraints?.allowedPaths ?? [],
@@ -199,6 +228,7 @@ export async function initializeInternalTaskInput(
     };
   }
   const currentNormSource = await confirmRunNormContextSource({
+    rootDir: preflight.profileResourceRoot,
     context: preflight.normContext
   });
   if (currentNormSource.status !== "ok") {
@@ -217,6 +247,7 @@ export async function initializeInternalTaskInput(
     return { status: "failed", reason: initialized.reason, message: initialized.message };
   }
   const confirmedNormSource = await confirmRunNormContextSource({
+    rootDir: preflight.profileResourceRoot,
     context: preflight.normContext
   });
   if (confirmedNormSource.status !== "ok") {
@@ -266,6 +297,8 @@ export async function initializeInternalTaskInput(
       allowlist: { commands: storedNormContext.context.verificationPlan.commandMappings },
       requiredEvidenceIds: storedNormContext.context.verificationPlan.requiredFinalCommandIds,
       normContext: storedNormContext.context,
+      activeRunBinding: preflight.activeRunBinding,
+      profileResourceRoot: preflight.profileResourceRoot,
       ...(preflight.repairControlPolicy !== undefined
         ? { repairControlPolicy: preflight.repairControlPolicy }
         : {}),
