@@ -313,7 +313,7 @@ describe("full-bound repair-result reuse and shared Gate validation", () => {
         2
       )}\n`
     );
-    const active = await createBoundRunFixture(fixture);
+    const active = await createBoundRunFixture({ ...fixture, manifestHash: MANIFEST_HASH });
 
     const projection = await buildDurableProcessProjection({
       runRoot: fixture.runRoot,

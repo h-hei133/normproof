@@ -8,6 +8,7 @@ import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
 import { attachSupervisor } from "../../../src/adapters/cli-supervisor/supervisor.js";
 import { validateCheckpointRecord } from "../../../src/contracts/v2/checkpoint/index.js";
+import { createBoundRunFixture } from "./active-run-fixture.js";
 
 const execFileAsync = promisify(execFile);
 const TSX_CLI = resolve(process.cwd(), "node_modules/tsx/dist/cli.mjs");
@@ -239,6 +240,11 @@ describe("cli-supervisor stored checkpoints", () => {
     const input = new PassThrough();
     const output = new PassThrough();
     const collected = collect(output);
+    const active = await createBoundRunFixture({
+      runRoot,
+      runId: "run_projection_failure",
+      manifestHash: MANIFEST_HASH
+    });
     const attached = attachSupervisor({
       allowMissingOwnershipForTests: true,
       agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
@@ -246,6 +252,7 @@ describe("cli-supervisor stored checkpoints", () => {
       workspaceRoot: workspace,
       runRoot,
       taskManifestHash: MANIFEST_HASH,
+      ...active,
       io: { input, output }
     });
 
@@ -289,6 +296,11 @@ describe("cli-supervisor stored checkpoints", () => {
     const input = new PassThrough();
     const output = new PassThrough();
     const collected = collect(output);
+    const active = await createBoundRunFixture({
+      runRoot,
+      runId: "run_repair_projection_failure",
+      manifestHash: MANIFEST_HASH
+    });
     const attached = attachSupervisor({
       allowMissingOwnershipForTests: true,
       agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
@@ -296,6 +308,7 @@ describe("cli-supervisor stored checkpoints", () => {
       workspaceRoot: workspace,
       runRoot,
       taskManifestHash: MANIFEST_HASH,
+      ...active,
       io: { input, output }
     });
 
