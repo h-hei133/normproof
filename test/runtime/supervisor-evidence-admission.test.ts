@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { appendFile, cp, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { appendFile, cp, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -91,6 +91,10 @@ function storeInput(runRoot: string, built: ReturnType<typeof buildSupervisorAdm
 
 function loadRecords(runRoot: string, expectedSource: SupervisorAdmissionSource = source()) {
   return loadSupervisorAdmissionRecords(runRoot, expectedSource.runId, expectedSource);
+}
+
+function validRecordDirectory(seed: string): string {
+  return `supervisor_admission_${createHash("sha256").update(seed).digest("hex")}`;
 }
 
 function aggregateRecord() {
@@ -324,6 +328,88 @@ describe("Supervisor evidence admission", () => {
         status: "failed",
         reason: "supervisor_admission_partial"
       });
+    } finally {
+      await rm(runRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects an over-capacity visible directory set before reading a record", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "supervisor-admission-capacity-load-"));
+    try {
+      const storeRoot = join(runRoot, "supervisor-evidence-admissions");
+      await mkdir(storeRoot, { recursive: true });
+      await Promise.all(Array.from({ length: 129 }, (_, index) =>
+        mkdir(join(storeRoot, validRecordDirectory(`over-capacity-${index}`)))
+      ));
+      expect(await loadRecords(runRoot)).toMatchObject({
+        status: "failed",
+        reason: "supervisor_admission_ambiguous"
+      });
+      expect((await loadRecords(runRoot) as { message: string }).message)
+        .not.toContain("partial");
+    } finally {
+      await rm(runRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects a new record at capacity before creating staging", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "supervisor-admission-capacity-write-"));
+    try {
+      const storeRoot = join(runRoot, "supervisor-evidence-admissions");
+      await mkdir(storeRoot, { recursive: true });
+      await Promise.all(Array.from({ length: 128 }, (_, index) =>
+        mkdir(join(storeRoot, validRecordDirectory(`full-${index}`)))
+      ));
+      const built = buildSupervisorAdmission(source());
+      const recordId = replaySupervisorAdmission(built.source).recordId;
+      const result = await storeSupervisorAdmissionRecord(storeInput(runRoot, built));
+      expect(result).toMatchObject({ status: "failed", reason: "supervisor_admission_ambiguous" });
+      expect(await readdir(storeRoot)).not.toContain(`.${recordId}.pending`);
+      expect(await readdir(storeRoot)).not.toContain(recordId);
+    } finally {
+      await rm(runRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("reuses an identical record at capacity without creating staging", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "supervisor-admission-capacity-reuse-"));
+    try {
+      const built = buildSupervisorAdmission(source());
+      const recordId = replaySupervisorAdmission(built.source).recordId;
+      const first = await storeSupervisorAdmissionRecord(storeInput(runRoot, built));
+      expect(first).toMatchObject({ status: "ok", reused: false });
+      const storeRoot = join(runRoot, "supervisor-evidence-admissions");
+      await Promise.all(Array.from({ length: 127 }, (_, index) =>
+        mkdir(join(storeRoot, validRecordDirectory(`fill-${index}`)))
+      ));
+      const reused = await storeSupervisorAdmissionRecord(storeInput(runRoot, built));
+      expect(reused).toMatchObject({ status: "ok", reused: true });
+      expect(await readdir(storeRoot)).not.toContain(`.${recordId}.pending`);
+    } finally {
+      await rm(runRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("fails closed when capacity changes before publication", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "supervisor-admission-capacity-race-"));
+    try {
+      const storeRoot = join(runRoot, "supervisor-evidence-admissions");
+      await mkdir(storeRoot, { recursive: true });
+      await Promise.all(Array.from({ length: 127 }, (_, index) =>
+        mkdir(join(storeRoot, validRecordDirectory(`race-${index}`)))
+      ));
+      const built = buildSupervisorAdmission(source());
+      const recordId = replaySupervisorAdmission(built.source).recordId;
+      const result = await storeSupervisorAdmissionRecord({
+        ...storeInput(runRoot, built),
+        beforePublish: async () => {
+          await mkdir(join(storeRoot, validRecordDirectory("concurrent-record")));
+          return { status: "ok" as const };
+        }
+      });
+      expect(result).toMatchObject({ status: "failed", reason: "supervisor_admission_ambiguous" });
+      expect(await readdir(storeRoot)).not.toContain(recordId);
+      expect(await readdir(storeRoot)).not.toContain(`.${recordId}.pending`);
     } finally {
       await rm(runRoot, { recursive: true, force: true });
     }

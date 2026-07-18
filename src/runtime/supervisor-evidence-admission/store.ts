@@ -53,6 +53,37 @@ function failed(reason: string, message: string): Failure {
   return { status: "failed", reason, message };
 }
 
+async function inspectVisibleRecordDirectories(
+  runRoot: string,
+  ignoredPendingRecordId?: string
+): Promise<{ status: "ok"; entries: string[] } | Failure> {
+  const directory = root(runRoot);
+  let entries;
+  try {
+    await assertPhysicalPathContained(runRoot, directory);
+    entries = await readdir(directory, { withFileTypes: true });
+  } catch (error) {
+    if (missing(error)) return { status: "ok", entries: [] };
+    return failed("supervisor_admission_invalid", "Supervisor admission store is unreadable");
+  }
+  const ignoredPendingName = ignoredPendingRecordId === undefined
+    ? null
+    : `.${ignoredPendingRecordId}.pending`;
+  const visibleEntries = entries.filter((entry) =>
+    !(entry.isDirectory() && entry.name === ignoredPendingName)
+  );
+  if (visibleEntries.some((entry) => !entry.isDirectory())) {
+    return failed("supervisor_admission_ambiguous", "Supervisor admission store contains an invalid record set");
+  }
+  if (visibleEntries.some((entry) => !/^supervisor_admission_[a-f0-9]{64}$/.test(entry.name))) {
+    return failed("supervisor_admission_ambiguous", "Supervisor admission store contains an invalid record directory");
+  }
+  if (visibleEntries.length > MAX_RECORDS) {
+    return failed("supervisor_admission_ambiguous", "Supervisor admission store contains an invalid record set");
+  }
+  return { status: "ok", entries: visibleEntries.map((entry) => entry.name) };
+}
+
 async function readCanonical<T>(input: {
   runRoot: string;
   directory: string;
@@ -169,33 +200,14 @@ export async function loadSupervisorAdmissionRecords(
   >,
   ignoredPendingRecordId?: string
 ): Promise<LoadSupervisorAdmissionRecordsResult> {
-  const directory = root(runRoot);
-  let entries;
-  try {
-    await assertPhysicalPathContained(runRoot, directory);
-    entries = await readdir(directory, { withFileTypes: true });
-  } catch (error) {
-    if (missing(error)) return { status: "ok", records: [] };
-    return failed("supervisor_admission_invalid", "Supervisor admission store is unreadable");
-  }
-  const ignoredPendingName = ignoredPendingRecordId === undefined
-    ? null
-    : `.${ignoredPendingRecordId}.pending`;
-  const visibleEntries = entries.filter((entry) =>
-    !(entry.isDirectory() && entry.name === ignoredPendingName)
-  );
-  if (visibleEntries.some((entry) => !entry.isDirectory())) {
-    return failed("supervisor_admission_ambiguous", "Supervisor admission store contains an invalid record set");
-  }
-  if (visibleEntries.some((entry) => !/^supervisor_admission_[a-f0-9]{64}$/.test(entry.name))) {
-    return failed("supervisor_admission_ambiguous", "Supervisor admission store contains an invalid record directory");
-  }
-  if (visibleEntries.length > 0 && expectedSource === undefined) {
+  const visible = await inspectVisibleRecordDirectories(runRoot, ignoredPendingRecordId);
+  if (visible.status !== "ok") return visible;
+  if (visible.entries.length > 0 && expectedSource === undefined) {
     return failed("supervisor_admission_run_mismatch", "Supervisor admission immutable run binding is required");
   }
   const records: SupervisorAdmissionRecord[] = [];
-  for (const entry of [...visibleEntries].sort((left, right) => left.name.localeCompare(right.name))) {
-    const loaded = await loadRecord(runRoot, entry.name);
+  for (const recordId of [...visible.entries].sort((left, right) => left.localeCompare(right))) {
+    const loaded = await loadRecord(runRoot, recordId);
     if (loaded.status !== "ok") return loaded;
     if (loaded.record.binding.runId !== expectedRunId
         || loaded.record.source.runId !== expectedSource!.runId
@@ -211,9 +223,6 @@ export async function loadSupervisorAdmissionRecords(
       return failed("supervisor_admission_run_mismatch", "Supervisor admission record does not match the immutable run binding");
     }
     records.push(loaded.record);
-  }
-  if (records.length > MAX_RECORDS) {
-    return failed("supervisor_admission_ambiguous", "Supervisor admission store contains an invalid record set");
   }
   return { status: "ok", records };
 }
@@ -296,6 +305,11 @@ export async function storeSupervisorAdmissionRecord(input: {
       : failed("supervisor_admission_conflict", "a different Supervisor admission record already exists");
   }
   if (existing.reason !== "supervisor_admission_missing") return existing;
+  const capacity = await inspectVisibleRecordDirectories(input.runRoot);
+  if (capacity.status !== "ok") return capacity;
+  if (capacity.entries.length >= MAX_RECORDS) {
+    return failed("supervisor_admission_ambiguous", "Supervisor admission store contains an invalid record set");
+  }
   const stagingDirectory = join(root(input.runRoot), `.${replayed.recordId}.pending`);
   let publicationStarted = false;
   try {
@@ -313,6 +327,15 @@ export async function storeSupervisorAdmissionRecord(input: {
     if (beforePublish.status !== "ok") {
       await rm(stagingDirectory, { recursive: true, force: true });
       return beforePublish;
+    }
+    const beforePublicationCapacity = await inspectVisibleRecordDirectories(input.runRoot, replayed.recordId);
+    if (beforePublicationCapacity.status !== "ok") {
+      await rm(stagingDirectory, { recursive: true, force: true });
+      return beforePublicationCapacity;
+    }
+    if (beforePublicationCapacity.entries.length >= MAX_RECORDS) {
+      await rm(stagingDirectory, { recursive: true, force: true });
+      return failed("supervisor_admission_ambiguous", "Supervisor admission store contains an invalid record set");
     }
     publicationStarted = true;
     await rename(stagingDirectory, directory);
