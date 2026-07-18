@@ -8,6 +8,7 @@ import {
   evidenceAdmissionPolicyFingerprint,
   evidenceAdmissionPolicyIdentity,
   evidenceAdmissionProofBoundary,
+  validateEvidenceAdmissionAttempt,
   validateEvidenceAdmissionAudit,
   validateEvidenceAdmissionEligibility,
   validateEvidenceAdmissionPolicy,
@@ -126,6 +127,36 @@ describe("evidence admission contracts", () => {
       eligible: false,
       reasonIds: [""]
     })).toThrow(/reasonIds/);
+  });
+
+  it("uses canonical eligibility reasons for attempt identity and validation", () => {
+    const firstEligibility = {
+      eligibilityId: "eligibility_blocked",
+      eligible: false,
+      reasonIds: ["z_reason", "a_reason"]
+    };
+    const secondEligibility = {
+      ...firstEligibility,
+      reasonIds: ["a_reason", "z_reason"]
+    };
+    const firstBody = {
+      ...attemptBody,
+      eligibility: firstEligibility,
+      eligibilityFingerprint: evidenceAdmissionEligibilityFingerprint(firstEligibility)
+    };
+    const secondBody = {
+      ...attemptBody,
+      eligibility: secondEligibility,
+      eligibilityFingerprint: evidenceAdmissionEligibilityFingerprint(secondEligibility)
+    };
+
+    expect(evidenceAdmissionAttemptIdentity(firstBody)).toBe(
+      evidenceAdmissionAttemptIdentity(secondBody)
+    );
+    expect(validateEvidenceAdmissionAttempt({
+      attemptId: evidenceAdmissionAttemptIdentity(firstBody),
+      ...firstBody
+    }).eligibility.reasonIds).toEqual(["a_reason", "z_reason"]);
   });
 
   it("accepts bounded candidate metadata and rejects raw content or callbacks", () => {

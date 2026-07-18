@@ -11,6 +11,7 @@ import {
   EVIDENCE_ADMISSION_SOURCE_KINDS
 } from "./constants.js";
 import { evidenceAdmissionPolicyIdentity } from "./builders.js";
+import { canonicalEvidenceAdmissionEligibility } from "./canonical.js";
 import type {
   AdmittedEvidencePointer,
   EvidenceAdmissionAuthority,
@@ -152,14 +153,14 @@ export function validateEvidenceAdmissionEligibility(value: unknown): EvidenceAd
   if (typeof input.eligible !== "boolean") throw new Error("EvidenceAdmissionEligibility.eligible must be boolean");
   const reasonIds = stringArray(input.reasonIds, "EvidenceAdmissionEligibility.reasonIds").map(
     (reason, index) => compactId(reason, `EvidenceAdmissionEligibility.reasonIds[${index}]`)
-  ).sort();
+  );
   if (input.eligible && reasonIds.length > 0) throw new Error("eligible admission must not carry reasons");
   if (!input.eligible && reasonIds.length === 0) throw new Error("ineligible admission requires a reason");
-  return {
+  return canonicalEvidenceAdmissionEligibility({
     eligibilityId: compactId(input.eligibilityId, "EvidenceAdmissionEligibility.eligibilityId"),
     eligible: input.eligible,
     reasonIds
-  };
+  });
 }
 
 export function validateEvidenceCandidate(value: unknown): EvidenceCandidate {

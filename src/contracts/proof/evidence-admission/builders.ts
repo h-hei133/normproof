@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { canonicalEvidenceAdmissionEligibility } from "./canonical.js";
 import type { EvidenceAdmissionProofBoundary } from "./types.js";
 import type {
   AdmittedEvidencePointer,
@@ -63,11 +64,7 @@ export function canonicalEvidenceAdmissionCandidates(
 export function evidenceAdmissionEligibilityFingerprint(
   eligibility: EvidenceAdmissionEligibility
 ): string {
-  return sha256({
-    eligibilityId: eligibility.eligibilityId,
-    eligible: eligibility.eligible,
-    reasonIds: [...eligibility.reasonIds].sort()
-  });
+  return sha256(canonicalEvidenceAdmissionEligibility(eligibility));
 }
 
 export function evidenceAdmissionCandidateSetFingerprint(
@@ -81,7 +78,7 @@ export function evidenceAdmissionAttemptIdentity(
 ): string {
   return `evidence_admission_attempt_${sha256({
     policy: attempt.policy,
-    eligibility: attempt.eligibility,
+    eligibility: canonicalEvidenceAdmissionEligibility(attempt.eligibility),
     candidates: canonicalEvidenceAdmissionCandidates(attempt.candidates),
     policyFingerprint: attempt.policyFingerprint,
     eligibilityFingerprint: attempt.eligibilityFingerprint,
