@@ -29,6 +29,7 @@ import { createStoredCheckpoint } from "../../../src/runtime/checkpoint/checkpoi
 import { runAndStoreVerification } from "../../../src/runtime/verification/verification-store.js";
 import { validateTrustedGateBinding } from "../../../src/runtime/agent-gate/index.js";
 import { buildDurableProcessProjection } from "../../../src/adapters/cli-supervisor/session-lifecycle/durable-projection.js";
+import { createBoundRunFixture } from "../../adapters/cli-supervisor/active-run-fixture.js";
 
 const execFileAsync = promisify(execFile);
 const roots: string[] = [];
@@ -312,11 +313,13 @@ describe("full-bound repair-result reuse and shared Gate validation", () => {
         2
       )}\n`
     );
+    const active = await createBoundRunFixture(fixture);
 
     const projection = await buildDurableProcessProjection({
       runRoot: fixture.runRoot,
       runId: fixture.runId,
-      durableStateRestored: true
+      durableStateRestored: true,
+      ...active
     });
     expect(projection.status).toBe("failed");
     if (projection.status !== "failed") return;

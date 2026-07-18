@@ -1,123 +1,143 @@
-# Active Run Binding Closeout
+# Shared Evidence Admission Core
 
 ## Objective
 
-Ensure every live Supervisor refresh proves that the active execution configuration matches the canonical durable run state.
+Extract one host-neutral, deterministic proof-owned evidence admission capability from the existing implementation while preserving all current behavior.
 
-Also make norm-profile resource resolution independent of the caller working directory and remove remaining contradictions from active documentation.
+Prepare a clean foundation for later Supervisor integration without adding a Supervisor command, proof preview, proof evaluation, obligation closure, verdict writing, ledger writing, artifact publication, enforcement, or stable external entry.
 
-Do not implement evidence admission, proof preview, proof evaluation, obligation closure, verdict writing, ledger writing, proof publication, enforcement, or a stable external entry.
+## Lifecycle Cleanup
 
-## Immutable Active Run Binding
+Before introducing the shared capability:
 
-Add one narrow immutable lifecycle value owned by the Supervisor session.
+- remove the unbound durable-refresh escape from production session state and attach options
+- migrate tests to valid active bindings or dedicated test fixtures
+- require an explicit active binding and profile resource root for every run-backed canonical durable projection
+- keep any initialization-only projection path separate, narrow, and unable to consume an existing run
+- correct the active Supervisor command list so it includes final observation consistently
 
-It must bind:
+Do not weaken ownership, restoration, durable invalidation, input blocking, profile-source confirmation, or final-observation behavior.
 
-- run identity
-- manifest hash
-- norm context identity
-- allowed verification command identities
-- required final command identities
+## Shared Contracts
 
-Create and freeze it from validated preflight data before child spawn.
+Create one neutral evidence-admission contract under the existing proof contract ownership layer.
 
-It is a non-proof lifecycle binding, not a durable process record, evidence object, proof input, proof truth, or public artifact.
+The shared contract must define:
 
-Do not duplicate the complete RunNormContext inside ordinary session projection fields.
+- admission eligibility
+- evidence candidates
+- admitted evidence pointers
+- rejected evidence items
+- deterministic admission result
+- deterministic audit result
+- proof-boundary flags
 
-## Live Refresh Consistency
+Eligibility controls whether admission may be attempted. It must not itself become evidence.
 
-Every read-only status refresh and every run-mutation finalizer must compare the active run binding with the canonical durable state.
+Evidence candidates must contain bounded metadata only:
 
-The canonical projection must validate:
+- candidate identity
+- target evidence identity
+- source identity
+- normalized contained path when applicable
+- authority
+- byte size
+- hash strategy
+- hash value
+- source kind
 
-- stored RunNormContext identity and manifest hash
-- stored task manifest and command mappings
-- allowed command identities
-- required final command identities
-- checkpoint manifest bindings
-- verification command and checkpoint bindings
-- final observation context and manifest bindings
+Do not include raw file content, diff bodies, command output bodies, claim summaries, unrestricted paths, executable callbacks, mutable runtime objects, or adapter-specific workflow records.
 
-Refresh callers must not be able to omit the active binding accidentally. Centralize the expectation transfer in the existing lifecycle refresh capability.
+## Shared Admission Semantics
 
-When the durable context and task are replaced between Supervisor operations, even when the replacement pair is internally self-consistent, the next status or mutation refresh must:
+Implement one pure admission capability under the existing runtime ownership layer.
 
-- fail closed
-- mark durable state invalid
-- block further mutations
-- preserve status and controlled exit
-- avoid forwarding ordinary child input
-- avoid evidence or proof behavior
+It must:
 
-Preserve one context load, one repair-control restoration, one completion-protocol load, one final-observation load, and one shared projection refresh per operation.
+- validate eligibility before processing candidates
+- validate authority, hash, size, identity, and path metadata
+- preserve the existing authority restrictions
+- prevent claim or process metadata from replacing stronger evidence authority
+- reject conflicting duplicate candidates
+- produce stable sorted admitted and rejected buckets
+- derive deterministic identities from canonical content
+- generate a deterministic audit
+- return immutable validated results
+- perform no file access
+- execute no child process or command
+- mutate no baseline RunInputs
+- evaluate no obligation
+- write no artifact
 
-## Profile Resource Root
+CompletionClaim, Gate, checkpoint, FinalCandidateObservation, active run binding, admission eligibility, and the admission result itself must never be projected automatically as task-completion evidence.
 
-Remove the implicit dependency on process working directory.
+## Existing Workflow Compatibility
 
-Resolve one canonical norm-profile resource root in the adapter startup boundary and pass it explicitly through:
+Keep the current project-development feedback contracts, exports, command behavior, fixtures, and result meanings compatible.
 
-- preflight context resolution
-- source confirmation
-- task initialization
-- restoration
-- live durable refresh
-- final candidate observation
+The existing adapter must translate its current workflow-specific records into the shared eligibility and candidate inputs, call the shared admission capability once, and translate the result back without changing observable behavior.
 
-The internal source entry must derive the resource root from its installed or repository asset location, not from the caller working directory.
+Workflow-specific reconciliation, approval, selected-read, intake, and shadow-preview records must remain in their current adapter boundary. They must not leak into the neutral contract.
 
-Do not store an absolute resource root in RunNormContext, durable records, proof identities, terminal output, or public artifacts.
-
-Keep selector, canonical source identity, and source fingerprint as the portable binding.
-
-Do not add a generic resource locator or filesystem framework.
-
-## Documentation
-
-Correct active documentation so it consistently states:
-
-- final checkpoint and final verification observation are implemented
-- /np observe final is an active internal command
-- FinalCandidateObservation reports verification eligibility only
-- evidence admission, proof preview, proof publication, and final proof artifacts are not implemented
-
-Update documentation tests so the same active document cannot claim that final checkpoint is both implemented and unimplemented.
-
-## Tests
-
-Add focused deterministic tests for:
-
-- live session binding creation and freezing
-- status refresh rejecting a self-consistent replacement context and task
-- mutation finalizer rejecting the same replacement
-- durable invalid state blocking later mutations
-- restoration and live refresh using identical binding checks
-- execution from a working directory outside the repository
-- reattach from a different working directory
-- profile source confirmation using the explicit resource root
-- no absolute resource root in durable or public surfaces
-- unchanged canonical loader and fingerprint call counts
-- active documentation consistency
-- absence of evidence admission and proof artifact writes
-
-Preserve existing ownership, serialization, quarantine, repair-control, CompletionClaim, checkpoint, verification, Gate, final observation, output safety, benchmark, compatibility, and proof-authority behavior.
+Do not make the Supervisor depend on the existing workflow adapter.
 
 ## Structure
 
-Reuse the existing session lifecycle, durable projection, RunNormContext, shared profile loader, restoration, mutation finalizer, and status refresh.
+Use small cohesive modules with existing ownership boundaries:
 
-Prefer one small lifecycle binding module and one narrow resource-root resolver.
+- proof contracts own data shapes, validators, builders, constants, and audits
+- runtime owns pure admission decisions
+- adapters own workflow-specific translation
+- tests mirror those boundaries
 
-Do not create a second session model, context store, profile loader, projection pipeline, snapshot mechanism, transaction layer, retry loop, polling mechanism, or background process.
+Do not create another proof engine, evidence registry, RunInputs model, hash framework, path framework, snapshot system, storage layer, transaction layer, or generic workflow framework.
 
-New or modified filenames, code, tests, comments, and active documentation must not contain route、参考、学习、其他仓库名、mvp, or temporary development version numbers, stage numbers, and milestone numbers. Existing stable protocol constants, product identifiers, fixture compatibility values, and dependency versions may remain when required.
+Keep stable public exports narrow. Internal helpers should remain internal unless more than one owned caller genuinely requires them.
+
+## Tests
+
+Add focused tests for:
+
+- valid eligibility
+- ineligible admission rejection
+- deterministic identifiers and ordering
+- admitted and rejected bucket separation
+- authority enforcement
+- claim metadata failing to replace stronger evidence
+- hash, size, path, and identity validation
+- duplicate and conflicting candidates
+- raw-content rejection
+- immutable results
+- deterministic audit output
+- compatibility translation preserving existing results
+- one shared admission call per compatibility operation
+- absence of file access, command execution, RunInputs mutation, proof evaluation, verdict writes, ledger writes, and artifact publication
+- mandatory bound durable projection
+- removal of the production unbound escape
+- active documentation consistency
+
+Preserve all existing proof-authority, Supervisor, checkpoint, verification, Gate, CompletionClaim, final observation, repair-control, ownership, serialization, quarantine, benchmark, and artifact semantics.
 
 ## Verification
 
-Run focused lifecycle, profile loading, restoration, durable projection, final observation, documentation, and guard tests.
+Run focused contract, runtime, compatibility, lifecycle, documentation, and guard tests.
 
-Then run typecheck, the full test suite, the software benchmark, the cross-domain benchmark, diff checks, and scans for duplicate foundations, hidden file access, unbounded reads, proof writers, retries, polling, dependency violations, forbidden content, and accidental public surface expansion.
+Then run:
 
-Commit and push the completed implementation. Inspect GitHub Actions for the exact pushed commit before reporting completion.
+- typecheck
+- full test suite
+- software benchmark
+- cross-domain benchmark
+- diff checks
+- duplicate implementation scans
+- dependency direction scans
+- hidden input and output scans
+- proof writer scans
+- retry and polling scans
+- forbidden-content scans
+
+All local checks must pass before committing.
+
+Commit and push the completed implementation. Confirm the local working tree is clean and the branch has been pushed.
+
+Do not inspect, poll, watch, wait for, or report the result of GitHub Actions or any remote CI run. Do not delay completion after the push. State clearly that CI was not checked and will be verified separately by the operator.

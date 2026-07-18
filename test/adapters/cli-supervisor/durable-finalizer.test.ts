@@ -35,6 +35,7 @@ import {
   beginDeliveryAttempt,
   buildRepairProjection
 } from "../../../src/runtime/agent-delivery/index.js";
+import { createBoundRunFixture } from "./active-run-fixture.js";
 
 function control(line: string) {
   const classified = classifyInputLine(line);
@@ -122,6 +123,7 @@ afterEach(async () => {
 async function sessionWithInvalidProjection(runId: string) {
   const runRoot = await mkdtemp(join(tmpdir(), "np-durable-output-"));
   roots.push(runRoot);
+  const bound = await createBoundRunFixture({ runRoot, runId });
   await mkdir(join(runRoot, "gate"), { recursive: true });
   await writeFile(join(runRoot, "gate", "unexpected.txt"), "invalid layout\n", "utf8");
   return markAttached(
@@ -130,7 +132,7 @@ async function sessionWithInvalidProjection(runId: string) {
       runId,
       agentCommand: ["node", "echo.js"],
       runRoot,
-      allowUnboundDurableRefreshForTests: true
+      ...bound
     })
   );
 }
@@ -391,13 +393,14 @@ describe("durable finalizer and mutation block", () => {
 
     const fixture = await createInitializedRepairControlLoop("run_matrix", repairControlPolicy);
     roots.push(fixture.workspace);
+    const bound = await createBoundRunFixture(fixture);
     for (const entry of cases) {
       const stale = markAttached(createSession({
         sessionId: `session_matrix_${entry.name.replaceAll(/[^a-z]+/g, "_")}`,
         runId: fixture.runId,
         agentCommand: ["node", "echo.js"],
         runRoot: fixture.runRoot,
-        allowUnboundDurableRefreshForTests: true
+        ...bound
       }));
       const result = await handleControlCommand(stale, entry.action);
 
@@ -609,13 +612,14 @@ describe("durable finalizer and mutation block", () => {
       runRoot: fixture.runRoot,
       workspaceRoot: fixture.workspace
     })).toMatchObject({ status: "ok" });
+    const bound = await createBoundRunFixture(fixture);
 
     const session = markAttached(createSession({
       sessionId: "session_failed_readiness_projection",
       runId: fixture.runId,
       agentCommand: ["node", "echo.js"],
       runRoot: fixture.runRoot,
-      allowUnboundDurableRefreshForTests: true
+      ...bound
     }));
     const finalized = await handleControlCommand(session, {
       operation: "checkpoint",
@@ -724,13 +728,14 @@ describe("durable finalizer and mutation block", () => {
       committedSequence: 3,
       nextStateKind: "stopped"
     });
+    const bound = await createBoundRunFixture(fixture);
 
     const session = markAttached(createSession({
       sessionId: "session_partial_readiness_projection",
       runId: fixture.runId,
       agentCommand: ["node", "echo.js"],
       runRoot: fixture.runRoot,
-      allowUnboundDurableRefreshForTests: true
+      ...bound
     }));
     const finalized = await handleControlCommand(session, {
       operation: "next",
@@ -791,13 +796,14 @@ describe("durable finalizer and mutation block", () => {
     });
     if (delivery.status !== "ok") throw new Error(delivery.message);
     await writeFile(delivery.resultPath, "{\"status\":", "utf8");
+    const bound = await createBoundRunFixture(fixture);
 
     const session = markAttached(createSession({
       sessionId: "session_active_partial_readiness_projection",
       runId: fixture.runId,
       agentCommand: ["node", "echo.js"],
       runRoot: fixture.runRoot,
-      allowUnboundDurableRefreshForTests: true
+      ...bound
     }));
     const finalized = await handleControlCommand(session, {
       operation: "checkpoint",
@@ -852,13 +858,14 @@ describe("durable finalizer and mutation block", () => {
     });
     if (delivery.status !== "ok") throw new Error(delivery.message);
     await writeFile(delivery.resultPath, "{\"status\":", "utf8");
+    const bound = await createBoundRunFixture(fixture);
 
     const session = markAttached(createSession({
       sessionId: "session_unattested_partial_projection",
       runId: fixture.runId,
       agentCommand: ["node", "echo.js"],
       runRoot: fixture.runRoot,
-      allowUnboundDurableRefreshForTests: true,
+      ...bound,
       processProjection: {
         durableStateRestored: false,
         checkpointCount: 0,

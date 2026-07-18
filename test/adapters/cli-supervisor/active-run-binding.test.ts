@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import {
   createActiveRunBinding
 } from "../../../src/adapters/cli-supervisor/session-lifecycle/active-run-binding/index.js";
 import {
+  buildDurableProcessProjection,
   DURABLE_PROJECTION_FIELD_KEYS,
   durableProjectionFromSession
 } from "../../../src/adapters/cli-supervisor/session-lifecycle/durable-projection.js";
@@ -19,6 +22,46 @@ afterEach(async () => {
 });
 
 describe("active run binding", () => {
+  it("requires binding and profile root at the run-backed projector boundary", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-bound-projector-"));
+    roots.push(runRoot);
+
+    const withoutBinding = await buildDurableProcessProjection({
+      runRoot,
+      runId: "run_bound_projector",
+      durableStateRestored: false,
+      profileResourceRoot: resolve(".")
+    } as Parameters<typeof buildDurableProcessProjection>[0]);
+    expect(withoutBinding).toMatchObject({
+      status: "failed",
+      reason: "active_run_binding_missing"
+    });
+
+    const withoutProfileRoot = await buildDurableProcessProjection({
+      runRoot,
+      runId: "run_bound_projector",
+      durableStateRestored: false,
+      activeRunBinding: Object.freeze({})
+    } as Parameters<typeof buildDurableProcessProjection>[0]);
+    expect(withoutProfileRoot).toMatchObject({
+      status: "failed",
+      reason: "profile_resource_root_missing"
+    });
+  });
+
+  it("keeps the production session and attach surfaces free of unbound refresh switches", async () => {
+    const files = [
+      "src/adapters/cli-supervisor/session.ts",
+      "src/adapters/cli-supervisor/supervisor.ts",
+      "src/adapters/cli-supervisor/session-lifecycle/durable-refresh.ts"
+    ];
+    for (const file of files) {
+      expect(await readFile(resolve(file), "utf8")).not.toContain(
+        "allowUnboundDurableRefreshForTests"
+      );
+    }
+  });
+
   it("freezes the complete startup identity outside durable projection fields", async () => {
     const fixture = await createFinalObservationFixture("run_active_binding_contract");
     roots.push(fixture.workspace);

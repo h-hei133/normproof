@@ -70,6 +70,8 @@ The exact `/np observe final` command consumes `run-norm-context/context.json` a
 
 The final checkpoint is implemented: `/np observe final` creates it, runs fresh final verification for every required command exactly once, and stores `FinalCandidateObservation` as verification eligibility only. One frozen active run binding retains the startup run, manifest, norm-context, profile-source, allowed-command, and required-final-command identities. Status refresh, restoration, final observation, and every run-mutation finalization transfer that binding with one explicit canonical profile resource root into the shared durable projector. Neither the binding nor the absolute resource root enters process projection, status output, proof input, or proof truth. Evidence admission, proof preview, proof publication, and final proof artifacts are not implemented by the Supervisor.
 
+One host-neutral evidence admission capability is implemented under shared proof contracts and runtime ownership. It accepts explicit eligibility plus bounded metadata candidates and returns immutable deterministic admitted and rejected buckets with a deterministic audit. It has no file, command, `RunInputs`, proof evaluation, verdict, ledger, or artifact-writing authority. The project-development compatibility adapter translates its existing records at the adapter boundary. A Supervisor admission command, proof preview, proof publication, and final proof artifacts are not implemented by the Supervisor.
+
 The repair-control runtime does not execute intents by itself. Typed Supervisor controls may
 execute one exact intent through `/np execute`. The projector validates repair-result,
 reconciliation, and completion-claim records during restoration as non-proof process state. Each
@@ -287,10 +289,10 @@ Automatic repair execution is not implemented.
 
 Completion-claim intake is implemented through exact `/np intake completion <claim-file>`.
 
-Evidence admission, proof preview, proof publication, and final proof artifacts are not implemented.
+A Supervisor admission command, proof preview, proof publication, and final proof artifacts are not implemented.
 
 Final proof is not implemented.
 
 The supervisor does not write `verdict.json` or `ledger.json`. `verdict.json` and `ledger.json` remain proof-owned truth artifacts. Task records, session state, leases, checkpoints, observations, verification results, gate results, repair packets, hashes, meta files, agent output, and dogfood records are process records or diagnostics, not proof evidence or proof truth.
 
-The completed internal session is recorded at `docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md`. The explicit delivery session is recorded at `docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md`. The lifecycle settlement exercise is recorded at `docs/dogfood/runs/2026-07-11-delivery-lifecycle-settlement.md`. The repair-result intake and single-reconciliation session is recorded at `docs/dogfood/runs/2026-07-12-repair-result-reconciliation.md`. Runtime advancement acceptance, manual Supervisor advancement, deterministic readiness, controlled intent execution, automatic bounded advancement, and completion-claim intake are complete. Evidence admission and final proof remain outside the current capability.
+The completed internal session is recorded at `docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md`. The explicit delivery session is recorded at `docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md`. The lifecycle settlement exercise is recorded at `docs/dogfood/runs/2026-07-11-delivery-lifecycle-settlement.md`. The repair-result intake and single-reconciliation session is recorded at `docs/dogfood/runs/2026-07-12-repair-result-reconciliation.md`. Runtime advancement acceptance, manual Supervisor advancement, deterministic readiness, controlled intent execution, automatic bounded advancement, and completion-claim intake are complete. Supervisor admission and final proof remain outside the current capability.

@@ -1,5 +1,17 @@
 import { readFile } from "node:fs/promises";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+const sharedAdmissionCalls = vi.hoisted(() => ({ count: 0 }));
+vi.mock("../../src/runtime/evidence-admission/index.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/runtime/evidence-admission/index.js")>();
+  return {
+    ...actual,
+    admitEvidence: (input: unknown) => {
+      sharedAdmissionCalls.count += 1;
+      return actual.admitEvidence(input);
+    }
+  };
+});
 import {
   AGENT_WORK_PACKET_CONTRACT_NAME,
   PROJECT_DEVELOPMENT_FEEDBACK_AGENT_WORK_PACKET_VERSION,
@@ -463,11 +475,20 @@ describe("project-development proof-owned evidence admission set adapter", () =>
     expect(first.audit.status).toBe("passed");
   });
 
-  it("does not import runtime, engine, policy, manifest, command execution, file writers, proof writers, RunInputs mutation, or Continuous Integration APIs", async () => {
+  it("calls the shared admission capability once per compatibility operation", () => {
+    sharedAdmissionCalls.count = 0;
+    run();
+    expect(sharedAdmissionCalls.count).toBe(1);
+  });
+
+  it("imports only the shared admission runtime and no execution or proof writers", async () => {
     const source = await readFile(SOURCE_PATH, "utf8");
     const importTargets = [...source.matchAll(/from\s+["']([^"']+)["']/g)].map((match) => match[1]);
 
-    for (const layer of ["runtime", "engine", "policy", "manifest"]) {
+    expect(importTargets.filter((target) => /(^|\/|\.\.\/)runtime(\/|$)/.test(target))).toEqual([
+      "../../../runtime/evidence-admission/index.js"
+    ]);
+    for (const layer of ["engine", "policy", "manifest"]) {
       expect(importTargets.some((target) => new RegExp(`(^|/|\\.\\./)${layer}(/|$)`).test(target))).toBe(false);
     }
     expect(source).not.toContain("child_process");

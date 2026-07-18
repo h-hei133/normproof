@@ -5,9 +5,10 @@
 The current internal supervisor supports explicit task and repair packet delivery, repair result
 intake, one reconciliation pass, bounded repair control, manual generation-bound advancement, and
 candidate-bound completion-claim intake. It also projects deterministic intent fulfilment and
-execution readiness from canonical durable records without mutation or execution. Evidence admission,
-proof evaluation, verdict, ledger, final proof summary, and the public stable entry remain outside this
-compact Supervisor capability.
+execution readiness from canonical durable records without mutation or execution. A shared host-neutral
+evidence admission capability is implemented without Supervisor integration. A Supervisor admission
+command, proof evaluation, verdict, ledger, final proof summary, and the public stable entry remain
+outside this compact Supervisor capability.
 
 The implemented internal supervisor supports this sequence:
 
@@ -83,5 +84,5 @@ Database development should cover:
 The current flow demonstrates that validated packets can cross the child-input boundary, return as
 bound repair results, be reconciled once, and produce read-only execution readiness without
 becoming proof. Completion-claim intake is complete with deterministic candidate binding, exact
-canonical reuse, and fail-closed conflict or ambiguity handling. Evidence admission, proof evaluation,
-verdict, ledger, final proof summary, and the public stable entry remain unimplemented.
+canonical reuse, and fail-closed conflict or ambiguity handling. A Supervisor admission command, proof
+evaluation, verdict, ledger, final proof summary, and the public stable entry remain unimplemented.

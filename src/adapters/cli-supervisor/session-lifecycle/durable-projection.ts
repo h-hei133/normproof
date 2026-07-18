@@ -192,8 +192,8 @@ export async function buildDurableProcessProjection(input: {
   expectedNormContext?: Readonly<RunNormContext>;
   expectedManifestHash?: string;
   expectedAllowedCommandIds?: readonly string[];
-  activeRunBinding?: ActiveRunBinding;
-  profileResourceRoot?: string;
+  activeRunBinding: ActiveRunBinding;
+  profileResourceRoot: string;
   onContextBoundary?: () => void | Promise<void>;
   onSnapshotBoundary?: () => void | Promise<void>;
   onStoreLoadBoundary?: (
@@ -208,6 +208,20 @@ export async function buildDurableProcessProjection(input: {
       repairControlReadiness?: RepairControlReadinessSummary;
     }
 > {
+  if (input.activeRunBinding === undefined) {
+    return {
+      status: "failed",
+      reason: "active_run_binding_missing",
+      message: "active run binding is required for durable projection"
+    };
+  }
+  if (input.profileResourceRoot === undefined) {
+    return {
+      status: "failed",
+      reason: "profile_resource_root_missing",
+      message: "profile resource root is required for durable projection"
+    };
+  }
   const initialFingerprint = await observeRepairControlDurableSnapshot({
     runRoot: input.runRoot,
     fingerprintOnly: true
@@ -243,12 +257,8 @@ export async function buildDurableProcessProjection(input: {
     ...(input.expectedAllowedCommandIds !== undefined
       ? { expectedAllowedCommandIds: input.expectedAllowedCommandIds }
       : {}),
-    ...(input.activeRunBinding !== undefined
-      ? { activeRunBinding: input.activeRunBinding }
-      : {}),
-    ...(input.profileResourceRoot !== undefined
-      ? { profileResourceRoot: input.profileResourceRoot }
-      : {}),
+    activeRunBinding: input.activeRunBinding,
+    profileResourceRoot: input.profileResourceRoot,
     ...(input.onContextBoundary !== undefined
       ? { onContextBoundary: input.onContextBoundary }
       : {}),

@@ -82,8 +82,6 @@ export type AttachSupervisorOptions = {
    * Must remain unset on the production attach path.
    */
   allowMissingOwnershipForTests?: boolean;
-  /** Test-only compatibility for fixtures that predate run norm context storage. */
-  allowUnboundDurableRefreshForTests?: boolean;
 };
 
 export type AttachedSupervisor = {
@@ -131,8 +129,6 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     runRoot: options.runRoot,
     activeRunBinding: options.activeRunBinding,
     profileResourceRoot: options.profileResourceRoot,
-    allowUnboundDurableRefreshForTests:
-      options.allowUnboundDurableRefreshForTests ?? options.allowMissingOwnershipForTests,
     processProjection: options.processProjection,
     verificationAliases
   });

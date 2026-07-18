@@ -21,6 +21,7 @@ import {
 } from "../../../src/adapters/cli-supervisor/session-lifecycle/lease.js";
 import { loadDeliveryRecords } from "../../../src/runtime/agent-delivery/index.js";
 import { initializeStoredTaskRecord } from "../../../src/runtime/agent-task/index.js";
+import { createBoundRunFixture } from "./active-run-fixture.js";
 
 const roots: string[] = [];
 const manifestHash = "d".repeat(64);
@@ -135,6 +136,12 @@ describe("unknown delivery child-input quarantine", () => {
       constraints: { allowedPaths: ["src/**"], forbiddenPaths: ["src/contracts/**"] }
     };
     expect((await initializeStoredTaskRecord({ runRoot, manifest, manifestHash })).status).toBe("ok");
+    const bound = await createBoundRunFixture({
+      runRoot,
+      runId: manifest.taskId,
+      manifest,
+      manifestHash
+    });
     const lease = await acquireSessionLease({ runRoot, runId: manifest.taskId });
     expect(lease.status).toBe("ok");
     if (lease.status !== "ok") return;
@@ -185,13 +192,15 @@ describe("unknown delivery child-input quarantine", () => {
       childProcessId: process.pid
     };
     const attached = attachSupervisor({
-      allowUnboundDurableRefreshForTests: true,
       agentCommand: ["fake-agent"],
       sessionId: lease.lease.record.sessionId,
       runId: manifest.taskId,
       workspaceRoot,
       runRoot,
       taskManifestHash: manifestHash,
+      runNormContext: bound.normContext,
+      activeRunBinding: bound.activeRunBinding,
+      profileResourceRoot: bound.profileResourceRoot,
       deliveryOwnership: ownership,
       writeDeadlineMs: 25,
       spawnAgent: () => fakeChild as never,

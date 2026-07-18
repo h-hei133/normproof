@@ -45,7 +45,6 @@ export type SupervisorSession = {
   runRoot: string | null;
   readonly activeRunBinding: ActiveRunBinding | null;
   readonly profileResourceRoot: string | null;
-  readonly allowUnboundDurableRefreshForTests: boolean;
   /** Latest verification command id (not a record id). */
   lastVerificationCommandId: string | null;
   /** Latest verification record id from the verification store. */
@@ -167,7 +166,6 @@ export type CreateSessionInput = {
   runRoot?: string;
   activeRunBinding?: ActiveRunBinding;
   profileResourceRoot?: string;
-  allowUnboundDurableRefreshForTests?: boolean;
   processProjection?: SessionProcessProjection;
   verificationAliases?: Array<{ alias: number; commandId: string }>;
 };
@@ -199,7 +197,6 @@ export function createSession(input: CreateSessionInput): SupervisorSession {
     runRoot: input.runRoot ?? null,
     activeRunBinding: input.activeRunBinding ?? null,
     profileResourceRoot: input.profileResourceRoot ?? null,
-    allowUnboundDurableRefreshForTests: input.allowUnboundDurableRefreshForTests ?? false,
     lastVerificationCommandId:
       projection?.lastVerificationCommandId ??
       projection?.lastVerificationId ??

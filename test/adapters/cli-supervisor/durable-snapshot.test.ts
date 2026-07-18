@@ -107,6 +107,7 @@ import { buildTaskProjection } from "../../../src/runtime/agent-delivery/packet-
 import { initializeStoredTaskRecord, taskRecordPaths } from "../../../src/runtime/agent-task/index.js";
 import { createCompletionCandidateFixture } from "../../runtime/agent-completion/fixture.js";
 import { createFinalObservationFixture } from "../../runtime/final-candidate-observation/fixture.js";
+import { boundProjectionFields, createBoundRunFixture } from "./active-run-fixture.js";
 
 const roots: string[] = [];
 
@@ -177,11 +178,13 @@ describe("canonical durable snapshot", () => {
   it("fails closed when context changes at the canonical projection boundary", async () => {
     const fixture = await createFinalObservationFixture("run_context_boundary_change");
     roots.push(fixture.workspace);
+    const bound = boundProjectionFields(fixture.input);
     const path = join(fixture.input.runRoot, "run-norm-context", "context.json");
     const projection = await buildDurableProcessProjection({
       runRoot: fixture.input.runRoot,
       runId: fixture.input.runId,
       durableStateRestored: false,
+      ...bound,
       expectedNormContext: fixture.input.expectedNormContext,
       onContextBoundary: async () => {
         const stored = JSON.parse(await readFile(path, "utf8"));
@@ -202,11 +205,13 @@ describe("canonical durable snapshot", () => {
   it("fails closed when context changes after its canonical load", async () => {
     const fixture = await createFinalObservationFixture("run_context_after_load_change");
     roots.push(fixture.workspace);
+    const bound = boundProjectionFields(fixture.input);
     const path = join(fixture.input.runRoot, "run-norm-context", "context.json");
     const projection = await buildDurableProcessProjection({
       runRoot: fixture.input.runRoot,
       runId: fixture.input.runId,
       durableStateRestored: false,
+      ...bound,
       expectedNormContext: fixture.input.expectedNormContext,
       onStoreLoadBoundary: async (boundary) => {
         if (boundary !== "after_norm_context") return;
@@ -280,6 +285,7 @@ describe("canonical durable snapshot", () => {
         (name) => name.endsWith(".json") && !name.endsWith(".meta.json")
       );
       if (file === undefined) throw new Error(`${area} fixture is missing`);
+      const bound = await createBoundRunFixture(fixture);
       counters.fingerprintObservations = 0;
       counters.fingerprintEvents = [];
 
@@ -287,6 +293,7 @@ describe("canonical durable snapshot", () => {
         runRoot: fixture.runRoot,
         runId: fixture.runId,
         durableStateRestored: false,
+        ...bound,
         onStoreLoadBoundary: async (current: StoreLoadBoundary) => {
           if (current !== boundary) return;
           counters.fingerprintEvents.push(current);
@@ -323,6 +330,7 @@ describe("canonical durable snapshot", () => {
       (name) => name.endsWith(".json") && !name.endsWith(".meta.json")
     );
     if (claimFile === undefined) throw new Error("completion claim fixture is missing");
+    const bound = await createBoundRunFixture(fixture);
     counters.fingerprintObservations = 0;
     counters.fingerprintEvents = [];
 
@@ -330,6 +338,7 @@ describe("canonical durable snapshot", () => {
       runRoot: fixture.runRoot,
       runId: fixture.runId,
       durableStateRestored: false,
+      ...bound,
       onStoreLoadBoundary: async (current: StoreLoadBoundary) => {
         if (current !== "after_completion") return;
         counters.fingerprintEvents.push(current);
@@ -353,6 +362,7 @@ describe("canonical durable snapshot", () => {
     it(`fails closed when task delivery binding ${taskFile} changes after its loader returns`, async () => {
       const fixture = await createCompletionCandidateFixture(`run_task_${taskFile}_snapshot`);
       roots.push(fixture.workspace);
+      const bound = await createBoundRunFixture(fixture);
       await addTaskDelivery(fixture.runRoot, fixture.runId);
       const paths = taskRecordPaths(fixture.runRoot);
       const path = taskFile === "packet" ? paths.packetPath : paths.metaPath;
@@ -363,6 +373,7 @@ describe("canonical durable snapshot", () => {
         runRoot: fixture.runRoot,
         runId: fixture.runId,
         durableStateRestored: false,
+        ...bound,
         onStoreLoadBoundary: async (current: StoreLoadBoundary) => {
           if (current !== "after_delivery") return;
           counters.fingerprintEvents.push(current);
@@ -394,11 +405,13 @@ describe("canonical durable snapshot", () => {
       if (file === undefined) throw new Error("trusted Gate fixture is missing");
       const path = join(directory, file);
       const original = await readFile(path);
+      const bound = await createBoundRunFixture(fixture);
 
       const projection = await buildDurableProcessProjection({
         runRoot: fixture.runRoot,
         runId: fixture.runId,
         durableStateRestored: false,
+        ...bound,
         onSnapshotBoundary: async () => {
           if (change === "content_restored") {
             await writeFile(path, Buffer.concat([original, Buffer.from(" ")]));
@@ -427,12 +440,14 @@ describe("canonical durable snapshot", () => {
     const fixture = await createCompletionCandidateFixture("run_changed_durable_snapshot");
     roots.push(fixture.workspace);
     const [loopId] = await readdir(`${fixture.runRoot}/repair-control`);
+    const bound = await createBoundRunFixture(fixture);
     counters.repairControlObservations = 0;
 
     const projection = await buildDurableProcessProjection({
       runRoot: fixture.runRoot,
       runId: fixture.runId,
       durableStateRestored: false,
+      ...bound,
       onSnapshotBoundary: async () => {
         await unlink(`${fixture.runRoot}/repair-control/${loopId}/head.json`);
       }
@@ -454,12 +469,14 @@ describe("canonical durable snapshot", () => {
       (name) => name.endsWith(".json") && !name.endsWith(".meta.json")
     );
     if (gateFile === undefined) throw new Error("trusted Gate fixture is missing");
+    const bound = await createBoundRunFixture(fixture);
     counters.repairControlObservations = 0;
 
     const projection = await buildDurableProcessProjection({
       runRoot: fixture.runRoot,
       runId: fixture.runId,
       durableStateRestored: false,
+      ...bound,
       onSnapshotBoundary: async () => {
         await unlink(`${fixture.runRoot}/gate/${gateFile}`);
       }
@@ -479,11 +496,13 @@ describe("canonical durable snapshot", () => {
       const directory = join(fixture.runRoot, "checkpoints");
       const [checkpointFile] = await readdir(directory);
       if (checkpointFile === undefined) throw new Error("checkpoint fixture is missing");
+      const bound = await createBoundRunFixture(fixture);
 
       const projection = await buildDurableProcessProjection({
         runRoot: fixture.runRoot,
         runId: fixture.runId,
         durableStateRestored: false,
+        ...bound,
         onSnapshotBoundary: async () => {
           if (change === "added") {
             await copyFile(join(directory, checkpointFile), join(directory, "checkpoint_added.json"));
@@ -506,11 +525,13 @@ describe("canonical durable snapshot", () => {
     if (gateFile === undefined) throw new Error("trusted Gate fixture is missing");
     const path = join(fixture.runRoot, "gate", gateFile);
     const original = await readFile(path, "utf8");
+    const bound = await createBoundRunFixture(fixture);
 
     const projection = await buildDurableProcessProjection({
       runRoot: fixture.runRoot,
       runId: fixture.runId,
       durableStateRestored: false,
+      ...bound,
       onSnapshotBoundary: async () => {
         await writeFile(path, `${original} `, "utf8");
       }
@@ -548,11 +569,13 @@ describe("canonical durable snapshot", () => {
       const claimFile = entries.find((name) => name.endsWith(".json") && !name.endsWith(".meta.json"));
       const metaFile = entries.find((name) => name.endsWith(".meta.json"));
       if (claimFile === undefined || metaFile === undefined) throw new Error("completion claim fixture is missing");
+      const bound = await createBoundRunFixture(fixture);
 
       const projection = await buildDurableProcessProjection({
         runRoot: fixture.runRoot,
         runId: fixture.runId,
         durableStateRestored: false,
+        ...bound,
         onSnapshotBoundary: async () => {
           if (change === "added") {
             await copyFile(join(directory, claimFile), join(directory, "completion_claim_added.json"));
@@ -583,11 +606,13 @@ describe("canonical durable snapshot", () => {
       await writeFile(join(directory, `${id}.json`), "{}\n");
       await writeFile(join(directory, `${id}.meta.json`), "{}\n");
     }));
+    const bound = await createBoundRunFixture(fixture);
     let boundaryCalls = 0;
     const projection = await buildDurableProcessProjection({
       runRoot: fixture.runRoot,
       runId: fixture.runId,
       durableStateRestored: false,
+      ...bound,
       onSnapshotBoundary: () => { boundaryCalls += 1; }
     });
     expect(projection).toMatchObject({
@@ -603,10 +628,12 @@ describe("canonical durable snapshot", () => {
     roots.push(fixture.workspace);
     const nested = Array.from({ length: 17 }, (_, index) => `nested_${index}`).join("/");
     await mkdir(join(fixture.runRoot, "completion-claim", nested), { recursive: true });
+    const bound = await createBoundRunFixture(fixture);
     const projection = await buildDurableProcessProjection({
       runRoot: fixture.runRoot,
       runId: fixture.runId,
-      durableStateRestored: false
+      durableStateRestored: false,
+      ...bound
     });
     expect(projection).toMatchObject({
       status: "failed",

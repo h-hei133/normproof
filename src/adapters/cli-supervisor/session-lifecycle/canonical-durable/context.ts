@@ -14,8 +14,8 @@ export async function loadCanonicalRunBinding(input: {
   expectedNormContext?: Readonly<RunNormContext>;
   expectedManifestHash?: string;
   expectedAllowedCommandIds?: readonly string[];
-  activeRunBinding?: ActiveRunBinding;
-  profileResourceRoot?: string;
+  activeRunBinding: ActiveRunBinding;
+  profileResourceRoot: string;
   onContextBoundary?: () => void | Promise<void>;
   onContextLoaded?: () => void | Promise<void>;
 }): Promise<CanonicalRunBindingResult> {
@@ -49,7 +49,7 @@ export async function loadCanonicalRunBinding(input: {
         message: "stored run norm context does not match the active session"
       };
     }
-    if (input.activeRunBinding !== undefined && (
+    if (
       normContext.runId !== input.activeRunBinding.runId
       || normContext.manifestHash !== input.activeRunBinding.manifestHash
       || normContext.normContextIdentity !== input.activeRunBinding.normContextIdentity
@@ -60,7 +60,7 @@ export async function loadCanonicalRunBinding(input: {
         !== JSON.stringify(input.activeRunBinding.allowedCommandIds)
       || JSON.stringify(normContext.verificationPlan.requiredFinalCommandIds)
         !== JSON.stringify(input.activeRunBinding.requiredFinalCommandIds)
-    )) {
+    ) {
       return {
         status: "failed",
         reason: "run_norm_context_mismatch",
@@ -68,9 +68,7 @@ export async function loadCanonicalRunBinding(input: {
       };
     }
     const source = await confirmRunNormContextSource({
-      ...(input.profileResourceRoot !== undefined
-        ? { rootDir: input.profileResourceRoot }
-        : {}),
+      rootDir: input.profileResourceRoot,
       context: normContext
     });
     if (source.status !== "ok") return source;
@@ -96,11 +94,11 @@ export async function loadCanonicalRunBinding(input: {
       && task.meta.manifestHash !== input.expectedManifestHash)
     || (input.expectedAllowedCommandIds !== undefined
       && JSON.stringify(taskCommandIds) !== JSON.stringify(input.expectedAllowedCommandIds))
-    || (input.activeRunBinding !== undefined && (
+    || (
       task.meta.manifestHash !== input.activeRunBinding.manifestHash
       || JSON.stringify(taskCommandIds)
         !== JSON.stringify(input.activeRunBinding.allowedCommandIds)
-    ))
+    )
     || (normContext !== null && (
       task.meta.manifestHash !== normContext.manifestHash
       || JSON.stringify(task.meta.commandMappings)

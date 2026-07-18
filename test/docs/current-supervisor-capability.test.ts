@@ -5,6 +5,7 @@ const paths = {
   readme: "README.md",
   structure: "STRUCTURE.md",
   index: "docs/architecture/normproof-v2-plan/INDEX.md",
+  capabilities: "docs/architecture/normproof-v2-plan/02-v2-capabilities.md",
   systemMap: "docs/architecture/current-implementation-system-map.md",
   product: "docs/architecture/normproof-v2-plan/01-product-definition.md",
   supervisor: "docs/architecture/normproof-v2-plan/03-terminal-agent-supervisor.md",
@@ -51,6 +52,23 @@ describe("current Supervisor capability consistency", () => {
       expect(text).toMatch(/proof preview/i);
       expect(text).toMatch(/proof publication/i);
       expect(text).toMatch(/final proof artifacts/i);
+    }
+  });
+
+  it("distinguishes the shared admission core from unavailable Supervisor proof work", async () => {
+    const docs = await documents();
+    for (const text of [docs.index, docs.capabilities, docs.systemMap, docs.supervisor, docs.runbook]) {
+      expect(text).toMatch(/host-neutral\s+evidence admission capability\s+is\s+implemented/i);
+      expect(text).toMatch(/Supervisor admission command[\s\S]{0,300}(?:not implemented|remain)/i);
+    }
+    const supervisorSources = await Promise.all([
+      "src/adapters/cli-supervisor/session.ts",
+      "src/adapters/cli-supervisor/supervisor.ts",
+      "src/adapters/cli-supervisor/command-handler.ts"
+    ].map((path) => readFile(path, "utf8")));
+    for (const source of supervisorSources) {
+      expect(source).not.toContain("project-development-feedback");
+      expect(source).not.toContain("ProofOwnedEvidenceAdmission");
     }
   });
 

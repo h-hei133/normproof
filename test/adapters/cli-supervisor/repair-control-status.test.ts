@@ -14,6 +14,7 @@ import {
   createEquivalentGateDecision,
   createInitializedRepairControlLoop
 } from "../../runtime/repair-control/fixture.js";
+import { createBoundRunFixture } from "./active-run-fixture.js";
 
 const policy = {
   maximumRounds: 3,
@@ -182,13 +183,14 @@ describe("repair-control supervisor status", () => {
     const headPath = join(loopRoot, "head.json");
     const beforeHead = await readFile(headPath, "utf8");
     const beforeEntries = await readdir(loopRoot);
+    const bound = await createBoundRunFixture(fixture);
     const stale = {
       ...markAttached(createSession({
         sessionId: "session_status_elapsed_refresh",
         runId: fixture.runId,
         agentCommand: ["node", "echo.js"],
         runRoot: fixture.runRoot,
-        allowUnboundDurableRefreshForTests: true
+        ...bound
       })),
       repairControlReadiness: {
         readinessKind: "advance_ready" as const,
@@ -244,12 +246,13 @@ describe("repair-control supervisor status", () => {
       runRoot: fixture.runRoot,
       workspaceRoot: fixture.workspace
     })).toMatchObject({ status: "ok" });
+    const bound = await createBoundRunFixture(fixture);
     const quarantined = quarantineChildInput(markAttached(createSession({
       sessionId: "session_status_failed_refresh",
       runId: fixture.runId,
       agentCommand: ["node", "echo.js"],
       runRoot: fixture.runRoot,
-      allowUnboundDurableRefreshForTests: true
+      ...bound
     })));
 
     const status = await handleControlCommand(quarantined, { operation: "status", output: "completed" });
@@ -280,12 +283,13 @@ describe("repair-control supervisor status", () => {
     });
     roots.push(fixture.workspace);
     await mkdir(join(fixture.runRoot, "checkpoints", "invalid_entry"), { recursive: true });
+    const bound = await createBoundRunFixture(fixture);
     const quarantined = quarantineChildInput(markAttached(createSession({
       sessionId: "session_status_early_failed_refresh",
       runId: fixture.runId,
       agentCommand: ["node", "echo.js"],
       runRoot: fixture.runRoot,
-      allowUnboundDurableRefreshForTests: true
+      ...bound
     })));
 
     const status = await handleControlCommand(quarantined, { operation: "status", output: "completed" });

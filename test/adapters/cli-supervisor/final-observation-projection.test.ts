@@ -9,6 +9,7 @@ import { loadStoredVerificationResults } from "../../../src/runtime/verification
 import { buildDurableProcessProjection } from "../../../src/adapters/cli-supervisor/session-lifecycle/durable-projection.js";
 import { projectFinalObservation } from "../../../src/adapters/cli-supervisor/final-candidate-observation/projection.js";
 import { createFinalObservationFixture } from "../../runtime/final-candidate-observation/fixture.js";
+import { boundProjectionFields } from "./active-run-fixture.js";
 
 const roots: string[] = [];
 
@@ -100,11 +101,13 @@ describe("final observation durable projection", () => {
     const observed = await observeFinalCandidate(fixture.input);
     expect(observed.status).toBe("stored");
     if (observed.status !== "stored" && observed.status !== "reused") return;
+    const bound = boundProjectionFields(fixture.input);
     let loads = 0;
     const live = await buildDurableProcessProjection({
       runRoot: fixture.input.runRoot,
       runId: fixture.input.runId,
       durableStateRestored: false,
+      ...bound,
       onStoreLoadBoundary: async (boundary) => {
         if ((boundary as string) === "after_final_observations") loads += 1;
       }
@@ -112,7 +115,8 @@ describe("final observation durable projection", () => {
     const restored = await buildDurableProcessProjection({
       runRoot: fixture.input.runRoot,
       runId: fixture.input.runId,
-      durableStateRestored: true
+      durableStateRestored: true,
+      ...bound
     });
     expect(loads).toBe(1);
     expect(live).toMatchObject({
@@ -142,10 +146,12 @@ describe("final observation durable projection", () => {
       "final-candidate-observations",
       `${observed.observation.candidateIdentity}.json`
     );
+    const bound = boundProjectionFields(fixture.input);
     const projected = await buildDurableProcessProjection({
       runRoot: fixture.input.runRoot,
       runId: fixture.input.runId,
       durableStateRestored: false,
+      ...bound,
       onSnapshotBoundary: async () => {
         const text = await readFile(path, "utf8");
         await writeFile(path, text.replace("\n", " \n"));
@@ -173,10 +179,12 @@ describe("final observation durable projection", () => {
 
     const observed = await observeFinalCandidate(fixture.input);
     expect(observed.status).toBe("stored");
+    const bound = boundProjectionFields(fixture.input);
     const projected = await buildDurableProcessProjection({
       runRoot: fixture.input.runRoot,
       runId: fixture.input.runId,
-      durableStateRestored: false
+      durableStateRestored: false,
+      ...bound
     });
     expect(projected).toMatchObject({
       status: "ok",
@@ -190,10 +198,12 @@ describe("final observation durable projection", () => {
     const observed = await observeFinalCandidate(fixture.input);
     expect(observed.status).toBe("stored");
     await rm(join(fixture.input.runRoot, "completion-claim"), { recursive: true, force: true });
+    const bound = boundProjectionFields(fixture.input);
     const projected = await buildDurableProcessProjection({
       runRoot: fixture.input.runRoot,
       runId: fixture.input.runId,
-      durableStateRestored: true
+      durableStateRestored: true,
+      ...bound
     });
     expect(projected).toMatchObject({
       status: "failed",

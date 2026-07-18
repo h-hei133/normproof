@@ -1258,3 +1258,22 @@ export {
   type FeedbackToNormProposalV0,
   validateFeedbackToNormProposal
 } from "./advisory/feedback-to-norm-proposal-contracts.js";
+
+export {
+  EVIDENCE_ADMISSION_MAX_CANDIDATES,
+  evidenceAdmissionProofBoundary,
+  validateEvidenceAdmissionEligibility,
+  validateEvidenceCandidate,
+  validateEvidenceAdmissionInput,
+  validateEvidenceAdmissionResult,
+  validateEvidenceAdmissionAudit,
+  auditEvidenceAdmissionResult,
+  type EvidenceAdmissionEligibility,
+  type EvidenceCandidate,
+  type EvidenceAdmissionInput,
+  type EvidenceAdmissionProofBoundary,
+  type EvidenceAdmissionReasonCode,
+  type EvidenceAdmissionResult,
+  type EvidenceAdmissionAudit,
+  type EvidenceAdmissionOutput
+} from "./proof/evidence-admission/index.js";

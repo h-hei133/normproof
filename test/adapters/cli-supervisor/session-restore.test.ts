@@ -361,7 +361,9 @@ describe("durable supervisor session projection", () => {
     const rebuilt = await buildDurableProcessProjection({
       runRoot: f.task.runRoot,
       runId: f.task.runId,
-      durableStateRestored: false
+      durableStateRestored: false,
+      activeRunBinding: f.task.activeRunBinding,
+      profileResourceRoot: f.task.profileResourceRoot
     });
     expect(rebuilt.status).toBe("ok");
     if (rebuilt.status !== "ok") return;

@@ -18,6 +18,7 @@ import {
   diffDurableProjections,
   durableProjectionFromSession
 } from "../../../src/adapters/cli-supervisor/session-lifecycle/durable-projection.js";
+import type { SupervisorSession } from "../../../src/adapters/cli-supervisor/session.js";
 
 const execFileAsync = promisify(execFile);
 const roots: string[] = [];
@@ -87,15 +88,20 @@ function collect(stream: PassThrough) {
 
 /** Assert every durable field matches between live session and rebuilt store projection. */
 async function assertLiveEqualsDurableStores(
-  session: Parameters<typeof durableProjectionFromSession>[0],
+  session: SupervisorSession,
   runRoot: string,
   runId: string
 ): Promise<void> {
   const live = durableProjectionFromSession(session);
+  if (session.activeRunBinding === null || session.profileResourceRoot === null) {
+    throw new Error("bound durable session expected");
+  }
   const rebuilt = await buildDurableProcessProjection({
     runRoot,
     runId,
-    durableStateRestored: false
+    durableStateRestored: false,
+    activeRunBinding: session.activeRunBinding,
+    profileResourceRoot: session.profileResourceRoot
   });
   expect(rebuilt.status).toBe("ok");
   if (rebuilt.status !== "ok") return;
@@ -104,7 +110,7 @@ async function assertLiveEqualsDurableStores(
 
 async function reattachAndAssertEqual(
   data: Awaited<ReturnType<typeof fixture>>,
-  liveSession: Parameters<typeof durableProjectionFromSession>[0]
+  liveSession: SupervisorSession
 ): Promise<void> {
   await assertLiveEqualsDurableStores(liveSession, data.runRoot, data.taskId);
   const live = durableProjectionFromSession(liveSession);

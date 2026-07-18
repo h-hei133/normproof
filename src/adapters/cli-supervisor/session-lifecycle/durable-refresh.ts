@@ -24,7 +24,7 @@ export async function refreshDurableProjection(
   } = {}
 ): Promise<DurableRefreshResult> {
   if (session.runRoot === null) return { status: "ok", session };
-  if (session.activeRunBinding === null && !session.allowUnboundDurableRefreshForTests) {
+  if (session.activeRunBinding === null) {
     return {
       status: "failed",
       reason: "active_run_binding_missing",
@@ -32,7 +32,7 @@ export async function refreshDurableProjection(
       repairControlReadiness: null
     };
   }
-  if (session.activeRunBinding !== null && session.profileResourceRoot === null) {
+  if (session.profileResourceRoot === null) {
     return {
       status: "failed",
       reason: "profile_resource_root_missing",
@@ -44,12 +44,8 @@ export async function refreshDurableProjection(
     runRoot: session.runRoot,
     runId: session.runId,
     durableStateRestored: options.durableStateRestored ?? false,
-    ...(session.activeRunBinding !== null
-      ? { activeRunBinding: session.activeRunBinding }
-      : {}),
-    ...(session.profileResourceRoot !== null
-      ? { profileResourceRoot: session.profileResourceRoot }
-      : {})
+    activeRunBinding: session.activeRunBinding,
+    profileResourceRoot: session.profileResourceRoot
   });
   if (durable.status !== "ok") {
     const repairControlReadiness = durable.repairControlReadiness ?? (
