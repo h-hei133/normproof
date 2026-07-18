@@ -152,7 +152,7 @@ export function validateEvidenceAdmissionEligibility(value: unknown): EvidenceAd
   if (typeof input.eligible !== "boolean") throw new Error("EvidenceAdmissionEligibility.eligible must be boolean");
   const reasonIds = stringArray(input.reasonIds, "EvidenceAdmissionEligibility.reasonIds").map(
     (reason, index) => compactId(reason, `EvidenceAdmissionEligibility.reasonIds[${index}]`)
-  );
+  ).sort();
   if (input.eligible && reasonIds.length > 0) throw new Error("eligible admission must not carry reasons");
   if (!input.eligible && reasonIds.length === 0) throw new Error("ineligible admission requires a reason");
   return {

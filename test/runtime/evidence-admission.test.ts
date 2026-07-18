@@ -6,6 +6,7 @@ import {
   EVIDENCE_ADMISSION_MAX_BYTE_SIZE,
   auditEvidenceAdmissionAttempt,
   evidenceAdmissionPolicyIdentity,
+  evidenceAdmissionResultIdentity,
   validateEvidenceAdmissionOutputPair
 } from "../../src/contracts/proof/evidence-admission/index.js";
 import { admitEvidence } from "../../src/runtime/evidence-admission/index.js";
@@ -330,6 +331,66 @@ describe("evidence admission runtime", () => {
       issueIds: ["no_candidates"]
     });
     expect(ineligibleEmpty.result).toMatchObject({ decision: "ineligible", issueIds: [] });
+  });
+
+  it("audits both directions of empty-attempt decision tampering from attempt eligibility", () => {
+    const eligibleEmpty = admitEvidence({ policy: policy(), eligibility, candidates: [] });
+    const eligibleTamperedBody = {
+      ...eligibleEmpty.result,
+      decision: "ineligible" as const
+    };
+    const eligibleTampered = {
+      ...eligibleTamperedBody,
+      resultId: "placeholder"
+    };
+    const eligibleResultId = evidenceAdmissionResultIdentity(eligibleTamperedBody);
+
+    const ineligibleEmpty = admitEvidence({
+      policy: policy(),
+      eligibility: {
+        eligibilityId: "eligibility_closed",
+        eligible: false,
+        reasonIds: ["workflow_not_ready"]
+      },
+      candidates: []
+    });
+    const ineligibleTamperedBody = {
+      ...ineligibleEmpty.result,
+      decision: "rejected" as const,
+      issueIds: ["no_candidates" as const]
+    };
+    const ineligibleResultId = evidenceAdmissionResultIdentity(ineligibleTamperedBody);
+
+    expect(auditEvidenceAdmissionAttempt(eligibleEmpty.attempt, {
+      ...eligibleTampered,
+      resultId: eligibleResultId
+    })).toMatchObject({
+      status: "failed",
+      issueIds: expect.arrayContaining(["decision_bucket_mismatch"])
+    });
+    expect(auditEvidenceAdmissionAttempt(ineligibleEmpty.attempt, {
+      ...ineligibleTamperedBody,
+      resultId: ineligibleResultId
+    })).toMatchObject({
+      status: "failed",
+      issueIds: expect.arrayContaining(["decision_bucket_mismatch", "result_issue_mismatch"])
+    });
+  });
+
+  it("canonicalizes eligibility reason order across the complete output", () => {
+    const first = admitEvidence({
+      policy: policy(),
+      eligibility: { eligibilityId: "eligibility_blocked", eligible: false, reasonIds: ["z_reason", "a_reason"] },
+      candidates: []
+    });
+    const second = admitEvidence({
+      policy: policy(),
+      eligibility: { eligibilityId: "eligibility_blocked", eligible: false, reasonIds: ["a_reason", "z_reason"] },
+      candidates: []
+    });
+
+    expect(first).toEqual(second);
+    expect(first.attempt.eligibility.reasonIds).toEqual(["a_reason", "z_reason"]);
   });
 
   it("enforces authority, source kind, hash, size, path, and identity metadata", () => {

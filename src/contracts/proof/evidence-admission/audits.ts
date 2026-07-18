@@ -160,25 +160,25 @@ function withSafeBoundary(value: unknown): unknown {
   };
 }
 
-function expectedDecision(result: EvidenceAdmissionResult): EvidenceAdmissionResult["decision"] | null {
+function expectedDecision(
+  attempt: EvidenceAdmissionAttempt,
+  result: EvidenceAdmissionResult
+): EvidenceAdmissionResult["decision"] | null {
+  if (!attempt.eligibility.eligible) return "ineligible";
   const admittedCount = result.admittedEvidencePointers.length;
   const rejectedCount = result.rejectedEvidenceItems.length;
   if (admittedCount > 0 && rejectedCount === 0) return "admitted";
   if (admittedCount > 0 && rejectedCount > 0) return "partial";
   if (rejectedCount > 0) {
-    return result.rejectedEvidenceItems.every((item) =>
-      sameOrder(item.reasonCodes, ["admission_ineligible"])
-    ) ? "ineligible" : "rejected";
+    return "rejected";
   }
-  return result.decision === "rejected" || result.decision === "ineligible"
-    ? result.decision
-    : null;
+  return attempt.candidateCount === 0 ? "rejected" : null;
 }
 
-function expectedResultIssueIds(result: EvidenceAdmissionResult): EvidenceAdmissionResult["issueIds"] {
-  return result.decision !== "ineligible"
-    && result.admittedEvidencePointers.length === 0
-    && result.rejectedEvidenceItems.length === 0
+function expectedResultIssueIds(
+  attempt: EvidenceAdmissionAttempt
+): EvidenceAdmissionResult["issueIds"] {
+  return attempt.eligibility.eligible && attempt.candidateCount === 0
     ? ["no_candidates"]
     : [];
 }
@@ -247,7 +247,10 @@ function buildAudit(
   });
 }
 
-function collectEvidenceAdmissionResultIssues(value: unknown): Set<string> {
+function collectEvidenceAdmissionResultIssues(
+  value: unknown,
+  attempt: EvidenceAdmissionAttempt
+): Set<string> {
   const rawBoundary = typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>).proofBoundary
     : undefined;
@@ -302,14 +305,16 @@ function collectEvidenceAdmissionResultIssues(value: unknown): Set<string> {
     inconsistencies.add("target_identity_duplicate");
   }
 
-  if (result.decision !== expectedDecision(result)) inconsistencies.add("decision_bucket_mismatch");
-  const ineligibleReasonsAreConsistent = result.decision === "ineligible"
-    ? result.admittedEvidencePointers.length === 0
+  if (result.decision !== expectedDecision(attempt, result)) inconsistencies.add("decision_bucket_mismatch");
+  const ineligibleReasonsAreConsistent = !attempt.eligibility.eligible
+    ? result.decision === "ineligible"
+      && result.admittedEvidencePointers.length === 0
       && result.rejectedEvidenceItems.every((item) => sameOrder(item.reasonCodes, ["admission_ineligible"]))
-    : result.rejectedEvidenceItems.every((item) => !item.reasonCodes.includes("admission_ineligible"));
+    : result.decision !== "ineligible"
+      && result.rejectedEvidenceItems.every((item) => !item.reasonCodes.includes("admission_ineligible"));
   if (!ineligibleReasonsAreConsistent) inconsistencies.add("eligibility_bucket_mismatch");
 
-  const expectedIssues = expectedResultIssueIds(result);
+  const expectedIssues = expectedResultIssueIds(attempt);
   if (!sameOrder(result.issueIds, expectedIssues)) inconsistencies.add("result_issue_mismatch");
 
   return inconsistencies;
@@ -321,7 +326,7 @@ export function auditEvidenceAdmissionAttempt(
 ): EvidenceAdmissionAudit {
   const attempt = validateEvidenceAdmissionAttempt(attemptValue);
   const result = validateEvidenceAdmissionResult(withSafeBoundary(resultValue));
-  const inconsistencies = collectEvidenceAdmissionResultIssues(resultValue);
+  const inconsistencies = collectEvidenceAdmissionResultIssues(resultValue, attempt);
 
   const { attemptId: _attemptId, ...attemptBody } = attempt;
   if (attempt.attemptId !== evidenceAdmissionAttemptIdentity(attemptBody)) {
