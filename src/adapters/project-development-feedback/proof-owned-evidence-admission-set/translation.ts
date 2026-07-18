@@ -7,7 +7,14 @@ import {
   type RejectedEvidenceAdmissionItem,
   type RejectedEvidenceAdmissionReasonCode
 } from "../../../contracts/proof/project-development-feedback/proof-owned-evidence-admission-set-contracts/index.js";
-import type { EvidenceAdmissionReasonCode } from "../../../contracts/proof/evidence-admission/index.js";
+import {
+  EVIDENCE_ADMISSION_MAX_BYTE_SIZE,
+  evidenceAdmissionPolicyIdentity,
+  validateEvidenceAdmissionPolicy,
+  type EvidenceAdmissionAuthority,
+  type EvidenceAdmissionPolicy,
+  type EvidenceAdmissionReasonCode
+} from "../../../contracts/proof/evidence-admission/index.js";
 import type { SelectedEvidenceReaderItemShape } from "../../../contracts/proof/project-development-feedback/proof-owned-evidence-binding-candidate-contracts/index.js";
 import type { EligibleItem } from "./workflow.js";
 
@@ -18,6 +25,25 @@ const SHARED_HASH_VALUE_MAX_LENGTH = 128;
 
 export function compareText(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
+}
+
+export function sharedAdmissionPolicy(
+  policy: ProofOwnedEvidenceAdmissionPolicy
+): EvidenceAdmissionPolicy {
+  const allowedAuthorities = policy.allowedAuthorities.map((authority): EvidenceAdmissionAuthority => {
+    if (authority !== "A0" && authority !== "A1") {
+      throw new Error("ProofOwnedEvidenceAdmissionPolicy allowed authority is unsupported");
+    }
+    return authority;
+  });
+  const body = {
+    allowedAuthorities,
+    maximumDeclaredEvidenceByteSize: EVIDENCE_ADMISSION_MAX_BYTE_SIZE
+  };
+  return validateEvidenceAdmissionPolicy({
+    policyId: evidenceAdmissionPolicyIdentity(body),
+    ...body
+  });
 }
 
 export function sharedHashValue(

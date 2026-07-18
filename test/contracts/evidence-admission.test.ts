@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   EVIDENCE_ADMISSION_MAX_BYTE_SIZE,
-  auditEvidenceAdmissionResult,
+  auditEvidenceAdmissionAttempt,
+  evidenceAdmissionAttemptIdentity,
+  evidenceAdmissionCandidateSetFingerprint,
+  evidenceAdmissionEligibilityFingerprint,
+  evidenceAdmissionPolicyFingerprint,
+  evidenceAdmissionPolicyIdentity,
   evidenceAdmissionProofBoundary,
   validateEvidenceAdmissionAudit,
   validateEvidenceAdmissionEligibility,
+  validateEvidenceAdmissionPolicy,
   validateEvidenceAdmissionResult,
   validateEvidenceCandidate
 } from "../../src/contracts/proof/evidence-admission/index.js";
@@ -24,7 +30,79 @@ const candidate = {
   sourceKind: "filesystem"
 } as const;
 
+const eligibility = {
+  eligibilityId: "eligibility_a",
+  eligible: true,
+  reasonIds: []
+};
+
+const policyBody = {
+  allowedAuthorities: ["A0", "A1"] as Array<"A0" | "A1">,
+  maximumDeclaredEvidenceByteSize: EVIDENCE_ADMISSION_MAX_BYTE_SIZE
+};
+const policy = {
+  policyId: evidenceAdmissionPolicyIdentity(policyBody),
+  ...policyBody
+};
+const attemptBody = {
+  policy,
+  eligibility,
+  candidates: [candidate],
+  policyFingerprint: evidenceAdmissionPolicyFingerprint(policy),
+  eligibilityFingerprint: evidenceAdmissionEligibilityFingerprint(eligibility),
+  candidateSetFingerprint: evidenceAdmissionCandidateSetFingerprint([candidate]),
+  candidateCount: 1
+};
+const attempt = {
+  attemptId: evidenceAdmissionAttemptIdentity(attemptBody),
+  ...attemptBody
+};
+
 describe("evidence admission contracts", () => {
+  it("validates a deterministic neutral policy with a bounded authority set", () => {
+    const policyBody = {
+      allowedAuthorities: ["A1", "A0"],
+      maximumDeclaredEvidenceByteSize: 1024
+    } as const;
+    const policy = validateEvidenceAdmissionPolicy({
+      policyId: evidenceAdmissionPolicyIdentity(policyBody),
+      ...policyBody
+    });
+
+    expect(policy).toEqual({
+      policyId: evidenceAdmissionPolicyIdentity({
+        allowedAuthorities: ["A0", "A1"],
+        maximumDeclaredEvidenceByteSize: 1024
+      }),
+      allowedAuthorities: ["A0", "A1"],
+      maximumDeclaredEvidenceByteSize: 1024
+    });
+    expect(evidenceAdmissionPolicyFingerprint(policy)).toMatch(/^[a-f0-9]{64}$/);
+    expect(validateEvidenceAdmissionPolicy({
+      policyId: evidenceAdmissionPolicyIdentity({
+        allowedAuthorities: [],
+        maximumDeclaredEvidenceByteSize: 1
+      }),
+      allowedAuthorities: [],
+      maximumDeclaredEvidenceByteSize: 1
+    }).allowedAuthorities).toEqual([]);
+    expect(() => validateEvidenceAdmissionPolicy({
+      policyId: "policy_invalid",
+      allowedAuthorities: ["A2"],
+      maximumDeclaredEvidenceByteSize: 1
+    })).toThrow(/allowedAuthorities/);
+    expect(() => validateEvidenceAdmissionPolicy({
+      policyId: "policy_invalid",
+      allowedAuthorities: ["A0", "A0"],
+      maximumDeclaredEvidenceByteSize: 1
+    })).toThrow(/unique/);
+    expect(() => validateEvidenceAdmissionPolicy({
+      policyId: "policy_invalid",
+      allowedAuthorities: ["A0"],
+      maximumDeclaredEvidenceByteSize: EVIDENCE_ADMISSION_MAX_BYTE_SIZE + 1
+    })).toThrow(/maximumDeclaredEvidenceByteSize/);
+  });
+
   it("validates eligible and ineligible attempts through both contract barrels", () => {
     const eligible = {
       eligibilityId: "eligibility_a",
@@ -69,10 +147,17 @@ describe("evidence admission contracts", () => {
     const proofBoundary = evidenceAdmissionProofBoundary();
     const result = {
       resultId: `evidence_admission_${"b".repeat(64)}`,
+      attemptId: `evidence_admission_attempt_${"a".repeat(64)}`,
+      policyFingerprint: "1".repeat(64),
       eligibilityId: "eligibility_a",
+      eligibilityStatus: "eligible",
+      eligibilityFingerprint: "2".repeat(64),
+      candidateSetFingerprint: "3".repeat(64),
+      candidateCount: 1,
       decision: "rejected",
       admittedEvidencePointers: [],
       rejectedEvidenceItems: [{
+        disposition: "rejected",
         rejectionId: `evidence_rejection_${"c".repeat(64)}`,
         candidateId: "candidate_a",
         targetEvidenceId: "test_evidence",
@@ -85,6 +170,7 @@ describe("evidence admission contracts", () => {
     expect(validateEvidenceAdmissionResult(result)).toEqual(result);
     expect(validateEvidenceAdmissionAudit({
       auditId: `evidence_admission_audit_${"d".repeat(64)}`,
+      attemptId: result.attemptId,
       resultId: result.resultId,
       status: "passed",
       canonicalResultHash: "e".repeat(64),
@@ -96,11 +182,18 @@ describe("evidence admission contracts", () => {
   });
 
   it("fails audit for independently detected semantic inconsistencies", () => {
-    const audit = auditEvidenceAdmissionResult({
+    const audit = auditEvidenceAdmissionAttempt(attempt, {
       resultId: `evidence_admission_${"b".repeat(64)}`,
+      attemptId: `evidence_admission_attempt_${"a".repeat(64)}`,
+      policyFingerprint: "1".repeat(64),
       eligibilityId: "eligibility_a",
+      eligibilityStatus: "eligible",
+      eligibilityFingerprint: "2".repeat(64),
+      candidateSetFingerprint: "3".repeat(64),
+      candidateCount: 1,
       decision: "admitted",
       admittedEvidencePointers: [{
+        disposition: "admitted",
         admittedEvidencePointerId: `evidence_pointer_${"c".repeat(64)}`,
         sourceCandidateId: "candidate_a",
         targetEvidenceId: "test_evidence",
@@ -130,9 +223,15 @@ describe("evidence admission contracts", () => {
   });
 
   it("reports unsafe proof-boundary flags instead of trusting them", () => {
-    const audit = auditEvidenceAdmissionResult({
+    const audit = auditEvidenceAdmissionAttempt(attempt, {
       resultId: `evidence_admission_${"b".repeat(64)}`,
+      attemptId: `evidence_admission_attempt_${"a".repeat(64)}`,
+      policyFingerprint: "1".repeat(64),
       eligibilityId: "eligibility_a",
+      eligibilityStatus: "eligible",
+      eligibilityFingerprint: "2".repeat(64),
+      candidateSetFingerprint: "3".repeat(64),
+      candidateCount: 0,
       decision: "rejected",
       admittedEvidencePointers: [],
       rejectedEvidenceItems: [],

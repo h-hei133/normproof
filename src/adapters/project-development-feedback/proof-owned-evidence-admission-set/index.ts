@@ -27,12 +27,14 @@ import {
 import {
   type ShadowLedgerBindingResult
 } from "../../../contracts/proof/project-development-feedback/shadow-ledger-binding-integration-contracts/index.js";
+import { validateEvidenceAdmissionOutputPair } from "../../../contracts/proof/evidence-admission/index.js";
 import { admitEvidence } from "../../../runtime/evidence-admission/index.js";
 import {
   admittedPointer,
   compareText,
   compatibilityReason,
   rejectedItem,
+  sharedAdmissionPolicy,
   sharedHashValue
 } from "./translation.js";
 import {
@@ -116,7 +118,8 @@ export function buildProjectDevelopmentProofOwnedEvidenceAdmissionSet(
     }
   }
 
-  const shared = admitEvidence({
+  const sharedOutput = admitEvidence({
+    policy: sharedAdmissionPolicy(policy),
     eligibility: {
       eligibilityId: `${input.admissionSetId}_eligibility`,
       eligible: true,
@@ -134,6 +137,11 @@ export function buildProjectDevelopmentProofOwnedEvidenceAdmissionSet(
       sourceKind: "filesystem"
     }))
   });
+  const shared = validateEvidenceAdmissionOutputPair(
+    sharedOutput.attempt,
+    sharedOutput.result,
+    sharedOutput.audit
+  );
 
   const eligibleById = new Map(eligibleItems.map((entry) => [entry.item.itemId, entry] as const));
   const settledIds = new Set<string>();

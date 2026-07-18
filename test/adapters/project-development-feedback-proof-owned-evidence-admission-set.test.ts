@@ -74,6 +74,10 @@ import {
   type ShadowLedgerBindingResult
 } from "../../src/contracts/proof/project-development-feedback/shadow-ledger-binding-integration-contracts/index.js";
 import {
+  defaultProofOwnedEvidenceAdmissionPolicy,
+  type ProofOwnedEvidenceAdmissionPolicy
+} from "../../src/contracts/proof/project-development-feedback/proof-owned-evidence-admission-set-contracts/index.js";
+import {
   buildProjectDevelopmentProofOwnedEvidenceAdmissionSet
 } from "../../src/adapters/project-development-feedback/proof-owned-evidence-admission-set/index.js";
 
@@ -578,6 +582,7 @@ function linkedRunOverrides(
 
 type RunOverrides = {
   inputId?: string;
+  policy?: ProofOwnedEvidenceAdmissionPolicy;
   observed?: SelectedEvidenceReaderResultShape | null;
   agentResult?: AgentStructuredResult;
   reconciliation?: Partial<PostWorkReconciliationResult>;
@@ -603,6 +608,7 @@ function run(overrides: RunOverrides = {}) {
     candidateResult: overrides.candidateResult ?? candidateResult(),
     approvalGateResult: overrides.approvalGateResult ?? approvalGateResult(),
     shadowLedgerPreviewResult: overrides.shadowLedgerPreviewResult ?? shadowLedgerResult(),
+    policy: overrides.policy,
     inputId: overrides.inputId ?? "admission_input_a",
     admissionSetId: "admission_set_a",
     createdAt: CREATED_AT
@@ -763,18 +769,24 @@ describe("project-development proof-owned evidence admission set adapter", () =>
     }, "rejected", "hash_metadata_missing");
   });
 
+  it("preserves the compatibility authority policy in the shared attempt", () => {
+    const a1Only = defaultProofOwnedEvidenceAdmissionPolicy({ allowedAuthorities: ["A1"] });
+    expectDecision({ policy: a1Only }, "rejected", "authority_not_allowed");
+    expectDecision({
+      policy: a1Only,
+      observed: selected([selectedItem({ expectedAuthority: "A1" })])
+    }, "admitted");
+
+    const none = defaultProofOwnedEvidenceAdmissionPolicy({ allowedAuthorities: [] });
+    expectDecision({ policy: none }, "rejected", "authority_not_allowed");
+  });
+
   it("fails closed when the shared runtime reports duplicate identities", () => {
-    const duplicateCandidate = runChecked({}, "duplicate_candidate");
-    expect(duplicateCandidate.admissionSet).toMatchObject({
-      admissionDecision: "rejected",
-      admittedEvidencePointers: []
-    });
-    expect(duplicateCandidate.admissionSet.rejectedAdmissionItems).toEqual([
-      expect.objectContaining({
-        sourceSelectedReadItemId: "selected_typecheck",
-        reasonCode: "selected_read_item_not_accepted"
-      })
-    ]);
+    sharedAdmissionCalls.count = 0;
+    sharedAdmissionCalls.transform = "duplicate_candidate";
+    expect(() => run({})).toThrow(/unique candidate identities/);
+    expect(sharedAdmissionCalls.count).toBe(1);
+    sharedAdmissionCalls.transform = "none";
 
     const duplicateTarget = runChecked({}, "duplicate_target");
     expect(duplicateTarget.admissionSet).toMatchObject({
@@ -782,6 +794,9 @@ describe("project-development proof-owned evidence admission set adapter", () =>
       admittedEvidencePointers: []
     });
     expect(duplicateTarget.admissionSet.rejectedAdmissionItems).toHaveLength(1);
+    expect(duplicateTarget.admissionSet.rejectedAdmissionItems.every(
+      (item) => item.reasonCode === "selected_read_item_not_accepted"
+    )).toBe(true);
     sharedAdmissionCalls.transform = "none";
   });
 
@@ -822,5 +837,7 @@ describe("project-development proof-owned evidence admission set adapter", () =>
     expect(source).not.toContain("ledger.json");
     expect(source).not.toMatch(/\bRunInputs\b/);
     expect(source).not.toContain("Continuous Integration");
+    expect(source).toContain("sharedAdmissionPolicy");
+    expect(source).toContain("validateEvidenceAdmissionOutputPair");
   });
 });

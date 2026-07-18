@@ -1,6 +1,7 @@
 import {
   EVIDENCE_ADMISSION_DECISIONS,
   EVIDENCE_ADMISSION_HASH_STRATEGIES,
+  EVIDENCE_ADMISSION_MAX_BYTE_SIZE,
   EVIDENCE_ADMISSION_MAX_CANDIDATES,
   EVIDENCE_ADMISSION_MAX_ID_LENGTH,
   EVIDENCE_ADMISSION_MAX_PATH_LENGTH,
@@ -9,13 +10,17 @@ import {
   EVIDENCE_ADMISSION_RESULT_ISSUE_IDS,
   EVIDENCE_ADMISSION_SOURCE_KINDS
 } from "./constants.js";
+import { evidenceAdmissionPolicyIdentity } from "./builders.js";
 import type {
   AdmittedEvidencePointer,
+  EvidenceAdmissionAuthority,
+  EvidenceAdmissionAttempt,
   EvidenceAdmissionAudit,
   EvidenceAdmissionDecision,
   EvidenceAdmissionEligibility,
   EvidenceAdmissionHashStrategy,
   EvidenceAdmissionInput,
+  EvidenceAdmissionPolicy,
   EvidenceAdmissionProofBoundary,
   EvidenceAdmissionReasonCode,
   EvidenceAdmissionResult,
@@ -62,11 +67,60 @@ function stringArray(value: unknown, label: string): string[] {
   return values;
 }
 
+function fingerprint(value: unknown, label: string): string {
+  const result = str(value, label, 64);
+  if (!/^[a-f0-9]{64}$/.test(result)) throw new Error(`${label} is invalid`);
+  return result;
+}
+
 function authority(value: unknown, label: string): EvidenceAuthority {
   if (value !== "A0" && value !== "A1" && value !== "A2" && value !== "A3" && value !== "A4") {
     throw new Error(`${label} is invalid`);
   }
   return value;
+}
+
+function admissionAuthority(value: unknown, label: string): EvidenceAdmissionAuthority {
+  if (value !== "A0" && value !== "A1") throw new Error(`${label} is invalid`);
+  return value;
+}
+
+function validateEvidenceAdmissionPolicyShape(value: unknown): EvidenceAdmissionPolicy {
+  const input = obj(value, "EvidenceAdmissionPolicy");
+  rejectUnknown(input, [
+    "policyId",
+    "allowedAuthorities",
+    "maximumDeclaredEvidenceByteSize"
+  ], "EvidenceAdmissionPolicy");
+  if (!Array.isArray(input.allowedAuthorities)) {
+    throw new Error("EvidenceAdmissionPolicy.allowedAuthorities must be an array");
+  }
+  const allowedAuthorities = input.allowedAuthorities.map((item, index) =>
+    admissionAuthority(item, `EvidenceAdmissionPolicy.allowedAuthorities[${index}]`)
+  );
+  if (new Set(allowedAuthorities).size !== allowedAuthorities.length) {
+    throw new Error("EvidenceAdmissionPolicy.allowedAuthorities must contain unique values");
+  }
+  allowedAuthorities.sort();
+  if (!Number.isSafeInteger(input.maximumDeclaredEvidenceByteSize)
+      || (input.maximumDeclaredEvidenceByteSize as number) < 1
+      || (input.maximumDeclaredEvidenceByteSize as number) > EVIDENCE_ADMISSION_MAX_BYTE_SIZE) {
+    throw new Error("EvidenceAdmissionPolicy.maximumDeclaredEvidenceByteSize is invalid");
+  }
+  const policy: EvidenceAdmissionPolicy = {
+    policyId: compactId(input.policyId, "EvidenceAdmissionPolicy.policyId"),
+    allowedAuthorities,
+    maximumDeclaredEvidenceByteSize: input.maximumDeclaredEvidenceByteSize as number
+  };
+  return policy;
+}
+
+export function validateEvidenceAdmissionPolicy(value: unknown): EvidenceAdmissionPolicy {
+  const policy = validateEvidenceAdmissionPolicyShape(value);
+  if (policy.policyId !== evidenceAdmissionPolicyIdentity(policy)) {
+    throw new Error("EvidenceAdmissionPolicy.policyId does not match canonical policy content");
+  }
+  return policy;
 }
 
 function proofBoundary(value: unknown): EvidenceAdmissionProofBoundary {
@@ -148,19 +202,61 @@ export function validateEvidenceCandidate(value: unknown): EvidenceCandidate {
 
 export function validateEvidenceAdmissionInput(value: unknown): EvidenceAdmissionInput {
   const input = obj(value, "EvidenceAdmissionInput");
-  rejectUnknown(input, ["eligibility", "candidates"], "EvidenceAdmissionInput");
+  rejectUnknown(input, ["policy", "eligibility", "candidates"], "EvidenceAdmissionInput");
   if (!Array.isArray(input.candidates) || input.candidates.length > EVIDENCE_ADMISSION_MAX_CANDIDATES) {
     throw new Error("EvidenceAdmissionInput.candidates must be a bounded array");
   }
+  const candidates = input.candidates.map(validateEvidenceCandidate);
+  if (new Set(candidates.map((candidate) => candidate.candidateId)).size !== candidates.length) {
+    throw new Error("EvidenceAdmissionInput.candidates must have unique candidate identities");
+  }
   return {
+    policy: validateEvidenceAdmissionPolicy(input.policy),
     eligibility: validateEvidenceAdmissionEligibility(input.eligibility),
-    candidates: input.candidates.map(validateEvidenceCandidate)
+    candidates
+  };
+}
+
+export function validateEvidenceAdmissionAttempt(value: unknown): EvidenceAdmissionAttempt {
+  const input = obj(value, "EvidenceAdmissionAttempt");
+  rejectUnknown(input, [
+    "attemptId",
+    "policy",
+    "eligibility",
+    "candidates",
+    "policyFingerprint",
+    "eligibilityFingerprint",
+    "candidateSetFingerprint",
+    "candidateCount"
+  ], "EvidenceAdmissionAttempt");
+  if (!Array.isArray(input.candidates) || input.candidates.length > EVIDENCE_ADMISSION_MAX_CANDIDATES) {
+    throw new Error("EvidenceAdmissionAttempt.candidates must be a bounded array");
+  }
+  const candidates = input.candidates.map(validateEvidenceCandidate);
+  if (new Set(candidates.map((candidate) => candidate.candidateId)).size !== candidates.length) {
+    throw new Error("EvidenceAdmissionAttempt.candidates must have unique candidate identities");
+  }
+  if (!Number.isSafeInteger(input.candidateCount)
+      || (input.candidateCount as number) < 0
+      || (input.candidateCount as number) > EVIDENCE_ADMISSION_MAX_CANDIDATES) {
+    throw new Error("EvidenceAdmissionAttempt.candidateCount is invalid");
+  }
+  return {
+    attemptId: str(input.attemptId, "EvidenceAdmissionAttempt.attemptId", 96),
+    policy: validateEvidenceAdmissionPolicyShape(input.policy),
+    eligibility: validateEvidenceAdmissionEligibility(input.eligibility),
+    candidates,
+    policyFingerprint: fingerprint(input.policyFingerprint, "EvidenceAdmissionAttempt.policyFingerprint"),
+    eligibilityFingerprint: fingerprint(input.eligibilityFingerprint, "EvidenceAdmissionAttempt.eligibilityFingerprint"),
+    candidateSetFingerprint: fingerprint(input.candidateSetFingerprint, "EvidenceAdmissionAttempt.candidateSetFingerprint"),
+    candidateCount: input.candidateCount as number
   };
 }
 
 function validateAdmittedEvidencePointer(value: unknown): AdmittedEvidencePointer {
   const input = obj(value, "AdmittedEvidencePointer");
   rejectUnknown(input, [
+    "disposition",
     "admittedEvidencePointerId",
     "sourceCandidateId",
     "targetEvidenceId",
@@ -172,6 +268,9 @@ function validateAdmittedEvidencePointer(value: unknown): AdmittedEvidencePointe
     "hashValue",
     "sourceKind"
   ], "AdmittedEvidencePointer");
+  if (input.disposition !== "admitted") {
+    throw new Error("AdmittedEvidencePointer.disposition must be admitted");
+  }
   const candidate = validateEvidenceCandidate({
     candidateId: input.sourceCandidateId,
     targetEvidenceId: input.targetEvidenceId,
@@ -185,6 +284,7 @@ function validateAdmittedEvidencePointer(value: unknown): AdmittedEvidencePointe
   });
   if (candidate.hashStrategy !== "sha256") throw new Error("AdmittedEvidencePointer hash must be sha256");
   return {
+    disposition: "admitted",
     admittedEvidencePointerId: str(input.admittedEvidencePointerId, "AdmittedEvidencePointer.admittedEvidencePointerId", 96),
     sourceCandidateId: candidate.candidateId,
     targetEvidenceId: candidate.targetEvidenceId,
@@ -200,7 +300,10 @@ function validateAdmittedEvidencePointer(value: unknown): AdmittedEvidencePointe
 
 function validateRejectedEvidenceItem(value: unknown): RejectedEvidenceItem {
   const input = obj(value, "RejectedEvidenceItem");
-  rejectUnknown(input, ["rejectionId", "candidateId", "targetEvidenceId", "sourceIdentity", "reasonCodes"], "RejectedEvidenceItem");
+  rejectUnknown(input, ["disposition", "rejectionId", "candidateId", "targetEvidenceId", "sourceIdentity", "reasonCodes"], "RejectedEvidenceItem");
+  if (input.disposition !== "rejected") {
+    throw new Error("RejectedEvidenceItem.disposition must be rejected");
+  }
   if (!Array.isArray(input.reasonCodes) || input.reasonCodes.length === 0) {
     throw new Error("RejectedEvidenceItem.reasonCodes must be a non-empty array");
   }
@@ -212,6 +315,7 @@ function validateRejectedEvidenceItem(value: unknown): RejectedEvidenceItem {
   });
   if (new Set(reasonCodes).size !== reasonCodes.length) throw new Error("RejectedEvidenceItem reasons must be unique");
   return {
+    disposition: "rejected",
     rejectionId: str(input.rejectionId, "RejectedEvidenceItem.rejectionId", 96),
     candidateId: str(input.candidateId, "RejectedEvidenceItem.candidateId", EVIDENCE_ADMISSION_MAX_ID_LENGTH),
     targetEvidenceId: str(input.targetEvidenceId, "RejectedEvidenceItem.targetEvidenceId", EVIDENCE_ADMISSION_MAX_ID_LENGTH),
@@ -224,7 +328,13 @@ export function validateEvidenceAdmissionResult(value: unknown): EvidenceAdmissi
   const input = obj(value, "EvidenceAdmissionResult");
   rejectUnknown(input, [
     "resultId",
+    "attemptId",
+    "policyFingerprint",
     "eligibilityId",
+    "eligibilityStatus",
+    "eligibilityFingerprint",
+    "candidateSetFingerprint",
+    "candidateCount",
     "decision",
     "admittedEvidencePointers",
     "rejectedEvidenceItems",
@@ -233,6 +343,14 @@ export function validateEvidenceAdmissionResult(value: unknown): EvidenceAdmissi
   ], "EvidenceAdmissionResult");
   if (!EVIDENCE_ADMISSION_DECISIONS.has(input.decision as EvidenceAdmissionDecision)) {
     throw new Error("EvidenceAdmissionResult.decision is invalid");
+  }
+  if (input.eligibilityStatus !== "eligible" && input.eligibilityStatus !== "ineligible") {
+    throw new Error("EvidenceAdmissionResult.eligibilityStatus is invalid");
+  }
+  if (!Number.isSafeInteger(input.candidateCount)
+      || (input.candidateCount as number) < 0
+      || (input.candidateCount as number) > EVIDENCE_ADMISSION_MAX_CANDIDATES) {
+    throw new Error("EvidenceAdmissionResult.candidateCount is invalid");
   }
   if (!Array.isArray(input.admittedEvidencePointers) || !Array.isArray(input.rejectedEvidenceItems)) {
     throw new Error("EvidenceAdmissionResult buckets must be arrays");
@@ -245,7 +363,13 @@ export function validateEvidenceAdmissionResult(value: unknown): EvidenceAdmissi
   });
   return {
     resultId: str(input.resultId, "EvidenceAdmissionResult.resultId", 96),
+    attemptId: str(input.attemptId, "EvidenceAdmissionResult.attemptId", 96),
+    policyFingerprint: fingerprint(input.policyFingerprint, "EvidenceAdmissionResult.policyFingerprint"),
     eligibilityId: str(input.eligibilityId, "EvidenceAdmissionResult.eligibilityId", EVIDENCE_ADMISSION_MAX_ID_LENGTH),
+    eligibilityStatus: input.eligibilityStatus,
+    eligibilityFingerprint: fingerprint(input.eligibilityFingerprint, "EvidenceAdmissionResult.eligibilityFingerprint"),
+    candidateSetFingerprint: fingerprint(input.candidateSetFingerprint, "EvidenceAdmissionResult.candidateSetFingerprint"),
+    candidateCount: input.candidateCount as number,
     decision: input.decision as EvidenceAdmissionDecision,
     admittedEvidencePointers: input.admittedEvidencePointers.map(validateAdmittedEvidencePointer),
     rejectedEvidenceItems: input.rejectedEvidenceItems.map(validateRejectedEvidenceItem),
@@ -258,6 +382,7 @@ export function validateEvidenceAdmissionAudit(value: unknown): EvidenceAdmissio
   const input = obj(value, "EvidenceAdmissionAudit");
   rejectUnknown(input, [
     "auditId",
+    "attemptId",
     "resultId",
     "status",
     "canonicalResultHash",
@@ -271,6 +396,7 @@ export function validateEvidenceAdmissionAudit(value: unknown): EvidenceAdmissio
   }
   return {
     auditId: str(input.auditId, "EvidenceAdmissionAudit.auditId", 102),
+    attemptId: str(input.attemptId, "EvidenceAdmissionAudit.attemptId", 96),
     resultId: str(input.resultId, "EvidenceAdmissionAudit.resultId", 96),
     status: input.status,
     canonicalResultHash: str(input.canonicalResultHash, "EvidenceAdmissionAudit.canonicalResultHash", 64),
