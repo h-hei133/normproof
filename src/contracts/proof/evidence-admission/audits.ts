@@ -165,6 +165,7 @@ function expectedDecision(
   result: EvidenceAdmissionResult
 ): EvidenceAdmissionResult["decision"] | null {
   if (!attempt.eligibility.eligible) return "ineligible";
+  if (attempt.candidateCount === 0) return "rejected";
   const admittedCount = result.admittedEvidencePointers.length;
   const rejectedCount = result.rejectedEvidenceItems.length;
   if (admittedCount > 0 && rejectedCount === 0) return "admitted";
@@ -172,7 +173,7 @@ function expectedDecision(
   if (rejectedCount > 0) {
     return "rejected";
   }
-  return attempt.candidateCount === 0 ? "rejected" : null;
+  return null;
 }
 
 function expectedResultIssueIds(

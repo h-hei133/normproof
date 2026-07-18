@@ -53,13 +53,22 @@ describe("current Supervisor capability consistency", () => {
       expect(text).toMatch(/proof publication/i);
       expect(text).toMatch(/final proof artifacts/i);
     }
+    expect(docs.runbook).not.toMatch(
+      /A Supervisor admission command\s+(?:is|remains)\s+not implemented/i
+    );
   });
 
   it("distinguishes the shared admission core from unavailable Supervisor proof work", async () => {
     const docs = await documents();
     for (const text of [docs.index, docs.capabilities, docs.systemMap, docs.supervisor, docs.runbook]) {
       expect(text).toMatch(/host-neutral\s+evidence admission capability\s+is\s+implemented/i);
-      expect(text).toMatch(/Supervisor admission command[\s\S]{0,300}(?:not implemented|remain)/i);
+      expect(text).toMatch(/internal\s+`\/np admit`[\s\S]{0,180}(?:implemented|performs)/i);
+      expect(text).not.toMatch(
+        /Supervisor admission command\s+(?:is|remains)\s+not implemented/i
+      );
+      expect(text).not.toMatch(
+        /evidence admission capability\s+is\s+implemented\s+without Supervisor integration/i
+      );
     }
     const supervisorSources = await Promise.all([
       "src/adapters/cli-supervisor/session.ts",

@@ -8,6 +8,7 @@ import {
   evidenceAdmissionPolicyFingerprint,
   evidenceAdmissionPolicyIdentity,
   evidenceAdmissionProofBoundary,
+  evidenceAdmissionResultIdentity,
   validateEvidenceAdmissionAttempt,
   validateEvidenceAdmissionAudit,
   validateEvidenceAdmissionEligibility,
@@ -276,6 +277,94 @@ describe("evidence admission contracts", () => {
     expect(audit).toMatchObject({
       status: "failed",
       issueIds: expect.arrayContaining(["proof_boundary_invalid"])
+    });
+  });
+
+  it("binds empty-candidate decision and issue ids to attempt eligibility", () => {
+    const ineligibleEligibility = {
+      eligibilityId: "eligibility_ineligible",
+      eligible: false,
+      reasonIds: ["source_not_ready"]
+    };
+    const ineligibleAttemptBody = {
+      policy,
+      eligibility: ineligibleEligibility,
+      candidates: [],
+      policyFingerprint: evidenceAdmissionPolicyFingerprint(policy),
+      eligibilityFingerprint: evidenceAdmissionEligibilityFingerprint(ineligibleEligibility),
+      candidateSetFingerprint: evidenceAdmissionCandidateSetFingerprint([]),
+      candidateCount: 0
+    };
+    const ineligibleAttempt = {
+      attemptId: evidenceAdmissionAttemptIdentity(ineligibleAttemptBody),
+      ...ineligibleAttemptBody
+    };
+    const resultBody = {
+      attemptId: ineligibleAttempt.attemptId,
+      policyFingerprint: ineligibleAttempt.policyFingerprint,
+      eligibilityId: ineligibleEligibility.eligibilityId,
+      eligibilityStatus: "ineligible" as const,
+      eligibilityFingerprint: ineligibleAttempt.eligibilityFingerprint,
+      candidateSetFingerprint: ineligibleAttempt.candidateSetFingerprint,
+      candidateCount: 0,
+      decision: "ineligible" as const,
+      admittedEvidencePointers: [],
+      rejectedEvidenceItems: [],
+      issueIds: [],
+      proofBoundary: evidenceAdmissionProofBoundary()
+    };
+    const validResult = {
+      resultId: evidenceAdmissionResultIdentity(resultBody),
+      ...resultBody
+    };
+    expect(auditEvidenceAdmissionAttempt(ineligibleAttempt, validResult)).toMatchObject({ status: "passed" });
+
+    const resultTamperedBody = {
+      ...resultBody,
+      decision: "rejected" as const,
+      issueIds: ["no_candidates"] as ["no_candidates"]
+    };
+    const resultTampered = {
+      resultId: evidenceAdmissionResultIdentity(resultTamperedBody),
+      ...resultTamperedBody
+    };
+    expect(auditEvidenceAdmissionAttempt(ineligibleAttempt, resultTampered)).toMatchObject({
+      status: "failed",
+      issueIds: expect.arrayContaining(["decision_bucket_mismatch", "eligibility_bucket_mismatch", "result_issue_mismatch"])
+    });
+
+    const eligibleEligibility = { eligibilityId: "eligibility_a", eligible: true, reasonIds: [] };
+    const eligibleAttemptBody = {
+      ...ineligibleAttemptBody,
+      eligibility: eligibleEligibility,
+      eligibilityFingerprint: evidenceAdmissionEligibilityFingerprint(eligibleEligibility)
+    };
+    const eligibleAttempt = {
+      attemptId: evidenceAdmissionAttemptIdentity(eligibleAttemptBody),
+      ...eligibleAttemptBody
+    };
+    const attemptTamperedResultBody = {
+      ...resultBody,
+      attemptId: eligibleAttempt.attemptId,
+      eligibilityId: eligibleEligibility.eligibilityId,
+      eligibilityStatus: "eligible" as const,
+      eligibilityFingerprint: eligibleAttempt.eligibilityFingerprint,
+      decision: "rejected" as const,
+      issueIds: ["no_candidates"] as ["no_candidates"]
+    };
+    const attemptTamperedResult = {
+      resultId: evidenceAdmissionResultIdentity(attemptTamperedResultBody),
+      ...attemptTamperedResultBody
+    };
+    expect(auditEvidenceAdmissionAttempt(eligibleAttempt, attemptTamperedResult)).toMatchObject({ status: "passed" });
+    const attemptTampered = {
+      ...eligibleAttempt,
+      eligibility: ineligibleEligibility,
+      eligibilityFingerprint: ineligibleAttempt.eligibilityFingerprint
+    };
+    expect(auditEvidenceAdmissionAttempt(attemptTampered, attemptTamperedResult)).toMatchObject({
+      status: "failed",
+      issueIds: expect.arrayContaining(["attempt_identity_mismatch", "eligibility_status_mismatch"])
     });
   });
 });

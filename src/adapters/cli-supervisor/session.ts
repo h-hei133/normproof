@@ -107,6 +107,13 @@ export type SupervisorSession = {
   repairControlReadiness: RepairControlReadinessSummary | null;
   repairControlAdmissionState: "absent";
   repairControlRestorationStatus: "absent" | "restored";
+  supervisorAdmissionPresent: boolean;
+  supervisorAdmissionAttemptId: string | null;
+  supervisorAdmissionEligibility: "eligible" | "ineligible" | null;
+  supervisorAdmissionDecision: "admitted" | "partial" | "rejected" | "ineligible" | null;
+  supervisorAdmissionAdmittedCount: number;
+  supervisorAdmissionRejectedCount: number;
+  supervisorAdmissionAuditStatus: "passed" | "failed" | null;
 };
 
 export type SessionProcessProjection = Pick<
@@ -156,6 +163,13 @@ export type SessionProcessProjection = Pick<
   repairControlReadiness?: RepairControlReadinessSummary | null;
   repairControlAdmissionState?: "absent";
   repairControlRestorationStatus?: "absent" | "restored";
+  supervisorAdmissionPresent?: boolean;
+  supervisorAdmissionAttemptId?: string | null;
+  supervisorAdmissionEligibility?: "eligible" | "ineligible" | null;
+  supervisorAdmissionDecision?: "admitted" | "partial" | "rejected" | "ineligible" | null;
+  supervisorAdmissionAdmittedCount?: number;
+  supervisorAdmissionRejectedCount?: number;
+  supervisorAdmissionAuditStatus?: "passed" | "failed" | null;
 };
 
 export type CreateSessionInput = {
@@ -253,7 +267,14 @@ export function createSession(input: CreateSessionInput): SupervisorSession {
     repairControlPolicy: projection?.repairControlPolicy ?? null,
     repairControlReadiness: projection?.repairControlReadiness ?? null,
     repairControlAdmissionState: projection?.repairControlAdmissionState ?? "absent",
-    repairControlRestorationStatus: projection?.repairControlRestorationStatus ?? "absent"
+    repairControlRestorationStatus: projection?.repairControlRestorationStatus ?? "absent",
+    supervisorAdmissionPresent: projection?.supervisorAdmissionPresent ?? false,
+    supervisorAdmissionAttemptId: projection?.supervisorAdmissionAttemptId ?? null,
+    supervisorAdmissionEligibility: projection?.supervisorAdmissionEligibility ?? null,
+    supervisorAdmissionDecision: projection?.supervisorAdmissionDecision ?? null,
+    supervisorAdmissionAdmittedCount: projection?.supervisorAdmissionAdmittedCount ?? 0,
+    supervisorAdmissionRejectedCount: projection?.supervisorAdmissionRejectedCount ?? 0,
+    supervisorAdmissionAuditStatus: projection?.supervisorAdmissionAuditStatus ?? null
   };
 }
 
@@ -631,6 +652,13 @@ export function applyDurableProcessProjection(
     repairControlReadiness: projection.repairControlReadiness ?? null,
     repairControlAdmissionState: projection.repairControlAdmissionState ?? "absent",
     repairControlRestorationStatus: projection.repairControlRestorationStatus ?? "absent",
+    supervisorAdmissionPresent: projection.supervisorAdmissionPresent ?? false,
+    supervisorAdmissionAttemptId: projection.supervisorAdmissionAttemptId ?? null,
+    supervisorAdmissionEligibility: projection.supervisorAdmissionEligibility ?? null,
+    supervisorAdmissionDecision: projection.supervisorAdmissionDecision ?? null,
+    supervisorAdmissionAdmittedCount: projection.supervisorAdmissionAdmittedCount ?? 0,
+    supervisorAdmissionRejectedCount: projection.supervisorAdmissionRejectedCount ?? 0,
+    supervisorAdmissionAuditStatus: projection.supervisorAdmissionAuditStatus ?? null,
     proofArtifactsWritten: false,
     durableStateRestored: projection.durableStateRestored
   };

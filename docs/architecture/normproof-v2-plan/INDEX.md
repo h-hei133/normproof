@@ -25,5 +25,5 @@ storage, explicit task and repair delivery, repair result intake, single reconci
 repair control, manual generation-bound advancement, deterministic readiness, controlled
 execution, and automatic bounded repair advancement. Controlled execution and automatic bounded
 repair advancement are implemented. A shared host-neutral evidence admission capability is
-implemented outside the Supervisor. A Supervisor admission command, proof evaluation, verdict,
+implemented outside the Supervisor. The internal `/np admit` Supervisor admission command is implemented for bounded non-proof process records; proof evaluation, verdict,
 ledger, final proof summary, and the public stable entry remain outside the current boundary.

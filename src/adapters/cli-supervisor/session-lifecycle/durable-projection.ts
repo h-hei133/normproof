@@ -27,6 +27,17 @@ import {
 } from "../final-candidate-observation/projection.js";
 import { loadCanonicalRunBinding } from "./canonical-durable/context.js";
 import type { ActiveRunBinding } from "./active-run-binding/index.js";
+import {
+  supervisorAdmissionSourceFromInput,
+  supervisorAdmissionDurableSourceFingerprint,
+  supervisorFinalGateFromCanonical,
+  type SupervisorAdmissionSource
+} from "../../../runtime/supervisor-evidence-admission/index.js";
+import { deriveCompletionCandidateIdentity } from "../../../runtime/agent-completion/candidate.js";
+import {
+  loadSupervisorAdmissionRecords,
+  supervisorAdmissionStatusSummary
+} from "../../../runtime/supervisor-evidence-admission/store.js";
 
 /**
  * Durable process projection shared by live post-storage mutation and restoration.
@@ -74,6 +85,13 @@ export type DurableProcessProjection = {
   repairControlReadiness: RepairControlReadinessSummary | null;
   repairControlAdmissionState: "absent";
   repairControlRestorationStatus: "absent" | "restored";
+  supervisorAdmissionPresent?: boolean;
+  supervisorAdmissionAttemptId?: string | null;
+  supervisorAdmissionEligibility?: "eligible" | "ineligible" | null;
+  supervisorAdmissionDecision?: "admitted" | "partial" | "rejected" | "ineligible" | null;
+  supervisorAdmissionAdmittedCount?: number;
+  supervisorAdmissionRejectedCount?: number;
+  supervisorAdmissionAuditStatus?: "passed" | "failed" | null;
   proofArtifactsWritten: false;
   durableStateRestored: boolean;
 };
@@ -120,6 +138,13 @@ export const DURABLE_PROJECTION_FIELD_KEYS = [
   "repairControlReadiness",
   "repairControlAdmissionState",
   "repairControlRestorationStatus",
+  "supervisorAdmissionPresent",
+  "supervisorAdmissionAttemptId",
+  "supervisorAdmissionEligibility",
+  "supervisorAdmissionDecision",
+  "supervisorAdmissionAdmittedCount",
+  "supervisorAdmissionRejectedCount",
+  "supervisorAdmissionAuditStatus",
   "proofArtifactsWritten"
 ] as const;
 
@@ -176,6 +201,13 @@ export function toSessionProcessProjection(
     repairControlReadiness: durable.repairControlReadiness,
     repairControlAdmissionState: durable.repairControlAdmissionState,
     repairControlRestorationStatus: durable.repairControlRestorationStatus,
+    supervisorAdmissionPresent: durable.supervisorAdmissionPresent,
+    supervisorAdmissionAttemptId: durable.supervisorAdmissionAttemptId,
+    supervisorAdmissionEligibility: durable.supervisorAdmissionEligibility,
+    supervisorAdmissionDecision: durable.supervisorAdmissionDecision,
+    supervisorAdmissionAdmittedCount: durable.supervisorAdmissionAdmittedCount,
+    supervisorAdmissionRejectedCount: durable.supervisorAdmissionRejectedCount,
+    supervisorAdmissionAuditStatus: durable.supervisorAdmissionAuditStatus,
     proofArtifactsWritten: false
   };
 }
@@ -199,6 +231,7 @@ export async function buildDurableProcessProjection(input: {
   onStoreLoadBoundary?: (
     boundary: "after_norm_context" | "after_checkpoints" | "after_gate" | "after_repairs" | "after_delivery" | "after_completion" | "after_final_observations"
   ) => void | Promise<void>;
+  onCanonicalAdmissionSource?: (source: SupervisorAdmissionSource) => void | Promise<void>;
 }): Promise<
   | { status: "ok"; projection: DurableProcessProjection }
   | {
@@ -381,6 +414,96 @@ export async function buildDurableProcessProjection(input: {
   });
   if (finalObservation.status !== "ok") return failureAfterFingerprint(finalObservation);
 
+  let admissionSource: SupervisorAdmissionSource;
+  {
+    const candidate = repairControl.status === "ok" && repairControl.snapshot.state.kind === "completion_candidate"
+      ? deriveCompletionCandidateFromSnapshot({
+          runId: input.runId,
+          repairControl: repairControl.snapshot,
+          trustedGate: trustedGates.get(repairControl.snapshot.state.gateId) ?? {
+            status: "failed",
+            reason: "gate_missing",
+            message: "trusted Gate decision is missing from the canonical snapshot"
+          }
+        })
+      : null;
+    const binding = candidate?.status === "ok" ? candidate.binding : null;
+    const finalObservationRecord = candidate?.status === "ok"
+      ? finalObservations.records.find((record) => record.candidateIdentity === candidate.candidateIdentity) ?? null
+      : null;
+    const finalCheckpoint = finalObservationRecord === null
+      ? null
+      : checkpoints.records.find((record) => record.checkpointId === finalObservationRecord.finalCheckpointId) ?? null;
+    const selectedFinalVerification = gate.status === "ok"
+      ? gate.record.meta.selectedVerificationRecordIds.map((recordId) =>
+          verification.records.find((record) => record.meta.recordId === recordId)
+        )
+      : [];
+    const finalGate = finalObservationRecord === null
+      || gate.status !== "ok"
+      || gate.record.meta.gateId !== finalObservationRecord.finalGateId
+      || selectedFinalVerification.some((record) => record === undefined)
+      ? null
+      : supervisorFinalGateFromCanonical({
+          runId: input.runId,
+          gateId: gate.record.meta.gateId,
+          status: gate.record.packet.status,
+          checkpointId: gate.record.packet.checkpointId,
+          checkpointWorkspaceRevision: gate.checkpoint.workspaceRevision,
+          selectedVerificationRecords: selectedFinalVerification.map((record) => record!),
+          missingEvidenceIds: [...gate.record.meta.missingEvidenceIds],
+          failedEvidenceIds: [...gate.record.meta.failedEvidenceIds],
+          openObligationIds: [...gate.record.meta.openObligationIds]
+        });
+    admissionSource = supervisorAdmissionSourceFromInput({
+      runId: input.runId,
+      manifestHash: normContext?.manifestHash ?? input.activeRunBinding.manifestHash,
+      normContextIdentity: normContext?.normContextIdentity ?? input.activeRunBinding.normContextIdentity,
+      profileSelector: input.activeRunBinding.profileSelector,
+      profileSourceIdentity: input.activeRunBinding.profileSourceIdentity,
+      profileSourceFingerprint: input.activeRunBinding.profileSourceFingerprint,
+      profileSourceConfirmed: normContext !== null,
+      activeRunBinding: input.activeRunBinding,
+      completionClaim: currentClaim,
+      completionCandidate: binding,
+      finalCheckpoint,
+      finalGate,
+      finalObservation: finalObservationRecord,
+      requiredFinalCommandIds: normContext?.verificationPlan.requiredFinalCommandIds
+        ?? [...input.activeRunBinding.requiredFinalCommandIds],
+      finalVerificationRecords: selectedFinalVerification.flatMap((record) => record ? [record] : []),
+      durableSourceFingerprint: supervisorAdmissionDurableSourceFingerprint(initialFingerprint.fingerprint)
+    });
+    await input.onCanonicalAdmissionSource?.(admissionSource);
+  }
+
+  const admissionRecords = await loadSupervisorAdmissionRecords(input.runRoot, input.runId);
+  if (admissionRecords.status !== "ok") return failureAfterFingerprint(admissionRecords);
+  for (const record of admissionRecords.records) {
+    const binding = record.binding;
+    if (binding.sourceStateFingerprint !== admissionSource.sourceStateFingerprint
+        || binding.manifestHash !== admissionSource.manifestHash
+        || binding.normContextIdentity !== admissionSource.normContextIdentity
+        || binding.profileSourceFingerprint !== admissionSource.profileSourceFingerprint
+        || binding.completionClaimRecordId !== (admissionSource.completionClaim?.meta.recordId ?? null)
+        || binding.completionCandidateIdentity !== (admissionSource.completionCandidate === null
+          ? null
+          : deriveCompletionCandidateIdentity(admissionSource.completionCandidate))
+        || binding.finalCheckpointId !== (admissionSource.finalCheckpoint?.checkpointId ?? null)
+        || binding.finalGateId !== (admissionSource.finalGate?.gateId ?? null)
+        || binding.finalGateDecisionId !== (admissionSource.finalGate?.decisionId ?? null)
+        || binding.finalObservationId !== (admissionSource.finalObservation?.observationId ?? null)
+        || JSON.stringify(binding.requiredVerificationRecordIds)
+          !== JSON.stringify(record.eligibility.requiredVerificationRecordIds)) {
+      return failureAfterFingerprint({
+        status: "failed",
+        reason: "supervisor_admission_source_mismatch",
+        message: "stored Supervisor admission does not match the canonical source"
+      });
+    }
+  }
+  const admissionSummary = supervisorAdmissionStatusSummary(admissionRecords.records);
+
   await input.onSnapshotBoundary?.();
   const confirmedRepairControl = await confirmRepairControlDurableSnapshot({
     runRoot: input.runRoot,
@@ -529,6 +652,13 @@ export async function buildDurableProcessProjection(input: {
     lastDeliveryPacketType: latestDelivery?.attempt.packetType ?? null,
     lastDeliveryStatus: latestDelivery?.outcome ?? null,
     ...repairControlFields,
+    supervisorAdmissionPresent: admissionSummary.admissionPresent,
+    supervisorAdmissionAttemptId: admissionSummary.attemptId,
+    supervisorAdmissionEligibility: admissionSummary.eligibility,
+    supervisorAdmissionDecision: admissionSummary.decision,
+    supervisorAdmissionAdmittedCount: admissionSummary.admittedCount,
+    supervisorAdmissionRejectedCount: admissionSummary.rejectedCount,
+    supervisorAdmissionAuditStatus: admissionSummary.auditStatus,
     proofArtifactsWritten: false
   };
   return { status: "ok", projection };
@@ -612,6 +742,13 @@ export function durableProjectionFromSession(session: {
   repairControlReadiness: RepairControlReadinessSummary | null;
   repairControlAdmissionState: "absent";
   repairControlRestorationStatus: "absent" | "restored";
+  supervisorAdmissionPresent?: boolean;
+  supervisorAdmissionAttemptId?: string | null;
+  supervisorAdmissionEligibility?: "eligible" | "ineligible" | null;
+  supervisorAdmissionDecision?: "admitted" | "partial" | "rejected" | "ineligible" | null;
+  supervisorAdmissionAdmittedCount?: number;
+  supervisorAdmissionRejectedCount?: number;
+  supervisorAdmissionAuditStatus?: "passed" | "failed" | null;
   proofArtifactsWritten: false;
 }): DurableProcessProjection {
   return {
@@ -657,6 +794,13 @@ export function durableProjectionFromSession(session: {
     repairControlReadiness: session.repairControlReadiness,
     repairControlAdmissionState: session.repairControlAdmissionState,
     repairControlRestorationStatus: session.repairControlRestorationStatus,
+    supervisorAdmissionPresent: session.supervisorAdmissionPresent,
+    supervisorAdmissionAttemptId: session.supervisorAdmissionAttemptId,
+    supervisorAdmissionEligibility: session.supervisorAdmissionEligibility,
+    supervisorAdmissionDecision: session.supervisorAdmissionDecision,
+    supervisorAdmissionAdmittedCount: session.supervisorAdmissionAdmittedCount,
+    supervisorAdmissionRejectedCount: session.supervisorAdmissionRejectedCount,
+    supervisorAdmissionAuditStatus: session.supervisorAdmissionAuditStatus,
     proofArtifactsWritten: false
   };
 }

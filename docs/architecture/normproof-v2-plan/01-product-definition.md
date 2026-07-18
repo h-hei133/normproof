@@ -54,7 +54,7 @@ records state child-input write outcomes without proving receipt, understanding,
 success. These are process records only, and the supervisor does not write `verdict.json` or
 `ledger.json`.
 
-The final checkpoint is implemented: `/np observe final` creates it, runs fresh final verification for every required command exactly once, and stores `FinalCandidateObservation` as verification eligibility only. One frozen active run binding retains the startup run, manifest, norm-context, profile-source, allowed-command, and required-final-command identities. Status refresh, restoration, final observation, and every run-mutation finalization transfer that binding with one explicit canonical profile resource root into the shared durable projector. Neither the binding nor the absolute resource root enters process projection, status output, proof input, or proof truth. Evidence admission, proof preview, proof publication, and final proof artifacts are not implemented by the Supervisor.
+The final checkpoint is implemented: `/np observe final` creates it, runs fresh final verification for every required command exactly once, and stores `FinalCandidateObservation` as verification eligibility only. One frozen active run binding retains the startup run, manifest, norm-context, profile-source, allowed-command, and required-final-command identities. Status refresh, restoration, final observation, and every run-mutation finalization transfer that binding with one explicit canonical profile resource root into the shared durable projector. Neither the binding nor the absolute resource root enters process projection, status output, proof input, or proof truth. The internal `/np admit` command performs bounded Supervisor eligibility and candidate assembly through shared admission and stores durable non-proof process records; proof preview, proof publication, and final proof artifacts remain outside the Supervisor.
 
 The supervisor does not write `verdict.json` or `ledger.json`; those artifacts remain proof-owned
 truth and cannot be replaced by process records.
@@ -97,8 +97,9 @@ steps and stops on external wait, approval, terminal state, reconciliation attem
 failure, recovery requirement, no progress, or the fixed ceiling. Initialization, approval, repair-result
 intake, completion-claim intake, and session exit remain explicit. Actions and generations retain separate
 durable boundaries. No driver record or enclosing transaction exists. Completion-claim intake is implemented
-through exact `/np intake completion <claim-file>` as non-proof process handling. Evidence admission, proof
-evaluation, verdict, ledger, final proof summary, and the public stable entry remain unimplemented.
+through exact `/np intake completion <claim-file>` as non-proof process handling. Internal Supervisor evidence
+admission is implemented as durable non-proof process state; proof evaluation, verdict, ledger, final proof summary,
+and the public stable entry remain unimplemented.
 
 ## Compatibility-only behavior
 

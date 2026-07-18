@@ -48,7 +48,7 @@ export async function createCompletionCandidateFixture(
   for (let index = 1; index <= 5; index += 1) {
     const advanced = await advanceRepairControlAt(
       { runRoot: fixture.runRoot, runId },
-      `2026-07-16T00:00:0${index}.000Z`
+      `2026-07-16T00:0${index}:00.000Z`
     );
     if (advanced.status !== "committed") throw new Error(advanced.message);
   }

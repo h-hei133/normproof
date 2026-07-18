@@ -174,7 +174,7 @@ describe("v2 planning docs direction lock", () => {
     );
     expect(productDefinition).toMatch(/Automatic bounded repair advancement is implemented\s+through exact `\/np run`/);
     expect(productDefinition).toContain("Completion-claim intake is implemented");
-    expect(productDefinition).toMatch(/Evidence admission, proof\s+evaluation, verdict, ledger, final proof summary, and the public stable entry remain unimplemented/);
+    expect(productDefinition).toMatch(/Internal Supervisor evidence\s+admission is implemented as durable non-proof process state; proof evaluation, verdict, ledger, final proof summary,\s+and the public stable entry remain unimplemented/);
     const supervisor = await readText(SUPERVISOR_PATH);
     for (const path of [
       "repair-result/<result-record-id>.{json,meta.json}",

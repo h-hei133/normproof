@@ -8,6 +8,7 @@ import type { ReconcileRepairResult } from "../../runtime/agent-reconciliation/i
 import type { CompletionClaimIntakeResult } from "../../runtime/agent-completion/index.js";
 import type { ObserveFinalCandidateResult } from "../../runtime/final-candidate-observation/index.js";
 import type { SupervisorSession } from "./session.js";
+import type { SupervisorAdmissionExecutionResult } from "./supervisor-admission/execution.js";
 import { formatVerificationAliases } from "./verification-control/aliases.js";
 import { SUPPORTED_COMMANDS } from "./command/command-model.js";
 
@@ -136,6 +137,13 @@ export function renderStatus(session: SupervisorSession): string {
     `currentFinalObservationCheckpointId=${session.currentFinalObservationCheckpointId ?? "none"}`,
     `currentFinalObservationGateId=${session.currentFinalObservationGateId ?? "none"}`,
     `currentFinalObservationGateStatus=${session.currentFinalObservationGateStatus ?? "none"}`,
+    `supervisorAdmissionPresent=${session.supervisorAdmissionPresent}`,
+    `supervisorAdmissionAttemptId=${session.supervisorAdmissionAttemptId ?? "none"}`,
+    `supervisorAdmissionEligibility=${session.supervisorAdmissionEligibility ?? "none"}`,
+    `supervisorAdmissionDecision=${session.supervisorAdmissionDecision ?? "none"}`,
+    `supervisorAdmissionAdmittedCount=${session.supervisorAdmissionAdmittedCount}`,
+    `supervisorAdmissionRejectedCount=${session.supervisorAdmissionRejectedCount}`,
+    `supervisorAdmissionAuditStatus=${session.supervisorAdmissionAuditStatus ?? "none"}`,
     `lastReconciliationResultRecordId=${session.lastReconciliationResultRecordId ?? "none"}`,
     `lastRepairResultReconciled=${
       session.lastRepairResultRecordId !== null &&
@@ -168,6 +176,23 @@ export function renderStatus(session: SupervisorSession): string {
       : session.childInputQuarantined
         ? "note=current child input is uncertain and quarantined; partial packet input cannot be ruled out; only status and exit remain available; not proof truth"
         : "note=session state and delivery records are process records; delivery status is not proof and not agent acknowledgement"
+  ].join("\n");
+}
+
+export function renderSupervisorAdmission(result: SupervisorAdmissionExecutionResult): string {
+  return [
+    `supervisorAdmissionStatus=${result.status}`,
+    `supervisorAdmissionEligibility=${result.eligibility ?? "none"}`,
+    `supervisorAdmissionDecision=${result.decision ?? "none"}`,
+    `supervisorAdmissionAttemptId=${result.attemptId ?? "none"}`,
+    `supervisorAdmissionAdmittedCount=${result.admittedCount}`,
+    `supervisorAdmissionRejectedCount=${result.rejectedCount}`,
+    `supervisorAdmissionAuditStatus=${result.auditStatus ?? "none"}`,
+    "proofEvidence=false",
+    "proofTruth=false",
+    "finalizationAllowed=false",
+    ...(result.reason === undefined ? [] : [`reason=${result.reason}`]),
+    `message=${result.message}`
   ].join("\n");
 }
 

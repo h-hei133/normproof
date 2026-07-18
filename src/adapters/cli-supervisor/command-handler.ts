@@ -10,6 +10,7 @@ import {
   renderCompletionClaimIntakeResult,
   renderRepairReconciliationResult,
   renderStatus,
+  renderSupervisorAdmission,
   renderUnknownCommand,
   renderVerificationResult
 } from "./control-output.js";
@@ -265,6 +266,18 @@ export async function handleControlCommand(
           ? "succeeded"
           : "failed",
         durableFailureMessage: "final candidate observation durable projection failed"
+      });
+    }
+    case "admit": {
+      const result = action.result;
+      return finalizeRunMutation({
+        session,
+        applyLocal: null,
+        operationMessage: renderSupervisorAdmission(result),
+        operationOutcome: result.status === "stored" || result.status === "reused"
+          ? "succeeded"
+          : result.status === "blocked" ? "blocked" : "failed",
+        durableFailureMessage: "Supervisor admission durable projection failed"
       });
     }
     case "repair": {

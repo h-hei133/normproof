@@ -11,6 +11,7 @@ export type SupervisorOperation =
   | { kind: "intake_completion"; claimFile: string }
   | { kind: "reconcile_repair"; resultRecordId: string }
   | { kind: "observe_final" }
+  | { kind: "admit" }
   | { kind: "start" }
   | { kind: "next" }
   | { kind: "approve" }
@@ -68,6 +69,7 @@ const OPERATION_DEFINITIONS: readonly OperationDefinition[] = [
     displays: ["/np reconcile repair <result-record-id>"]
   },
   { kind: "observe_final", access: "run_mutating", displays: ["/np observe final"] },
+  { kind: "admit", access: "run_mutating", displays: ["/np admit"] },
   { kind: "start", access: "run_mutating", displays: ["/np start"] },
   { kind: "next", access: "run_mutating", displays: ["/np next"] },
   { kind: "approve", access: "run_mutating", displays: ["/np approve"] },
@@ -159,6 +161,8 @@ export function parseSupervisorOperation(control: ControlInputClass): Supervisor
       return args.length === 1 && args[0] === "final"
         ? { status: "ok", operation: { kind: "observe_final" } }
         : rejected(control, "unknown");
+    case "admit":
+      return noArguments(control, "admit");
     default:
       return rejected(control, "unknown");
   }

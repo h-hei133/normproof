@@ -57,6 +57,10 @@ import {
   executeFinalCandidateObservation
 } from "./final-candidate-observation/execution.js";
 import type { ObserveFinalCandidateResult } from "../../runtime/final-candidate-observation/index.js";
+import {
+  executeSupervisorAdmission,
+  type SupervisorAdmissionExecutionResult
+} from "./supervisor-admission/execution.js";
 
 export type VerificationConfig = {
   allowlist: VerificationAllowlist;
@@ -132,6 +136,7 @@ export type ControlActionResult =
       | { output: "completed"; result: ObserveFinalCandidateResult }
       | { output: "missing" }
     ))
+  | { operation: "admit"; output: "completed"; result: SupervisorAdmissionExecutionResult }
   | ManualRepairControlActionResult
   | ({ operation: "execute" } & (
       | { output: "completed"; result: RepairControlIntentExecution }
@@ -176,6 +181,13 @@ export async function executeControlAction(
         pathPolicy: options.pathPolicy
       });
       return { operation: "observe_final", output: "completed", result };
+    }
+    case "admit": {
+      const result = await executeSupervisorAdmission({
+        session,
+        ownership: options.deliveryOwnership ?? null
+      });
+      return { operation: "admit", output: "completed", result };
     }
     case "start":
     case "next":

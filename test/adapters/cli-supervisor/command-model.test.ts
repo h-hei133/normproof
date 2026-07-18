@@ -38,6 +38,7 @@ describe("supervisor command model", () => {
         { kind: "reconcile_repair", resultRecordId: "result_1" }
       ],
       [control("observe", "final"), { kind: "observe_final" }],
+      [control("admit"), { kind: "admit" }],
       [control("start"), { kind: "start" }],
       [control("next"), { kind: "next" }],
       [control("approve"), { kind: "approve" }],
@@ -72,6 +73,7 @@ describe("supervisor command model", () => {
       ["intake", "completion", "completion-claim.json"],
       ["reconcile", "repair", "result_1"],
       ["observe", "final"],
+      ["admit"],
       ["start"],
       ["next"],
       ["approve"],
@@ -87,7 +89,7 @@ describe("supervisor command model", () => {
 
   it("derives the supported command text from the command model", () => {
     expect(SUPPORTED_COMMANDS).toBe(
-      "/np status, /np checkpoint, /np verify <commandId>, /np gate, /np repair, /np send task, /np send repair, /np intake repair <deliveryId> <result-file>, /np intake completion <claim-file>, /np reconcile repair <result-record-id>, /np observe final, /np start, /np next, /np approve, /np stop, /np execute, /np run, /np exit"
+      "/np status, /np checkpoint, /np verify <commandId>, /np gate, /np repair, /np send task, /np send repair, /np intake repair <deliveryId> <result-file>, /np intake completion <claim-file>, /np reconcile repair <result-record-id>, /np observe final, /np admit, /np start, /np next, /np approve, /np stop, /np execute, /np run, /np exit"
     );
   });
 
@@ -109,6 +111,7 @@ describe("supervisor command model", () => {
       control("observe"),
       control("observe", "candidate"),
       control("observe", "final", "extra"),
+      control("admit", "extra"),
       control("start", "extra"),
       control("next", "extra"),
       control("approve", "extra"),

@@ -39,6 +39,7 @@ const DURABLE_STORE_DIRECTORIES = [
   "repair-result",
   "reconciliation",
   "verification",
+  "supervisor-evidence-admissions",
   "repair-control"
 ] as const;
 const MAX_DURABLE_CONFIRMATION_FILES = 512;
