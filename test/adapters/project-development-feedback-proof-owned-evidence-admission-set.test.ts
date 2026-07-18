@@ -1,14 +1,31 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
 
-const sharedAdmissionCalls = vi.hoisted(() => ({ count: 0 }));
+const sharedAdmissionCalls = vi.hoisted(() => ({
+  count: 0,
+  transform: "none" as "none" | "duplicate_candidate" | "duplicate_target"
+}));
 vi.mock("../../src/runtime/evidence-admission/index.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/runtime/evidence-admission/index.js")>();
   return {
     ...actual,
     admitEvidence: (input: unknown) => {
       sharedAdmissionCalls.count += 1;
-      return actual.admitEvidence(input);
+      if (sharedAdmissionCalls.transform === "none") return actual.admitEvidence(input);
+      const typed = input as { eligibility: unknown; candidates: Array<Record<string, unknown>> };
+      const first = typed.candidates[0];
+      if (!first) return actual.admitEvidence(input);
+      const duplicate = sharedAdmissionCalls.transform === "duplicate_candidate"
+        ? { ...first }
+        : {
+            ...first,
+            candidateId: `${String(first.candidateId)}_conflict`,
+            sourceIdentity: `${String(first.sourceIdentity)}_conflict`
+          };
+      return actual.admitEvidence({
+        ...typed,
+        candidates: [...typed.candidates, duplicate]
+      });
     }
   };
 });
@@ -26,7 +43,8 @@ import {
   buildPostWorkReconciliationResult,
   defaultAgentResultIntakePolicy,
   type AgentResultIntake,
-  type AgentStructuredResult
+  type AgentStructuredResult,
+  type PostWorkReconciliationResult
 } from "../../src/contracts/proof/project-development-feedback/agent-result-intake-contracts/index.js";
 import {
   PROJECT_DEVELOPMENT_FEEDBACK_READ_ONLY_WORKSPACE_INVENTORY_ADAPTER_VERSION,
@@ -60,7 +78,11 @@ import {
 } from "../../src/adapters/project-development-feedback/proof-owned-evidence-admission-set/index.js";
 
 const CREATED_AT = "2026-07-07T00:00:00.000Z";
-const SOURCE_PATH = "src/adapters/project-development-feedback/proof-owned-evidence-admission-set/index.ts";
+const SOURCE_PATHS = [
+  "src/adapters/project-development-feedback/proof-owned-evidence-admission-set/index.ts",
+  "src/adapters/project-development-feedback/proof-owned-evidence-admission-set/translation.ts",
+  "src/adapters/project-development-feedback/proof-owned-evidence-admission-set/workflow.ts"
+] as const;
 
 function packet(): AgentWorkPacket {
   return {
@@ -110,7 +132,7 @@ function packet(): AgentWorkPacket {
   };
 }
 
-function result(): AgentStructuredResult {
+function result(overrides: Partial<AgentStructuredResult> = {}): AgentStructuredResult {
   return {
     contract: PROJECT_DEVELOPMENT_AGENT_RESULT_INTAKE_CONTRACT_NAME,
     version: PROJECT_DEVELOPMENT_FEEDBACK_AGENT_RESULT_INTAKE_VERSION,
@@ -139,7 +161,8 @@ function result(): AgentStructuredResult {
     createdAt: CREATED_AT,
     currentBehaviorUnchanged: true,
     proofSurfaceBehaviorUnchanged: true,
-    noRuntimeProofBehavior: true
+    noRuntimeProofBehavior: true,
+    ...overrides
   };
 }
 
@@ -176,7 +199,9 @@ function inventory(): ReadOnlyWorkspaceInventoryAdapterResult {
   };
 }
 
-function selectedItem(): SelectedEvidenceReaderItemShape {
+function selectedItem(
+  overrides: Partial<SelectedEvidenceReaderItemShape> = {}
+): SelectedEvidenceReaderItemShape {
   return {
     itemId: "selected_typecheck",
     selectedEvidenceRequestId: "select_typecheck",
@@ -195,11 +220,15 @@ function selectedItem(): SelectedEvidenceReaderItemShape {
     contentHashValue: "abc",
     metadataByteEstimate: 100,
     rawContentReturned: false,
-    rawContentAllowed: false
+    rawContentAllowed: false,
+    ...overrides
   };
 }
 
-function selected(): SelectedEvidenceReaderResultShape {
+function selected(
+  items: SelectedEvidenceReaderItemShape[] = [selectedItem()],
+  overrides: Partial<SelectedEvidenceReaderResultShape> = {}
+): SelectedEvidenceReaderResultShape {
   return {
     contract: SELECTED_EVIDENCE_READER_ADAPTER_CONTRACT_NAME,
     version: PROJECT_DEVELOPMENT_FEEDBACK_SELECTED_EVIDENCE_READER_ADAPTER_VERSION,
@@ -208,13 +237,13 @@ function selected(): SelectedEvidenceReaderResultShape {
     policyId: "selected_reader_policy_a",
     inventoryResultId: "inventory_result_a",
     status: "passed",
-    items: [selectedItem()],
-    acceptedItemIds: ["selected_typecheck"],
-    deniedItemIds: [],
-    missingItemIds: [],
-    oversizedItemIds: [],
-    hashMismatchItemIds: [],
-    unsupportedKindItemIds: [],
+    items,
+    acceptedItemIds: items.filter((item) => item.readStatus === "accepted").map((item) => item.itemId),
+    deniedItemIds: items.filter((item) => item.readStatus === "denied").map((item) => item.itemId),
+    missingItemIds: items.filter((item) => item.readStatus === "missing").map((item) => item.itemId),
+    oversizedItemIds: items.filter((item) => item.readStatus === "oversized").map((item) => item.itemId),
+    hashMismatchItemIds: items.filter((item) => item.readStatus === "hash_mismatch").map((item) => item.itemId),
+    unsupportedKindItemIds: items.filter((item) => item.readStatus === "unsupported_kind").map((item) => item.itemId),
     metadataByteEstimate: 100,
     totalReadBytes: 10,
     canBindToProof: false,
@@ -222,25 +251,32 @@ function selected(): SelectedEvidenceReaderResultShape {
     canCloseObligations: false,
     currentBehaviorUnchanged: true,
     proofSurfaceBehaviorUnchanged: true,
-    noRuntimeProofBehavior: true
+    noRuntimeProofBehavior: true,
+    ...overrides
   };
 }
 
-function intake(workPacket = packet(), observed = selected()): AgentResultIntake {
+function intake(
+  workPacket = packet(),
+  observed = selected(),
+  agentResult = result()
+): AgentResultIntake {
   return buildAgentResultIntake({
     contract: PROJECT_DEVELOPMENT_AGENT_RESULT_INTAKE_CONTRACT_NAME,
     version: PROJECT_DEVELOPMENT_FEEDBACK_AGENT_RESULT_INTAKE_VERSION,
     intakeId: "agent_result_intake_a",
     packet: workPacket,
     promptProjection: buildAgentPromptProjection(workPacket),
-    agentResult: result(),
+    agentResult,
     postWorkInventoryResult: inventory(),
     postWorkSelectedReadResult: observed,
     createdAt: CREATED_AT
   });
 }
 
-function candidate(): ProofOwnedEvidenceBindingCandidateDescriptor {
+function candidate(
+  overrides: Partial<ProofOwnedEvidenceBindingCandidateDescriptor> = {}
+): ProofOwnedEvidenceBindingCandidateDescriptor {
   return {
     candidateId: "candidate_typecheck",
     sourceHandoffItemId: "handoff_item_a",
@@ -259,12 +295,15 @@ function candidate(): ProofOwnedEvidenceBindingCandidateDescriptor {
     canWriteLedger: false,
     canCloseObligations: false,
     rawContentAllowed: false,
-    selectedReadHashIsProof: false
+    selectedReadHashIsProof: false,
+    ...overrides
   };
 }
 
-function candidateResult(): ProofOwnedEvidenceBindingCandidateResult {
-  const current = candidate();
+function candidateResult(
+  candidates: ProofOwnedEvidenceBindingCandidateDescriptor[] = [candidate()],
+  overrides: Partial<ProofOwnedEvidenceBindingCandidateResult> = {}
+): ProofOwnedEvidenceBindingCandidateResult {
   return {
     contract: PROOF_OWNED_EVIDENCE_BINDING_CANDIDATE_CONTRACT_NAME,
     version: PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_EVIDENCE_BINDING_CANDIDATE_VERSION,
@@ -277,13 +316,13 @@ function candidateResult(): ProofOwnedEvidenceBindingCandidateResult {
     inventoryResultId: "inventory_result_a",
     selectedReadResultId: "selected_read_result_a",
     status: "ready",
-    candidates: [current],
-    readyCandidateIds: [current.candidateId],
-    waitingCandidateIds: [],
-    blockedCandidateIds: [],
-    failedCandidateIds: [],
-    targetEvidenceIds: [current.targetEvidenceId],
-    selectedReadItemIds: [current.selectedReadItemId],
+    candidates,
+    readyCandidateIds: candidates.filter((item) => item.candidateStatus === "ready_for_binding_review").map((item) => item.candidateId),
+    waitingCandidateIds: candidates.filter((item) => item.candidateStatus === "waiting_for_evidence").map((item) => item.candidateId),
+    blockedCandidateIds: candidates.filter((item) => item.candidateStatus === "blocked_by_policy").map((item) => item.candidateId),
+    failedCandidateIds: candidates.filter((item) => item.candidateStatus === "failed_metadata_check").map((item) => item.candidateId),
+    targetEvidenceIds: candidates.map((item) => item.targetEvidenceId),
+    selectedReadItemIds: candidates.map((item) => item.selectedReadItemId),
     canBindNow: false,
     canWriteLedger: false,
     canCloseObligations: false,
@@ -291,11 +330,14 @@ function candidateResult(): ProofOwnedEvidenceBindingCandidateResult {
     selectedReadHashIsProof: false,
     currentBehaviorUnchanged: true,
     proofSurfaceBehaviorUnchanged: true,
-    noRuntimeProofBehavior: true
+    noRuntimeProofBehavior: true,
+    ...overrides
   };
 }
 
-function approvalItem(): ProofOwnedBindingApprovalDecisionItem {
+function approvalItem(
+  overrides: Partial<ProofOwnedBindingApprovalDecisionItem> = {}
+): ProofOwnedBindingApprovalDecisionItem {
   return {
     decisionItemId: "approval_item_typecheck",
     dryRunItemId: "dry_run_item_typecheck",
@@ -338,12 +380,15 @@ function approvalItem(): ProofOwnedBindingApprovalDecisionItem {
     canWriteLedger: false,
     canCloseObligations: false,
     finalProofBinding: false,
-    rawContentAllowed: false
+    rawContentAllowed: false,
+    ...overrides
   };
 }
 
-function approvalGateResult(): ProofOwnedBindingApprovalGateResult {
-  const item = approvalItem();
+function approvalGateResult(
+  items: ProofOwnedBindingApprovalDecisionItem[] = [approvalItem()],
+  overrides: Partial<ProofOwnedBindingApprovalGateResult> = {}
+): ProofOwnedBindingApprovalGateResult {
   return {
     contract: PROOF_OWNED_BINDING_APPROVAL_GATE_CONTRACT_NAME,
     version: PROJECT_DEVELOPMENT_FEEDBACK_PROOF_OWNED_BINDING_APPROVAL_GATE_VERSION,
@@ -358,16 +403,16 @@ function approvalGateResult(): ProofOwnedBindingApprovalGateResult {
     feedbackLoopStatus: "continue_allowed",
     createdAt: CREATED_AT,
     status: "approved",
-    items: [item],
-    approvedItemIds: [item.decisionItemId],
-    rejectedItemIds: [],
-    humanReviewItemIds: [],
-    strongerEvidenceItemIds: [],
-    failedItemIds: [],
-    checkedDryRunItemIds: [item.dryRunItemId],
-    checkedCandidateIds: [item.candidateId],
-    targetEvidenceIds: [item.targetEvidenceId],
-    selectedReadItemIds: [item.selectedReadItemId],
+    items,
+    approvedItemIds: items.filter((item) => item.decision === "approved_for_shadow_binding").map((item) => item.decisionItemId),
+    rejectedItemIds: items.filter((item) => item.decision === "rejected_for_binding").map((item) => item.decisionItemId),
+    humanReviewItemIds: items.filter((item) => item.decision === "requires_human_review").map((item) => item.decisionItemId),
+    strongerEvidenceItemIds: items.filter((item) => item.decision === "requires_stronger_evidence").map((item) => item.decisionItemId),
+    failedItemIds: items.filter((item) => item.decision === "approval_failed").map((item) => item.decisionItemId),
+    checkedDryRunItemIds: items.map((item) => item.dryRunItemId),
+    checkedCandidateIds: items.map((item) => item.candidateId),
+    targetEvidenceIds: items.map((item) => item.targetEvidenceId),
+    selectedReadItemIds: items.map((item) => item.selectedReadItemId),
     approvalGateOnly: true,
     canBindToProof: false,
     canWriteLedger: false,
@@ -376,12 +421,13 @@ function approvalGateResult(): ProofOwnedBindingApprovalGateResult {
     rawContentAllowed: false,
     currentBehaviorUnchanged: true,
     proofSurfaceBehaviorUnchanged: true,
-    noRuntimeProofBehavior: true
+    noRuntimeProofBehavior: true,
+    ...overrides
   };
 }
 
-function shadowLedgerResult(): ShadowLedgerBindingResult {
-  const item: ShadowLedgerBindingItem = {
+function shadowItem(overrides: Partial<ShadowLedgerBindingItem> = {}): ShadowLedgerBindingItem {
+  return {
     shadowLedgerBindingItemId: "shadow_ledger_item_typecheck",
     sourceShadowBindingRecordId: "shadow_binding_record_a",
     sourceApprovalDecisionItemId: "approval_item_typecheck",
@@ -404,8 +450,15 @@ function shadowLedgerResult(): ShadowLedgerBindingResult {
     rawContentIncluded: false,
     rawContentAllowed: false,
     selectedReadHashIsProof: false,
-    shadowBindingIsProofEvidence: false
+    shadowBindingIsProofEvidence: false,
+    ...overrides
   };
+}
+
+function shadowLedgerResult(
+  items: ShadowLedgerBindingItem[] = [shadowItem()],
+  overrides: Partial<ShadowLedgerBindingResult> = {}
+): ShadowLedgerBindingResult {
   return {
     contract: SHADOW_LEDGER_BINDING_INTEGRATION_CONTRACT_NAME,
     version: PROJECT_DEVELOPMENT_FEEDBACK_SHADOW_LEDGER_BINDING_INTEGRATION_VERSION,
@@ -421,16 +474,16 @@ function shadowLedgerResult(): ShadowLedgerBindingResult {
     feedbackLoopStatus: "continue_allowed",
     createdAt: CREATED_AT,
     status: "ready",
-    items: [item],
-    wouldSatisfyItemIds: [item.shadowLedgerBindingItemId],
-    wouldNotSatisfyItemIds: [],
-    blockedItemIds: [],
-    rejectedItemIds: [],
-    failedItemIds: [],
-    wouldSatisfyObligationIds: [item.obligationId],
-    wouldRemainUnsatisfiedObligationIds: [],
-    checkedShadowBindingRecordIds: [item.sourceShadowBindingRecordId],
-    checkedObligationProjectionIds: [item.projectionId],
+    items,
+    wouldSatisfyItemIds: items.filter((item) => item.status === "would_satisfy").map((item) => item.shadowLedgerBindingItemId),
+    wouldNotSatisfyItemIds: items.filter((item) => item.status === "would_not_satisfy").map((item) => item.shadowLedgerBindingItemId),
+    blockedItemIds: items.filter((item) => item.status === "blocked").map((item) => item.shadowLedgerBindingItemId),
+    rejectedItemIds: items.filter((item) => item.status === "rejected").map((item) => item.shadowLedgerBindingItemId),
+    failedItemIds: items.filter((item) => item.status === "failed").map((item) => item.shadowLedgerBindingItemId),
+    wouldSatisfyObligationIds: items.filter((item) => item.status === "would_satisfy").map((item) => item.obligationId),
+    wouldRemainUnsatisfiedObligationIds: items.filter((item) => item.status !== "would_satisfy").map((item) => item.obligationId),
+    checkedShadowBindingRecordIds: items.map((item) => item.sourceShadowBindingRecordId),
+    checkedObligationProjectionIds: items.map((item) => item.projectionId),
     shadowLedgerOnly: true,
     ledgerPreviewOnly: true,
     canBindToProof: false,
@@ -443,25 +496,152 @@ function shadowLedgerResult(): ShadowLedgerBindingResult {
     shadowBindingIsProofEvidence: false,
     currentBehaviorUnchanged: true,
     proofSurfaceBehaviorUnchanged: true,
-    noRuntimeProofBehavior: true
+    noRuntimeProofBehavior: true,
+    ...overrides
   };
 }
 
-function run() {
+function linkedItem(
+  suffix: string,
+  hashValue = "abc"
+): {
+  selected: SelectedEvidenceReaderItemShape;
+  evidenceReturn: AgentStructuredResult["evidenceReturns"][number];
+  candidate: ProofOwnedEvidenceBindingCandidateDescriptor;
+  approval: ProofOwnedBindingApprovalDecisionItem;
+  shadow: ShadowLedgerBindingItem;
+} {
+  const selectedReadItemId = `selected_${suffix}`;
+  const targetEvidenceId = `evidence_${suffix}`;
+  const selectedEvidenceRequestId = `select_${suffix}`;
+  const candidateId = `candidate_${suffix}`;
+  const approvalDecisionItemId = `approval_item_${suffix}`;
+  return {
+    selected: selectedItem({
+      itemId: selectedReadItemId,
+      selectedEvidenceRequestId,
+      targetEvidenceId,
+      contentHashValue: hashValue
+    }),
+    evidenceReturn: {
+      ...result().evidenceReturns[0]!,
+      evidenceReturnId: `return_${suffix}`,
+      targetEvidenceId,
+      observedEvidenceId: selectedReadItemId
+    },
+    candidate: candidate({
+      candidateId,
+      selectedReadItemId,
+      selectedEvidenceRequestId,
+      targetEvidenceId,
+      selectedReadHashValue: hashValue
+    }),
+    approval: approvalItem({
+      decisionItemId: approvalDecisionItemId,
+      dryRunItemId: `dry_run_item_${suffix}`,
+      candidateId,
+      selectedReadItemId,
+      selectedEvidenceRequestId,
+      targetEvidenceId,
+      selectedReadHashValue: hashValue
+    }),
+    shadow: shadowItem({
+      shadowLedgerBindingItemId: `shadow_ledger_item_${suffix}`,
+      sourceShadowBindingRecordId: `shadow_binding_record_${suffix}`,
+      sourceApprovalDecisionItemId: approvalDecisionItemId,
+      sourceCandidateId: candidateId,
+      targetEvidenceId,
+      selectedReadItemId,
+      selectedReadHashValue: hashValue,
+      obligationId: `obligation_${suffix}`,
+      projectionId: `projection_${suffix}`
+    })
+  };
+}
+
+function linkedRunOverrides(
+  entries: ReturnType<typeof linkedItem>[]
+): RunOverrides {
+  return {
+    observed: selected(entries.map((entry) => entry.selected)),
+    agentResult: result({ evidenceReturns: entries.map((entry) => entry.evidenceReturn) }),
+    reconciliation: {
+      status: "accepted_for_review",
+      proofAdmissionReady: true,
+      acceptedEvidenceReturnIds: entries.map((entry) => entry.evidenceReturn.evidenceReturnId)
+    },
+    candidateResult: candidateResult(entries.map((entry) => entry.candidate)),
+    approvalGateResult: approvalGateResult(entries.map((entry) => entry.approval)),
+    shadowLedgerPreviewResult: shadowLedgerResult(entries.map((entry) => entry.shadow))
+  };
+}
+
+type RunOverrides = {
+  inputId?: string;
+  observed?: SelectedEvidenceReaderResultShape | null;
+  agentResult?: AgentStructuredResult;
+  reconciliation?: Partial<PostWorkReconciliationResult>;
+  candidateResult?: ProofOwnedEvidenceBindingCandidateResult;
+  approvalGateResult?: ProofOwnedBindingApprovalGateResult;
+  shadowLedgerPreviewResult?: ShadowLedgerBindingResult;
+};
+
+function run(overrides: RunOverrides = {}) {
   const workPacket = packet();
-  const observed = selected();
-  const currentIntake = intake(workPacket, observed);
+  const observedForIntake = overrides.observed ?? selected();
+  const currentIntake = intake(workPacket, observedForIntake, overrides.agentResult ?? result());
+  const reconciliation = buildPostWorkReconciliationResult(
+    defaultAgentResultIntakePolicy(),
+    currentIntake,
+    "post_work_reconciliation_a",
+    CREATED_AT
+  );
   return buildProjectDevelopmentProofOwnedEvidenceAdmissionSet({
-    reconciliation: buildPostWorkReconciliationResult(defaultAgentResultIntakePolicy(), currentIntake, "post_work_reconciliation_a", CREATED_AT),
+    reconciliation: { ...reconciliation, ...overrides.reconciliation },
     intake: currentIntake,
-    postWorkSelectedReadResult: observed,
-    candidateResult: candidateResult(),
-    approvalGateResult: approvalGateResult(),
-    shadowLedgerPreviewResult: shadowLedgerResult(),
-    inputId: "admission_input_a",
+    postWorkSelectedReadResult: overrides.observed === undefined ? observedForIntake : overrides.observed,
+    candidateResult: overrides.candidateResult ?? candidateResult(),
+    approvalGateResult: overrides.approvalGateResult ?? approvalGateResult(),
+    shadowLedgerPreviewResult: overrides.shadowLedgerPreviewResult ?? shadowLedgerResult(),
+    inputId: overrides.inputId ?? "admission_input_a",
     admissionSetId: "admission_set_a",
     createdAt: CREATED_AT
   });
+}
+
+function runChecked(
+  overrides: RunOverrides = {},
+  transform: typeof sharedAdmissionCalls.transform = "none"
+) {
+  sharedAdmissionCalls.transform = transform;
+  sharedAdmissionCalls.count = 0;
+  const first = run(overrides);
+  expect(sharedAdmissionCalls.count).toBe(1);
+  sharedAdmissionCalls.count = 0;
+  const second = run(overrides);
+  expect(sharedAdmissionCalls.count).toBe(1);
+  expect(first).toEqual(second);
+  expect(Object.values(first.admissionSet.proofBoundary)).not.toContain(true);
+  expect(first.admissionSet.currentBehaviorUnchanged).toBe(true);
+  expect(first.admissionSet.proofSurfaceBehaviorUnchanged).toBe(true);
+  expect(first.admissionSet.noRuntimeProofBehavior).toBe(true);
+  expect(first.audit.rawContentCarrierIds).toEqual([]);
+  expect(JSON.stringify(first)).not.toMatch(/"(?:rawContent|fileBody|commandOutput|evidenceContent)":/);
+  return first;
+}
+
+function expectDecision(
+  overrides: RunOverrides,
+  decision: "admitted" | "rejected" | "needs_observation" | "failed",
+  reasonCode?: string
+) {
+  const output = runChecked(overrides);
+  expect(output.admissionSet.admissionDecision).toBe(decision);
+  if (reasonCode) {
+    expect(output.admissionSet.rejectedAdmissionItems.map((item) => item.reasonCode))
+      .toContain(reasonCode);
+  }
+  return output;
 }
 
 describe("project-development proof-owned evidence admission set adapter", () => {
@@ -481,8 +661,152 @@ describe("project-development proof-owned evidence admission set adapter", () =>
     expect(sharedAdmissionCalls.count).toBe(1);
   });
 
+  it("validates the compatibility input before shared admission", () => {
+    sharedAdmissionCalls.count = 0;
+    expect(() => run({ inputId: "" })).toThrow(/inputId/);
+    expect(sharedAdmissionCalls.count).toBe(0);
+  });
+
+  it("preserves workflow prerequisite decisions through one shared admission call", () => {
+    expectDecision({
+      reconciliation: { status: "failed", proofAdmissionReady: false }
+    }, "failed", "reconciliation_not_ready");
+    expectDecision({ observed: null }, "needs_observation");
+    expectDecision({
+      reconciliation: { proofAdmissionReady: false }
+    }, "rejected", "reconciliation_not_ready");
+    expectDecision({
+      observed: selected([selectedItem()], { status: "partial" }),
+      reconciliation: { status: "accepted_for_review", proofAdmissionReady: true }
+    }, "rejected", "selected_read_result_not_passed");
+    expectDecision({
+      observed: selected([selectedItem({
+        readStatus: "denied",
+        deniedReason: "denied_pattern"
+      })]),
+      reconciliation: { status: "accepted_for_review", proofAdmissionReady: true }
+    }, "rejected", "selected_read_item_not_accepted");
+  });
+
+  it("preserves linked workflow rejection reasons through one shared admission call", () => {
+    expectDecision({
+      agentResult: result({ evidenceReturns: [] }),
+      reconciliation: {
+        status: "accepted_for_review",
+        proofAdmissionReady: true,
+        acceptedEvidenceReturnIds: []
+      }
+    }, "rejected", "source_evidence_return_not_accepted");
+    expectDecision({
+      agentResult: result({
+        evidenceReturns: [{
+          ...result().evidenceReturns[0]!,
+          targetEvidenceId: "evidence_other"
+        }]
+      }),
+      reconciliation: {
+        status: "accepted_for_review",
+        proofAdmissionReady: true,
+        acceptedEvidenceReturnIds: ["return_typecheck"]
+      }
+    }, "rejected", "target_evidence_id_mismatch");
+    expectDecision({
+      candidateResult: candidateResult([
+        candidate({ candidateStatus: "waiting_for_evidence", blockedReason: "upstream_waiting" })
+      ], { status: "partial" })
+    }, "rejected", "candidate_not_ready");
+    expectDecision({
+      approvalGateResult: approvalGateResult([approvalItem({
+        decision: "rejected_for_binding",
+        decisionCodes: ["dry_run_not_accepted", "candidate_not_ready", "policy_blocked"],
+        dryRunAccepted: false
+      })], { status: "rejected" })
+    }, "rejected", "approval_gate_not_approved");
+    expectDecision({
+      shadowLedgerPreviewResult: shadowLedgerResult([shadowItem({
+        status: "rejected",
+        reasonCodes: ["shadow_record_blocked", "shadow_preview_only"]
+      })], { status: "rejected" })
+    }, "rejected", "shadow_ledger_preview_not_ready");
+  });
+
+  it("lets only the shared runtime decide authority and hash acceptance", () => {
+    expectDecision({
+      observed: selected([selectedItem({ expectedAuthority: "A2" })]),
+      reconciliation: { status: "accepted_for_review", proofAdmissionReady: true }
+    }, "rejected", "authority_not_allowed");
+
+    const canonicalHash = "a".repeat(64);
+    const canonical = expectDecision({
+      observed: selected([selectedItem({ contentHashValue: canonicalHash })])
+    }, "admitted");
+    expect(canonical.admissionSet.admittedEvidencePointers[0]?.hashValue).toBe(canonicalHash);
+
+    const historical = expectDecision({}, "admitted");
+    expect(historical.admissionSet.admittedEvidencePointers[0]?.hashValue).toBe("abc");
+    expectDecision({
+      observed: selected([selectedItem({ contentHashValue: "b".repeat(63) })])
+    }, "admitted");
+
+    for (const contentHashValue of [
+      "ab",
+      "ABC",
+      "not-a-hash",
+      "a".repeat(129)
+    ]) {
+      expectDecision({
+        observed: selected([selectedItem({ contentHashValue })])
+      }, "rejected", "hash_metadata_missing");
+    }
+    expectDecision({
+      observed: selected([selectedItem({ contentHashStrategy: "none", contentHashValue: "" })])
+    }, "rejected", "hash_metadata_missing");
+  });
+
+  it("fails closed when the shared runtime reports duplicate identities", () => {
+    const duplicateCandidate = runChecked({}, "duplicate_candidate");
+    expect(duplicateCandidate.admissionSet).toMatchObject({
+      admissionDecision: "rejected",
+      admittedEvidencePointers: []
+    });
+    expect(duplicateCandidate.admissionSet.rejectedAdmissionItems).toEqual([
+      expect.objectContaining({
+        sourceSelectedReadItemId: "selected_typecheck",
+        reasonCode: "selected_read_item_not_accepted"
+      })
+    ]);
+
+    const duplicateTarget = runChecked({}, "duplicate_target");
+    expect(duplicateTarget.admissionSet).toMatchObject({
+      admissionDecision: "rejected",
+      admittedEvidencePointers: []
+    });
+    expect(duplicateTarget.admissionSet.rejectedAdmissionItems).toHaveLength(1);
+    sharedAdmissionCalls.transform = "none";
+  });
+
+  it("translates multiple admitted and rejected candidates deterministically", () => {
+    const entries = [linkedItem("zeta"), linkedItem("alpha"), linkedItem("middle", "not-a-hash")];
+    const output = runChecked(linkedRunOverrides(entries));
+
+    expect(output.admissionSet.admissionDecision).toBe("rejected");
+    expect(output.admissionSet.admittedEvidencePointers.map((item) => item.targetEvidenceId)).toEqual([
+      "evidence_alpha",
+      "evidence_zeta"
+    ]);
+    expect(output.admissionSet.rejectedAdmissionItems).toEqual([
+      expect.objectContaining({
+        targetEvidenceId: "evidence_middle",
+        reasonCode: "hash_metadata_missing"
+      })
+    ]);
+
+    const reordered = runChecked(linkedRunOverrides([...entries].reverse()));
+    expect(reordered).toEqual(output);
+  });
+
   it("imports only the shared admission runtime and no execution or proof writers", async () => {
-    const source = await readFile(SOURCE_PATH, "utf8");
+    const source = (await Promise.all(SOURCE_PATHS.map((path) => readFile(path, "utf8")))).join("\n");
     const importTargets = [...source.matchAll(/from\s+["']([^"']+)["']/g)].map((match) => match[1]);
 
     expect(importTargets.filter((target) => /(^|\/|\.\.\/)runtime(\/|$)/.test(target))).toEqual([
@@ -496,7 +820,7 @@ describe("project-development proof-owned evidence admission set adapter", () =>
     expect(source).not.toMatch(/\b(readFile|writeFile|appendFile|mkdir|readdir|stat|rm|rename)\b/);
     expect(source).not.toContain("verdict.json");
     expect(source).not.toContain("ledger.json");
-    expect(source).not.toContain("RunInputs");
+    expect(source).not.toMatch(/\bRunInputs\b/);
     expect(source).not.toContain("Continuous Integration");
   });
 });

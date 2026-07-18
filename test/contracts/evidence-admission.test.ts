@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  EVIDENCE_ADMISSION_MAX_BYTE_SIZE,
+  auditEvidenceAdmissionResult,
   evidenceAdmissionProofBoundary,
   validateEvidenceAdmissionAudit,
   validateEvidenceAdmissionEligibility,
@@ -49,6 +51,7 @@ describe("evidence admission contracts", () => {
   });
 
   it("accepts bounded candidate metadata and rejects raw content or callbacks", () => {
+    expect(EVIDENCE_ADMISSION_MAX_BYTE_SIZE).toBe(67_108_864);
     expect(validateEvidenceCandidate(candidate)).toEqual(candidate);
     expect(() => validateEvidenceCandidate({ ...candidate, rawContent: "secret" })).toThrow(
       /forbidden field/i
@@ -76,6 +79,7 @@ describe("evidence admission contracts", () => {
         sourceIdentity: "selected_read/item_a",
         reasonCodes: ["authority_not_allowed"]
       }],
+      issueIds: [],
       proofBoundary
     };
     expect(validateEvidenceAdmissionResult(result)).toEqual(result);
@@ -89,5 +93,59 @@ describe("evidence admission contracts", () => {
       issueIds: [],
       proofBoundary
     })).toMatchObject({ status: "passed" });
+  });
+
+  it("fails audit for independently detected semantic inconsistencies", () => {
+    const audit = auditEvidenceAdmissionResult({
+      resultId: `evidence_admission_${"b".repeat(64)}`,
+      eligibilityId: "eligibility_a",
+      decision: "admitted",
+      admittedEvidencePointers: [{
+        admittedEvidencePointerId: `evidence_pointer_${"c".repeat(64)}`,
+        sourceCandidateId: "candidate_a",
+        targetEvidenceId: "test_evidence",
+        sourceIdentity: "selected_read/item_a",
+        normalizedPath: "../outside",
+        authority: "A3",
+        byteSize: 67_108_865,
+        hashStrategy: "sha256",
+        hashValue: "ABC",
+        sourceKind: "claim_metadata"
+      }],
+      rejectedEvidenceItems: [],
+      issueIds: [],
+      proofBoundary: evidenceAdmissionProofBoundary()
+    });
+
+    expect(audit.status).toBe("failed");
+    expect(audit.issueIds).toEqual(expect.arrayContaining([
+      "result_identity_mismatch",
+      "admitted_pointer_identity_mismatch",
+      "admitted_authority_invalid",
+      "admitted_source_kind_invalid",
+      "admitted_hash_invalid",
+      "admitted_byte_size_invalid",
+      "admitted_path_invalid"
+    ]));
+  });
+
+  it("reports unsafe proof-boundary flags instead of trusting them", () => {
+    const audit = auditEvidenceAdmissionResult({
+      resultId: `evidence_admission_${"b".repeat(64)}`,
+      eligibilityId: "eligibility_a",
+      decision: "rejected",
+      admittedEvidencePointers: [],
+      rejectedEvidenceItems: [],
+      issueIds: ["no_candidates"],
+      proofBoundary: {
+        ...evidenceAdmissionProofBoundary(),
+        canWriteLedger: true
+      }
+    });
+
+    expect(audit).toMatchObject({
+      status: "failed",
+      issueIds: expect.arrayContaining(["proof_boundary_invalid"])
+    });
   });
 });

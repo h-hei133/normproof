@@ -84,12 +84,15 @@ export type RejectedEvidenceItem = {
 
 export type EvidenceAdmissionDecision = "admitted" | "partial" | "rejected" | "ineligible";
 
+export type EvidenceAdmissionResultIssueId = "no_candidates";
+
 export type EvidenceAdmissionResult = {
   resultId: string;
   eligibilityId: string;
   decision: EvidenceAdmissionDecision;
   admittedEvidencePointers: AdmittedEvidencePointer[];
   rejectedEvidenceItems: RejectedEvidenceItem[];
+  issueIds: EvidenceAdmissionResultIssueId[];
   proofBoundary: EvidenceAdmissionProofBoundary;
 };
 

@@ -6,6 +6,7 @@ import {
   EVIDENCE_ADMISSION_MAX_PATH_LENGTH,
   EVIDENCE_ADMISSION_MAX_SOURCE_IDENTITY_LENGTH,
   EVIDENCE_ADMISSION_REASON_CODES,
+  EVIDENCE_ADMISSION_RESULT_ISSUE_IDS,
   EVIDENCE_ADMISSION_SOURCE_KINDS
 } from "./constants.js";
 import type {
@@ -18,6 +19,7 @@ import type {
   EvidenceAdmissionProofBoundary,
   EvidenceAdmissionReasonCode,
   EvidenceAdmissionResult,
+  EvidenceAdmissionResultIssueId,
   EvidenceAdmissionSourceKind,
   EvidenceCandidate,
   RejectedEvidenceItem
@@ -226,6 +228,7 @@ export function validateEvidenceAdmissionResult(value: unknown): EvidenceAdmissi
     "decision",
     "admittedEvidencePointers",
     "rejectedEvidenceItems",
+    "issueIds",
     "proofBoundary"
   ], "EvidenceAdmissionResult");
   if (!EVIDENCE_ADMISSION_DECISIONS.has(input.decision as EvidenceAdmissionDecision)) {
@@ -234,12 +237,19 @@ export function validateEvidenceAdmissionResult(value: unknown): EvidenceAdmissi
   if (!Array.isArray(input.admittedEvidencePointers) || !Array.isArray(input.rejectedEvidenceItems)) {
     throw new Error("EvidenceAdmissionResult buckets must be arrays");
   }
+  const issueIds = stringArray(input.issueIds, "EvidenceAdmissionResult.issueIds").map((issueId) => {
+    if (!EVIDENCE_ADMISSION_RESULT_ISSUE_IDS.has(issueId as EvidenceAdmissionResultIssueId)) {
+      throw new Error("EvidenceAdmissionResult issue is invalid");
+    }
+    return issueId as EvidenceAdmissionResultIssueId;
+  });
   return {
     resultId: str(input.resultId, "EvidenceAdmissionResult.resultId", 96),
     eligibilityId: str(input.eligibilityId, "EvidenceAdmissionResult.eligibilityId", EVIDENCE_ADMISSION_MAX_ID_LENGTH),
     decision: input.decision as EvidenceAdmissionDecision,
     admittedEvidencePointers: input.admittedEvidencePointers.map(validateAdmittedEvidencePointer),
     rejectedEvidenceItems: input.rejectedEvidenceItems.map(validateRejectedEvidenceItem),
+    issueIds,
     proofBoundary: proofBoundary(input.proofBoundary)
   };
 }

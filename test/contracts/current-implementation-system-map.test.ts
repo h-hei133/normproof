@@ -124,6 +124,9 @@ describe("current implementation documentation lock", () => {
     expect(map).toContain("improvement with no deterioration");
     expect(map).toContain("emits action intents from a pure transition function");
     expect(map).toContain("Automatic bounded repair advancement is implemented");
+    expect(map).toContain("The audit independently recomputes result, pointer, rejection, ordering, uniqueness, eligibility, boundary, authority, source-kind, hash, size, path, and canonical-hash invariants.");
+    expect(map).toContain("The compatibility adapter evaluates workflow prerequisites, makes one shared runtime call, and performs DTO conversion.");
+    expect(map).toContain("3 to 63 lowercase hexadecimal characters");
     for (const path of [
       "repair-result/<result-record-id>.{json,meta.json}",
       "reconciliation/<result-record-id>.json",

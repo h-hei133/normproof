@@ -1261,6 +1261,7 @@ export {
 
 export {
   EVIDENCE_ADMISSION_MAX_CANDIDATES,
+  EVIDENCE_ADMISSION_MAX_BYTE_SIZE,
   evidenceAdmissionProofBoundary,
   validateEvidenceAdmissionEligibility,
   validateEvidenceCandidate,
@@ -1273,6 +1274,7 @@ export {
   type EvidenceAdmissionInput,
   type EvidenceAdmissionProofBoundary,
   type EvidenceAdmissionReasonCode,
+  type EvidenceAdmissionResultIssueId,
   type EvidenceAdmissionResult,
   type EvidenceAdmissionAudit,
   type EvidenceAdmissionOutput

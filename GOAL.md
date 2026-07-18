@@ -1,134 +1,166 @@
-# Shared Evidence Admission Core
+# Evidence Admission Semantic Closeout
 
 ## Objective
 
-Extract one host-neutral, deterministic proof-owned evidence admission capability from the existing implementation while preserving all current behavior.
+Complete the shared evidence admission foundation before any Supervisor admission integration begins.
 
-Prepare a clean foundation for later Supervisor integration without adding a Supervisor command, proof preview, proof evaluation, obligation closure, verdict writing, ledger writing, artifact publication, enforcement, or stable external entry.
+Make the shared runtime the single neutral admission decision source, make its audit independently verify every semantic invariant, and preserve existing workflow behavior through a narrow compatibility translation.
 
-## Lifecycle Cleanup
+Do not add a Supervisor admission command, durable admission storage, RunInputs projection, proof evaluation, obligation closure, verdict writing, ledger writing, artifact publication, enforcement, or stable external entry.
 
-Before introducing the shared capability:
+## Independent Semantic Audit
 
-- remove the unbound durable-refresh escape from production session state and attach options
-- migrate tests to valid active bindings or dedicated test fixtures
-- require an explicit active binding and profile resource root for every run-backed canonical durable projection
-- keep any initialization-only projection path separate, narrow, and unable to consume an existing run
-- correct the active Supervisor command list so it includes final observation consistently
+Replace the current always-passing audit with an independent semantic audit.
 
-Do not weaken ownership, restoration, durable invalidation, input blocking, profile-source confirmation, or final-observation behavior.
+The audit must validate without trusting the producing runtime:
 
-## Shared Contracts
-
-Create one neutral evidence-admission contract under the existing proof contract ownership layer.
-
-The shared contract must define:
-
-- admission eligibility
-- evidence candidates
-- admitted evidence pointers
-- rejected evidence items
-- deterministic admission result
-- deterministic audit result
+- result identity derived from canonical result content
+- admitted pointer identities
+- rejection identities
+- decision and bucket consistency
+- deterministic bucket ordering
+- uniqueness of candidates, targets, pointers, and rejections
+- eligibility consistency
 - proof-boundary flags
+- admitted authority restrictions
+- source-kind restrictions
+- hash requirements
+- byte-size bounds
+- normalized path requirements
+- canonical result hash
 
-Eligibility controls whether admission may be attempted. It must not itself become evidence.
+The audit must return stable issue identities and failed status for every detected inconsistency.
 
-Evidence candidates must contain bounded metadata only:
+A manually constructed result that every detected inconsistency.
 
-- candidate identity
-- target evidence identity
-- source identity
-- normalized contained path when applicable
-- authority
-- byte size
-- hash strategy
-- hash value
-- source kind
+A manually constructed result that is structurally valid but semantically inconsistent must never receive a passing audit.
 
-Do not include raw file content, diff bodies, command output bodies, claim summaries, unrestricted paths, executable callbacks, mutable runtime objects, or adapter-specific workflow records.
+Keep result validation, semantic auditing, and runtime construction as separate responsibilities.
 
-## Shared Admission Semantics
+## Single Admission Decision
 
-Implement one pure admission capability under the existing runtime ownership layer.
+Remove the second neutral admission decision from the project-development compatibility path.
 
-It must:
+The compatibility adapter must:
 
-- validate eligibility before processing candidates
-- validate authority, hash, size, identity, and path metadata
-- preserve the existing authority restrictions
-- prevent claim or process metadata from replacing stronger evidence authority
-- reject conflicting duplicate candidates
-- produce stable sorted admitted and rejected buckets
-- derive deterministic identities from canonical content
-- generate a deterministic audit
-- return immutable validated results
-- perform no file access
-- execute no child process or command
-- mutate no baseline RunInputs
-- evaluate no obligation
-- write no artifact
+- validate its workflow-specific records
+- evaluate workflow-specific prerequisites
+- translate eligible items into shared evidence candidates
+- call the shared admission runtime exactly once
+- translate the shared result into the existing compatibility contract
 
-CompletionClaim, Gate, checkpoint, FinalCandidateObservation, active run binding, admission eligibility, and the admission result itself must never be projected automatically as task-completion evidence.
+Do not call the previous workflow admission builder as a parallel decision engine.
 
-## Existing Workflow Compatibility
+Workflow-specific reconciliation, selected-read, evidence-return, candidate, approval, and shadow-preview checks remain owned by the compatibility adapter.
 
-Keep the current project-development feedback contracts, exports, command behavior, fixtures, and result meanings compatible.
+Authority, hash, size, normalized path, identity, duplicate, and target-conflict decisions must be owned only by the shared admission runtime.
 
-The existing adapter must translate its current workflow-specific records into the shared eligibility and candidate inputs, call the shared admission capability once, and translate the result back without changing observable behavior.
+Preserve existing compatibility contracts, exports, identifiers, reason meanings, fixtures, and observable behavior unless an explicitly tested security correction is required.
 
-Workflow-specific reconciliation, approval, selected-read, intake, and shadow-preview records must remain in their current adapter boundary. They must not leak into the neutral contract.
+## Legacy Hash Compatibility
 
-Do not make the Supervisor depend on the existing workflow adapter.
+Restrict historical hash acceptance to an explicit compatibility rule.
+
+The exception must be bound to:
+
+- exact existing compatibility contract identity
+- exact supported contract version
+- exact historical hash strategy
+- a documented bounded historical hash format
+- the project-development compatibility adapter only
+
+Do not infer compatibility from a shared rejection reason.
+
+Malformed, empty, oversized, unsupported, or arbitrary noncanonical hash values must remain rejected.
+
+Neutral callers and future Supervisor callers must require canonical lowercase SHA-256 metadata.
+
+## Empty Candidate Semantics
+
+Define one explicit result for an eligible admission attempt with no candidates.
+
+Prefer a stable result-level no-candidates issue and rejected decision unless the existing contract requires input rejection.
+
+The result and audit must clearly explain the condition. Do not produce a rejected result with empty buckets and a passing audit without an issue.
+
+Ineligible attempts must remain distinct from eligible attempts that contain no admissible candidates.
+
+## Bounded Metadata
+
+Add a stable maximum declared evidence byte size suitable for metadata admission.
+
+Reject negative, unsafe, non-integer, or over-limit sizes.
+
+Do not read, allocate, or inspect evidence content.
+
+Keep existing candidate-count, identifier, source-identity, and path limits.
+
+## Compatibility Matrix
+
+Add a complete compatibility test matrix covering:
+
+- admitted result
+- failed workflow state
+- observation required
+- reconciliation not ready
+- selected-read failure
+- rejected selected-read item
+- authority rejection
+- missing accepted evidence return
+- target mismatch
+- candidate not ready
+- approval rejection
+- shadow-preview rejection
+- canonical SHA-256
+- exact supported historical hash
+- malformed historical hash
+- duplicate candidate identity
+- duplicate target identity
+- multiple admitted and rejected candidates
+- deterministic output under reordered inputs
+
+For every case, verify:
+
+- one shared runtime call
+- existing compatibility decision
+- admitted and rejected compatibility records
+- stable reason identities
+- deterministic audit
+- unchanged proof-boundary flags
+- no raw content
+- no file or command execution
+- no RunInputs mutation
+- no proof or artifact writes
 
 ## Structure
 
-Use small cohesive modules with existing ownership boundaries:
+Keep the existing ownership boundaries:
 
-- proof contracts own data shapes, validators, builders, constants, and audits
-- runtime owns pure admission decisions
-- adapters own workflow-specific translation
-- tests mirror those boundaries
+- proof contracts own types, constants, validators, builders, and audits
+- runtime owns the pure neutral admission decision
+- compatibility adapters own workflow prerequisites and data translation
+- tests mirror these boundaries
 
-Do not create another proof engine, evidence registry, RunInputs model, hash framework, path framework, snapshot system, storage layer, transaction layer, or generic workflow framework.
+Prefer small focused files over expanding one central module.
 
-Keep stable public exports narrow. Internal helpers should remain internal unless more than one owned caller genuinely requires them.
+Reuse existing hashing, authority, validation, canonicalization, and compatibility contracts. Do not create another evidence model, proof engine, hash framework, path framework, storage system, transaction layer, or workflow framework.
 
-## Tests
+Keep internal translation helpers private.
 
-Add focused tests for:
+New or modified filenames, code, tests, comments, and active documentation must not contain route、参考、学习、其他仓库名、mvp, or temporary development version numbers, stage numbers, and milestone numbers. Existing stable protocol constants, product identifiers, historical compatibility values, fixture data, and dependency versions may remain when required.
 
-- valid eligibility
-- ineligible admission rejection
-- deterministic identifiers and ordering
-- admitted and rejected bucket separation
-- authority enforcement
-- claim metadata failing to replace stronger evidence
-- hash, size, path, and identity validation
-- duplicate and conflicting candidates
-- raw-content rejection
-- immutable results
-- deterministic audit output
-- compatibility translation preserving existing results
-- one shared admission call per compatibility operation
-- absence of file access, command execution, RunInputs mutation, proof evaluation, verdict writes, ledger writes, and artifact publication
-- mandatory bound durable projection
-- removal of the production unbound escape
-- active documentation consistency
+## Local Completion Gate
 
-Preserve all existing proof-authority, Supervisor, checkpoint, verification, Gate, CompletionClaim, final observation, repair-control, ownership, serialization, quarantine, benchmark, and artifact semantics.
+The work is not complete until every required local command has finished successfully.
 
-## Verification
-
-Run focused contract, runtime, compatibility, lifecycle, documentation, and guard tests.
-
-Then run:
+Run focused tests first while developing. After the implementation is complete, run all of the following from the final working tree:
 
 - typecheck
-- full test suite
+- complete test suite
 - software benchmark
 - cross-domain benchmark
 - diff checks
+- contract and documentation guards
 - duplicate implementation scans
 - dependency direction scans
 - hidden input and output scans
@@ -136,8 +168,24 @@ Then run:
 - retry and polling scans
 - forbidden-content scans
 
-All local checks must pass before committing.
+If any command fails:
 
-Commit and push the completed implementation. Confirm the local working tree is clean and the branch has been pushed.
+- do not stop
+- do not commit
+- identify the actual cause
+- fix the responsible production code, contract, documentation, or test fixture
+- avoid weakening assertions or fail-closed behavior merely to pass
+- rerun the focused failing tests
+- rerun every command in the complete local completion gate
 
-Do not inspect, poll, watch, wait for, or report the result of GitHub Actions or any remote CI run. Do not delay completion after the push. State clearly that CI was not checked and will be verified separately by the operator.
+A partial test run, an earlier successful run, or a claim that a failure is unrelated is not sufficient.
+
+Do not commit or push while any required local check is failing or incomplete.
+
+After every required local check passes, review the final diff, commit, push, and confirm:
+
+- the working tree is clean
+- HEAD matches the pushed branch
+- no uncommitted generated or test files remain
+
+Do not inspect, poll, wait for, or report GitHub Actions or any remote continuous integration result. State clearly that remote continuous integration was not checked and will be verified separately by the operator.

@@ -98,6 +98,9 @@ describe("internal supervisor usage surface", () => {
       "The task manifest may carry one optional immutable `repairControl` policy",
       "Each high-level operation initializes or commits at most one generation",
       "Completion-claim intake is implemented through exact `/np intake completion <claim-file>`.",
+      "The audit independently recomputes result, pointer, rejection, ordering, uniqueness, eligibility, boundary, authority, source-kind, hash, size, path, and canonical-hash invariants.",
+      "The compatibility adapter evaluates workflow prerequisites, makes one shared runtime call, and performs DTO conversion.",
+      "3 to 63 lowercase hexadecimal characters",
       "Final proof is not implemented."
     ]) {
       expect(runbook).toContain(requiredText);

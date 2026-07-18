@@ -1,7 +1,10 @@
-import { createHash } from "node:crypto";
 import {
+  EVIDENCE_ADMISSION_MAX_BYTE_SIZE,
   auditEvidenceAdmissionResult,
+  evidenceAdmissionPointerIdentity,
   evidenceAdmissionProofBoundary,
+  evidenceAdmissionRejectionIdentity,
+  evidenceAdmissionResultIdentity,
   validateEvidenceAdmissionAudit,
   validateEvidenceAdmissionInput,
   validateEvidenceAdmissionResult,
@@ -16,10 +19,6 @@ import {
 const COMPACT_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
 const SOURCE_IDENTITY = /^[A-Za-z0-9][A-Za-z0-9._:/-]*$/;
 const SHA256 = /^[a-f0-9]{64}$/;
-
-function hash(value: unknown): string {
-  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
-}
 
 function canonicalCandidate(candidate: EvidenceCandidate): string {
   return JSON.stringify(candidate);
@@ -67,7 +66,9 @@ function semanticReasons(candidate: EvidenceCandidate): EvidenceAdmissionReasonC
   } else if (!SHA256.test(candidate.hashValue)) {
     reasons.push("hash_value_invalid");
   }
-  if (!Number.isSafeInteger(candidate.byteSize) || candidate.byteSize < 0) {
+  if (!Number.isSafeInteger(candidate.byteSize)
+      || candidate.byteSize < 0
+      || candidate.byteSize > EVIDENCE_ADMISSION_MAX_BYTE_SIZE) {
     reasons.push("byte_size_invalid");
   }
   if (candidate.sourceKind === "filesystem") {
@@ -81,8 +82,7 @@ function semanticReasons(candidate: EvidenceCandidate): EvidenceAdmissionReasonC
 }
 
 function pointer(candidate: EvidenceCandidate): AdmittedEvidencePointer {
-  return {
-    admittedEvidencePointerId: `evidence_pointer_${hash(candidate)}`,
+  const content: Omit<AdmittedEvidencePointer, "admittedEvidencePointerId"> = {
     sourceCandidateId: candidate.candidateId,
     targetEvidenceId: candidate.targetEvidenceId,
     sourceIdentity: candidate.sourceIdentity,
@@ -93,6 +93,10 @@ function pointer(candidate: EvidenceCandidate): AdmittedEvidencePointer {
     hashValue: candidate.hashValue,
     sourceKind: candidate.sourceKind
   };
+  return {
+    admittedEvidencePointerId: evidenceAdmissionPointerIdentity(content),
+    ...content
+  };
 }
 
 function rejection(
@@ -100,12 +104,15 @@ function rejection(
   reasonCodes: EvidenceAdmissionReasonCode[]
 ): RejectedEvidenceItem {
   const sortedReasons = [...new Set(reasonCodes)].sort();
-  return {
-    rejectionId: `evidence_rejection_${hash({ candidate, reasonCodes: sortedReasons })}`,
+  const content: Omit<RejectedEvidenceItem, "rejectionId"> = {
     candidateId: candidate.candidateId,
     targetEvidenceId: candidate.targetEvidenceId,
     sourceIdentity: candidate.sourceIdentity,
     reasonCodes: sortedReasons
+  };
+  return {
+    rejectionId: evidenceAdmissionRejectionIdentity(content),
+    ...content
   };
 }
 
@@ -128,6 +135,7 @@ function freezeOutput(output: EvidenceAdmissionOutput): Readonly<EvidenceAdmissi
   }
   Object.freeze(output.result.admittedEvidencePointers);
   Object.freeze(output.result.rejectedEvidenceItems);
+  Object.freeze(output.result.issueIds);
   Object.freeze(output.result.proofBoundary);
   Object.freeze(output.result);
   Object.freeze(output.audit.admittedPointerIds);
@@ -151,34 +159,40 @@ export function admitEvidence(value: unknown): Readonly<EvidenceAdmissionOutput>
   const unique: EvidenceCandidate[] = [];
   const conflictReasons = new Map<string, EvidenceAdmissionReasonCode[]>();
   for (const group of candidateGroups.values()) {
-    const distinct = [...new Map(group.map((candidate) => [canonicalCandidate(candidate), candidate])).values()];
-    if (distinct.length === 1) {
-      unique.push(distinct[0]!);
-    } else {
-      for (const candidate of distinct) {
-        unique.push(candidate);
-        conflictReasons.set(canonicalCandidate(candidate), ["duplicate_candidate_conflict"]);
-      }
+    const distinct = [...new Map(group.map((candidate) => [canonicalCandidate(candidate), candidate])).values()]
+      .sort(candidateOrder);
+    const representative = distinct[0]!;
+    unique.push(representative);
+    if (group.length > 1) {
+      conflictReasons.set(canonicalCandidate(representative), ["duplicate_candidate_conflict"]);
     }
   }
 
   const targetGroups = new Map<string, EvidenceCandidate[]>();
   for (const candidate of unique) {
-    if (conflictReasons.has(canonicalCandidate(candidate))) continue;
     const group = targetGroups.get(candidate.targetEvidenceId) ?? [];
     group.push(candidate);
     targetGroups.set(candidate.targetEvidenceId, group);
   }
+  const omittedCandidates = new Set<string>();
   for (const group of targetGroups.values()) {
     if (group.length < 2) continue;
-    for (const candidate of group) {
-      conflictReasons.set(canonicalCandidate(candidate), ["target_evidence_conflict"]);
+    const [representative, ...omitted] = [...group].sort(candidateOrder);
+    const key = canonicalCandidate(representative!);
+    conflictReasons.set(key, [
+      ...(conflictReasons.get(key) ?? []),
+      "target_evidence_conflict"
+    ]);
+    for (const candidate of omitted) {
+      omittedCandidates.add(canonicalCandidate(candidate));
     }
   }
 
   const admittedEvidencePointers: AdmittedEvidencePointer[] = [];
   const rejectedEvidenceItems: RejectedEvidenceItem[] = [];
-  for (const candidate of unique.sort(candidateOrder)) {
+  for (const candidate of unique.filter(
+    (item) => !omittedCandidates.has(canonicalCandidate(item))
+  ).sort(candidateOrder)) {
     const reasonCodes = input.eligibility.eligible
       ? conflictReasons.get(canonicalCandidate(candidate)) ?? semanticReasons(candidate)
       : ["admission_ineligible" as const];
@@ -195,15 +209,20 @@ export function admitEvidence(value: unknown): Readonly<EvidenceAdmissionOutput>
       || compareText(left.rejectionId, right.rejectionId)
   );
 
-  const resultBody = {
+  const resultBody: Omit<ReturnType<typeof validateEvidenceAdmissionResult>, "resultId"> = {
     eligibilityId: input.eligibility.eligibilityId,
     decision: decision(input.eligibility.eligible, admittedEvidencePointers, rejectedEvidenceItems),
     admittedEvidencePointers,
     rejectedEvidenceItems,
+    issueIds: input.eligibility.eligible
+      && admittedEvidencePointers.length === 0
+      && rejectedEvidenceItems.length === 0
+      ? ["no_candidates"]
+      : [],
     proofBoundary: evidenceAdmissionProofBoundary()
   };
   const result = validateEvidenceAdmissionResult({
-    resultId: `evidence_admission_${hash(resultBody)}`,
+    resultId: evidenceAdmissionResultIdentity(resultBody),
     ...resultBody
   });
   const audit = validateEvidenceAdmissionAudit(auditEvidenceAdmissionResult(result));
