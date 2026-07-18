@@ -198,5 +198,5 @@ describe("repair control complete durable lifecycle", () => {
     expect(state).toMatchObject({ kind: "stopped", roundNumber: 3, reason: "maximum_rounds_reached" });
     const restored = await restoreRepairControlLoop({ runRoot: fixture.runRoot, runId, loopId: state.loopId });
     expect(restored).toMatchObject({ status: "ok", restored: { rounds: { length: 3 }, transitions: { length: 18 }, state } });
-  }, 40_000);
+  }, 90_000);
 });

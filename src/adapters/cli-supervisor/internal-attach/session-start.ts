@@ -169,6 +169,7 @@ export async function startInternalAttach(input: {
     workspaceRoot: loaded.value.workspaceRoot,
     runRoot: loaded.value.runRoot,
     taskManifestHash: loaded.value.manifestHash,
+    taskManifest: loaded.value.taskManifest,
     manifestPath: loaded.value.manifestPath,
     runNormContext: loaded.value.normContext,
     activeRunBinding: loaded.value.activeRunBinding,

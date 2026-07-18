@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import type { WorkspaceRevision } from "../../contracts/v2/common.js";
 import {
@@ -26,7 +26,10 @@ import {
   validateVerificationRecordMeta,
   type VerificationRecordMeta
 } from "./verification-meta.js";
-import { writeContainedJsonFileAtomic } from "../run-records/json-files.js";
+import {
+  writeContainedFileAtomic,
+  writeContainedJsonFileAtomic
+} from "../run-records/json-files.js";
 import {
   requireByteLimit,
   validateByteLimit
@@ -280,16 +283,22 @@ export async function captureVerificationCommand(
   const recordRoot = join("verification", input.commandId, input.recordId);
   const relativeStdout = join(recordRoot, "stdout.txt").replaceAll("\\", "/");
   const relativeStderr = join(recordRoot, "stderr.txt").replaceAll("\\", "/");
+  const relativeCommand = join(recordRoot, "command.txt").replaceAll("\\", "/");
+  const relativeExitCode = join(recordRoot, "exit-code.txt").replaceAll("\\", "/");
   const relativeResult = join(recordRoot, "result.json").replaceAll("\\", "/");
   const relativeMeta = join(recordRoot, "meta.json").replaceAll("\\", "/");
   const stdoutAbsolutePath = resolveContainedRecordPath(runRoot, relativeStdout);
   const stderrAbsolutePath = resolveContainedRecordPath(runRoot, relativeStderr);
+  const commandAbsolutePath = resolveContainedRecordPath(runRoot, relativeCommand);
+  const exitCodeAbsolutePath = resolveContainedRecordPath(runRoot, relativeExitCode);
   const resultPath = resolveContainedRecordPath(runRoot, relativeResult);
   const metaPath = resolveContainedRecordPath(runRoot, relativeMeta);
   try {
     await Promise.all([
       assertPhysicalPathContained(runRoot, stdoutAbsolutePath),
       assertPhysicalPathContained(runRoot, stderrAbsolutePath),
+      assertPhysicalPathContained(runRoot, commandAbsolutePath),
+      assertPhysicalPathContained(runRoot, exitCodeAbsolutePath),
       assertPhysicalPathContained(runRoot, resultPath),
       assertPhysicalPathContained(runRoot, metaPath)
     ]);
@@ -368,6 +377,8 @@ export async function captureVerificationCommand(
     run.peakStderrRetainedBytes ?? stderrBound.data.byteLength,
     maxStderr
   );
+  const commandBytes = Buffer.from(resolved.command.argv.join(" "), "utf8");
+  const exitCodeBytes = Buffer.from(String(run.exitCode), "utf8");
 
   const packetCandidate = {
     type: "normproof.verification_result" as const,
@@ -419,14 +430,20 @@ export async function captureVerificationCommand(
       resultPath: relativeResult,
       stdoutPointer: relativeStdout,
       stderrPointer: relativeStderr,
+      commandPointer: relativeCommand,
+      exitCodePointer: relativeExitCode,
       exitCode: run.exitCode,
       durationMs: run.durationMs,
       stdoutHash: createHash("sha256").update(stdoutBound.data).digest("hex"),
       stderrHash: createHash("sha256").update(stderrBound.data).digest("hex"),
+      commandHash: createHash("sha256").update(commandBytes).digest("hex"),
+      exitCodeHash: createHash("sha256").update(exitCodeBytes).digest("hex"),
       stdoutByteLimit: maxStdout,
       stderrByteLimit: maxStderr,
       stdoutByteSize: stdoutBound.data.byteLength,
       stderrByteSize: stderrBound.data.byteLength,
+      commandByteSize: commandBytes.byteLength,
+      exitCodeByteSize: exitCodeBytes.byteLength,
       stdoutTruncated,
       stderrTruncated,
       peakStdoutRetainedBytes,
@@ -458,6 +475,8 @@ export async function captureVerificationCommand(
     await Promise.all([
       assertPhysicalPathContained(runRoot, stdoutAbsolutePath),
       assertPhysicalPathContained(runRoot, stderrAbsolutePath),
+      assertPhysicalPathContained(runRoot, commandAbsolutePath),
+      assertPhysicalPathContained(runRoot, exitCodeAbsolutePath),
       assertPhysicalPathContained(runRoot, resultPath),
       assertPhysicalPathContained(runRoot, metaPath)
     ]);
@@ -470,8 +489,10 @@ export async function captureVerificationCommand(
     };
   }
   try {
-    await writeFile(stdoutAbsolutePath, stdoutBound.data);
-    await writeFile(stderrAbsolutePath, stderrBound.data);
+    await writeContainedFileAtomic(runRoot, stdoutAbsolutePath, stdoutBound.data);
+    await writeContainedFileAtomic(runRoot, stderrAbsolutePath, stderrBound.data);
+    await writeContainedFileAtomic(runRoot, commandAbsolutePath, commandBytes);
+    await writeContainedFileAtomic(runRoot, exitCodeAbsolutePath, exitCodeBytes);
     await writeContainedJsonFileAtomic(runRoot, resultPath, packet);
     await writeContainedJsonFileAtomic(runRoot, metaPath, meta);
   } catch (error) {

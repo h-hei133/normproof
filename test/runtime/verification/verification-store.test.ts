@@ -78,6 +78,18 @@ async function rewriteStdoutPointer(
 }
 
 describe("verification store", () => {
+  it("rejects partial proof leaf metadata", async () => {
+    const fixture = await createPointerFixture();
+    const meta = JSON.parse(await readFile(fixture.result.capture.metaPath, "utf8")) as Record<string, unknown>;
+    delete meta.commandHash;
+    await writeFile(fixture.result.capture.metaPath, `${JSON.stringify(meta)}\n`, "utf8");
+
+    expect(await loadStoredVerificationResults(fixture.runRoot, fixture.runId)).toMatchObject({
+      status: "failed",
+      reason: "verification_meta_invalid"
+    });
+  });
+
   it("loads intact bounded pointer files", async () => {
     const fixture = await createPointerFixture();
 
@@ -88,7 +100,9 @@ describe("verification store", () => {
 
   it.each([
     ["stdout", "verification_pointer_missing", (fixture: Awaited<ReturnType<typeof createPointerFixture>>) => rm(fixture.result.capture.stdoutAbsolutePath)],
-    ["stderr", "verification_pointer_missing", (fixture: Awaited<ReturnType<typeof createPointerFixture>>) => rm(fixture.result.capture.stderrAbsolutePath)]
+    ["stderr", "verification_pointer_missing", (fixture: Awaited<ReturnType<typeof createPointerFixture>>) => rm(fixture.result.capture.stderrAbsolutePath)],
+    ["command", "verification_pointer_missing", (fixture: Awaited<ReturnType<typeof createPointerFixture>>) => rm(join(fixture.runRoot, fixture.result.capture.meta.commandPointer!))],
+    ["exit code", "verification_pointer_missing", (fixture: Awaited<ReturnType<typeof createPointerFixture>>) => rm(join(fixture.runRoot, fixture.result.capture.meta.exitCodePointer!))]
   ])("fails when the %s pointer file is missing", async (_stream, reason, damage) => {
     const fixture = await createPointerFixture();
     await damage(fixture);
@@ -100,7 +114,15 @@ describe("verification store", () => {
 
   it.each([
     ["stdout", (fixture: Awaited<ReturnType<typeof createPointerFixture>>) => writeFile(fixture.result.capture.stdoutAbsolutePath, "bad", "utf8")],
-    ["stderr", (fixture: Awaited<ReturnType<typeof createPointerFixture>>) => writeFile(fixture.result.capture.stderrAbsolutePath, "bad", "utf8")]
+    ["stderr", (fixture: Awaited<ReturnType<typeof createPointerFixture>>) => writeFile(fixture.result.capture.stderrAbsolutePath, "bad", "utf8")],
+    ["command", (fixture: Awaited<ReturnType<typeof createPointerFixture>>) => writeFile(
+      join(fixture.runRoot, fixture.result.capture.meta.commandPointer!),
+      Buffer.alloc(fixture.result.capture.meta.commandByteSize!, 0)
+    )],
+    ["exit code", (fixture: Awaited<ReturnType<typeof createPointerFixture>>) => writeFile(
+      join(fixture.runRoot, fixture.result.capture.meta.exitCodePointer!),
+      Buffer.from("1")
+    )]
   ])("fails when the %s pointer hash no longer matches", async (_stream, damage) => {
     const fixture = await createPointerFixture();
     await damage(fixture);

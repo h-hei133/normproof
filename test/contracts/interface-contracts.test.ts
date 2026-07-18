@@ -14,11 +14,83 @@ import {
   validateAsyncVerifyOutput,
   validateAsyncCheckInput,
   validateAsyncCheckOutput,
-  validateEventStreamMessage
+  validateEventStreamMessage,
+  readEvidenceContent,
+  readEvidenceContentTyped
 } from "../../src/contracts/base/interface-contracts.js";
 import { validateInterfacePayload } from "../../src/contracts/artifacts/artifact-contracts.js";
 
 describe("interface contracts validators", () => {
+  it("preserves immutable evidence pointers during transient content reads", async () => {
+    const pointer = Object.freeze({
+      id: "verification_output",
+      path: "verification/output.txt",
+      present: true,
+      byteSize: 5,
+      contentLoaded: false
+    });
+    const inputs = Object.freeze({
+      runId: "run_immutable_read",
+      taskText: "Read without mutating the pointer.",
+      evidences: Object.freeze({ verification_output: pointer })
+    });
+
+    expect(await readEvidenceContentTyped(
+      inputs,
+      "verification_output",
+      async () => ({ content: "proof" }),
+      "immutable_read"
+    )).toEqual({ status: "loaded", content: "proof" });
+    expect(await readEvidenceContentTyped(
+      inputs,
+      "verification_output",
+      async () => ({ content: null, error: "hash_mismatch" }),
+      "immutable_read"
+    )).toEqual({ status: "unreadable", error: "hash_mismatch" });
+    expect(pointer).toEqual({
+      id: "verification_output",
+      path: "verification/output.txt",
+      present: true,
+      byteSize: 5,
+      contentLoaded: false
+    });
+  });
+
+  it("preserves mutable evidence read annotations for proof-gap derivation", async () => {
+    const pointer = {
+      id: "verification_output",
+      path: "verification/output.txt",
+      present: true,
+      byteSize: 5,
+      contentLoaded: false
+    };
+    const inputs = {
+      runId: "run_mutable_read",
+      taskText: "Preserve unreadable evidence causes.",
+      evidences: { verification_output: pointer }
+    };
+
+    expect(await readEvidenceContentTyped(
+      inputs,
+      "verification_output",
+      async () => ({ content: null, error: "evidence_hash_mismatch" }),
+      "mutable_read"
+    )).toEqual({ status: "unreadable", error: "evidence_hash_mismatch" });
+    expect(pointer).toMatchObject({
+      contentLoaded: true,
+      error: "evidence_hash_mismatch"
+    });
+
+    const readable = { ...pointer, contentLoaded: false, error: undefined };
+    expect(await readEvidenceContent(
+      { ...inputs, evidences: { verification_output: readable } },
+      "verification_output",
+      async () => ({ content: "proof" }),
+      "mutable_read"
+    )).toBe("proof");
+    expect(readable.contentLoaded).toBe(true);
+  });
+
   it("validates init payloads correctly", async () => {
     const validInitInput = {
       taskId: "test-task",

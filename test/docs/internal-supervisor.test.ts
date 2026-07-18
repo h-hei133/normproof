@@ -125,6 +125,24 @@ describe("internal supervisor usage surface", () => {
     expect(runbook).toContain("approval advances once");
   });
 
+  it("documents the exact read-only proof preview boundary", async () => {
+    const runbook = await readText(RUNBOOK_PATH);
+    for (const requiredText of [
+      "- `/np preview`",
+      "The exact internal `/np preview` command is implemented",
+      "current replay-validated fully admitted Supervisor admission",
+      "immutable `RunInputs`",
+      "shared Proof Kernel and ledger preview builders",
+      "exact command and exit-code evidence leaves",
+      "writes no proof artifact",
+      "grants no finalization authority",
+      "never treats Supervisor process records as proof evidence"
+    ]) {
+      expect(runbook).toContain(requiredText);
+    }
+    expect(runbook).not.toMatch(/proof preview[^.]*(?:not implemented|outside the current capability)/i);
+  });
+
   it("documents explicit single-generation repair control commands and their boundaries", async () => {
     const runbook = await readText(RUNBOOK_PATH);
     for (const document of [runbook]) {

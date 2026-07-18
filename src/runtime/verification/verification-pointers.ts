@@ -107,7 +107,7 @@ async function checkPointer(input: {
   byteLimit: number | undefined;
   byteSize: number | undefined;
   hash: string | undefined;
-  stream: "stdout" | "stderr";
+  stream: "stdout" | "stderr" | "command" | "exitCode";
 }): Promise<VerificationPointerCheckResult> {
   const inspected = await inspectPointer(input);
   if (inspected.status !== "ok") return inspected;
@@ -138,7 +138,7 @@ async function inspectPointer(input: {
   byteLimit: number | undefined;
   byteSize: number | undefined;
   hash: string | undefined;
-  stream: "stdout" | "stderr";
+  stream: "stdout" | "stderr" | "command" | "exitCode";
 }): Promise<
   | { status: "ok"; path: string; byteLimit: number; byteSize: number }
   | { status: "failed"; reason: VerificationPointerFailureReason; message: string }
@@ -242,7 +242,7 @@ export async function verifyVerificationPointers(input: {
     stream: "stdout"
   });
   if (stdout.status !== "ok") return stdout;
-  return checkPointer({
+  const stderr = await checkPointer({
     runRoot: input.runRoot,
     recordRoot,
     pointer: input.packet.stderrPointer,
@@ -250,6 +250,26 @@ export async function verifyVerificationPointers(input: {
     byteSize: input.meta.stderrByteSize,
     hash: input.meta.stderrHash,
     stream: "stderr"
+  });
+  if (stderr.status !== "ok" || input.meta.commandPointer === undefined) return stderr;
+  const command = await checkPointer({
+    runRoot: input.runRoot,
+    recordRoot,
+    pointer: input.meta.commandPointer,
+    byteLimit: input.meta.commandByteSize,
+    byteSize: input.meta.commandByteSize,
+    hash: input.meta.commandHash,
+    stream: "command"
+  });
+  if (command.status !== "ok") return command;
+  return checkPointer({
+    runRoot: input.runRoot,
+    recordRoot,
+    pointer: input.meta.exitCodePointer!,
+    byteLimit: input.meta.exitCodeByteSize,
+    byteSize: input.meta.exitCodeByteSize,
+    hash: input.meta.exitCodeHash,
+    stream: "exitCode"
   });
 }
 
@@ -285,5 +305,27 @@ export async function verifyVerificationPointerMetadata(input: {
     hash: input.meta.stderrHash,
     stream: "stderr"
   });
-  return stderr.status === "ok" ? { status: "ok" } : stderr;
+  if (stderr.status !== "ok" || input.meta.commandPointer === undefined) {
+    return stderr.status === "ok" ? { status: "ok" } : stderr;
+  }
+  const command = await inspectPointer({
+    runRoot: input.runRoot,
+    recordRoot,
+    pointer: input.meta.commandPointer,
+    byteLimit: input.meta.commandByteSize,
+    byteSize: input.meta.commandByteSize,
+    hash: input.meta.commandHash,
+    stream: "command"
+  });
+  if (command.status !== "ok") return command;
+  const exitCode = await inspectPointer({
+    runRoot: input.runRoot,
+    recordRoot,
+    pointer: input.meta.exitCodePointer!,
+    byteLimit: input.meta.exitCodeByteSize,
+    byteSize: input.meta.exitCodeByteSize,
+    hash: input.meta.exitCodeHash,
+    stream: "exitCode"
+  });
+  return exitCode.status === "ok" ? { status: "ok" } : exitCode;
 }

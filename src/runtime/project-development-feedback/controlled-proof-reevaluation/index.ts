@@ -18,6 +18,7 @@ import type { BuildProofLedgerOptions, ProofObligationLedger } from "../../../co
 import type { CompiledObligationDocument } from "../../../engine/proof/compiled-obligations.js";
 import type { EvaluatedCompiledRun, EvaluateCompiledRunOptions } from "../../../engine/proof/norm-engine.js";
 import type { TaskManifest } from "../../../manifest/task-manifest.js";
+import { evaluateProofPreviewPair } from "../../proof-preview/index.js";
 
 export type ProjectDevelopmentControlledProofReevaluationRuntimeInput = {
   admissionSet: ProofOwnedEvidenceAdmissionSet;
@@ -109,24 +110,6 @@ function resultStatusFor(delta: ControlledProofReevaluationResult["delta"]): Con
   return delta.verdictChanged || delta.newlySatisfiedObligationIds.length > 0 ? "integrated" : "no_change";
 }
 
-function ledgerOptions(input: {
-  createdAt: string;
-  runInputs: RunInputs;
-  proof: EvaluatedCompiledRun;
-  task: TaskManifest;
-}): BuildProofLedgerOptions {
-  return {
-    generatedAt: input.createdAt,
-    inputs: input.runInputs,
-    compiledObligations: input.proof.compiledObligations,
-    taskManifest: {
-      taskId: input.task.taskId,
-      mode: input.task.mode,
-      allowsMutation: input.task.allowsMutation
-    }
-  };
-}
-
 export async function runProjectDevelopmentControlledProofReevaluation(
   input: ProjectDevelopmentControlledProofReevaluationRuntimeInput
 ): Promise<ProjectDevelopmentControlledProofReevaluationRuntimeOutput> {
@@ -175,40 +158,21 @@ export async function runProjectDevelopmentControlledProofReevaluation(
   }
 
   const integratedRunInputs = buildIntegratedRunInputs(contractInput.baselineRunInputs, augmentation);
-  const baselineProof = await input.evaluateProof(
-    contractInput.baselineRunInputs,
-    input.compiledObligations,
-    input.task,
-    input.reader,
-    input.evaluateOptions
-  );
-  const integratedProof = await input.evaluateProof(
+  const pair = await evaluateProofPreviewPair({
+    baselineRunInputs: contractInput.baselineRunInputs,
     integratedRunInputs,
-    input.compiledObligations,
-    input.task,
-    input.reader,
-    input.evaluateOptions
-  );
-  const baselineLedgerPreview = await input.buildLedger(
-    baselineProof.verdict,
-    input.reader,
-    ledgerOptions({
-      createdAt: contractInput.createdAt,
-      runInputs: contractInput.baselineRunInputs,
-      proof: baselineProof,
-      task: input.task
-    })
-  );
-  const integratedLedgerPreview = await input.buildLedger(
-    integratedProof.verdict,
-    input.reader,
-    ledgerOptions({
-      createdAt: contractInput.createdAt,
-      runInputs: integratedRunInputs,
-      proof: integratedProof,
-      task: input.task
-    })
-  );
+    compiledObligations: input.compiledObligations,
+    task: input.task,
+    reader: input.reader,
+    evaluateProof: input.evaluateProof,
+    buildLedger: input.buildLedger,
+    evaluateOptions: input.evaluateOptions,
+    ledgerGeneratedAt: contractInput.createdAt
+  });
+  const baselineProof = pair.baselineProof;
+  const integratedProof = pair.integratedProof;
+  const baselineLedgerPreview = pair.baselineLedgerPreview;
+  const integratedLedgerPreview = pair.integratedLedgerPreview;
   const delta = buildControlledProofReevaluationDelta({
     baselineVerdictPreview: baselineProof.verdict,
     integratedVerdictPreview: integratedProof.verdict,

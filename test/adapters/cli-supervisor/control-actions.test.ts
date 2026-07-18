@@ -16,6 +16,7 @@ describe("supervisor control action result", () => {
   it("returns one matching completed output for every typed operation", async () => {
     const operations = [
       { kind: "status" },
+      { kind: "preview" },
       { kind: "checkpoint" },
       { kind: "verify", commandId: "typecheck" },
       { kind: "gate" },
@@ -47,6 +48,36 @@ describe("supervisor control action result", () => {
     const result = await executeControlAction(session, { kind: "status" }, {});
     expect(result).toEqual({ operation: "status", output: "completed" });
     expect(Object.keys(result)).toEqual(["operation", "output"]);
+  });
+
+  it("returns one bounded proof preview result without configuration", async () => {
+    const result = await executeControlAction(session, { kind: "preview" }, {});
+    expect(result).toEqual({
+      operation: "preview",
+      output: "completed",
+      result: {
+        operation: "proof_preview",
+        status: "blocked",
+        reason: "not_configured",
+        message: "proof preview not configured",
+        previewId: null,
+        runId: null,
+        admissionSourceId: null,
+        admissionAttemptId: null,
+        projectedEvidenceCount: 0,
+        blockedEvidenceCount: 0,
+        baselineVerdictStatus: null,
+        integratedVerdictStatus: null,
+        newlySatisfiedObligationIds: [],
+        stillOpenObligationIds: [],
+        regressedObligationIds: [],
+        previewAuditStatus: "not_run",
+        mutationPerformed: false,
+        proofArtifactsWritten: false,
+        finalizationAllowed: false,
+        quarantineRequired: false
+      }
+    });
   });
 
   it("returns only the matching checkpoint result", async () => {

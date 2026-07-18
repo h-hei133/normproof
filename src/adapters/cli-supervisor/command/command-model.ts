@@ -2,6 +2,7 @@ import type { ControlInputClass } from "../input-classifier.js";
 
 export type SupervisorOperation =
   | { kind: "status" }
+  | { kind: "preview" }
   | { kind: "checkpoint" }
   | { kind: "verify"; commandId: string }
   | { kind: "gate" }
@@ -48,6 +49,7 @@ type OperationDefinition = {
 
 const OPERATION_DEFINITIONS: readonly OperationDefinition[] = [
   { kind: "status", access: "read_only", displays: ["/np status"] },
+  { kind: "preview", access: "read_only", displays: ["/np preview"] },
   { kind: "checkpoint", access: "run_mutating", displays: ["/np checkpoint"] },
   { kind: "verify", access: "run_mutating", displays: ["/np verify <commandId>"] },
   { kind: "gate", access: "run_mutating", displays: ["/np gate"] },
@@ -122,6 +124,7 @@ export function parseSupervisorOperation(control: ControlInputClass): Supervisor
 
   switch (command) {
     case "status":
+    case "preview":
     case "checkpoint":
     case "gate":
     case "repair":

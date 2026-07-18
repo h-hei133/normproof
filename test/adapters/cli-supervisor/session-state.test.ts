@@ -3,6 +3,7 @@ import {
   handleControlCommand,
   handleControlRejection
 } from "../../../src/adapters/cli-supervisor/command-handler.js";
+import { executeControlAction } from "../../../src/adapters/cli-supervisor/control-actions.js";
 import { parseSupervisorOperation } from "../../../src/adapters/cli-supervisor/command/command-model.js";
 import { classifyInputLine } from "../../../src/adapters/cli-supervisor/input-classifier.js";
 import {
@@ -156,6 +157,65 @@ describe("cli-supervisor session state", () => {
     expect(exit.shouldStopInput).toBe(true);
     expect(exit.session.status).toBe("exiting");
     expect(exit.session.proofArtifactsWritten).toBe(false);
+  });
+
+  it("keeps an unevaluated proof preview local and leaves session state unchanged", async () => {
+    const session = markAttached(createSession({
+      sessionId: "session_preview",
+      runId: "run_preview",
+      agentCommand: ["node", "echo-agent.js"]
+    }));
+
+    const handled = await handleControlCommand(
+      session,
+      await executeControlAction(session, { kind: "preview" }, {})
+    );
+
+    expect(handled.forwardToAgent).toBe(false);
+    expect(handled.shouldStopInput).toBe(false);
+    expect(handled.session).toBe(session);
+    expect(handled.messages.join("\n")).toContain("previewReason=not_configured");
+  });
+
+  it("blocks later mutation after preview discovers canonical durable corruption", async () => {
+    const session = markAttached(createSession({
+      sessionId: "session_preview_corrupt",
+      runId: "run_preview_corrupt",
+      agentCommand: ["node", "echo-agent.js"]
+    }));
+    const handled = await handleControlCommand(session, {
+      operation: "preview",
+      output: "completed",
+      result: {
+        operation: "proof_preview",
+        status: "failed",
+        reason: "durable_state_invalid",
+        message: "proof preview durable state invalid",
+        previewId: null,
+        runId: session.runId,
+        admissionSourceId: null,
+        admissionAttemptId: null,
+        projectedEvidenceCount: 0,
+        blockedEvidenceCount: 0,
+        baselineVerdictStatus: null,
+        integratedVerdictStatus: null,
+        newlySatisfiedObligationIds: [],
+        stillOpenObligationIds: [],
+        regressedObligationIds: [],
+        previewAuditStatus: "not_run",
+        mutationPerformed: false,
+        proofArtifactsWritten: false,
+        finalizationAllowed: false,
+        quarantineRequired: true
+      }
+    } as never);
+
+    expect(handled.session).toMatchObject({
+      durableStateValid: false,
+      durableStateInvalidReason: "durable_state_invalid",
+      mutationsBlocked: true,
+      proofArtifactsWritten: false
+    });
   });
 
   it("returns controlled errors for unknown /np commands", async () => {

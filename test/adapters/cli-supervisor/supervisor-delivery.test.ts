@@ -176,6 +176,8 @@ describe("explicit supervisor packet delivery", () => {
     };
 
     for (const outcome of ["sent", "unknown"] as const) {
+      vi.useRealTimers();
+      const deliveryHour = outcome === "sent" ? "08" : "09";
       const runId = `run_late_${outcome}`;
       const fixtureData = await fixture(runId, repairControl);
       const output = new PassThrough();
@@ -194,8 +196,11 @@ describe("explicit supervisor packet delivery", () => {
       await waitFor(() => outputText().includes("normproof verification stored"));
       await started.attached.writeUserLine("/np gate");
       await waitFor(() => outputText().includes("status=repair_required"));
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(`2026-07-16T${deliveryHour}:00:00.000Z`));
       await started.attached.writeUserLine("/np start");
       await waitFor(() => outputText().includes("operation=start"));
+      vi.setSystemTime(new Date(`2026-07-16T${deliveryHour}:00:02.000Z`));
 
       observation.afterReadiness = async (decision) => {
         if (
@@ -224,7 +229,7 @@ describe("explicit supervisor packet delivery", () => {
           projectionHash: projection.projectionHash,
           projectionByteSize: projection.projectionByteSize,
           deliveryId: `delivery_late_${outcome}`,
-          attemptedAt: "2026-07-16T08:00:00.000Z"
+          attemptedAt: `2026-07-16T${deliveryHour}:00:01.000Z`
         });
         expect(attempt.status).toBe("ok");
         if (attempt.status !== "ok" || outcome === "unknown") return;
@@ -232,7 +237,7 @@ describe("explicit supervisor packet delivery", () => {
           runRoot: fixtureData.runRoot,
           attempt: attempt.attempt,
           status: "sent",
-          completedAt: "2026-07-16T08:00:01.000Z"
+          completedAt: `2026-07-16T${deliveryHour}:00:02.000Z`
         })).toMatchObject({ status: "ok" });
       };
 
@@ -551,8 +556,11 @@ describe("explicit supervisor packet delivery", () => {
     await started.attached.writeUserLine("/np gate");
     await waitFor(() => outputText().includes("status=repair_required"));
 
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-07-16T23:00:00.000Z"));
     await started.attached.writeUserLine("/np start");
     await waitFor(() => outputText().includes("operation=start") && outputText().includes("committedSequence=0"));
+    vi.setSystemTime(new Date("2026-07-16T23:00:01.000Z"));
     expect(started.attached.getSession()).toMatchObject({
       repairControlCommittedSequence: 0,
       repairControlStateKind: "initialized",

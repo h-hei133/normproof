@@ -27,14 +27,20 @@ const META_KEYS = new Set([
   "resultPath",
   "stdoutPointer",
   "stderrPointer",
+  "commandPointer",
+  "exitCodePointer",
   "exitCode",
   "durationMs",
   "stdoutHash",
   "stderrHash",
+  "commandHash",
+  "exitCodeHash",
   "stdoutByteLimit",
   "stderrByteLimit",
   "stdoutByteSize",
   "stderrByteSize",
+  "commandByteSize",
+  "exitCodeByteSize",
   "stdoutTruncated",
   "stderrTruncated",
   "peakStdoutRetainedBytes",
@@ -55,14 +61,20 @@ export type VerificationRecordMeta = {
   resultPath: string;
   stdoutPointer: string;
   stderrPointer: string;
+  commandPointer?: string;
+  exitCodePointer?: string;
   exitCode?: number;
   durationMs?: number;
   stdoutHash?: string;
   stderrHash?: string;
+  commandHash?: string;
+  exitCodeHash?: string;
   stdoutByteLimit?: number;
   stderrByteLimit?: number;
   stdoutByteSize?: number;
   stderrByteSize?: number;
+  commandByteSize?: number;
+  exitCodeByteSize?: number;
   stdoutTruncated?: boolean;
   stderrTruncated?: boolean;
   peakStdoutRetainedBytes?: number;
@@ -83,6 +95,10 @@ function optionalHash(value: unknown, label: string): string | undefined {
   return value === undefined ? undefined : requireHash(value, label);
 }
 
+function optionalStr(value: unknown, label: string): string | undefined {
+  return value === undefined ? undefined : requireStr(value, label);
+}
+
 export function validateVerificationRecordMeta(data: unknown): VerificationRecordMeta {
   rejectRawAndSecretCarriers(data, "VerificationRecordMeta");
   const obj = requireObj(data, "VerificationRecordMeta");
@@ -99,6 +115,30 @@ export function validateVerificationRecordMeta(data: unknown): VerificationRecor
   if (stale === revisionsEqual(checkpointWorkspaceRevision, postExecutionWorkspaceRevision)) {
     throw new Error("VerificationRecordMeta.stale must match workspace revision equality");
   }
+  const commandPointer = optionalStr(obj.commandPointer, "VerificationRecordMeta.commandPointer");
+  const exitCodePointer = optionalStr(obj.exitCodePointer, "VerificationRecordMeta.exitCodePointer");
+  const commandHash = optionalHash(obj.commandHash, "VerificationRecordMeta.commandHash");
+  const exitCodeHash = optionalHash(obj.exitCodeHash, "VerificationRecordMeta.exitCodeHash");
+  const commandByteSize = optionalInt(
+    obj.commandByteSize,
+    "VerificationRecordMeta.commandByteSize"
+  );
+  const exitCodeByteSize = optionalInt(
+    obj.exitCodeByteSize,
+    "VerificationRecordMeta.exitCodeByteSize"
+  );
+  const proofLeafValues = [
+    commandPointer,
+    exitCodePointer,
+    commandHash,
+    exitCodeHash,
+    commandByteSize,
+    exitCodeByteSize
+  ];
+  if (proofLeafValues.some((value) => value !== undefined)
+      && proofLeafValues.some((value) => value === undefined)) {
+    throw new Error("VerificationRecordMeta proof leaf metadata must be complete");
+  }
   return {
     recordId: requireCompactId(obj.recordId, "VerificationRecordMeta.recordId"),
     createdAt: requireIsoTimestamp(obj.createdAt, "VerificationRecordMeta.createdAt"),
@@ -111,10 +151,14 @@ export function validateVerificationRecordMeta(data: unknown): VerificationRecor
     resultPath: requireStr(obj.resultPath, "VerificationRecordMeta.resultPath"),
     stdoutPointer: requireStr(obj.stdoutPointer, "VerificationRecordMeta.stdoutPointer"),
     stderrPointer: requireStr(obj.stderrPointer, "VerificationRecordMeta.stderrPointer"),
+    ...(commandPointer !== undefined ? { commandPointer } : {}),
+    ...(exitCodePointer !== undefined ? { exitCodePointer } : {}),
     exitCode: optionalInt(obj.exitCode, "VerificationRecordMeta.exitCode"),
     durationMs: optionalInt(obj.durationMs, "VerificationRecordMeta.durationMs"),
     stdoutHash: optionalHash(obj.stdoutHash, "VerificationRecordMeta.stdoutHash"),
     stderrHash: optionalHash(obj.stderrHash, "VerificationRecordMeta.stderrHash"),
+    ...(commandHash !== undefined ? { commandHash } : {}),
+    ...(exitCodeHash !== undefined ? { exitCodeHash } : {}),
     stdoutByteLimit: optionalInt(
       obj.stdoutByteLimit,
       "VerificationRecordMeta.stdoutByteLimit"
@@ -125,6 +169,8 @@ export function validateVerificationRecordMeta(data: unknown): VerificationRecor
     ),
     stdoutByteSize: optionalInt(obj.stdoutByteSize, "VerificationRecordMeta.stdoutByteSize"),
     stderrByteSize: optionalInt(obj.stderrByteSize, "VerificationRecordMeta.stderrByteSize"),
+    ...(commandByteSize !== undefined ? { commandByteSize } : {}),
+    ...(exitCodeByteSize !== undefined ? { exitCodeByteSize } : {}),
     stdoutTruncated: optionalBoolean(
       obj.stdoutTruncated,
       "VerificationRecordMeta.stdoutTruncated"

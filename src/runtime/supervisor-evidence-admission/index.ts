@@ -272,10 +272,28 @@ export function supervisorAdmissionSourceFromInput(input: SupervisorAdmissionSou
       exitCode: record.packet.exitCode,
       stdoutPointer: record.meta.stdoutPointer,
       stderrPointer: record.meta.stderrPointer,
+      ...(record.meta.commandPointer !== undefined
+        ? { commandPointer: record.meta.commandPointer }
+        : {}),
+      ...(record.meta.exitCodePointer !== undefined
+        ? { exitCodePointer: record.meta.exitCodePointer }
+        : {}),
       stdoutHash: record.meta.stdoutHash ?? null,
       stderrHash: record.meta.stderrHash ?? null,
+      ...(record.meta.commandHash !== undefined
+        ? { commandHash: record.meta.commandHash }
+        : {}),
+      ...(record.meta.exitCodeHash !== undefined
+        ? { exitCodeHash: record.meta.exitCodeHash }
+        : {}),
       stdoutByteSize: record.meta.stdoutByteSize ?? null,
       stderrByteSize: record.meta.stderrByteSize ?? null,
+      ...(record.meta.commandByteSize !== undefined
+        ? { commandByteSize: record.meta.commandByteSize }
+        : {}),
+      ...(record.meta.exitCodeByteSize !== undefined
+        ? { exitCodeByteSize: record.meta.exitCodeByteSize }
+        : {}),
       stale: record.meta.stale
     })).sort((left, right) => left.recordId.localeCompare(right.recordId)),
     confirmedWorkspaceRevision: input.confirmedWorkspaceRevision,
@@ -459,16 +477,53 @@ function verificationCandidates(source: SupervisorAdmissionSource): EvidenceCand
       };
       const serialized = JSON.stringify(aggregate);
       const hash = fingerprintRunNormValue(aggregate);
+      const record = records[0]!;
+      const hasProofLeafSet = records.length === 1
+        && records.every((item) =>
+          item.commandPointer !== undefined
+          && item.commandHash !== undefined
+          && item.commandByteSize !== undefined
+          && item.exitCodePointer !== undefined
+          && item.exitCodeHash !== undefined
+          && item.exitCodeByteSize !== undefined
+        );
+      const proofLeaf = hasProofLeafSet && target.evidenceId === "verification_command"
+        && record.commandPointer !== undefined
+        && record.commandHash !== undefined
+        && record.commandByteSize !== undefined
+        ? {
+            normalizedPath: record.commandPointer,
+            byteSize: record.commandByteSize,
+            hashValue: record.commandHash
+          }
+        : hasProofLeafSet && target.evidenceId === "verification_exit_code"
+          && record.exitCodePointer !== undefined
+          && record.exitCodeHash !== undefined
+          && record.exitCodeByteSize !== undefined
+          ? {
+              normalizedPath: record.exitCodePointer,
+              byteSize: record.exitCodeByteSize,
+              hashValue: record.exitCodeHash
+            }
+          : hasProofLeafSet && target.evidenceId === "verification_output"
+            && record.stdoutHash !== null
+            && record.stdoutByteSize !== null
+            ? {
+                normalizedPath: record.stdoutPointer,
+                byteSize: record.stdoutByteSize,
+                hashValue: record.stdoutHash
+              }
+            : null;
       return {
         candidateId: `supervisor_candidate_${hash}`,
         targetEvidenceId: target.evidenceId,
         sourceIdentity: `verification_aggregate_${hash}`,
-        normalizedPath: null,
+        normalizedPath: proofLeaf?.normalizedPath ?? null,
         authority: target.requiredAuthority,
-        byteSize: Buffer.byteLength(serialized, "utf8"),
+        byteSize: proofLeaf?.byteSize ?? Buffer.byteLength(serialized, "utf8"),
         hashStrategy: "sha256" as const,
-        hashValue: hash,
-        sourceKind: "command" as const
+        hashValue: proofLeaf?.hashValue ?? hash,
+        sourceKind: proofLeaf === null ? "command" as const : "filesystem" as const
       };
     })
     .sort((left, right) => left.targetEvidenceId.localeCompare(right.targetEvidenceId));

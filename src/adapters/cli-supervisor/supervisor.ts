@@ -63,6 +63,7 @@ export type AttachSupervisorOptions = {
   /** Optional explicit run root; defaults to workspaceRoot/.normproof/runs/<runId>. */
   runRoot?: string;
   taskManifestHash?: string;
+  taskManifest?: import("../../manifest/task-manifest.js").TaskManifest;
   runNormContext?: Readonly<RunNormContext>;
   activeRunBinding?: ActiveRunBinding;
   profileResourceRoot?: string;
@@ -137,6 +138,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   const [command, ...args] = options.agentCommand;
   const errorOutput = options.io.errorOutput ?? options.io.output;
   const taskManifestHash = options.taskManifestHash;
+  const taskManifest = options.taskManifest;
   const runNormContext = options.runNormContext;
   const profileResourceRoot = options.profileResourceRoot;
 
@@ -384,6 +386,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
           workspaceRoot: options.workspaceRoot,
           runRoot: options.runRoot,
           taskManifestHash,
+          taskManifest,
           manifestPath: options.manifestPath,
           runNormContext,
           profileResourceRoot,

@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -39,6 +40,47 @@ async function createGitWorkspace(prefix: string): Promise<string> {
 }
 
 describe("verification capture", () => {
+  it("stores truthful bounded command and exit-code evidence leaves", async () => {
+    const workspace = await createGitWorkspace("np-cap-proof-leaves-");
+    const runRoot = join(workspace, ".normproof", "runs", "run_v");
+    const revision = await captureWorkspaceRevision(workspace);
+    expect(revision.status).toBe("ok");
+    if (revision.status !== "ok") return;
+
+    const result = await captureVerificationCommand({
+      runId: "run_v",
+      checkpointId: "ckpt_verification_1",
+      commandId: "echo_ok",
+      recordId: "verification_proof_leaves",
+      createdAt: "2026-07-10T00:00:00.000Z",
+      checkpointWorkspaceRevision: revision.revision,
+      allowlist,
+      runRoot,
+      workspaceRoot: workspace,
+      runner: async () => ({
+        exitCode: 7,
+        stdout: Buffer.from("output"),
+        stderr: Buffer.alloc(0),
+        durationMs: 1
+      })
+    });
+
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    const commandBytes = Buffer.from(allowlist.commands[0]!.argv.join(" "));
+    const exitCodeBytes = Buffer.from("7");
+    expect(result.meta).toMatchObject({
+      commandPointer: "verification/echo_ok/verification_proof_leaves/command.txt",
+      commandByteSize: commandBytes.byteLength,
+      commandHash: createHash("sha256").update(commandBytes).digest("hex"),
+      exitCodePointer: "verification/echo_ok/verification_proof_leaves/exit-code.txt",
+      exitCodeByteSize: exitCodeBytes.byteLength,
+      exitCodeHash: createHash("sha256").update(exitCodeBytes).digest("hex")
+    });
+    expect(await readFile(join(runRoot, result.meta.commandPointer!))).toEqual(commandBytes);
+    expect(await readFile(join(runRoot, result.meta.exitCodePointer!))).toEqual(exitCodeBytes);
+  });
+
   it.each([
     Number.NaN,
     Number.POSITIVE_INFINITY,

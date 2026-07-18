@@ -1,9 +1,10 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   readValidatedJsonFile,
+  writeContainedFileAtomic,
   writeContainedJsonFileExclusive,
   writeJsonFileAtomic
 } from "../../../src/runtime/run-records/json-files.js";
@@ -15,6 +16,20 @@ afterEach(async () => {
 });
 
 describe("run-record JSON files", () => {
+  it("does not follow a contained output symlink during an atomic file write", async () => {
+    const root = await mkdtemp(join(tmpdir(), "np-contained-file-"));
+    tempDirs.push(root);
+    const runRoot = join(root, "run");
+    const outside = join(root, "outside.txt");
+    const target = join(runRoot, "command.txt");
+    await mkdir(runRoot, { recursive: true });
+    await writeFile(outside, "outside");
+    await symlink(outside, target);
+
+    await expect(writeContainedFileAtomic(runRoot, target, Buffer.from("inside"))).rejects.toThrow();
+    expect(await readFile(outside, "utf8")).toBe("outside");
+  });
+
   it("distinguishes missing, invalid JSON, and invalid validated data", async () => {
     const root = await mkdtemp(join(tmpdir(), "np-json-files-"));
     tempDirs.push(root);

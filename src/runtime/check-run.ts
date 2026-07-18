@@ -5,7 +5,7 @@ import { evaluateEnforcement } from "../policy/enforcement-policy.js";
 import type { EnforcementMode } from "../policy/enforcement-mode.js";
 import { parseTaskManifest } from "../manifest/task-manifest.js";
 import { evaluateRun } from "../legacy/truth-kernel.js";
-import type { Verdict, EvidencePointer, EvidenceContentReader, RunInputs } from "../contracts/base/types.js";
+import type { Verdict, EvidencePointer, EvidenceContentReader } from "../contracts/base/types.js";
 import type { RepairPlan } from "../policy/repair-plan.js";
 import type { EnforcementResult } from "../policy/enforcement-result.js";
 import {
@@ -21,6 +21,7 @@ import {
   validateVerificationRunsText
 } from "../contracts/artifacts/artifact-contracts.js";
 import type { EventLogger } from "../utils/event-logger.js";
+import { buildRunInputs } from "../core/run-inputs/index.js";
 
 function parseRepairPlanForReport(
   text: string | undefined
@@ -76,12 +77,12 @@ export async function runCheckFlow(inputs: CheckRunRuntimeInputs): Promise<Check
       }
     : undefined;
 
-  const runInputs: RunInputs = {
+  const runInputs = buildRunInputs({
     runId: inputs.runId,
     taskText: inputs.taskText,
     taskAllowsMutation,
     evidences: inputs.evidences
-  };
+  });
 
   const compiledRun = effectiveTaskManifest
     ? await evaluateCompiledRun(

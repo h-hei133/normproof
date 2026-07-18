@@ -64,6 +64,18 @@ function nullableHash(value: unknown, label: string): string | null {
   return value === null ? null : requireHash(value, label);
 }
 
+function optionalStr(value: unknown, label: string): string | undefined {
+  return value === undefined ? undefined : requireStr(value, label);
+}
+
+function optionalHash(value: unknown, label: string): string | undefined {
+  return value === undefined ? undefined : requireHash(value, label);
+}
+
+function optionalNumber(value: unknown, label: string): number | undefined {
+  return value === undefined ? undefined : requireNumber(value, label);
+}
+
 function validateEligibility(value: unknown): SupervisorAdmissionEligibility {
   const obj = requireObj(value, "SupervisorAdmissionEligibility");
   rejectUnknown(obj, ELIGIBILITY_KEYS, "SupervisorAdmissionEligibility");
@@ -332,8 +344,28 @@ export function validateSupervisorAdmissionSource(value: unknown): SupervisorAdm
     const record = requireObj(item, `SupervisorAdmissionSource.finalVerificationRecords[${index}]`);
     rejectUnknown(record, new Set([
       "recordId", "commandId", "checkpointId", "checkpointWorkspaceRevision", "postExecutionWorkspaceRevision",
-      "exitCode", "stdoutPointer", "stderrPointer", "stdoutHash", "stderrHash", "stdoutByteSize", "stderrByteSize", "stale"
+      "exitCode", "stdoutPointer", "stderrPointer", "commandPointer", "exitCodePointer",
+      "stdoutHash", "stderrHash", "commandHash", "exitCodeHash", "stdoutByteSize",
+      "stderrByteSize", "commandByteSize", "exitCodeByteSize", "stale"
     ]), "SupervisorAdmissionSource.finalVerificationRecord");
+    const commandPointer = optionalStr(record.commandPointer, "SupervisorAdmissionSource.finalVerificationRecords.commandPointer");
+    const exitCodePointer = optionalStr(record.exitCodePointer, "SupervisorAdmissionSource.finalVerificationRecords.exitCodePointer");
+    const commandHash = optionalHash(record.commandHash, "SupervisorAdmissionSource.finalVerificationRecords.commandHash");
+    const exitCodeHash = optionalHash(record.exitCodeHash, "SupervisorAdmissionSource.finalVerificationRecords.exitCodeHash");
+    const commandByteSize = optionalNumber(record.commandByteSize, "SupervisorAdmissionSource.finalVerificationRecords.commandByteSize");
+    const exitCodeByteSize = optionalNumber(record.exitCodeByteSize, "SupervisorAdmissionSource.finalVerificationRecords.exitCodeByteSize");
+    const proofLeafValues = [
+      commandPointer,
+      exitCodePointer,
+      commandHash,
+      exitCodeHash,
+      commandByteSize,
+      exitCodeByteSize
+    ];
+    if (proofLeafValues.some((value) => value !== undefined)
+        && proofLeafValues.some((value) => value === undefined)) {
+      throw new Error("SupervisorAdmissionSource verification proof leaf metadata must be complete");
+    }
     const normalized = {
       recordId: requireCompactId(record.recordId, "SupervisorAdmissionSource.finalVerificationRecords.recordId"),
       commandId: requireCompactId(record.commandId, "SupervisorAdmissionSource.finalVerificationRecords.commandId"),
@@ -343,19 +375,33 @@ export function validateSupervisorAdmissionSource(value: unknown): SupervisorAdm
       exitCode: requireInt(record.exitCode, "SupervisorAdmissionSource.finalVerificationRecords.exitCode"),
       stdoutPointer: requireStr(record.stdoutPointer, "SupervisorAdmissionSource.finalVerificationRecords.stdoutPointer"),
       stderrPointer: requireStr(record.stderrPointer, "SupervisorAdmissionSource.finalVerificationRecords.stderrPointer"),
+      ...(commandPointer !== undefined ? { commandPointer } : {}),
+      ...(exitCodePointer !== undefined ? { exitCodePointer } : {}),
       stdoutHash: nullableHash(record.stdoutHash, "SupervisorAdmissionSource.finalVerificationRecords.stdoutHash"),
       stderrHash: nullableHash(record.stderrHash, "SupervisorAdmissionSource.finalVerificationRecords.stderrHash"),
+      ...(commandHash !== undefined ? { commandHash } : {}),
+      ...(exitCodeHash !== undefined ? { exitCodeHash } : {}),
       stdoutByteSize: record.stdoutByteSize === null ? null : requireNumber(record.stdoutByteSize, "SupervisorAdmissionSource.finalVerificationRecords.stdoutByteSize"),
       stderrByteSize: record.stderrByteSize === null ? null : requireNumber(record.stderrByteSize, "SupervisorAdmissionSource.finalVerificationRecords.stderrByteSize"),
+      ...(commandByteSize !== undefined ? { commandByteSize } : {}),
+      ...(exitCodeByteSize !== undefined ? { exitCodeByteSize } : {}),
       stale: requireBoolean(record.stale, "SupervisorAdmissionSource.finalVerificationRecords.stale")
     };
-    for (const pointer of [normalized.stdoutPointer, normalized.stderrPointer]) {
+    for (const pointer of [
+      normalized.stdoutPointer,
+      normalized.stderrPointer,
+      ...(commandPointer !== undefined ? [commandPointer, exitCodePointer!] : [])
+    ]) {
       if (pointer.startsWith("/") || pointer.startsWith("\\")
           || pointer.split(/[\\/]/u).some((part) => part === ".." || part === "")) {
         throw new Error("SupervisorAdmissionSource verification pointer must be a contained relative path");
       }
     }
-    for (const byteSize of [normalized.stdoutByteSize, normalized.stderrByteSize]) {
+    for (const byteSize of [
+      normalized.stdoutByteSize,
+      normalized.stderrByteSize,
+      ...(commandByteSize !== undefined ? [commandByteSize, exitCodeByteSize!] : [])
+    ]) {
       if (byteSize !== null && (!Number.isSafeInteger(byteSize) || byteSize < 0)) {
         throw new Error("SupervisorAdmissionSource verification byte size is invalid");
       }

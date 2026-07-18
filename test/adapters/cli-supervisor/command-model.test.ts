@@ -19,6 +19,7 @@ describe("supervisor command model", () => {
   it("parses every supported command into one typed operation", () => {
     const cases = [
       [control("status"), { kind: "status" }],
+      [control("preview"), { kind: "preview" }],
       [control("checkpoint"), { kind: "checkpoint" }],
       [control("verify", "typecheck"), { kind: "verify", commandId: "typecheck" }],
       [control("gate"), { kind: "gate" }],
@@ -55,11 +56,14 @@ describe("supervisor command model", () => {
 
   it("derives access classification from operation identity", () => {
     const status = parseSupervisorOperation(control("status"));
+    const preview = parseSupervisorOperation(control("preview"));
     const exit = parseSupervisorOperation(control("exit"));
     expect(status.status).toBe("ok");
+    expect(preview.status).toBe("ok");
     expect(exit.status).toBe("ok");
-    if (status.status !== "ok" || exit.status !== "ok") return;
+    if (status.status !== "ok" || preview.status !== "ok" || exit.status !== "ok") return;
     expect(operationClass(status.operation)).toBe("read_only");
+    expect(operationClass(preview.operation)).toBe("read_only");
     expect(operationClass(exit.operation)).toBe("session_exit");
 
     for (const args of [
@@ -89,7 +93,7 @@ describe("supervisor command model", () => {
 
   it("derives the supported command text from the command model", () => {
     expect(SUPPORTED_COMMANDS).toBe(
-      "/np status, /np checkpoint, /np verify <commandId>, /np gate, /np repair, /np send task, /np send repair, /np intake repair <deliveryId> <result-file>, /np intake completion <claim-file>, /np reconcile repair <result-record-id>, /np observe final, /np admit, /np start, /np next, /np approve, /np stop, /np execute, /np run, /np exit"
+      "/np status, /np preview, /np checkpoint, /np verify <commandId>, /np gate, /np repair, /np send task, /np send repair, /np intake repair <deliveryId> <result-file>, /np intake completion <claim-file>, /np reconcile repair <result-record-id>, /np observe final, /np admit, /np start, /np next, /np approve, /np stop, /np execute, /np run, /np exit"
     );
   });
 
@@ -97,6 +101,7 @@ describe("supervisor command model", () => {
     for (const input of [
       control(),
       control("status", "extra"),
+      control("preview", "extra"),
       control("checkpoint", "extra"),
       control("verify"),
       control("verify", "typecheck", "extra"),

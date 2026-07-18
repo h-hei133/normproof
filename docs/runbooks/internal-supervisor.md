@@ -44,6 +44,7 @@ Unsupported semantics fail before child spawn. The supervisor reuses the existin
 The current control commands are:
 
 - `/np status`
+- `/np preview`
 - `/np send task`
 - `/np send repair`
 - `/np checkpoint`
@@ -73,7 +74,9 @@ The final checkpoint is implemented: `/np observe final` creates it, runs fresh 
 
 Every stored admission includes one bounded canonical source that must replay eligibility, candidates, shared output, audit, binding, and record identity exactly. Admission confirms the current workspace before construction and again before publication. Replayable older attempts remain history, current selection uses exact source identity, and frozen norm evidence requirements determine candidate targets and authority.
 
-One host-neutral evidence admission capability is implemented under shared proof contracts and runtime ownership. It accepts explicit eligibility plus bounded metadata candidates and returns immutable deterministic admitted and rejected buckets with a deterministic audit. The audit independently recomputes result, pointer, rejection, ordering, uniqueness, eligibility, boundary, authority, source-kind, hash, size, path, and canonical-hash invariants. It has no file, command, `RunInputs`, proof evaluation, verdict, ledger, or artifact-writing authority. The compatibility adapter evaluates workflow prerequisites, makes one shared runtime call, and performs DTO conversion. For its exact stable contract and supported contract version only, the adapter accepts the historical SHA-256 prefix format of 3 to 63 lowercase hexadecimal characters; neutral callers require canonical 64-character lowercase SHA-256 metadata. The internal `/np admit` Supervisor admission command is implemented for bounded non-proof process records; proof preview, proof publication, and final proof artifacts are not implemented by the Supervisor.
+One host-neutral evidence admission capability is implemented under shared proof contracts and runtime ownership. It accepts explicit eligibility plus bounded metadata candidates and returns immutable deterministic admitted and rejected buckets with a deterministic audit. The audit independently recomputes result, pointer, rejection, ordering, uniqueness, eligibility, boundary, authority, source-kind, hash, size, path, and canonical-hash invariants. It has no file, command, `RunInputs`, proof evaluation, verdict, ledger, or artifact-writing authority. The compatibility adapter evaluates workflow prerequisites, makes one shared runtime call, and performs DTO conversion. For its exact stable contract and supported contract version only, the adapter accepts the historical SHA-256 prefix format of 3 to 63 lowercase hexadecimal characters; neutral callers require canonical 64-character lowercase SHA-256 metadata. The internal `/np admit` Supervisor admission command is implemented for bounded non-proof process records.
+
+The exact internal `/np preview` command is implemented as a read-only in-memory proof preview. It requires current session ownership and one current replay-validated fully admitted Supervisor admission, projects only admitted contained evidence pointers into immutable `RunInputs`, and evaluates baseline and integrated inputs through the shared Proof Kernel and ledger preview builders. It rechecks workspace, admission, and frozen norm context after evaluation, writes no proof artifact, grants no finalization authority, and never treats Supervisor process records as proof evidence. Admissions without one canonical file-backed source per target, including multi-command aggregate-only candidates, fail closed before evaluation. Only canonical durable corruption marks the session invalid; other preview failures leave ordinary session state unchanged. Proof publication and final proof artifacts remain outside the Supervisor.
 
 The repair-control runtime does not execute intents by itself. Typed Supervisor controls may
 execute one exact intent through `/np execute`. The projector validates repair-result,
@@ -165,7 +168,7 @@ The restored status includes checkpoint count, latest checkpoint, latest verific
 
 ## Verification and gates
 
-`/np checkpoint` records a bounded workspace observation. `/np verify` runs only an argv entry declared in the manifest allowlist and stores bounded stdout and stderr through pointer files. `/np gate` selects records deterministically and checks their checkpoint and workspace revision bindings.
+`/np checkpoint` records a bounded workspace observation. `/np verify` runs only an argv entry declared in the manifest allowlist and stores bounded stdout and stderr through pointer files plus exact command and exit-code evidence leaves. `/np gate` selects records deterministically and checks their checkpoint and workspace revision bindings.
 
 Missing, invalid, stale, or inconsistent records do not become successful results. Gate status is a process decision for the supervised workflow; it is not terminal proof truth.
 
@@ -292,10 +295,10 @@ Automatic repair execution is not implemented.
 
 Completion-claim intake is implemented through exact `/np intake completion <claim-file>`.
 
-The internal `/np admit` Supervisor admission command is implemented for bounded non-proof process records; proof preview, proof publication, and final proof artifacts are not implemented.
+The internal `/np admit` Supervisor admission command is implemented for bounded non-proof process records. The exact internal `/np preview` command performs only the read-only in-memory non-proof evaluation described above. Proof publication and final proof artifacts remain outside the Supervisor.
 
 Final proof is not implemented.
 
 The supervisor does not write `verdict.json` or `ledger.json`. `verdict.json` and `ledger.json` remain proof-owned truth artifacts. Task records, session state, leases, checkpoints, observations, verification results, gate results, repair packets, hashes, meta files, agent output, and dogfood records are process records or diagnostics, not proof evidence or proof truth.
 
-The completed internal session is recorded at `docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md`. The explicit delivery session is recorded at `docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md`. The lifecycle settlement exercise is recorded at `docs/dogfood/runs/2026-07-11-delivery-lifecycle-settlement.md`. The repair-result intake and single-reconciliation session is recorded at `docs/dogfood/runs/2026-07-12-repair-result-reconciliation.md`. Runtime advancement acceptance, manual Supervisor advancement, deterministic readiness, controlled intent execution, automatic bounded advancement, completion-claim intake, and Supervisor evidence admission are complete. Proof preview, proof publication, and final proof remain outside the current capability.
+The completed internal session is recorded at `docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md`. The explicit delivery session is recorded at `docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md`. The lifecycle settlement exercise is recorded at `docs/dogfood/runs/2026-07-11-delivery-lifecycle-settlement.md`. The repair-result intake and single-reconciliation session is recorded at `docs/dogfood/runs/2026-07-12-repair-result-reconciliation.md`. Runtime advancement acceptance, manual Supervisor advancement, deterministic readiness, controlled intent execution, automatic bounded advancement, completion-claim intake, Supervisor evidence admission, and read-only in-memory proof preview are complete. Proof publication and final proof remain outside the current capability.

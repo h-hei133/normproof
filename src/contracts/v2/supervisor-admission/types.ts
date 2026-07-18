@@ -99,10 +99,16 @@ export type SupervisorAdmissionSource = {
     exitCode: number;
     stdoutPointer: string;
     stderrPointer: string;
+    commandPointer?: string;
+    exitCodePointer?: string;
     stdoutHash: string | null;
     stderrHash: string | null;
+    commandHash?: string;
+    exitCodeHash?: string;
     stdoutByteSize: number | null;
     stderrByteSize: number | null;
+    commandByteSize?: number;
+    exitCodeByteSize?: number;
     stale: boolean;
   }>;
   confirmedWorkspaceRevision: WorkspaceRevision;

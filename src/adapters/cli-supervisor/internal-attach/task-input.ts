@@ -38,6 +38,7 @@ const execFileAsync = promisify(execFile);
 export type InternalTaskInput = {
   manifestPath: string;
   manifestHash: string;
+  taskManifest: TaskManifest;
   workspaceRoot: string;
   runRoot: string;
   runId: string;
@@ -53,7 +54,7 @@ export type InternalTaskInput = {
 
 export type InternalTaskPreflight = Omit<
   InternalTaskInput,
-  "taskRecord" | "allowlist" | "requiredEvidenceIds"
+  "taskRecord" | "allowlist" | "requiredEvidenceIds" | "taskManifest"
 > & {
   manifest: TaskManifest;
 };
@@ -290,6 +291,7 @@ export async function initializeInternalTaskInput(
     value: {
       manifestPath: preflight.manifestPath,
       manifestHash: preflight.manifestHash,
+      taskManifest: preflight.manifest,
       workspaceRoot: preflight.workspaceRoot,
       runRoot: preflight.runRoot,
       runId: preflight.runId,

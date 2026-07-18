@@ -263,7 +263,14 @@ export async function loadStoredVerificationResults(
           recordId
         };
       }
-      const expectedFiles = new Set(["result.json", "meta.json", "stdout.txt", "stderr.txt"]);
+      const expectedFiles = new Set([
+        "result.json",
+        "meta.json",
+        "stdout.txt",
+        "stderr.txt",
+        "command.txt",
+        "exit-code.txt"
+      ]);
       if (
         recordFiles.some((entry) => !entry.isFile() || !expectedFiles.has(entry.name))
       ) {

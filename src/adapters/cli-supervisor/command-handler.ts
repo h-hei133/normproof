@@ -15,6 +15,7 @@ import {
   renderVerificationResult
 } from "./control-output.js";
 import type { ControlActionResult } from "./control-actions.js";
+import { renderSupervisorProofPreviewResult } from "./proof-preview/output.js";
 import type { SupervisorOperationRejection } from "./command/command-model.js";
 import {
   markExiting,
@@ -208,6 +209,15 @@ export async function handleControlCommand(
           );
       return response(next, renderStatus(next));
     }
+    case "preview":
+      return {
+        session: action.result.quarantineRequired
+          ? markDurableStateInvalid(session, action.result.reason ?? "durable_state_invalid")
+          : session,
+        messages: [renderSupervisorProofPreviewResult(action.result)],
+        forwardToAgent: false,
+        shouldStopInput: false
+      };
     case "checkpoint": {
       if (action.output === "missing") return response(session, renderControlError("checkpoint_not_configured"));
       const result = action.result;

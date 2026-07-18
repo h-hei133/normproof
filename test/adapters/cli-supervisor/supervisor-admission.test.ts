@@ -90,7 +90,24 @@ describe("Supervisor admission control", () => {
       projectedSource.value
     );
     expect(loaded.status).toBe("ok");
-    if (loaded.status === "ok") expect(loaded.records[0]!.eligibility.reasonIds).toEqual([]);
+    if (loaded.status === "ok") {
+      expect(loaded.records[0]!.eligibility.reasonIds).toEqual([]);
+      expect(loaded.records[0]!.result).toMatchObject({
+        decision: "admitted",
+        rejectedEvidenceItems: []
+      });
+      const admittedPaths = Object.fromEntries(
+        loaded.records[0]!.result.admittedEvidencePointers.map((pointer) => [
+          pointer.targetEvidenceId,
+          pointer.normalizedPath
+        ])
+      );
+      expect(admittedPaths).toMatchObject({
+        verification_command: null,
+        verification_exit_code: null,
+        verification_output: null
+      });
+    }
     const second = await executeSupervisorAdmission({ session, ownership });
     const restored = await buildDurableProcessProjection({
       runRoot: fixture.input.runRoot,

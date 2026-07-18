@@ -473,6 +473,15 @@ export function validateEventStreamMessage(data: unknown): EventStreamMessage {
 }
 
 
+function annotateEvidenceRead(
+  pointer: EvidencePointer,
+  annotation: { contentLoaded?: true; error?: string }
+): void {
+  if (Object.isFrozen(pointer)) return;
+  if (annotation.contentLoaded === true) pointer.contentLoaded = true;
+  if (annotation.error !== undefined) pointer.error = annotation.error;
+}
+
 export async function readEvidenceContent(
   inputs: RunInputs,
   evidenceId: string,
@@ -505,25 +514,25 @@ export async function readEvidenceContent(
     return "";
   }
   if (!meta.present) {
-    meta.error = "missing";
+    annotateEvidenceRead(meta, { error: "missing" });
     return "";
   }
 
   if (meta.byteSize > 10 * 1024 * 1024) {
-    meta.error = "oversized";
+    annotateEvidenceRead(meta, { error: "oversized" });
     return "";
   }
 
   try {
     const result = await reader(meta);
-    meta.contentLoaded = true;
+    annotateEvidenceRead(meta, { contentLoaded: true });
     if (result.content === null) {
-      meta.error = result.error ?? "read_error";
+      annotateEvidenceRead(meta, { error: result.error ?? "read_error" });
       return "";
     }
     return result.content;
-  } catch (err) {
-    meta.error = (err as Error).message ?? "read_error";
+  } catch (error) {
+    annotateEvidenceRead(meta, { error: (error as Error).message ?? "read_error" });
     return "";
   }
 }
@@ -544,21 +553,21 @@ export async function readEvidenceContentTyped(
     return { status: "missing", error: `Evidence ${evidenceId} not found in evidences map.` };
   }
   if (!meta.present) {
-    meta.error = "missing";
+    annotateEvidenceRead(meta, { error: "missing" });
     return { status: "missing", error: "Evidence file is missing." };
   }
 
   if (meta.byteSize > 10 * 1024 * 1024) {
-    meta.error = "oversized";
+    annotateEvidenceRead(meta, { error: "oversized" });
     return { status: "oversized", error: "Evidence file is oversized." };
   }
 
   try {
     const result = await reader(meta);
-    meta.contentLoaded = true;
+    annotateEvidenceRead(meta, { contentLoaded: true });
     if (result.content === null) {
       const errStr = result.error ?? "read_error";
-      meta.error = errStr;
+      annotateEvidenceRead(meta, { error: errStr });
       return {
         status: "unreadable",
         error: errStr
@@ -570,7 +579,7 @@ export async function readEvidenceContentTyped(
     };
   } catch (err) {
     const errMsg = (err as Error).message ?? "read_error";
-    meta.error = errMsg;
+    annotateEvidenceRead(meta, { error: errMsg });
     return {
       status: "unreadable",
       error: errMsg

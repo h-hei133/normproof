@@ -65,6 +65,30 @@ export async function readContainedValidatedJsonFile<T>(
   return readValidatedJsonFile(path, validate);
 }
 
+export async function writeContainedFileAtomic(
+  root: string,
+  path: string,
+  data: string | Uint8Array
+): Promise<void> {
+  await assertPhysicalPathContained(root, path);
+  const directory = dirname(path);
+  await mkdir(directory, { recursive: true });
+  await assertPhysicalPathContained(root, path);
+  const tempPath = join(
+    directory,
+    `.${basename(path)}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`
+  );
+  await assertPhysicalPathContained(root, tempPath);
+  try {
+    await writeFile(tempPath, data, { flag: "wx" });
+    await assertPhysicalPathContained(root, tempPath);
+    await rename(tempPath, path);
+    await assertPhysicalPathContained(root, path);
+  } finally {
+    await rm(tempPath, { force: true });
+  }
+}
+
 export async function writeContainedJsonFileAtomic(
   root: string,
   path: string,

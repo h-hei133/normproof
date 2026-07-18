@@ -1,130 +1,272 @@
-# Supervisor Admission Lifecycle Closeout
+# Supervisor Proof Preview Integration
 
 ## Objective
 
-Finish the existing Supervisor admission lifecycle without adding proof preview or any later proof capability.
+Add one exact internal Supervisor proof preview control.
 
-Close only these boundaries:
+The control must consume the current replay-validated Supervisor admission, project only admitted evidence pointers through a proof-owned boundary, build immutable RunInputs, invoke the existing shared Proof Kernel in memory, and return one bounded preview.
 
-- real workspace observation is mandatory when selecting a current admission
-- publication success is confirmed against the same current source after publication
-- historical records remain bound to the immutable run identity
-- publication uncertainty always enters the existing durable-invalid safety path
+The preview is not durable proof truth and grants no finalization authority.
 
-Reuse the existing canonical projection, workspace revision capture, active binding, source replay, admission store, mutation finalizer, quarantine, and status projection.
+Do not write verdict, ledger, final proof summary, obligation closure, publication, enforcement, or any other proof artifact.
 
-## Current Workspace Requirement
+## Existing Foundations
 
-A current admission may be selected only from a workspace revision that was actually captured at the current operation boundary.
+Reuse the existing:
 
-Do not substitute a final checkpoint revision or final observation revision for a missing current workspace observation.
+- canonical durable projection
+- current workspace revision capture
+- active run binding
+- Supervisor admission source replay
+- shared evidence admission contracts and audit
+- frozen RunNormContext and compiled obligations
+- canonical task and baseline RunInputs construction
+- proof-owned evidence admission contracts
+- controlled proof reevaluation capability
+- shared Proof Kernel evaluation
+- ledger preview construction
+- bounded evidence readers and physical containment checks
 
-When admission history exists or current admission selection is requested:
+Do not create another admission model, evidence model, RunInputs model, obligation compiler, proof evaluator, ledger builder, snapshot system, storage layer, or transaction framework.
 
-- require a workspace root or an explicitly captured current workspace revision
-- fail closed when neither is available
-- compare the captured revision with the final checkpoint and final observation
-- keep old runs without admission history backward compatible
+The Supervisor must not depend directly on a project-development compatibility adapter. When a neutral shared primitive is missing, extract the smallest shared capability from the existing implementation while preserving compatibility behavior.
 
-Restoration, refresh, status, mutation finalization, and direct projector usage must follow the same rule.
+## Internal Control
 
-## Publication Confirmation
+Add one exact no-argument internal command:
 
-Keep complete staging and the pre-publication canonical source check.
+/np preview
 
-After publication begins, perform a final confirmation that:
+The command must:
 
-- the workspace still matches the expected revision
-- the canonical durable source still has the expected source identity
-- the published record is replay-valid
-- the published record is selected as the current admission
-- no different record claims the same current source
+- require an active configured run
+- require exact current session ownership
+- perform no durable mutation
+- execute no verification command
+- create no checkpoint, Gate, observation, claim, or admission
+- use a fresh canonical durable projection
+- capture the actual current workspace revision
+- select exactly one current admission
+- return a bounded terminal result
 
-A published record that is merely valid history is not sufficient for reporting the operation as stored.
+The command is read-only and must not use the run-mutation finalizer or alter ordinary status state.
 
-Any failure after publication begins, including missing, partial, unreadable, mismatched, stale, or non-current publication state, must return the existing unknown-write result.
+## Proof-Owned Input Gate
 
-The command handler and mutation finalizer must then mark durable state invalid, block later mutations, and keep only status and controlled exit available.
+Before proof evaluation, require all of the following:
 
-Do not delete an uncertain published directory automatically.
+- current canonical admission exists
+- admission source matches the fresh canonical source
+- current workspace matches the admission-confirmed revision
+- immutable run identity matches
+- source replay succeeds
+- eligibility is eligible
+- shared admission audit passed
+- admission decision is fully admitted
+- admitted pointer set is non-empty
+- evidence target plan matches the frozen RunNormContext
+- compiled obligations and task identity match the active run
 
-## Historical Run Binding
+Partial, rejected, ineligible, absent, stale, ambiguous, or invalid admission state must return a blocked preview without invoking the Proof Kernel.
 
-Historical records may refer to earlier claims, checkpoints, Gates, observations, verification records, workspace revisions, and source identities.
+Supervisor process records must never be treated as proof evidence.
 
-Every historical record must still match the current run immutable identity:
+## Proof-Owned Evidence Projection
 
+Create one neutral proof-owned projection from the current Supervisor admission.
+
+Each projected evidence item may contain only:
+
+- target evidence identity
+- normalized contained path
+- authority
+- declared byte size
+- canonical hash strategy
+- canonical hash value
+- source candidate identity
+- admission pointer identity
+- source admission identity
+
+Every projected target must:
+
+- exist in the frozen required evidence set
+- meet the required obligation authority
+- have exactly one admitted source
+- have a physically contained path
+- have complete bounded size and hash metadata
+- match the canonical admission result
+
+Reject duplicate targets, conflicting sources, unknown targets, authority mismatch, missing metadata, invalid paths, and any candidate not present in the admitted result.
+
+CompletionClaim, completion candidate, checkpoint, Gate, FinalCandidateObservation, active binding, eligibility, attempt, result, audit, and preview metadata must never become evidence items.
+
+Do not include raw file content, command output bodies, diff bodies, callbacks, handles, or absolute paths in the projection contract.
+
+## Immutable RunInputs
+
+Reuse the canonical baseline RunInputs builder used by the existing Proof Kernel path.
+
+Build integrated RunInputs by copying the baseline and adding only the proof-owned projected evidence map.
+
+Required behavior:
+
+- baseline RunInputs remains unchanged
+- integrated RunInputs preserves run identity, task text, mutation policy, and all existing evidence
+- projected evidence uses present true and contentLoaded false
+- no input object, evidence object, obligation document, manifest, or admission record is mutated
+- all returned projection structures are deeply immutable
+- identical canonical input produces identical projection identity and bytes
+
+Do not expose complete RunInputs through terminal output.
+
+## Evidence Reading
+
+Use an evidence reader restricted to the admitted projected pointers.
+
+Before returning evidence content to the Proof Kernel, confirm:
+
+- physical containment
+- regular file type
+- byte-size bound
+- exact recorded byte size
+- exact canonical hash
+- unchanged admitted pointer identity
+
+A missing, replaced, resized, rehashed, uncontained, or unreadable source must block the preview.
+
+Do not permit arbitrary path reads or fallback file discovery.
+
+## In-Memory Proof Preview
+
+Reuse the existing shared proof reevaluation capability rather than duplicating proof semantics.
+
+For a valid input:
+
+- evaluate the unchanged baseline RunInputs
+- evaluate the integrated immutable RunInputs
+- build baseline and integrated ledger previews in memory
+- calculate the bounded proof delta
+- audit the preview result
+- write nothing to durable storage
+
+The Proof Kernel remains the only authority for obligation and verdict evaluation.
+
+The preview must not claim that an obligation is durably closed.
+
+## Freshness After Evaluation
+
+After proof evaluation and before returning an evaluated result:
+
+- recapture the current workspace revision
+- rebuild the canonical durable projection
+- require the same current admission source identity
+- require the same attempt, result, and audit identities
+- require the same frozen norm context and compiled obligations
+- require the workspace revision to remain unchanged
+
+If any value changes during evaluation, discard the evaluated result and return a stale or blocked preview.
+
+Do not retry or automatically reevaluate.
+
+## Bounded Preview Contract
+
+Return only bounded summary fields such as:
+
+- preview identity
+- preview status
 - run identity
-- manifest hash
-- norm-context identity
-- profile selector
-- profile source identity and fingerprint
-- active allowed command identities
-- active required final command identities
-- frozen evidence target plan
+- admission source identity
+- admission attempt identity
+- projected and blocked evidence counts
+- baseline verdict status
+- integrated verdict status
+- newly satisfied obligation identities
+- still-open obligation identities
+- regressed obligation identities
+- preview audit status
+- proof artifacts written as false
+- finalization allowed as false
 
-A replay-valid record from another immutable run context must be rejected rather than counted as history.
+Sort and bound every identity list.
 
-Current record selection must remain based on exact current source identity and captured workspace revision.
+Do not expose:
 
-## Contract Cleanup
+- raw evidence content
+- stdout or stderr content
+- complete paths
+- complete hashes
+- complete RunInputs
+- complete verdict objects
+- complete ledger objects
+- unrestricted diagnostics
 
-Make workspace requirements explicit in the relevant projector, restore, refresh, and admission interfaces.
+The preview identity must be derived from canonical semantic input and must not depend on operation time.
 
-Remove optionality or fallback behavior where production correctness requires a real workspace observation.
+## Failure Semantics
 
-Keep one canonical source replay implementation and one shared admission decision implementation.
+Distinguish at least:
 
-Do not create another snapshot system, transaction framework, admission engine, storage abstraction, lifecycle controller, or proof model.
+- not configured
+- ownership missing or mismatched
+- durable state invalid
+- current admission absent
+- admission not eligible
+- admission not fully admitted
+- admission audit invalid
+- projection invalid
+- evidence source invalid
+- proof evaluation failed
+- preview became stale
+
+Every failure must preserve:
+
+- proof artifacts written as false
+- finalization allowed as false
+- durable state unchanged
+- RunInputs unchanged
+
+A read-only preview failure must not quarantine the run unless the canonical durable projection itself is invalid.
 
 ## Tests
 
 Add focused deterministic tests for:
 
-- admission history with no workspace observation cannot select a current record
-- restore with admission history requires a real workspace root
-- explicitly captured workspace revision is accepted
-- checkpoint revision is never used as a current workspace fallback
-- publication followed by workspace change returns unknown write
-- publication followed by durable source change returns unknown write
-- publication followed by current-record selection failure returns unknown write
-- post-publication missing, partial, or invalid record returns unknown write
-- unknown write marks durable state invalid and blocks later mutations
-- uncertain publication is not automatically deleted
-- historical record with a different manifest is rejected
-- historical record with a different norm context is rejected
-- historical record with a different profile binding is rejected
-- historical record with a different command binding is rejected
-- historical record with a different evidence target plan is rejected
-- valid stale and ineligible history remains accepted
-- identical current admission is still reused
-- status reports only the exact current admission
-- old runs without admission history remain valid
-- no RunInputs mutation
-- no proof evaluation
-- no verdict, ledger, publication artifact, enforcement, retry, polling, or background work
+- exact command parsing and no-argument enforcement
+- active configuration and ownership
+- read-only execution
+- absent current admission
+- ineligible, rejected, partial, and invalid admission
+- empty admitted pointer set
+- exact current source and workspace binding
+- immutable run identity and target-plan binding
+- deterministic proof-owned projection
+- unknown and duplicate target rejection
+- authority mismatch rejection
+- path containment
+- byte-size and hash validation
+- process records never becoming evidence
+- raw content exclusion from contracts and output
+- baseline RunInputs remaining unchanged
+- deeply immutable integrated RunInputs
+- identical input producing identical identities
+- blocked paths invoking no proof evaluation
+- valid preview invoking baseline and integrated evaluation only
+- reuse of the shared Proof Kernel and ledger preview builders
+- workspace change during evaluation
+- durable source change during evaluation
+- admission change during evaluation
+- bounded and sorted output
+- no durable record creation
+- no verdict, ledger, final proof, publication, enforcement, retry, polling, or background execution
+- compatibility behavior remaining unchanged
 
-Preserve existing Supervisor, ownership, CompletionClaim, checkpoint, verification, Gate, final observation, repair-control, compatibility, benchmark, admission replay, and evidence target behavior.
-
-## Scope Boundary
-
-Do not add:
-
-- immutable RunInputs projection
-- proof preview
-- Proof Kernel execution
-- obligation closure
-- verdict or ledger writing
-- final proof summary
-- artifact publication
-- enforcement
-- stable external commands
+Preserve all existing Supervisor admission, completion, checkpoint, verification, Gate, observation, repair-control, benchmark, compatibility, and proof-authority behavior.
 
 ## Local Completion Gate
 
 The task is incomplete until all required local checks pass on the final working tree.
 
-Run focused tests during development, then run:
+Run focused tests during development, followed by:
 
 - typecheck
 - standard complete test suite
@@ -133,7 +275,7 @@ Run focused tests during development, then run:
 - contract and documentation guards
 - architecture and dependency checks
 - diff checks
-- duplicate foundation scans
+- duplicate implementation scans
 - hidden input and output scans
 - proof writer scans
 - RunInputs mutation scans
@@ -146,16 +288,16 @@ If any check fails:
 - do not commit
 - do not push
 - fix the actual cause
-- rerun the failing checks
+- rerun the failed checks
 - rerun the complete local gate
 
 Do not weaken assertions, remove valid tests, bypass fail-closed behavior, or use a reduced test command.
 
-After every local check passes, review the final diff, commit, push, and confirm:
+After every local check passes, review the complete diff, commit, push, and confirm:
 
 - the working tree is clean
 - HEAD matches the pushed branch
 - no generated or benchmark residue remains
-- unrelated existing stash entries remain untouched
+- unrelated stash entries remain untouched
 
 Do not inspect, poll, wait for, or judge remote continuous integration. State that remote continuous integration was not checked and will be verified separately by the operator.

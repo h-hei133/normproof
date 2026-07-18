@@ -276,6 +276,77 @@ describe("Supervisor evidence admission", () => {
     expect(reordered.output).toEqual(output.output);
   });
 
+  it("keeps multi-command candidates non-file-backed without one canonical aggregate leaf", () => {
+    const base = source();
+    const firstBase = aggregateRecord();
+    const leafHash = createHash("sha256").update("proof leaf").digest("hex");
+    const first = {
+      ...firstBase,
+      meta: {
+        ...firstBase.meta,
+        commandPointer: "verification/required_check/record_aggregate/command.txt",
+        exitCodePointer: "verification/required_check/record_aggregate/exit-code.txt",
+        commandHash: leafHash,
+        exitCodeHash: leafHash,
+        commandByteSize: 8,
+        exitCodeByteSize: 1
+      }
+    } as const;
+    const second = {
+      ...first,
+      packet: {
+        ...first.packet,
+        commandId: "second_check",
+        stdoutPointer: "verification/second_check/record_second/stdout.txt",
+        stderrPointer: "verification/second_check/record_second/stderr.txt"
+      },
+      meta: {
+        ...first.meta,
+        recordId: "record_second",
+        commandId: "second_check",
+        resultPath: "verification/second_check/record_second/result.json",
+        stdoutPointer: "verification/second_check/record_second/stdout.txt",
+        stderrPointer: "verification/second_check/record_second/stderr.txt",
+        commandPointer: "verification/second_check/record_second/command.txt",
+        exitCodePointer: "verification/second_check/record_second/exit-code.txt"
+      },
+      resultPath: "verification/second_check/record_second/result.json",
+      metaPath: "verification/second_check/record_second/meta.json"
+    } as const;
+    const output = buildSupervisorAdmission(source({
+      activeRunBinding: {
+        ...base.activeRunBinding,
+        allowedCommandIds: ["required_check", "second_check"],
+        requiredFinalCommandIds: ["required_check", "second_check"]
+      },
+      evidenceTargetPlan: {
+        ...base.evidenceTargetPlan,
+        requiredFinalCommandIds: ["required_check", "second_check"],
+        commandMappings: [
+          { commandId: "required_check", argv: ["npm", "test"] },
+          { commandId: "second_check", argv: ["npm", "run", "typecheck"] }
+        ]
+      },
+      finalGate: {
+        gateId: "gate_a",
+        decisionId: "decision_a",
+        checkpointId: "checkpoint_final",
+        status: "continue_allowed",
+        selectedVerificationRecordIds: ["record_aggregate", "record_second"]
+      },
+      finalVerificationRecords: [first as never, second as never]
+    }));
+
+    expect(output.output.attempt.candidates).toHaveLength(3);
+    expect(output.output.attempt.candidates).toEqual(
+      output.output.attempt.candidates.map((candidate) => ({
+        ...candidate,
+        normalizedPath: null,
+        sourceKind: "command"
+      }))
+    );
+  });
+
   it("reuses identical durable bytes and rejects a partial store", async () => {
     const runRoot = await mkdtemp(join(tmpdir(), "supervisor-admission-"));
     try {

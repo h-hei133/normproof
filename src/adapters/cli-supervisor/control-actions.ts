@@ -61,6 +61,11 @@ import {
   executeSupervisorAdmission,
   type SupervisorAdmissionExecutionResult
 } from "./supervisor-admission/execution.js";
+import {
+  executeSupervisorProofPreview,
+  type SupervisorProofPreviewResult
+} from "./proof-preview/execution.js";
+import type { TaskManifest } from "../../manifest/task-manifest.js";
 
 export type VerificationConfig = {
   allowlist: VerificationAllowlist;
@@ -71,6 +76,7 @@ export type ControlActionOptions = {
   workspaceRoot?: string;
   runRoot?: string;
   taskManifestHash?: string;
+  taskManifest?: TaskManifest;
   manifestPath?: string;
   runNormContext?: Readonly<RunNormContext>;
   profileResourceRoot?: string;
@@ -98,6 +104,7 @@ type ManualRepairControlActionResult = {
 
 export type ControlActionResult =
   | { operation: "status"; output: "completed" }
+  | { operation: "preview"; output: "completed"; result: SupervisorProofPreviewResult }
   | ({ operation: "checkpoint" } & (
       | { output: "completed"; result: CreateStoredCheckpointResult }
       | { output: "missing" }
@@ -166,6 +173,16 @@ export async function executeControlAction(
   switch (operation.kind) {
     case "status":
       return { operation: "status", output: "completed" };
+    case "preview": {
+      const result = await executeSupervisorProofPreview({
+        session,
+        ownership: options.deliveryOwnership ?? null,
+        taskManifest: options.taskManifest,
+        taskManifestHash: options.taskManifestHash,
+        runNormContext: options.runNormContext
+      });
+      return { operation: "preview", output: "completed", result };
+    }
     case "exit":
       return { operation: "exit", output: "completed" };
     case "observe_final": {

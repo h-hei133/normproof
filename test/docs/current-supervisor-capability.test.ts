@@ -23,7 +23,7 @@ async function documents() {
 }
 
 describe("current Supervisor capability consistency", () => {
-  it("keeps implemented final observation separate from unavailable proof work", async () => {
+  it("keeps implemented final observation and preview separate from unavailable proof publication", async () => {
     const docs = await documents();
     for (const text of [
       docs.readme,
@@ -56,9 +56,31 @@ describe("current Supervisor capability consistency", () => {
     expect(docs.runbook).not.toMatch(
       /A Supervisor admission command\s+(?:is|remains)\s+not implemented/i
     );
+    expect(docs.readme).toContain("content pointers bind exact command, exit-code, and output evidence leaves");
+    for (const text of [
+      docs.readme,
+      docs.structure,
+      docs.systemMap,
+      docs.product,
+      docs.supervisor,
+      docs.checkpoint,
+      docs.protocol,
+      docs.plan,
+      docs.runbook
+    ]) {
+      expect(text).toContain("The exact internal `/np preview` command is implemented");
+      expect(text).toContain("current replay-validated fully admitted Supervisor admission");
+      expect(text).toContain("immutable `RunInputs`");
+      expect(text).toContain("writes no proof artifact");
+      expect(text).toContain("grants no finalization authority");
+      expect(text).toContain("one canonical file-backed source per target");
+      expect(text).toContain("Only canonical durable corruption marks the session invalid");
+      expect(text).toContain("Proof publication and final proof artifacts remain outside the Supervisor");
+      expect(text).not.toMatch(/proof preview[^.]*(?:not implemented|outside the Supervisor|outside this capability)/i);
+    }
   });
 
-  it("distinguishes the shared admission core from unavailable Supervisor proof work", async () => {
+  it("distinguishes the shared admission core from implemented Supervisor preview work", async () => {
     const docs = await documents();
     for (const text of [docs.index, docs.capabilities, docs.systemMap, docs.supervisor, docs.runbook]) {
       expect(text).toMatch(/host-neutral\s+evidence admission capability\s+is\s+implemented/i);
@@ -73,7 +95,8 @@ describe("current Supervisor capability consistency", () => {
     const supervisorSources = await Promise.all([
       "src/adapters/cli-supervisor/session.ts",
       "src/adapters/cli-supervisor/supervisor.ts",
-      "src/adapters/cli-supervisor/command-handler.ts"
+      "src/adapters/cli-supervisor/command-handler.ts",
+      "src/adapters/cli-supervisor/proof-preview/execution.ts"
     ].map((path) => readFile(path, "utf8")));
     for (const source of supervisorSources) {
       expect(source).not.toContain("project-development-feedback");
