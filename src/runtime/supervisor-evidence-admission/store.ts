@@ -156,6 +156,17 @@ export type LoadSupervisorAdmissionRecordsResult =
 export async function loadSupervisorAdmissionRecords(
   runRoot: string,
   expectedRunId: string,
+  expectedSource?: Pick<
+    SupervisorAdmissionSource,
+    | "runId"
+    | "manifestHash"
+    | "normContextIdentity"
+    | "profileSelector"
+    | "profileSourceIdentity"
+    | "profileSourceFingerprint"
+    | "activeRunBinding"
+    | "evidenceTargetPlan"
+  >,
   ignoredPendingRecordId?: string
 ): Promise<LoadSupervisorAdmissionRecordsResult> {
   const directory = root(runRoot);
@@ -173,20 +184,36 @@ export async function loadSupervisorAdmissionRecords(
   const visibleEntries = entries.filter((entry) =>
     !(entry.isDirectory() && entry.name === ignoredPendingName)
   );
-  if (visibleEntries.length > MAX_RECORDS || visibleEntries.some((entry) => !entry.isDirectory())) {
+  if (visibleEntries.some((entry) => !entry.isDirectory())) {
     return failed("supervisor_admission_ambiguous", "Supervisor admission store contains an invalid record set");
+  }
+  if (visibleEntries.some((entry) => !/^supervisor_admission_[a-f0-9]{64}$/.test(entry.name))) {
+    return failed("supervisor_admission_ambiguous", "Supervisor admission store contains an invalid record directory");
+  }
+  if (visibleEntries.length > 0 && expectedSource === undefined) {
+    return failed("supervisor_admission_run_mismatch", "Supervisor admission immutable run binding is required");
   }
   const records: SupervisorAdmissionRecord[] = [];
   for (const entry of [...visibleEntries].sort((left, right) => left.name.localeCompare(right.name))) {
-    if (!/^supervisor_admission_[a-f0-9]{64}$/.test(entry.name)) {
-      return failed("supervisor_admission_ambiguous", "Supervisor admission store contains an invalid record directory");
-    }
     const loaded = await loadRecord(runRoot, entry.name);
     if (loaded.status !== "ok") return loaded;
-    if (loaded.record.binding.runId !== expectedRunId) {
-      return failed("supervisor_admission_run_mismatch", "Supervisor admission record belongs to another run");
+    if (loaded.record.binding.runId !== expectedRunId
+        || loaded.record.source.runId !== expectedSource!.runId
+        || loaded.record.source.manifestHash !== expectedSource!.manifestHash
+        || loaded.record.source.normContextIdentity !== expectedSource!.normContextIdentity
+        || loaded.record.source.profileSelector !== expectedSource!.profileSelector
+        || loaded.record.source.profileSourceIdentity !== expectedSource!.profileSourceIdentity
+        || loaded.record.source.profileSourceFingerprint !== expectedSource!.profileSourceFingerprint
+        || JSON.stringify(loaded.record.source.activeRunBinding)
+          !== JSON.stringify(expectedSource!.activeRunBinding)
+        || loaded.record.source.evidenceTargetPlan.fingerprint
+          !== expectedSource!.evidenceTargetPlan.fingerprint) {
+      return failed("supervisor_admission_run_mismatch", "Supervisor admission record does not match the immutable run binding");
     }
     records.push(loaded.record);
+  }
+  if (records.length > MAX_RECORDS) {
+    return failed("supervisor_admission_ambiguous", "Supervisor admission store contains an invalid record set");
   }
   return { status: "ok", records };
 }

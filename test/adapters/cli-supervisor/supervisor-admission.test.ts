@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { observeFinalCandidate } from "../../../src/runtime/final-candidate-observation/index.js";
 import { executeSupervisorAdmission } from "../../../src/adapters/cli-supervisor/supervisor-admission/execution.js";
 import { createActiveRunBinding } from "../../../src/adapters/cli-supervisor/session-lifecycle/active-run-binding/index.js";
@@ -6,6 +6,7 @@ import { createSession } from "../../../src/adapters/cli-supervisor/session.js";
 import { createFinalObservationFixture } from "../../runtime/final-candidate-observation/fixture.js";
 import { loadSupervisorAdmissionRecords } from "../../../src/runtime/supervisor-evidence-admission/store.js";
 import { storeSupervisorAdmissionRecord } from "../../../src/runtime/supervisor-evidence-admission/store.js";
+import * as admissionStore from "../../../src/runtime/supervisor-evidence-admission/store.js";
 import {
   replaySupervisorAdmission,
   type SupervisorAdmissionSource
@@ -83,7 +84,11 @@ describe("Supervisor admission control", () => {
       mutationPerformed: false
     });
     const first = await executeSupervisorAdmission({ session, ownership });
-    const loaded = await loadSupervisorAdmissionRecords(fixture.input.runRoot, runId);
+    const loaded = await loadSupervisorAdmissionRecords(
+      fixture.input.runRoot,
+      runId,
+      projectedSource.value
+    );
     expect(loaded.status).toBe("ok");
     if (loaded.status === "ok") expect(loaded.records[0]!.eligibility.reasonIds).toEqual([]);
     const second = await executeSupervisorAdmission({ session, ownership });
@@ -159,6 +164,84 @@ describe("Supervisor admission control", () => {
       status: "failed",
       reason: "supervisor_admission_workspace_unavailable"
     });
+  }, 45_000);
+
+  it("requires a workspace observation when canonical admission source construction is requested", async () => {
+    const runId = "run_supervisor_admission_source_workspace";
+    const fixture = await createFinalObservationFixture(runId);
+    expect(await observeFinalCandidate(fixture.input)).toMatchObject({ status: "stored" });
+    const activeRunBinding = createActiveRunBinding({
+      runId,
+      manifestHash: fixture.input.manifestHash,
+      normContext: fixture.input.expectedNormContext
+    });
+    expect(await buildDurableProcessProjection({
+      runRoot: fixture.input.runRoot,
+      runId,
+      durableStateRestored: true,
+      activeRunBinding,
+      profileResourceRoot: fixture.input.profileResourceRoot,
+      onCanonicalAdmissionSource: () => undefined
+    })).toMatchObject({
+      status: "failed",
+      reason: "supervisor_admission_workspace_unavailable"
+    });
+  }, 45_000);
+
+  it("keeps an old projection valid without history or canonical admission source construction", async () => {
+    const runId = "run_supervisor_admission_legacy_projection";
+    const fixture = await createFinalObservationFixture(runId);
+    expect(await buildDurableProcessProjection({
+      runRoot: fixture.input.runRoot,
+      runId,
+      durableStateRestored: true,
+      activeRunBinding: createActiveRunBinding({
+        runId,
+        manifestHash: fixture.input.manifestHash,
+        normContext: fixture.input.expectedNormContext
+      }),
+      profileResourceRoot: fixture.input.profileResourceRoot
+    })).toMatchObject({ status: "ok" });
+  }, 45_000);
+
+  it("reports unknown publication as a possible durable mutation", async () => {
+    const runId = "run_supervisor_admission_unknown_mutation";
+    const fixture = await createFinalObservationFixture(runId);
+    const session = createSession({
+      sessionId: "session_supervisor_admission_unknown_mutation",
+      runId,
+      agentCommand: ["agent"],
+      workspaceRoot: fixture.workspace,
+      runRoot: fixture.input.runRoot,
+      activeRunBinding: createActiveRunBinding({
+        runId,
+        manifestHash: fixture.input.manifestHash,
+        normContext: fixture.input.expectedNormContext
+      }),
+      profileResourceRoot: fixture.input.profileResourceRoot
+    });
+    const stored = vi.spyOn(admissionStore, "storeSupervisorAdmissionRecord").mockResolvedValue({
+      status: "failed",
+      reason: "supervisor_admission_write_unknown",
+      message: "publication outcome is unknown"
+    });
+    try {
+      expect(await executeSupervisorAdmission({
+        session,
+        ownership: {
+          runId,
+          sessionId: session.sessionId,
+          leaseToken: "e".repeat(64),
+          childProcessId: process.pid
+        }
+      })).toMatchObject({
+        status: "failed",
+        reason: "supervisor_admission_write_unknown",
+        mutationPerformed: true
+      });
+    } finally {
+      stored.mockRestore();
+    }
   }, 45_000);
 
   it("requires exact current ownership before canonical admission work", async () => {
@@ -259,7 +342,11 @@ describe("Supervisor admission control", () => {
       }
     });
     expect(admitted).toMatchObject({ status: "stored", eligibility: "eligible" });
-    const records = await loadSupervisorAdmissionRecords(fixture.input.runRoot, runId);
+    const records = await loadSupervisorAdmissionRecords(
+      fixture.input.runRoot,
+      runId,
+      sourceHolder.value
+    );
     expect(records.status).toBe("ok");
     if (records.status === "ok") {
       expect(records.records).toHaveLength(2);

@@ -38,7 +38,7 @@ function failed(reason: string, message: string, status: "failed" | "blocked" = 
     admittedCount: 0,
     rejectedCount: 0,
     auditStatus: null,
-    mutationPerformed: false,
+    mutationPerformed: reason === "supervisor_admission_write_unknown",
     proofEvidence: false,
     proofTruth: false,
     finalizationAllowed: false

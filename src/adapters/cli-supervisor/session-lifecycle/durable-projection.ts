@@ -9,7 +9,10 @@ import {
 import { loadCheckpointRecordsOrdered } from "../../../runtime/checkpoint/checkpoint-store.js";
 import { captureWorkspaceRevision, revisionsEqual } from "../../../runtime/checkpoint/workspace-revision.js";
 import { relative } from "node:path";
-import type { RunNormContext } from "../../../runtime/run-norm-context/model.js";
+import {
+  fingerprintRunNormValue,
+  type RunNormContext
+} from "../../../runtime/run-norm-context/index.js";
 import {
   confirmRepairControlDurableSnapshot,
   observeRepairControlDurableSnapshot,
@@ -421,9 +424,35 @@ export async function buildDurableProcessProjection(input: {
   });
   if (finalObservation.status !== "ok") return failureAfterFingerprint(finalObservation);
 
+  const fallbackEvidenceTargetPlan = {
+    requiredEvidenceTargets: [],
+    obligationRequirements: [],
+    requiredFinalCommandIds: [...input.activeRunBinding.requiredFinalCommandIds].sort(),
+    commandMappings: []
+  };
+  const evidenceTargetPlan = normContext === null
+    ? {
+        ...fallbackEvidenceTargetPlan,
+        fingerprint: fingerprintRunNormValue(fallbackEvidenceTargetPlan)
+      }
+    : buildSupervisorEvidenceTargetPlan(normContext);
   const admissionRecords = await loadSupervisorAdmissionRecords(
     input.runRoot,
     input.runId,
+    {
+      runId: input.runId,
+      manifestHash: normContext?.manifestHash ?? input.activeRunBinding.manifestHash,
+      normContextIdentity: normContext?.normContextIdentity ?? input.activeRunBinding.normContextIdentity,
+      profileSelector: input.activeRunBinding.profileSelector,
+      profileSourceIdentity: input.activeRunBinding.profileSourceIdentity,
+      profileSourceFingerprint: input.activeRunBinding.profileSourceFingerprint,
+      activeRunBinding: {
+        ...input.activeRunBinding,
+        allowedCommandIds: [...input.activeRunBinding.allowedCommandIds].sort(),
+        requiredFinalCommandIds: [...input.activeRunBinding.requiredFinalCommandIds].sort()
+      },
+      evidenceTargetPlan
+    },
     input.ignoredAdmissionStagingRecordId
   );
   if (admissionRecords.status !== "ok") return failureAfterFingerprint(admissionRecords);
@@ -514,15 +543,7 @@ export async function buildDurableProcessProjection(input: {
       finalCheckpoint,
       finalGate,
       finalObservation: finalObservationRecord,
-      evidenceTargetPlan: normContext === null
-        ? {
-            requiredEvidenceTargets: [],
-            obligationRequirements: [],
-            requiredFinalCommandIds: [...input.activeRunBinding.requiredFinalCommandIds],
-            commandMappings: [],
-            fingerprint: "0".repeat(64)
-          }
-        : buildSupervisorEvidenceTargetPlan(normContext),
+      evidenceTargetPlan,
       finalVerificationRecords: selectedFinalVerification.flatMap((record) => record ? [record] : []),
       confirmedWorkspaceRevision,
       durableSourceFingerprint: supervisorAdmissionDurableSourceFingerprint(initialFingerprint.fingerprint)
@@ -530,7 +551,8 @@ export async function buildDurableProcessProjection(input: {
     if (admissionSource !== null) await input.onCanonicalAdmissionSource?.(admissionSource);
   }
 
-  if (admissionSource === null && admissionRecords.records.length > 0) {
+  if (admissionSource === null
+      && (admissionRecords.records.length > 0 || input.onCanonicalAdmissionSource !== undefined)) {
     return failureAfterFingerprint({
       status: "failed",
       reason: "supervisor_admission_workspace_unavailable",

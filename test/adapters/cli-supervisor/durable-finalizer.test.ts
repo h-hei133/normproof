@@ -1163,7 +1163,7 @@ describe("durable finalizer and mutation block", () => {
         admittedCount: 0,
         rejectedCount: 0,
         auditStatus: null,
-        mutationPerformed: false,
+        mutationPerformed: true,
         proofEvidence: false,
         proofTruth: false,
         finalizationAllowed: false

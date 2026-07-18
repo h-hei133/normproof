@@ -89,6 +89,10 @@ function storeInput(runRoot: string, built: ReturnType<typeof buildSupervisorAdm
   };
 }
 
+function loadRecords(runRoot: string, expectedSource: SupervisorAdmissionSource = source()) {
+  return loadSupervisorAdmissionRecords(runRoot, expectedSource.runId, expectedSource);
+}
+
 function aggregateRecord() {
   const hash = createHash("sha256").update("aggregate").digest("hex");
   const revision = { headSha: "abcdef1", dirtyDiffHash: "1234567890abcdef" };
@@ -311,12 +315,12 @@ describe("Supervisor evidence admission", () => {
       });
       expect(first).toMatchObject({ status: "ok", reused: false });
       expect(second).toMatchObject({ status: "ok", reused: true });
-      expect(await loadSupervisorAdmissionRecords(runRoot, "run_admission")).toMatchObject({
+      expect(await loadRecords(runRoot, built.source)).toMatchObject({
         status: "ok",
         records: [{ attempt: { attemptId: built.output.attempt.attemptId } }]
       });
       await rm(join(runRoot, "supervisor-evidence-admissions", replaySupervisorAdmission(built.source).recordId, "audit.json"));
-      expect(await loadSupervisorAdmissionRecords(runRoot, "run_admission")).toMatchObject({
+      expect(await loadRecords(runRoot, built.source)).toMatchObject({
         status: "failed",
         reason: "supervisor_admission_partial"
       });
@@ -364,7 +368,7 @@ describe("Supervisor evidence admission", () => {
         `supervisor_admission_${"f".repeat(64)}`
       );
       await cp(original, duplicate, { recursive: true });
-      expect(await loadSupervisorAdmissionRecords(runRoot, "run_admission")).toMatchObject({
+      expect(await loadRecords(runRoot, built.source)).toMatchObject({
         status: "failed",
         reason: "supervisor_admission_invalid"
       });
@@ -409,7 +413,7 @@ describe("Supervisor evidence admission", () => {
         join(runRoot, "supervisor-evidence-admissions", replaySupervisorAdmission(built.source).recordId, "audit.json"),
         " ".repeat(1_048_576)
       );
-      expect(await loadSupervisorAdmissionRecords(runRoot, "run_admission")).toMatchObject({
+      expect(await loadRecords(runRoot, built.source)).toMatchObject({
         status: "failed",
         reason: "supervisor_admission_invalid"
       });
@@ -426,7 +430,7 @@ describe("Supervisor evidence admission", () => {
         "supervisor-evidence-admissions",
         `.supervisor_admission_${"a".repeat(64)}.pending`
       ), { recursive: true });
-      expect(await loadSupervisorAdmissionRecords(runRoot, "run_admission")).toMatchObject({
+      expect(await loadRecords(runRoot)).toMatchObject({
         status: "failed",
         reason: "supervisor_admission_ambiguous"
       });
@@ -552,14 +556,20 @@ describe("Supervisor evidence admission", () => {
   it("selects only the exact current source while preserving replayable history", async () => {
     const runRoot = await mkdtemp(join(tmpdir(), "supervisor-admission-history-"));
     try {
-      const oldBuilt = buildSupervisorAdmission(source({ profileSourceConfirmed: false }));
+      const oldBuilt = buildSupervisorAdmission(source({
+        profileSourceConfirmed: false,
+        confirmedWorkspaceRevision: {
+          headSha: "7654321",
+          dirtyDiffHash: "fedcba0987654321"
+        }
+      }));
       const currentBuilt = buildSupervisorAdmission(source());
       expect(await storeSupervisorAdmissionRecord(storeInput(runRoot, oldBuilt))).toMatchObject({ status: "ok" });
-      expect(await loadSupervisorAdmissionRecords(runRoot, "run_admission")).toMatchObject({
+      expect(await loadRecords(runRoot, currentBuilt.source)).toMatchObject({
         status: "ok",
         records: [{ source: { sourceId: oldBuilt.source.sourceId } }]
       });
-      const historical = await loadSupervisorAdmissionRecords(runRoot, "run_admission");
+      const historical = await loadRecords(runRoot, currentBuilt.source);
       if (historical.status !== "ok") throw new Error(historical.message);
       expect(selectCurrentSupervisorAdmission(historical.records, currentBuilt.source)).toEqual({
         status: "ok",
@@ -567,12 +577,48 @@ describe("Supervisor evidence admission", () => {
         historicalRecordCount: 1
       });
       expect(await storeSupervisorAdmissionRecord(storeInput(runRoot, currentBuilt))).toMatchObject({ status: "ok" });
-      const loaded = await loadSupervisorAdmissionRecords(runRoot, "run_admission");
+      const loaded = await loadRecords(runRoot, currentBuilt.source);
       if (loaded.status !== "ok") throw new Error(loaded.message);
       expect(selectCurrentSupervisorAdmission([...loaded.records].reverse(), currentBuilt.source)).toMatchObject({
         status: "ok",
         record: { source: { sourceId: currentBuilt.source.sourceId } },
         historicalRecordCount: 1
+      });
+    } finally {
+      await rm(runRoot, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ["manifest", (current: SupervisorAdmissionSource) => source({ manifestHash: "1".repeat(64) })],
+    ["norm context", (current: SupervisorAdmissionSource) => source({ normContextIdentity: "2".repeat(64) })],
+    ["profile selector", (current: SupervisorAdmissionSource) => source({ profileSelector: "other_profile" })],
+    ["profile source identity", (current: SupervisorAdmissionSource) => source({ profileSourceIdentity: "other_source" })],
+    ["profile source fingerprint", (current: SupervisorAdmissionSource) => source({ profileSourceFingerprint: "3".repeat(64) })],
+    ["allowed commands", (current: SupervisorAdmissionSource) => source({
+      activeRunBinding: { ...current.activeRunBinding, allowedCommandIds: ["other_check"] }
+    })],
+    ["required final commands", (current: SupervisorAdmissionSource) => source({
+      activeRunBinding: { ...current.activeRunBinding, requiredFinalCommandIds: ["other_check"] }
+    })],
+    ["evidence target plan", (current: SupervisorAdmissionSource) => source({
+      evidenceTargetPlan: {
+        ...current.evidenceTargetPlan,
+        requiredEvidenceTargets: [
+          ...current.evidenceTargetPlan.requiredEvidenceTargets,
+          { evidenceId: "other_evidence", requiredAuthority: "A0" }
+        ]
+      }
+    })]
+  ])("rejects historical admission with different %s", async (_name, historicalSource) => {
+    const runRoot = await mkdtemp(join(tmpdir(), "supervisor-admission-immutable-"));
+    try {
+      const current = source();
+      const historical = buildSupervisorAdmission(historicalSource(current));
+      expect(await storeSupervisorAdmissionRecord(storeInput(runRoot, historical))).toMatchObject({ status: "ok" });
+      expect(await loadSupervisorAdmissionRecords(runRoot, current.runId, current)).toMatchObject({
+        status: "failed",
+        reason: "supervisor_admission_run_mismatch"
       });
     } finally {
       await rm(runRoot, { recursive: true, force: true });
@@ -591,7 +637,7 @@ describe("Supervisor evidence admission", () => {
           message: "changed"
         })
       })).toMatchObject({ status: "failed", reason: "supervisor_admission_source_changed" });
-      expect(await loadSupervisorAdmissionRecords(runRoot, "run_admission")).toEqual({
+      expect(await loadRecords(runRoot, built.source)).toEqual({
         status: "ok",
         records: []
       });
@@ -612,7 +658,7 @@ describe("Supervisor evidence admission", () => {
           message: "changed after publication"
         })
       })).toMatchObject({ status: "failed", reason: "supervisor_admission_write_unknown" });
-      const loaded = await loadSupervisorAdmissionRecords(runRoot, "run_admission");
+      const loaded = await loadRecords(runRoot, built.source);
       expect(loaded).toMatchObject({
         status: "ok",
         records: [{ recordId: replaySupervisorAdmission(built.source).recordId }]
