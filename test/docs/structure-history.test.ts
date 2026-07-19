@@ -8,6 +8,7 @@ describe("structure documentation", () => {
     expect(structure).toContain("docs/archive/implementation-history/structure/");
     expect(structure).not.toContain("## Preserved structure history");
     for (const entry of [
+      "`src/core`: 9",
       "`src/contracts/proof/project-development-feedback`: 9",
       "`src/runtime/agent-delivery`: 9",
       "`src/runtime/repair-control`: 15",

@@ -8,6 +8,7 @@ const EXPECTED_SRC_DIRS = ["adapters", "contracts", "core", "engine", "legacy", 
 const EXPECTED_TEST_DIRS = ["adapters", "benchmark", "contracts", "core", "docs", "engine", "fixtures", "guard", "legacy", "manifest", "policy", "runtime", "utils"];
 const FLAT_DIRECTORY_EXCEPTIONS = {
   "src/contracts/proof/project-development-feedback": 9,
+  "src/core": 9,
   "src/runtime/agent-delivery": 9,
   "src/runtime/repair-control": 15
 } as const;
@@ -33,7 +34,7 @@ describe("current source layout", () => {
   });
 
   it("keeps grouped contract and engine directories stable", async () => {
-    expect(await directoryNames("src/contracts")).toEqual(["advisory", "artifacts", "base", "evaluation", "norm-sources", "proof", "sidecar", "v2"]);
+    expect(await directoryNames("src/contracts")).toEqual(["advisory", "artifacts", "base", "evaluation", "norm-sources", "proof", "proof-publication-candidate", "sidecar", "v2"]);
     expect(await directoryNames("src/engine")).toEqual(["advisory", "artifacts", "audit", "evaluation", "gates", "proof", "task"]);
     expect(await directoryNames("src/engine/proof")).toEqual(["closures"]);
     expect(await directoryNames("test/engine")).toEqual(["advisory", "artifacts", "audit", "evaluation", "gates", "proof", "task"]);

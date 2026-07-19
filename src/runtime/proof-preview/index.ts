@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type {
   EvidenceContentReader,
   RunInputs,
@@ -13,9 +12,18 @@ import type {
   EvaluateCompiledRunOptions,
   EvaluatedCompiledRun
 } from "../../engine/proof/norm-engine.js";
-import { buildCompiledEvidenceList } from "../../engine/proof/norm-engine.js";
 import type { TaskManifest } from "../../manifest/task-manifest.js";
 import { fingerprintRunNormValue } from "../run-norm-context/model.js";
+import {
+  canonicalJsonText,
+  canonicalJsonValue,
+  sha256CanonicalValue
+} from "../../core/canonical-json.js";
+import { deepFreeze } from "../../utils/deep-freeze.js";
+import {
+  auditIntegratedProofResult,
+  integratedLedgerOptions
+} from "../proof-result/index.js";
 
 const STABLE_PREVIEW_TIMESTAMP = "1970-01-01T00:00:00.000Z";
 const MAX_PREVIEW_IDENTITY_COUNT = 64;
@@ -95,36 +103,16 @@ export type ProofPreviewPairAudit = Readonly<{
   issueIds: readonly string[];
 }>;
 
-function canonicalValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonicalValue);
-  if (value !== null && typeof value === "object") {
-    const result: Record<string, unknown> = {};
-    for (const [key, item] of Object.entries(value).sort(([left], [right]) => left.localeCompare(right))) {
-      if (item !== undefined) result[key] = canonicalValue(item);
-    }
-    return result;
-  }
-  return value;
-}
-
 function canonicalBytes(value: unknown): string {
-  return JSON.stringify(canonicalValue(value)) ?? "undefined";
+  return canonicalJsonText(value);
 }
 
 function sha256(value: unknown): string {
-  return createHash("sha256").update(canonicalBytes(value)).digest("hex");
-}
-
-function deepFreeze<T>(value: T): T {
-  if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
-    for (const item of Object.values(value)) deepFreeze(item);
-    Object.freeze(value);
-  }
-  return value;
+  return sha256CanonicalValue(value);
 }
 
 function validatedSummary(pair: ProofPreviewPair): ValidatedProofPreviewSummary {
-  return deepFreeze(canonicalValue({
+  return deepFreeze(canonicalJsonValue({
     pairId: pair.pairId,
     baselineVerdictStatus: pair.baselineProof.verdict.status,
     integratedVerdictStatus: pair.integratedProof.verdict.status,
@@ -133,7 +121,7 @@ function validatedSummary(pair: ProofPreviewPair): ValidatedProofPreviewSummary 
 }
 
 export function buildProofPreviewTask(task: TaskManifest): Readonly<TaskManifest> {
-  return deepFreeze(canonicalValue(task) as TaskManifest);
+  return deepFreeze(canonicalJsonValue(task) as TaskManifest);
 }
 
 export function proofPreviewTaskFingerprint(task: TaskManifest, manifestHash: string): string {
@@ -249,96 +237,6 @@ function isProofPreviewPair(value: unknown): value is ProofPreviewPair {
     && isRecord(value.delta);
 }
 
-function compiledObligationIdentity(value: CompiledObligationDocument["obligations"][number]): unknown {
-  const {
-    status: _status,
-    reason: _reason,
-    evidenceRefs: _evidenceRefs,
-    proofGap: _proofGap,
-    proofGaps: _proofGaps,
-    claimBindings: _claimBindings,
-    ...identity
-  } = value;
-  return identity;
-}
-
-function compiledDocumentIdentity(value: CompiledObligationDocument): unknown {
-  const {
-    obligations: _obligations,
-    verificationCommandMatch: _verificationCommandMatch,
-    ...identity
-  } = value;
-  return identity;
-}
-
-function verdictObligationId(compiledId: string): string {
-  return compiledId === "verification_passed_if_required" ? "verification_passed" : compiledId;
-}
-
-function uniqueIdentities(values: readonly { id: string }[]): boolean {
-  return new Set(values.map(({ id }) => id)).size === values.length;
-}
-
-function proofMatchesCompiledInput(
-  proof: EvaluatedCompiledRun,
-  runInputs: RunInputs,
-  compiledInput: CompiledObligationDocument
-): { compiledMatches: boolean; verdictMatches: boolean; inputsMatch: boolean } {
-  const evaluated = proof.compiledObligations;
-  const expectedById = new Map(compiledInput.obligations.map((obligation) => [obligation.id, obligation]));
-  const evaluatedById = new Map(evaluated.obligations.map((obligation) => [obligation.id, obligation]));
-  const verdictById = new Map(proof.verdict.obligations.map((obligation) => [obligation.id, obligation]));
-  const expectedIds = [...expectedById.keys()].sort();
-  const evaluatedIds = [...evaluatedById.keys()].sort();
-  const verdictIds = [...expectedById.keys()].map(verdictObligationId).sort();
-  let compiledMatches = proof.verdict.runId === runInputs.runId
-    && sameValue(compiledDocumentIdentity(evaluated), compiledDocumentIdentity(compiledInput))
-    && uniqueIdentities(compiledInput.obligations)
-    && uniqueIdentities(evaluated.obligations)
-    && sameValue(evaluatedIds, expectedIds);
-  for (const [id, expected] of expectedById) {
-    const actual = evaluatedById.get(id);
-    if (actual === undefined
-        || !sameValue(compiledObligationIdentity(actual), compiledObligationIdentity(expected))) {
-      compiledMatches = false;
-    }
-  }
-  let verdictMatches = uniqueIdentities(proof.verdict.obligations)
-    && sameValue([...verdictById.keys()].sort(), verdictIds);
-  for (const evaluatedObligation of evaluated.obligations) {
-    const actual = verdictById.get(verdictObligationId(evaluatedObligation.id));
-    if (actual === undefined || !sameValue(actual, {
-      id: verdictObligationId(evaluatedObligation.id),
-      title: evaluatedObligation.title,
-      blocking: evaluatedObligation.severity === "blocking",
-      status: evaluatedObligation.status,
-      evidenceIds: evaluatedObligation.evidenceRefs,
-      reason: evaluatedObligation.reason
-    })) {
-      verdictMatches = false;
-    }
-  }
-  return {
-    compiledMatches,
-    verdictMatches,
-    inputsMatch: sameValue(proof.verdict.evidence, buildCompiledEvidenceList(runInputs))
-  };
-}
-
-function ledgerOptions(input: {
-  generatedAt: string;
-  runInputs: RunInputs;
-  proof: EvaluatedCompiledRun;
-  task: TaskManifest;
-}): BuildProofLedgerOptions {
-  return {
-    generatedAt: input.generatedAt,
-    taskManifest: input.task,
-    inputs: input.runInputs,
-    compiledObligations: input.proof.compiledObligations
-  };
-}
-
 function proofPreviewPairIdentity(input: {
   baselineRunInputsFingerprint: string;
   integratedRunInputsFingerprint: string;
@@ -412,24 +310,29 @@ async function auditProofPreviewPairUnsafe(
     issueIds.add("obligation_semantic_mismatch");
   }
 
-  const baselineProofAudit = proofMatchesCompiledInput(
-    pair.baselineProof,
-    input.baselineRunInputs,
-    input.compiledObligations
-  );
-  const integratedProofAudit = proofMatchesCompiledInput(
-    pair.integratedProof,
-    input.integratedRunInputs,
-    input.compiledObligations
-  );
-  if (!baselineProofAudit.compiledMatches || !integratedProofAudit.compiledMatches) {
-    issueIds.add("compiled_obligation_mismatch");
-  }
-  if (!baselineProofAudit.verdictMatches || !integratedProofAudit.verdictMatches) {
-    issueIds.add("verdict_obligation_mismatch");
-  }
-  if (!baselineProofAudit.inputsMatch || !integratedProofAudit.inputsMatch) {
-    issueIds.add("run_inputs_binding_mismatch");
+  const generatedAt = input.ledgerGeneratedAt ?? STABLE_PREVIEW_TIMESTAMP;
+  const [baselineProofAudit, integratedProofAudit] = await Promise.all([
+    auditIntegratedProofResult({
+      result: { proof: pair.baselineProof, ledger: pair.baselineLedgerPreview },
+      runInputs: input.baselineRunInputs,
+      compiledObligations: input.compiledObligations,
+      task: input.task,
+      reader: input.reader,
+      buildLedger: input.buildLedger,
+      ledgerGeneratedAt: generatedAt
+    }),
+    auditIntegratedProofResult({
+      result: { proof: pair.integratedProof, ledger: pair.integratedLedgerPreview },
+      runInputs: input.integratedRunInputs,
+      compiledObligations: input.compiledObligations,
+      task: input.task,
+      reader: input.reader,
+      buildLedger: input.buildLedger,
+      ledgerGeneratedAt: generatedAt
+    })
+  ]);
+  for (const issueId of [...baselineProofAudit.issueIds, ...integratedProofAudit.issueIds]) {
+    issueIds.add(issueId);
   }
 
   const expectedDelta = buildDelta(
@@ -518,7 +421,7 @@ export async function evaluateProofPreviewPair(
   const baselineLedgerPreview = await input.buildLedger(
     baselineProof.verdict,
     input.reader,
-    ledgerOptions({
+    integratedLedgerOptions({
       generatedAt,
       runInputs: input.baselineRunInputs,
       proof: baselineProof,
@@ -528,7 +431,7 @@ export async function evaluateProofPreviewPair(
   const integratedLedgerPreview = await input.buildLedger(
     integratedProof.verdict,
     input.reader,
-    ledgerOptions({
+    integratedLedgerOptions({
       generatedAt,
       runInputs: input.integratedRunInputs,
       proof: integratedProof,

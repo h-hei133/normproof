@@ -3,7 +3,7 @@ import type {
   EvidencePointer,
   RunInputs
 } from "../../contracts/base/types.js";
-import type { ProofPreviewProjection } from "../proof-preview/index.js";
+import type { ProofEvidenceProjection } from "../proof-evidence-projection/index.js";
 
 function clonePointer(pointer: EvidencePointer, immutable: boolean): EvidencePointer {
   const cloned = {
@@ -57,7 +57,7 @@ export function buildImmutableRunInputs(input: RunInputs): RunInputs {
 
 export function integrateImmutableRunInputs(
   baseline: RunInputs,
-  projection: ProofPreviewProjection
+  projection: ProofEvidenceProjection
 ): RunInputs {
   const evidences: EvidenceMap = { ...(baseline.evidences ?? {}) };
   for (const item of projection.items) {

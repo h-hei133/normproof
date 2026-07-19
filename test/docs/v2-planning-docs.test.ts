@@ -202,7 +202,7 @@ describe("v2 planning docs direction lock", () => {
       "compact Supervisor capability line includes bounded durable non-proof admission plus read-only in-memory proof evaluation and ledger preview"
     );
     expect(developmentPlan).toContain(
-      "Durable verdict, durable ledger, `FinalProofSummary`, proof publication, enforcement, and the stable public entry remain outside it"
+      "Durable verdict, durable ledger, durable `FinalProofSummary` publication, enforcement, and the stable public entry remain outside it"
     );
     expect(index).toContain("## Current implementation line");
     expect(index).toMatch(

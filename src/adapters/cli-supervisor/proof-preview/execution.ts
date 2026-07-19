@@ -1,21 +1,14 @@
 import { createHash } from "node:crypto";
-import { relative } from "node:path";
 import type { EvidenceContentReader, Verdict } from "../../../contracts/base/types.js";
 import type { AdmittedEvidencePointer } from "../../../contracts/proof/evidence-admission/types.js";
 import type { WorkspaceRevision } from "../../../contracts/v2/common.js";
 import type { DeliveryOwnershipState } from "../../../runtime/agent-delivery/index.js";
 import {
-  captureWorkspaceRevision,
   revisionsEqual
 } from "../../../runtime/checkpoint/workspace-revision.js";
 import {
-  buildSupervisorEvidenceTargetPlan,
-  replaySupervisorAdmission
+  buildSupervisorEvidenceTargetPlan
 } from "../../../runtime/supervisor-evidence-admission/index.js";
-import {
-  loadSupervisorAdmissionRecords,
-  selectCurrentSupervisorAdmission
-} from "../../../runtime/supervisor-evidence-admission/store.js";
 import type { RunNormContext } from "../../../runtime/run-norm-context/index.js";
 import { fingerprintRunNormValue } from "../../../runtime/run-norm-context/model.js";
 import {
@@ -33,10 +26,13 @@ import {
 import { buildProofPreviewProjection } from "../../../core/proof-preview/index.js";
 import type { TaskManifest } from "../../../manifest/task-manifest.js";
 import type { SupervisorSession } from "../session.js";
-import { buildDurableProcessProjection } from "../session-lifecycle/durable-projection.js";
 import { confirmControlOwnership } from "../session-lifecycle/live-ownership.js";
 import { createProofPreviewEvidenceReader } from "./evidence-reader.js";
 import { readCanonicalProofPreviewTask } from "./canonical-task.js";
+import {
+  canonicalDurableFailureRequiresQuarantine,
+  captureCurrentProofEvaluationState
+} from "../proof-evaluation/current-state.js";
 
 export type SupervisorProofPreviewFailureReason =
   | "not_configured"
@@ -134,14 +130,8 @@ const PROCESS_EVIDENCE_IDS = new Set([
   "proof_preview"
 ]);
 
-const TRANSIENT_DURABLE_FAILURE_REASONS = new Set([
-  "repair_control_snapshot_changed",
-  "supervisor_admission_workspace_changed",
-  "supervisor_admission_workspace_unavailable"
-]);
-
 export function proofPreviewDurableFailureRequiresQuarantine(reason: string): boolean {
-  return !TRANSIENT_DURABLE_FAILURE_REASONS.has(reason);
+  return canonicalDurableFailureRequiresQuarantine(reason);
 }
 
 function failed(input: {
@@ -204,104 +194,13 @@ export async function captureCurrentProofPreviewState(input: {
   taskManifestHash: string;
   runNormContext: Readonly<RunNormContext>;
 }): Promise<CaptureCurrentProofPreviewStateResult> {
-  const { session } = input;
-  if (session.workspaceRoot === null || session.runRoot === null
-      || session.activeRunBinding === null || session.profileResourceRoot === null) {
-    return {
-      status: "failed",
-      reason: "not_configured",
-      message: "active run is not configured",
-      canonicalDurableStateInvalid: false
-    };
-  }
-  const workspace = await captureWorkspaceRevision(session.workspaceRoot, {
-    ignoredPathPrefixes: [
-      relative(session.workspaceRoot, session.runRoot).replaceAll("\\", "/")
-    ]
-  });
-  if (workspace.status !== "ok") {
-    return {
-      status: "failed",
-      reason: workspace.reason,
-      message: workspace.message,
-      canonicalDurableStateInvalid: false
-    };
-  }
-  const sourceHolder: { value: import("../../../contracts/v2/supervisor-admission/types.js").SupervisorAdmissionSource | null } = {
-    value: null
-  };
-  const projection = await buildDurableProcessProjection({
-    runRoot: session.runRoot,
-    workspaceRoot: session.workspaceRoot,
-    confirmedWorkspaceRevision: workspace.revision,
-    runId: session.runId,
-    durableStateRestored: false,
-    expectedNormContext: input.runNormContext,
-    expectedManifestHash: input.taskManifestHash,
-    activeRunBinding: session.activeRunBinding,
-    profileResourceRoot: session.profileResourceRoot,
-    onCanonicalAdmissionSource: (source) => { sourceHolder.value = source; }
-  });
-  if (projection.status !== "ok") {
-    return {
-      status: "failed",
-      reason: projection.reason,
-      message: projection.message,
-      canonicalDurableStateInvalid: proofPreviewDurableFailureRequiresQuarantine(
-        projection.reason
-      )
-    };
-  }
-  const source = sourceHolder.value;
-  if (source === null) {
-    return {
-      status: "failed",
-      reason: "current_admission_absent",
-      message: "canonical admission source is unavailable",
-      canonicalDurableStateInvalid: false
-    };
-  }
-  const loaded = await loadSupervisorAdmissionRecords(
-    session.runRoot,
-    session.runId,
-    source
-  );
-  if (loaded.status !== "ok") {
-    return {
-      status: "failed",
-      reason: loaded.reason,
-      message: loaded.message,
-      canonicalDurableStateInvalid: true
-    };
-  }
-  const selected = selectCurrentSupervisorAdmission(loaded.records, source);
-  if (selected.status !== "ok") {
-    return {
-      status: "failed",
-      reason: selected.reason,
-      message: selected.message,
-      canonicalDurableStateInvalid: true
-    };
-  }
-  const record = selected.record;
-  if (record !== null) {
-    const replayed = replaySupervisorAdmission(source);
-    if (JSON.stringify(replayed.attempt) !== JSON.stringify(record.attempt)
-        || JSON.stringify(replayed.result) !== JSON.stringify(record.result)
-        || JSON.stringify(replayed.audit) !== JSON.stringify(record.audit)
-        || JSON.stringify(replayed.binding) !== JSON.stringify(record.binding)) {
-      return {
-        status: "failed",
-        reason: "supervisor_admission_replay_mismatch",
-        message: "current admission does not match canonical replay",
-        canonicalDurableStateInvalid: true
-      };
-    }
-  }
+  const captured = await captureCurrentProofEvaluationState(input);
+  if (captured.status !== "ok") return captured;
+  const { source, admissionRecord: record } = captured.state;
   return {
     status: "ok",
     state: {
-      workspaceRevision: workspace.revision,
+      workspaceRevision: captured.state.workspaceRevision,
       sourceId: source.sourceId,
       evidenceTargetPlanFingerprint: source.evidenceTargetPlan.fingerprint,
       requiredEvidenceTargets: source.evidenceTargetPlan.requiredEvidenceTargets,
