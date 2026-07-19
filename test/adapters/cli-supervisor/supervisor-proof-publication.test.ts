@@ -12,6 +12,7 @@ import {
 } from "../../../src/adapters/cli-supervisor/proof-publication/execution.js";
 import { settleDirectChildForPublication } from "../../../src/adapters/cli-supervisor/session-lifecycle/shutdown.js";
 import { isProcessDefinitelyAbsent } from "../../../src/adapters/cli-supervisor/session-lifecycle/lease.js";
+import { DEFAULT_CONTROL_OPERATION_SETTLEMENT_MS } from "../../../src/adapters/cli-supervisor/session-lifecycle/operation-settlement.js";
 import { publishSealedProofPublication } from "../../../src/runtime/proof-publication-store/index.js";
 import {
   proofPublicationOperations,
@@ -320,4 +321,108 @@ describe("supervisor proof publication commands", () => {
     expect(terminal.publicationState).toBe("valid");
     expect(terminal.mutationsBlocked).toBe(true);
   });
+
+  it("does not self-deadlock when settlement is wired like Supervisor under an active run_mutating gate", async () => {
+    // Reproduce the production shape: run_mutating control owns activeControlOperation,
+    // and settleActiveControlOperation races that promise. Publication must not await itself.
+    let resolveActive: (() => void) | undefined;
+    const activeControlOperation = new Promise<void>((resolve) => {
+      resolveActive = resolve;
+    });
+    const settleActiveControlOperation = async (): Promise<boolean> => {
+      let timer: NodeJS.Timeout | null = null;
+      const timedOut = new Promise<false>((resolve) => {
+        timer = setTimeout(() => resolve(false), DEFAULT_CONTROL_OPERATION_SETTLEMENT_MS);
+      });
+      const settled = await Promise.race([
+        activeControlOperation.then(() => true as const),
+        timedOut
+      ]);
+      if (timer !== null) clearTimeout(timer);
+      return settled;
+    };
+
+    // Broken production wiring (historical): await active control → self-timeout.
+    const broken = await settleDirectChildForPublication({
+      childProcessId: undefined,
+      closeInput: () => undefined,
+      sendSignal: () => false,
+      settleControlOperation: settleActiveControlOperation
+    });
+    // With no child id, settlement short-circuits before control wait.
+    expect(broken).toBe("already_absent");
+
+    // Live child + self-awaiting control settlement remains unconfirmed (must not hang forever).
+    const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+      stdio: ["pipe", "ignore", "ignore"]
+    });
+    const brokenLive = await settleDirectChildForPublication({
+      childProcessId: child.pid!,
+      closeInput: () => { try { child.stdin.end(); } catch { /* closed */ } },
+      sendSignal: (signal) => {
+        try { return child.kill(signal); } catch { return false; }
+      },
+      settleControlOperation: settleActiveControlOperation,
+      attachExitObserver: (notify) => {
+        const onClose = (code: number | null, signal: NodeJS.Signals | null) => notify(code, signal);
+        child.on("close", onClose);
+        return () => child.off("close", onClose);
+      }
+    });
+    expect(brokenLive).toBe("unconfirmed");
+    // Clean up orphan child after broken path
+    try { child.kill("SIGKILL"); } catch { /* gone */ }
+
+    // Correct Supervisor wiring for publication: never await the current control promise.
+    const correctSettleControl = async () => true;
+    const session = createSession({
+      sessionId: "s-gate",
+      runId: task.taskId,
+      agentCommand: ["agent"],
+      workspaceRoot: "/ws",
+      runRoot: "/ws/run"
+    });
+    // Under active gate simulation, publish with correct settlement must not report
+    // child_settlement_unconfirmed merely because the control is active.
+    const started = Date.now();
+    const result = await executeSupervisorPublish({
+      session,
+      ownership: {
+        runId: task.taskId,
+        sessionId: "s-gate",
+        leaseToken: "d".repeat(64)
+        // no childProcessId — already settled
+      },
+      settlement: {
+        closeInput: () => undefined,
+        sendSignal: () => false,
+        settleControlOperation: correctSettleControl
+      }
+    });
+    const elapsed = Date.now() - started;
+    expect(elapsed).toBeLessThan(DEFAULT_CONTROL_OPERATION_SETTLEMENT_MS);
+    expect(result.message).not.toBe("child_settlement_unconfirmed");
+    // allow the simulated active control to complete
+    resolveActive!();
+    await activeControlOperation;
+  });
+
+  it("production Supervisor wiring omits self-waiting settleActiveControlOperation", async () => {
+    const source = await readFile(
+      new URL("../../../src/adapters/cli-supervisor/supervisor.ts", import.meta.url),
+      "utf8"
+    ).then((buf) => buf.toString()).catch(async () =>
+      (await import("node:fs/promises")).readFile(
+        "src/adapters/cli-supervisor/supervisor.ts",
+        "utf8"
+      )
+    );
+    // Extract directChildSettlement block
+    expect(source).toContain("directChildSettlement");
+    expect(source).toMatch(/settleControlOperation:\s*async\s*\(\)\s*=>\s*true/);
+    expect(source).not.toMatch(
+      /directChildSettlement:\s*\{[\s\S]*?settleControlOperation:\s*settleActiveControlOperation/
+    );
+  });
+
 });

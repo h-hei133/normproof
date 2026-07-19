@@ -208,17 +208,26 @@ export async function settleDirectChildForPublication(input: {
   childProcessId?: number;
   closeInput: () => void;
   sendSignal: (signal: "SIGTERM" | "SIGKILL") => boolean;
+  /**
+   * Wait for any *prior* controlled work to finish.
+   * Must not await the current /np publish or /np recover publication control
+   * (that would self-deadlock under the Supervisor run-mutating gate).
+   */
   settleControlOperation?: () => Promise<boolean>;
   /** Wire the live child's exit into the temporary settlement controller. */
   attachExitObserver?: (
     notify: (code: number | null, signal: NodeJS.Signals | null) => void
   ) => () => void;
 }): Promise<DirectChildSettlementStatus> {
+  // Positive absence short-circuits before any control wait.
+  if (input.childProcessId === undefined) return "already_absent";
+  if (isProcessDefinitelyAbsent(input.childProcessId)) return "already_absent";
+
   if (input.settleControlOperation !== undefined) {
     const operationSettled = await input.settleControlOperation();
     if (!operationSettled) return "unconfirmed";
   }
-  if (input.childProcessId === undefined) return "already_absent";
+  // Re-check after control settlement in case the child exited meanwhile.
   if (isProcessDefinitelyAbsent(input.childProcessId)) return "already_absent";
 
   let outcome: ShutdownOutcome | null = null;

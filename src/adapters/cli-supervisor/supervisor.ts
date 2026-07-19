@@ -454,7 +454,11 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
             sendSignal: (signal) => {
               try { return child?.kill(signal) ?? false; } catch { return false; }
             },
-            settleControlOperation: settleActiveControlOperation,
+            // Do not await settleActiveControlOperation here: the current
+            // publish/recover control owns activeControlOperation and would
+            // self-deadlock until the control settlement timeout. processUserLine
+            // is strictly chained, so no prior run-mutating control is concurrent.
+            settleControlOperation: async () => true,
             attachExitObserver: (notify) => {
               if (child === null) return () => undefined;
               const onClose = (code: number | null, signal: NodeJS.Signals | null) => {
