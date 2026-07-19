@@ -4,11 +4,10 @@ import type { TaskManifest } from "../../../manifest/task-manifest.js";
 import {
   inspectProofPublication,
   inspectPublicationLifecycleState,
-  publishSealedProofPublication,
-  sealCapturedPublicationInputs,
   type CurrentProofPublication,
   type PublicationLifecycleState
 } from "../../../runtime/proof-publication-store/index.js";
+import { runApplicationProofPublication } from "./application.js";
 import type { ProofPublicationStoreResult } from "../../../contracts/proof-publication-store/index.js";
 import { deepFreeze } from "../../../utils/deep-freeze.js";
 import type { SupervisorSession } from "../session.js";
@@ -395,8 +394,9 @@ export async function executeSupervisorPublish(input: {
     });
   }
 
-  const sealed = sealCapturedPublicationInputs({
-    ...captured.inputs,
+  const storeOutcome = await runApplicationProofPublication({
+    runRoot: session.runRoot!,
+    fields: captured.inputs,
     confirmBeforeCommit: async ({ publicationInputIdentity, publicationCandidateIdentity }) => {
       const ownershipCommit = await confirmControlOwnership({
         runRoot: session.runRoot!,
@@ -422,18 +422,22 @@ export async function executeSupervisorPublish(input: {
       return "authorized";
     }
   });
-  const storeOutcome = await publishSealedProofPublication({
-    runRoot: session.runRoot!,
-    captured: sealed
-  });
 
-  const inspection = await inspectProofPublication({
+  // Always derive session projection from store-owned lifecycle residual inspection.
+  const lifecycle = await inspectPublicationLifecycleState({
     runRoot: session.runRoot!,
     runId: session.runId
   });
+  session = applyProjection(session, projectionFromLifecycle(lifecycle));
 
-  if (storeOutcome.status === "published" && inspection.status === "valid") {
-    session = applyProjection(session, projectionFromInspection(inspection));
+  const inspectionStatus =
+    lifecycle.status === "valid"
+      ? "valid" as const
+      : lifecycle.status === "clean"
+        ? "none" as const
+        : "invalid" as const;
+
+  if (storeOutcome.status === "published" && lifecycle.status === "valid") {
     return pack({
       operation: "publish",
       operationOutcome: "succeeded",
@@ -444,33 +448,35 @@ export async function executeSupervisorPublish(input: {
       durableMutationPerformed: !storeOutcome.reused
     });
   }
-  if (storeOutcome.status === "unknown") {
-    session = applyProjection(session, {
-      publicationState: "recovery_required",
-      publicationCandidateIdentity: null,
-      publicationInputIdentity: null,
-      publicationCommitRecordIdentity: null,
-      publicationVerdictStatus: null,
-      publicationRecoveryRequired: true,
-      publicationReason: storeOutcome.reason,
-      mutationsBlocked: true
-    });
+  if (storeOutcome.status === "unknown" || lifecycle.status !== "clean") {
+    // Residual, recoverable, unresolved, or invalid → immediate recovery restriction.
+    if (!session.publicationRecoveryRequired) {
+      session = applyProjection(session, {
+        ...projectionFromLifecycle(
+          lifecycle.status === "clean"
+            ? { status: "unresolved", reason: storeOutcome.reason }
+            : lifecycle
+        ),
+        publicationRecoveryRequired: true,
+        mutationsBlocked: true,
+        publicationReason: session.publicationReason ?? storeOutcome.reason
+      });
+    }
     return pack({
       operation: "publish",
-      operationOutcome: "restricted",
+      operationOutcome: storeOutcome.status === "unknown" ? "restricted" : "failed",
       store: storeOutcome,
-      inspectionStatus: inspection.status === "valid" ? "valid" : inspection.status === "none" ? "none" : "invalid",
+      inspectionStatus,
       message: storeOutcome.reason,
       session,
-      durableMutationPerformed: true
+      durableMutationPerformed: storeOutcome.status !== "not_published"
     });
   }
-  session = applyProjection(session, projectionFromInspection(inspection, storeOutcome.reason));
   return pack({
     operation: "publish",
     operationOutcome: "failed",
     store: storeOutcome,
-    inspectionStatus: inspection.status === "valid" ? "valid" : inspection.status === "none" ? "none" : "invalid",
+    inspectionStatus,
     message: storeOutcome.reason,
     session,
     durableMutationPerformed: false
@@ -499,12 +505,12 @@ export async function executeSupervisorRecoverPublication(input: {
     });
   }
 
-  const inspection = await inspectProofPublication({
+  const lifecycle = await inspectPublicationLifecycleState({
     runRoot: session.runRoot,
     runId: session.runId
   });
-  if (inspection.status === "valid") {
-    session = applyProjection(session, projectionFromInspection(inspection));
+  if (lifecycle.status === "valid") {
+    session = applyProjection(session, projectionFromLifecycle(lifecycle));
     return pack({
       operation: "recover_publication",
       operationOutcome: "succeeded",
@@ -533,7 +539,7 @@ export async function executeSupervisorRecoverPublication(input: {
       operation: "recover_publication",
       operationOutcome: gate.message === "child_settlement_unconfirmed" ? "restricted" : "blocked",
       store: null,
-      inspectionStatus: inspection.status === "none" ? "none" : "invalid",
+      inspectionStatus: lifecycle.status === "clean" ? "none" : "invalid",
       message: gate.message,
       session: gate.session,
       durableMutationPerformed: false
@@ -555,7 +561,7 @@ export async function executeSupervisorRecoverPublication(input: {
       operation: "recover_publication",
       operationOutcome: "blocked",
       store: null,
-      inspectionStatus: inspection.status === "none" ? "none" : "invalid",
+      inspectionStatus: lifecycle.status === "clean" ? "none" : "invalid",
       message: "recovery_inputs_incomplete",
       session,
       durableMutationPerformed: false

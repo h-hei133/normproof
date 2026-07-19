@@ -194,7 +194,7 @@ export async function inspectPublicationInputOrphans(input: {
   if (listing.exceeded) return "unresolved";
   let conflict = false;
   for (const name of listing.entries) {
-    if (name === ".publication-mutation") return "unresolved";
+    if (name === ".publication-mutation") continue; // serialization boundary, not an input-identity orphan
     if (name === input.requestedCandidateIdentity) continue;
     if (!/^[a-f0-9]{64}$/u.test(name)) return "unresolved";
     const directory = resolveContainedRecordPath(input.publicationDirectoryRoot, name);

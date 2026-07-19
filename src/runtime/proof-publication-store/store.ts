@@ -306,12 +306,15 @@ async function publishProofPublicationAtOpenedRoot(
   }
   const pendingPath = candidatePaths.pending;
   const committedPath = candidatePaths.committed;
+  // Exact retained mutation may be recovered once: resync and continue exclusively.
+  let mutationReusable = false;
   if (await directoryPresence(paths.mutation, operations) !== "missing") {
     const inspection = await inspectProofPublication({
       runRoot: input.runRoot,
       runId: input.runInputs.runId,
-      operations
-    , alreadyAnchored: true });
+      operations,
+      alreadyAnchored: true
+    });
     if (inspection.status === "valid"
         && inspection.publication.candidate.publicationCandidateIdentity
           === candidate.publicationCandidateIdentity) {
@@ -323,7 +326,17 @@ async function publishProofPublicationAtOpenedRoot(
         commitRecord: inspection.publication.commitRecord
       });
     }
-    return unknown("publication_mutation_in_progress");
+    const mutationInspection = await inspectPending({
+      runRoot: input.runRoot,
+      directory: paths.mutation,
+      artifacts,
+      operations
+    });
+    if (mutationInspection === "valid") {
+      mutationReusable = true;
+    } else {
+      return unknown("publication_mutation_in_progress");
+    }
   }
   const committedInspection = await inspectRequestedCommittedPublication({
     runRoot: input.runRoot,
@@ -352,7 +365,43 @@ async function publishProofPublicationAtOpenedRoot(
   });
   if (pendingInspection === "invalid") return notPublished("pending_publication_conflict");
 
-  if (committedInspection === "missing") {
+  if (mutationReusable) {
+    // Resync retained mutation content, then continue exclusive committed promotion.
+    try {
+      for (const artifact of artifacts) {
+        const path = resolveContainedRecordPath(paths.mutation, artifact.path);
+        await operations.syncFile(path);
+      }
+      await operations.syncDirectory(paths.mutation);
+      await operations.syncDirectory(paths.pendingRoot);
+    } catch {
+      return unknown("mutation_resync_unconfirmed");
+    }
+    if (committedInspection === "missing") {
+      try {
+        await operations.promoteDirectoryNoReplace(paths.mutation, committedPath);
+        await operations.syncDirectory(paths.pendingRoot);
+        await operations.syncDirectory(paths.committedRoot);
+        await operations.syncDirectory(paths.root);
+      } catch {
+        const afterMove = await inspectRequestedCommittedPublication({
+          runRoot: input.runRoot,
+          record,
+          operations
+        });
+        if (afterMove !== "valid") {
+          return classifyCurrent({
+            runRoot: input.runRoot,
+            runId: input.runInputs.runId,
+            candidateIdentity: candidate.publicationCandidateIdentity,
+            operations,
+            successReason: "publication_reused",
+            reused: true
+          });
+        }
+      }
+    }
+  } else if (committedInspection === "missing") {
     if (!await hasPublicationDirectoryCapacity(paths.committedRoot, operations)) {
       return classifyCurrent({
         runRoot: input.runRoot,

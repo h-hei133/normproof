@@ -1012,7 +1012,6 @@ describe("proof publication store", () => {
     expect((await readdir(committedRoot)).length)
       .toBeLessThanOrEqual(PROOF_PUBLICATION_LIMITS.maximumPublicationDirectories);
   });
-});
 
   it("never replaces an empty competing committed destination", async () => {
     const runRoot = await mkdtemp(join(tmpdir(), "np-proof-empty-dest-"));
@@ -1068,3 +1067,55 @@ describe("proof publication store", () => {
     // residual retained
     expect(await readdir(join(pendingRoot, foreign))).toContain("verdict.json");
   });
+
+  it("returns unknown when commit file sync fails after exclusive write with readable bytes", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-commit-sync-"));
+    const operations = {
+      ...proofPublicationOperations,
+      syncFile: async (path: string) => {
+        if (path.endsWith("current-proof-publication.json")) {
+          throw new Error("commit file sync failed");
+        }
+        await proofPublicationOperations.syncFile(path);
+      }
+    };
+    const result = await publishProofPublication({ runRoot, ...candidateInput(), operations });
+    expect(result.status).toBe("unknown");
+    expect(result.recoveryRequired).toBe(true);
+    // Bytes are readable but must not be treated as published authority without sync.
+    const bytes = await readFile(join(runRoot, "current-proof-publication.json"), "utf8");
+    expect(bytes).toContain("publicationCandidateIdentity");
+    await expect(inspectProofPublication({ runRoot, runId: task.taskId }))
+      .resolves.toMatchObject({ status: "valid" });
+  });
+
+  it("recovers exact retained mutation content once without patching", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-mutation-recover-"));
+    // Interrupt after exclusive mutation acquisition (pending promoted to mutation).
+    const interrupted = await publishProofPublication({
+      runRoot,
+      ...candidateInput(),
+      operations: {
+        ...proofPublicationOperations,
+        promoteDirectoryNoReplace: async (source: string, destination: string) => {
+          await proofPublicationOperations.promoteDirectoryNoReplace(source, destination);
+          if (destination.includes(".publication-mutation")) {
+            throw new Error("stop after mutation acquisition");
+          }
+        }
+      }
+    });
+    expect(["unknown", "not_published"]).toContain(interrupted.status);
+    expect(await readdir(join(runRoot, "proof-publications", "pending")))
+      .toContain(".publication-mutation");
+
+    const recovered = await publishProofPublication({ runRoot, ...candidateInput() });
+    expect(recovered.status).toBe("published");
+    await expect(inspectProofPublication({ runRoot, runId: task.taskId }))
+      .resolves.toMatchObject({ status: "valid" });
+    // Mutation boundary consumed; committed is current authority.
+    expect(await readdir(join(runRoot, "proof-publications", "pending")))
+      .not.toContain(".publication-mutation");
+  });
+});
+

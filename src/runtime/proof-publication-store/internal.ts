@@ -1,6 +1,7 @@
 /**
- * Internal test-only injection surface. Not part of the production facade.
- * Do not import from Supervisor production modules.
+ * Internal test and application-adapter surface only.
+ * Supervisor production code may import production.js for the controlled application path;
+ * tests import this module. Not the public facade.
  */
 export {
   inspectProofPublication,

@@ -1,19 +1,14 @@
 /**
  * Production proof-publication facade.
- * Does not export raw writers, injectable store entry, unanchored inspection bypass,
- * or unsealed caller-built proof inputs.
+ * Does not export writers, injectable store entry, unanchored inspection, seal builders,
+ * or any function that creates current-proof-publication.json.
+ * Application publication is owned by the Supervisor proof-publication adapter.
  */
 export {
   inspectPublicationLifecycleState,
   type CurrentProofPublication,
   type PublicationLifecycleState
 } from "./inspection.js";
-export {
-  publishSealedProofPublication,
-  sealCapturedPublicationInputs,
-  type CapturedPublicationInputs,
-  type FinalPublicationAuthorization
-} from "./production.js";
 export {
   CURRENT_PROOF_PUBLICATION_PATH,
   PROOF_PUBLICATION_ROOT,

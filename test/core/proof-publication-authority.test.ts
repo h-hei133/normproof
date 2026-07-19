@@ -9,7 +9,8 @@ describe("proof publication production authority", () => {
       readFile("src/adapters/cli-supervisor/proof-publication/execution.ts", "utf8"),
       readFile("src/adapters/cli-supervisor/proof-publication/sealed-inputs.ts", "utf8")
     ]);
-    expect(facade).toContain("publishSealedProofPublication");
+    expect(facade).not.toContain("publishSealedProofPublication");
+    expect(facade).not.toContain("sealCapturedPublicationInputs");
     expect(facade).not.toContain("proofPublicationOperations");
     expect(facade).not.toContain("writeExclusiveSynced");
     expect(facade).not.toMatch(/publishProofPublication[^S]/);
@@ -18,8 +19,10 @@ describe("proof publication production authority", () => {
     expect(production).not.toContain("operations?");
     expect(production).toContain("PRODUCTION_PUBLICATION_SEAL");
     expect(production).toContain("sealCapturedPublicationInputs");
-    expect(supervisorExec).toContain("publishSealedProofPublication");
-    expect(supervisorExec).toContain("sealCapturedPublicationInputs");
+    expect(supervisorExec).toContain("runApplicationProofPublication");
+    const application = await readFile("src/adapters/cli-supervisor/proof-publication/application.ts", "utf8");
+    expect(application).toContain("sealCapturedPublicationInputs");
+    expect(application).toContain("publishSealedProofPublication");
     expect(supervisorExec).not.toContain("evaluateProof:");
     expect(supervisorExec).not.toContain("proofPublicationOperations");
     expect(supervisorExec).not.toContain("from \"node:fs/promises\"");

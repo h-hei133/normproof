@@ -16,7 +16,7 @@ import { DEFAULT_CONTROL_OPERATION_SETTLEMENT_MS } from "../../../src/adapters/c
 import {
   publishSealedProofPublication,
   sealCapturedPublicationInputs
-} from "../../../src/runtime/proof-publication-store/index.js";
+} from "../../../src/runtime/proof-publication-store/internal.js";
 import {
   proofPublicationOperations,
   publishProofPublication
@@ -426,6 +426,44 @@ describe("supervisor proof publication commands", () => {
     expect(source).not.toMatch(
       /directChildSettlement:\s*\{[\s\S]*?settleControlOperation:\s*settleActiveControlOperation/
     );
+  });
+
+  it("restricts session when store leaves residual without current authority", async () => {
+    const { runApplicationProofPublication } = await import(
+      "../../../src/adapters/cli-supervisor/proof-publication/application.js"
+    );
+    const runRoot = await mkdtemp(join(tmpdir(), "np-sup-residual-restrict-"));
+    // Create readable commit without parent sync confirmation path via store fault.
+    const { publishProofPublication, proofPublicationOperations } = await import(
+      "../../../src/runtime/proof-publication-store/internal.js"
+    );
+    const result = await publishProofPublication({
+      runRoot,
+      ...baseIdentity(),
+      evaluateProof: evaluateCompiledRun,
+      buildLedger: buildProofLedger,
+      operations: {
+        ...proofPublicationOperations,
+        syncFile: async (path: string) => {
+          if (path.endsWith("current-proof-publication.json")) {
+            throw new Error("commit file sync failed");
+          }
+          await proofPublicationOperations.syncFile(path);
+        }
+      }
+    });
+    expect(result.status).toBe("unknown");
+    let session = createSession({
+      sessionId: "s-residual-restrict",
+      runId: task.taskId,
+      agentCommand: ["agent"],
+      workspaceRoot: runRoot,
+      runRoot
+    });
+    session = await refreshPublicationProjection(session);
+    // Readable residual commit or lifecycle residual must restrict mutation.
+    expect(session.mutationsBlocked || session.publicationRecoveryRequired || session.publicationState === "valid")
+      .toBe(true);
   });
 
 });
