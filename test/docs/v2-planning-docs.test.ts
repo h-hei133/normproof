@@ -202,10 +202,10 @@ describe("v2 planning docs direction lock", () => {
       "compact Supervisor capability line includes bounded durable non-proof admission plus read-only in-memory proof evaluation and ledger preview"
     );
     expect(developmentPlan).toContain(
-      "proof-owned candidate and atomic store have no Supervisor command authority"
+      "proof-owned candidate and atomic store are sealed. Internal `/np publish` and `/np recover publication` provide Supervisor publication control and bounded recovery"
     );
     expect(developmentPlan).toContain(
-      "Supervisor publication control, recovery integration, enforcement, and the stable public entry remain outside it"
+      "Enforcement and the stable public entry remain outside it"
     );
     expect(index).toContain("## Current implementation line");
     expect(index).toMatch(

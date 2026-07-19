@@ -3,6 +3,8 @@ import type { ControlInputClass } from "../input-classifier.js";
 export type SupervisorOperation =
   | { kind: "status" }
   | { kind: "preview" }
+  | { kind: "publish" }
+  | { kind: "recover_publication" }
   | { kind: "checkpoint" }
   | { kind: "verify"; commandId: string }
   | { kind: "gate" }
@@ -50,6 +52,8 @@ type OperationDefinition = {
 const OPERATION_DEFINITIONS: readonly OperationDefinition[] = [
   { kind: "status", access: "read_only", displays: ["/np status"] },
   { kind: "preview", access: "read_only", displays: ["/np preview"] },
+  { kind: "publish", access: "run_mutating", displays: ["/np publish"] },
+  { kind: "recover_publication", access: "run_mutating", displays: ["/np recover publication"] },
   { kind: "checkpoint", access: "run_mutating", displays: ["/np checkpoint"] },
   { kind: "verify", access: "run_mutating", displays: ["/np verify <commandId>"] },
   { kind: "gate", access: "run_mutating", displays: ["/np gate"] },
@@ -125,6 +129,7 @@ export function parseSupervisorOperation(control: ControlInputClass): Supervisor
   switch (command) {
     case "status":
     case "preview":
+    case "publish":
     case "checkpoint":
     case "gate":
     case "repair":
@@ -166,6 +171,10 @@ export function parseSupervisorOperation(control: ControlInputClass): Supervisor
         : rejected(control, "unknown");
     case "admit":
       return noArguments(control, "admit");
+    case "recover":
+      return args.length === 1 && args[0] === "publication"
+        ? { status: "ok", operation: { kind: "recover_publication" } }
+        : rejected(control, "unknown");
     default:
       return rejected(control, "unknown");
   }

@@ -1,6 +1,7 @@
 import { constants, type Stats } from "node:fs";
-import { lstat, mkdir, open, opendir, rename } from "node:fs/promises";
+import { lstat, mkdir, open, opendir, rename, rmdir } from "node:fs/promises";
 import { basename, dirname, isAbsolute, resolve, sep } from "node:path";
+import { detectProofPublicationPlatformCapability } from "./platform.js";
 
 export type BoundedDirectoryListing = Readonly<{
   entries: string[];
@@ -21,8 +22,15 @@ export type ProofPublicationOperations = Readonly<{
   list(path: string, maximumEntries: number): Promise<BoundedDirectoryListing>;
   read(path: string, maximumBytes: number): Promise<Buffer>;
   writeExclusiveSynced(directory: string, leafName: string, bytes: Buffer): Promise<void>;
+  /** Exclusive pending → mutation rename when destination is absent. */
   moveDirectory(source: string, destination: string): Promise<void>;
+  /**
+   * No-replace promotion into a committed destination:
+   * exclusive destination create; never replaces existing empty or non-empty dest.
+   */
+  promoteDirectoryNoReplace(source: string, destination: string): Promise<void>;
   syncDirectory(path: string): Promise<void>;
+  syncFile(path: string): Promise<void>;
 }>;
 
 function absoluteSegments(path: string): string[] {
@@ -79,8 +87,20 @@ async function withOpenedParent<T>(path: string, operation: (
   }
 }
 
+function assertPlatformSupported(): void {
+  const capability = detectProofPublicationPlatformCapability();
+  if (!capability.supported) {
+    const error = new Error(capability.reason ?? "platform_capability_unsupported") as Error & {
+      code?: string;
+    };
+    error.code = "PLATFORM_UNSUPPORTED";
+    throw error;
+  }
+}
+
 export const proofPublicationOperations: ProofPublicationOperations = Object.freeze({
   openRoot: async (path) => {
+    assertPlatformSupported();
     const handle = await openOrdinaryDirectory(path);
     const info = await handle.stat();
     return {
@@ -91,8 +111,6 @@ export const proofPublicationOperations: ProofPublicationOperations = Object.fre
     };
   },
   stat: async (path) => {
-    // Exact /proc/self/fd/N anchors are directory open handles. lstat of the
-    // fd symlink entry would report a symlink and break root identity checks.
     if (/^\/proc\/self\/fd\/\d+$/u.test(path) || path === sep) {
       const handle = await openOrdinaryDirectory(path);
       try {
@@ -188,6 +206,17 @@ export const proofPublicationOperations: ProofPublicationOperations = Object.fre
     }
   },
   moveDirectory: async (source, destination) => {
+    // Destination must be absent — refuse if any entry exists (including empty dirs).
+    try {
+      await lstat(destination);
+      throw new Error("publication destination already exists");
+    } catch (error) {
+      if (!(typeof error === "object" && error !== null && "code" in error
+          && ((error as { code?: unknown }).code === "ENOENT"
+            || (error as { code?: unknown }).code === "ENOTDIR"))) {
+        throw error;
+      }
+    }
     const sourceParent = await openOrdinaryDirectory(dirname(source));
     let destinationParent: Awaited<ReturnType<typeof openOrdinaryDirectory>> | undefined;
     try {
@@ -203,6 +232,42 @@ export const proofPublicationOperations: ProofPublicationOperations = Object.fre
       ]);
     }
   },
+  promoteDirectoryNoReplace: async (source, destination) => {
+    // Exclusive destination directory creation — fails for empty and non-empty existing.
+    await withOpenedParent(destination, async (parent, leafName) => {
+      await mkdir(`/proc/self/fd/${parent.fd}/${leafName}`);
+    });
+    const sourceListing = await proofPublicationOperations.list(source, 16);
+    if (sourceListing.exceeded) throw new Error("publication source directory is unbounded");
+    for (const name of sourceListing.entries) {
+      const from = `${source}${sep}${name}`;
+      const to = `${destination}${sep}${name}`;
+      const sourceParent = await openOrdinaryDirectory(dirname(from));
+      let destinationParent: Awaited<ReturnType<typeof openOrdinaryDirectory>> | undefined;
+      try {
+        destinationParent = await openOrdinaryDirectory(dirname(to));
+        // Exclusive: destination leaf must not exist; rename of file into empty exclusive dir.
+        await rename(
+          `/proc/self/fd/${sourceParent.fd}/${basename(from)}`,
+          `/proc/self/fd/${destinationParent.fd}/${basename(to)}`
+        );
+      } finally {
+        await Promise.all([
+          sourceParent.close().catch(() => undefined),
+          destinationParent?.close().catch(() => undefined)
+        ]);
+      }
+    }
+    await proofPublicationOperations.syncDirectory(destination);
+    // Source should now be empty; remove it without deleting destination content.
+    const remaining = await proofPublicationOperations.list(source, 16);
+    if (remaining.entries.length > 0) {
+      throw new Error("publication source was not fully promoted");
+    }
+    await withOpenedParent(source, async (parent, leafName) => {
+      await rmdir(`/proc/self/fd/${parent.fd}/${leafName}`);
+    });
+  },
   syncDirectory: async (path) => {
     const handle = await openOrdinaryDirectory(path);
     try {
@@ -210,6 +275,19 @@ export const proofPublicationOperations: ProofPublicationOperations = Object.fre
     } finally {
       await handle.close();
     }
+  },
+  syncFile: async (path) => {
+    return withOpenedParent(path, async (parent, leafName) => {
+      const handle = await open(
+        `/proc/self/fd/${parent.fd}/${leafName}`,
+        constants.O_RDONLY | constants.O_NOFOLLOW
+      );
+      try {
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+    });
   }
 });
 
@@ -218,3 +296,10 @@ export function isMissingPath(error: unknown): boolean {
     && ((error as { code?: unknown }).code === "ENOENT"
       || (error as { code?: unknown }).code === "ENOTDIR");
 }
+
+export function isPlatformUnsupported(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error
+    && (error as { code?: unknown }).code === "PLATFORM_UNSUPPORTED";
+}
+
+// silence unused unlink import when only rmdir is used

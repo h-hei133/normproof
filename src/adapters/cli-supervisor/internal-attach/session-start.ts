@@ -15,6 +15,8 @@ import {
   type SessionLeaseHandle
 } from "../session-lifecycle/lease.js";
 import { restoreSessionProjection } from "../session-lifecycle/restore.js";
+import { createSession } from "../session.js";
+import { refreshPublicationProjection } from "../proof-publication/execution.js";
 import {
   buildVerificationAliases,
   formatVerificationAliases
@@ -159,11 +161,34 @@ export async function startInternalAttach(input: {
     childProcessId: undefined as number | undefined
   };
 
+  let publicationSession = createSession({
+    sessionId: acquired.lease.record.sessionId,
+    runId: loaded.value.runId,
+    agentCommand: input.agentCommand,
+    workspaceRoot: loaded.value.workspaceRoot,
+    runRoot: loaded.value.runRoot,
+    activeRunBinding: loaded.value.activeRunBinding,
+    profileResourceRoot: loaded.value.profileResourceRoot,
+    processProjection: restored.projection
+  });
+  publicationSession = await refreshPublicationProjection(publicationSession);
+  const suppressChildSpawn =
+    publicationSession.publicationState === "valid"
+    || publicationSession.publicationRecoveryRequired;
+  const publicationTerminal =
+    publicationSession.publicationState === "valid"
+      ? "valid" as const
+      : publicationSession.publicationRecoveryRequired
+        ? "recovery_required" as const
+        : undefined;
+
   const options: AttachSupervisorOptions = {
     agentCommand: input.agentCommand,
     io: input.io,
     sessionId: acquired.lease.record.sessionId,
     processProjection: restored.projection,
+    suppressChildSpawn,
+    ...(publicationTerminal !== undefined ? { publicationTerminal } : {}),
     deliveryOwnership,
     runId: loaded.value.runId,
     workspaceRoot: loaded.value.workspaceRoot,

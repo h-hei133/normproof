@@ -169,6 +169,70 @@ async function inspectCanonicalCandidateDirectory(input: {
   return candidate;
 }
 
+export type PublicationOrphanInspection =
+  | "none"
+  | "conflict"
+  | "unresolved";
+
+export async function inspectPublicationInputOrphans(input: {
+  runRoot: string;
+  publicationDirectoryRoot: string;
+  publicationInputIdentity: string;
+  requestedCandidateIdentity: string;
+  operations?: ProofPublicationOperations;
+}): Promise<PublicationOrphanInspection> {
+  const operations = input.operations ?? proofPublicationOperations;
+  let listing;
+  try {
+    listing = await operations.list(
+      input.publicationDirectoryRoot,
+      PROOF_PUBLICATION_LIMITS.maximumPublicationDirectories
+    );
+  } catch {
+    return "unresolved";
+  }
+  if (listing.exceeded) return "unresolved";
+  let conflict = false;
+  for (const name of listing.entries) {
+    if (name === ".publication-mutation") return "unresolved";
+    if (name === input.requestedCandidateIdentity) continue;
+    if (!/^[a-f0-9]{64}$/u.test(name)) return "unresolved";
+    const directory = resolveContainedRecordPath(input.publicationDirectoryRoot, name);
+    let entries;
+    try {
+      const childListing = await operations.list(
+        directory,
+        PROOF_PUBLICATION_LIMITS.maximumCommittedEntries
+      );
+      if (childListing.exceeded) return "unresolved";
+      entries = childListing.entries;
+    } catch {
+      return "unresolved";
+    }
+    // Completely empty directories have no publication-input identity to conflict with.
+    if (entries.length === 0) continue;
+    try {
+      const candidate = await inspectCanonicalCandidateDirectory({
+        runRoot: input.runRoot,
+        directory,
+        publicationInputIdentity: input.publicationInputIdentity,
+        operations
+      });
+      if (candidate.publicationCandidateIdentity === name
+          && candidate.publicationInputIdentity === input.publicationInputIdentity) {
+        conflict = true;
+      } else if (candidate.publicationCandidateIdentity !== name) {
+        return "unresolved";
+      }
+    } catch {
+      // Partial, malformed, unreadable, or changing content is unresolved — never ignored.
+      return "unresolved";
+    }
+  }
+  return conflict ? "conflict" : "none";
+}
+
+/** @deprecated use inspectPublicationInputOrphans */
 export async function hasPublicationInputConflict(input: {
   runRoot: string;
   publicationDirectoryRoot: string;
@@ -176,42 +240,25 @@ export async function hasPublicationInputConflict(input: {
   requestedCandidateIdentity: string;
   operations?: ProofPublicationOperations;
 }): Promise<boolean> {
-  const operations = input.operations ?? proofPublicationOperations;
-  const listing = await operations.list(
-    input.publicationDirectoryRoot,
-    PROOF_PUBLICATION_LIMITS.maximumPublicationDirectories
-  );
-  if (listing.exceeded) throw new Error("publication directory limit reached");
-  for (const name of listing.entries) {
-    if (name === input.requestedCandidateIdentity || !/^[a-f0-9]{64}$/u.test(name)) continue;
-    try {
-      const candidate = await inspectCanonicalCandidateDirectory({
-        runRoot: input.runRoot,
-        directory: resolveContainedRecordPath(input.publicationDirectoryRoot, name),
-        publicationInputIdentity: input.publicationInputIdentity,
-        operations
-      });
-      if (candidate.publicationCandidateIdentity === name) return true;
-    } catch {}
-  }
-  return false;
+  const result = await inspectPublicationInputOrphans(input);
+  if (result === "unresolved") throw new Error("publication orphan state is unresolved");
+  return result === "conflict";
 }
 
-export async function inspectProofPublication(input: {
+async function inspectProofPublicationAtRoot(input: {
   runRoot: string;
   runId: string;
-  operations?: ProofPublicationOperations;
+  operations: ProofPublicationOperations;
 }): Promise<ProofPublicationInspection<CurrentProofPublication>> {
-  const operations = input.operations ?? proofPublicationOperations;
   const paths = proofPublicationPaths(input.runRoot);
   try {
-    const rootStat = await operations.stat(input.runRoot);
+    const rootStat = await input.operations.stat(input.runRoot);
     if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
       return deepFreeze({ status: "invalid", reason: "run_root_invalid" });
     }
     let currentBytes: Buffer;
     try {
-      const currentStat = await operations.stat(paths.current);
+      const currentStat = await input.operations.stat(paths.current);
       if (!currentStat.isFile() || currentStat.isSymbolicLink()) {
         throw new Error("current publication is not a regular file");
       }
@@ -219,12 +266,12 @@ export async function inspectProofPublication(input: {
         input.runRoot,
         paths.current,
         PROOF_PUBLICATION_LIMITS.maximumCommitRecordBytes,
-        operations
+        input.operations
       );
     } catch (error) {
       if (isMissingPath(error)) {
         try {
-          await operations.stat(paths.current);
+          await input.operations.stat(paths.current);
         } catch (confirmationError) {
           if (isMissingPath(confirmationError)) return deepFreeze({ status: "none" });
         }
@@ -242,7 +289,7 @@ export async function inspectProofPublication(input: {
     const candidate = await inspectCommittedDirectory({
       runRoot: input.runRoot,
       record,
-      operations
+      operations: input.operations
     });
     return deepFreeze({
       status: "valid",
@@ -250,6 +297,55 @@ export async function inspectProofPublication(input: {
     });
   } catch {
     return deepFreeze({ status: "invalid", reason: "current_publication_invalid" });
+  }
+}
+
+/**
+ * Public anchored inspector: open the run root before any publication read and
+ * confirm the caller-visible root still matches the opened device/inode.
+ */
+export async function inspectProofPublication(input: {
+  runRoot: string;
+  runId: string;
+  operations?: ProofPublicationOperations;
+  /** When true, skip openRoot (caller already owns a verified anchor at runRoot). */
+  alreadyAnchored?: boolean;
+}): Promise<ProofPublicationInspection<CurrentProofPublication>> {
+  const operations = input.operations ?? proofPublicationOperations;
+  if (input.alreadyAnchored) {
+    return inspectProofPublicationAtRoot({
+      runRoot: input.runRoot,
+      runId: input.runId,
+      operations
+    });
+  }
+  let root;
+  try {
+    root = await operations.openRoot(input.runRoot);
+  } catch (error) {
+    if (isMissingPath(error)) return deepFreeze({ status: "none" });
+    return deepFreeze({ status: "invalid", reason: "run_root_invalid" });
+  }
+  try {
+    const result = await inspectProofPublicationAtRoot({
+      runRoot: root.path,
+      runId: input.runId,
+      operations
+    });
+    try {
+      const currentRoot = await operations.stat(input.runRoot);
+      if (!currentRoot.isDirectory()
+          || currentRoot.isSymbolicLink()
+          || currentRoot.dev !== root.device
+          || currentRoot.ino !== root.inode) {
+        return deepFreeze({ status: "invalid", reason: "run_root_identity_changed" });
+      }
+    } catch {
+      return deepFreeze({ status: "invalid", reason: "run_root_identity_changed" });
+    }
+    return result;
+  } finally {
+    await root.close().catch(() => undefined);
   }
 }
 

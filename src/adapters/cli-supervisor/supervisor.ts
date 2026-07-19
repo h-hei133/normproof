@@ -83,7 +83,11 @@ export type AttachSupervisorOptions = {
    * Must remain unset on the production attach path.
    */
   allowMissingOwnershipForTests?: boolean;
+  /** When true, do not spawn a child (proof-published or publication recovery). */
+  suppressChildSpawn?: boolean;
+  publicationTerminal?: "valid" | "recovery_required";
 };
+
 
 export type AttachedSupervisor = {
   childProcessId?: number;
@@ -133,6 +137,23 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     processProjection: options.processProjection,
     verificationAliases
   });
+  if (options.publicationTerminal === "valid") {
+    session = {
+      ...session,
+      publicationState: "valid",
+      publicationRecoveryRequired: false,
+      mutationsBlocked: true,
+      publicationReason: null
+    };
+  } else if (options.publicationTerminal === "recovery_required" || options.suppressChildSpawn) {
+    session = {
+      ...session,
+      publicationState: "recovery_required",
+      publicationRecoveryRequired: true,
+      mutationsBlocked: true,
+      publicationReason: session.publicationReason ?? "publication_recovery_required"
+    };
+  }
 
   const spawnAgent = options.spawnAgent ?? defaultSpawn;
   const [command, ...args] = options.agentCommand;
@@ -155,7 +176,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
 
   const removeStdinLifecycleObserver = (): void => {
     if (child?.stdin) {
-      child.stdin.off("error", onChildStdinError);
+      child?.stdin.off("error", onChildStdinError);
     }
   };
   const onChildStdinError = (error: Error): void => {
@@ -212,7 +233,11 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     };
   }
 
-  try {
+  if (options.suppressChildSpawn) {
+    child = null;
+    session = markAttached(session);
+    writeLine(options.io.output, "normproof supervisor control-only (no child spawn)");
+  } else try {
     child = spawnAgent(command, args, {
       stdio: ["pipe", "pipe", "pipe"],
       ...(options.workspaceRoot !== undefined ? { cwd: options.workspaceRoot } : {})
@@ -231,13 +256,13 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     };
   }
 
-  session = markAttached(session);
-  const childProcessId = Number.isInteger(child.pid) && (child.pid ?? 0) > 0
-    ? child.pid
+  if (!options.suppressChildSpawn) session = markAttached(session);
+  const childProcessId = child !== null && Number.isInteger(child.pid) && (child.pid ?? 0) > 0
+    ? (child.pid as number)
     : undefined;
 
   // Lifecycle-long stdin error observer (removed only after final settlement cleanup).
-  child.stdin.on("error", onChildStdinError);
+  child?.stdin.on("error", onChildStdinError);
 
   let removeSignalHandlers = (): void => undefined;
   const shutdown = createShutdownController({
@@ -291,14 +316,14 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     rl?.close();
   });
 
-  child.stdout.on("data", (chunk: Buffer | string) => {
+  child?.stdout.on("data", (chunk: Buffer | string) => {
     options.io.output.write(chunk);
   });
-  child.stderr.on("data", (chunk: Buffer | string) => {
+  child?.stderr.on("data", (chunk: Buffer | string) => {
     errorOutput.write(chunk);
   });
 
-  child.on("error", (error) => {
+  child?.on("error", (error) => {
     childSettlement.abort();
     writeLine(errorOutput, `normproof supervisor agent error: ${error.message}`);
     if (childProcessId === undefined) {
@@ -316,7 +341,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     }
   });
 
-  child.on("close", (code, signal) => {
+  child?.on("close", (code, signal) => {
     inputClosed = true;
     childSettlement.abort();
     shutdown.notifyChildExit(code, signal);
@@ -343,7 +368,20 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
       const access = operationClass(parsed.operation);
       const isStatus = access === "read_only";
       const isExit = access === "session_exit";
-      if (session.mutationsBlocked && !isStatus && !isExit) {
+      const isRecoverPublication = parsed.operation.kind === "recover_publication";
+      if (session.publicationState === "valid" && !isStatus && !isExit && !isRecoverPublication) {
+        const message = "error: run is proof-published; only /np status, /np recover publication, and /np exit remain; not proof mutation authority";
+        session = recordControlMessage(session, message);
+        writeLine(options.io.output, message);
+        return;
+      }
+      if (session.publicationRecoveryRequired && !isStatus && !isExit && !isRecoverPublication) {
+        const message = "error: publication recovery required; only /np status, /np recover publication, and /np exit remain; not proof truth";
+        session = recordControlMessage(session, message);
+        writeLine(options.io.output, message);
+        return;
+      }
+      if (session.mutationsBlocked && !isStatus && !isExit && !isRecoverPublication) {
         const message = renderDurableMutationsBlocked(session);
         session = recordControlMessage(session, message);
         writeLine(options.io.output, message);
@@ -403,7 +441,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
             !settled &&
             !childInputFailed &&
             !session.childInputQuarantined &&
-            !child.killed &&
+            child !== null && !child.killed &&
             !child.stdin.destroyed &&
             !child.stdin.writableEnded
           ),

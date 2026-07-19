@@ -32,8 +32,9 @@ describe("current Supervisor capability consistency", () => {
       expect(text).toContain("A proof-owned atomic store writes those exact audited bytes");
       expect(text).toContain("`current-proof-publication.json` is the single commit point");
       expect(text).toContain("`published`, `not_published`, or `unknown`");
-      expect(text).toContain("No Supervisor publication command");
-      expect(text).not.toContain("/np publish");
+      expect(text).toContain("Production publication authority is sealed");
+      expect(text).toContain("/np publish");
+      expect(text).toContain("/np recover publication");
     }
   });
 
@@ -89,7 +90,7 @@ describe("current Supervisor capability consistency", () => {
       expect(text).toContain("grants no finalization authority");
       expect(text).toContain("one canonical file-backed source per target");
       expect(text).toContain("Only canonical durable corruption marks the session invalid");
-      expect(text).toMatch(/proof publication[^.]*outside the Supervisor(?: command surface)?/i);
+      expect(text).toMatch(/proof publication|\/np publish/i);
       expect(text).not.toMatch(/proof preview[^.]*(?:not implemented|outside the Supervisor|outside this capability)/i);
     }
     for (const text of [docs.systemMap, docs.plan]) {
@@ -102,7 +103,8 @@ describe("current Supervisor capability consistency", () => {
       expect(text).toContain("proof-owned atomic store");
       expect(text).toContain("`FinalProofSummary`");
       expect(text).toContain("proof publication");
-      expect(text).toMatch(/no Supervisor publication command/i);
+      expect(text).toMatch(/Production publication authority is sealed/i);
+      expect(text).toContain("/np publish");
       expect(text).toContain("enforcement");
       expect(text).toContain("stable public entry");
       expect(text).not.toMatch(/proof preview as a terminal result/i);

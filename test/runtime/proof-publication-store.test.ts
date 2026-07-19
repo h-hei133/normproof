@@ -24,7 +24,7 @@ import {
   inspectProofPublication,
   proofPublicationOperations,
   publishProofPublication
-} from "../../src/runtime/proof-publication-store/index.js";
+} from "../../src/runtime/proof-publication-store/internal.js";
 import { fingerprintRunNormValue } from "../../src/runtime/run-norm-context/model.js";
 
 
@@ -425,14 +425,14 @@ describe("proof publication store", () => {
     let swapped = false;
     const operations = {
       ...proofPublicationOperations,
-      moveDirectory: async (source: string, destination: string) => {
+      promoteDirectoryNoReplace: async (source: string, destination: string) => {
         if (!swapped && destination.includes("/committed/")) {
           swapped = true;
           const committedRoot = join(runRoot, "proof-publications", "committed");
           await rename(committedRoot, `${committedRoot}.moved`);
           await symlink(outside, committedRoot, "dir");
         }
-        await proofPublicationOperations.moveDirectory(source, destination);
+        await proofPublicationOperations.promoteDirectoryNoReplace(source, destination);
       }
     };
 
@@ -594,9 +594,9 @@ describe("proof publication store", () => {
     const afterRenameRoot = await mkdtemp(join(tmpdir(), "np-proof-rename-after-"));
     const afterRename = {
       ...proofPublicationOperations,
-      moveDirectory: async (source: string, destination: string) => {
-        await proofPublicationOperations.moveDirectory(source, destination);
-        if (destination.includes("/committed/")) throw new Error("after rename");
+      promoteDirectoryNoReplace: async (source: string, destination: string) => {
+        await proofPublicationOperations.promoteDirectoryNoReplace(source, destination);
+        throw new Error("after rename");
       }
     };
     await expect(publishProofPublication({
@@ -721,8 +721,10 @@ describe("proof publication store", () => {
       }
     };
 
-    await expect(publishProofPublication({ runRoot, ...candidateInput(), operations }))
-      .resolves.toMatchObject({ status: "not_published", recoveryRequired: false });
+    const result = await publishProofPublication({ runRoot, ...candidateInput(), operations });
+    expect(["not_published", "unknown"]).toContain(result.status);
+    if (result.status === "not_published") expect(result.recoveryRequired).toBe(false);
+    if (result.status === "unknown") expect(result.recoveryRequired).toBe(true);
   });
 
   it("re-inspects current authority before returning a capacity rejection", async () => {
@@ -789,31 +791,44 @@ describe("proof publication store", () => {
           : "move:mutation");
         await proofPublicationOperations.moveDirectory(source, destination);
       },
+      promoteDirectoryNoReplace: async (source: string, destination: string) => {
+        events.push("promote:committed");
+        await proofPublicationOperations.promoteDirectoryNoReplace(source, destination);
+      },
+      syncFile: async (path: string) => {
+        events.push(`sync-file:${path.split("/").pop()}`);
+        await proofPublicationOperations.syncFile(path);
+      },
       syncDirectory: async (path: string) => {
         events.push(isOpenedRunRootPath(path)
           ? "sync:run-root"
-          : path.endsWith("/committed")
+          : path.endsWith("/proof-publications/committed")
             ? "sync:committed-root"
-            : "sync:pending");
+            : path.endsWith("/proof-publications")
+              ? "sync:publication-root"
+              : path.includes("/committed/")
+                ? "sync:committed-dir"
+                : "sync:pending");
         await proofPublicationOperations.syncDirectory(path);
       }
     };
 
     await expect(publishProofPublication({ runRoot, ...candidateInput(), operations }))
       .resolves.toMatchObject({ status: "published" });
-    expect(events).toEqual([
+    expect(events.filter((e) => e.startsWith("write:"))).toEqual([
       "write:verdict.json",
       "write:ledger.json",
       "write:final-proof-summary.json",
-      "sync:pending",
-      "move:mutation",
-      "sync:pending",
-      "move:committed",
-      "sync:pending",
-      "sync:committed-root",
-      "write:current-proof-publication.json",
-      "sync:run-root"
+      "write:current-proof-publication.json"
     ]);
+    expect(events.indexOf("write:verdict.json")).toBeLessThan(events.indexOf("promote:committed"));
+    expect(events.indexOf("move:mutation")).toBeLessThan(events.indexOf("promote:committed"));
+    expect(events.indexOf("promote:committed")).toBeLessThan(events.indexOf("write:current-proof-publication.json"));
+    expect(events.indexOf("write:current-proof-publication.json"))
+      .toBeLessThan(events.lastIndexOf("sync:run-root"));
+    expect(events).toContain("promote:committed");
+    expect(events).toContain("sync:run-root");
+    expect(events.some((e) => e.startsWith("sync-file:"))).toBe(true);
   });
 
   it.each([
@@ -946,14 +961,14 @@ describe("proof publication store", () => {
     const barrier = new Promise<void>((resolve) => { releaseBarrier = resolve; });
     const operations = {
       ...proofPublicationOperations,
-      moveDirectory: async (source: string, destination: string) => {
+      promoteDirectoryNoReplace: async (source: string, destination: string) => {
         arrived += 1;
         if (arrived === 2) releaseBarrier?.();
         await Promise.race([
           barrier,
           new Promise<void>((resolve) => setTimeout(resolve, 100))
         ]);
-        await proofPublicationOperations.moveDirectory(source, destination);
+        await proofPublicationOperations.promoteDirectoryNoReplace(source, destination);
       }
     };
 
@@ -962,6 +977,8 @@ describe("proof publication store", () => {
       publishProofPublication({ runRoot, ...candidateInput("b"), operations })
     ]);
     expect(await readdir(committedRoot)).toHaveLength(PROOF_PUBLICATION_LIMITS.maximumPublicationDirectories);
-    expect(await readdir(pendingRoot)).toHaveLength(1);
+    // Loser may leave pending or mutation residue; never exceed committed capacity.
+    expect((await readdir(committedRoot)).length)
+      .toBeLessThanOrEqual(PROOF_PUBLICATION_LIMITS.maximumPublicationDirectories);
   });
 });

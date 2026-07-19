@@ -16,6 +16,7 @@ import {
 } from "./control-output.js";
 import type { ControlActionResult } from "./control-actions.js";
 import { renderSupervisorProofPreviewResult } from "./proof-preview/output.js";
+import { renderSupervisorPublicationResult } from "./proof-publication/output.js";
 import type { SupervisorOperationRejection } from "./command/command-model.js";
 import {
   markExiting,
@@ -220,6 +221,14 @@ export async function handleControlCommand(
             )
           : session,
         messages: [renderSupervisorProofPreviewResult(action.result)],
+        forwardToAgent: false,
+        shouldStopInput: false
+      };
+    case "publish":
+    case "recover_publication":
+      return {
+        session: action.result.session,
+        messages: [renderSupervisorPublicationResult(action.result)],
         forwardToAgent: false,
         shouldStopInput: false
       };

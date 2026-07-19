@@ -5,7 +5,11 @@ const storeFiles = [
   "src/runtime/proof-publication-store/store.ts",
   "src/runtime/proof-publication-store/inspection.ts",
   "src/runtime/proof-publication-store/operations.ts",
-  "src/runtime/proof-publication-store/paths.ts"
+  "src/runtime/proof-publication-store/paths.ts",
+  "src/runtime/proof-publication-store/production.ts",
+  "src/runtime/proof-publication-store/index.ts",
+  "src/runtime/proof-publication-store/internal.ts",
+  "src/runtime/proof-publication-store/platform.ts"
 ];
 
 describe("proof publication store boundaries", () => {
@@ -25,26 +29,49 @@ describe("proof publication store boundaries", () => {
 
   it("accepts canonical evaluation input instead of caller-provided candidates", async () => {
     const store = await readFile(storeFiles[0]!, "utf8");
+    const production = await readFile(storeFiles[4]!, "utf8");
     expect(store).toContain("ConstructAuditedProofPublicationCandidateInput");
     expect(store).toContain("constructAuditedProofPublicationCandidate(input)");
     expect(store).not.toMatch(/publishProofPublication\(input:\s*\{[\s\S]{0,180}\bcandidate\s*:/u);
+    expect(production).toContain("evaluateCompiledRun");
+    expect(production).toContain("buildProofLedger");
+    expect(production).not.toContain("operations?");
+    expect(production).not.toMatch(/evaluateProof\?:/);
+    expect(production).not.toContain("ProofPublicationOperations");
   });
 
-  it("adds no Supervisor command, cleanup, retry, polling, timer, or process execution", async () => {
-    const [sources, model, handler, actions] = await Promise.all([
-      Promise.all(storeFiles.map((path) => readFile(path, "utf8"))),
-      readFile("src/adapters/cli-supervisor/command/command-model.ts", "utf8"),
-      readFile("src/adapters/cli-supervisor/command-handler.ts", "utf8"),
-      readFile("src/adapters/cli-supervisor/control-actions.ts", "utf8")
+  it("seals production facade away from raw writers and injection", async () => {
+    const facade = await readFile(storeFiles[5]!, "utf8");
+    const internal = await readFile(storeFiles[6]!, "utf8");
+    expect(facade).toContain("publishSealedProofPublication");
+    expect(facade).toContain("inspectProofPublication");
+    expect(facade).not.toContain("proofPublicationOperations");
+    expect(facade).not.toContain("writeExclusiveSynced");
+    expect(facade).not.toContain("publishProofPublication");
+    expect(facade).not.toMatch(/from "\.\/operations/);
+    expect(internal).toContain("proofPublicationOperations");
+    expect(internal).toContain("publishProofPublication");
+  });
+
+  it("uses no-replace committed materialization and platform capability", async () => {
+    const [store, operations, platform] = await Promise.all([
+      readFile(storeFiles[0]!, "utf8"),
+      readFile(storeFiles[2]!, "utf8"),
+      readFile(storeFiles[7]!, "utf8")
     ]);
+    expect(operations).toContain("promoteDirectoryNoReplace");
+    expect(store).toContain("promoteDirectoryNoReplace");
+    expect(store).toContain("detectProofPublicationPlatformCapability");
+    expect(platform).toContain("platform_capability_unsupported");
+    expect(store).toContain("inspectPublicationInputOrphans");
+  });
+
+  it("adds no retry, polling, timer, or process execution in the store", async () => {
+    const sources = await Promise.all(storeFiles.map((path) => readFile(path, "utf8")));
     const combined = sources.join("\n");
     for (const forbidden of [
       "setTimeout", "setInterval", "appendFile", "unlink(", "rm(", "exec(", "spawn(",
       "retry(", "poll("
     ]) expect(combined).not.toContain(forbidden);
-    for (const source of [model, handler, actions]) {
-      expect(source).not.toContain("proof_publication");
-      expect(source).not.toContain("/np publish");
-    }
   });
 });

@@ -41,6 +41,14 @@ export type SupervisorSession = {
     | "operation_settlement_unconfirmed"
     | null;
   proofArtifactsWritten: false;
+  /** In-memory projection from anchored proof publication inspection — not proof truth. */
+  publicationState: "none" | "valid" | "recovery_required" | "invalid";
+  publicationCandidateIdentity: string | null;
+  publicationInputIdentity: string | null;
+  publicationCommitRecordIdentity: string | null;
+  publicationVerdictStatus: string | null;
+  publicationRecoveryRequired: boolean;
+  publicationReason: string | null;
   workspaceRoot: string | null;
   runRoot: string | null;
   readonly activeRunBinding: ActiveRunBinding | null;
@@ -274,7 +282,14 @@ export function createSession(input: CreateSessionInput): SupervisorSession {
     supervisorAdmissionDecision: projection?.supervisorAdmissionDecision ?? null,
     supervisorAdmissionAdmittedCount: projection?.supervisorAdmissionAdmittedCount ?? 0,
     supervisorAdmissionRejectedCount: projection?.supervisorAdmissionRejectedCount ?? 0,
-    supervisorAdmissionAuditStatus: projection?.supervisorAdmissionAuditStatus ?? null
+    supervisorAdmissionAuditStatus: projection?.supervisorAdmissionAuditStatus ?? null,
+    publicationState: "none",
+    publicationCandidateIdentity: null,
+    publicationInputIdentity: null,
+    publicationCommitRecordIdentity: null,
+    publicationVerdictStatus: null,
+    publicationRecoveryRequired: false,
+    publicationReason: null
   };
 }
 
@@ -660,6 +675,14 @@ export function applyDurableProcessProjection(
     supervisorAdmissionRejectedCount: projection.supervisorAdmissionRejectedCount ?? 0,
     supervisorAdmissionAuditStatus: projection.supervisorAdmissionAuditStatus ?? null,
     proofArtifactsWritten: false,
+    // Preserve live publication projection; only inspectProofPublication updates it.
+    publicationState: session.publicationState,
+    publicationCandidateIdentity: session.publicationCandidateIdentity,
+    publicationInputIdentity: session.publicationInputIdentity,
+    publicationCommitRecordIdentity: session.publicationCommitRecordIdentity,
+    publicationVerdictStatus: session.publicationVerdictStatus,
+    publicationRecoveryRequired: session.publicationRecoveryRequired,
+    publicationReason: session.publicationReason,
     durableStateRestored: projection.durableStateRestored
   };
 }
@@ -772,5 +795,33 @@ export function recordRepairResult(
     ...session,
     lastRepairPacketId: result.packet.repairPacketId,
     lastControlMessage: `repair packet ${result.packet.repairPacketId} stored`
+  };
+}
+
+export function applyPublicationProjection(
+  session: SupervisorSession,
+  projection: {
+    publicationState: SupervisorSession["publicationState"];
+    publicationCandidateIdentity: string | null;
+    publicationInputIdentity: string | null;
+    publicationCommitRecordIdentity: string | null;
+    publicationVerdictStatus: string | null;
+    publicationRecoveryRequired: boolean;
+    publicationReason: string | null;
+    proofArtifactsWritten?: boolean;
+    mutationsBlocked?: boolean;
+  }
+): SupervisorSession {
+  return {
+    ...session,
+    publicationState: projection.publicationState,
+    publicationCandidateIdentity: projection.publicationCandidateIdentity,
+    publicationInputIdentity: projection.publicationInputIdentity,
+    publicationCommitRecordIdentity: projection.publicationCommitRecordIdentity,
+    publicationVerdictStatus: projection.publicationVerdictStatus,
+    publicationRecoveryRequired: projection.publicationRecoveryRequired,
+    publicationReason: projection.publicationReason,
+    proofArtifactsWritten: false,
+    mutationsBlocked: projection.mutationsBlocked ?? session.mutationsBlocked
   };
 }

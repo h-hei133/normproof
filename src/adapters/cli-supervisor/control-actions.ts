@@ -65,6 +65,11 @@ import {
   executeSupervisorProofPreview,
   type SupervisorProofPreviewResult
 } from "./proof-preview/execution.js";
+import {
+  executeSupervisorPublish,
+  executeSupervisorRecoverPublication,
+  type SupervisorPublicationCommandResult
+} from "./proof-publication/execution.js";
 import type { TaskManifest } from "../../manifest/task-manifest.js";
 
 export type VerificationConfig = {
@@ -105,6 +110,8 @@ type ManualRepairControlActionResult = {
 export type ControlActionResult =
   | { operation: "status"; output: "completed" }
   | { operation: "preview"; output: "completed"; result: SupervisorProofPreviewResult }
+| { operation: "publish"; output: "completed"; result: SupervisorPublicationCommandResult }
+| { operation: "recover_publication"; output: "completed"; result: SupervisorPublicationCommandResult }
   | ({ operation: "checkpoint" } & (
       | { output: "completed"; result: CreateStoredCheckpointResult }
       | { output: "missing" }
@@ -183,6 +190,30 @@ export async function executeControlAction(
         runNormContext: options.runNormContext
       });
       return { operation: "preview", output: "completed", result };
+    }
+    case "publish": {
+      const result = await executeSupervisorPublish({
+        session,
+        ownership: options.deliveryOwnership ?? null,
+        manifestPath: options.manifestPath,
+        taskManifest: options.taskManifest,
+        taskManifestHash: options.taskManifestHash,
+        runNormContext: options.runNormContext,
+        childSettled: options.deliveryOwnership?.childProcessId === undefined
+      });
+      return { operation: "publish", output: "completed", result };
+    }
+    case "recover_publication": {
+      const result = await executeSupervisorRecoverPublication({
+        session,
+        ownership: options.deliveryOwnership ?? null,
+        manifestPath: options.manifestPath,
+        taskManifest: options.taskManifest,
+        taskManifestHash: options.taskManifestHash,
+        runNormContext: options.runNormContext,
+        childSettled: options.deliveryOwnership?.childProcessId === undefined
+      });
+      return { operation: "recover_publication", output: "completed", result };
     }
     case "exit":
       return { operation: "exit", output: "completed" };

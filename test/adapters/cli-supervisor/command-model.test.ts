@@ -93,7 +93,7 @@ describe("supervisor command model", () => {
 
   it("derives the supported command text from the command model", () => {
     expect(SUPPORTED_COMMANDS).toBe(
-      "/np status, /np preview, /np checkpoint, /np verify <commandId>, /np gate, /np repair, /np send task, /np send repair, /np intake repair <deliveryId> <result-file>, /np intake completion <claim-file>, /np reconcile repair <result-record-id>, /np observe final, /np admit, /np start, /np next, /np approve, /np stop, /np execute, /np run, /np exit"
+      "/np status, /np preview, /np publish, /np recover publication, /np checkpoint, /np verify <commandId>, /np gate, /np repair, /np send task, /np send repair, /np intake repair <deliveryId> <result-file>, /np intake completion <claim-file>, /np reconcile repair <result-record-id>, /np observe final, /np admit, /np start, /np next, /np approve, /np stop, /np execute, /np run, /np exit"
     );
   });
 

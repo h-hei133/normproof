@@ -50,17 +50,18 @@ describe("proof publication candidate boundaries", () => {
     expect(coreCandidate).not.toContain("JSON.stringify");
   });
 
-  it("does not expose a publication command or proof writer", async () => {
+  it("keeps candidate adapter free of proof writers while Supervisor exposes sealed publish commands", async () => {
     const [model, handler, actions, execution] = await Promise.all([
       readFile("src/adapters/cli-supervisor/command/command-model.ts", "utf8"),
       readFile("src/adapters/cli-supervisor/command-handler.ts", "utf8"),
       readFile("src/adapters/cli-supervisor/control-actions.ts", "utf8"),
       readFile("src/adapters/cli-supervisor/proof-publication-candidate/execution.ts", "utf8")
     ]);
-    for (const source of [model, handler, actions]) {
-      expect(source).not.toContain("proof_publication_candidate");
-      expect(source).not.toContain("/np publish");
-    }
+    expect(model).toContain("/np publish");
+    expect(model).toContain("/np recover publication");
+    expect(handler).toContain("renderSupervisorPublicationResult");
+    expect(actions).toContain("executeSupervisorPublish");
     expect(execution).not.toMatch(/write.*(?:verdict|ledger)|(?:verdict|ledger).*write/iu);
+    expect(execution).not.toContain("writeExclusiveSynced");
   });
 });

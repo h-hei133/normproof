@@ -2,6 +2,7 @@ import {
   applyDurableProcessProjection,
   type SupervisorSession
 } from "../session.js";
+import { refreshPublicationProjection } from "../proof-publication/execution.js";
 import {
   buildDurableProcessProjection,
   toSessionProcessProjection
@@ -70,11 +71,13 @@ export async function refreshDurableProjection(
       repairControlReadiness
     };
   }
+  let next = applyDurableProcessProjection(
+    session,
+    toSessionProcessProjection(durable.projection)
+  );
+  next = await refreshPublicationProjection(next);
   return {
     status: "ok",
-    session: applyDurableProcessProjection(
-      session,
-      toSessionProcessProjection(durable.projection)
-    )
+    session: next
   };
 }

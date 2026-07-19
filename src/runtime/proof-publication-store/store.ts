@@ -20,15 +20,17 @@ import {
   resolveContainedRecordPath
 } from "../run-records/record-paths.js";
 import {
-  hasPublicationInputConflict,
+  inspectPublicationInputOrphans,
   inspectProofPublication,
   inspectRequestedCommittedPublication
 } from "./inspection.js";
 import {
   isMissingPath,
+  isPlatformUnsupported,
   proofPublicationOperations,
   type ProofPublicationOperations
 } from "./operations.js";
+import { detectProofPublicationPlatformCapability } from "./platform.js";
 import { proofPublicationPaths } from "./paths.js";
 
 function notPublished(reason: string): ProofPublicationStoreResult {
@@ -48,7 +50,7 @@ async function classifyCurrent(input: {
   reused: boolean;
   absentReason?: string;
 }): Promise<ProofPublicationStoreResult> {
-  const inspection = await inspectProofPublication(input);
+  const inspection = await inspectProofPublication({ ...input, alreadyAnchored: true });
   if (inspection.status === "invalid") return unknown("current_publication_unresolved");
   if (inspection.status === "none") {
     return notPublished(input.absentReason ?? "current_publication_absent");
@@ -151,6 +153,7 @@ async function ensureBoundedRoots(
   } else {
     try {
       await operations.makeDirectory(paths.root, false);
+      await operations.syncDirectory(runRoot);
     } catch {
       if (await directoryPresence(paths.root, operations) !== "directory") throw new Error("publication root creation failed");
     }
@@ -160,6 +163,7 @@ async function ensureBoundedRoots(
     if (await directoryPresence(path, operations) === "missing") {
       try {
         await operations.makeDirectory(path, false);
+        await operations.syncDirectory(paths.root);
       } catch {
         if (await directoryPresence(path, operations) !== "directory") throw new Error("publication directory creation failed");
       }
@@ -268,7 +272,7 @@ async function publishProofPublicationAtOpenedRoot(
     runRoot: input.runRoot,
     runId: input.runInputs.runId,
     operations
-  });
+  , alreadyAnchored: true });
   if (preflight.status === "invalid") return unknown("current_publication_invalid");
   if (preflight.status === "valid") {
     return preflight.publication.candidate.publicationCandidateIdentity
@@ -301,7 +305,7 @@ async function publishProofPublicationAtOpenedRoot(
       runRoot: input.runRoot,
       runId: input.runInputs.runId,
       operations
-    });
+    , alreadyAnchored: true });
     if (inspection.status === "valid"
         && inspection.publication.candidate.publicationCandidateIdentity
           === candidate.publicationCandidateIdentity) {
@@ -322,13 +326,15 @@ async function publishProofPublicationAtOpenedRoot(
   });
   if (committedInspection === "invalid") return notPublished("committed_publication_conflict");
   for (const publicationDirectoryRoot of [paths.pendingRoot, paths.committedRoot]) {
-    if (await hasPublicationInputConflict({
+    const orphan = await inspectPublicationInputOrphans({
       runRoot: input.runRoot,
       publicationDirectoryRoot,
       publicationInputIdentity: candidate.publicationInputIdentity,
       requestedCandidateIdentity: candidate.publicationCandidateIdentity,
       operations
-    })) return notPublished("publication_input_conflict");
+    });
+    if (orphan === "conflict") return notPublished("publication_input_conflict");
+    if (orphan === "unresolved") return unknown("publication_orphan_unresolved");
   }
   const reusedCommitted = committedInspection === "valid";
 
@@ -417,7 +423,7 @@ async function publishProofPublicationAtOpenedRoot(
         runRoot: input.runRoot,
         runId: input.runInputs.runId,
         operations
-      });
+      , alreadyAnchored: true });
       if (inspection.status === "valid"
           && inspection.publication.candidate.publicationCandidateIdentity
             === candidate.publicationCandidateIdentity) {
@@ -438,7 +444,7 @@ async function publishProofPublicationAtOpenedRoot(
       return unknown("publication_capacity_unresolved");
     }
     try {
-      await operations.moveDirectory(paths.mutation, committedPath);
+      await operations.promoteDirectoryNoReplace(paths.mutation, committedPath);
     } catch {
       const afterMove = await inspectRequestedCommittedPublication({
         runRoot: input.runRoot,
@@ -459,6 +465,7 @@ async function publishProofPublicationAtOpenedRoot(
     try {
       await operations.syncDirectory(paths.pendingRoot);
       await operations.syncDirectory(paths.committedRoot);
+      await operations.syncDirectory(paths.root);
     } catch {
       return classifyCurrent({
         runRoot: input.runRoot,
@@ -473,6 +480,19 @@ async function publishProofPublicationAtOpenedRoot(
 
   if (await inspectRequestedCommittedPublication({ runRoot: input.runRoot, record, operations }) !== "valid") {
     return notPublished("committed_publication_invalid");
+  }
+
+  // Reused or freshly promoted committed content must receive durability confirmation
+  // on this invocation before the commit point is created.
+  try {
+    for (const leaf of ["verdict.json", "ledger.json", "final-proof-summary.json"] as const) {
+      const artifactPath = resolveContainedRecordPath(committedPath, leaf);
+      await operations.syncFile(artifactPath);
+    }
+    await operations.syncDirectory(committedPath);
+    await operations.syncDirectory(paths.committedRoot);
+  } catch {
+    return unknown("committed_resync_unconfirmed");
   }
 
   try {
@@ -499,7 +519,7 @@ async function publishProofPublicationAtOpenedRoot(
       runRoot: input.runRoot,
       runId: input.runInputs.runId,
       operations
-    });
+    , alreadyAnchored: true });
     return unknown("commit_parent_sync_unconfirmed");
   }
   return classifyCurrent({
@@ -525,11 +545,18 @@ async function publishProofPublicationAtOpenedRoot(
 export async function publishProofPublication(
   input: PublishProofPublicationInput
 ): Promise<ProofPublicationStoreResult> {
+  const capability = detectProofPublicationPlatformCapability();
+  if (!capability.supported) {
+    return notPublished(capability.reason ?? "platform_capability_unsupported");
+  }
   const operations = input.operations ?? proofPublicationOperations;
   let root;
   try {
     root = await operations.openRoot(input.runRoot);
-  } catch {
+  } catch (error) {
+    if (isPlatformUnsupported(error)) {
+      return notPublished("platform_capability_unsupported");
+    }
     return notPublished("publication_preflight_failed");
   }
   try {

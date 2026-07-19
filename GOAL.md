@@ -1,648 +1,706 @@
-# Atomic Proof Publication Store
+# Supervisor Proof Publication and Recovery
 
 ## Objective
 
-Close the remaining proof publication candidate gaps and implement a proof-owned atomic publication store.
+Close the remaining proof publication authority and durability gaps, then connect the proof-owned publication capability to the internal Supervisor with bounded restoration and recovery.
 
-The completed capability must:
+The completed capability must establish this authority chain:
 
-- independently verify final integrated proof semantics
-- produce environment-independent canonical artifact bytes
-- validate the final ledger artifact contract
-- persist the exact audited candidate bytes without rebuilding them
-- expose one authoritative commit point
-- support deterministic inspection and exact restoration
-- classify every publication attempt as published, not published, or unknown
-- remain idempotent and fail closed on conflict, corruption, concurrency, or ambiguous mutation
+canonical current Supervisor state
+→ confirmed direct-child settlement
+→ proof-owned final input
+→ primary integrated proof evaluation
+→ independent integrated proof evaluation
+→ audited immutable publication candidate
+→ final freshness and ownership confirmation
+→ exact durable publication
+→ authoritative current publication inspection
+→ terminal Supervisor proof state
 
-The store is the only new proof mutation authority in this task.
+This task completes the internal final-proof publication lifecycle.
 
-Do not add a Supervisor publication command, session recovery integration, enforcement, stable external CLI, packaging, database work, or a broader transaction framework.
+Do not add enforcement, the stable external entry, packaging, database work, remote storage, attestation, signing, retries, polling, timers, or background activity.
 
 ## Existing Capabilities to Reuse
 
 Reuse the existing:
 
-- canonical task and manifest binding
-- frozen RunNormContext
-- current replay-valid Supervisor admission selection
-- proof-owned evidence projection
+- canonical durable Supervisor projection
+- active run binding
+- current admission replay validation and selection
+- final observation, checkpoint, Gate, completion claim, and completion candidate binding
 - immutable integrated RunInputs
-- restricted contained evidence reader
-- shared Proof Kernel evaluator
-- shared proof ledger builder
-- proof result and publication candidate modules
-- FinalProofSummary contract and validator
-- ledger artifact validator and artifact contract metadata builder
-- contained path validation
-- atomic and exclusive run-record write patterns
-- read-after-write confirmation
-- repair-control durable mutation classification patterns
-- deterministic current-state and freshness identities
+- contained admitted-evidence reader
+- shared Proof Kernel
+- shared ledger builder and ledger artifact validator
+- proof publication candidate construction and independent semantic audit
+- proof publication commit record
+- exact artifact inspection and restoration
+- current publication commit point
+- direct-child ownership, termination, and settlement controls
+- serialized Supervisor control execution
+- run-mutation failure and quarantine behavior
+- physical path containment
+- durable snapshot and freshness confirmation
+- existing atomic and exclusive filesystem helpers
+- existing structured mutation outcome patterns
 
 Do not create another:
 
 - Proof Kernel
-- obligation evaluator
 - verdict derivation
 - ledger builder
 - ledger validator
 - evidence admission system
-- evidence reader
 - RunInputs model
 - canonical task model
-- ownership model
-- snapshot framework
-- restoration framework
+- workspace snapshot system
+- child process controller
+- ownership or lease system
+- command parser framework
 - generic transaction framework
-- retry or polling system
+- retry or polling framework
 
-Narrowly extract or extend existing primitives where exact-byte writing, syncing, inspection, or shared semantic verification is required.
+Prefer narrow extraction or extension of existing primitives over parallel implementations.
 
-## Candidate Semantic Closeout
+## Proof Authority Sealing
 
-### Independent Integrated Re-evaluation
+The production publication entry must own all proof authority.
 
-The publication candidate must not be authorized only because its proof, verdict, ledger, summary, and hashes agree with one another.
+Production callers must not provide or replace:
 
-Perform:
+- the Proof Kernel evaluator
+- the ledger builder
+- the evidence reader implementation
+- artifact validators
+- canonical serialization
+- publication candidate values
+- audit status
+- filesystem mutation operations
+- commit record bytes
 
-- one primary integrated Proof Kernel evaluation
-- one independent integrated Proof Kernel re-evaluation from the same canonical input
-- one independently rebuilt ledger using the same final checkpoint creation time
-- exact semantic comparison between the primary and independently recomputed results
+The production entry must select the existing shared implementations internally.
 
-Both evaluations must use the same:
+Test injection seams may exist only in narrowly scoped internal modules that are not exported from the production facade and cannot be reached by Supervisor callers.
 
-- canonical task
+Do not export raw exact-byte writers, directory mutation operations, or an unaudited store entry from the public runtime index.
+
+The externally usable production capability must accept canonical Supervisor-owned inputs rather than arbitrary evaluator functions or caller-built candidates.
+
+Use an internal opaque authority value or equivalent module-private boundary so only the proof-owned audited construction flow can invoke durable publication.
+
+A structurally matching object must not be sufficient to obtain publication authority.
+
+Add dependency and source-boundary guards proving that:
+
+- production Supervisor code cannot inject a Proof Kernel
+- production Supervisor code cannot inject a ledger builder
+- production Supervisor code cannot inject raw filesystem operations
+- no public facade accepts a caller-supplied publication candidate
+- no module outside the proof publication implementation can create the current commit point
+
+## Candidate and Freshness Boundary
+
+Continue to perform:
+
+- one primary integrated evaluation
+- one independent integrated evaluation
+- one independently rebuilt ledger
+- exact semantic comparison
+- ledger artifact validation
+- exact candidate validation
+
+Both evaluations must use the same canonical:
+
+- task
+- manifest binding
+- frozen norm context
+- compiled obligations
 - immutable integrated RunInputs
-- frozen compiled obligations
-- restricted evidence reader
+- contained evidence reader
 - final checkpoint creation time
 
-Neither evaluation may use a baseline or preview delta.
+The candidate must remain independent of preview output and must not include baseline or delta fields.
 
-The independent audit must reject a consistently forged result where evaluated obligation statuses, evidence references, proof gaps, verdict, ledger, FinalProofSummary, and artifact bytes have all been changed to agree with one another.
+After candidate construction and semantic audit, confirm again:
 
-Do not authorize publication from a caller-supplied audit status or a candidate-only structural check.
+- session ownership
+- direct-child settlement
+- task and manifest
+- workspace revision
+- active run binding
+- norm context
+- compiled obligations
+- profile source
+- completion claim and completion candidate
+- final observation
+- final checkpoint
+- final Gate and decision
+- current admission source, result, and audit
+- evidence target plan
+- admitted evidence source identity
 
-Any externally callable audit path capable of returning a publication-ready result must require enough canonical input and shared evaluator capability to perform independent semantic verification.
+The proof-owned application flow must also perform one final confirmation immediately before creating the current publication commit point.
 
-A mismatch between the two integrated evaluations must fail closed with bounded deterministic issue identities and no candidate content.
+A relevant change after candidate construction must discard the candidate and prevent commit-point creation.
 
-### Ledger Artifact Validation
+The final confirmation must be inseparably bound to the exact publication input identity and candidate identity. Do not expose it as a caller-provided boolean or ordinary audit flag.
 
-Before canonical ledger bytes are accepted:
+## Direct-Child Settlement
 
-- validate the complete ledger with the existing ledger artifact validator
-- use the existing artifact contract metadata builder where validation metadata is required
-- reject any failed ledger contract
-- independently validate the rebuilt ledger
-- ensure verdict status, input verdict status, derived verdict status, and FinalProofSummary status agree
+Final proof must not be published while the owned direct child can still mutate the workspace.
 
-Do not duplicate ledger schema rules.
+The internal publication control must reuse the existing child lifecycle and settlement mechanisms to ensure:
 
-If a narrow shared ledger finalization helper is necessary, preserve current sidecar behavior and add compatibility tests.
+- no child input write is in progress
+- no controlled action is in progress
+- direct-child termination has been requested through the existing lifecycle when needed
+- direct-child exit and stream settlement are confirmed
+- ownership remains retained until settlement is confirmed
+- final canonical state is captured only after confirmed settlement
 
-### Canonical JSON Contract
+Do not create a second process termination implementation.
 
-Replace locale-sensitive object-key ordering with one explicit environment-independent ordering rule.
+If child settlement cannot be confirmed:
 
-The canonical serializer must:
+- do not evaluate final proof
+- do not create proof artifacts
+- retain ownership as required by the existing lifecycle
+- return a bounded failure
+- enter the existing fail-closed restricted state when settlement is ambiguous
 
-- sort object keys with a comparator that does not depend on locale or ICU configuration
-- apply the same ordering recursively
-- preserve contract-owned array order
-- exclude undefined object fields
-- reject undefined array entries
-- reject non-finite numbers
-- reject bigint, function, and symbol values
-- reject symbol-keyed data
-- reject Date, Map, Set, typed containers, and custom class instances
-- accept only JSON primitives, arrays, and plain objects with an ordinary or null prototype
-- reject cyclic values
-- use UTF-8
-- produce exactly one trailing newline for artifacts
-- calculate SHA-256 and byte size from the exact returned bytes
+Detached workspace-mutating descendants remain unsupported and must continue to be documented as an explicit limitation.
 
-The same canonical implementation must remain shared by preview fingerprints, publication identities, artifact candidates, commit records, and store inspection where applicable.
+## Store Authority Hardening
 
-Add explicit tests for ASCII case differences, non-ASCII keys, insertion-order differences, null-prototype objects, and different locale settings.
+### Non-Replacing Committed Materialization
 
-### FinalProofSummary Artifact Path
+The committed publication directory must never be replaced.
 
-Make FinalProofSummary a complete publication artifact with one stable relative leaf path:
+Remove reliance on an ordinary directory rename that can replace an existing empty destination.
 
-- final-proof-summary.json
+Use one contained no-replace promotion capability or an equivalent exclusive materialization protocol that guarantees:
 
-The publication candidate must bind all three artifact paths, exact bytes, hashes, and sizes:
+- destination creation fails if any destination entry already exists
+- existing committed directories are never replaced
+- existing committed artifacts are never overwritten
+- same candidate identity with different content is a conflict
+- incomplete committed content is never patched
+- concurrent destination creation cannot be mistaken for successful publication
 
-- verdict.json
-- ledger.json
-- final-proof-summary.json
+Reuse existing exclusive creation primitives where possible.
 
-The candidate identity must change when any of those paths or encodings changes.
+Do not add a general transaction system.
 
-FinalProofSummary must continue to point to verdict.json and ledger.json relative to the committed publication directory.
+If the runtime platform cannot provide the required no-replace and containment guarantees, return a specific fail-closed platform capability result before mutation.
 
-## Proof Publication Layout
+### Mutation Serialization
 
-Use one contained proof-owned layout under the run root:
+Retain one bounded proof-publication mutation serialization boundary.
 
-proof-publications/
-  pending/
-    <publication-candidate-identity>/
-  committed/
-    <publication-candidate-identity>/
-      verdict.json
-      ledger.json
-      final-proof-summary.json
+It must:
 
-current-proof-publication.json
+- be acquired exclusively
+- have no proof authority
+- serialize competing publication mutations
+- be inspected before use
+- never be treated as a current publication
+- remain retained when its durable outcome is ambiguous
+- not be silently removed on unknown outcomes
 
-Exact names may be adjusted only when an existing repository naming convention requires it. Preserve the same ownership and authority model.
+After acquisition, recheck:
 
-The committed publication directory is immutable.
+- current commit point
+- requested committed destination
+- publication input conflicts
+- path containment
+- storage capacity
+- final freshness authorization
 
-The current-proof-publication.json record is the single proof publication commit point.
+Do not rely on a pre-acquisition observation after acquisition succeeds.
 
-Readers must treat these as non-authoritative:
+### Exact Durability Stages
 
-- a pending directory
-- a complete committed directory without a valid current commit record
-- isolated verdict or ledger files
-- a caller-provided candidate identity
-- a FinalProofSummary by itself
+Separate durable operations sufficiently to distinguish:
 
-A proof publication becomes current only when a valid commit record exists and its complete referenced publication passes read-back inspection.
+- path not created
+- file created but sync unconfirmed
+- file fully synced
+- directory entry created but parent sync unconfirmed
+- directory fully synced
+- commit point created but file sync unconfirmed
+- commit point file synced but parent sync unconfirmed
+- publication fully confirmed
 
-Do not copy verdict.json or ledger.json into an additional run-root location.
+Do not collapse file creation, byte writing, file sync, and post-sync classification into one indistinguishable failure.
 
-## Commit Record
+A failed or unconfirmed file sync must not become published merely because bytes are readable.
 
-Define one strict validated canonical commit record.
+A failed or unconfirmed parent-directory sync must return unknown when publication durability may be incomplete.
 
-It must bind at least:
+### Directory Hierarchy Durability
 
-- run ID
-- publication candidate identity
-- publication input identity
-- final proof summary identity
-- committed relative directory
-- verdict relative path, SHA-256, and byte size
-- ledger relative path, SHA-256, and byte size
-- FinalProofSummary relative path, SHA-256, and byte size
+On first publication, durably confirm creation of:
 
-Its identity must be deterministic from canonical content.
+- proof-publications
+- proof-publications/pending
+- proof-publications/committed
 
-Do not include:
+After each directory entry creation, sync the containing parent directory before depending on that entry.
 
-- raw verdict or ledger content
-- raw evidence
-- command output
-- task text
-- diff content
-- absolute paths
-- agent text
-- wall-clock publication time
-- mutable process status
-- preview fields
+The success path must establish a documented and tested sync order covering:
 
-The same candidate must always produce the same commit record bytes and identity.
+- artifact file sync
+- candidate directory sync
+- pending parent sync
+- committed publication materialization
+- committed directory sync
+- committed parent sync
+- publication root sync where required
+- current commit record file sync
+- run-root parent entry sync
 
-Use a strict validator that rejects unknown fields, invalid paths, mismatched identities, malformed hashes, invalid sizes, and unsupported artifact names.
+Do not claim published unless every required durability stage is confirmed.
 
-## Store Input Authority
+### Reused Content Durability
 
-The store must consume only an in-memory candidate that has passed the independent semantic audit in the same controlled application flow.
+A committed candidate that already exists without a current commit record may be reused only after the current invocation confirms:
 
-Do not accept:
+- exact canonical bytes
+- hashes and sizes
+- artifact contracts
+- directory identity and containment
+- artifact file sync
+- committed directory sync
+- containing parent sync
 
-- terminal preview output
-- preview identity
-- serialized candidate files
-- agent-provided candidates
-- caller-provided audit flags
-- arbitrary verdict and ledger pairs
-- a structurally typed object claimed to be audited
+Readability alone is not durability confirmation.
 
-Use a narrow in-process sealing or application boundary so the ordinary store entry cannot be invoked with an unaudited candidate.
+The same requirement applies to any exact retained pending or mutation content used during recovery.
 
-The store must still revalidate before mutation:
+### Anchored Inspection
 
-- candidate structure
-- artifact paths
-- exact bytes
-- hashes
-- sizes
-- candidate identity
-- summary identity
-- commit record derivation
+The public current-publication inspector must anchor the run root with an opened directory handle before reading any publication state.
 
-The store must write the candidate-provided exact artifact bytes. It must not parse and reserialize the artifacts before writing.
+All inspection must occur through the anchored root.
 
-## Atomic Publication Protocol
+Before returning, confirm that the caller-visible run root still resolves to the same device and inode.
 
-Implement one bounded proof-owned mutation protocol.
+The unanchored helper may remain internal only when its caller already owns the verified anchor.
 
-### Preflight
+Reject root replacement, ancestor replacement, symlink substitution, and descriptor-path escape.
 
-Before writing:
+Use the same anchored inspector for:
 
-- confirm the run root and proof publication paths are physically contained
-- reject symlinks and unexpected file types
-- inspect the current commit record
-- inspect any existing committed directory for the requested candidate
-- inspect any candidate-owned pending directory
-- validate storage limits
-- validate the audited candidate again
-- derive the exact commit record in memory
-
-If a valid current publication already points to the exact same candidate and all artifacts match, return published with reuse and perform no mutation.
-
-If a different valid publication is already current, fail closed as not published with a deterministic conflict reason.
-
-If the current commit record or its referenced publication is unreadable, malformed, uncontained, incomplete, or inconsistent, return unknown and perform no cleanup or further mutation.
-
-### Pending Publication
-
-Create only a candidate-owned contained pending directory.
-
-Write exactly:
-
-- candidate verdict bytes
-- candidate ledger bytes
-- candidate FinalProofSummary bytes
-
-Each file must be created exclusively.
-
-Do not overwrite, append, patch, or repair an existing artifact.
-
-After every write:
-
-- confirm physical containment
-- confirm regular-file identity
-- read back the exact bytes
-- confirm exact byte equality
-- confirm SHA-256
-- confirm byte size
-- parse and validate the artifact contract
-
-Sync every artifact before it can participate in a committed directory.
-
-Sync the pending directory after all entries are complete.
-
-### Immutable Committed Directory
-
-Atomically move the complete pending directory to the deterministic committed directory on the same filesystem.
-
-After the move:
-
-- sync the proof publication parent directory
-- inspect the complete committed directory
-- confirm all paths, bytes, hashes, sizes, and contracts
-- confirm no extra files or directories exist
-- confirm the directory is physically contained and contains no symlinks
-
-If the exact committed directory already exists:
-
-- reuse it only when every byte and identity matches
-- report conflict when the same deterministic identity has different content
-- never replace or mutate it
-
-A committed directory alone is not a published proof.
-
-### Single Commit Point
-
-Only after the committed directory passes full inspection may the store create current-proof-publication.json.
-
-Create the commit record exclusively.
-
-Do not overwrite or replace an existing current commit record.
-
-Sync the commit record and its parent directory before returning published.
-
-After any commit-point write attempt, perform read-only publication inspection.
-
-Return published only when inspection proves that:
-
-- the current commit record is valid
-- it points to the requested candidate
-- the complete committed directory exists
-- all three artifacts exactly match the commit record
-- verdict, ledger, and FinalProofSummary bindings agree
-- the restored publication identity equals the requested candidate identity
-
-## Exact Durability
-
-Add or extend narrow contained exact-byte filesystem primitives as needed.
-
-The proof store must explicitly control:
-
-- exclusive file creation
-- exact-byte writing
-- file sync
-- atomic same-filesystem directory rename
-- directory sync
-- contained read-back
-- file and directory identity checks
-- post-failure inspection
-
-Do not silently ignore a failed sync.
-
-Do not claim published before the commit record and its parent directory have been durably confirmed.
-
-Keep injected filesystem operations narrow enough to support deterministic fault tests.
-
-Do not convert this work into a generic storage library.
-
-## Publication Inspection and Restoration
-
-Implement one read-only proof publication inspector used by:
-
-- preflight
-- idempotent reuse
+- ordinary publication preflight
 - post-write confirmation
+- startup restoration
+- status refresh
 - post-failure classification
-- later Supervisor restoration
+- explicit recovery
 
-The inspector must return a bounded discriminated result that distinguishes:
+### Platform Capability
+
+Move descriptor-relative filesystem behavior behind one narrow proof-publication filesystem capability.
+
+The capability must explicitly report whether the current platform can provide:
+
+- anchored root access
+- no-follow child access
+- no-replace committed materialization
+- file sync
+- directory sync
+- stable identity confirmation
+
+Provide safe supported implementations where the repository can verify their behavior.
+
+Unsupported or unverified platforms must fail closed with a distinct bounded reason before publication mutation.
+
+Do not hide platform inability behind a generic preflight failure.
+
+### Orphan and Conflict Inspection
+
+Replace boolean orphan conflict inspection with a discriminated result:
+
+- no conflict
+- conflict
+- unresolved
+
+A malformed, unreadable, uncontained, changing, or oversized orphan directory must be unresolved rather than ignored.
+
+Unresolved orphan state must prevent new publication and must not be deleted.
+
+Bound all directory scans and artifact reads.
+
+## Internal Supervisor Commands
+
+Add exactly these internal commands:
+
+- /np publish
+- /np recover publication
+
+Do not add aliases.
+
+Do not expose these commands through the future stable external entry in this task.
+
+### Publication Command
+
+The exact /np publish command must:
+
+- use the existing typed command model
+- execute through serialized Supervisor control
+- require configured current ownership
+- require valid non-quarantined durable state
+- reject an existing unrelated current publication
+- settle the owned direct child before final proof work
+- rebuild canonical current state after settlement
+- construct the candidate through the proof-owned production entry
+- independently audit the candidate
+- perform final ownership and freshness confirmation
+- invoke the sealed atomic publication capability
+- inspect the current commit point after the store result
+- update only in-memory Supervisor projection derived from proof truth
+- return bounded safe output
+
+The command must execute at most one publication attempt.
+
+It must not retry, poll, loop, automatically repair, automatically approve, run enforcement, or continue child work.
+
+### Recovery Command
+
+The exact /np recover publication command must perform one bounded explicit recovery attempt.
+
+Recovery must begin with anchored current-publication inspection.
+
+It may complete publication only when all of the following are independently proven:
+
+- no different valid current publication exists
+- canonical current Supervisor input can be rebuilt
+- direct child is confirmed settled
+- current task, workspace, norm context, final records, and admission are still fresh
+- the exact publication candidate is independently reconstructed and audited
+- retained committed or mutation content exactly matches that candidate
+- no publication input conflict exists
+- every reused artifact and directory receives required sync confirmation
+- final commit-point creation is exclusive
+- post-commit inspection proves the exact current publication
+
+Recovery must not:
+
+- trust retained directory names
+- trust a prior candidate identity without reconstruction
+- repair incomplete artifact content
+- overwrite a current record
+- replace a committed directory
+- delete ambiguous state
+- blindly repeat the previous write sequence
+- perform more than one bounded mutation attempt
+
+Recovery outcomes must distinguish:
+
+- publication recovered
+- valid publication already current
+- positively confirmed no current publication and no unresolved mutation
+- recovery still required
+- recovery blocked by stale canonical state
+- recovery blocked by conflict
+- recovery failed before mutation
+
+If current publication is absent and all retained mutation state is positively proven non-authoritative, absent, and non-ambiguous, the Supervisor may clear the publication recovery restriction without deleting unrelated history.
+
+## Supervisor Publication State
+
+Add one narrow in-memory Supervisor publication projection derived from the proof store.
+
+It must distinguish at least:
 
 - no current publication
-- one valid current publication
-- invalid or ambiguous current publication
+- current publication valid
+- publication recovery required
+- current publication invalid
 
-For a valid publication it must reconstruct one deeply immutable current publication value from:
+A valid current publication projection may expose only bounded proof-owned fields such as:
 
-- the commit record
-- exact artifact bytes
-- parsed and validated verdict
-- parsed and validated ledger
-- parsed and validated FinalProofSummary
-
-It must independently recompute:
-
-- artifact hashes
-- artifact byte sizes
-- commit record identity
-- summary identity
 - publication candidate identity
+- publication input identity
+- final checkpoint identity
+- verdict status
+- commit record identity
 
-It must reject:
+Do not expose raw verdict, ledger, evidence, task text, command output, absolute paths, or artifact bytes in ordinary command output.
 
-- missing files
-- extra files
-- unexpected directories
-- symlinks
-- physical path escape
-- non-regular files
-- oversized files
-- invalid UTF-8
-- invalid JSON
-- unknown contract fields
-- verdict and ledger run mismatch
-- verdict and ledger status mismatch
-- FinalProofSummary mismatch
-- artifact hash or size mismatch
-- commit record identity mismatch
-- directory and candidate identity mismatch
+The current commit record and inspected artifacts remain proof truth.
 
-Inspection performs no Proof Kernel evaluation and no mutation.
+The session projection is not an additional proof record and must never override store inspection.
 
-Restoring the same valid current publication repeatedly must produce the same immutable value.
+## Terminal Behavior
+
+Once a valid current publication exists:
+
+- the run is proof-published
+- no further workspace-mutating Supervisor control is allowed
+- no new task, repair, verification, Gate, checkpoint, admission, preview, execution, advancement, or publication attempt may mutate the run
+- status and exit remain available
+- recovery may only confirm the already valid publication without mutation
+
+When publication returns unknown or restoration finds ambiguous publication state:
+
+- block ordinary run mutation
+- restrict commands to status, /np recover publication, and exit
+- retain relevant ownership and durable state
+- do not spawn or resume a child
+- do not expose candidate or artifact content
+- do not automatically retry
+
+When publication is positively not published before commit-point creation:
+
+- grant no proof authority
+- retain the bounded reason
+- preserve all non-destructive state
+- do not report final proof completion
+
+## Startup and Restoration
+
+Before spawning a child for an existing run, inspect proof publication state through the anchored inspector.
+
+If one valid current publication exists:
+
+- restore it as the terminal proof-published state
+- do not spawn a child
+- do not run proof evaluation again
+- expose only status and exit behavior
+
+If current publication is invalid, ambiguous, or a retained mutation boundary exists:
+
+- enter publication recovery-required state
+- do not spawn a child
+- allow only status, /np recover publication, and exit
+
+If no current publication and no unresolved publication state exists:
+
+- preserve the existing Supervisor startup behavior
+
+Restoration must not treat:
+
+- pending content
+- mutation content
+- orphan committed content
+- FinalProofSummary alone
+- verdict.json alone
+- ledger.json alone
+
+as proof truth.
+
+## Status and Output
+
+Extend /np status with one compact publication section.
+
+It must report:
+
+- publication state
+- verdict status only when restored from valid proof truth
+- compact publication identities only when valid
+- recovery requirement
+- bounded failure reason when invalid or unresolved
+
+Output must remain deterministic and free of raw internal errors.
+
+The /np publish and /np recover publication outputs must separately report:
+
+- operation outcome
+- durable publication outcome
+- current inspection outcome
+- mutation restriction
+- recovery requirement
+
+Do not merge process success with proof publication success.
 
 ## Mutation Classification
 
-Every store invocation must end with one of these durable publication states:
+Preserve the store result model:
 
 - published
 - not_published
 - unknown
 
-Use deterministic bounded reasons in addition to the primary state.
+Supervisor integration must not reinterpret:
 
-### Published
+- unknown as failure with confirmed absence
+- not_published as proof success
+- a readable commit record as valid without full artifact inspection
+- a committed directory as proof truth
 
-Return published only after exact current-publication inspection succeeds.
+Published is accepted only when anchored inspection confirms the exact requested current publication after all required sync stages.
 
-Published may indicate whether the publication was newly committed or exactly reused.
-
-### Not Published
-
-Return not_published only when positive inspection proves that the requested candidate is not current and the commit point could not have been created by this invocation.
-
-Examples include:
-
-- validation failure before mutation
-- storage limit rejection
-- current publication conflict established before mutation
-- exclusive pending creation failure with confirmed absent current commit
-- committed directory conflict with confirmed absent current commit
-
-### Unknown
-
-Return unknown whenever publication may have become current but inspection cannot prove either published or not published.
-
-Examples include:
-
-- commit-point creation throws and current inspection is unreadable
-- commit record exists but referenced files cannot be confirmed
-- sync outcome is ambiguous
-- path or directory identity changes during confirmation
-- post-failure inspection itself fails
-- concurrent mutation leaves current authority unresolved
-
-Unknown must:
-
-- retain all possibly relevant files and directories
-- perform no destructive cleanup
-- expose recoveryRequired as true
-- return no trusted verdict, ledger, summary, or artifact bytes
-- permit later read-only inspection
-
-Do not add session quarantine or recovery commands in this task. Those belong to later Supervisor integration.
-
-## Idempotency and Conflict
-
-The same exact candidate must be safely reusable.
-
-Required behavior:
-
-- same current candidate and exact bytes returns published reuse
-- same committed candidate without a current record may be reused before creating the commit point
-- same candidate identity with different bytes is a conflict
-- same publication input identity with a different candidate is a conflict
-- another valid current publication is a conflict
-- an existing invalid current record is unknown
-- an incomplete committed directory is never repaired or patched
-- an immutable committed directory is never deleted
-- an existing ledger is never overwritten or patched
-- no current commit record is replaced
-
-Concurrent same-candidate invocations must converge on one exact publication or an explicitly classified non-destructive result.
-
-Concurrent different-candidate invocations must produce at most one valid current publication.
-
-## Storage Bounds
-
-Define conservative immutable limits for:
-
-- artifact count
-- artifact byte size
-- total publication byte size
-- commit record byte size
-- pending directory entries
-- committed directory entries
-- publication directory count inspected by one invocation
-
-Reject oversized or unbounded state before mutation where possible.
-
-Do not scan unrelated run history without a fixed bound.
-
-## Structure
-
-Keep responsibilities in the current dependency direction:
-
-- contracts own commit record, store result, paths, limits, and validators
-- core owns canonical candidate and identity semantics
-- runtime owns contained publication storage, inspection, and mutation classification
-- adapters remain free of publication commands in this task
-
-Prefer focused directories associated with proof publication.
-
-Do not add a new top-level source layer.
-
-Keep new files short, lowercase, and kebab-case.
-
-Place reusable exact-byte filesystem operations beside existing contained run-record filesystem primitives when they are not proof-specific.
-
-Do not move unrelated files or perform broad cleanup.
-
-Update STRUCTURE.md only for real ownership changes.
+Unknown always requires restricted recovery state.
 
 ## Tests
 
-Add focused tests for candidate semantic closeout:
+Add focused authority tests proving:
 
-- primary integrated evaluation and independent integrated re-evaluation both occur
-- no baseline or preview delta is evaluated
-- consistently forged obligation results, verdict, ledger, summary, and bytes are rejected
-- evaluator nondeterminism is rejected
-- evidence changes between primary evaluation and independent audit fail closed
-- invalid ledger artifact contract is rejected
-- existing sidecar ledger behavior remains compatible
-- preview behavior remains compatible
-- canonical key order is independent of locale
-- ASCII case and non-ASCII key ordering are fixed
-- insertion order does not change bytes or identities
-- null-prototype plain objects are supported
-- Date, Map, Set, typed containers, class instances, symbols, and cyclic data are rejected
-- FinalProofSummary has the fixed publication artifact path
-- all three artifact paths contribute to candidate identity
+- the production publication entry fixes the shared Proof Kernel
+- the production publication entry fixes the shared ledger builder
+- the production publication entry fixes the contained evidence reader
+- arbitrary evaluator injection cannot reach publication
+- arbitrary filesystem operation injection cannot reach publication
+- caller-built candidates cannot reach publication
+- raw current-record writers are not exported
+- only the sealed store can create the commit point
 
-Add focused tests for proof publication storage:
+Add store hardening tests covering:
 
-- exact candidate bytes are written without reserialization
-- all three artifact files are present in one committed directory
-- a pending directory never grants proof authority
-- a committed directory without a current commit record is not published
-- current commit record is created only after complete artifact confirmation
-- commit record is the single visibility point
-- same candidate publishes once and then reuses exactly
-- same identity with different bytes conflicts
-- another current candidate conflicts
-- no ledger or verdict overwrite is possible
-- incomplete committed content is not patched
-- invalid current record returns unknown
-- missing, extra, malformed, oversized, or changed artifact returns unknown
-- symlink and physical containment attacks fail closed
-- exact artifact and commit record sync sequence is enforced
-- failure before each mutation boundary is classified
-- failure immediately before and after directory rename is classified
-- failure immediately before and after commit-point creation is classified
-- commit-point write error followed by valid read-back returns published
-- commit-point write error followed by confirmed absence returns not_published
-- commit-point write error followed by failed inspection returns unknown
-- unknown never deletes possibly relevant state
-- repeated inspection restores the same immutable publication
-- concurrent same-candidate calls converge safely
-- concurrent different-candidate calls produce at most one valid current publication
-- storage and directory limits reject unbounded state
-- no retry, polling, timer, background task, command execution, or enforcement is introduced
-- no Supervisor command is exposed
-- no proof truth is visible through isolated files
-- all existing tests continue to pass
+- committed destination appearing after preflight is never replaced
+- an empty competing destination is never replaced
+- a non-empty competing destination is never replaced
+- same identity with different bytes remains unchanged
+- each exact file-sync failure returns unknown when durability is ambiguous
+- each required directory-sync failure is classified correctly
+- root directory creation and parent sync order is enforced
+- pending and committed parent creation sync order is enforced
+- reused committed artifacts are resynced before commit creation
+- readable but unsynced retained content cannot produce published
+- commit file sync failure cannot produce published
+- commit parent sync failure returns unknown
+- anchored inspection rejects complete run-root replacement
+- anchored inspection rejects ancestor replacement
+- unsupported platform capability fails before mutation
+- malformed orphan content returns unresolved
+- unreadable orphan content returns unresolved
+- changing orphan content returns unresolved
+- no unresolved state is deleted
+- all directory scans remain bounded
 
-Use real temporary filesystem tests for observable atomic behavior and injected narrow I/O tests for every interruption boundary.
+Add Supervisor publication tests covering:
 
-Do not weaken existing assertions or replace adversarial tests with happy-path mocks.
+- exact command recognition
+- publication requires current ownership
+- direct child is settled before canonical final capture
+- unconfirmed child settlement prevents proof evaluation
+- canonical state is rebuilt after child settlement
+- final freshness is confirmed immediately before commit-point creation
+- workspace change after candidate audit prevents publication
+- admission change after candidate audit prevents publication
+- ownership change after candidate audit prevents publication
+- one successful publication restores valid current proof
+- published state blocks every ordinary mutating command
+- published state does not spawn or resume a child
+- not_published grants no proof authority
+- unknown enters restricted recovery state
+- unknown exposes no artifact content
+- startup restores a valid current publication without child spawn
+- startup with invalid current publication enters recovery-required state
+- startup with retained mutation state enters recovery-required state
+- startup with no publication preserves existing behavior
+- status derives publication fields from inspected proof truth
+- command output remains bounded and deterministic
+
+Add recovery tests covering:
+
+- valid current publication is confirmed without mutation
+- exact orphan committed content can be durably resynced and committed
+- exact retained mutation content can be completed only after candidate reconstruction
+- stale canonical state blocks recovery
+- different publication input blocks recovery
+- malformed retained state remains untouched
+- incomplete committed content is never repaired
+- current commit record is never replaced
+- recovery performs at most one bounded attempt
+- repeated recovery is idempotent
+- resolved absence can clear recovery restriction without deleting history
+- ambiguous recovery remains restricted
+- no retry, polling, timer, or background activity is introduced
+
+Use real temporary filesystem tests for observable durability and concurrency behavior.
+
+Use narrow internal fault injection for each durability stage.
+
+Do not weaken existing candidate, preview, store, Supervisor, benchmark, or proof-boundary tests.
+
+## Structure
+
+Keep responsibilities in the existing dependency direction:
+
+- contracts own strict DTOs and validation
+- core owns proof identities and immutable proof values
+- runtime owns proof evaluation, sealed publication, storage, inspection, and recovery semantics
+- adapters own current Supervisor state, commands, process settlement, and safe output
+
+Do not add a new top-level source layer.
+
+Keep production and test-only injection boundaries separate.
+
+Keep files focused, lowercase, and kebab-case.
+
+Do not move unrelated code.
+
+Update STRUCTURE.md only for real ownership changes.
 
 ## Documentation
 
-Update only active documentation affected by the implemented capability.
+Update only active documentation affected by this implementation.
 
 Document accurately that:
 
-- the candidate now uses independent integrated semantic re-evaluation
-- canonical artifact bytes use an environment-independent ordering rule
-- candidate ledgers pass the existing artifact contract validator
-- one proof-owned atomic store is implemented
-- current-proof-publication.json is the single commit point
-- committed directories without a valid current record are not proof truth
-- exact current publication inspection and restoration are implemented
-- the store can return published, not_published, or unknown
-- no Supervisor publication command exists yet
-- no session quarantine or recovery integration exists yet
-- enforcement and stable external CLI remain unimplemented
+- proof publication production authority is sealed
+- committed materialization cannot replace existing content
+- file and directory durability stages are explicit
+- current publication inspection is anchored
+- platform capability failures are explicit
+- /np publish is the internal final publication command
+- /np recover publication is the bounded explicit recovery command
+- valid current proof produces a terminal Supervisor state
+- ambiguous publication prevents child spawn and ordinary mutation
+- current-proof-publication.json remains the single commit point
+- pending, mutation, and orphan committed content are not proof truth
+- enforcement and the stable external entry remain unimplemented
+- detached workspace-mutating descendants remain unsupported
 
-Correct any active documentation that describes candidate freshness as completed publication freshness.
-
-Do not describe later Supervisor control or recovery as implemented.
+Do not describe enforcement, stable packaging, remote publication, attestation, or signing as implemented.
 
 ## Out of Scope
 
 Do not add:
 
-- a Supervisor publication command
-- command parser changes
-- command handler changes
-- session mutation finalization integration
-- session quarantine state
-- publication recovery command
-- automatic publication
 - enforcement
 - stable external CLI
-- packaging
+- package publishing
 - database domain work
+- remote artifact storage
 - multi-command aggregate evidence
-- remote or database artifact storage
 - attestation
 - signing
+- automatic publication
+- automatic recovery
+- destructive orphan cleanup
+- arbitrary proof replacement
 - retries
 - polling
 - timers
-- background cleanup
-- arbitrary publication replacement
-- a general transaction framework
-- another ownership or lease system
+- background tasks
+- a new process controller
+- a new ownership system
+- a generic transaction framework
 - another proof architecture
 
 ## Completion Gate
 
 Run focused tests during development.
 
-Before completion run, on the final working tree:
+Before completion, run on the final working tree:
 
 - npm run typecheck
 - npm test
 - npm run benchmark:run
 - npm run benchmark:cross-domain
-- all structure tests
+- all candidate semantic audit tests
+- all proof publication store tests
+- all publication durability and fault tests
+- all Supervisor command and lifecycle tests
+- all restoration and recovery tests
 - all contract tests
+- all structure tests
 - all documentation tests
 - all dependency and proof-boundary guards
-- all publication candidate tests
-- all publication store and inspection tests
 - git diff --check
 - forbidden-content scans
 - duplicate implementation scans
@@ -655,20 +713,23 @@ Before completion run, on the final working tree:
 
 Any failure means the task is incomplete.
 
-Fix the actual cause, rerun the failed checks, and then rerun the complete validation set.
+Fix the actual cause, rerun the failed check, and then rerun the complete validation set.
 
-Do not weaken assertions, remove valid tests, bypass fail-closed behavior, reduce validation scope, skip sync or read-back checks, or alter benchmark expectations merely to obtain a passing result.
+Do not weaken assertions, reduce validation scope, skip sync checks, bypass anchored inspection, reinterpret unknown as success, or alter benchmark expectations to obtain a passing result.
 
-Review the complete diff after all checks pass.
+Review the complete diff after validation.
 
 Confirm that:
 
-- only the proof-owned store can create the commit point
-- no isolated artifact is treated as proof truth
-- no current publication can be overwritten
-- no unknown result deletes state
-- no Supervisor command was added
-- no unrelated file changed
-- the working tree contains no generated residue
+- production callers cannot inject proof authority
+- no existing committed directory can be replaced
+- every published result has complete durability confirmation
+- only the current commit record grants proof authority
+- valid publication prevents further run mutation
+- unknown publication enters restricted recovery state
+- recovery never deletes ambiguous state
+- no child is spawned for a published or unresolved run
+- no unrelated files changed
+- no generated residue remains
 
 GOAL.md is part of this task and may be committed with the implementation.
