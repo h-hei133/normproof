@@ -445,7 +445,25 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
             !child.stdin.destroyed &&
             !child.stdin.writableEnded
           ),
-          writeDeadlineMs: options.writeDeadlineMs
+          writeDeadlineMs: options.writeDeadlineMs,
+          directChildSettlement: {
+            closeInput: () => {
+              childSettlement.abort();
+              try { child?.stdin.end(); } catch { /* closed */ }
+            },
+            sendSignal: (signal) => {
+              try { return child?.kill(signal) ?? false; } catch { return false; }
+            },
+            settleControlOperation: settleActiveControlOperation,
+            attachExitObserver: (notify) => {
+              if (child === null) return () => undefined;
+              const onClose = (code: number | null, signal: NodeJS.Signals | null) => {
+                notify(code, signal);
+              };
+              child.on("close", onClose);
+              return () => { child?.off("close", onClose); };
+            }
+          }
         });
         const result = await handleControlCommand(session, actionResult);
         session = result.session;

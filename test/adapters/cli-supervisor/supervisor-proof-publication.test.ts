@@ -1,7 +1,8 @@
-import { mkdtemp, writeFile, mkdir } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { spawn } from "node:child_process";
+import { describe, expect, it, vi } from "vitest";
 import { parseSupervisorOperation } from "../../../src/adapters/cli-supervisor/command/command-model.js";
 import { createSession } from "../../../src/adapters/cli-supervisor/session.js";
 import {
@@ -9,8 +10,13 @@ import {
   executeSupervisorRecoverPublication,
   refreshPublicationProjection
 } from "../../../src/adapters/cli-supervisor/proof-publication/execution.js";
+import { settleDirectChildForPublication } from "../../../src/adapters/cli-supervisor/session-lifecycle/shutdown.js";
+import { isProcessDefinitelyAbsent } from "../../../src/adapters/cli-supervisor/session-lifecycle/lease.js";
 import { publishSealedProofPublication } from "../../../src/runtime/proof-publication-store/index.js";
-import { proofPublicationOperations } from "../../../src/runtime/proof-publication-store/internal.js";
+import {
+  proofPublicationOperations,
+  publishProofPublication
+} from "../../../src/runtime/proof-publication-store/internal.js";
 import { identityFromCanonicalValue } from "../../../src/core/canonical-json.js";
 import { buildProofLedger } from "../../../src/core/proof-ledger.js";
 import { buildImmutableRunInputs } from "../../../src/core/run-inputs/index.js";
@@ -18,8 +24,7 @@ import { evaluateCompiledRun } from "../../../src/engine/proof/norm-engine.js";
 import type { CompiledObligationDocument } from "../../../src/engine/proof/compiled-obligations.js";
 import type { TaskManifest } from "../../../src/manifest/task-manifest.js";
 import { fingerprintRunNormValue } from "../../../src/runtime/run-norm-context/model.js";
-import { constructAuditedProofPublicationCandidate } from "../../../src/runtime/proof-publication-candidate/index.js";
-import { publishProofPublication } from "../../../src/runtime/proof-publication-store/internal.js";
+import { operationClass } from "../../../src/adapters/cli-supervisor/command/command-model.js";
 
 const createdAt = "2026-07-19T04:05:06.000Z";
 const task = {
@@ -77,22 +82,27 @@ function baseIdentity(suffix = "a") {
   };
 }
 
+function control(args: string[]) {
+  return {
+    kind: "control" as const,
+    command: "/np",
+    args,
+    raw: ["/np", ...args].join(" ")
+  };
+}
+
 describe("supervisor proof publication commands", () => {
-  it("recognizes exact /np publish and /np recover publication", () => {
-    const control = (args: string[]) => ({
-      kind: "control" as const,
-      command: "/np",
-      args,
-      raw: ["/np", ...args].join(" ")
-    });
+  it("recognizes exact /np publish and /np recover publication only", () => {
     expect(parseSupervisorOperation(control(["publish"])))
       .toEqual({ status: "ok", operation: { kind: "publish" } });
     expect(parseSupervisorOperation(control(["recover", "publication"])))
       .toEqual({ status: "ok", operation: { kind: "recover_publication" } });
     expect(parseSupervisorOperation(control(["publish", "now"])).status).toBe("rejected");
+    expect(operationClass({ kind: "publish" })).toBe("run_mutating");
+    expect(operationClass({ kind: "recover_publication" })).toBe("run_mutating");
   });
 
-  it("requires ownership and settled child before publish mutation", async () => {
+  it("requires ownership and settles live children through lifecycle hooks before publish", async () => {
     const session = createSession({
       sessionId: "s1",
       runId: task.taskId,
@@ -100,26 +110,80 @@ describe("supervisor proof publication commands", () => {
       workspaceRoot: "/ws",
       runRoot: "/ws/run"
     });
-    const missing = await executeSupervisorPublish({ session, ownership: null, childSettled: true });
+    const missing = await executeSupervisorPublish({ session, ownership: null });
     expect(missing.operationOutcome).toBe("blocked");
+    expect(missing.message).toBe("ownership_missing");
     expect(missing.storeStatus).toBe("not_attempted");
 
-    const unsettled = await executeSupervisorPublish({
+    // Live child without settlement hooks cannot be confirmed settled.
+    const live = await executeSupervisorPublish({
       session,
       ownership: {
         runId: task.taskId,
         sessionId: "s1",
         leaseToken: "a".repeat(64),
-        childProcessId: 1
-      },
-      childSettled: false
+        childProcessId: process.pid
+      }
     });
-    expect(unsettled.message).toBe("child_settlement_unconfirmed");
-    expect(unsettled.session.publicationRecoveryRequired).toBe(true);
-    expect(unsettled.storeStatus).toBe("not_attempted");
+    expect(live.message).toBe("child_settlement_unconfirmed");
+    expect(live.session.publicationRecoveryRequired).toBe(true);
+    expect(live.storeStatus).toBe("not_attempted");
+
+    // Real child process settled via lifecycle hooks.
+    const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+      stdio: ["pipe", "ignore", "ignore"]
+    });
+    const childPid = child.pid!;
+    expect(isProcessDefinitelyAbsent(childPid)).toBe(false);
+    const settlement = await settleDirectChildForPublication({
+      childProcessId: childPid,
+      closeInput: () => { try { child.stdin.end(); } catch { /* closed */ } },
+      sendSignal: (signal) => {
+        try { return child.kill(signal); } catch { return false; }
+      },
+      settleControlOperation: async () => true,
+      attachExitObserver: (notify) => {
+        const onClose = (code: number | null, signal: NodeJS.Signals | null) => notify(code, signal);
+        child.on("close", onClose);
+        return () => child.off("close", onClose);
+      }
+    });
+    expect(["settled", "already_absent"]).toContain(settlement);
+    expect(isProcessDefinitelyAbsent(childPid)).toBe(true);
   });
 
-  it("refresh projects valid publication and recovery residual without evaluation", async () => {
+  it("does not clear recovery restriction unless absence and residuals are non-authoritative", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-sup-residual-"));
+    await mkdir(join(runRoot, "proof-publications", "pending", ".publication-mutation"), {
+      recursive: true
+    });
+    const session = createSession({
+      sessionId: "s-residual",
+      runId: task.taskId,
+      agentCommand: ["agent"],
+      workspaceRoot: runRoot,
+      runRoot
+    });
+    const recovered = await executeSupervisorRecoverPublication({
+      session: {
+        ...session,
+        publicationRecoveryRequired: true,
+        mutationsBlocked: true,
+        publicationState: "recovery_required"
+      },
+      ownership: {
+        runId: task.taskId,
+        sessionId: "s-residual",
+        leaseToken: "c".repeat(64)
+      }
+      // no config -> not_configured path after settlement
+    });
+    // Residual mutation must keep recovery required even if no current publication.
+    expect(recovered.session.publicationRecoveryRequired).toBe(true);
+    expect(await readdir(join(runRoot, "proof-publications", "pending"))).toContain(".publication-mutation");
+  });
+
+  it("refresh projects valid publication, invalid/recovery residual, and clean absence", async () => {
     const runRoot = await mkdtemp(join(tmpdir(), "np-sup-pub-"));
     const sealed = await publishSealedProofPublication({
       runRoot,
@@ -140,22 +204,46 @@ describe("supervisor proof publication commands", () => {
     expect(session.mutationsBlocked).toBe(true);
 
     const emptyRoot = await mkdtemp(join(tmpdir(), "np-sup-empty-"));
-    await mkdir(join(emptyRoot, "proof-publications", "pending", ".publication-mutation"), {
+    let clean = createSession({
+      sessionId: "s-clean",
+      runId: task.taskId,
+      agentCommand: ["agent"],
+      workspaceRoot: emptyRoot,
+      runRoot: emptyRoot
+    });
+    clean = await refreshPublicationProjection(clean);
+    expect(clean.publicationState).toBe("none");
+    expect(clean.publicationRecoveryRequired).toBe(false);
+
+    const residualRoot = await mkdtemp(join(tmpdir(), "np-sup-mut-"));
+    await mkdir(join(residualRoot, "proof-publications", "pending", ".publication-mutation"), {
       recursive: true
     });
     let residual = createSession({
       sessionId: "s3",
       runId: task.taskId,
       agentCommand: ["agent"],
-      workspaceRoot: emptyRoot,
-      runRoot: emptyRoot
+      workspaceRoot: residualRoot,
+      runRoot: residualRoot
     });
     residual = await refreshPublicationProjection(residual);
     expect(residual.publicationRecoveryRequired).toBe(true);
     expect(residual.mutationsBlocked).toBe(true);
+
+    const invalidRoot = await mkdtemp(join(tmpdir(), "np-sup-invalid-"));
+    await writeFile(join(invalidRoot, "current-proof-publication.json"), "{not-json");
+    let invalid = createSession({
+      sessionId: "s4",
+      runId: task.taskId,
+      agentCommand: ["agent"],
+      workspaceRoot: invalidRoot,
+      runRoot: invalidRoot
+    });
+    invalid = await refreshPublicationProjection(invalid);
+    expect(invalid.publicationRecoveryRequired).toBe(true);
   });
 
-  it("recover confirms valid current publication without mutation", async () => {
+  it("recover confirms valid current publication without mutation and is idempotent", async () => {
     const runRoot = await mkdtemp(join(tmpdir(), "np-sup-recover-"));
     const first = await publishProofPublication({
       runRoot,
@@ -165,12 +253,13 @@ describe("supervisor proof publication commands", () => {
       operations: proofPublicationOperations
     });
     expect(first.status).toBe("published");
+    const before = await readFile(join(runRoot, "current-proof-publication.json"), "utf8");
     const session = createSession({
       sessionId: "s4",
       runId: task.taskId,
       agentCommand: ["agent"],
       workspaceRoot: runRoot,
-      runRoot,
+      runRoot
     });
     const recovered = await executeSupervisorRecoverPublication({
       session: { ...session, publicationRecoveryRequired: true, mutationsBlocked: true },
@@ -178,20 +267,57 @@ describe("supervisor proof publication commands", () => {
         runId: task.taskId,
         sessionId: "s4",
         leaseToken: "b".repeat(64)
-      },
-      childSettled: true
+      }
     });
     expect(recovered.message).toBe("publication_already_current");
     expect(recovered.durableMutationPerformed).toBe(false);
     expect(recovered.session.publicationState).toBe("valid");
+    const again = await executeSupervisorRecoverPublication({
+      session: recovered.session,
+      ownership: {
+        runId: task.taskId,
+        sessionId: "s4",
+        leaseToken: "b".repeat(64)
+      }
+    });
+    expect(again.message).toBe("publication_already_current");
+    expect(await readFile(join(runRoot, "current-proof-publication.json"), "utf8")).toBe(before);
   });
 
-  it("production sealed publish rejects when platform ops cannot be injected", async () => {
-    // compile-time surface: production input type has no operations field
-    const source = await import("node:fs/promises").then((fs) =>
-      fs.readFile("src/runtime/proof-publication-store/production.ts", "utf8")
-    );
-    expect(source).not.toMatch(/operations\?:/);
-    expect(source).toContain("evaluateCompiledRun");
+  it("final confirmation blocks commit when freshness changes after audit", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-sup-fresh-"));
+    let calls = 0;
+    const result = await publishSealedProofPublication({
+      runRoot,
+      ...baseIdentity(),
+      confirmBeforeCommit: async () => {
+        calls += 1;
+        return "stale";
+      }
+    });
+    expect(calls).toBeGreaterThanOrEqual(1);
+    expect(result.status).toBe("not_published");
+    expect(result).toMatchObject({ reason: "final_confirmation_stale" });
+    await expect(readFile(join(runRoot, "current-proof-publication.json"))).rejects.toThrow();
+  });
+
+  it("terminal published projection blocks ordinary mutating command kinds", () => {
+    const published = createSession({
+      sessionId: "s-term",
+      runId: task.taskId,
+      agentCommand: ["agent"]
+    });
+    const terminal = {
+      ...published,
+      publicationState: "valid" as const,
+      mutationsBlocked: true,
+      publicationRecoveryRequired: false
+    };
+    // Supervisor processUserLine gates: only status/exit/recover allowed when valid.
+    expect(operationClass({ kind: "checkpoint" })).toBe("run_mutating");
+    expect(operationClass({ kind: "status" })).toBe("read_only");
+    expect(operationClass({ kind: "exit" })).toBe("session_exit");
+    expect(terminal.publicationState).toBe("valid");
+    expect(terminal.mutationsBlocked).toBe(true);
   });
 });

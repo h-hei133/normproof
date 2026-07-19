@@ -1,3 +1,5 @@
+import { isProcessDefinitelyAbsent } from "./lease.js";
+
 export type ShutdownReason = "exit" | "input_close" | "dispose" | "SIGINT" | "SIGTERM";
 
 export type ConfirmedSettlementKind = "normal" | "signal" | "forced";
@@ -194,4 +196,62 @@ export function installShutdownSignalHandlers(
     process.off("SIGINT", onInterrupt);
     process.off("SIGTERM", onTerminate);
   };
+}
+
+export type DirectChildSettlementStatus = "settled" | "already_absent" | "unconfirmed";
+
+/**
+ * Settle the owned direct child before final proof work.
+ * Reuses the existing shutdown controller lifecycle; does not invent a second process controller.
+ */
+export async function settleDirectChildForPublication(input: {
+  childProcessId?: number;
+  closeInput: () => void;
+  sendSignal: (signal: "SIGTERM" | "SIGKILL") => boolean;
+  settleControlOperation?: () => Promise<boolean>;
+  /** Wire the live child's exit into the temporary settlement controller. */
+  attachExitObserver?: (
+    notify: (code: number | null, signal: NodeJS.Signals | null) => void
+  ) => () => void;
+}): Promise<DirectChildSettlementStatus> {
+  if (input.settleControlOperation !== undefined) {
+    const operationSettled = await input.settleControlOperation();
+    if (!operationSettled) return "unconfirmed";
+  }
+  if (input.childProcessId === undefined) return "already_absent";
+  if (isProcessDefinitelyAbsent(input.childProcessId)) return "already_absent";
+
+  let outcome: ShutdownOutcome | null = null;
+  const controller = createShutdownController({
+    closeInput: input.closeInput,
+    sendSignal: input.sendSignal,
+    isChildDefinitelyAbsent: () => isProcessDefinitelyAbsent(input.childProcessId!),
+    onOutcome: (next) => {
+      outcome = next;
+    }
+  });
+  const detach = input.attachExitObserver?.(
+    (code, signal) => controller.notifyChildExit(code, signal)
+  );
+  try {
+    const result = await controller.request("dispose");
+    const finalOutcome = outcome ?? result;
+    if (
+      finalOutcome.kind === "termination_unconfirmed"
+      || finalOutcome.kind === "operation_settlement_unconfirmed"
+    ) {
+      return "unconfirmed";
+    }
+    if (finalOutcome.kind === "failed") return "unconfirmed";
+    return isProcessDefinitelyAbsent(input.childProcessId) || finalOutcome.kind === "normal"
+      || finalOutcome.kind === "signal"
+      || finalOutcome.kind === "forced"
+      ? "settled"
+      : "unconfirmed";
+  } catch {
+    return "unconfirmed";
+  } finally {
+    detach?.();
+    controller.dispose();
+  }
 }

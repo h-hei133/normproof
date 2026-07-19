@@ -68,6 +68,7 @@ import {
 import {
   executeSupervisorPublish,
   executeSupervisorRecoverPublication,
+  type DirectChildSettlementHooks,
   type SupervisorPublicationCommandResult
 } from "./proof-publication/execution.js";
 import type { TaskManifest } from "../../manifest/task-manifest.js";
@@ -95,6 +96,8 @@ export type ControlActionOptions = {
   childInputAvailable?: boolean;
   /** Internal only: bounded child write deadline for delivery settlement tests. */
   writeDeadlineMs?: number;
+  /** Lifecycle hooks to settle the owned direct child before final proof publication. */
+  directChildSettlement?: DirectChildSettlementHooks;
 };
 
 type ManualRepairControlActionResult = {
@@ -199,7 +202,7 @@ export async function executeControlAction(
         taskManifest: options.taskManifest,
         taskManifestHash: options.taskManifestHash,
         runNormContext: options.runNormContext,
-        childSettled: options.deliveryOwnership?.childProcessId === undefined
+        settlement: options.directChildSettlement
       });
       return { operation: "publish", output: "completed", result };
     }
@@ -211,7 +214,7 @@ export async function executeControlAction(
         taskManifest: options.taskManifest,
         taskManifestHash: options.taskManifestHash,
         runNormContext: options.runNormContext,
-        childSettled: options.deliveryOwnership?.childProcessId === undefined
+        settlement: options.directChildSettlement
       });
       return { operation: "recover_publication", output: "completed", result };
     }

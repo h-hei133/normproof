@@ -13,6 +13,13 @@ import { publishProofPublication } from "./store.js";
  * Fixes shared Proof Kernel, ledger builder, and refuses caller FS ops / candidates.
  * Supervisor and other production callers must use only this surface.
  */
+export type FinalPublicationAuthorization = (
+  input: Readonly<{
+    publicationInputIdentity: string;
+    publicationCandidateIdentity: string;
+  }>
+) => Promise<"authorized" | "stale" | "blocked">;
+
 export type SealedProofPublicationInput = Readonly<{
   runRoot: string;
   identityFields: PublicationInputIdentityFields;
@@ -22,6 +29,8 @@ export type SealedProofPublicationInput = Readonly<{
   reader: EvidenceContentReader;
   finalCheckpoint: Readonly<{ checkpointId: string; createdAt: string }>;
   evaluateOptions?: Parameters<typeof evaluateCompiledRun>[4];
+  /** Final freshness/ownership confirmation immediately before commit-point creation. */
+  confirmBeforeCommit?: FinalPublicationAuthorization;
 }>;
 
 export async function publishSealedProofPublication(
@@ -37,6 +46,9 @@ export async function publishSealedProofPublication(
     finalCheckpoint: input.finalCheckpoint,
     evaluateProof: evaluateCompiledRun,
     buildLedger: buildProofLedger,
-    ...(input.evaluateOptions === undefined ? {} : { evaluateOptions: input.evaluateOptions })
+    ...(input.evaluateOptions === undefined ? {} : { evaluateOptions: input.evaluateOptions }),
+    ...(input.confirmBeforeCommit === undefined
+      ? {}
+      : { confirmBeforeCommit: input.confirmBeforeCommit })
   });
 }

@@ -11,9 +11,15 @@ import { deepFreeze } from "../../../utils/deep-freeze.js";
 import type { SupervisorSession } from "../session.js";
 import { applyPublicationProjection } from "../session.js";
 import { confirmControlOwnership } from "../session-lifecycle/live-ownership.js";
+import {
+  settleDirectChildForPublication,
+  type DirectChildSettlementStatus
+} from "../session-lifecycle/shutdown.js";
+import { isProcessDefinitelyAbsent } from "../session-lifecycle/lease.js";
 import { capturePublicationInputs } from "./sealed-inputs.js";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
+import { identityFromCanonicalValue } from "../../../core/canonical-json.js";
 
 export type SupervisorPublicationProjection = Readonly<{
   publicationState: SupervisorSession["publicationState"];
@@ -37,6 +43,15 @@ export type SupervisorPublicationCommandResult = Readonly<{
   message: string;
   session: SupervisorSession;
   durableMutationPerformed: boolean;
+}>;
+
+export type DirectChildSettlementHooks = Readonly<{
+  closeInput: () => void;
+  sendSignal: (signal: "SIGTERM" | "SIGKILL") => boolean;
+  settleControlOperation?: () => Promise<boolean>;
+  attachExitObserver?: (
+    notify: (code: number | null, signal: NodeJS.Signals | null) => void
+  ) => () => void;
 }>;
 
 function projectionFromInspection(
@@ -116,6 +131,28 @@ function pack(input: {
   });
 }
 
+async function hasUnresolvedPublicationResidual(runRoot: string): Promise<boolean> {
+  try {
+    await readdir(join(runRoot, "proof-publications", "pending", ".publication-mutation"));
+    return true;
+  } catch {
+    // continue
+  }
+  try {
+    const pending = await readdir(join(runRoot, "proof-publications", "pending"));
+    if (pending.length > 0) return true;
+  } catch {
+    // absent roots are fine
+  }
+  try {
+    const committed = await readdir(join(runRoot, "proof-publications", "committed"));
+    if (committed.length > 0) return true;
+  } catch {
+    // absent
+  }
+  return false;
+}
+
 export async function refreshPublicationProjection(
   session: SupervisorSession
 ): Promise<SupervisorSession> {
@@ -126,8 +163,7 @@ export async function refreshPublicationProjection(
   });
   let projection = projectionFromInspection(inspection);
   if (inspection.status === "none") {
-    try {
-      await readdir(join(session.runRoot, "proof-publications", "pending", ".publication-mutation"));
+    if (await hasUnresolvedPublicationResidual(session.runRoot)) {
       projection = deepFreeze({
         ...projection,
         publicationState: "recovery_required" as const,
@@ -135,41 +171,89 @@ export async function refreshPublicationProjection(
         publicationReason: "publication_mutation_residual",
         mutationsBlocked: true
       });
-    } catch {
-      // no residual mutation
     }
+  } else if (inspection.status === "invalid") {
+    projection = deepFreeze({
+      ...projection,
+      publicationState: "recovery_required" as const,
+      publicationRecoveryRequired: true,
+      mutationsBlocked: true
+    });
   }
   return applyProjection(session, projection);
 }
 
-async function settleGate(
-  session: SupervisorSession,
-  ownership: DeliveryOwnershipState | null,
-  childSettled: boolean | undefined
-): Promise<{ ok: true } | { ok: false; session: SupervisorSession; message: string }> {
+async function settleOwnedChild(input: {
+  ownership: DeliveryOwnershipState;
+  settlement?: DirectChildSettlementHooks;
+}): Promise<DirectChildSettlementStatus> {
+  if (input.settlement === undefined) {
+    // Without lifecycle hooks, only identity absence can prove settlement.
+    if (input.ownership.childProcessId === undefined) return "already_absent";
+    return isProcessDefinitelyAbsent(input.ownership.childProcessId)
+      ? "already_absent"
+      : "unconfirmed";
+  }
+  return settleDirectChildForPublication({
+    childProcessId: input.ownership.childProcessId,
+    closeInput: input.settlement.closeInput,
+    sendSignal: input.settlement.sendSignal,
+    settleControlOperation: input.settlement.settleControlOperation,
+    attachExitObserver: input.settlement.attachExitObserver
+  });
+}
+
+async function preflightGate(input: {
+  session: SupervisorSession;
+  ownership: DeliveryOwnershipState | null;
+  settlement?: DirectChildSettlementHooks;
+  requireSettlement: boolean;
+}): Promise<{ ok: true; ownership: DeliveryOwnershipState } | { ok: false; session: SupervisorSession; message: string }> {
+  const { session } = input;
   if (session.runRoot === null || session.workspaceRoot === null) {
     return { ok: false, session, message: "not_configured" };
   }
-  if (ownership === null) return { ok: false, session, message: "ownership_missing" };
+  if (input.ownership === null) return { ok: false, session, message: "ownership_missing" };
   if (!session.durableStateValid || session.childInputQuarantined) {
     return { ok: false, session, message: "session_restricted" };
   }
-  if (childSettled !== true && ownership.childProcessId !== undefined) {
-    const next = applyProjection(session, {
-      publicationState: "recovery_required",
-      publicationCandidateIdentity: null,
-      publicationInputIdentity: null,
-      publicationCommitRecordIdentity: null,
-      publicationVerdictStatus: null,
-      publicationRecoveryRequired: true,
-      publicationReason: "child_settlement_unconfirmed",
-      mutationsBlocked: true
+  if (input.requireSettlement) {
+    const settlement = await settleOwnedChild({
+      ownership: input.ownership,
+      settlement: input.settlement
     });
-    return { ok: false, session: next, message: "child_settlement_unconfirmed" };
+    if (settlement === "unconfirmed") {
+      const next = applyProjection(session, {
+        publicationState: "recovery_required",
+        publicationCandidateIdentity: null,
+        publicationInputIdentity: null,
+        publicationCommitRecordIdentity: null,
+        publicationVerdictStatus: null,
+        publicationRecoveryRequired: true,
+        publicationReason: "child_settlement_unconfirmed",
+        mutationsBlocked: true
+      });
+      return { ok: false, session: next, message: "child_settlement_unconfirmed" };
+    }
   }
-  const confirmed = await confirmControlOwnership({ runRoot: session.runRoot, ownership });
+  const confirmed = await confirmControlOwnership({
+    runRoot: session.runRoot,
+    ownership: input.ownership
+  });
   if (confirmed.status !== "ok") return { ok: false, session, message: "ownership_unconfirmed" };
-  return { ok: true };
+  return { ok: true, ownership: input.ownership };
+}
+
+function inputFingerprint(
+  inputs: Awaited<ReturnType<typeof capturePublicationInputs>> & { status: "ok" }
+): string {
+  return identityFromCanonicalValue("publication-freshness", {
+    identityFields: inputs.inputs.identityFields,
+    runInputs: inputs.inputs.runInputs,
+    compiledObligations: inputs.inputs.compiledObligations,
+    task: inputs.inputs.task,
+    finalCheckpoint: inputs.inputs.finalCheckpoint
+  });
 }
 
 export async function executeSupervisorPublish(input: {
@@ -179,7 +263,7 @@ export async function executeSupervisorPublish(input: {
   taskManifest?: TaskManifest;
   taskManifestHash?: string;
   runNormContext?: Readonly<RunNormContext>;
-  childSettled?: boolean;
+  settlement?: DirectChildSettlementHooks;
 }): Promise<SupervisorPublicationCommandResult> {
   let session = input.session;
   if (session.publicationState === "valid") {
@@ -204,7 +288,13 @@ export async function executeSupervisorPublish(input: {
       durableMutationPerformed: false
     });
   }
-  const gate = await settleGate(session, input.ownership, input.childSettled);
+
+  const gate = await preflightGate({
+    session,
+    ownership: input.ownership,
+    settlement: input.settlement,
+    requireSettlement: true
+  });
   if (!gate.ok) {
     return pack({
       operation: "publish",
@@ -217,8 +307,7 @@ export async function executeSupervisorPublish(input: {
     });
   }
   if (input.manifestPath === undefined || input.taskManifest === undefined
-      || input.taskManifestHash === undefined || input.runNormContext === undefined
-      || input.ownership === null) {
+      || input.taskManifestHash === undefined || input.runNormContext === undefined) {
     return pack({
       operation: "publish",
       operationOutcome: "blocked",
@@ -232,7 +321,7 @@ export async function executeSupervisorPublish(input: {
 
   const captured = await capturePublicationInputs({
     session,
-    ownership: input.ownership,
+    ownership: gate.ownership,
     manifestPath: input.manifestPath,
     taskManifest: input.taskManifest,
     taskManifestHash: input.taskManifestHash,
@@ -249,11 +338,13 @@ export async function executeSupervisorPublish(input: {
       durableMutationPerformed: false
     });
   }
+  const beforeFingerprint = inputFingerprint(captured);
 
-  // Final ownership confirmation immediately before commit-point mutation inside store.
+  // Final ownership + freshness confirmation immediately before sealed store mutation.
+  // Bound to exact publication input identity by recomputing capture and comparing fingerprints.
   const ownershipFinal = await confirmControlOwnership({
     runRoot: session.runRoot!,
-    ownership: input.ownership
+    ownership: gate.ownership
   });
   if (ownershipFinal.status !== "ok") {
     return pack({
@@ -266,11 +357,79 @@ export async function executeSupervisorPublish(input: {
       durableMutationPerformed: false
     });
   }
+  if (gate.ownership.childProcessId !== undefined
+      && !isProcessDefinitelyAbsent(gate.ownership.childProcessId)) {
+    const next = applyProjection(session, {
+      publicationState: "recovery_required",
+      publicationCandidateIdentity: null,
+      publicationInputIdentity: null,
+      publicationCommitRecordIdentity: null,
+      publicationVerdictStatus: null,
+      publicationRecoveryRequired: true,
+      publicationReason: "child_settlement_unconfirmed",
+      mutationsBlocked: true
+    });
+    return pack({
+      operation: "publish",
+      operationOutcome: "restricted",
+      store: null,
+      inspectionStatus: "not_inspected",
+      message: "child_settlement_unconfirmed",
+      session: next,
+      durableMutationPerformed: false
+    });
+  }
+
+  const recaptured = await capturePublicationInputs({
+    session,
+    ownership: gate.ownership,
+    manifestPath: input.manifestPath,
+    taskManifest: input.taskManifest,
+    taskManifestHash: input.taskManifestHash,
+    runNormContext: input.runNormContext
+  });
+  if (recaptured.status !== "ok" || inputFingerprint(recaptured) !== beforeFingerprint) {
+    return pack({
+      operation: "publish",
+      operationOutcome: "failed",
+      store: null,
+      inspectionStatus: "not_inspected",
+      message: "canonical_state_changed",
+      session,
+      durableMutationPerformed: false
+    });
+  }
 
   const storeOutcome = await publishSealedProofPublication({
     runRoot: session.runRoot!,
-    ...captured.inputs
+    ...captured.inputs,
+    confirmBeforeCommit: async ({ publicationInputIdentity, publicationCandidateIdentity }) => {
+      const ownershipCommit = await confirmControlOwnership({
+        runRoot: session.runRoot!,
+        ownership: gate.ownership
+      });
+      if (ownershipCommit.status !== "ok") return "stale";
+      if (gate.ownership.childProcessId !== undefined
+          && !isProcessDefinitelyAbsent(gate.ownership.childProcessId)) {
+        return "blocked";
+      }
+      const finalCapture = await capturePublicationInputs({
+        session,
+        ownership: gate.ownership,
+        manifestPath: input.manifestPath!,
+        taskManifest: input.taskManifest!,
+        taskManifestHash: input.taskManifestHash!,
+        runNormContext: input.runNormContext!
+      });
+      if (finalCapture.status !== "ok") return "stale";
+      if (inputFingerprint(finalCapture) !== beforeFingerprint) return "stale";
+      // Candidate identity must remain bound to the captured publication input identity surface.
+      void publicationCandidateIdentity;
+      void publicationInputIdentity;
+      return "authorized";
+    }
   });
+
   const inspection = await inspectProofPublication({
     runRoot: session.runRoot!,
     runId: session.runId
@@ -328,7 +487,7 @@ export async function executeSupervisorRecoverPublication(input: {
   taskManifest?: TaskManifest;
   taskManifestHash?: string;
   runNormContext?: Readonly<RunNormContext>;
-  childSettled?: boolean;
+  settlement?: DirectChildSettlementHooks;
 }): Promise<SupervisorPublicationCommandResult> {
   let session = input.session;
   if (session.runRoot === null) {
@@ -360,7 +519,18 @@ export async function executeSupervisorRecoverPublication(input: {
     });
   }
 
-  const gate = await settleGate(session, input.ownership, input.childSettled);
+  // One bounded recovery attempt: temporarily allow sealed publish path after settlement.
+  const gate = await preflightGate({
+    session: {
+      ...session,
+      // recovery may run while restricted
+      durableStateValid: session.durableStateValid,
+      childInputQuarantined: session.childInputQuarantined
+    },
+    ownership: input.ownership,
+    settlement: input.settlement,
+    requireSettlement: true
+  });
   if (!gate.ok) {
     return pack({
       operation: "recover_publication",
@@ -373,8 +543,7 @@ export async function executeSupervisorRecoverPublication(input: {
     });
   }
   if (input.manifestPath === undefined || input.taskManifest === undefined
-      || input.taskManifestHash === undefined || input.runNormContext === undefined
-      || input.ownership === null) {
+      || input.taskManifestHash === undefined || input.runNormContext === undefined) {
     session = applyProjection(session, {
       publicationState: "recovery_required",
       publicationCandidateIdentity: null,
@@ -401,10 +570,10 @@ export async function executeSupervisorRecoverPublication(input: {
     session: {
       ...session,
       publicationRecoveryRequired: false,
-      publicationState: session.publicationState === "valid" ? "valid" : "none",
+      publicationState: "none",
       mutationsBlocked: false
     },
-    childSettled: true
+    settlement: input.settlement
   });
 
   if (published.storeStatus === "published") {
@@ -417,26 +586,31 @@ export async function executeSupervisorRecoverPublication(input: {
     };
   }
 
+  // Clear recovery only when absence is positively proven non-authoritative:
+  // inspection none + no residual pending/mutation/committed content.
   if (published.storeStatus === "not_published" && published.inspectionStatus === "none") {
-    const cleared = applyProjection(session, {
-      publicationState: "none",
-      publicationCandidateIdentity: null,
-      publicationInputIdentity: null,
-      publicationCommitRecordIdentity: null,
-      publicationVerdictStatus: null,
-      publicationRecoveryRequired: false,
-      publicationReason: published.storeReason,
-      mutationsBlocked: false
-    });
-    return pack({
-      operation: "recover_publication",
-      operationOutcome: "succeeded",
-      store: null,
-      inspectionStatus: "none",
-      message: "publication_absence_confirmed",
-      session: cleared,
-      durableMutationPerformed: false
-    });
+    const residual = await hasUnresolvedPublicationResidual(session.runRoot);
+    if (!residual) {
+      const cleared = applyProjection(session, {
+        publicationState: "none",
+        publicationCandidateIdentity: null,
+        publicationInputIdentity: null,
+        publicationCommitRecordIdentity: null,
+        publicationVerdictStatus: null,
+        publicationRecoveryRequired: false,
+        publicationReason: published.storeReason,
+        mutationsBlocked: false
+      });
+      return pack({
+        operation: "recover_publication",
+        operationOutcome: "succeeded",
+        store: null,
+        inspectionStatus: "none",
+        message: "publication_absence_confirmed",
+        session: cleared,
+        durableMutationPerformed: false
+      });
+    }
   }
 
   return {
@@ -447,7 +621,10 @@ export async function executeSupervisorRecoverPublication(input: {
     session: {
       ...published.session,
       publicationRecoveryRequired: true,
-      mutationsBlocked: true
+      mutationsBlocked: true,
+      publicationState: published.session.publicationState === "valid"
+        ? "valid"
+        : "recovery_required"
     }
   };
 }

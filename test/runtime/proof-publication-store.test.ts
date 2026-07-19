@@ -982,3 +982,58 @@ describe("proof publication store", () => {
       .toBeLessThanOrEqual(PROOF_PUBLICATION_LIMITS.maximumPublicationDirectories);
   });
 });
+
+  it("never replaces an empty competing committed destination", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-empty-dest-"));
+    const audited = await constructAuditedProofPublicationCandidate(candidateInput());
+    if (audited.status !== "ready") throw new Error("expected audited candidate");
+    const committed = join(
+      runRoot,
+      "proof-publications",
+      "committed",
+      audited.candidate.publicationCandidateIdentity
+    );
+    await mkdir(committed, { recursive: true });
+    const result = await publishProofPublication({ runRoot, ...candidateInput() });
+    expect(result.status).toBe("not_published");
+    expect(await readdir(committed)).toEqual([]);
+    await expect(readFile(join(runRoot, "current-proof-publication.json"))).rejects.toThrow();
+  });
+
+  it("returns platform_capability_unsupported before mutation when unsupported", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-platform-"));
+    const platform = await import("../../src/runtime/proof-publication-store/platform.js");
+    const spy = vi.spyOn(platform, "detectProofPublicationPlatformCapability").mockReturnValue({
+      supported: false,
+      reason: "platform_capability_unsupported",
+      anchoredRootAccess: false,
+      noFollowChildAccess: false,
+      noReplaceCommittedMaterialization: false,
+      fileSync: false,
+      directorySync: false,
+      stableIdentityConfirmation: false
+    });
+    try {
+      await expect(publishProofPublication({ runRoot, ...candidateInput() }))
+        .resolves.toMatchObject({
+          status: "not_published",
+          reason: "platform_capability_unsupported"
+        });
+      expect(await readdir(runRoot)).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("classifies malformed, unreadable, and changing orphans as unresolved", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-orphan-"));
+    const pendingRoot = join(runRoot, "proof-publications", "pending");
+    await mkdir(pendingRoot, { recursive: true });
+    const foreign = "ab".repeat(32);
+    await mkdir(join(pendingRoot, foreign));
+    await writeFile(join(pendingRoot, foreign, "verdict.json"), "{broken");
+    await expect(publishProofPublication({ runRoot, ...candidateInput() }))
+      .resolves.toMatchObject({ status: "unknown", reason: "publication_orphan_unresolved" });
+    // residual retained
+    expect(await readdir(join(pendingRoot, foreign))).toContain("verdict.json");
+  });

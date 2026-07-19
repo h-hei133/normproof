@@ -241,6 +241,12 @@ function validateArtifactReadBack(path: string, bytes: Buffer): void {
 type PublishProofPublicationInput = {
   runRoot: string;
   operations?: ProofPublicationOperations;
+  confirmBeforeCommit?: (
+    input: Readonly<{
+      publicationInputIdentity: string;
+      publicationCandidateIdentity: string;
+    }>
+  ) => Promise<"authorized" | "stale" | "blocked">;
 } & ConstructAuditedProofPublicationCandidateInput;
 
 async function publishProofPublicationAtOpenedRoot(
@@ -493,6 +499,24 @@ async function publishProofPublicationAtOpenedRoot(
     await operations.syncDirectory(paths.committedRoot);
   } catch {
     return unknown("committed_resync_unconfirmed");
+  }
+
+  if (input.confirmBeforeCommit !== undefined) {
+    try {
+      const authorization = await input.confirmBeforeCommit({
+        publicationInputIdentity: candidate.publicationInputIdentity,
+        publicationCandidateIdentity: candidate.publicationCandidateIdentity
+      });
+      if (authorization !== "authorized") {
+        return notPublished(
+          authorization === "blocked"
+            ? "final_confirmation_blocked"
+            : "final_confirmation_stale"
+        );
+      }
+    } catch {
+      return notPublished("final_confirmation_failed");
+    }
   }
 
   try {
