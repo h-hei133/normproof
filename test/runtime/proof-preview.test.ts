@@ -215,12 +215,14 @@ async function semanticFixture(withObligation = false) {
     taskManifestHash: manifestHash,
     taskFingerprint,
     reader,
+    evaluateProof: evaluateCompiledRun,
     buildLedger: buildProofLedger
   });
   return {
     audit,
     baselineRunInputs,
     canonicalTask,
+    compiledObligations,
     integratedRunInputs,
     pair,
     taskFingerprint
@@ -231,10 +233,19 @@ describe("proof preview semantic audit", () => {
   it("accepts shared evaluator output and binds a deeply immutable canonical task", async () => {
     const fixture = await semanticFixture();
 
-    await expect(fixture.audit(fixture.pair)).resolves.toEqual({
-      status: "passed",
-      issueIds: []
+    const result = await fixture.audit(fixture.pair);
+    expect(result.status).toBe("passed");
+    if (result.status !== "passed") throw new Error("expected passed audit");
+    expect(result.issueIds).toEqual([]);
+    expect(result.validated).toEqual({
+      pairId: fixture.pair.pairId,
+      baselineVerdictStatus: fixture.pair.baselineProof.verdict.status,
+      integratedVerdictStatus: fixture.pair.integratedProof.verdict.status,
+      delta: fixture.pair.delta
     });
+    expect(Object.isFrozen(result.validated)).toBe(true);
+    expect(Object.isFrozen(result.validated.delta)).toBe(true);
+    expect(Object.isFrozen(result.validated.delta.newlySatisfiedObligationIds)).toBe(true);
     expect(Object.isFrozen(fixture.canonicalTask)).toBe(true);
     expect(Object.isFrozen(fixture.canonicalTask.verification)).toBe(true);
     expect(Object.isFrozen(fixture.canonicalTask.verification.commands)).toBe(true);
@@ -291,6 +302,7 @@ describe("proof preview semantic audit", () => {
       taskManifestHash: manifestHash,
       taskFingerprint: fixture.taskFingerprint,
       reader,
+      evaluateProof: evaluateCompiledRun,
       buildLedger: buildProofLedger
     })).resolves.toMatchObject({
       status: "failed",
@@ -507,4 +519,203 @@ describe("proof preview semantic audit", () => {
     expect(changedFingerprint).not.toBe(fixture.taskFingerprint);
     expect(changedPair.pairId).not.toBe(fixture.pair.pairId);
   });
+
+  it("rejects a satisfied obligation carrying a missing-evidence proof gap", async () => {
+    const fixture = await semanticFixture(true);
+    const candidate = await pairWithProofTransform(fixture, (proof, inputs) => {
+      if (inputs.evidences?.verification_output === undefined) return proof;
+      const next = structuredClone(proof);
+      next.compiledObligations.obligations[0]!.proofGap = {
+        kind: "missing_evidence",
+        reason: "forged missing evidence"
+      };
+      return next;
+    });
+
+    await expect(fixture.audit(candidate)).resolves.toMatchObject({
+      status: "failed",
+      issueIds: expect.arrayContaining(["obligation_semantic_mismatch"])
+    });
+  });
+
+  it("rejects a satisfied obligation when required evidence and its binding are missing", async () => {
+    const fixture = await semanticFixture(true);
+    const candidate = await pairWithProofTransform(fixture, (proof, inputs) => {
+      if (inputs.evidences?.verification_output !== undefined) return proof;
+      const next = structuredClone(proof);
+      const obligation = next.compiledObligations.obligations[0]!;
+      obligation.status = "satisfied";
+      obligation.reason = "forged satisfied closure";
+      obligation.evidenceRefs = [];
+      delete obligation.proofGap;
+      delete obligation.proofGaps;
+      next.verdict.obligations[0] = {
+        ...next.verdict.obligations[0]!,
+        status: "satisfied",
+        evidenceIds: [],
+        reason: obligation.reason
+      };
+      next.verdict.status = "not_proven";
+      return next;
+    });
+
+    const result = await fixture.audit(candidate);
+    expect(result).toMatchObject({
+      status: "failed",
+      issueIds: expect.arrayContaining(["obligation_semantic_mismatch"])
+    });
+    expect("validated" in result).toBe(false);
+  });
+
+  it("rejects a satisfied obligation when the successful evidence binding is omitted", async () => {
+    const fixture = await semanticFixture(true);
+    const candidate = await pairWithProofTransform(
+      fixture,
+      (proof) => proof,
+      async (value, contentReader, options) => {
+        const next = structuredClone(await buildProofLedger(value, contentReader, options));
+        if (next.obligations.some((item) => item.status === "satisfied")) {
+          next.evidenceBindings = [];
+        }
+        return next;
+      }
+    );
+
+    await expect(fixture.audit(candidate)).resolves.toMatchObject({
+      status: "failed",
+      issueIds: expect.arrayContaining(["ledger_binding_mismatch"])
+    });
+  });
+
+  it("rejects an evidence binding whose authority is weaker than required", async () => {
+    const fixture = await semanticFixture(true);
+    const candidate = await pairWithProofTransform(
+      fixture,
+      (proof) => proof,
+      async (value, contentReader, options) => {
+        const next = structuredClone(await buildProofLedger(value, contentReader, options));
+        const binding = next.evidenceBindings.find((item) => item.bindingStatus === "bound");
+        if (binding !== undefined) binding.authority = "A4";
+        const obligation = next.obligations.find((item) => item.status === "satisfied");
+        if (obligation !== undefined) obligation.providedAuthorities = ["A4"];
+        return next;
+      }
+    );
+
+    await expect(fixture.audit(candidate)).resolves.toMatchObject({
+      status: "failed",
+      issueIds: expect.arrayContaining(["ledger_binding_mismatch"])
+    });
+  });
+
+  it("rejects verdict evidence ids that differ from successful bindings", async () => {
+    const fixture = await semanticFixture(true);
+    const candidate = await pairWithProofTransform(fixture, (proof, inputs) => {
+      if (inputs.evidences?.verification_output === undefined) return proof;
+      const next = structuredClone(proof);
+      next.compiledObligations.obligations[0]!.evidenceRefs = ["forged_evidence"];
+      next.verdict.obligations[0]!.evidenceIds = ["forged_evidence"];
+      return next;
+    });
+
+    await expect(fixture.audit(candidate)).resolves.toMatchObject({
+      status: "failed",
+      issueIds: expect.arrayContaining(["obligation_semantic_mismatch"])
+    });
+  });
+
+  it("rejects missing and failed statuses backed by the wrong proof-gap semantics", async () => {
+    const fixture = await semanticFixture(true);
+    const missingCandidate = await pairWithProofTransform(fixture, (proof, inputs) => {
+      if (inputs.evidences?.verification_output !== undefined) return proof;
+      const next = structuredClone(proof);
+      next.compiledObligations.obligations[0]!.proofGap = {
+        kind: "verification_failed",
+        reason: "forged failure"
+      };
+      next.verdict.status = "failed";
+      return next;
+    });
+    const failedCandidate = await pairWithProofTransform(fixture, (proof, inputs) => {
+      if (inputs.evidences?.verification_output === undefined) return proof;
+      const next = structuredClone(proof);
+      const obligation = next.compiledObligations.obligations[0]!;
+      obligation.status = "failed";
+      obligation.reason = "forged failure";
+      obligation.proofGap = { kind: "missing_evidence", reason: "ordinary missing evidence" };
+      next.verdict.obligations[0] = {
+        ...next.verdict.obligations[0]!,
+        status: "failed",
+        reason: obligation.reason
+      };
+      next.verdict.status = "failed";
+      return next;
+    });
+
+    for (const candidate of [missingCandidate, failedCandidate]) {
+      await expect(fixture.audit(candidate)).resolves.toMatchObject({
+        status: "failed",
+        issueIds: expect.arrayContaining(["obligation_semantic_mismatch"])
+      });
+    }
+  });
+
+  it("rejects a forged claim binding even when the ledger and pair identity are recomputed", async () => {
+    const fixture = await semanticFixture(true);
+    const candidate = await pairWithProofTransform(fixture, (proof, inputs) => {
+      if (inputs.evidences?.verification_output === undefined) return proof;
+      const next = structuredClone(proof);
+      next.compiledObligations.obligations[0]!.claimBindings = [{
+        claimId: "forged_claim",
+        claimType: "completion",
+        domain: "proof-preview",
+        supportStatus: "supported",
+        requiredEvidenceIds: ["verification_output"],
+        providedEvidenceIds: ["verification_output"],
+        missingEvidenceIds: [],
+        bindingStatus: "bound"
+      }];
+      return next;
+    });
+
+    await expect(fixture.audit(candidate)).resolves.toMatchObject({
+      status: "failed",
+      issueIds: expect.arrayContaining(["obligation_semantic_mismatch"])
+    });
+  });
+
+  it("keeps validated output detached from later mutations of the evaluated pair", async () => {
+    const fixture = await semanticFixture(true);
+    const result = await fixture.audit(fixture.pair);
+    expect(result.status).toBe("passed");
+    if (result.status !== "passed") throw new Error("expected passed audit");
+    const snapshot = structuredClone(result.validated);
+
+    fixture.pair.integratedProof.verdict.status = "failed";
+    fixture.pair.integratedProof.verdict.obligations[0]!.status = "failed";
+    fixture.pair.integratedProof.compiledObligations.obligations[0]!.status = "failed";
+
+    expect(result.validated).toEqual(snapshot);
+  });
 });
+
+async function pairWithProofTransform(
+  fixture: Awaited<ReturnType<typeof semanticFixture>>,
+  transform: (proof: EvaluatedCompiledRun, inputs: RunInputs) => EvaluatedCompiledRun,
+  ledgerBuilder: typeof buildProofLedger = buildProofLedger
+) {
+  return evaluateProofPreviewPair({
+    baselineRunInputs: fixture.baselineRunInputs,
+    integratedRunInputs: fixture.integratedRunInputs,
+    compiledObligations: fixture.compiledObligations,
+    task: fixture.canonicalTask,
+    taskFingerprint: fixture.taskFingerprint,
+    reader,
+    evaluateProof: async (inputs, compiledDocument, currentTask, contentReader, options) =>
+      transform(
+        await evaluateCompiledRun(inputs, compiledDocument, currentTask, contentReader, options),
+        inputs
+      ),
+    buildLedger: ledgerBuilder
+  });
+}

@@ -83,9 +83,14 @@ describe("current Supervisor capability consistency", () => {
         "proof-owned projection of canonical file-backed admitted\nevidence are implemented"
       );
       expect(text).toContain("Multi-command aggregate-only admission remains blocked");
-      expect(text).toMatch(
-        /final proof derivation, durable proof\s+publication, enforcement, (?:or|and) the\s+stable public entry/
-      );
+      expect(text).toContain("in-memory proof evaluation");
+      expect(text).toContain("ledger preview");
+      expect(text).toMatch(/durable verdict/i);
+      expect(text).toMatch(/durable\s+ledger/i);
+      expect(text).toContain("`FinalProofSummary`");
+      expect(text).toContain("proof publication");
+      expect(text).toContain("enforcement");
+      expect(text).toContain("stable public entry");
       expect(text).not.toMatch(/proof preview as a terminal result/i);
     }
   });

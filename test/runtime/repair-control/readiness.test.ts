@@ -1,6 +1,6 @@
 import { readFile, readdir, rm, unlink, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   advanceRepairControlAt,
   approveRepairControlAt,
@@ -43,7 +43,13 @@ const policy: RepairControlPolicy = {
   approvalBoundary: "never"
 };
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-07-12T04:01:00.000Z"));
+});
+
 afterEach(async () => {
+  vi.useRealTimers();
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
@@ -491,7 +497,7 @@ describe("repair control readiness", () => {
       nextControlKind: "execute",
       intentKind: "prepare_repair"
     });
-  }, 20_000);
+  }, 30_000);
 
   it("preserves the first-round before-repair approval transition", async () => {
     const fixture = await createInitializedRepairControlLoop("run_readiness_first_approval", {

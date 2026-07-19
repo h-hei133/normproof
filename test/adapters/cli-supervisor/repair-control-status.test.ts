@@ -226,6 +226,8 @@ describe("repair-control supervisor status", () => {
   }, 20_000);
 
   it("preserves quarantine and projects failed readiness when status refresh fails", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-07-12T04:01:00.000Z"));
     const fixture = await createInitializedRepairControlLoop("run_status_failed_refresh", {
       ...policy,
       maximumElapsedMs: 604_800_000

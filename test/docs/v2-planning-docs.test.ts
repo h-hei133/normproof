@@ -198,7 +198,12 @@ describe("v2 planning docs direction lock", () => {
     expect(developmentPlan).toContain("Internal lifecycle hardening");
     expect(developmentPlan).toContain("| Automatic bounded repair advancement | completed |");
     expect(developmentPlan).toContain("| Completion-claim intake | completed |");
-    expect(developmentPlan).toContain("compact Supervisor capability line is complete");
+    expect(developmentPlan).toContain(
+      "compact Supervisor capability line includes bounded durable non-proof admission plus read-only in-memory proof evaluation and ledger preview"
+    );
+    expect(developmentPlan).toContain(
+      "Durable verdict, durable ledger, `FinalProofSummary`, proof publication, enforcement, and the stable public entry remain outside it"
+    );
     expect(index).toContain("## Current implementation line");
     expect(index).toMatch(
       /Controlled execution and automatic bounded\s+repair advancement are implemented/

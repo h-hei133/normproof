@@ -15,7 +15,6 @@ import type {
 } from "../../engine/proof/norm-engine.js";
 import { buildCompiledEvidenceList } from "../../engine/proof/norm-engine.js";
 import type { TaskManifest } from "../../manifest/task-manifest.js";
-import { deriveVerdict } from "../../core/verdict-aggregator.js";
 import { fingerprintRunNormValue } from "../run-norm-context/model.js";
 
 const STABLE_PREVIEW_TIMESTAMP = "1970-01-01T00:00:00.000Z";
@@ -75,12 +74,24 @@ export type AuditProofPreviewPairInput = {
   taskManifestHash: string;
   taskFingerprint: string;
   reader: EvidenceContentReader;
+  evaluateProof: EvaluateProofPreviewPairInput["evaluateProof"];
   buildLedger: EvaluateProofPreviewPairInput["buildLedger"];
   ledgerGeneratedAt?: string;
 };
 
+export type ValidatedProofPreviewSummary = Readonly<{
+  pairId: string;
+  baselineVerdictStatus: Verdict["status"];
+  integratedVerdictStatus: Verdict["status"];
+  delta: ProofPreviewDelta;
+}>;
+
 export type ProofPreviewPairAudit = Readonly<{
-  status: "passed" | "failed";
+  status: "passed";
+  issueIds: readonly string[];
+  validated: ValidatedProofPreviewSummary;
+}> | Readonly<{
+  status: "failed";
   issueIds: readonly string[];
 }>;
 
@@ -110,6 +121,15 @@ function deepFreeze<T>(value: T): T {
     Object.freeze(value);
   }
   return value;
+}
+
+function validatedSummary(pair: ProofPreviewPair): ValidatedProofPreviewSummary {
+  return deepFreeze(canonicalValue({
+    pairId: pair.pairId,
+    baselineVerdictStatus: pair.baselineProof.verdict.status,
+    integratedVerdictStatus: pair.integratedProof.verdict.status,
+    delta: pair.delta
+  }) as ValidatedProofPreviewSummary);
 }
 
 export function buildProofPreviewTask(task: TaskManifest): Readonly<TaskManifest> {
@@ -373,6 +393,25 @@ async function auditProofPreviewPairUnsafe(
     issueIds.add("compiled_obligation_mismatch");
   }
 
+  let expectedPair: ProofPreviewPair | null = null;
+  try {
+    expectedPair = await evaluateProofPreviewPair({
+      baselineRunInputs: input.baselineRunInputs,
+      integratedRunInputs: input.integratedRunInputs,
+      compiledObligations: input.compiledObligations,
+      compiledObligationsFingerprint: expectedCompiledFingerprint,
+      task: input.task,
+      taskFingerprint: expectedTaskFingerprint,
+      reader: input.reader,
+      evaluateProof: input.evaluateProof,
+      buildLedger: input.buildLedger,
+      ledgerGeneratedAt: input.ledgerGeneratedAt
+    });
+  } catch (error) {
+    void error;
+    issueIds.add("obligation_semantic_mismatch");
+  }
+
   const baselineProofAudit = proofMatchesCompiledInput(
     pair.baselineProof,
     input.baselineRunInputs,
@@ -399,51 +438,21 @@ async function auditProofPreviewPairUnsafe(
   );
   if (!sameValue(pair.delta, expectedDelta)) issueIds.add("delta_mismatch");
 
-  const generatedAt = input.ledgerGeneratedAt ?? STABLE_PREVIEW_TIMESTAMP;
-  let expectedBaselineLedger: ProofObligationLedger | null = null;
-  let expectedIntegratedLedger: ProofObligationLedger | null = null;
-  try {
-    expectedBaselineLedger = await input.buildLedger(
-      pair.baselineProof.verdict,
-      input.reader,
-      ledgerOptions({
-        generatedAt,
-        runInputs: input.baselineRunInputs,
-        proof: pair.baselineProof,
-        task: input.task
-      })
-    );
-    expectedIntegratedLedger = await input.buildLedger(
-      pair.integratedProof.verdict,
-      input.reader,
-      ledgerOptions({
-        generatedAt,
-        runInputs: input.integratedRunInputs,
-        proof: pair.integratedProof,
-        task: input.task
-      })
-    );
-  } catch (error) {
-    void error;
-    issueIds.add("ledger_binding_mismatch");
-  }
-  if (expectedBaselineLedger !== null && expectedIntegratedLedger !== null) {
-    if (!sameValue(pair.baselineLedgerPreview, expectedBaselineLedger)
-        || !sameValue(pair.integratedLedgerPreview, expectedIntegratedLedger)) {
+  if (expectedPair !== null) {
+    if (!sameValue(pair.baselineProof, expectedPair.baselineProof)
+        || !sameValue(pair.integratedProof, expectedPair.integratedProof)) {
+      issueIds.add("obligation_semantic_mismatch");
+    }
+    if (!sameValue(pair.baselineLedgerPreview, expectedPair.baselineLedgerPreview)
+        || !sameValue(pair.integratedLedgerPreview, expectedPair.integratedLedgerPreview)) {
       issueIds.add("ledger_binding_mismatch");
     }
-    if (expectedBaselineLedger.derivation.verdictStatus !== pair.baselineProof.verdict.status
-        || expectedIntegratedLedger.derivation.verdictStatus !== pair.integratedProof.verdict.status) {
+    if (expectedPair.baselineLedgerPreview.derivation.verdictStatus !== pair.baselineProof.verdict.status
+        || expectedPair.integratedLedgerPreview.derivation.verdictStatus !== pair.integratedProof.verdict.status) {
       issueIds.add("verdict_status_mismatch");
     }
-    const [baselineDerivation, integratedDerivation] = await Promise.all([
-      deriveVerdict(pair.baselineProof.verdict.obligations, expectedBaselineLedger.proofGaps),
-      deriveVerdict(pair.integratedProof.verdict.obligations, expectedIntegratedLedger.proofGaps)
-    ]);
-    if (baselineDerivation.verdictStatus !== pair.baselineProof.verdict.status
-        || integratedDerivation.verdictStatus !== pair.integratedProof.verdict.status
-        || baselineDerivation.verdictStatus !== expectedBaselineLedger.derivation.verdictStatus
-        || integratedDerivation.verdictStatus !== expectedIntegratedLedger.derivation.verdictStatus) {
+    if (expectedPair.baselineProof.verdict.status !== pair.baselineProof.verdict.status
+        || expectedPair.integratedProof.verdict.status !== pair.integratedProof.verdict.status) {
       issueIds.add("verdict_status_mismatch");
     }
   }
@@ -464,9 +473,13 @@ async function auditProofPreviewPairUnsafe(
   const boundedIssues = Object.freeze([...issueIds]
     .sort((left, right) => left.localeCompare(right))
     .slice(0, MAX_AUDIT_ISSUE_COUNT));
+  if (boundedIssues.length > 0 || expectedPair === null) {
+    return Object.freeze({ status: "failed", issueIds: boundedIssues });
+  }
   return Object.freeze({
-    status: boundedIssues.length === 0 ? "passed" : "failed",
-    issueIds: boundedIssues
+    status: "passed",
+    issueIds: boundedIssues,
+    validated: validatedSummary(expectedPair)
   });
 }
 

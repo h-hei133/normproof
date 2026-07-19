@@ -549,6 +549,55 @@ describe("Supervisor proof preview", () => {
     }
   });
 
+  it("uses only validated data after audit when the evaluated pair is later mutated", async () => {
+    const setup = await syntheticPreview();
+    let evaluatedPair: ProofPreviewPair | null = null;
+    let expectedBaseline: ProofPreviewPair["baselineProof"]["verdict"]["status"] | null = null;
+    let expectedIntegrated: ProofPreviewPair["integratedProof"]["verdict"]["status"] | null = null;
+    let taskReadCount = 0;
+    const evaluatePair = vi.fn(async (...args: Parameters<typeof evaluateProofPreviewPair>) => {
+      evaluatedPair = await evaluateProofPreviewPair(...args);
+      return evaluatedPair;
+    });
+    const readCanonicalTask = vi.fn(async () => {
+      taskReadCount += 1;
+      if (taskReadCount === 2 && evaluatedPair !== null) {
+        expectedBaseline = evaluatedPair.baselineProof.verdict.status;
+        expectedIntegrated = evaluatedPair.integratedProof.verdict.status;
+        evaluatedPair.baselineProof.verdict.status = expectedBaseline === "failed" ? "proven" : "failed";
+        evaluatedPair.integratedProof.verdict.status = expectedIntegrated === "failed" ? "proven" : "failed";
+      }
+      return setup.canonicalTaskRead;
+    });
+
+    const result = await executeSupervisorProofPreview({
+      session: setup.session,
+      ownership: setup.ownership,
+      manifestPath: "/workspace/task.json",
+      taskManifest: setup.taskManifest,
+      taskManifestHash: setup.manifestHash,
+      runNormContext: setup.runNormContext,
+      services: {
+        confirmOwnership: async () => ({ status: "ok" }),
+        readCanonicalTask,
+        captureCurrentState: async () => ({ status: "ok", state: setup.state }),
+        createReader: () => async () => ({ content: "proof" }),
+        evaluatePair
+      }
+    });
+
+    expect(result).toMatchObject({
+      status: "evaluated",
+      previewAuditStatus: "passed",
+      baselineVerdictStatus: expectedBaseline,
+      integratedVerdictStatus: expectedIntegrated,
+      proofArtifactsWritten: false,
+      finalizationAllowed: false
+    });
+    expect(evaluatePair).toHaveBeenCalledTimes(1);
+    expect(readCanonicalTask).toHaveBeenCalledTimes(2);
+  });
+
   it("blocks invalid evidence before evaluation and discards sources changed during evaluation", async () => {
     const setup = await syntheticPreview();
     const evaluatePair = vi.fn().mockResolvedValue(setup.pair);
@@ -634,6 +683,42 @@ describe("Supervisor proof preview", () => {
       finalizationAllowed: false
     });
     expect(readCount).toBeGreaterThanOrEqual(2);
+  });
+
+  it("rejects a source that becomes invalid while the semantic audit completes", async () => {
+    const setup = await syntheticPreview();
+    let readCount = 0;
+    const result = await executeSupervisorProofPreview({
+      session: setup.session,
+      ownership: setup.ownership,
+      manifestPath: "/workspace/task.json",
+      taskManifest: setup.taskManifest,
+      taskManifestHash: setup.manifestHash,
+      runNormContext: setup.runNormContext,
+      services: {
+        ...setup.previewServices,
+        confirmOwnership: async () => ({ status: "ok" }),
+        captureCurrentState: async () => ({ status: "ok", state: setup.state }),
+        createReader: () => async () => {
+          readCount += 1;
+          return readCount < 5
+            ? { content: "proof" }
+            : { content: null, error: "evidence_hash_mismatch" };
+        },
+        evaluatePair: async (input) => evaluateProofPreviewPair({
+          ...input,
+          reader: async () => ({ content: "proof" })
+        })
+      }
+    });
+
+    expect(readCount).toBe(5);
+    expect(result).toMatchObject({
+      status: "blocked",
+      reason: "evidence_source_invalid",
+      proofArtifactsWritten: false,
+      finalizationAllowed: false
+    });
   });
 
   it("returns a bounded failed result when Proof Kernel evaluation throws", async () => {

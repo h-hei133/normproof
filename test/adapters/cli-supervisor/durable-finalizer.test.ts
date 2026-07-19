@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -117,6 +117,7 @@ function repairControlExecution(
 }
 
 afterEach(async () => {
+  vi.useRealTimers();
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
@@ -592,6 +593,8 @@ describe("durable finalizer and mutation block", () => {
   });
 
   it("projects failed readiness and blocks mutation while status remains available", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-07-12T04:01:00.000Z"));
     const fixture = await createInitializedRepairControlLoop(
       "run_failed_readiness_projection",
       { ...repairControlPolicy, maximumElapsedMs: 604_800_000 }

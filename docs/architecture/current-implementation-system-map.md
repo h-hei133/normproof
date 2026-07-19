@@ -47,7 +47,7 @@ The active plan is
 
 Implemented controls include `/np status`, `/np send task`, `/np send repair`, `/np checkpoint`,
 `/np verify <command-id-or-alias>`, `/np gate`, `/np repair`, both explicit intake commands,
-`/np reconcile repair <result-record-id>`, `/np admit`, `/np start`, `/np next`, `/np approve`, `/np stop`,
+`/np reconcile repair <result-record-id>`, `/np admit`, `/np preview`, `/np start`, `/np next`, `/np approve`, `/np stop`,
 `/np execute`, `/np run`, and `/np exit`. Completion intake is exactly
 `/np intake completion <claim-file>`.
 
@@ -202,8 +202,8 @@ The read-only terminal proof preview and proof-owned projection of canonical fil
 evidence are implemented. Multi-command aggregate-only admission remains blocked before proof
 evaluation because it has no canonical file-backed source for each target.
 
-The supervisor does not implement self-directed execution, final proof derivation, durable proof
-publication, enforcement, or the stable public entry.
+The supervisor implements in-memory proof evaluation and ledger preview only. Durable verdict, durable
+ledger, `FinalProofSummary`, proof publication, enforcement, and the stable public entry remain unimplemented.
 
 The older project-development metadata surfaces also do not perform real unrestricted file
 scanning, arbitrary file reading, command execution, command-output validation, diff validation,

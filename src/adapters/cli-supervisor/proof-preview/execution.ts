@@ -644,6 +644,7 @@ export async function executeSupervisorProofPreview(input: {
       taskManifestHash: input.taskManifestHash,
       taskFingerprint,
       reader,
+      evaluateProof: evaluateCompiledRun,
       buildLedger: buildProofLedger
     });
   } catch (error) {
@@ -661,6 +662,18 @@ export async function executeSupervisorProofPreview(input: {
       auditStatus: "failed"
     });
   }
+  if (evidenceReadFailed
+      || !await validateEvidenceSources(reader, integratedRunInputs, projection)) {
+    return failed({
+      reason: "evidence_source_invalid",
+      runId: session.runId,
+      sourceId: state.sourceId,
+      attemptId: admission.attemptId,
+      projectedEvidenceCount: projection.items.length,
+      blockedEvidenceCount: projection.items.length
+    });
+  }
+  const validated = pairAudit.validated;
   const finalTaskRead = await services.readCanonicalTask({
     manifestPath: input.manifestPath,
     workspaceRoot: session.workspaceRoot
@@ -745,7 +758,7 @@ export async function executeSupervisorProofPreview(input: {
   }
   const previewId = proofPreviewIdentity({
     projectionId: projection.projectionId,
-    pairId: pair.pairId,
+    pairId: validated.pairId,
     sourceId: state.sourceId,
     attemptId: admission.attemptId,
     resultId: admission.resultId,
@@ -766,11 +779,11 @@ export async function executeSupervisorProofPreview(input: {
     admissionAttemptId: admission.attemptId,
     projectedEvidenceCount: projection.items.length,
     blockedEvidenceCount: 0,
-    baselineVerdictStatus: pair.baselineProof.verdict.status,
-    integratedVerdictStatus: pair.integratedProof.verdict.status,
-    newlySatisfiedObligationIds: [...pair.delta.newlySatisfiedObligationIds],
-    stillOpenObligationIds: [...pair.delta.stillOpenObligationIds],
-    regressedObligationIds: [...pair.delta.regressedObligationIds],
+    baselineVerdictStatus: validated.baselineVerdictStatus,
+    integratedVerdictStatus: validated.integratedVerdictStatus,
+    newlySatisfiedObligationIds: [...validated.delta.newlySatisfiedObligationIds],
+    stillOpenObligationIds: [...validated.delta.stillOpenObligationIds],
+    regressedObligationIds: [...validated.delta.regressedObligationIds],
     previewAuditStatus: "passed",
     canonicalDurableFailureReason: null,
     mutationPerformed: false,
