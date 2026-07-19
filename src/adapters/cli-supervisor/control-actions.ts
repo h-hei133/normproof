@@ -177,6 +177,7 @@ export async function executeControlAction(
       const result = await executeSupervisorProofPreview({
         session,
         ownership: options.deliveryOwnership ?? null,
+        manifestPath: options.manifestPath,
         taskManifest: options.taskManifest,
         taskManifestHash: options.taskManifestHash,
         runNormContext: options.runNormContext

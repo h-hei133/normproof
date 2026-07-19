@@ -131,8 +131,11 @@ Supervisor integration uses single-loop discovery, stable full-content admission
 
 ## Not implemented
 
-- proof-owned evidence projection or self-directed execution;
-- proof preview as a terminal result;
-- final proof artifact derivation and publication.
+The read-only terminal proof preview and proof-owned projection of canonical file-backed admitted
+evidence are implemented. Multi-command aggregate-only admission remains blocked before proof
+evaluation because it has no canonical file-backed source for each target.
+
+Self-directed execution, final proof derivation, durable proof publication, enforcement, and the
+stable public entry remain unimplemented.
 
 These boundaries must remain explicit until their ownership and proof semantics are implemented.

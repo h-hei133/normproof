@@ -169,7 +169,7 @@ function proofGapsForCompiledObligations(compiledObligations: CompiledObligation
   );
 }
 
-function buildEvidenceList(inputs: RunInputs): Evidence[] {
+export function buildCompiledEvidenceList(inputs: RunInputs): Evidence[] {
   const list: Evidence[] = [
     {
       id: "task",
@@ -252,7 +252,9 @@ export async function evaluateCompiledRun(
 
   const derivation = await deriveVerdict(obligations, proofGapsForCompiledObligations(evaluatedCompiled));
   const status = derivation.verdictStatus;
-  const evidence: Evidence[] = legacyVerdict ? legacyVerdict.evidence : buildEvidenceList(inputs);
+  const evidence: Evidence[] = legacyVerdict
+    ? legacyVerdict.evidence
+    : buildCompiledEvidenceList(inputs);
 
   return {
     verdict: {

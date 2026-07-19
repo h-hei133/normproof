@@ -212,7 +212,12 @@ export async function handleControlCommand(
     case "preview":
       return {
         session: action.result.quarantineRequired
-          ? markDurableStateInvalid(session, action.result.reason ?? "durable_state_invalid")
+          ? markDurableStateInvalid(
+              session,
+              action.result.canonicalDurableFailureReason
+                ?? action.result.reason
+                ?? "durable_state_invalid"
+            )
           : session,
         messages: [renderSupervisorProofPreviewResult(action.result)],
         forwardToAgent: false,

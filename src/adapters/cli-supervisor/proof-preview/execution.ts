@@ -19,7 +19,9 @@ import {
 import type { RunNormContext } from "../../../runtime/run-norm-context/index.js";
 import { fingerprintRunNormValue } from "../../../runtime/run-norm-context/model.js";
 import {
+  auditProofPreviewPair,
   evaluateProofPreviewPair,
+  proofPreviewTaskFingerprint,
   type ProofPreviewPair
 } from "../../../runtime/proof-preview/index.js";
 import { evaluateCompiledRun } from "../../../engine/proof/norm-engine.js";
@@ -34,6 +36,7 @@ import type { SupervisorSession } from "../session.js";
 import { buildDurableProcessProjection } from "../session-lifecycle/durable-projection.js";
 import { confirmControlOwnership } from "../session-lifecycle/live-ownership.js";
 import { createProofPreviewEvidenceReader } from "./evidence-reader.js";
+import { readCanonicalProofPreviewTask } from "./canonical-task.js";
 
 export type SupervisorProofPreviewFailureReason =
   | "not_configured"
@@ -66,6 +69,7 @@ export type SupervisorProofPreviewResult = {
   stillOpenObligationIds: string[];
   regressedObligationIds: string[];
   previewAuditStatus: "passed" | "failed" | "not_run";
+  canonicalDurableFailureReason: string | null;
   mutationPerformed: false;
   proofArtifactsWritten: false;
   finalizationAllowed: false;
@@ -113,6 +117,7 @@ type ProofPreviewServices = {
   }) => Promise<CaptureCurrentProofPreviewStateResult>;
   createReader: typeof createProofPreviewEvidenceReader;
   evaluatePair: typeof evaluateProofPreviewPair;
+  readCanonicalTask: typeof readCanonicalProofPreviewTask;
 };
 
 const PROCESS_EVIDENCE_IDS = new Set([
@@ -149,6 +154,7 @@ function failed(input: {
   blockedEvidenceCount?: number;
   auditStatus?: SupervisorProofPreviewResult["previewAuditStatus"];
   quarantineRequired?: boolean;
+  canonicalDurableFailureReason?: string | null;
 }): SupervisorProofPreviewResult {
   return {
     operation: "proof_preview",
@@ -167,11 +173,30 @@ function failed(input: {
     stillOpenObligationIds: [],
     regressedObligationIds: [],
     previewAuditStatus: input.auditStatus ?? "not_run",
+    canonicalDurableFailureReason: input.canonicalDurableFailureReason ?? null,
     mutationPerformed: false,
     proofArtifactsWritten: false,
     finalizationAllowed: false,
     quarantineRequired: input.quarantineRequired ?? false
   };
+}
+
+function boundedCanonicalFailureReason(reason: string): string {
+  return /^[a-z0-9_:-]{1,160}$/u.test(reason)
+    ? reason
+    : "canonical_failure_reason_invalid";
+}
+
+function recomputeCanonicalTaskFingerprint(
+  task: TaskManifest,
+  manifestHash: string
+): string | null {
+  try {
+    return proofPreviewTaskFingerprint(task, manifestHash);
+  } catch (error) {
+    void error;
+    return null;
+  }
 }
 
 export async function captureCurrentProofPreviewState(input: {
@@ -306,6 +331,23 @@ function freshnessIdentity(state: CurrentProofPreviewState): string {
   });
 }
 
+export function proofPreviewIdentity(input: {
+  projectionId: string;
+  pairId: string;
+  sourceId: string;
+  attemptId: string;
+  resultId: string;
+  auditId: string;
+  normContextIdentity: string;
+  compiledObligationsFingerprint: string;
+  taskFingerprint: string;
+  workspaceRevision: WorkspaceRevision;
+}): string {
+  return `proof_preview_${createHash("sha256")
+    .update(JSON.stringify(input))
+    .digest("hex")}`;
+}
+
 async function validateEvidenceSources(
   reader: EvidenceContentReader,
   pairInputs: ReturnType<typeof integrateImmutableRunInputs>,
@@ -320,21 +362,10 @@ async function validateEvidenceSources(
   return true;
 }
 
-function pairAuditPassed(pair: ProofPreviewPair, runId: string): boolean {
-  const sorted = (values: readonly string[]): boolean =>
-    JSON.stringify(values) === JSON.stringify([...values].sort((left, right) => left.localeCompare(right)));
-  return pair.baselineProof.verdict.runId === runId
-    && pair.integratedProof.verdict.runId === runId
-    && pair.baselineLedgerPreview.runId === runId
-    && pair.integratedLedgerPreview.runId === runId
-    && sorted(pair.delta.newlySatisfiedObligationIds)
-    && sorted(pair.delta.stillOpenObligationIds)
-    && sorted(pair.delta.regressedObligationIds);
-}
-
 export async function executeSupervisorProofPreview(input: {
   session: SupervisorSession;
   ownership: DeliveryOwnershipState | null;
+  manifestPath?: string;
   taskManifest?: TaskManifest;
   taskManifestHash?: string;
   runNormContext?: Readonly<RunNormContext>;
@@ -356,7 +387,8 @@ export async function executeSupervisorProofPreview(input: {
     confirmOwnership: input.services?.confirmOwnership ?? confirmControlOwnership,
     captureCurrentState: input.services?.captureCurrentState ?? captureCurrentProofPreviewState,
     createReader: input.services?.createReader ?? createProofPreviewEvidenceReader,
-    evaluatePair: input.services?.evaluatePair ?? evaluateProofPreviewPair
+    evaluatePair: input.services?.evaluatePair ?? evaluateProofPreviewPair,
+    readCanonicalTask: input.services?.readCanonicalTask ?? readCanonicalProofPreviewTask
   };
   const ownership = await services.confirmOwnership({
     runRoot: session.runRoot,
@@ -373,12 +405,57 @@ export async function executeSupervisorProofPreview(input: {
   if (!session.durableStateValid || session.mutationsBlocked) {
     return failed({ reason: "durable_state_invalid", runId: session.runId });
   }
-  if (input.taskManifest === undefined || input.taskManifestHash === undefined
+  if (input.manifestPath === undefined || input.taskManifest === undefined || input.taskManifestHash === undefined
       || input.runNormContext === undefined) {
     return failed({ reason: "not_configured", runId: session.runId });
   }
-  const task = input.taskManifest;
   const normContext = input.runNormContext;
+  const initialTaskRead = await services.readCanonicalTask({
+    manifestPath: input.manifestPath,
+    workspaceRoot: session.workspaceRoot
+  });
+  if (initialTaskRead.status !== "ok") {
+    const canonicalReason = boundedCanonicalFailureReason(initialTaskRead.reason);
+    return failed({
+      status: "failed",
+      reason: "durable_state_invalid",
+      runId: session.runId,
+      quarantineRequired: true,
+      canonicalDurableFailureReason: canonicalReason
+    });
+  }
+  if (initialTaskRead.manifestHash !== input.taskManifestHash) {
+    return failed({
+      status: "failed",
+      reason: "durable_state_invalid",
+      runId: session.runId,
+      quarantineRequired: true,
+      canonicalDurableFailureReason: "manifest_changed"
+    });
+  }
+  const initialTaskFingerprint = recomputeCanonicalTaskFingerprint(
+    initialTaskRead.task,
+    initialTaskRead.manifestHash
+  );
+  if (initialTaskFingerprint === null
+      || initialTaskFingerprint !== initialTaskRead.taskFingerprint) {
+    return failed({
+      status: "failed",
+      reason: "durable_state_invalid",
+      runId: session.runId,
+      quarantineRequired: true,
+      canonicalDurableFailureReason: "canonical_task_fingerprint_mismatch"
+    });
+  }
+  const suppliedTaskFingerprint = recomputeCanonicalTaskFingerprint(
+    input.taskManifest,
+    input.taskManifestHash
+  );
+  if (suppliedTaskFingerprint === null || suppliedTaskFingerprint !== initialTaskFingerprint) {
+    return failed({ reason: "projection_invalid", runId: session.runId });
+  }
+  const task = initialTaskRead.task;
+  const taskFingerprint = initialTaskFingerprint;
   if (task.taskId !== session.runId
       || normContext.runId !== session.runId
       || normContext.manifestHash !== input.taskManifestHash
@@ -410,7 +487,10 @@ export async function executeSupervisorProofPreview(input: {
         ? "current_admission_absent"
         : "durable_state_invalid",
       runId: session.runId,
-      quarantineRequired: initial.canonicalDurableStateInvalid
+      quarantineRequired: initial.canonicalDurableStateInvalid,
+      canonicalDurableFailureReason: initial.canonicalDurableStateInvalid
+        ? boundedCanonicalFailureReason(initial.reason)
+        : null
     });
   }
   const state = initial.state;
@@ -524,7 +604,9 @@ export async function executeSupervisorProofPreview(input: {
       baselineRunInputs,
       integratedRunInputs,
       compiledObligations: normContext.compiledObligations,
+      compiledObligationsFingerprint: normContext.compiledObligationsFingerprint,
       task,
+      taskFingerprint,
       reader,
       evaluateProof: evaluateCompiledRun,
       buildLedger: buildProofLedger
@@ -550,26 +632,25 @@ export async function executeSupervisorProofPreview(input: {
       blockedEvidenceCount: projection.items.length
     });
   }
-  const final = await services.captureCurrentState({
-    session,
-    taskManifestHash: input.taskManifestHash,
-    runNormContext: normContext
-  });
-  if (final.status !== "ok"
-      || !revisionsEqual(state.workspaceRevision, final.state.workspaceRevision)
-      || freshnessIdentity(state) !== freshnessIdentity(final.state)) {
-    return failed({
-      status: "stale",
-      reason: "preview_became_stale",
-      runId: session.runId,
-      sourceId: state.sourceId,
-      attemptId: admission.attemptId,
-      projectedEvidenceCount: projection.items.length,
-      quarantineRequired: final.status === "failed"
-        && final.canonicalDurableStateInvalid
+  let pairAudit;
+  try {
+    pairAudit = await auditProofPreviewPair({
+      pair,
+      baselineRunInputs,
+      integratedRunInputs,
+      compiledObligations: normContext.compiledObligations,
+      compiledObligationsFingerprint: normContext.compiledObligationsFingerprint,
+      task,
+      taskManifestHash: input.taskManifestHash,
+      taskFingerprint,
+      reader,
+      buildLedger: buildProofLedger
     });
+  } catch (error) {
+    void error;
+    pairAudit = { status: "failed" as const, issueIds: ["pair_audit_failed"] };
   }
-  if (!pairAuditPassed(pair, session.runId)) {
+  if (pairAudit.status !== "passed") {
     return failed({
       status: "failed",
       reason: "proof_evaluation_failed",
@@ -580,7 +661,89 @@ export async function executeSupervisorProofPreview(input: {
       auditStatus: "failed"
     });
   }
-  const previewId = `proof_preview_${createHash("sha256").update(JSON.stringify({
+  const finalTaskRead = await services.readCanonicalTask({
+    manifestPath: input.manifestPath,
+    workspaceRoot: session.workspaceRoot
+  });
+  if (finalTaskRead.status !== "ok") {
+    return failed({
+      status: "failed",
+      reason: "durable_state_invalid",
+      runId: session.runId,
+      sourceId: state.sourceId,
+      attemptId: admission.attemptId,
+      projectedEvidenceCount: projection.items.length,
+      quarantineRequired: true,
+      canonicalDurableFailureReason: boundedCanonicalFailureReason(finalTaskRead.reason)
+    });
+  }
+  const finalTaskFingerprint = recomputeCanonicalTaskFingerprint(
+    finalTaskRead.task,
+    finalTaskRead.manifestHash
+  );
+  if (finalTaskFingerprint === null
+      || finalTaskFingerprint !== finalTaskRead.taskFingerprint) {
+    return failed({
+      status: "failed",
+      reason: "durable_state_invalid",
+      runId: session.runId,
+      sourceId: state.sourceId,
+      attemptId: admission.attemptId,
+      projectedEvidenceCount: projection.items.length,
+      quarantineRequired: true,
+      canonicalDurableFailureReason: "canonical_task_fingerprint_mismatch"
+    });
+  }
+  if (finalTaskRead.manifestHash !== initialTaskRead.manifestHash
+      || finalTaskFingerprint !== taskFingerprint) {
+    return failed({
+      status: "stale",
+      reason: "preview_became_stale",
+      runId: session.runId,
+      sourceId: state.sourceId,
+      attemptId: admission.attemptId,
+      projectedEvidenceCount: projection.items.length
+    });
+  }
+  const final = await services.captureCurrentState({
+    session,
+    taskManifestHash: input.taskManifestHash,
+    runNormContext: normContext
+  });
+  if (final.status !== "ok") {
+    if (final.canonicalDurableStateInvalid) {
+      return failed({
+        status: "failed",
+        reason: "durable_state_invalid",
+        runId: session.runId,
+        sourceId: state.sourceId,
+        attemptId: admission.attemptId,
+        projectedEvidenceCount: projection.items.length,
+        quarantineRequired: true,
+        canonicalDurableFailureReason: boundedCanonicalFailureReason(final.reason)
+      });
+    }
+    return failed({
+      status: "stale",
+      reason: "preview_became_stale",
+      runId: session.runId,
+      sourceId: state.sourceId,
+      attemptId: admission.attemptId,
+      projectedEvidenceCount: projection.items.length
+    });
+  }
+  if (!revisionsEqual(state.workspaceRevision, final.state.workspaceRevision)
+      || freshnessIdentity(state) !== freshnessIdentity(final.state)) {
+    return failed({
+      status: "stale",
+      reason: "preview_became_stale",
+      runId: session.runId,
+      sourceId: state.sourceId,
+      attemptId: admission.attemptId,
+      projectedEvidenceCount: projection.items.length
+    });
+  }
+  const previewId = proofPreviewIdentity({
     projectionId: projection.projectionId,
     pairId: pair.pairId,
     sourceId: state.sourceId,
@@ -589,8 +752,9 @@ export async function executeSupervisorProofPreview(input: {
     auditId: admission.auditId,
     normContextIdentity: normContext.normContextIdentity,
     compiledObligationsFingerprint: normContext.compiledObligationsFingerprint,
+    taskFingerprint,
     workspaceRevision: state.workspaceRevision
-  })).digest("hex")}`;
+  });
   return {
     operation: "proof_preview",
     status: "evaluated",
@@ -608,6 +772,7 @@ export async function executeSupervisorProofPreview(input: {
     stillOpenObligationIds: [...pair.delta.stillOpenObligationIds],
     regressedObligationIds: [...pair.delta.regressedObligationIds],
     previewAuditStatus: "passed",
+    canonicalDurableFailureReason: null,
     mutationPerformed: false,
     proofArtifactsWritten: false,
     finalizationAllowed: false,

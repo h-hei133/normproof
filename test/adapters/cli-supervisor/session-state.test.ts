@@ -190,6 +190,7 @@ describe("cli-supervisor session state", () => {
         operation: "proof_preview",
         status: "failed",
         reason: "durable_state_invalid",
+        canonicalDurableFailureReason: "canonical_manifest_invalid",
         message: "proof preview durable state invalid",
         previewId: null,
         runId: session.runId,
@@ -212,7 +213,7 @@ describe("cli-supervisor session state", () => {
 
     expect(handled.session).toMatchObject({
       durableStateValid: false,
-      durableStateInvalidReason: "durable_state_invalid",
+      durableStateInvalidReason: "canonical_manifest_invalid",
       mutationsBlocked: true,
       proofArtifactsWritten: false
     });

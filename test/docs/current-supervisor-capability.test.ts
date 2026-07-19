@@ -78,6 +78,16 @@ describe("current Supervisor capability consistency", () => {
       expect(text).toContain("Proof publication and final proof artifacts remain outside the Supervisor");
       expect(text).not.toMatch(/proof preview[^.]*(?:not implemented|outside the Supervisor|outside this capability)/i);
     }
+    for (const text of [docs.systemMap, docs.plan]) {
+      expect(text).toContain(
+        "proof-owned projection of canonical file-backed admitted\nevidence are implemented"
+      );
+      expect(text).toContain("Multi-command aggregate-only admission remains blocked");
+      expect(text).toMatch(
+        /final proof derivation, durable proof\s+publication, enforcement, (?:or|and) the\s+stable public entry/
+      );
+      expect(text).not.toMatch(/proof preview as a terminal result/i);
+    }
   });
 
   it("distinguishes the shared admission core from implemented Supervisor preview work", async () => {

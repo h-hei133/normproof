@@ -23,6 +23,7 @@ function evaluated(): SupervisorProofPreviewResult {
     stillOpenObligationIds: ["zeta", "alpha"],
     regressedObligationIds: [],
     previewAuditStatus: "passed",
+    canonicalDurableFailureReason: null,
     mutationPerformed: false,
     proofArtifactsWritten: false,
     finalizationAllowed: false,

@@ -72,6 +72,7 @@ describe("supervisor control action result", () => {
         stillOpenObligationIds: [],
         regressedObligationIds: [],
         previewAuditStatus: "not_run",
+        canonicalDurableFailureReason: null,
         mutationPerformed: false,
         proofArtifactsWritten: false,
         finalizationAllowed: false,

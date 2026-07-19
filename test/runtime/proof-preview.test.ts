@@ -8,8 +8,15 @@ import type { ProofObligationLedger } from "../../src/core/proof-ledger.js";
 import type { CompiledObligationDocument } from "../../src/engine/proof/compiled-obligations.js";
 import type { EvaluatedCompiledRun } from "../../src/engine/proof/norm-engine.js";
 import type { TaskManifest } from "../../src/manifest/task-manifest.js";
+import { buildProofLedger } from "../../src/core/proof-ledger.js";
 import { buildImmutableRunInputs } from "../../src/core/run-inputs/index.js";
-import { evaluateProofPreviewPair } from "../../src/runtime/proof-preview/index.js";
+import { evaluateCompiledRun } from "../../src/engine/proof/norm-engine.js";
+import {
+  auditProofPreviewPair,
+  buildProofPreviewTask,
+  evaluateProofPreviewPair,
+  proofPreviewTaskFingerprint
+} from "../../src/runtime/proof-preview/index.js";
 
 function verdict(
   status: Verdict["status"],
@@ -142,5 +149,362 @@ describe("in-memory proof preview pair", () => {
     );
     expect(baseline).toEqual(snapshots[0]);
     expect(integrated).toEqual(snapshots[1]);
+  });
+});
+
+const manifestHash = "b".repeat(64);
+
+async function semanticFixture(withObligation = false) {
+  const canonicalTask = buildProofPreviewTask(task);
+  const taskFingerprint = proofPreviewTaskFingerprint(canonicalTask, manifestHash);
+  const baselineRunInputs = buildImmutableRunInputs({
+    runId: task.taskId,
+    taskText: task.goal,
+    taskAllowsMutation: task.allowsMutation,
+    evidences: {}
+  });
+  const integratedRunInputs = buildImmutableRunInputs({
+    ...baselineRunInputs,
+    evidences: {
+      verification_output: {
+        id: "verification_output",
+        path: "verification/check/record/stdout.txt",
+        present: true,
+        byteSize: 2,
+        contentLoaded: false,
+        hash: "a".repeat(64)
+      }
+    }
+  });
+  const compiledObligations: CompiledObligationDocument = {
+    profile: { id: "software-completion", version: "current" },
+    obligations: withObligation ? [{
+      id: "verification_output_present",
+      templateId: "verification_output_present",
+      title: "verification output present",
+      source: "norm-profile",
+      type: "evidence",
+      severity: "blocking",
+      status: "missing",
+      reason: "not evaluated",
+      requiredWhen: "always",
+      requiredEvidence: ["verification_output"],
+      evidenceRefs: [],
+      requiredAuthority: "A0",
+      profile: { id: "software-completion", version: "current" },
+      closureId: "evidence_presence_only"
+    }] : [],
+    sourceSummary: { "norm-profile": withObligation ? 1 : 0 }
+  };
+  const pair = await evaluateProofPreviewPair({
+    baselineRunInputs,
+    integratedRunInputs,
+    compiledObligations,
+    task: canonicalTask,
+    taskFingerprint,
+    reader,
+    evaluateProof: evaluateCompiledRun,
+    buildLedger: buildProofLedger
+  });
+  const audit = (candidate: unknown) => auditProofPreviewPair({
+    pair: candidate,
+    baselineRunInputs,
+    integratedRunInputs,
+    compiledObligations,
+    task: canonicalTask,
+    taskManifestHash: manifestHash,
+    taskFingerprint,
+    reader,
+    buildLedger: buildProofLedger
+  });
+  return {
+    audit,
+    baselineRunInputs,
+    canonicalTask,
+    integratedRunInputs,
+    pair,
+    taskFingerprint
+  };
+}
+
+describe("proof preview semantic audit", () => {
+  it("accepts shared evaluator output and binds a deeply immutable canonical task", async () => {
+    const fixture = await semanticFixture();
+
+    await expect(fixture.audit(fixture.pair)).resolves.toEqual({
+      status: "passed",
+      issueIds: []
+    });
+    expect(Object.isFrozen(fixture.canonicalTask)).toBe(true);
+    expect(Object.isFrozen(fixture.canonicalTask.verification)).toBe(true);
+    expect(Object.isFrozen(fixture.canonicalTask.verification.commands)).toBe(true);
+    expect(fixture.pair.taskFingerprint).toBe(fixture.taskFingerprint);
+  });
+
+  it("returns a bounded failure for malformed nested pair data", async () => {
+    const fixture = await semanticFixture();
+    await expect(fixture.audit({
+      ...fixture.pair,
+      baselineProof: { verdict: null }
+    })).resolves.toEqual({
+      status: "failed",
+      issueIds: ["pair_shape_invalid"]
+    });
+  });
+
+  it("recomputes the compiled fingerprint and verdict status", async () => {
+    const fixture = await semanticFixture(true);
+    const forgedStatus = {
+      ...fixture.pair,
+      baselineProof: {
+        ...fixture.pair.baselineProof,
+        verdict: { ...fixture.pair.baselineProof.verdict, status: "proven" as const }
+      }
+    };
+    await expect(fixture.audit(forgedStatus)).resolves.toMatchObject({
+      status: "failed",
+      issueIds: expect.arrayContaining(["verdict_status_mismatch"])
+    });
+
+    const forgedCompiledDocument = {
+      ...fixture.pair,
+      baselineProof: {
+        ...fixture.pair.baselineProof,
+        compiledObligations: {
+          ...fixture.pair.baselineProof.compiledObligations,
+          sourceSummary: { "norm-profile": 999 }
+        }
+      }
+    };
+    await expect(fixture.audit(forgedCompiledDocument)).resolves.toMatchObject({
+      status: "failed",
+      issueIds: expect.arrayContaining(["compiled_obligation_mismatch"])
+    });
+
+    await expect(auditProofPreviewPair({
+      pair: { ...fixture.pair, compiledObligationsFingerprint: "forged" },
+      baselineRunInputs: fixture.baselineRunInputs,
+      integratedRunInputs: fixture.integratedRunInputs,
+      compiledObligations: fixture.pair.baselineProof.compiledObligations,
+      compiledObligationsFingerprint: "forged",
+      task: fixture.canonicalTask,
+      taskManifestHash: manifestHash,
+      taskFingerprint: fixture.taskFingerprint,
+      reader,
+      buildLedger: buildProofLedger
+    })).resolves.toMatchObject({
+      status: "failed",
+      issueIds: expect.arrayContaining(["compiled_obligation_mismatch"])
+    });
+  });
+
+  it("rejects forged pair identity and delta", async () => {
+    const fixture = await semanticFixture();
+    const forgedIdentity = { ...fixture.pair, pairId: "proof_preview_pair_forged" };
+    const forgedDelta = {
+      ...fixture.pair,
+      delta: {
+        ...fixture.pair.delta,
+        newlySatisfiedObligationIds: ["forged_obligation"]
+      }
+    };
+
+    await expect(fixture.audit(forgedIdentity)).resolves.toMatchObject({
+      status: "failed",
+      issueIds: expect.arrayContaining(["pair_identity_mismatch"])
+    });
+    await expect(fixture.audit(forgedDelta)).resolves.toMatchObject({
+      status: "failed",
+      issueIds: expect.arrayContaining(["delta_mismatch"])
+    });
+  });
+
+  it("rejects verdict and compiled obligation mismatches", async () => {
+    const fixture = await semanticFixture();
+    const unexpected = {
+      id: "unexpected_obligation",
+      title: "unexpected_obligation",
+      blocking: true,
+      status: "satisfied" as const,
+      evidenceIds: [],
+      reason: "unexpected_obligation"
+    };
+    const verdictMismatch = {
+      ...fixture.pair,
+      baselineProof: {
+        ...fixture.pair.baselineProof,
+        verdict: {
+          ...fixture.pair.baselineProof.verdict,
+          obligations: [unexpected]
+        }
+      }
+    };
+    const compiledMismatch = {
+      ...fixture.pair,
+      integratedProof: {
+        ...fixture.pair.integratedProof,
+        compiledObligations: {
+          ...fixture.pair.integratedProof.compiledObligations,
+          obligations: [{
+            id: "unexpected_obligation",
+            templateId: "unexpected_obligation",
+            title: "unexpected_obligation",
+            source: "norm-profile" as const,
+            type: "evidence",
+            severity: "blocking" as const,
+            status: "satisfied" as const,
+            reason: "unexpected_obligation",
+            requiredWhen: "always" as const,
+            requiredEvidence: [],
+            evidenceRefs: [],
+            requiredAuthority: "A0" as const,
+            profile: { id: "software-completion", version: "current" },
+            closureId: "evidence_presence_only"
+          }]
+        }
+      }
+    };
+    const evidenceMismatch = {
+      ...fixture.pair,
+      baselineProof: {
+        ...fixture.pair.baselineProof,
+        verdict: { ...fixture.pair.baselineProof.verdict, evidence: [] }
+      }
+    };
+
+    await expect(fixture.audit(verdictMismatch)).resolves.toMatchObject({
+      status: "failed",
+      issueIds: expect.arrayContaining(["verdict_obligation_mismatch"])
+    });
+    await expect(fixture.audit(compiledMismatch)).resolves.toMatchObject({
+      status: "failed",
+      issueIds: expect.arrayContaining(["compiled_obligation_mismatch"])
+    });
+    await expect(fixture.audit(evidenceMismatch)).resolves.toMatchObject({
+      status: "failed",
+      issueIds: expect.arrayContaining(["run_inputs_binding_mismatch"])
+    });
+  });
+
+  it("rejects duplicate, missing, and unexpected obligation identities", async () => {
+    const fixture = await semanticFixture(true);
+    const expected = fixture.pair.baselineProof.verdict.obligations[0]!;
+    const obligation = {
+      id: "unexpected_obligation",
+      title: "unexpected_obligation",
+      blocking: true,
+      status: "satisfied" as const,
+      evidenceIds: [],
+      reason: "unexpected_obligation"
+    };
+    const candidates = [
+      [expected, expected],
+      [],
+      [expected, obligation]
+    ].map((obligations) => ({
+      ...fixture.pair,
+      baselineProof: {
+        ...fixture.pair.baselineProof,
+        verdict: { ...fixture.pair.baselineProof.verdict, obligations }
+      }
+    }));
+
+    for (const candidate of candidates) {
+      await expect(fixture.audit(candidate)).resolves.toMatchObject({
+        status: "failed",
+        issueIds: expect.arrayContaining(["verdict_obligation_mismatch"])
+      });
+    }
+  });
+
+  it("rejects ledgers bound to the wrong verdict or RunInputs", async () => {
+    const fixture = await semanticFixture();
+    const wrongRun = {
+      ...fixture.pair,
+      baselineLedgerPreview: {
+        ...fixture.pair.baselineLedgerPreview,
+        runId: "different_run"
+      }
+    };
+    const wrongRegistry = {
+      ...fixture.pair,
+      integratedLedgerPreview: {
+        ...fixture.pair.integratedLedgerPreview,
+        evidenceRegistry: fixture.pair.baselineLedgerPreview.evidenceRegistry
+      }
+    };
+
+    for (const candidate of [wrongRun, wrongRegistry]) {
+      await expect(fixture.audit(candidate)).resolves.toMatchObject({
+        status: "failed",
+        issueIds: expect.arrayContaining(["ledger_binding_mismatch"])
+      });
+    }
+  });
+
+  it("rejects inconsistent ledger summary, proof gaps, evidence bindings, and derivation", async () => {
+    const fixture = await semanticFixture();
+    const baseline = fixture.pair.baselineLedgerPreview;
+    const candidates = [
+      {
+        ...baseline,
+        summary: { ...baseline.summary, proofGapCount: baseline.summary.proofGapCount + 1 }
+      },
+      {
+        ...baseline,
+        proofGaps: [{ obligationId: "forged", kind: "missing_evidence" as const, reason: "forged" }]
+      },
+      {
+        ...baseline,
+        evidenceBindings: [{ obligationId: "forged", evidenceId: "forged", status: "missing" as const }]
+      },
+      {
+        ...baseline,
+        derivation: { ...baseline.derivation, inputVerdictStatus: "failed" as const }
+      }
+    ].map((baselineLedgerPreview) => ({ ...fixture.pair, baselineLedgerPreview }));
+
+    for (const candidate of candidates) {
+      await expect(fixture.audit(candidate)).resolves.toMatchObject({
+        status: "failed",
+        issueIds: expect.arrayContaining(["ledger_binding_mismatch"])
+      });
+    }
+  });
+
+  it("rejects a shallow synthetic ledger", async () => {
+    const fixture = await semanticFixture();
+    const candidate = {
+      ...fixture.pair,
+      baselineLedgerPreview: ledger(task.taskId, "1970-01-01T00:00:00.000Z")
+    };
+
+    await expect(fixture.audit(candidate)).resolves.toMatchObject({
+      status: "failed",
+      issueIds: expect.arrayContaining(["ledger_binding_mismatch"])
+    });
+  });
+
+  it("includes the task fingerprint in pair identity", async () => {
+    const fixture = await semanticFixture();
+    const changedTask = buildProofPreviewTask({ ...task, goal: "Changed preview task." });
+    const changedFingerprint = proofPreviewTaskFingerprint(changedTask, manifestHash);
+    const changedPair = await evaluateProofPreviewPair({
+      baselineRunInputs: fixture.baselineRunInputs,
+      integratedRunInputs: fixture.integratedRunInputs,
+      compiledObligations: {
+        profile: { id: "software-completion", version: "current" },
+        obligations: [],
+        sourceSummary: { "norm-profile": 0 }
+      },
+      task: changedTask,
+      taskFingerprint: changedFingerprint,
+      reader,
+      evaluateProof: evaluateCompiledRun,
+      buildLedger: buildProofLedger
+    });
+
+    expect(changedFingerprint).not.toBe(fixture.taskFingerprint);
+    expect(changedPair.pairId).not.toBe(fixture.pair.pairId);
   });
 });
