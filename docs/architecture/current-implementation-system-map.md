@@ -22,7 +22,7 @@ records. They are not proof truth.
 | `src/contracts` | Shared DTOs, artifact paths, validators, parsers, and stable exports. |
 | `src/core` | Host-agnostic evidence binding, proof gaps, ledgers, verdict derivation, and summaries. |
 | `src/engine` | Norm execution, obligation evaluation, gate evaluation, Task IR, and advisory builders. |
-| `src/runtime` | Validated orchestration and process-record stores for checkpoints, verification, gates, repairs, tasks, and delivery. |
+| `src/runtime` | Validated orchestration, process-record stores, and proof-owned publication storage and inspection. |
 | `src/adapters` | Filesystem, CLI, process, workspace, capture, and host boundaries; adapters collect data and never decide proof truth. |
 | `src/manifest` | Manifest and profile loading. |
 | `src/policy` | Enforcement and repair/resume policy decisions. |
@@ -202,9 +202,9 @@ The read-only terminal proof preview and proof-owned projection of canonical fil
 evidence are implemented. Multi-command aggregate-only admission remains blocked before proof
 evaluation because it has no canonical file-backed source for each target.
 
-The Supervisor command surface implements in-memory proof evaluation and ledger preview only; the proof-owned candidate is an internal in-memory capability with no command authority.
-Durable verdict, durable ledger, durable `FinalProofSummary` publication, enforcement, and the stable public entry remain unimplemented.
-An audited in-memory proof publication candidate is implemented. It rebuilds one canonical final integrated `RunInputs`, evaluates it once with the shared Proof Kernel, uses the final checkpoint creation time for the shared ledger builder, validates exact deterministic bytes, hashes, sizes, and identities, independently audits the result, and confirms canonical freshness again. This capability does not write `verdict.json` or `ledger.json`; `FinalProofSummary` is constructed in memory but not durably published. The candidate grants no publication, enforcement, or stable CLI authority. Atomic storage, commit records, recovery, and Supervisor publication control remain unimplemented.
+The Supervisor command surface implements in-memory proof evaluation and ledger preview only; the proof-owned candidate and store have no Supervisor command authority.
+Enforcement, recovery integration, and the stable public entry remain unimplemented.
+An audited proof publication candidate is implemented. It rebuilds one canonical final integrated `RunInputs`, performs one primary and one independent evaluation through the shared Proof Kernel, rebuilds the ledger with the final checkpoint creation time, validates both ledgers with the existing artifact contract, and binds environment-independent canonical bytes, hashes, sizes, identities, and the fixed `final-proof-summary.json` path. A proof-owned atomic store writes those exact audited bytes under `proof-publications/committed/<candidate-identity>/`; competing mutations serialize by moving one complete candidate through the transient non-authoritative `proof-publications/pending/.publication-mutation` directory without cleanup, lease, retry, or owner metadata. `current-proof-publication.json` is the single commit point, and a committed or pending directory without a valid current record is not proof truth. Read-only inspection restores and deeply freezes the exact current verdict, ledger, and `FinalProofSummary`, while publication returns `published`, `not_published`, or `unknown` and retains ambiguous state. No Supervisor publication command, session quarantine, recovery command, enforcement, or stable external CLI is implemented.
 The older project-development metadata surfaces also do not perform real unrestricted file
 scanning, arbitrary file reading, command execution, command-output validation, diff validation,
 Continuous Integration invocation/log reading/output validation, proof evidence binding, ledger

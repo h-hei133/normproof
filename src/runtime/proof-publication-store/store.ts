@@ -1,0 +1,558 @@
+import { Buffer } from "node:buffer";
+import {
+  PROOF_PUBLICATION_LIMITS,
+  validatePublishedVerdict,
+  type ProofPublicationStoreResult
+} from "../../contracts/proof-publication-store/index.js";
+import { validateFinalProofSummary } from "../../contracts/v2/agent-protocol/index.js";
+import { validateLedgerArtifact } from "../../contracts/artifacts/artifact-contracts.js";
+import { validateProofPublicationCandidateResult } from "../../contracts/proof-publication-candidate/index.js";
+import { buildProofPublicationCommitRecord } from "../../core/proof-publication-store/index.js";
+import { canonicalJsonArtifact, compareUnicodeCodeUnits } from "../../utils/canonical-json.js";
+import { deepFreeze } from "../../utils/deep-freeze.js";
+import {
+  constructAuditedProofPublicationCandidate,
+  type ConstructAuditedProofPublicationCandidateInput
+} from "../proof-publication-candidate/index.js";
+import {
+  assertOrdinaryDirectoryPathContained,
+  assertPhysicalPathContained,
+  resolveContainedRecordPath
+} from "../run-records/record-paths.js";
+import {
+  hasPublicationInputConflict,
+  inspectProofPublication,
+  inspectRequestedCommittedPublication
+} from "./inspection.js";
+import {
+  isMissingPath,
+  proofPublicationOperations,
+  type ProofPublicationOperations
+} from "./operations.js";
+import { proofPublicationPaths } from "./paths.js";
+
+function notPublished(reason: string): ProofPublicationStoreResult {
+  return deepFreeze({ status: "not_published", reason, recoveryRequired: false });
+}
+
+function unknown(reason: string): ProofPublicationStoreResult {
+  return deepFreeze({ status: "unknown", reason, recoveryRequired: true });
+}
+
+async function classifyCurrent(input: {
+  runRoot: string;
+  runId: string;
+  candidateIdentity: string;
+  operations: ProofPublicationOperations;
+  successReason: "publication_committed" | "publication_reused";
+  reused: boolean;
+  absentReason?: string;
+}): Promise<ProofPublicationStoreResult> {
+  const inspection = await inspectProofPublication(input);
+  if (inspection.status === "invalid") return unknown("current_publication_unresolved");
+  if (inspection.status === "none") {
+    return notPublished(input.absentReason ?? "current_publication_absent");
+  }
+  if (inspection.publication.candidate.publicationCandidateIdentity !== input.candidateIdentity) {
+    return notPublished("current_publication_conflict");
+  }
+  return deepFreeze({
+    status: "published",
+    reason: input.successReason,
+    reused: input.reused,
+    recoveryRequired: false,
+    commitRecord: inspection.publication.commitRecord
+  });
+}
+
+async function directoryPresence(path: string, operations: ProofPublicationOperations): Promise<"missing" | "directory" | "invalid"> {
+  try {
+    const stat = await operations.stat(path);
+    return stat.isDirectory() && !stat.isSymbolicLink() ? "directory" : "invalid";
+  } catch (error) {
+    return isMissingPath(error) ? "missing" : "invalid";
+  }
+}
+
+function sameFileIdentity(
+  before: Awaited<ReturnType<ProofPublicationOperations["stat"]>>,
+  after: Awaited<ReturnType<ProofPublicationOperations["stat"]>>
+): boolean {
+  return before.dev === after.dev
+    && before.ino === after.ino
+    && before.size === after.size
+    && before.mtimeMs === after.mtimeMs
+    && before.ctimeMs === after.ctimeMs;
+}
+
+async function inspectPending(input: {
+  runRoot: string;
+  directory: string;
+  artifacts: readonly { path: string; bytes: string }[];
+  operations: ProofPublicationOperations;
+}): Promise<"missing" | "valid" | "invalid"> {
+  const presence = await directoryPresence(input.directory, input.operations);
+  if (presence !== "directory") return presence;
+  try {
+    await assertOrdinaryDirectoryPathContained(input.runRoot, input.directory);
+    const listing = await input.operations.list(
+      input.directory,
+      PROOF_PUBLICATION_LIMITS.maximumPendingEntries
+    );
+    const entries = listing.entries.sort(compareUnicodeCodeUnits);
+    const expected = input.artifacts.map(({ path }) => path).sort(compareUnicodeCodeUnits);
+    if (listing.exceeded
+        || JSON.stringify(entries) !== JSON.stringify(expected)) return "invalid";
+    for (const artifact of input.artifacts) {
+      const path = resolveContainedRecordPath(input.directory, artifact.path);
+      await assertPhysicalPathContained(input.runRoot, path);
+      const before = await input.operations.stat(path);
+      const expectedByteSize = Buffer.byteLength(artifact.bytes, "utf8");
+      if (!before.isFile() || before.isSymbolicLink()
+          || before.size > PROOF_PUBLICATION_LIMITS.maximumArtifactBytes
+          || before.size !== expectedByteSize) return "invalid";
+      const bytes = await input.operations.read(
+        path,
+        PROOF_PUBLICATION_LIMITS.maximumArtifactBytes
+      );
+      const after = await input.operations.stat(path);
+      await assertPhysicalPathContained(input.runRoot, path);
+      if (!after.isFile() || after.isSymbolicLink() || !sameFileIdentity(before, after)
+          || bytes.byteLength !== before.size) return "invalid";
+      if (!bytes.equals(Buffer.from(artifact.bytes, "utf8"))) return "invalid";
+    }
+    return "valid";
+  } catch {
+    return "invalid";
+  }
+}
+
+async function ensureBoundedRoots(
+  runRoot: string,
+  operations: ProofPublicationOperations
+): Promise<ReturnType<typeof proofPublicationPaths>> {
+  const paths = proofPublicationPaths(runRoot);
+  await assertOrdinaryDirectoryPathContained(runRoot, paths.root);
+  const rootPresence = await directoryPresence(paths.root, operations);
+  if (rootPresence === "invalid") throw new Error("publication root is invalid");
+  if (rootPresence === "directory") {
+    const existing = await operations.list(paths.root, 2);
+    if (existing.exceeded
+        || existing.entries.some((name) => name !== "pending" && name !== "committed")) {
+      throw new Error("publication root entries are invalid");
+    }
+    for (const name of existing.entries) {
+      const path = resolveContainedRecordPath(paths.root, name);
+      await assertOrdinaryDirectoryPathContained(runRoot, path);
+      if (await directoryPresence(path, operations) !== "directory") {
+        throw new Error("publication root entry is invalid");
+      }
+    }
+  } else {
+    try {
+      await operations.makeDirectory(paths.root, false);
+    } catch {
+      if (await directoryPresence(paths.root, operations) !== "directory") throw new Error("publication root creation failed");
+    }
+    await assertOrdinaryDirectoryPathContained(runRoot, paths.root);
+  }
+  for (const path of [paths.pendingRoot, paths.committedRoot]) {
+    if (await directoryPresence(path, operations) === "missing") {
+      try {
+        await operations.makeDirectory(path, false);
+      } catch {
+        if (await directoryPresence(path, operations) !== "directory") throw new Error("publication directory creation failed");
+      }
+    }
+    await assertOrdinaryDirectoryPathContained(runRoot, path);
+    if (await directoryPresence(path, operations) !== "directory") {
+      throw new Error("publication directory is invalid");
+    }
+  }
+  const pendingListing = await operations.list(
+    paths.pendingRoot,
+    PROOF_PUBLICATION_LIMITS.maximumPublicationDirectories
+  );
+  const committedListing = await operations.list(
+    paths.committedRoot,
+    PROOF_PUBLICATION_LIMITS.maximumPublicationDirectories
+  );
+  if (pendingListing.exceeded || committedListing.exceeded) {
+    throw new Error("publication directory limit reached");
+  }
+  const rootListing = await operations.list(paths.root, 2);
+  const rootEntries = rootListing.entries.sort(compareUnicodeCodeUnits);
+  if (rootListing.exceeded
+      || JSON.stringify(rootEntries) !== JSON.stringify(["committed", "pending"])) {
+    throw new Error("publication root entries are invalid");
+  }
+  for (const [directory, listing] of [
+    [paths.pendingRoot, pendingListing],
+    [paths.committedRoot, committedListing]
+  ] as const) {
+    for (const name of listing.entries) {
+      const isMutationDirectory = directory === paths.pendingRoot
+        && name === ".publication-mutation";
+      if (!isMutationDirectory && !/^[a-f0-9]{64}$/u.test(name)) {
+        throw new Error("publication directory name is invalid");
+      }
+      const entryPath = resolveContainedRecordPath(directory, name);
+      await assertOrdinaryDirectoryPathContained(runRoot, entryPath);
+      const stat = await operations.stat(entryPath);
+      if (!stat.isDirectory() || stat.isSymbolicLink()) {
+        throw new Error("publication directory entry is invalid");
+      }
+    }
+  }
+  return paths;
+}
+
+async function hasPublicationDirectoryCapacity(
+  directory: string,
+  operations: ProofPublicationOperations
+): Promise<boolean> {
+  const listing = await operations.list(
+    directory,
+    PROOF_PUBLICATION_LIMITS.maximumPublicationDirectories
+  );
+  return !listing.exceeded
+    && listing.entries.length < PROOF_PUBLICATION_LIMITS.maximumPublicationDirectories;
+}
+
+function validateArtifactReadBack(path: string, bytes: Buffer): void {
+  const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown;
+  if (path === "verdict.json") {
+    validatePublishedVerdict(value);
+    return;
+  }
+  if (path === "ledger.json") {
+    if (validateLedgerArtifact(value, path).status !== "pass") {
+      throw new Error("ledger read-back is invalid");
+    }
+    return;
+  }
+  validateFinalProofSummary(value);
+}
+
+type PublishProofPublicationInput = {
+  runRoot: string;
+  operations?: ProofPublicationOperations;
+} & ConstructAuditedProofPublicationCandidateInput;
+
+async function publishProofPublicationAtOpenedRoot(
+  input: PublishProofPublicationInput
+): Promise<ProofPublicationStoreResult> {
+  const operations = input.operations ?? proofPublicationOperations;
+  const audited = await constructAuditedProofPublicationCandidate(input);
+  if (audited.status !== "ready") return notPublished("candidate_not_ready");
+  const validated = validateProofPublicationCandidateResult(audited);
+  if (validated.status !== "ready") return notPublished("candidate_not_ready");
+  const candidate = validated.candidate;
+  const artifacts = [
+    candidate.artifacts.verdict,
+    candidate.artifacts.ledger,
+    candidate.artifacts.finalProofSummary
+  ] as const;
+  if (artifacts.some(({ byteSize }) => byteSize > PROOF_PUBLICATION_LIMITS.maximumArtifactBytes)
+      || artifacts.reduce((total, artifact) => total + artifact.byteSize, 0)
+        > PROOF_PUBLICATION_LIMITS.maximumTotalArtifactBytes) {
+    return notPublished("publication_limit_exceeded");
+  }
+  const record = buildProofPublicationCommitRecord(input.runInputs.runId, candidate);
+  const recordEncoding = canonicalJsonArtifact(record);
+  if (recordEncoding.byteSize > PROOF_PUBLICATION_LIMITS.maximumCommitRecordBytes) {
+    return notPublished("commit_record_limit_exceeded");
+  }
+
+  const preflight = await inspectProofPublication({
+    runRoot: input.runRoot,
+    runId: input.runInputs.runId,
+    operations
+  });
+  if (preflight.status === "invalid") return unknown("current_publication_invalid");
+  if (preflight.status === "valid") {
+    return preflight.publication.candidate.publicationCandidateIdentity
+      === candidate.publicationCandidateIdentity
+      ? deepFreeze({
+        status: "published",
+        reason: "publication_reused",
+        reused: true,
+        recoveryRequired: false,
+        commitRecord: preflight.publication.commitRecord
+      })
+      : notPublished("current_publication_conflict");
+  }
+
+  let paths;
+  try {
+    paths = await ensureBoundedRoots(input.runRoot, operations);
+  } catch {
+    return notPublished("publication_preflight_failed");
+  }
+  try {
+  const candidatePaths = proofPublicationPaths(input.runRoot, candidate.publicationCandidateIdentity);
+  if (candidatePaths.pending === undefined || candidatePaths.committed === undefined) {
+    return notPublished("publication_path_invalid");
+  }
+  const pendingPath = candidatePaths.pending;
+  const committedPath = candidatePaths.committed;
+  if (await directoryPresence(paths.mutation, operations) !== "missing") {
+    const inspection = await inspectProofPublication({
+      runRoot: input.runRoot,
+      runId: input.runInputs.runId,
+      operations
+    });
+    if (inspection.status === "valid"
+        && inspection.publication.candidate.publicationCandidateIdentity
+          === candidate.publicationCandidateIdentity) {
+      return deepFreeze({
+        status: "published",
+        reason: "publication_reused",
+        reused: true,
+        recoveryRequired: false,
+        commitRecord: inspection.publication.commitRecord
+      });
+    }
+    return unknown("publication_mutation_in_progress");
+  }
+  const committedInspection = await inspectRequestedCommittedPublication({
+    runRoot: input.runRoot,
+    record,
+    operations
+  });
+  if (committedInspection === "invalid") return notPublished("committed_publication_conflict");
+  for (const publicationDirectoryRoot of [paths.pendingRoot, paths.committedRoot]) {
+    if (await hasPublicationInputConflict({
+      runRoot: input.runRoot,
+      publicationDirectoryRoot,
+      publicationInputIdentity: candidate.publicationInputIdentity,
+      requestedCandidateIdentity: candidate.publicationCandidateIdentity,
+      operations
+    })) return notPublished("publication_input_conflict");
+  }
+  const reusedCommitted = committedInspection === "valid";
+
+  let pendingInspection = await inspectPending({
+    runRoot: input.runRoot,
+    directory: pendingPath,
+    artifacts,
+    operations
+  });
+  if (pendingInspection === "invalid") return notPublished("pending_publication_conflict");
+
+  if (committedInspection === "missing") {
+    if (!await hasPublicationDirectoryCapacity(paths.committedRoot, operations)) {
+      return classifyCurrent({
+        runRoot: input.runRoot,
+        runId: input.runInputs.runId,
+        candidateIdentity: candidate.publicationCandidateIdentity,
+        operations,
+        successReason: "publication_reused",
+        reused: true,
+        absentReason: "publication_limit_exceeded"
+      });
+    }
+    if (pendingInspection === "missing") {
+      if (!await hasPublicationDirectoryCapacity(paths.committedRoot, operations)
+          || !await hasPublicationDirectoryCapacity(paths.pendingRoot, operations)) {
+        return classifyCurrent({
+          runRoot: input.runRoot,
+          runId: input.runInputs.runId,
+          candidateIdentity: candidate.publicationCandidateIdentity,
+          operations,
+          successReason: "publication_reused",
+          reused: true,
+          absentReason: "publication_limit_exceeded"
+        });
+      }
+      try {
+        await operations.makeDirectory(pendingPath, false);
+        await assertOrdinaryDirectoryPathContained(input.runRoot, pendingPath);
+        for (const artifact of artifacts) {
+          const path = resolveContainedRecordPath(pendingPath, artifact.path);
+          await assertPhysicalPathContained(input.runRoot, path);
+          await operations.writeExclusiveSynced(
+            pendingPath,
+            artifact.path,
+            Buffer.from(artifact.bytes, "utf8")
+          );
+          await assertPhysicalPathContained(input.runRoot, path);
+          const stat = await operations.stat(path);
+          if (!stat.isFile() || stat.isSymbolicLink() || stat.size !== artifact.byteSize) {
+            throw new Error("artifact file identity is invalid");
+          }
+          const readBack = await operations.read(
+            path,
+            PROOF_PUBLICATION_LIMITS.maximumArtifactBytes
+          );
+          if (!readBack.equals(Buffer.from(artifact.bytes, "utf8"))) {
+            throw new Error("artifact read-back mismatch");
+          }
+          validateArtifactReadBack(artifact.path, readBack);
+        }
+        await operations.syncDirectory(pendingPath);
+        pendingInspection = await inspectPending({
+          runRoot: input.runRoot,
+          directory: pendingPath,
+          artifacts,
+          operations
+        });
+        if (pendingInspection !== "valid") throw new Error("pending inspection failed");
+      } catch {
+        return classifyCurrent({
+          runRoot: input.runRoot,
+          runId: input.runInputs.runId,
+          candidateIdentity: candidate.publicationCandidateIdentity,
+          operations,
+          successReason: "publication_reused",
+          reused: true
+        });
+      }
+    }
+    try {
+      await operations.moveDirectory(pendingPath, paths.mutation);
+      await operations.syncDirectory(paths.pendingRoot);
+    } catch {
+      const inspection = await inspectProofPublication({
+        runRoot: input.runRoot,
+        runId: input.runInputs.runId,
+        operations
+      });
+      if (inspection.status === "valid"
+          && inspection.publication.candidate.publicationCandidateIdentity
+            === candidate.publicationCandidateIdentity) {
+        return deepFreeze({
+          status: "published",
+          reason: "publication_reused",
+          reused: true,
+          recoveryRequired: false,
+          commitRecord: inspection.publication.commitRecord
+        });
+      }
+      if (await directoryPresence(paths.mutation, operations) === "directory") {
+        return unknown("publication_mutation_in_progress");
+      }
+      return notPublished("publication_mutation_not_acquired");
+    }
+    if (!await hasPublicationDirectoryCapacity(paths.committedRoot, operations)) {
+      return unknown("publication_capacity_unresolved");
+    }
+    try {
+      await operations.moveDirectory(paths.mutation, committedPath);
+    } catch {
+      const afterMove = await inspectRequestedCommittedPublication({
+        runRoot: input.runRoot,
+        record,
+        operations
+      });
+      if (afterMove !== "valid") {
+        return classifyCurrent({
+          runRoot: input.runRoot,
+          runId: input.runInputs.runId,
+          candidateIdentity: candidate.publicationCandidateIdentity,
+          operations,
+          successReason: "publication_reused",
+          reused: true
+        });
+      }
+    }
+    try {
+      await operations.syncDirectory(paths.pendingRoot);
+      await operations.syncDirectory(paths.committedRoot);
+    } catch {
+      return classifyCurrent({
+        runRoot: input.runRoot,
+        runId: input.runInputs.runId,
+        candidateIdentity: candidate.publicationCandidateIdentity,
+        operations,
+        successReason: "publication_reused",
+        reused: true
+      });
+    }
+  }
+
+  if (await inspectRequestedCommittedPublication({ runRoot: input.runRoot, record, operations }) !== "valid") {
+    return notPublished("committed_publication_invalid");
+  }
+
+  try {
+    await assertPhysicalPathContained(input.runRoot, paths.current);
+    await operations.writeExclusiveSynced(
+      input.runRoot,
+      "current-proof-publication.json",
+      Buffer.from(recordEncoding.bytes, "utf8")
+    );
+  } catch {
+    return classifyCurrent({
+      runRoot: input.runRoot,
+      runId: input.runInputs.runId,
+      candidateIdentity: candidate.publicationCandidateIdentity,
+      operations,
+      successReason: "publication_committed",
+      reused: reusedCommitted
+    });
+  }
+  try {
+    await operations.syncDirectory(input.runRoot);
+  } catch {
+    await inspectProofPublication({
+      runRoot: input.runRoot,
+      runId: input.runInputs.runId,
+      operations
+    });
+    return unknown("commit_parent_sync_unconfirmed");
+  }
+  return classifyCurrent({
+    runRoot: input.runRoot,
+    runId: input.runInputs.runId,
+    candidateIdentity: candidate.publicationCandidateIdentity,
+    operations,
+    successReason: reusedCommitted ? "publication_reused" : "publication_committed",
+    reused: reusedCommitted
+  });
+  } catch {
+    return classifyCurrent({
+      runRoot: input.runRoot,
+      runId: input.runInputs.runId,
+      candidateIdentity: candidate.publicationCandidateIdentity,
+      operations,
+      successReason: "publication_reused",
+      reused: true
+    });
+  }
+}
+
+export async function publishProofPublication(
+  input: PublishProofPublicationInput
+): Promise<ProofPublicationStoreResult> {
+  const operations = input.operations ?? proofPublicationOperations;
+  let root;
+  try {
+    root = await operations.openRoot(input.runRoot);
+  } catch {
+    return notPublished("publication_preflight_failed");
+  }
+  try {
+    const result = await publishProofPublicationAtOpenedRoot({
+      ...input,
+      runRoot: root.path,
+      operations
+    });
+    try {
+      const currentRoot = await operations.stat(input.runRoot);
+      if (!currentRoot.isDirectory()
+          || currentRoot.isSymbolicLink()
+          || currentRoot.dev !== root.device
+          || currentRoot.ino !== root.inode) {
+        return unknown("run_root_identity_changed");
+      }
+    } catch {
+      return unknown("run_root_identity_changed");
+    }
+    return result;
+  } catch {
+    return unknown("publication_result_unresolved");
+  } finally {
+    await root.close().catch(() => undefined);
+  }
+}

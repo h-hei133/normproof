@@ -50,6 +50,7 @@ function readyResult() {
           byteSize: 3
         },
         finalProofSummary: {
+          path: "final-proof-summary.json",
           bytes: "{}\n",
           sha256: HASH_C,
           byteSize: 3
@@ -69,7 +70,7 @@ describe("proof publication candidate contracts", () => {
     if (result.status !== "ready") throw new Error("expected ready result");
     expect(result.candidate.artifacts.verdict.path).toBe("verdict.json");
     expect(result.candidate.artifacts.ledger.path).toBe("ledger.json");
-    expect("path" in result.candidate.artifacts.finalProofSummary).toBe(false);
+    expect(result.candidate.artifacts.finalProofSummary.path).toBe("final-proof-summary.json");
     expect(Object.isFrozen(result)).toBe(true);
     expect(Object.isFrozen(result.candidate)).toBe(true);
     expect(Object.isFrozen(result.candidate.verdict.obligations)).toBe(true);

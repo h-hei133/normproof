@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { Verdict } from "../../src/contracts/base/types.js";
+import { createArtifactContractMetadata } from "../../src/contracts/artifacts/artifact-contracts.js";
 import { AGENT_PROTOCOL_VERSION } from "../../src/contracts/v2/agent-protocol/index.js";
 import type { ProofObligationLedger } from "../../src/core/proof-ledger.js";
 import {
@@ -20,8 +21,12 @@ const ledger = {
   version: "0.8",
   runId: "run-candidate",
   generatedAt: "2026-07-19T01:02:03.000Z",
-  schemaContracts: {},
-  evidenceRegistry: { items: [] },
+  schemaContracts: createArtifactContractMetadata({ verificationRunsPresent: false }),
+  evidenceRegistry: {
+    version: "0.8",
+    items: [],
+    summary: { presentCount: 0, missingCount: 0, byAuthority: {} }
+  },
   obligations: [],
   evidenceBindings: [],
   proofGaps: [],
@@ -93,7 +98,7 @@ describe("canonical proof publication candidate", () => {
     expect(first).toEqual(second);
     expect(first.artifacts.verdict.path).toBe("verdict.json");
     expect(first.artifacts.ledger.path).toBe("ledger.json");
-    expect("path" in first.artifacts.finalProofSummary).toBe(false);
+    expect(first.artifacts.finalProofSummary.path).toBe("final-proof-summary.json");
     for (const artifact of Object.values(first.artifacts)) {
       expect(artifact.bytes.endsWith("\n")).toBe(true);
       expect(artifact.bytes.endsWith("\n\n")).toBe(false);
@@ -140,6 +145,7 @@ describe("canonical proof publication candidate", () => {
       ["artifact_bytes_mismatch", (value) => { value.artifacts.verdict.bytes = "{}\n"; }],
       ["artifact_hash_mismatch", (value) => { value.artifacts.ledger.sha256 = "0".repeat(64); }],
       ["artifact_size_mismatch", (value) => { value.artifacts.finalProofSummary.byteSize += 1; }],
+      ["artifact_path_mismatch", (value) => { value.artifacts.finalProofSummary.path = "ledger.json"; }],
       ["verdict_mismatch", (value) => { value.verdict.status = "failed"; }],
       ["ledger_mismatch", (value) => { value.ledger.summary.openCount += 1; }],
       ["final_proof_summary_mismatch", (value) => { value.finalProofSummary.verdictStatus = "failed"; }]
@@ -156,5 +162,34 @@ describe("canonical proof publication candidate", () => {
         finalProofSummary
       }).issueIds, issueId).toContain(issueId);
     }
+  });
+
+  it("rejects an invalid ledger contract and inconsistent input verdict status", () => {
+    const invalidContract: any = structuredClone(ledger);
+    invalidContract.version = "invalid";
+    expect(() => buildCanonicalProofPublicationCandidate({
+      publicationInputIdentity: buildPublicationInputIdentity(inputFields),
+      verdict,
+      ledger: invalidContract,
+      finalProofSummary
+    })).toThrow(/ledger artifact contract/);
+
+    const inconsistent: any = structuredClone(ledger);
+    inconsistent.derivation.inputVerdictStatus = "failed";
+    expect(() => buildCanonicalProofPublicationCandidate({
+      publicationInputIdentity: buildPublicationInputIdentity(inputFields),
+      verdict,
+      ledger: inconsistent,
+      finalProofSummary
+    })).toThrow(/verdict binding/);
+
+    const unknownField: any = structuredClone(ledger);
+    unknownField.hidden = true;
+    expect(() => buildCanonicalProofPublicationCandidate({
+      publicationInputIdentity: buildPublicationInputIdentity(inputFields),
+      verdict,
+      ledger: unknownField,
+      finalProofSummary
+    })).toThrow(/ledger artifact contract/);
   });
 });

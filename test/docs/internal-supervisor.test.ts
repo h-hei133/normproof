@@ -101,7 +101,7 @@ describe("internal supervisor usage surface", () => {
       "The audit independently recomputes result, pointer, rejection, ordering, uniqueness, eligibility, boundary, authority, source-kind, hash, size, path, and canonical-hash invariants.",
       "The compatibility adapter evaluates workflow prerequisites, makes one shared runtime call, and performs DTO conversion.",
       "3 to 63 lowercase hexadecimal characters",
-      "Durable final proof publication is not implemented."
+      "Proof-owned durable publication and exact restoration are implemented without Supervisor integration."
     ]) {
       expect(runbook).toContain(requiredText);
     }

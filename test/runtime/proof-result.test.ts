@@ -91,6 +91,7 @@ async function audit(result: unknown, inputs: RunInputs = runInputs) {
     compiledObligations: compiledInput,
     task,
     reader,
+    evaluateProof: async () => structuredClone(proof),
     buildLedger: buildProofLedger,
     ledgerGeneratedAt: generatedAt
   });
@@ -123,6 +124,56 @@ describe("integrated proof result", () => {
       status: "passed",
       issueIds: []
     });
+  });
+
+  it("independently re-evaluates Proof Kernel and rebuilds the ledger", async () => {
+    const evaluateProof = vi.fn(async () => structuredClone(proof));
+    const buildLedger = vi.fn(buildProofLedger);
+    const result = await canonicalResult();
+
+    await expect(auditIntegratedProofResult({
+      result,
+      runInputs,
+      compiledObligations: compiledInput,
+      task,
+      reader,
+      evaluateProof,
+      buildLedger,
+      ledgerGeneratedAt: generatedAt
+    })).resolves.toEqual({ status: "passed", issueIds: [] });
+
+    expect(evaluateProof).toHaveBeenCalledTimes(1);
+    expect(buildLedger).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a consistently forged result and evaluator nondeterminism", async () => {
+    const forged = await canonicalResult();
+    forged.proof.compiledObligations.obligations[0]!.status = "satisfied";
+    forged.proof.compiledObligations.obligations[0]!.reason = "forged";
+    forged.proof.compiledObligations.obligations[0]!.proofGap = undefined;
+    forged.proof.verdict.obligations[0]!.status = "satisfied";
+    forged.proof.verdict.obligations[0]!.reason = "forged";
+    forged.proof.verdict.status = "proven";
+    forged.ledger = await buildProofLedger(forged.proof.verdict, reader, {
+      generatedAt,
+      taskManifest: task,
+      inputs: runInputs,
+      compiledObligations: forged.proof.compiledObligations
+    });
+
+    const audited = await auditIntegratedProofResult({
+      result: forged,
+      runInputs,
+      compiledObligations: compiledInput,
+      task,
+      reader,
+      evaluateProof: async () => structuredClone(proof),
+      buildLedger: buildProofLedger,
+      ledgerGeneratedAt: generatedAt
+    });
+
+    expect(audited.status).toBe("failed");
+    expect(audited.issueIds).toContain("independent_proof_mismatch");
   });
 
   it("rejects duplicate, missing, and unexpected obligation identities", async () => {

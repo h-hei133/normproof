@@ -29,8 +29,9 @@ describe("proof publication candidate boundaries", () => {
   });
 
   it("keeps RunInputs frozen and uses one shared canonical serializer", async () => {
-    const [runInputs, canonicalJson, runtimeCandidate, coreCandidate] = await Promise.all([
+    const [runInputs, canonicalJson, canonicalCompatibility, runtimeCandidate, coreCandidate] = await Promise.all([
       readFile("src/contracts/base/types.ts", "utf8"),
+      readFile("src/utils/canonical-json.ts", "utf8"),
       readFile("src/core/canonical-json.ts", "utf8"),
       readFile("src/runtime/proof-publication-candidate/index.ts", "utf8"),
       readFile("src/core/proof-publication-candidate/index.ts", "utf8")
@@ -42,6 +43,7 @@ describe("proof publication candidate boundaries", () => {
     expect(shape).toContain("evidences?: EvidenceMap");
     expect(shape).not.toMatch(/publication|preview|artifact|manifest|output|finalAnswer/u);
     expect((canonicalJson.match(/export function canonicalJsonArtifact/g) ?? [])).toHaveLength(1);
+    expect(canonicalCompatibility).toContain("../utils/canonical-json.js");
     expect(runtimeCandidate).toContain("buildCanonicalProofPublicationCandidate");
     expect(coreCandidate).toContain("canonicalJsonArtifact");
     expect(runtimeCandidate).not.toContain("JSON.stringify");

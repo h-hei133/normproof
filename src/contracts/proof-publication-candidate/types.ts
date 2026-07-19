@@ -2,7 +2,10 @@ import type { ProofObligationLedger } from "../base/interface-contracts.js";
 import type { Verdict } from "../base/types.js";
 import type { FinalProofSummary } from "../v2/agent-protocol/types.js";
 
-export type ProofPublicationArtifactPath = "verdict.json" | "ledger.json";
+export type ProofPublicationArtifactPath =
+  | "verdict.json"
+  | "ledger.json"
+  | "final-proof-summary.json";
 
 export type CanonicalProofEncoding = Readonly<{
   bytes: string;
@@ -24,7 +27,7 @@ export type ProofPublicationCandidate<TLedger = ProofObligationLedger> = Readonl
   artifacts: Readonly<{
     verdict: ProofArtifactCandidate;
     ledger: ProofArtifactCandidate;
-    finalProofSummary: CanonicalProofEncoding;
+    finalProofSummary: ProofArtifactCandidate;
   }>;
 }>;
 

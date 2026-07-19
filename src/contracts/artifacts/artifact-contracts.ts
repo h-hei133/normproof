@@ -524,6 +524,28 @@ export function validateLedgerArtifact(
     return validationResult(artifactPath, LEDGER_V0_8_SCHEMA_ID, LEDGER_V0_8_SCHEMA_VERSION, errors);
   }
 
+  const allowedKeys = new Set([
+    "version",
+    "runId",
+    "generatedAt",
+    "manifest",
+    "normProfile",
+    "verificationCommandMatch",
+    "compiledObligations",
+    "obligationSourceSummary",
+    "schemaContracts",
+    "evidenceRegistry",
+    "obligations",
+    "evidenceBindings",
+    "claimBindings",
+    "proofGaps",
+    "summary",
+    "derivation"
+  ]);
+  Object.keys(artifact).forEach((key) => {
+    if (!allowedKeys.has(key)) errors.push(`artifact contains unexpected property: ${key}`);
+  });
+
   if (artifact.version !== "0.8") {
     errors.push("version must be 0.8.");
   }

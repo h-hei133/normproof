@@ -11,7 +11,10 @@ import {
   type CanonicalProofPublicationCandidate,
   type PublicationInputIdentityFields
 } from "../../core/proof-publication-candidate/index.js";
-import { identityFromCanonicalValue } from "../../core/canonical-json.js";
+import {
+  compareUnicodeCodeUnits,
+  identityFromCanonicalValue
+} from "../../core/canonical-json.js";
 import type { ProofObligationLedger } from "../../core/proof-ledger.js";
 import {
   auditIntegratedProofResult,
@@ -42,12 +45,13 @@ export type ConstructAuditedProofPublicationCandidateInput = Omit<
 
 export type AuditProofPublicationCandidateInput = Omit<
   AuditIntegratedProofResultInput,
-  "result" | "ledgerGeneratedAt"
+  "result" | "ledgerGeneratedAt" | "evaluateProof"
 > & Readonly<{
   candidate: unknown;
   identityFields: PublicationInputIdentityFields;
   result: IntegratedProofResult;
   finalCheckpoint: ProofPublicationCheckpoint;
+  evaluateProof: EvaluateIntegratedProofResultInput["evaluateProof"];
 }>;
 
 function failed(reason: string, issueIds: readonly string[]): AuditedProofPublicationCandidateResult {
@@ -55,7 +59,7 @@ function failed(reason: string, issueIds: readonly string[]): AuditedProofPublic
     status: "failed",
     reason,
     issueIds: [...new Set(issueIds)]
-      .sort((left, right) => left.localeCompare(right))
+      .sort(compareUnicodeCodeUnits)
       .slice(0, MAX_AUDIT_ISSUE_COUNT),
     durableMutationPerformed: false,
     proofArtifactsWritten: false
@@ -127,7 +131,9 @@ export async function auditProofPublicationCandidate(
     compiledObligations: input.compiledObligations,
     task: input.task,
     reader: input.reader,
+    evaluateProof: input.evaluateProof,
     buildLedger: input.buildLedger,
+    evaluateOptions: input.evaluateOptions,
     ledgerGeneratedAt: input.finalCheckpoint.createdAt
   });
   const summary = finalProofSummary(
@@ -185,7 +191,9 @@ export async function constructAuditedProofPublicationCandidate(
       compiledObligations: input.compiledObligations,
       task: input.task,
       reader: input.reader,
+      evaluateProof: input.evaluateProof,
       buildLedger: input.buildLedger,
+      evaluateOptions: input.evaluateOptions,
       ledgerGeneratedAt: input.finalCheckpoint.createdAt
     });
     if (semanticAudit.status !== "passed") {
@@ -205,15 +213,10 @@ export async function constructAuditedProofPublicationCandidate(
     void error;
     return failed("candidate_evaluation_failed", ["integrated_evaluation_failed"]);
   }
-  return auditProofPublicationCandidate({
+  return validateProofPublicationCandidateResult({
+    status: "ready",
     candidate,
-    identityFields: input.identityFields,
-    result,
-    runInputs: input.runInputs,
-    compiledObligations: input.compiledObligations,
-    task: input.task,
-    reader: input.reader,
-    buildLedger: input.buildLedger,
-    finalCheckpoint: input.finalCheckpoint
-  });
+    durableMutationPerformed: false,
+    proofArtifactsWritten: false
+  }) as AuditedProofPublicationCandidateResult;
 }

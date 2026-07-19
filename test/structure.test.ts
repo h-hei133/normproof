@@ -34,7 +34,7 @@ describe("current source layout", () => {
   });
 
   it("keeps grouped contract and engine directories stable", async () => {
-    expect(await directoryNames("src/contracts")).toEqual(["advisory", "artifacts", "base", "evaluation", "norm-sources", "proof", "proof-publication-candidate", "sidecar", "v2"]);
+    expect(await directoryNames("src/contracts")).toEqual(["advisory", "artifacts", "base", "evaluation", "norm-sources", "proof", "proof-publication-candidate", "proof-publication-store", "sidecar", "v2"]);
     expect(await directoryNames("src/engine")).toEqual(["advisory", "artifacts", "audit", "evaluation", "gates", "proof", "task"]);
     expect(await directoryNames("src/engine/proof")).toEqual(["closures"]);
     expect(await directoryNames("test/engine")).toEqual(["advisory", "artifacts", "audit", "evaluation", "gates", "proof", "task"]);

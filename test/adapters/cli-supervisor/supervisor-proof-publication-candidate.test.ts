@@ -274,7 +274,7 @@ describe("Supervisor proof publication candidate", () => {
     });
 
     expect(result.status).toBe("ready");
-    expect(setup.services.evaluateProof).toHaveBeenCalledTimes(1);
+    expect(setup.services.evaluateProof).toHaveBeenCalledTimes(2);
     expect(setup.services.captureCurrentState).toHaveBeenCalledTimes(2);
     expect(setup.services.readCanonicalTask).toHaveBeenCalledTimes(2);
     if (result.status !== "ready") throw new Error("expected ready candidate");

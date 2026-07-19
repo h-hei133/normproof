@@ -23,16 +23,16 @@ async function documents() {
 }
 
 describe("current Supervisor capability consistency", () => {
-  it("documents the audited in-memory publication candidate without durable authority", async () => {
+  it("documents the audited candidate and proof-owned atomic store", async () => {
     const docs = await documents();
     for (const text of [docs.structure, docs.systemMap, docs.plan, docs.runbook]) {
-      expect(text).toContain("An audited in-memory proof publication candidate is implemented");
-      expect(text).toContain("does not write `verdict.json` or `ledger.json`");
-      expect(text).toContain("`FinalProofSummary` is constructed in memory but not durably published");
-      expect(text).toContain("grants no publication, enforcement, or stable CLI authority");
-      expect(text).toContain(
-        "Atomic storage, commit records, recovery, and Supervisor publication control remain unimplemented"
-      );
+      expect(text).toContain("An audited proof publication candidate is implemented");
+      expect(text).toContain("one primary and one independent evaluation");
+      expect(text).toContain("fixed `final-proof-summary.json` path");
+      expect(text).toContain("A proof-owned atomic store writes those exact audited bytes");
+      expect(text).toContain("`current-proof-publication.json` is the single commit point");
+      expect(text).toContain("`published`, `not_published`, or `unknown`");
+      expect(text).toContain("No Supervisor publication command");
       expect(text).not.toContain("/np publish");
     }
   });
@@ -89,9 +89,7 @@ describe("current Supervisor capability consistency", () => {
       expect(text).toContain("grants no finalization authority");
       expect(text).toContain("one canonical file-backed source per target");
       expect(text).toContain("Only canonical durable corruption marks the session invalid");
-      expect(text).toMatch(
-        /(?:Proof publication and final proof artifacts|Durable proof publication and final proof artifact visibility) remain outside the Supervisor/
-      );
+      expect(text).toMatch(/proof publication[^.]*outside the Supervisor(?: command surface)?/i);
       expect(text).not.toMatch(/proof preview[^.]*(?:not implemented|outside the Supervisor|outside this capability)/i);
     }
     for (const text of [docs.systemMap, docs.plan]) {
@@ -101,10 +99,10 @@ describe("current Supervisor capability consistency", () => {
       expect(text).toContain("Multi-command aggregate-only admission remains blocked");
       expect(text).toContain("in-memory proof evaluation");
       expect(text).toContain("ledger preview");
-      expect(text).toMatch(/durable verdict/i);
-      expect(text).toMatch(/durable\s+ledger/i);
+      expect(text).toContain("proof-owned atomic store");
       expect(text).toContain("`FinalProofSummary`");
       expect(text).toContain("proof publication");
+      expect(text).toMatch(/no Supervisor publication command/i);
       expect(text).toContain("enforcement");
       expect(text).toContain("stable public entry");
       expect(text).not.toMatch(/proof preview as a terminal result/i);

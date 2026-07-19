@@ -3,7 +3,11 @@ import type {
   RunInputs,
   Verdict
 } from "../../contracts/base/types.js";
-import { canonicalJsonText } from "../../core/canonical-json.js";
+import {
+  canonicalJsonText,
+  compareUnicodeCodeUnits
+} from "../../core/canonical-json.js";
+import { validateLedgerArtifact } from "../../contracts/artifacts/artifact-contracts.js";
 import type {
   BuildProofLedgerOptions,
   ProofObligationLedger
@@ -50,6 +54,8 @@ export type AuditIntegratedProofResultInput = Omit<
   "evaluateProof" | "evaluateOptions"
 > & Readonly<{
   result: unknown;
+  evaluateProof?: EvaluateIntegratedProofResultInput["evaluateProof"];
+  evaluateOptions?: EvaluateCompiledRunOptions;
 }>;
 
 export type IntegratedProofResultAudit = Readonly<{
@@ -245,29 +251,57 @@ export async function auditIntegratedProofResult(
   if (!proofAudit.verdictMatches) issueIds.add("verdict_obligation_mismatch");
   if (!proofAudit.inputsMatch) issueIds.add("run_inputs_binding_mismatch");
 
+  if (validateLedgerArtifact(result.ledger, "ledger.json").status !== "pass") {
+    issueIds.add("ledger_contract_invalid");
+  }
+  if (result.ledger.derivation?.verdictStatus !== result.proof.verdict.status
+      || result.ledger.derivation?.inputVerdictStatus !== result.proof.verdict.status) {
+    issueIds.add("verdict_status_mismatch");
+  }
+
   try {
+    const independentProof = input.evaluateProof === undefined
+      ? result.proof
+      : await input.evaluateProof(
+        input.runInputs,
+        input.compiledObligations,
+        input.task,
+        input.reader,
+        input.evaluateOptions
+      );
     const expectedLedger = await input.buildLedger(
-      result.proof.verdict,
+      independentProof.verdict,
       input.reader,
       integratedLedgerOptions({
         generatedAt: input.ledgerGeneratedAt,
         runInputs: input.runInputs,
-        proof: result.proof,
+        proof: independentProof,
         task: input.task
       })
     );
-    if (!sameValue(result.ledger, expectedLedger)) issueIds.add("ledger_binding_mismatch");
-    if (expectedLedger.derivation.verdictStatus !== result.proof.verdict.status
-        || expectedLedger.derivation.inputVerdictStatus !== result.proof.verdict.status) {
+    if (input.evaluateProof !== undefined && !sameValue(result.proof, independentProof)) {
+      issueIds.add("independent_proof_mismatch");
+    }
+    if (!sameValue(result.ledger, expectedLedger)) {
+      issueIds.add("ledger_binding_mismatch");
+      issueIds.add(input.evaluateProof === undefined
+        ? "ledger_binding_mismatch"
+        : "independent_ledger_mismatch");
+    }
+    if (validateLedgerArtifact(expectedLedger, "ledger.json").status !== "pass") {
+      issueIds.add("ledger_contract_invalid");
+    }
+    if (expectedLedger.derivation.verdictStatus !== independentProof.verdict.status
+        || expectedLedger.derivation.inputVerdictStatus !== independentProof.verdict.status) {
       issueIds.add("verdict_status_mismatch");
     }
   } catch (error) {
     void error;
-    issueIds.add("ledger_binding_mismatch");
+    issueIds.add("independent_evaluation_failed");
   }
 
   const bounded = [...issueIds]
-    .sort((left, right) => left.localeCompare(right))
+    .sort(compareUnicodeCodeUnits)
     .slice(0, MAX_AUDIT_ISSUE_COUNT);
   return deepFreeze({
     status: bounded.length === 0 ? "passed" : "failed",

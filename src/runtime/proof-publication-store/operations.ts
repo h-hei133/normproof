@@ -1,0 +1,220 @@
+import { constants, type Stats } from "node:fs";
+import { lstat, mkdir, open, opendir, rename } from "node:fs/promises";
+import { basename, dirname, isAbsolute, resolve, sep } from "node:path";
+
+export type BoundedDirectoryListing = Readonly<{
+  entries: string[];
+  exceeded: boolean;
+}>;
+
+export type ProofPublicationRootAnchor = Readonly<{
+  path: string;
+  device: number;
+  inode: number;
+  close(): Promise<void>;
+}>;
+
+export type ProofPublicationOperations = Readonly<{
+  openRoot(path: string): Promise<ProofPublicationRootAnchor>;
+  stat(path: string): Promise<Stats>;
+  makeDirectory(path: string, recursive: boolean): Promise<void>;
+  list(path: string, maximumEntries: number): Promise<BoundedDirectoryListing>;
+  read(path: string, maximumBytes: number): Promise<Buffer>;
+  writeExclusiveSynced(directory: string, leafName: string, bytes: Buffer): Promise<void>;
+  moveDirectory(source: string, destination: string): Promise<void>;
+  syncDirectory(path: string): Promise<void>;
+}>;
+
+function absoluteSegments(path: string): string[] {
+  if (!isAbsolute(path) || resolve(path) !== path) {
+    throw new Error("publication operation path is not normalized and absolute");
+  }
+  return path.split(sep).filter(Boolean);
+}
+
+async function openOrdinaryDirectory(path: string) {
+  const anchored = path.match(/^\/proc\/self\/fd\/(\d+)(?:\/(.*))?$/u);
+  const segments = anchored === null
+    ? absoluteSegments(path)
+    : (anchored[2] ?? "").split("/").filter(Boolean);
+  let handle = anchored === null
+    ? await open(sep, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
+    : await open(
+      `/proc/self/fd/${anchored[1]}`,
+      constants.O_RDONLY | constants.O_DIRECTORY
+    );
+  try {
+    for (const segment of segments) {
+      const next = await open(
+        `/proc/self/fd/${handle.fd}/${segment}`,
+        constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW
+      );
+      await handle.close();
+      handle = next;
+    }
+    if (!(await handle.stat()).isDirectory()) {
+      throw new Error("publication operation path is not an ordinary directory");
+    }
+    return handle;
+  } catch (error) {
+    await handle.close().catch(() => undefined);
+    throw error;
+  }
+}
+
+async function withOpenedParent<T>(path: string, operation: (
+  parent: Awaited<ReturnType<typeof openOrdinaryDirectory>>,
+  leafName: string
+) => Promise<T>): Promise<T> {
+  absoluteSegments(path);
+  const leafName = basename(path);
+  if (leafName.length === 0 || leafName === "." || leafName === "..") {
+    throw new Error("publication operation leaf name is invalid");
+  }
+  const parent = await openOrdinaryDirectory(dirname(path));
+  try {
+    return await operation(parent, leafName);
+  } finally {
+    await parent.close();
+  }
+}
+
+export const proofPublicationOperations: ProofPublicationOperations = Object.freeze({
+  openRoot: async (path) => {
+    const handle = await openOrdinaryDirectory(path);
+    const info = await handle.stat();
+    return {
+      path: `/proc/self/fd/${handle.fd}`,
+      device: info.dev,
+      inode: info.ino,
+      close: () => handle.close()
+    };
+  },
+  stat: async (path) => {
+    // Exact /proc/self/fd/N anchors are directory open handles. lstat of the
+    // fd symlink entry would report a symlink and break root identity checks.
+    if (/^\/proc\/self\/fd\/\d+$/u.test(path) || path === sep) {
+      const handle = await openOrdinaryDirectory(path);
+      try {
+        return await handle.stat();
+      } finally {
+        await handle.close();
+      }
+    }
+    return withOpenedParent(path, (parent, leafName) =>
+      lstat(`/proc/self/fd/${parent.fd}/${leafName}`));
+  },
+  makeDirectory: async (path, recursive) => {
+    if (recursive) throw new Error("publication directories must be created one level at a time");
+    await withOpenedParent(path, async (parent, leafName) => {
+      await mkdir(`/proc/self/fd/${parent.fd}/${leafName}`);
+    });
+  },
+  list: async (path, maximumEntries) => {
+    if (!Number.isSafeInteger(maximumEntries) || maximumEntries < 0) {
+      throw new Error("publication directory listing limit is invalid");
+    }
+    const handle = await openOrdinaryDirectory(path);
+    try {
+      const entries: string[] = [];
+      const directory = await opendir(`/proc/self/fd/${handle.fd}`);
+      for await (const entry of directory) {
+        if (entries.length === maximumEntries) {
+          return { entries: entries.sort(), exceeded: true };
+        }
+        entries.push(entry.name);
+      }
+      return { entries: entries.sort(), exceeded: false };
+    } finally {
+      await handle.close();
+    }
+  },
+  read: async (path, maximumBytes) => {
+    if (!Number.isSafeInteger(maximumBytes) || maximumBytes < 0) {
+      throw new Error("publication file read limit is invalid");
+    }
+    return withOpenedParent(path, async (parent, leafName) => {
+      const handle = await open(
+        `/proc/self/fd/${parent.fd}/${leafName}`,
+        constants.O_RDONLY | constants.O_NOFOLLOW
+      );
+      try {
+        const info = await handle.stat();
+        if (!info.isFile() || info.size > maximumBytes) {
+          throw new Error("publication file exceeds its read limit");
+        }
+        const bytes = Buffer.alloc(info.size);
+        let offset = 0;
+        while (offset < bytes.byteLength) {
+          const read = await handle.read(bytes, offset, bytes.byteLength - offset, offset);
+          if (read.bytesRead === 0) break;
+          offset += read.bytesRead;
+        }
+        if (offset !== bytes.byteLength) {
+          throw new Error("publication file changed during bounded read");
+        }
+        const extra = Buffer.alloc(1);
+        if ((await handle.read(extra, 0, 1, offset)).bytesRead !== 0) {
+          throw new Error("publication file exceeds its read limit");
+        }
+        return bytes;
+      } finally {
+        await handle.close();
+      }
+    });
+  },
+  writeExclusiveSynced: async (directory, leafName, bytes) => {
+    if (leafName.length === 0 || leafName === "." || leafName === ".." || leafName.includes("/") || leafName.includes("\\")) {
+      throw new Error("publication leaf name is invalid");
+    }
+    const directoryHandle = await openOrdinaryDirectory(directory);
+    try {
+      if (!(await directoryHandle.stat()).isDirectory()) {
+        throw new Error("publication parent is not an ordinary directory");
+      }
+      const handle = await open(
+        `/proc/self/fd/${directoryHandle.fd}/${leafName}`,
+        constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
+        0o600
+      );
+      try {
+        await handle.writeFile(bytes);
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+    } finally {
+      await directoryHandle.close();
+    }
+  },
+  moveDirectory: async (source, destination) => {
+    const sourceParent = await openOrdinaryDirectory(dirname(source));
+    let destinationParent: Awaited<ReturnType<typeof openOrdinaryDirectory>> | undefined;
+    try {
+      destinationParent = await openOrdinaryDirectory(dirname(destination));
+      await rename(
+        `/proc/self/fd/${sourceParent.fd}/${basename(source)}`,
+        `/proc/self/fd/${destinationParent.fd}/${basename(destination)}`
+      );
+    } finally {
+      await Promise.all([
+        sourceParent.close().catch(() => undefined),
+        destinationParent?.close().catch(() => undefined)
+      ]);
+    }
+  },
+  syncDirectory: async (path) => {
+    const handle = await openOrdinaryDirectory(path);
+    try {
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+  }
+});
+
+export function isMissingPath(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error
+    && ((error as { code?: unknown }).code === "ENOENT"
+      || (error as { code?: unknown }).code === "ENOTDIR");
+}

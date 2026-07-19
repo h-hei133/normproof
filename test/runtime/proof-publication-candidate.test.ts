@@ -78,12 +78,12 @@ function runtimeInput(evaluateProof = vi.fn(evaluateCompiledRun)) {
 }
 
 describe("audited proof publication candidate runtime", () => {
-  it("evaluates only integrated proof once and returns one audited candidate", async () => {
+  it("evaluates integrated proof twice independently and returns one audited candidate", async () => {
     const input = runtimeInput();
     const result = await constructAuditedProofPublicationCandidate(input);
 
     expect(result.status).toBe("ready");
-    expect(input.evaluateProof).toHaveBeenCalledTimes(1);
+    expect(input.evaluateProof).toHaveBeenCalledTimes(2);
     if (result.status !== "ready") throw new Error("expected ready candidate");
     expect(result.candidate.ledger.generatedAt).toBe(checkpointCreatedAt);
     expect(result.candidate.finalProofSummary).toMatchObject({
@@ -123,6 +123,53 @@ describe("audited proof publication candidate runtime", () => {
     expect(result.issueIds).toContain("verdict_status_mismatch");
   });
 
+  it("fails closed when evidence changes between primary and independent evaluation", async () => {
+    let readCount = 0;
+    const changingReader: EvidenceContentReader = async () => ({
+      content: `content-${++readCount}`
+    });
+    const evaluateProof = vi.fn(async (...args: Parameters<typeof evaluateCompiledRun>) => {
+      const result = await evaluateCompiledRun(...args);
+      const observed = await args[3]({
+        id: "changing",
+        path: "changing.txt",
+        present: true,
+        byteSize: 1,
+        contentLoaded: false
+      });
+      result.verdict.summary = observed.content ?? "missing";
+      return result;
+    });
+    const result = await constructAuditedProofPublicationCandidate({
+      ...runtimeInput(evaluateProof),
+      reader: changingReader
+    });
+
+    expect(result.status).toBe("failed");
+    if (result.status === "ready") throw new Error("expected failed audit");
+    expect(result.issueIds).toContain("independent_proof_mismatch");
+    expect("candidate" in result).toBe(false);
+  });
+
+  it("rejects a ledger that fails the existing artifact contract during independent rebuild", async () => {
+    let buildCount = 0;
+    const buildLedger = vi.fn(async (...args: Parameters<typeof buildProofLedger>) => {
+      const value: any = await buildProofLedger(...args);
+      buildCount += 1;
+      if (buildCount === 2) value.version = "invalid";
+      return value;
+    });
+    const result = await constructAuditedProofPublicationCandidate({
+      ...runtimeInput(),
+      buildLedger
+    });
+
+    expect(result.status).toBe("failed");
+    if (result.status === "ready") throw new Error("expected failed audit");
+    expect(result.issueIds).toContain("ledger_contract_invalid");
+    expect("candidate" in result).toBe(false);
+  });
+
   it("rejects a forged ready candidate without invoking Proof Kernel", async () => {
     const input = runtimeInput();
     const ready = await constructAuditedProofPublicationCandidate(input);
@@ -144,6 +191,7 @@ describe("audited proof publication candidate runtime", () => {
       compiledObligations: compiled,
       task,
       reader,
+      evaluateProof: evaluateCompiledRun,
       buildLedger: buildProofLedger,
       finalCheckpoint: input.finalCheckpoint
     });
@@ -152,7 +200,7 @@ describe("audited proof publication candidate runtime", () => {
     expect("candidate" in audited).toBe(false);
     if (audited.status === "ready") throw new Error("expected failed audit");
     expect(audited.issueIds).toContain("artifact_hash_mismatch");
-    expect(input.evaluateProof).toHaveBeenCalledTimes(1);
+    expect(input.evaluateProof).toHaveBeenCalledTimes(2);
   });
 
   it.each([

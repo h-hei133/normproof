@@ -2,10 +2,12 @@ import type { WorkspaceRevision } from "../../contracts/v2/common.js";
 import { validateFinalProofSummary } from "../../contracts/v2/agent-protocol/validators.js";
 import type { FinalProofSummary } from "../../contracts/v2/agent-protocol/types.js";
 import type { Verdict } from "../../contracts/base/types.js";
+import { validateLedgerArtifact } from "../../contracts/artifacts/artifact-contracts.js";
 import type { ProofPublicationCandidate } from "../../contracts/proof-publication-candidate/types.js";
 import {
   canonicalJsonArtifact,
   canonicalJsonText,
+  compareUnicodeCodeUnits,
   identityFromCanonicalValue
 } from "../canonical-json.js";
 import type { ProofObligationLedger } from "../proof-ledger.js";
@@ -68,7 +70,7 @@ function artifactIdentityFields(candidate: CanonicalProofPublicationCandidate) {
       byteSize: candidate.artifacts.ledger.byteSize
     },
     {
-      kind: "final-proof-summary",
+      path: candidate.artifacts.finalProofSummary.path,
       sha256: candidate.artifacts.finalProofSummary.sha256,
       byteSize: candidate.artifacts.finalProofSummary.byteSize
     }
@@ -91,10 +93,14 @@ export function buildCanonicalProofPublicationCandidate(
   input: BuildCanonicalProofPublicationCandidateInput
 ): CanonicalProofPublicationCandidate {
   const finalProofSummary = validateFinalProofSummary(input.finalProofSummary);
+  if (validateLedgerArtifact(input.ledger, "ledger.json").status !== "pass") {
+    throw new Error("Proof publication ledger artifact contract is invalid");
+  }
   if (finalProofSummary.runId !== input.verdict.runId
       || finalProofSummary.runId !== input.ledger.runId
       || finalProofSummary.verdictStatus !== input.verdict.status
-      || finalProofSummary.verdictStatus !== input.ledger.derivation.verdictStatus) {
+      || finalProofSummary.verdictStatus !== input.ledger.derivation.verdictStatus
+      || finalProofSummary.verdictStatus !== input.ledger.derivation.inputVerdictStatus) {
     throw new Error("FinalProofSummary verdict binding is invalid");
   }
   const verdictEncoding = canonicalJsonArtifact(input.verdict);
@@ -114,7 +120,7 @@ export function buildCanonicalProofPublicationCandidate(
     artifacts: {
       verdict: { path: "verdict.json", ...verdictEncoding },
       ledger: { path: "ledger.json", ...ledgerEncoding },
-      finalProofSummary: finalProofSummaryEncoding
+      finalProofSummary: { path: "final-proof-summary.json", ...finalProofSummaryEncoding }
     }
   };
   return deepFreeze({
@@ -165,7 +171,7 @@ export function auditCanonicalProofPublicationCandidate(input: Readonly<{
     const actualArtifacts = candidate.artifacts;
     if (actualArtifacts.verdict.path !== expected.artifacts.verdict.path
         || actualArtifacts.ledger.path !== expected.artifacts.ledger.path
-        || "path" in actualArtifacts.finalProofSummary) {
+        || actualArtifacts.finalProofSummary.path !== expected.artifacts.finalProofSummary.path) {
       issueIds.add("artifact_path_mismatch");
     }
     const pairs = [
@@ -183,7 +189,7 @@ export function auditCanonicalProofPublicationCandidate(input: Readonly<{
     issueIds.add("candidate_shape_invalid");
   }
   const bounded = [...issueIds]
-    .sort((left, right) => left.localeCompare(right))
+    .sort(compareUnicodeCodeUnits)
     .slice(0, MAX_AUDIT_ISSUE_COUNT);
   return deepFreeze({ status: bounded.length === 0 ? "passed" : "failed", issueIds: bounded });
 }

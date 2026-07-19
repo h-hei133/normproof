@@ -1,0 +1,967 @@
+import {
+  mkdtemp,
+  mkdir,
+  readFile,
+  readdir,
+  rename,
+  symlink,
+  unlink,
+  writeFile
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import type { EvidenceContentReader } from "../../src/contracts/base/types.js";
+import { PROOF_PUBLICATION_LIMITS } from "../../src/contracts/proof-publication-store/index.js";
+import { identityFromCanonicalValue } from "../../src/core/canonical-json.js";
+import { buildProofLedger } from "../../src/core/proof-ledger.js";
+import { buildImmutableRunInputs } from "../../src/core/run-inputs/index.js";
+import type { CompiledObligationDocument } from "../../src/engine/proof/compiled-obligations.js";
+import { evaluateCompiledRun } from "../../src/engine/proof/norm-engine.js";
+import type { TaskManifest } from "../../src/manifest/task-manifest.js";
+import { constructAuditedProofPublicationCandidate } from "../../src/runtime/proof-publication-candidate/index.js";
+import {
+  inspectProofPublication,
+  proofPublicationOperations,
+  publishProofPublication
+} from "../../src/runtime/proof-publication-store/index.js";
+import { fingerprintRunNormValue } from "../../src/runtime/run-norm-context/model.js";
+
+
+function isOpenedRunRootPath(path: string): boolean {
+  return /^\/proc\/self\/fd\/\d+$/u.test(path);
+}
+
+const createdAt = "2026-07-19T04:05:06.000Z";
+const task = {
+  version: "0.5",
+  taskId: "run-publication-store",
+  mode: "software-dev",
+  goal: "Publish one audited proof.",
+  workspace: ".",
+  allowsMutation: true,
+  verification: { required: false, commands: [] }
+} as TaskManifest;
+const runInputs = buildImmutableRunInputs({
+  runId: task.taskId,
+  taskText: task.goal,
+  taskAllowsMutation: task.allowsMutation,
+  evidences: {}
+});
+const compiled: CompiledObligationDocument = {
+  profile: { id: "software-completion", version: "current" },
+  obligations: [],
+  sourceSummary: { "norm-profile": 0 }
+};
+const reader: EvidenceContentReader = async () => ({ content: null, error: "missing" });
+
+function candidateInput(suffix = "a") {
+  const manifestHash = suffix.repeat(64).slice(0, 64);
+  return {
+    identityFields: {
+      runId: task.taskId,
+      manifestHash,
+      canonicalTaskFingerprint: identityFromCanonicalValue("canonical-proof-task", { manifestHash, task }),
+      normContextIdentity: `norm-context-${suffix}`,
+      compiledObligationsFingerprint: fingerprintRunNormValue(compiled),
+      profileSourceIdentity: `profile-source-${suffix}`,
+      profileSourceFingerprint: "d".repeat(64),
+      workspaceRevision: { headSha: "e".repeat(40), dirtyDiffHash: "f".repeat(64) },
+      completionClaimIdentity: `claim-${suffix}`,
+      completionCandidateIdentity: `candidate-${suffix}`,
+      finalObservationIdentity: `observation-${suffix}`,
+      finalCheckpointIdentity: "checkpoint-final",
+      finalCheckpointCreatedAt: createdAt,
+      finalGateIdentity: `gate-${suffix}`,
+      finalDecisionIdentity: `decision-${suffix}`,
+      admissionSourceIdentity: `admission-source-${suffix}`,
+      admissionAttemptIdentity: `admission-attempt-${suffix}`,
+      admissionResultIdentity: `admission-result-${suffix}`,
+      admissionAuditIdentity: `admission-audit-${suffix}`,
+      evidenceTargetPlanFingerprint: "1".repeat(64),
+      integratedRunInputsFingerprint: fingerprintRunNormValue(runInputs)
+    },
+    runInputs,
+    compiledObligations: compiled,
+    task,
+    reader,
+    evaluateProof: vi.fn(evaluateCompiledRun),
+    buildLedger: vi.fn(buildProofLedger),
+    finalCheckpoint: { checkpointId: "checkpoint-final", createdAt }
+  };
+}
+
+describe("proof publication store", () => {
+  it("bounds directory listing before materializing all entries", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "np-proof-bounded-list-"));
+    await Promise.all(["a", "b", "c", "d", "e"].map((name) => mkdir(join(directory, name))));
+
+    const listing = await proofPublicationOperations.list(directory, 3);
+    expect(listing.exceeded).toBe(true);
+    expect(listing.entries).toHaveLength(3);
+    expect(listing.entries.every((name) => ["a", "b", "c", "d", "e"].includes(name)))
+      .toBe(true);
+  });
+
+  it("bounds file reads at the operation boundary", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "np-proof-bounded-read-"));
+    const path = join(directory, "artifact.json");
+    await writeFile(path, "12345");
+
+    await expect(proofPublicationOperations.read(path, 3)).rejects.toThrow(/limit/);
+  });
+
+  it("rejects an oversized pending artifact before invoking the read operation", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-pending-large-"));
+    const audited = await constructAuditedProofPublicationCandidate(candidateInput());
+    if (audited.status !== "ready") throw new Error("expected audited candidate");
+    const pending = join(
+      runRoot,
+      "proof-publications",
+      "pending",
+      audited.candidate.publicationCandidateIdentity
+    );
+    await mkdir(pending, { recursive: true });
+    await writeFile(
+      join(pending, "verdict.json"),
+      "x".repeat(PROOF_PUBLICATION_LIMITS.maximumArtifactBytes + 1)
+    );
+    await writeFile(join(pending, "ledger.json"), audited.candidate.artifacts.ledger.bytes);
+    await writeFile(
+      join(pending, "final-proof-summary.json"),
+      audited.candidate.artifacts.finalProofSummary.bytes
+    );
+    let pendingReads = 0;
+    const operations = {
+      ...proofPublicationOperations,
+      read: async (path: string, maximumBytes: number) => {
+        if (path.includes("/pending/")) pendingReads += 1;
+        return proofPublicationOperations.read(path, maximumBytes);
+      }
+    };
+
+    await expect(publishProofPublication({ runRoot, ...candidateInput(), operations }))
+      .resolves.toMatchObject({ status: "not_published", reason: "pending_publication_conflict" });
+    expect(pendingReads).toBe(0);
+  });
+
+  it("does not move pending content that changes across its read", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-pending-change-"));
+    const audited = await constructAuditedProofPublicationCandidate(candidateInput());
+    if (audited.status !== "ready") throw new Error("expected audited candidate");
+    const pending = join(
+      runRoot,
+      "proof-publications",
+      "pending",
+      audited.candidate.publicationCandidateIdentity
+    );
+    await mkdir(pending, { recursive: true });
+    for (const artifact of [
+      audited.candidate.artifacts.verdict,
+      audited.candidate.artifacts.ledger,
+      audited.candidate.artifacts.finalProofSummary
+    ]) {
+      await writeFile(join(pending, artifact.path), artifact.bytes);
+    }
+    let changed = false;
+    let moves = 0;
+    const operations = {
+      ...proofPublicationOperations,
+      read: async (path: string, maximumBytes: number) => {
+        const bytes = await proofPublicationOperations.read(path, maximumBytes);
+        if (!changed && path.endsWith("/ledger.json") && path.includes("/pending/")) {
+          changed = true;
+          await writeFile(path, Buffer.concat([bytes, Buffer.from("x")]));
+        }
+        return bytes;
+      },
+      moveDirectory: async (source: string, destination: string) => {
+        moves += 1;
+        await proofPublicationOperations.moveDirectory(source, destination);
+      }
+    };
+
+    await expect(publishProofPublication({ runRoot, ...candidateInput(), operations }))
+      .resolves.toMatchObject({ status: "not_published", reason: "pending_publication_conflict" });
+    expect(moves).toBe(0);
+  });
+
+  it("writes exact audited bytes and grants authority only through the commit record", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-publication-"));
+    const input = candidateInput();
+    const audited = await constructAuditedProofPublicationCandidate(input);
+    if (audited.status !== "ready") throw new Error("expected audited candidate");
+
+    const published = await publishProofPublication({ runRoot, ...candidateInput() });
+    expect(published.status).toBe("published");
+    if (published.status !== "published") throw new Error("expected publication");
+    expect(published.reused).toBe(false);
+
+    const committed = join(runRoot, published.commitRecord.committedDirectory);
+    expect((await readdir(committed)).sort()).toEqual([
+      "final-proof-summary.json", "ledger.json", "verdict.json"
+    ]);
+    expect(await readFile(join(committed, "verdict.json"), "utf8"))
+      .toBe(audited.candidate.artifacts.verdict.bytes);
+    expect(await readFile(join(committed, "ledger.json"), "utf8"))
+      .toBe(audited.candidate.artifacts.ledger.bytes);
+    expect(await readFile(join(committed, "final-proof-summary.json"), "utf8"))
+      .toBe(audited.candidate.artifacts.finalProofSummary.bytes);
+
+    const inspected = await inspectProofPublication({ runRoot, runId: task.taskId });
+    expect(inspected.status).toBe("valid");
+    if (inspected.status !== "valid") throw new Error("expected valid publication");
+    expect(inspected.publication.candidate.publicationCandidateIdentity)
+      .toBe(published.commitRecord.publicationCandidateIdentity);
+    expect(Object.isFrozen(inspected.publication)).toBe(true);
+    expect(Object.isFrozen(inspected.publication.candidate.ledger)).toBe(true);
+    const restoredAgain = await inspectProofPublication({ runRoot, runId: task.taskId });
+    expect(restoredAgain).toEqual(inspected);
+  });
+
+  it("reuses the same exact current candidate without mutation", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-reuse-"));
+    const first = await publishProofPublication({ runRoot, ...candidateInput() });
+    const currentPath = join(runRoot, "current-proof-publication.json");
+    const before = await readFile(currentPath);
+    const second = await publishProofPublication({ runRoot, ...candidateInput() });
+
+    expect(first.status).toBe("published");
+    expect(second).toMatchObject({ status: "published", reused: true, reason: "publication_reused" });
+    expect(await readFile(currentPath)).toEqual(before);
+  });
+
+  it("treats a committed directory without a current record as non-authoritative", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-uncommitted-"));
+    const committed = join(runRoot, "proof-publications", "committed", "a".repeat(64));
+    await mkdir(committed, { recursive: true });
+    await writeFile(join(committed, "verdict.json"), "{}\n");
+
+    await expect(inspectProofPublication({ runRoot, runId: task.taskId }))
+      .resolves.toEqual({ status: "none" });
+  });
+
+  it("fails closed on a different current candidate and on changed current artifacts", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-conflict-"));
+    const first = await publishProofPublication({ runRoot, ...candidateInput("a") });
+    expect(first.status).toBe("published");
+
+    await expect(publishProofPublication({ runRoot, ...candidateInput("b") }))
+      .resolves.toMatchObject({ status: "not_published", reason: "current_publication_conflict" });
+
+    if (first.status !== "published") throw new Error("expected publication");
+    await writeFile(join(runRoot, first.commitRecord.committedDirectory, "ledger.json"), "{}\n");
+    await expect(inspectProofPublication({ runRoot, runId: task.taskId }))
+      .resolves.toMatchObject({ status: "invalid" });
+    await expect(publishProofPublication({ runRoot, ...candidateInput("a") }))
+      .resolves.toMatchObject({ status: "unknown", recoveryRequired: true });
+  });
+
+  it("reuses exact committed content when the current record is absent", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-committed-reuse-"));
+    const first = await publishProofPublication({ runRoot, ...candidateInput() });
+    expect(first.status).toBe("published");
+    await unlink(join(runRoot, "current-proof-publication.json"));
+
+    const second = await publishProofPublication({ runRoot, ...candidateInput() });
+    expect(second).toMatchObject({ status: "published", reused: true });
+  });
+
+  it("rejects a different orphan committed candidate for the same publication input", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-orphan-input-conflict-"));
+    const first = await publishProofPublication({ runRoot, ...candidateInput() });
+    if (first.status !== "published") throw new Error("expected publication");
+    await unlink(join(runRoot, "current-proof-publication.json"));
+
+    const changedInput = candidateInput();
+    changedInput.evaluateProof = vi.fn(async (...args: Parameters<typeof evaluateCompiledRun>) => {
+      const proof = await evaluateCompiledRun(...args);
+      proof.verdict.summary = "different proof result from the same publication input";
+      return proof;
+    });
+    const changed = await constructAuditedProofPublicationCandidate(changedInput);
+    if (changed.status !== "ready") throw new Error("expected changed audited candidate");
+    expect(changed.candidate.publicationInputIdentity)
+      .toBe(first.commitRecord.publicationInputIdentity);
+    expect(changed.candidate.publicationCandidateIdentity)
+      .not.toBe(first.commitRecord.publicationCandidateIdentity);
+
+    await expect(publishProofPublication({ runRoot, ...changedInput }))
+      .resolves.toMatchObject({
+        status: "not_published",
+        reason: "publication_input_conflict"
+      });
+    await expect(inspectProofPublication({ runRoot, runId: task.taskId }))
+      .resolves.toEqual({ status: "none" });
+  });
+
+  it("rejects a different orphan pending candidate for the same publication input", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-pending-input-conflict-"));
+    const interrupted = await publishProofPublication({
+      runRoot,
+      ...candidateInput(),
+      operations: {
+        ...proofPublicationOperations,
+        moveDirectory: async () => { throw new Error("stop before committed rename"); }
+      }
+    });
+    expect(interrupted.status).toBe("not_published");
+
+    const changedInput = candidateInput();
+    changedInput.evaluateProof = vi.fn(async (...args: Parameters<typeof evaluateCompiledRun>) => {
+      const proof = await evaluateCompiledRun(...args);
+      proof.verdict.summary = "different proof result from the same pending input";
+      return proof;
+    });
+
+    await expect(publishProofPublication({ runRoot, ...changedInput }))
+      .resolves.toMatchObject({
+        status: "not_published",
+        reason: "publication_input_conflict"
+      });
+    await expect(inspectProofPublication({ runRoot, runId: task.taskId }))
+      .resolves.toEqual({ status: "none" });
+  });
+
+  it("does not patch an incomplete deterministic committed directory", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-incomplete-"));
+    const audited = await constructAuditedProofPublicationCandidate(candidateInput());
+    if (audited.status !== "ready") throw new Error("expected audited candidate");
+    const directory = join(
+      runRoot,
+      "proof-publications",
+      "committed",
+      audited.candidate.publicationCandidateIdentity
+    );
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(directory, "verdict.json"), audited.candidate.artifacts.verdict.bytes);
+
+    await expect(publishProofPublication({ runRoot, ...candidateInput() }))
+      .resolves.toMatchObject({ status: "not_published", reason: "committed_publication_conflict" });
+    expect(await readdir(directory)).toEqual(["verdict.json"]);
+  });
+
+  it("rejects invalid current records, extra committed entries, and symlinks", async () => {
+    const invalidRoot = await mkdtemp(join(tmpdir(), "np-proof-invalid-current-"));
+    await writeFile(join(invalidRoot, "current-proof-publication.json"), "{}\n");
+    await expect(inspectProofPublication({ runRoot: invalidRoot, runId: task.taskId }))
+      .resolves.toMatchObject({ status: "invalid" });
+    await expect(publishProofPublication({ runRoot: invalidRoot, ...candidateInput() }))
+      .resolves.toMatchObject({ status: "unknown" });
+
+    const extraRoot = await mkdtemp(join(tmpdir(), "np-proof-extra-"));
+    const extra = await publishProofPublication({ runRoot: extraRoot, ...candidateInput() });
+    if (extra.status !== "published") throw new Error("expected publication");
+    await writeFile(join(extraRoot, extra.commitRecord.committedDirectory, "extra.json"), "{}\n");
+    await expect(inspectProofPublication({ runRoot: extraRoot, runId: task.taskId }))
+      .resolves.toMatchObject({ status: "invalid" });
+
+    const symlinkRoot = await mkdtemp(join(tmpdir(), "np-proof-symlink-"));
+    await symlink("missing", join(symlinkRoot, "current-proof-publication.json"));
+    await expect(inspectProofPublication({ runRoot: symlinkRoot, runId: task.taskId }))
+      .resolves.toMatchObject({ status: "invalid" });
+  });
+
+  it("rejects a proof publication root that escapes through a symbolic link", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-path-escape-"));
+    const outside = await mkdtemp(join(tmpdir(), "np-proof-outside-"));
+    await symlink(outside, join(runRoot, "proof-publications"));
+
+    await expect(publishProofPublication({ runRoot, ...candidateInput() }))
+      .resolves.toMatchObject({ status: "not_published", reason: "publication_preflight_failed" });
+    expect(await readdir(outside)).toEqual([]);
+  });
+
+  it("does not follow a pending parent swapped to an outside symbolic link before creation", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-parent-swap-"));
+    const outside = await mkdtemp(join(tmpdir(), "np-proof-parent-outside-"));
+    let swapped = false;
+    const operations = {
+      ...proofPublicationOperations,
+      writeExclusiveSynced: async (directory: string, leafName: string, bytes: Buffer) => {
+        if (!swapped && leafName === "verdict.json") {
+          swapped = true;
+          await rename(directory, `${directory}.moved`);
+          await symlink(outside, directory, "dir");
+        }
+        await proofPublicationOperations.writeExclusiveSynced(directory, leafName, bytes);
+      }
+    };
+
+    await expect(publishProofPublication({ runRoot, ...candidateInput(), operations }))
+      .resolves.toMatchObject({ status: "not_published" });
+    expect(await readdir(outside)).toEqual([]);
+  });
+
+  it("does not follow a pending-root ancestor swapped before artifact creation", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-ancestor-swap-"));
+    const outside = await mkdtemp(join(tmpdir(), "np-proof-ancestor-outside-"));
+    const audited = await constructAuditedProofPublicationCandidate(candidateInput());
+    if (audited.status !== "ready") throw new Error("expected audited candidate");
+    const outsideCandidate = join(outside, audited.candidate.publicationCandidateIdentity);
+    await mkdir(outsideCandidate);
+    let swapped = false;
+    const operations = {
+      ...proofPublicationOperations,
+      writeExclusiveSynced: async (directory: string, leafName: string, bytes: Buffer) => {
+        if (!swapped && leafName === "verdict.json") {
+          swapped = true;
+          const pendingRoot = join(runRoot, "proof-publications", "pending");
+          await rename(pendingRoot, `${pendingRoot}.moved`);
+          await symlink(outside, pendingRoot, "dir");
+        }
+        await proofPublicationOperations.writeExclusiveSynced(directory, leafName, bytes);
+      }
+    };
+
+    await expect(publishProofPublication({ runRoot, ...candidateInput(), operations }))
+      .resolves.toMatchObject({ status: "not_published" });
+    expect(await readdir(outsideCandidate)).toEqual([]);
+  });
+
+  it("does not follow a committed-root ancestor swapped before the final rename", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-rename-ancestor-"));
+    const outside = await mkdtemp(join(tmpdir(), "np-proof-rename-outside-"));
+    let swapped = false;
+    const operations = {
+      ...proofPublicationOperations,
+      moveDirectory: async (source: string, destination: string) => {
+        if (!swapped && destination.includes("/committed/")) {
+          swapped = true;
+          const committedRoot = join(runRoot, "proof-publications", "committed");
+          await rename(committedRoot, `${committedRoot}.moved`);
+          await symlink(outside, committedRoot, "dir");
+        }
+        await proofPublicationOperations.moveDirectory(source, destination);
+      }
+    };
+
+    await expect(publishProofPublication({ runRoot, ...candidateInput(), operations }))
+      .resolves.toMatchObject({ status: "not_published" });
+    expect(await readdir(outside)).toEqual([]);
+  });
+
+  it("does not follow a committed-root ancestor swapped before inspection read", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-read-ancestor-"));
+    const outside = await mkdtemp(join(tmpdir(), "np-proof-read-outside-"));
+    const published = await publishProofPublication({ runRoot, ...candidateInput() });
+    if (published.status !== "published") throw new Error("expected publication");
+    let swapped = false;
+    let escapedReadReturned = false;
+    const operations = {
+      ...proofPublicationOperations,
+      read: async (path: string, maximumBytes: number) => {
+        if (!swapped && path.endsWith("verdict.json")) {
+          swapped = true;
+          const committedRoot = join(runRoot, "proof-publications", "committed");
+          const outsideCommitted = join(outside, "committed");
+          await rename(committedRoot, outsideCommitted);
+          await symlink(outsideCommitted, committedRoot, "dir");
+        }
+        const bytes = await proofPublicationOperations.read(path, maximumBytes);
+        if (swapped && path.endsWith("verdict.json")) escapedReadReturned = true;
+        return bytes;
+      }
+    };
+
+    await expect(inspectProofPublication({ runRoot, runId: task.taskId, operations }))
+      .resolves.toMatchObject({ status: "invalid" });
+    expect(escapedReadReturned).toBe(false);
+  });
+
+  it("does not follow a committed-root ancestor swapped before directory sync", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-sync-ancestor-"));
+    const outside = await mkdtemp(join(tmpdir(), "np-proof-sync-outside-"));
+    let swapped = false;
+    let escapedSyncReturned = false;
+    const operations = {
+      ...proofPublicationOperations,
+      syncDirectory: async (path: string) => {
+        if (!swapped && path.endsWith("/proof-publications/committed")) {
+          swapped = true;
+          await rename(path, `${path}.moved`);
+          await symlink(outside, path, "dir");
+        }
+        await proofPublicationOperations.syncDirectory(path);
+        if (swapped && path.endsWith("/proof-publications/committed")) {
+          escapedSyncReturned = true;
+        }
+      }
+    };
+
+    await expect(publishProofPublication({ runRoot, ...candidateInput(), operations }))
+      .resolves.toMatchObject({ status: "not_published" });
+    expect(escapedSyncReturned).toBe(false);
+  });
+
+  it("does not follow a run-root symbolic link swapped before commit-parent sync", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-root-sync-swap-"));
+    const outside = await mkdtemp(join(tmpdir(), "np-proof-root-sync-outside-"));
+    let swapped = false;
+    let escapedSyncReturned = false;
+    const operations = {
+      ...proofPublicationOperations,
+      syncDirectory: async (path: string) => {
+        if (!swapped && isOpenedRunRootPath(path)) {
+          swapped = true;
+          await rename(runRoot, `${runRoot}.moved`);
+          await symlink(outside, runRoot, "dir");
+        }
+        await proofPublicationOperations.syncDirectory(path);
+        if (swapped && path === runRoot) escapedSyncReturned = true;
+      }
+    };
+
+    await expect(publishProofPublication({ runRoot, ...candidateInput(), operations }))
+      .resolves.toMatchObject({ status: "unknown", recoveryRequired: true });
+    expect(escapedSyncReturned).toBe(false);
+    expect(await readdir(outside)).toEqual([]);
+  });
+
+  it("rejects unexpected publication root entries and directory changes during inspection", async () => {
+    const unexpectedRoot = await mkdtemp(join(tmpdir(), "np-proof-root-entry-"));
+    await mkdir(join(unexpectedRoot, "proof-publications"), { recursive: true });
+    await writeFile(join(unexpectedRoot, "proof-publications", "unexpected"), "data");
+    const beforeEntries = await readdir(join(unexpectedRoot, "proof-publications"));
+    await expect(publishProofPublication({ runRoot: unexpectedRoot, ...candidateInput() }))
+      .resolves.toMatchObject({ status: "not_published", reason: "publication_preflight_failed" });
+    expect(await readdir(join(unexpectedRoot, "proof-publications"))).toEqual(beforeEntries);
+
+    const changingRoot = await mkdtemp(join(tmpdir(), "np-proof-directory-change-"));
+    const published = await publishProofPublication({ runRoot: changingRoot, ...candidateInput() });
+    if (published.status !== "published") throw new Error("expected publication");
+    let changed = false;
+    const operations = {
+      ...proofPublicationOperations,
+      read: async (path: string, maximumBytes: number) => {
+        const bytes = await proofPublicationOperations.read(path, maximumBytes);
+        if (!changed && path.endsWith("ledger.json")) {
+          changed = true;
+          await writeFile(join(changingRoot, published.commitRecord.committedDirectory, "changed"), "x");
+        }
+        return bytes;
+      }
+    };
+    await expect(inspectProofPublication({ runRoot: changingRoot, runId: task.taskId, operations }))
+      .resolves.toMatchObject({ status: "invalid" });
+  });
+
+  it("classifies commit creation failures from exact read-back", async () => {
+    const afterRoot = await mkdtemp(join(tmpdir(), "np-proof-commit-after-"));
+    const afterOperations = {
+      ...proofPublicationOperations,
+      writeExclusiveSynced: async (directory: string, leafName: string, bytes: Buffer) => {
+        await proofPublicationOperations.writeExclusiveSynced(directory, leafName, bytes);
+        if (leafName === "current-proof-publication.json") throw new Error("after commit write");
+      }
+    };
+    await expect(publishProofPublication({
+      runRoot: afterRoot,
+      ...candidateInput(),
+      operations: afterOperations
+    })).resolves.toMatchObject({ status: "published" });
+
+    const beforeRoot = await mkdtemp(join(tmpdir(), "np-proof-commit-before-"));
+    const beforeOperations = {
+      ...proofPublicationOperations,
+      writeExclusiveSynced: async (directory: string, leafName: string, bytes: Buffer) => {
+        if (leafName === "current-proof-publication.json") throw new Error("before commit write");
+        await proofPublicationOperations.writeExclusiveSynced(directory, leafName, bytes);
+      }
+    };
+    await expect(publishProofPublication({
+      runRoot: beforeRoot,
+      ...candidateInput(),
+      operations: beforeOperations
+    })).resolves.toMatchObject({ status: "not_published", recoveryRequired: false });
+
+    const unreadableRoot = await mkdtemp(join(tmpdir(), "np-proof-commit-unreadable-"));
+    const unreadableOperations = {
+      ...beforeOperations,
+      stat: async (path: string) => {
+        if (path.endsWith("current-proof-publication.json")) throw new Error("inspection failed");
+        return proofPublicationOperations.stat(path);
+      }
+    };
+    await expect(publishProofPublication({
+      runRoot: unreadableRoot,
+      ...candidateInput(),
+      operations: unreadableOperations
+    })).resolves.toMatchObject({ status: "unknown", recoveryRequired: true });
+  });
+
+  it("classifies rename boundaries and commit parent sync ambiguity", async () => {
+    const afterRenameRoot = await mkdtemp(join(tmpdir(), "np-proof-rename-after-"));
+    const afterRename = {
+      ...proofPublicationOperations,
+      moveDirectory: async (source: string, destination: string) => {
+        await proofPublicationOperations.moveDirectory(source, destination);
+        if (destination.includes("/committed/")) throw new Error("after rename");
+      }
+    };
+    await expect(publishProofPublication({
+      runRoot: afterRenameRoot,
+      ...candidateInput(),
+      operations: afterRename
+    })).resolves.toMatchObject({ status: "published" });
+
+    const beforeRenameRoot = await mkdtemp(join(tmpdir(), "np-proof-rename-before-"));
+    const beforeRename = {
+      ...proofPublicationOperations,
+      moveDirectory: async () => { throw new Error("before rename"); }
+    };
+    await expect(publishProofPublication({
+      runRoot: beforeRenameRoot,
+      ...candidateInput(),
+      operations: beforeRename
+    })).resolves.toMatchObject({ status: "not_published" });
+
+    const syncRoot = await mkdtemp(join(tmpdir(), "np-proof-sync-"));
+    const syncOperations = {
+      ...proofPublicationOperations,
+      syncDirectory: async (path: string) => {
+        if (isOpenedRunRootPath(path)) throw new Error("parent sync unknown");
+        await proofPublicationOperations.syncDirectory(path);
+      }
+    };
+    await expect(publishProofPublication({
+      runRoot: syncRoot,
+      ...candidateInput(),
+      operations: syncOperations
+    })).resolves.toMatchObject({ status: "unknown", recoveryRequired: true });
+  });
+
+  it("classifies mutation serialization boundaries without deleting retained state", async () => {
+    const afterGuardRoot = await mkdtemp(join(tmpdir(), "np-proof-guard-after-"));
+    const afterGuard = {
+      ...proofPublicationOperations,
+      moveDirectory: async (source: string, destination: string) => {
+        await proofPublicationOperations.moveDirectory(source, destination);
+        if (destination.endsWith("/.publication-mutation")) {
+          throw new Error("after mutation serialization");
+        }
+      }
+    };
+    await expect(publishProofPublication({
+      runRoot: afterGuardRoot,
+      ...candidateInput(),
+      operations: afterGuard
+    })).resolves.toMatchObject({ status: "unknown", recoveryRequired: true });
+    expect(await readdir(join(afterGuardRoot, "proof-publications", "pending")))
+      .toEqual([".publication-mutation"]);
+
+    const guardSyncRoot = await mkdtemp(join(tmpdir(), "np-proof-guard-sync-"));
+    const guardSync = {
+      ...proofPublicationOperations,
+      syncDirectory: async (path: string) => {
+        if (path.endsWith("/proof-publications/pending")) {
+          throw new Error("mutation parent sync unavailable");
+        }
+        await proofPublicationOperations.syncDirectory(path);
+      }
+    };
+    await expect(publishProofPublication({
+      runRoot: guardSyncRoot,
+      ...candidateInput(),
+      operations: guardSync
+    })).resolves.toMatchObject({ status: "unknown", recoveryRequired: true });
+    expect(await readdir(join(guardSyncRoot, "proof-publications", "pending")))
+      .toEqual([".publication-mutation"]);
+
+    const committedSourceSyncRoot = await mkdtemp(join(tmpdir(), "np-proof-source-sync-"));
+    let pendingRootSyncs = 0;
+    const committedSourceSync = {
+      ...proofPublicationOperations,
+      syncDirectory: async (path: string) => {
+        if (path.endsWith("/proof-publications/pending")) {
+          pendingRootSyncs += 1;
+          if (pendingRootSyncs === 2) throw new Error("committed source sync unavailable");
+        }
+        await proofPublicationOperations.syncDirectory(path);
+      }
+    };
+    await expect(publishProofPublication({
+      runRoot: committedSourceSyncRoot,
+      ...candidateInput(),
+      operations: committedSourceSync
+    })).resolves.toMatchObject({ status: "not_published", recoveryRequired: false });
+    expect(await readdir(join(committedSourceSyncRoot, "proof-publications", "committed")))
+      .toHaveLength(1);
+  });
+
+  it("settles a committed-directory sync failure from current publication inspection", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-sync-settlement-"));
+    let raced = false;
+    const operations = {
+      ...proofPublicationOperations,
+      syncDirectory: async (path: string) => {
+        if (!raced && path.endsWith("/proof-publications/committed")) {
+          raced = true;
+          const concurrent = await publishProofPublication({ runRoot, ...candidateInput() });
+          expect(concurrent.status).toBe("published");
+          throw new Error("committed directory sync outcome unavailable");
+        }
+        await proofPublicationOperations.syncDirectory(path);
+      }
+    };
+
+    await expect(publishProofPublication({ runRoot, ...candidateInput(), operations }))
+      .resolves.toMatchObject({ status: "published" });
+  });
+
+  it("settles a post-preflight bounded-list failure without rejecting the store promise", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-list-settlement-"));
+    let listings = 0;
+    const operations = {
+      ...proofPublicationOperations,
+      list: async (path: string, maximumEntries: number) => {
+        listings += 1;
+        if (listings === 5) throw new Error("concurrent listing unavailable");
+        return proofPublicationOperations.list(path, maximumEntries);
+      }
+    };
+
+    await expect(publishProofPublication({ runRoot, ...candidateInput(), operations }))
+      .resolves.toMatchObject({ status: "not_published", recoveryRequired: false });
+  });
+
+  it("re-inspects current authority before returning a capacity rejection", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-capacity-settlement-"));
+    let listings = 0;
+    const operations = {
+      ...proofPublicationOperations,
+      list: async (path: string, maximumEntries: number) => {
+        listings += 1;
+        if (listings === 6) {
+          const concurrent = await publishProofPublication({ runRoot, ...candidateInput() });
+          expect(concurrent.status).toBe("published");
+          const committedRoot = join(runRoot, "proof-publications", "committed");
+          const existing = new Set(await readdir(committedRoot));
+          for (let index = 0;
+            existing.size < PROOF_PUBLICATION_LIMITS.maximumPublicationDirectories;
+            index += 1) {
+            const name = index.toString(16).padStart(64, "0");
+            if (existing.has(name)) continue;
+            await mkdir(join(committedRoot, name));
+            existing.add(name);
+          }
+        }
+        return proofPublicationOperations.list(path, maximumEntries);
+      }
+    };
+
+    await expect(publishProofPublication({ runRoot, ...candidateInput(), operations }))
+      .resolves.toMatchObject({ status: "published" });
+  });
+
+  it("converges concurrent same candidates and permits at most one different candidate", async () => {
+    const sameRoot = await mkdtemp(join(tmpdir(), "np-proof-concurrent-same-"));
+    const same = await Promise.all([
+      publishProofPublication({ runRoot: sameRoot, ...candidateInput("a") }),
+      publishProofPublication({ runRoot: sameRoot, ...candidateInput("a") })
+    ]);
+    expect(same.filter(({ status }) => status === "published").length).toBeGreaterThanOrEqual(1);
+    await expect(inspectProofPublication({ runRoot: sameRoot, runId: task.taskId }))
+      .resolves.toMatchObject({ status: "valid" });
+
+    const differentRoot = await mkdtemp(join(tmpdir(), "np-proof-concurrent-different-"));
+    const different = await Promise.all([
+      publishProofPublication({ runRoot: differentRoot, ...candidateInput("a") }),
+      publishProofPublication({ runRoot: differentRoot, ...candidateInput("b") })
+    ]);
+    expect(different.filter(({ status }) => status === "published").length).toBeLessThanOrEqual(1);
+    await expect(inspectProofPublication({ runRoot: differentRoot, runId: task.taskId }))
+      .resolves.toMatchObject({ status: "valid" });
+  });
+
+  it("enforces exact write, sync, move, and commit ordering", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-order-"));
+    const events: string[] = [];
+    const operations = {
+      ...proofPublicationOperations,
+      writeExclusiveSynced: async (directory: string, leafName: string, bytes: Buffer) => {
+        events.push(`write:${leafName}`);
+        await proofPublicationOperations.writeExclusiveSynced(directory, leafName, bytes);
+      },
+      moveDirectory: async (source: string, destination: string) => {
+        events.push(destination.includes("/committed/")
+          ? "move:committed"
+          : "move:mutation");
+        await proofPublicationOperations.moveDirectory(source, destination);
+      },
+      syncDirectory: async (path: string) => {
+        events.push(isOpenedRunRootPath(path)
+          ? "sync:run-root"
+          : path.endsWith("/committed")
+            ? "sync:committed-root"
+            : "sync:pending");
+        await proofPublicationOperations.syncDirectory(path);
+      }
+    };
+
+    await expect(publishProofPublication({ runRoot, ...candidateInput(), operations }))
+      .resolves.toMatchObject({ status: "published" });
+    expect(events).toEqual([
+      "write:verdict.json",
+      "write:ledger.json",
+      "write:final-proof-summary.json",
+      "sync:pending",
+      "move:mutation",
+      "sync:pending",
+      "move:committed",
+      "sync:pending",
+      "sync:committed-root",
+      "write:current-proof-publication.json",
+      "sync:run-root"
+    ]);
+  });
+
+  it.each([
+    ["first artifact", "artifact-1", "not_published"],
+    ["second artifact", "artifact-2", "not_published"],
+    ["third artifact", "artifact-3", "not_published"],
+    ["pending sync", "pending-sync", "not_published"],
+    ["directory move", "move", "not_published"],
+    ["committed sync", "committed-sync", "not_published"],
+    ["commit write", "commit-write", "not_published"],
+    ["commit parent sync", "parent-sync", "unknown"]
+  ] as const)("classifies failure before %s", async (_label, boundary, expectedStatus) => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-boundary-"));
+    let artifactWrites = 0;
+    const operations = {
+      ...proofPublicationOperations,
+      writeExclusiveSynced: async (directory: string, leafName: string, bytes: Buffer) => {
+        if (leafName === "current-proof-publication.json") {
+          if (boundary === "commit-write") throw new Error(boundary);
+        } else {
+          artifactWrites += 1;
+          if (boundary === `artifact-${artifactWrites}`) throw new Error(boundary);
+        }
+        await proofPublicationOperations.writeExclusiveSynced(directory, leafName, bytes);
+      },
+      moveDirectory: async (source: string, destination: string) => {
+        if (boundary === "move") throw new Error(boundary);
+        await proofPublicationOperations.moveDirectory(source, destination);
+      },
+      syncDirectory: async (path: string) => {
+        if (boundary === "pending-sync" && path.includes("/pending/")) throw new Error(boundary);
+        if (boundary === "committed-sync" && path.endsWith("/committed")) throw new Error(boundary);
+        if (boundary === "parent-sync" && isOpenedRunRootPath(path)) throw new Error(boundary);
+        await proofPublicationOperations.syncDirectory(path);
+      }
+    };
+
+    const result = await publishProofPublication({ runRoot, ...candidateInput(), operations });
+    expect(result.status).toBe(expectedStatus);
+    if (result.status === "unknown") {
+      expect(result.recoveryRequired).toBe(true);
+      expect(await readdir(join(runRoot, "proof-publications", "committed"))).toHaveLength(1);
+      expect(await readFile(join(runRoot, "current-proof-publication.json"), "utf8"))
+        .toContain("publicationCandidateIdentity");
+    }
+  });
+
+  it("rejects oversized candidates, oversized commit records, and unbounded directories", async () => {
+    const largeRoot = await mkdtemp(join(tmpdir(), "np-proof-large-"));
+    const largeInput = candidateInput();
+    largeInput.evaluateProof = vi.fn(async (...args: Parameters<typeof evaluateCompiledRun>) => {
+      const proof = await evaluateCompiledRun(...args);
+      proof.verdict.summary = "x".repeat(4 * 1024 * 1024 + 1);
+      return proof;
+    });
+    await expect(publishProofPublication({ runRoot: largeRoot, ...largeInput }))
+      .resolves.toMatchObject({ status: "not_published", reason: "publication_limit_exceeded" });
+
+    const recordRoot = await mkdtemp(join(tmpdir(), "np-proof-record-large-"));
+    await writeFile(
+      join(recordRoot, "current-proof-publication.json"),
+      "x".repeat(16 * 1024 + 1)
+    );
+    await expect(inspectProofPublication({ runRoot: recordRoot, runId: task.taskId }))
+      .resolves.toMatchObject({ status: "invalid" });
+
+    const boundedRoot = await mkdtemp(join(tmpdir(), "np-proof-directory-limit-"));
+    const pendingRoot = join(boundedRoot, "proof-publications", "pending");
+    await mkdir(pendingRoot, { recursive: true });
+    await Promise.all(Array.from({ length: 129 }, (_, index) =>
+      mkdir(join(pendingRoot, String(index).padStart(3, "0")))
+    ));
+    await expect(publishProofPublication({ runRoot: boundedRoot, ...candidateInput() }))
+      .resolves.toMatchObject({ status: "not_published", reason: "publication_preflight_failed" });
+  });
+
+  it("rejects a new committed directory at exact capacity without staging content", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-directory-capacity-"));
+    const audited = await constructAuditedProofPublicationCandidate(candidateInput());
+    if (audited.status !== "ready") throw new Error("expected audited candidate");
+    const pendingRoot = join(runRoot, "proof-publications", "pending");
+    const committedRoot = join(runRoot, "proof-publications", "committed");
+    await mkdir(pendingRoot, { recursive: true });
+    await mkdir(committedRoot, { recursive: true });
+    const names = Array.from({ length: PROOF_PUBLICATION_LIMITS.maximumPublicationDirectories }, (_, index) =>
+      index.toString(16).padStart(64, "0")
+    ).filter((name) => name !== audited.candidate.publicationCandidateIdentity);
+    while (names.length < PROOF_PUBLICATION_LIMITS.maximumPublicationDirectories) {
+      names.push("f".repeat(63) + names.length.toString(16).at(-1));
+    }
+    await Promise.all(names.map((name) => mkdir(join(committedRoot, name))));
+
+    await expect(publishProofPublication({ runRoot, ...candidateInput() }))
+      .resolves.toMatchObject({ status: "not_published", reason: "publication_limit_exceeded" });
+    expect(await readdir(committedRoot)).toHaveLength(PROOF_PUBLICATION_LIMITS.maximumPublicationDirectories);
+    expect(await readdir(pendingRoot)).toEqual([]);
+  });
+
+  it("reuses exact committed content when the directory is at capacity", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-capacity-reuse-"));
+    const first = await publishProofPublication({ runRoot, ...candidateInput() });
+    if (first.status !== "published") throw new Error("expected publication");
+    await unlink(join(runRoot, "current-proof-publication.json"));
+    const committedRoot = join(runRoot, "proof-publications", "committed");
+    const existing = new Set(await readdir(committedRoot));
+    for (let index = 0; existing.size < PROOF_PUBLICATION_LIMITS.maximumPublicationDirectories; index += 1) {
+      const name = index.toString(16).padStart(64, "0");
+      if (existing.has(name)) continue;
+      await mkdir(join(committedRoot, name));
+      existing.add(name);
+    }
+
+    await expect(publishProofPublication({ runRoot, ...candidateInput() }))
+      .resolves.toMatchObject({ status: "published", reused: true });
+    expect(await readdir(committedRoot)).toHaveLength(PROOF_PUBLICATION_LIMITS.maximumPublicationDirectories);
+  });
+
+  it("does not exceed committed capacity when two different candidates race for one slot", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-capacity-race-"));
+    const pendingRoot = join(runRoot, "proof-publications", "pending");
+    const committedRoot = join(runRoot, "proof-publications", "committed");
+    await mkdir(pendingRoot, { recursive: true });
+    await mkdir(committedRoot, { recursive: true });
+    await Promise.all(Array.from(
+      { length: PROOF_PUBLICATION_LIMITS.maximumPublicationDirectories - 1 },
+      (_, index) => mkdir(join(committedRoot, index.toString(16).padStart(64, "0")))
+    ));
+    let arrived = 0;
+    let releaseBarrier: (() => void) | undefined;
+    const barrier = new Promise<void>((resolve) => { releaseBarrier = resolve; });
+    const operations = {
+      ...proofPublicationOperations,
+      moveDirectory: async (source: string, destination: string) => {
+        arrived += 1;
+        if (arrived === 2) releaseBarrier?.();
+        await Promise.race([
+          barrier,
+          new Promise<void>((resolve) => setTimeout(resolve, 100))
+        ]);
+        await proofPublicationOperations.moveDirectory(source, destination);
+      }
+    };
+
+    await Promise.all([
+      publishProofPublication({ runRoot, ...candidateInput("a"), operations }),
+      publishProofPublication({ runRoot, ...candidateInput("b"), operations })
+    ]);
+    expect(await readdir(committedRoot)).toHaveLength(PROOF_PUBLICATION_LIMITS.maximumPublicationDirectories);
+    expect(await readdir(pendingRoot)).toHaveLength(1);
+  });
+});

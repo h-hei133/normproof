@@ -90,7 +90,8 @@ describe("current implementation documentation lock", () => {
     expect(plan).toContain("Automatic bounded repair advancement is implemented");
     expect(plan).toContain("/np intake completion <claim-file>");
     expect(plan).toContain("compact Supervisor capability line includes bounded durable non-proof admission plus read-only in-memory proof evaluation and ledger preview");
-    expect(plan).toContain("Durable verdict, durable ledger, durable `FinalProofSummary` publication, enforcement, and the stable public entry remain outside it");
+    expect(plan).toContain("proof-owned candidate and atomic store have no Supervisor command authority");
+    expect(plan).toContain("Supervisor publication control, recovery integration, enforcement, and the stable public entry remain outside it");
     expect(plan).toContain("grants no proof authority");
     expect(plan).toContain("capture operation time internally");
     expect(plan).toContain("Busy requires a proven different-token active holder");

@@ -8,10 +8,10 @@ import {
 } from "../v2/common.js";
 import { validateFinalProofSummary } from "../v2/agent-protocol/validators.js";
 import { deepFreeze } from "../../utils/deep-freeze.js";
+import { compareUnicodeCodeUnits } from "../../utils/canonical-json.js";
 import type { ProofObligationLedger } from "../base/interface-contracts.js";
 import type { Verdict } from "../base/types.js";
 import type {
-  CanonicalProofEncoding,
   ProofArtifactCandidate,
   ProofPublicationArtifactPath,
   ProofPublicationCandidate,
@@ -42,7 +42,6 @@ const CANDIDATE_KEYS = new Set([
 ]);
 const ARTIFACTS_KEYS = new Set(["verdict", "ledger", "finalProofSummary"]);
 const ARTIFACT_KEYS = new Set(["path", "bytes", "sha256", "byteSize"]);
-const ENCODING_KEYS = new Set(["bytes", "sha256", "byteSize"]);
 const MAX_ISSUE_COUNT = 32;
 
 function requireSha256(value: unknown, label: string): string {
@@ -55,16 +54,6 @@ function requireByteSize(value: unknown, label: string): number {
   const size = requireInt(value, label);
   if (size < 0) throw new Error(`${label} must be a non-negative integer`);
   return size;
-}
-
-function validateEncoding(data: unknown, label: string): CanonicalProofEncoding {
-  const obj = requireObj(data, label);
-  rejectUnknown(obj, ENCODING_KEYS, label);
-  return {
-    bytes: requireStr(obj.bytes, `${label}.bytes`),
-    sha256: requireSha256(obj.sha256, `${label}.sha256`),
-    byteSize: requireByteSize(obj.byteSize, `${label}.byteSize`)
-  };
 }
 
 function validateArtifact(
@@ -118,8 +107,9 @@ function validateCandidate(data: unknown): ProofPublicationCandidate {
         "ledger.json",
         "ProofPublicationCandidate.artifacts.ledger"
       ),
-      finalProofSummary: validateEncoding(
+      finalProofSummary: validateArtifact(
         artifacts.finalProofSummary,
+        "final-proof-summary.json",
         "ProofPublicationCandidate.artifacts.finalProofSummary"
       )
     }
@@ -137,7 +127,7 @@ function validateIssueIds(value: unknown): readonly string[] {
   if (new Set(issueIds).size !== issueIds.length) {
     throw new Error("ProofPublicationCandidateResult.issueIds must contain unique items");
   }
-  return issueIds.sort((left, right) => left.localeCompare(right));
+  return issueIds.sort(compareUnicodeCodeUnits);
 }
 
 export function validateProofPublicationCandidateResult(
