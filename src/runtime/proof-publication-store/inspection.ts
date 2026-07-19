@@ -375,3 +375,195 @@ export async function inspectRequestedCommittedPublication(input: {
     return "invalid";
   }
 }
+
+export type PublicationLifecycleState =
+  | Readonly<{ status: "clean" }>
+  | Readonly<{ status: "valid"; publication: CurrentProofPublication }>
+  | Readonly<{
+      status: "recoverable";
+      kind: "mutation" | "pending" | "committed";
+      candidateIdentity: string;
+      directoryRelative: string;
+    }>
+  | Readonly<{ status: "unresolved"; reason: string }>
+  | Readonly<{ status: "invalid"; reason: string }>;
+
+/**
+ * Store-owned anchored observation of current authority and residual publication state.
+ * Supervisor projection and recovery must use this instead of ordinary directory reads.
+ */
+export async function inspectPublicationLifecycleState(input: {
+  runRoot: string;
+  runId: string;
+  operations?: ProofPublicationOperations;
+}): Promise<PublicationLifecycleState> {
+  const operations = input.operations ?? proofPublicationOperations;
+  let root;
+  try {
+    root = await operations.openRoot(input.runRoot);
+  } catch (error) {
+    if (isMissingPath(error)) return deepFreeze({ status: "clean" });
+    return deepFreeze({ status: "invalid", reason: "run_root_invalid" });
+  }
+  try {
+    const current = await inspectProofPublication({
+      runRoot: root.path,
+      runId: input.runId,
+      operations,
+      alreadyAnchored: true
+    });
+    try {
+      const currentRoot = await operations.stat(input.runRoot);
+      if (!currentRoot.isDirectory()
+          || currentRoot.isSymbolicLink()
+          || currentRoot.dev !== root.device
+          || currentRoot.ino !== root.inode) {
+        return deepFreeze({ status: "invalid", reason: "run_root_identity_changed" });
+      }
+    } catch {
+      return deepFreeze({ status: "invalid", reason: "run_root_identity_changed" });
+    }
+    if (current.status === "valid") {
+      return deepFreeze({ status: "valid", publication: current.publication });
+    }
+    if (current.status === "invalid") {
+      return deepFreeze({ status: "invalid", reason: current.reason });
+    }
+    // no current record — inspect residuals under the anchored root
+    const paths = proofPublicationPaths(root.path);
+    try {
+      const mutationPresence = await operations.stat(paths.mutation);
+      if (mutationPresence.isDirectory() && !mutationPresence.isSymbolicLink()) {
+        try {
+          const listing = await operations.list(
+            paths.mutation,
+            PROOF_PUBLICATION_LIMITS.maximumPendingEntries
+          );
+          if (listing.exceeded) {
+            return deepFreeze({ status: "unresolved", reason: "mutation_listing_unbounded" });
+          }
+          const expected = ["final-proof-summary.json", "ledger.json", "verdict.json"];
+          const entries = listing.entries.slice().sort(compareUnicodeCodeUnits);
+          if (JSON.stringify(entries) === JSON.stringify(expected)) {
+            return deepFreeze({
+              status: "recoverable",
+              kind: "mutation",
+              candidateIdentity: ".publication-mutation",
+              directoryRelative: "proof-publications/pending/.publication-mutation"
+            });
+          }
+          return deepFreeze({ status: "unresolved", reason: "mutation_entries_invalid" });
+        } catch {
+          return deepFreeze({ status: "unresolved", reason: "mutation_unreadable" });
+        }
+      }
+      if (!mutationPresence.isDirectory() || mutationPresence.isSymbolicLink()) {
+        return deepFreeze({ status: "unresolved", reason: "mutation_not_directory" });
+      }
+    } catch (error) {
+      if (!isMissingPath(error)) {
+        return deepFreeze({ status: "unresolved", reason: "mutation_stat_failed" });
+      }
+    }
+
+    // pending candidate directories
+    try {
+      const pendingListing = await operations.list(
+        paths.pendingRoot,
+        PROOF_PUBLICATION_LIMITS.maximumPublicationDirectories
+      );
+      if (pendingListing.exceeded) {
+        return deepFreeze({ status: "unresolved", reason: "pending_listing_unbounded" });
+      }
+      for (const name of pendingListing.entries) {
+        if (name === ".publication-mutation") continue;
+        if (!/^[a-f0-9]{64}$/u.test(name)) {
+          return deepFreeze({ status: "unresolved", reason: "pending_name_invalid" });
+        }
+        try {
+          const directory = resolveContainedRecordPath(paths.pendingRoot, name);
+          await inspectCanonicalCandidateDirectory({
+            runRoot: root.path,
+            directory,
+            publicationInputIdentity: "0".repeat(64),
+            operations
+          });
+          // inspect rebuilds identity from content; treat complete exact dir as recoverable
+          return deepFreeze({
+            status: "recoverable",
+            kind: "pending",
+            candidateIdentity: name,
+            directoryRelative: `proof-publications/pending/${name}`
+          });
+        } catch {
+          // empty pending dirs are ignored as non-residual capacity fillers;
+          // partial/malformed are unresolved
+          try {
+            const listing = await operations.list(
+              resolveContainedRecordPath(paths.pendingRoot, name),
+              PROOF_PUBLICATION_LIMITS.maximumPendingEntries
+            );
+            if (listing.entries.length === 0) continue;
+            return deepFreeze({ status: "unresolved", reason: "pending_incomplete" });
+          } catch {
+            return deepFreeze({ status: "unresolved", reason: "pending_unreadable" });
+          }
+        }
+      }
+    } catch (error) {
+      if (!isMissingPath(error)) {
+        return deepFreeze({ status: "unresolved", reason: "pending_root_unreadable" });
+      }
+    }
+
+    // committed without current record
+    try {
+      const committedListing = await operations.list(
+        paths.committedRoot,
+        PROOF_PUBLICATION_LIMITS.maximumPublicationDirectories
+      );
+      if (committedListing.exceeded) {
+        return deepFreeze({ status: "unresolved", reason: "committed_listing_unbounded" });
+      }
+      for (const name of committedListing.entries) {
+        if (!/^[a-f0-9]{64}$/u.test(name)) {
+          return deepFreeze({ status: "unresolved", reason: "committed_name_invalid" });
+        }
+        try {
+          const directory = resolveContainedRecordPath(paths.committedRoot, name);
+          await inspectCanonicalCandidateDirectory({
+            runRoot: root.path,
+            directory,
+            publicationInputIdentity: "0".repeat(64),
+            operations
+          });
+          return deepFreeze({
+            status: "recoverable",
+            kind: "committed",
+            candidateIdentity: name,
+            directoryRelative: `proof-publications/committed/${name}`
+          });
+        } catch {
+          try {
+            const listing = await operations.list(
+              resolveContainedRecordPath(paths.committedRoot, name),
+              PROOF_PUBLICATION_LIMITS.maximumCommittedEntries
+            );
+            if (listing.entries.length === 0) continue;
+            return deepFreeze({ status: "unresolved", reason: "committed_incomplete" });
+          } catch {
+            return deepFreeze({ status: "unresolved", reason: "committed_unreadable" });
+          }
+        }
+      }
+    } catch (error) {
+      if (!isMissingPath(error)) {
+        return deepFreeze({ status: "unresolved", reason: "committed_root_unreadable" });
+      }
+    }
+
+    return deepFreeze({ status: "clean" });
+  } finally {
+    await root.close().catch(() => undefined);
+  }
+}

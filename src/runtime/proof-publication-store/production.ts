@@ -1,18 +1,18 @@
-import type { EvidenceContentReader } from "../../contracts/base/types.js";
 import type { ProofPublicationStoreResult } from "../../contracts/proof-publication-store/index.js";
-import type { TaskManifest } from "../../manifest/task-manifest.js";
-import type { CompiledObligationDocument } from "../../engine/proof/compiled-obligations.js";
-import type { RunInputs } from "../../contracts/base/types.js";
 import { buildProofLedger } from "../../core/proof-ledger.js";
 import { evaluateCompiledRun } from "../../engine/proof/norm-engine.js";
-import type { PublicationInputIdentityFields } from "../../core/proof-publication-candidate/index.js";
 import { publishProofPublication } from "./store.js";
+import type { PublicationInputIdentityFields } from "../../core/proof-publication-candidate/index.js";
+import type { EvidenceContentReader, RunInputs } from "../../contracts/base/types.js";
+import type { CompiledObligationDocument } from "../../engine/proof/compiled-obligations.js";
+import type { TaskManifest } from "../../manifest/task-manifest.js";
 
 /**
- * Production publication entry.
- * Fixes shared Proof Kernel, ledger builder, and refuses caller FS ops / candidates.
- * Supervisor and other production callers must use only this surface.
+ * Module-private seal: only this module may construct production publication authority.
+ * Matching plain objects cannot recreate the seal.
  */
+const PRODUCTION_PUBLICATION_SEAL = Symbol("normproof.production_publication_seal");
+
 export type FinalPublicationAuthorization = (
   input: Readonly<{
     publicationInputIdentity: string;
@@ -20,35 +20,77 @@ export type FinalPublicationAuthorization = (
   }>
 ) => Promise<"authorized" | "stale" | "blocked">;
 
-export type SealedProofPublicationInput = Readonly<{
-  runRoot: string;
+/** Internal captured proof inputs — not constructible as production authority without the seal. */
+export type CapturedPublicationInputs = Readonly<{
+  [PRODUCTION_PUBLICATION_SEAL]: typeof PRODUCTION_PUBLICATION_SEAL;
   identityFields: PublicationInputIdentityFields;
   runInputs: RunInputs;
   compiledObligations: CompiledObligationDocument;
   task: TaskManifest;
   reader: EvidenceContentReader;
   finalCheckpoint: Readonly<{ checkpointId: string; createdAt: string }>;
-  evaluateOptions?: Parameters<typeof evaluateCompiledRun>[4];
-  /** Final freshness/ownership confirmation immediately before commit-point creation. */
-  confirmBeforeCommit?: FinalPublicationAuthorization;
+  confirmBeforeCommit: FinalPublicationAuthorization;
 }>;
 
-export async function publishSealedProofPublication(
-  input: SealedProofPublicationInput
-): Promise<ProofPublicationStoreResult> {
-  return publishProofPublication({
-    runRoot: input.runRoot,
+/**
+ * Seal captured Supervisor-owned inputs for the production publication path.
+ * Final authorization is mandatory and bound by the capturer.
+ */
+export function sealCapturedPublicationInputs(input: {
+  identityFields: PublicationInputIdentityFields;
+  runInputs: RunInputs;
+  compiledObligations: CompiledObligationDocument;
+  task: TaskManifest;
+  reader: EvidenceContentReader;
+  finalCheckpoint: Readonly<{ checkpointId: string; createdAt: string }>;
+  confirmBeforeCommit: FinalPublicationAuthorization;
+}): CapturedPublicationInputs {
+  return Object.freeze({
+    [PRODUCTION_PUBLICATION_SEAL]: PRODUCTION_PUBLICATION_SEAL,
     identityFields: input.identityFields,
     runInputs: input.runInputs,
     compiledObligations: input.compiledObligations,
     task: input.task,
     reader: input.reader,
     finalCheckpoint: input.finalCheckpoint,
+    confirmBeforeCommit: input.confirmBeforeCommit
+  });
+}
+
+function isSealed(input: unknown): input is CapturedPublicationInputs {
+  return typeof input === "object"
+    && input !== null
+    && (input as { [PRODUCTION_PUBLICATION_SEAL]?: unknown })[PRODUCTION_PUBLICATION_SEAL]
+      === PRODUCTION_PUBLICATION_SEAL
+    && typeof (input as CapturedPublicationInputs).confirmBeforeCommit === "function";
+}
+
+/**
+ * Production publication entry.
+ * Accepts only seal-bearing captured inputs; fixes Proof Kernel and ledger builder;
+ * requires mandatory final authorization. No FS ops or candidate injection.
+ */
+export async function publishSealedProofPublication(input: {
+  runRoot: string;
+  captured: CapturedPublicationInputs;
+}): Promise<ProofPublicationStoreResult> {
+  if (!isSealed(input.captured)) {
+    return Object.freeze({
+      status: "not_published" as const,
+      reason: "publication_authority_unsealed",
+      recoveryRequired: false as const
+    });
+  }
+  return publishProofPublication({
+    runRoot: input.runRoot,
+    identityFields: input.captured.identityFields,
+    runInputs: input.captured.runInputs,
+    compiledObligations: input.captured.compiledObligations,
+    task: input.captured.task,
+    reader: input.captured.reader,
+    finalCheckpoint: input.captured.finalCheckpoint,
     evaluateProof: evaluateCompiledRun,
     buildLedger: buildProofLedger,
-    ...(input.evaluateOptions === undefined ? {} : { evaluateOptions: input.evaluateOptions }),
-    ...(input.confirmBeforeCommit === undefined
-      ? {}
-      : { confirmBeforeCommit: input.confirmBeforeCommit })
+    confirmBeforeCommit: input.captured.confirmBeforeCommit
   });
 }

@@ -422,7 +422,7 @@ async function publishProofPublicationAtOpenedRoot(
       }
     }
     try {
-      await operations.moveDirectory(pendingPath, paths.mutation);
+      await operations.promoteDirectoryNoReplace(pendingPath, paths.mutation);
       await operations.syncDirectory(paths.pendingRoot);
     } catch {
       const inspection = await inspectProofPublication({
@@ -521,12 +521,14 @@ async function publishProofPublicationAtOpenedRoot(
 
   try {
     await assertPhysicalPathContained(input.runRoot, paths.current);
-    await operations.writeExclusiveSynced(
+    // Stage: exclusive create + exact-byte write (no sync yet).
+    await operations.writeExclusive(
       input.runRoot,
       "current-proof-publication.json",
       Buffer.from(recordEncoding.bytes, "utf8")
     );
   } catch {
+    // Failure before durable file sync: classify from inspection only.
     return classifyCurrent({
       runRoot: input.runRoot,
       runId: input.runInputs.runId,
@@ -537,13 +539,37 @@ async function publishProofPublicationAtOpenedRoot(
     });
   }
   try {
+    // Stage: commit record file sync — readable bytes without this remain unknown.
+    await operations.syncFile(paths.current);
+  } catch {
+    await inspectProofPublication({
+      runRoot: input.runRoot,
+      runId: input.runInputs.runId,
+      operations,
+      alreadyAnchored: true
+    });
+    return unknown("commit_file_sync_unconfirmed");
+  }
+  try {
+    const readBack = await operations.read(
+      paths.current,
+      PROOF_PUBLICATION_LIMITS.maximumCommitRecordBytes
+    );
+    if (!readBack.equals(Buffer.from(recordEncoding.bytes, "utf8"))) {
+      return unknown("commit_readback_mismatch");
+    }
+  } catch {
+    return unknown("commit_readback_unconfirmed");
+  }
+  try {
     await operations.syncDirectory(input.runRoot);
   } catch {
     await inspectProofPublication({
       runRoot: input.runRoot,
       runId: input.runInputs.runId,
-      operations
-    , alreadyAnchored: true });
+      operations,
+      alreadyAnchored: true
+    });
     return unknown("commit_parent_sync_unconfirmed");
   }
   return classifyCurrent({

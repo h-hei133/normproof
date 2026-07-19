@@ -153,12 +153,13 @@ describe("controlled supervisor shutdown", () => {
     expect(f.controller.pendingTimerCount()).toBe(0);
   });
 
-  it("confirms forced settlement when the child process is definitely absent", async () => {
+  it("exits immediately without signals when the child is already absent", async () => {
     const f = controllerFixture({ childDefinitelyAbsent: () => true });
     await expect(f.controller.request("exit")).resolves.toMatchObject({
-      kind: "forced",
-      signal: "SIGKILL"
+      kind: "normal",
+      signal: null
     });
+    expect(f.signals).toEqual([]);
     expect(f.controller.pendingTimerCount()).toBe(0);
   });
 
@@ -174,7 +175,7 @@ describe("controlled supervisor shutdown", () => {
   it("does not confirm termination when the forced signal call fails", async () => {
     const f = controllerFixture({
       onSignal: (signal) => signal !== "SIGKILL",
-      childDefinitelyAbsent: () => true
+      childDefinitelyAbsent: () => false
     });
     await expect(f.controller.request("exit")).resolves.toMatchObject({
       kind: "termination_unconfirmed",

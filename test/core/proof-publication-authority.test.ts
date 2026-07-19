@@ -16,9 +16,13 @@ describe("proof publication production authority", () => {
     expect(production).toContain("evaluateCompiledRun");
     expect(production).toContain("buildProofLedger");
     expect(production).not.toContain("operations?");
+    expect(production).toContain("PRODUCTION_PUBLICATION_SEAL");
+    expect(production).toContain("sealCapturedPublicationInputs");
     expect(supervisorExec).toContain("publishSealedProofPublication");
+    expect(supervisorExec).toContain("sealCapturedPublicationInputs");
     expect(supervisorExec).not.toContain("evaluateProof:");
     expect(supervisorExec).not.toContain("proofPublicationOperations");
+    expect(supervisorExec).not.toContain("from \"node:fs/promises\"");
     expect(sealedInputs).not.toContain("evaluateProof");
     expect(sealedInputs).not.toContain("buildLedger");
   });

@@ -302,7 +302,13 @@ describe("proof publication store", () => {
       ...candidateInput(),
       operations: {
         ...proofPublicationOperations,
-        moveDirectory: async () => { throw new Error("stop before committed rename"); }
+        promoteDirectoryNoReplace: async (source: string, destination: string) => {
+          // Leave a complete pending candidate without mutation acquisition.
+          if (destination.includes(".publication-mutation")) {
+            throw new Error("stop before mutation acquisition");
+          }
+          await proofPublicationOperations.promoteDirectoryNoReplace(source, destination);
+        }
       }
     });
     expect(interrupted.status).toBe("not_published");
@@ -550,8 +556,8 @@ describe("proof publication store", () => {
     const afterRoot = await mkdtemp(join(tmpdir(), "np-proof-commit-after-"));
     const afterOperations = {
       ...proofPublicationOperations,
-      writeExclusiveSynced: async (directory: string, leafName: string, bytes: Buffer) => {
-        await proofPublicationOperations.writeExclusiveSynced(directory, leafName, bytes);
+      writeExclusive: async (directory: string, leafName: string, bytes: Buffer) => {
+        await proofPublicationOperations.writeExclusive(directory, leafName, bytes);
         if (leafName === "current-proof-publication.json") throw new Error("after commit write");
       }
     };
@@ -564,9 +570,9 @@ describe("proof publication store", () => {
     const beforeRoot = await mkdtemp(join(tmpdir(), "np-proof-commit-before-"));
     const beforeOperations = {
       ...proofPublicationOperations,
-      writeExclusiveSynced: async (directory: string, leafName: string, bytes: Buffer) => {
+      writeExclusive: async (directory: string, leafName: string, bytes: Buffer) => {
         if (leafName === "current-proof-publication.json") throw new Error("before commit write");
-        await proofPublicationOperations.writeExclusiveSynced(directory, leafName, bytes);
+        await proofPublicationOperations.writeExclusive(directory, leafName, bytes);
       }
     };
     await expect(publishProofPublication({
@@ -596,7 +602,7 @@ describe("proof publication store", () => {
       ...proofPublicationOperations,
       promoteDirectoryNoReplace: async (source: string, destination: string) => {
         await proofPublicationOperations.promoteDirectoryNoReplace(source, destination);
-        throw new Error("after rename");
+        if (destination.includes("/committed/")) throw new Error("after rename");
       }
     };
     await expect(publishProofPublication({
@@ -608,7 +614,10 @@ describe("proof publication store", () => {
     const beforeRenameRoot = await mkdtemp(join(tmpdir(), "np-proof-rename-before-"));
     const beforeRename = {
       ...proofPublicationOperations,
-      moveDirectory: async () => { throw new Error("before rename"); }
+      promoteDirectoryNoReplace: async (source: string, destination: string) => {
+        if (destination.includes("/committed/")) throw new Error("before rename");
+        await proofPublicationOperations.promoteDirectoryNoReplace(source, destination);
+      }
     };
     await expect(publishProofPublication({
       runRoot: beforeRenameRoot,
@@ -635,8 +644,8 @@ describe("proof publication store", () => {
     const afterGuardRoot = await mkdtemp(join(tmpdir(), "np-proof-guard-after-"));
     const afterGuard = {
       ...proofPublicationOperations,
-      moveDirectory: async (source: string, destination: string) => {
-        await proofPublicationOperations.moveDirectory(source, destination);
+      promoteDirectoryNoReplace: async (source: string, destination: string) => {
+        await proofPublicationOperations.promoteDirectoryNoReplace(source, destination);
         if (destination.endsWith("/.publication-mutation")) {
           throw new Error("after mutation serialization");
         }
@@ -781,6 +790,10 @@ describe("proof publication store", () => {
     const events: string[] = [];
     const operations = {
       ...proofPublicationOperations,
+      writeExclusive: async (directory: string, leafName: string, bytes: Buffer) => {
+        events.push(`write:${leafName}`);
+        await proofPublicationOperations.writeExclusive(directory, leafName, bytes);
+      },
       writeExclusiveSynced: async (directory: string, leafName: string, bytes: Buffer) => {
         events.push(`write:${leafName}`);
         await proofPublicationOperations.writeExclusiveSynced(directory, leafName, bytes);
@@ -792,7 +805,9 @@ describe("proof publication store", () => {
         await proofPublicationOperations.moveDirectory(source, destination);
       },
       promoteDirectoryNoReplace: async (source: string, destination: string) => {
-        events.push("promote:committed");
+        events.push(destination.includes(".publication-mutation")
+          ? "promote:mutation"
+          : "promote:committed");
         await proofPublicationOperations.promoteDirectoryNoReplace(source, destination);
       },
       syncFile: async (path: string) => {
@@ -822,10 +837,11 @@ describe("proof publication store", () => {
       "write:current-proof-publication.json"
     ]);
     expect(events.indexOf("write:verdict.json")).toBeLessThan(events.indexOf("promote:committed"));
-    expect(events.indexOf("move:mutation")).toBeLessThan(events.indexOf("promote:committed"));
+    expect(events.indexOf("promote:mutation")).toBeLessThan(events.indexOf("promote:committed"));
     expect(events.indexOf("promote:committed")).toBeLessThan(events.indexOf("write:current-proof-publication.json"));
     expect(events.indexOf("write:current-proof-publication.json"))
       .toBeLessThan(events.lastIndexOf("sync:run-root"));
+    expect(events).toContain("promote:mutation");
     expect(events).toContain("promote:committed");
     expect(events).toContain("sync:run-root");
     expect(events.some((e) => e.startsWith("sync-file:"))).toBe(true);
@@ -845,6 +861,15 @@ describe("proof publication store", () => {
     let artifactWrites = 0;
     const operations = {
       ...proofPublicationOperations,
+      writeExclusive: async (directory: string, leafName: string, bytes: Buffer) => {
+        if (leafName === "current-proof-publication.json") {
+          if (boundary === "commit-write") throw new Error(boundary);
+        } else {
+          artifactWrites += 1;
+          if (boundary === `artifact-${artifactWrites}`) throw new Error(boundary);
+        }
+        await proofPublicationOperations.writeExclusive(directory, leafName, bytes);
+      },
       writeExclusiveSynced: async (directory: string, leafName: string, bytes: Buffer) => {
         if (leafName === "current-proof-publication.json") {
           if (boundary === "commit-write") throw new Error(boundary);
@@ -857,6 +882,12 @@ describe("proof publication store", () => {
       moveDirectory: async (source: string, destination: string) => {
         if (boundary === "move") throw new Error(boundary);
         await proofPublicationOperations.moveDirectory(source, destination);
+      },
+      promoteDirectoryNoReplace: async (source: string, destination: string) => {
+        if (boundary === "move" && destination.includes(".publication-mutation")) {
+          throw new Error(boundary);
+        }
+        await proofPublicationOperations.promoteDirectoryNoReplace(source, destination);
       },
       syncDirectory: async (path: string) => {
         if (boundary === "pending-sync" && path.includes("/pending/")) throw new Error(boundary);

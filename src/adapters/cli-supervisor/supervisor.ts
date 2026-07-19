@@ -172,6 +172,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   let activeControlOperation: Promise<void> | null = null;
   let rl: Interface | null = null;
   const childSettlement = new AbortController();
+  let publicationSettlementExpected = false;
   let controlOperationSettlementMs = DEFAULT_CONTROL_OPERATION_SETTLEMENT_MS;
 
   const removeStdinLifecycleObserver = (): void => {
@@ -282,7 +283,8 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
       }
     },
     isChildDefinitelyAbsent: () =>
-      childProcessId !== undefined && isProcessDefinitelyAbsent(childProcessId),
+      childProcessId === undefined
+      || isProcessDefinitelyAbsent(childProcessId),
     settleControlOperation: settleActiveControlOperation,
     onOutcome: (outcome) => {
       inputClosed = true;
@@ -342,8 +344,13 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   });
 
   child?.on("close", (code, signal) => {
-    inputClosed = true;
     childSettlement.abort();
+    // When publication settlement is expected, do not close the control input
+    // interface or end the attached session — only notify the shutdown controller
+    // (which ignores session settle while publication ownership is set).
+    if (!publicationSettlementExpected) {
+      inputClosed = true;
+    }
     shutdown.notifyChildExit(code, signal);
   });
 
@@ -461,11 +468,17 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
             settleControlOperation: async () => true,
             attachExitObserver: (notify) => {
               if (child === null) return () => undefined;
+              publicationSettlementExpected = true;
+              shutdown.setPublicationSettlementExpected(true);
               const onClose = (code: number | null, signal: NodeJS.Signals | null) => {
                 notify(code, signal);
               };
               child.on("close", onClose);
-              return () => { child?.off("close", onClose); };
+              return () => {
+                child?.off("close", onClose);
+                publicationSettlementExpected = false;
+                shutdown.setPublicationSettlementExpected(false);
+              };
             }
           }
         });

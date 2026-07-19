@@ -3,8 +3,11 @@ import type { RunNormContext } from "../../../runtime/run-norm-context/index.js"
 import type { TaskManifest } from "../../../manifest/task-manifest.js";
 import {
   inspectProofPublication,
+  inspectPublicationLifecycleState,
   publishSealedProofPublication,
-  type CurrentProofPublication
+  sealCapturedPublicationInputs,
+  type CurrentProofPublication,
+  type PublicationLifecycleState
 } from "../../../runtime/proof-publication-store/index.js";
 import type { ProofPublicationStoreResult } from "../../../contracts/proof-publication-store/index.js";
 import { deepFreeze } from "../../../utils/deep-freeze.js";
@@ -17,8 +20,6 @@ import {
 } from "../session-lifecycle/shutdown.js";
 import { isProcessDefinitelyAbsent } from "../session-lifecycle/lease.js";
 import { capturePublicationInputs } from "./sealed-inputs.js";
-import { readdir } from "node:fs/promises";
-import { join } from "node:path";
 import { identityFromCanonicalValue } from "../../../core/canonical-json.js";
 
 export type SupervisorPublicationProjection = Readonly<{
@@ -131,56 +132,50 @@ function pack(input: {
   });
 }
 
-async function hasUnresolvedPublicationResidual(runRoot: string): Promise<boolean> {
-  try {
-    await readdir(join(runRoot, "proof-publications", "pending", ".publication-mutation"));
-    return true;
-  } catch {
-    // continue
+function projectionFromLifecycle(
+  state: PublicationLifecycleState
+): SupervisorPublicationProjection {
+  if (state.status === "valid") {
+    return projectionFromInspection({ status: "valid", publication: state.publication });
   }
-  try {
-    const pending = await readdir(join(runRoot, "proof-publications", "pending"));
-    if (pending.length > 0) return true;
-  } catch {
-    // absent roots are fine
+  if (state.status === "clean") {
+    return projectionFromInspection({ status: "none" });
   }
-  try {
-    const committed = await readdir(join(runRoot, "proof-publications", "committed"));
-    if (committed.length > 0) return true;
-  } catch {
-    // absent
+  if (state.status === "recoverable") {
+    return deepFreeze({
+      publicationState: "recovery_required",
+      publicationCandidateIdentity: state.candidateIdentity === ".publication-mutation"
+        ? null
+        : state.candidateIdentity,
+      publicationInputIdentity: null,
+      publicationCommitRecordIdentity: null,
+      publicationVerdictStatus: null,
+      publicationRecoveryRequired: true,
+      publicationReason: `recoverable_${state.kind}`,
+      mutationsBlocked: true
+    });
   }
-  return false;
+  return deepFreeze({
+    publicationState: state.status === "invalid" ? "invalid" : "recovery_required",
+    publicationCandidateIdentity: null,
+    publicationInputIdentity: null,
+    publicationCommitRecordIdentity: null,
+    publicationVerdictStatus: null,
+    publicationRecoveryRequired: true,
+    publicationReason: state.reason,
+    mutationsBlocked: true
+  });
 }
 
 export async function refreshPublicationProjection(
   session: SupervisorSession
 ): Promise<SupervisorSession> {
   if (session.runRoot === null) return session;
-  const inspection = await inspectProofPublication({
+  const state = await inspectPublicationLifecycleState({
     runRoot: session.runRoot,
     runId: session.runId
   });
-  let projection = projectionFromInspection(inspection);
-  if (inspection.status === "none") {
-    if (await hasUnresolvedPublicationResidual(session.runRoot)) {
-      projection = deepFreeze({
-        ...projection,
-        publicationState: "recovery_required" as const,
-        publicationRecoveryRequired: true,
-        publicationReason: "publication_mutation_residual",
-        mutationsBlocked: true
-      });
-    }
-  } else if (inspection.status === "invalid") {
-    projection = deepFreeze({
-      ...projection,
-      publicationState: "recovery_required" as const,
-      publicationRecoveryRequired: true,
-      mutationsBlocked: true
-    });
-  }
-  return applyProjection(session, projection);
+  return applyProjection(session, projectionFromLifecycle(state));
 }
 
 async function settleOwnedChild(input: {
@@ -400,8 +395,7 @@ export async function executeSupervisorPublish(input: {
     });
   }
 
-  const storeOutcome = await publishSealedProofPublication({
-    runRoot: session.runRoot!,
+  const sealed = sealCapturedPublicationInputs({
     ...captured.inputs,
     confirmBeforeCommit: async ({ publicationInputIdentity, publicationCandidateIdentity }) => {
       const ownershipCommit = await confirmControlOwnership({
@@ -423,11 +417,14 @@ export async function executeSupervisorPublish(input: {
       });
       if (finalCapture.status !== "ok") return "stale";
       if (inputFingerprint(finalCapture) !== beforeFingerprint) return "stale";
-      // Candidate identity must remain bound to the captured publication input identity surface.
       void publicationCandidateIdentity;
       void publicationInputIdentity;
       return "authorized";
     }
+  });
+  const storeOutcome = await publishSealedProofPublication({
+    runRoot: session.runRoot!,
+    captured: sealed
   });
 
   const inspection = await inspectProofPublication({
@@ -589,7 +586,11 @@ export async function executeSupervisorRecoverPublication(input: {
   // Clear recovery only when absence is positively proven non-authoritative:
   // inspection none + no residual pending/mutation/committed content.
   if (published.storeStatus === "not_published" && published.inspectionStatus === "none") {
-    const residual = await hasUnresolvedPublicationResidual(session.runRoot);
+    const lifecycle = await inspectPublicationLifecycleState({
+      runRoot: session.runRoot,
+      runId: session.runId
+    });
+    const residual = lifecycle.status !== "clean";
     if (!residual) {
       const cleared = applyProjection(session, {
         publicationState: "none",

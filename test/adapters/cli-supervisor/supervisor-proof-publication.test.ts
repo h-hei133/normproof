@@ -13,7 +13,10 @@ import {
 import { settleDirectChildForPublication } from "../../../src/adapters/cli-supervisor/session-lifecycle/shutdown.js";
 import { isProcessDefinitelyAbsent } from "../../../src/adapters/cli-supervisor/session-lifecycle/lease.js";
 import { DEFAULT_CONTROL_OPERATION_SETTLEMENT_MS } from "../../../src/adapters/cli-supervisor/session-lifecycle/operation-settlement.js";
-import { publishSealedProofPublication } from "../../../src/runtime/proof-publication-store/index.js";
+import {
+  publishSealedProofPublication,
+  sealCapturedPublicationInputs
+} from "../../../src/runtime/proof-publication-store/index.js";
 import {
   proofPublicationOperations,
   publishProofPublication
@@ -81,6 +84,16 @@ function baseIdentity(suffix = "a") {
     reader: async () => ({ content: null, error: "missing" as const }),
     finalCheckpoint: { checkpointId: "checkpoint-final", createdAt }
   };
+}
+
+function sealTestPublish(runRoot: string, fields: ReturnType<typeof baseIdentity>, confirm?: () => Promise<"authorized" | "stale" | "blocked">) {
+  return publishSealedProofPublication({
+    runRoot,
+    captured: sealCapturedPublicationInputs({
+      ...fields,
+      confirmBeforeCommit: confirm ?? (async () => "authorized")
+    })
+  });
 }
 
 function control(args: string[]) {
@@ -186,10 +199,7 @@ describe("supervisor proof publication commands", () => {
 
   it("refresh projects valid publication, invalid/recovery residual, and clean absence", async () => {
     const runRoot = await mkdtemp(join(tmpdir(), "np-sup-pub-"));
-    const sealed = await publishSealedProofPublication({
-      runRoot,
-      ...baseIdentity()
-    });
+    const sealed = await sealTestPublish(runRoot, baseIdentity());
     expect(sealed.status).toBe("published");
 
     let session = createSession({
@@ -288,14 +298,7 @@ describe("supervisor proof publication commands", () => {
   it("final confirmation blocks commit when freshness changes after audit", async () => {
     const runRoot = await mkdtemp(join(tmpdir(), "np-sup-fresh-"));
     let calls = 0;
-    const result = await publishSealedProofPublication({
-      runRoot,
-      ...baseIdentity(),
-      confirmBeforeCommit: async () => {
-        calls += 1;
-        return "stale";
-      }
-    });
+    const result = await sealTestPublish(runRoot, baseIdentity(), async () => { calls += 1; return "stale"; });
     expect(calls).toBeGreaterThanOrEqual(1);
     expect(result.status).toBe("not_published");
     expect(result).toMatchObject({ reason: "final_confirmation_stale" });

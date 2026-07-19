@@ -21,9 +21,13 @@ export type ProofPublicationOperations = Readonly<{
   makeDirectory(path: string, recursive: boolean): Promise<void>;
   list(path: string, maximumEntries: number): Promise<BoundedDirectoryListing>;
   read(path: string, maximumBytes: number): Promise<Buffer>;
+  /** Exclusive create + exact-byte write without sync (durability stage separable). */
+  writeExclusive(directory: string, leafName: string, bytes: Buffer): Promise<void>;
   writeExclusiveSynced(directory: string, leafName: string, bytes: Buffer): Promise<void>;
   /** Exclusive pending → mutation rename when destination is absent. */
   moveDirectory(source: string, destination: string): Promise<void>;
+  /** Exclusive acquisition of the mutation boundary directory (fails if exists). */
+  acquireMutationDirectory(path: string): Promise<void>;
   /**
    * No-replace promotion into a committed destination:
    * exclusive destination create; never replaces existing empty or non-empty dest.
@@ -181,7 +185,7 @@ export const proofPublicationOperations: ProofPublicationOperations = Object.fre
       }
     });
   },
-  writeExclusiveSynced: async (directory, leafName, bytes) => {
+  writeExclusive: async (directory: string, leafName: string, bytes: Buffer): Promise<void> => {
     if (leafName.length === 0 || leafName === "." || leafName === ".." || leafName.includes("/") || leafName.includes("\\")) {
       throw new Error("publication leaf name is invalid");
     }
@@ -197,7 +201,6 @@ export const proofPublicationOperations: ProofPublicationOperations = Object.fre
       );
       try {
         await handle.writeFile(bytes);
-        await handle.sync();
       } finally {
         await handle.close();
       }
@@ -205,7 +208,17 @@ export const proofPublicationOperations: ProofPublicationOperations = Object.fre
       await directoryHandle.close();
     }
   },
-  moveDirectory: async (source, destination) => {
+  writeExclusiveSynced: async (directory: string, leafName: string, bytes: Buffer): Promise<void> => {
+    await proofPublicationOperations.writeExclusive(directory, leafName, bytes);
+    const path = `${directory}${directory.endsWith("/") ? "" : "/"}${leafName}`;
+    await proofPublicationOperations.syncFile(path);
+  },
+  acquireMutationDirectory: async (path: string): Promise<void> => {
+    await withOpenedParent(path, async (parent, leafName) => {
+      await mkdir(`/proc/self/fd/${parent.fd}/${leafName}`);
+    });
+  },
+    moveDirectory: async (source, destination) => {
     // Destination must be absent — refuse if any entry exists (including empty dirs).
     try {
       await lstat(destination);

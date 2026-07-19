@@ -21,7 +21,7 @@ describe("proof publication store boundaries", () => {
     ]);
 
     expect(paths).toContain('CURRENT_PROOF_PUBLICATION_PATH = "current-proof-publication.json"');
-    expect(store).toMatch(/writeExclusiveSynced\(\s*input\.runRoot,\s*"current-proof-publication\.json"/u);
+    expect(store).toMatch(/writeExclusive\(\s*input\.runRoot,\s*"current-proof-publication\.json"/u);
     expect(inspection).toContain("paths.current");
     expect(inspection).toContain("inspectCommittedDirectory");
     expect(store).not.toMatch(/writeExclusiveSynced\([^\n]*(?:verdict|ledger)[^\n]*paths\.current/iu);
@@ -38,6 +38,8 @@ describe("proof publication store boundaries", () => {
     expect(production).not.toContain("operations?");
     expect(production).not.toMatch(/evaluateProof\?:/);
     expect(production).not.toContain("ProofPublicationOperations");
+    expect(production).toContain("PRODUCTION_PUBLICATION_SEAL");
+    expect(production).toContain("confirmBeforeCommit");
   });
 
   it("seals production facade away from raw writers and injection", async () => {
@@ -49,6 +51,8 @@ describe("proof publication store boundaries", () => {
     expect(facade).not.toContain("writeExclusiveSynced");
     expect(facade).not.toContain("publishProofPublication");
     expect(facade).not.toMatch(/from "\.\/operations/);
+    expect(facade).not.toContain("alreadyAnchored");
+    expect(facade).not.toContain("SealedProofPublicationInput");
     expect(internal).toContain("proofPublicationOperations");
     expect(internal).toContain("publishProofPublication");
   });

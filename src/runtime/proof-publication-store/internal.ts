@@ -1,13 +1,15 @@
 /**
  * Internal test-only injection surface. Not part of the production facade.
- * Do not import from Supervisor adapters.
+ * Do not import from Supervisor production modules.
  */
 export {
   inspectProofPublication,
+  inspectPublicationLifecycleState,
   inspectPublicationInputOrphans,
   inspectRequestedCommittedPublication,
   hasPublicationInputConflict,
   type CurrentProofPublication,
+  type PublicationLifecycleState,
   type PublicationOrphanInspection
 } from "./inspection.js";
 export {
@@ -21,7 +23,9 @@ export {
 export { publishProofPublication } from "./store.js";
 export {
   publishSealedProofPublication,
-  type SealedProofPublicationInput
+  sealCapturedPublicationInputs,
+  type CapturedPublicationInputs,
+  type FinalPublicationAuthorization
 } from "./production.js";
 export * from "./paths.js";
 export * from "./platform.js";

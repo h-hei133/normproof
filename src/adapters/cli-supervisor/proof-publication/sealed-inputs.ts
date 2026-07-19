@@ -16,7 +16,6 @@ import {
 } from "../proof-evaluation/canonical-task.js";
 import { captureCurrentProofEvaluationState } from "../proof-evaluation/current-state.js";
 import { createRestrictedProofEvidenceReader } from "../proof-evaluation/evidence-reader.js";
-import type { SealedProofPublicationInput } from "../../../runtime/proof-publication-store/index.js";
 
 const PROCESS_EVIDENCE_IDS = new Set([
   "completion_claim",
@@ -32,8 +31,17 @@ const PROCESS_EVIDENCE_IDS = new Set([
   "proof_preview"
 ]);
 
+export type CapturedPublicationFields = Readonly<{
+  identityFields: PublicationInputIdentityFields;
+  runInputs: import("../../../contracts/base/types.js").RunInputs;
+  compiledObligations: import("../../../engine/proof/compiled-obligations.js").CompiledObligationDocument;
+  task: TaskManifest;
+  reader: EvidenceContentReader;
+  finalCheckpoint: Readonly<{ checkpointId: string; createdAt: string }>;
+}>;
+
 export type CapturePublicationInputsResult =
-  | { status: "ok"; inputs: Omit<SealedProofPublicationInput, "runRoot"> }
+  | { status: "ok"; inputs: CapturedPublicationFields }
   | { status: "failed"; reason: string };
 
 /**

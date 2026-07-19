@@ -32,6 +32,8 @@ export type ShutdownController = {
   request: (reason: ShutdownReason) => Promise<ShutdownOutcome>;
   notifyChildExit: (code: number | null, signal: NodeJS.Signals | null) => void;
   notifyChildFailure: (error: string) => void;
+  /** When true, child exit is claimed by publication settlement and must not end the session. */
+  setPublicationSettlementExpected: (expected: boolean) => void;
   dispose: () => void;
   pendingTimerCount: () => number;
 };
@@ -56,6 +58,7 @@ export function createShutdownController(input: {
   let inputClosed = false;
   let childError: string | null = null;
   let childExitObserved = false;
+  let publicationSettlementExpected = false;
   let finishPromise: Promise<void> | null = null;
   let resolveOutcome!: (value: ShutdownOutcome) => void;
   const outcomePromise = new Promise<ShutdownOutcome>((resolve) => {
@@ -134,6 +137,21 @@ export function createShutdownController(input: {
         inputClosed = true;
         input.closeInput();
       }
+      // Control-only / already-settled child: no grace, signals, or force waits.
+      if (input.isChildDefinitelyAbsent()) {
+        const operationSettled = await (input.settleControlOperation?.() ?? true);
+        if (!operationSettled) {
+          finish({
+            kind: "operation_settlement_unconfirmed",
+            exitCode: null,
+            signal: null,
+            error: "operation_settlement_unconfirmed"
+          });
+        } else {
+          finishConfirmed("normal", null, null);
+        }
+        return outcomePromise;
+      }
       if (childExitObserved) return outcomePromise;
       if ((await waitForOutcome(graceMs)) !== null) return outcomePromise;
       sendSignal("SIGTERM");
@@ -168,12 +186,17 @@ export function createShutdownController(input: {
     request,
     notifyChildExit: (code, signal) => {
       childExitObserved = true;
+      // Publication owns the exit observation; do not settle the Supervisor session.
+      if (publicationSettlementExpected) return;
       if (forced) finishConfirmed("forced", null, "SIGKILL");
       else if (signal !== null) finishConfirmed("signal", null, signal);
       else finishConfirmed("normal", code, null);
     },
     notifyChildFailure: (error) => {
       childError ??= error;
+    },
+    setPublicationSettlementExpected: (expected) => {
+      publicationSettlementExpected = expected;
     },
     dispose: () => {
       void request("dispose");
