@@ -1,5 +1,5 @@
 import { constants, type Stats } from "node:fs";
-import { lstat, mkdir, open, opendir, rename, rmdir } from "node:fs/promises";
+import { lstat, mkdir, open, opendir, rename, rmdir, unlink as removeSourceLeaf } from "node:fs/promises";
 import { basename, dirname, isAbsolute, resolve, sep } from "node:path";
 import { detectProofPublicationPlatformCapability } from "./platform.js";
 
@@ -15,13 +15,27 @@ export type ProofPublicationRootAnchor = Readonly<{
   close(): Promise<void>;
 }>;
 
+/** Staged exclusive commit-file handle: create, write, sync, read-back, close. */
+export type ExclusiveCreatedFile = Readonly<{
+  path: string;
+  writeExact(bytes: Buffer): Promise<void>;
+  sync(): Promise<void>;
+  readBack(maximumBytes: number): Promise<Buffer>;
+  close(): Promise<void>;
+}>;
+
 export type ProofPublicationOperations = Readonly<{
   openRoot(path: string): Promise<ProofPublicationRootAnchor>;
   stat(path: string): Promise<Stats>;
   makeDirectory(path: string, recursive: boolean): Promise<void>;
   list(path: string, maximumEntries: number): Promise<BoundedDirectoryListing>;
   read(path: string, maximumBytes: number): Promise<Buffer>;
-  /** Exclusive create + exact-byte write without sync (durability stage separable). */
+  /**
+   * Exclusive file creation only (O_CREAT|O_EXCL). No bytes written yet.
+   * Caller must writeExact, sync, readBack, and close distinctly.
+   */
+  createExclusiveFile(directory: string, leafName: string): Promise<ExclusiveCreatedFile>;
+  /** Exclusive create + exact-byte write without sync (artifact materialization). */
   writeExclusive(directory: string, leafName: string, bytes: Buffer): Promise<void>;
   writeExclusiveSynced(directory: string, leafName: string, bytes: Buffer): Promise<void>;
   /** Exclusive pending → mutation rename when destination is absent. */
@@ -30,7 +44,7 @@ export type ProofPublicationOperations = Readonly<{
   acquireMutationDirectory(path: string): Promise<void>;
   /**
    * No-replace promotion into a committed destination:
-   * exclusive destination create; never replaces existing empty or non-empty dest.
+   * exclusive destination create; each leaf placed with O_EXCL (never overwrites).
    */
   promoteDirectoryNoReplace(source: string, destination: string): Promise<void>;
   syncDirectory(path: string): Promise<void>;
@@ -185,8 +199,9 @@ export const proofPublicationOperations: ProofPublicationOperations = Object.fre
       }
     });
   },
-  writeExclusive: async (directory: string, leafName: string, bytes: Buffer): Promise<void> => {
-    if (leafName.length === 0 || leafName === "." || leafName === ".." || leafName.includes("/") || leafName.includes("\\")) {
+  createExclusiveFile: async (directory: string, leafName: string): Promise<ExclusiveCreatedFile> => {
+    if (leafName.length === 0 || leafName === "." || leafName === ".."
+        || leafName.includes("/") || leafName.includes("\\")) {
       throw new Error("publication leaf name is invalid");
     }
     const directoryHandle = await openOrdinaryDirectory(directory);
@@ -196,22 +211,81 @@ export const proofPublicationOperations: ProofPublicationOperations = Object.fre
       }
       const handle = await open(
         `/proc/self/fd/${directoryHandle.fd}/${leafName}`,
-        constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
+        constants.O_RDWR | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
         0o600
       );
-      try {
-        await handle.writeFile(bytes);
-      } finally {
-        await handle.close();
-      }
+      const path = `${directory}${directory.endsWith("/") ? "" : "/"}${leafName}`;
+      let closed = false;
+      return {
+        path,
+        writeExact: async (bytes: Buffer) => {
+          if (closed) throw new Error("publication exclusive file is closed");
+          await handle.truncate(0);
+          let offset = 0;
+          while (offset < bytes.byteLength) {
+            const written = await handle.write(
+              bytes,
+              offset,
+              bytes.byteLength - offset,
+              offset
+            );
+            if (written.bytesWritten === 0) {
+              throw new Error("publication exclusive write made no progress");
+            }
+            offset += written.bytesWritten;
+          }
+        },
+        sync: async () => {
+          if (closed) throw new Error("publication exclusive file is closed");
+          await handle.sync();
+        },
+        readBack: async (maximumBytes: number) => {
+          if (closed) throw new Error("publication exclusive file is closed");
+          if (!Number.isSafeInteger(maximumBytes) || maximumBytes < 0) {
+            throw new Error("publication file read limit is invalid");
+          }
+          const info = await handle.stat();
+          if (!info.isFile() || info.size > maximumBytes) {
+            throw new Error("publication file exceeds its read limit");
+          }
+          const bytes = Buffer.alloc(info.size);
+          let offset = 0;
+          while (offset < bytes.byteLength) {
+            const read = await handle.read(bytes, offset, bytes.byteLength - offset, offset);
+            if (read.bytesRead === 0) break;
+            offset += read.bytesRead;
+          }
+          if (offset !== bytes.byteLength) {
+            throw new Error("publication file changed during bounded read");
+          }
+          return bytes;
+        },
+        close: async () => {
+          if (closed) return;
+          closed = true;
+          await handle.close();
+        }
+      };
     } finally {
       await directoryHandle.close();
     }
   },
+  writeExclusive: async (directory: string, leafName: string, bytes: Buffer): Promise<void> => {
+    const created = await proofPublicationOperations.createExclusiveFile(directory, leafName);
+    try {
+      await created.writeExact(bytes);
+    } finally {
+      await created.close();
+    }
+  },
   writeExclusiveSynced: async (directory: string, leafName: string, bytes: Buffer): Promise<void> => {
-    await proofPublicationOperations.writeExclusive(directory, leafName, bytes);
-    const path = `${directory}${directory.endsWith("/") ? "" : "/"}${leafName}`;
-    await proofPublicationOperations.syncFile(path);
+    const created = await proofPublicationOperations.createExclusiveFile(directory, leafName);
+    try {
+      await created.writeExact(bytes);
+      await created.sync();
+    } finally {
+      await created.close();
+    }
   },
   acquireMutationDirectory: async (path: string): Promise<void> => {
     await withOpenedParent(path, async (parent, leafName) => {
@@ -225,8 +299,7 @@ export const proofPublicationOperations: ProofPublicationOperations = Object.fre
       throw new Error("publication destination already exists");
     } catch (error) {
       if (!(typeof error === "object" && error !== null && "code" in error
-          && ((error as { code?: unknown }).code === "ENOENT"
-            || (error as { code?: unknown }).code === "ENOTDIR"))) {
+          && (error as { code?: unknown }).code === "ENOENT")) {
         throw error;
       }
     }
@@ -255,20 +328,16 @@ export const proofPublicationOperations: ProofPublicationOperations = Object.fre
     for (const name of sourceListing.entries) {
       const from = `${source}${sep}${name}`;
       const to = `${destination}${sep}${name}`;
+      // Read source then place with O_EXCL so a competing leaf cannot be overwritten.
+      const bytes = await proofPublicationOperations.read(from, 8 * 1024 * 1024);
+      await proofPublicationOperations.writeExclusive(destination, name, bytes);
+      await proofPublicationOperations.syncFile(to);
+      // Remove the source leaf after exclusive placement (not ambiguous cleanup).
       const sourceParent = await openOrdinaryDirectory(dirname(from));
-      let destinationParent: Awaited<ReturnType<typeof openOrdinaryDirectory>> | undefined;
       try {
-        destinationParent = await openOrdinaryDirectory(dirname(to));
-        // Exclusive: destination leaf must not exist; rename of file into empty exclusive dir.
-        await rename(
-          `/proc/self/fd/${sourceParent.fd}/${basename(from)}`,
-          `/proc/self/fd/${destinationParent.fd}/${basename(to)}`
-        );
+        await removeSourceLeaf(`/proc/self/fd/${sourceParent.fd}/${basename(from)}`);
       } finally {
-        await Promise.all([
-          sourceParent.close().catch(() => undefined),
-          destinationParent?.close().catch(() => undefined)
-        ]);
+        await sourceParent.close().catch(() => undefined);
       }
     }
     await proofPublicationOperations.syncDirectory(destination);
@@ -304,15 +373,19 @@ export const proofPublicationOperations: ProofPublicationOperations = Object.fre
   }
 });
 
+/** True only for positive path absence. ENOTDIR is not absence. */
 export function isMissingPath(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error
-    && ((error as { code?: unknown }).code === "ENOENT"
-      || (error as { code?: unknown }).code === "ENOTDIR");
+    && (error as { code?: unknown }).code === "ENOENT";
+}
+
+/** Ancestor component exists but is not a directory. */
+export function isNotDirectoryPath(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error
+    && (error as { code?: unknown }).code === "ENOTDIR";
 }
 
 export function isPlatformUnsupported(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error
     && (error as { code?: unknown }).code === "PLATFORM_UNSUPPORTED";
 }
-
-// silence unused unlink import when only rmdir is used

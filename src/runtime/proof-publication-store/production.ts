@@ -1,7 +1,7 @@
 import type { ProofPublicationStoreResult } from "../../contracts/proof-publication-store/index.js";
 import { buildProofLedger } from "../../core/proof-ledger.js";
 import { evaluateCompiledRun } from "../../engine/proof/norm-engine.js";
-import { publishProofPublication } from "./store.js";
+import { confirmDurableCurrentPublication, publishProofPublication } from "./store.js";
 import type { PublicationInputIdentityFields } from "../../core/proof-publication-candidate/index.js";
 import type { EvidenceContentReader, RunInputs } from "../../contracts/base/types.js";
 import type { CompiledObligationDocument } from "../../engine/proof/compiled-obligations.js";
@@ -92,5 +92,19 @@ export async function publishSealedProofPublication(input: {
     evaluateProof: evaluateCompiledRun,
     buildLedger: buildProofLedger,
     confirmBeforeCommit: input.captured.confirmBeforeCommit
+  });
+}
+
+/**
+ * Production durability confirmation for an existing current publication.
+ * Never rewrites the commit record. Fixed store operations only.
+ */
+export async function confirmSealedCurrentPublicationDurability(input: {
+  runRoot: string;
+  runId: string;
+}): Promise<Awaited<ReturnType<typeof confirmDurableCurrentPublication>>> {
+  return confirmDurableCurrentPublication({
+    runRoot: input.runRoot,
+    runId: input.runId
   });
 }

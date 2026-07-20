@@ -40,9 +40,30 @@ describe("proof publication production authority", () => {
   it("only store write path creates the current commit point", async () => {
     const store = await readFile("src/runtime/proof-publication-store/store.ts", "utf8");
     const adapters = await readFile("src/adapters/cli-supervisor/proof-publication/execution.ts", "utf8");
-    expect(store).toContain('writeExclusiveSynced');
+    expect(store).toContain("createExclusiveFile");
     expect(store).toContain("current-proof-publication.json");
     expect(adapters).not.toContain("writeExclusiveSynced");
+    expect(adapters).not.toContain("createExclusiveFile");
     expect(adapters).not.toContain('writeFile(');
+  });
+
+  it("application accepts only Supervisor execution context and owns capture", async () => {
+    const application = await readFile(
+      "src/adapters/cli-supervisor/proof-publication/application.ts",
+      "utf8"
+    );
+    const execution = await readFile(
+      "src/adapters/cli-supervisor/proof-publication/execution.ts",
+      "utf8"
+    );
+    expect(application).toContain("capturePublicationInputs");
+    expect(application).toContain("session: SupervisorSession");
+    expect(application).not.toMatch(/fields:\s*CapturedPublicationFields/);
+    expect(application).not.toMatch(/confirmBeforeCommit:\s*FinalPublicationAuthorization/);
+    expect(execution).toContain("resolvePublicationAuthority");
+    expect(execution).not.toContain("fields:");
+    // Only application imports the sealed writer among adapters.
+    expect(execution).not.toContain("publishSealedProofPublication");
+    expect(execution).not.toContain("sealCapturedPublicationInputs");
   });
 });

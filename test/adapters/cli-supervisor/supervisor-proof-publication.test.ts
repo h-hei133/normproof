@@ -429,13 +429,16 @@ describe("supervisor proof publication commands", () => {
   });
 
   it("restricts session when store leaves residual without current authority", async () => {
-    const { runApplicationProofPublication } = await import(
-      "../../../src/adapters/cli-supervisor/proof-publication/application.js"
-    );
     const runRoot = await mkdtemp(join(tmpdir(), "np-sup-residual-restrict-"));
-    // Create readable commit without parent sync confirmation path via store fault.
+    // Create readable commit without file-sync confirmation via staged commit fault.
     const { publishProofPublication, proofPublicationOperations } = await import(
       "../../../src/runtime/proof-publication-store/internal.js"
+    );
+    const { resolvePublicationAuthority } = await import(
+      "../../../src/adapters/cli-supervisor/proof-publication/authority.js"
+    );
+    const { inspectPublicationLifecycleState } = await import(
+      "../../../src/runtime/proof-publication-store/index.js"
     );
     const result = await publishProofPublication({
       runRoot,
@@ -444,15 +447,37 @@ describe("supervisor proof publication commands", () => {
       buildLedger: buildProofLedger,
       operations: {
         ...proofPublicationOperations,
-        syncFile: async (path: string) => {
-          if (path.endsWith("current-proof-publication.json")) {
-            throw new Error("commit file sync failed");
-          }
-          await proofPublicationOperations.syncFile(path);
+        createExclusiveFile: async (directory: string, leafName: string) => {
+          const created = await proofPublicationOperations.createExclusiveFile(directory, leafName);
+          if (leafName !== "current-proof-publication.json") return created;
+          return {
+            ...created,
+            sync: async () => {
+              throw new Error("commit file sync failed");
+            }
+          };
         }
       }
     });
     expect(result.status).toBe("unknown");
+    const lifecycle = await inspectPublicationLifecycleState({
+      runRoot,
+      runId: task.taskId
+    });
+    // Unknown store outcome never projects identities even when lifecycle is readable valid.
+    const projection = resolvePublicationAuthority({
+      storeOutcome: result,
+      lifecycle,
+      phase: "post_mutation"
+    });
+    expect(projection.publicationState).toBe("recovery_required");
+    expect(projection.publicationCandidateIdentity).toBeNull();
+    expect(projection.publicationInputIdentity).toBeNull();
+    expect(projection.publicationCommitRecordIdentity).toBeNull();
+    expect(projection.publicationVerdictStatus).toBeNull();
+    expect(projection.mutationsBlocked).toBe(true);
+
+    // Recovery-restricted session refresh must not wash to valid without durability confirm.
     let session = createSession({
       sessionId: "s-residual-restrict",
       runId: task.taskId,
@@ -460,10 +485,16 @@ describe("supervisor proof publication commands", () => {
       workspaceRoot: runRoot,
       runRoot
     });
+    session = {
+      ...session,
+      publicationRecoveryRequired: true,
+      mutationsBlocked: true,
+      publicationState: "recovery_required"
+    };
     session = await refreshPublicationProjection(session);
-    // Readable residual commit or lifecycle residual must restrict mutation.
-    expect(session.mutationsBlocked || session.publicationRecoveryRequired || session.publicationState === "valid")
-      .toBe(true);
+    expect(session.publicationState).not.toBe("valid");
+    expect(session.publicationRecoveryRequired).toBe(true);
+    expect(session.publicationVerdictStatus).toBeNull();
   });
 
 });

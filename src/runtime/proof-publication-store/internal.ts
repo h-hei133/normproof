@@ -21,10 +21,14 @@ export {
   type ProofPublicationRootAnchor,
   type BoundedDirectoryListing
 } from "./operations.js";
-export { publishProofPublication } from "./store.js";
+export {
+  publishProofPublication,
+  confirmDurableCurrentPublication
+} from "./store.js";
 export {
   publishSealedProofPublication,
   sealCapturedPublicationInputs,
+  confirmSealedCurrentPublicationDurability,
   type CapturedPublicationInputs,
   type FinalPublicationAuthorization
 } from "./production.js";

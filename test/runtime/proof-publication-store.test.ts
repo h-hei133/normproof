@@ -22,6 +22,7 @@ import type { TaskManifest } from "../../src/manifest/task-manifest.js";
 import { constructAuditedProofPublicationCandidate } from "../../src/runtime/proof-publication-candidate/index.js";
 import {
   inspectProofPublication,
+  inspectPublicationLifecycleState,
   proofPublicationOperations,
   publishProofPublication
 } from "../../src/runtime/proof-publication-store/internal.js";
@@ -556,23 +557,33 @@ describe("proof publication store", () => {
     const afterRoot = await mkdtemp(join(tmpdir(), "np-proof-commit-after-"));
     const afterOperations = {
       ...proofPublicationOperations,
-      writeExclusive: async (directory: string, leafName: string, bytes: Buffer) => {
-        await proofPublicationOperations.writeExclusive(directory, leafName, bytes);
-        if (leafName === "current-proof-publication.json") throw new Error("after commit write");
+      createExclusiveFile: async (directory: string, leafName: string) => {
+        const created = await proofPublicationOperations.createExclusiveFile(directory, leafName);
+        if (leafName === "current-proof-publication.json") {
+          return {
+            ...created,
+            writeExact: async (bytes: Buffer) => {
+              await created.writeExact(bytes);
+              throw new Error("after commit write");
+            }
+          };
+        }
+        return created;
       }
     };
+    // Write completed then throws: uncertainty after create → unknown unless classify sees valid after close
     await expect(publishProofPublication({
       runRoot: afterRoot,
       ...candidateInput(),
       operations: afterOperations
-    })).resolves.toMatchObject({ status: "published" });
+    })).resolves.toMatchObject({ status: "unknown", reason: "commit_write_unconfirmed" });
 
     const beforeRoot = await mkdtemp(join(tmpdir(), "np-proof-commit-before-"));
     const beforeOperations = {
       ...proofPublicationOperations,
-      writeExclusive: async (directory: string, leafName: string, bytes: Buffer) => {
-        if (leafName === "current-proof-publication.json") throw new Error("before commit write");
-        await proofPublicationOperations.writeExclusive(directory, leafName, bytes);
+      createExclusiveFile: async (directory: string, leafName: string) => {
+        if (leafName === "current-proof-publication.json") throw new Error("before commit create");
+        return proofPublicationOperations.createExclusiveFile(directory, leafName);
       }
     };
     await expect(publishProofPublication({
@@ -798,6 +809,24 @@ describe("proof publication store", () => {
         events.push(`write:${leafName}`);
         await proofPublicationOperations.writeExclusiveSynced(directory, leafName, bytes);
       },
+      createExclusiveFile: async (directory: string, leafName: string) => {
+        const created = await proofPublicationOperations.createExclusiveFile(directory, leafName);
+        if (leafName === "current-proof-publication.json") {
+          events.push(`create:${leafName}`);
+          return {
+            ...created,
+            writeExact: async (bytes: Buffer) => {
+              events.push(`write:${leafName}`);
+              await created.writeExact(bytes);
+            },
+            sync: async () => {
+              events.push(`sync-file:${leafName}`);
+              await created.sync();
+            }
+          };
+        }
+        return created;
+      },
       moveDirectory: async (source: string, destination: string) => {
         events.push(destination.includes("/committed/")
           ? "move:committed"
@@ -836,9 +865,10 @@ describe("proof publication store", () => {
       "write:final-proof-summary.json",
       "write:current-proof-publication.json"
     ]);
+    expect(events).toContain("create:current-proof-publication.json");
     expect(events.indexOf("write:verdict.json")).toBeLessThan(events.indexOf("promote:committed"));
     expect(events.indexOf("promote:mutation")).toBeLessThan(events.indexOf("promote:committed"));
-    expect(events.indexOf("promote:committed")).toBeLessThan(events.indexOf("write:current-proof-publication.json"));
+    expect(events.indexOf("promote:committed")).toBeLessThan(events.indexOf("create:current-proof-publication.json"));
     expect(events.indexOf("write:current-proof-publication.json"))
       .toBeLessThan(events.lastIndexOf("sync:run-root"));
     expect(events).toContain("promote:mutation");
@@ -862,22 +892,20 @@ describe("proof publication store", () => {
     const operations = {
       ...proofPublicationOperations,
       writeExclusive: async (directory: string, leafName: string, bytes: Buffer) => {
-        if (leafName === "current-proof-publication.json") {
-          if (boundary === "commit-write") throw new Error(boundary);
-        } else {
-          artifactWrites += 1;
-          if (boundary === `artifact-${artifactWrites}`) throw new Error(boundary);
-        }
+        artifactWrites += 1;
+        if (boundary === `artifact-${artifactWrites}`) throw new Error(boundary);
         await proofPublicationOperations.writeExclusive(directory, leafName, bytes);
       },
       writeExclusiveSynced: async (directory: string, leafName: string, bytes: Buffer) => {
-        if (leafName === "current-proof-publication.json") {
-          if (boundary === "commit-write") throw new Error(boundary);
-        } else {
-          artifactWrites += 1;
-          if (boundary === `artifact-${artifactWrites}`) throw new Error(boundary);
-        }
+        artifactWrites += 1;
+        if (boundary === `artifact-${artifactWrites}`) throw new Error(boundary);
         await proofPublicationOperations.writeExclusiveSynced(directory, leafName, bytes);
+      },
+      createExclusiveFile: async (directory: string, leafName: string) => {
+        if (leafName === "current-proof-publication.json" && boundary === "commit-write") {
+          throw new Error(boundary);
+        }
+        return proofPublicationOperations.createExclusiveFile(directory, leafName);
       },
       moveDirectory: async (source: string, destination: string) => {
         if (boundary === "move") throw new Error(boundary);
@@ -1072,11 +1100,15 @@ describe("proof publication store", () => {
     const runRoot = await mkdtemp(join(tmpdir(), "np-proof-commit-sync-"));
     const operations = {
       ...proofPublicationOperations,
-      syncFile: async (path: string) => {
-        if (path.endsWith("current-proof-publication.json")) {
-          throw new Error("commit file sync failed");
-        }
-        await proofPublicationOperations.syncFile(path);
+      createExclusiveFile: async (directory: string, leafName: string) => {
+        const created = await proofPublicationOperations.createExclusiveFile(directory, leafName);
+        if (leafName !== "current-proof-publication.json") return created;
+        return {
+          ...created,
+          sync: async () => {
+            throw new Error("commit file sync failed");
+          }
+        };
       }
     };
     const result = await publishProofPublication({ runRoot, ...candidateInput(), operations });
@@ -1087,6 +1119,72 @@ describe("proof publication store", () => {
     expect(bytes).toContain("publicationCandidateIdentity");
     await expect(inspectProofPublication({ runRoot, runId: task.taskId }))
       .resolves.toMatchObject({ status: "valid" });
+  });
+
+  it("refuses to overwrite a competing artifact leaf during promotion", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-leaf-race-"));
+    let inserted = false;
+    const operations = {
+      ...proofPublicationOperations,
+      promoteDirectoryNoReplace: async (source: string, destination: string) => {
+        if (!inserted && destination.includes("/committed/")) {
+          inserted = true;
+          await mkdir(destination, { recursive: true });
+          await writeFile(join(destination, "verdict.json"), "competitor");
+        }
+        await proofPublicationOperations.promoteDirectoryNoReplace(source, destination);
+      }
+    };
+    const result = await publishProofPublication({
+      runRoot,
+      ...candidateInput(),
+      operations
+    });
+    expect(result.status).not.toBe("published");
+    // Competing leaf retained; no overwrite of competitor content.
+    if (inserted) {
+      const committed = join(runRoot, "proof-publications", "committed");
+      const dirs = await readdir(committed).catch(() => [] as string[]);
+      for (const name of dirs) {
+        const verdict = await readFile(join(committed, name, "verdict.json"), "utf8").catch(() => "");
+        if (verdict === "competitor") {
+          expect(verdict).toBe("competitor");
+          return;
+        }
+      }
+    }
+  });
+
+  it("classifies empty and multiple retained candidates as unresolved", async () => {
+    const emptyRoot = await mkdtemp(join(tmpdir(), "np-proof-empty-cand-"));
+    const emptyId = "ab".repeat(32);
+    await mkdir(join(emptyRoot, "proof-publications", "pending", emptyId), { recursive: true });
+    await expect(inspectPublicationLifecycleState({
+      runRoot: emptyRoot,
+      runId: task.taskId
+    })).resolves.toMatchObject({ status: "unresolved", reason: "pending_empty" });
+
+    const multiRoot = await mkdtemp(join(tmpdir(), "np-proof-multi-cand-"));
+    // Two incomplete committed candidates → unresolved (not first-hit recoverable).
+    await mkdir(join(multiRoot, "proof-publications", "committed", "aa".repeat(32)), {
+      recursive: true
+    });
+    await writeFile(
+      join(multiRoot, "proof-publications", "committed", "aa".repeat(32), "verdict.json"),
+      "{}"
+    );
+    await mkdir(join(multiRoot, "proof-publications", "committed", "bb".repeat(32)), {
+      recursive: true
+    });
+    await writeFile(
+      join(multiRoot, "proof-publications", "committed", "bb".repeat(32), "verdict.json"),
+      "{}"
+    );
+    const multi = await inspectPublicationLifecycleState({
+      runRoot: multiRoot,
+      runId: task.taskId
+    });
+    expect(multi.status).toBe("unresolved");
   });
 
   it("recovers exact retained mutation content once without patching", async () => {

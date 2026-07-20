@@ -1,421 +1,388 @@
-# Proof Publication Lifecycle Closeout
+# Proof Publication Invariant Closeout
 
 ## Objective
 
-Close the remaining proof publication authority, child lifecycle, recovery, and durability gaps without adding new product capability.
+Close the remaining proof publication authority and durability invariants without adding product capability.
 
-The completed lifecycle must be:
+The completed boundary must guarantee:
 
-canonical Supervisor state
-→ confirmed direct-child settlement
-→ proof-owned final evaluation
-→ independently audited candidate
-→ mandatory final authorization
-→ exact durable publication
-→ anchored current-publication inspection
-→ terminal control-only Supervisor state
-→ clean exit and ownership release
+- only a fully durable publication is projected as proof authority
+- unknown publication outcomes never expose verdict or publication identities as valid
+- canonical proof inputs are derived inside the controlled application operation
+- every residual state is observed through one anchored and bounded inspection
+- commit creation, writing, syncing, read-back, and parent syncing have distinct outcomes
+- committed artifact placement never overwrites a competing leaf
+- live-child publication transitions into a usable control-only Supervisor
+- control-only exit releases ownership cleanly
 
-Keep current artifact identities, commit record, directory layout, Proof Kernel semantics, and single commit point unless a narrowly required correction is identified.
+Preserve the current Proof Kernel, candidate construction, commit record, artifact contracts, directory layout, ownership model, child controller, and single commit point.
 
 ## Scope
 
 Complete only:
 
-- production publication authority sealing
-- live-child transition into control-only publication state
-- clean control-only shutdown
-- anchored bounded residual inspection
-- retained mutation recovery
-- exact commit-point durability classification
-- exclusive publication mutation acquisition
-- immediate Supervisor restriction after unresolved publication mutation
-- focused documentation and tests
+- publication outcome and lifecycle-state authority resolution
+- explicit recovery of durability-uncertain current publications
+- application-owned canonical input capture
+- publication import and writer boundaries
+- coherent residual-tree inspection
+- staged commit-point durability
+- no-replace artifact materialization
+- publication control-only lifecycle tests
+- focused documentation and structural guards
 
 Do not add:
 
-- enforcement
 - the stable external command
-- packaging or distribution
+- enforcement
+- automatic publication or recovery
 - remote storage
-- database work
 - signing or attestation
-- automatic publication
-- automatic recovery
-- destructive cleanup
-- retries, polling, timers, or background workers
-- a new process controller
-- a new ownership system
-- a generic transaction framework
-- another proof evaluator, ledger builder, admission system, or snapshot system
+- database work
+- retries, polling, timers, or background work
+- destructive cleanup of ambiguous state
+- another Proof Kernel, ledger builder, evidence system, ownership system, child controller, snapshot system, or generic transaction framework
 
 ## Existing Capabilities to Reuse
 
-Reuse the existing:
+Reuse and extend the existing:
 
-- canonical Supervisor durable projection
+- serialized Supervisor control execution
 - active run binding and ownership confirmation
-- child shutdown and settlement controller
-- serialized control execution
-- canonical task and final-state capture
-- admitted evidence projection and restricted evidence reader
-- shared Proof Kernel and ledger builder
-- independent publication candidate audit
-- exact publication artifacts and commit record
-- anchored publication inspector
-- filesystem containment and identity checks
-- publication result classification
-- startup restoration and mutation restriction
-- run-mutation finalization and safe output
+- canonical task and proof-state capture
+- restricted admitted-evidence reader
+- primary and independent proof evaluation
+- ledger construction and artifact validation
+- publication candidate and commit-record identities
+- anchored root access and physical containment
+- exact publication store result model
+- child settlement controller
+- startup restoration and session projection
+- mutation restriction and ownership cleanup
 
-Extend these narrowly instead of creating parallel implementations.
+Do not create parallel capture, evaluation, recovery, or process-control paths.
 
-## Production Publication Authority
+## Authority Resolution
 
-The production publication capability must not be callable with a structurally constructed proof input.
+Introduce one explicit authority resolver for publication attempts.
 
-Production callers must not provide or replace:
+It must receive:
 
+- the store outcome
+- the requested publication input and candidate identities when available
+- the post-attempt lifecycle observation
+- whether the observation is startup restoration or follows the current mutation attempt
+
+The resolver must implement these rules:
+
+### Published outcome
+
+A session may become proof-published only when:
+
+- the store returned published
+- lifecycle inspection returned valid
+- the inspected current publication matches the requested run, input, candidate, commit record, and exact artifacts
+
+Any mismatch becomes recovery required.
+
+### Unknown outcome
+
+For every unknown store result:
+
+- publication state is recovery required
+- mutation remains blocked
+- candidate identity is not projected as authoritative
+- publication input identity is cleared
+- commit record identity is cleared
+- verdict status is cleared
+- the result reason remains visible as bounded diagnostic state
+- readable current bytes do not change the result to valid
+
+Unknown durability must never be represented as proof-published.
+
+### Not-published outcome
+
+A not-published result may return to ordinary absence only when lifecycle inspection proves a completely clean publication tree.
+
+Any recoverable, unresolved, invalid, partial, conflicting, unreadable, changing, or unexpected retained state requires recovery.
+
+### Startup restoration
+
+A valid current publication discovered during a fresh startup may restore proof-published state after complete anchored validation.
+
+This startup rule must not override an unknown outcome from the current process invocation.
+
+Keep the resolver pure and exhaustively tested. Do not spread these combinations across ad hoc branches.
+
+## Recovery of a Durability-Uncertain Current Publication
+
+When the current session is recovery restricted and lifecycle inspection finds a structurally valid current publication, recovery must not immediately declare it current.
+
+Perform one bounded durability confirmation:
+
+- recapture the canonical current Supervisor state
+- reconstruct and independently audit the expected candidate
+- require exact identity and artifact equality with the inspected current publication
+- confirm ownership
+- confirm direct-child absence
+- sync all committed artifact files
+- sync the committed candidate directory
+- sync the committed parent
+- sync the publication root where required
+- sync the current commit record file
+- read back and validate the exact current commit record
+- sync the run root
+- perform a final anchored lifecycle inspection
+
+Only after all stages succeed may recovery project valid proof authority.
+
+Failure or uncertainty in any stage remains recovery required and preserves all retained content.
+
+Do not rewrite or replace an existing current commit record during this confirmation.
+
+A fresh startup that validates an already durable publication remains read-only and does not require an unnecessary recovery command.
+
+## Controlled Application Authority
+
+The exported application publication operation must accept only Supervisor-owned execution context, such as:
+
+- Supervisor session
+- confirmed ownership
+- manifest location and canonical manifest binding
+- norm context
+- child-settlement result or confirmed absence
+
+It must not accept:
+
+- captured proof fields
 - RunInputs
 - compiled obligations
-- evidence readers
 - task values
+- evidence readers
 - publication identity fields
-- proof evaluators
+- evaluators
 - ledger builders
-- evaluation options
 - candidate objects
 - filesystem operations
-- audit flags
-- optional final authorization callbacks
+- authorization callbacks
 
-Create one application-level publication operation that receives Supervisor-owned context and internally performs:
+Inside the application operation:
 
-- canonical current-state capture
-- restricted evidence reader creation
-- primary proof evaluation
-- independent proof evaluation
-- ledger construction and validation
-- publication candidate construction
-- final ownership and freshness authorization
-- store mutation
+- confirm ownership
+- capture canonical proof inputs
+- create the restricted evidence reader
+- compute the initial freshness fingerprint
+- run the fixed primary and independent evaluation path
+- construct and validate the candidate
+- recapture canonical state for final freshness
+- bind final authorization to the exact input and candidate identities
+- invoke the sole publication writer
+- return the store outcome and requested identities needed by the authority resolver
 
-Use a module-private capability, closure, nominal runtime seal, or equivalent boundary that cannot be recreated from a matching object.
+Remove the production seal constructor as an application API.
 
-The final authorization must be mandatory in the production flow and bound to the exact publication input and candidate identities.
+Do not export caller-constructible captured publication authority.
 
-Keep test injection available only through an internal test surface that is not imported by production Supervisor code.
+The controlled application module may be the single production module allowed to import the internal publication writer. Supervisor, command execution, public runtime barrels, and unrelated production modules must not import it.
 
-The production facade must not expose:
+Test-only evaluator and filesystem injection must remain in an isolated internal test surface.
 
-- raw publication operations
-- the injectable store entry
-- an already-anchored inspection option
-- a caller-built sealed input type
-- any function capable of creating the current commit point outside the controlled application operation
+Add dependency and source guards that enforce the single production writer import.
 
-## Child Settlement and Terminal Transition
+## Lifecycle Inspection
 
-Publishing with a live direct child must reuse the existing child lifecycle.
+Use one store-owned operation to inspect current authority and all retained publication state.
 
-The sequence must be:
+The complete observation must remain under one opened run-root anchor.
 
-- stop child input
-- request termination through the existing controller
-- observe and confirm direct-child settlement
-- retain ownership
-- rebuild canonical final state after settlement
-- perform proof work
-- enter control-only state
+Validate the publication tree before classifying it:
 
-A child exit requested for publication must not trigger ordinary Supervisor shutdown.
+- the publication root is absent or an ordinary contained directory
+- only the expected pending and committed roots may exist
+- expected roots are ordinary contained directories
+- every listing is bounded
+- every entry name is valid
+- every candidate entry is an ordinary directory
+- every artifact read is bounded, stable, contained, canonical, and contract-valid
 
-Introduce one explicit lifecycle distinction between:
+Inspect all entries before returning a classification.
 
-- ordinary child exit that ends the attached session
-- child settlement expected for publication
-
-When publication settlement is expected:
-
-- the global child observer must not settle the whole Supervisor
-- the publication operation must receive the confirmed exit
-- the input interface must remain available
-- successful publication must leave status and exit available
-- unknown publication must leave status, recovery, and exit available
-- no child may be restarted or resumed
-
-Do not create a second shutdown controller.
-
-The publication path must not wait on its own active control operation.
-
-Serialization of user input must remain the guarantee that no earlier control operation is concurrently executing.
-
-## Control-Only Shutdown
-
-A Supervisor started without a child because publication is valid or recovery is required must exit cleanly.
-
-When no child exists:
-
-- shutdown must immediately recognize confirmed absence
-- no grace, termination, or force timeout may run
-- no signal may be attempted
-- the session must settle normally
-- ownership must be released through the existing cleanup path
-- dispose must have the same bounded behavior
-
-The same behavior must apply after a live child has been settled for publication.
-
-## Publication State Inspection
-
-Move current authority and residual inspection behind one proof-store-owned anchored operation.
-
-It must return one bounded state:
-
-- clean absence
-- valid current publication
-- recoverable exact retained publication
-- unresolved publication state
-- invalid current publication
-
-The inspection must:
-
-- open and anchor the run root
-- use no-follow contained access
-- bound every directory listing and file read
-- confirm file and directory identities
-- reject root or ancestor replacement
-- distinguish missing paths from unreadable or changing paths
-- inspect current, pending, mutation, and committed state in one coherent observation
-- perform no mutation
-
-Remove ordinary filesystem directory reads from Supervisor publication projection and recovery logic.
-
-Any unreadable, malformed, changing, uncontained, oversized, or unexpectedly shaped residual must be unresolved.
-
-Only clean absence may permit ordinary child startup or clear a recovery restriction.
-
-The option that bypasses root anchoring must remain private to callers that already own the verified anchor.
-
-## Exclusive Mutation Acquisition
-
-The publication mutation boundary must be acquired through a true exclusive operation.
-
-Do not use:
-
-- check-then-rename
-- ordinary rename that can replace an empty destination
-- a caller-visible lock writer
-- time-based ownership
-- retry loops
-
-Acquisition must fail if the mutation destination already exists.
-
-After acquisition, recheck:
-
-- current publication
-- retained committed content
-- input conflicts
-- storage limits
-- final authorization
-
-An existing mutation boundary is non-authoritative and must be classified by anchored inspection.
-
-Ambiguous acquisition must retain state and require recovery.
-
-## Committed Materialization
-
-Committed content must never be replaced or patched.
-
-Promotion must guarantee:
-
-- exclusive committed destination creation
-- exclusive artifact placement
-- no overwrite of empty or non-empty destinations
-- exact-byte equality
-- artifact contract validation
-- complete directory inspection before commit-point creation
-
-If promotion creates a destination and later becomes uncertain, retain it as non-authoritative state.
-
-Do not delete or repair incomplete committed content.
-
-## Commit-Point Durability
-
-Separate commit-point mutation into observable stages:
-
-- exclusive file creation
-- exact-byte write
-- file sync
-- exact read-back
-- parent directory sync
-- final anchored inspection
-
-A readable commit record does not prove that file sync succeeded.
+Do not return the first apparently complete candidate while another candidate or malformed entry remains unobserved.
 
 Classification rules:
 
-- failure before creation with confirmed absence is not published
-- creation or write with uncertain result is unknown
-- file sync failure or uncertainty is unknown
-- parent sync failure or uncertainty is unknown
-- published requires every durability stage plus valid anchored inspection
+- no publication root and no current record is clean
+- an empty candidate directory is incomplete and unresolved
+- a partial candidate directory is unresolved
+- multiple retained candidates are unresolved unless the existing conflict semantics prove a single unambiguous state
+- a complete mutation, pending, or committed candidate may be recoverable only when no competing or malformed retained state exists
+- unexpected publication-root entries are unresolved
+- symbolic links are unresolved
+- unreadable or changing entries are unresolved
+- oversized listings or files are unresolved
 
-Do not use one combined write-and-sync operation where its failure stage cannot be determined.
+Distinguish a missing leaf from a malformed ancestor.
 
-Artifact and directory durability must remain explicit:
+Do not treat an ancestor-not-directory error as clean absence.
 
-- artifact file sync
-- candidate directory sync
-- pending parent sync
-- committed directory sync
-- committed parent sync
-- publication root sync where required
-- commit record file sync
-- run-root sync
+Confirm the caller-visible run-root device and inode again after the entire current and residual observation has completed.
 
-Exact reused committed content must be resynced during the current invocation before commit-point creation.
+Any root replacement during any part of inspection must return invalid or unresolved, never clean or valid.
 
-## Recovery
+The public inspector must always anchor the root. Any already-opened-root helper remains private to the store.
 
-The recovery command must perform one bounded attempt based on store-owned publication-state inspection.
+## Commit-Point Durability
 
-For a valid current publication:
+Replace the combined commit create-and-write operation with an explicit commit-file lifecycle owned by the store.
 
-- confirm it without mutation
-- restore terminal publication state
+Required stages:
 
-For clean absence:
+1. exclusive creation
+2. exact complete write
+3. file sync
+4. exact read-back from the created file
+5. close confirmation
+6. run-root directory sync
+7. final anchored publication inspection
 
-- clear recovery restriction only when no residual state exists
+The implementation must know which stage failed.
 
-For an exact recoverable retained candidate:
+Classification rules:
 
-- rebuild the canonical candidate from current Supervisor state
-- independently evaluate and audit it
-- compare exact identities, artifact paths, bytes, hashes, and sizes
-- confirm ownership and child absence
-- resync retained artifacts and directories
-- continue the remaining publication steps exclusively
-- inspect the resulting current publication
+- exclusive creation failure with positively confirmed absence is not published
+- an existing conflicting current record is not published
+- uncertainty after successful creation is unknown
+- partial or uncertain write is unknown
+- failure after a complete write but before confirmed file sync is unknown
+- file sync failure is unknown even when bytes are readable
+- close uncertainty is unknown
+- read-back failure or mismatch is unknown
+- parent sync failure is unknown
+- published requires every stage and final exact inspection
 
-Recovery must support exact retained content in:
+Do not use readability as proof that file or directory durability succeeded.
 
-- the publication mutation directory
-- a complete candidate pending directory
-- a complete committed directory without a current record
+The internal filesystem seam should expose only the narrow handle or operations needed to test these stages. Do not introduce a generic file transaction abstraction.
 
-Recovery must not:
+## Retained Candidate Materialization
 
-- trust a directory name by itself
-- trust previous process memory
-- patch content
-- replace content
-- delete ambiguous state
-- clear restriction after inspection failure
-- perform more than one mutation attempt
-- automatically repeat after unknown
+The mutation boundary and committed destination must remain exclusive.
 
-Stale canonical state, different candidate content, conflicting input identity, or incomplete retained content must remain restricted.
+Requirements:
 
-## Supervisor State
+- mutation acquisition fails if any destination entry already exists
+- no check-then-rename acquisition
+- committed destination creation is exclusive
+- each committed artifact placement is no-replace
+- no ordinary rename may overwrite a competing artifact leaf
+- exact bytes and contracts are validated after materialization
+- files and directories are synced before commit-point work
+- an uncertain partial destination is retained and remains non-authoritative
+- incomplete committed content is never patched during ordinary publication
+- recovery may continue only from exact retained content matching the reconstructed candidate
 
-After every publication or recovery attempt, derive the in-memory publication projection from the store-owned anchored state inspection.
+Use a platform-proven no-replace primitive or a narrowly designed equivalent whose race behavior is covered by real filesystem tests.
 
-Do not derive it only from the immediate store result.
+Remove unused mutation primitives or make one clearly owned primitive the only acquisition path.
 
-If any retained state is recoverable, unresolved, or invalid:
+Do not leave two competing mutation-acquisition mechanisms.
 
-- set publication recovery required
-- block ordinary run mutation immediately
-- keep status, recovery, and exit available
-- do not spawn or resume a child
+## Supervisor Lifecycle
 
-If a valid current publication exists:
+Keep the existing distinction between ordinary child exit and publication-owned child settlement.
 
-- set terminal proof-published state
-- block all ordinary mutating commands
-- keep status, publication confirmation through recovery, and exit available
-- expose only bounded proof identities and verdict status
+Prove the complete behavior through the real attached Supervisor:
 
-If clean absence is confirmed:
+- a live child is settled before canonical proof capture
+- publication-owned child close does not settle the Supervisor
+- no proof evaluation begins while the child remains live
+- successful publication leaves the input interface open
+- the session becomes terminal control-only
+- status remains available
+- ordinary input and mutating commands remain blocked
+- exit completes without child termination waits
+- ownership is released
+- repeated dispose remains bounded and idempotent
 
-- grant no proof authority
-- allow ordinary mutation only when no other session restriction exists
+Also prove startup behavior:
 
-The current commit record and inspected artifacts remain the only proof truth.
+- valid publication starts without a child
+- recovery-required publication state starts without a child
+- status is available in both states
+- exit and dispose perform no signal attempt
+- ownership is released through the existing cleanup path
+
+Do not create a second Supervisor or shutdown implementation for these tests.
 
 ## Tests
 
-Add end-to-end Supervisor tests for:
+Add focused tests for the authority resolver covering every store-outcome and lifecycle-state combination.
 
-- live child followed by publication settlement
-- proof evaluation occurring only after child settlement
-- child close during publication not settling the whole Supervisor
-- successful publication leaving a control-only session
-- status working after live-child publication
-- exit after live-child publication completing without timeout
-- ownership release after control-only exit
-- startup with valid publication spawning no child
-- startup recovery state spawning no child
-- exit and dispose with no child completing immediately
-- no publication self-wait under the active control gate
+Add regressions proving:
 
-Add authority tests proving:
+- unknown plus readable valid current content remains recovery required
+- unknown projection exposes no proof identities or verdict
+- recovery of commit-file sync uncertainty performs explicit durability confirmation
+- failed durability confirmation cannot become publication already current
+- startup valid restoration remains supported
+- not-published plus empty pending directory is recovery required
+- malformed publication root cannot become clean
+- an ancestor-not-directory error cannot become clean
+- multiple retained candidates are not reduced to the first candidate
+- a malformed sibling prevents recoverable classification
+- run-root replacement during the final residual scan fails closed
+- final root identity is checked after all reads
 
-- production callers cannot construct publication inputs
-- production callers cannot provide a reader
-- production callers cannot provide RunInputs or compiled obligations
-- final authorization cannot be omitted
-- production Supervisor imports no internal writer or injectable store
-- the public inspector cannot bypass anchoring
-- only the controlled publication operation reaches commit-point creation
+Add staged commit tests for failure:
 
-Add store tests for:
+- before exclusive creation
+- after creation but before complete write
+- after complete write but before sync
+- during file sync
+- after sync but before read-back
+- during read-back
+- during close
+- during parent sync
+- during final inspection
 
-- exclusive mutation acquisition against an empty competing destination
-- exclusive mutation acquisition against a non-empty competing destination
-- no destination replacement under a race
-- commit create failure before mutation
-- commit write uncertainty
-- commit file sync failure
-- commit file sync uncertainty with readable bytes
-- commit parent sync failure
-- exact published classification only after all stages
-- retained committed content resync
-- retained mutation recovery
-- retained pending recovery
-- stale retained content remaining untouched
-- malformed residual returning unresolved
-- unreadable residual returning unresolved
-- changing residual returning unresolved
-- bounded residual listing
-- root and ancestor replacement during residual inspection
-- no automatic deletion or retry
+Readable bytes in all pre-sync uncertainty cases must remain unknown.
 
-Add regression tests proving that a store attempt leaving any residual state immediately restricts the current Supervisor session.
+Add no-replace materialization tests for:
 
-Use real temporary filesystem tests for observable behavior and narrow internal fault injection for individual durability stages.
+- empty competing mutation destination
+- non-empty competing mutation destination
+- competing committed destination
+- competing artifact leaf inserted immediately before placement
+- two same-candidate publishers
+- two different-candidate publishers
+- uncertain partial materialization retained without overwrite or patching
+
+Add real Supervisor end-to-end tests for live-child publication, status, exit, dispose, startup restoration, recovery restriction, and lease release.
+
+Avoid static source assertions where observable runtime tests can prove the invariant. Keep structural tests only for import and writer boundaries.
 
 ## Documentation
 
-Update active documentation to state accurately:
+Update active documentation to state:
 
-- production publication authority is application-sealed
-- live-child publication transitions to control-only mode
-- control-only sessions exit and release ownership cleanly
-- publication state inspection includes bounded residual state
-- exact retained mutation can be recovered explicitly
-- commit file sync uncertainty is unknown
-- current-proof-publication.json remains the only proof commit point
-- pending, mutation, and orphan committed content are not proof truth
-- unsupported detached workspace-mutating descendants remain outside the model
-- enforcement and the stable external command remain unimplemented
+- only published plus exact valid inspection grants proof authority
+- unknown outcomes expose no proof identities
+- current durability uncertainty requires explicit confirmation
+- canonical publication inputs are captured inside the application operation
+- lifecycle inspection validates the complete retained tree
+- empty or partial candidate directories are unresolved
+- commit durability is stage-aware
+- committed artifact placement is no-replace
+- live-child publication transitions into control-only operation
+- current-proof-publication.json remains the sole proof commit point
+- retained pending, mutation, and orphan committed content remain non-authoritative
+- the stable external command and enforcement remain unimplemented
 
-Do not claim broader platform or product support than the code proves.
+Do not claim support broader than the tested platform and lifecycle.
 
 ## Validation
 
-Run focused tests while developing.
+Run focused tests during development.
 
 Before completion run:
 
@@ -425,33 +392,31 @@ Before completion run:
 - npm run benchmark:cross-domain
 - all publication authority tests
 - all publication store tests
+- all lifecycle inspection tests
 - all durability fault tests
-- all Supervisor publication lifecycle tests
-- all startup and ownership tests
-- all recovery tests
+- all Supervisor publication and shutdown tests
+- all startup, recovery, ownership, and lease tests
 - all structure and dependency guards
 - all active documentation tests
 - git diff --check
+- writer and internal-import scans
 - forbidden-content scans
-- proof writer scans
-- internal import boundary scans
-- retry, polling, and timer scans
+- retry, polling, timer, and process-execution scans
 - generated residue scans
 
-Any failure means the task is incomplete.
-
-Fix the underlying cause and rerun the complete validation set.
+Fix every failure and rerun the complete validation set.
 
 Review the final diff and confirm:
 
-- no production caller can manufacture publication authority
-- live-child publication remains control-only after settlement
-- no-child exit is immediate and releases ownership
-- residual state cannot be mistaken for clean absence
-- exact mutation content can be recovered
-- commit sync uncertainty never becomes published
-- mutation and committed destinations are never replaced
-- no ambiguous state is deleted
-- no unrelated code or generated residue remains
+- unknown can never be projected as valid proof authority
+- explicit recovery resyncs durability-uncertain current content
+- no caller can inject canonical proof inputs into production publication
+- the full residual tree is observed before classification
+- malformed ancestors cannot become clean absence
+- commit failures are classified by their exact stage
+- no artifact leaf can be overwritten
+- live-child and startup control-only sessions exit and release ownership correctly
+- ambiguous state is preserved
+- no unrelated architecture or generated residue was added
 
 GOAL.md may be committed with the implementation.

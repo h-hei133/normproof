@@ -21,7 +21,7 @@ describe("proof publication store boundaries", () => {
     ]);
 
     expect(paths).toContain('CURRENT_PROOF_PUBLICATION_PATH = "current-proof-publication.json"');
-    expect(store).toMatch(/writeExclusive\(\s*input\.runRoot,\s*"current-proof-publication\.json"/u);
+    expect(store).toMatch(/createExclusiveFile\(\s*input\.runRoot,\s*"current-proof-publication\.json"/u);
     expect(inspection).toContain("paths.current");
     expect(inspection).toContain("inspectCommittedDirectory");
     expect(store).not.toMatch(/writeExclusiveSynced\([^\n]*(?:verdict|ledger)[^\n]*paths\.current/iu);
@@ -79,5 +79,19 @@ describe("proof publication store boundaries", () => {
       "setTimeout", "setInterval", "appendFile", "unlink(", "rm(", "exec(", "spawn(",
       "retry(", "poll("
     ]) expect(combined).not.toContain(forbidden);
+  });
+
+  it("stages commit create separately from write and uses no-replace leaf placement", async () => {
+    const [store, operations] = await Promise.all([
+      readFile(storeFiles[0]!, "utf8"),
+      readFile(storeFiles[2]!, "utf8")
+    ]);
+    expect(operations).toContain("createExclusiveFile");
+    expect(operations).toContain("writeExact");
+    expect(store).toContain("commit_write_unconfirmed");
+    expect(store).toContain("commit_file_sync_unconfirmed");
+    expect(store).toContain("commit_close_unconfirmed");
+    expect(operations).toContain("promoteDirectoryNoReplace");
+    expect(operations).toContain("writeExclusive(destination, name, bytes)");
   });
 });

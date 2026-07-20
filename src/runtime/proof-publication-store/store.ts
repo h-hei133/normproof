@@ -22,7 +22,8 @@ import {
 import {
   inspectPublicationInputOrphans,
   inspectProofPublication,
-  inspectRequestedCommittedPublication
+  inspectRequestedCommittedPublication,
+  type CurrentProofPublication
 } from "./inspection.js";
 import {
   isMissingPath,
@@ -568,16 +569,17 @@ async function publishProofPublicationAtOpenedRoot(
     }
   }
 
+  const recordBytes = Buffer.from(recordEncoding.bytes, "utf8");
+  let commitFile: Awaited<ReturnType<ProofPublicationOperations["createExclusiveFile"]>> | undefined;
   try {
     await assertPhysicalPathContained(input.runRoot, paths.current);
-    // Stage: exclusive create + exact-byte write (no sync yet).
-    await operations.writeExclusive(
+    // Stage 1: exclusive creation only.
+    commitFile = await operations.createExclusiveFile(
       input.runRoot,
-      "current-proof-publication.json",
-      Buffer.from(recordEncoding.bytes, "utf8")
+      "current-proof-publication.json"
     );
   } catch {
-    // Failure before durable file sync: classify from inspection only.
+    // Exclusive creation failure with confirmed absence → not published.
     return classifyCurrent({
       runRoot: input.runRoot,
       runId: input.runInputs.runId,
@@ -588,39 +590,44 @@ async function publishProofPublicationAtOpenedRoot(
     });
   }
   try {
-    // Stage: commit record file sync — readable bytes without this remain unknown.
-    await operations.syncFile(paths.current);
+    // Stage 2: exact complete write.
+    await commitFile.writeExact(recordBytes);
   } catch {
-    await inspectProofPublication({
-      runRoot: input.runRoot,
-      runId: input.runInputs.runId,
-      operations,
-      alreadyAnchored: true
-    });
+    await commitFile.close().catch(() => undefined);
+    return unknown("commit_write_unconfirmed");
+  }
+  try {
+    // Stage 3: file sync — readable bytes without this remain unknown.
+    await commitFile.sync();
+  } catch {
+    await commitFile.close().catch(() => undefined);
     return unknown("commit_file_sync_unconfirmed");
   }
   try {
-    const readBack = await operations.read(
-      paths.current,
-      PROOF_PUBLICATION_LIMITS.maximumCommitRecordBytes
-    );
-    if (!readBack.equals(Buffer.from(recordEncoding.bytes, "utf8"))) {
+    // Stage 4: exact read-back from the created file handle.
+    const readBack = await commitFile.readBack(PROOF_PUBLICATION_LIMITS.maximumCommitRecordBytes);
+    if (!readBack.equals(recordBytes)) {
+      await commitFile.close().catch(() => undefined);
       return unknown("commit_readback_mismatch");
     }
   } catch {
+    await commitFile.close().catch(() => undefined);
     return unknown("commit_readback_unconfirmed");
   }
   try {
+    // Stage 5: close confirmation.
+    await commitFile.close();
+    commitFile = undefined;
+  } catch {
+    return unknown("commit_close_unconfirmed");
+  }
+  try {
+    // Stage 6: run-root directory sync.
     await operations.syncDirectory(input.runRoot);
   } catch {
-    await inspectProofPublication({
-      runRoot: input.runRoot,
-      runId: input.runInputs.runId,
-      operations,
-      alreadyAnchored: true
-    });
     return unknown("commit_parent_sync_unconfirmed");
   }
+  // Stage 7: final anchored publication inspection.
   return classifyCurrent({
     runRoot: input.runRoot,
     runId: input.runInputs.runId,
@@ -639,6 +646,78 @@ async function publishProofPublicationAtOpenedRoot(
       reused: true
     });
   }
+}
+
+/**
+ * Confirm durability of an already-current publication without rewriting the commit record.
+ * Syncs committed artifacts, directories, current record, and run root; read-back validates;
+ * final lifecycle inspection must remain valid with the same commit identity.
+ */
+export async function confirmDurableCurrentPublication(input: {
+  runRoot: string;
+  runId: string;
+  operations?: ProofPublicationOperations;
+}): Promise<
+  | { status: "confirmed"; publication: CurrentProofPublication }
+  | { status: "unconfirmed"; reason: string }
+> {
+  const operations = input.operations ?? proofPublicationOperations;
+  const inspection = await inspectProofPublication({
+    runRoot: input.runRoot,
+    runId: input.runId,
+    operations
+  });
+  if (inspection.status !== "valid") {
+    return { status: "unconfirmed", reason: "current_not_valid" };
+  }
+  const publication = inspection.publication;
+  const paths = proofPublicationPaths(
+    input.runRoot,
+    publication.candidate.publicationCandidateIdentity
+  );
+  if (paths.committed === undefined) {
+    return { status: "unconfirmed", reason: "committed_path_invalid" };
+  }
+  try {
+    for (const leaf of ["verdict.json", "ledger.json", "final-proof-summary.json"] as const) {
+      const artifactPath = resolveContainedRecordPath(paths.committed, leaf);
+      await operations.syncFile(artifactPath);
+    }
+    await operations.syncDirectory(paths.committed);
+    await operations.syncDirectory(paths.committedRoot);
+    await operations.syncDirectory(paths.root);
+    await operations.syncFile(paths.current);
+    await operations.syncDirectory(input.runRoot);
+  } catch {
+    return { status: "unconfirmed", reason: "durability_sync_unconfirmed" };
+  }
+  try {
+    const readBack = await operations.read(
+      paths.current,
+      PROOF_PUBLICATION_LIMITS.maximumCommitRecordBytes
+    );
+    if (!readBack.equals(Buffer.from(publication.commitRecordBytes, "utf8"))) {
+      return { status: "unconfirmed", reason: "commit_readback_mismatch" };
+    }
+  } catch {
+    return { status: "unconfirmed", reason: "commit_readback_unconfirmed" };
+  }
+  const finalInspection = await inspectProofPublication({
+    runRoot: input.runRoot,
+    runId: input.runId,
+    operations
+  });
+  if (finalInspection.status !== "valid") {
+    return { status: "unconfirmed", reason: "lifecycle_not_valid_after_confirm" };
+  }
+  if (finalInspection.publication.commitRecord.commitRecordIdentity
+      !== publication.commitRecord.commitRecordIdentity) {
+    return { status: "unconfirmed", reason: "publication_identity_changed" };
+  }
+  return {
+    status: "confirmed",
+    publication: finalInspection.publication
+  };
 }
 
 export async function publishProofPublication(
