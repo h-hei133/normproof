@@ -9,7 +9,10 @@ import {
   proofPublicationOperations,
   publishProofPublication
 } from "../../../src/runtime/proof-publication-store/internal.js";
-import { acquireSessionLease } from "../../../src/adapters/cli-supervisor/session-lifecycle/lease.js";
+import {
+  acquireSessionLease,
+  releaseSessionLease
+} from "../../../src/adapters/cli-supervisor/session-lifecycle/lease.js";
 import { identityFromCanonicalValue } from "../../../src/core/canonical-json.js";
 import { buildProofLedger } from "../../../src/core/proof-ledger.js";
 import { buildImmutableRunInputs } from "../../../src/core/run-inputs/index.js";
@@ -222,6 +225,13 @@ describe("publication recovery final ownership and freshness confirmation", () =
     expect(first.status).toBe("published");
     if (first.status !== "published") return;
 
+    const acquired = await acquireSessionLease({
+      runRoot,
+      runId: "run-recovery-own"
+    });
+    expect(acquired.status).toBe("ok");
+    if (acquired.status !== "ok") return;
+
     const reconstructed = await production.reconstructSealedPublicationExpectation(fields);
     expect(reconstructed.status).toBe("ready");
     if (reconstructed.status !== "ready") return;
@@ -234,22 +244,25 @@ describe("publication recovery final ownership and freshness confirmation", () =
       status: "ready",
       expected: reconstructed.expected
     });
-    vi.spyOn(production, "confirmSealedCurrentPublicationDurability").mockResolvedValue({
-      status: "confirmed",
-      publication: {
-        commitRecord: first.commitRecord,
-        commitRecordBytes: "{}",
-        candidate: {
-          publicationCandidateIdentity: first.commitRecord.publicationCandidateIdentity,
-          publicationInputIdentity: first.commitRecord.publicationInputIdentity,
-          verdict: { status: "proven" }
-        }
-      } as never
+    // During durability work, release the real lease so the post-durability ownership check fails.
+    vi.spyOn(production, "confirmSealedCurrentPublicationDurability").mockImplementation(async () => {
+      await releaseSessionLease(acquired.lease);
+      return {
+        status: "confirmed",
+        publication: {
+          commitRecord: first.commitRecord,
+          commitRecordBytes: "{}",
+          candidate: {
+            publicationCandidateIdentity: first.commitRecord.publicationCandidateIdentity,
+            publicationInputIdentity: first.commitRecord.publicationInputIdentity,
+            verdict: { status: "proven" }
+          }
+        } as never
+      };
     });
 
-    // Session ownership fails after durability because lease was never acquired for this token.
     const session = createSession({
-      sessionId: "s-own-lost",
+      sessionId: acquired.lease.record.sessionId,
       runId: "run-recovery-own",
       agentCommand: ["agent"],
       workspaceRoot: runRoot,
@@ -264,8 +277,8 @@ describe("publication recovery final ownership and freshness confirmation", () =
       },
       ownership: {
         runId: "run-recovery-own",
-        sessionId: "s-own-lost",
-        leaseToken: "c".repeat(64)
+        sessionId: acquired.lease.record.sessionId,
+        leaseToken: acquired.lease.record.leaseToken
       },
       manifestPath: join(runRoot, "manifest.json"),
       taskManifest: fields.task,
@@ -278,9 +291,8 @@ describe("publication recovery final ownership and freshness confirmation", () =
         compiledObligations: fields.compiledObligations
       } as never
     });
-    // First ownership check fails before durability when no lease exists.
     expect(result.status).toBe("unconfirmed");
     if (result.status !== "unconfirmed") return;
-    expect(result.reason).toMatch(/ownership/);
+    expect(result.reason).toBe("ownership_changed_after_durability");
   });
 });

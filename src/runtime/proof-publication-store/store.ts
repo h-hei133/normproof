@@ -384,6 +384,13 @@ async function publishProofPublicationAtOpenedRoot(
       publicationCandidateIdentity: candidate.publicationCandidateIdentity
     });
     if (auth !== "ok") return auth;
+    // Clear restart residual after authorized exact reuse.
+    if (await clearCommitUncertaintyResidual({
+      runRoot: input.runRoot,
+      operations
+    }) !== "ok") {
+      return unknown("commit_uncertainty_clear_unconfirmed");
+    }
     return deepFreeze({
       status: "published",
       reason: "publication_reused",
@@ -424,6 +431,12 @@ async function publishProofPublicationAtOpenedRoot(
         publicationCandidateIdentity: candidate.publicationCandidateIdentity
       });
       if (auth !== "ok") return auth;
+      if (await clearCommitUncertaintyResidual({
+        runRoot: input.runRoot,
+        operations
+      }) !== "ok") {
+        return unknown("commit_uncertainty_clear_unconfirmed");
+      }
       return deepFreeze({
         status: "published",
         reason: "publication_reused",
