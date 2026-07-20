@@ -401,7 +401,8 @@ type ResidualObservation =
 
 /**
  * Store-owned anchored observation of current authority and residual publication state.
- * Observes the complete retained tree under one run-root anchor before classifying.
+ * Always observes the complete retained tree under one run-root anchor before classifying,
+ * including when a structurally valid current publication is present.
  */
 export async function inspectPublicationLifecycleState(input: {
   runRoot: string;
@@ -426,30 +427,17 @@ export async function inspectPublicationLifecycleState(input: {
       operations,
       alreadyAnchored: true
     });
-    if (current.status === "valid") {
-      // Confirm root identity after current observation.
-      try {
-        const currentRoot = await operations.stat(input.runRoot);
-        if (!currentRoot.isDirectory()
-            || currentRoot.isSymbolicLink()
-            || currentRoot.dev !== root.device
-            || currentRoot.ino !== root.inode) {
-          return deepFreeze({ status: "invalid", reason: "run_root_identity_changed" });
-        }
-      } catch {
-        return deepFreeze({ status: "invalid", reason: "run_root_identity_changed" });
-      }
-      return deepFreeze({ status: "valid", publication: current.publication });
-    }
-    if (current.status === "invalid") {
-      return deepFreeze({ status: "invalid", reason: current.reason });
-    }
 
-    // No current record — collect every residual observation before classifying.
+    // Always collect residual observations under the same anchor before classifying.
+    // When current is valid, exclude only that publication's committed candidate directory
+    // (it is the authority content, not competing residual).
+    const authorizedCommittedIdentity =
+      current.status === "valid"
+        ? current.publication.candidate.publicationCandidateIdentity
+        : null;
     const paths = proofPublicationPaths(root.path);
     const residuals: ResidualObservation[] = [];
 
-    // Publication root must be absent or an ordinary directory with only expected children.
     try {
       const pubRoot = await operations.stat(paths.root);
       if (!pubRoot.isDirectory() || pubRoot.isSymbolicLink()) {
@@ -482,7 +470,6 @@ export async function inspectPublicationLifecycleState(input: {
       }
     }
 
-    // Mutation residual
     try {
       const mutationPresence = await operations.stat(paths.mutation);
       if (mutationPresence.isDirectory() && !mutationPresence.isSymbolicLink()) {
@@ -523,7 +510,6 @@ export async function inspectPublicationLifecycleState(input: {
       }
     }
 
-    // Pending candidate directories — observe every entry
     try {
       const pendingListing = await operations.list(
         paths.pendingRoot,
@@ -582,7 +568,6 @@ export async function inspectPublicationLifecycleState(input: {
       }
     }
 
-    // Committed without current record — observe every entry
     try {
       const committedListing = await operations.list(
         paths.committedRoot,
@@ -592,6 +577,10 @@ export async function inspectPublicationLifecycleState(input: {
         residuals.push({ class: "unresolved", reason: "committed_listing_unbounded" });
       } else {
         for (const name of committedListing.entries) {
+          // Authorized current candidate is not competing residual.
+          if (authorizedCommittedIdentity !== null && name === authorizedCommittedIdentity) {
+            continue;
+          }
           if (!/^[a-f0-9]{64}$/u.test(name)) {
             residuals.push({ class: "unresolved", reason: "committed_name_invalid" });
             continue;
@@ -640,7 +629,7 @@ export async function inspectPublicationLifecycleState(input: {
       }
     }
 
-    // Final root identity check after the entire residual observation.
+    // Final root identity after current + residual observation.
     try {
       const finalRoot = await operations.stat(input.runRoot);
       if (!finalRoot.isDirectory()
@@ -653,33 +642,41 @@ export async function inspectPublicationLifecycleState(input: {
       return deepFreeze({ status: "invalid", reason: "run_root_identity_changed" });
     }
 
-    if (residuals.length === 0) {
-      return deepFreeze({ status: "clean" });
+    if (current.status === "invalid") {
+      return deepFreeze({ status: "invalid", reason: current.reason });
     }
-    const invalid = residuals.find((r) => r.class === "invalid");
-    if (invalid !== undefined && invalid.class === "invalid") {
-      return deepFreeze({ status: "invalid", reason: invalid.reason });
+
+    if (residuals.length > 0) {
+      const invalid = residuals.find((r) => r.class === "invalid");
+      if (invalid !== undefined && invalid.class === "invalid") {
+        return deepFreeze({ status: "invalid", reason: invalid.reason });
+      }
+      const unresolved = residuals.find((r) => r.class === "unresolved");
+      if (unresolved !== undefined && unresolved.class === "unresolved") {
+        return deepFreeze({ status: "unresolved", reason: unresolved.reason });
+      }
+      const recoverables = residuals.filter(
+        (r): r is Extract<ResidualObservation, { class: "recoverable" }> => r.class === "recoverable"
+      );
+      if (recoverables.length === 1) {
+        const only = recoverables[0]!;
+        return deepFreeze({
+          status: "recoverable",
+          kind: only.kind,
+          candidateIdentity: only.candidateIdentity,
+          directoryRelative: only.directoryRelative
+        });
+      }
+      if (recoverables.length > 1) {
+        return deepFreeze({ status: "unresolved", reason: "multiple_retained_candidates" });
+      }
+      return deepFreeze({ status: "unresolved", reason: "residual_unclassified" });
     }
-    const unresolved = residuals.find((r) => r.class === "unresolved");
-    if (unresolved !== undefined && unresolved.class === "unresolved") {
-      return deepFreeze({ status: "unresolved", reason: unresolved.reason });
+
+    if (current.status === "valid") {
+      return deepFreeze({ status: "valid", publication: current.publication });
     }
-    const recoverables = residuals.filter(
-      (r): r is Extract<ResidualObservation, { class: "recoverable" }> => r.class === "recoverable"
-    );
-    if (recoverables.length === 1) {
-      const only = recoverables[0]!;
-      return deepFreeze({
-        status: "recoverable",
-        kind: only.kind,
-        candidateIdentity: only.candidateIdentity,
-        directoryRelative: only.directoryRelative
-      });
-    }
-    if (recoverables.length > 1) {
-      return deepFreeze({ status: "unresolved", reason: "multiple_retained_candidates" });
-    }
-    return deepFreeze({ status: "unresolved", reason: "residual_unclassified" });
+    return deepFreeze({ status: "clean" });
   } finally {
     await root.close().catch(() => undefined);
   }

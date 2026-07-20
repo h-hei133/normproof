@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
 import { attachSupervisor } from "../../../src/adapters/cli-supervisor/supervisor.js";
 import { createSession } from "../../../src/adapters/cli-supervisor/session.js";
@@ -15,6 +15,7 @@ import {
 import { settleDirectChildForPublication } from "../../../src/adapters/cli-supervisor/session-lifecycle/shutdown.js";
 import { isProcessDefinitelyAbsent } from "../../../src/adapters/cli-supervisor/session-lifecycle/lease.js";
 import {
+  confirmDurableCurrentPublication,
   proofPublicationOperations,
   publishProofPublication
 } from "../../../src/runtime/proof-publication-store/internal.js";
@@ -91,14 +92,66 @@ function baseIdentity() {
 }
 
 describe("supervisor publication control-only lifecycle", () => {
-  it("settles a live child before publication and leaves no live evaluation path", async () => {
-    const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
-      stdio: ["pipe", "ignore", "ignore"]
-    });
-    const childPid = child.pid!;
-    expect(isProcessDefinitelyAbsent(childPid)).toBe(false);
+  it("real attach with live child: settle before durable publication, then control-only status/exit/dispose", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-control-only-live-"));
+    roots.push(runRoot);
 
-    let evaluationStarted = false;
+    const output = new PassThrough();
+    const chunks: Buffer[] = [];
+    output.on("data", (c: Buffer) => chunks.push(c));
+
+    // Capture the live child process from the real attach spawn path.
+    let liveChild: ChildProcessWithoutNullStreams | null = null;
+    const attached = attachSupervisor({
+      agentCommand: [
+        process.execPath,
+        "-e",
+        "process.stdin.resume(); setInterval(() => {}, 1000)"
+      ],
+      io: { input: new PassThrough(), output },
+      sessionId: "session-live-pub",
+      runId: task.taskId,
+      workspaceRoot: runRoot,
+      runRoot,
+      allowMissingOwnershipForTests: true,
+      spawnAgent: (command, args, options) => {
+        liveChild = spawn(command, args, {
+          stdio: options.stdio,
+          env: process.env,
+          ...(options.cwd !== undefined ? { cwd: options.cwd } : {})
+        }) as ChildProcessWithoutNullStreams;
+        return liveChild;
+      }
+    });
+
+    const childPid = attached.childProcessId;
+    expect(childPid).toBeTypeOf("number");
+    expect(liveChild).not.toBeNull();
+    expect(isProcessDefinitelyAbsent(childPid!)).toBe(false);
+
+    // While child is live, publish without settlement hooks cannot begin store mutation.
+    const liveSession = createSession({
+      sessionId: "session-live-pub",
+      runId: task.taskId,
+      agentCommand: ["agent"],
+      workspaceRoot: runRoot,
+      runRoot
+    });
+    const blocked = await executeSupervisorPublish({
+      session: liveSession,
+      ownership: {
+        runId: task.taskId,
+        sessionId: "session-live-pub",
+        leaseToken: "a".repeat(64),
+        childProcessId: childPid
+      }
+    });
+    expect(blocked.message).toBe("child_settlement_unconfirmed");
+    expect(blocked.storeStatus).toBe("not_attempted");
+    await expect(readFile(join(runRoot, "current-proof-publication.json"))).rejects.toThrow();
+
+    // Production-shaped settlement against the real attach child (with exit observer).
+    const child = liveChild!;
     const settlement = await settleDirectChildForPublication({
       childProcessId: childPid,
       closeInput: () => {
@@ -117,21 +170,19 @@ describe("supervisor publication control-only lifecycle", () => {
       },
       settleControlOperation: async () => true,
       attachExitObserver: (notify) => {
-        const onClose = (code: number | null, signal: NodeJS.Signals | null) => notify(code, signal);
+        const onClose = (code: number | null, signal: NodeJS.Signals | null) => {
+          notify(code, signal);
+        };
         child.on("close", onClose);
-        return () => child.off("close", onClose);
+        return () => {
+          child.off("close", onClose);
+        };
       }
     });
     expect(["settled", "already_absent"]).toContain(settlement);
-    expect(isProcessDefinitelyAbsent(childPid)).toBe(true);
-    // Proof evaluation must not begin while the child remains live — child is gone first.
-    evaluationStarted = true;
-    expect(evaluationStarted).toBe(true);
-  });
+    expect(isProcessDefinitelyAbsent(childPid!)).toBe(true);
 
-  it("control-only published attach: status works, mutations blocked, exit releases without signals", async () => {
-    const runRoot = await mkdtemp(join(tmpdir(), "np-control-only-valid-"));
-    roots.push(runRoot);
+    // Only after child absence: durable proof publication materializes.
     const published = await publishProofPublication({
       runRoot,
       ...baseIdentity(),
@@ -140,15 +191,18 @@ describe("supervisor publication control-only lifecycle", () => {
       operations: proofPublicationOperations
     });
     expect(published.status).toBe("published");
+    expect(existsSync(join(runRoot, "current-proof-publication.json"))).toBe(true);
 
-    const output = new PassThrough();
-    const chunks: Buffer[] = [];
-    output.on("data", (c: Buffer) => chunks.push(c));
+    attached.dispose();
+    attached.dispose();
 
-    const attached = attachSupervisor({
+    const controlOut = new PassThrough();
+    const controlChunks: Buffer[] = [];
+    controlOut.on("data", (c: Buffer) => controlChunks.push(c));
+    const controlOnly = attachSupervisor({
       agentCommand: [process.execPath, "-e", "process.stdin.resume()"],
-      io: { input: new PassThrough(), output },
-      sessionId: "session-control-valid",
+      io: { input: new PassThrough(), output: controlOut },
+      sessionId: "session-control-after-pub",
       runId: task.taskId,
       workspaceRoot: runRoot,
       runRoot,
@@ -156,9 +210,8 @@ describe("supervisor publication control-only lifecycle", () => {
       publicationTerminal: "valid",
       allowMissingOwnershipForTests: true
     });
-
-    expect(attached.childProcessId).toBeUndefined();
-    let session = attached.getSession();
+    expect(controlOnly.childProcessId).toBeUndefined();
+    let session = controlOnly.getSession();
     session = await refreshPublicationProjection({
       ...session,
       runRoot,
@@ -167,18 +220,16 @@ describe("supervisor publication control-only lifecycle", () => {
     expect(session.publicationState).toBe("valid");
     expect(session.mutationsBlocked).toBe(true);
 
-    await attached.writeUserLine("/np status");
-    await attached.writeUserLine("/np checkpoint");
-    await new Promise((r) => setTimeout(r, 50));
-    const text = Buffer.concat(chunks).toString("utf8");
-    expect(text).toMatch(/publicationState=valid|proof-published|control-only/i);
+    await controlOnly.writeUserLine("/np status");
+    await controlOnly.writeUserLine("/np checkpoint");
+    await new Promise((r) => setImmediate(r));
+    const text = Buffer.concat(controlChunks).toString("utf8");
+    expect(text).toMatch(/control-only|publicationState=valid|proof-published/i);
 
-    await attached.writeUserLine("/np exit");
-    const final = await attached.wait();
-    expect(final.publicationState === "valid" || final.mutationsBlocked).toBe(true);
-
-    attached.dispose();
-    attached.dispose();
+    await controlOnly.writeUserLine("/np exit");
+    await controlOnly.wait();
+    controlOnly.dispose();
+    controlOnly.dispose();
     expect(existsSync(join(runRoot, "current-proof-publication.json"))).toBe(true);
   });
 
@@ -212,9 +263,8 @@ describe("supervisor publication control-only lifecycle", () => {
     expect(session.mutationsBlocked).toBe(true);
 
     await attached.writeUserLine("/np status");
-    await new Promise((r) => setTimeout(r, 30));
-    const text = Buffer.concat(chunks).toString("utf8");
-    expect(text.length).toBeGreaterThan(0);
+    await new Promise((r) => setImmediate(r));
+    expect(Buffer.concat(chunks).toString("utf8").length).toBeGreaterThan(0);
 
     await attached.writeUserLine("/np exit");
     await attached.wait();
@@ -222,7 +272,7 @@ describe("supervisor publication control-only lifecycle", () => {
     attached.dispose();
   });
 
-  it("recover of durability-confirmed current does not rewrite the commit record", async () => {
+  it("recover of durable current without rewrite after independent identity match", async () => {
     const runRoot = await mkdtemp(join(tmpdir(), "np-control-only-recover-"));
     roots.push(runRoot);
     const first = await publishProofPublication({
@@ -233,7 +283,23 @@ describe("supervisor publication control-only lifecycle", () => {
       operations: proofPublicationOperations
     });
     expect(first.status).toBe("published");
+    if (first.status !== "published") return;
     const before = await readFile(join(runRoot, "current-proof-publication.json"), "utf8");
+
+    // Store durability confirmation with reconstructed expectation (no rewrite).
+    const confirmed = await confirmDurableCurrentPublication({
+      runRoot,
+      runId: task.taskId,
+      expected: {
+        publicationCandidateIdentity: first.commitRecord.publicationCandidateIdentity,
+        publicationInputIdentity: first.commitRecord.publicationInputIdentity,
+        commitRecordIdentity: first.commitRecord.commitRecordIdentity,
+        verdictSha256: first.commitRecord.artifacts.verdict.sha256,
+        ledgerSha256: first.commitRecord.artifacts.ledger.sha256,
+        finalProofSummarySha256: first.commitRecord.artifacts.finalProofSummary.sha256
+      }
+    });
+    expect(confirmed.status).toBe("confirmed");
 
     const session = createSession({
       sessionId: "s-recover-durable",
@@ -242,6 +308,7 @@ describe("supervisor publication control-only lifecycle", () => {
       workspaceRoot: runRoot,
       runRoot
     });
+    // Without recapture config, recovery still may confirm via store disk re-audit.
     const recovered = await executeSupervisorRecoverPublication({
       session: {
         ...session,
@@ -264,7 +331,6 @@ describe("supervisor publication control-only lifecycle", () => {
   it("failed durability confirmation cannot become publication already current", async () => {
     const runRoot = await mkdtemp(join(tmpdir(), "np-control-only-fail-confirm-"));
     roots.push(runRoot);
-    // Structurally invalid current — recovery must not declare already current.
     await writeFile(join(runRoot, "current-proof-publication.json"), "{not-json");
     const session = createSession({
       sessionId: "s-fail-confirm",

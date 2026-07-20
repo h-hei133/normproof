@@ -1155,6 +1155,135 @@ describe("proof publication store", () => {
     }
   });
 
+  it("does not classify valid current while residual mutation or empty pending remains", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-valid-residual-"));
+    const published = await publishProofPublication({
+      runRoot,
+      ...candidateInput(),
+      operations: proofPublicationOperations
+    });
+    expect(published.status).toBe("published");
+    // Competing residual after durable current: empty pending candidate dir.
+    const emptyId = "cd".repeat(32);
+    await mkdir(join(runRoot, "proof-publications", "pending", emptyId), { recursive: true });
+    await expect(inspectPublicationLifecycleState({
+      runRoot,
+      runId: task.taskId
+    })).resolves.toMatchObject({ status: "unresolved", reason: "pending_empty" });
+
+    // Malformed mutation residual also prevents valid classification.
+    const mutRoot = await mkdtemp(join(tmpdir(), "np-proof-valid-mut-"));
+    const mutPublished = await publishProofPublication({
+      runRoot: mutRoot,
+      ...candidateInput(),
+      operations: proofPublicationOperations
+    });
+    expect(mutPublished.status).toBe("published");
+    await mkdir(join(mutRoot, "proof-publications", "pending", ".publication-mutation"), {
+      recursive: true
+    });
+    await writeFile(
+      join(mutRoot, "proof-publications", "pending", ".publication-mutation", "orphan.txt"),
+      "x"
+    );
+    await expect(inspectPublicationLifecycleState({
+      runRoot: mutRoot,
+      runId: task.taskId
+    })).resolves.toMatchObject({ status: "unresolved" });
+  });
+
+  it("classifies commit read-back and close stage failures as unknown", async () => {
+    const readBackRoot = await mkdtemp(join(tmpdir(), "np-proof-commit-readback-"));
+    const readBackOps = {
+      ...proofPublicationOperations,
+      createExclusiveFile: async (directory: string, leafName: string) => {
+        const created = await proofPublicationOperations.createExclusiveFile(directory, leafName);
+        if (leafName !== "current-proof-publication.json") return created;
+        return {
+          ...created,
+          readBack: async () => {
+            throw new Error("read-back failed");
+          }
+        };
+      }
+    };
+    await expect(publishProofPublication({
+      runRoot: readBackRoot,
+      ...candidateInput(),
+      operations: readBackOps
+    })).resolves.toMatchObject({
+      status: "unknown",
+      reason: "commit_readback_unconfirmed",
+      recoveryRequired: true
+    });
+    // Bytes may be readable; still unknown.
+    await expect(readFile(join(readBackRoot, "current-proof-publication.json"), "utf8"))
+      .resolves.toContain("publicationCandidateIdentity");
+
+    const closeRoot = await mkdtemp(join(tmpdir(), "np-proof-commit-close-"));
+    const closeOps = {
+      ...proofPublicationOperations,
+      createExclusiveFile: async (directory: string, leafName: string) => {
+        const created = await proofPublicationOperations.createExclusiveFile(directory, leafName);
+        if (leafName !== "current-proof-publication.json") return created;
+        return {
+          ...created,
+          close: async () => {
+            throw new Error("close failed");
+          }
+        };
+      }
+    };
+    await expect(publishProofPublication({
+      runRoot: closeRoot,
+      ...candidateInput(),
+      operations: closeOps
+    })).resolves.toMatchObject({
+      status: "unknown",
+      reason: "commit_close_unconfirmed",
+      recoveryRequired: true
+    });
+  });
+
+  it("durability confirmation rejects reconstructed identity mismatch", async () => {
+    const { confirmDurableCurrentPublication } = await import(
+      "../../src/runtime/proof-publication-store/internal.js"
+    );
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-confirm-mismatch-"));
+    const published = await publishProofPublication({
+      runRoot,
+      ...candidateInput(),
+      operations: proofPublicationOperations
+    });
+    expect(published.status).toBe("published");
+    if (published.status !== "published") return;
+    const mismatch = await confirmDurableCurrentPublication({
+      runRoot,
+      runId: task.taskId,
+      expected: {
+        publicationCandidateIdentity: "0".repeat(64),
+        publicationInputIdentity: published.commitRecord.publicationInputIdentity
+      }
+    });
+    expect(mismatch).toMatchObject({
+      status: "unconfirmed",
+      reason: "reconstructed_identity_mismatch"
+    });
+    const ok = await confirmDurableCurrentPublication({
+      runRoot,
+      runId: task.taskId,
+      expected: {
+        publicationCandidateIdentity: published.commitRecord.publicationCandidateIdentity,
+        publicationInputIdentity: published.commitRecord.publicationInputIdentity,
+        commitRecordIdentity: published.commitRecord.commitRecordIdentity,
+        verdictSha256: published.commitRecord.artifacts.verdict.sha256,
+        ledgerSha256: published.commitRecord.artifacts.ledger.sha256,
+        finalProofSummarySha256: published.commitRecord.artifacts.finalProofSummary.sha256
+      }
+    });
+    expect(ok.status).toBe("confirmed");
+  });
+
   it("classifies empty and multiple retained candidates as unresolved", async () => {
     const emptyRoot = await mkdtemp(join(tmpdir(), "np-proof-empty-cand-"));
     const emptyId = "ab".repeat(32);

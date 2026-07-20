@@ -22,6 +22,7 @@ import {
 import {
   inspectPublicationInputOrphans,
   inspectProofPublication,
+  inspectPublicationLifecycleState,
   inspectRequestedCommittedPublication,
   type CurrentProofPublication
 } from "./inspection.js";
@@ -650,13 +651,23 @@ async function publishProofPublicationAtOpenedRoot(
 
 /**
  * Confirm durability of an already-current publication without rewriting the commit record.
- * Syncs committed artifacts, directories, current record, and run root; read-back validates;
- * final lifecycle inspection must remain valid with the same commit identity.
+ * Stages: optional expected-identity match (from recapture/reconstruct), sync all committed
+ * artifacts and directories, sync current and run root, commit-record read-back, independent
+ * candidate re-audit from retained committed content, final lifecycle inspection with residual scan.
  */
 export async function confirmDurableCurrentPublication(input: {
   runRoot: string;
   runId: string;
   operations?: ProofPublicationOperations;
+  /** When provided (from recapture + independent construct), must match current exactly. */
+  expected?: Readonly<{
+    publicationCandidateIdentity: string;
+    publicationInputIdentity: string;
+    commitRecordIdentity?: string;
+    verdictSha256?: string;
+    ledgerSha256?: string;
+    finalProofSummarySha256?: string;
+  }>;
 }): Promise<
   | { status: "confirmed"; publication: CurrentProofPublication }
   | { status: "unconfirmed"; reason: string }
@@ -671,6 +682,32 @@ export async function confirmDurableCurrentPublication(input: {
     return { status: "unconfirmed", reason: "current_not_valid" };
   }
   const publication = inspection.publication;
+  if (input.expected !== undefined) {
+    const exp = input.expected;
+    if (exp.publicationCandidateIdentity
+        !== publication.candidate.publicationCandidateIdentity
+        || exp.publicationInputIdentity
+          !== publication.candidate.publicationInputIdentity) {
+      return { status: "unconfirmed", reason: "reconstructed_identity_mismatch" };
+    }
+    if (exp.commitRecordIdentity !== undefined
+        && exp.commitRecordIdentity !== publication.commitRecord.commitRecordIdentity) {
+      return { status: "unconfirmed", reason: "reconstructed_commit_mismatch" };
+    }
+    if (exp.verdictSha256 !== undefined
+        && exp.verdictSha256 !== publication.commitRecord.artifacts.verdict.sha256) {
+      return { status: "unconfirmed", reason: "reconstructed_artifact_mismatch" };
+    }
+    if (exp.ledgerSha256 !== undefined
+        && exp.ledgerSha256 !== publication.commitRecord.artifacts.ledger.sha256) {
+      return { status: "unconfirmed", reason: "reconstructed_artifact_mismatch" };
+    }
+    if (exp.finalProofSummarySha256 !== undefined
+        && exp.finalProofSummarySha256
+          !== publication.commitRecord.artifacts.finalProofSummary.sha256) {
+      return { status: "unconfirmed", reason: "reconstructed_artifact_mismatch" };
+    }
+  }
   const paths = proofPublicationPaths(
     input.runRoot,
     publication.candidate.publicationCandidateIdentity
@@ -702,21 +739,32 @@ export async function confirmDurableCurrentPublication(input: {
   } catch {
     return { status: "unconfirmed", reason: "commit_readback_unconfirmed" };
   }
-  const finalInspection = await inspectProofPublication({
+
+  // Independent re-audit of retained committed candidate (no rewrite).
+  const reaudit = await inspectRequestedCommittedPublication({
+    runRoot: input.runRoot,
+    record: publication.commitRecord,
+    operations
+  });
+  if (reaudit !== "valid") {
+    return { status: "unconfirmed", reason: "committed_candidate_audit_failed" };
+  }
+
+  const finalLifecycle = await inspectPublicationLifecycleState({
     runRoot: input.runRoot,
     runId: input.runId,
     operations
   });
-  if (finalInspection.status !== "valid") {
+  if (finalLifecycle.status !== "valid") {
     return { status: "unconfirmed", reason: "lifecycle_not_valid_after_confirm" };
   }
-  if (finalInspection.publication.commitRecord.commitRecordIdentity
+  if (finalLifecycle.publication.commitRecord.commitRecordIdentity
       !== publication.commitRecord.commitRecordIdentity) {
     return { status: "unconfirmed", reason: "publication_identity_changed" };
   }
   return {
     status: "confirmed",
-    publication: finalInspection.publication
+    publication: finalLifecycle.publication
   };
 }
 

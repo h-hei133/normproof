@@ -29,6 +29,7 @@ export {
   publishSealedProofPublication,
   sealCapturedPublicationInputs,
   confirmSealedCurrentPublicationDurability,
+  reconstructSealedPublicationExpectation,
   type CapturedPublicationInputs,
   type FinalPublicationAuthorization
 } from "./production.js";

@@ -4,8 +4,10 @@ import type { TaskManifest } from "../../../manifest/task-manifest.js";
 import {
   inspectPublicationLifecycleState
 } from "../../../runtime/proof-publication-store/index.js";
-import { confirmSealedCurrentPublicationDurability } from "../../../runtime/proof-publication-store/production.js";
-import { runApplicationProofPublication } from "./application.js";
+import {
+  confirmApplicationCurrentPublicationDurability,
+  runApplicationProofPublication
+} from "./application.js";
 import type { ProofPublicationStoreResult } from "../../../contracts/proof-publication-store/index.js";
 import { deepFreeze } from "../../../utils/deep-freeze.js";
 import type { SupervisorSession } from "../session.js";
@@ -380,9 +382,13 @@ export async function executeSupervisorRecoverPublication(input: {
         durableMutationPerformed: false
       });
     }
-    const confirmed = await confirmSealedCurrentPublicationDurability({
-      runRoot: session.runRoot,
-      runId: session.runId
+    const confirmed = await confirmApplicationCurrentPublicationDurability({
+      session,
+      ownership: input.ownership,
+      manifestPath: input.manifestPath,
+      taskManifest: input.taskManifest,
+      taskManifestHash: input.taskManifestHash,
+      runNormContext: input.runNormContext
     });
     if (confirmed.status !== "confirmed") {
       session = applyProjection(session, {

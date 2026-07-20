@@ -8,9 +8,12 @@ import type { RunNormContext } from "../../../runtime/run-norm-context/index.js"
 import type { TaskManifest } from "../../../manifest/task-manifest.js";
 import type { ProofPublicationStoreResult } from "../../../contracts/proof-publication-store/index.js";
 import {
+  confirmSealedCurrentPublicationDurability,
   publishSealedProofPublication,
+  reconstructSealedPublicationExpectation,
   sealCapturedPublicationInputs
 } from "../../../runtime/proof-publication-store/production.js";
+import type { CurrentProofPublication } from "../../../runtime/proof-publication-store/index.js";
 import { deepFreeze } from "../../../utils/deep-freeze.js";
 import type { SupervisorSession } from "../session.js";
 import { confirmControlOwnership } from "../session-lifecycle/live-ownership.js";
@@ -193,5 +196,79 @@ export async function runApplicationProofPublication(input: {
     reason: null,
     store,
     requested
+  });
+}
+
+/**
+ * Recovery durability confirmation for a structurally valid current publication.
+ * Recaptures Supervisor state when config is complete, reconstructs the expected
+ * candidate independently, then store-confirms durability without rewriting current.
+ */
+export async function confirmApplicationCurrentPublicationDurability(input: {
+  session: SupervisorSession;
+  ownership: DeliveryOwnershipState;
+  manifestPath?: string;
+  taskManifest?: TaskManifest;
+  taskManifestHash?: string;
+  runNormContext?: Readonly<RunNormContext>;
+}): Promise<
+  | { status: "confirmed"; publication: CurrentProofPublication }
+  | { status: "unconfirmed"; reason: string }
+> {
+  const { session } = input;
+  if (session.runRoot === null) {
+    return { status: "unconfirmed", reason: "not_configured" };
+  }
+  if (input.ownership.childProcessId !== undefined
+      && !isProcessDefinitelyAbsent(input.ownership.childProcessId)) {
+    return { status: "unconfirmed", reason: "child_settlement_unconfirmed" };
+  }
+
+  let expected: Readonly<{
+    publicationCandidateIdentity: string;
+    publicationInputIdentity: string;
+    commitRecordIdentity: string;
+    verdictSha256: string;
+    ledgerSha256: string;
+    finalProofSummarySha256: string;
+  }> | undefined;
+
+  const configComplete = input.manifestPath !== undefined
+    && input.taskManifest !== undefined
+    && input.taskManifestHash !== undefined
+    && input.runNormContext !== undefined;
+
+  if (configComplete) {
+    // Recapture canonical Supervisor state (relaxed restriction only for confirmation read).
+    const recaptureSession: SupervisorSession = {
+      ...session,
+      mutationsBlocked: false,
+      publicationRecoveryRequired: false,
+      durableStateValid: true
+    };
+    const captured = await capturePublicationInputs({
+      session: recaptureSession,
+      ownership: input.ownership,
+      manifestPath: input.manifestPath!,
+      taskManifest: input.taskManifest!,
+      taskManifestHash: input.taskManifestHash!,
+      runNormContext: input.runNormContext!
+    });
+    if (captured.status !== "ok") {
+      return { status: "unconfirmed", reason: `recapture_${captured.reason}` };
+    }
+    const reconstructed = await reconstructSealedPublicationExpectation({
+      ...captured.inputs
+    });
+    if (reconstructed.status !== "ready") {
+      return { status: "unconfirmed", reason: reconstructed.reason };
+    }
+    expected = reconstructed.expected;
+  }
+
+  return confirmSealedCurrentPublicationDurability({
+    runRoot: session.runRoot,
+    runId: session.runId,
+    ...(expected !== undefined ? { expected } : {})
   });
 }

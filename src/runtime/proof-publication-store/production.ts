@@ -6,6 +6,9 @@ import type { PublicationInputIdentityFields } from "../../core/proof-publicatio
 import type { EvidenceContentReader, RunInputs } from "../../contracts/base/types.js";
 import type { CompiledObligationDocument } from "../../engine/proof/compiled-obligations.js";
 import type { TaskManifest } from "../../manifest/task-manifest.js";
+import { constructAuditedProofPublicationCandidate } from "../proof-publication-candidate/index.js";
+import { buildProofPublicationCommitRecord } from "../../core/proof-publication-store/index.js";
+import { validateProofPublicationCandidateResult } from "../../contracts/proof-publication-candidate/index.js";
 
 /**
  * Module-private seal: only this module may construct production publication authority.
@@ -96,15 +99,80 @@ export async function publishSealedProofPublication(input: {
 }
 
 /**
+ * Reconstruct expected publication identities from recaptured sealed inputs
+ * via independent primary+audit evaluation (no filesystem mutation).
+ */
+export async function reconstructSealedPublicationExpectation(input: {
+  identityFields: PublicationInputIdentityFields;
+  runInputs: RunInputs;
+  compiledObligations: CompiledObligationDocument;
+  task: TaskManifest;
+  reader: EvidenceContentReader;
+  finalCheckpoint: Readonly<{ checkpointId: string; createdAt: string }>;
+}): Promise<
+  | {
+      status: "ready";
+      expected: Readonly<{
+        publicationCandidateIdentity: string;
+        publicationInputIdentity: string;
+        commitRecordIdentity: string;
+        verdictSha256: string;
+        ledgerSha256: string;
+        finalProofSummarySha256: string;
+      }>;
+    }
+  | { status: "failed"; reason: string }
+> {
+  const audited = await constructAuditedProofPublicationCandidate({
+    identityFields: input.identityFields,
+    runInputs: input.runInputs,
+    compiledObligations: input.compiledObligations,
+    task: input.task,
+    reader: input.reader,
+    finalCheckpoint: input.finalCheckpoint,
+    evaluateProof: evaluateCompiledRun,
+    buildLedger: buildProofLedger
+  });
+  if (audited.status !== "ready") {
+    return { status: "failed", reason: "candidate_not_ready" };
+  }
+  const validated = validateProofPublicationCandidateResult(audited);
+  if (validated.status !== "ready") {
+    return { status: "failed", reason: "candidate_not_ready" };
+  }
+  const record = buildProofPublicationCommitRecord(input.runInputs.runId, validated.candidate);
+  return {
+    status: "ready",
+    expected: {
+      publicationCandidateIdentity: validated.candidate.publicationCandidateIdentity,
+      publicationInputIdentity: validated.candidate.publicationInputIdentity,
+      commitRecordIdentity: record.commitRecordIdentity,
+      verdictSha256: record.artifacts.verdict.sha256,
+      ledgerSha256: record.artifacts.ledger.sha256,
+      finalProofSummarySha256: record.artifacts.finalProofSummary.sha256
+    }
+  };
+}
+
+/**
  * Production durability confirmation for an existing current publication.
  * Never rewrites the commit record. Fixed store operations only.
  */
 export async function confirmSealedCurrentPublicationDurability(input: {
   runRoot: string;
   runId: string;
+  expected?: Readonly<{
+    publicationCandidateIdentity: string;
+    publicationInputIdentity: string;
+    commitRecordIdentity?: string;
+    verdictSha256?: string;
+    ledgerSha256?: string;
+    finalProofSummarySha256?: string;
+  }>;
 }): Promise<Awaited<ReturnType<typeof confirmDurableCurrentPublication>>> {
   return confirmDurableCurrentPublication({
     runRoot: input.runRoot,
-    runId: input.runId
+    runId: input.runId,
+    ...(input.expected !== undefined ? { expected: input.expected } : {})
   });
 }
