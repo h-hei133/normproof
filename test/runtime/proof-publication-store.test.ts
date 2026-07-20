@@ -176,9 +176,9 @@ describe("proof publication store", () => {
         }
         return bytes;
       },
-      moveDirectory: async (source: string, destination: string) => {
+      promoteDirectoryNoReplace: async (source: string, destination: string) => {
         moves += 1;
-        await proofPublicationOperations.moveDirectory(source, destination);
+        await proofPublicationOperations.promoteDirectoryNoReplace(source, destination);
       }
     };
 
@@ -827,12 +827,6 @@ describe("proof publication store", () => {
         }
         return created;
       },
-      moveDirectory: async (source: string, destination: string) => {
-        events.push(destination.includes("/committed/")
-          ? "move:committed"
-          : "move:mutation");
-        await proofPublicationOperations.moveDirectory(source, destination);
-      },
       promoteDirectoryNoReplace: async (source: string, destination: string) => {
         events.push(destination.includes(".publication-mutation")
           ? "promote:mutation"
@@ -863,12 +857,15 @@ describe("proof publication store", () => {
       "write:verdict.json",
       "write:ledger.json",
       "write:final-proof-summary.json",
+      "write:.commit-durability-uncertainty.json",
       "write:current-proof-publication.json"
     ]);
     expect(events).toContain("create:current-proof-publication.json");
     expect(events.indexOf("write:verdict.json")).toBeLessThan(events.indexOf("promote:committed"));
     expect(events.indexOf("promote:mutation")).toBeLessThan(events.indexOf("promote:committed"));
     expect(events.indexOf("promote:committed")).toBeLessThan(events.indexOf("create:current-proof-publication.json"));
+    expect(events.indexOf("write:.commit-durability-uncertainty.json"))
+      .toBeLessThan(events.indexOf("write:current-proof-publication.json"));
     expect(events.indexOf("write:current-proof-publication.json"))
       .toBeLessThan(events.lastIndexOf("sync:run-root"));
     expect(events).toContain("promote:mutation");
@@ -906,10 +903,6 @@ describe("proof publication store", () => {
           throw new Error(boundary);
         }
         return proofPublicationOperations.createExclusiveFile(directory, leafName);
-      },
-      moveDirectory: async (source: string, destination: string) => {
-        if (boundary === "move") throw new Error(boundary);
-        await proofPublicationOperations.moveDirectory(source, destination);
       },
       promoteDirectoryNoReplace: async (source: string, destination: string) => {
         if (boundary === "move" && destination.includes(".publication-mutation")) {
@@ -1286,15 +1279,25 @@ describe("proof publication store", () => {
 
   it("classifies empty and multiple retained candidates as unresolved", async () => {
     const emptyRoot = await mkdtemp(join(tmpdir(), "np-proof-empty-cand-"));
+    // Partial root (pending-only) is unresolved before entry-level empty classification.
     const emptyId = "ab".repeat(32);
     await mkdir(join(emptyRoot, "proof-publications", "pending", emptyId), { recursive: true });
     await expect(inspectPublicationLifecycleState({
       runRoot: emptyRoot,
       runId: task.taskId
+    })).resolves.toMatchObject({ status: "unresolved", reason: "publication_root_shape_invalid" });
+
+    // Full root shape with empty candidate entry.
+    const shapedEmpty = await mkdtemp(join(tmpdir(), "np-proof-shaped-empty-"));
+    await mkdir(join(shapedEmpty, "proof-publications", "pending", emptyId), { recursive: true });
+    await mkdir(join(shapedEmpty, "proof-publications", "committed"), { recursive: true });
+    await expect(inspectPublicationLifecycleState({
+      runRoot: shapedEmpty,
+      runId: task.taskId
     })).resolves.toMatchObject({ status: "unresolved", reason: "pending_empty" });
 
     const multiRoot = await mkdtemp(join(tmpdir(), "np-proof-multi-cand-"));
-    // Two incomplete committed candidates → unresolved (not first-hit recoverable).
+    await mkdir(join(multiRoot, "proof-publications", "pending"), { recursive: true });
     await mkdir(join(multiRoot, "proof-publications", "committed", "aa".repeat(32)), {
       recursive: true
     });
@@ -1314,6 +1317,57 @@ describe("proof publication store", () => {
       runId: task.taskId
     });
     expect(multi.status).toBe("unresolved");
+  });
+
+  it("keeps commit durability uncertainty residual across readable current bytes", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-uncertainty-"));
+    const result = await publishProofPublication({
+      runRoot,
+      ...candidateInput(),
+      operations: {
+        ...proofPublicationOperations,
+        createExclusiveFile: async (directory: string, leafName: string) => {
+          const created = await proofPublicationOperations.createExclusiveFile(directory, leafName);
+          if (leafName !== "current-proof-publication.json") return created;
+          return {
+            ...created,
+            sync: async () => {
+              throw new Error("commit file sync failed");
+            }
+          };
+        }
+      }
+    });
+    expect(result.status).toBe("unknown");
+    // Residual file present under pending.
+    await expect(readFile(
+      join(runRoot, "proof-publications", "pending", ".commit-durability-uncertainty.json"),
+      "utf8"
+    )).resolves.toContain("commitRecordIdentity");
+    // Lifecycle must not project valid despite readable current.
+    await expect(inspectPublicationLifecycleState({
+      runRoot,
+      runId: task.taskId
+    })).resolves.toMatchObject({
+      status: "unresolved",
+      reason: "commit_durability_uncertainty"
+    });
+  });
+
+  it("classifies root-only and committed-only trees as unresolved not clean", async () => {
+    const rootOnly = await mkdtemp(join(tmpdir(), "np-proof-root-only-"));
+    await mkdir(join(rootOnly, "proof-publications"), { recursive: true });
+    await expect(inspectPublicationLifecycleState({
+      runRoot: rootOnly,
+      runId: task.taskId
+    })).resolves.toMatchObject({ status: "unresolved", reason: "publication_root_empty" });
+
+    const committedOnly = await mkdtemp(join(tmpdir(), "np-proof-committed-only-"));
+    await mkdir(join(committedOnly, "proof-publications", "committed"), { recursive: true });
+    await expect(inspectPublicationLifecycleState({
+      runRoot: committedOnly,
+      runId: task.taskId
+    })).resolves.toMatchObject({ status: "unresolved", reason: "publication_root_shape_invalid" });
   });
 
   it("recovers exact retained mutation content once without patching", async () => {
@@ -1345,4 +1399,3 @@ describe("proof publication store", () => {
       .not.toContain(".publication-mutation");
   });
 });
-

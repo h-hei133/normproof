@@ -93,5 +93,11 @@ describe("proof publication store boundaries", () => {
     expect(store).toContain("commit_close_unconfirmed");
     expect(operations).toContain("promoteDirectoryNoReplace");
     expect(operations).toContain("writeExclusive(destination, name, bytes)");
+    expect(operations).not.toContain("moveDirectory");
+    expect(operations).not.toContain("acquireMutationDirectory");
+    expect(store).toContain("writeCommitUncertaintyResidual");
+    expect(store).toContain("authorizePublication");
+    const paths = await readFile(storeFiles[3]!, "utf8");
+    expect(paths).toContain("commit-durability-uncertainty");
   });
 });

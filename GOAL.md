@@ -1,388 +1,346 @@
-# Proof Publication Invariant Closeout
+# Control-Only Publication Ownership Closeout
 
 ## Objective
 
-Close the remaining proof publication authority and durability invariants without adding product capability.
+Close the remaining publication command, ownership, restart-safety, and attached-session lifecycle gaps without adding new product capability.
 
-The completed boundary must guarantee:
+The completed behavior must guarantee:
 
-- only a fully durable publication is projected as proof authority
-- unknown publication outcomes never expose verdict or publication identities as valid
-- canonical proof inputs are derived inside the controlled application operation
-- every residual state is observed through one anchored and bounded inspection
-- commit creation, writing, syncing, read-back, and parent syncing have distinct outcomes
-- committed artifact placement never overwrites a competing leaf
-- live-child publication transitions into a usable control-only Supervisor
-- control-only exit releases ownership cleanly
+- a control-only Supervisor can prove session ownership without requiring a live child
+- child-bound ownership remains mandatory where a live child is actually controlled
+- publication durability uncertainty survives process restart
+- a partial publication directory tree is never classified as clean
+- final publication authorization is mandatory for new and reused publications
+- authorization is bound to the exact input and candidate identities
+- publication recovery rechecks ownership and canonical freshness after durability work
+- one real internal Supervisor session can publish, remain open, report status, exit, and release its lease
+- startup recovery uses the real command path and real lease ownership
 
-Preserve the current Proof Kernel, candidate construction, commit record, artifact contracts, directory layout, ownership model, child controller, and single commit point.
+Preserve the current Proof Kernel, canonical capture, candidate construction, authority resolver, publication artifacts, commit record, child settlement controller, session lease model, anchored inspection, and single proof commit point.
 
 ## Scope
 
 Complete only:
 
-- publication outcome and lifecycle-state authority resolution
-- explicit recovery of durability-uncertain current publications
-- application-owned canonical input capture
-- publication import and writer boundaries
-- coherent residual-tree inspection
-- staged commit-point durability
-- no-replace artifact materialization
-- publication control-only lifecycle tests
+- control-only session ownership confirmation
+- operation-specific ownership requirements
+- publication lease state during child settlement and control-only startup
+- durable restart-visible publication uncertainty
+- exact publication directory-tree inspection
+- identity-bound final authorization
+- final recovery freshness and ownership confirmation
+- real internal attach publication and recovery tests
+- removal of unused publication mutation operations
 - focused documentation and structural guards
 
 Do not add:
 
-- the stable external command
+- the stable external entry
 - enforcement
 - automatic publication or recovery
 - remote storage
 - signing or attestation
 - database work
-- retries, polling, timers, or background work
-- destructive cleanup of ambiguous state
-- another Proof Kernel, ledger builder, evidence system, ownership system, child controller, snapshot system, or generic transaction framework
+- background workers
+- polling or retries
+- destructive cleanup of ambiguous publication state
+- another lease system
+- another child controller
+- another proof evaluator
+- another candidate format
+- a generic transaction or lock framework
 
-## Existing Capabilities to Reuse
+## Ownership Semantics
 
-Reuse and extend the existing:
+Separate the existing lease checks into two explicit capabilities.
 
-- serialized Supervisor control execution
-- active run binding and ownership confirmation
-- canonical task and proof-state capture
-- restricted admitted-evidence reader
-- primary and independent proof evaluation
-- ledger construction and artifact validation
-- publication candidate and commit-record identities
-- anchored root access and physical containment
-- exact publication store result model
-- child settlement controller
-- startup restoration and session projection
-- mutation restriction and ownership cleanup
+### Session ownership
 
-Do not create parallel capture, evaluation, recovery, or process-control paths.
+Session ownership confirms:
 
-## Authority Resolution
+- lease exists and is valid
+- lease token matches
+- run identity matches
+- session identity matches
+- owner process matches
+- host matches
 
-Introduce one explicit authority resolver for publication attempts.
+It must not require a child process identity.
 
-It must receive:
+Use session ownership for:
 
-- the store outcome
-- the requested publication input and candidate identities when available
-- the post-attempt lifecycle observation
-- whether the observation is startup restoration or follows the current mutation attempt
+- control-only publication recovery
+- durability confirmation of a current publication
+- post-settlement publication work
+- final publication authorization after the direct child is confirmed absent
+- control-only exit cleanup
 
-The resolver must implement these rules:
+### Child-bound ownership
 
-### Published outcome
+Child-bound ownership additionally confirms:
 
-A session may become proof-published only when:
+- the lease records that a child may exist
+- the expected child process identity is bound
+- the child identity matches the attached direct child
 
-- the store returned published
-- lifecycle inspection returned valid
-- the inspected current publication matches the requested run, input, candidate, commit record, and exact artifacts
+Use child-bound ownership only when an operation still controls or writes to a live direct child.
 
-Any mismatch becomes recovery required.
+Do not weaken ownership checks for delivery or ordinary child-dependent mutations.
 
-### Unknown outcome
+Do not use a test bypass in production execution.
 
-For every unknown store result:
+## Lease State and Child Absence
 
-- publication state is recovery required
-- mutation remains blocked
-- candidate identity is not projected as authoritative
-- publication input identity is cleared
-- commit record identity is cleared
-- verdict status is cleared
-- the result reason remains visible as bounded diagnostic state
-- readable current bytes do not change the result to valid
+A startup that intentionally suppresses child spawn must not mark the lease as if a child may exist.
 
-Unknown durability must never be represented as proof-published.
+Before spawning a child:
 
-### Not-published outcome
+- mark child possibility through the existing lease mutation
+- spawn the child
+- bind the exact child process identity
 
-A not-published result may return to ordinary absence only when lifecycle inspection proves a completely clean publication tree.
+When startup is control-only:
 
-Any recoverable, unresolved, invalid, partial, conflicting, unreadable, changing, or unexpected retained state requires recovery.
+- retain a session-owned lease with no child identity
+- do not set ambiguous child-possible state
+- confirm child absence through the intentional no-child lease state and process observation
 
-### Startup restoration
+When a live child is settled for publication:
 
-A valid current publication discovered during a fresh startup may restore proof-published state after complete anchored validation.
+- preserve session ownership
+- record or project confirmed child absence using the existing lease model
+- do not require the terminated child identity for subsequent control-only publication or recovery
+- do not release the lease until the attached Supervisor exits
 
-This startup rule must not override an unknown outcome from the current process invocation.
+Any uncertain child settlement must keep publication recovery required and ownership retained.
 
-Keep the resolver pure and exhaustively tested. Do not spread these combinations across ad hoc branches.
+## Command Ownership
 
-## Recovery of a Durability-Uncertain Current Publication
+Do not apply one generic child-bound ownership gate to every run-mutating command.
 
-When the current session is recovery restricted and lifecycle inspection finds a structurally valid current publication, recovery must not immediately declare it current.
+The command execution boundary must select ownership requirements by operation:
 
-Perform one bounded durability confirmation:
+- ordinary child-dependent mutations require child-bound ownership
+- publication with a live child requires child-bound ownership before settlement
+- publication after confirmed settlement requires session ownership and child absence
+- publication recovery in a control-only session requires session ownership and child absence
+- status remains read-only
+- exit uses the existing shutdown and lease cleanup path
 
-- recapture the canonical current Supervisor state
-- reconstruct and independently audit the expected candidate
-- require exact identity and artifact equality with the inspected current publication
-- confirm ownership
-- confirm direct-child absence
-- sync all committed artifact files
-- sync the committed candidate directory
-- sync the committed parent
-- sync the publication root where required
-- sync the current commit record file
-- read back and validate the exact current commit record
-- sync the run root
-- perform a final anchored lifecycle inspection
+Publication and recovery must still perform their own final ownership checks inside the controlled application operation.
 
-Only after all stages succeed may recovery project valid proof authority.
+No command may bypass lease validation merely because the session has no child.
 
-Failure or uncertainty in any stage remains recovery required and preserves all retained content.
+## Restart-Visible Durability Uncertainty
 
-Do not rewrite or replace an existing current commit record during this confirmation.
+An unknown result after current commit-file creation must remain recovery required after process restart.
 
-A fresh startup that validates an already durable publication remains read-only and does not require an unnecessary recovery command.
+Introduce one narrowly scoped store-owned non-proof residual state for commit durability uncertainty, or reuse an existing residual mechanism only if it can express this invariant unambiguously.
 
-## Controlled Application Authority
+The residual state must:
 
-The exported application publication operation must accept only Supervisor-owned execution context, such as:
+- be created and durably synced before current commit-file mutation can begin
+- bind the run, publication input, candidate, and commit record identities
+- never count as proof truth
+- remain present for write, file-sync, read-back, close, parent-sync, or final-inspection uncertainty
+- be inspected under the same anchored and bounded lifecycle observation
+- prevent startup from projecting a readable current publication as valid
+- be removed only after every commit durability step and final exact inspection succeed
+- require parent-directory durability confirmation after removal
+- remain recovery required if removal or removal durability is uncertain
 
-- Supervisor session
-- confirmed ownership
-- manifest location and canonical manifest binding
-- norm context
-- child-settlement result or confirmed absence
+Recovery may remove this state only after:
 
-It must not accept:
+- session ownership is confirmed
+- child absence is confirmed
+- canonical inputs are recaptured
+- the expected candidate is independently reconstructed
+- all bound identities and artifact hashes match
+- committed artifacts and directories are resynced
+- the current commit record is resynced and read back exactly
+- the run root is synced
+- final lifecycle inspection succeeds
 
-- captured proof fields
-- RunInputs
-- compiled obligations
-- task values
-- evidence readers
-- publication identity fields
-- evaluators
-- ledger builders
-- candidate objects
-- filesystem operations
-- authorization callbacks
+A new process must never lose knowledge of an earlier durability-unknown result merely because current commit bytes are readable.
 
-Inside the application operation:
+The current commit record remains the sole proof commit point. The uncertainty state is only a fail-closed recovery residual.
 
-- confirm ownership
-- capture canonical proof inputs
-- create the restricted evidence reader
-- compute the initial freshness fingerprint
-- run the fixed primary and independent evaluation path
-- construct and validate the candidate
-- recapture canonical state for final freshness
-- bind final authorization to the exact input and candidate identities
-- invoke the sole publication writer
-- return the store outcome and requested identities needed by the authority resolver
+## Publication Directory Shape
 
-Remove the production seal constructor as an application API.
+Lifecycle inspection must distinguish true absence from a partially created publication tree.
 
-Do not export caller-constructible captured publication authority.
+Rules:
 
-The controlled application module may be the single production module allowed to import the internal publication writer. Supervisor, command execution, public runtime barrels, and unrelated production modules must not import it.
+- no publication root and no current commit record may be clean
+- if the publication root exists, it must be an ordinary contained directory
+- an existing publication root must contain exactly pending and committed
+- missing pending is unresolved
+- missing committed is unresolved
+- an empty publication root is unresolved
+- a pending-only root is unresolved
+- a committed-only root is unresolved
+- unexpected root entries are unresolved
+- unreadable, changing, symbolic, unbounded, or malformed roots are unresolved
+- every expected root must be independently confirmed as an ordinary directory
+- current authority and all residual state must be observed before classification
+- final caller-visible run-root identity must be checked after all reads
 
-Test-only evaluator and filesystem injection must remain in an isolated internal test surface.
+Do not let a failed root-creation sequence become clean absence.
 
-Add dependency and source guards that enforce the single production writer import.
+Keep startup, post-attempt projection, and recovery based on this same store-owned lifecycle inspector.
 
-## Lifecycle Inspection
+## Final Authorization
 
-Use one store-owned operation to inspect current authority and all retained publication state.
+Final authorization is mandatory for every production result that would return published, including exact current reuse.
 
-The complete observation must remain under one opened run-root anchor.
+The controlled application operation must reconstruct the expected audited publication identities from canonical captured inputs before invoking the store.
 
-Validate the publication tree before classifying it:
+The authorization closure must compare the identities supplied by the store with the expected:
 
-- the publication root is absent or an ordinary contained directory
-- only the expected pending and committed roots may exist
-- expected roots are ordinary contained directories
-- every listing is bounded
-- every entry name is valid
-- every candidate entry is an ordinary directory
-- every artifact read is bounded, stable, contained, canonical, and contract-valid
+- publication input identity
+- publication candidate identity
 
-Inspect all entries before returning a classification.
+A mismatch must return stale and must not return published.
 
-Do not return the first apparently complete candidate while another candidate or malformed entry remains unobserved.
+The authorization closure must also confirm:
 
-Classification rules:
+- current session ownership
+- direct-child absence
+- unchanged canonical input fingerprint
 
-- no publication root and no current record is clean
-- an empty candidate directory is incomplete and unresolved
-- a partial candidate directory is unresolved
-- multiple retained candidates are unresolved unless the existing conflict semantics prove a single unambiguous state
-- a complete mutation, pending, or committed candidate may be recoverable only when no competing or malformed retained state exists
-- unexpected publication-root entries are unresolved
-- symbolic links are unresolved
-- unreadable or changing entries are unresolved
-- oversized listings or files are unresolved
+Do not ignore the identities supplied to the authorization callback.
 
-Distinguish a missing leaf from a malformed ancestor.
+The store must invoke authorization before:
 
-Do not treat an ancestor-not-directory error as clean absence.
+- creating a new current commit record
+- returning a reused current publication as published
+- returning a retained exact publication as published
 
-Confirm the caller-visible run-root device and inode again after the entire current and residual observation has completed.
+Authorization failure must not alter existing proof authority or delete retained state.
 
-Any root replacement during any part of inspection must return invalid or unresolved, never clean or valid.
+## Recovery Final Confirmation
 
-The public inspector must always anchor the root. Any already-opened-root helper remains private to the store.
+Durability recovery must not project valid immediately after filesystem confirmation.
 
-## Commit-Point Durability
+After the store reports confirmed:
 
-Replace the combined commit create-and-write operation with an explicit commit-file lifecycle owned by the store.
+- reconfirm session ownership
+- reconfirm direct-child absence
+- recapture canonical proof inputs again
+- confirm the canonical fingerprint still matches the reconstructed expectation
+- confirm the returned current publication still matches the expected input, candidate, commit record, and artifact identities
+- perform the final authority projection only after these checks
 
-Required stages:
+Any change or uncertainty remains recovery required and exposes no proof identities or verdict.
 
-1. exclusive creation
-2. exact complete write
-3. file sync
-4. exact read-back from the created file
-5. close confirmation
-6. run-root directory sync
-7. final anchored publication inspection
+Do not rewrite the current commit record during durability confirmation.
 
-The implementation must know which stage failed.
+## Publication Operations Cleanup
 
-Classification rules:
+Review the publication filesystem operation interface and retain only operations used by the production store or required test seams.
 
-- exclusive creation failure with positively confirmed absence is not published
-- an existing conflicting current record is not published
-- uncertainty after successful creation is unknown
-- partial or uncertain write is unknown
-- failure after a complete write but before confirmed file sync is unknown
-- file sync failure is unknown even when bytes are readable
-- close uncertainty is unknown
-- read-back failure or mismatch is unknown
-- parent sync failure is unknown
-- published requires every stage and final exact inspection
+Remove unused competing mutation operations, including any unused check-then-move or separate acquisition primitive.
 
-Do not use readability as proof that file or directory durability succeeded.
+Keep one clear no-replace path for:
 
-The internal filesystem seam should expose only the narrow handle or operations needed to test these stages. Do not introduce a generic file transaction abstraction.
+- pending candidate creation
+- mutation ownership
+- committed materialization
+- exclusive artifact placement
+- commit-file creation
 
-## Retained Candidate Materialization
+Do not leave an alternative production-capable mutation path that can later bypass the chosen semantics.
 
-The mutation boundary and committed destination must remain exclusive.
+## Real Attached-Session Tests
 
-Requirements:
+Use startInternalAttach and the existing canonical test builders or fixtures.
 
-- mutation acquisition fails if any destination entry already exists
-- no check-then-rename acquisition
-- committed destination creation is exclusive
-- each committed artifact placement is no-replace
-- no ordinary rename may overwrite a competing artifact leaf
-- exact bytes and contracts are validated after materialization
-- files and directories are synced before commit-point work
-- an uncertain partial destination is retained and remains non-authoritative
-- incomplete committed content is never patched during ordinary publication
-- recovery may continue only from exact retained content matching the reconstructed candidate
+Do not simulate completion by combining independent helper calls, raw store publication, separate Supervisor instances, or missing-ownership test bypasses.
 
-Use a platform-proven no-replace primitive or a narrowly designed equivalent whose race behavior is covered by real filesystem tests.
+Add a real same-session publication test:
 
-Remove unused mutation primitives or make one clearly owned primitive the only acquisition path.
+- create a valid manifest and canonical durable run state
+- start internal attach with a real live child and real session lease
+- submit the exact publish command through the attached handle
+- prove the child is settled before proof evaluation and store mutation
+- prove publication-owned child close does not resolve the attached session
+- prove the same input interface remains open
+- submit the exact status command through the same handle
+- verify terminal proof-published projection
+- verify ordinary input and mutation commands are blocked
+- submit the exact exit command through the same handle
+- wait for the attached session
+- verify ownership cleanup reports released or missing
+- verify the session lease file is absent
+- call dispose repeatedly and prove bounded idempotence
 
-Do not leave two competing mutation-acquisition mechanisms.
+Add real startup recovery tests:
 
-## Supervisor Lifecycle
+- prepare an exact recoverable retained candidate using narrow store fault injection before startup
+- start internal attach and verify no child is spawned
+- verify the real lease is session-owned without a child binding
+- submit the exact recovery command through the attached handle
+- verify canonical recapture, reconstruction, ownership, child absence, and exact recovery
+- verify status through the same handle
+- exit and verify lease removal
 
-Keep the existing distinction between ordinary child exit and publication-owned child settlement.
+Add a durability-uncertain restart test:
 
-Prove the complete behavior through the real attached Supervisor:
+- inject failure after current commit-file creation at each uncertainty boundary
+- verify the first session remains recovery required
+- terminate the session without clearing the uncertainty
+- start a fresh internal attach
+- verify startup remains recovery required despite readable valid current bytes
+- recover through the real command
+- verify only complete confirmation removes the residual and grants proof authority
 
-- a live child is settled before canonical proof capture
-- publication-owned child close does not settle the Supervisor
-- no proof evaluation begins while the child remains live
-- successful publication leaves the input interface open
-- the session becomes terminal control-only
-- status remains available
-- ordinary input and mutating commands remain blocked
-- exit completes without child termination waits
-- ownership is released
-- repeated dispose remains bounded and idempotent
+Add a mismatch recovery test proving reconstructed canonical state cannot confirm retained content from another candidate.
 
-Also prove startup behavior:
+## Focused Regression Tests
 
-- valid publication starts without a child
-- recovery-required publication state starts without a child
-- status is available in both states
-- exit and dispose perform no signal attempt
-- ownership is released through the existing cleanup path
+Add tests for:
 
-Do not create a second Supervisor or shutdown implementation for these tests.
+- control-only session ownership success without child identity
+- child-bound ownership rejection without a bound child
+- live child operations still requiring child-bound ownership
+- suppress-child startup not setting child-possible lease state
+- settlement preserving session ownership
+- uncertain settlement retaining ownership
+- root-only publication tree returning unresolved
+- pending-only tree returning unresolved
+- committed-only tree returning unresolved
+- failure between each publication-root creation step returning unresolved
+- valid current plus durability uncertainty residual returning recovery required
+- restart preserving commit durability uncertainty
+- reused current invoking final authorization
+- retained exact publication invoking final authorization
+- authorization identity mismatch rejecting publication
+- ownership change during durability confirmation failing closed
+- canonical state change after durability confirmation failing closed
+- unused publication mutation operations absent from the production interface
 
-## Tests
-
-Add focused tests for the authority resolver covering every store-outcome and lifecycle-state combination.
-
-Add regressions proving:
-
-- unknown plus readable valid current content remains recovery required
-- unknown projection exposes no proof identities or verdict
-- recovery of commit-file sync uncertainty performs explicit durability confirmation
-- failed durability confirmation cannot become publication already current
-- startup valid restoration remains supported
-- not-published plus empty pending directory is recovery required
-- malformed publication root cannot become clean
-- an ancestor-not-directory error cannot become clean
-- multiple retained candidates are not reduced to the first candidate
-- a malformed sibling prevents recoverable classification
-- run-root replacement during the final residual scan fails closed
-- final root identity is checked after all reads
-
-Add staged commit tests for failure:
-
-- before exclusive creation
-- after creation but before complete write
-- after complete write but before sync
-- during file sync
-- after sync but before read-back
-- during read-back
-- during close
-- during parent sync
-- during final inspection
-
-Readable bytes in all pre-sync uncertainty cases must remain unknown.
-
-Add no-replace materialization tests for:
-
-- empty competing mutation destination
-- non-empty competing mutation destination
-- competing committed destination
-- competing artifact leaf inserted immediately before placement
-- two same-candidate publishers
-- two different-candidate publishers
-- uncertain partial materialization retained without overwrite or patching
-
-Add real Supervisor end-to-end tests for live-child publication, status, exit, dispose, startup restoration, recovery restriction, and lease release.
-
-Avoid static source assertions where observable runtime tests can prove the invariant. Keep structural tests only for import and writer boundaries.
+Prefer observable runtime tests over source-string assertions except for strict import and writer boundaries.
 
 ## Documentation
 
-Update active documentation to state:
+Update active documentation to state accurately:
 
-- only published plus exact valid inspection grants proof authority
-- unknown outcomes expose no proof identities
-- current durability uncertainty requires explicit confirmation
-- canonical publication inputs are captured inside the application operation
-- lifecycle inspection validates the complete retained tree
-- empty or partial candidate directories are unresolved
-- commit durability is stage-aware
-- committed artifact placement is no-replace
-- live-child publication transitions into control-only operation
+- control-only recovery uses session ownership rather than live-child ownership
+- child-bound ownership remains required for live-child operations
+- intentionally childless startup has an unambiguous lease state
+- durability uncertainty survives restart as non-proof residual state
+- partial publication roots are unresolved
+- every published or reused result requires identity-bound final authorization
+- recovery performs final ownership and canonical freshness confirmation
+- same-session internal publication and lease release are tested
 - current-proof-publication.json remains the sole proof commit point
-- retained pending, mutation, and orphan committed content remain non-authoritative
-- the stable external command and enforcement remain unimplemented
+- enforcement and the stable external entry remain unimplemented
 
-Do not claim support broader than the tested platform and lifecycle.
+Remove any claim that publication recovery or ownership release is complete unless the real internal attach tests prove it.
 
 ## Validation
 
-Run focused tests during development.
+Run focused tests while developing.
 
 Before completion run:
 
@@ -390,17 +348,21 @@ Before completion run:
 - npm test
 - npm run benchmark:run
 - npm run benchmark:cross-domain
-- all publication authority tests
-- all publication store tests
-- all lifecycle inspection tests
-- all durability fault tests
+- all ownership and lease tests
+- all internal attach tests
 - all Supervisor publication and shutdown tests
-- all startup, recovery, ownership, and lease tests
-- all structure and dependency guards
+- all publication authority tests
+- all publication recovery tests
+- all lifecycle inspection tests
+- all store durability tests
+- all no-replace mutation tests
+- all startup restoration tests
+- all structure, dependency, and writer guards
 - all active documentation tests
 - git diff --check
-- writer and internal-import scans
 - forbidden-content scans
+- internal writer import scans
+- unused production operation scans
 - retry, polling, timer, and process-execution scans
 - generated residue scans
 
@@ -408,15 +370,16 @@ Fix every failure and rerun the complete validation set.
 
 Review the final diff and confirm:
 
-- unknown can never be projected as valid proof authority
-- explicit recovery resyncs durability-uncertain current content
-- no caller can inject canonical proof inputs into production publication
-- the full residual tree is observed before classification
-- malformed ancestors cannot become clean absence
-- commit failures are classified by their exact stage
-- no artifact leaf can be overwritten
-- live-child and startup control-only sessions exit and release ownership correctly
-- ambiguous state is preserved
+- control-only recovery works through a real lease
+- live-child ownership remains strict
+- unknown commit durability cannot disappear after restart
+- partial publication roots cannot become clean
+- every published result receives exact identity-bound authorization
+- recovery rechecks ownership and canonical state after durability work
+- one real attached session publishes, reports status, exits, and releases ownership
+- one real control-only session recovers, exits, and releases ownership
+- no alternative publication mutation mechanism remains
+- no ambiguous state is deleted
 - no unrelated architecture or generated residue was added
 
 GOAL.md may be committed with the implementation.

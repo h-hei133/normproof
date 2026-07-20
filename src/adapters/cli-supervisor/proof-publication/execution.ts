@@ -12,7 +12,7 @@ import type { ProofPublicationStoreResult } from "../../../contracts/proof-publi
 import { deepFreeze } from "../../../utils/deep-freeze.js";
 import type { SupervisorSession } from "../session.js";
 import { applyPublicationProjection } from "../session.js";
-import { confirmControlOwnership } from "../session-lifecycle/live-ownership.js";
+import { confirmSessionOwnership } from "../session-lifecycle/live-ownership.js";
 import {
   settleDirectChildForPublication,
   type DirectChildSettlementStatus
@@ -168,7 +168,7 @@ async function preflightGate(input: {
       return { ok: false, session: next, message: "child_settlement_unconfirmed" };
     }
   }
-  const confirmed = await confirmControlOwnership({
+  const confirmed = await confirmSessionOwnership({
     runRoot: session.runRoot,
     ownership: input.ownership
   });

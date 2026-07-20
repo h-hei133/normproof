@@ -1,5 +1,5 @@
 import { constants, type Stats } from "node:fs";
-import { lstat, mkdir, open, opendir, rename, rmdir, unlink as removeSourceLeaf } from "node:fs/promises";
+import { lstat, mkdir, open, opendir, rmdir, unlink as removeSourceLeaf } from "node:fs/promises";
 import { basename, dirname, isAbsolute, resolve, sep } from "node:path";
 import { detectProofPublicationPlatformCapability } from "./platform.js";
 
@@ -38,15 +38,13 @@ export type ProofPublicationOperations = Readonly<{
   /** Exclusive create + exact-byte write without sync (artifact materialization). */
   writeExclusive(directory: string, leafName: string, bytes: Buffer): Promise<void>;
   writeExclusiveSynced(directory: string, leafName: string, bytes: Buffer): Promise<void>;
-  /** Exclusive pending → mutation rename when destination is absent. */
-  moveDirectory(source: string, destination: string): Promise<void>;
-  /** Exclusive acquisition of the mutation boundary directory (fails if exists). */
-  acquireMutationDirectory(path: string): Promise<void>;
   /**
    * No-replace promotion into a committed destination:
    * exclusive destination create; each leaf placed with O_EXCL (never overwrites).
    */
   promoteDirectoryNoReplace(source: string, destination: string): Promise<void>;
+  /** Remove a single ordinary leaf after exclusive placement or residual cleanup. */
+  removeLeaf(directory: string, leafName: string): Promise<void>;
   syncDirectory(path: string): Promise<void>;
   syncFile(path: string): Promise<void>;
 }>;
@@ -287,35 +285,16 @@ export const proofPublicationOperations: ProofPublicationOperations = Object.fre
       await created.close();
     }
   },
-  acquireMutationDirectory: async (path: string): Promise<void> => {
-    await withOpenedParent(path, async (parent, leafName) => {
-      await mkdir(`/proc/self/fd/${parent.fd}/${leafName}`);
-    });
-  },
-    moveDirectory: async (source, destination) => {
-    // Destination must be absent — refuse if any entry exists (including empty dirs).
-    try {
-      await lstat(destination);
-      throw new Error("publication destination already exists");
-    } catch (error) {
-      if (!(typeof error === "object" && error !== null && "code" in error
-          && (error as { code?: unknown }).code === "ENOENT")) {
-        throw error;
-      }
+  removeLeaf: async (directory: string, leafName: string): Promise<void> => {
+    if (leafName.length === 0 || leafName === "." || leafName === ".."
+        || leafName.includes("/") || leafName.includes("\\")) {
+      throw new Error("publication leaf name is invalid");
     }
-    const sourceParent = await openOrdinaryDirectory(dirname(source));
-    let destinationParent: Awaited<ReturnType<typeof openOrdinaryDirectory>> | undefined;
+    const directoryHandle = await openOrdinaryDirectory(directory);
     try {
-      destinationParent = await openOrdinaryDirectory(dirname(destination));
-      await rename(
-        `/proc/self/fd/${sourceParent.fd}/${basename(source)}`,
-        `/proc/self/fd/${destinationParent.fd}/${basename(destination)}`
-      );
+      await removeSourceLeaf(`/proc/self/fd/${directoryHandle.fd}/${leafName}`);
     } finally {
-      await Promise.all([
-        sourceParent.close().catch(() => undefined),
-        destinationParent?.close().catch(() => undefined)
-      ]);
+      await directoryHandle.close();
     }
   },
   promoteDirectoryNoReplace: async (source, destination) => {

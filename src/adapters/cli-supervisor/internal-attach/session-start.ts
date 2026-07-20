@@ -219,16 +219,20 @@ export async function startInternalAttach(input: {
     `verification commands: ${formatVerificationAliases(buildVerificationAliases(loaded.value.allowlist)).replaceAll(",", ", ") || "none"}`
   );
 
-  const childPossible = await markSessionLeaseChildProcessPossible(acquired.lease);
-  if (childPossible.status !== "updated") {
-    return finishFailedStart(
-      {
-        status: "failed",
-        reason: "session_lease_child_prepare_failed",
-        message: childPossible.status === "failed" ? childPossible.message : childPossible.status
-      },
-      acquired.lease
-    );
+  // Control-only / suppress-child startup keeps a session-owned lease without
+  // child-possible state. Live-child startup marks possibility, spawns, then binds.
+  if (!suppressChildSpawn) {
+    const childPossible = await markSessionLeaseChildProcessPossible(acquired.lease);
+    if (childPossible.status !== "updated") {
+      return finishFailedStart(
+        {
+          status: "failed",
+          reason: "session_lease_child_prepare_failed",
+          message: childPossible.status === "failed" ? childPossible.message : childPossible.status
+        },
+        acquired.lease
+      );
+    }
   }
 
   try {

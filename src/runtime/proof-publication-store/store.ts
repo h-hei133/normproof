@@ -33,7 +33,7 @@ import {
   type ProofPublicationOperations
 } from "./operations.js";
 import { detectProofPublicationPlatformCapability } from "./platform.js";
-import { proofPublicationPaths } from "./paths.js";
+import { COMMIT_DURABILITY_UNCERTAINTY, proofPublicationPaths } from "./paths.js";
 
 function notPublished(reason: string): ProofPublicationStoreResult {
   return deepFreeze({ status: "not_published", reason, recoveryRequired: false });
@@ -41,6 +41,97 @@ function notPublished(reason: string): ProofPublicationStoreResult {
 
 function unknown(reason: string): ProofPublicationStoreResult {
   return deepFreeze({ status: "unknown", reason, recoveryRequired: true });
+}
+
+type CommitUncertaintyRecord = Readonly<{
+  type: "normproof.proof_publication_commit_uncertainty";
+  runId: string;
+  publicationInputIdentity: string;
+  publicationCandidateIdentity: string;
+  commitRecordIdentity: string;
+}>;
+
+async function authorizePublication(input: {
+  confirmBeforeCommit?: (
+    identities: Readonly<{
+      publicationInputIdentity: string;
+      publicationCandidateIdentity: string;
+    }>
+  ) => Promise<"authorized" | "stale" | "blocked">;
+  publicationInputIdentity: string;
+  publicationCandidateIdentity: string;
+}): Promise<"ok" | ProofPublicationStoreResult> {
+  if (input.confirmBeforeCommit === undefined) return "ok";
+  try {
+    const authorization = await input.confirmBeforeCommit({
+      publicationInputIdentity: input.publicationInputIdentity,
+      publicationCandidateIdentity: input.publicationCandidateIdentity
+    });
+    if (authorization === "authorized") return "ok";
+    return notPublished(
+      authorization === "blocked" ? "final_confirmation_blocked" : "final_confirmation_stale"
+    );
+  } catch {
+    return notPublished("final_confirmation_failed");
+  }
+}
+
+async function writeCommitUncertaintyResidual(input: {
+  runRoot: string;
+  operations: ProofPublicationOperations;
+  record: CommitUncertaintyRecord;
+}): Promise<"ok" | "failed"> {
+  const paths = proofPublicationPaths(input.runRoot);
+  try {
+    try {
+      await input.operations.stat(paths.pendingRoot);
+    } catch (error) {
+      if (!isMissingPath(error)) return "failed";
+      try {
+        await input.operations.stat(paths.root);
+      } catch (rootError) {
+        if (!isMissingPath(rootError)) return "failed";
+        await input.operations.makeDirectory(paths.root, false);
+      }
+      await input.operations.makeDirectory(paths.pendingRoot, false);
+    }
+    const bytes = Buffer.from(canonicalJsonArtifact(input.record).bytes, "utf8");
+    try {
+      await input.operations.removeLeaf(paths.pendingRoot, COMMIT_DURABILITY_UNCERTAINTY);
+    } catch {
+      /* absent */
+    }
+    await input.operations.writeExclusiveSynced(
+      paths.pendingRoot,
+      COMMIT_DURABILITY_UNCERTAINTY,
+      bytes
+    );
+    await input.operations.syncDirectory(paths.pendingRoot);
+    await input.operations.syncDirectory(paths.root);
+    return "ok";
+  } catch {
+    return "failed";
+  }
+}
+
+async function clearCommitUncertaintyResidual(input: {
+  runRoot: string;
+  operations: ProofPublicationOperations;
+}): Promise<"ok" | "uncertain"> {
+  const paths = proofPublicationPaths(input.runRoot);
+  try {
+    await input.operations.removeLeaf(paths.pendingRoot, COMMIT_DURABILITY_UNCERTAINTY);
+  } catch (error) {
+    if (!isMissingPath(error)) return "uncertain";
+  }
+  try {
+    await input.operations.syncDirectory(paths.pendingRoot);
+    await input.operations.syncDirectory(paths.root);
+    await input.operations.syncDirectory(input.runRoot);
+    return "ok";
+  } catch {
+    return "uncertain";
+  }
 }
 
 async function classifyCurrent(input: {
@@ -283,16 +374,23 @@ async function publishProofPublicationAtOpenedRoot(
   , alreadyAnchored: true });
   if (preflight.status === "invalid") return unknown("current_publication_invalid");
   if (preflight.status === "valid") {
-    return preflight.publication.candidate.publicationCandidateIdentity
-      === candidate.publicationCandidateIdentity
-      ? deepFreeze({
-        status: "published",
-        reason: "publication_reused",
-        reused: true,
-        recoveryRequired: false,
-        commitRecord: preflight.publication.commitRecord
-      })
-      : notPublished("current_publication_conflict");
+    if (preflight.publication.candidate.publicationCandidateIdentity
+        !== candidate.publicationCandidateIdentity) {
+      return notPublished("current_publication_conflict");
+    }
+    const auth = await authorizePublication({
+      confirmBeforeCommit: input.confirmBeforeCommit,
+      publicationInputIdentity: candidate.publicationInputIdentity,
+      publicationCandidateIdentity: candidate.publicationCandidateIdentity
+    });
+    if (auth !== "ok") return auth;
+    return deepFreeze({
+      status: "published",
+      reason: "publication_reused",
+      reused: true,
+      recoveryRequired: false,
+      commitRecord: preflight.publication.commitRecord
+    });
   }
 
   let paths;
@@ -320,6 +418,12 @@ async function publishProofPublicationAtOpenedRoot(
     if (inspection.status === "valid"
         && inspection.publication.candidate.publicationCandidateIdentity
           === candidate.publicationCandidateIdentity) {
+      const auth = await authorizePublication({
+        confirmBeforeCommit: input.confirmBeforeCommit,
+        publicationInputIdentity: candidate.publicationInputIdentity,
+        publicationCandidateIdentity: candidate.publicationCandidateIdentity
+      });
+      if (auth !== "ok") return auth;
       return deepFreeze({
         status: "published",
         reason: "publication_reused",
@@ -552,22 +656,27 @@ async function publishProofPublicationAtOpenedRoot(
     return unknown("committed_resync_unconfirmed");
   }
 
-  if (input.confirmBeforeCommit !== undefined) {
-    try {
-      const authorization = await input.confirmBeforeCommit({
-        publicationInputIdentity: candidate.publicationInputIdentity,
-        publicationCandidateIdentity: candidate.publicationCandidateIdentity
-      });
-      if (authorization !== "authorized") {
-        return notPublished(
-          authorization === "blocked"
-            ? "final_confirmation_blocked"
-            : "final_confirmation_stale"
-        );
-      }
-    } catch {
-      return notPublished("final_confirmation_failed");
-    }
+  const auth = await authorizePublication({
+    confirmBeforeCommit: input.confirmBeforeCommit,
+    publicationInputIdentity: candidate.publicationInputIdentity,
+    publicationCandidateIdentity: candidate.publicationCandidateIdentity
+  });
+  if (auth !== "ok") return auth;
+
+  // Durability residual must exist before current commit-file mutation begins.
+  const uncertainty: CommitUncertaintyRecord = {
+    type: "normproof.proof_publication_commit_uncertainty",
+    runId: input.runInputs.runId,
+    publicationInputIdentity: candidate.publicationInputIdentity,
+    publicationCandidateIdentity: candidate.publicationCandidateIdentity,
+    commitRecordIdentity: record.commitRecordIdentity
+  };
+  if (await writeCommitUncertaintyResidual({
+    runRoot: input.runRoot,
+    operations,
+    record: uncertainty
+  }) !== "ok") {
+    return unknown("commit_uncertainty_residual_unconfirmed");
   }
 
   const recordBytes = Buffer.from(recordEncoding.bytes, "utf8");
@@ -580,8 +689,8 @@ async function publishProofPublicationAtOpenedRoot(
       "current-proof-publication.json"
     );
   } catch {
-    // Exclusive creation failure with confirmed absence → not published.
-    return classifyCurrent({
+    // Creation never began a durable current file: clear residual when absence is proven.
+    const afterCreate = await classifyCurrent({
       runRoot: input.runRoot,
       runId: input.runInputs.runId,
       candidateIdentity: candidate.publicationCandidateIdentity,
@@ -589,23 +698,26 @@ async function publishProofPublicationAtOpenedRoot(
       successReason: "publication_committed",
       reused: reusedCommitted
     });
+    if (afterCreate.status === "not_published") {
+      await clearCommitUncertaintyResidual({ runRoot: input.runRoot, operations });
+      return afterCreate;
+    }
+    // Ambiguous or present current after failed create → keep residual, unknown/published.
+    return afterCreate.status === "published" ? afterCreate : unknown("commit_create_unconfirmed");
   }
   try {
-    // Stage 2: exact complete write.
     await commitFile.writeExact(recordBytes);
   } catch {
     await commitFile.close().catch(() => undefined);
     return unknown("commit_write_unconfirmed");
   }
   try {
-    // Stage 3: file sync — readable bytes without this remain unknown.
     await commitFile.sync();
   } catch {
     await commitFile.close().catch(() => undefined);
     return unknown("commit_file_sync_unconfirmed");
   }
   try {
-    // Stage 4: exact read-back from the created file handle.
     const readBack = await commitFile.readBack(PROOF_PUBLICATION_LIMITS.maximumCommitRecordBytes);
     if (!readBack.equals(recordBytes)) {
       await commitFile.close().catch(() => undefined);
@@ -616,20 +728,17 @@ async function publishProofPublicationAtOpenedRoot(
     return unknown("commit_readback_unconfirmed");
   }
   try {
-    // Stage 5: close confirmation.
     await commitFile.close();
     commitFile = undefined;
   } catch {
     return unknown("commit_close_unconfirmed");
   }
   try {
-    // Stage 6: run-root directory sync.
     await operations.syncDirectory(input.runRoot);
   } catch {
     return unknown("commit_parent_sync_unconfirmed");
   }
-  // Stage 7: final anchored publication inspection.
-  return classifyCurrent({
+  const published = await classifyCurrent({
     runRoot: input.runRoot,
     runId: input.runInputs.runId,
     candidateIdentity: candidate.publicationCandidateIdentity,
@@ -637,6 +746,16 @@ async function publishProofPublicationAtOpenedRoot(
     successReason: reusedCommitted ? "publication_reused" : "publication_committed",
     reused: reusedCommitted
   });
+  if (published.status !== "published") {
+    return published;
+  }
+  if (await clearCommitUncertaintyResidual({
+    runRoot: input.runRoot,
+    operations
+  }) !== "ok") {
+    return unknown("commit_uncertainty_clear_unconfirmed");
+  }
+  return published;
   } catch {
     return classifyCurrent({
       runRoot: input.runRoot,
@@ -748,6 +867,14 @@ export async function confirmDurableCurrentPublication(input: {
   });
   if (reaudit !== "valid") {
     return { status: "unconfirmed", reason: "committed_candidate_audit_failed" };
+  }
+
+  // Clear restart-visible uncertainty residual only after durability stages succeed.
+  if (await clearCommitUncertaintyResidual({
+    runRoot: input.runRoot,
+    operations
+  }) !== "ok") {
+    return { status: "unconfirmed", reason: "commit_uncertainty_clear_unconfirmed" };
   }
 
   const finalLifecycle = await inspectPublicationLifecycleState({

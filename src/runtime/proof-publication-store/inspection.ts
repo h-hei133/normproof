@@ -26,7 +26,7 @@ import {
   proofPublicationOperations,
   type ProofPublicationOperations
 } from "./operations.js";
-import { proofPublicationPaths } from "./paths.js";
+import { COMMIT_DURABILITY_UNCERTAINTY, proofPublicationPaths } from "./paths.js";
 
 export type CurrentProofPublication = Readonly<{
   commitRecord: ProofPublicationCommitRecord;
@@ -438,8 +438,10 @@ export async function inspectPublicationLifecycleState(input: {
     const paths = proofPublicationPaths(root.path);
     const residuals: ResidualObservation[] = [];
 
+    let publicationRootPresent = false;
     try {
       const pubRoot = await operations.stat(paths.root);
+      publicationRootPresent = true;
       if (!pubRoot.isDirectory() || pubRoot.isSymbolicLink()) {
         residuals.push({ class: "unresolved", reason: "publication_root_not_directory" });
       } else {
@@ -451,10 +453,40 @@ export async function inspectPublicationLifecycleState(input: {
           if (rootListing.exceeded) {
             residuals.push({ class: "unresolved", reason: "publication_root_listing_unbounded" });
           } else {
-            for (const name of rootListing.entries) {
-              if (name !== "pending" && name !== "committed") {
-                residuals.push({ class: "unresolved", reason: "publication_root_unexpected_entry" });
-                break;
+            const names = rootListing.entries.slice().sort(compareUnicodeCodeUnits);
+            if (names.length === 0) {
+              residuals.push({ class: "unresolved", reason: "publication_root_empty" });
+            } else if (
+              JSON.stringify(names) !== JSON.stringify(["committed", "pending"])
+            ) {
+              // Exactly pending + committed required; pending-only, committed-only,
+              // unexpected, or partial shapes are unresolved.
+              residuals.push({ class: "unresolved", reason: "publication_root_shape_invalid" });
+            } else {
+              for (const name of ["pending", "committed"] as const) {
+                try {
+                  const child = await operations.stat(
+                    name === "pending" ? paths.pendingRoot : paths.committedRoot
+                  );
+                  if (!child.isDirectory() || child.isSymbolicLink()) {
+                    residuals.push({
+                      class: "unresolved",
+                      reason: `${name}_root_not_directory`
+                    });
+                  }
+                } catch (childError) {
+                  if (isMissingPath(childError)) {
+                    residuals.push({
+                      class: "unresolved",
+                      reason: `${name}_root_missing`
+                    });
+                  } else {
+                    residuals.push({
+                      class: "unresolved",
+                      reason: `${name}_root_unreadable`
+                    });
+                  }
+                }
               }
             }
           }
@@ -467,6 +499,24 @@ export async function inspectPublicationLifecycleState(input: {
         residuals.push({ class: "unresolved", reason: "publication_root_ancestor_not_directory" });
       } else if (!isMissingPath(error)) {
         residuals.push({ class: "unresolved", reason: "publication_root_stat_failed" });
+      }
+    }
+    void publicationRootPresent;
+
+    // Commit durability uncertainty residual blocks proof authority across restart.
+    try {
+      const residualStat = await operations.stat(paths.durabilityUncertainty);
+      if (!residualStat.isFile() || residualStat.isSymbolicLink()) {
+        residuals.push({ class: "unresolved", reason: "commit_durability_uncertainty_invalid" });
+      } else {
+        residuals.push({
+          class: "unresolved",
+          reason: "commit_durability_uncertainty"
+        });
+      }
+    } catch (error) {
+      if (!isMissingPath(error)) {
+        residuals.push({ class: "unresolved", reason: "commit_durability_uncertainty_unreadable" });
       }
     }
 
@@ -520,6 +570,7 @@ export async function inspectPublicationLifecycleState(input: {
       } else {
         for (const name of pendingListing.entries) {
           if (name === ".publication-mutation") continue;
+          if (name === COMMIT_DURABILITY_UNCERTAINTY) continue;
           if (!/^[a-f0-9]{64}$/u.test(name)) {
             residuals.push({ class: "unresolved", reason: "pending_name_invalid" });
             continue;

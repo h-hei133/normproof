@@ -9,7 +9,7 @@ import { buildImmutableRunInputs, integrateImmutableRunInputs } from "../../../c
 import type { PublicationInputIdentityFields } from "../../../core/proof-publication-candidate/index.js";
 import type { CompiledObligationDocument } from "../../../engine/proof/compiled-obligations.js";
 import type { SupervisorSession } from "../session.js";
-import { confirmControlOwnership } from "../session-lifecycle/live-ownership.js";
+import { confirmSessionOwnership } from "../session-lifecycle/live-ownership.js";
 import {
   canonicalProofTaskFingerprint,
   readCanonicalProofTask
@@ -61,7 +61,7 @@ export async function capturePublicationInputs(input: {
       || session.activeRunBinding === null) {
     return { status: "failed", reason: "not_configured" };
   }
-  const ownership = await confirmControlOwnership({
+  const ownership = await confirmSessionOwnership({
     runRoot: session.runRoot,
     ownership: input.ownership
   });

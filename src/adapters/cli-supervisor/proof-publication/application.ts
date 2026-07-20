@@ -16,7 +16,7 @@ import {
 import type { CurrentProofPublication } from "../../../runtime/proof-publication-store/index.js";
 import { deepFreeze } from "../../../utils/deep-freeze.js";
 import type { SupervisorSession } from "../session.js";
-import { confirmControlOwnership } from "../session-lifecycle/live-ownership.js";
+import { confirmSessionOwnership } from "../session-lifecycle/live-ownership.js";
 import { isProcessDefinitelyAbsent } from "../session-lifecycle/lease.js";
 import { capturePublicationInputs } from "./sealed-inputs.js";
 import { identityFromCanonicalValue } from "../../../core/canonical-json.js";
@@ -54,7 +54,8 @@ function inputFingerprint(captured: {
 
 /**
  * Capture canonical proof inputs inside the controlled operation, seal, and publish.
- * Does not accept caller-built proof fields, RunInputs, evaluators, or filesystem ops.
+ * Reconstructs expected identities before the store; final authorization binds them.
+ * Uses session ownership (child must already be absent or never present).
  */
 export async function runApplicationProofPublication(input: {
   session: SupervisorSession;
@@ -74,7 +75,7 @@ export async function runApplicationProofPublication(input: {
     });
   }
 
-  const ownership = await confirmControlOwnership({
+  const ownership = await confirmSessionOwnership({
     runRoot: session.runRoot,
     ownership: input.ownership
   });
@@ -82,6 +83,15 @@ export async function runApplicationProofPublication(input: {
     return deepFreeze({
       status: "failed",
       reason: "ownership_unconfirmed",
+      store: null,
+      requested: null
+    });
+  }
+  if (input.ownership.childProcessId !== undefined
+      && !isProcessDefinitelyAbsent(input.ownership.childProcessId)) {
+    return deepFreeze({
+      status: "failed",
+      reason: "child_settlement_unconfirmed",
       store: null,
       requested: null
     });
@@ -105,7 +115,7 @@ export async function runApplicationProofPublication(input: {
   }
   const beforeFingerprint = inputFingerprint(captured.inputs);
 
-  const ownershipFinal = await confirmControlOwnership({
+  const ownershipFinal = await confirmSessionOwnership({
     runRoot: session.runRoot,
     ownership: input.ownership
   });
@@ -144,10 +154,28 @@ export async function runApplicationProofPublication(input: {
     });
   }
 
+  // Reconstruct expected audited identities before the sole store writer.
+  const expected = await reconstructSealedPublicationExpectation({
+    ...captured.inputs
+  });
+  if (expected.status !== "ready") {
+    return deepFreeze({
+      status: "failed",
+      reason: expected.reason,
+      store: null,
+      requested: null
+    });
+  }
+  const expectedIdentities = expected.expected;
+
   const sealed = sealCapturedPublicationInputs({
     ...captured.inputs,
     confirmBeforeCommit: async ({ publicationInputIdentity, publicationCandidateIdentity }) => {
-      const ownershipCommit = await confirmControlOwnership({
+      if (publicationInputIdentity !== expectedIdentities.publicationInputIdentity
+          || publicationCandidateIdentity !== expectedIdentities.publicationCandidateIdentity) {
+        return "stale";
+      }
+      const ownershipCommit = await confirmSessionOwnership({
         runRoot: session.runRoot!,
         ownership: input.ownership
       });
@@ -166,8 +194,6 @@ export async function runApplicationProofPublication(input: {
       });
       if (finalCapture.status !== "ok") return "stale";
       if (inputFingerprint(finalCapture.inputs) !== beforeFingerprint) return "stale";
-      void publicationCandidateIdentity;
-      void publicationInputIdentity;
       return "authorized";
     }
   });
@@ -186,9 +212,9 @@ export async function runApplicationProofPublication(input: {
       }
     : {
         runId: session.runId,
-        publicationInputIdentity: null,
-        publicationCandidateIdentity: null,
-        commitRecordIdentity: null
+        publicationInputIdentity: expectedIdentities.publicationInputIdentity,
+        publicationCandidateIdentity: expectedIdentities.publicationCandidateIdentity,
+        commitRecordIdentity: expectedIdentities.commitRecordIdentity
       };
 
   return deepFreeze({
@@ -201,10 +227,9 @@ export async function runApplicationProofPublication(input: {
 
 /**
  * Recovery durability confirmation for a structurally valid current publication.
- * Always recaptures canonical Supervisor state, independently reconstructs the
- * expected candidate, and requires exact identity/artifact equality with current.
- * Never elevates authority without that reconstructed expectation.
- * Never rewrites the current commit record.
+ * Always recaptures, reconstructs expected candidate, store-confirms durability,
+ * then reconfirms session ownership, child absence, recapture fingerprint, and
+ * exact identity/artifact match before reporting confirmed.
  */
 export async function confirmApplicationCurrentPublicationDurability(input: {
   session: SupervisorSession;
@@ -230,11 +255,17 @@ export async function confirmApplicationCurrentPublicationDurability(input: {
       || input.taskManifest === undefined
       || input.taskManifestHash === undefined
       || input.runNormContext === undefined) {
-    // Incomplete inputs cannot reconstruct the expected candidate — fail closed.
     return { status: "unconfirmed", reason: "recovery_inputs_incomplete" };
   }
 
-  // Recapture canonical Supervisor state (relaxed restriction only for confirmation read).
+  const sessionOwnership = await confirmSessionOwnership({
+    runRoot: session.runRoot,
+    ownership: input.ownership
+  });
+  if (sessionOwnership.status !== "ok") {
+    return { status: "unconfirmed", reason: "ownership_unconfirmed" };
+  }
+
   const recaptureSession: SupervisorSession = {
     ...session,
     mutationsBlocked: false,
@@ -252,6 +283,7 @@ export async function confirmApplicationCurrentPublicationDurability(input: {
   if (captured.status !== "ok") {
     return { status: "unconfirmed", reason: `recapture_${captured.reason}` };
   }
+  const fingerprint = inputFingerprint(captured.inputs);
   const reconstructed = await reconstructSealedPublicationExpectation({
     ...captured.inputs
   });
@@ -259,9 +291,53 @@ export async function confirmApplicationCurrentPublicationDurability(input: {
     return { status: "unconfirmed", reason: reconstructed.reason };
   }
 
-  return confirmSealedCurrentPublicationDurability({
+  const durable = await confirmSealedCurrentPublicationDurability({
     runRoot: session.runRoot,
     runId: session.runId,
     expected: reconstructed.expected
   });
+  if (durable.status !== "confirmed") {
+    return durable;
+  }
+
+  // Final ownership and canonical freshness after store durability work.
+  const ownershipAgain = await confirmSessionOwnership({
+    runRoot: session.runRoot,
+    ownership: input.ownership
+  });
+  if (ownershipAgain.status !== "ok") {
+    return { status: "unconfirmed", reason: "ownership_changed_after_durability" };
+  }
+  if (input.ownership.childProcessId !== undefined
+      && !isProcessDefinitelyAbsent(input.ownership.childProcessId)) {
+    return { status: "unconfirmed", reason: "child_settlement_unconfirmed" };
+  }
+  const finalCapture = await capturePublicationInputs({
+    session: recaptureSession,
+    ownership: input.ownership,
+    manifestPath: input.manifestPath,
+    taskManifest: input.taskManifest,
+    taskManifestHash: input.taskManifestHash,
+    runNormContext: input.runNormContext
+  });
+  if (finalCapture.status !== "ok" || inputFingerprint(finalCapture.inputs) !== fingerprint) {
+    return { status: "unconfirmed", reason: "canonical_state_changed_after_durability" };
+  }
+  const pub = durable.publication;
+  if (pub.candidate.publicationCandidateIdentity
+        !== reconstructed.expected.publicationCandidateIdentity
+      || pub.candidate.publicationInputIdentity
+        !== reconstructed.expected.publicationInputIdentity
+      || pub.commitRecord.commitRecordIdentity
+        !== reconstructed.expected.commitRecordIdentity
+      || pub.commitRecord.artifacts.verdict.sha256
+        !== reconstructed.expected.verdictSha256
+      || pub.commitRecord.artifacts.ledger.sha256
+        !== reconstructed.expected.ledgerSha256
+      || pub.commitRecord.artifacts.finalProofSummary.sha256
+        !== reconstructed.expected.finalProofSummarySha256) {
+    return { status: "unconfirmed", reason: "publication_identity_mismatch_after_durability" };
+  }
+
+  return { status: "confirmed", publication: pub };
 }

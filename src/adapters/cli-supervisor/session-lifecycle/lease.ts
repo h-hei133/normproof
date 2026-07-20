@@ -238,16 +238,15 @@ export type ConfirmLiveSessionOwnershipResult =
     };
 
 /**
- * Read-only confirmation that durable session-lease ownership still matches the
- * active handle. Performs no lease writes or refreshes.
+ * Session ownership: lease token, run, session, owner process, and host.
+ * Does not require a child process identity.
  */
-export async function confirmLiveSessionOwnership(input: {
+export async function confirmSessionLeaseOwnership(input: {
   runRoot: string;
   expected: {
     leaseToken: string;
     runId: string;
     sessionId: string;
-    childProcessId: number;
   };
 }): Promise<ConfirmLiveSessionOwnershipResult> {
   const path = resolveContainedRecordPath(input.runRoot, "session-lease.json");
@@ -294,6 +293,31 @@ export async function confirmLiveSessionOwnership(input: {
       message: "session lease host name does not match the current host"
     };
   }
+  return { status: "ok", record: lease };
+}
+
+/**
+ * Child-bound ownership: session ownership plus lease child-possible and matching child id.
+ */
+export async function confirmChildBoundSessionOwnership(input: {
+  runRoot: string;
+  expected: {
+    leaseToken: string;
+    runId: string;
+    sessionId: string;
+    childProcessId: number;
+  };
+}): Promise<ConfirmLiveSessionOwnershipResult> {
+  const session = await confirmSessionLeaseOwnership({
+    runRoot: input.runRoot,
+    expected: {
+      leaseToken: input.expected.leaseToken,
+      runId: input.expected.runId,
+      sessionId: input.expected.sessionId
+    }
+  });
+  if (session.status !== "ok") return session;
+  const lease = session.record;
   if (lease.childProcessMayExist !== true || lease.childProcessId === undefined) {
     return {
       status: "failed",
@@ -309,6 +333,23 @@ export async function confirmLiveSessionOwnership(input: {
     };
   }
   return { status: "ok", record: lease };
+}
+
+/**
+ * Read-only confirmation that durable session-lease ownership still matches the
+ * active handle with a bound child. Performs no lease writes or refreshes.
+ * Prefer confirmSessionLeaseOwnership or confirmChildBoundSessionOwnership explicitly.
+ */
+export async function confirmLiveSessionOwnership(input: {
+  runRoot: string;
+  expected: {
+    leaseToken: string;
+    runId: string;
+    sessionId: string;
+    childProcessId: number;
+  };
+}): Promise<ConfirmLiveSessionOwnershipResult> {
+  return confirmChildBoundSessionOwnership(input);
 }
 
 export async function acquireSessionLease(input: {
