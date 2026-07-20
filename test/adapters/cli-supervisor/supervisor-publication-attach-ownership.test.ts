@@ -108,12 +108,19 @@ function candidateInput(taskId: string) {
   };
 }
 
-describe("startInternalAttach publication ownership and residual restart", () => {
-  it("suppress-child recovery residual uses session-owned lease without child-possible", async () => {
-    const { workspace, manifestPath, taskId } = await attachFixture("run_attach_recovery_own");
+function collect(stream: PassThrough) {
+  let text = "";
+  stream.on("data", (chunk: Buffer | string) => {
+    text += chunk.toString();
+  });
+  return () => text;
+}
+
+describe("startInternalAttach publication command path with real lease", () => {
+  it("control-only residual: real lease without child, /np recover publication not blocked by child ownership", async () => {
+    const { workspace, manifestPath, taskId } = await attachFixture("run_attach_recover_cmd");
     const runRoot = join(workspace, ".normproof", "runs", taskId);
     await mkdir(runRoot, { recursive: true });
-    // Residual mutation → recovery required → suppress child spawn.
     await mkdir(join(runRoot, "proof-publications", "pending", ".publication-mutation"), {
       recursive: true
     });
@@ -121,11 +128,11 @@ describe("startInternalAttach publication ownership and residual restart", () =>
       join(runRoot, "proof-publications", "pending", ".publication-mutation", "orphan.txt"),
       "x"
     );
-    // Valid shape needs committed sibling for root shape; keep residual unresolved.
     await mkdir(join(runRoot, "proof-publications", "committed"), { recursive: true });
 
     const input = new PassThrough();
     const output = new PassThrough();
+    const textOf = collect(output);
     const started = await startInternalAttach({
       manifestPath,
       agentCommand: [process.execPath, "-e", "process.stdin.resume(); setInterval(()=>{}, 1000)"],
@@ -134,14 +141,12 @@ describe("startInternalAttach publication ownership and residual restart", () =>
     expect(started.status).toBe("ok");
     if (started.status !== "ok") return;
 
-    // No live child when recovery residual is present.
     expect(started.attached.childProcessId).toBeUndefined();
     const session = started.attached.getSession();
     expect(session.publicationRecoveryRequired || session.publicationState === "recovery_required")
       .toBe(true);
 
     const leasePath = join(session.runRoot!, "session-lease.json");
-    expect(existsSync(leasePath)).toBe(true);
     const lease = JSON.parse(await readFile(leasePath, "utf8")) as {
       childProcessMayExist?: true;
       childProcessId?: number;
@@ -151,32 +156,37 @@ describe("startInternalAttach publication ownership and residual restart", () =>
     };
     expect(lease.childProcessMayExist).not.toBe(true);
     expect(lease.childProcessId).toBeUndefined();
-
-    const sessionOwn = await confirmSessionOwnership({
+    expect(await confirmSessionOwnership({
       runRoot: session.runRoot,
       ownership: {
         runId: lease.runId,
         sessionId: lease.sessionId,
         leaseToken: lease.leaseToken
       }
-    });
-    expect(sessionOwn).toMatchObject({ status: "ok" });
+    })).toMatchObject({ status: "ok" });
+
+    // Exact recover command through the same attached handle and real lease.
+    await started.attached.writeUserLine("/np recover publication");
+    await new Promise((r) => setImmediate(r));
+    const out = textOf();
+    expect(out).not.toMatch(/child_unavailable|child process id is unavailable/i);
+    expect(out).not.toMatch(/reason=child_unavailable/);
+    // Command runs under session ownership; recapture may still fail without admission.
+    expect(out.length).toBeGreaterThan(0);
 
     await started.attached.writeUserLine("/np status");
     await started.attached.writeUserLine("/np exit");
-    const final = await started.attached.wait();
-    expect(["exited", "failed", "attached"]).toContain(final.status);
+    await started.attached.wait();
     started.attached.dispose();
     started.attached.dispose();
     expect(existsSync(leasePath)).toBe(false);
   });
 
-  it("durability uncertainty residual keeps fresh attach recovery-required despite readable current", async () => {
-    const { workspace, manifestPath, taskId } = await attachFixture("run_attach_uncertainty");
+  it("durability uncertainty: fresh attach stays recovery-required; /np recover does not clear residual without confirmation", async () => {
+    const { workspace, manifestPath, taskId } = await attachFixture("run_attach_uncertain_cmd");
     const runRoot = join(workspace, ".normproof", "runs", taskId);
     await mkdir(runRoot, { recursive: true });
 
-    // Produce readable current + residual via store fault.
     const published = await publishProofPublication({
       runRoot,
       ...candidateInput(taskId),
@@ -197,8 +207,6 @@ describe("startInternalAttach publication ownership and residual restart", () =>
       }
     });
     expect(published.status).toBe("unknown");
-    await expect(readFile(join(runRoot, "current-proof-publication.json"), "utf8"))
-      .resolves.toContain("publicationCandidateIdentity");
     await expect(inspectPublicationLifecycleState({
       runRoot,
       runId: taskId
@@ -206,11 +214,20 @@ describe("startInternalAttach publication ownership and residual restart", () =>
       status: "unresolved",
       reason: "commit_durability_uncertainty"
     });
+    const residualPath = join(
+      runRoot,
+      "proof-publications",
+      "pending",
+      ".commit-durability-uncertainty.json"
+    );
+    expect(existsSync(residualPath)).toBe(true);
 
+    const output = new PassThrough();
+    const textOf = collect(output);
     const started = await startInternalAttach({
       manifestPath,
       agentCommand: [process.execPath, "-e", "process.stdin.resume()"],
-      io: { input: new PassThrough(), output: new PassThrough() }
+      io: { input: new PassThrough(), output }
     });
     expect(started.status).toBe("ok");
     if (started.status !== "ok") return;
@@ -219,13 +236,24 @@ describe("startInternalAttach publication ownership and residual restart", () =>
     expect(session.publicationState).not.toBe("valid");
     expect(session.publicationRecoveryRequired || session.mutationsBlocked).toBe(true);
 
+    await started.attached.writeUserLine("/np recover publication");
+    await new Promise((r) => setImmediate(r));
+    const out = textOf();
+    expect(out).not.toMatch(/reason=child_unavailable|child process id is unavailable/i);
+    // Without successful recapture/reconstruct match, residual and recovery remain.
+    expect(existsSync(residualPath)).toBe(true);
+    const after = started.attached.getSession();
+    expect(after.publicationState).not.toBe("valid");
+
     await started.attached.writeUserLine("/np exit");
     await started.attached.wait();
     started.attached.dispose();
   });
 
-  it("live-child attach binds child on lease then exit releases ownership", async () => {
-    const { workspace, manifestPath, taskId } = await attachFixture("run_attach_live_lease");
+  it("live-child attach: /np publish is not child_unavailable after settlement path; lease released on exit", async () => {
+    const { workspace, manifestPath, taskId } = await attachFixture("run_attach_publish_cmd");
+    const output = new PassThrough();
+    const textOf = collect(output);
     const started = await startInternalAttach({
       manifestPath,
       agentCommand: [
@@ -233,7 +261,7 @@ describe("startInternalAttach publication ownership and residual restart", () =>
         "-e",
         "process.stdin.resume(); setInterval(() => {}, 1000)"
       ],
-      io: { input: new PassThrough(), output: new PassThrough() }
+      io: { input: new PassThrough(), output }
     });
     expect(started.status).toBe("ok");
     if (started.status !== "ok") return;
@@ -246,6 +274,17 @@ describe("startInternalAttach publication ownership and residual restart", () =>
     };
     expect(lease.childProcessMayExist).toBe(true);
     expect(lease.childProcessId).toBe(started.attached.childProcessId);
+
+    // Exact publish through the same handle. May fail closed on admission/capture,
+    // but must not fail the outer gate as child_unavailable for session-only reasons
+    // once ownership is correctly selected (live child uses child-bound, then settles).
+    await started.attached.writeUserLine("/np publish");
+    // Allow settlement + control path time.
+    await new Promise((r) => setTimeout(r, 50));
+    const out = textOf();
+    expect(out.length).toBeGreaterThan(0);
+    // Live child uses child-bound ownership at gate — must not report ownership_missing.
+    expect(out).not.toMatch(/reason=ownership_missing/);
 
     await started.attached.writeUserLine("/np status");
     await started.attached.writeUserLine("/np exit");

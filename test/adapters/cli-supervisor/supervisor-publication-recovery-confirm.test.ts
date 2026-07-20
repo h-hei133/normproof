@@ -1,0 +1,286 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createSession } from "../../../src/adapters/cli-supervisor/session.js";
+import { confirmApplicationCurrentPublicationDurability } from "../../../src/adapters/cli-supervisor/proof-publication/application.js";
+import {
+  confirmDurableCurrentPublication,
+  proofPublicationOperations,
+  publishProofPublication
+} from "../../../src/runtime/proof-publication-store/internal.js";
+import { acquireSessionLease } from "../../../src/adapters/cli-supervisor/session-lifecycle/lease.js";
+import { identityFromCanonicalValue } from "../../../src/core/canonical-json.js";
+import { buildProofLedger } from "../../../src/core/proof-ledger.js";
+import { buildImmutableRunInputs } from "../../../src/core/run-inputs/index.js";
+import { evaluateCompiledRun } from "../../../src/engine/proof/norm-engine.js";
+import type { CompiledObligationDocument } from "../../../src/engine/proof/compiled-obligations.js";
+import type { TaskManifest } from "../../../src/manifest/task-manifest.js";
+import { fingerprintRunNormValue } from "../../../src/runtime/run-norm-context/model.js";
+import * as sealedInputs from "../../../src/adapters/cli-supervisor/proof-publication/sealed-inputs.js";
+import * as production from "../../../src/runtime/proof-publication-store/production.js";
+
+const roots: string[] = [];
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  vi.restoreAllMocks();
+});
+
+const createdAt = "2026-07-19T04:05:06.000Z";
+function baseIdentity(taskId = "run-recovery-confirm") {
+  const task = {
+    version: "0.5",
+    taskId,
+    mode: "software-dev",
+    goal: "Recovery final confirmation.",
+    workspace: ".",
+    allowsMutation: true,
+    verification: { required: false, commands: [] }
+  } as TaskManifest;
+  const runInputs = buildImmutableRunInputs({
+    runId: taskId,
+    taskText: task.goal,
+    taskAllowsMutation: true,
+    evidences: {}
+  });
+  const compiled = {
+    profile: { id: "software-completion", version: "current" },
+    obligations: [],
+    sourceSummary: { "norm-profile": 0 }
+  } as CompiledObligationDocument;
+  const manifestHash = "a".repeat(64);
+  return {
+    identityFields: {
+      runId: taskId,
+      manifestHash,
+      canonicalTaskFingerprint: identityFromCanonicalValue("canonical-proof-task", {
+        manifestHash,
+        task
+      }),
+      normContextIdentity: "norm-context-a",
+      compiledObligationsFingerprint: fingerprintRunNormValue(compiled),
+      profileSourceIdentity: "profile-source-a",
+      profileSourceFingerprint: "d".repeat(64),
+      workspaceRevision: { headSha: "e".repeat(40), dirtyDiffHash: "f".repeat(64) },
+      completionClaimIdentity: "claim-a",
+      completionCandidateIdentity: "candidate-a",
+      finalObservationIdentity: "observation-a",
+      finalCheckpointIdentity: "checkpoint-final",
+      finalCheckpointCreatedAt: createdAt,
+      finalGateIdentity: "gate-a",
+      finalDecisionIdentity: "decision-a",
+      admissionSourceIdentity: "admission-source-a",
+      admissionAttemptIdentity: "admission-attempt-a",
+      admissionResultIdentity: "admission-result-a",
+      admissionAuditIdentity: "admission-audit-a",
+      evidenceTargetPlanFingerprint: "1".repeat(64),
+      integratedRunInputsFingerprint: fingerprintRunNormValue(runInputs)
+    },
+    runInputs,
+    compiledObligations: compiled,
+    task,
+    reader: async () => ({ content: null, error: "missing" as const }),
+    finalCheckpoint: { checkpointId: "checkpoint-final", createdAt }
+  };
+}
+
+describe("publication recovery final ownership and freshness confirmation", () => {
+  it("fails closed when reconstructed expectation mismatches retained current", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-rec-confirm-mismatch-"));
+    roots.push(runRoot);
+    const first = await publishProofPublication({
+      runRoot,
+      ...baseIdentity(),
+      evaluateProof: evaluateCompiledRun,
+      buildLedger: buildProofLedger,
+      operations: proofPublicationOperations
+    });
+    expect(first.status).toBe("published");
+    if (first.status !== "published") return;
+
+    const mismatch = await confirmDurableCurrentPublication({
+      runRoot,
+      runId: "run-recovery-confirm",
+      expected: {
+        publicationCandidateIdentity: "0".repeat(64),
+        publicationInputIdentity: first.commitRecord.publicationInputIdentity,
+        commitRecordIdentity: first.commitRecord.commitRecordIdentity
+      }
+    });
+    expect(mismatch).toMatchObject({
+      status: "unconfirmed",
+      reason: "reconstructed_identity_mismatch"
+    });
+  });
+
+  it("fails closed when recapture after durability reports canonical state change", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-rec-confirm-fresh-"));
+    roots.push(runRoot);
+    const fields = baseIdentity();
+    const first = await publishProofPublication({
+      runRoot,
+      ...fields,
+      evaluateProof: evaluateCompiledRun,
+      buildLedger: buildProofLedger,
+      operations: proofPublicationOperations
+    });
+    expect(first.status).toBe("published");
+    if (first.status !== "published") return;
+
+    const acquired = await acquireSessionLease({
+      runRoot,
+      runId: "run-recovery-confirm"
+    });
+    expect(acquired.status).toBe("ok");
+    if (acquired.status !== "ok") return;
+
+    const reconstructed = await production.reconstructSealedPublicationExpectation(fields);
+    expect(reconstructed.status).toBe("ready");
+    if (reconstructed.status !== "ready") return;
+
+    let captureCalls = 0;
+    vi.spyOn(sealedInputs, "capturePublicationInputs").mockImplementation(async () => {
+      captureCalls += 1;
+      if (captureCalls === 1) {
+        return { status: "ok", inputs: fields };
+      }
+      // Second recapture after durability: fingerprint change.
+      return {
+        status: "ok",
+        inputs: {
+          ...fields,
+          identityFields: {
+            ...fields.identityFields,
+            completionClaimIdentity: "claim-changed"
+          }
+        }
+      };
+    });
+    vi.spyOn(production, "reconstructSealedPublicationExpectation").mockResolvedValue({
+      status: "ready",
+      expected: reconstructed.expected
+    });
+    vi.spyOn(production, "confirmSealedCurrentPublicationDurability").mockResolvedValue({
+      status: "confirmed",
+      publication: {
+        commitRecord: first.commitRecord,
+        commitRecordBytes: "{}",
+        candidate: {
+          publicationCandidateIdentity: first.commitRecord.publicationCandidateIdentity,
+          publicationInputIdentity: first.commitRecord.publicationInputIdentity,
+          verdict: { status: "proven" }
+        }
+      } as never
+    });
+
+    const session = createSession({
+      sessionId: acquired.lease.record.sessionId,
+      runId: "run-recovery-confirm",
+      agentCommand: ["agent"],
+      workspaceRoot: runRoot,
+      runRoot
+    });
+    const result = await confirmApplicationCurrentPublicationDurability({
+      session: {
+        ...session,
+        publicationRecoveryRequired: true,
+        mutationsBlocked: true,
+        durableStateValid: true
+      },
+      ownership: {
+        runId: "run-recovery-confirm",
+        sessionId: acquired.lease.record.sessionId,
+        leaseToken: acquired.lease.record.leaseToken
+      },
+      manifestPath: join(runRoot, "manifest.json"),
+      taskManifest: fields.task,
+      taskManifestHash: fields.identityFields.manifestHash,
+      runNormContext: {
+        runId: "run-recovery-confirm",
+        manifestHash: fields.identityFields.manifestHash,
+        normContextIdentity: fields.identityFields.normContextIdentity,
+        compiledObligationsFingerprint: fields.identityFields.compiledObligationsFingerprint,
+        compiledObligations: fields.compiledObligations
+      } as never
+    });
+    expect(result.status).toBe("unconfirmed");
+    if (result.status !== "unconfirmed") return;
+    expect(result.reason).toBe("canonical_state_changed_after_durability");
+  });
+
+  it("fails closed when post-durability ownership is lost", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-rec-confirm-own-"));
+    roots.push(runRoot);
+    const fields = baseIdentity("run-recovery-own");
+    const first = await publishProofPublication({
+      runRoot,
+      ...fields,
+      evaluateProof: evaluateCompiledRun,
+      buildLedger: buildProofLedger,
+      operations: proofPublicationOperations
+    });
+    expect(first.status).toBe("published");
+    if (first.status !== "published") return;
+
+    const reconstructed = await production.reconstructSealedPublicationExpectation(fields);
+    expect(reconstructed.status).toBe("ready");
+    if (reconstructed.status !== "ready") return;
+
+    vi.spyOn(sealedInputs, "capturePublicationInputs").mockResolvedValue({
+      status: "ok",
+      inputs: fields
+    });
+    vi.spyOn(production, "reconstructSealedPublicationExpectation").mockResolvedValue({
+      status: "ready",
+      expected: reconstructed.expected
+    });
+    vi.spyOn(production, "confirmSealedCurrentPublicationDurability").mockResolvedValue({
+      status: "confirmed",
+      publication: {
+        commitRecord: first.commitRecord,
+        commitRecordBytes: "{}",
+        candidate: {
+          publicationCandidateIdentity: first.commitRecord.publicationCandidateIdentity,
+          publicationInputIdentity: first.commitRecord.publicationInputIdentity,
+          verdict: { status: "proven" }
+        }
+      } as never
+    });
+
+    // Session ownership fails after durability because lease was never acquired for this token.
+    const session = createSession({
+      sessionId: "s-own-lost",
+      runId: "run-recovery-own",
+      agentCommand: ["agent"],
+      workspaceRoot: runRoot,
+      runRoot
+    });
+    const result = await confirmApplicationCurrentPublicationDurability({
+      session: {
+        ...session,
+        publicationRecoveryRequired: true,
+        mutationsBlocked: true,
+        durableStateValid: true
+      },
+      ownership: {
+        runId: "run-recovery-own",
+        sessionId: "s-own-lost",
+        leaseToken: "c".repeat(64)
+      },
+      manifestPath: join(runRoot, "manifest.json"),
+      taskManifest: fields.task,
+      taskManifestHash: fields.identityFields.manifestHash,
+      runNormContext: {
+        runId: "run-recovery-own",
+        manifestHash: fields.identityFields.manifestHash,
+        normContextIdentity: fields.identityFields.normContextIdentity,
+        compiledObligationsFingerprint: fields.identityFields.compiledObligationsFingerprint,
+        compiledObligations: fields.compiledObligations
+      } as never
+    });
+    // First ownership check fails before durability when no lease exists.
+    expect(result.status).toBe("unconfirmed");
+    if (result.status !== "unconfirmed") return;
+    expect(result.reason).toMatch(/ownership/);
+  });
+});

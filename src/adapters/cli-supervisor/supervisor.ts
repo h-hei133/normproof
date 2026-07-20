@@ -18,7 +18,10 @@ import {
   installShutdownSignalHandlers
 } from "./session-lifecycle/shutdown.js";
 import { isProcessDefinitelyAbsent } from "./session-lifecycle/lease.js";
-import { confirmControlOwnership } from "./session-lifecycle/live-ownership.js";
+import {
+  confirmChildBoundOwnership,
+  confirmSessionOwnership
+} from "./session-lifecycle/live-ownership.js";
 import {
   DEFAULT_CONTROL_OPERATION_SETTLEMENT_MS,
   validateControlOperationSettlementMs
@@ -410,11 +413,27 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
       }
       try {
         if (mutatesRun) {
-          const ownership = await confirmControlOwnership({
-            runRoot: session.runRoot ?? options.runRoot ?? null,
-            ownership: options.deliveryOwnership,
-            allowMissingOwnershipForTests: options.allowMissingOwnershipForTests
-          });
+          // Operation-specific ownership at the production command gate:
+          // - recover publication: always session ownership (control-only)
+          // - publish with live child: child-bound before settlement
+          // - publish with confirmed absence / no child: session ownership
+          // - ordinary mutations: child-bound
+          const childId = options.deliveryOwnership?.childProcessId;
+          const childLive = childId !== undefined && !isProcessDefinitelyAbsent(childId);
+          const useSessionOwnership =
+            parsed.operation.kind === "recover_publication"
+            || (parsed.operation.kind === "publish" && !childLive);
+          const ownership = useSessionOwnership
+            ? await confirmSessionOwnership({
+                runRoot: session.runRoot ?? options.runRoot ?? null,
+                ownership: options.deliveryOwnership,
+                allowMissingOwnershipForTests: options.allowMissingOwnershipForTests
+              })
+            : await confirmChildBoundOwnership({
+                runRoot: session.runRoot ?? options.runRoot ?? null,
+                ownership: options.deliveryOwnership,
+                allowMissingOwnershipForTests: options.allowMissingOwnershipForTests
+              });
           if (ownership.status === "failed") {
             const message = [
               "normproof control failed",

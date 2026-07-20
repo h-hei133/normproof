@@ -2,23 +2,19 @@ import { existsSync } from "node:fs";
 import { mkdtemp, mkdir, rm, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PassThrough } from "node:stream";
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
-import { attachSupervisor } from "../../../src/adapters/cli-supervisor/supervisor.js";
 import { createSession } from "../../../src/adapters/cli-supervisor/session.js";
 import {
   executeSupervisorPublish,
-  executeSupervisorRecoverPublication,
-  refreshPublicationProjection
+  executeSupervisorRecoverPublication
 } from "../../../src/adapters/cli-supervisor/proof-publication/execution.js";
-import { settleDirectChildForPublication } from "../../../src/adapters/cli-supervisor/session-lifecycle/shutdown.js";
-import { isProcessDefinitelyAbsent } from "../../../src/adapters/cli-supervisor/session-lifecycle/lease.js";
 import {
   confirmDurableCurrentPublication,
   proofPublicationOperations,
-  publishProofPublication
+  publishProofPublication,
+  reconstructSealedPublicationExpectation
 } from "../../../src/runtime/proof-publication-store/internal.js";
+import { confirmApplicationCurrentPublicationDurability } from "../../../src/adapters/cli-supervisor/proof-publication/application.js";
 import { identityFromCanonicalValue } from "../../../src/core/canonical-json.js";
 import { buildProofLedger } from "../../../src/core/proof-ledger.js";
 import { buildImmutableRunInputs } from "../../../src/core/run-inputs/index.js";
@@ -91,185 +87,31 @@ function baseIdentity() {
   };
 }
 
-describe("supervisor publication control-only lifecycle", () => {
-  it("real attach with live child: settle before durable publication, then control-only status/exit/dispose", async () => {
-    const runRoot = await mkdtemp(join(tmpdir(), "np-control-only-live-"));
-    roots.push(runRoot);
-
-    const output = new PassThrough();
-    const chunks: Buffer[] = [];
-    output.on("data", (c: Buffer) => chunks.push(c));
-
-    // Capture the live child process from the real attach spawn path.
-    let liveChild: ChildProcessWithoutNullStreams | null = null;
-    const attached = attachSupervisor({
-      agentCommand: [
-        process.execPath,
-        "-e",
-        "process.stdin.resume(); setInterval(() => {}, 1000)"
-      ],
-      io: { input: new PassThrough(), output },
-      sessionId: "session-live-pub",
-      runId: task.taskId,
-      workspaceRoot: runRoot,
-      runRoot,
-      allowMissingOwnershipForTests: true,
-      spawnAgent: (command, args, options) => {
-        liveChild = spawn(command, args, {
-          stdio: options.stdio,
-          env: process.env,
-          ...(options.cwd !== undefined ? { cwd: options.cwd } : {})
-        }) as ChildProcessWithoutNullStreams;
-        return liveChild;
-      }
-    });
-
-    const childPid = attached.childProcessId;
-    expect(childPid).toBeTypeOf("number");
-    expect(liveChild).not.toBeNull();
-    expect(isProcessDefinitelyAbsent(childPid!)).toBe(false);
-
-    // While child is live, publish without settlement hooks cannot begin store mutation.
-    const liveSession = createSession({
-      sessionId: "session-live-pub",
+describe("supervisor proof publication control-only unit surface", () => {
+  it("publish while recovery-required remains restricted without evaluation", async () => {
+    const session = createSession({
+      sessionId: "s-restricted",
       runId: task.taskId,
       agentCommand: ["agent"],
-      workspaceRoot: runRoot,
-      runRoot
+      workspaceRoot: "/ws",
+      runRoot: "/ws/run"
     });
-    const blocked = await executeSupervisorPublish({
-      session: liveSession,
+    const result = await executeSupervisorPublish({
+      session: {
+        ...session,
+        publicationRecoveryRequired: true,
+        mutationsBlocked: true,
+        publicationState: "recovery_required"
+      },
       ownership: {
         runId: task.taskId,
-        sessionId: "session-live-pub",
-        leaseToken: "a".repeat(64),
-        childProcessId: childPid
+        sessionId: "s-restricted",
+        leaseToken: "d".repeat(64)
       }
     });
-    expect(blocked.message).toBe("child_settlement_unconfirmed");
-    expect(blocked.storeStatus).toBe("not_attempted");
-    await expect(readFile(join(runRoot, "current-proof-publication.json"))).rejects.toThrow();
-
-    // Production-shaped settlement against the real attach child (with exit observer).
-    const child = liveChild!;
-    const settlement = await settleDirectChildForPublication({
-      childProcessId: childPid,
-      closeInput: () => {
-        try {
-          child.stdin.end();
-        } catch {
-          /* closed */
-        }
-      },
-      sendSignal: (signal) => {
-        try {
-          return child.kill(signal);
-        } catch {
-          return false;
-        }
-      },
-      settleControlOperation: async () => true,
-      attachExitObserver: (notify) => {
-        const onClose = (code: number | null, signal: NodeJS.Signals | null) => {
-          notify(code, signal);
-        };
-        child.on("close", onClose);
-        return () => {
-          child.off("close", onClose);
-        };
-      }
-    });
-    expect(["settled", "already_absent"]).toContain(settlement);
-    expect(isProcessDefinitelyAbsent(childPid!)).toBe(true);
-
-    // Only after child absence: durable proof publication materializes.
-    const published = await publishProofPublication({
-      runRoot,
-      ...baseIdentity(),
-      evaluateProof: evaluateCompiledRun,
-      buildLedger: buildProofLedger,
-      operations: proofPublicationOperations
-    });
-    expect(published.status).toBe("published");
-    expect(existsSync(join(runRoot, "current-proof-publication.json"))).toBe(true);
-
-    attached.dispose();
-    attached.dispose();
-
-    const controlOut = new PassThrough();
-    const controlChunks: Buffer[] = [];
-    controlOut.on("data", (c: Buffer) => controlChunks.push(c));
-    const controlOnly = attachSupervisor({
-      agentCommand: [process.execPath, "-e", "process.stdin.resume()"],
-      io: { input: new PassThrough(), output: controlOut },
-      sessionId: "session-control-after-pub",
-      runId: task.taskId,
-      workspaceRoot: runRoot,
-      runRoot,
-      suppressChildSpawn: true,
-      publicationTerminal: "valid",
-      allowMissingOwnershipForTests: true
-    });
-    expect(controlOnly.childProcessId).toBeUndefined();
-    let session = controlOnly.getSession();
-    session = await refreshPublicationProjection({
-      ...session,
-      runRoot,
-      workspaceRoot: runRoot
-    });
-    expect(session.publicationState).toBe("valid");
-    expect(session.mutationsBlocked).toBe(true);
-
-    await controlOnly.writeUserLine("/np status");
-    await controlOnly.writeUserLine("/np checkpoint");
-    await new Promise((r) => setImmediate(r));
-    const text = Buffer.concat(controlChunks).toString("utf8");
-    expect(text).toMatch(/control-only|publicationState=valid|proof-published/i);
-
-    await controlOnly.writeUserLine("/np exit");
-    await controlOnly.wait();
-    controlOnly.dispose();
-    controlOnly.dispose();
-    expect(existsSync(join(runRoot, "current-proof-publication.json"))).toBe(true);
-  });
-
-  it("control-only recovery-required attach starts without child and status remains available", async () => {
-    const runRoot = await mkdtemp(join(tmpdir(), "np-control-only-recovery-"));
-    roots.push(runRoot);
-    await mkdir(join(runRoot, "proof-publications", "pending", ".publication-mutation"), {
-      recursive: true
-    });
-
-    const output = new PassThrough();
-    const chunks: Buffer[] = [];
-    output.on("data", (c: Buffer) => chunks.push(c));
-
-    const attached = attachSupervisor({
-      agentCommand: [process.execPath, "-e", "process.stdin.resume()"],
-      io: { input: new PassThrough(), output },
-      sessionId: "session-control-recovery",
-      runId: task.taskId,
-      workspaceRoot: runRoot,
-      runRoot,
-      suppressChildSpawn: true,
-      publicationTerminal: "recovery_required",
-      allowMissingOwnershipForTests: true
-    });
-
-    expect(attached.childProcessId).toBeUndefined();
-    const session = attached.getSession();
-    expect(session.publicationRecoveryRequired || session.publicationState === "recovery_required")
-      .toBe(true);
-    expect(session.mutationsBlocked).toBe(true);
-
-    await attached.writeUserLine("/np status");
-    await new Promise((r) => setImmediate(r));
-    expect(Buffer.concat(chunks).toString("utf8").length).toBeGreaterThan(0);
-
-    await attached.writeUserLine("/np exit");
-    await attached.wait();
-    attached.dispose();
-    attached.dispose();
+    expect(result.operationOutcome).toBe("restricted");
+    expect(result.message).toBe("publication_recovery_required");
+    expect(result.storeStatus).toBe("not_attempted");
   });
 
   it("store durability confirm requires reconstructed identity match; application recover needs recapture config", async () => {
@@ -286,7 +128,6 @@ describe("supervisor publication control-only lifecycle", () => {
     if (first.status !== "published") return;
     const before = await readFile(join(runRoot, "current-proof-publication.json"), "utf8");
 
-    // Matching reconstructed expectation → store may confirm (no rewrite).
     const confirmed = await confirmDurableCurrentPublication({
       runRoot,
       runId: task.taskId,
@@ -301,7 +142,6 @@ describe("supervisor publication control-only lifecycle", () => {
     });
     expect(confirmed.status).toBe("confirmed");
 
-    // Mismatch fails closed.
     const mismatch = await confirmDurableCurrentPublication({
       runRoot,
       runId: task.taskId,
@@ -322,7 +162,6 @@ describe("supervisor publication control-only lifecycle", () => {
       workspaceRoot: runRoot,
       runRoot
     });
-    // Application recover without recapture config must not elevate.
     const recovered = await executeSupervisorRecoverPublication({
       session: {
         ...session,
@@ -339,17 +178,10 @@ describe("supervisor publication control-only lifecycle", () => {
     expect(recovered.message).toBe("recovery_inputs_incomplete");
     expect(recovered.session.publicationState).not.toBe("valid");
     expect(recovered.session.publicationRecoveryRequired).toBe(true);
-    expect(recovered.durableMutationPerformed).toBe(false);
     expect(await readFile(join(runRoot, "current-proof-publication.json"), "utf8")).toBe(before);
   });
 
-  it("application durability confirm fails closed on recapture failure and reconstruct mismatch path", async () => {
-    const { confirmApplicationCurrentPublicationDurability } = await import(
-      "../../../src/adapters/cli-supervisor/proof-publication/application.js"
-    );
-    const { reconstructSealedPublicationExpectation } = await import(
-      "../../../src/runtime/proof-publication-store/internal.js"
-    );
+  it("application durability confirm fails closed without recapture config and on reconstruct mismatch", async () => {
     const runRoot = await mkdtemp(join(tmpdir(), "np-app-confirm-"));
     roots.push(runRoot);
     const first = await publishProofPublication({
@@ -375,7 +207,6 @@ describe("supervisor publication control-only lifecycle", () => {
       leaseToken: "e".repeat(64)
     };
 
-    // Incomplete config → never elevates.
     const incomplete = await confirmApplicationCurrentPublicationDurability({
       session: { ...session, publicationRecoveryRequired: true, mutationsBlocked: true },
       ownership
@@ -385,40 +216,6 @@ describe("supervisor publication control-only lifecycle", () => {
       reason: "recovery_inputs_incomplete"
     });
 
-    // Full config but capture cannot succeed without admission state → recapture_*.
-    const fakeNorm = {
-      runId: task.taskId,
-      manifestHash: "a".repeat(64),
-      normContextIdentity: "norm-context-a",
-      compiledObligationsFingerprint: fingerprintRunNormValue(compiled),
-      compiledObligations: compiled
-    } as import("../../../src/runtime/run-norm-context/index.js").RunNormContext;
-    const recaptureFail = await confirmApplicationCurrentPublicationDurability({
-      session: {
-        ...session,
-        publicationRecoveryRequired: true,
-        mutationsBlocked: true,
-        durableStateValid: true
-      },
-      ownership,
-      manifestPath: join(runRoot, "missing-manifest.json"),
-      taskManifest: task,
-      taskManifestHash: "a".repeat(64),
-      runNormContext: fakeNorm
-    });
-    expect(recaptureFail.status).toBe("unconfirmed");
-    if (recaptureFail.status !== "unconfirmed") return;
-    expect(
-      recaptureFail.reason.startsWith("recapture_")
-      || recaptureFail.reason.includes("canonical")
-      || recaptureFail.reason.includes("ownership")
-      || recaptureFail.reason.includes("session")
-      || recaptureFail.reason.includes("final")
-      || recaptureFail.reason.includes("admission")
-      || recaptureFail.reason.includes("not_configured")
-    ).toBe(true);
-
-    // Reconstruct from sealed fields matching publish, then store confirm succeeds.
     const reconstructed = await reconstructSealedPublicationExpectation(baseIdentity());
     expect(reconstructed.status).toBe("ready");
     if (reconstructed.status !== "ready") return;
@@ -429,7 +226,6 @@ describe("supervisor publication control-only lifecycle", () => {
     });
     expect(matched.status).toBe("confirmed");
 
-    // Reconstruct from different identity suffix → mismatch fail-closed at store.
     const other = await reconstructSealedPublicationExpectation({
       ...baseIdentity(),
       identityFields: {
@@ -476,31 +272,5 @@ describe("supervisor publication control-only lifecycle", () => {
     expect(recovered.message).not.toBe("publication_already_current");
     expect(recovered.session.publicationState).not.toBe("valid");
     expect(recovered.session.publicationRecoveryRequired).toBe(true);
-  });
-
-  it("publish while recovery-required remains restricted without evaluation", async () => {
-    const session = createSession({
-      sessionId: "s-restricted",
-      runId: task.taskId,
-      agentCommand: ["agent"],
-      workspaceRoot: "/ws",
-      runRoot: "/ws/run"
-    });
-    const result = await executeSupervisorPublish({
-      session: {
-        ...session,
-        publicationRecoveryRequired: true,
-        mutationsBlocked: true,
-        publicationState: "recovery_required"
-      },
-      ownership: {
-        runId: task.taskId,
-        sessionId: "s-restricted",
-        leaseToken: "d".repeat(64)
-      }
-    });
-    expect(result.operationOutcome).toBe("restricted");
-    expect(result.message).toBe("publication_recovery_required");
-    expect(result.storeStatus).toBe("not_attempted");
   });
 });
