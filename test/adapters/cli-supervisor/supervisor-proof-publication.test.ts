@@ -254,7 +254,7 @@ describe("supervisor proof publication commands", () => {
     expect(invalid.publicationRecoveryRequired).toBe(true);
   });
 
-  it("recover confirms valid current publication without mutation and is idempotent", async () => {
+  it("recover of valid current without recapture config cannot elevate to proof authority", async () => {
     const runRoot = await mkdtemp(join(tmpdir(), "np-sup-recover-"));
     const first = await publishProofPublication({
       runRoot,
@@ -279,19 +279,13 @@ describe("supervisor proof publication commands", () => {
         sessionId: "s4",
         leaseToken: "b".repeat(64)
       }
+      // no manifest/norm config → cannot recapture/reconstruct
     });
-    expect(recovered.message).toBe("publication_already_current");
+    expect(recovered.message).toBe("recovery_inputs_incomplete");
+    expect(recovered.session.publicationState).not.toBe("valid");
+    expect(recovered.session.publicationRecoveryRequired).toBe(true);
     expect(recovered.durableMutationPerformed).toBe(false);
-    expect(recovered.session.publicationState).toBe("valid");
-    const again = await executeSupervisorRecoverPublication({
-      session: recovered.session,
-      ownership: {
-        runId: task.taskId,
-        sessionId: "s4",
-        leaseToken: "b".repeat(64)
-      }
-    });
-    expect(again.message).toBe("publication_already_current");
+    // Commit record preserved (no rewrite).
     expect(await readFile(join(runRoot, "current-proof-publication.json"), "utf8")).toBe(before);
   });
 

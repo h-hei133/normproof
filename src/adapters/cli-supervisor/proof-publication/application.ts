@@ -201,8 +201,10 @@ export async function runApplicationProofPublication(input: {
 
 /**
  * Recovery durability confirmation for a structurally valid current publication.
- * Recaptures Supervisor state when config is complete, reconstructs the expected
- * candidate independently, then store-confirms durability without rewriting current.
+ * Always recaptures canonical Supervisor state, independently reconstructs the
+ * expected candidate, and requires exact identity/artifact equality with current.
+ * Never elevates authority without that reconstructed expectation.
+ * Never rewrites the current commit record.
  */
 export async function confirmApplicationCurrentPublicationDurability(input: {
   session: SupervisorSession;
@@ -224,51 +226,42 @@ export async function confirmApplicationCurrentPublicationDurability(input: {
     return { status: "unconfirmed", reason: "child_settlement_unconfirmed" };
   }
 
-  let expected: Readonly<{
-    publicationCandidateIdentity: string;
-    publicationInputIdentity: string;
-    commitRecordIdentity: string;
-    verdictSha256: string;
-    ledgerSha256: string;
-    finalProofSummarySha256: string;
-  }> | undefined;
+  if (input.manifestPath === undefined
+      || input.taskManifest === undefined
+      || input.taskManifestHash === undefined
+      || input.runNormContext === undefined) {
+    // Incomplete inputs cannot reconstruct the expected candidate — fail closed.
+    return { status: "unconfirmed", reason: "recovery_inputs_incomplete" };
+  }
 
-  const configComplete = input.manifestPath !== undefined
-    && input.taskManifest !== undefined
-    && input.taskManifestHash !== undefined
-    && input.runNormContext !== undefined;
-
-  if (configComplete) {
-    // Recapture canonical Supervisor state (relaxed restriction only for confirmation read).
-    const recaptureSession: SupervisorSession = {
-      ...session,
-      mutationsBlocked: false,
-      publicationRecoveryRequired: false,
-      durableStateValid: true
-    };
-    const captured = await capturePublicationInputs({
-      session: recaptureSession,
-      ownership: input.ownership,
-      manifestPath: input.manifestPath!,
-      taskManifest: input.taskManifest!,
-      taskManifestHash: input.taskManifestHash!,
-      runNormContext: input.runNormContext!
-    });
-    if (captured.status !== "ok") {
-      return { status: "unconfirmed", reason: `recapture_${captured.reason}` };
-    }
-    const reconstructed = await reconstructSealedPublicationExpectation({
-      ...captured.inputs
-    });
-    if (reconstructed.status !== "ready") {
-      return { status: "unconfirmed", reason: reconstructed.reason };
-    }
-    expected = reconstructed.expected;
+  // Recapture canonical Supervisor state (relaxed restriction only for confirmation read).
+  const recaptureSession: SupervisorSession = {
+    ...session,
+    mutationsBlocked: false,
+    publicationRecoveryRequired: false,
+    durableStateValid: true
+  };
+  const captured = await capturePublicationInputs({
+    session: recaptureSession,
+    ownership: input.ownership,
+    manifestPath: input.manifestPath,
+    taskManifest: input.taskManifest,
+    taskManifestHash: input.taskManifestHash,
+    runNormContext: input.runNormContext
+  });
+  if (captured.status !== "ok") {
+    return { status: "unconfirmed", reason: `recapture_${captured.reason}` };
+  }
+  const reconstructed = await reconstructSealedPublicationExpectation({
+    ...captured.inputs
+  });
+  if (reconstructed.status !== "ready") {
+    return { status: "unconfirmed", reason: reconstructed.reason };
   }
 
   return confirmSealedCurrentPublicationDurability({
     runRoot: session.runRoot,
     runId: session.runId,
-    ...(expected !== undefined ? { expected } : {})
+    expected: reconstructed.expected
   });
 }

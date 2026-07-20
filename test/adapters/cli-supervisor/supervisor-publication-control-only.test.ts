@@ -272,7 +272,7 @@ describe("supervisor publication control-only lifecycle", () => {
     attached.dispose();
   });
 
-  it("recover of durable current without rewrite after independent identity match", async () => {
+  it("store durability confirm requires reconstructed identity match; application recover needs recapture config", async () => {
     const runRoot = await mkdtemp(join(tmpdir(), "np-control-only-recover-"));
     roots.push(runRoot);
     const first = await publishProofPublication({
@@ -286,7 +286,7 @@ describe("supervisor publication control-only lifecycle", () => {
     if (first.status !== "published") return;
     const before = await readFile(join(runRoot, "current-proof-publication.json"), "utf8");
 
-    // Store durability confirmation with reconstructed expectation (no rewrite).
+    // Matching reconstructed expectation → store may confirm (no rewrite).
     const confirmed = await confirmDurableCurrentPublication({
       runRoot,
       runId: task.taskId,
@@ -301,6 +301,20 @@ describe("supervisor publication control-only lifecycle", () => {
     });
     expect(confirmed.status).toBe("confirmed");
 
+    // Mismatch fails closed.
+    const mismatch = await confirmDurableCurrentPublication({
+      runRoot,
+      runId: task.taskId,
+      expected: {
+        publicationCandidateIdentity: "0".repeat(64),
+        publicationInputIdentity: first.commitRecord.publicationInputIdentity
+      }
+    });
+    expect(mismatch).toMatchObject({
+      status: "unconfirmed",
+      reason: "reconstructed_identity_mismatch"
+    });
+
     const session = createSession({
       sessionId: "s-recover-durable",
       runId: task.taskId,
@@ -308,7 +322,7 @@ describe("supervisor publication control-only lifecycle", () => {
       workspaceRoot: runRoot,
       runRoot
     });
-    // Without recapture config, recovery still may confirm via store disk re-audit.
+    // Application recover without recapture config must not elevate.
     const recovered = await executeSupervisorRecoverPublication({
       session: {
         ...session,
@@ -322,10 +336,117 @@ describe("supervisor publication control-only lifecycle", () => {
         leaseToken: "b".repeat(64)
       }
     });
-    expect(recovered.message).toBe("publication_already_current");
-    expect(recovered.session.publicationState).toBe("valid");
+    expect(recovered.message).toBe("recovery_inputs_incomplete");
+    expect(recovered.session.publicationState).not.toBe("valid");
+    expect(recovered.session.publicationRecoveryRequired).toBe(true);
     expect(recovered.durableMutationPerformed).toBe(false);
     expect(await readFile(join(runRoot, "current-proof-publication.json"), "utf8")).toBe(before);
+  });
+
+  it("application durability confirm fails closed on recapture failure and reconstruct mismatch path", async () => {
+    const { confirmApplicationCurrentPublicationDurability } = await import(
+      "../../../src/adapters/cli-supervisor/proof-publication/application.js"
+    );
+    const { reconstructSealedPublicationExpectation } = await import(
+      "../../../src/runtime/proof-publication-store/internal.js"
+    );
+    const runRoot = await mkdtemp(join(tmpdir(), "np-app-confirm-"));
+    roots.push(runRoot);
+    const first = await publishProofPublication({
+      runRoot,
+      ...baseIdentity(),
+      evaluateProof: evaluateCompiledRun,
+      buildLedger: buildProofLedger,
+      operations: proofPublicationOperations
+    });
+    expect(first.status).toBe("published");
+    if (first.status !== "published") return;
+
+    const session = createSession({
+      sessionId: "s-app-confirm",
+      runId: task.taskId,
+      agentCommand: ["agent"],
+      workspaceRoot: runRoot,
+      runRoot
+    });
+    const ownership = {
+      runId: task.taskId,
+      sessionId: "s-app-confirm",
+      leaseToken: "e".repeat(64)
+    };
+
+    // Incomplete config → never elevates.
+    const incomplete = await confirmApplicationCurrentPublicationDurability({
+      session: { ...session, publicationRecoveryRequired: true, mutationsBlocked: true },
+      ownership
+    });
+    expect(incomplete).toMatchObject({
+      status: "unconfirmed",
+      reason: "recovery_inputs_incomplete"
+    });
+
+    // Full config but capture cannot succeed without admission state → recapture_*.
+    const fakeNorm = {
+      runId: task.taskId,
+      manifestHash: "a".repeat(64),
+      normContextIdentity: "norm-context-a",
+      compiledObligationsFingerprint: fingerprintRunNormValue(compiled),
+      compiledObligations: compiled
+    } as import("../../../src/runtime/run-norm-context/index.js").RunNormContext;
+    const recaptureFail = await confirmApplicationCurrentPublicationDurability({
+      session: {
+        ...session,
+        publicationRecoveryRequired: true,
+        mutationsBlocked: true,
+        durableStateValid: true
+      },
+      ownership,
+      manifestPath: join(runRoot, "missing-manifest.json"),
+      taskManifest: task,
+      taskManifestHash: "a".repeat(64),
+      runNormContext: fakeNorm
+    });
+    expect(recaptureFail.status).toBe("unconfirmed");
+    if (recaptureFail.status !== "unconfirmed") return;
+    expect(
+      recaptureFail.reason.startsWith("recapture_")
+      || recaptureFail.reason.includes("canonical")
+      || recaptureFail.reason.includes("ownership")
+      || recaptureFail.reason.includes("session")
+      || recaptureFail.reason.includes("final")
+      || recaptureFail.reason.includes("admission")
+      || recaptureFail.reason.includes("not_configured")
+    ).toBe(true);
+
+    // Reconstruct from sealed fields matching publish, then store confirm succeeds.
+    const reconstructed = await reconstructSealedPublicationExpectation(baseIdentity());
+    expect(reconstructed.status).toBe("ready");
+    if (reconstructed.status !== "ready") return;
+    const matched = await confirmDurableCurrentPublication({
+      runRoot,
+      runId: task.taskId,
+      expected: reconstructed.expected
+    });
+    expect(matched.status).toBe("confirmed");
+
+    // Reconstruct from different identity suffix → mismatch fail-closed at store.
+    const other = await reconstructSealedPublicationExpectation({
+      ...baseIdentity(),
+      identityFields: {
+        ...baseIdentity().identityFields,
+        completionClaimIdentity: "claim-other"
+      }
+    });
+    expect(other.status).toBe("ready");
+    if (other.status !== "ready") return;
+    const mismatched = await confirmDurableCurrentPublication({
+      runRoot,
+      runId: task.taskId,
+      expected: other.expected
+    });
+    expect(mismatched.status).toBe("unconfirmed");
+    if (mismatched.status !== "unconfirmed") return;
+    expect(mismatched.reason).toMatch(/mismatch|identity/);
   });
 
   it("failed durability confirmation cannot become publication already current", async () => {
