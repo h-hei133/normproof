@@ -1,7 +1,11 @@
 import type { ProofPublicationStoreResult } from "../../contracts/proof-publication-store/index.js";
 import { buildProofLedger } from "../../core/proof-ledger.js";
 import { evaluateCompiledRun } from "../../engine/proof/norm-engine.js";
-import { confirmDurableCurrentPublication, publishProofPublication } from "./store.js";
+import {
+  confirmDurableCurrentPublication,
+  publishProofPublication,
+  recoverCommitDurability
+} from "./store.js";
 import type { PublicationInputIdentityFields } from "../../core/proof-publication-candidate/index.js";
 import type { EvidenceContentReader, RunInputs } from "../../contracts/base/types.js";
 import type { CompiledObligationDocument } from "../../engine/proof/compiled-obligations.js";
@@ -170,7 +174,7 @@ export async function confirmSealedCurrentPublicationDurability(input: {
     finalProofSummarySha256?: string;
   }>;
 }): Promise<Awaited<ReturnType<typeof confirmDurableCurrentPublication>>> {
-  return confirmDurableCurrentPublication({
+  return recoverCommitDurability({
     runRoot: input.runRoot,
     runId: input.runId,
     ...(input.expected !== undefined ? { expected: input.expected } : {})

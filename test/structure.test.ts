@@ -10,7 +10,8 @@ const FLAT_DIRECTORY_EXCEPTIONS = {
   "src/contracts/proof/project-development-feedback": 9,
   "src/core": 9,
   "src/runtime/agent-delivery": 9,
-  "src/runtime/repair-control": 15
+  "src/runtime/repair-control": 15,
+  "src/runtime/proof-publication-store": 9
 } as const;
 const REQUIRED_TEST_BENCHMARK_DIRS = ["assertions", "cases", "cross-domain", "runners"];
 const OPTIONAL_BENCHMARK_OUTPUT_DIRS = new Set(["generated", "real-world", "runs"]);

@@ -6,6 +6,7 @@ const storeFiles = [
   "src/runtime/proof-publication-store/inspection.ts",
   "src/runtime/proof-publication-store/operations.ts",
   "src/runtime/proof-publication-store/paths.ts",
+  "src/runtime/proof-publication-store/durability.ts",
   "src/runtime/proof-publication-store/production.ts",
   "src/runtime/proof-publication-store/index.ts",
   "src/runtime/proof-publication-store/internal.ts",
@@ -14,10 +15,11 @@ const storeFiles = [
 
 describe("proof publication store boundaries", () => {
   it("keeps the current record as the only proof publication commit point", async () => {
-    const [store, inspection, paths] = await Promise.all([
+    const [store, inspection, paths, durability] = await Promise.all([
       readFile(storeFiles[0]!, "utf8"),
       readFile(storeFiles[1]!, "utf8"),
-      readFile(storeFiles[3]!, "utf8")
+      readFile(storeFiles[3]!, "utf8"),
+      readFile(storeFiles[4]!, "utf8")
     ]);
 
     expect(paths).toContain('CURRENT_PROOF_PUBLICATION_PATH = "current-proof-publication.json"');
@@ -25,11 +27,13 @@ describe("proof publication store boundaries", () => {
     expect(inspection).toContain("paths.current");
     expect(inspection).toContain("inspectCommittedDirectory");
     expect(store).not.toMatch(/writeExclusiveSynced\([^\n]*(?:verdict|ledger)[^\n]*paths\.current/iu);
+    expect(durability).toContain("proofEvidence");
+    expect(durability).toContain("proofTruth");
   });
 
   it("accepts canonical evaluation input instead of caller-provided candidates", async () => {
     const store = await readFile(storeFiles[0]!, "utf8");
-    const production = await readFile(storeFiles[4]!, "utf8");
+    const production = await readFile(storeFiles[5]!, "utf8");
     expect(store).toContain("ConstructAuditedProofPublicationCandidateInput");
     expect(store).toContain("constructAuditedProofPublicationCandidate(input)");
     expect(store).not.toMatch(/publishProofPublication\(input:\s*\{[\s\S]{0,180}\bcandidate\s*:/u);
@@ -43,8 +47,8 @@ describe("proof publication store boundaries", () => {
   });
 
   it("seals production facade away from raw writers and injection", async () => {
-    const facade = await readFile(storeFiles[5]!, "utf8");
-    const internal = await readFile(storeFiles[6]!, "utf8");
+    const facade = await readFile(storeFiles[6]!, "utf8");
+    const internal = await readFile(storeFiles[7]!, "utf8");
     expect(facade).not.toContain("publishSealedProofPublication");
     expect(facade).not.toContain("sealCapturedPublicationInputs");
     expect(facade).toContain("inspectProofPublication");
@@ -63,7 +67,7 @@ describe("proof publication store boundaries", () => {
     const [store, operations, platform] = await Promise.all([
       readFile(storeFiles[0]!, "utf8"),
       readFile(storeFiles[2]!, "utf8"),
-      readFile(storeFiles[7]!, "utf8")
+      readFile(storeFiles[8]!, "utf8")
     ]);
     expect(operations).toContain("promoteDirectoryNoReplace");
     expect(store).toContain("promoteDirectoryNoReplace");
@@ -99,5 +103,6 @@ describe("proof publication store boundaries", () => {
     expect(store).toContain("authorizePublication");
     const paths = await readFile(storeFiles[3]!, "utf8");
     expect(paths).toContain("commit-durability-uncertainty");
+    expect(paths).toContain("commit-durability-settlement");
   });
 });

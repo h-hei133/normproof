@@ -431,7 +431,7 @@ describe("internal v2 attach entry", () => {
         "--",
         process.execPath,
         "-e",
-        "process.stdout.write(`child-cwd:${process.cwd()}`)"
+        "require('node:fs').writeSync(1, `child-cwd:${process.cwd()}`)"
       ],
       io: { input: new PassThrough(), output }
     });

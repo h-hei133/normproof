@@ -6,6 +6,7 @@ import {
 } from "../../../runtime/proof-publication-store/index.js";
 import {
   confirmApplicationCurrentPublicationDurability,
+  recoverApplicationPublicationDurability,
   runApplicationProofPublication
 } from "./application.js";
 import type { ProofPublicationStoreResult } from "../../../contracts/proof-publication-store/index.js";
@@ -338,6 +339,102 @@ export async function executeSupervisorRecoverPublication(input: {
     runRoot: session.runRoot,
     runId: session.runId
   });
+
+  const durabilityRecovery = lifecycle.status === "unresolved"
+    && lifecycle.durability !== undefined
+    && (lifecycle.durability.classification === "uncertainty_matching_current"
+      || lifecycle.durability.classification === "uncertainty_without_current");
+  if (durabilityRecovery) {
+    const gate = await preflightGate({
+      session,
+      ownership: input.ownership,
+      settlement: input.settlement,
+      requireSettlement: true
+    });
+    if (!gate.ok) {
+      return pack({
+        operation: "recover_publication",
+        operationOutcome: gate.message === "child_settlement_unconfirmed" ? "restricted" : "blocked",
+        store: null,
+        inspectionStatus: "invalid",
+        message: gate.message,
+        session: gate.session,
+        durableMutationPerformed: false
+      });
+    }
+    if (input.manifestPath === undefined || input.taskManifest === undefined
+        || input.taskManifestHash === undefined || input.runNormContext === undefined) {
+      session = applyProjection(session, {
+        publicationState: "recovery_required",
+        publicationCandidateIdentity: null,
+        publicationInputIdentity: null,
+        publicationCommitRecordIdentity: null,
+        publicationVerdictStatus: null,
+        publicationRecoveryRequired: true,
+        publicationReason: "recovery_inputs_incomplete",
+        mutationsBlocked: true
+      });
+      return pack({
+        operation: "recover_publication",
+        operationOutcome: "blocked",
+        store: null,
+        inspectionStatus: "invalid",
+        message: "recovery_inputs_incomplete",
+        session,
+        durableMutationPerformed: false
+      });
+    }
+    const confirmed = await recoverApplicationPublicationDurability({
+      session,
+      ownership: gate.ownership,
+      manifestPath: input.manifestPath,
+      taskManifest: input.taskManifest,
+      taskManifestHash: input.taskManifestHash,
+      runNormContext: input.runNormContext
+    });
+    if (confirmed.status !== "confirmed") {
+      session = applyProjection(session, {
+        publicationState: "recovery_required",
+        publicationCandidateIdentity: null,
+        publicationInputIdentity: null,
+        publicationCommitRecordIdentity: null,
+        publicationVerdictStatus: null,
+        publicationRecoveryRequired: true,
+        publicationReason: confirmed.reason,
+        mutationsBlocked: true
+      });
+      return pack({
+        operation: "recover_publication",
+        operationOutcome: "failed",
+        store: null,
+        inspectionStatus: "invalid",
+        message: confirmed.reason,
+        session,
+        durableMutationPerformed: false
+      });
+    }
+    session = applyProjection(
+      session,
+      resolvePublicationAuthority({
+        storeOutcome: null,
+        lifecycle: {
+          status: "valid",
+          publication: confirmed.publication,
+          durability: { classification: "settled_current" }
+        },
+        phase: "startup"
+      })
+    );
+    return pack({
+      operation: "recover_publication",
+      operationOutcome: "succeeded",
+      store: null,
+      inspectionStatus: "valid",
+      message: "publication_recovered",
+      session,
+      durableMutationPerformed: true
+    });
+  }
 
   // Structurally valid current: require explicit durability confirmation (no rewrite).
   if (lifecycle.status === "valid") {

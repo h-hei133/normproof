@@ -231,7 +231,7 @@ export async function runApplicationProofPublication(input: {
  * then reconfirms session ownership, child absence, recapture fingerprint, and
  * exact identity/artifact match before reporting confirmed.
  */
-export async function confirmApplicationCurrentPublicationDurability(input: {
+export async function recoverApplicationPublicationDurability(input: {
   session: SupervisorSession;
   ownership: DeliveryOwnershipState;
   manifestPath?: string;
@@ -340,4 +340,11 @@ export async function confirmApplicationCurrentPublicationDurability(input: {
   }
 
   return { status: "confirmed", publication: pub };
+}
+
+/** Compatibility name for control-only confirmation of an already-current record. */
+export async function confirmApplicationCurrentPublicationDurability(input: Parameters<
+  typeof recoverApplicationPublicationDurability
+>[0]): ReturnType<typeof recoverApplicationPublicationDurability> {
+  return recoverApplicationPublicationDurability(input);
 }

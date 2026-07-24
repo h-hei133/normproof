@@ -61,6 +61,9 @@ async function openOrdinaryDirectory(path: string) {
   const segments = anchored === null
     ? absoluteSegments(path)
     : (anchored[2] ?? "").split("/").filter(Boolean);
+  if (segments.some((segment) => segment === "." || segment === "..")) {
+    throw new Error("publication operation path contains a dot component");
+  }
   let handle = anchored === null
     ? await open(sep, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
     : await open(

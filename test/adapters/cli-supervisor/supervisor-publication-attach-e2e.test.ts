@@ -4,7 +4,7 @@
  */
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, readlink, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PassThrough } from "node:stream";
@@ -29,7 +29,6 @@ import { storeRunNormContext } from "../../../src/runtime/run-norm-context/store
 import {
   inspectPublicationLifecycleState
 } from "../../../src/runtime/proof-publication-store/index.js";
-import { proofPublicationOperations } from "../../../src/runtime/proof-publication-store/internal.js";
 import { createCompletionCandidateFixture } from "../../runtime/agent-completion/fixture.js";
 
 const roots: string[] = [];
@@ -232,8 +231,29 @@ describe("real startInternalAttach publication and recovery lifecycle", () => {
     const runId = "run_attach_uncertain_recover_e2e";
     const fixture = await seedAdmittedFinalCandidate(runId);
     const runRoot = fixture.runRoot;
-
-    {
+    const probe = await open(join(runRoot, "sync-probe"), "w");
+    const fileHandlePrototype = Object.getPrototypeOf(probe) as {
+      sync: (this: { fd: number }) => Promise<void>;
+    };
+    const originalSync = fileHandlePrototype.sync;
+    let failCommitSync = true;
+    const syncTargets: string[] = [];
+    fileHandlePrototype.sync = async function(this: { fd: number }) {
+      let target = "";
+      try {
+        target = await readlink(`/proc/self/fd/${this.fd}`);
+      } catch {
+        // The original operation reports the underlying descriptor error.
+      }
+      if (failCommitSync && target.endsWith("/current-proof-publication.json")) {
+        failCommitSync = false;
+        throw new Error("injected current commit sync failure");
+      }
+      syncTargets.push(target);
+      return originalSync.call(this);
+    };
+    await probe.close();
+    try {
       const started = await startInternalAttach({
         manifestPath: fixture.manifestPath,
         agentCommand: [
@@ -249,89 +269,89 @@ describe("real startInternalAttach publication and recovery lifecycle", () => {
       }
       await started.attached.writeUserLine("/np publish");
       for (let i = 0; i < 60; i += 1) {
-        if (started.attached.getSession().publicationState === "valid") break;
+        if (started.attached.getSession().publicationRecoveryRequired) break;
         await new Promise((r) => setTimeout(r, 100));
       }
-      expect(started.attached.getSession().publicationState).toBe("valid");
+      const uncertain = started.attached.getSession();
+      expect(uncertain.publicationState).not.toBe("valid");
+      expect(uncertain.publicationRecoveryRequired).toBe(true);
+      expect(existsSync(join(runRoot, "current-proof-publication.json"))).toBe(true);
+      const uncertaintyPath = join(
+        runRoot,
+        "proof-publications",
+        "pending",
+        ".commit-durability-uncertainty.json"
+      );
+      expect(existsSync(uncertaintyPath)).toBe(true);
       await started.attached.writeUserLine("/np exit");
       await started.attached.wait();
       started.attached.dispose();
+      expect(existsSync(join(runRoot, "session-lease.json"))).toBe(false);
+
+      failCommitSync = false;
+      const output = new PassThrough();
+      const textOf = collect(output);
+      const restarted = await startInternalAttach({
+        manifestPath: fixture.manifestPath,
+        agentCommand: [process.execPath, "-e", "process.stdin.resume()"],
+        io: { input: new PassThrough(), output },
+        profileResourceRoot: fixture.profileResourceRoot
+      });
+      if (restarted.status !== "ok") {
+        throw new Error(`recover attach failed: ${JSON.stringify(restarted)}`);
+      }
+      expect(restarted.attached.childProcessId).toBeUndefined();
+      expect(restarted.attached.getSession().publicationRecoveryRequired).toBe(true);
+
+      await restarted.attached.writeUserLine("/np recover publication");
+      for (let i = 0; i < 60; i += 1) {
+        if (restarted.attached.getSession().publicationState === "valid") break;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      const recovered = restarted.attached.getSession();
+      if (recovered.publicationState !== "valid") {
+        throw new Error(
+          `recover did not become valid: state=${recovered.publicationState} reason=${recovered.publicationReason} out=${textOf()}`
+        );
+      }
+      expect(recovered.mutationsBlocked).toBe(true);
+      expect(recovered.publicationRecoveryRequired).toBe(false);
+      expect(existsSync(uncertaintyPath)).toBe(false);
+      expect(existsSync(join(
+        runRoot,
+        "proof-publications",
+        "pending",
+        ".commit-durability-settlement.json"
+      ))).toBe(true);
+      for (const suffix of [
+        "/verdict.json",
+        "/ledger.json",
+        "/final-proof-summary.json",
+        "/current-proof-publication.json",
+        "/proof-publications/committed",
+        "/proof-publications"
+      ]) {
+        expect(syncTargets.some((target) => target.endsWith(suffix))).toBe(true);
+      }
+      expect(syncTargets.some((target) => target === runRoot)).toBe(true);
+      await expect(inspectPublicationLifecycleState({
+        runRoot,
+        runId
+      })).resolves.toMatchObject({
+        status: "valid",
+        durability: { classification: "settled_current" }
+      });
+
+      await restarted.attached.writeUserLine("/np status");
+      await new Promise((r) => setImmediate(r));
+      expect(textOf()).toMatch(/publicationState=valid|proof-published|control-only/i);
+
+      await restarted.attached.writeUserLine("/np exit");
+      await restarted.attached.wait();
+      restarted.attached.dispose();
+      expect(existsSync(join(runRoot, "session-lease.json"))).toBe(false);
+    } finally {
+      fileHandlePrototype.sync = originalSync;
     }
-
-    const current = await readFile(join(runRoot, "current-proof-publication.json"), "utf8");
-    const record = JSON.parse(current) as {
-      publicationInputIdentity: string;
-      publicationCandidateIdentity: string;
-      commitRecordIdentity: string;
-      runId: string;
-    };
-    const residual = {
-      type: "normproof.proof_publication_commit_uncertainty",
-      runId: record.runId,
-      publicationInputIdentity: record.publicationInputIdentity,
-      publicationCandidateIdentity: record.publicationCandidateIdentity,
-      commitRecordIdentity: record.commitRecordIdentity
-    };
-    await proofPublicationOperations.writeExclusiveSynced(
-      join(runRoot, "proof-publications", "pending"),
-      ".commit-durability-uncertainty.json",
-      Buffer.from(`${JSON.stringify(residual)}\n`, "utf8")
-    );
-    await expect(inspectPublicationLifecycleState({
-      runRoot,
-      runId
-    })).resolves.toMatchObject({
-      status: "unresolved",
-      reason: "commit_durability_uncertainty"
-    });
-    const residualPath = join(
-      runRoot,
-      "proof-publications",
-      "pending",
-      ".commit-durability-uncertainty.json"
-    );
-    expect(existsSync(residualPath)).toBe(true);
-
-    const output = new PassThrough();
-    const textOf = collect(output);
-    const started = await startInternalAttach({
-      manifestPath: fixture.manifestPath,
-      agentCommand: [process.execPath, "-e", "process.stdin.resume()"],
-      io: { input: new PassThrough(), output },
-      profileResourceRoot: fixture.profileResourceRoot
-    });
-    if (started.status !== "ok") {
-      throw new Error(`recover attach failed: ${JSON.stringify(started)}`);
-    }
-    expect(started.attached.childProcessId).toBeUndefined();
-    expect(started.attached.getSession().publicationState).not.toBe("valid");
-
-    await started.attached.writeUserLine("/np recover publication");
-    for (let i = 0; i < 60; i += 1) {
-      if (started.attached.getSession().publicationState === "valid") break;
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    const recovered = started.attached.getSession();
-    if (recovered.publicationState !== "valid") {
-      throw new Error(
-        `recover did not become valid: state=${recovered.publicationState} reason=${recovered.publicationReason} out=${textOf()}`
-      );
-    }
-    expect(recovered.mutationsBlocked).toBe(true);
-    expect(recovered.publicationRecoveryRequired).toBe(false);
-    expect(existsSync(residualPath)).toBe(false);
-    await expect(inspectPublicationLifecycleState({
-      runRoot,
-      runId
-    })).resolves.toMatchObject({ status: "valid" });
-
-    await started.attached.writeUserLine("/np status");
-    await new Promise((r) => setImmediate(r));
-    expect(textOf()).toMatch(/publicationState=valid|proof-published|control-only/i);
-
-    await started.attached.writeUserLine("/np exit");
-    await started.attached.wait();
-    started.attached.dispose();
-    expect(existsSync(join(runRoot, "session-lease.json"))).toBe(false);
   }, 120_000);
 });

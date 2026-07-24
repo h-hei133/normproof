@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { EvidenceContentReader } from "../../src/contracts/base/types.js";
 import { PROOF_PUBLICATION_LIMITS } from "../../src/contracts/proof-publication-store/index.js";
-import { identityFromCanonicalValue } from "../../src/core/canonical-json.js";
+import { canonicalJsonArtifact, identityFromCanonicalValue } from "../../src/core/canonical-json.js";
 import { buildProofLedger } from "../../src/core/proof-ledger.js";
 import { buildImmutableRunInputs } from "../../src/core/run-inputs/index.js";
 import type { CompiledObligationDocument } from "../../src/engine/proof/compiled-obligations.js";
@@ -26,6 +26,11 @@ import {
   proofPublicationOperations,
   publishProofPublication
 } from "../../src/runtime/proof-publication-store/internal.js";
+import { recoverCommitDurability } from "../../src/runtime/proof-publication-store/internal.js";
+import {
+  COMMIT_DURABILITY_SETTLEMENT,
+  COMMIT_DURABILITY_UNCERTAINTY
+} from "../../src/runtime/proof-publication-store/paths.js";
 import { fingerprintRunNormValue } from "../../src/runtime/run-norm-context/model.js";
 
 
@@ -102,6 +107,17 @@ describe("proof publication store", () => {
     expect(listing.entries).toHaveLength(3);
     expect(listing.entries.every((name) => ["a", "b", "c", "d", "e"].includes(name)))
       .toBe(true);
+  });
+
+  it("rejects dot components in anchored operation paths", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "np-proof-anchor-components-"));
+    const anchor = await proofPublicationOperations.openRoot(directory);
+    try {
+      await expect(proofPublicationOperations.list(`${anchor.path}/../`, 1)).rejects.toThrow();
+      await expect(proofPublicationOperations.list(`${anchor.path}/./`, 1)).rejects.toThrow();
+    } finally {
+      await anchor.close();
+    }
   });
 
   it("bounds file reads at the operation boundary", async () => {
@@ -858,7 +874,8 @@ describe("proof publication store", () => {
       "write:ledger.json",
       "write:final-proof-summary.json",
       "write:.commit-durability-uncertainty.json",
-      "write:current-proof-publication.json"
+      "write:current-proof-publication.json",
+      "write:.commit-durability-settlement.json"
     ]);
     expect(events).toContain("create:current-proof-publication.json");
     expect(events.indexOf("write:verdict.json")).toBeLessThan(events.indexOf("promote:committed"));
@@ -1352,6 +1369,516 @@ describe("proof publication store", () => {
       status: "unresolved",
       reason: "commit_durability_uncertainty"
     });
+  });
+
+  it("uses a dedicated durability recovery after a real commit sync failure", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-durability-recovery-"));
+    let failCurrentSync = true;
+    const operations = {
+      ...proofPublicationOperations,
+      createExclusiveFile: async (directory: string, leafName: string) => {
+        const created = await proofPublicationOperations.createExclusiveFile(directory, leafName);
+        if (leafName !== "current-proof-publication.json") return created;
+        return {
+          ...created,
+          sync: async () => {
+            if (failCurrentSync) throw new Error("current commit sync failed");
+            await created.sync();
+          }
+        };
+      }
+    };
+    const fields = candidateInput();
+    const first = await publishProofPublication({ runRoot, ...fields, operations });
+    expect(first).toMatchObject({ status: "unknown", recoveryRequired: true });
+    const current = JSON.parse(await readFile(join(runRoot, "current-proof-publication.json"), "utf8")) as {
+      runId: string;
+      publicationInputIdentity: string;
+      publicationCandidateIdentity: string;
+      commitRecordIdentity: string;
+    };
+    await expect(inspectPublicationLifecycleState({ runRoot, runId: task.taskId }))
+      .resolves.toMatchObject({
+        status: "unresolved",
+        durability: { classification: "uncertainty_matching_current" }
+      });
+
+    const ordinaryReuse = await publishProofPublication({ runRoot, ...fields });
+    expect(ordinaryReuse).toMatchObject({ status: "unknown", recoveryRequired: true });
+
+    failCurrentSync = false;
+    const { recoverCommitDurability } = await import(
+      "../../src/runtime/proof-publication-store/internal.js"
+    );
+    const recovered = await recoverCommitDurability({
+      runRoot,
+      runId: current.runId,
+      expected: {
+        publicationCandidateIdentity: current.publicationCandidateIdentity,
+        publicationInputIdentity: current.publicationInputIdentity,
+        commitRecordIdentity: current.commitRecordIdentity
+      },
+      operations
+    });
+    expect(recovered.status).toBe("confirmed");
+    await expect(readFile(
+      join(runRoot, "proof-publications", "pending", ".commit-durability-settlement.json"),
+      "utf8"
+    )).resolves.toContain("proofTruth");
+    await expect(inspectPublicationLifecycleState({ runRoot, runId: task.taskId }))
+      .resolves.toMatchObject({
+        status: "valid",
+        durability: { classification: "settled_current" }
+    });
+  });
+
+  it("recovers when uncertainty is durable before current creation", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-durability-before-current-"));
+    let failCurrentCreate = true;
+    const operations = {
+      ...proofPublicationOperations,
+      createExclusiveFile: async (directory: string, leafName: string) => {
+        if (leafName === "current-proof-publication.json" && failCurrentCreate) {
+          throw new Error("interrupted before current creation");
+        }
+        return proofPublicationOperations.createExclusiveFile(directory, leafName);
+      }
+    };
+    const first = await publishProofPublication({
+      runRoot,
+      ...candidateInput(),
+      operations
+    });
+    expect(first).toMatchObject({ status: "not_published" });
+    const uncertainty = JSON.parse(await readFile(
+      join(runRoot, "proof-publications", "pending", ".commit-durability-uncertainty.json"),
+      "utf8"
+    )) as {
+      runId: string;
+      publicationInputIdentity: string;
+      publicationCandidateIdentity: string;
+      commitRecordIdentity: string;
+    };
+    await expect(inspectPublicationLifecycleState({ runRoot, runId: task.taskId }))
+      .resolves.toMatchObject({
+        status: "unresolved",
+        durability: { classification: "uncertainty_without_current" }
+      });
+
+    failCurrentCreate = false;
+    const { recoverCommitDurability } = await import(
+      "../../src/runtime/proof-publication-store/internal.js"
+    );
+    const recovered = await recoverCommitDurability({
+      runRoot,
+      runId: uncertainty.runId,
+      expected: uncertainty,
+      operations
+    });
+    expect(recovered.status).toBe("confirmed");
+    await expect(inspectPublicationLifecycleState({ runRoot, runId: task.taskId }))
+      .resolves.toMatchObject({
+        status: "valid",
+        durability: { classification: "settled_current" }
+    });
+  });
+
+  it("keeps malformed durability records unresolved and untouched", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-durability-malformed-"));
+    const pendingRoot = join(runRoot, "proof-publications", "pending");
+    await mkdir(pendingRoot, { recursive: true });
+    await mkdir(join(runRoot, "proof-publications", "committed"), { recursive: true });
+    const path = join(pendingRoot, ".commit-durability-uncertainty.json");
+    const bytes = "{\"type\":\"normproof.proof_publication_commit_uncertainty\"}\n";
+    await writeFile(path, bytes);
+    await expect(inspectPublicationLifecycleState({ runRoot, runId: task.taskId }))
+      .resolves.toMatchObject({
+        status: "unresolved",
+        reason: "commit_durability_record_invalid",
+        durability: { classification: "invalid_durability" }
+      });
+    await expect(readFile(path, "utf8")).resolves.toBe(bytes);
+  });
+
+  it("keeps non-canonical uncertainty unresolved and untouched", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-durability-noncanonical-"));
+    const published = await publishProofPublication({ runRoot, ...candidateInput() });
+    expect(published.status).toBe("published");
+    if (published.status !== "published") return;
+    const record = {
+      type: "normproof.proof_publication_commit_uncertainty",
+      runId: published.commitRecord.runId,
+      publicationInputIdentity: published.commitRecord.publicationInputIdentity,
+      publicationCandidateIdentity: published.commitRecord.publicationCandidateIdentity,
+      commitRecordIdentity: published.commitRecord.commitRecordIdentity,
+      proofEvidence: false,
+      proofTruth: false
+    };
+    const bytes = Buffer.from(`${JSON.stringify(record, null, 2)}\n`, "utf8");
+    const path = join(runRoot, "proof-publications", "pending", COMMIT_DURABILITY_UNCERTAINTY);
+    await writeFile(path, bytes);
+    await expect(inspectPublicationLifecycleState({ runRoot, runId: task.taskId }))
+      .resolves.toMatchObject({
+        status: "unresolved",
+        reason: "commit_durability_record_invalid",
+        durability: { classification: "invalid_durability" }
+      });
+    await expect(readFile(path)).resolves.toEqual(bytes);
+  });
+
+  it("keeps uncertainty changing during inspection unresolved and untouched", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-durability-changing-"));
+    const published = await publishProofPublication({ runRoot, ...candidateInput() });
+    expect(published.status).toBe("published");
+    if (published.status !== "published") return;
+    const record = {
+      type: "normproof.proof_publication_commit_uncertainty",
+      runId: published.commitRecord.runId,
+      publicationInputIdentity: published.commitRecord.publicationInputIdentity,
+      publicationCandidateIdentity: published.commitRecord.publicationCandidateIdentity,
+      commitRecordIdentity: published.commitRecord.commitRecordIdentity,
+      proofEvidence: false,
+      proofTruth: false
+    };
+    const path = join(runRoot, "proof-publications", "pending", COMMIT_DURABILITY_UNCERTAINTY);
+    const original = Buffer.from(canonicalJsonArtifact(record).bytes, "utf8");
+    const changed = Buffer.concat([original, Buffer.from("x", "utf8")]);
+    await writeFile(path, original);
+    let changedDuringRead = false;
+    const operations = {
+      ...proofPublicationOperations,
+      read: async (readPath: string, maximumBytes: number) => {
+        const bytes = await proofPublicationOperations.read(readPath, maximumBytes);
+        if (!changedDuringRead && readPath.endsWith(COMMIT_DURABILITY_UNCERTAINTY)) {
+          changedDuringRead = true;
+          await writeFile(readPath, changed);
+        }
+        return bytes;
+      }
+    };
+    await expect(inspectPublicationLifecycleState({ runRoot, runId: task.taskId, operations }))
+      .resolves.toMatchObject({
+        status: "unresolved",
+        reason: "commit_durability_record_invalid",
+        durability: { classification: "invalid_durability" }
+      });
+    await expect(readFile(path)).resolves.toEqual(changed);
+  });
+
+  it("keeps mismatched uncertainty non-authoritative and blocks ordinary reuse", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-durability-identity-"));
+    const published = await publishProofPublication({ runRoot, ...candidateInput() });
+    expect(published.status).toBe("published");
+    if (published.status !== "published") return;
+    const record = {
+      type: "normproof.proof_publication_commit_uncertainty",
+      runId: published.commitRecord.runId,
+      publicationInputIdentity: published.commitRecord.publicationInputIdentity,
+      publicationCandidateIdentity: "0".repeat(64),
+      commitRecordIdentity: published.commitRecord.commitRecordIdentity,
+      proofEvidence: false,
+      proofTruth: false
+    };
+    const path = join(runRoot, "proof-publications", "pending", COMMIT_DURABILITY_UNCERTAINTY);
+    const bytes = Buffer.from(canonicalJsonArtifact(record).bytes, "utf8");
+    await writeFile(path, bytes);
+    await expect(inspectPublicationLifecycleState({ runRoot, runId: task.taskId }))
+      .resolves.toMatchObject({
+        status: "unresolved",
+        reason: "commit_durability_identity_conflict",
+        durability: { classification: "conflicting_durability" }
+      });
+    await expect(publishProofPublication({ runRoot, ...candidateInput() }))
+      .resolves.toMatchObject({
+        status: "unknown",
+        reason: "commit_durability_recovery_required",
+        recoveryRequired: true
+      });
+    await expect(readFile(path)).resolves.toEqual(bytes);
+  });
+
+  it("blocks ordinary reuse when uncertainty names another candidate", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-durability-different-candidate-"));
+    const published = await publishProofPublication({ runRoot, ...candidateInput() });
+    expect(published.status).toBe("published");
+    if (published.status !== "published") return;
+    await unlink(join(runRoot, "current-proof-publication.json"));
+    const record = {
+      type: "normproof.proof_publication_commit_uncertainty",
+      runId: published.commitRecord.runId,
+      publicationInputIdentity: published.commitRecord.publicationInputIdentity,
+      publicationCandidateIdentity: "0".repeat(64),
+      commitRecordIdentity: "1".repeat(64),
+      proofEvidence: false,
+      proofTruth: false
+    };
+    const path = join(runRoot, "proof-publications", "pending", COMMIT_DURABILITY_UNCERTAINTY);
+    const bytes = Buffer.from(canonicalJsonArtifact(record).bytes, "utf8");
+    await writeFile(path, bytes);
+    await expect(publishProofPublication({ runRoot, ...candidateInput() }))
+      .resolves.toMatchObject({
+        status: "unknown",
+        reason: "commit_durability_recovery_required",
+        recoveryRequired: true
+      });
+    await expect(readFile(path)).resolves.toEqual(bytes);
+    await expect(readFile(join(runRoot, "current-proof-publication.json"))).rejects.toThrow();
+  });
+
+  it("requires the exact committed candidate for uncertainty without current", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-durability-missing-candidate-"));
+    await mkdir(join(runRoot, "proof-publications", "pending"), { recursive: true });
+    await mkdir(join(runRoot, "proof-publications", "committed"), { recursive: true });
+    const record = {
+      type: "normproof.proof_publication_commit_uncertainty",
+      runId: task.taskId,
+      publicationInputIdentity: "1".repeat(64),
+      publicationCandidateIdentity: "2".repeat(64),
+      commitRecordIdentity: "3".repeat(64),
+      proofEvidence: false,
+      proofTruth: false
+    };
+    const path = join(runRoot, "proof-publications", "pending", COMMIT_DURABILITY_UNCERTAINTY);
+    const bytes = Buffer.from(canonicalJsonArtifact(record).bytes, "utf8");
+    await writeFile(path, bytes);
+    await expect(inspectPublicationLifecycleState({ runRoot, runId: task.taskId }))
+      .resolves.toMatchObject({
+        status: "unresolved",
+        reason: "commit_durability_uncertainty_without_current",
+        durability: { classification: "uncertainty_without_current" }
+      });
+    await expect(recoverCommitDurability({ runRoot, runId: task.taskId }))
+      .resolves.toMatchObject({
+        status: "unconfirmed",
+        reason: "uncertainty_candidate_missing"
+      });
+    await expect(readFile(path)).resolves.toEqual(bytes);
+  });
+
+  it("preserves current and uncertainty when settlement creation fails", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-durability-settlement-write-"));
+    const operations = {
+      ...proofPublicationOperations,
+      writeExclusiveSynced: async (directory: string, leafName: string, bytes: Buffer) => {
+        if (leafName === COMMIT_DURABILITY_SETTLEMENT) {
+          throw new Error("settlement creation failed");
+        }
+        await proofPublicationOperations.writeExclusiveSynced(directory, leafName, bytes);
+      }
+    };
+    const result = await publishProofPublication({ runRoot, ...candidateInput(), operations });
+    expect(result).toMatchObject({
+      status: "unknown",
+      reason: "durability_settlement_unconfirmed",
+      recoveryRequired: true
+    });
+    await expect(readFile(join(runRoot, "current-proof-publication.json"), "utf8")).resolves.toContain(
+      "publicationCandidateIdentity"
+    );
+    await expect(readFile(join(
+      runRoot,
+      "proof-publications",
+      "pending",
+      COMMIT_DURABILITY_UNCERTAINTY
+    ), "utf8")).resolves.toContain("proofTruth");
+    await expect(readFile(join(
+      runRoot,
+      "proof-publications",
+      "pending",
+      COMMIT_DURABILITY_SETTLEMENT
+    ))).rejects.toThrow();
+  });
+
+  it("preserves both records when settlement directory sync fails", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-durability-settlement-sync-"));
+    let settlementWritten = false;
+    const operations = {
+      ...proofPublicationOperations,
+      writeExclusiveSynced: async (directory: string, leafName: string, bytes: Buffer) => {
+        await proofPublicationOperations.writeExclusiveSynced(directory, leafName, bytes);
+        if (leafName === COMMIT_DURABILITY_SETTLEMENT) settlementWritten = true;
+      },
+      syncDirectory: async (path: string) => {
+        if (settlementWritten && path.endsWith("/proof-publications/pending")) {
+          throw new Error("settlement directory sync failed");
+        }
+        await proofPublicationOperations.syncDirectory(path);
+      }
+    };
+    const result = await publishProofPublication({ runRoot, ...candidateInput(), operations });
+    expect(result).toMatchObject({
+      status: "unknown",
+      reason: "durability_settlement_unconfirmed",
+      recoveryRequired: true
+    });
+    await expect(readFile(join(
+      runRoot,
+      "proof-publications",
+      "pending",
+      COMMIT_DURABILITY_UNCERTAINTY
+    ), "utf8")).resolves.toContain("proofTruth");
+    await expect(readFile(join(
+      runRoot,
+      "proof-publications",
+      "pending",
+      COMMIT_DURABILITY_SETTLEMENT
+    ), "utf8")).resolves.toContain("proofTruth");
+    await expect(inspectPublicationLifecycleState({ runRoot, runId: task.taskId }))
+      .resolves.toMatchObject({
+        status: "valid",
+        durability: { classification: "settled_current" }
+      });
+  });
+
+  it("keeps settlement authority when uncertainty cleanup is uncertain", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-durability-cleanup-"));
+    let failCurrentSync = true;
+    const operations = {
+      ...proofPublicationOperations,
+      createExclusiveFile: async (directory: string, leafName: string) => {
+        const created = await proofPublicationOperations.createExclusiveFile(directory, leafName);
+        if (leafName !== "current-proof-publication.json") return created;
+        return {
+          ...created,
+          sync: async () => {
+            if (failCurrentSync) throw new Error("current commit sync failed");
+            await created.sync();
+          }
+        };
+      },
+      removeLeaf: async (directory: string, leafName: string) => {
+        if (leafName === ".commit-durability-uncertainty.json") {
+          throw new Error("uncertainty cleanup unavailable");
+        }
+        await proofPublicationOperations.removeLeaf(directory, leafName);
+      }
+    };
+    const first = await publishProofPublication({
+      runRoot,
+      ...candidateInput(),
+      operations
+    });
+    expect(first.status).toBe("unknown");
+    const current = JSON.parse(await readFile(join(runRoot, "current-proof-publication.json"), "utf8")) as {
+      runId: string;
+      publicationInputIdentity: string;
+      publicationCandidateIdentity: string;
+      commitRecordIdentity: string;
+    };
+    failCurrentSync = false;
+    const { recoverCommitDurability } = await import(
+      "../../src/runtime/proof-publication-store/internal.js"
+    );
+    const recovered = await recoverCommitDurability({
+      runRoot,
+      runId: current.runId,
+      expected: current,
+      operations
+    });
+    expect(recovered.status).toBe("confirmed");
+    await expect(readFile(
+      join(runRoot, "proof-publications", "pending", ".commit-durability-uncertainty.json"),
+      "utf8"
+    )).resolves.toContain("proofTruth");
+    await expect(inspectPublicationLifecycleState({ runRoot, runId: task.taskId }))
+      .resolves.toMatchObject({
+        status: "valid",
+        durability: { classification: "settled_current" }
+    });
+  });
+
+  it("restores uncertainty when cleanup directory sync is uncertain", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-durability-cleanup-sync-"));
+    let failCurrentSync = true;
+    let settlementReady = false;
+    const operations = {
+      ...proofPublicationOperations,
+      createExclusiveFile: async (directory: string, leafName: string) => {
+        const created = await proofPublicationOperations.createExclusiveFile(directory, leafName);
+        if (leafName !== "current-proof-publication.json") return created;
+        return {
+          ...created,
+          sync: async () => {
+            if (failCurrentSync) throw new Error("current commit sync failed");
+            await created.sync();
+          }
+        };
+      },
+      writeExclusiveSynced: async (directory: string, leafName: string, bytes: Buffer) => {
+        await proofPublicationOperations.writeExclusiveSynced(directory, leafName, bytes);
+        if (leafName === ".commit-durability-settlement.json") settlementReady = true;
+      },
+      syncDirectory: async (path: string) => {
+        if (settlementReady && isOpenedRunRootPath(path)) {
+          throw new Error("cleanup root sync unavailable");
+        }
+        await proofPublicationOperations.syncDirectory(path);
+      }
+    };
+    const first = await publishProofPublication({
+      runRoot,
+      ...candidateInput(),
+      operations
+    });
+    expect(first.status).toBe("unknown");
+    const uncertaintyPath = join(
+      runRoot,
+      "proof-publications",
+      "pending",
+      ".commit-durability-uncertainty.json"
+    );
+    const uncertaintyBytes = await readFile(uncertaintyPath);
+    failCurrentSync = false;
+    const { recoverCommitDurability } = await import(
+      "../../src/runtime/proof-publication-store/internal.js"
+    );
+    const recovered = await recoverCommitDurability({
+      runRoot,
+      runId: task.taskId,
+      operations
+    });
+    expect(recovered.status).toBe("confirmed");
+    await expect(readFile(uncertaintyPath)).resolves.toEqual(uncertaintyBytes);
+    await expect(readFile(
+      join(runRoot, "proof-publications", "pending", ".commit-durability-settlement.json"),
+      "utf8"
+    )).resolves.toContain("proofTruth");
+    await expect(inspectPublicationLifecycleState({ runRoot, runId: task.taskId }))
+      .resolves.toMatchObject({
+        status: "valid",
+        durability: { classification: "settled_current" }
+      });
+  });
+
+  it("classifies a settlement identity conflict without mutating either record", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-durability-conflict-"));
+    const published = await publishProofPublication({ runRoot, ...candidateInput() });
+    expect(published.status).toBe("published");
+    if (published.status !== "published") return;
+    const path = join(
+      runRoot,
+      "proof-publications",
+      "pending",
+      ".commit-durability-settlement.json"
+    );
+    await unlink(path);
+    const conflicting = canonicalJsonArtifact({
+      type: "normproof.proof_publication_commit_durability_settlement",
+      runId: task.taskId,
+      publicationInputIdentity: published.commitRecord.publicationInputIdentity,
+      publicationCandidateIdentity: "0".repeat(64),
+      commitRecordIdentity: published.commitRecord.commitRecordIdentity,
+      proofEvidence: false,
+      proofTruth: false
+    }).bytes;
+    await writeFile(path, conflicting);
+    await expect(inspectPublicationLifecycleState({ runRoot, runId: task.taskId }))
+      .resolves.toMatchObject({
+        status: "unresolved",
+        reason: "commit_durability_identity_conflict",
+        durability: { classification: "conflicting_durability" }
+      });
+    await expect(readFile(path, "utf8")).resolves.toBe(conflicting);
   });
 
   it("classifies root-only and committed-only trees as unresolved not clean", async () => {

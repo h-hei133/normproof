@@ -80,6 +80,19 @@ The exact internal `/np preview` command is implemented as a read-only in-memory
 
 An audited proof publication candidate is implemented. It rebuilds one canonical final integrated `RunInputs`, performs one primary and one independent evaluation through the shared Proof Kernel, rebuilds the ledger with the final checkpoint creation time, validates both ledgers with the existing artifact contract, and binds environment-independent canonical bytes, hashes, sizes, identities, and the fixed `final-proof-summary.json` path. A proof-owned atomic store writes those exact audited bytes under `proof-publications/committed/<candidate-identity>/`; competing mutations serialize through exclusive no-replace promotion via the transient non-authoritative `proof-publications/pending/.publication-mutation` directory without cleanup, lease, retry, or owner metadata. `current-proof-publication.json` is the single commit point, and a committed or pending directory without a valid current record is not proof truth. Read-only inspection restores and deeply freezes the exact current verdict, ledger, and `FinalProofSummary`, while publication returns `published`, `not_published`, or `unknown` and retains ambiguous state. Production publication authority is sealed inside the controlled application operation that captures canonical inputs and reconstructs expected identities; final authorization is mandatory for new and reused publications and binds store-supplied input and candidate identities plus session ownership, child absence, and freshness. Session ownership confirms the lease without requiring a child process id and is used for control-only recovery, post-settlement publication, and durability confirmation; child-bound ownership remains required for live-child operations. Intentionally childless startup retains a session-owned lease without child-possible state. Commit durability uncertainty is recorded as a non-proof residual under pending before current-file mutation and survives process restart so readable current bytes cannot become startup valid until recovery clears it. Lifecycle classifies clean only when both the publication root and current are absent; an existing publication root must be an ordinary directory containing exactly pending and committed ordinary directories. Recovery reconfirms session ownership, child absence, recapture, fingerprint, and identity/artifact match after store durability work. Internal `/np publish` and `/np recover publication` complete the final-proof lifecycle. Enforcement and the stable external entry remain unimplemented.
 
+Durability recovery uses strict store-owned uncertainty and settlement records. Each record is
+canonical, bounded, stable-read, identity-bound process state with `proofEvidence=false` and
+`proofTruth=false`; malformed, changing, oversized, symbolic, non-canonical, or conflicting
+records remain untouched and unresolved. Uncertainty matching current and uncertainty before
+current creation use dedicated recovery, never ordinary current reuse. Recovery resynchronizes
+retained committed artifacts and directories, performs exact current read-back and root sync,
+audits retained content, writes and syncs settlement, and performs final lifecycle inspection.
+Settlement survives uncertain cleanup with the settled current authoritative. The attached
+restart test injects a real current commit sync failure, exits, reattaches through
+`startInternalAttach` without a child, and recovers through the same fresh handle. The current
+commit file remains the sole proof commit point; stable external commands and enforcement remain
+unimplemented.
+
 The repair-control runtime does not execute intents by itself. Typed Supervisor controls may
 execute one exact intent through `/np execute`. The projector validates repair-result,
 reconciliation, and completion-claim records during restoration as non-proof process state. Each

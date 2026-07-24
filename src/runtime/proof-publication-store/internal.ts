@@ -8,6 +8,7 @@ export {
   inspectPublicationLifecycleState,
   inspectPublicationInputOrphans,
   inspectRequestedCommittedPublication,
+  inspectRetainedCommittedCandidate,
   hasPublicationInputConflict,
   type CurrentProofPublication,
   type PublicationLifecycleState,
@@ -23,8 +24,16 @@ export {
 } from "./operations.js";
 export {
   publishProofPublication,
-  confirmDurableCurrentPublication
+  confirmDurableCurrentPublication,
+  recoverCommitDurability
 } from "./store.js";
+export {
+  validateCommitDurabilityRecord,
+  sameDurabilityIdentity,
+  type CommitDurabilityRecord,
+  type CommitDurabilitySettlementRecord,
+  type CommitDurabilityUncertaintyRecord
+} from "./durability.js";
 export {
   publishSealedProofPublication,
   sealCapturedPublicationInputs,

@@ -27,6 +27,14 @@ import {
   type ProofPublicationOperations
 } from "./operations.js";
 import { COMMIT_DURABILITY_UNCERTAINTY, proofPublicationPaths } from "./paths.js";
+import { COMMIT_DURABILITY_SETTLEMENT } from "./paths.js";
+import {
+  sameDurabilityIdentity,
+  validateCommitDurabilityRecord,
+  type CommitDurabilityRecord,
+  type CommitDurabilitySettlementRecord,
+  type CommitDurabilityUncertaintyRecord
+} from "./durability.js";
 
 export type CurrentProofPublication = Readonly<{
   commitRecord: ProofPublicationCommitRecord;
@@ -66,6 +74,33 @@ async function readStableRegularFile(
   }
   await assertPhysicalPathContained(runRoot, path);
   return bytes;
+}
+
+async function readDurabilityRecord(input: {
+  runRoot: string;
+  path: string;
+  expectedType: CommitDurabilityRecord["type"];
+  operations: ProofPublicationOperations;
+}): Promise<CommitDurabilityRecord | "missing" | "invalid"> {
+  try {
+    const bytes = await readStableRegularFile(
+      input.runRoot,
+      input.path,
+      PROOF_PUBLICATION_LIMITS.maximumCommitRecordBytes,
+      input.operations
+    );
+    const record = validateCommitDurabilityRecord(decodeJson(
+      bytes,
+      PROOF_PUBLICATION_LIMITS.maximumCommitRecordBytes
+    ));
+    if (record.type !== input.expectedType) return "invalid";
+    if (!Buffer.from(canonicalJsonArtifact(record).bytes, "utf8").equals(bytes)) {
+      return "invalid";
+    }
+    return record;
+  } catch (error) {
+    return isMissingPath(error) ? "missing" : "invalid";
+  }
 }
 
 async function inspectCommittedDirectory(input: {
@@ -195,7 +230,9 @@ export async function inspectPublicationInputOrphans(input: {
   if (listing.exceeded) return "unresolved";
   let conflict = false;
   for (const name of listing.entries) {
-    if (name === ".publication-mutation") continue; // serialization boundary, not an input-identity orphan
+    if (name === ".publication-mutation"
+        || name === COMMIT_DURABILITY_UNCERTAINTY
+        || name === COMMIT_DURABILITY_SETTLEMENT) continue; // process records are not candidate orphans
     if (name === input.requestedCandidateIdentity) continue;
     if (!/^[a-f0-9]{64}$/u.test(name)) return "unresolved";
     const directory = resolveContainedRecordPath(input.publicationDirectoryRoot, name);
@@ -377,16 +414,74 @@ export async function inspectRequestedCommittedPublication(input: {
   }
 }
 
+export async function inspectRetainedCommittedCandidate(input: {
+  runRoot: string;
+  candidateIdentity: string;
+  publicationInputIdentity: string;
+  operations?: ProofPublicationOperations;
+}): Promise<CanonicalProofPublicationCandidate | "missing" | "invalid"> {
+  const operations = input.operations ?? proofPublicationOperations;
+  const paths = proofPublicationPaths(input.runRoot, input.candidateIdentity);
+  if (paths.committed === undefined) return "invalid";
+  try {
+    const candidate = await inspectCanonicalCandidateDirectory({
+      runRoot: input.runRoot,
+      directory: paths.committed,
+      publicationInputIdentity: input.publicationInputIdentity,
+      operations
+    });
+    return candidate.publicationCandidateIdentity === input.candidateIdentity
+      ? candidate
+      : "invalid";
+  } catch (error) {
+    return isMissingPath(error) ? "missing" : "invalid";
+  }
+}
+
 export type PublicationLifecycleState =
-  | Readonly<{ status: "clean" }>
-  | Readonly<{ status: "valid"; publication: CurrentProofPublication }>
+  | Readonly<{
+      status: "clean";
+      durability?: Readonly<{
+        classification: "none";
+        uncertainty?: CommitDurabilityUncertaintyRecord;
+        settlement?: CommitDurabilitySettlementRecord;
+      }>;
+    }>
+  | Readonly<{
+      status: "valid";
+      publication: CurrentProofPublication;
+      durability?: Readonly<{
+        classification:
+          | "none"
+          | "settled_current"
+          | "uncertainty_matching_current"
+          | "uncertainty_without_current"
+        | "conflicting_durability"
+          | "invalid_durability";
+        uncertainty?: CommitDurabilityUncertaintyRecord;
+        settlement?: CommitDurabilitySettlementRecord;
+      }>;
+    }>
   | Readonly<{
       status: "recoverable";
       kind: "mutation" | "pending" | "committed";
       candidateIdentity: string;
       directoryRelative: string;
     }>
-  | Readonly<{ status: "unresolved"; reason: string }>
+  | Readonly<{
+      status: "unresolved";
+      reason: string;
+      durability?: Readonly<{
+        classification:
+          | "settled_current"
+          | "uncertainty_matching_current"
+          | "uncertainty_without_current"
+          | "conflicting_durability"
+          | "invalid_durability";
+        uncertainty?: CommitDurabilityUncertaintyRecord;
+        settlement?: CommitDurabilitySettlementRecord;
+      }>;
+    }>
   | Readonly<{ status: "invalid"; reason: string }>;
 
 type ResidualObservation =
@@ -437,8 +532,18 @@ export async function inspectPublicationLifecycleState(input: {
         : null;
     const paths = proofPublicationPaths(root.path);
     const residuals: ResidualObservation[] = [];
+    let uncertainty: CommitDurabilityUncertaintyRecord | null = null;
+    let settlement: CommitDurabilitySettlementRecord | null = null;
+    let durabilityClassification:
+      | "uncertainty_matching_current"
+      | "uncertainty_without_current"
+      | "settled_current"
+      | "conflicting_durability"
+      | "invalid_durability"
+      | undefined;
 
     let publicationRootPresent = false;
+    let pendingRootOrdinary = false;
     try {
       const pubRoot = await operations.stat(paths.root);
       publicationRootPresent = true;
@@ -473,6 +578,8 @@ export async function inspectPublicationLifecycleState(input: {
                       class: "unresolved",
                       reason: `${name}_root_not_directory`
                     });
+                  } else if (name === "pending") {
+                    pendingRootOrdinary = true;
                   }
                 } catch (childError) {
                   if (isMissingPath(childError)) {
@@ -503,21 +610,64 @@ export async function inspectPublicationLifecycleState(input: {
     }
     void publicationRootPresent;
 
-    // Commit durability uncertainty residual blocks proof authority across restart.
-    try {
-      const residualStat = await operations.stat(paths.durabilityUncertainty);
-      if (!residualStat.isFile() || residualStat.isSymbolicLink()) {
+    if (pendingRootOrdinary) {
+      const uncertaintyRead = await readDurabilityRecord({
+        runRoot: root.path,
+        path: paths.durabilityUncertainty,
+        expectedType: "normproof.proof_publication_commit_uncertainty",
+        operations
+      });
+      if (uncertaintyRead === "invalid") {
+        durabilityClassification = "invalid_durability";
         residuals.push({ class: "unresolved", reason: "commit_durability_uncertainty_invalid" });
-      } else {
-        residuals.push({
-          class: "unresolved",
-          reason: "commit_durability_uncertainty"
-        });
+      } else if (uncertaintyRead !== "missing") {
+        uncertainty = uncertaintyRead as CommitDurabilityUncertaintyRecord;
       }
-    } catch (error) {
-      if (!isMissingPath(error)) {
-        residuals.push({ class: "unresolved", reason: "commit_durability_uncertainty_unreadable" });
+      const settlementRead = await readDurabilityRecord({
+        runRoot: root.path,
+        path: paths.durabilitySettlement,
+        expectedType: "normproof.proof_publication_commit_durability_settlement",
+        operations
+      });
+      if (settlementRead === "invalid") {
+        durabilityClassification = "invalid_durability";
+        residuals.push({ class: "unresolved", reason: "commit_durability_settlement_invalid" });
+      } else if (settlementRead !== "missing") {
+        settlement = settlementRead as CommitDurabilitySettlementRecord;
       }
+    }
+    if (uncertainty !== null && uncertainty.runId !== input.runId) {
+      durabilityClassification = "conflicting_durability";
+      residuals.push({ class: "unresolved", reason: "commit_durability_identity_conflict" });
+    }
+    if (settlement !== null && settlement.runId !== input.runId) {
+      durabilityClassification = "conflicting_durability";
+      residuals.push({ class: "unresolved", reason: "commit_durability_identity_conflict" });
+    }
+    if (current.status === "valid") {
+      const currentIdentity = {
+        runId: current.publication.commitRecord.runId,
+        publicationInputIdentity: current.publication.commitRecord.publicationInputIdentity,
+        publicationCandidateIdentity: current.publication.commitRecord.publicationCandidateIdentity,
+        commitRecordIdentity: current.publication.commitRecord.commitRecordIdentity
+      };
+      if (uncertainty !== null && !sameDurabilityIdentity(uncertainty, currentIdentity)) {
+        durabilityClassification = "conflicting_durability";
+        residuals.push({ class: "unresolved", reason: "commit_durability_identity_conflict" });
+      }
+      if (settlement !== null && !sameDurabilityIdentity(settlement, currentIdentity)) {
+        durabilityClassification = "conflicting_durability";
+        residuals.push({ class: "unresolved", reason: "commit_durability_identity_conflict" });
+      }
+      if (durabilityClassification === undefined) {
+        if (settlement !== null) durabilityClassification = "settled_current";
+        else if (uncertainty !== null) durabilityClassification = "uncertainty_matching_current";
+      }
+    } else if (durabilityClassification === undefined && uncertainty !== null) {
+      durabilityClassification = "uncertainty_without_current";
+    } else if (settlement !== null && durabilityClassification === undefined) {
+      // A settled record without current is retained process state; exact
+      // committed content may still be reused by the ordinary publisher.
     }
 
     try {
@@ -571,6 +721,7 @@ export async function inspectPublicationLifecycleState(input: {
         for (const name of pendingListing.entries) {
           if (name === ".publication-mutation") continue;
           if (name === COMMIT_DURABILITY_UNCERTAINTY) continue;
+          if (name === COMMIT_DURABILITY_SETTLEMENT) continue;
           if (!/^[a-f0-9]{64}$/u.test(name)) {
             residuals.push({ class: "unresolved", reason: "pending_name_invalid" });
             continue;
@@ -693,6 +844,43 @@ export async function inspectPublicationLifecycleState(input: {
       return deepFreeze({ status: "invalid", reason: "run_root_identity_changed" });
     }
 
+    const durability = durabilityClassification === undefined
+      ? undefined
+      : {
+          classification: durabilityClassification,
+          ...(uncertainty !== null ? { uncertainty } : {}),
+          ...(settlement !== null ? { settlement } : {})
+        };
+
+    if (durabilityClassification === "invalid_durability") {
+      return deepFreeze({
+        status: "unresolved",
+        reason: "commit_durability_record_invalid",
+        durability
+      });
+    }
+    if (durabilityClassification === "conflicting_durability") {
+      return deepFreeze({
+        status: "unresolved",
+        reason: "commit_durability_identity_conflict",
+        durability
+      });
+    }
+    if (durabilityClassification === "uncertainty_matching_current") {
+      return deepFreeze({
+        status: "unresolved",
+        reason: "commit_durability_uncertainty",
+        durability
+      });
+    }
+    if (durabilityClassification === "uncertainty_without_current") {
+      return deepFreeze({
+        status: "unresolved",
+        reason: "commit_durability_uncertainty_without_current",
+        durability
+      });
+    }
+
     if (current.status === "invalid") {
       return deepFreeze({ status: "invalid", reason: current.reason });
     }
@@ -725,9 +913,13 @@ export async function inspectPublicationLifecycleState(input: {
     }
 
     if (current.status === "valid") {
-      return deepFreeze({ status: "valid", publication: current.publication });
+      return deepFreeze({
+        status: "valid",
+        publication: current.publication,
+        ...(durability !== undefined ? { durability } : {})
+      });
     }
-    return deepFreeze({ status: "clean" });
+    return deepFreeze({ status: "clean", durability: { classification: "none" } });
   } finally {
     await root.close().catch(() => undefined);
   }
