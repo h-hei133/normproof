@@ -13,6 +13,8 @@ import type { TaskManifest } from "../../manifest/task-manifest.js";
 import { constructAuditedProofPublicationCandidate } from "../proof-publication-candidate/index.js";
 import { buildProofPublicationCommitRecord } from "../../core/proof-publication-store/index.js";
 import { validateProofPublicationCandidateResult } from "../../contracts/proof-publication-candidate/index.js";
+import { identityFromCanonicalValue } from "../../core/canonical-json.js";
+import type { PreCreateCommitAuthorization } from "./store.js";
 
 /**
  * Module-private seal: only this module may construct production publication authority.
@@ -123,6 +125,7 @@ export async function reconstructSealedPublicationExpectation(input: {
         verdictSha256: string;
         ledgerSha256: string;
         finalProofSummarySha256: string;
+        canonicalInputFingerprint: string;
       }>;
     }
   | { status: "failed"; reason: string }
@@ -145,6 +148,13 @@ export async function reconstructSealedPublicationExpectation(input: {
     return { status: "failed", reason: "candidate_not_ready" };
   }
   const record = buildProofPublicationCommitRecord(input.runInputs.runId, validated.candidate);
+  const canonicalInputFingerprint = identityFromCanonicalValue("publication-input-fingerprint", {
+    identityFields: input.identityFields,
+    runInputs: input.runInputs,
+    compiledObligations: input.compiledObligations,
+    task: input.task,
+    finalCheckpoint: input.finalCheckpoint
+  });
   return {
     status: "ready",
     expected: {
@@ -153,7 +163,8 @@ export async function reconstructSealedPublicationExpectation(input: {
       commitRecordIdentity: record.commitRecordIdentity,
       verdictSha256: record.artifacts.verdict.sha256,
       ledgerSha256: record.artifacts.ledger.sha256,
-      finalProofSummarySha256: record.artifacts.finalProofSummary.sha256
+      finalProofSummarySha256: record.artifacts.finalProofSummary.sha256,
+      canonicalInputFingerprint
     }
   };
 }
@@ -172,11 +183,16 @@ export async function confirmSealedCurrentPublicationDurability(input: {
     verdictSha256?: string;
     ledgerSha256?: string;
     finalProofSummarySha256?: string;
+    canonicalInputFingerprint?: string;
   }>;
+  authorizeBeforeCurrentCreation?: PreCreateCommitAuthorization;
 }): Promise<Awaited<ReturnType<typeof confirmDurableCurrentPublication>>> {
   return recoverCommitDurability({
     runRoot: input.runRoot,
     runId: input.runId,
-    ...(input.expected !== undefined ? { expected: input.expected } : {})
+    ...(input.expected !== undefined ? { expected: input.expected } : {}),
+    ...(input.authorizeBeforeCurrentCreation !== undefined
+      ? { authorizeBeforeCurrentCreation: input.authorizeBeforeCurrentCreation }
+      : {})
   });
 }

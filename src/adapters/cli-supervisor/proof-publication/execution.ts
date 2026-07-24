@@ -343,7 +343,8 @@ export async function executeSupervisorRecoverPublication(input: {
   const durabilityRecovery = lifecycle.status === "unresolved"
     && lifecycle.durability !== undefined
     && (lifecycle.durability.classification === "uncertainty_matching_current"
-      || lifecycle.durability.classification === "uncertainty_without_current");
+      || lifecycle.durability.classification === "uncertainty_without_current"
+      || lifecycle.durability.classification === "settlement_without_current");
   if (durabilityRecovery) {
     const gate = await preflightGate({
       session,

@@ -93,6 +93,16 @@ restart test injects a real current commit sync failure, exits, reattaches throu
 commit file remains the sole proof commit point; stable external commands and enforcement remain
 unimplemented.
 
+Recovery that retains a durable uncertainty or settlement record without a current commit now
+reconstructs the exact candidate and commit identities before the staged current writer. The
+controlled application callback performs the final run-identity, session-ownership, direct-child
+absence, and canonical-input-fingerprint checks at that boundary. Stale, blocked, mismatched, or
+failed authorization leaves current absent and preserves the retained records. A settlement
+without current is unresolved process state and cannot be consumed by ordinary publication. Exact
+existing uncertainty and settlement records are stable-read, identity-checked, and resynced with
+their pending directory and publication root before reuse; malformed, changing, conflicting, or
+unreadable records remain untouched.
+
 The repair-control runtime does not execute intents by itself. Typed Supervisor controls may
 execute one exact intent through `/np execute`. The projector validates repair-result,
 reconciliation, and completion-claim records during restoration as non-proof process state. Each

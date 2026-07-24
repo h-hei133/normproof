@@ -25,6 +25,7 @@ import {
   inspectPublicationLifecycleState,
   inspectRetainedCommittedCandidate,
   inspectRequestedCommittedPublication,
+  readDurabilityRecord,
   type CurrentProofPublication
 } from "./inspection.js";
 import {
@@ -43,6 +44,17 @@ import type {
   CommitDurabilitySettlementRecord,
   CommitDurabilityUncertaintyRecord
 } from "./durability.js";
+import { sameDurabilityIdentity } from "./durability.js";
+
+export type PreCreateCommitAuthorization = (
+  input: Readonly<{
+    runId: string;
+    publicationInputIdentity: string;
+    publicationCandidateIdentity: string;
+    commitRecordIdentity: string;
+    canonicalInputFingerprint: string;
+  }>
+) => Promise<"authorized" | "stale" | "blocked">;
 
 function notPublished(reason: string): ProofPublicationStoreResult {
   return deepFreeze({ status: "not_published", reason, recoveryRequired: false });
@@ -77,6 +89,36 @@ async function authorizePublication(input: {
   }
 }
 
+async function convergeExistingDurabilityRecord(input: {
+  runRoot: string;
+  operations: ProofPublicationOperations;
+  path: string;
+  expectedType: CommitDurabilityUncertaintyRecord["type"] | CommitDurabilitySettlementRecord["type"];
+  expected: CommitDurabilityUncertaintyRecord | CommitDurabilitySettlementRecord;
+}): Promise<"missing" | "ok" | "failed"> {
+  const paths = proofPublicationPaths(input.runRoot);
+  const observed = await readDurabilityRecord({
+    runRoot: input.runRoot,
+    path: input.path,
+    expectedType: input.expectedType,
+    operations: input.operations
+  });
+  if (observed === "missing") return "missing";
+  if (observed === "invalid"
+      || !sameDurabilityIdentity(observed, input.expected)
+      || observed.type !== input.expected.type) {
+    return "failed";
+  }
+  try {
+    await input.operations.syncFile(input.path);
+    await input.operations.syncDirectory(paths.pendingRoot);
+    await input.operations.syncDirectory(paths.root);
+    return "ok";
+  } catch {
+    return "failed";
+  }
+}
+
 async function writeCommitUncertaintyResidual(input: {
   runRoot: string;
   operations: ProofPublicationOperations;
@@ -96,16 +138,16 @@ async function writeCommitUncertaintyResidual(input: {
       }
       await input.operations.makeDirectory(paths.pendingRoot, false);
     }
+    const existing = await convergeExistingDurabilityRecord({
+      runRoot: input.runRoot,
+      operations: input.operations,
+      path: paths.durabilityUncertainty,
+      expectedType: "normproof.proof_publication_commit_uncertainty",
+      expected: input.record
+    });
+    if (existing === "ok") return "ok";
+    if (existing === "failed") return "failed";
     const bytes = Buffer.from(canonicalJsonArtifact(input.record).bytes, "utf8");
-    try {
-      const existing = await input.operations.read(
-        paths.durabilityUncertainty,
-        PROOF_PUBLICATION_LIMITS.maximumCommitRecordBytes
-      );
-      return existing.equals(bytes) ? "ok" : "failed";
-    } catch (error) {
-      if (!isMissingPath(error)) return "failed";
-    }
     try {
       await input.operations.writeExclusiveSynced(
         paths.pendingRoot,
@@ -130,21 +172,25 @@ async function writeCommitDurabilitySettlement(input: {
 }): Promise<"ok" | "failed"> {
   const paths = proofPublicationPaths(input.runRoot);
   try {
+    const existing = await convergeExistingDurabilityRecord({
+      runRoot: input.runRoot,
+      operations: input.operations,
+      path: paths.durabilitySettlement,
+      expectedType: "normproof.proof_publication_commit_durability_settlement",
+      expected: input.record
+    });
+    if (existing === "ok") return "ok";
+    if (existing === "failed") return "failed";
     const bytes = Buffer.from(canonicalJsonArtifact(input.record).bytes, "utf8");
     try {
-      const existing = await input.operations.read(
-        paths.durabilitySettlement,
-        PROOF_PUBLICATION_LIMITS.maximumCommitRecordBytes
+      await input.operations.writeExclusiveSynced(
+        paths.pendingRoot,
+        COMMIT_DURABILITY_SETTLEMENT,
+        bytes
       );
-      return existing.equals(bytes) ? "ok" : "failed";
-    } catch (error) {
-      if (!isMissingPath(error)) return "failed";
+    } catch {
+      return "failed";
     }
-    await input.operations.writeExclusiveSynced(
-      paths.pendingRoot,
-      COMMIT_DURABILITY_SETTLEMENT,
-      bytes
-    );
     await input.operations.syncDirectory(paths.pendingRoot);
     await input.operations.syncDirectory(paths.root);
     return "ok";
@@ -156,23 +202,20 @@ async function writeCommitDurabilitySettlement(input: {
 async function clearCommitUncertaintyResidual(input: {
   runRoot: string;
   operations: ProofPublicationOperations;
-  expected?: CommitDurabilityUncertaintyRecord;
+  expected: CommitDurabilityUncertaintyRecord;
 }): Promise<"ok" | "uncertain"> {
   const paths = proofPublicationPaths(input.runRoot);
-  const expectedBytes = input.expected === undefined
-    ? undefined
-    : Buffer.from(canonicalJsonArtifact(input.expected).bytes, "utf8");
-  let existingBytes: Buffer | undefined;
-  try {
-    existingBytes = await input.operations.read(
-      paths.durabilityUncertainty,
-      PROOF_PUBLICATION_LIMITS.maximumCommitRecordBytes
-    );
-    if (expectedBytes !== undefined && !existingBytes.equals(expectedBytes)) return "uncertain";
-  } catch (error) {
-    if (!isMissingPath(error)) return "uncertain";
-    return "ok";
+  const observed = await readDurabilityRecord({
+    runRoot: input.runRoot,
+    path: paths.durabilityUncertainty,
+    expectedType: "normproof.proof_publication_commit_uncertainty",
+    operations: input.operations
+  });
+  if (observed === "missing") return "ok";
+  if (observed === "invalid" || !sameDurabilityIdentity(observed, input.expected)) {
+    return "uncertain";
   }
+  const existingBytes = Buffer.from(canonicalJsonArtifact(observed).bytes, "utf8");
   try {
     await input.operations.removeLeaf(paths.pendingRoot, COMMIT_DURABILITY_UNCERTAINTY);
   } catch (error) {
@@ -187,17 +230,15 @@ async function clearCommitUncertaintyResidual(input: {
     // If removal or its directory sync is uncertain, restore the exact
     // uncertainty bytes without replacing any other record. Settlement
     // remains authoritative, while the uncertainty marker survives restart.
-    if (existingBytes !== undefined) {
-      try {
-        await input.operations.writeExclusive(
-          paths.pendingRoot,
-          COMMIT_DURABILITY_UNCERTAINTY,
-          existingBytes
-        );
-      } catch {
-        // The original record may still be present when exclusive recreation
-        // fails; either way the state remains unresolved for another audit.
-      }
+    try {
+      await input.operations.writeExclusive(
+        paths.pendingRoot,
+        COMMIT_DURABILITY_UNCERTAINTY,
+        existingBytes
+      );
+    } catch {
+      // The original record may still be present when exclusive recreation
+      // fails; either way the state remains unresolved for another audit.
     }
     return "uncertain";
   }
@@ -455,6 +496,7 @@ async function publishProofPublicationAtOpenedRoot(
       && lifecycle.durability !== undefined
       && (lifecycle.durability.classification === "uncertainty_matching_current"
         || lifecycle.durability.classification === "uncertainty_without_current"
+        || lifecycle.durability.classification === "settlement_without_current"
         || lifecycle.durability.classification === "conflicting_durability"
         || lifecycle.durability.classification === "invalid_durability")) {
     return unknown("commit_durability_recovery_required");
@@ -871,11 +913,20 @@ async function publishProofPublicationAtOpenedRoot(
           !== record.commitRecordIdentity) {
       return unknown("durability_settlement_lifecycle_unconfirmed");
     }
-    await clearCommitUncertaintyResidual({
+    const settledLifecycle = await inspectPublicationLifecycleState({
       runRoot: input.runRoot,
-      operations,
-      expected: uncertainty
+      runId: input.runInputs.runId,
+      operations
     });
+    if (settledLifecycle.status === "valid"
+        && settledLifecycle.durability?.classification === "settled_current"
+        && settledLifecycle.durability.uncertainty !== undefined) {
+      await clearCommitUncertaintyResidual({
+        runRoot: input.runRoot,
+        operations,
+        expected: settledLifecycle.durability.uncertainty
+      });
+    }
     return published;
   }
   const settledLifecycle = await inspectPublicationLifecycleState({
@@ -891,11 +942,13 @@ async function publishProofPublicationAtOpenedRoot(
   }
   // Cleanup is best-effort after settlement and final inspection. If it is
   // uncertain, the settled current remains authoritative with both records.
-  await clearCommitUncertaintyResidual({
-    runRoot: input.runRoot,
-    operations,
-    expected: uncertainty
-  });
+  if (settledLifecycle.durability?.uncertainty !== undefined) {
+    await clearCommitUncertaintyResidual({
+      runRoot: input.runRoot,
+      operations,
+      expected: settledLifecycle.durability.uncertainty
+    });
+  }
   return published;
   } catch {
     return classifyCurrent({
@@ -916,6 +969,7 @@ type DurabilityExpectedIdentity = Readonly<{
   verdictSha256?: string;
   ledgerSha256?: string;
   finalProofSummarySha256?: string;
+  canonicalInputFingerprint?: string;
 }>;
 
 function expectedMatchesPublication(
@@ -1007,6 +1061,7 @@ async function recoverCommitDurabilityAtOpenedRoot(input: {
   runId: string;
   operations: ProofPublicationOperations;
   expected?: DurabilityExpectedIdentity;
+  authorizeBeforeCurrentCreation?: PreCreateCommitAuthorization;
 }): Promise<
   | { status: "confirmed"; publication: CurrentProofPublication }
   | { status: "unconfirmed"; reason: string }
@@ -1024,6 +1079,27 @@ async function recoverCommitDurabilityAtOpenedRoot(input: {
       || durability?.classification === "conflicting_durability") {
     return { status: "unconfirmed", reason: "commit_durability_record_unresolved" };
   }
+  const durabilityPaths = proofPublicationPaths(input.runRoot);
+  for (const record of [durability?.uncertainty, durability?.settlement] as const) {
+    if (record === undefined) continue;
+    const convergence = await convergeExistingDurabilityRecord({
+      runRoot: input.runRoot,
+      operations: input.operations,
+      path: record.type === "normproof.proof_publication_commit_uncertainty"
+        ? durabilityPaths.durabilityUncertainty
+        : durabilityPaths.durabilitySettlement,
+      expectedType: record.type,
+      expected: record
+    });
+    if (convergence !== "ok") {
+      return {
+        status: "unconfirmed",
+        reason: convergence === "missing"
+          ? "commit_durability_record_changed"
+          : "commit_durability_record_unresolved"
+      };
+    }
+  }
   let publication: CurrentProofPublication | null = null;
   if (lifecycle.status === "valid") {
     publication = lifecycle.publication;
@@ -1038,12 +1114,14 @@ async function recoverCommitDurabilityAtOpenedRoot(input: {
       return { status: "unconfirmed", reason: "current_not_valid" };
     }
     publication = inspected.publication;
-  } else if (durability?.classification === "uncertainty_without_current"
-      && durability.uncertainty !== undefined) {
+  } else if ((durability?.classification === "uncertainty_without_current"
+      || durability?.classification === "settlement_without_current")
+      && (durability.uncertainty !== undefined || durability.settlement !== undefined)) {
+    const retainedRecord = durability.uncertainty ?? durability.settlement!;
     const candidate = await inspectRetainedCommittedCandidate({
       runRoot: input.runRoot,
-      candidateIdentity: durability.uncertainty.publicationCandidateIdentity,
-      publicationInputIdentity: durability.uncertainty.publicationInputIdentity,
+      candidateIdentity: retainedRecord.publicationCandidateIdentity,
+      publicationInputIdentity: retainedRecord.publicationInputIdentity,
       operations: input.operations
     });
     if (candidate === "missing") {
@@ -1053,10 +1131,46 @@ async function recoverCommitDurabilityAtOpenedRoot(input: {
       return { status: "unconfirmed", reason: "uncertainty_candidate_invalid" };
     }
     const record = buildProofPublicationCommitRecord(input.runId, candidate);
-    if (record.commitRecordIdentity !== durability.uncertainty.commitRecordIdentity) {
+    if (record.commitRecordIdentity !== retainedRecord.commitRecordIdentity) {
       return { status: "unconfirmed", reason: "uncertainty_commit_mismatch" };
     }
     const recordBytes = Buffer.from(canonicalJsonArtifact(record).bytes, "utf8");
+    const reconstructedPublication: CurrentProofPublication = {
+      commitRecord: record,
+      commitRecordBytes: recordBytes.toString("utf8"),
+      candidate
+    };
+    const expectedMismatch = expectedMatchesPublication(
+      reconstructedPublication,
+      input.expected
+    );
+    if (expectedMismatch !== null) {
+      return { status: "unconfirmed", reason: expectedMismatch };
+    }
+    if (input.authorizeBeforeCurrentCreation === undefined
+        || input.expected?.canonicalInputFingerprint === undefined) {
+      return { status: "unconfirmed", reason: "pre_create_authorization_required" };
+    }
+    let authorization: "authorized" | "stale" | "blocked";
+    try {
+      authorization = await input.authorizeBeforeCurrentCreation({
+        runId: input.runId,
+        publicationInputIdentity: record.publicationInputIdentity,
+        publicationCandidateIdentity: record.publicationCandidateIdentity,
+        commitRecordIdentity: record.commitRecordIdentity,
+        canonicalInputFingerprint: input.expected.canonicalInputFingerprint
+      });
+    } catch {
+      return { status: "unconfirmed", reason: "pre_create_authorization_failed" };
+    }
+    if (authorization !== "authorized") {
+      return {
+        status: "unconfirmed",
+        reason: authorization === "blocked"
+          ? "pre_create_authorization_blocked"
+          : "pre_create_authorization_stale"
+      };
+    }
     const created = await writeCurrentRecord({
       runRoot: input.runRoot,
       recordBytes,
@@ -1148,11 +1262,13 @@ async function recoverCommitDurabilityAtOpenedRoot(input: {
   }
   // Cleanup is intentionally non-authoritative and never retried. A failure
   // preserves both exact records while the settled current remains valid.
-  await clearCommitUncertaintyResidual({
-    runRoot: input.runRoot,
-    operations: input.operations,
-    expected: durability?.uncertainty
-  });
+  if (finalLifecycle.durability?.uncertainty !== undefined) {
+    await clearCommitUncertaintyResidual({
+      runRoot: input.runRoot,
+      operations: input.operations,
+      expected: finalLifecycle.durability.uncertainty
+    });
+  }
   return { status: "confirmed", publication: finalLifecycle.publication };
 }
 
@@ -1166,6 +1282,7 @@ export async function recoverCommitDurability(input: {
   runId: string;
   operations?: ProofPublicationOperations;
   expected?: DurabilityExpectedIdentity;
+  authorizeBeforeCurrentCreation?: PreCreateCommitAuthorization;
 }): Promise<
   | { status: "confirmed"; publication: CurrentProofPublication }
   | { status: "unconfirmed"; reason: string }
@@ -1327,7 +1444,13 @@ export async function confirmDurableCurrentPublication(input: {
       !== publication.commitRecord.commitRecordIdentity) {
     return { status: "unconfirmed", reason: "publication_identity_changed" };
   }
-  await clearCommitUncertaintyResidual({ runRoot: input.runRoot, operations });
+  if (finalLifecycle.durability?.uncertainty !== undefined) {
+    await clearCommitUncertaintyResidual({
+      runRoot: input.runRoot,
+      operations,
+      expected: finalLifecycle.durability.uncertainty
+    });
+  }
   return {
     status: "confirmed",
     publication: finalLifecycle.publication

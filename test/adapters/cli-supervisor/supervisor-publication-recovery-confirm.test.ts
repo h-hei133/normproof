@@ -295,4 +295,107 @@ describe("publication recovery final ownership and freshness confirmation", () =
     if (result.status !== "unconfirmed") return;
     expect(result.reason).toBe("ownership_changed_after_durability");
   });
+
+  it("binds pre-create recovery authorization to identities, ownership, child absence, and freshness", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-rec-confirm-pre-create-"));
+    roots.push(runRoot);
+    const fields = baseIdentity("run-recovery-pre-create");
+    const first = await publishProofPublication({
+      runRoot,
+      ...fields,
+      evaluateProof: evaluateCompiledRun,
+      buildLedger: buildProofLedger,
+      operations: proofPublicationOperations
+    });
+    expect(first.status).toBe("published");
+    if (first.status !== "published") return;
+    const acquired = await acquireSessionLease({ runRoot, runId: "run-recovery-pre-create" });
+    expect(acquired.status).toBe("ok");
+    if (acquired.status !== "ok") return;
+    const reconstructed = await production.reconstructSealedPublicationExpectation(fields);
+    expect(reconstructed.status).toBe("ready");
+    if (reconstructed.status !== "ready") return;
+
+    vi.spyOn(sealedInputs, "capturePublicationInputs").mockResolvedValue({
+      status: "ok",
+      inputs: fields
+    });
+    vi.spyOn(production, "reconstructSealedPublicationExpectation").mockResolvedValue({
+      status: "ready",
+      expected: reconstructed.expected
+    });
+    let authorize: ((input: {
+      runId: string;
+      publicationInputIdentity: string;
+      publicationCandidateIdentity: string;
+      commitRecordIdentity: string;
+      canonicalInputFingerprint: string;
+    }) => Promise<"authorized" | "stale" | "blocked">) | undefined;
+    vi.spyOn(production, "confirmSealedCurrentPublicationDurability").mockImplementation(
+      async (input) => {
+        authorize = input.authorizeBeforeCurrentCreation;
+        expect(authorize).toBeTypeOf("function");
+        const authorized = await authorize!({
+          runId: "run-recovery-pre-create",
+          publicationInputIdentity: reconstructed.expected.publicationInputIdentity,
+          publicationCandidateIdentity: reconstructed.expected.publicationCandidateIdentity,
+          commitRecordIdentity: reconstructed.expected.commitRecordIdentity,
+          canonicalInputFingerprint: reconstructed.expected.canonicalInputFingerprint
+        });
+        expect(authorized).toBe("authorized");
+        return {
+          status: "confirmed",
+          publication: {
+            commitRecord: first.commitRecord,
+            commitRecordBytes: "{}",
+            candidate: {
+              publicationCandidateIdentity: first.commitRecord.publicationCandidateIdentity,
+              publicationInputIdentity: first.commitRecord.publicationInputIdentity,
+              verdict: { status: "proven" }
+            }
+          } as never
+        };
+      }
+    );
+
+    const session = createSession({
+      sessionId: acquired.lease.record.sessionId,
+      runId: "run-recovery-pre-create",
+      agentCommand: ["agent"],
+      workspaceRoot: runRoot,
+      runRoot
+    });
+    const result = await confirmApplicationCurrentPublicationDurability({
+      session: {
+        ...session,
+        publicationRecoveryRequired: true,
+        mutationsBlocked: true,
+        durableStateValid: true
+      },
+      ownership: {
+        runId: "run-recovery-pre-create",
+        sessionId: acquired.lease.record.sessionId,
+        leaseToken: acquired.lease.record.leaseToken
+      },
+      manifestPath: join(runRoot, "manifest.json"),
+      taskManifest: fields.task,
+      taskManifestHash: fields.identityFields.manifestHash,
+      runNormContext: {
+        runId: "run-recovery-pre-create",
+        manifestHash: fields.identityFields.manifestHash,
+        normContextIdentity: fields.identityFields.normContextIdentity,
+        compiledObligationsFingerprint: fields.identityFields.compiledObligationsFingerprint,
+        compiledObligations: fields.compiledObligations
+      } as never
+    });
+    expect(result.status).toBe("confirmed");
+    expect(authorize).toBeTypeOf("function");
+    await expect(authorize!({
+      runId: "run-recovery-pre-create",
+      publicationInputIdentity: reconstructed.expected.publicationInputIdentity,
+      publicationCandidateIdentity: reconstructed.expected.publicationCandidateIdentity,
+      commitRecordIdentity: reconstructed.expected.commitRecordIdentity,
+      canonicalInputFingerprint: "changed"
+    })).resolves.toBe("stale");
+  });
 });

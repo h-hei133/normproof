@@ -291,10 +291,54 @@ export async function recoverApplicationPublicationDurability(input: {
     return { status: "unconfirmed", reason: reconstructed.reason };
   }
 
+  const authorizeBeforeCurrentCreation = async (authorization: Readonly<{
+    runId: string;
+    publicationInputIdentity: string;
+    publicationCandidateIdentity: string;
+    commitRecordIdentity: string;
+    canonicalInputFingerprint: string;
+  }>): Promise<"authorized" | "stale" | "blocked"> => {
+    if (authorization.runId !== session.runId
+        || authorization.runId !== input.ownership.runId
+        || authorization.publicationInputIdentity
+          !== reconstructed.expected.publicationInputIdentity
+        || authorization.publicationCandidateIdentity
+          !== reconstructed.expected.publicationCandidateIdentity
+        || authorization.commitRecordIdentity !== reconstructed.expected.commitRecordIdentity
+        || authorization.canonicalInputFingerprint
+          !== reconstructed.expected.canonicalInputFingerprint) {
+      return "stale";
+    }
+    const ownershipBeforeCurrent = await confirmSessionOwnership({
+      runRoot: session.runRoot!,
+      ownership: input.ownership
+    });
+    if (ownershipBeforeCurrent.status !== "ok") return "stale";
+    if (input.ownership.childProcessId !== undefined
+        && !isProcessDefinitelyAbsent(input.ownership.childProcessId)) {
+      return "blocked";
+    }
+    const finalCapture = await capturePublicationInputs({
+      session: recaptureSession,
+      ownership: input.ownership,
+      manifestPath: input.manifestPath!,
+      taskManifest: input.taskManifest!,
+      taskManifestHash: input.taskManifestHash!,
+      runNormContext: input.runNormContext!
+    });
+    if (finalCapture.status !== "ok"
+        || inputFingerprint(finalCapture.inputs)
+          !== reconstructed.expected.canonicalInputFingerprint) {
+      return "stale";
+    }
+    return "authorized";
+  };
+
   const durable = await confirmSealedCurrentPublicationDurability({
     runRoot: session.runRoot,
     runId: session.runId,
-    expected: reconstructed.expected
+    expected: reconstructed.expected,
+    authorizeBeforeCurrentCreation
   });
   if (durable.status !== "confirmed") {
     return durable;

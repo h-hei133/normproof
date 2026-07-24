@@ -76,7 +76,7 @@ async function readStableRegularFile(
   return bytes;
 }
 
-async function readDurabilityRecord(input: {
+export async function readDurabilityRecord(input: {
   runRoot: string;
   path: string;
   expectedType: CommitDurabilityRecord["type"];
@@ -456,7 +456,8 @@ export type PublicationLifecycleState =
           | "settled_current"
           | "uncertainty_matching_current"
           | "uncertainty_without_current"
-        | "conflicting_durability"
+          | "settlement_without_current"
+          | "conflicting_durability"
           | "invalid_durability";
         uncertainty?: CommitDurabilityUncertaintyRecord;
         settlement?: CommitDurabilitySettlementRecord;
@@ -476,6 +477,7 @@ export type PublicationLifecycleState =
           | "settled_current"
           | "uncertainty_matching_current"
           | "uncertainty_without_current"
+          | "settlement_without_current"
           | "conflicting_durability"
           | "invalid_durability";
         uncertainty?: CommitDurabilityUncertaintyRecord;
@@ -537,6 +539,7 @@ export async function inspectPublicationLifecycleState(input: {
     let durabilityClassification:
       | "uncertainty_matching_current"
       | "uncertainty_without_current"
+      | "settlement_without_current"
       | "settled_current"
       | "conflicting_durability"
       | "invalid_durability"
@@ -664,10 +667,11 @@ export async function inspectPublicationLifecycleState(input: {
         else if (uncertainty !== null) durabilityClassification = "uncertainty_matching_current";
       }
     } else if (durabilityClassification === undefined && uncertainty !== null) {
-      durabilityClassification = "uncertainty_without_current";
+      durabilityClassification = settlement === null
+        ? "uncertainty_without_current"
+        : "conflicting_durability";
     } else if (settlement !== null && durabilityClassification === undefined) {
-      // A settled record without current is retained process state; exact
-      // committed content may still be reused by the ordinary publisher.
+      durabilityClassification = "settlement_without_current";
     }
 
     try {
@@ -877,6 +881,13 @@ export async function inspectPublicationLifecycleState(input: {
       return deepFreeze({
         status: "unresolved",
         reason: "commit_durability_uncertainty_without_current",
+        durability
+      });
+    }
+    if (durabilityClassification === "settlement_without_current") {
+      return deepFreeze({
+        status: "unresolved",
+        reason: "commit_durability_settlement_without_current",
         durability
       });
     }

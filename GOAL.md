@@ -1,214 +1,172 @@
-# Publication Durability Recovery Closeout
+# Current Commit Authorization Closeout
 
 ## Objective
 
-Close the restart-safe durability recovery boundary for proof publication.
+Close the remaining commit-point ordering and durability-record convergence gaps.
 
-This work must guarantee that a readable current commit is never treated as durable merely because its bytes can be read, and that an interrupted publication can be recovered only through exact canonical reconstruction, identity matching, filesystem durability confirmation, and final lifecycle inspection.
+A recovery that creates current-proof-publication.json must prove exact reconstructed identities, current ownership, child absence, and canonical freshness before commit creation. Durability records must never be ignored, removed without exact binding, or reused without renewed durability confirmation.
 
-Preserve the existing Proof Kernel, publication candidate, commit record, authority resolver, application capture, session ownership, anchored filesystem operations, and current proof commit point.
+Preserve the existing Proof Kernel, candidate reconstruction, staged current writer, application capture, session ownership, lifecycle inspector, durability records, and authority resolver.
 
 ## Scope
 
 Complete only:
 
-- strict durability uncertainty and settlement records
-- lifecycle classification for those records
-- dedicated durability recovery dispatch
-- recovery when current creation was interrupted
-- actual fault-driven restart recovery through startInternalAttach
-- focused documentation and tests
+- pre-create identity and authorization checks
+- settlement-without-current lifecycle handling
+- exact-bound uncertainty cleanup
+- durable convergence when an exact record already exists
+- real attached recovery after interruption before current creation
+- focused tests and documentation
 
-Do not include:
+Do not add stable external commands, enforcement, automatic recovery, background work, generic transaction infrastructure, child-session redesign, or unrelated publication refactoring.
 
-- stable external commands
-- enforcement
-- automatic recovery
-- remote storage
-- signing
-- generic transaction or journal infrastructure
-- child-settlement session redesign
-- retained mutation, pending, and committed recovery expansion
-- broad refactoring of unrelated publication paths
+## Pre-Create Commit Boundary
 
-## Durability Records
+For uncertainty without current:
 
-Define strict store-owned contracts for:
+1. inspect the exact retained committed candidate
+2. reconstruct its commit record without mutation
+3. compare the candidate, input, commit, and artifact identities with the application expectation
+4. perform final authorization immediately before current creation
+5. confirm session ownership
+6. confirm direct-child absence
+7. confirm the canonical input fingerprint is unchanged
+8. only then invoke the existing staged exclusive current writer
 
-- commit durability uncertainty
-- confirmed durability settlement
+A stale, blocked, mismatched, or uncertain authorization must leave current absent and preserve all retained state.
 
-Both records must bind:
+Do not create current and then discover that reconstructed canonical state does not match.
+
+Keep the final post-durability ownership and freshness checks already present.
+
+## Recovery Authorization
+
+Add one narrow callback or sealed application capability for the mutation boundary before current creation.
+
+It must bind:
 
 - run identity
 - publication input identity
 - publication candidate identity
 - commit record identity
-- proofEvidence false
-- proofTruth false
+- canonical input fingerprint
+- session ownership
+- child absence
 
-Validation must require:
+The store may request authorization but must not construct Supervisor authority itself.
 
-- ordinary contained file
-- bounded stable read
-- strict UTF-8 and known fields
-- canonical bytes
-- valid identity formats
-- stable file identity across the read
-- exact consistency with current and reconstructed publication identities
-
-Malformed, unreadable, symbolic, changing, oversized, non-canonical, or mismatched records are unresolved and must remain untouched.
-
-Create records exclusively without pre-delete or replacement.
+The callback must not expose generic filesystem operations or create another publication entry path.
 
 ## Lifecycle Classification
 
-Extend the existing anchored lifecycle inspection with explicit internal classifications for:
+A durability settlement without a valid current commit is not clean.
 
-- uncertainty matching current
-- uncertainty without current
-- exact settled current
-- conflicting durability identities
-- invalid durability records
+Classify it as unresolved process state and preserve it.
 
 Rules:
 
-- current without uncertainty is valid under existing validation
-- current with matching uncertainty requires recovery
-- current with exact durable settlement may be valid
-- uncertainty without current is recoverable only with the exact complete committed candidate
-- uncertainty and settlement conflicts are unresolved
-- unrelated or malformed residuals prevent authority
-- final run-root identity is checked after all observations
+- settlement matching valid current may establish settled current
+- settlement without current is unresolved
+- settlement conflicting with current or uncertainty is unresolved
+- invalid settlement remains unresolved and untouched
+- startup must not spawn a normal child from settlement-without-current state
+- ordinary publication must not silently consume or ignore this state
 
-Do not reduce durability uncertainty to a generic file-presence check.
+## Exact-Bound Cleanup
 
-## Dedicated Recovery
+Uncertainty cleanup must always receive the exact parsed uncertainty record observed by the same operation.
 
-Durability uncertainty must not be recovered through ordinary publication reuse.
+Remove the optional unbound cleanup behavior.
 
-For matching uncertainty and current:
+Rules:
 
-1. confirm session ownership and child absence
-2. recapture canonical publication inputs
-3. independently reconstruct the expected publication
-4. match uncertainty, current, commit record, and artifact identities
-5. sync committed artifacts and required directories
-6. sync and read back the current commit exactly
-7. sync the run root
-8. independently audit retained committed content
-9. create and sync the exact durability settlement record
-10. perform final anchored lifecycle inspection
-11. reconfirm ownership and canonical freshness
-12. project proof authority
+- no observed uncertainty means no cleanup attempt
+- exact matching uncertainty may be removed only after durable settlement and final lifecycle confirmation
+- changed, missing, malformed, or mismatched uncertainty is not removed
+- cleanup failure or sync uncertainty preserves settled authority through the exact settlement record
+- no operation may delete another invocation's uncertainty
 
-For matching uncertainty without current:
+## Existing Record Convergence
 
-1. require the exact complete committed candidate
-2. perform the same canonical reconstruction and identity checks
-3. resync retained artifacts
-4. create current through the existing staged exclusive writer
-5. complete durability settlement and final confirmation
+When uncertainty or settlement already exists with exact canonical bytes:
 
-Do not create another candidate or patch retained artifacts.
+- validate it through the strict stable record reader
+- confirm exact identity equality
+- sync the record file
+- sync the pending directory
+- sync the publication root
+- only then treat the record as durably reusable
 
-## Settlement and Cleanup
+A conflicting, changing, malformed, or unreadable record remains unresolved.
 
-Durability success is represented by the settlement record, not by deleting uncertainty.
+Do not pre-delete, replace, patch, or rewrite an existing record.
 
-Uncertainty cleanup may occur only after settlement is durable and final inspection succeeds.
+## Real Attached Recovery Test
 
-If cleanup or cleanup syncing is uncertain:
-
-- preserve both exact records
-- keep the settled current authoritative
-- do not retry automatically
-- do not lose settlement knowledge after restart
-
-The settlement record is process-control state only. current-proof-publication.json remains the sole proof commit point.
-
-## Real Attached Test
-
-Add one production-path end-to-end test using:
-
-- canonical admitted run state
-- real session lease
-- real live child
-- startInternalAttach
-- the same attached handle
+Add a production-path test using real session ownership and startInternalAttach.
 
 The test must:
 
-1. submit publish
-2. inject current commit-file sync failure after exact bytes are written
-3. verify unknown publication, readable current, and durable uncertainty
-4. exit and verify lease removal
-5. start a fresh internal attach
-6. verify no child spawn and recovery-required state
-7. submit recover publication through the same fresh handle
-8. prove required artifact, directory, current-file, and run-root syncing occurred
-9. prove exact read-back and settlement creation
-10. verify valid proof authority
-11. run status and exit
-12. verify lease removal
+1. create canonical admitted run state
+2. start with a real live child
+3. submit publish through the attached handle
+4. interrupt after uncertainty is durable and before current creation
+5. verify current is absent and recovery is required
+6. exit and verify lease removal
+7. start a fresh control-only attach
+8. verify no child is spawned
+9. submit recover publication through the same fresh handle
+10. prove authorization occurs before current creation
+11. prove current is created only after exact canonical matching
+12. prove durability settlement and final authority
+13. run status and exit
+14. verify lease removal
 
-Do not substitute a successful publication followed by manual uncertainty insertion.
+Add a mismatch variant proving canonical state change leaves current absent.
 
-Also test interruption after uncertainty is durable but before current creation.
+Do not replace this test with direct store calls alone.
 
 ## Focused Regressions
 
 Cover:
 
-- malformed and non-canonical uncertainty
-- uncertainty identity mismatch
-- uncertainty changing during read
-- settlement identity mismatch
-- uncertainty without matching committed content
-- existing different-candidate uncertainty
-- settlement creation or sync failure
-- uncertainty cleanup or cleanup-sync failure
-- exact uncertainty and settlement retained together
-- final ownership or canonical freshness change
+- reconstructed expected mismatch before current creation
+- ownership loss before current creation
+- canonical fingerprint change before current creation
+- child absence becoming uncertain before current creation
+- settlement without current
+- conflicting settlement without current
+- cleanup attempted without observed uncertainty
+- uncertainty changing before cleanup
+- exact existing uncertainty durability convergence
+- exact existing settlement durability convergence
+- parent sync failure during exact record reuse
+- successful restart recovery after pre-current interruption
 
-Ambiguous state must remain preserved and non-authoritative.
+## Documentation and Validation
 
-## Documentation
-
-Update active documentation to state:
-
-- durability records are parsed and identity-bound
-- uncertainty recovery does not use ordinary current reuse
-- uncertainty before current creation is recoverable
-- settlement survives cleanup uncertainty
-- actual commit sync failure and restart recovery are tested
-- current-proof-publication.json remains the sole proof commit point
-- stable external commands and enforcement remain unimplemented
-
-## Validation
+Update active documentation only where behavior changed.
 
 Run:
 
 - npm run typecheck
-- focused publication durability and recovery tests
-- focused lifecycle and internal attach tests
+- focused durability, lifecycle, application recovery, and internal attach tests
 - npm test
 - npm run benchmark:run
 - npm run benchmark:cross-domain
-- structural and writer guards
-- active documentation tests
+- structural, dependency, writer, and documentation guards
 - git diff --check
 - forbidden-content and generated-residue scans
 
-Fix every failure and rerun the complete validation set.
-
 Review the final diff and confirm:
 
-- actual durability uncertainty cannot be cleared through ordinary reuse
-- every durability record is exact and identity-bound
-- interrupted current creation is recoverable
-- cleanup uncertainty cannot erase settlement knowledge
-- the real restart recovery path grants authority only after full durability confirmation
-- no ambiguous state or unrelated architecture was removed or added
+- no current commit is created before exact application authorization
+- settlement without current cannot become clean
+- cleanup is always bound to one exact observed uncertainty
+- existing durability records are resynced before reuse
+- real attached recovery proves the pre-current interruption boundary
+- no ambiguous state is deleted
+- no unrelated capability or architecture was added
 
 GOAL.md may be committed with the implementation.

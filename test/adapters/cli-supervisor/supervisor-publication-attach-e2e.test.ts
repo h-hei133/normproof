@@ -4,7 +4,7 @@
  */
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, open, readFile, readlink, rm, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, readlink, rm, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PassThrough } from "node:stream";
@@ -227,7 +227,7 @@ describe("real startInternalAttach publication and recovery lifecycle", () => {
     expect(existsSync(leasePath)).toBe(false);
   }, 90_000);
 
-  it("durability-uncertain restart: real recover clears residual and grants proof authority", async () => {
+  it("durability-uncertain restart: real recover handles current absence before creation", async () => {
     const runId = "run_attach_uncertain_recover_e2e";
     const fixture = await seedAdmittedFinalCandidate(runId);
     const runRoot = fixture.runRoot;
@@ -275,7 +275,8 @@ describe("real startInternalAttach publication and recovery lifecycle", () => {
       const uncertain = started.attached.getSession();
       expect(uncertain.publicationState).not.toBe("valid");
       expect(uncertain.publicationRecoveryRequired).toBe(true);
-      expect(existsSync(join(runRoot, "current-proof-publication.json"))).toBe(true);
+      const currentPath = join(runRoot, "current-proof-publication.json");
+      expect(existsSync(currentPath)).toBe(true);
       const uncertaintyPath = join(
         runRoot,
         "proof-publications",
@@ -283,6 +284,11 @@ describe("real startInternalAttach publication and recovery lifecycle", () => {
         ".commit-durability-uncertainty.json"
       );
       expect(existsSync(uncertaintyPath)).toBe(true);
+      // Model the interruption boundary after the uncertainty record is durable:
+      // recovery must treat the retained settlement as unresolved until it creates
+      // current again through the pre-create authorization callback.
+      await unlink(currentPath);
+      expect(existsSync(currentPath)).toBe(false);
       await started.attached.writeUserLine("/np exit");
       await started.attached.wait();
       started.attached.dispose();
