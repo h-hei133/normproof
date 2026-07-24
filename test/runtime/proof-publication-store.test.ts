@@ -26,7 +26,10 @@ import {
   proofPublicationOperations,
   publishProofPublication
 } from "../../src/runtime/proof-publication-store/internal.js";
-import { recoverCommitDurability } from "../../src/runtime/proof-publication-store/internal.js";
+import {
+  armProofPublicationInternalFault,
+  recoverCommitDurability
+} from "../../src/runtime/proof-publication-store/internal.js";
 import {
   COMMIT_DURABILITY_SETTLEMENT,
   COMMIT_DURABILITY_UNCERTAINTY
@@ -98,6 +101,57 @@ function candidateInput(suffix = "a") {
 }
 
 describe("proof publication store", () => {
+  it("consumes a run-bound pre-create fault once without leaking to other runs", async () => {
+    const mismatchedRoot = await mkdtemp(join(tmpdir(), "np-proof-fault-mismatch-"));
+    const matchingRoot = await mkdtemp(join(tmpdir(), "np-proof-fault-matching-"));
+    const nextMatchingRoot = await mkdtemp(join(tmpdir(), "np-proof-fault-next-"));
+    const restoreMismatch = armProofPublicationInternalFault(
+      "different-run",
+      "before_current_creation"
+    );
+    try {
+      const unaffected = await publishProofPublication({
+        runRoot: mismatchedRoot,
+        ...candidateInput("a")
+      });
+      expect(unaffected.status).toBe("published");
+
+      const restoreMatching = armProofPublicationInternalFault(
+        task.taskId,
+        "before_current_creation"
+      );
+      try {
+        const interrupted = await publishProofPublication({
+          runRoot: matchingRoot,
+          ...candidateInput("b")
+        });
+        expect(interrupted).toMatchObject({
+          status: "unknown",
+          reason: "commit_create_interrupted"
+        });
+        await expect(readFile(join(matchingRoot, "current-proof-publication.json")))
+          .rejects.toThrow();
+        const next = await publishProofPublication({
+          runRoot: matchingRoot,
+          ...candidateInput("b")
+        });
+        expect(next).toMatchObject({
+          status: "unknown",
+          reason: "commit_durability_recovery_required"
+        });
+        const unaffectedAfterConsumption = await publishProofPublication({
+          runRoot: nextMatchingRoot,
+          ...candidateInput("b")
+        });
+        expect(unaffectedAfterConsumption.status).toBe("published");
+      } finally {
+        restoreMatching();
+      }
+    } finally {
+      restoreMismatch();
+    }
+  });
+
   it("bounds directory listing before materializing all entries", async () => {
     const directory = await mkdtemp(join(tmpdir(), "np-proof-bounded-list-"));
     await Promise.all(["a", "b", "c", "d", "e"].map((name) => mkdir(join(directory, name))));
@@ -2292,6 +2346,146 @@ describe("proof publication store", () => {
     });
     expect(recovered.status).toBe("confirmed");
     await expect(readFile(uncertaintyPath)).resolves.toEqual(changed);
+  });
+
+  it("does not remove uncertainty when its parent directory is replaced before final confirmation", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-parent-race-cleanup-"));
+    let failCurrentSync = true;
+    const first = await publishProofPublication({
+      runRoot,
+      ...candidateInput(),
+      operations: {
+        ...proofPublicationOperations,
+        createExclusiveFile: async (directory: string, leafName: string) => {
+          const created = await proofPublicationOperations.createExclusiveFile(directory, leafName);
+          if (leafName !== "current-proof-publication.json") return created;
+          return {
+            ...created,
+            sync: async () => {
+              if (failCurrentSync) throw new Error("current commit sync failed");
+              await created.sync();
+            }
+          };
+        }
+      }
+    });
+    expect(first.status).toBe("unknown");
+    const pendingRoot = join(runRoot, "proof-publications", "pending");
+    const uncertaintyPath = join(pendingRoot, COMMIT_DURABILITY_UNCERTAINTY);
+    const settlementPath = join(pendingRoot, COMMIT_DURABILITY_SETTLEMENT);
+    const before = await readFile(uncertaintyPath);
+    let settlementReady = false;
+    let uncertaintyReads = 0;
+    let replaced = false;
+    let removeLeafCalls = 0;
+    const replaceParent = async () => {
+      const replacement = `${pendingRoot}.replacement`;
+      const backup = `${pendingRoot}.backup`;
+      await mkdir(replacement);
+      for (const name of await readdir(pendingRoot)) {
+        await writeFile(join(replacement, name), await readFile(join(pendingRoot, name)));
+      }
+      await rename(pendingRoot, backup);
+      await rename(replacement, pendingRoot);
+      replaced = true;
+    };
+    failCurrentSync = false;
+    const recovered = await recoverCommitDurability({
+      runRoot,
+      runId: task.taskId,
+      operations: {
+        ...proofPublicationOperations,
+        writeExclusiveSynced: async (directory: string, leafName: string, bytes: Buffer) => {
+          await proofPublicationOperations.writeExclusiveSynced(directory, leafName, bytes);
+          if (leafName === COMMIT_DURABILITY_SETTLEMENT) settlementReady = true;
+        },
+        read: async (path: string, maximumBytes: number) => {
+          const bytes = await proofPublicationOperations.read(path, maximumBytes);
+          if (settlementReady && path.endsWith(COMMIT_DURABILITY_UNCERTAINTY)) {
+            uncertaintyReads += 1;
+            if (uncertaintyReads === 3) await replaceParent();
+          }
+          return bytes;
+        },
+        removeLeaf: async (directory: string, leafName: string) => {
+          if (leafName === COMMIT_DURABILITY_UNCERTAINTY) removeLeafCalls += 1;
+          await proofPublicationOperations.removeLeaf(directory, leafName);
+        }
+      }
+    });
+    expect(recovered.status).toBe("confirmed");
+    expect(replaced).toBe(true);
+    expect(removeLeafCalls).toBe(0);
+    await expect(readFile(uncertaintyPath)).resolves.toEqual(before);
+    await expect(readFile(settlementPath, "utf8")).resolves.toContain("proofTruth");
+  });
+
+  it("does not remove uncertainty when the file is replaced before final confirmation", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-file-race-cleanup-"));
+    let failCurrentSync = true;
+    const first = await publishProofPublication({
+      runRoot,
+      ...candidateInput(),
+      operations: {
+        ...proofPublicationOperations,
+        createExclusiveFile: async (directory: string, leafName: string) => {
+          const created = await proofPublicationOperations.createExclusiveFile(directory, leafName);
+          if (leafName !== "current-proof-publication.json") return created;
+          return {
+            ...created,
+            sync: async () => {
+              if (failCurrentSync) throw new Error("current commit sync failed");
+              await created.sync();
+            }
+          };
+        }
+      }
+    });
+    expect(first.status).toBe("unknown");
+    const pendingRoot = join(runRoot, "proof-publications", "pending");
+    const uncertaintyPath = join(pendingRoot, COMMIT_DURABILITY_UNCERTAINTY);
+    const settlementPath = join(pendingRoot, COMMIT_DURABILITY_SETTLEMENT);
+    const before = await readFile(uncertaintyPath);
+    let settlementReady = false;
+    let uncertaintyReads = 0;
+    let replaced = false;
+    let removeLeafCalls = 0;
+    const replaceFile = async () => {
+      const replacement = `${uncertaintyPath}.replacement`;
+      await writeFile(replacement, before);
+      await unlink(uncertaintyPath);
+      await rename(replacement, uncertaintyPath);
+      replaced = true;
+    };
+    failCurrentSync = false;
+    const recovered = await recoverCommitDurability({
+      runRoot,
+      runId: task.taskId,
+      operations: {
+        ...proofPublicationOperations,
+        writeExclusiveSynced: async (directory: string, leafName: string, bytes: Buffer) => {
+          await proofPublicationOperations.writeExclusiveSynced(directory, leafName, bytes);
+          if (leafName === COMMIT_DURABILITY_SETTLEMENT) settlementReady = true;
+        },
+        read: async (path: string, maximumBytes: number) => {
+          const bytes = await proofPublicationOperations.read(path, maximumBytes);
+          if (settlementReady && path.endsWith(COMMIT_DURABILITY_UNCERTAINTY)) {
+            uncertaintyReads += 1;
+            if (uncertaintyReads === 3) await replaceFile();
+          }
+          return bytes;
+        },
+        removeLeaf: async (directory: string, leafName: string) => {
+          if (leafName === COMMIT_DURABILITY_UNCERTAINTY) removeLeafCalls += 1;
+          await proofPublicationOperations.removeLeaf(directory, leafName);
+        }
+      }
+    });
+    expect(recovered.status).toBe("confirmed");
+    expect(replaced).toBe(true);
+    expect(removeLeafCalls).toBe(0);
+    await expect(readFile(uncertaintyPath)).resolves.toEqual(before);
+    await expect(readFile(settlementPath, "utf8")).resolves.toContain("proofTruth");
   });
 
   it("restores uncertainty when cleanup directory sync is uncertain", async () => {

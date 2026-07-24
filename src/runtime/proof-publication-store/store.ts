@@ -58,27 +58,111 @@ export type PreCreateCommitAuthorization = (
 
 export type ProofPublicationInternalFault = "before_current_creation";
 
-let armedProofPublicationInternalFault: ProofPublicationInternalFault | undefined;
+export type ProofPublicationInternalObservationEvent = Readonly<{
+  kind: "sync_file" | "sync_directory" | "current_create";
+  path: string;
+}>;
+
+type ArmedProofPublicationInternalFault = Readonly<{
+  token: symbol;
+  fault: ProofPublicationInternalFault;
+}>;
+
+const armedProofPublicationInternalFaults = new Map<string, ArmedProofPublicationInternalFault>();
+type ProofPublicationInternalObservation = {
+  token: symbol;
+  events: ProofPublicationInternalObservationEvent[];
+};
+const proofPublicationInternalObservations = new Map<string, ProofPublicationInternalObservation>();
 
 /** Internal test capability; the production facade does not expose this hook. */
 export function armProofPublicationInternalFault(
+  runId: string,
   fault: ProofPublicationInternalFault
 ): () => void {
-  const previous = armedProofPublicationInternalFault;
-  armedProofPublicationInternalFault = fault;
+  const token = Symbol("proof_publication_internal_fault");
+  const previous = armedProofPublicationInternalFaults.get(runId);
+  armedProofPublicationInternalFaults.set(runId, { token, fault });
   return () => {
-    if (armedProofPublicationInternalFault === fault) {
-      armedProofPublicationInternalFault = previous;
+    const current = armedProofPublicationInternalFaults.get(runId);
+    if (current?.token !== token) return;
+    if (previous === undefined) {
+      armedProofPublicationInternalFaults.delete(runId);
+    } else {
+      armedProofPublicationInternalFaults.set(runId, previous);
     }
   };
 }
 
 function consumeProofPublicationInternalFault(
+  runId: string,
   fault: ProofPublicationInternalFault
 ): boolean {
-  if (armedProofPublicationInternalFault !== fault) return false;
-  armedProofPublicationInternalFault = undefined;
+  const armed = armedProofPublicationInternalFaults.get(runId);
+  if (armed?.fault !== fault) return false;
+  armedProofPublicationInternalFaults.delete(runId);
   return true;
+}
+
+/** Internal test observation; it records sync and current-writer events only. */
+export function observeProofPublicationInternal(
+  runId: string
+): Readonly<{
+  events: readonly ProofPublicationInternalObservationEvent[];
+  restore(): void;
+}> {
+  const observation: ProofPublicationInternalObservation = {
+    token: Symbol("proof_publication_internal_observation"),
+    events: []
+  };
+  const previous = proofPublicationInternalObservations.get(runId);
+  proofPublicationInternalObservations.set(runId, observation);
+  return {
+    events: observation.events,
+    restore: () => {
+      const current = proofPublicationInternalObservations.get(runId);
+      if (current?.token !== observation.token) return;
+      if (previous === undefined) {
+        proofPublicationInternalObservations.delete(runId);
+      } else {
+        proofPublicationInternalObservations.set(runId, previous);
+      }
+    }
+  };
+}
+
+function recordProofPublicationInternalObservation(
+  runId: string,
+  event: ProofPublicationInternalObservationEvent
+): void {
+  proofPublicationInternalObservations.get(runId)?.events.push(event);
+}
+
+function observedOperations(
+  runId: string,
+  operations: ProofPublicationOperations
+): ProofPublicationOperations {
+  if (!proofPublicationInternalObservations.has(runId)) return operations;
+  return {
+    ...operations,
+    syncFile: async (path) => {
+      recordProofPublicationInternalObservation(runId, { kind: "sync_file", path });
+      return operations.syncFile(path);
+    },
+    syncDirectory: async (path) => {
+      recordProofPublicationInternalObservation(runId, { kind: "sync_directory", path });
+      return operations.syncDirectory(path);
+    },
+    createExclusiveFile: async (directory, leafName) => {
+      if (leafName === "current-proof-publication.json") {
+        recordProofPublicationInternalObservation(runId, {
+          kind: "current_create",
+          path: `${directory}/${leafName}`
+        });
+      }
+      return operations.createExclusiveFile(directory, leafName);
+    }
+  };
 }
 
 function notPublished(reason: string): ProofPublicationStoreResult {
@@ -266,16 +350,45 @@ async function clearCommitUncertaintyResidual(input: {
       || !sameFileIdentity(observed.stat, confirmed.stat)) {
     return "uncertain";
   }
-  let latest;
+  let parentBefore;
   try {
-    latest = await input.operations.stat(paths.durabilityUncertainty);
+    parentBefore = await input.operations.stat(paths.pendingRoot);
   } catch {
     return "uncertain";
   }
-  if (!latest.isFile() || latest.isSymbolicLink() || !sameFileIdentity(confirmed.stat, latest)) {
+  if (!parentBefore.isDirectory() || parentBefore.isSymbolicLink()) {
     return "uncertain";
   }
-  const existingBytes = confirmed.bytes;
+  const final = await readDurabilityRecordSnapshot({
+    runRoot: input.runRoot,
+    path: paths.durabilityUncertainty,
+    expectedType: "normproof.proof_publication_commit_uncertainty",
+    operations: input.operations
+  });
+  if (final.status !== "ok"
+      || !sameDurabilityIdentity(final.record, input.expected)
+      || !final.bytes.equals(observed.bytes)
+      || !final.bytes.equals(confirmed.bytes)
+      || !sameFileIdentity(confirmed.stat, final.stat)) {
+    return "uncertain";
+  }
+  let parentAfter;
+  try {
+    parentAfter = await input.operations.stat(paths.pendingRoot);
+  } catch {
+    return "uncertain";
+  }
+  if (!parentAfter.isDirectory()
+      || parentAfter.isSymbolicLink()
+      || !sameFileIdentity(parentBefore, parentAfter)) {
+    return "uncertain";
+  }
+  const existingBytes = final.bytes;
+  // The anchored remove operation opens the ordinary parent and unlinks one
+  // leaf, but it cannot condition unlink on the identities sampled above.
+  // Cleanup is therefore store-owned single-writer, non-authoritative work
+  // after the active owner has completed durability checks; any observed race
+  // keeps the residual for a later audit rather than claiming atomic unlink.
   try {
     await input.operations.removeLeaf(paths.pendingRoot, COMMIT_DURABILITY_UNCERTAINTY);
   } catch (error) {
@@ -924,7 +1037,10 @@ async function publishProofPublicationAtOpenedRoot(
     return unknown("commit_uncertainty_residual_unconfirmed");
   }
 
-  if (consumeProofPublicationInternalFault("before_current_creation")) {
+  if (consumeProofPublicationInternalFault(
+    input.runInputs.runId,
+    "before_current_creation"
+  )) {
     return unknown("commit_create_interrupted");
   }
 
@@ -1399,7 +1515,10 @@ export async function recoverCommitDurability(input: {
   | { status: "confirmed"; publication: CurrentProofPublication }
   | { status: "unconfirmed"; reason: string }
 > {
-  const operations = input.operations ?? proofPublicationOperations;
+  const operations = observedOperations(
+    input.runId,
+    input.operations ?? proofPublicationOperations
+  );
   let root;
   try {
     root = await operations.openRoot(input.runRoot);
@@ -1454,7 +1573,10 @@ export async function confirmDurableCurrentPublication(input: {
   | { status: "confirmed"; publication: CurrentProofPublication }
   | { status: "unconfirmed"; reason: string }
 > {
-  const operations = input.operations ?? proofPublicationOperations;
+  const operations = observedOperations(
+    input.runId,
+    input.operations ?? proofPublicationOperations
+  );
   const lifecycle = await inspectPublicationLifecycleState({
     runRoot: input.runRoot,
     runId: input.runId,
@@ -1576,7 +1698,10 @@ export async function publishProofPublication(
   if (!capability.supported) {
     return notPublished(capability.reason ?? "platform_capability_unsupported");
   }
-  const operations = input.operations ?? proofPublicationOperations;
+  const operations = observedOperations(
+    input.runInputs.runId,
+    input.operations ?? proofPublicationOperations
+  );
   let root;
   try {
     root = await operations.openRoot(input.runRoot);
