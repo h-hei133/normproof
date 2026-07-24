@@ -26,7 +26,9 @@ export {
   publishProofPublication,
   confirmDurableCurrentPublication,
   recoverCommitDurability,
-  type PreCreateCommitAuthorization
+  armProofPublicationInternalFault,
+  type PreCreateCommitAuthorization,
+  type ProofPublicationInternalFault
 } from "./store.js";
 export {
   validateCommitDurabilityRecord,

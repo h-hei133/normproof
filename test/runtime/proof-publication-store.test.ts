@@ -1346,6 +1346,57 @@ describe("proof publication store", () => {
     expect(syncedDirectories.some((path) => path.endsWith("/proof-publications"))).toBe(true);
   });
 
+  it("does not create current when an exact durability file is replaced after resync", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-record-convergence-identity-"));
+    const published = await publishProofPublication({ runRoot, ...candidateInput() });
+    expect(published.status).toBe("published");
+    if (published.status !== "published") return;
+    await unlink(join(runRoot, "current-proof-publication.json"));
+    const settlementPath = join(
+      runRoot,
+      "proof-publications",
+      "pending",
+      COMMIT_DURABILITY_SETTLEMENT
+    );
+    let replaced = false;
+    const operations = {
+      ...proofPublicationOperations,
+      syncFile: async (path: string) => {
+        await proofPublicationOperations.syncFile(path);
+        if (!replaced && path.endsWith(COMMIT_DURABILITY_SETTLEMENT)) {
+          replaced = true;
+          const replacement = `${settlementPath}.replacement`;
+          await writeFile(replacement, await readFile(settlementPath));
+          await unlink(settlementPath);
+          await rename(replacement, settlementPath);
+        }
+      },
+      createExclusiveFile: async (directory: string, leafName: string) => {
+        if (leafName === "current-proof-publication.json") {
+          throw new Error("current writer must not run after record replacement");
+        }
+        return proofPublicationOperations.createExclusiveFile(directory, leafName);
+      }
+    };
+    const recovered = await recoverCommitDurability({
+      runRoot,
+      runId: task.taskId,
+      operations,
+      expected: {
+        publicationCandidateIdentity: published.commitRecord.publicationCandidateIdentity,
+        publicationInputIdentity: published.commitRecord.publicationInputIdentity,
+        commitRecordIdentity: published.commitRecord.commitRecordIdentity,
+        canonicalInputFingerprint: "record-convergence-identity"
+      },
+      authorizeBeforeCurrentCreation: async () => "authorized"
+    });
+    expect(recovered).toMatchObject({
+      status: "unconfirmed",
+      reason: "commit_durability_record_unresolved"
+    });
+    await expect(readFile(join(runRoot, "current-proof-publication.json"))).rejects.toThrow();
+  });
+
   it("keeps an exact durability record when its parent sync fails during convergence", async () => {
     const runRoot = await mkdtemp(join(tmpdir(), "np-proof-record-convergence-sync-"));
     let failCurrentCreate = true;
@@ -1667,6 +1718,65 @@ describe("proof publication store", () => {
       status: "unconfirmed",
       reason: "pre_create_authorization_stale"
     });
+    expect(events).toEqual(["authorize"]);
+    await expect(readFile(join(runRoot, "current-proof-publication.json"))).rejects.toThrow();
+    await expect(readFile(
+      join(runRoot, "proof-publications", "pending", COMMIT_DURABILITY_UNCERTAINTY),
+      "utf8"
+    )).resolves.toContain("commitRecordIdentity");
+  });
+
+  it.each([
+    ["session ownership is lost", "stale"],
+    ["child absence becomes uncertain", "blocked"],
+    ["canonical fingerprint changes", "stale"]
+  ] as const)("does not call staged current writer when %s", async (_label, authorizationResult) => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-pre-create-gate-"));
+    let failCurrentCreate = true;
+    await publishProofPublication({
+      runRoot,
+      ...candidateInput(),
+      operations: {
+        ...proofPublicationOperations,
+        createExclusiveFile: async (directory: string, leafName: string) => {
+          if (leafName === "current-proof-publication.json" && failCurrentCreate) {
+            throw new Error("interrupted before current creation");
+          }
+          return proofPublicationOperations.createExclusiveFile(directory, leafName);
+        }
+      }
+    });
+    failCurrentCreate = false;
+    const uncertainty = JSON.parse(await readFile(
+      join(runRoot, "proof-publications", "pending", COMMIT_DURABILITY_UNCERTAINTY),
+      "utf8"
+    )) as {
+      runId: string;
+      publicationInputIdentity: string;
+      publicationCandidateIdentity: string;
+      commitRecordIdentity: string;
+    };
+    const events: string[] = [];
+    const recovered = await recoverCommitDurability({
+      runRoot,
+      runId: task.taskId,
+      expected: {
+        ...uncertainty,
+        canonicalInputFingerprint: "pre-create-gate-fingerprint"
+      },
+      operations: {
+        ...proofPublicationOperations,
+        createExclusiveFile: async (directory: string, leafName: string) => {
+          if (leafName === "current-proof-publication.json") events.push("create-current");
+          return proofPublicationOperations.createExclusiveFile(directory, leafName);
+        }
+      },
+      authorizeBeforeCurrentCreation: async () => {
+        events.push("authorize");
+        return authorizationResult;
+      }
+    });
+    expect(recovered.status).toBe("unconfirmed");
     expect(events).toEqual(["authorize"]);
     await expect(readFile(join(runRoot, "current-proof-publication.json"))).rejects.toThrow();
     await expect(readFile(

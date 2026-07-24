@@ -4,7 +4,7 @@
  */
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, open, readFile, readlink, rm, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PassThrough } from "node:stream";
@@ -29,6 +29,9 @@ import { storeRunNormContext } from "../../../src/runtime/run-norm-context/store
 import {
   inspectPublicationLifecycleState
 } from "../../../src/runtime/proof-publication-store/index.js";
+import {
+  armProofPublicationInternalFault
+} from "../../../src/runtime/proof-publication-store/internal.js";
 import { createCompletionCandidateFixture } from "../../runtime/agent-completion/fixture.js";
 
 const roots: string[] = [];
@@ -231,28 +234,7 @@ describe("real startInternalAttach publication and recovery lifecycle", () => {
     const runId = "run_attach_uncertain_recover_e2e";
     const fixture = await seedAdmittedFinalCandidate(runId);
     const runRoot = fixture.runRoot;
-    const probe = await open(join(runRoot, "sync-probe"), "w");
-    const fileHandlePrototype = Object.getPrototypeOf(probe) as {
-      sync: (this: { fd: number }) => Promise<void>;
-    };
-    const originalSync = fileHandlePrototype.sync;
-    let failCommitSync = true;
-    const syncTargets: string[] = [];
-    fileHandlePrototype.sync = async function(this: { fd: number }) {
-      let target = "";
-      try {
-        target = await readlink(`/proc/self/fd/${this.fd}`);
-      } catch {
-        // The original operation reports the underlying descriptor error.
-      }
-      if (failCommitSync && target.endsWith("/current-proof-publication.json")) {
-        failCommitSync = false;
-        throw new Error("injected current commit sync failure");
-      }
-      syncTargets.push(target);
-      return originalSync.call(this);
-    };
-    await probe.close();
+    const restoreFault = armProofPublicationInternalFault("before_current_creation");
     try {
       const started = await startInternalAttach({
         manifestPath: fixture.manifestPath,
@@ -276,7 +258,7 @@ describe("real startInternalAttach publication and recovery lifecycle", () => {
       expect(uncertain.publicationState).not.toBe("valid");
       expect(uncertain.publicationRecoveryRequired).toBe(true);
       const currentPath = join(runRoot, "current-proof-publication.json");
-      expect(existsSync(currentPath)).toBe(true);
+      expect(existsSync(currentPath)).toBe(false);
       const uncertaintyPath = join(
         runRoot,
         "proof-publications",
@@ -284,17 +266,11 @@ describe("real startInternalAttach publication and recovery lifecycle", () => {
         ".commit-durability-uncertainty.json"
       );
       expect(existsSync(uncertaintyPath)).toBe(true);
-      // Model the interruption boundary after the uncertainty record is durable:
-      // recovery must treat the retained settlement as unresolved until it creates
-      // current again through the pre-create authorization callback.
-      await unlink(currentPath);
-      expect(existsSync(currentPath)).toBe(false);
       await started.attached.writeUserLine("/np exit");
       await started.attached.wait();
       started.attached.dispose();
       expect(existsSync(join(runRoot, "session-lease.json"))).toBe(false);
 
-      failCommitSync = false;
       const output = new PassThrough();
       const textOf = collect(output);
       const restarted = await startInternalAttach({
@@ -329,17 +305,9 @@ describe("real startInternalAttach publication and recovery lifecycle", () => {
         "pending",
         ".commit-durability-settlement.json"
       ))).toBe(true);
-      for (const suffix of [
-        "/verdict.json",
-        "/ledger.json",
-        "/final-proof-summary.json",
-        "/current-proof-publication.json",
-        "/proof-publications/committed",
-        "/proof-publications"
-      ]) {
-        expect(syncTargets.some((target) => target.endsWith(suffix))).toBe(true);
-      }
-      expect(syncTargets.some((target) => target === runRoot)).toBe(true);
+      expect(existsSync(join(runRoot, "proof-publications", "committed"))).toBe(true);
+      expect(existsSync(join(runRoot, "proof-publications"))).toBe(true);
+      expect(existsSync(join(runRoot, "current-proof-publication.json"))).toBe(true);
       await expect(inspectPublicationLifecycleState({
         runRoot,
         runId
@@ -357,7 +325,76 @@ describe("real startInternalAttach publication and recovery lifecycle", () => {
       restarted.attached.dispose();
       expect(existsSync(join(runRoot, "session-lease.json"))).toBe(false);
     } finally {
-      fileHandlePrototype.sync = originalSync;
+      restoreFault();
+    }
+  }, 120_000);
+
+  it("attached recovery fails closed when canonical state changes before authorization", async () => {
+    const runId = "run_attach_uncertain_mismatch_e2e";
+    const fixture = await seedAdmittedFinalCandidate(runId);
+    const restoreFault = armProofPublicationInternalFault("before_current_creation");
+    let first: Awaited<ReturnType<typeof startInternalAttach>> | undefined;
+    let recovered: Awaited<ReturnType<typeof startInternalAttach>> | undefined;
+    try {
+      first = await startInternalAttach({
+        manifestPath: fixture.manifestPath,
+        agentCommand: [
+          process.execPath,
+          "-e",
+          "process.stdin.resume(); setInterval(() => {}, 1000)"
+        ],
+        io: { input: new PassThrough(), output: new PassThrough() },
+        profileResourceRoot: fixture.profileResourceRoot
+      });
+      if (first.status !== "ok") throw new Error(`first attach failed: ${JSON.stringify(first)}`);
+      await first.attached.writeUserLine("/np publish");
+      for (let i = 0; i < 60; i += 1) {
+        if (first.attached.getSession().publicationRecoveryRequired) break;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      expect(first.attached.getSession().publicationRecoveryRequired).toBe(true);
+      expect(existsSync(join(fixture.runRoot, "current-proof-publication.json"))).toBe(false);
+      await first.attached.writeUserLine("/np exit");
+      await first.attached.wait();
+      first.attached.dispose();
+      expect(existsSync(join(fixture.runRoot, "session-lease.json"))).toBe(false);
+
+      recovered = await startInternalAttach({
+        manifestPath: fixture.manifestPath,
+        agentCommand: [process.execPath, "-e", "process.stdin.resume()"],
+        io: { input: new PassThrough(), output: new PassThrough() },
+        profileResourceRoot: fixture.profileResourceRoot
+      });
+      if (recovered.status !== "ok") {
+        throw new Error(`recovery attach failed: ${JSON.stringify(recovered)}`);
+      }
+      expect(recovered.attached.childProcessId).toBeUndefined();
+      await writeFile(
+        fixture.manifestPath,
+        (await readFile(fixture.manifestPath, "utf8")).replace(
+          "Real attach publication lifecycle.",
+          "Changed canonical state before recovery."
+        )
+      );
+      await recovered.attached.writeUserLine("/np recover publication");
+      await new Promise((r) => setTimeout(r, 250));
+      expect(recovered.attached.getSession().publicationRecoveryRequired).toBe(true);
+      expect(recovered.attached.getSession().publicationState).toBe("recovery_required");
+      expect(existsSync(join(fixture.runRoot, "current-proof-publication.json"))).toBe(false);
+      expect(existsSync(join(
+        fixture.runRoot,
+        "proof-publications",
+        "pending",
+        ".commit-durability-uncertainty.json"
+      ))).toBe(true);
+      await recovered.attached.writeUserLine("/np exit");
+      await recovered.attached.wait();
+      recovered.attached.dispose();
+      expect(existsSync(join(fixture.runRoot, "session-lease.json"))).toBe(false);
+    } finally {
+      if (first?.status === "ok") first.attached.dispose();
+      if (recovered?.status === "ok") recovered.attached.dispose();
+      restoreFault();
     }
   }, 120_000);
 });

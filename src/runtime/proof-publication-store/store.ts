@@ -56,6 +56,31 @@ export type PreCreateCommitAuthorization = (
   }>
 ) => Promise<"authorized" | "stale" | "blocked">;
 
+export type ProofPublicationInternalFault = "before_current_creation";
+
+let armedProofPublicationInternalFault: ProofPublicationInternalFault | undefined;
+
+/** Internal test capability; the production facade does not expose this hook. */
+export function armProofPublicationInternalFault(
+  fault: ProofPublicationInternalFault
+): () => void {
+  const previous = armedProofPublicationInternalFault;
+  armedProofPublicationInternalFault = fault;
+  return () => {
+    if (armedProofPublicationInternalFault === fault) {
+      armedProofPublicationInternalFault = previous;
+    }
+  };
+}
+
+function consumeProofPublicationInternalFault(
+  fault: ProofPublicationInternalFault
+): boolean {
+  if (armedProofPublicationInternalFault !== fault) return false;
+  armedProofPublicationInternalFault = undefined;
+  return true;
+}
+
 function notPublished(reason: string): ProofPublicationStoreResult {
   return deepFreeze({ status: "not_published", reason, recoveryRequired: false });
 }
@@ -97,26 +122,39 @@ async function convergeExistingDurabilityRecord(input: {
   expected: CommitDurabilityUncertaintyRecord | CommitDurabilitySettlementRecord;
 }): Promise<"missing" | "ok" | "failed"> {
   const paths = proofPublicationPaths(input.runRoot);
-  const observed = await readDurabilityRecord({
+  const observed = await readDurabilityRecordSnapshot({
     runRoot: input.runRoot,
     path: input.path,
     expectedType: input.expectedType,
     operations: input.operations
   });
-  if (observed === "missing") return "missing";
-  if (observed === "invalid"
-      || !sameDurabilityIdentity(observed, input.expected)
-      || observed.type !== input.expected.type) {
+  if (observed.status === "missing") return "missing";
+  if (observed.status === "invalid"
+      || !sameDurabilityIdentity(observed.record, input.expected)
+      || observed.record.type !== input.expected.type) {
     return "failed";
   }
   try {
     await input.operations.syncFile(input.path);
     await input.operations.syncDirectory(paths.pendingRoot);
     await input.operations.syncDirectory(paths.root);
-    return "ok";
   } catch {
     return "failed";
   }
+  const confirmed = await readDurabilityRecordSnapshot({
+    runRoot: input.runRoot,
+    path: input.path,
+    expectedType: input.expectedType,
+    operations: input.operations
+  });
+  if (confirmed.status !== "ok"
+      || !sameDurabilityIdentity(confirmed.record, input.expected)
+      || confirmed.record.type !== input.expected.type
+      || !confirmed.bytes.equals(observed.bytes)
+      || !sameFileIdentity(observed.stat, confirmed.stat)) {
+    return "failed";
+  }
+  return "ok";
 }
 
 async function writeCommitUncertaintyResidual(input: {
@@ -205,17 +243,39 @@ async function clearCommitUncertaintyResidual(input: {
   expected: CommitDurabilityUncertaintyRecord;
 }): Promise<"ok" | "uncertain"> {
   const paths = proofPublicationPaths(input.runRoot);
-  const observed = await readDurabilityRecord({
+  const observed = await readDurabilityRecordSnapshot({
     runRoot: input.runRoot,
     path: paths.durabilityUncertainty,
     expectedType: "normproof.proof_publication_commit_uncertainty",
     operations: input.operations
   });
-  if (observed === "missing") return "ok";
-  if (observed === "invalid" || !sameDurabilityIdentity(observed, input.expected)) {
+  if (observed.status === "missing") return "ok";
+  if (observed.status === "invalid"
+      || !sameDurabilityIdentity(observed.record, input.expected)) {
     return "uncertain";
   }
-  const existingBytes = Buffer.from(canonicalJsonArtifact(observed).bytes, "utf8");
+  const confirmed = await readDurabilityRecordSnapshot({
+    runRoot: input.runRoot,
+    path: paths.durabilityUncertainty,
+    expectedType: "normproof.proof_publication_commit_uncertainty",
+    operations: input.operations
+  });
+  if (confirmed.status !== "ok"
+      || !sameDurabilityIdentity(confirmed.record, input.expected)
+      || !confirmed.bytes.equals(observed.bytes)
+      || !sameFileIdentity(observed.stat, confirmed.stat)) {
+    return "uncertain";
+  }
+  let latest;
+  try {
+    latest = await input.operations.stat(paths.durabilityUncertainty);
+  } catch {
+    return "uncertain";
+  }
+  if (!latest.isFile() || latest.isSymbolicLink() || !sameFileIdentity(confirmed.stat, latest)) {
+    return "uncertain";
+  }
+  const existingBytes = confirmed.bytes;
   try {
     await input.operations.removeLeaf(paths.pendingRoot, COMMIT_DURABILITY_UNCERTAINTY);
   } catch (error) {
@@ -288,6 +348,54 @@ function sameFileIdentity(
     && before.size === after.size
     && before.mtimeMs === after.mtimeMs
     && before.ctimeMs === after.ctimeMs;
+}
+
+type DurabilityRecordSnapshot = {
+  record: CommitDurabilityUncertaintyRecord | CommitDurabilitySettlementRecord;
+  bytes: Buffer;
+  stat: Awaited<ReturnType<ProofPublicationOperations["stat"]>>;
+};
+
+async function readDurabilityRecordSnapshot(input: {
+  runRoot: string;
+  path: string;
+  expectedType: CommitDurabilityUncertaintyRecord["type"]
+    | CommitDurabilitySettlementRecord["type"];
+  operations: ProofPublicationOperations;
+}): Promise<
+  | { status: "missing" }
+  | { status: "invalid" }
+  | ({ status: "ok" } & DurabilityRecordSnapshot)
+> {
+  let before;
+  try {
+    before = await input.operations.stat(input.path);
+  } catch (error) {
+    return isMissingPath(error) ? { status: "missing" } : { status: "invalid" };
+  }
+  if (!before.isFile() || before.isSymbolicLink()) return { status: "invalid" };
+  const record = await readDurabilityRecord({
+    runRoot: input.runRoot,
+    path: input.path,
+    expectedType: input.expectedType,
+    operations: input.operations
+  });
+  if (record === "missing") return { status: "missing" };
+  if (record === "invalid") return { status: "invalid" };
+  let after;
+  try {
+    after = await input.operations.stat(input.path);
+  } catch {
+    return { status: "invalid" };
+  }
+  const bytes = Buffer.from(canonicalJsonArtifact(record).bytes, "utf8");
+  if (!after.isFile()
+      || after.isSymbolicLink()
+      || !sameFileIdentity(before, after)
+      || after.size !== bytes.byteLength) {
+    return { status: "invalid" };
+  }
+  return { status: "ok", record, bytes, stat: after };
 }
 
 async function inspectPending(input: {
@@ -814,6 +922,10 @@ async function publishProofPublicationAtOpenedRoot(
     record: uncertainty
   }) !== "ok") {
     return unknown("commit_uncertainty_residual_unconfirmed");
+  }
+
+  if (consumeProofPublicationInternalFault("before_current_creation")) {
+    return unknown("commit_create_interrupted");
   }
 
   const recordBytes = Buffer.from(recordEncoding.bytes, "utf8");
