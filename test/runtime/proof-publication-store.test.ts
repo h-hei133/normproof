@@ -28,6 +28,7 @@ import {
 } from "../../src/runtime/proof-publication-store/internal.js";
 import {
   armProofPublicationInternalFault,
+  observeProofPublicationInternal,
   recoverCommitDurability
 } from "../../src/runtime/proof-publication-store/internal.js";
 import {
@@ -64,13 +65,25 @@ const compiled: CompiledObligationDocument = {
 };
 const reader: EvidenceContentReader = async () => ({ content: null, error: "missing" });
 
-function candidateInput(suffix = "a") {
+function candidateInput(suffix = "a", runId = task.taskId) {
   const manifestHash = suffix.repeat(64).slice(0, 64);
+  const candidateRunInputs = runId === task.taskId
+    ? runInputs
+    : buildImmutableRunInputs({
+      runId,
+      taskText: task.goal,
+      taskAllowsMutation: task.allowsMutation,
+      evidences: {}
+    });
+  const candidateTask = runId === task.taskId ? task : { ...task, taskId: runId };
   return {
     identityFields: {
-      runId: task.taskId,
+      runId,
       manifestHash,
-      canonicalTaskFingerprint: identityFromCanonicalValue("canonical-proof-task", { manifestHash, task }),
+      canonicalTaskFingerprint: identityFromCanonicalValue(
+        "canonical-proof-task",
+        { manifestHash, task: candidateTask }
+      ),
       normContextIdentity: `norm-context-${suffix}`,
       compiledObligationsFingerprint: fingerprintRunNormValue(compiled),
       profileSourceIdentity: `profile-source-${suffix}`,
@@ -88,11 +101,11 @@ function candidateInput(suffix = "a") {
       admissionResultIdentity: `admission-result-${suffix}`,
       admissionAuditIdentity: `admission-audit-${suffix}`,
       evidenceTargetPlanFingerprint: "1".repeat(64),
-      integratedRunInputsFingerprint: fingerprintRunNormValue(runInputs)
+      integratedRunInputsFingerprint: fingerprintRunNormValue(candidateRunInputs)
     },
-    runInputs,
+    runInputs: candidateRunInputs,
     compiledObligations: compiled,
-    task,
+    task: candidateTask,
     reader,
     evaluateProof: vi.fn(evaluateCompiledRun),
     buildLedger: vi.fn(buildProofLedger),
@@ -100,7 +113,342 @@ function candidateInput(suffix = "a") {
   };
 }
 
+async function seedUncertaintyWithoutCurrent(runRoot: string) {
+  const fields = candidateInput();
+  const first = await publishProofPublication({
+    runRoot,
+    ...fields,
+    operations: {
+      ...proofPublicationOperations,
+      createExclusiveFile: async (directory: string, leafName: string) => {
+        if (leafName === "current-proof-publication.json") {
+          throw new Error("interrupted before current creation");
+        }
+        return proofPublicationOperations.createExclusiveFile(directory, leafName);
+      }
+    }
+  });
+  expect(first).toMatchObject({ status: "not_published" });
+  const uncertaintyPath = join(
+    runRoot,
+    "proof-publications",
+    "pending",
+    COMMIT_DURABILITY_UNCERTAINTY
+  );
+  const uncertaintyBytes = await readFile(uncertaintyPath);
+  const uncertainty = JSON.parse(uncertaintyBytes.toString("utf8")) as {
+    runId: string;
+    publicationInputIdentity: string;
+    publicationCandidateIdentity: string;
+    commitRecordIdentity: string;
+  };
+  return { fields, uncertainty, uncertaintyBytes, uncertaintyPath };
+}
+
 describe("proof publication store", () => {
+it.each([
+  ["retained artifact", "artifact"],
+  ["committed candidate directory", "candidate"],
+  ["committed root", "committed-root"],
+  ["proof publication root", "publication-root"]
+] as const)("keeps current absent when %s sync fails", async (_label, boundary) => {
+  const runRoot = await mkdtemp(join(tmpdir(), "np-proof-retained-sync-failure-"));
+  const seeded = await seedUncertaintyWithoutCurrent(runRoot);
+  let authorizationCalls = 0;
+  let currentCreateCalls = 0;
+  let publicationRootSyncs = 0;
+  const operations = {
+    ...proofPublicationOperations,
+    syncFile: async (path: string) => {
+      if (boundary === "artifact" && path.endsWith("/verdict.json")) {
+        throw new Error("retained artifact sync failed");
+      }
+      await proofPublicationOperations.syncFile(path);
+    },
+    syncDirectory: async (path: string) => {
+      if (boundary === "candidate"
+          && path.endsWith(`/${seeded.uncertainty.publicationCandidateIdentity}`)) {
+        throw new Error("candidate directory sync failed");
+      }
+      if (boundary === "committed-root" && path.endsWith("/proof-publications/committed")) {
+        throw new Error("committed root sync failed");
+      }
+      if (boundary === "publication-root" && path.endsWith("/proof-publications")) {
+        publicationRootSyncs += 1;
+      }
+      if (boundary === "publication-root"
+          && path.endsWith("/proof-publications")
+          && publicationRootSyncs > 1) {
+        throw new Error("publication root sync failed");
+      }
+      await proofPublicationOperations.syncDirectory(path);
+    },
+    createExclusiveFile: async (directory: string, leafName: string) => {
+      if (leafName === "current-proof-publication.json") currentCreateCalls += 1;
+      return proofPublicationOperations.createExclusiveFile(directory, leafName);
+    }
+  };
+  const recovered = await recoverCommitDurability({
+    runRoot,
+    runId: seeded.uncertainty.runId,
+    operations,
+    expected: { ...seeded.uncertainty, canonicalInputFingerprint: "retained-sync-failure" },
+    authorizeBeforeCurrentCreation: async () => {
+      authorizationCalls += 1;
+      return "authorized";
+    }
+  });
+  expect(recovered).toMatchObject({
+    status: "unconfirmed",
+    reason: "committed_resync_unconfirmed"
+  });
+  expect(authorizationCalls).toBe(0);
+  expect(currentCreateCalls).toBe(0);
+  await expect(readFile(join(runRoot, "current-proof-publication.json"))).rejects.toThrow();
+  await expect(readFile(seeded.uncertaintyPath)).resolves.toEqual(seeded.uncertaintyBytes);
+});
+
+it("keeps a settlement record when retained sync fails before current creation", async () => {
+  const runRoot = await mkdtemp(join(tmpdir(), "np-proof-settlement-sync-failure-"));
+  const fields = candidateInput();
+  const published = await publishProofPublication({ runRoot, ...fields });
+  expect(published.status).toBe("published");
+  if (published.status !== "published") return;
+  await unlink(join(runRoot, "current-proof-publication.json"));
+  const settlementPath = join(
+    runRoot,
+    "proof-publications",
+    "pending",
+    COMMIT_DURABILITY_SETTLEMENT
+  );
+  const settlementBytes = await readFile(settlementPath);
+  let publicationRootSyncs = 0;
+  let authorizationCalls = 0;
+  let currentCreateCalls = 0;
+  const operations = {
+    ...proofPublicationOperations,
+    syncDirectory: async (path: string) => {
+      if (path.endsWith("/proof-publications")) {
+        publicationRootSyncs += 1;
+        if (publicationRootSyncs > 1) throw new Error("publication root sync failed");
+      }
+      await proofPublicationOperations.syncDirectory(path);
+    },
+    createExclusiveFile: async (directory: string, leafName: string) => {
+      if (leafName === "current-proof-publication.json") currentCreateCalls += 1;
+      return proofPublicationOperations.createExclusiveFile(directory, leafName);
+    }
+  };
+  const recovered = await recoverCommitDurability({
+    runRoot,
+    runId: published.commitRecord.runId,
+    operations,
+    expected: {
+      publicationInputIdentity: published.commitRecord.publicationInputIdentity,
+      publicationCandidateIdentity: published.commitRecord.publicationCandidateIdentity,
+      commitRecordIdentity: published.commitRecord.commitRecordIdentity,
+      canonicalInputFingerprint: "settlement-sync-failure"
+    },
+    authorizeBeforeCurrentCreation: async () => {
+      authorizationCalls += 1;
+      return "authorized";
+    }
+  });
+  expect(recovered).toMatchObject({
+    status: "unconfirmed",
+    reason: "committed_resync_unconfirmed"
+  });
+  expect(authorizationCalls).toBe(0);
+  expect(currentCreateCalls).toBe(0);
+  await expect(readFile(join(runRoot, "current-proof-publication.json"))).rejects.toThrow();
+  await expect(readFile(settlementPath)).resolves.toEqual(settlementBytes);
+});
+
+it("keeps current absent when retained artifact changes after sync", async () => {
+  const runRoot = await mkdtemp(join(tmpdir(), "np-proof-retained-artifact-change-"));
+  const seeded = await seedUncertaintyWithoutCurrent(runRoot);
+  let changed = false;
+  let authorizationCalls = 0;
+  let currentCreateCalls = 0;
+  const operations = {
+    ...proofPublicationOperations,
+    syncFile: async (path: string) => {
+      await proofPublicationOperations.syncFile(path);
+      if (!changed && path.endsWith("/verdict.json")) {
+        changed = true;
+        await writeFile(path, Buffer.from("changed retained artifact\n", "utf8"));
+      }
+    },
+    createExclusiveFile: async (directory: string, leafName: string) => {
+      if (leafName === "current-proof-publication.json") currentCreateCalls += 1;
+      return proofPublicationOperations.createExclusiveFile(directory, leafName);
+    }
+  };
+  const recovered = await recoverCommitDurability({
+    runRoot,
+    runId: seeded.uncertainty.runId,
+    operations,
+    expected: { ...seeded.uncertainty, canonicalInputFingerprint: "artifact-change" },
+    authorizeBeforeCurrentCreation: async () => {
+      authorizationCalls += 1;
+      return "authorized";
+    }
+  });
+  expect(recovered).toMatchObject({
+    status: "unconfirmed",
+    reason: "committed_resync_unconfirmed"
+  });
+  expect(authorizationCalls).toBe(0);
+  expect(currentCreateCalls).toBe(0);
+  await expect(readFile(join(runRoot, "current-proof-publication.json"))).rejects.toThrow();
+  await expect(readFile(seeded.uncertaintyPath)).resolves.toEqual(seeded.uncertaintyBytes);
+});
+
+it("keeps current absent when the retained candidate directory is replaced after sync", async () => {
+  const runRoot = await mkdtemp(join(tmpdir(), "np-proof-retained-directory-change-"));
+  const seeded = await seedUncertaintyWithoutCurrent(runRoot);
+  let authorizationCalls = 0;
+  let currentCreateCalls = 0;
+  const operations = {
+    ...proofPublicationOperations,
+    syncDirectory: async (path: string) => {
+      await proofPublicationOperations.syncDirectory(path);
+      if (path.endsWith(`/${seeded.uncertainty.publicationCandidateIdentity}`)) {
+        await rename(path, `${path}.replaced`);
+        await mkdir(path);
+      }
+    },
+    createExclusiveFile: async (directory: string, leafName: string) => {
+      if (leafName === "current-proof-publication.json") currentCreateCalls += 1;
+      return proofPublicationOperations.createExclusiveFile(directory, leafName);
+    }
+  };
+  const recovered = await recoverCommitDurability({
+    runRoot,
+    runId: seeded.uncertainty.runId,
+    operations,
+    expected: { ...seeded.uncertainty, canonicalInputFingerprint: "directory-change" },
+    authorizeBeforeCurrentCreation: async () => {
+      authorizationCalls += 1;
+      return "authorized";
+    }
+  });
+  expect(recovered).toMatchObject({
+    status: "unconfirmed",
+    reason: "committed_resync_unconfirmed"
+  });
+  expect(authorizationCalls).toBe(0);
+  expect(currentCreateCalls).toBe(0);
+  await expect(readFile(join(runRoot, "current-proof-publication.json"))).rejects.toThrow();
+  await expect(readFile(seeded.uncertaintyPath)).resolves.toEqual(seeded.uncertaintyBytes);
+});
+
+it("keeps current absent when an identical retained candidate directory is replaced after sync", async () => {
+  const runRoot = await mkdtemp(join(tmpdir(), "np-proof-retained-identical-directory-"));
+  const seeded = await seedUncertaintyWithoutCurrent(runRoot);
+  let authorizationCalls = 0;
+  let currentCreateCalls = 0;
+  const operations = {
+    ...proofPublicationOperations,
+    syncDirectory: async (path: string) => {
+      await proofPublicationOperations.syncDirectory(path);
+      if (path.endsWith(`/${seeded.uncertainty.publicationCandidateIdentity}`)) {
+        const replacement = `${path}.replaced`;
+        await rename(path, replacement);
+        await mkdir(path);
+        for (const leaf of ["verdict.json", "ledger.json", "final-proof-summary.json"]) {
+          await writeFile(join(path, leaf), await readFile(join(replacement, leaf)));
+        }
+      }
+    },
+    createExclusiveFile: async (directory: string, leafName: string) => {
+      if (leafName === "current-proof-publication.json") currentCreateCalls += 1;
+      return proofPublicationOperations.createExclusiveFile(directory, leafName);
+    }
+  };
+  const recovered = await recoverCommitDurability({
+    runRoot,
+    runId: seeded.uncertainty.runId,
+    operations,
+    expected: { ...seeded.uncertainty, canonicalInputFingerprint: "identical-directory-change" },
+    authorizeBeforeCurrentCreation: async () => {
+      authorizationCalls += 1;
+      return "authorized";
+    }
+  });
+  expect(recovered).toMatchObject({
+    status: "unconfirmed",
+    reason: "committed_resync_unconfirmed"
+  });
+  expect(authorizationCalls).toBe(0);
+  expect(currentCreateCalls).toBe(0);
+  await expect(readFile(join(runRoot, "current-proof-publication.json"))).rejects.toThrow();
+  await expect(readFile(seeded.uncertaintyPath)).resolves.toEqual(seeded.uncertaintyBytes);
+});
+
+it("orders retained sync, post-sync inspection, authorization, and current creation", async () => {
+  const runRoot = await mkdtemp(join(tmpdir(), "np-proof-retained-sync-order-"));
+  const seeded = await seedUncertaintyWithoutCurrent(runRoot);
+  const events: string[] = [];
+  const candidateSuffix = `/${seeded.uncertainty.publicationCandidateIdentity}`;
+  const operations = {
+    ...proofPublicationOperations,
+    list: async (path: string, maximumEntries: number) => {
+      if (path.endsWith(candidateSuffix)) events.push("inspect-committed");
+      return proofPublicationOperations.list(path, maximumEntries);
+    },
+    syncFile: async (path: string) => {
+      if (path.endsWith("/verdict.json")
+          || path.endsWith("/ledger.json")
+          || path.endsWith("/final-proof-summary.json")) {
+        events.push(`sync-artifact:${path.split("/").pop()}`);
+      }
+      await proofPublicationOperations.syncFile(path);
+    },
+    syncDirectory: async (path: string) => {
+      if (path.endsWith(candidateSuffix)) events.push("sync-candidate");
+      if (path.endsWith("/proof-publications/committed")) events.push("sync-committed-root");
+      if (path.endsWith("/proof-publications")) events.push("sync-publication-root");
+      await proofPublicationOperations.syncDirectory(path);
+    },
+    createExclusiveFile: async (directory: string, leafName: string) => {
+      if (leafName === "current-proof-publication.json") events.push("create-current");
+      return proofPublicationOperations.createExclusiveFile(directory, leafName);
+    }
+  };
+  const recovered = await recoverCommitDurability({
+    runRoot,
+    runId: seeded.uncertainty.runId,
+    operations,
+    expected: { ...seeded.uncertainty, canonicalInputFingerprint: "sync-order" },
+    authorizeBeforeCurrentCreation: async () => {
+      events.push("authorize");
+      return "authorized";
+    }
+  });
+  expect(recovered.status).toBe("confirmed");
+  const inspectionIndices = events
+    .map((event, index) => event === "inspect-committed" ? index : -1)
+    .filter((index) => index >= 0);
+  expect(inspectionIndices.length).toBeGreaterThanOrEqual(2);
+  const postSyncInspection = inspectionIndices[1]!;
+  const retainedSyncIndices = events
+    .map((event, index) => event.startsWith("sync-artifact:")
+      || event === "sync-candidate"
+      || event === "sync-committed-root"
+      || event === "sync-publication-root"
+      ? index
+      : -1)
+    .filter((index) => index >= 0 && index < postSyncInspection);
+  const syncEnd = Math.max(...retainedSyncIndices);
+  const authorization = events.indexOf("authorize");
+  const currentCreate = events.indexOf("create-current");
+  expect(events.filter((event) => event.startsWith("sync-artifact:"))).toHaveLength(3);
+  expect(syncEnd).toBeLessThan(postSyncInspection);
+  expect(postSyncInspection).toBeLessThan(authorization);
+  expect(authorization).toBeLessThan(currentCreate);
+});
+
   it("consumes a run-bound pre-create fault once without leaking to other runs", async () => {
     const mismatchedRoot = await mkdtemp(join(tmpdir(), "np-proof-fault-mismatch-"));
     const matchingRoot = await mkdtemp(join(tmpdir(), "np-proof-fault-matching-"));
@@ -150,6 +498,183 @@ describe("proof publication store", () => {
     } finally {
       restoreMismatch();
     }
+  });
+
+  it("isolates a one-shot fault while two runs cross pre-create authorization concurrently", async () => {
+    const runA = "run-publication-concurrent-a";
+    const runB = "run-publication-concurrent-b";
+    const rootA = await mkdtemp(join(tmpdir(), "np-proof-fault-concurrent-a-"));
+    const rootB = await mkdtemp(join(tmpdir(), "np-proof-fault-concurrent-b-"));
+    const postRestoreRoot = await mkdtemp(join(tmpdir(), "np-proof-fault-concurrent-after-"));
+    let arrivals = 0;
+    let release!: () => void;
+    const barrier = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const authorize = vi.fn(async () => {
+      arrivals += 1;
+      if (arrivals === 2) release();
+      await barrier;
+      return "authorized" as const;
+    });
+    const observationA = observeProofPublicationInternal(runA);
+    const observationB = observeProofPublicationInternal(runB);
+    const restoreFault = armProofPublicationInternalFault(
+      runA,
+      "before_current_creation"
+    );
+    try {
+      const inputA = candidateInput("concurrent-a", runA);
+      const inputB = candidateInput("concurrent-b", runB);
+      const [resultA, resultB] = await Promise.all([
+        publishProofPublication({
+          runRoot: rootA,
+          ...inputA,
+          confirmBeforeCommit: authorize
+        }),
+        publishProofPublication({
+          runRoot: rootB,
+          ...inputB,
+          confirmBeforeCommit: authorize
+        })
+      ]);
+
+      expect(arrivals).toBe(2);
+      expect(resultA).toMatchObject({
+        status: "unknown",
+        reason: "commit_create_interrupted"
+      });
+      expect(resultB.status).toBe("published");
+      await expect(readFile(join(rootA, "current-proof-publication.json")))
+        .rejects.toThrow();
+      await expect(readFile(join(
+        rootA,
+        "proof-publications",
+        "pending",
+        ".commit-durability-uncertainty.json"
+      ))).resolves.toBeTruthy();
+
+      const publishedB = await inspectProofPublication({
+        runRoot: rootB,
+        runId: runB
+      });
+      expect(publishedB.status).toBe("valid");
+      if (publishedB.status !== "valid") throw new Error("run B did not publish");
+      expect(publishedB.publication.commitRecord.runId).toBe(runB);
+      expect(publishedB.publication.commitRecord.publicationInputIdentity)
+        .toBe(publishedB.publication.candidate.publicationInputIdentity);
+      expect(publishedB.publication.commitRecord.publicationCandidateIdentity)
+        .toBe(publishedB.publication.candidate.publicationCandidateIdentity);
+      expect(observationA.events.filter(({ kind }) => kind === "current_create")).toHaveLength(0);
+      expect(observationB.events.filter(({ kind }) => kind === "current_create")).toHaveLength(1);
+
+      const retryA = await publishProofPublication({
+        runRoot: rootA,
+        ...inputA,
+        confirmBeforeCommit: authorize
+      });
+      expect(retryA).toMatchObject({
+        status: "unknown",
+        reason: "commit_durability_recovery_required"
+      });
+    } finally {
+      restoreFault();
+      observationA.restore();
+      observationB.restore();
+    }
+    await expect(publishProofPublication({
+      runRoot: postRestoreRoot,
+      ...candidateInput("concurrent-after-restore", runA)
+    })).resolves.toMatchObject({ status: "published" });
+  });
+
+  it("keeps observations run-scoped and limited to operation events", async () => {
+    const runA = "run-publication-observation-a";
+    const runB = "run-publication-observation-b";
+    const rootA = await mkdtemp(join(tmpdir(), "np-proof-observation-a-"));
+    const rootB = await mkdtemp(join(tmpdir(), "np-proof-observation-b-"));
+    const observationA = observeProofPublicationInternal(runA);
+    const observationB = observeProofPublicationInternal(runB);
+    try {
+      const [resultA, resultB] = await Promise.all([
+        publishProofPublication({
+          runRoot: rootA,
+          ...candidateInput("observation-a", runA)
+        }),
+        publishProofPublication({
+          runRoot: rootB,
+          ...candidateInput("observation-b", runB)
+        })
+      ]);
+      expect(resultA.status).toBe("published");
+      expect(resultB.status).toBe("published");
+      expect(observationA.events.length).toBeGreaterThan(0);
+      expect(observationB.events.length).toBeGreaterThan(0);
+      const fdA = observationA.events[0]!.path.match(/^\/proc\/self\/fd\/\d+/u)?.[0];
+      const fdB = observationB.events[0]!.path.match(/^\/proc\/self\/fd\/\d+/u)?.[0];
+      expect(fdA).toBeDefined();
+      expect(fdB).toBeDefined();
+      expect(fdA).not.toBe(fdB);
+      for (const event of [...observationA.events, ...observationB.events]) {
+        expect(Object.keys(event).sort()).toEqual(["kind", "path"]);
+        expect(["sync_file", "sync_directory", "current_create"]).toContain(event.kind);
+        expect(event.path).toMatch(/^\/proc\/self\/fd\/\d+/u);
+      }
+      expect(observationA.events.every(({ path }) => path.startsWith(fdA!))).toBe(true);
+      expect(observationB.events.every(({ path }) => path.startsWith(fdB!))).toBe(true);
+    } finally {
+      observationA.restore();
+      observationB.restore();
+    }
+  });
+
+  it("restores nested observations without recording after the active restore", async () => {
+    const runId = "run-publication-observation-restore";
+    const outerRoot = await mkdtemp(join(tmpdir(), "np-proof-observation-outer-"));
+    const innerRoot = await mkdtemp(join(tmpdir(), "np-proof-observation-inner-"));
+    const afterNestedRoot = await mkdtemp(join(tmpdir(), "np-proof-observation-after-"));
+    const afterRestoreRoot = await mkdtemp(join(tmpdir(), "np-proof-observation-final-"));
+    const outer = observeProofPublicationInternal(runId);
+    try {
+      await expect(publishProofPublication({
+        runRoot: outerRoot,
+        ...candidateInput("observation-outer", runId)
+      })).resolves.toMatchObject({ status: "published" });
+      const outerBeforeNested = outer.events.length;
+      const inner = observeProofPublicationInternal(runId);
+      try {
+        await expect(publishProofPublication({
+          runRoot: innerRoot,
+          ...candidateInput("observation-inner", runId)
+        })).resolves.toMatchObject({ status: "published" });
+        const innerAfterPublish = inner.events.length;
+        outer.restore();
+        await expect(publishProofPublication({
+          runRoot: afterNestedRoot,
+          ...candidateInput("observation-after-nested", runId)
+        })).resolves.toMatchObject({ status: "published" });
+        expect(inner.events.length).toBeGreaterThan(innerAfterPublish);
+        expect(outer.events.length).toBe(outerBeforeNested);
+      } finally {
+        inner.restore();
+      }
+      const innerAfterRestore = outer.events.length;
+      await expect(publishProofPublication({
+        runRoot: afterRestoreRoot,
+        ...candidateInput("observation-after-restore", runId)
+      })).resolves.toMatchObject({ status: "published" });
+      expect(outer.events.length).toBeGreaterThan(innerAfterRestore);
+    } finally {
+      outer.restore();
+    }
+
+    const afterFinalRestoreRoot = await mkdtemp(join(tmpdir(), "np-proof-observation-final-2-"));
+    const beforeFinalRestore = outer.events.length;
+    await expect(publishProofPublication({
+      runRoot: afterFinalRestoreRoot,
+      ...candidateInput("observation-after-final-restore", runId)
+    })).resolves.toMatchObject({ status: "published" });
+    expect(outer.events.length).toBe(beforeFinalRestore);
   });
 
   it("bounds directory listing before materializing all entries", async () => {

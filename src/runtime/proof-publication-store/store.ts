@@ -1231,6 +1231,15 @@ function expectedMatchesPublication(
   return null;
 }
 
+function sameCanonicalCandidate(
+  left: CurrentProofPublication["candidate"],
+  right: CurrentProofPublication["candidate"]
+): boolean {
+  return left.publicationInputIdentity === right.publicationInputIdentity
+    && left.publicationCandidateIdentity === right.publicationCandidateIdentity
+    && canonicalJsonArtifact(left).bytes === canonicalJsonArtifact(right).bytes;
+}
+
 async function syncRetainedPublication(input: {
   runRoot: string;
   publication: CurrentProofPublication;
@@ -1329,6 +1338,10 @@ async function recoverCommitDurabilityAtOpenedRoot(input: {
     }
   }
   let publication: CurrentProofPublication | null = null;
+  let currentMissingRecovery = false;
+  let retainedCommittedDirectoryPath: string | undefined;
+  let retainedCommittedDirectoryBefore:
+    Awaited<ReturnType<ProofPublicationOperations["stat"]>> | undefined;
   if (lifecycle.status === "valid") {
     publication = lifecycle.publication;
   } else if (durability?.classification === "uncertainty_matching_current") {
@@ -1345,7 +1358,15 @@ async function recoverCommitDurabilityAtOpenedRoot(input: {
   } else if ((durability?.classification === "uncertainty_without_current"
       || durability?.classification === "settlement_without_current")
       && (durability.uncertainty !== undefined || durability.settlement !== undefined)) {
+    currentMissingRecovery = true;
     const retainedRecord = durability.uncertainty ?? durability.settlement!;
+    const retainedPaths = proofPublicationPaths(
+      input.runRoot,
+      retainedRecord.publicationCandidateIdentity
+    );
+    if (retainedPaths.committed === undefined) {
+      return { status: "unconfirmed", reason: "uncertainty_candidate_invalid" };
+    }
     const candidate = await inspectRetainedCommittedCandidate({
       runRoot: input.runRoot,
       candidateIdentity: retainedRecord.publicationCandidateIdentity,
@@ -1356,6 +1377,17 @@ async function recoverCommitDurabilityAtOpenedRoot(input: {
       return { status: "unconfirmed", reason: "uncertainty_candidate_missing" };
     }
     if (candidate === "invalid") {
+      return { status: "unconfirmed", reason: "uncertainty_candidate_invalid" };
+    }
+    try {
+      await assertOrdinaryDirectoryPathContained(input.runRoot, retainedPaths.committed);
+      const directoryStat = await input.operations.stat(retainedPaths.committed);
+      if (!directoryStat.isDirectory() || directoryStat.isSymbolicLink()) {
+        return { status: "unconfirmed", reason: "uncertainty_candidate_invalid" };
+      }
+      retainedCommittedDirectoryPath = retainedPaths.committed;
+      retainedCommittedDirectoryBefore = directoryStat;
+    } catch {
       return { status: "unconfirmed", reason: "uncertainty_candidate_invalid" };
     }
     const record = buildProofPublicationCommitRecord(input.runId, candidate);
@@ -1375,46 +1407,7 @@ async function recoverCommitDurabilityAtOpenedRoot(input: {
     if (expectedMismatch !== null) {
       return { status: "unconfirmed", reason: expectedMismatch };
     }
-    if (input.authorizeBeforeCurrentCreation === undefined
-        || input.expected?.canonicalInputFingerprint === undefined) {
-      return { status: "unconfirmed", reason: "pre_create_authorization_required" };
-    }
-    let authorization: "authorized" | "stale" | "blocked";
-    try {
-      authorization = await input.authorizeBeforeCurrentCreation({
-        runId: input.runId,
-        publicationInputIdentity: record.publicationInputIdentity,
-        publicationCandidateIdentity: record.publicationCandidateIdentity,
-        commitRecordIdentity: record.commitRecordIdentity,
-        canonicalInputFingerprint: input.expected.canonicalInputFingerprint
-      });
-    } catch {
-      return { status: "unconfirmed", reason: "pre_create_authorization_failed" };
-    }
-    if (authorization !== "authorized") {
-      return {
-        status: "unconfirmed",
-        reason: authorization === "blocked"
-          ? "pre_create_authorization_blocked"
-          : "pre_create_authorization_stale"
-      };
-    }
-    const created = await writeCurrentRecord({
-      runRoot: input.runRoot,
-      recordBytes,
-      operations: input.operations
-    });
-    if (created === "failed") return { status: "unconfirmed", reason: "current_creation_unconfirmed" };
-    const inspected = await inspectProofPublication({
-      runRoot: input.runRoot,
-      runId: input.runId,
-      operations: input.operations,
-      alreadyAnchored: true
-    });
-    if (inspected.status !== "valid") {
-      return { status: "unconfirmed", reason: "current_creation_unconfirmed" };
-    }
-    publication = inspected.publication;
+    publication = reconstructedPublication;
   }
   if (publication === null) {
     return { status: "unconfirmed", reason: "durability_recovery_not_applicable" };
@@ -1436,6 +1429,116 @@ async function recoverCommitDurabilityAtOpenedRoot(input: {
     operations: input.operations
   }) !== "ok") {
     return { status: "unconfirmed", reason: "committed_resync_unconfirmed" };
+  }
+  if (currentMissingRecovery) {
+    const retainedRecord = durability?.uncertainty ?? durability?.settlement;
+    if (retainedRecord === undefined) {
+      return { status: "unconfirmed", reason: "durability_recovery_not_applicable" };
+    }
+    const resyncedCandidate = await inspectRetainedCommittedCandidate({
+      runRoot: input.runRoot,
+      candidateIdentity: retainedRecord.publicationCandidateIdentity,
+      publicationInputIdentity: retainedRecord.publicationInputIdentity,
+      operations: input.operations
+    });
+    if (resyncedCandidate === "missing" || resyncedCandidate === "invalid") {
+      return { status: "unconfirmed", reason: "committed_resync_unconfirmed" };
+    }
+    if (retainedCommittedDirectoryPath === undefined
+        || retainedCommittedDirectoryBefore === undefined) {
+      return { status: "unconfirmed", reason: "committed_resync_unconfirmed" };
+    }
+    let retainedCommittedDirectoryAfter:
+      Awaited<ReturnType<ProofPublicationOperations["stat"]>>;
+    try {
+      await assertOrdinaryDirectoryPathContained(
+        input.runRoot,
+        retainedCommittedDirectoryPath
+      );
+      retainedCommittedDirectoryAfter = await input.operations.stat(
+        retainedCommittedDirectoryPath
+      );
+    } catch {
+      return { status: "unconfirmed", reason: "committed_resync_unconfirmed" };
+    }
+    if (!retainedCommittedDirectoryAfter.isDirectory()
+        || retainedCommittedDirectoryAfter.isSymbolicLink()
+        || !sameFileIdentity(
+          retainedCommittedDirectoryBefore,
+          retainedCommittedDirectoryAfter
+        )) {
+      return { status: "unconfirmed", reason: "committed_resync_unconfirmed" };
+    }
+    const resyncedRecord = buildProofPublicationCommitRecord(
+      input.runId,
+      resyncedCandidate
+    );
+    const resyncedBytes = Buffer.from(
+      canonicalJsonArtifact(resyncedRecord).bytes,
+      "utf8"
+    );
+    if (!sameCanonicalCandidate(publication.candidate, resyncedCandidate)
+        || resyncedRecord.commitRecordIdentity !== publication.commitRecord.commitRecordIdentity
+        || !resyncedBytes.equals(Buffer.from(publication.commitRecordBytes, "utf8"))
+        || await inspectRequestedCommittedPublication({
+          runRoot: input.runRoot,
+          record: resyncedRecord,
+          operations: input.operations
+        }) !== "valid") {
+      return { status: "unconfirmed", reason: "committed_resync_unconfirmed" };
+    }
+    publication = {
+      commitRecord: resyncedRecord,
+      commitRecordBytes: resyncedBytes.toString("utf8"),
+      candidate: resyncedCandidate
+    };
+    const resyncedExpectedMismatch = expectedMatchesPublication(
+      publication,
+      input.expected
+    );
+    if (resyncedExpectedMismatch !== null) {
+      return { status: "unconfirmed", reason: resyncedExpectedMismatch };
+    }
+    if (input.authorizeBeforeCurrentCreation === undefined
+        || input.expected?.canonicalInputFingerprint === undefined) {
+      return { status: "unconfirmed", reason: "pre_create_authorization_required" };
+    }
+    let authorization: "authorized" | "stale" | "blocked";
+    try {
+      authorization = await input.authorizeBeforeCurrentCreation({
+        runId: input.runId,
+        publicationInputIdentity: publication.commitRecord.publicationInputIdentity,
+        publicationCandidateIdentity: publication.commitRecord.publicationCandidateIdentity,
+        commitRecordIdentity: publication.commitRecord.commitRecordIdentity,
+        canonicalInputFingerprint: input.expected.canonicalInputFingerprint
+      });
+    } catch {
+      return { status: "unconfirmed", reason: "pre_create_authorization_failed" };
+    }
+    if (authorization !== "authorized") {
+      return {
+        status: "unconfirmed",
+        reason: authorization === "blocked"
+          ? "pre_create_authorization_blocked"
+          : "pre_create_authorization_stale"
+      };
+    }
+    const created = await writeCurrentRecord({
+      runRoot: input.runRoot,
+      recordBytes: resyncedBytes,
+      operations: input.operations
+    });
+    if (created === "failed") return { status: "unconfirmed", reason: "current_creation_unconfirmed" };
+    const inspected = await inspectProofPublication({
+      runRoot: input.runRoot,
+      runId: input.runId,
+      operations: input.operations,
+      alreadyAnchored: true
+    });
+    if (inspected.status !== "valid") {
+      return { status: "unconfirmed", reason: "current_creation_unconfirmed" };
+    }
+    publication = inspected.publication;
   }
   const paths = proofPublicationPaths(
     input.runRoot,

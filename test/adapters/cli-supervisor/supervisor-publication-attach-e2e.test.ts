@@ -452,7 +452,7 @@ describe("real startInternalAttach publication and recovery lifecycle", () => {
     const runId = "run_attach_uncertain_recover_e2e";
     const fixture = await seedAdmittedFinalCandidate(runId);
     const runRoot = fixture.runRoot;
-    const observation = observeProofPublicationInternal(runId);
+    let observation: ReturnType<typeof observeProofPublicationInternal> | undefined;
     const restoreFault = armProofPublicationInternalFault(
       runId,
       "before_current_creation"
@@ -496,6 +496,8 @@ describe("real startInternalAttach publication and recovery lifecycle", () => {
       started.attached.dispose();
       expect(existsSync(join(runRoot, "session-lease.json"))).toBe(false);
 
+      observation = observeProofPublicationInternal(runId);
+      const recoveryEvents = observation.events;
       const output = new PassThrough();
       const textOf = collect(output);
       const restarted = await startInternalAttach({
@@ -540,18 +542,64 @@ describe("real startInternalAttach publication and recovery lifecycle", () => {
         status: "valid",
         durability: { classification: "settled_current" }
       });
-      const syncedFiles = observation.events
+      const syncedFiles = recoveryEvents
         .filter(({ kind }) => kind === "sync_file")
         .map(({ path }) => path);
-      const syncedDirectories = observation.events
+      const syncedDirectories = recoveryEvents
         .filter(({ kind }) => kind === "sync_directory")
         .map(({ path }) => path);
-      const currentCreateIndex = observation.events.findIndex(({ kind }) => kind === "current_create");
-      const pendingSyncIndex = observation.events.findIndex(({ kind, path }) =>
-        kind === "sync_directory" && path.endsWith("/proof-publications/pending"));
+      const currentCreateIndices = recoveryEvents
+        .map(({ kind }, index) => kind === "current_create" ? index : -1)
+        .filter((index) => index >= 0);
+      expect(currentCreateIndices).toHaveLength(1);
+      const currentCreateIndex = currentCreateIndices[0]!;
+      const uncertaintySyncIndex = recoveryEvents.findIndex(({ kind, path }) =>
+        kind === "sync_file" && path.endsWith("/.commit-durability-uncertainty.json"));
+      const pendingSyncIndex = recoveryEvents.findIndex(({ kind, path }, index) =>
+        index > uncertaintySyncIndex
+        && kind === "sync_directory" && path.endsWith("/proof-publications/pending"));
+      const currentFileSyncIndex = recoveryEvents.findIndex(({ kind, path }) =>
+        kind === "sync_file" && path.endsWith("/current-proof-publication.json"));
+      let runRootSyncIndex = -1;
+      for (let index = recoveryEvents.length - 1; index >= 0; index -= 1) {
+        const event = recoveryEvents[index]!;
+        if (event.kind === "sync_directory"
+            && /^\/proc\/self\/fd\/\d+$/u.test(event.path)) {
+          runRootSyncIndex = index;
+          break;
+        }
+      }
+      expect(uncertaintySyncIndex).toBeGreaterThanOrEqual(0);
+      expect(recoveryEvents[0]).toMatchObject({
+        kind: "sync_file",
+        path: expect.stringContaining(".commit-durability-uncertainty.json")
+      });
+      const committedArtifactSyncIndices = [
+        "verdict.json",
+        "ledger.json",
+        "final-proof-summary.json"
+      ].map((leaf) => recoveryEvents.findIndex(({ kind, path }) =>
+        kind === "sync_file" && path.endsWith(`/${leaf}`)));
+      const committedDirectorySyncIndex = recoveryEvents.findIndex(({ kind, path }) =>
+        kind === "sync_directory"
+        && path.endsWith(`/${uncertainty.publicationCandidateIdentity}`));
+      const committedRootSyncIndex = recoveryEvents.findIndex(({ kind, path }) =>
+        kind === "sync_directory" && path.endsWith("/proof-publications/committed"));
+      const publicationRootSyncIndex = recoveryEvents.findIndex(({ kind, path }) =>
+        kind === "sync_directory" && path.endsWith("/proof-publications"));
       expect(currentCreateIndex).toBeGreaterThanOrEqual(0);
       expect(pendingSyncIndex).toBeGreaterThanOrEqual(0);
       expect(pendingSyncIndex).toBeLessThan(currentCreateIndex);
+      expect(committedArtifactSyncIndices.every((index) => index >= 0)).toBe(true);
+      expect(committedArtifactSyncIndices.every((index) => index < currentCreateIndex)).toBe(true);
+      expect(committedDirectorySyncIndex).toBeGreaterThanOrEqual(0);
+      expect(committedDirectorySyncIndex).toBeLessThan(currentCreateIndex);
+      expect(committedRootSyncIndex).toBeGreaterThanOrEqual(0);
+      expect(committedRootSyncIndex).toBeLessThan(currentCreateIndex);
+      expect(publicationRootSyncIndex).toBeGreaterThanOrEqual(0);
+      expect(publicationRootSyncIndex).toBeLessThan(currentCreateIndex);
+      expect(currentFileSyncIndex).toBeGreaterThan(currentCreateIndex);
+      expect(runRootSyncIndex).toBeGreaterThan(currentFileSyncIndex);
       expect(syncedFiles.some((path) => path.endsWith("/verdict.json"))).toBe(true);
       expect(syncedFiles.some((path) => path.endsWith("/ledger.json"))).toBe(true);
       expect(syncedFiles.some((path) => path.endsWith("/final-proof-summary.json"))).toBe(true);
@@ -570,7 +618,7 @@ describe("real startInternalAttach publication and recovery lifecycle", () => {
       restarted.attached.dispose();
       expect(existsSync(join(runRoot, "session-lease.json"))).toBe(false);
     } finally {
-      observation.restore();
+      observation?.restore();
       restoreFault();
     }
   }, 120_000);
