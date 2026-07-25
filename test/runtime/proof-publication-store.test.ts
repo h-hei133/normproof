@@ -9,7 +9,7 @@ import {
   writeFile
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { EvidenceContentReader } from "../../src/contracts/base/types.js";
 import { PROOF_PUBLICATION_LIMITS } from "../../src/contracts/proof-publication-store/index.js";
@@ -38,8 +38,8 @@ import {
 import { fingerprintRunNormValue } from "../../src/runtime/run-norm-context/model.js";
 
 
-function isOpenedRunRootPath(path: string): boolean {
-  return /^\/proc\/self\/fd\/\d+$/u.test(path);
+function isOpenedRunRootPath(path: string, runRoot: string): boolean {
+  return path === runRoot;
 }
 
 const createdAt = "2026-07-19T04:05:06.000Z";
@@ -610,18 +610,13 @@ it("orders retained sync, post-sync inspection, authorization, and current creat
       expect(resultB.status).toBe("published");
       expect(observationA.events.length).toBeGreaterThan(0);
       expect(observationB.events.length).toBeGreaterThan(0);
-      const fdA = observationA.events[0]!.path.match(/^\/proc\/self\/fd\/\d+/u)?.[0];
-      const fdB = observationB.events[0]!.path.match(/^\/proc\/self\/fd\/\d+/u)?.[0];
-      expect(fdA).toBeDefined();
-      expect(fdB).toBeDefined();
-      expect(fdA).not.toBe(fdB);
       for (const event of [...observationA.events, ...observationB.events]) {
         expect(Object.keys(event).sort()).toEqual(["kind", "path"]);
         expect(["sync_file", "sync_directory", "current_create"]).toContain(event.kind);
-        expect(event.path).toMatch(/^\/proc\/self\/fd\/\d+/u);
+        expect(event.path).not.toContain("/proc/self/fd/");
       }
-      expect(observationA.events.every(({ path }) => path.startsWith(fdA!))).toBe(true);
-      expect(observationB.events.every(({ path }) => path.startsWith(fdB!))).toBe(true);
+      expect(observationA.events.every(({ path }) => path.startsWith(rootA))).toBe(true);
+      expect(observationB.events.every(({ path }) => path.startsWith(rootB))).toBe(true);
     } finally {
       observationA.restore();
       observationB.restore();
@@ -692,8 +687,9 @@ it("orders retained sync, post-sync inspection, authorization, and current creat
     const directory = await mkdtemp(join(tmpdir(), "np-proof-anchor-components-"));
     const anchor = await proofPublicationOperations.openRoot(directory);
     try {
-      await expect(proofPublicationOperations.list(`${anchor.path}/../`, 1)).rejects.toThrow();
-      await expect(proofPublicationOperations.list(`${anchor.path}/./`, 1)).rejects.toThrow();
+      await expect(anchor.operations.list(`${directory}/../${basename(directory)}`, 1))
+        .rejects.toThrow();
+      await expect(anchor.operations.list(`${directory}/./`, 1)).rejects.toThrow();
     } finally {
       await anchor.close();
     }
@@ -1116,7 +1112,7 @@ it("orders retained sync, post-sync inspection, authorization, and current creat
     const operations = {
       ...proofPublicationOperations,
       syncDirectory: async (path: string) => {
-        if (!swapped && isOpenedRunRootPath(path)) {
+        if (!swapped && isOpenedRunRootPath(path, runRoot)) {
           swapped = true;
           await rename(runRoot, `${runRoot}.moved`);
           await symlink(outside, runRoot, "dir");
@@ -1247,7 +1243,7 @@ it("orders retained sync, post-sync inspection, authorization, and current creat
     const syncOperations = {
       ...proofPublicationOperations,
       syncDirectory: async (path: string) => {
-        if (isOpenedRunRootPath(path)) throw new Error("parent sync unknown");
+        if (isOpenedRunRootPath(path, syncRoot)) throw new Error("parent sync unknown");
         await proofPublicationOperations.syncDirectory(path);
       }
     };
@@ -1445,7 +1441,7 @@ it("orders retained sync, post-sync inspection, authorization, and current creat
         await proofPublicationOperations.syncFile(path);
       },
       syncDirectory: async (path: string) => {
-        events.push(isOpenedRunRootPath(path)
+        events.push(isOpenedRunRootPath(path, runRoot)
           ? "sync:run-root"
           : path.endsWith("/proof-publications/committed")
             ? "sync:committed-root"
@@ -1521,7 +1517,7 @@ it("orders retained sync, post-sync inspection, authorization, and current creat
       syncDirectory: async (path: string) => {
         if (boundary === "pending-sync" && path.includes("/pending/")) throw new Error(boundary);
         if (boundary === "committed-sync" && path.endsWith("/committed")) throw new Error(boundary);
-        if (boundary === "parent-sync" && isOpenedRunRootPath(path)) throw new Error(boundary);
+        if (boundary === "parent-sync" && isOpenedRunRootPath(path, runRoot)) throw new Error(boundary);
         await proofPublicationOperations.syncDirectory(path);
       }
     };
@@ -3035,7 +3031,7 @@ it("orders retained sync, post-sync inspection, authorization, and current creat
         if (leafName === ".commit-durability-settlement.json") settlementReady = true;
       },
       syncDirectory: async (path: string) => {
-        if (settlementReady && isOpenedRunRootPath(path)) {
+        if (settlementReady && isOpenedRunRootPath(path, runRoot)) {
           throw new Error("cleanup root sync unavailable");
         }
         await proofPublicationOperations.syncDirectory(path);

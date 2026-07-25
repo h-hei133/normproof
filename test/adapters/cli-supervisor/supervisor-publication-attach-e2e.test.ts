@@ -563,8 +563,7 @@ describe("real startInternalAttach publication and recovery lifecycle", () => {
       let runRootSyncIndex = -1;
       for (let index = recoveryEvents.length - 1; index >= 0; index -= 1) {
         const event = recoveryEvents[index]!;
-        if (event.kind === "sync_directory"
-            && /^\/proc\/self\/fd\/\d+$/u.test(event.path)) {
+        if (event.kind === "sync_directory" && event.path === runRoot) {
           runRootSyncIndex = index;
           break;
         }
@@ -607,7 +606,7 @@ describe("real startInternalAttach publication and recovery lifecycle", () => {
       expect(syncedDirectories.some((path) => path.endsWith(`/${uncertainty.publicationCandidateIdentity}`))).toBe(true);
       expect(syncedDirectories.some((path) => path.endsWith("/proof-publications/committed"))).toBe(true);
       expect(syncedDirectories.some((path) => path.endsWith("/proof-publications"))).toBe(true);
-      expect(syncedDirectories.some((path) => /^\/proc\/self\/fd\/\d+$/u.test(path))).toBe(true);
+      expect(syncedDirectories).toContain(runRoot);
 
       await restarted.attached.writeUserLine("/np status");
       await new Promise((r) => setImmediate(r));

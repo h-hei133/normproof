@@ -29,10 +29,18 @@ import {
   type CurrentProofPublication
 } from "./inspection.js";
 import {
+  isOrdinaryDirectoryEntry,
+  isRegularFileEntry,
   isMissingPath,
+  isNotDirectoryPath,
   isPlatformUnsupported,
   proofPublicationOperations,
-  type ProofPublicationOperations
+  sameEntryChange,
+  type ProofPublicationOperations,
+  type ProofPublicationRootOperations,
+  ProofPublicationRootChangedError,
+  ProofPublicationRootOpenError,
+  withOpenedProofPublicationRoot
 } from "./operations.js";
 import { detectProofPublicationPlatformCapability } from "./platform.js";
 import {
@@ -200,7 +208,7 @@ async function authorizePublication(input: {
 
 async function convergeExistingDurabilityRecord(input: {
   runRoot: string;
-  operations: ProofPublicationOperations;
+  operations: ProofPublicationRootOperations;
   path: string;
   expectedType: CommitDurabilityUncertaintyRecord["type"] | CommitDurabilitySettlementRecord["type"];
   expected: CommitDurabilityUncertaintyRecord | CommitDurabilitySettlementRecord;
@@ -243,7 +251,7 @@ async function convergeExistingDurabilityRecord(input: {
 
 async function writeCommitUncertaintyResidual(input: {
   runRoot: string;
-  operations: ProofPublicationOperations;
+  operations: ProofPublicationRootOperations;
   record: CommitDurabilityUncertaintyRecord;
 }): Promise<"ok" | "failed"> {
   const paths = proofPublicationPaths(input.runRoot);
@@ -289,7 +297,7 @@ async function writeCommitUncertaintyResidual(input: {
 
 async function writeCommitDurabilitySettlement(input: {
   runRoot: string;
-  operations: ProofPublicationOperations;
+  operations: ProofPublicationRootOperations;
   record: CommitDurabilitySettlementRecord;
 }): Promise<"ok" | "failed"> {
   const paths = proofPublicationPaths(input.runRoot);
@@ -323,7 +331,7 @@ async function writeCommitDurabilitySettlement(input: {
 
 async function clearCommitUncertaintyResidual(input: {
   runRoot: string;
-  operations: ProofPublicationOperations;
+  operations: ProofPublicationRootOperations;
   expected: CommitDurabilityUncertaintyRecord;
 }): Promise<"ok" | "uncertain"> {
   const paths = proofPublicationPaths(input.runRoot);
@@ -356,7 +364,7 @@ async function clearCommitUncertaintyResidual(input: {
   } catch {
     return "uncertain";
   }
-  if (!parentBefore.isDirectory() || parentBefore.isSymbolicLink()) {
+  if (!isOrdinaryDirectoryEntry(parentBefore)) {
     return "uncertain";
   }
   const final = await readDurabilityRecordSnapshot({
@@ -378,8 +386,7 @@ async function clearCommitUncertaintyResidual(input: {
   } catch {
     return "uncertain";
   }
-  if (!parentAfter.isDirectory()
-      || parentAfter.isSymbolicLink()
+  if (!isOrdinaryDirectoryEntry(parentAfter)
       || !sameFileIdentity(parentBefore, parentAfter)) {
     return "uncertain";
   }
@@ -421,7 +428,7 @@ async function classifyCurrent(input: {
   runRoot: string;
   runId: string;
   candidateIdentity: string;
-  operations: ProofPublicationOperations;
+  operations: ProofPublicationRootOperations;
   successReason: "publication_committed" | "publication_reused";
   reused: boolean;
   absentReason?: string;
@@ -443,30 +450,26 @@ async function classifyCurrent(input: {
   });
 }
 
-async function directoryPresence(path: string, operations: ProofPublicationOperations): Promise<"missing" | "directory" | "invalid"> {
+async function directoryPresence(path: string, operations: ProofPublicationRootOperations): Promise<"missing" | "directory" | "invalid"> {
   try {
     const stat = await operations.stat(path);
-    return stat.isDirectory() && !stat.isSymbolicLink() ? "directory" : "invalid";
+    return isOrdinaryDirectoryEntry(stat) ? "directory" : "invalid";
   } catch (error) {
     return isMissingPath(error) ? "missing" : "invalid";
   }
 }
 
 function sameFileIdentity(
-  before: Awaited<ReturnType<ProofPublicationOperations["stat"]>>,
-  after: Awaited<ReturnType<ProofPublicationOperations["stat"]>>
+  before: Awaited<ReturnType<ProofPublicationRootOperations["stat"]>>,
+  after: Awaited<ReturnType<ProofPublicationRootOperations["stat"]>>
 ): boolean {
-  return before.dev === after.dev
-    && before.ino === after.ino
-    && before.size === after.size
-    && before.mtimeMs === after.mtimeMs
-    && before.ctimeMs === after.ctimeMs;
+  return sameEntryChange(before, after);
 }
 
 type DurabilityRecordSnapshot = {
   record: CommitDurabilityUncertaintyRecord | CommitDurabilitySettlementRecord;
   bytes: Buffer;
-  stat: Awaited<ReturnType<ProofPublicationOperations["stat"]>>;
+  stat: Awaited<ReturnType<ProofPublicationRootOperations["stat"]>>;
 };
 
 async function readDurabilityRecordSnapshot(input: {
@@ -474,7 +477,7 @@ async function readDurabilityRecordSnapshot(input: {
   path: string;
   expectedType: CommitDurabilityUncertaintyRecord["type"]
     | CommitDurabilitySettlementRecord["type"];
-  operations: ProofPublicationOperations;
+  operations: ProofPublicationRootOperations;
 }): Promise<
   | { status: "missing" }
   | { status: "invalid" }
@@ -486,7 +489,7 @@ async function readDurabilityRecordSnapshot(input: {
   } catch (error) {
     return isMissingPath(error) ? { status: "missing" } : { status: "invalid" };
   }
-  if (!before.isFile() || before.isSymbolicLink()) return { status: "invalid" };
+  if (!isRegularFileEntry(before)) return { status: "invalid" };
   const record = await readDurabilityRecord({
     runRoot: input.runRoot,
     path: input.path,
@@ -502,10 +505,9 @@ async function readDurabilityRecordSnapshot(input: {
     return { status: "invalid" };
   }
   const bytes = Buffer.from(canonicalJsonArtifact(record).bytes, "utf8");
-  if (!after.isFile()
-      || after.isSymbolicLink()
+  if (!isRegularFileEntry(after)
       || !sameFileIdentity(before, after)
-      || after.size !== bytes.byteLength) {
+      || after.byteSize !== bytes.byteLength) {
     return { status: "invalid" };
   }
   return { status: "ok", record, bytes, stat: after };
@@ -515,7 +517,7 @@ async function inspectPending(input: {
   runRoot: string;
   directory: string;
   artifacts: readonly { path: string; bytes: string }[];
-  operations: ProofPublicationOperations;
+  operations: ProofPublicationRootOperations;
 }): Promise<"missing" | "valid" | "invalid"> {
   const presence = await directoryPresence(input.directory, input.operations);
   if (presence !== "directory") return presence;
@@ -534,17 +536,17 @@ async function inspectPending(input: {
       await assertPhysicalPathContained(input.runRoot, path);
       const before = await input.operations.stat(path);
       const expectedByteSize = Buffer.byteLength(artifact.bytes, "utf8");
-      if (!before.isFile() || before.isSymbolicLink()
-          || before.size > PROOF_PUBLICATION_LIMITS.maximumArtifactBytes
-          || before.size !== expectedByteSize) return "invalid";
+      if (!isRegularFileEntry(before)
+          || before.byteSize > PROOF_PUBLICATION_LIMITS.maximumArtifactBytes
+          || before.byteSize !== expectedByteSize) return "invalid";
       const bytes = await input.operations.read(
         path,
         PROOF_PUBLICATION_LIMITS.maximumArtifactBytes
       );
       const after = await input.operations.stat(path);
       await assertPhysicalPathContained(input.runRoot, path);
-      if (!after.isFile() || after.isSymbolicLink() || !sameFileIdentity(before, after)
-          || bytes.byteLength !== before.size) return "invalid";
+      if (!isRegularFileEntry(after) || !sameFileIdentity(before, after)
+          || bytes.byteLength !== before.byteSize) return "invalid";
       if (!bytes.equals(Buffer.from(artifact.bytes, "utf8"))) return "invalid";
     }
     return "valid";
@@ -555,7 +557,7 @@ async function inspectPending(input: {
 
 async function ensureBoundedRoots(
   runRoot: string,
-  operations: ProofPublicationOperations
+  operations: ProofPublicationRootOperations
 ): Promise<ReturnType<typeof proofPublicationPaths>> {
   const paths = proofPublicationPaths(runRoot);
   await assertOrdinaryDirectoryPathContained(runRoot, paths.root);
@@ -634,10 +636,10 @@ async function ensureBoundedRoots(
       }
       const stat = await operations.stat(entryPath);
       if (isDurabilityRecord) {
-        if (!stat.isFile() || stat.isSymbolicLink()) {
+        if (!isRegularFileEntry(stat)) {
           throw new Error("durability record is invalid");
         }
-      } else if (!stat.isDirectory() || stat.isSymbolicLink()) {
+      } else if (!isOrdinaryDirectoryEntry(stat)) {
         throw new Error("publication directory entry is invalid");
       }
     }
@@ -647,7 +649,7 @@ async function ensureBoundedRoots(
 
 async function hasPublicationDirectoryCapacity(
   directory: string,
-  operations: ProofPublicationOperations
+  operations: ProofPublicationRootOperations
 ): Promise<boolean> {
   const listing = await operations.list(
     directory,
@@ -674,7 +676,7 @@ function validateArtifactReadBack(path: string, bytes: Buffer): void {
 
 type PublishProofPublicationInput = {
   runRoot: string;
-  operations?: ProofPublicationOperations;
+  operations?: ProofPublicationOperations | ProofPublicationRootOperations;
   confirmBeforeCommit?: (
     input: Readonly<{
       publicationInputIdentity: string;
@@ -711,7 +713,8 @@ async function publishProofPublicationAtOpenedRoot(
   const lifecycle = await inspectPublicationLifecycleState({
     runRoot: input.runRoot,
     runId: input.runInputs.runId,
-    operations
+    operations,
+    alreadyAnchored: true
   });
   if (lifecycle.status === "unresolved"
       && lifecycle.durability !== undefined
@@ -901,7 +904,7 @@ async function publishProofPublicationAtOpenedRoot(
           );
           await assertPhysicalPathContained(input.runRoot, path);
           const stat = await operations.stat(path);
-          if (!stat.isFile() || stat.isSymbolicLink() || stat.size !== artifact.byteSize) {
+          if (!isRegularFileEntry(stat) || stat.byteSize !== artifact.byteSize) {
             throw new Error("artifact file identity is invalid");
           }
           const readBack = await operations.read(
@@ -1045,7 +1048,7 @@ async function publishProofPublicationAtOpenedRoot(
   }
 
   const recordBytes = Buffer.from(recordEncoding.bytes, "utf8");
-  let commitFile: Awaited<ReturnType<ProofPublicationOperations["createExclusiveFile"]>> | undefined;
+  let commitFile: Awaited<ReturnType<ProofPublicationRootOperations["createExclusiveFile"]>> | undefined;
   try {
     await assertPhysicalPathContained(input.runRoot, paths.current);
     // Stage 1: exclusive creation only.
@@ -1144,7 +1147,8 @@ async function publishProofPublicationAtOpenedRoot(
     const settledLifecycle = await inspectPublicationLifecycleState({
       runRoot: input.runRoot,
       runId: input.runInputs.runId,
-      operations
+      operations,
+      alreadyAnchored: true
     });
     if (settledLifecycle.status === "valid"
         && settledLifecycle.durability?.classification === "settled_current"
@@ -1160,7 +1164,8 @@ async function publishProofPublicationAtOpenedRoot(
   const settledLifecycle = await inspectPublicationLifecycleState({
     runRoot: input.runRoot,
     runId: input.runInputs.runId,
-    operations
+    operations,
+    alreadyAnchored: true
   });
   if (settledLifecycle.status !== "valid"
       || settledLifecycle.durability?.classification !== "settled_current"
@@ -1243,7 +1248,7 @@ function sameCanonicalCandidate(
 async function syncRetainedPublication(input: {
   runRoot: string;
   publication: CurrentProofPublication;
-  operations: ProofPublicationOperations;
+  operations: ProofPublicationRootOperations;
 }): Promise<"ok" | "failed"> {
   const paths = proofPublicationPaths(
     input.runRoot,
@@ -1266,9 +1271,9 @@ async function syncRetainedPublication(input: {
 async function writeCurrentRecord(input: {
   runRoot: string;
   recordBytes: Buffer;
-  operations: ProofPublicationOperations;
+  operations: ProofPublicationRootOperations;
 }): Promise<"created" | "already_present" | "failed"> {
-  let file: Awaited<ReturnType<ProofPublicationOperations["createExclusiveFile"]>> | undefined;
+  let file: Awaited<ReturnType<ProofPublicationRootOperations["createExclusiveFile"]>> | undefined;
   try {
     file = await input.operations.createExclusiveFile(
       input.runRoot,
@@ -1296,7 +1301,7 @@ async function writeCurrentRecord(input: {
 async function recoverCommitDurabilityAtOpenedRoot(input: {
   runRoot: string;
   runId: string;
-  operations: ProofPublicationOperations;
+  operations: ProofPublicationRootOperations;
   expected?: DurabilityExpectedIdentity;
   authorizeBeforeCurrentCreation?: PreCreateCommitAuthorization;
 }): Promise<
@@ -1306,7 +1311,8 @@ async function recoverCommitDurabilityAtOpenedRoot(input: {
   const lifecycle = await inspectPublicationLifecycleState({
     runRoot: input.runRoot,
     runId: input.runId,
-    operations: input.operations
+    operations: input.operations,
+    alreadyAnchored: true
   });
   if (lifecycle.status === "invalid") {
     return { status: "unconfirmed", reason: lifecycle.reason };
@@ -1341,7 +1347,7 @@ async function recoverCommitDurabilityAtOpenedRoot(input: {
   let currentMissingRecovery = false;
   let retainedCommittedDirectoryPath: string | undefined;
   let retainedCommittedDirectoryBefore:
-    Awaited<ReturnType<ProofPublicationOperations["stat"]>> | undefined;
+    Awaited<ReturnType<ProofPublicationRootOperations["stat"]>> | undefined;
   if (lifecycle.status === "valid") {
     publication = lifecycle.publication;
   } else if (durability?.classification === "uncertainty_matching_current") {
@@ -1382,7 +1388,7 @@ async function recoverCommitDurabilityAtOpenedRoot(input: {
     try {
       await assertOrdinaryDirectoryPathContained(input.runRoot, retainedPaths.committed);
       const directoryStat = await input.operations.stat(retainedPaths.committed);
-      if (!directoryStat.isDirectory() || directoryStat.isSymbolicLink()) {
+      if (!isOrdinaryDirectoryEntry(directoryStat)) {
         return { status: "unconfirmed", reason: "uncertainty_candidate_invalid" };
       }
       retainedCommittedDirectoryPath = retainedPaths.committed;
@@ -1449,7 +1455,7 @@ async function recoverCommitDurabilityAtOpenedRoot(input: {
       return { status: "unconfirmed", reason: "committed_resync_unconfirmed" };
     }
     let retainedCommittedDirectoryAfter:
-      Awaited<ReturnType<ProofPublicationOperations["stat"]>>;
+      Awaited<ReturnType<ProofPublicationRootOperations["stat"]>>;
     try {
       await assertOrdinaryDirectoryPathContained(
         input.runRoot,
@@ -1461,8 +1467,7 @@ async function recoverCommitDurabilityAtOpenedRoot(input: {
     } catch {
       return { status: "unconfirmed", reason: "committed_resync_unconfirmed" };
     }
-    if (!retainedCommittedDirectoryAfter.isDirectory()
-        || retainedCommittedDirectoryAfter.isSymbolicLink()
+    if (!isOrdinaryDirectoryEntry(retainedCommittedDirectoryAfter)
         || !sameFileIdentity(
           retainedCommittedDirectoryBefore,
           retainedCommittedDirectoryAfter
@@ -1583,7 +1588,8 @@ async function recoverCommitDurabilityAtOpenedRoot(input: {
   const finalLifecycle = await inspectPublicationLifecycleState({
     runRoot: input.runRoot,
     runId: input.runId,
-    operations: input.operations
+    operations: input.operations,
+    alreadyAnchored: true
   });
   if (finalLifecycle.status !== "valid"
       || finalLifecycle.durability?.classification !== "settled_current"
@@ -1622,34 +1628,24 @@ export async function recoverCommitDurability(input: {
     input.runId,
     input.operations ?? proofPublicationOperations
   );
-  let root;
   try {
-    root = await operations.openRoot(input.runRoot);
-  } catch {
-    return { status: "unconfirmed", reason: "run_root_invalid" };
-  }
-  try {
-    const result = await recoverCommitDurabilityAtOpenedRoot({
-      ...input,
-      runRoot: root.path,
-      operations
+    return await withOpenedProofPublicationRoot({
+      runRoot: input.runRoot,
+      operations,
+      execute: async (root) => recoverCommitDurabilityAtOpenedRoot({
+        ...input,
+        runRoot: input.runRoot,
+        operations: root.operations
+      })
     });
-    try {
-      const currentRoot = await operations.stat(input.runRoot);
-      if (!currentRoot.isDirectory()
-          || currentRoot.isSymbolicLink()
-          || currentRoot.dev !== root.device
-          || currentRoot.ino !== root.inode) {
-        return { status: "unconfirmed", reason: "run_root_identity_changed" };
-      }
-    } catch {
+  } catch (error) {
+    if (error instanceof ProofPublicationRootChangedError) {
       return { status: "unconfirmed", reason: "run_root_identity_changed" };
     }
-    return result;
-  } catch {
+    if (error instanceof ProofPublicationRootOpenError) {
+      return { status: "unconfirmed", reason: "run_root_invalid" };
+    }
     return { status: "unconfirmed", reason: "durability_recovery_unresolved" };
-  } finally {
-    await root.close().catch(() => undefined);
   }
 }
 
@@ -1659,10 +1655,10 @@ export async function recoverCommitDurability(input: {
  * artifacts and directories, sync current and run root, commit-record read-back, independent
  * candidate re-audit from retained committed content, final lifecycle inspection with residual scan.
  */
-export async function confirmDurableCurrentPublication(input: {
+async function confirmDurableCurrentPublicationAtOpenedRoot(input: {
   runRoot: string;
   runId: string;
-  operations?: ProofPublicationOperations;
+  operations: ProofPublicationRootOperations;
   /** When provided (from recapture + independent construct), must match current exactly. */
   expected?: Readonly<{
     publicationCandidateIdentity: string;
@@ -1676,18 +1672,16 @@ export async function confirmDurableCurrentPublication(input: {
   | { status: "confirmed"; publication: CurrentProofPublication }
   | { status: "unconfirmed"; reason: string }
 > {
-  const operations = observedOperations(
-    input.runId,
-    input.operations ?? proofPublicationOperations
-  );
+  const operations = input.operations;
   const lifecycle = await inspectPublicationLifecycleState({
     runRoot: input.runRoot,
     runId: input.runId,
-    operations
+    operations,
+    alreadyAnchored: true
   });
   if (lifecycle.status === "unresolved"
       && lifecycle.durability?.classification === "uncertainty_matching_current") {
-    return recoverCommitDurability({
+    return recoverCommitDurabilityAtOpenedRoot({
       ...input,
       operations
     });
@@ -1699,7 +1693,8 @@ export async function confirmDurableCurrentPublication(input: {
   const inspection = await inspectProofPublication({
     runRoot: input.runRoot,
     runId: input.runId,
-    operations
+    operations,
+    alreadyAnchored: true
   });
   if (inspection.status !== "valid") {
     return { status: "unconfirmed", reason: "current_not_valid" };
@@ -1771,7 +1766,8 @@ export async function confirmDurableCurrentPublication(input: {
   const finalLifecycle = await inspectPublicationLifecycleState({
     runRoot: input.runRoot,
     runId: input.runId,
-    operations
+    operations,
+    alreadyAnchored: true
   });
   if (finalLifecycle.status !== "valid"
       || finalLifecycle.durability?.classification !== "settled_current") {
@@ -1794,6 +1790,45 @@ export async function confirmDurableCurrentPublication(input: {
   };
 }
 
+export async function confirmDurableCurrentPublication(input: {
+  runRoot: string;
+  runId: string;
+  operations?: ProofPublicationOperations;
+  /** When provided (from recapture + independent construct), must match current exactly. */
+  expected?: Readonly<{
+    publicationCandidateIdentity: string;
+    publicationInputIdentity: string;
+    commitRecordIdentity?: string;
+    verdictSha256?: string;
+    ledgerSha256?: string;
+    finalProofSummarySha256?: string;
+  }>;
+}): Promise<
+  | { status: "confirmed"; publication: CurrentProofPublication }
+  | { status: "unconfirmed"; reason: string }
+> {
+  const operations = observedOperations(
+    input.runId,
+    input.operations ?? proofPublicationOperations
+  );
+  try {
+    return await withOpenedProofPublicationRoot({
+      runRoot: input.runRoot,
+      operations,
+      execute: async (root) => confirmDurableCurrentPublicationAtOpenedRoot({
+        ...input,
+        runRoot: input.runRoot,
+        operations: root.operations
+      })
+    });
+  } catch (error) {
+    if (error instanceof ProofPublicationRootChangedError) {
+      return { status: "unconfirmed", reason: "run_root_identity_changed" };
+    }
+    return { status: "unconfirmed", reason: "current_not_valid" };
+  }
+}
+
 export async function publishProofPublication(
   input: PublishProofPublicationInput
 ): Promise<ProofPublicationStoreResult> {
@@ -1803,38 +1838,31 @@ export async function publishProofPublication(
   }
   const operations = observedOperations(
     input.runInputs.runId,
-    input.operations ?? proofPublicationOperations
+    (input.operations ?? proofPublicationOperations) as ProofPublicationOperations
   );
-  let root;
   try {
-    root = await operations.openRoot(input.runRoot);
-  } catch (error) {
-    if (isPlatformUnsupported(error)) {
-      return notPublished("platform_capability_unsupported");
-    }
-    return notPublished("publication_preflight_failed");
-  }
-  try {
-    const result = await publishProofPublicationAtOpenedRoot({
-      ...input,
-      runRoot: root.path,
-      operations
+    return await withOpenedProofPublicationRoot({
+      runRoot: input.runRoot,
+      operations,
+      execute: async (root) => publishProofPublicationAtOpenedRoot({
+        ...input,
+        runRoot: input.runRoot,
+        operations: root.operations
+      })
     });
-    try {
-      const currentRoot = await operations.stat(input.runRoot);
-      if (!currentRoot.isDirectory()
-          || currentRoot.isSymbolicLink()
-          || currentRoot.dev !== root.device
-          || currentRoot.ino !== root.inode) {
-        return unknown("run_root_identity_changed");
-      }
-    } catch {
+  } catch (error) {
+    if (error instanceof ProofPublicationRootChangedError) {
       return unknown("run_root_identity_changed");
     }
-    return result;
-  } catch {
+    const cause = error instanceof ProofPublicationRootOpenError ? error.original : error;
+    if (isPlatformUnsupported(cause)) {
+      return notPublished("platform_capability_unsupported");
+    }
+    if (error instanceof ProofPublicationRootOpenError
+        || isMissingPath(cause)
+        || isNotDirectoryPath(cause)) {
+      return notPublished("publication_preflight_failed");
+    }
     return unknown("publication_result_unresolved");
-  } finally {
-    await root.close().catch(() => undefined);
   }
 }

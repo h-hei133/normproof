@@ -1,172 +1,179 @@
-# Current Commit Authorization Closeout
+# Proof Publication Platform Boundary
 
 ## Objective
 
-Close the remaining commit-point ordering and durability-record convergence gaps.
+Isolate Linux filesystem mechanics behind an internal proof-publication backend while preserving proof semantics, durability ordering, recovery behavior, fault injection, and all observable results.
 
-A recovery that creates current-proof-publication.json must prove exact reconstructed identities, current ownership, child absence, and canonical freshness before commit creation. Durability records must never be ignored, removed without exact binding, or reused without renewed durability confirmation.
+This work establishes a clean platform boundary. It does not add another operating-system implementation and does not change the external product surface.
 
-Preserve the existing Proof Kernel, candidate reconstruction, staged current writer, application capture, session ownership, lifecycle inspector, durability records, and authority resolver.
+## Required structure
 
-## Scope
+- Keep src/runtime/proof-publication-store/operations.ts as the platform-neutral contract and shared operation helpers.
+- Add src/runtime/proof-publication-store/linux-operations.ts for Linux-specific filesystem implementation.
+- Keep src/runtime/proof-publication-store/platform.ts responsible for capability detection and default backend selection.
+- Update store.ts and inspection.ts to consume only platform-neutral contracts.
+- Update internal.ts only as required for existing application adapters and tests.
+- Keep the public index surface unchanged.
+- Add focused boundary coverage in test/runtime/proof-publication-platform-boundary.test.ts.
+- Prefer modifying existing tests when they already own a behavior. Do not duplicate broad publication scenarios in the new test file.
 
-Complete only:
+## Platform-neutral operation contract
 
-- pre-create identity and authorization checks
-- settlement-without-current lifecycle handling
-- exact-bound uncertainty cleanup
-- durable convergence when an exact record already exists
-- real attached recovery after interruption before current creation
-- focused tests and documentation
+Replace raw Node filesystem statistics in the operation contract with a project-owned immutable snapshot.
 
-Do not add stable external commands, enforcement, automatic recovery, background work, generic transaction infrastructure, child-session redesign, or unrelated publication refactoring.
+The snapshot must expose only the semantic information required by publication code:
 
-## Pre-Create Commit Boundary
+- entry kind
+- symbolic-link status
+- byte size
+- stable entry identity
+- change identity sufficient for before-and-after comparison
 
-For uncertainty without current:
+Linux-specific conversion from filesystem statistics belongs only in linux-operations.ts.
 
-1. inspect the exact retained committed candidate
-2. reconstruct its commit record without mutation
-3. compare the candidate, input, commit, and artifact identities with the application expectation
-4. perform final authorization immediately before current creation
-5. confirm session ownership
-6. confirm direct-child absence
-7. confirm the canonical input fingerprint is unchanged
-8. only then invoke the existing staged exclusive current writer
+Provide shared comparison helpers in operations.ts so store.ts and inspection.ts do not duplicate identity and change checks.
 
-A stale, blocked, mismatched, or uncertain authorization must leave current absent and preserve all retained state.
+No module outside linux-operations.ts may depend on:
 
-Do not create current and then discover that reconstructed canonical state does not match.
+- node:fs filesystem constants
+- node:fs/promises filesystem operations
+- raw descriptor paths
+- /proc/self/fd
+- raw device fields
+- raw inode fields
+- Linux-specific path traversal mechanics
 
-Keep the final post-durability ownership and freshness checks already present.
+Generic Node path utilities may remain where they are semantically appropriate.
 
-## Recovery Authorization
+## Root anchor contract
 
-Add one narrow callback or sealed application capability for the mutation boundary before current creation.
+Replace the current data-bearing root anchor with an opaque backend-owned capability.
 
-It must bind:
+The anchor must provide:
 
-- run identity
-- publication input identity
-- publication candidate identity
-- commit record identity
-- canonical input fingerprint
-- session ownership
-- child absence
+- root-scoped proof-publication operations
+- a method that confirms the caller-provided run-root path still identifies the opened root
+- an idempotent close method
 
-The store may request authorization but must not construct Supervisor authority itself.
+The anchor must not expose its descriptor path or raw filesystem identity.
 
-The callback must not expose generic filesystem operations or create another publication entry path.
+Store and inspection logic must continue to use the original normalized run-root path for logical path construction and containment checks. Root-scoped operations must internally resolve those logical paths through the opened anchor.
 
-## Lifecycle Classification
+Centralize the repeated sequence of:
 
-A durability settlement without a valid current commit is not clean.
+- opening the run root
+- executing work through scoped operations
+- confirming final root identity
+- closing the anchor
 
-Classify it as unresolved process state and preserve it.
+Publication, inspection, lifecycle inspection, and durability recovery must not implement platform details independently.
 
-Rules:
+## Linux backend
 
-- settlement matching valid current may establish settled current
-- settlement without current is unresolved
-- settlement conflicting with current or uncertainty is unresolved
-- invalid settlement remains unresolved and untouched
-- startup must not spawn a normal child from settlement-without-current state
-- ordinary publication must not silently consume or ignore this state
+Move the existing Linux filesystem behavior rather than redesigning it.
 
-## Exact-Bound Cleanup
+Preserve:
 
-Uncertainty cleanup must always receive the exact parsed uncertainty record observed by the same operation.
+- one-component-at-a-time ordinary-directory opening
+- no-follow child access
+- bounded reads and listings
+- exclusive file creation
+- exact writes
+- file synchronization
+- directory synchronization
+- no-replace committed materialization
+- source cleanup ordering
+- root replacement detection
+- positive absence classification
+- ancestor-not-directory classification
 
-Remove the optional unbound cleanup behavior.
+All Linux-specific behavior must remain internal to linux-operations.ts.
 
-Rules:
+Do not add Darwin or Windows filesystem behavior.
 
-- no observed uncertainty means no cleanup attempt
-- exact matching uncertainty may be removed only after durable settlement and final lifecycle confirmation
-- changed, missing, malformed, or mismatched uncertainty is not removed
-- cleanup failure or sync uncertainty preserves settled authority through the exact settlement record
-- no operation may delete another invocation's uncertainty
+## Backend selection
 
-## Existing Record Convergence
+Capability reporting and backend selection must agree.
 
-When uncertainty or settlement already exists with exact canonical bytes:
+On Linux, the default backend must use the Linux implementation.
 
-- validate it through the strict stable record reader
-- confirm exact identity equality
-- sync the record file
-- sync the pending directory
-- sync the publication root
-- only then treat the record as durably reusable
+On an unsupported platform:
 
-A conflicting, changing, malformed, or unreadable record remains unresolved.
+- opening a proof-publication root must fail with the existing platform-unsupported classification
+- no publication directory or file mutation may occur
+- inspection, publication, and recovery must preserve their current fail-closed results
+- module loading itself must remain safe
 
-Do not pre-delete, replace, patch, or rewrite an existing record.
+Do not broaden the supported capability declaration.
 
-## Real Attached Recovery Test
+## Behavioral preservation
 
-Add a production-path test using real session ownership and startInternalAttach.
+Preserve all existing behavior for:
 
-The test must:
+- ordinary publication
+- publication reuse
+- retained mutation handling
+- committed candidate reuse
+- exclusive current creation
+- current read-back
+- durability uncertainty
+- durability settlement
+- restart recovery
+- pre-create authorization
+- root replacement
+- concurrent mutation outcomes
+- internal observation events
+- internal fault injection
+- public authority resolution
 
-1. create canonical admitted run state
-2. start with a real live child
-3. submit publish through the attached handle
-4. interrupt after uncertainty is durable and before current creation
-5. verify current is absent and recovery is required
-6. exit and verify lease removal
-7. start a fresh control-only attach
-8. verify no child is spawned
-9. submit recover publication through the same fresh handle
-10. prove authorization occurs before current creation
-11. prove current is created only after exact canonical matching
-12. prove durability settlement and final authority
-13. run status and exit
-14. verify lease removal
+Do not change artifact formats, canonical identities, reason strings, lifecycle classifications, publication ordering, or proof-authority rules unless a change is strictly required to preserve the same semantics through the new boundary.
 
-Add a mismatch variant proving canonical state change leaves current absent.
+## Tests
 
-Do not replace this test with direct store calls alone.
+Add focused tests proving:
 
-## Focused Regressions
+- platform-neutral modules contain no Linux descriptor-path implementation
+- the Linux backend satisfies the operation contract used by the store
+- root-scoped operations cannot escape the opened run root
+- final root identity failure remains fail closed
+- unsupported backend selection fails before mutation
+- anchor closure remains idempotent
+- operation injection used by current tests remains available
+- the public index does not expose the Linux backend
+- existing publication, inspection, recovery, durability, ownership, and attach tests remain green
 
-Cover:
+Use real filesystem behavior for Linux boundary tests where practical. Do not replace existing adversarial filesystem tests with mocks.
 
-- reconstructed expected mismatch before current creation
-- ownership loss before current creation
-- canonical fingerprint change before current creation
-- child absence becoming uncertain before current creation
-- settlement without current
-- conflicting settlement without current
-- cleanup attempted without observed uncertainty
-- uncertainty changing before cleanup
-- exact existing uncertainty durability convergence
-- exact existing settlement durability convergence
-- parent sync failure during exact record reuse
-- successful restart recovery after pre-current interruption
+## Implementation constraints
 
-## Documentation and Validation
+- Inspect existing symbols and callers before changing types.
+- Reuse the existing containment, path construction, inspection, durability, and fault-injection mechanisms.
+- Avoid compatibility wrappers that preserve obsolete Linux-shaped contracts.
+- Avoid parallel abstractions that express the same operation twice.
+- Keep naming specific to proof publication and filesystem capabilities.
+- Keep modules cohesive and imports directional.
+- Remove dead exports and obsolete helpers introduced by the old boundary.
+- Do not perform unrelated CLI, packaging, documentation, or application behavior changes.
 
-Update active documentation only where behavior changed.
+## Validation
 
-Run:
+Run and pass:
 
 - npm run typecheck
-- focused durability, lifecycle, application recovery, and internal attach tests
 - npm test
-- npm run benchmark:run
-- npm run benchmark:cross-domain
-- structural, dependency, writer, and documentation guards
+- npm run benchmark:proof-kernel
+- npm run benchmark:supervisor
 - git diff --check
-- forbidden-content and generated-residue scans
 
-Review the final diff and confirm:
+Inspect the final diff for:
 
-- no current commit is created before exact application authorization
-- settlement without current cannot become clean
-- cleanup is always bound to one exact observed uncertainty
-- existing durability records are resynced before reuse
-- real attached recovery proves the pre-current interruption boundary
-- no ambiguous state is deleted
-- no unrelated capability or architecture was added
+- accidental public exports
+- remaining Linux details outside linux-operations.ts
+- duplicated identity-comparison logic
+- changed reason strings
+- changed durability ordering
+- unrelated edits
 
-GOAL.md may be committed with the implementation.
+## Completion condition
+
+The work is complete when Linux publication behavior is unchanged, unsupported systems still fail closed before mutation, and store and inspection code no longer know how the opened filesystem anchor is represented.

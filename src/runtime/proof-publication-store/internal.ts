@@ -18,7 +18,13 @@ export {
   proofPublicationOperations,
   isMissingPath,
   isPlatformUnsupported,
+  isOrdinaryDirectoryEntry,
+  isRegularFileEntry,
+  sameEntryChange,
+  sameEntryIdentity,
   type ProofPublicationOperations,
+  type ProofPublicationEntrySnapshot,
+  type ProofPublicationRootOperations,
   type ProofPublicationRootAnchor,
   type BoundedDirectoryListing
 } from "./operations.js";

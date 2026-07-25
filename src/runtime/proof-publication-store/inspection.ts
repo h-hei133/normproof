@@ -23,8 +23,15 @@ import {
 import {
   isMissingPath,
   isNotDirectoryPath,
+  isOrdinaryDirectoryEntry,
+  isRegularFileEntry,
   proofPublicationOperations,
-  type ProofPublicationOperations
+  sameEntryChange,
+  type ProofPublicationRootOperations,
+  type ProofPublicationOperations,
+  ProofPublicationRootChangedError,
+  ProofPublicationRootOpenError,
+  withOpenedProofPublicationRoot
 } from "./operations.js";
 import { COMMIT_DURABILITY_UNCERTAINTY, proofPublicationPaths } from "./paths.js";
 import { COMMIT_DURABILITY_SETTLEMENT } from "./paths.js";
@@ -42,12 +49,13 @@ export type CurrentProofPublication = Readonly<{
   candidate: CanonicalProofPublicationCandidate;
 }>;
 
-function unchanged(before: Awaited<ReturnType<ProofPublicationOperations["stat"]>>, after: Awaited<ReturnType<ProofPublicationOperations["stat"]>>): boolean {
-  return before.dev === after.dev
-    && before.ino === after.ino
-    && before.size === after.size
-    && before.mtimeMs === after.mtimeMs
-    && before.ctimeMs === after.ctimeMs;
+type ProofPublicationOperationInput = ProofPublicationOperations | ProofPublicationRootOperations;
+
+function unchanged(
+  before: Awaited<ReturnType<ProofPublicationRootOperations["stat"]>>,
+  after: Awaited<ReturnType<ProofPublicationRootOperations["stat"]>>
+): boolean {
+  return sameEntryChange(before, after);
 }
 
 function decodeJson(bytes: Buffer, maximumBytes: number): unknown {
@@ -60,16 +68,16 @@ async function readStableRegularFile(
   runRoot: string,
   path: string,
   maximumBytes: number,
-  operations: ProofPublicationOperations
+  operations: ProofPublicationRootOperations
 ): Promise<Buffer> {
   await assertPhysicalPathContained(runRoot, path);
   const before = await operations.stat(path);
-  if (!before.isFile() || before.isSymbolicLink() || before.size > maximumBytes) {
+  if (!isRegularFileEntry(before) || before.byteSize > maximumBytes) {
     throw new Error("publication artifact is not a bounded regular file");
   }
   const bytes = await operations.read(path, maximumBytes);
   const after = await operations.stat(path);
-  if (!unchanged(before, after) || bytes.byteLength !== before.size) {
+  if (!unchanged(before, after) || bytes.byteLength !== before.byteSize) {
     throw new Error("publication artifact changed during inspection");
   }
   await assertPhysicalPathContained(runRoot, path);
@@ -80,7 +88,7 @@ export async function readDurabilityRecord(input: {
   runRoot: string;
   path: string;
   expectedType: CommitDurabilityRecord["type"];
-  operations: ProofPublicationOperations;
+  operations: ProofPublicationRootOperations;
 }): Promise<CommitDurabilityRecord | "missing" | "invalid"> {
   try {
     const bytes = await readStableRegularFile(
@@ -106,7 +114,7 @@ export async function readDurabilityRecord(input: {
 async function inspectCommittedDirectory(input: {
   runRoot: string;
   record: ProofPublicationCommitRecord;
-  operations: ProofPublicationOperations;
+  operations: ProofPublicationRootOperations;
 }): Promise<CanonicalProofPublicationCandidate> {
   const directory = resolveContainedRecordPath(
     input.runRoot,
@@ -140,12 +148,12 @@ async function inspectCanonicalCandidateDirectory(input: {
   runRoot: string;
   directory: string;
   publicationInputIdentity: string;
-  operations: ProofPublicationOperations;
+  operations: ProofPublicationRootOperations;
 }): Promise<CanonicalProofPublicationCandidate> {
   const directory = input.directory;
   await assertOrdinaryDirectoryPathContained(input.runRoot, directory);
   const directoryStat = await input.operations.stat(directory);
-  if (!directoryStat.isDirectory() || directoryStat.isSymbolicLink()) {
+  if (!isOrdinaryDirectoryEntry(directoryStat)) {
     throw new Error("committed publication is not an ordinary directory");
   }
   const listing = await input.operations.list(
@@ -199,7 +207,7 @@ async function inspectCanonicalCandidateDirectory(input: {
     }
   }
   const afterDirectory = await input.operations.stat(directory);
-  if (!unchanged(directoryStat, afterDirectory) || !afterDirectory.isDirectory()) {
+  if (!unchanged(directoryStat, afterDirectory) || !isOrdinaryDirectoryEntry(afterDirectory)) {
     throw new Error("committed publication changed during inspection");
   }
   return candidate;
@@ -215,7 +223,7 @@ export async function inspectPublicationInputOrphans(input: {
   publicationDirectoryRoot: string;
   publicationInputIdentity: string;
   requestedCandidateIdentity: string;
-  operations?: ProofPublicationOperations;
+  operations?: ProofPublicationRootOperations;
 }): Promise<PublicationOrphanInspection> {
   const operations = input.operations ?? proofPublicationOperations;
   let listing;
@@ -276,7 +284,7 @@ export async function hasPublicationInputConflict(input: {
   publicationDirectoryRoot: string;
   publicationInputIdentity: string;
   requestedCandidateIdentity: string;
-  operations?: ProofPublicationOperations;
+  operations?: ProofPublicationRootOperations;
 }): Promise<boolean> {
   const result = await inspectPublicationInputOrphans(input);
   if (result === "unresolved") throw new Error("publication orphan state is unresolved");
@@ -286,18 +294,18 @@ export async function hasPublicationInputConflict(input: {
 async function inspectProofPublicationAtRoot(input: {
   runRoot: string;
   runId: string;
-  operations: ProofPublicationOperations;
+  operations: ProofPublicationRootOperations;
 }): Promise<ProofPublicationInspection<CurrentProofPublication>> {
   const paths = proofPublicationPaths(input.runRoot);
   try {
     const rootStat = await input.operations.stat(input.runRoot);
-    if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
+    if (!isOrdinaryDirectoryEntry(rootStat)) {
       return deepFreeze({ status: "invalid", reason: "run_root_invalid" });
     }
     let currentBytes: Buffer;
     try {
       const currentStat = await input.operations.stat(paths.current);
-      if (!currentStat.isFile() || currentStat.isSymbolicLink()) {
+      if (!isRegularFileEntry(currentStat)) {
         throw new Error("current publication is not a regular file");
       }
       currentBytes = await readStableRegularFile(
@@ -340,12 +348,12 @@ async function inspectProofPublicationAtRoot(input: {
 
 /**
  * Public anchored inspector: open the run root before any publication read and
- * confirm the caller-visible root still matches the opened device/inode.
+ * confirm the caller-visible root still matches the opened root identity.
  */
 export async function inspectProofPublication(input: {
   runRoot: string;
   runId: string;
-  operations?: ProofPublicationOperations;
+  operations?: ProofPublicationOperationInput;
   /** When true, skip openRoot (caller already owns a verified anchor at runRoot). */
   alreadyAnchored?: boolean;
 }): Promise<ProofPublicationInspection<CurrentProofPublication>> {
@@ -354,43 +362,33 @@ export async function inspectProofPublication(input: {
     return inspectProofPublicationAtRoot({
       runRoot: input.runRoot,
       runId: input.runId,
-      operations
+      operations: operations as ProofPublicationRootOperations
     });
   }
-  let root;
   try {
-    root = await operations.openRoot(input.runRoot);
+    return await withOpenedProofPublicationRoot({
+      runRoot: input.runRoot,
+      operations: operations as ProofPublicationOperations,
+      execute: async (root) => inspectProofPublicationAtRoot({
+        runRoot: input.runRoot,
+        runId: input.runId,
+        operations: root.operations
+      })
+    });
   } catch (error) {
-    if (isMissingPath(error)) return deepFreeze({ status: "none" });
-    return deepFreeze({ status: "invalid", reason: "run_root_invalid" });
-  }
-  try {
-    const result = await inspectProofPublicationAtRoot({
-      runRoot: root.path,
-      runId: input.runId,
-      operations
-    });
-    try {
-      const currentRoot = await operations.stat(input.runRoot);
-      if (!currentRoot.isDirectory()
-          || currentRoot.isSymbolicLink()
-          || currentRoot.dev !== root.device
-          || currentRoot.ino !== root.inode) {
-        return deepFreeze({ status: "invalid", reason: "run_root_identity_changed" });
-      }
-    } catch {
+    const cause = error instanceof ProofPublicationRootOpenError ? error.original : error;
+    if (isMissingPath(cause)) return deepFreeze({ status: "none" });
+    if (error instanceof ProofPublicationRootChangedError) {
       return deepFreeze({ status: "invalid", reason: "run_root_identity_changed" });
     }
-    return result;
-  } finally {
-    await root.close().catch(() => undefined);
+    return deepFreeze({ status: "invalid", reason: "run_root_invalid" });
   }
 }
 
 export async function inspectRequestedCommittedPublication(input: {
   runRoot: string;
   record: ProofPublicationCommitRecord;
-  operations?: ProofPublicationOperations;
+  operations?: ProofPublicationRootOperations;
 }): Promise<"missing" | "valid" | "invalid"> {
   const operations = input.operations ?? proofPublicationOperations;
   const directory = join(input.runRoot, input.record.committedDirectory);
@@ -418,7 +416,7 @@ export async function inspectRetainedCommittedCandidate(input: {
   runRoot: string;
   candidateIdentity: string;
   publicationInputIdentity: string;
-  operations?: ProofPublicationOperations;
+  operations?: ProofPublicationRootOperations;
 }): Promise<CanonicalProofPublicationCandidate | "missing" | "invalid"> {
   const operations = input.operations ?? proofPublicationOperations;
   const paths = proofPublicationPaths(input.runRoot, input.candidateIdentity);
@@ -501,25 +499,14 @@ type ResidualObservation =
  * Always observes the complete retained tree under one run-root anchor before classifying,
  * including when a structurally valid current publication is present.
  */
-export async function inspectPublicationLifecycleState(input: {
+async function inspectPublicationLifecycleStateAtRoot(input: {
   runRoot: string;
   runId: string;
-  operations?: ProofPublicationOperations;
+  operations: ProofPublicationRootOperations;
 }): Promise<PublicationLifecycleState> {
-  const operations = input.operations ?? proofPublicationOperations;
-  let root;
-  try {
-    root = await operations.openRoot(input.runRoot);
-  } catch (error) {
-    if (isMissingPath(error)) return deepFreeze({ status: "clean" });
-    if (isNotDirectoryPath(error)) {
-      return deepFreeze({ status: "unresolved", reason: "run_root_ancestor_not_directory" });
-    }
-    return deepFreeze({ status: "invalid", reason: "run_root_invalid" });
-  }
-  try {
-    const current = await inspectProofPublication({
-      runRoot: root.path,
+  const operations = input.operations;
+  const current = await inspectProofPublication({
+      runRoot: input.runRoot,
       runId: input.runId,
       operations,
       alreadyAnchored: true
@@ -532,7 +519,7 @@ export async function inspectPublicationLifecycleState(input: {
       current.status === "valid"
         ? current.publication.candidate.publicationCandidateIdentity
         : null;
-    const paths = proofPublicationPaths(root.path);
+    const paths = proofPublicationPaths(input.runRoot);
     const residuals: ResidualObservation[] = [];
     let uncertainty: CommitDurabilityUncertaintyRecord | null = null;
     let settlement: CommitDurabilitySettlementRecord | null = null;
@@ -550,7 +537,7 @@ export async function inspectPublicationLifecycleState(input: {
     try {
       const pubRoot = await operations.stat(paths.root);
       publicationRootPresent = true;
-      if (!pubRoot.isDirectory() || pubRoot.isSymbolicLink()) {
+      if (!isOrdinaryDirectoryEntry(pubRoot)) {
         residuals.push({ class: "unresolved", reason: "publication_root_not_directory" });
       } else {
         try {
@@ -576,7 +563,7 @@ export async function inspectPublicationLifecycleState(input: {
                   const child = await operations.stat(
                     name === "pending" ? paths.pendingRoot : paths.committedRoot
                   );
-                  if (!child.isDirectory() || child.isSymbolicLink()) {
+                  if (!isOrdinaryDirectoryEntry(child)) {
                     residuals.push({
                       class: "unresolved",
                       reason: `${name}_root_not_directory`
@@ -615,7 +602,7 @@ export async function inspectPublicationLifecycleState(input: {
 
     if (pendingRootOrdinary) {
       const uncertaintyRead = await readDurabilityRecord({
-        runRoot: root.path,
+        runRoot: input.runRoot,
         path: paths.durabilityUncertainty,
         expectedType: "normproof.proof_publication_commit_uncertainty",
         operations
@@ -627,7 +614,7 @@ export async function inspectPublicationLifecycleState(input: {
         uncertainty = uncertaintyRead as CommitDurabilityUncertaintyRecord;
       }
       const settlementRead = await readDurabilityRecord({
-        runRoot: root.path,
+        runRoot: input.runRoot,
         path: paths.durabilitySettlement,
         expectedType: "normproof.proof_publication_commit_durability_settlement",
         operations
@@ -676,7 +663,7 @@ export async function inspectPublicationLifecycleState(input: {
 
     try {
       const mutationPresence = await operations.stat(paths.mutation);
-      if (mutationPresence.isDirectory() && !mutationPresence.isSymbolicLink()) {
+      if (isOrdinaryDirectoryEntry(mutationPresence)) {
         try {
           const listing = await operations.list(
             paths.mutation,
@@ -733,12 +720,12 @@ export async function inspectPublicationLifecycleState(input: {
           try {
             const directory = resolveContainedRecordPath(paths.pendingRoot, name);
             const dirStat = await operations.stat(directory);
-            if (!dirStat.isDirectory() || dirStat.isSymbolicLink()) {
+            if (!isOrdinaryDirectoryEntry(dirStat)) {
               residuals.push({ class: "unresolved", reason: "pending_not_directory" });
               continue;
             }
             await inspectCanonicalCandidateDirectory({
-              runRoot: root.path,
+              runRoot: input.runRoot,
               directory,
               publicationInputIdentity: "0".repeat(64),
               operations
@@ -794,12 +781,12 @@ export async function inspectPublicationLifecycleState(input: {
           try {
             const directory = resolveContainedRecordPath(paths.committedRoot, name);
             const dirStat = await operations.stat(directory);
-            if (!dirStat.isDirectory() || dirStat.isSymbolicLink()) {
+            if (!isOrdinaryDirectoryEntry(dirStat)) {
               residuals.push({ class: "unresolved", reason: "committed_not_directory" });
               continue;
             }
             await inspectCanonicalCandidateDirectory({
-              runRoot: root.path,
+              runRoot: input.runRoot,
               directory,
               publicationInputIdentity: "0".repeat(64),
               operations
@@ -833,19 +820,6 @@ export async function inspectPublicationLifecycleState(input: {
       } else if (!isMissingPath(error)) {
         residuals.push({ class: "unresolved", reason: "committed_root_unreadable" });
       }
-    }
-
-    // Final root identity after current + residual observation.
-    try {
-      const finalRoot = await operations.stat(input.runRoot);
-      if (!finalRoot.isDirectory()
-          || finalRoot.isSymbolicLink()
-          || finalRoot.dev !== root.device
-          || finalRoot.ino !== root.inode) {
-        return deepFreeze({ status: "invalid", reason: "run_root_identity_changed" });
-      }
-    } catch {
-      return deepFreeze({ status: "invalid", reason: "run_root_identity_changed" });
     }
 
     const durability = durabilityClassification === undefined
@@ -930,8 +904,42 @@ export async function inspectPublicationLifecycleState(input: {
         ...(durability !== undefined ? { durability } : {})
       });
     }
-    return deepFreeze({ status: "clean", durability: { classification: "none" } });
-  } finally {
-    await root.close().catch(() => undefined);
+  return deepFreeze({ status: "clean", durability: { classification: "none" } });
+}
+
+export async function inspectPublicationLifecycleState(input: {
+  runRoot: string;
+  runId: string;
+  operations?: ProofPublicationOperationInput;
+  alreadyAnchored?: boolean;
+}): Promise<PublicationLifecycleState> {
+  const operations = input.operations ?? proofPublicationOperations;
+  if (input.alreadyAnchored) {
+    return inspectPublicationLifecycleStateAtRoot({
+      runRoot: input.runRoot,
+      runId: input.runId,
+      operations: operations as ProofPublicationRootOperations
+    });
+  }
+  try {
+    return await withOpenedProofPublicationRoot({
+      runRoot: input.runRoot,
+      operations: operations as ProofPublicationOperations,
+      execute: async (root) => inspectPublicationLifecycleStateAtRoot({
+        runRoot: input.runRoot,
+        runId: input.runId,
+        operations: root.operations
+      })
+    });
+  } catch (error) {
+    const cause = error instanceof ProofPublicationRootOpenError ? error.original : error;
+    if (isMissingPath(cause)) return deepFreeze({ status: "clean" });
+    if (isNotDirectoryPath(cause)) {
+      return deepFreeze({ status: "unresolved", reason: "run_root_ancestor_not_directory" });
+    }
+    if (error instanceof ProofPublicationRootChangedError) {
+      return deepFreeze({ status: "invalid", reason: "run_root_identity_changed" });
+    }
+    return deepFreeze({ status: "invalid", reason: "run_root_invalid" });
   }
 }

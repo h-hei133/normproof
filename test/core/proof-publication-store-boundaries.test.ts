@@ -10,7 +10,8 @@ const storeFiles = [
   "src/runtime/proof-publication-store/production.ts",
   "src/runtime/proof-publication-store/index.ts",
   "src/runtime/proof-publication-store/internal.ts",
-  "src/runtime/proof-publication-store/platform.ts"
+  "src/runtime/proof-publication-store/platform.ts",
+  "src/runtime/proof-publication-store/linux-operations.ts"
 ];
 
 describe("proof publication store boundaries", () => {
@@ -66,12 +67,15 @@ describe("proof publication store boundaries", () => {
   });
 
   it("uses no-replace committed materialization and platform capability", async () => {
-    const [store, operations, platform] = await Promise.all([
+    const [store, operations, platform, linuxOperations] = await Promise.all([
       readFile(storeFiles[0]!, "utf8"),
       readFile(storeFiles[2]!, "utf8"),
-      readFile(storeFiles[8]!, "utf8")
+      readFile(storeFiles[8]!, "utf8"),
+      readFile(storeFiles[9]!, "utf8")
     ]);
-    expect(operations).toContain("promoteDirectoryNoReplace");
+    expect(operations).toContain("ProofPublicationRootOperations");
+    expect(operations).not.toContain("node:fs");
+    expect(linuxOperations).toContain("promoteDirectoryNoReplace");
     expect(store).toContain("promoteDirectoryNoReplace");
     expect(store).toContain("detectProofPublicationPlatformCapability");
     expect(platform).toContain("platform_capability_unsupported");
@@ -88,17 +92,18 @@ describe("proof publication store boundaries", () => {
   });
 
   it("stages commit create separately from write and uses no-replace leaf placement", async () => {
-    const [store, operations] = await Promise.all([
+    const [store, operations, linuxOperations] = await Promise.all([
       readFile(storeFiles[0]!, "utf8"),
-      readFile(storeFiles[2]!, "utf8")
+      readFile(storeFiles[2]!, "utf8"),
+      readFile(storeFiles[9]!, "utf8")
     ]);
     expect(operations).toContain("createExclusiveFile");
     expect(operations).toContain("writeExact");
     expect(store).toContain("commit_write_unconfirmed");
     expect(store).toContain("commit_file_sync_unconfirmed");
     expect(store).toContain("commit_close_unconfirmed");
-    expect(operations).toContain("promoteDirectoryNoReplace");
-    expect(operations).toContain("writeExclusive(destination, name, bytes)");
+    expect(linuxOperations).toContain("promoteDirectoryNoReplace");
+    expect(linuxOperations).toContain("operations.writeExclusive(destination, name, bytes)");
     expect(operations).not.toContain("moveDirectory");
     expect(operations).not.toContain("acquireMutationDirectory");
     expect(store).toContain("writeCommitUncertaintyResidual");
