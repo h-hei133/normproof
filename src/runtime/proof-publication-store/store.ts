@@ -42,7 +42,6 @@ import {
 } from "./operations.js";
 import {
   decorateProofPublicationOperations,
-  detectProofPublicationPlatformCapability,
   proofPublicationOperations,
   withOpenedProofPublicationRoot
 } from "./platform.js";
@@ -1825,10 +1824,6 @@ export async function confirmDurableCurrentPublication(input: {
 export async function publishProofPublication(
   input: PublishProofPublicationInput
 ): Promise<ProofPublicationStoreResult> {
-  const capability = detectProofPublicationPlatformCapability();
-  if (!capability.supported) {
-    return notPublished(capability.reason ?? "platform_capability_unsupported");
-  }
   const operations = decorateProofPublicationOperations(
     input.operations ?? proofPublicationOperations,
     (rootOperations) => observedRootOperations(input.runInputs.runId, rootOperations)

@@ -278,19 +278,6 @@ export async function inspectPublicationInputOrphans(input: {
   return conflict ? "conflict" : "none";
 }
 
-/** @deprecated use inspectPublicationInputOrphans */
-export async function hasPublicationInputConflict(input: {
-  runRoot: string;
-  publicationDirectoryRoot: string;
-  publicationInputIdentity: string;
-  requestedCandidateIdentity: string;
-  operations: ProofPublicationRootOperations;
-}): Promise<boolean> {
-  const result = await inspectPublicationInputOrphans(input);
-  if (result === "unresolved") throw new Error("publication orphan state is unresolved");
-  return result === "conflict";
-}
-
 export async function inspectProofPublicationAtOpenedRoot(input: {
   runRoot: string;
   runId: string;

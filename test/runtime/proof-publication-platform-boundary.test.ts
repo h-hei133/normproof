@@ -215,6 +215,38 @@ describe("proof publication platform boundary", () => {
     expect(seen).toEqual([root]);
   });
 
+  it("preserves prototype-backed anchor lifecycle methods when decorating", async () => {
+    const root = await mkdtemp(join(tmpdir(), "np-platform-prototype-anchor-"));
+    let closed = false;
+    const backend = {
+      openRoot: async (path: string) => {
+        const anchor = await proofPublicationOperations.openRoot(path);
+        return new class {
+          readonly operations = anchor.operations;
+
+          confirmRoot(target: string): Promise<boolean> {
+            return anchor.confirmRoot(target);
+          }
+
+          async close(): Promise<void> {
+            closed = true;
+            await anchor.close();
+          }
+        }();
+      }
+    };
+    const decorated = decorateProofPublicationOperations(backend, (operations) => operations);
+
+    await withOpenedProofPublicationRoot({
+      runRoot: root,
+      operations: decorated,
+      execute: async ({ operations }) => {
+        await operations.stat(root);
+      }
+    });
+    expect(closed).toBe(true);
+  });
+
   it("keeps delegated overrides on the opened root after path replacement", async () => {
     const root = await mkdtemp(join(tmpdir(), "np-platform-replacement-"));
     const openedRoot = `${root}-opened`;
@@ -248,6 +280,11 @@ describe("proof publication platform boundary", () => {
   it("does not expose the Linux backend from the public index", async () => {
     const publicSurface = await import("../../src/runtime/proof-publication-store/index.js");
     expect(publicSurface).not.toHaveProperty("linuxProofPublicationOperations");
+  });
+
+  it("does not retain the obsolete publication-input conflict facade", async () => {
+    const internalSurface = await import("../../src/runtime/proof-publication-store/internal.js");
+    expect(internalSurface).not.toHaveProperty("hasPublicationInputConflict");
   });
 
   it("selects a fail-closed backend before unsupported mutation", async () => {

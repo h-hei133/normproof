@@ -79,7 +79,8 @@ describe("proof publication store boundaries", () => {
     expect(operations).not.toContain("node:fs");
     expect(linuxOperations).toContain("promoteDirectoryNoReplace");
     expect(store).toContain("promoteDirectoryNoReplace");
-    expect(store).toContain("detectProofPublicationPlatformCapability");
+    expect(store).not.toContain("detectProofPublicationPlatformCapability");
+    expect(platform).toContain("detectProofPublicationPlatformCapability");
     expect(platform).toContain("platform_capability_unsupported");
     expect(store).toContain("inspectPublicationInputOrphans");
   });

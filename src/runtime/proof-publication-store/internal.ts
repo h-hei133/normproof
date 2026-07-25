@@ -11,7 +11,6 @@ export {
   inspectPublicationInputOrphans,
   inspectRequestedCommittedPublication,
   inspectRetainedCommittedCandidate,
-  hasPublicationInputConflict,
   type CurrentProofPublication,
   type PublicationLifecycleState,
   type PublicationOrphanInspection

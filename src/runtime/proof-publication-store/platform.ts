@@ -63,8 +63,9 @@ export function decorateProofPublicationOperations(
       const root = await operations.openRoot(path);
       try {
         return Object.freeze({
-          ...root,
-          operations: Object.freeze(decorate(root.operations))
+          operations: Object.freeze(decorate(root.operations)),
+          confirmRoot: (target: string) => root.confirmRoot(target),
+          close: () => root.close()
         });
       } catch (error) {
         await root.close().catch(() => undefined);

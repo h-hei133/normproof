@@ -1778,27 +1778,49 @@ it("orders retained sync, post-sync inspection, authorization, and current creat
 
   it("returns platform_capability_unsupported before mutation when unsupported", async () => {
     const runRoot = await mkdtemp(join(tmpdir(), "np-proof-platform-"));
-    const platform = await import("../../src/runtime/proof-publication-store/platform.js");
-    const spy = vi.spyOn(platform, "detectProofPublicationPlatformCapability").mockReturnValue({
-      supported: false,
-      reason: "platform_capability_unsupported",
-      anchoredRootAccess: false,
-      noFollowChildAccess: false,
-      noReplaceCommittedMaterialization: false,
-      fileSync: false,
-      directorySync: false,
-      stableIdentityConfirmation: false
+    const unsupportedBackend = {
+      openRoot: async () => {
+        throw Object.assign(new Error("platform unsupported"), { code: "PLATFORM_UNSUPPORTED" });
+      }
+    };
+    await expect(publishProofPublication({
+      runRoot,
+      ...candidateInput(),
+      operations: unsupportedBackend
+    })).resolves.toMatchObject({
+      status: "not_published",
+      reason: "platform_capability_unsupported"
     });
-    try {
-      await expect(publishProofPublication({ runRoot, ...candidateInput() }))
-        .resolves.toMatchObject({
-          status: "not_published",
-          reason: "platform_capability_unsupported"
+    expect(await readdir(runRoot)).toEqual([]);
+  });
+
+  it("publishes through an explicit backend anchor", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-explicit-backend-"));
+    const opened: string[] = [];
+    const inspected: string[] = [];
+    const backend = {
+      openRoot: async (path: string) => {
+        opened.push(path);
+        const anchor = await proofPublicationOperations.openRoot(path);
+        return Object.freeze({
+          ...anchor,
+          operations: Object.freeze({
+            ...anchor.operations,
+            stat: async (target: string) => {
+              inspected.push(target);
+              return anchor.operations.stat(target);
+            }
+          })
         });
-      expect(await readdir(runRoot)).toEqual([]);
-    } finally {
-      spy.mockRestore();
-    }
+      }
+    };
+    await expect(publishProofPublication({
+      runRoot,
+      ...candidateInput(),
+      operations: backend
+    })).resolves.toMatchObject({ status: "published" });
+    expect(opened).toEqual([runRoot]);
+    expect(inspected.length).toBeGreaterThan(0);
   });
 
   it("classifies malformed, unreadable, and changing orphans as unresolved", async () => {
