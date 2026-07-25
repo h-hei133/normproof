@@ -161,8 +161,8 @@ Run and pass:
 
 - npm run typecheck
 - npm test
-- npm run benchmark:proof-kernel
-- npm run benchmark:supervisor
+- npm run benchmark:run
+- npm run benchmark:cross-domain
 - git diff --check
 
 Inspect the final diff for:

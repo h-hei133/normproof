@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readdir } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { SIDECAR_ARTIFACT_PATHS } from "../src/contracts/sidecar/sidecar-contracts.js";
 import { SIDECAR_RESULT_ARTIFACT_PATHS } from "../src/contracts/sidecar/sidecar-result-contracts.js";
@@ -52,6 +52,18 @@ describe("current source layout", () => {
     expect(directories.filter((directory) => !REQUIRED_TEST_BENCHMARK_DIRS.includes(directory) && !OPTIONAL_BENCHMARK_OUTPUT_DIRS.has(directory))).toEqual([]);
     expect((await readdir("test/benchmark", { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()).toEqual(["report.md", "summary.json"]);
     expect((await readdir("test/benchmark/cross-domain", { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()).toEqual(["benchmark-metrics.json", "report.md", "summary.json"]);
+  });
+
+  it("keeps GOAL validation commands backed by package scripts", async () => {
+    const [goal, packageText] = await Promise.all([
+      readFile("GOAL.md", "utf8"),
+      readFile("package.json", "utf8")
+    ]);
+    const packageJson = JSON.parse(packageText) as { scripts: Record<string, string> };
+    const goalCommands = [...goal.matchAll(/^- npm run ([^\s]+)/gm)].map((match) => match[1]);
+
+    expect(goalCommands.length).toBeGreaterThan(0);
+    for (const command of goalCommands) expect(packageJson.scripts[command], command).toBeDefined();
   });
 
   it("keeps flat source directories within explicit limits", async () => {
