@@ -5,7 +5,9 @@
  */
 export {
   inspectProofPublication,
+  inspectProofPublicationWithBackend,
   inspectPublicationLifecycleState,
+  inspectPublicationLifecycleStateWithBackend,
   inspectPublicationInputOrphans,
   inspectRequestedCommittedPublication,
   inspectRetainedCommittedCandidate,
@@ -15,7 +17,6 @@ export {
   type PublicationOrphanInspection
 } from "./inspection.js";
 export {
-  proofPublicationOperations,
   isMissingPath,
   isPlatformUnsupported,
   isOrdinaryDirectoryEntry,

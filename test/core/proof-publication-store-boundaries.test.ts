@@ -50,6 +50,7 @@ describe("proof publication store boundaries", () => {
   it("seals production facade away from raw writers and injection", async () => {
     const facade = await readFile(storeFiles[6]!, "utf8");
     const internal = await readFile(storeFiles[7]!, "utf8");
+    const platform = await readFile(storeFiles[8]!, "utf8");
     expect(facade).not.toContain("publishSealedProofPublication");
     expect(facade).not.toContain("sealCapturedPublicationInputs");
     expect(facade).toContain("inspectProofPublication");
@@ -61,7 +62,8 @@ describe("proof publication store boundaries", () => {
     expect(facade).not.toMatch(/from "\.\/operations/);
     expect(facade).not.toContain("alreadyAnchored");
     expect(facade).not.toContain("SealedProofPublicationInput");
-    expect(internal).toContain("proofPublicationOperations");
+    expect(internal).toContain('export * from "./platform.js"');
+    expect(platform).toContain("export const proofPublicationOperations");
     expect(internal).toContain("publishProofPublication");
     expect(internal).toContain("sealCapturedPublicationInputs");
   });

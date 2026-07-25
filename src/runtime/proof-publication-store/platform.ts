@@ -1,5 +1,11 @@
 import { linuxProofPublicationOperations } from "./linux-operations.js";
-import type { ProofPublicationOperations } from "./operations.js";
+import {
+  ProofPublicationRootChangedError,
+  ProofPublicationRootOpenError,
+  type ProofPublicationOperations,
+  type ProofPublicationRootAnchor,
+  type ProofPublicationRootOperations
+} from "./operations.js";
 
 /** Narrow proof-publication filesystem capability probe. */
 export type ProofPublicationPlatformCapability = Readonly<{
@@ -34,18 +40,7 @@ function unsupported(): never {
 }
 
 const unsupportedOperations: ProofPublicationOperations = Object.freeze({
-  openRoot: async () => unsupported(),
-  stat: async () => unsupported(),
-  makeDirectory: async () => unsupported(),
-  list: async () => unsupported(),
-  read: async () => unsupported(),
-  createExclusiveFile: async () => unsupported(),
-  writeExclusive: async () => unsupported(),
-  writeExclusiveSynced: async () => unsupported(),
-  promoteDirectoryNoReplace: async () => unsupported(),
-  removeLeaf: async () => unsupported(),
-  syncDirectory: async () => unsupported(),
-  syncFile: async () => unsupported()
+  openRoot: async () => unsupported()
 });
 
 export function selectProofPublicationOperations(
@@ -54,4 +49,61 @@ export function selectProofPublicationOperations(
   return capability.supported
     ? linuxProofPublicationOperations
     : unsupportedOperations;
+}
+
+export const proofPublicationOperations: ProofPublicationOperations =
+  selectProofPublicationOperations();
+
+export function decorateProofPublicationOperations(
+  operations: ProofPublicationOperations,
+  decorate: (operations: ProofPublicationRootOperations) => ProofPublicationRootOperations
+): ProofPublicationOperations {
+  return Object.freeze({
+    openRoot: async (path: string): Promise<ProofPublicationRootAnchor> => {
+      const root = await operations.openRoot(path);
+      try {
+        return Object.freeze({
+          ...root,
+          operations: Object.freeze(decorate(root.operations))
+        });
+      } catch (error) {
+        await root.close().catch(() => undefined);
+        throw error;
+      }
+    }
+  });
+}
+
+/** Open a root, run work through its scoped operations, confirm identity, then close. */
+export async function withOpenedProofPublicationRoot<T>(input: {
+  runRoot: string;
+  operations: ProofPublicationOperations;
+  execute: (root: ProofPublicationRootAnchor) => Promise<T>;
+}): Promise<T> {
+  let root: ProofPublicationRootAnchor;
+  try {
+    root = await input.operations.openRoot(input.runRoot);
+  } catch (error) {
+    throw new ProofPublicationRootOpenError(error);
+  }
+
+  let outcome: Readonly<{ status: "completed"; value: T }>
+    | Readonly<{ status: "failed"; error: unknown }>;
+  try {
+    outcome = { status: "completed", value: await input.execute(root) };
+  } catch (error) {
+    outcome = { status: "failed", error };
+  }
+
+  let confirmed = false;
+  try {
+    confirmed = await root.confirmRoot(input.runRoot);
+  } catch {
+    confirmed = false;
+  }
+  await root.close().catch(() => undefined);
+
+  if (!confirmed) throw new ProofPublicationRootChangedError();
+  if (outcome.status === "failed") throw outcome.error;
+  return outcome.value;
 }

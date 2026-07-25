@@ -1,14 +1,19 @@
 import { mkdtemp, mkdir, readFile, readdir, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import {
-  proofPublicationOperations,
   sameEntryChange,
-  sameEntryIdentity,
-  withOpenedProofPublicationRoot
+  sameEntryIdentity
 } from "../../src/runtime/proof-publication-store/operations.js";
+import {
+  decorateProofPublicationOperations,
+  proofPublicationOperations,
+  withOpenedProofPublicationRoot
+} from "../../src/runtime/proof-publication-store/platform.js";
 import { linuxProofPublicationOperations } from "../../src/runtime/proof-publication-store/linux-operations.js";
+import { inspectPublicationLifecycleState } from "../../src/runtime/proof-publication-store/inspection.js";
+import { inspectProofPublication } from "../../src/runtime/proof-publication-store/inspection.js";
 
 describe("proof publication platform boundary", () => {
   it("keeps platform-neutral operations free of Linux filesystem details", async () => {
@@ -19,6 +24,57 @@ describe("proof publication platform boundary", () => {
     expect(source).not.toMatch(/node:fs(?:\/promises)?/u);
     expect(source).not.toContain("/proc/self/fd");
     expect(source).not.toMatch(/\b(?:dev|ino|openat|O_NOFOLLOW|O_DIRECTORY)\b/u);
+  });
+
+  it("keeps platform dependencies one-way", async () => {
+    const [operationsSource, platformSource, linuxSource] = await Promise.all([
+      readFile(
+        new URL("../../src/runtime/proof-publication-store/operations.ts", import.meta.url),
+        "utf8"
+      ),
+      readFile(
+        new URL("../../src/runtime/proof-publication-store/platform.ts", import.meta.url),
+        "utf8"
+      ),
+      readFile(
+        new URL("../../src/runtime/proof-publication-store/linux-operations.ts", import.meta.url),
+        "utf8"
+      )
+    ]);
+    expect(operationsSource).not.toContain("./platform.js");
+    expect(operationsSource).not.toContain("./linux-operations.js");
+    expect(linuxSource).not.toContain("./platform.js");
+    expect(platformSource).toContain("./operations.js");
+    expect(platformSource).toContain("./linux-operations.js");
+  });
+
+  it("keeps public lifecycle inspection anchored and non-injectable", async () => {
+    expectTypeOf(inspectProofPublication).parameter(0).toEqualTypeOf<{
+      runRoot: string;
+      runId: string;
+    }>();
+    expectTypeOf(inspectPublicationLifecycleState).parameter(0).toEqualTypeOf<{
+      runRoot: string;
+      runId: string;
+    }>();
+    const root = await mkdtemp(join(tmpdir(), "np-platform-public-inspection-"));
+    let injected = false;
+    const inputWithExtraProperties = {
+      runRoot: root,
+      runId: "public-inspection",
+      alreadyAnchored: true,
+      operations: {
+        ...proofPublicationOperations,
+        stat: async () => {
+          injected = true;
+          throw new Error("public inspection accepted injected operations");
+        }
+      }
+    };
+
+    await expect(inspectPublicationLifecycleState(inputWithExtraProperties))
+      .resolves.toMatchObject({ status: "clean" });
+    expect(injected).toBe(false);
   });
 
   it("selects the Linux backend and exposes semantic entry snapshots", async () => {
@@ -89,13 +145,16 @@ describe("proof publication platform boundary", () => {
   it("keeps injected operation overrides available through scoped work", async () => {
     const root = await mkdtemp(join(tmpdir(), "np-platform-injection-"));
     const seen: string[] = [];
-    const operations = {
-      ...proofPublicationOperations,
-      stat: async (path: string) => {
-        seen.push(path);
-        return proofPublicationOperations.stat(path);
-      }
-    };
+    const operations = decorateProofPublicationOperations(
+      proofPublicationOperations,
+      (rootOperations) => ({
+        ...rootOperations,
+        stat: async (path: string) => {
+          seen.push(path);
+          return rootOperations.stat(path);
+        }
+      })
+    );
     await withOpenedProofPublicationRoot({
       runRoot: root,
       operations,
@@ -110,11 +169,14 @@ describe("proof publication platform boundary", () => {
     const root = await mkdtemp(join(tmpdir(), "np-platform-injection-containment-"));
     const outside = await mkdtemp(join(tmpdir(), "np-platform-injection-outside-"));
     const outsideTarget = join(outside, "created");
-    const operations = {
-      ...proofPublicationOperations,
-      makeDirectory: async (path: string, recursive: boolean) =>
-        proofPublicationOperations.makeDirectory(path, recursive)
-    };
+    const operations = decorateProofPublicationOperations(
+      proofPublicationOperations,
+      (rootOperations) => ({
+        ...rootOperations,
+        makeDirectory: async (path: string, recursive: boolean) =>
+          rootOperations.makeDirectory(path, recursive)
+      })
+    );
 
     await expect(withOpenedProofPublicationRoot({
       runRoot: root,
@@ -122,6 +184,65 @@ describe("proof publication platform boundary", () => {
       execute: async ({ operations: scoped }) => scoped.makeDirectory(outsideTarget, false)
     })).rejects.toThrow("publication operation path escapes opened root");
     expect(await readdir(outside)).toEqual([]);
+  });
+
+  it("uses only a custom backend anchor operations for scoped I/O", async () => {
+    const root = await mkdtemp(join(tmpdir(), "np-platform-custom-backend-"));
+    const seen: string[] = [];
+    const backend = {
+      openRoot: async (path: string) => {
+        const anchor = await proofPublicationOperations.openRoot(path);
+        return Object.freeze({
+          ...anchor,
+          operations: Object.freeze({
+            ...anchor.operations,
+            stat: async (target: string) => {
+              seen.push(target);
+              return anchor.operations.stat(target);
+            }
+          })
+        });
+      }
+    };
+
+    await withOpenedProofPublicationRoot({
+      runRoot: root,
+      operations: backend,
+      execute: async ({ operations }) => {
+        await operations.stat(root);
+      }
+    });
+    expect(seen).toEqual([root]);
+  });
+
+  it("keeps delegated overrides on the opened root after path replacement", async () => {
+    const root = await mkdtemp(join(tmpdir(), "np-platform-replacement-"));
+    const openedRoot = `${root}-opened`;
+    const backend = {
+      openRoot: async (path: string) => {
+        const anchor = await proofPublicationOperations.openRoot(path);
+        return Object.freeze({
+          ...anchor,
+          operations: Object.freeze({
+            ...anchor.operations,
+            makeDirectory: async (target: string, recursive: boolean) =>
+              anchor.operations.makeDirectory(target, recursive)
+          })
+        });
+      }
+    };
+
+    await expect(withOpenedProofPublicationRoot({
+      runRoot: root,
+      operations: backend,
+      execute: async ({ operations }) => {
+        await rename(root, openedRoot);
+        await mkdir(root);
+        await operations.makeDirectory(join(root, "anchored-child"), false);
+      }
+    })).rejects.toMatchObject({ code: "PROOF_PUBLICATION_ROOT_CHANGED" });
+    expect(await readdir(root)).toEqual([]);
+    expect(await readdir(openedRoot)).toEqual(["anchored-child"]);
   });
 
   it("does not expose the Linux backend from the public index", async () => {
@@ -132,7 +253,7 @@ describe("proof publication platform boundary", () => {
   it("selects a fail-closed backend before unsupported mutation", async () => {
     const root = await mkdtemp(join(tmpdir(), "np-platform-unsupported-"));
     const platform = await import("../../src/runtime/proof-publication-store/platform.js");
-    const spy = vi.spyOn(platform, "detectProofPublicationPlatformCapability").mockReturnValue({
+    await expect(platform.selectProofPublicationOperations({
       supported: false,
       reason: "platform_capability_unsupported",
       anchoredRootAccess: false,
@@ -141,22 +262,8 @@ describe("proof publication platform boundary", () => {
       fileSync: false,
       directorySync: false,
       stableIdentityConfirmation: false
-    });
-    try {
-      await expect(platform.selectProofPublicationOperations({
-        supported: false,
-        reason: "platform_capability_unsupported",
-        anchoredRootAccess: false,
-        noFollowChildAccess: false,
-        noReplaceCommittedMaterialization: false,
-        fileSync: false,
-        directorySync: false,
-        stableIdentityConfirmation: false
-      }).openRoot(root))
-        .rejects.toMatchObject({ code: "PLATFORM_UNSUPPORTED" });
-      expect(await readdir(root)).toEqual([]);
-    } finally {
-      spy.mockRestore();
-    }
+    }).openRoot(root))
+      .rejects.toMatchObject({ code: "PLATFORM_UNSUPPORTED" });
+    expect(await readdir(root)).toEqual([]);
   });
 });

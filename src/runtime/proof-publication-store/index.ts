@@ -5,6 +5,7 @@
  * Application publication is owned by the Supervisor proof-publication adapter.
  */
 export {
+  inspectProofPublication,
   inspectPublicationLifecycleState,
   type CurrentProofPublication,
   type PublicationLifecycleState
@@ -23,17 +24,3 @@ export {
   detectProofPublicationPlatformCapability,
   type ProofPublicationPlatformCapability
 } from "./platform.js";
-
-import {
-  inspectProofPublication as inspectProofPublicationAnchored
-} from "./inspection.js";
-import type { CurrentProofPublication } from "./inspection.js";
-import type { ProofPublicationInspection } from "../../contracts/proof-publication-store/index.js";
-
-/** Public inspector always anchors the run root; unanchored bypass is not exposed. */
-export async function inspectProofPublication(input: {
-  runRoot: string;
-  runId: string;
-}): Promise<ProofPublicationInspection<CurrentProofPublication>> {
-  return inspectProofPublicationAnchored(input);
-}

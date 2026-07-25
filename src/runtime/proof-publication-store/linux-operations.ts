@@ -384,10 +384,7 @@ async function createRootAnchor(
   });
 }
 
-const rootOperations = createOperations(openOrdinaryDirectory);
-
 export const linuxProofPublicationOperations: ProofPublicationOperations = Object.freeze({
-  ...rootOperations,
   openRoot: async (path: string): Promise<ProofPublicationRootAnchor> => {
     const rootHandle = await openOrdinaryDirectory(path);
     try {

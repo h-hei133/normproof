@@ -25,14 +25,16 @@ import {
   isNotDirectoryPath,
   isOrdinaryDirectoryEntry,
   isRegularFileEntry,
-  proofPublicationOperations,
   sameEntryChange,
-  type ProofPublicationRootOperations,
   type ProofPublicationOperations,
+  type ProofPublicationRootOperations,
   ProofPublicationRootChangedError,
-  ProofPublicationRootOpenError,
-  withOpenedProofPublicationRoot
+  ProofPublicationRootOpenError
 } from "./operations.js";
+import {
+  proofPublicationOperations,
+  withOpenedProofPublicationRoot
+} from "./platform.js";
 import { COMMIT_DURABILITY_UNCERTAINTY, proofPublicationPaths } from "./paths.js";
 import { COMMIT_DURABILITY_SETTLEMENT } from "./paths.js";
 import {
@@ -48,8 +50,6 @@ export type CurrentProofPublication = Readonly<{
   commitRecordBytes: string;
   candidate: CanonicalProofPublicationCandidate;
 }>;
-
-type ProofPublicationOperationInput = ProofPublicationOperations | ProofPublicationRootOperations;
 
 function unchanged(
   before: Awaited<ReturnType<ProofPublicationRootOperations["stat"]>>,
@@ -223,9 +223,9 @@ export async function inspectPublicationInputOrphans(input: {
   publicationDirectoryRoot: string;
   publicationInputIdentity: string;
   requestedCandidateIdentity: string;
-  operations?: ProofPublicationRootOperations;
+  operations: ProofPublicationRootOperations;
 }): Promise<PublicationOrphanInspection> {
-  const operations = input.operations ?? proofPublicationOperations;
+  const operations = input.operations;
   let listing;
   try {
     listing = await operations.list(
@@ -284,14 +284,14 @@ export async function hasPublicationInputConflict(input: {
   publicationDirectoryRoot: string;
   publicationInputIdentity: string;
   requestedCandidateIdentity: string;
-  operations?: ProofPublicationRootOperations;
+  operations: ProofPublicationRootOperations;
 }): Promise<boolean> {
   const result = await inspectPublicationInputOrphans(input);
   if (result === "unresolved") throw new Error("publication orphan state is unresolved");
   return result === "conflict";
 }
 
-async function inspectProofPublicationAtRoot(input: {
+export async function inspectProofPublicationAtOpenedRoot(input: {
   runRoot: string;
   runId: string;
   operations: ProofPublicationRootOperations;
@@ -350,26 +350,16 @@ async function inspectProofPublicationAtRoot(input: {
  * Public anchored inspector: open the run root before any publication read and
  * confirm the caller-visible root still matches the opened root identity.
  */
-export async function inspectProofPublication(input: {
+export async function inspectProofPublicationWithBackend(input: {
   runRoot: string;
   runId: string;
-  operations?: ProofPublicationOperationInput;
-  /** When true, skip openRoot (caller already owns a verified anchor at runRoot). */
-  alreadyAnchored?: boolean;
+  operations: ProofPublicationOperations;
 }): Promise<ProofPublicationInspection<CurrentProofPublication>> {
-  const operations = input.operations ?? proofPublicationOperations;
-  if (input.alreadyAnchored) {
-    return inspectProofPublicationAtRoot({
-      runRoot: input.runRoot,
-      runId: input.runId,
-      operations: operations as ProofPublicationRootOperations
-    });
-  }
   try {
     return await withOpenedProofPublicationRoot({
       runRoot: input.runRoot,
-      operations: operations as ProofPublicationOperations,
-      execute: async (root) => inspectProofPublicationAtRoot({
+      operations: input.operations,
+      execute: async (root) => inspectProofPublicationAtOpenedRoot({
         runRoot: input.runRoot,
         runId: input.runId,
         operations: root.operations
@@ -385,12 +375,19 @@ export async function inspectProofPublication(input: {
   }
 }
 
+export async function inspectProofPublication(input: {
+  runRoot: string;
+  runId: string;
+}): Promise<ProofPublicationInspection<CurrentProofPublication>> {
+  return inspectProofPublicationWithBackend({ ...input, operations: proofPublicationOperations });
+}
+
 export async function inspectRequestedCommittedPublication(input: {
   runRoot: string;
   record: ProofPublicationCommitRecord;
-  operations?: ProofPublicationRootOperations;
+  operations: ProofPublicationRootOperations;
 }): Promise<"missing" | "valid" | "invalid"> {
-  const operations = input.operations ?? proofPublicationOperations;
+  const operations = input.operations;
   const directory = join(input.runRoot, input.record.committedDirectory);
   try {
     await operations.stat(directory);
@@ -416,9 +413,9 @@ export async function inspectRetainedCommittedCandidate(input: {
   runRoot: string;
   candidateIdentity: string;
   publicationInputIdentity: string;
-  operations?: ProofPublicationRootOperations;
+  operations: ProofPublicationRootOperations;
 }): Promise<CanonicalProofPublicationCandidate | "missing" | "invalid"> {
-  const operations = input.operations ?? proofPublicationOperations;
+  const operations = input.operations;
   const paths = proofPublicationPaths(input.runRoot, input.candidateIdentity);
   if (paths.committed === undefined) return "invalid";
   try {
@@ -499,18 +496,17 @@ type ResidualObservation =
  * Always observes the complete retained tree under one run-root anchor before classifying,
  * including when a structurally valid current publication is present.
  */
-async function inspectPublicationLifecycleStateAtRoot(input: {
+export async function inspectPublicationLifecycleStateAtOpenedRoot(input: {
   runRoot: string;
   runId: string;
   operations: ProofPublicationRootOperations;
 }): Promise<PublicationLifecycleState> {
   const operations = input.operations;
-  const current = await inspectProofPublication({
-      runRoot: input.runRoot,
-      runId: input.runId,
-      operations,
-      alreadyAnchored: true
-    });
+  const current = await inspectProofPublicationAtOpenedRoot({
+    runRoot: input.runRoot,
+    runId: input.runId,
+    operations
+  });
 
     // Always collect residual observations under the same anchor before classifying.
     // When current is valid, exclude only that publication's committed candidate directory
@@ -907,25 +903,16 @@ async function inspectPublicationLifecycleStateAtRoot(input: {
   return deepFreeze({ status: "clean", durability: { classification: "none" } });
 }
 
-export async function inspectPublicationLifecycleState(input: {
+export async function inspectPublicationLifecycleStateWithBackend(input: {
   runRoot: string;
   runId: string;
-  operations?: ProofPublicationOperationInput;
-  alreadyAnchored?: boolean;
+  operations: ProofPublicationOperations;
 }): Promise<PublicationLifecycleState> {
-  const operations = input.operations ?? proofPublicationOperations;
-  if (input.alreadyAnchored) {
-    return inspectPublicationLifecycleStateAtRoot({
-      runRoot: input.runRoot,
-      runId: input.runId,
-      operations: operations as ProofPublicationRootOperations
-    });
-  }
   try {
     return await withOpenedProofPublicationRoot({
       runRoot: input.runRoot,
-      operations: operations as ProofPublicationOperations,
-      execute: async (root) => inspectPublicationLifecycleStateAtRoot({
+      operations: input.operations,
+      execute: async (root) => inspectPublicationLifecycleStateAtOpenedRoot({
         runRoot: input.runRoot,
         runId: input.runId,
         operations: root.operations
@@ -942,4 +929,14 @@ export async function inspectPublicationLifecycleState(input: {
     }
     return deepFreeze({ status: "invalid", reason: "run_root_invalid" });
   }
+}
+
+export async function inspectPublicationLifecycleState(input: {
+  runRoot: string;
+  runId: string;
+}): Promise<PublicationLifecycleState> {
+  return inspectPublicationLifecycleStateWithBackend({
+    ...input,
+    operations: proofPublicationOperations
+  });
 }

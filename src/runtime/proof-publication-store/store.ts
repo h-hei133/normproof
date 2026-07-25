@@ -21,8 +21,8 @@ import {
 } from "../run-records/record-paths.js";
 import {
   inspectPublicationInputOrphans,
-  inspectProofPublication,
-  inspectPublicationLifecycleState,
+  inspectProofPublicationAtOpenedRoot,
+  inspectPublicationLifecycleStateAtOpenedRoot,
   inspectRetainedCommittedCandidate,
   inspectRequestedCommittedPublication,
   readDurabilityRecord,
@@ -34,15 +34,18 @@ import {
   isMissingPath,
   isNotDirectoryPath,
   isPlatformUnsupported,
-  proofPublicationOperations,
   sameEntryChange,
   type ProofPublicationOperations,
   type ProofPublicationRootOperations,
   ProofPublicationRootChangedError,
-  ProofPublicationRootOpenError,
-  withOpenedProofPublicationRoot
+  ProofPublicationRootOpenError
 } from "./operations.js";
-import { detectProofPublicationPlatformCapability } from "./platform.js";
+import {
+  decorateProofPublicationOperations,
+  detectProofPublicationPlatformCapability,
+  proofPublicationOperations,
+  withOpenedProofPublicationRoot
+} from "./platform.js";
 import {
   COMMIT_DURABILITY_SETTLEMENT,
   COMMIT_DURABILITY_UNCERTAINTY,
@@ -146,10 +149,10 @@ function recordProofPublicationInternalObservation(
   proofPublicationInternalObservations.get(runId)?.events.push(event);
 }
 
-function observedOperations(
+function observedRootOperations(
   runId: string,
-  operations: ProofPublicationOperations
-): ProofPublicationOperations {
+  operations: ProofPublicationRootOperations
+): ProofPublicationRootOperations {
   if (!proofPublicationInternalObservations.has(runId)) return operations;
   return {
     ...operations,
@@ -433,7 +436,7 @@ async function classifyCurrent(input: {
   reused: boolean;
   absentReason?: string;
 }): Promise<ProofPublicationStoreResult> {
-  const inspection = await inspectProofPublication({ ...input, alreadyAnchored: true });
+  const inspection = await inspectProofPublicationAtOpenedRoot(input);
   if (inspection.status === "invalid") return unknown("current_publication_unresolved");
   if (inspection.status === "none") {
     return notPublished(input.absentReason ?? "current_publication_absent");
@@ -676,7 +679,7 @@ function validateArtifactReadBack(path: string, bytes: Buffer): void {
 
 type PublishProofPublicationInput = {
   runRoot: string;
-  operations?: ProofPublicationOperations | ProofPublicationRootOperations;
+  operations?: ProofPublicationOperations;
   confirmBeforeCommit?: (
     input: Readonly<{
       publicationInputIdentity: string;
@@ -686,9 +689,11 @@ type PublishProofPublicationInput = {
 } & ConstructAuditedProofPublicationCandidateInput;
 
 async function publishProofPublicationAtOpenedRoot(
-  input: PublishProofPublicationInput
+  input: Omit<PublishProofPublicationInput, "operations"> & {
+    operations: ProofPublicationRootOperations;
+  }
 ): Promise<ProofPublicationStoreResult> {
-  const operations = input.operations ?? proofPublicationOperations;
+  const operations = input.operations;
   const audited = await constructAuditedProofPublicationCandidate(input);
   if (audited.status !== "ready") return notPublished("candidate_not_ready");
   const validated = validateProofPublicationCandidateResult(audited);
@@ -710,11 +715,10 @@ async function publishProofPublicationAtOpenedRoot(
     return notPublished("commit_record_limit_exceeded");
   }
 
-  const lifecycle = await inspectPublicationLifecycleState({
+  const lifecycle = await inspectPublicationLifecycleStateAtOpenedRoot({
     runRoot: input.runRoot,
     runId: input.runInputs.runId,
-    operations,
-    alreadyAnchored: true
+    operations
   });
   if (lifecycle.status === "unresolved"
       && lifecycle.durability !== undefined
@@ -726,11 +730,11 @@ async function publishProofPublicationAtOpenedRoot(
     return unknown("commit_durability_recovery_required");
   }
 
-  const preflight = await inspectProofPublication({
+  const preflight = await inspectProofPublicationAtOpenedRoot({
     runRoot: input.runRoot,
     runId: input.runInputs.runId,
     operations
-  , alreadyAnchored: true });
+  });
   if (preflight.status === "invalid") return unknown("current_publication_invalid");
   if (preflight.status === "valid") {
     if (preflight.publication.candidate.publicationCandidateIdentity
@@ -768,11 +772,10 @@ async function publishProofPublicationAtOpenedRoot(
   // Exact retained mutation may be recovered once: resync and continue exclusively.
   let mutationReusable = false;
   if (await directoryPresence(paths.mutation, operations) !== "missing") {
-    const inspection = await inspectProofPublication({
+    const inspection = await inspectProofPublicationAtOpenedRoot({
       runRoot: input.runRoot,
       runId: input.runInputs.runId,
-      operations,
-      alreadyAnchored: true
+      operations
     });
     if (inspection.status === "valid"
         && inspection.publication.candidate.publicationCandidateIdentity
@@ -939,11 +942,11 @@ async function publishProofPublicationAtOpenedRoot(
       await operations.promoteDirectoryNoReplace(pendingPath, paths.mutation);
       await operations.syncDirectory(paths.pendingRoot);
     } catch {
-      const inspection = await inspectProofPublication({
+      const inspection = await inspectProofPublicationAtOpenedRoot({
         runRoot: input.runRoot,
         runId: input.runInputs.runId,
         operations
-      , alreadyAnchored: true });
+      });
       if (inspection.status === "valid"
           && inspection.publication.candidate.publicationCandidateIdentity
             === candidate.publicationCandidateIdentity) {
@@ -1133,22 +1136,20 @@ async function publishProofPublicationAtOpenedRoot(
   if (reusedCommitted) {
     // Retained exact reuse may coexist with unrelated capacity residuals. The
     // current record is still re-inspected after settlement before cleanup.
-    const settledPublication = await inspectProofPublication({
+    const settledPublication = await inspectProofPublicationAtOpenedRoot({
       runRoot: input.runRoot,
       runId: input.runInputs.runId,
-      operations,
-      alreadyAnchored: true
+      operations
     });
     if (settledPublication.status !== "valid"
         || settledPublication.publication.commitRecord.commitRecordIdentity
           !== record.commitRecordIdentity) {
       return unknown("durability_settlement_lifecycle_unconfirmed");
     }
-    const settledLifecycle = await inspectPublicationLifecycleState({
+    const settledLifecycle = await inspectPublicationLifecycleStateAtOpenedRoot({
       runRoot: input.runRoot,
       runId: input.runInputs.runId,
-      operations,
-      alreadyAnchored: true
+      operations
     });
     if (settledLifecycle.status === "valid"
         && settledLifecycle.durability?.classification === "settled_current"
@@ -1161,11 +1162,10 @@ async function publishProofPublicationAtOpenedRoot(
     }
     return published;
   }
-  const settledLifecycle = await inspectPublicationLifecycleState({
+  const settledLifecycle = await inspectPublicationLifecycleStateAtOpenedRoot({
     runRoot: input.runRoot,
     runId: input.runInputs.runId,
-    operations,
-    alreadyAnchored: true
+    operations
   });
   if (settledLifecycle.status !== "valid"
       || settledLifecycle.durability?.classification !== "settled_current"
@@ -1308,11 +1308,10 @@ async function recoverCommitDurabilityAtOpenedRoot(input: {
   | { status: "confirmed"; publication: CurrentProofPublication }
   | { status: "unconfirmed"; reason: string }
 > {
-  const lifecycle = await inspectPublicationLifecycleState({
+  const lifecycle = await inspectPublicationLifecycleStateAtOpenedRoot({
     runRoot: input.runRoot,
     runId: input.runId,
-    operations: input.operations,
-    alreadyAnchored: true
+    operations: input.operations
   });
   if (lifecycle.status === "invalid") {
     return { status: "unconfirmed", reason: lifecycle.reason };
@@ -1351,11 +1350,10 @@ async function recoverCommitDurabilityAtOpenedRoot(input: {
   if (lifecycle.status === "valid") {
     publication = lifecycle.publication;
   } else if (durability?.classification === "uncertainty_matching_current") {
-    const inspected = await inspectProofPublication({
+    const inspected = await inspectProofPublicationAtOpenedRoot({
       runRoot: input.runRoot,
       runId: input.runId,
-      operations: input.operations,
-      alreadyAnchored: true
+      operations: input.operations
     });
     if (inspected.status !== "valid") {
       return { status: "unconfirmed", reason: "current_not_valid" };
@@ -1534,11 +1532,10 @@ async function recoverCommitDurabilityAtOpenedRoot(input: {
       operations: input.operations
     });
     if (created === "failed") return { status: "unconfirmed", reason: "current_creation_unconfirmed" };
-    const inspected = await inspectProofPublication({
+    const inspected = await inspectProofPublicationAtOpenedRoot({
       runRoot: input.runRoot,
       runId: input.runId,
-      operations: input.operations,
-      alreadyAnchored: true
+      operations: input.operations
     });
     if (inspected.status !== "valid") {
       return { status: "unconfirmed", reason: "current_creation_unconfirmed" };
@@ -1585,11 +1582,10 @@ async function recoverCommitDurabilityAtOpenedRoot(input: {
   }) !== "ok") {
     return { status: "unconfirmed", reason: "durability_settlement_unconfirmed" };
   }
-  const finalLifecycle = await inspectPublicationLifecycleState({
+  const finalLifecycle = await inspectPublicationLifecycleStateAtOpenedRoot({
     runRoot: input.runRoot,
     runId: input.runId,
-    operations: input.operations,
-    alreadyAnchored: true
+    operations: input.operations
   });
   if (finalLifecycle.status !== "valid"
       || finalLifecycle.durability?.classification !== "settled_current"
@@ -1624,9 +1620,9 @@ export async function recoverCommitDurability(input: {
   | { status: "confirmed"; publication: CurrentProofPublication }
   | { status: "unconfirmed"; reason: string }
 > {
-  const operations = observedOperations(
-    input.runId,
-    input.operations ?? proofPublicationOperations
+  const operations = decorateProofPublicationOperations(
+    input.operations ?? proofPublicationOperations,
+    (rootOperations) => observedRootOperations(input.runId, rootOperations)
   );
   try {
     return await withOpenedProofPublicationRoot({
@@ -1673,11 +1669,10 @@ async function confirmDurableCurrentPublicationAtOpenedRoot(input: {
   | { status: "unconfirmed"; reason: string }
 > {
   const operations = input.operations;
-  const lifecycle = await inspectPublicationLifecycleState({
+  const lifecycle = await inspectPublicationLifecycleStateAtOpenedRoot({
     runRoot: input.runRoot,
     runId: input.runId,
-    operations,
-    alreadyAnchored: true
+    operations
   });
   if (lifecycle.status === "unresolved"
       && lifecycle.durability?.classification === "uncertainty_matching_current") {
@@ -1690,11 +1685,10 @@ async function confirmDurableCurrentPublicationAtOpenedRoot(input: {
       && lifecycle.durability !== undefined) {
     return { status: "unconfirmed", reason: "commit_durability_record_unresolved" };
   }
-  const inspection = await inspectProofPublication({
+  const inspection = await inspectProofPublicationAtOpenedRoot({
     runRoot: input.runRoot,
     runId: input.runId,
-    operations,
-    alreadyAnchored: true
+    operations
   });
   if (inspection.status !== "valid") {
     return { status: "unconfirmed", reason: "current_not_valid" };
@@ -1763,11 +1757,10 @@ async function confirmDurableCurrentPublicationAtOpenedRoot(input: {
     return { status: "unconfirmed", reason: "durability_settlement_unconfirmed" };
   }
 
-  const finalLifecycle = await inspectPublicationLifecycleState({
+  const finalLifecycle = await inspectPublicationLifecycleStateAtOpenedRoot({
     runRoot: input.runRoot,
     runId: input.runId,
-    operations,
-    alreadyAnchored: true
+    operations
   });
   if (finalLifecycle.status !== "valid"
       || finalLifecycle.durability?.classification !== "settled_current") {
@@ -1807,9 +1800,9 @@ export async function confirmDurableCurrentPublication(input: {
   | { status: "confirmed"; publication: CurrentProofPublication }
   | { status: "unconfirmed"; reason: string }
 > {
-  const operations = observedOperations(
-    input.runId,
-    input.operations ?? proofPublicationOperations
+  const operations = decorateProofPublicationOperations(
+    input.operations ?? proofPublicationOperations,
+    (rootOperations) => observedRootOperations(input.runId, rootOperations)
   );
   try {
     return await withOpenedProofPublicationRoot({
@@ -1836,9 +1829,9 @@ export async function publishProofPublication(
   if (!capability.supported) {
     return notPublished(capability.reason ?? "platform_capability_unsupported");
   }
-  const operations = observedOperations(
-    input.runInputs.runId,
-    (input.operations ?? proofPublicationOperations) as ProofPublicationOperations
+  const operations = decorateProofPublicationOperations(
+    input.operations ?? proofPublicationOperations,
+    (rootOperations) => observedRootOperations(input.runInputs.runId, rootOperations)
   );
   try {
     return await withOpenedProofPublicationRoot({

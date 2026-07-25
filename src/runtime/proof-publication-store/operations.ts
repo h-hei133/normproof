@@ -1,5 +1,4 @@
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import { selectProofPublicationOperations } from "./platform.js";
 
 export type ProofPublicationEntryKind = "file" | "directory" | "other";
 
@@ -51,7 +50,7 @@ export type ProofPublicationRootAnchor = Readonly<{
 
 export type ProofPublicationOperations = Readonly<{
   openRoot(path: string): Promise<ProofPublicationRootAnchor>;
-}> & ProofPublicationRootOperations;
+}>;
 
 export class ProofPublicationRootChangedError extends Error {
   readonly code = "PROOF_PUBLICATION_ROOT_CHANGED";
@@ -116,108 +115,6 @@ function rootRelativeSegments(rootPath: string, path: string): string[] {
   }
   return segments;
 }
-
-function rootScopedOperations(
-  anchor: ProofPublicationRootAnchor,
-  supplied: ProofPublicationOperations,
-  rootPath: string
-): ProofPublicationRootOperations {
-  const selectOperation = <Name extends keyof ProofPublicationRootOperations>(
-    name: Name
-  ): ProofPublicationRootOperations[Name] => {
-    const injected = supplied[name];
-    const implementation = proofPublicationOperations[name] === injected
-      ? anchor.operations[name]
-      : injected;
-    return implementation as ProofPublicationRootOperations[Name];
-  };
-  const scopedPath = (path: string): string => {
-    rootRelativeSegments(rootPath, path);
-    return path;
-  };
-  const scopedLeaf = (directory: string, leafName: string): [string, string] => {
-    validateOperationLeafName(leafName);
-    return [scopedPath(directory), leafName];
-  };
-  return Object.freeze({
-    stat: (path) => selectOperation("stat")(scopedPath(path)),
-    makeDirectory: (path, recursive) => selectOperation("makeDirectory")(
-      scopedPath(path),
-      recursive
-    ),
-    list: (path, maximumEntries) => selectOperation("list")(
-      scopedPath(path),
-      maximumEntries
-    ),
-    read: (path, maximumBytes) => selectOperation("read")(
-      scopedPath(path),
-      maximumBytes
-    ),
-    createExclusiveFile: (directory, leafName) => {
-      const [scopedDirectory, scopedLeafName] = scopedLeaf(directory, leafName);
-      return selectOperation("createExclusiveFile")(scopedDirectory, scopedLeafName);
-    },
-    writeExclusive: (directory, leafName, bytes) => {
-      const [scopedDirectory, scopedLeafName] = scopedLeaf(directory, leafName);
-      return selectOperation("writeExclusive")(scopedDirectory, scopedLeafName, bytes);
-    },
-    writeExclusiveSynced: (directory, leafName, bytes) => {
-      const [scopedDirectory, scopedLeafName] = scopedLeaf(directory, leafName);
-      return selectOperation("writeExclusiveSynced")(scopedDirectory, scopedLeafName, bytes);
-    },
-    promoteDirectoryNoReplace: (source, destination) => selectOperation(
-      "promoteDirectoryNoReplace"
-    )(scopedPath(source), scopedPath(destination)),
-    removeLeaf: (directory, leafName) => {
-      const [scopedDirectory, scopedLeafName] = scopedLeaf(directory, leafName);
-      return selectOperation("removeLeaf")(scopedDirectory, scopedLeafName);
-    },
-    syncDirectory: (path) => selectOperation("syncDirectory")(scopedPath(path)),
-    syncFile: (path) => selectOperation("syncFile")(scopedPath(path))
-  });
-}
-
-/** Open a root, run work through its scoped operations, confirm identity, then close. */
-export async function withOpenedProofPublicationRoot<T>(input: {
-  runRoot: string;
-  operations: ProofPublicationOperations;
-  execute: (root: ProofPublicationRootAnchor) => Promise<T>;
-}): Promise<T> {
-  let opened: ProofPublicationRootAnchor;
-  try {
-    opened = await input.operations.openRoot(input.runRoot);
-  } catch (error) {
-    throw new ProofPublicationRootOpenError(error);
-  }
-  const root = Object.freeze({
-    ...opened,
-    operations: rootScopedOperations(opened, input.operations, input.runRoot)
-  });
-  let result: T | undefined;
-  let failed = false;
-  let failure: unknown;
-  try {
-    result = await input.execute(root);
-  } catch (error) {
-    failed = true;
-    failure = error;
-  }
-
-  let confirmed = false;
-  try {
-    confirmed = await opened.confirmRoot(input.runRoot);
-  } catch {
-    confirmed = false;
-  }
-  await opened.close().catch(() => undefined);
-
-  if (!confirmed) throw new ProofPublicationRootChangedError();
-  if (failed) throw failure;
-  return result as T;
-}
-
-export const proofPublicationOperations: ProofPublicationOperations =
-  selectProofPublicationOperations();
 
 /** True only for positive path absence. ENOTDIR is not absence. */
 export function isMissingPath(error: unknown): boolean {

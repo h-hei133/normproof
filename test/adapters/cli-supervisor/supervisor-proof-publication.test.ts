@@ -18,6 +18,7 @@ import {
   sealCapturedPublicationInputs
 } from "../../../src/runtime/proof-publication-store/internal.js";
 import {
+  decorateProofPublicationOperations,
   proofPublicationOperations,
   publishProofPublication
 } from "../../../src/runtime/proof-publication-store/internal.js";
@@ -439,19 +440,22 @@ describe("supervisor proof publication commands", () => {
       ...baseIdentity(),
       evaluateProof: evaluateCompiledRun,
       buildLedger: buildProofLedger,
-      operations: {
-        ...proofPublicationOperations,
-        createExclusiveFile: async (directory: string, leafName: string) => {
-          const created = await proofPublicationOperations.createExclusiveFile(directory, leafName);
-          if (leafName !== "current-proof-publication.json") return created;
-          return {
-            ...created,
-            sync: async () => {
-              throw new Error("commit file sync failed");
-            }
-          };
-        }
-      }
+      operations: decorateProofPublicationOperations(
+        proofPublicationOperations,
+        (rootOperations) => ({
+          ...rootOperations,
+          createExclusiveFile: async (directory: string, leafName: string) => {
+            const created = await rootOperations.createExclusiveFile(directory, leafName);
+            if (leafName !== "current-proof-publication.json") return created;
+            return {
+              ...created,
+              sync: async () => {
+                throw new Error("commit file sync failed");
+              }
+            };
+          }
+        })
+      )
     });
     expect(result.status).toBe("unknown");
     const lifecycle = await inspectPublicationLifecycleState({

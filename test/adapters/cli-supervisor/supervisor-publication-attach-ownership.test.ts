@@ -12,6 +12,7 @@ import {
   inspectPublicationLifecycleState
 } from "../../../src/runtime/proof-publication-store/index.js";
 import {
+  decorateProofPublicationOperations,
   proofPublicationOperations,
   publishProofPublication
 } from "../../../src/runtime/proof-publication-store/internal.js";
@@ -192,19 +193,22 @@ describe("startInternalAttach publication command path with real lease", () => {
       ...candidateInput(taskId),
       evaluateProof: evaluateCompiledRun,
       buildLedger: buildProofLedger,
-      operations: {
-        ...proofPublicationOperations,
-        createExclusiveFile: async (directory: string, leafName: string) => {
-          const created = await proofPublicationOperations.createExclusiveFile(directory, leafName);
-          if (leafName !== "current-proof-publication.json") return created;
-          return {
-            ...created,
-            sync: async () => {
-              throw new Error("commit sync failed");
-            }
-          };
-        }
-      }
+      operations: decorateProofPublicationOperations(
+        proofPublicationOperations,
+        (rootOperations) => ({
+          ...rootOperations,
+          createExclusiveFile: async (directory: string, leafName: string) => {
+            const created = await rootOperations.createExclusiveFile(directory, leafName);
+            if (leafName !== "current-proof-publication.json") return created;
+            return {
+              ...created,
+              sync: async () => {
+                throw new Error("commit sync failed");
+              }
+            };
+          }
+        })
+      )
     });
     expect(published.status).toBe("unknown");
     await expect(inspectPublicationLifecycleState({
