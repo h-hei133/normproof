@@ -106,6 +106,24 @@ describe("proof publication platform boundary", () => {
     expect(seen).toContain(root);
   });
 
+  it("keeps injected operation overrides inside the opened root", async () => {
+    const root = await mkdtemp(join(tmpdir(), "np-platform-injection-containment-"));
+    const outside = await mkdtemp(join(tmpdir(), "np-platform-injection-outside-"));
+    const outsideTarget = join(outside, "created");
+    const operations = {
+      ...proofPublicationOperations,
+      makeDirectory: async (path: string, recursive: boolean) =>
+        proofPublicationOperations.makeDirectory(path, recursive)
+    };
+
+    await expect(withOpenedProofPublicationRoot({
+      runRoot: root,
+      operations,
+      execute: async ({ operations: scoped }) => scoped.makeDirectory(outsideTarget, false)
+    })).rejects.toThrow("publication operation path escapes opened root");
+    expect(await readdir(outside)).toEqual([]);
+  });
+
   it("does not expose the Linux backend from the public index", async () => {
     const publicSurface = await import("../../src/runtime/proof-publication-store/index.js");
     expect(publicSurface).not.toHaveProperty("linuxProofPublicationOperations");

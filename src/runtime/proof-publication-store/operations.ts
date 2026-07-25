@@ -119,30 +119,62 @@ function rootRelativeSegments(rootPath: string, path: string): string[] {
 
 function rootScopedOperations(
   anchor: ProofPublicationRootAnchor,
-  supplied: ProofPublicationOperations
+  supplied: ProofPublicationOperations,
+  rootPath: string
 ): ProofPublicationRootOperations {
-  const names = [
-    "stat",
-    "makeDirectory",
-    "list",
-    "read",
-    "createExclusiveFile",
-    "writeExclusive",
-    "writeExclusiveSynced",
-    "promoteDirectoryNoReplace",
-    "removeLeaf",
-    "syncDirectory",
-    "syncFile"
-  ] as const;
-  const scoped: Record<string, unknown> = {};
-  for (const name of names) {
+  const selectOperation = <Name extends keyof ProofPublicationRootOperations>(
+    name: Name
+  ): ProofPublicationRootOperations[Name] => {
     const injected = supplied[name];
     const implementation = proofPublicationOperations[name] === injected
       ? anchor.operations[name]
       : injected;
-    scoped[name] = implementation as ProofPublicationRootOperations[typeof name];
-  }
-  return Object.freeze(scoped) as ProofPublicationRootOperations;
+    return implementation as ProofPublicationRootOperations[Name];
+  };
+  const scopedPath = (path: string): string => {
+    rootRelativeSegments(rootPath, path);
+    return path;
+  };
+  const scopedLeaf = (directory: string, leafName: string): [string, string] => {
+    validateOperationLeafName(leafName);
+    return [scopedPath(directory), leafName];
+  };
+  return Object.freeze({
+    stat: (path) => selectOperation("stat")(scopedPath(path)),
+    makeDirectory: (path, recursive) => selectOperation("makeDirectory")(
+      scopedPath(path),
+      recursive
+    ),
+    list: (path, maximumEntries) => selectOperation("list")(
+      scopedPath(path),
+      maximumEntries
+    ),
+    read: (path, maximumBytes) => selectOperation("read")(
+      scopedPath(path),
+      maximumBytes
+    ),
+    createExclusiveFile: (directory, leafName) => {
+      const [scopedDirectory, scopedLeafName] = scopedLeaf(directory, leafName);
+      return selectOperation("createExclusiveFile")(scopedDirectory, scopedLeafName);
+    },
+    writeExclusive: (directory, leafName, bytes) => {
+      const [scopedDirectory, scopedLeafName] = scopedLeaf(directory, leafName);
+      return selectOperation("writeExclusive")(scopedDirectory, scopedLeafName, bytes);
+    },
+    writeExclusiveSynced: (directory, leafName, bytes) => {
+      const [scopedDirectory, scopedLeafName] = scopedLeaf(directory, leafName);
+      return selectOperation("writeExclusiveSynced")(scopedDirectory, scopedLeafName, bytes);
+    },
+    promoteDirectoryNoReplace: (source, destination) => selectOperation(
+      "promoteDirectoryNoReplace"
+    )(scopedPath(source), scopedPath(destination)),
+    removeLeaf: (directory, leafName) => {
+      const [scopedDirectory, scopedLeafName] = scopedLeaf(directory, leafName);
+      return selectOperation("removeLeaf")(scopedDirectory, scopedLeafName);
+    },
+    syncDirectory: (path) => selectOperation("syncDirectory")(scopedPath(path)),
+    syncFile: (path) => selectOperation("syncFile")(scopedPath(path))
+  });
 }
 
 /** Open a root, run work through its scoped operations, confirm identity, then close. */
@@ -159,7 +191,7 @@ export async function withOpenedProofPublicationRoot<T>(input: {
   }
   const root = Object.freeze({
     ...opened,
-    operations: rootScopedOperations(opened, input.operations)
+    operations: rootScopedOperations(opened, input.operations, input.runRoot)
   });
   let result: T | undefined;
   let failed = false;
