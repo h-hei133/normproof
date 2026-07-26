@@ -31,8 +31,10 @@ import {
 } from "../../src/runtime/proof-publication-store/internal.js";
 import {
   armProofPublicationInternalFault,
+  confirmDurableCurrentPublicationWithMutationDisposition,
   observeProofPublicationInternal,
-  recoverCommitDurability
+  recoverCommitDurability,
+  recoverCommitDurabilityWithMutationDisposition
 } from "../../src/runtime/proof-publication-store/internal.js";
 import {
   COMMIT_DURABILITY_SETTLEMENT,
@@ -2034,6 +2036,92 @@ it("orders retained sync, post-sync inspection, authorization, and current creat
       }
     });
     expect(ok.status).toBe("confirmed");
+  });
+
+  it("reports durable mutation from actual confirmation and recovery operations", async () => {
+    const invalidRoot = await mkdtemp(join(tmpdir(), "np-proof-confirm-invalid-"));
+    await writeFile(join(invalidRoot, "current-proof-publication.json"), "{not-json");
+    const invalid = await confirmDurableCurrentPublicationWithMutationDisposition({
+      runRoot: invalidRoot,
+      runId: task.taskId
+    });
+    expect(invalid).toMatchObject({
+      status: "unconfirmed",
+      durableMutationPerformed: false
+    });
+
+    const runRoot = await mkdtemp(join(tmpdir(), "np-proof-confirm-disposition-"));
+    const published = await publishProofPublication({
+      runRoot,
+      ...candidateInput(),
+      operations: proofPublicationOperations
+    });
+    expect(published.status).toBe("published");
+    if (published.status !== "published") return;
+    const mismatch = await confirmDurableCurrentPublicationWithMutationDisposition({
+      runRoot,
+      runId: task.taskId,
+      expected: {
+        publicationCandidateIdentity: "0".repeat(64),
+        publicationInputIdentity: published.commitRecord.publicationInputIdentity
+      }
+    });
+    expect(mismatch).toMatchObject({
+      status: "unconfirmed",
+      reason: "reconstructed_identity_mismatch",
+      durableMutationPerformed: false
+    });
+
+    const expected = {
+      publicationCandidateIdentity: published.commitRecord.publicationCandidateIdentity,
+      publicationInputIdentity: published.commitRecord.publicationInputIdentity,
+      commitRecordIdentity: published.commitRecord.commitRecordIdentity,
+      verdictSha256: published.commitRecord.artifacts.verdict.sha256,
+      ledgerSha256: published.commitRecord.artifacts.ledger.sha256,
+      finalProofSummarySha256: published.commitRecord.artifacts.finalProofSummary.sha256
+    };
+    const synced = await confirmDurableCurrentPublicationWithMutationDisposition({
+      runRoot,
+      runId: task.taskId,
+      expected
+    });
+    expect(synced).toMatchObject({
+      status: "confirmed",
+      durableMutationPerformed: true
+    });
+
+    const uncertainOperations = decorateProofPublicationOperations(
+      proofPublicationOperations,
+      (rootOperations) => ({
+        ...rootOperations,
+        syncFile: async (path: string) => {
+          await rootOperations.syncFile(path);
+          throw new Error("sync result unavailable");
+        }
+      })
+    );
+    const uncertain = await confirmDurableCurrentPublicationWithMutationDisposition({
+      runRoot,
+      runId: task.taskId,
+      expected,
+      operations: uncertainOperations
+    });
+    expect(uncertain).toMatchObject({
+      status: "unconfirmed",
+      reason: "durability_sync_unconfirmed",
+      durableMutationPerformed: true
+    });
+
+    const recoveryMismatch = await recoverCommitDurabilityWithMutationDisposition({
+      runRoot,
+      runId: task.taskId,
+      expected: {
+        publicationCandidateIdentity: "0".repeat(64),
+        publicationInputIdentity: published.commitRecord.publicationInputIdentity
+      }
+    });
+    expect(recoveryMismatch.status).toBe("unconfirmed");
+    expect(recoveryMismatch.durableMutationPerformed).toBe(true);
   });
 
   it("resyncs an exact existing settlement before reusing it", async () => {

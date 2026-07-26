@@ -355,15 +355,13 @@ export async function recoverApplicationPublicationDurability(input: {
     return "authorized";
   };
 
-  // Once the mutation-owning durability operation is entered, later confirmation
-  // failures must not report that durable mutation was absent.
   const durable = await confirmSealedCurrentPublicationDurability({
     runRoot: session.runRoot,
     runId: session.runId,
     expected: reconstructed.expected,
     authorizeBeforeCurrentCreation
   });
-  const durableMutationPerformed = true;
+  const durableMutationPerformed = durable.durableMutationPerformed;
   if (durable.status !== "confirmed") {
     return {
       status: "unconfirmed",

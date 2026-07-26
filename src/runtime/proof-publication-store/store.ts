@@ -66,6 +66,48 @@ export type PreCreateCommitAuthorization = (
   }>
 ) => Promise<"authorized" | "stale" | "blocked">;
 
+type DurabilityConfirmationResult =
+  | Readonly<{ status: "confirmed"; publication: CurrentProofPublication }>
+  | Readonly<{ status: "unconfirmed"; reason: string }>;
+
+export type DurabilityConfirmationWithMutationDisposition =
+  DurabilityConfirmationResult & Readonly<{ durableMutationPerformed: boolean }>;
+
+type DurableMutationState = { durableMutationPerformed: boolean };
+
+function observeDurableMutationOperations(
+  operations: ProofPublicationRootOperations,
+  state: DurableMutationState
+): ProofPublicationRootOperations {
+  const startsMutation = <Args extends unknown[], Result>(
+    operation: (...args: Args) => Promise<Result>
+  ) => async (...args: Args): Promise<Result> => {
+    state.durableMutationPerformed = true;
+    return operation(...args);
+  };
+  return {
+    ...operations,
+    makeDirectory: startsMutation(operations.makeDirectory),
+    createExclusiveFile: startsMutation(operations.createExclusiveFile),
+    writeExclusive: startsMutation(operations.writeExclusive),
+    writeExclusiveSynced: startsMutation(operations.writeExclusiveSynced),
+    promoteDirectoryNoReplace: startsMutation(operations.promoteDirectoryNoReplace),
+    removeLeaf: startsMutation(operations.removeLeaf),
+    syncDirectory: startsMutation(operations.syncDirectory),
+    syncFile: startsMutation(operations.syncFile)
+  };
+}
+
+function withMutationDisposition(
+  result: DurabilityConfirmationResult,
+  state: DurableMutationState
+): DurabilityConfirmationWithMutationDisposition {
+  return {
+    ...result,
+    durableMutationPerformed: state.durableMutationPerformed
+  };
+}
+
 export type ProofPublicationInternalFault = "before_current_creation";
 
 export type ProofPublicationInternalObservationEvent = Readonly<{
@@ -1609,22 +1651,23 @@ async function recoverCommitDurabilityAtOpenedRoot(input: {
  * resynchronizes retained content and may create current, but never creates a
  * second candidate or enters ordinary publication reuse.
  */
-export async function recoverCommitDurability(input: {
+export async function recoverCommitDurabilityWithMutationDisposition(input: {
   runRoot: string;
   runId: string;
   operations?: ProofPublicationOperations;
   expected?: DurabilityExpectedIdentity;
   authorizeBeforeCurrentCreation?: PreCreateCommitAuthorization;
-}): Promise<
-  | { status: "confirmed"; publication: CurrentProofPublication }
-  | { status: "unconfirmed"; reason: string }
-> {
+}): Promise<DurabilityConfirmationWithMutationDisposition> {
+  const mutationState: DurableMutationState = { durableMutationPerformed: false };
   const operations = decorateProofPublicationOperations(
     input.operations ?? proofPublicationOperations,
-    (rootOperations) => observedRootOperations(input.runId, rootOperations)
+    (rootOperations) => observeDurableMutationOperations(
+      observedRootOperations(input.runId, rootOperations),
+      mutationState
+    )
   );
   try {
-    return await withOpenedProofPublicationRoot({
+    const result = await withOpenedProofPublicationRoot({
       runRoot: input.runRoot,
       operations,
       execute: async (root) => recoverCommitDurabilityAtOpenedRoot({
@@ -1633,15 +1676,38 @@ export async function recoverCommitDurability(input: {
         operations: root.operations
       })
     });
+    return withMutationDisposition(result, mutationState);
   } catch (error) {
     if (error instanceof ProofPublicationRootChangedError) {
-      return { status: "unconfirmed", reason: "run_root_identity_changed" };
+      return withMutationDisposition(
+        { status: "unconfirmed", reason: "run_root_identity_changed" },
+        mutationState
+      );
     }
     if (error instanceof ProofPublicationRootOpenError) {
-      return { status: "unconfirmed", reason: "run_root_invalid" };
+      return withMutationDisposition(
+        { status: "unconfirmed", reason: "run_root_invalid" },
+        mutationState
+      );
     }
-    return { status: "unconfirmed", reason: "durability_recovery_unresolved" };
+    return withMutationDisposition(
+      { status: "unconfirmed", reason: "durability_recovery_unresolved" },
+      mutationState
+    );
   }
+}
+
+export async function recoverCommitDurability(input: {
+  runRoot: string;
+  runId: string;
+  operations?: ProofPublicationOperations;
+  expected?: DurabilityExpectedIdentity;
+  authorizeBeforeCurrentCreation?: PreCreateCommitAuthorization;
+}): Promise<DurabilityConfirmationResult> {
+  const result = await recoverCommitDurabilityWithMutationDisposition(input);
+  return result.status === "confirmed"
+    ? { status: "confirmed", publication: result.publication }
+    : { status: "unconfirmed", reason: result.reason };
 }
 
 /**
@@ -1782,6 +1848,53 @@ async function confirmDurableCurrentPublicationAtOpenedRoot(input: {
   };
 }
 
+export async function confirmDurableCurrentPublicationWithMutationDisposition(input: {
+  runRoot: string;
+  runId: string;
+  operations?: ProofPublicationOperations;
+  /** When provided (from recapture + independent construct), must match current exactly. */
+  expected?: Readonly<{
+    publicationCandidateIdentity: string;
+    publicationInputIdentity: string;
+    commitRecordIdentity?: string;
+    verdictSha256?: string;
+    ledgerSha256?: string;
+    finalProofSummarySha256?: string;
+  }>;
+}): Promise<DurabilityConfirmationWithMutationDisposition> {
+  const mutationState: DurableMutationState = { durableMutationPerformed: false };
+  const operations = decorateProofPublicationOperations(
+    input.operations ?? proofPublicationOperations,
+    (rootOperations) => observeDurableMutationOperations(
+      observedRootOperations(input.runId, rootOperations),
+      mutationState
+    )
+  );
+  try {
+    const result = await withOpenedProofPublicationRoot({
+      runRoot: input.runRoot,
+      operations,
+      execute: async (root) => confirmDurableCurrentPublicationAtOpenedRoot({
+        ...input,
+        runRoot: input.runRoot,
+        operations: root.operations
+      })
+    });
+    return withMutationDisposition(result, mutationState);
+  } catch (error) {
+    if (error instanceof ProofPublicationRootChangedError) {
+      return withMutationDisposition(
+        { status: "unconfirmed", reason: "run_root_identity_changed" },
+        mutationState
+      );
+    }
+    return withMutationDisposition(
+      { status: "unconfirmed", reason: "current_not_valid" },
+      mutationState
+    );
+  }
+}
+
 export async function confirmDurableCurrentPublication(input: {
   runRoot: string;
   runId: string;
@@ -1795,30 +1908,11 @@ export async function confirmDurableCurrentPublication(input: {
     ledgerSha256?: string;
     finalProofSummarySha256?: string;
   }>;
-}): Promise<
-  | { status: "confirmed"; publication: CurrentProofPublication }
-  | { status: "unconfirmed"; reason: string }
-> {
-  const operations = decorateProofPublicationOperations(
-    input.operations ?? proofPublicationOperations,
-    (rootOperations) => observedRootOperations(input.runId, rootOperations)
-  );
-  try {
-    return await withOpenedProofPublicationRoot({
-      runRoot: input.runRoot,
-      operations,
-      execute: async (root) => confirmDurableCurrentPublicationAtOpenedRoot({
-        ...input,
-        runRoot: input.runRoot,
-        operations: root.operations
-      })
-    });
-  } catch (error) {
-    if (error instanceof ProofPublicationRootChangedError) {
-      return { status: "unconfirmed", reason: "run_root_identity_changed" };
-    }
-    return { status: "unconfirmed", reason: "current_not_valid" };
-  }
+}): Promise<DurabilityConfirmationResult> {
+  const result = await confirmDurableCurrentPublicationWithMutationDisposition(input);
+  return result.status === "confirmed"
+    ? { status: "confirmed", publication: result.publication }
+    : { status: "unconfirmed", reason: result.reason };
 }
 
 export async function publishProofPublication(

@@ -31,10 +31,13 @@ export {
 export {
   publishProofPublication,
   confirmDurableCurrentPublication,
+  confirmDurableCurrentPublicationWithMutationDisposition,
   recoverCommitDurability,
+  recoverCommitDurabilityWithMutationDisposition,
   armProofPublicationInternalFault,
   observeProofPublicationInternal,
   type PreCreateCommitAuthorization,
+  type DurabilityConfirmationWithMutationDisposition,
   type ProofPublicationInternalFault,
   type ProofPublicationInternalObservationEvent
 } from "./store.js";

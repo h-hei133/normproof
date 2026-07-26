@@ -650,7 +650,6 @@ export async function executeSupervisorRecoverPublication(input: {
       });
     }
     // After durability confirmation, project as startup-valid authority.
-    // Already-current confirmation does not report durable mutation for control-only recovery.
     session = applyProjection(
       session,
       resolvePublicationAuthority({
@@ -666,7 +665,7 @@ export async function executeSupervisorRecoverPublication(input: {
       inspectionStatus: "valid",
       message: "publication_already_current",
       session,
-      durableMutationPerformed: false
+      durableMutationPerformed: confirmed.durableMutationPerformed
     });
   }
 

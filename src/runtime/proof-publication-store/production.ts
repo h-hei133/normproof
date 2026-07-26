@@ -2,9 +2,8 @@ import type { ProofPublicationStoreResult } from "../../contracts/proof-publicat
 import { buildProofLedger } from "../../core/proof-ledger.js";
 import { evaluateCompiledRun } from "../../engine/proof/norm-engine.js";
 import {
-  confirmDurableCurrentPublication,
   publishProofPublication,
-  recoverCommitDurability
+  recoverCommitDurabilityWithMutationDisposition
 } from "./store.js";
 import type { PublicationInputIdentityFields } from "../../core/proof-publication-candidate/index.js";
 import type { EvidenceContentReader, RunInputs } from "../../contracts/base/types.js";
@@ -186,8 +185,8 @@ export async function confirmSealedCurrentPublicationDurability(input: {
     canonicalInputFingerprint?: string;
   }>;
   authorizeBeforeCurrentCreation?: PreCreateCommitAuthorization;
-}): Promise<Awaited<ReturnType<typeof confirmDurableCurrentPublication>>> {
-  return recoverCommitDurability({
+}): Promise<Awaited<ReturnType<typeof recoverCommitDurabilityWithMutationDisposition>>> {
+  return recoverCommitDurabilityWithMutationDisposition({
     runRoot: input.runRoot,
     runId: input.runId,
     ...(input.expected !== undefined ? { expected: input.expected } : {}),

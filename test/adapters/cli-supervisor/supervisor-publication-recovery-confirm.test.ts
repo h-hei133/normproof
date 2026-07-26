@@ -92,6 +92,34 @@ function baseIdentity(taskId = "run-recovery-confirm") {
   };
 }
 
+function runNormContextFor(fields: ReturnType<typeof baseIdentity>): RunNormContext {
+  return {
+    runId: fields.task.taskId,
+    manifestHash: fields.identityFields.manifestHash,
+    profile: {
+      id: "software-completion",
+      version: "current",
+      sourceSelector: "software-completion",
+      sourceFingerprint: fields.identityFields.profileSourceFingerprint,
+      sourceIdentity: "norm-packs/software-completion/profile.json"
+    },
+    compiledObligations: fields.compiledObligations,
+    compiledObligationsFingerprint: fields.identityFields.compiledObligationsFingerprint,
+    requiredEvidenceIds: [],
+    requiredEvidenceSetFingerprint: "1".repeat(64),
+    verificationPlan: {
+      required: false,
+      commandIds: [],
+      requiredFinalCommandIds: [],
+      commandMappings: []
+    },
+    verificationPlanFingerprint: "2".repeat(64),
+    normContextIdentity: fields.identityFields.normContextIdentity,
+    proofEvidence: false,
+    proofTruth: false
+  };
+}
+
 describe("publication recovery final ownership and freshness confirmation", () => {
   it("fails closed when reconstructed expectation mismatches retained current", async () => {
     const runRoot = await mkdtemp(join(tmpdir(), "np-rec-confirm-mismatch-"));
@@ -170,6 +198,7 @@ describe("publication recovery final ownership and freshness confirmation", () =
     });
     vi.spyOn(production, "confirmSealedCurrentPublicationDurability").mockResolvedValue({
       status: "confirmed",
+      durableMutationPerformed: true,
       publication: {
         commitRecord: first.commitRecord,
         commitRecordBytes: "{}",
@@ -371,6 +400,7 @@ describe("publication recovery final ownership and freshness confirmation", () =
         expect(authorized).toBe("authorized");
         return {
           status: "confirmed",
+          durableMutationPerformed: true,
           publication: {
             commitRecord: first.commitRecord,
             commitRecordBytes: "{}",
@@ -427,6 +457,61 @@ describe("publication recovery final ownership and freshness confirmation", () =
 });
 
 describe("publication recovery projection and durable mutation reporting", () => {
+  it("reports actual durability work for already-current recovery", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-rec-already-current-"));
+    roots.push(runRoot);
+    const fields = baseIdentity("run-already-current");
+    const first = await publishProofPublication({
+      runRoot,
+      ...fields,
+      evaluateProof: evaluateCompiledRun,
+      buildLedger: buildProofLedger,
+      operations: proofPublicationOperations
+    });
+    expect(first.status).toBe("published");
+    if (first.status !== "published") return;
+    const acquired = await acquireSessionLease({ runRoot, runId: fields.task.taskId });
+    expect(acquired.status).toBe("ok");
+    if (acquired.status !== "ok") return;
+    vi.spyOn(sealedInputs, "capturePublicationInputs").mockResolvedValue({
+      status: "ok",
+      inputs: fields
+    });
+    const runNormContext = runNormContextFor(fields);
+    const session = createSession({
+      sessionId: acquired.lease.record.sessionId,
+      runId: fields.task.taskId,
+      agentCommand: ["agent"],
+      workspaceRoot: runRoot,
+      runRoot
+    });
+
+    const result = await executeSupervisorRecoverPublication({
+      session: {
+        ...session,
+        publicationRecoveryRequired: true,
+        mutationsBlocked: true,
+        publicationState: "recovery_required"
+      },
+      ownership: {
+        runId: fields.task.taskId,
+        sessionId: acquired.lease.record.sessionId,
+        leaseToken: acquired.lease.record.leaseToken
+      },
+      manifestPath: join(runRoot, "manifest.json"),
+      taskManifest: fields.task,
+      taskManifestHash: fields.identityFields.manifestHash,
+      runNormContext
+    });
+
+    expect(result.message).toBe("publication_already_current");
+    expect(result.operationOutcome).toBe("succeeded");
+    expect(result.durableMutationPerformed).toBe(true);
+    expect(result.session.publicationState).toBe("valid");
+    expect(result.session.publicationRecoveryRequired).toBe(false);
+    await releaseSessionLease(acquired.lease);
+  });
+
   it("static rejection after durability residual restricts unprojected session without settlement or storage mutation", async () => {
     const runRoot = await mkdtemp(join(tmpdir(), "np-rec-static-restrict-"));
     roots.push(runRoot);
@@ -541,7 +626,7 @@ describe("publication recovery projection and durable mutation reporting", () =>
     expect((await readdir(runRoot, { recursive: true })).sort()).toEqual(beforeEntries);
   });
 
-  it("reports durableMutationPerformed false before durability and true after durability even when lifecycle is unchanged", async () => {
+  it("propagates durableMutationPerformed from the store operation boundary", async () => {
     const runRoot = await mkdtemp(join(tmpdir(), "np-rec-mutation-flag-"));
     roots.push(runRoot);
     const fields = baseIdentity("run-mutation-flag");
@@ -630,7 +715,6 @@ describe("publication recovery projection and durable mutation reporting", () =>
     expect(reconstructed.status).toBe("ready");
     if (reconstructed.status !== "ready") return;
 
-    let durabilityEntered = false;
     vi.spyOn(sealedInputs, "capturePublicationInputs").mockResolvedValue({
       status: "ok",
       inputs: fields
@@ -639,10 +723,13 @@ describe("publication recovery projection and durable mutation reporting", () =>
       status: "ready",
       expected: reconstructed.expected
     });
-    // Same-byte / unchanged lifecycle: durability path entered, no filesystem mutation observed.
+    // Store rejection before its first durability operation must remain false.
     vi.spyOn(production, "confirmSealedCurrentPublicationDurability").mockImplementation(async () => {
-      durabilityEntered = true;
-      return { status: "unconfirmed", reason: "commit_readback_unconfirmed" };
+      return {
+        status: "unconfirmed",
+        reason: "commit_readback_unconfirmed",
+        durableMutationPerformed: false
+      };
     });
 
     const unchangedLifecycle = await executeSupervisorRecoverPublication({
@@ -663,14 +750,11 @@ describe("publication recovery projection and durable mutation reporting", () =>
       taskManifestHash: fields.identityFields.manifestHash,
       runNormContext
     });
-    expect(durabilityEntered).toBe(true);
     expect(unchangedLifecycle.message).toBe("commit_readback_unconfirmed");
     expect(unchangedLifecycle.operationOutcome).toBe("failed");
-    expect(unchangedLifecycle.durableMutationPerformed).toBe(true);
+    expect(unchangedLifecycle.durableMutationPerformed).toBe(false);
 
-    durabilityEntered = false;
     vi.spyOn(production, "confirmSealedCurrentPublicationDurability").mockImplementation(async (input) => {
-      durabilityEntered = true;
       const result = await originalConfirm(input);
       await releaseSessionLease(acquired.lease);
       return result;
@@ -694,7 +778,6 @@ describe("publication recovery projection and durable mutation reporting", () =>
       taskManifestHash: fields.identityFields.manifestHash,
       runNormContext
     });
-    expect(durabilityEntered).toBe(true);
     expect(afterOwnership.message).toBe("ownership_changed_after_durability");
     expect(afterOwnership.durableMutationPerformed).toBe(true);
 
@@ -706,7 +789,6 @@ describe("publication recovery projection and durable mutation reporting", () =>
     expect(acquiredAgain.status).toBe("ok");
     if (acquiredAgain.status !== "ok") return;
 
-    durabilityEntered = false;
     let captureCalls = 0;
     vi.spyOn(sealedInputs, "capturePublicationInputs").mockImplementation(async () => {
       captureCalls += 1;
@@ -726,9 +808,9 @@ describe("publication recovery projection and durable mutation reporting", () =>
       };
     });
     vi.spyOn(production, "confirmSealedCurrentPublicationDurability").mockImplementation(async () => {
-      durabilityEntered = true;
       return {
         status: "confirmed",
+        durableMutationPerformed: true,
         publication: {
           commitRecord: first.commitRecord,
           commitRecordBytes: "{}",
@@ -760,7 +842,6 @@ describe("publication recovery projection and durable mutation reporting", () =>
       taskManifestHash: fields.identityFields.manifestHash,
       runNormContext
     });
-    expect(durabilityEntered).toBe(true);
     expect(afterFreshness.message).toBe("canonical_state_changed_after_durability");
     expect(afterFreshness.durableMutationPerformed).toBe(true);
   });
