@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, mkdir, rm, writeFile, readFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -22,6 +22,10 @@ import { evaluateCompiledRun } from "../../../src/engine/proof/norm-engine.js";
 import type { CompiledObligationDocument } from "../../../src/engine/proof/compiled-obligations.js";
 import type { TaskManifest } from "../../../src/manifest/task-manifest.js";
 import { fingerprintRunNormValue } from "../../../src/runtime/run-norm-context/model.js";
+import {
+  acquireSessionLease,
+  releaseSessionLease
+} from "../../../src/adapters/cli-supervisor/session-lifecycle/lease.js";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -114,6 +118,51 @@ describe("supervisor proof publication control-only unit surface", () => {
     expect(result.storeStatus).toBe("not_attempted");
   });
 
+  it("confirms clean publication absence without reconstruction configuration", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-control-only-clean-"));
+    roots.push(runRoot);
+    const acquired = await acquireSessionLease({ runRoot, runId: task.taskId });
+    expect(acquired.status).toBe("ok");
+    if (acquired.status !== "ok") return;
+    const session = createSession({
+      sessionId: acquired.lease.record.sessionId,
+      runId: task.taskId,
+      agentCommand: ["agent"],
+      workspaceRoot: runRoot,
+      runRoot
+    });
+
+    try {
+      const result = await executeSupervisorRecoverPublication({
+        session: {
+          ...session,
+          workspaceRoot: null,
+          publicationRecoveryRequired: true,
+          mutationsBlocked: true,
+          publicationState: "recovery_required"
+        },
+        ownership: {
+          runId: task.taskId,
+          sessionId: acquired.lease.record.sessionId,
+          leaseToken: acquired.lease.record.leaseToken
+        }
+      });
+
+      expect(result.operationOutcome).toBe("succeeded");
+      expect(result.message).toBe("publication_absence_confirmed");
+      expect(result.inspectionStatus).toBe("none");
+      expect(result.session.publicationState).toBe("none");
+      expect(result.session.publicationRecoveryRequired).toBe(false);
+      expect(result.storeStatus).toBe("not_attempted");
+      expect(result.durableMutationPerformed).toBe(false);
+    } finally {
+      await releaseSessionLease({
+        runRoot,
+        leaseToken: acquired.lease.record.leaseToken
+      });
+    }
+  });
+
   it("store durability confirm requires reconstructed identity match; application recover needs recapture config", async () => {
     const runRoot = await mkdtemp(join(tmpdir(), "np-control-only-recover-"));
     roots.push(runRoot);
@@ -126,8 +175,6 @@ describe("supervisor proof publication control-only unit surface", () => {
     });
     expect(first.status).toBe("published");
     if (first.status !== "published") return;
-    const before = await readFile(join(runRoot, "current-proof-publication.json"), "utf8");
-
     const confirmed = await confirmDurableCurrentPublication({
       runRoot,
       runId: task.taskId,
@@ -155,6 +202,9 @@ describe("supervisor proof publication control-only unit surface", () => {
       reason: "reconstructed_identity_mismatch"
     });
 
+    await unlink(join(runRoot, "current-proof-publication.json"));
+    const beforeEntries = (await readdir(runRoot, { recursive: true })).sort();
+
     const session = createSession({
       sessionId: "s-recover-durable",
       runId: task.taskId,
@@ -162,6 +212,7 @@ describe("supervisor proof publication control-only unit surface", () => {
       workspaceRoot: runRoot,
       runRoot
     });
+    const settlementEvents: string[] = [];
     const recovered = await executeSupervisorRecoverPublication({
       session: {
         ...session,
@@ -172,13 +223,77 @@ describe("supervisor proof publication control-only unit surface", () => {
       ownership: {
         runId: task.taskId,
         sessionId: "s-recover-durable",
-        leaseToken: "b".repeat(64)
+        leaseToken: "b".repeat(64),
+        childProcessId: process.pid
+      },
+      settlement: {
+        closeInput: () => {
+          settlementEvents.push("close_input");
+        },
+        sendSignal: (signal) => {
+          settlementEvents.push(signal);
+          return false;
+        },
+        settleControlOperation: async () => {
+          settlementEvents.push("settlement");
+          return false;
+        }
       }
     });
     expect(recovered.message).toBe("recovery_inputs_incomplete");
     expect(recovered.session.publicationState).not.toBe("valid");
     expect(recovered.session.publicationRecoveryRequired).toBe(true);
-    expect(await readFile(join(runRoot, "current-proof-publication.json"), "utf8")).toBe(before);
+    expect(recovered.session).toEqual({
+      ...session,
+      publicationRecoveryRequired: true,
+      mutationsBlocked: true,
+      publicationState: "recovery_required"
+    });
+    expect(settlementEvents).toEqual([]);
+    expect(recovered.storeStatus).toBe("not_attempted");
+    expect(recovered.durableMutationPerformed).toBe(false);
+    expect(existsSync(join(runRoot, "current-proof-publication.json"))).toBe(false);
+    expect((await readdir(runRoot, { recursive: true })).sort()).toEqual(beforeEntries);
+
+    const configuredSettlementEvents: string[] = [];
+    const configuredWithoutBinding = await executeSupervisorRecoverPublication({
+      session: {
+        ...session,
+        publicationRecoveryRequired: true,
+        mutationsBlocked: true,
+        publicationState: "recovery_required",
+        profileResourceRoot: "/profiles"
+      },
+      ownership: {
+        runId: task.taskId,
+        sessionId: "s-recover-durable",
+        leaseToken: "b".repeat(64),
+        childProcessId: process.pid
+      },
+      manifestPath: join(runRoot, "manifest.json"),
+      taskManifest: task,
+      taskManifestHash: baseIdentity().identityFields.manifestHash,
+      runNormContext: {
+        runId: task.taskId,
+        manifestHash: baseIdentity().identityFields.manifestHash
+      } as never,
+      settlement: {
+        closeInput: () => configuredSettlementEvents.push("close_input"),
+        sendSignal: (signal) => {
+          configuredSettlementEvents.push(signal);
+          return false;
+        },
+        settleControlOperation: async () => {
+          configuredSettlementEvents.push("settlement");
+          return false;
+        }
+      }
+    });
+    expect(configuredWithoutBinding.message).toBe("recapture_not_configured");
+    expect(configuredWithoutBinding.session.publicationRecoveryRequired).toBe(true);
+    expect(configuredWithoutBinding.durableMutationPerformed).toBe(false);
+    expect(configuredSettlementEvents).toEqual([]);
+    expect((await readdir(runRoot, { recursive: true })).sort()).toEqual(beforeEntries);
   });
 
   it("application durability confirm fails closed without recapture config and on reconstruct mismatch", async () => {

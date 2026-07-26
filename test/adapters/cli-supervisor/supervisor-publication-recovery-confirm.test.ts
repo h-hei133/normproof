@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -19,7 +19,12 @@ import { buildImmutableRunInputs } from "../../../src/core/run-inputs/index.js";
 import { evaluateCompiledRun } from "../../../src/engine/proof/norm-engine.js";
 import type { CompiledObligationDocument } from "../../../src/engine/proof/compiled-obligations.js";
 import type { TaskManifest } from "../../../src/manifest/task-manifest.js";
-import { fingerprintRunNormValue } from "../../../src/runtime/run-norm-context/model.js";
+import {
+  fingerprintRunNormValue,
+  type RunNormContext
+} from "../../../src/runtime/run-norm-context/model.js";
+import { executeSupervisorRecoverPublication } from "../../../src/adapters/cli-supervisor/proof-publication/execution.js";
+import { createActiveRunBinding } from "../../../src/adapters/cli-supervisor/session-lifecycle/active-run-binding/index.js";
 import * as sealedInputs from "../../../src/adapters/cli-supervisor/proof-publication/sealed-inputs.js";
 import * as production from "../../../src/runtime/proof-publication-store/production.js";
 
@@ -224,6 +229,7 @@ describe("publication recovery final ownership and freshness confirmation", () =
     });
     expect(first.status).toBe("published");
     if (first.status !== "published") return;
+    await unlink(join(runRoot, "current-proof-publication.json"));
 
     const acquired = await acquireSessionLease({
       runRoot,
@@ -244,21 +250,43 @@ describe("publication recovery final ownership and freshness confirmation", () =
       status: "ready",
       expected: reconstructed.expected
     });
-    // During durability work, release the real lease so the post-durability ownership check fails.
-    vi.spyOn(production, "confirmSealedCurrentPublicationDurability").mockImplementation(async () => {
+    // Complete real durability mutation, then lose ownership before the application post-check.
+    const realConfirm = production.confirmSealedCurrentPublicationDurability;
+    vi.spyOn(production, "confirmSealedCurrentPublicationDurability").mockImplementation(async (input) => {
+      const result = await realConfirm(input);
       await releaseSessionLease(acquired.lease);
-      return {
-        status: "confirmed",
-        publication: {
-          commitRecord: first.commitRecord,
-          commitRecordBytes: "{}",
-          candidate: {
-            publicationCandidateIdentity: first.commitRecord.publicationCandidateIdentity,
-            publicationInputIdentity: first.commitRecord.publicationInputIdentity,
-            verdict: { status: "proven" }
-          }
-        } as never
-      };
+      return result;
+    });
+
+    const runNormContext = {
+      runId: "run-recovery-own",
+      manifestHash: fields.identityFields.manifestHash,
+      profile: {
+        id: "software-completion",
+        version: "current",
+        sourceSelector: "software-completion",
+        sourceFingerprint: fields.identityFields.profileSourceFingerprint,
+        sourceIdentity: "norm-packs/software-completion/profile.json"
+      },
+      compiledObligations: fields.compiledObligations,
+      compiledObligationsFingerprint: fields.identityFields.compiledObligationsFingerprint,
+      requiredEvidenceIds: [],
+      requiredEvidenceSetFingerprint: "1".repeat(64),
+      verificationPlan: {
+        required: false,
+        commandIds: [],
+        requiredFinalCommandIds: [],
+        commandMappings: []
+      },
+      verificationPlanFingerprint: "2".repeat(64),
+      normContextIdentity: fields.identityFields.normContextIdentity,
+      proofEvidence: false,
+      proofTruth: false
+    } satisfies RunNormContext;
+    const activeRunBinding = createActiveRunBinding({
+      runId: "run-recovery-own",
+      manifestHash: fields.identityFields.manifestHash,
+      normContext: runNormContext
     });
 
     const session = createSession({
@@ -266,14 +294,17 @@ describe("publication recovery final ownership and freshness confirmation", () =
       runId: "run-recovery-own",
       agentCommand: ["agent"],
       workspaceRoot: runRoot,
-      runRoot
+      runRoot,
+      activeRunBinding,
+      profileResourceRoot: "/profiles"
     });
-    const result = await confirmApplicationCurrentPublicationDurability({
+    const result = await executeSupervisorRecoverPublication({
       session: {
         ...session,
         publicationRecoveryRequired: true,
         mutationsBlocked: true,
-        durableStateValid: true
+        durableStateValid: true,
+        publicationState: "recovery_required"
       },
       ownership: {
         runId: "run-recovery-own",
@@ -283,17 +314,12 @@ describe("publication recovery final ownership and freshness confirmation", () =
       manifestPath: join(runRoot, "manifest.json"),
       taskManifest: fields.task,
       taskManifestHash: fields.identityFields.manifestHash,
-      runNormContext: {
-        runId: "run-recovery-own",
-        manifestHash: fields.identityFields.manifestHash,
-        normContextIdentity: fields.identityFields.normContextIdentity,
-        compiledObligationsFingerprint: fields.identityFields.compiledObligationsFingerprint,
-        compiledObligations: fields.compiledObligations
-      } as never
+      runNormContext
     });
-    expect(result.status).toBe("unconfirmed");
-    if (result.status !== "unconfirmed") return;
-    expect(result.reason).toBe("ownership_changed_after_durability");
+    expect(result.operationOutcome).toBe("failed");
+    expect(result.message).toBe("ownership_changed_after_durability");
+    expect(result.durableMutationPerformed).toBe(true);
+    expect(result.session.publicationRecoveryRequired).toBe(true);
   });
 
   it("binds pre-create recovery authorization to identities, ownership, child absence, and freshness", async () => {

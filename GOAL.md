@@ -1,163 +1,85 @@
-# Proof Publication Platform Boundary
+# Publication Preflight Side-Effect Boundary
 
 ## Objective
 
-Isolate Linux filesystem mechanics behind an internal proof-publication backend while preserving proof semantics, durability ordering, recovery behavior, fault injection, and all observable results.
+Ensure publication and publication recovery reject incomplete or inapplicable requests before performing child settlement or any other externally visible side effect.
 
-This work establishes a clean platform boundary. It does not add another operating-system implementation and does not change the external product surface.
+Static request validation must happen before operations that can close child input, send signals, wait for child exit, alter ownership state, mutate publication storage, or place the session into a new recovery state.
 
-## Required structure
+## Required behavior
 
-- Keep src/runtime/proof-publication-store/operations.ts as the platform-neutral contract and shared operation helpers.
-- Add src/runtime/proof-publication-store/linux-operations.ts for Linux-specific filesystem implementation.
-- Keep src/runtime/proof-publication-store/platform.ts responsible for capability detection and default backend selection.
-- Update store.ts and inspection.ts to consume only platform-neutral contracts.
-- Update internal.ts only as required for existing application adapters and tests.
-- Keep the public index surface unchanged.
-- Add focused boundary coverage in test/runtime/proof-publication-platform-boundary.test.ts.
-- Prefer modifying existing tests when they already own a behavior. Do not duplicate broad publication scenarios in the new test file.
+For ordinary publication:
 
-## Platform-neutral operation contract
+1. Preserve the existing early rejection for an already valid publication and an existing recovery restriction.
+2. Before calling any settlement-capable gate, validate all statically available required inputs:
+   - configured run root;
+   - manifest path;
+   - task manifest;
+   - task manifest hash;
+   - run norm context;
+   - command applicability and other side-effect-free request conditions.
+3. An incomplete request must return the existing stable reason and must not:
+   - close child input;
+   - send SIGTERM or SIGKILL;
+   - invoke child settlement hooks;
+   - mutate ownership;
+   - write publication artifacts;
+   - alter the session projection.
+4. After successful child settlement, revalidate every condition that may have become stale, including ownership, child absence, workspace state, manifest identity, task identity, norm context, and canonical publication inputs.
+5. A stale or blocked post-settlement condition must fail closed without entering publication storage with invalid authority.
 
-Replace raw Node filesystem statistics in the operation contract with a project-owned immutable snapshot.
+For publication recovery:
 
-The snapshot must expose only the semantic information required by publication code:
+1. Inspect lifecycle state without mutation.
+2. For recovery branches requiring reconstructed application inputs, validate those inputs before settlement.
+3. Missing recovery inputs must return the existing stable reason and preserve the existing recovery restriction without invoking settlement hooks.
+4. Recovery branches that do not require application reconstruction must not be forced through unrelated configuration checks.
+5. After settlement, revalidate ownership and reconstructed identities before any recovery mutation or current-record creation.
 
-- entry kind
-- symbolic-link status
-- byte size
-- stable entry identity
-- change identity sufficient for before-and-after comparison
+## Design constraints
 
-Linux-specific conversion from filesystem statistics belongs only in linux-operations.ts.
+Keep pure validation separate from settlement and mutation.
 
-Provide shared comparison helpers in operations.ts so store.ts and inspection.ts do not duplicate identity and change checks.
+Prefer small, domain-named functions located beside the supervisor publication command flow. Reuse existing ownership, freshness, manifest, canonical-input, settlement, and authority mechanisms. Do not create a generic utility module or duplicate existing validation logic.
 
-No module outside linux-operations.ts may depend on:
+Make the distinction explicit between:
 
-- node:fs filesystem constants
-- node:fs/promises filesystem operations
-- raw descriptor paths
-- /proc/self/fd
-- raw device fields
-- raw inode fields
-- Linux-specific path traversal mechanics
+- static request validation;
+- settlement-capable preflight;
+- post-settlement authority and freshness validation;
+- publication or recovery mutation.
 
-Generic Node path utilities may remain where they are semantically appropriate.
+Do not weaken existing settlement requirements. Do not treat successful static validation as proof that post-settlement state remains current.
 
-## Root anchor contract
-
-Replace the current data-bearing root anchor with an opaque backend-owned capability.
-
-The anchor must provide:
-
-- root-scoped proof-publication operations
-- a method that confirms the caller-provided run-root path still identifies the opened root
-- an idempotent close method
-
-The anchor must not expose its descriptor path or raw filesystem identity.
-
-Store and inspection logic must continue to use the original normalized run-root path for logical path construction and containment checks. Root-scoped operations must internally resolve those logical paths through the opened anchor.
-
-Centralize the repeated sequence of:
-
-- opening the run root
-- executing work through scoped operations
-- confirming final root identity
-- closing the anchor
-
-Publication, inspection, lifecycle inspection, and durability recovery must not implement platform details independently.
-
-## Linux backend
-
-Move the existing Linux filesystem behavior rather than redesigning it.
-
-Preserve:
-
-- one-component-at-a-time ordinary-directory opening
-- no-follow child access
-- bounded reads and listings
-- exclusive file creation
-- exact writes
-- file synchronization
-- directory synchronization
-- no-replace committed materialization
-- source cleanup ordering
-- root replacement detection
-- positive absence classification
-- ancestor-not-directory classification
-
-All Linux-specific behavior must remain internal to linux-operations.ts.
-
-Do not add Darwin or Windows filesystem behavior.
-
-## Backend selection
-
-Capability reporting and backend selection must agree.
-
-On Linux, the default backend must use the Linux implementation.
-
-On an unsupported platform:
-
-- opening a proof-publication root must fail with the existing platform-unsupported classification
-- no publication directory or file mutation may occur
-- inspection, publication, and recovery must preserve their current fail-closed results
-- module loading itself must remain safe
-
-Do not broaden the supported capability declaration.
-
-## Behavioral preservation
-
-Preserve all existing behavior for:
-
-- ordinary publication
-- publication reuse
-- retained mutation handling
-- committed candidate reuse
-- exclusive current creation
-- current read-back
-- durability uncertainty
-- durability settlement
-- restart recovery
-- pre-create authorization
-- root replacement
-- concurrent mutation outcomes
-- internal observation events
-- internal fault injection
-- public authority resolution
-
-Do not change artifact formats, canonical identities, reason strings, lifecycle classifications, publication ordering, or proof-authority rules unless a change is strictly required to preserve the same semantics through the new boundary.
+Preserve existing public result shapes, stable reason strings, lifecycle classifications, proof authority rules, artifact formats, durability ordering, platform behavior, and fail-closed semantics.
 
 ## Tests
 
-Add focused tests proving:
+Add focused regression coverage proving at least:
 
-- platform-neutral modules contain no Linux descriptor-path implementation
-- the Linux backend satisfies the operation contract used by the store
-- root-scoped operations cannot escape the opened run root
-- final root identity failure remains fail closed
-- unsupported backend selection fails before mutation
-- anchor closure remains idempotent
-- operation injection used by current tests remains available
-- the public index does not expose the Linux backend
-- existing publication, inspection, recovery, durability, ownership, and attach tests remain green
+1. Ordinary publication with each required configuration input missing performs zero settlement actions and returns the existing reason.
+2. Durability recovery with incomplete reconstruction inputs performs zero settlement actions, performs no storage mutation, and preserves recovery restriction.
+3. Settlement hooks are invoked only after static validation succeeds.
+4. A child or ownership state that changes during settlement is detected by post-settlement validation.
+5. Manifest, task, norm context, workspace, or canonical input staleness detected after settlement blocks publication before store mutation.
+6. Valid publication and valid recovery still settle the child exactly once and retain current behavior.
+7. Recovery branches not requiring reconstructed application inputs remain usable without unrelated configuration.
+8. Failure results accurately report whether durable mutation occurred.
+9. Existing authority projection, recovery restriction, attachment ownership, publication store, and durability tests continue to pass.
 
-Use real filesystem behavior for Linux boundary tests where practical. Do not replace existing adversarial filesystem tests with mocks.
+Use explicit spies or event traces to verify ordering. Assertions must distinguish validation, settlement, post-settlement revalidation, and storage mutation rather than relying only on final status.
 
-## Implementation constraints
+## Scope control
 
-- Inspect existing symbols and callers before changing types.
-- Reuse the existing containment, path construction, inspection, durability, and fault-injection mechanisms.
-- Avoid compatibility wrappers that preserve obsolete Linux-shaped contracts.
-- Avoid parallel abstractions that express the same operation twice.
-- Keep naming specific to proof publication and filesystem capabilities.
-- Keep modules cohesive and imports directional.
-- Remove dead exports and obsolete helpers introduced by the old boundary.
-- Do not perform unrelated CLI, packaging, documentation, or application behavior changes.
+Do not modify the proof-publication platform backend, artifact schema, proof kernel, ledger construction, lifecycle reason vocabulary, operator documentation, package configuration, or support for additional operating systems.
+
+Do not redesign the entire supervisor gate system. Extract or adjust shared logic only where needed to make the publication command ordering explicit and reusable.
+
+Keep file placement, names, exports, imports, and test organization cohesive with the existing project structure. Avoid broad renames and unrelated cleanup.
 
 ## Validation
 
-Run and pass:
+Run:
 
 - npm run typecheck
 - npm test
@@ -165,15 +87,11 @@ Run and pass:
 - npm run benchmark:cross-domain
 - git diff --check
 
-Inspect the final diff for:
+Review the final diff for:
 
-- accidental public exports
-- remaining Linux details outside linux-operations.ts
-- duplicated identity-comparison logic
-- changed reason strings
-- changed durability ordering
-- unrelated edits
-
-## Completion condition
-
-The work is complete when Linux publication behavior is unchanged, unsupported systems still fail closed before mutation, and store and inspection code no longer know how the opened filesystem anchor is represented.
+- settlement occurring before static validation;
+- missing post-settlement revalidation;
+- duplicated foundational validation;
+- accidental session mutation on static rejection;
+- widened public or internal authority surfaces;
+- changed reason strings or result semantics.
