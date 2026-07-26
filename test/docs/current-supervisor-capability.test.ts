@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
+import { PUBLICATION_OPERATOR_CONTRACT } from "../../src/adapters/cli-supervisor/proof-publication/operator-guidance.js";
 
 const paths = {
   readme: "README.md",
@@ -23,6 +24,42 @@ async function documents() {
 }
 
 describe("current Supervisor capability consistency", () => {
+  it("keeps publication commands and operator actions aligned with runtime guidance", async () => {
+    const { runbook } = await documents();
+    expect(runbook).toContain("- `/np publish` — attempts sealed publication only from unrestricted state.");
+    expect(runbook).toContain("- `/np recover publication` — performs the bounded action selected below.");
+    expect(runbook).toContain(
+      "| unsupported platform capability | no | yes | yes | no | none | `use_supported_platform` | after prerequisites | inspect |"
+    );
+    for (const field of [
+      "proof authority",
+      "mutations blocked",
+      "recovery required",
+      "prior durable mutation possible",
+      "allowed publication command",
+      "operator action",
+      "retry safety",
+      "manual intervention"
+    ]) {
+      expect(runbook).toContain(`| ${field} |`);
+    }
+    for (const entry of Object.values(PUBLICATION_OPERATOR_CONTRACT)) {
+      const matchingRows = runbook.split("\n")
+        .filter((line) => line.includes(`| \`${entry.operatorAction}\` |`));
+      expect(matchingRows.length, entry.operatorAction).toBeGreaterThan(0);
+      for (const row of matchingRows) {
+        const cells = row.split("|").slice(1, -1).map((cell) => cell.trim());
+        expect(cells[5], entry.operatorAction)
+          .toBe(entry.allowedPublicationCommand === "none"
+            ? "none"
+            : `\`${entry.allowedPublicationCommand}\``);
+        expect(cells[7], entry.operatorAction).toBe(entry.retrySafety.replaceAll("_", " "));
+        expect(cells[8], entry.operatorAction).toBe(entry.manualIntervention);
+      }
+    }
+    expect(runbook).toContain("Process success, command success, durable mutation, and proof publication authority are independent");
+  });
+
   it("documents the audited candidate and proof-owned atomic store", async () => {
     const docs = await documents();
     for (const text of [docs.structure, docs.systemMap, docs.plan, docs.runbook]) {

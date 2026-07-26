@@ -45,6 +45,8 @@ The current control commands are:
 
 - `/np status`
 - `/np preview`
+- `/np publish` — attempts sealed publication only from unrestricted state.
+- `/np recover publication` — performs the bounded action selected below.
 - `/np send task`
 - `/np send repair`
 - `/np checkpoint`
@@ -79,6 +81,50 @@ One host-neutral evidence admission capability is implemented under shared proof
 The exact internal `/np preview` command is implemented as a read-only in-memory proof preview. It requires current session ownership and one current replay-validated fully admitted Supervisor admission, projects only admitted contained evidence pointers into immutable `RunInputs`, and evaluates baseline and integrated inputs through the shared Proof Kernel and ledger preview builders. It rechecks workspace, admission, and frozen norm context after evaluation, writes no proof artifact, grants no finalization authority, and never treats Supervisor process records as proof evidence. Admissions without one canonical file-backed source per target, including multi-command aggregate-only candidates, fail closed before evaluation. Only canonical durable corruption marks the session invalid; other preview failures leave ordinary session state unchanged. Internal `/np publish` and `/np recover publication` complete sealed final proof publication and bounded recovery; enforcement and the stable external entry remain unimplemented.
 
 An audited proof publication candidate is implemented. It rebuilds one canonical final integrated `RunInputs`, performs one primary and one independent evaluation through the shared Proof Kernel, rebuilds the ledger with the final checkpoint creation time, validates both ledgers with the existing artifact contract, and binds environment-independent canonical bytes, hashes, sizes, identities, and the fixed `final-proof-summary.json` path. A proof-owned atomic store writes those exact audited bytes under `proof-publications/committed/<candidate-identity>/`; competing mutations serialize through exclusive no-replace promotion via the transient non-authoritative `proof-publications/pending/.publication-mutation` directory without cleanup, lease, retry, or owner metadata. `current-proof-publication.json` is the single commit point, and a committed or pending directory without a valid current record is not proof truth. Read-only inspection restores and deeply freezes the exact current verdict, ledger, and `FinalProofSummary`, while publication returns `published`, `not_published`, or `unknown` and retains ambiguous state. Production publication authority is sealed inside the controlled application operation that captures canonical inputs and reconstructs expected identities; final authorization is mandatory for new and reused publications and binds store-supplied input and candidate identities plus session ownership, child absence, and freshness. Session ownership confirms the lease without requiring a child process id and is used for control-only recovery, post-settlement publication, and durability confirmation; child-bound ownership remains required for live-child operations. Intentionally childless startup retains a session-owned lease without child-possible state. Commit durability uncertainty is recorded as a non-proof residual under pending before current-file mutation and survives process restart so readable current bytes cannot become startup valid until recovery clears it. Lifecycle classifies clean only when both the publication root and current are absent; an existing publication root must be an ordinary directory containing exactly pending and committed ordinary directories. Recovery reconfirms session ownership, child absence, recapture, fingerprint, and identity/artifact match after store durability work. Internal `/np publish` and `/np recover publication` complete the final-proof lifecycle. Enforcement and the stable external entry remain unimplemented.
+
+### Publication operator contract
+
+Process success, command success, durable mutation, and proof publication authority are independent:
+a process can exit normally while a command is blocked or fails; a durability operation can begin without
+creating authority; and authority exists only when the current publication is valid, settled, and projected
+with a verdict. `durableMutationPerformed` describes the current command invocation. The operator projection's
+prior-mutation field is conservative and also accounts for retained lifecycle state from an earlier invocation.
+
+`/np publish` is allowed only for clean absence after all ordinary publication prerequisites are satisfied.
+`/np recover publication` is the only publication command allowed for a valid current that still needs
+durability confirmation, a recognized durability record, or one recoverable retained candidate. `none` means
+neither publication command is safe until the stated inspection or isolation action has been completed.
+
+| condition | proof authority | mutations blocked | recovery required | prior durable mutation possible | allowed publication command | operator action | retry safety | manual intervention |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| clean absence | no | no | no | no | `/np publish` | `publish_when_ready` | safe | none |
+| valid settled current | yes | yes, terminal | no | yes | none | `accept_current_authority` | not needed | none |
+| valid current needing confirmation | no | yes | yes | yes | `/np recover publication` | `confirm_current_durability` | after prerequisites | inspect |
+| uncertainty matching current | no | yes | yes | yes | `/np recover publication` | `recover_matching_uncertainty` | recovery command only | inspect |
+| uncertainty without current | no | yes | yes | yes | `/np recover publication` | `recover_missing_current` | recovery command only | inspect |
+| settlement without current | no | yes | yes | yes | `/np recover publication` | `recover_missing_current` | recovery command only | inspect |
+| recoverable residual | no | yes | yes | yes | `/np recover publication` | `recover_retained_candidate` | recovery command only | inspect |
+| invalid residual | no | yes | yes | yes | none | `isolate_invalid_residual` | unsafe | isolate |
+| conflicting durability | no | yes | yes | yes | none | `isolate_conflicting_durability` | unsafe | isolate |
+| run-root identity change | no | yes | yes | only if the command reports it | none | `isolate_changed_root` | unsafe | isolate |
+| unsupported platform capability | no | yes | yes | no | none | `use_supported_platform` | after prerequisites | inspect |
+| incomplete reconstruction inputs | no | yes | yes | only if another lifecycle reason says so | `/np recover publication` | `supply_reconstruction_inputs` | after prerequisites | inspect |
+| child settlement or ownership failure | no | yes | yes | only if the command reports it | `/np recover publication` | `settle_child_and_confirm_ownership` | after prerequisites | inspect |
+| canonical freshness failure | no | yes | yes | yes | none | `isolate_after_freshness_failure` | unsafe | isolate |
+| publication identity failure after durability | no | yes | yes | yes | none | `isolate_after_identity_failure` | unsafe | isolate |
+| publication prerequisite failure without residual state | no | no | no | no | `/np publish` | `satisfy_publication_preconditions` | after prerequisites | inspect |
+| unclassified recovery-required state | no | yes | yes | yes | none | `isolate_unclassified_recovery` | unsafe | isolate |
+
+The stable lifecycle reasons behind this table are `durability_confirmation_required`,
+`commit_durability_uncertainty`, `commit_durability_uncertainty_without_current`,
+`commit_durability_settlement_without_current`, `recoverable_mutation`, `recoverable_pending`,
+`recoverable_committed`, `commit_durability_record_invalid`, `commit_durability_identity_conflict`,
+and `run_root_identity_changed`. Command reasons additionally distinguish
+`platform_capability_unsupported`, `recovery_inputs_incomplete`, `child_settlement_unconfirmed`,
+`ownership_missing`, `ownership_unconfirmed`, `ownership_changed_after_durability`,
+`canonical_state_changed_after_durability`, and `publication_identity_mismatch_after_durability`.
+Unknown or newly introduced recovery reasons fail closed as
+`isolate_unclassified_recovery`; they do not silently inherit a safe retry instruction.
 
 Durability recovery uses strict store-owned uncertainty and settlement records. Each record is
 canonical, bounded, stable-read, identity-bound process state with `proofEvidence=false` and
