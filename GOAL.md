@@ -1,105 +1,108 @@
-# Publication Mutation Reporting and Operator Recovery Contract
+# Real-Process Publication Acceptance
 
 ## Objective
 
-Complete publication closeout in two ordered stages:
+Close the publication transaction work with bounded operating-system process acceptance.
 
-1. Make durable mutation reporting reflect actual store operations.
-2. Define and document a consistent operator recovery contract based on lifecycle state, command outcome, mutation restriction, and recovery action.
+Prove that publication authority and recovery remain deterministic across real process termination, fresh restart, and concurrent process execution. Recovery must depend only on durable filesystem state and newly acquired ownership, never inherited module state, open handles, fault maps, or in-memory observations.
 
-Complete each stage independently and commit it before starting the next.
+This is a focused acceptance task, not a complete crash or adversarial matrix.
 
-## Stage One: Durable Mutation Reporting
+## Process Harness
 
-Move durable mutation tracking to the layer that performs filesystem durability operations.
+Add a domain-named test worker and parent harness within the existing test fixture structure.
 
-Required behavior:
+The worker must exercise existing production publication and Supervisor recovery entrypoints. Do not reimplement publication, durability, lifecycle inspection, authority projection, or recovery logic inside the fixture.
 
-1. Inspection, applicability checks, identity checks, and validation failures before any durable operation report durableMutationPerformed as false.
-2. Set mutation state when the first actual durability operation begins, including:
-   - file or directory synchronization;
-   - file creation or write;
-   - removal;
-   - directory promotion;
-   - durability settlement creation;
-   - equivalent durable filesystem mutation.
-3. Once a durable operation starts, later uncertainty or failure reports durableMutationPerformed as true.
-4. Same-byte synchronization and convergence still count when a durability operation was actually executed.
-5. Do not infer mutation from lifecycle serialization or final filesystem shape.
-6. Do not treat entry into an application or store function as mutation.
-7. Already-current recovery must propagate the actual mutation result instead of forcing false.
-8. Mutation reporting must not grant publication authority or proof truth.
+Required properties:
 
-Prefer a narrow internal mutation disposition propagated by the existing store, production, application, and command layers. Do not introduce a general tracing framework.
+1. Publication, termination, recovery, and final inspection run in separate operating-system processes.
+2. Workers communicate only through a small deterministic test protocol and durable files.
+3. The parent may terminate a worker with SIGKILL only after receiving an explicit boundary event.
+4. A recovery worker must start fresh and reopen the run root, restore ownership, inspect lifecycle state, and invoke the existing recovery command.
+5. Final inspection must run in another fresh process or through a newly opened root after all workers have exited.
+6. Every process must have bounded startup, event, and exit deadlines.
+7. The harness must close streams, remove listeners, reap children, and clean temporary resources on success and failure.
+8. Use existing Linux platform conventions. Do not add support for another operating system.
 
-Add focused tests proving:
+Prefer injected publication operations and existing internal test capabilities for deterministic boundary observation. Do not add production-only crash switches or a general process-testing framework.
 
-- invalid lifecycle before the first durability operation reports false;
-- expected identity mismatch before the first durability operation reports false;
-- actual synchronization reports true even when lifecycle content is unchanged;
-- settlement creation followed by ownership or freshness failure reports true;
-- already-current recovery reports the actual result;
-- operation uncertainty after mutation begins reports true;
-- publication authority remains fail closed.
+## Crash Acceptance
 
-Run the complete validation commands and commit this stage separately.
+Cover these critical durability boundaries:
 
-## Stage Two: Operator Recovery Contract
+1. The uncertainty record is durably established before current creation.
+2. Current publication creation or synchronization has occurred before durability settlement.
+3. Durability settlement has completed before non-authoritative uncertainty cleanup.
 
-After Stage One is committed, establish one authoritative mapping from publication lifecycle and command results to operator action.
+For each boundary:
 
-Cover at least:
+1. Start publication in a dedicated process.
+2. Wait for the exact boundary event.
+3. Terminate that process with SIGKILL.
+4. Start a fresh recovery process.
+5. Start a fresh final inspection.
+6. Assert the expected lifecycle and operator guidance before and after recovery.
 
-- clean absence;
-- valid settled current;
-- valid current requiring durability confirmation;
-- uncertainty matching current;
-- uncertainty without current;
-- settlement without current;
-- recoverable residual;
-- invalid residual;
-- conflicting durability;
-- root identity change;
-- unsupported platform;
-- incomplete reconstruction inputs;
-- child settlement or ownership failure;
-- canonical freshness failure.
+Required invariants:
 
-For each state define:
+- Partial or readable current state is not proof authority without the required settled lifecycle.
+- Recovery never constructs a second publication candidate.
+- Recovery preserves exact candidate, input, commit, artifact, and run identities.
+- Uncertainty and settlement records remain non-proof process state.
+- Recovery either establishes one valid settled current publication or remains explicitly recovery-required.
+- Unknown, invalid, conflicting, or changing state fails closed.
+- Mutation reporting reflects operations performed by the current process.
+- Operator guidance matches the observed lifecycle and command result.
 
-- whether proof authority exists;
-- whether mutations are blocked;
-- whether recovery is required;
-- whether durable mutation may already have occurred;
-- which command is allowed;
-- the required operator action;
-- whether retry is safe;
-- when manual inspection or isolation is required.
+## Concurrent Process Acceptance
 
-Reuse existing lifecycle classifications, reason strings, authority projection, command results, and output fields. Do not create a parallel recovery state model.
+Add bounded real-process competition covering:
 
-Update the existing operator-facing documentation and command descriptions for:
+1. Two publishers targeting the same run.
+2. Publication and recovery competing against the same recovery-required run.
 
-- /np publish
-- /np recover publication
+Required invariants:
 
-Ensure documentation matches runtime behavior and clearly states that command success, process success, durable mutation, and proof publication authority are distinct.
+- At most one current publication authority exists.
+- No-replace promotion and exclusive current creation remain effective.
+- A losing or interrupted process cannot project proof authority.
+- Retained candidate directories do not become independent proof truth.
+- Final inspection is deterministic after all competing processes exit.
+- Any unresolved outcome remains mutation-blocked and recovery-required.
+- A subsequent fresh recovery can converge only through the existing recovery contract.
 
-Add focused consistency tests or documentation assertions so lifecycle classifications, stable reasons, command output, and documented actions cannot silently drift.
+Do not rely on scheduling luck. Use explicit barriers to place processes at meaningful competition boundaries.
 
-Run the complete validation commands and commit this stage separately.
+## Test Structure
 
-## Structure and Scope
+Keep process fixtures separate from ordinary unit tests while reusing existing publication test builders where appropriate.
 
-Keep runtime mapping beside existing publication authority or recovery command code. Keep operator documentation in the existing documentation structure. Extend existing tests rather than creating broad duplicate suites.
+Tests must inspect real files and real exit status, but assertions should remain focused on public lifecycle, command result, authority projection, operator guidance, and exact retained identities.
 
-Do not modify platform backends, artifact formats, canonical identity construction, proof kernel, ledger construction, timing infrastructure, package configuration, or support for additional operating systems.
+Do not duplicate large candidate builders, manifest builders, or recovery setup already present in focused test support. Extract only narrow shared test support when it clearly reduces duplication.
 
-Do not include multi-process races, crash injection, FileHandle warning investigation, timing correction, packaging, or installation work.
+## Scope Control
+
+Do not implement:
+
+- the complete crash-point matrix;
+- long-running stress tests;
+- timing infrastructure changes;
+- FileHandle warning investigation unrelated to this harness;
+- stable command packaging;
+- package exports;
+- installation testing;
+- database storage;
+- support for additional operating systems.
+
+Do not change artifact formats, canonical identities, proof evaluation, ledger construction, lifecycle reasons, authority semantics, platform backend behavior, or operator contract vocabulary unless a real-process test exposes a correctness defect.
+
+Any correctness defect discovered must receive a focused regression and a narrowly scoped fix.
 
 ## Validation
 
-Run after each stage:
+Run:
 
 - npm run typecheck
 - npm test
@@ -107,11 +110,13 @@ Run after each stage:
 - npm run benchmark:cross-domain
 - git diff --check
 
-Review each final diff for:
+Review the final diff for:
 
-- mutation reported before a real durability operation;
-- actual durability work reported as false;
-- mutation state treated as proof authority;
-- duplicated lifecycle or recovery classification;
-- documentation inconsistent with runtime behavior;
-- unrelated changes.
+- recovery depending on inherited process memory;
+- production crash hooks added only for tests;
+- unbounded child waits;
+- unreaped child processes or open streams;
+- timing-based race assumptions;
+- duplicate publication or recovery foundations;
+- partial current state treated as proof authority;
+- new platform or packaging scope.

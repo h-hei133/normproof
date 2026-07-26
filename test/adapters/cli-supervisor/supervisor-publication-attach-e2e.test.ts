@@ -2,30 +2,13 @@
  * Real startInternalAttach publication lifecycle with durable admission and real leases.
  * Commands go through the same attached handle; no missing-ownership bypass.
  */
-import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AGENT_PROTOCOL_VERSION } from "../../../src/contracts/v2/agent-protocol/index.js";
 import { startInternalAttach } from "../../../src/adapters/cli-supervisor/internal-attach/session-start.js";
-import { createSession } from "../../../src/adapters/cli-supervisor/session.js";
-import { createActiveRunBinding } from "../../../src/adapters/cli-supervisor/session-lifecycle/active-run-binding/index.js";
-import {
-  acquireSessionLease,
-  bindSessionLeaseChildProcess,
-  markSessionLeaseChildProcessPossible,
-  releaseSessionLease
-} from "../../../src/adapters/cli-supervisor/session-lifecycle/lease.js";
-import { executeSupervisorAdmission } from "../../../src/adapters/cli-supervisor/supervisor-admission/execution.js";
 import { parseTaskManifest } from "../../../src/manifest/task-manifest.js";
-import { storeCompletionClaim } from "../../../src/runtime/agent-completion/index.js";
-import { initializeStoredTaskRecord } from "../../../src/runtime/agent-task/index.js";
-import { observeFinalCandidate } from "../../../src/runtime/final-candidate-observation/index.js";
-import { resolveRunNormContext } from "../../../src/runtime/run-norm-context/index.js";
-import { storeRunNormContext } from "../../../src/runtime/run-norm-context/store.js";
 import {
   inspectPublicationLifecycleState
 } from "../../../src/runtime/proof-publication-store/index.js";
@@ -35,7 +18,7 @@ import {
 } from "../../../src/runtime/proof-publication-store/internal.js";
 import { recoverApplicationPublicationDurability } from "../../../src/adapters/cli-supervisor/proof-publication/application.js";
 import * as sealedInputs from "../../../src/adapters/cli-supervisor/proof-publication/sealed-inputs.js";
-import { createCompletionCandidateFixture } from "../../runtime/agent-completion/fixture.js";
+import { seedAdmittedPublicationCandidate } from "./proof-publication-process-fixture.js";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -55,120 +38,9 @@ function collect(stream: PassThrough) {
  * workspace: "..") with final observation + admitted evidence on the same run root.
  */
 async function seedAdmittedFinalCandidate(runId: string) {
-  // Manifest text first so completion fixture and attach share one hash.
-  const manifestObj = {
-    version: "0.5",
-    taskId: runId,
-    mode: "software-dev",
-    goal: "Real attach publication lifecycle.",
-    workspace: "..",
-    allowsMutation: true,
-    verification: {
-      required: true,
-      commands: [[process.execPath, "-e", "process.exit(0)"]]
-    },
-    constraints: { allowedPaths: ["src/**"], forbiddenPaths: [] }
-  };
-  const manifestText = `${JSON.stringify(manifestObj, null, 2)}\n`;
-  const manifestHash = createHash("sha256").update(manifestText).digest("hex");
-
-  const completion = await createCompletionCandidateFixture(runId, manifestHash);
-  roots.push(completion.workspace);
-  const manifestPath = join(completion.workspace, "config", "task.json");
-  await mkdir(dirname(manifestPath), { recursive: true });
-  await writeFile(manifestPath, manifestText);
-
-  const manifest = parseTaskManifest(manifestText);
-  const normContext = await resolveRunNormContext({ manifest, manifestHash });
-  const contextStored = await storeRunNormContext({
-    runRoot: completion.runRoot,
-    context: normContext
-  });
-  if (contextStored.status !== "ok") throw new Error(contextStored.message);
-  const taskStored = await initializeStoredTaskRecord({
-    runRoot: completion.runRoot,
-    manifest,
-    manifestHash
-  });
-  if (taskStored.status !== "ok") throw new Error(taskStored.message);
-  const claimStored = await storeCompletionClaim({
-    runRoot: completion.runRoot,
-    runId,
-    sessionId: "session_attach_pub_seed",
-    claim: {
-      type: "normproof.completion_claim",
-      version: AGENT_PROTOCOL_VERSION,
-      runId,
-      claimId: "claim_attach_pub_seed",
-      summary: "work completed",
-      isProof: false,
-      proofEvidence: false
-    },
-    sourceFileHash: "9".repeat(64),
-    receivedAt: "2026-07-16T01:00:00.000Z"
-  });
-  if (claimStored.status !== "stored") throw new Error(claimStored.message);
-
-  const profileResourceRoot = fileURLToPath(new URL("../../..", import.meta.url));
-  const observeInput = {
-    runRoot: completion.runRoot,
-    workspaceRoot: completion.workspace,
-    runId,
-    manifestHash,
-    expectedNormContext: normContext,
-    profileResourceRoot,
-    allowlist: { commands: normContext.verificationPlan.commandMappings },
-    pathPolicy: { allowedPathPatterns: ["src/**"], forbiddenPathPatterns: [] as string[] },
-    confirmCurrentManifest: async () => true
-  };
-  expect(await observeFinalCandidate(observeInput)).toMatchObject({ status: "stored" });
-
-  const acquired = await acquireSessionLease({
-    runRoot: completion.runRoot,
-    runId
-  });
-  expect(acquired.status).toBe("ok");
-  if (acquired.status !== "ok") throw new Error("lease acquire failed");
-  expect(await markSessionLeaseChildProcessPossible(acquired.lease)).toMatchObject({
-    status: "updated"
-  });
-  expect(await bindSessionLeaseChildProcess(acquired.lease, process.pid)).toMatchObject({
-    status: "updated"
-  });
-
-  const session = createSession({
-    sessionId: acquired.lease.record.sessionId,
-    runId,
-    workspaceRoot: completion.workspace,
-    runRoot: completion.runRoot,
-    activeRunBinding: createActiveRunBinding({
-      runId,
-      manifestHash,
-      normContext
-    }),
-    profileResourceRoot,
-    agentCommand: ["agent"]
-  });
-  const ownership = {
-    runId,
-    sessionId: acquired.lease.record.sessionId,
-    leaseToken: acquired.lease.record.leaseToken,
-    childProcessId: process.pid
-  };
-  expect(await executeSupervisorAdmission({ session, ownership })).toMatchObject({
-    status: "stored",
-    decision: "admitted"
-  });
-  expect(await releaseSessionLease(acquired.lease)).toMatchObject({ status: "released" });
-
-  return {
-    workspace: completion.workspace,
-    runRoot: completion.runRoot,
-    manifestPath,
-    manifestHash,
-    normContext,
-    profileResourceRoot
-  };
+  const fixture = await seedAdmittedPublicationCandidate(runId);
+  roots.push(fixture.workspace);
+  return fixture;
 }
 
 async function prepareApplicationRecovery(runId: string) {

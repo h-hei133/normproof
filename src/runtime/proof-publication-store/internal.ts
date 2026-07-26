@@ -56,5 +56,6 @@ export {
   type CapturedPublicationInputs,
   type FinalPublicationAuthorization
 } from "./production.js";
+export { bindInternalSealedPublicationOperations } from "./internal-operations.js";
 export * from "./paths.js";
 export * from "./platform.js";

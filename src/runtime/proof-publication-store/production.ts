@@ -14,6 +14,7 @@ import { buildProofPublicationCommitRecord } from "../../core/proof-publication-
 import { validateProofPublicationCandidateResult } from "../../contracts/proof-publication-candidate/index.js";
 import { identityFromCanonicalValue } from "../../core/canonical-json.js";
 import type { PreCreateCommitAuthorization } from "./store.js";
+import { resolveInternalSealedPublicationOperations } from "./internal-operations.js";
 
 /**
  * Module-private seal: only this module may construct production publication authority.
@@ -89,6 +90,7 @@ export async function publishSealedProofPublication(input: {
       recoveryRequired: false as const
     });
   }
+  const internalOperations = resolveInternalSealedPublicationOperations(input.captured);
   return publishProofPublication({
     runRoot: input.runRoot,
     identityFields: input.captured.identityFields,
@@ -99,7 +101,8 @@ export async function publishSealedProofPublication(input: {
     finalCheckpoint: input.captured.finalCheckpoint,
     evaluateProof: evaluateCompiledRun,
     buildLedger: buildProofLedger,
-    confirmBeforeCommit: input.captured.confirmBeforeCommit
+    confirmBeforeCommit: input.captured.confirmBeforeCommit,
+    ...(internalOperations === undefined ? {} : { operations: internalOperations })
   });
 }
 
