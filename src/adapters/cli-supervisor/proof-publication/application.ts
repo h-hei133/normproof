@@ -225,6 +225,10 @@ export async function runApplicationProofPublication(input: {
   });
 }
 
+export type ApplicationDurabilityResult =
+  | Readonly<{ status: "confirmed"; publication: CurrentProofPublication; durableMutationPerformed: boolean }>
+  | Readonly<{ status: "unconfirmed"; reason: string; durableMutationPerformed: boolean }>;
+
 /**
  * Recovery durability confirmation for a structurally valid current publication.
  * Always recaptures, reconstructs expected candidate, store-confirms durability,
@@ -238,24 +242,29 @@ export async function recoverApplicationPublicationDurability(input: {
   taskManifest?: TaskManifest;
   taskManifestHash?: string;
   runNormContext?: Readonly<RunNormContext>;
-}): Promise<
-  | { status: "confirmed"; publication: CurrentProofPublication }
-  | { status: "unconfirmed"; reason: string }
-> {
+}): Promise<ApplicationDurabilityResult> {
   const { session } = input;
   if (session.runRoot === null) {
-    return { status: "unconfirmed", reason: "not_configured" };
+    return { status: "unconfirmed", reason: "not_configured", durableMutationPerformed: false };
   }
   if (input.ownership.childProcessId !== undefined
       && !isProcessDefinitelyAbsent(input.ownership.childProcessId)) {
-    return { status: "unconfirmed", reason: "child_settlement_unconfirmed" };
+    return {
+      status: "unconfirmed",
+      reason: "child_settlement_unconfirmed",
+      durableMutationPerformed: false
+    };
   }
 
   if (input.manifestPath === undefined
       || input.taskManifest === undefined
       || input.taskManifestHash === undefined
       || input.runNormContext === undefined) {
-    return { status: "unconfirmed", reason: "recovery_inputs_incomplete" };
+    return {
+      status: "unconfirmed",
+      reason: "recovery_inputs_incomplete",
+      durableMutationPerformed: false
+    };
   }
 
   const sessionOwnership = await confirmSessionOwnership({
@@ -263,7 +272,11 @@ export async function recoverApplicationPublicationDurability(input: {
     ownership: input.ownership
   });
   if (sessionOwnership.status !== "ok") {
-    return { status: "unconfirmed", reason: "ownership_unconfirmed" };
+    return {
+      status: "unconfirmed",
+      reason: "ownership_unconfirmed",
+      durableMutationPerformed: false
+    };
   }
 
   const recaptureSession: SupervisorSession = {
@@ -281,14 +294,22 @@ export async function recoverApplicationPublicationDurability(input: {
     runNormContext: input.runNormContext
   });
   if (captured.status !== "ok") {
-    return { status: "unconfirmed", reason: `recapture_${captured.reason}` };
+    return {
+      status: "unconfirmed",
+      reason: `recapture_${captured.reason}`,
+      durableMutationPerformed: false
+    };
   }
   const fingerprint = inputFingerprint(captured.inputs);
   const reconstructed = await reconstructSealedPublicationExpectation({
     ...captured.inputs
   });
   if (reconstructed.status !== "ready") {
-    return { status: "unconfirmed", reason: reconstructed.reason };
+    return {
+      status: "unconfirmed",
+      reason: reconstructed.reason,
+      durableMutationPerformed: false
+    };
   }
 
   const authorizeBeforeCurrentCreation = async (authorization: Readonly<{
@@ -334,14 +355,21 @@ export async function recoverApplicationPublicationDurability(input: {
     return "authorized";
   };
 
+  // Once the mutation-owning durability operation is entered, later confirmation
+  // failures must not report that durable mutation was absent.
   const durable = await confirmSealedCurrentPublicationDurability({
     runRoot: session.runRoot,
     runId: session.runId,
     expected: reconstructed.expected,
     authorizeBeforeCurrentCreation
   });
+  const durableMutationPerformed = true;
   if (durable.status !== "confirmed") {
-    return durable;
+    return {
+      status: "unconfirmed",
+      reason: durable.reason,
+      durableMutationPerformed
+    };
   }
 
   // Final ownership and canonical freshness after store durability work.
@@ -350,11 +378,19 @@ export async function recoverApplicationPublicationDurability(input: {
     ownership: input.ownership
   });
   if (ownershipAgain.status !== "ok") {
-    return { status: "unconfirmed", reason: "ownership_changed_after_durability" };
+    return {
+      status: "unconfirmed",
+      reason: "ownership_changed_after_durability",
+      durableMutationPerformed
+    };
   }
   if (input.ownership.childProcessId !== undefined
       && !isProcessDefinitelyAbsent(input.ownership.childProcessId)) {
-    return { status: "unconfirmed", reason: "child_settlement_unconfirmed" };
+    return {
+      status: "unconfirmed",
+      reason: "child_settlement_unconfirmed",
+      durableMutationPerformed
+    };
   }
   const finalCapture = await capturePublicationInputs({
     session: recaptureSession,
@@ -365,7 +401,11 @@ export async function recoverApplicationPublicationDurability(input: {
     runNormContext: input.runNormContext
   });
   if (finalCapture.status !== "ok" || inputFingerprint(finalCapture.inputs) !== fingerprint) {
-    return { status: "unconfirmed", reason: "canonical_state_changed_after_durability" };
+    return {
+      status: "unconfirmed",
+      reason: "canonical_state_changed_after_durability",
+      durableMutationPerformed
+    };
   }
   const pub = durable.publication;
   if (pub.candidate.publicationCandidateIdentity
@@ -380,10 +420,14 @@ export async function recoverApplicationPublicationDurability(input: {
         !== reconstructed.expected.ledgerSha256
       || pub.commitRecord.artifacts.finalProofSummary.sha256
         !== reconstructed.expected.finalProofSummarySha256) {
-    return { status: "unconfirmed", reason: "publication_identity_mismatch_after_durability" };
+    return {
+      status: "unconfirmed",
+      reason: "publication_identity_mismatch_after_durability",
+      durableMutationPerformed
+    };
   }
 
-  return { status: "confirmed", publication: pub };
+  return { status: "confirmed", publication: pub, durableMutationPerformed };
 }
 
 /** Compatibility name for control-only confirmation of an already-current record. */

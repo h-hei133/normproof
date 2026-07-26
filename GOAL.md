@@ -1,81 +1,86 @@
-# Publication Preflight Side-Effect Boundary
+# Publication Recovery Projection and Mutation Reporting
 
 ## Objective
 
-Ensure publication and publication recovery reject incomplete or inapplicable requests before performing child settlement or any other externally visible side effect.
+Close the remaining publication preflight gaps by preserving fail-closed recovery projection on static rejection and reporting durable mutation from the layer that performs it.
 
-Static request validation must happen before operations that can close child input, send signals, wait for child exit, alter ownership state, mutate publication storage, or place the session into a new recovery state.
+This is a bounded correction to the current publication execution flow. Do not redesign publication preflight, storage, platform handling, or authority resolution.
 
-## Required behavior
+## Recovery projection
 
-For ordinary publication:
+When publication lifecycle inspection identifies an unresolved, invalid, conflicting, or otherwise recovery-required state, a later static validation failure must not return a session that appears mutation-capable.
 
-1. Preserve the existing early rejection for an already valid publication and an existing recovery restriction.
-2. Before calling any settlement-capable gate, validate all statically available required inputs:
-   - configured run root;
-   - manifest path;
-   - task manifest;
-   - task manifest hash;
-   - run norm context;
-   - command applicability and other side-effect-free request conditions.
-3. An incomplete request must return the existing stable reason and must not:
-   - close child input;
-   - send SIGTERM or SIGKILL;
-   - invoke child settlement hooks;
-   - mutate ownership;
-   - write publication artifacts;
-   - alter the session projection.
-4. After successful child settlement, revalidate every condition that may have become stale, including ownership, child absence, workspace state, manifest identity, task identity, norm context, and canonical publication inputs.
-5. A stale or blocked post-settlement condition must fail closed without entering publication storage with invalid authority.
+Required behavior:
 
-For publication recovery:
+1. Static validation failure must still occur before child settlement and storage mutation.
+2. Settlement hooks must not run when required recovery inputs are incomplete or statically invalid.
+3. The returned session must reflect the already-observed durable lifecycle:
+   - publication recovery remains required;
+   - mutations remain blocked;
+   - proof publication authority is not granted;
+   - publication identities and verdict authority are cleared when required by the existing projection rules.
+4. Reuse the existing publication authority projection mechanism rather than duplicating lifecycle classification.
+5. Clean publication absence must retain its current control-only recovery behavior and must not require unrelated reconstruction configuration.
+6. A static rejection must report durableMutationPerformed as false.
 
-1. Inspect lifecycle state without mutation.
-2. For recovery branches requiring reconstructed application inputs, validate those inputs before settlement.
-3. Missing recovery inputs must return the existing stable reason and preserve the existing recovery restriction without invoking settlement hooks.
-4. Recovery branches that do not require application reconstruction must not be forced through unrelated configuration checks.
-5. After settlement, revalidate ownership and reconstructed identities before any recovery mutation or current-record creation.
+Do not convert every blocked recovery command into recovery restriction. Apply restriction only when the inspected lifecycle or existing session state requires it.
 
-## Design constraints
+## Durable mutation reporting
 
-Keep pure validation separate from settlement and mutation.
+Stop inferring durable mutation from lifecycle JSON differences and stop returning a fixed false after durability work may already have occurred.
 
-Prefer small, domain-named functions located beside the supervisor publication command flow. Reuse existing ownership, freshness, manifest, canonical-input, settlement, and authority mechanisms. Do not create a generic utility module or duplicate existing validation logic.
+The mutation-owning application or storage layer must explicitly propagate whether the command entered a durable mutation operation.
 
-Make the distinction explicit between:
+Required behavior:
 
-- static request validation;
-- settlement-capable preflight;
-- post-settlement authority and freshness validation;
-- publication or recovery mutation.
+1. Report false when failure occurs before any durable write, removal, synchronization, promotion, or equivalent durability operation.
+2. Once a durability mutation operation is invoked, later ownership, freshness, identity, read-back, or lifecycle failure must not cause the command to report false.
+3. When an operation may have mutated durable state but confirmation is unavailable, report conservatively that durable mutation occurred.
+4. Same-byte convergence, synchronization, or a mutation that leaves the same logical lifecycle must still be reported from the executed operation rather than inferred from before-and-after lifecycle equality.
+5. Remove lifecycle serialization comparison used only to guess whether mutation occurred.
+6. Preserve the existing public SupervisorPublicationCommandResult shape and durableMutationPerformed field.
+7. Keep mutation reporting separate from proof authority. A mutation report must never imply successful publication or proof truth.
 
-Do not weaken existing settlement requirements. Do not treat successful static validation as proof that post-settlement state remains current.
-
-Preserve existing public result shapes, stable reason strings, lifecycle classifications, proof authority rules, artifact formats, durability ordering, platform behavior, and fail-closed semantics.
+Prefer a narrow internal result field or execution record passed from the mutation-owning function to the Supervisor command layer. Do not add a broad tracing framework.
 
 ## Tests
 
-Add focused regression coverage proving at least:
+Add focused regression coverage proving:
 
-1. Ordinary publication with each required configuration input missing performs zero settlement actions and returns the existing reason.
-2. Durability recovery with incomplete reconstruction inputs performs zero settlement actions, performs no storage mutation, and preserves recovery restriction.
-3. Settlement hooks are invoked only after static validation succeeds.
-4. A child or ownership state that changes during settlement is detected by post-settlement validation.
-5. Manifest, task, norm context, workspace, or canonical input staleness detected after settlement blocks publication before store mutation.
-6. Valid publication and valid recovery still settle the child exactly once and retain current behavior.
-7. Recovery branches not requiring reconstructed application inputs remain usable without unrelated configuration.
-8. Failure results accurately report whether durable mutation occurred.
-9. Existing authority projection, recovery restriction, attachment ownership, publication store, and durability tests continue to pass.
+1. Durability recovery with an unresolved lifecycle, an unprojected session, and incomplete inputs:
+   - performs no settlement;
+   - performs no storage mutation;
+   - returns the existing failure reason;
+   - returns a recovery-restricted session.
+2. Other recovery-required residual states preserve the same fail-closed projection on static rejection.
+3. Clean absence recovery still succeeds without workspace, manifest, task, or norm reconstruction configuration.
+4. Failure before durability mutation reports durableMutationPerformed as false.
+5. Failure after durability mutation but before final ownership confirmation reports true.
+6. Failure after durability mutation but before final canonical freshness confirmation reports true.
+7. A durability operation that leaves lifecycle content unchanged still reports true.
+8. Publish and recovery continue to settle a child at most once.
+9. Existing reason strings, authority projection, lifecycle classifications, recovery restrictions, and store behavior remain unchanged.
 
-Use explicit spies or event traces to verify ordering. Assertions must distinguish validation, settlement, post-settlement revalidation, and storage mutation rather than relying only on final status.
+Use explicit mutation observations or injected operation events. Do not rely only on final filesystem shape or lifecycle serialization.
 
 ## Scope control
 
-Do not modify the proof-publication platform backend, artifact schema, proof kernel, ledger construction, lifecycle reason vocabulary, operator documentation, package configuration, or support for additional operating systems.
+Keep changes within the existing publication execution, application durability result, and focused tests unless a small type change in the storage boundary is strictly required.
 
-Do not redesign the entire supervisor gate system. Extract or adjust shared logic only where needed to make the publication command ordering explicit and reusable.
+Reuse existing authority resolution, lifecycle inspection, ownership confirmation, canonical capture, durability, and mutation observation mechanisms.
 
-Keep file placement, names, exports, imports, and test organization cohesive with the existing project structure. Avoid broad renames and unrelated cleanup.
+Do not modify:
+
+- platform backend implementation;
+- artifact formats;
+- canonical identity construction;
+- proof kernel or ledger construction;
+- command documentation;
+- package configuration;
+- timing infrastructure;
+- support for additional operating systems.
+
+Avoid broad renames, generic utility modules, duplicate validation systems, and unrelated cleanup.
 
 ## Validation
 
@@ -89,9 +94,9 @@ Run:
 
 Review the final diff for:
 
-- settlement occurring before static validation;
-- missing post-settlement revalidation;
-- duplicated foundational validation;
-- accidental session mutation on static rejection;
-- widened public or internal authority surfaces;
-- changed reason strings or result semantics.
+- static rejection that leaves a recovery-required lifecycle mutation-capable;
+- settlement before static validation;
+- mutation reporting inferred from final state;
+- post-mutation failure reported as no mutation;
+- proof authority derived from mutation reporting;
+- changed public result shapes or reason strings.

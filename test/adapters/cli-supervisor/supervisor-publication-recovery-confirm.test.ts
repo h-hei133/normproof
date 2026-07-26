@@ -1,4 +1,4 @@
-import { mkdtemp, rm, unlink } from "node:fs/promises";
+import { mkdtemp, readdir, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -423,5 +423,345 @@ describe("publication recovery final ownership and freshness confirmation", () =
       commitRecordIdentity: reconstructed.expected.commitRecordIdentity,
       canonicalInputFingerprint: "changed"
     })).resolves.toBe("stale");
+  });
+});
+
+describe("publication recovery projection and durable mutation reporting", () => {
+  it("static rejection after durability residual restricts unprojected session without settlement or storage mutation", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-rec-static-restrict-"));
+    roots.push(runRoot);
+    const fields = baseIdentity("run-static-restrict");
+    const first = await publishProofPublication({
+      runRoot,
+      ...fields,
+      evaluateProof: evaluateCompiledRun,
+      buildLedger: buildProofLedger,
+      operations: proofPublicationOperations
+    });
+    expect(first.status).toBe("published");
+    if (first.status !== "published") return;
+    await unlink(join(runRoot, "current-proof-publication.json"));
+    const beforeEntries = (await readdir(runRoot, { recursive: true })).sort();
+
+    const session = createSession({
+      sessionId: "s-static-restrict",
+      runId: "run-static-restrict",
+      agentCommand: ["agent"],
+      workspaceRoot: runRoot,
+      runRoot
+    });
+    expect(session.publicationRecoveryRequired).toBe(false);
+    expect(session.mutationsBlocked).toBe(false);
+
+    const settlementEvents: string[] = [];
+    const result = await executeSupervisorRecoverPublication({
+      session,
+      ownership: {
+        runId: "run-static-restrict",
+        sessionId: "s-static-restrict",
+        leaseToken: "c".repeat(64),
+        childProcessId: process.pid
+      },
+      settlement: {
+        closeInput: () => settlementEvents.push("close_input"),
+        sendSignal: (signal) => {
+          settlementEvents.push(signal);
+          return false;
+        },
+        settleControlOperation: async () => {
+          settlementEvents.push("settlement");
+          return false;
+        }
+      }
+    });
+
+    expect(result.message).toBe("recovery_inputs_incomplete");
+    expect(result.operationOutcome).toBe("blocked");
+    expect(result.storeStatus).toBe("not_attempted");
+    expect(result.durableMutationPerformed).toBe(false);
+    expect(result.recoveryRequired).toBe(true);
+    expect(result.mutationRestriction).toBe("recovery_required");
+    expect(result.session.publicationRecoveryRequired).toBe(true);
+    expect(result.session.mutationsBlocked).toBe(true);
+    expect(result.session.publicationState).not.toBe("valid");
+    expect(result.session.publicationState).not.toBe("none");
+    expect(result.session.publicationCandidateIdentity).toBeNull();
+    expect(result.session.publicationInputIdentity).toBeNull();
+    expect(result.session.publicationCommitRecordIdentity).toBeNull();
+    expect(result.session.publicationVerdictStatus).toBeNull();
+    expect(settlementEvents).toEqual([]);
+    expect((await readdir(runRoot, { recursive: true })).sort()).toEqual(beforeEntries);
+  });
+
+  it("static rejection after invalid residual preserves recovery-restricted projection", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-rec-invalid-restrict-"));
+    roots.push(runRoot);
+    await writeFile(join(runRoot, "current-proof-publication.json"), "{not-json");
+    const beforeEntries = (await readdir(runRoot, { recursive: true })).sort();
+
+    const session = createSession({
+      sessionId: "s-invalid-restrict",
+      runId: "run-invalid-restrict",
+      agentCommand: ["agent"],
+      workspaceRoot: runRoot,
+      runRoot
+    });
+    expect(session.mutationsBlocked).toBe(false);
+
+    const settlementEvents: string[] = [];
+    const result = await executeSupervisorRecoverPublication({
+      session,
+      ownership: {
+        runId: "run-invalid-restrict",
+        sessionId: "s-invalid-restrict",
+        leaseToken: "d".repeat(64)
+      },
+      settlement: {
+        closeInput: () => settlementEvents.push("close_input"),
+        sendSignal: (signal) => {
+          settlementEvents.push(signal);
+          return false;
+        },
+        settleControlOperation: async () => {
+          settlementEvents.push("settlement");
+          return false;
+        }
+      }
+    });
+
+    expect(result.message).toBe("recovery_inputs_incomplete");
+    expect(result.storeStatus).toBe("not_attempted");
+    expect(result.durableMutationPerformed).toBe(false);
+    expect(result.session.publicationRecoveryRequired).toBe(true);
+    expect(result.session.mutationsBlocked).toBe(true);
+    expect(result.session.publicationState).not.toBe("valid");
+    expect(result.session.publicationCandidateIdentity).toBeNull();
+    expect(result.session.publicationVerdictStatus).toBeNull();
+    expect(settlementEvents).toEqual([]);
+    expect((await readdir(runRoot, { recursive: true })).sort()).toEqual(beforeEntries);
+  });
+
+  it("reports durableMutationPerformed false before durability and true after durability even when lifecycle is unchanged", async () => {
+    const runRoot = await mkdtemp(join(tmpdir(), "np-rec-mutation-flag-"));
+    roots.push(runRoot);
+    const fields = baseIdentity("run-mutation-flag");
+    const first = await publishProofPublication({
+      runRoot,
+      ...fields,
+      evaluateProof: evaluateCompiledRun,
+      buildLedger: buildProofLedger,
+      operations: proofPublicationOperations
+    });
+    expect(first.status).toBe("published");
+    if (first.status !== "published") return;
+    await unlink(join(runRoot, "current-proof-publication.json"));
+    const originalConfirm = production.confirmSealedCurrentPublicationDurability;
+
+    const acquired = await acquireSessionLease({
+      runRoot,
+      runId: "run-mutation-flag"
+    });
+    expect(acquired.status).toBe("ok");
+    if (acquired.status !== "ok") return;
+
+    const runNormContext = {
+      runId: "run-mutation-flag",
+      manifestHash: fields.identityFields.manifestHash,
+      profile: {
+        id: "software-completion",
+        version: "current",
+        sourceSelector: "software-completion",
+        sourceFingerprint: fields.identityFields.profileSourceFingerprint,
+        sourceIdentity: "norm-packs/software-completion/profile.json"
+      },
+      compiledObligations: fields.compiledObligations,
+      compiledObligationsFingerprint: fields.identityFields.compiledObligationsFingerprint,
+      requiredEvidenceIds: [],
+      requiredEvidenceSetFingerprint: "1".repeat(64),
+      verificationPlan: {
+        required: false,
+        commandIds: [],
+        requiredFinalCommandIds: [],
+        commandMappings: []
+      },
+      verificationPlanFingerprint: "2".repeat(64),
+      normContextIdentity: fields.identityFields.normContextIdentity,
+      proofEvidence: false,
+      proofTruth: false
+    } satisfies RunNormContext;
+    const activeRunBinding = createActiveRunBinding({
+      runId: "run-mutation-flag",
+      manifestHash: fields.identityFields.manifestHash,
+      normContext: runNormContext
+    });
+    const session = createSession({
+      sessionId: acquired.lease.record.sessionId,
+      runId: "run-mutation-flag",
+      agentCommand: ["agent"],
+      workspaceRoot: runRoot,
+      runRoot,
+      activeRunBinding,
+      profileResourceRoot: "/profiles"
+    });
+
+    const beforeDurability = await executeSupervisorRecoverPublication({
+      session: {
+        ...session,
+        publicationRecoveryRequired: true,
+        mutationsBlocked: true,
+        durableStateValid: true,
+        publicationState: "recovery_required"
+      },
+      ownership: {
+        runId: "run-mutation-flag",
+        sessionId: acquired.lease.record.sessionId,
+        leaseToken: acquired.lease.record.leaseToken,
+        childProcessId: process.pid
+      },
+      manifestPath: join(runRoot, "manifest.json"),
+      taskManifest: fields.task,
+      taskManifestHash: fields.identityFields.manifestHash,
+      runNormContext
+    });
+    expect(beforeDurability.message).toBe("child_settlement_unconfirmed");
+    expect(beforeDurability.durableMutationPerformed).toBe(false);
+
+    const reconstructed = await production.reconstructSealedPublicationExpectation(fields);
+    expect(reconstructed.status).toBe("ready");
+    if (reconstructed.status !== "ready") return;
+
+    let durabilityEntered = false;
+    vi.spyOn(sealedInputs, "capturePublicationInputs").mockResolvedValue({
+      status: "ok",
+      inputs: fields
+    });
+    vi.spyOn(production, "reconstructSealedPublicationExpectation").mockResolvedValue({
+      status: "ready",
+      expected: reconstructed.expected
+    });
+    // Same-byte / unchanged lifecycle: durability path entered, no filesystem mutation observed.
+    vi.spyOn(production, "confirmSealedCurrentPublicationDurability").mockImplementation(async () => {
+      durabilityEntered = true;
+      return { status: "unconfirmed", reason: "commit_readback_unconfirmed" };
+    });
+
+    const unchangedLifecycle = await executeSupervisorRecoverPublication({
+      session: {
+        ...session,
+        publicationRecoveryRequired: true,
+        mutationsBlocked: true,
+        durableStateValid: true,
+        publicationState: "recovery_required"
+      },
+      ownership: {
+        runId: "run-mutation-flag",
+        sessionId: acquired.lease.record.sessionId,
+        leaseToken: acquired.lease.record.leaseToken
+      },
+      manifestPath: join(runRoot, "manifest.json"),
+      taskManifest: fields.task,
+      taskManifestHash: fields.identityFields.manifestHash,
+      runNormContext
+    });
+    expect(durabilityEntered).toBe(true);
+    expect(unchangedLifecycle.message).toBe("commit_readback_unconfirmed");
+    expect(unchangedLifecycle.operationOutcome).toBe("failed");
+    expect(unchangedLifecycle.durableMutationPerformed).toBe(true);
+
+    durabilityEntered = false;
+    vi.spyOn(production, "confirmSealedCurrentPublicationDurability").mockImplementation(async (input) => {
+      durabilityEntered = true;
+      const result = await originalConfirm(input);
+      await releaseSessionLease(acquired.lease);
+      return result;
+    });
+
+    const afterOwnership = await executeSupervisorRecoverPublication({
+      session: {
+        ...session,
+        publicationRecoveryRequired: true,
+        mutationsBlocked: true,
+        durableStateValid: true,
+        publicationState: "recovery_required"
+      },
+      ownership: {
+        runId: "run-mutation-flag",
+        sessionId: acquired.lease.record.sessionId,
+        leaseToken: acquired.lease.record.leaseToken
+      },
+      manifestPath: join(runRoot, "manifest.json"),
+      taskManifest: fields.task,
+      taskManifestHash: fields.identityFields.manifestHash,
+      runNormContext
+    });
+    expect(durabilityEntered).toBe(true);
+    expect(afterOwnership.message).toBe("ownership_changed_after_durability");
+    expect(afterOwnership.durableMutationPerformed).toBe(true);
+
+    // Re-acquire for freshness failure after durability.
+    const acquiredAgain = await acquireSessionLease({
+      runRoot,
+      runId: "run-mutation-flag"
+    });
+    expect(acquiredAgain.status).toBe("ok");
+    if (acquiredAgain.status !== "ok") return;
+
+    durabilityEntered = false;
+    let captureCalls = 0;
+    vi.spyOn(sealedInputs, "capturePublicationInputs").mockImplementation(async () => {
+      captureCalls += 1;
+      // First recapture seals the fingerprint; any later recapture simulates freshness loss.
+      if (captureCalls === 1) {
+        return { status: "ok", inputs: fields };
+      }
+      return {
+        status: "ok",
+        inputs: {
+          ...fields,
+          identityFields: {
+            ...fields.identityFields,
+            completionClaimIdentity: "claim-changed-after-durability"
+          }
+        }
+      };
+    });
+    vi.spyOn(production, "confirmSealedCurrentPublicationDurability").mockImplementation(async () => {
+      durabilityEntered = true;
+      return {
+        status: "confirmed",
+        publication: {
+          commitRecord: first.commitRecord,
+          commitRecordBytes: "{}",
+          candidate: {
+            publicationCandidateIdentity: first.commitRecord.publicationCandidateIdentity,
+            publicationInputIdentity: first.commitRecord.publicationInputIdentity,
+            verdict: { status: "proven" }
+          }
+        } as never
+      };
+    });
+
+    const afterFreshness = await executeSupervisorRecoverPublication({
+      session: {
+        ...session,
+        sessionId: acquiredAgain.lease.record.sessionId,
+        publicationRecoveryRequired: true,
+        mutationsBlocked: true,
+        durableStateValid: true,
+        publicationState: "recovery_required"
+      },
+      ownership: {
+        runId: "run-mutation-flag",
+        sessionId: acquiredAgain.lease.record.sessionId,
+        leaseToken: acquiredAgain.lease.record.leaseToken
+      },
+      manifestPath: join(runRoot, "manifest.json"),
+      taskManifest: fields.task,
+      taskManifestHash: fields.identityFields.manifestHash,
+      runNormContext
+    });
+    expect(durabilityEntered).toBe(true);
+    expect(afterFreshness.message).toBe("canonical_state_changed_after_durability");
+    expect(afterFreshness.durableMutationPerformed).toBe(true);
   });
 });

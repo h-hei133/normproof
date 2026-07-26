@@ -243,12 +243,12 @@ describe("supervisor proof publication control-only unit surface", () => {
     expect(recovered.message).toBe("recovery_inputs_incomplete");
     expect(recovered.session.publicationState).not.toBe("valid");
     expect(recovered.session.publicationRecoveryRequired).toBe(true);
-    expect(recovered.session).toEqual({
-      ...session,
-      publicationRecoveryRequired: true,
-      mutationsBlocked: true,
-      publicationState: "recovery_required"
-    });
+    expect(recovered.session.mutationsBlocked).toBe(true);
+    expect(recovered.session.publicationCandidateIdentity).toBeNull();
+    expect(recovered.session.publicationInputIdentity).toBeNull();
+    expect(recovered.session.publicationCommitRecordIdentity).toBeNull();
+    expect(recovered.session.publicationVerdictStatus).toBeNull();
+    expect(recovered.mutationRestriction).toBe("recovery_required");
     expect(settlementEvents).toEqual([]);
     expect(recovered.storeStatus).toBe("not_attempted");
     expect(recovered.durableMutationPerformed).toBe(false);

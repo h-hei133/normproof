@@ -266,7 +266,8 @@ describe("real startInternalAttach publication and recovery lifecycle", () => {
       });
       expect(result).toEqual({
         status: "unconfirmed",
-        reason: "pre_create_authorization_stale"
+        reason: "pre_create_authorization_stale",
+        durableMutationPerformed: true
       });
       expect(captureCalls).toBe(2);
       expect(observation.events.some(({ kind }) => kind === "current_create")).toBe(false);
@@ -317,7 +318,8 @@ describe("real startInternalAttach publication and recovery lifecycle", () => {
       });
       expect(result).toEqual({
         status: "unconfirmed",
-        reason: "pre_create_authorization_blocked"
+        reason: "pre_create_authorization_blocked",
+        durableMutationPerformed: true
       });
       expect(captureCalls).toBe(1);
       expect(observation.events.some(({ kind }) => kind === "current_create")).toBe(false);
@@ -370,7 +372,8 @@ describe("real startInternalAttach publication and recovery lifecycle", () => {
       });
       expect(result).toEqual({
         status: "unconfirmed",
-        reason: "pre_create_authorization_stale"
+        reason: "pre_create_authorization_stale",
+        durableMutationPerformed: true
       });
       expect(captureCalls).toBe(2);
       expect(observation.events.some(({ kind }) => kind === "current_create")).toBe(false);

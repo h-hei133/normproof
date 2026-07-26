@@ -491,6 +491,14 @@ export async function executeSupervisorRecoverPublication(input: {
       true
     );
     if (!staticRequest.ok) {
+      session = applyProjection(
+        session,
+        resolvePublicationAuthority({
+          storeOutcome: null,
+          lifecycle,
+          phase: "recovery"
+        })
+      );
       return pack({
         operation: "recover_publication",
         operationOutcome: "blocked",
@@ -526,12 +534,6 @@ export async function executeSupervisorRecoverPublication(input: {
       runNormContext: staticRequest.request.runNormContext
     });
     if (confirmed.status !== "confirmed") {
-      const lifecycleAfterRecovery = await inspectPublicationLifecycleState({
-        runRoot: staticRequest.request.session.runRoot,
-        runId: session.runId
-      });
-      const durableMutationPerformed = canonicalJsonText(lifecycleAfterRecovery)
-        !== canonicalJsonText(lifecycle);
       session = applyProjection(session, {
         publicationState: "recovery_required",
         publicationCandidateIdentity: null,
@@ -549,7 +551,7 @@ export async function executeSupervisorRecoverPublication(input: {
         inspectionStatus: "invalid",
         message: confirmed.reason,
         session,
-        durableMutationPerformed
+        durableMutationPerformed: confirmed.durableMutationPerformed
       });
     }
     session = applyProjection(
@@ -571,7 +573,7 @@ export async function executeSupervisorRecoverPublication(input: {
       inspectionStatus: "valid",
       message: "publication_recovered",
       session,
-      durableMutationPerformed: true
+      durableMutationPerformed: confirmed.durableMutationPerformed
     });
   }
 
@@ -644,10 +646,11 @@ export async function executeSupervisorRecoverPublication(input: {
         inspectionStatus: "valid",
         message: confirmed.reason,
         session,
-        durableMutationPerformed: false
+        durableMutationPerformed: confirmed.durableMutationPerformed
       });
     }
     // After durability confirmation, project as startup-valid authority.
+    // Already-current confirmation does not report durable mutation for control-only recovery.
     session = applyProjection(
       session,
       resolvePublicationAuthority({
@@ -741,6 +744,18 @@ export async function executeSupervisorRecoverPublication(input: {
     false
   );
   if (!staticRequest.ok) {
+    if (lifecycle.status === "unresolved"
+        || lifecycle.status === "invalid"
+        || lifecycle.status === "recoverable") {
+      session = applyProjection(
+        session,
+        resolvePublicationAuthority({
+          storeOutcome: null,
+          lifecycle,
+          phase: "recovery"
+        })
+      );
+    }
     return pack({
       operation: "recover_publication",
       operationOutcome: "blocked",
