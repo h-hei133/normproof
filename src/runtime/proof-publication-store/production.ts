@@ -14,7 +14,7 @@ import { buildProofPublicationCommitRecord } from "../../core/proof-publication-
 import { validateProofPublicationCandidateResult } from "../../contracts/proof-publication-candidate/index.js";
 import { identityFromCanonicalValue } from "../../core/canonical-json.js";
 import type { PreCreateCommitAuthorization } from "./store.js";
-import { resolveInternalSealedPublicationOperations } from "./internal-operations.js";
+import { resolveInternalSealedPublicationOperations } from "./operations.js";
 
 /**
  * Module-private seal: only this module may construct production publication authority.

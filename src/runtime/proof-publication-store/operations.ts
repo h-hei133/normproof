@@ -52,6 +52,30 @@ export type ProofPublicationOperations = Readonly<{
   openRoot(path: string): Promise<ProofPublicationRootAnchor>;
 }>;
 
+const sealedPublicationOperations = new WeakMap<object, ProofPublicationOperations>();
+
+/** Bind one seal-bearing invocation to internal deterministic operations. */
+export function bindInternalSealedPublicationOperations(
+  captured: object,
+  operations: ProofPublicationOperations
+): () => void {
+  if (sealedPublicationOperations.has(captured)) {
+    throw new Error("sealed publication operations are already bound");
+  }
+  sealedPublicationOperations.set(captured, operations);
+  return () => {
+    if (sealedPublicationOperations.get(captured) === operations) {
+      sealedPublicationOperations.delete(captured);
+    }
+  };
+}
+
+export function resolveInternalSealedPublicationOperations(
+  captured: object
+): ProofPublicationOperations | undefined {
+  return sealedPublicationOperations.get(captured);
+}
+
 export class ProofPublicationRootChangedError extends Error {
   readonly code = "PROOF_PUBLICATION_ROOT_CHANGED";
 

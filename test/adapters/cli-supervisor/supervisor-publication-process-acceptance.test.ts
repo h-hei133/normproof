@@ -286,11 +286,9 @@ describe.runIf(process.platform === "linux")("real process publication acceptanc
   it("keeps no-replace promotion effective when two publishers compete", async () => {
     const prepared = await fixture("run_process_promotion_competition");
     const winner = worker(prepared, "publish", ["pending_ready", "mutation_acquired"]);
+    const winnerReady = await winner.waitForReady();
     const loser = worker(prepared, "publish", "pending_ready");
-    const [winnerReady, loserReady] = await Promise.all([
-      winner.waitForReady(),
-      loser.waitForReady()
-    ]);
+    const loserReady = await loser.waitForReady();
     expect(winnerReady.processId).not.toBe(loserReady.processId);
     winner.sendStart();
     await winner.waitForBoundary("pending_ready");

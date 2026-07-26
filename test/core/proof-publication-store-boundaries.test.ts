@@ -59,10 +59,12 @@ describe("proof publication store boundaries", () => {
     expect(facade).not.toContain("publishProofPublication");
     expect(facade).not.toContain("armProofPublicationInternalFault");
     expect(facade).not.toContain("observeProofPublicationInternal");
+    expect(facade).not.toContain("bindInternalSealedPublicationOperations");
     expect(facade).not.toMatch(/from "\.\/operations/);
     expect(facade).not.toContain("alreadyAnchored");
     expect(facade).not.toContain("SealedProofPublicationInput");
     expect(internal).toContain('export * from "./platform.js"');
+    expect(internal).toContain("bindInternalSealedPublicationOperations");
     expect(platform).toContain("export const proofPublicationOperations");
     expect(internal).toContain("publishProofPublication");
     expect(internal).toContain("sealCapturedPublicationInputs");

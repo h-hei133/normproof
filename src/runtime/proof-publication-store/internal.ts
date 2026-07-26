@@ -22,6 +22,7 @@ export {
   isRegularFileEntry,
   sameEntryChange,
   sameEntryIdentity,
+  bindInternalSealedPublicationOperations,
   type ProofPublicationOperations,
   type ProofPublicationEntrySnapshot,
   type ProofPublicationRootOperations,
@@ -56,6 +57,5 @@ export {
   type CapturedPublicationInputs,
   type FinalPublicationAuthorization
 } from "./production.js";
-export { bindInternalSealedPublicationOperations } from "./internal-operations.js";
 export * from "./paths.js";
 export * from "./platform.js";
