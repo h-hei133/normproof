@@ -11,3 +11,15 @@ export {
   startInternalAttach,
   type StartInternalAttachResult
 } from "./internal-attach/session-start.js";
+export {
+  parseStableCommand,
+  resolveStableAttachManifest,
+  StableInvocationError,
+  type StableCommand,
+  type StableManifestSelection
+} from "./stable-attach/command.js";
+export { ATTACH_EXIT_STATUS } from "./stable-attach/entry.js";
+export {
+  STABLE_ATTACH_SCHEMA,
+  type StableAttachEvent
+} from "./stable-attach/output.js";

@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { PassThrough } from "node:stream";
+import { PassThrough, Writable } from "node:stream";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
 import { attachSupervisor } from "../../../src/adapters/cli-supervisor/supervisor.js";
@@ -38,6 +38,47 @@ async function waitFor(predicate: () => boolean, timeoutMs = 3000): Promise<void
 }
 
 describe("cli-supervisor shell", () => {
+  it("pauses child output until a backpressured destination drains", async () => {
+    class FakeChild extends EventEmitter {
+      stdin = new PassThrough();
+      stdout = new PassThrough();
+      stderr = new PassThrough();
+      killed = false;
+      kill(): boolean {
+        this.killed = true;
+        return true;
+      }
+    }
+    let releaseWrite!: () => void;
+    const destination = new Writable({
+      highWaterMark: 1,
+      write(_chunk, _encoding, callback) {
+        releaseWrite = callback;
+      }
+    });
+    const child = new FakeChild();
+    const attached = attachSupervisor({
+      allowMissingOwnershipForTests: true,
+      installProcessSignalHandlers: false,
+      agentCommand: ["fake-agent"],
+      io: {
+        input: new PassThrough(),
+        output: new PassThrough(),
+        childOutput: destination
+      },
+      spawnAgent: () => child as unknown as ChildProcessWithoutNullStreams
+    });
+
+    child.stdout.write("output");
+    expect(child.stdout.isPaused()).toBe(true);
+    releaseWrite();
+    await waitFor(() => !child.stdout.isPaused());
+
+    child.emit("close", 0, null);
+    await attached.wait();
+    attached.dispose();
+  });
+
   it("rejects malformed controls before ownership and child input", async () => {
     const input = new PassThrough();
     const output = new PassThrough();

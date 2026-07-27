@@ -111,6 +111,9 @@ export async function startInternalAttach(input: {
   agentCommand: string[];
   io: AttachSupervisorOptions["io"];
   attachSupervisorFn?: AttachSupervisorFn;
+  onCommandResult?: AttachSupervisorOptions["onCommandResult"];
+  onShutdownSignal?: AttachSupervisorOptions["onShutdownSignal"];
+  installProcessSignalHandlers?: AttachSupervisorOptions["installProcessSignalHandlers"];
 }): Promise<StartInternalAttachResult> {
   let profileResourceRoot: string;
   try {
@@ -206,7 +209,12 @@ export async function startInternalAttach(input: {
     verification: {
       allowlist: loaded.value.allowlist,
       requiredEvidenceIds: loaded.value.requiredEvidenceIds
-    }
+    },
+    ...(input.onCommandResult !== undefined ? { onCommandResult: input.onCommandResult } : {}),
+    ...(input.onShutdownSignal !== undefined ? { onShutdownSignal: input.onShutdownSignal } : {}),
+    ...(input.installProcessSignalHandlers !== undefined
+      ? { installProcessSignalHandlers: input.installProcessSignalHandlers }
+      : {})
   };
 
   writeLine(options, "normproof internal supervisor");

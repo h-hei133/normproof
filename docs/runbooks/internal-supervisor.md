@@ -1,10 +1,24 @@
 # Internal Supervisor Runbook
 
-This runbook describes the current manifest-driven terminal supervisor for internal NormProof development. The current internal entry is documented below; the future stable command direction is `np attach <agent-cli>`. It is not an external release surface.
+This runbook describes the current manifest-driven terminal supervisor and its stable source-level attach command. Package installation, package exports, binary publication, and release dogfood are not part of this command contract.
 
 ## Start a session
 
-From the repository root, run:
+The canonical syntax is:
+
+```bash
+np attach --manifest config/task.json -- agent-command agent-arg
+```
+
+The convenience syntax is `np attach -- agent-command agent-arg`. It is accepted only when the exact path `.normproof/task.json` exists under the invocation working directory. No directory scanning or manifest guessing occurs. An explicit relative manifest is resolved against that same working directory. The first separator is mandatory; everything after it is passed to the child exactly, including empty arguments, spaces, Unicode, option-looking values, and later separators.
+
+Run the contract through the repository source path until packaging work is completed:
+
+```bash
+node --import tsx src/adapters/cli-supervisor/stable-attach/entry.ts attach --manifest examples/internal-supervisor/task.json -- agent-command agent-arg
+```
+
+The previous internal development entry remains available:
 
 ```bash
 tsx src/adapters/cli-supervisor/cli.ts --manifest examples/internal-supervisor/task.json -- agent-command agent-arg
@@ -13,6 +27,23 @@ tsx src/adapters/cli-supervisor/cli.ts --manifest examples/internal-supervisor/t
 Replace `agent-command agent-arg` with the installed pipe-compatible coding-agent command. The child starts in the physical git top-level declared by `workspace`. The manifest itself must be physically contained by that workspace. Repository subdirectories and non-git workspaces are rejected before child spawn. Arguments after the first `--` are passed to the child unchanged.
 
 The supervisor inherits the current environment. Use only a child command and environment appropriate for the task; the supervisor does not sandbox the child.
+
+## Output and exit contract
+
+Human mode preserves child stdout on stdout. All child stderr and Supervisor status, control, diagnostic, publication, and recovery messages go to stderr. Human text is operator guidance, not an automation authority.
+
+`np attach --json ...` writes only complete newline-terminated JSON records to stdout under schema `normproof.attach.event`, with `schema`, `event`, optional `code` or `reason`, and event-specific `data`. Events are `attach_started`, `child_stdout`, `child_stderr`, `supervisor_output`, `command_result`, `child_exit`, `attach_exit`, and `attach_error`. Publication and recovery command results project operation outcome, recovery requirement, durable mutation reporting, operator action, and proof authority without serializing sessions, lease tokens, authority objects, handles, stack traces, or test capabilities. stderr is used only if the JSON writer itself cannot be established.
+
+| status | meaning |
+| ---: | --- |
+| 0 | controlled clean completion |
+| 64 | invalid invocation |
+| 65 | manifest, task, workspace, or preflight rejection |
+| 70 | Supervisor startup or runtime failure |
+| child status | a normal child exit propagated exactly |
+| 128 + signal number | child signal exit or SIGINT, SIGTERM, or SIGHUP termination |
+
+The final `attach_exit` or `attach_error` identifies whether the numeric status is child-owned or Supervisor-owned. Process success, command success, durable mutation, and proof publication authority are independent; `current-proof-publication.json` remains the proof authority surface. The supported publication platform remains the existing Linux backend. Unsupported publication capability fails closed with its existing reason and operator guidance.
 
 ## Manifest behavior
 
@@ -78,9 +109,9 @@ Every stored admission includes one bounded canonical source that must replay el
 
 One host-neutral evidence admission capability is implemented under shared proof contracts and runtime ownership. It accepts explicit eligibility plus bounded metadata candidates and returns immutable deterministic admitted and rejected buckets with a deterministic audit. The audit independently recomputes result, pointer, rejection, ordering, uniqueness, eligibility, boundary, authority, source-kind, hash, size, path, and canonical-hash invariants. It has no file, command, `RunInputs`, proof evaluation, verdict, ledger, or artifact-writing authority. The compatibility adapter evaluates workflow prerequisites, makes one shared runtime call, and performs DTO conversion. For its exact stable contract and supported contract version only, the adapter accepts the historical SHA-256 prefix format of 3 to 63 lowercase hexadecimal characters; neutral callers require canonical 64-character lowercase SHA-256 metadata. The internal `/np admit` Supervisor admission command is implemented for bounded non-proof process records.
 
-The exact internal `/np preview` command is implemented as a read-only in-memory proof preview. It requires current session ownership and one current replay-validated fully admitted Supervisor admission, projects only admitted contained evidence pointers into immutable `RunInputs`, and evaluates baseline and integrated inputs through the shared Proof Kernel and ledger preview builders. It rechecks workspace, admission, and frozen norm context after evaluation, writes no proof artifact, grants no finalization authority, and never treats Supervisor process records as proof evidence. Admissions without one canonical file-backed source per target, including multi-command aggregate-only candidates, fail closed before evaluation. Only canonical durable corruption marks the session invalid; other preview failures leave ordinary session state unchanged. Internal `/np publish` and `/np recover publication` complete sealed final proof publication and bounded recovery; enforcement and the stable external entry remain unimplemented.
+The exact internal `/np preview` command is implemented as a read-only in-memory proof preview. It requires current session ownership and one current replay-validated fully admitted Supervisor admission, projects only admitted contained evidence pointers into immutable `RunInputs`, and evaluates baseline and integrated inputs through the shared Proof Kernel and ledger preview builders. It rechecks workspace, admission, and frozen norm context after evaluation, writes no proof artifact, grants no finalization authority, and never treats Supervisor process records as proof evidence. Admissions without one canonical file-backed source per target, including multi-command aggregate-only candidates, fail closed before evaluation. Only canonical durable corruption marks the session invalid; other preview failures leave ordinary session state unchanged. Internal `/np publish` and `/np recover publication` complete sealed final proof publication and bounded recovery; enforcement remains unimplemented. The stable attach command delegates to this existing flow.
 
-An audited proof publication candidate is implemented. It rebuilds one canonical final integrated `RunInputs`, performs one primary and one independent evaluation through the shared Proof Kernel, rebuilds the ledger with the final checkpoint creation time, validates both ledgers with the existing artifact contract, and binds environment-independent canonical bytes, hashes, sizes, identities, and the fixed `final-proof-summary.json` path. A proof-owned atomic store writes those exact audited bytes under `proof-publications/committed/<candidate-identity>/`; competing mutations serialize through exclusive no-replace promotion via the transient non-authoritative `proof-publications/pending/.publication-mutation` directory without cleanup, lease, retry, or owner metadata. `current-proof-publication.json` is the single commit point, and a committed or pending directory without a valid current record is not proof truth. Read-only inspection restores and deeply freezes the exact current verdict, ledger, and `FinalProofSummary`, while publication returns `published`, `not_published`, or `unknown` and retains ambiguous state. Production publication authority is sealed inside the controlled application operation that captures canonical inputs and reconstructs expected identities; final authorization is mandatory for new and reused publications and binds store-supplied input and candidate identities plus session ownership, child absence, and freshness. Session ownership confirms the lease without requiring a child process id and is used for control-only recovery, post-settlement publication, and durability confirmation; child-bound ownership remains required for live-child operations. Intentionally childless startup retains a session-owned lease without child-possible state. Commit durability uncertainty is recorded as a non-proof residual under pending before current-file mutation and survives process restart so readable current bytes cannot become startup valid until recovery clears it. Lifecycle classifies clean only when both the publication root and current are absent; an existing publication root must be an ordinary directory containing exactly pending and committed ordinary directories. Recovery reconfirms session ownership, child absence, recapture, fingerprint, and identity/artifact match after store durability work. Internal `/np publish` and `/np recover publication` complete the final-proof lifecycle. Enforcement and the stable external entry remain unimplemented.
+An audited proof publication candidate is implemented. It rebuilds one canonical final integrated `RunInputs`, performs one primary and one independent evaluation through the shared Proof Kernel, rebuilds the ledger with the final checkpoint creation time, validates both ledgers with the existing artifact contract, and binds environment-independent canonical bytes, hashes, sizes, identities, and the fixed `final-proof-summary.json` path. A proof-owned atomic store writes those exact audited bytes under `proof-publications/committed/<candidate-identity>/`; competing mutations serialize through exclusive no-replace promotion via the transient non-authoritative `proof-publications/pending/.publication-mutation` directory without cleanup, lease, retry, or owner metadata. `current-proof-publication.json` is the single commit point, and a committed or pending directory without a valid current record is not proof truth. Read-only inspection restores and deeply freezes the exact current verdict, ledger, and `FinalProofSummary`, while publication returns `published`, `not_published`, or `unknown` and retains ambiguous state. Production publication authority is sealed inside the controlled application operation that captures canonical inputs and reconstructs expected identities; final authorization is mandatory for new and reused publications and binds store-supplied input and candidate identities plus session ownership, child absence, and freshness. Session ownership confirms the lease without requiring a child process id and is used for control-only recovery, post-settlement publication, and durability confirmation; child-bound ownership remains required for live-child operations. Intentionally childless startup retains a session-owned lease without child-possible state. Commit durability uncertainty is recorded as a non-proof residual under pending before current-file mutation and survives process restart so readable current bytes cannot become startup valid until recovery clears it. Lifecycle classifies clean only when both the publication root and current are absent; an existing publication root must be an ordinary directory containing exactly pending and committed ordinary directories. Recovery reconfirms session ownership, child absence, recapture, fingerprint, and identity/artifact match after store durability work. Internal `/np publish` and `/np recover publication` complete the final-proof lifecycle. Enforcement remains unimplemented; the stable source attach command delegates to this lifecycle.
 
 ### Publication operator contract
 
@@ -136,8 +167,8 @@ audits retained content, writes and syncs settlement, and performs final lifecyc
 Settlement survives uncertain cleanup with the settled current authoritative. The attached
 restart test injects a real current commit sync failure, exits, reattaches through
 `startInternalAttach` without a child, and recovers through the same fresh handle. The current
-commit file remains the sole proof commit point; stable external commands and enforcement remain
-unimplemented.
+commit file remains the sole proof commit point. The stable source attach command delegates to this
+recovery path; package installation and enforcement remain unimplemented.
 
 Recovery that retains a durable uncertainty or settlement record without a current commit now
 reconstructs the exact candidate and commit identities before the staged current writer. The
@@ -354,7 +385,7 @@ Each eligible attempt is stored under `delivery/<delivery-id>/attempt.json` befo
 
 ## Shutdown and terminal limits
 
-`/np exit`, input close, supervisor disposal, `SIGINT`, and `SIGTERM` use one idempotent shutdown sequence: close child stdin, wait for a bounded grace period, send `SIGTERM`, then send `SIGKILL` after another bounded wait if needed. Signal handlers and timers are removed when the session settles. The lease is released only after active run-mutating control work and child settlement are confirmed. Unconfirmed operation settlement or termination returns failure and retains ownership; lease cleanup failure also changes the final session and CLI result to failed. Committed integration tests lock that no post-release packet send can write a delivery record.
+`/np exit`, input close, supervisor disposal, `SIGINT`, `SIGTERM`, and `SIGHUP` use one idempotent shutdown sequence: close child stdin, wait for a bounded grace period, send `SIGTERM`, then send `SIGKILL` after another bounded wait if needed. Each process signal listener is installed once per invocation and repeated signals reuse the same settlement. Signal handlers and timers are removed when the session settles. The lease is released only after active run-mutating control work and child settlement are confirmed. Unconfirmed operation settlement or termination returns failure and retains ownership; lease cleanup failure also changes the final session and CLI result to failed. Committed integration tests lock that no post-release packet send can write a delivery record.
 
 The current child interface is line-oriented and pipe-based: `/np` control lines are consumed by the supervisor, while ordinary input lines are forwarded to the child stdin and its stdout and stderr are relayed back. Full terminal control, including PTY-dependent interactive behavior, is not promised. Process-tree ownership covers only the direct child; an authoritative child must not leave detached workspace-mutating descendants.
 
@@ -366,10 +397,10 @@ Automatic repair execution is not implemented.
 
 Completion-claim intake is implemented through exact `/np intake completion <claim-file>`.
 
-The internal `/np admit` Supervisor admission command is implemented for bounded non-proof process records. The exact internal `/np preview` command performs only the read-only in-memory non-proof evaluation described above. The proof-owned candidate and store remain internal and have no Supervisor command.
+The internal `/np admit` Supervisor admission command is implemented for bounded non-proof process records. The exact internal `/np preview` command performs only the read-only in-memory non-proof evaluation described above. The proof-owned candidate and store remain internal and are reached only through the existing `/np publish` and `/np recover publication` controls.
 
-Proof-owned durable publication and exact restoration are implemented without Supervisor integration.
+Proof-owned durable publication and exact restoration are integrated through those existing Supervisor controls; the stable command only adapts invocation and output.
 
 The supervisor does not write `verdict.json` or `ledger.json`. `verdict.json` and `ledger.json` remain proof-owned truth artifacts. Task records, session state, leases, checkpoints, observations, verification results, gate results, repair packets, hashes, meta files, agent output, and dogfood records are process records or diagnostics, not proof evidence or proof truth.
 
-The completed internal session is recorded at `docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md`. The explicit delivery session is recorded at `docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md`. The lifecycle settlement exercise is recorded at `docs/dogfood/runs/2026-07-11-delivery-lifecycle-settlement.md`. The repair-result intake and single-reconciliation session is recorded at `docs/dogfood/runs/2026-07-12-repair-result-reconciliation.md`. Runtime advancement acceptance, manual Supervisor advancement, deterministic readiness, controlled intent execution, automatic bounded advancement, completion-claim intake, Supervisor evidence admission, read-only in-memory proof preview, the audited publication candidate, proof-owned atomic storage, and internal `/np publish` / `/np recover publication` are complete. Enforcement and a stable external CLI remain outside the current capability.
+The completed internal session is recorded at `docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md`. The explicit delivery session is recorded at `docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md`. The lifecycle settlement exercise is recorded at `docs/dogfood/runs/2026-07-11-delivery-lifecycle-settlement.md`. The repair-result intake and single-reconciliation session is recorded at `docs/dogfood/runs/2026-07-12-repair-result-reconciliation.md`. Runtime advancement acceptance, manual Supervisor advancement, deterministic readiness, controlled intent execution, automatic bounded advancement, completion-claim intake, Supervisor evidence admission, read-only in-memory proof preview, the audited publication candidate, proof-owned atomic storage, internal `/np publish` / `/np recover publication`, and the stable source-level attach command are complete. Enforcement, packaging, installation, exports, and release dogfood remain outside the current capability.

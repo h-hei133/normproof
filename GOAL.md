@@ -1,104 +1,216 @@
-# Real-Process Publication Acceptance
+# Stable Attach Contract
 
 ## Objective
 
-Close the publication transaction work with bounded operating-system process acceptance.
+Establish one stable source-level command contract for attaching an agent to the existing Supervisor runtime.
 
-Prove that publication authority and recovery remain deterministic across real process termination, fresh restart, and concurrent process execution. Recovery must depend only on durable filesystem state and newly acquired ownership, never inherited module state, open handles, fault maps, or in-memory observations.
+The canonical invocation is:
 
-This is a focused acceptance task, not a complete crash or adversarial matrix.
+np attach --manifest config/task.json -- agent-command agent-argument
 
-## Process Harness
+The convenience invocation is:
 
-Add a domain-named test worker and parent harness within the existing test fixture structure.
+np attach -- agent-command agent-argument
 
-The worker must exercise existing production publication and Supervisor recovery entrypoints. Do not reimplement publication, durability, lifecycle inspection, authority projection, or recovery logic inside the fixture.
+The convenience form is allowed only when the exact default manifest path .normproof/task.json exists under the invocation working directory. Do not scan directories, guess among files, or place the agent command in the manifest.
 
-Required properties:
+This task defines command grammar, process behavior, output, signals, exit status, documentation, and source-level acceptance. Package installation, binary publication, package exports, and release dogfood remain separate work.
 
-1. Publication, termination, recovery, and final inspection run in separate operating-system processes.
-2. Workers communicate only through a small deterministic test protocol and durable files.
-3. The parent may terminate a worker with SIGKILL only after receiving an explicit boundary event.
-4. A recovery worker must start fresh and reopen the run root, restore ownership, inspect lifecycle state, and invoke the existing recovery command.
-5. Final inspection must run in another fresh process or through a newly opened root after all workers have exited.
-6. Every process must have bounded startup, event, and exit deadlines.
-7. The harness must close streams, remove listeners, reap children, and clean temporary resources on success and failure.
-8. Use existing Linux platform conventions. Do not add support for another operating system.
+## Implementation Boundary
 
-Prefer injected publication operations and existing internal test capabilities for deterministic boundary observation. Do not add production-only crash switches or a general process-testing framework.
+Build a thin stable command layer over the existing attach implementation.
 
-## Crash Acceptance
+Reuse:
 
-Cover these critical durability boundaries:
+- startInternalAttach;
+- internal task preflight and initialization;
+- session ownership and lease handling;
+- child process lifecycle;
+- Supervisor command handling;
+- publication execution and recovery;
+- operator guidance and existing renderers.
 
-1. The uncertainty record is durably established before current creation.
-2. Current publication creation or synchronization has occurred before durability settlement.
-3. Durability settlement has completed before non-authoritative uncertainty cleanup.
+Do not duplicate attach, publication, recovery, signal, lease, session, or command-processing foundations.
 
-For each boundary:
+Keep the current internal entry available where existing tests or development workflows require it. The new stable command must not expose internal test hooks, raw publication writers, sealed-operation injection, or internal runtime objects.
 
-1. Start publication in a dedicated process.
-2. Wait for the exact boundary event.
-3. Terminate that process with SIGKILL.
-4. Start a fresh recovery process.
-5. Start a fresh final inspection.
-6. Assert the expected lifecycle and operator guidance before and after recovery.
+## Command Grammar
+
+Support:
+
+- np --help
+- np --version
+- np attach --help
+- np attach --manifest path -- child-command child-arguments
+- np attach -- child-command child-arguments
+- np attach --json --manifest path -- child-command child-arguments
+- np attach --json -- child-command child-arguments
+
+Required parsing behavior:
+
+1. Arguments before the first separator belong only to NormProof.
+2. Arguments after the separator are passed to the child exactly, without shell parsing, normalization, joining, or reinterpretation.
+3. The separator is mandatory when a child command is supplied.
+4. Reject unknown options, repeated single-value options, missing option values, missing manifest files, missing child commands, and unexpected positional arguments.
+5. Resolve an explicit relative manifest against the invocation working directory.
+6. Use .normproof/task.json only for the convenience form and only when that exact file exists.
+7. Preserve spaces, Unicode, empty child arguments, option-looking child arguments, and argument order.
+8. Help and invocation errors must not start a child or acquire a session lease.
+9. Version output must come from one existing package metadata source rather than a duplicated literal.
+
+Keep parsing pure and separately testable.
+
+## Human Output Contract
+
+In normal terminal mode:
+
+1. Preserve child stdout on stdout and child stderr on stderr.
+2. Send Supervisor-owned status, control, diagnostic, and publication messages to stderr so child stdout remains usable.
+3. Human messages may improve over time and must not be the automation contract.
+4. Every failure must include one stable code or reason already owned by the relevant runtime layer.
+5. Do not infer proof authority from process success or command success.
+
+Do not redesign the existing interactive control namespace.
+
+## Machine Output Contract
+
+The json mode must emit deterministic newline-delimited JSON records to stdout.
+
+Use one narrow envelope containing:
+
+- schema;
+- event;
+- code or reason when applicable;
+- data containing only the event-specific public payload.
+
+Cover at least:
+
+- attach_started;
+- child_stdout;
+- child_stderr;
+- supervisor_output;
+- command_result;
+- child_exit;
+- attach_exit;
+- attach_error.
+
+Required behavior:
+
+1. Child output must be represented as framed events so stdout remains valid JSON lines.
+2. Do not serialize raw Supervisor sessions, lease tokens, internal authority objects, file handles, stack traces, or test capabilities.
+3. Publication command events must expose the stable rendered result or a bounded public projection, including operation outcome, recovery requirement, mutation reporting, operator action, and proof authority.
+4. Every line must be complete JSON terminated by one newline.
+5. Record ordering must follow observed execution order.
+6. stderr is reserved for a failure that prevents the JSON writer from being established.
+7. The final attach_exit or attach_error record must make the process exit status explainable without parsing human text.
+
+Keep the envelope small. Do not introduce a general logging framework or a second protocol runtime.
+
+## Exit Status Contract
+
+Define constants and tests for:
+
+- 0: controlled clean completion;
+- 64: invalid invocation;
+- 65: manifest, task, workspace, or preflight rejection;
+- 70: Supervisor startup or runtime failure;
+- 128 plus the operating-system signal number: signal termination.
+
+When the child exits normally without a Supervisor failure, propagate the child exit code exactly.
+
+A blocked publication command, recovery-required result, failed preview, failed verification, or another interactive command result must not automatically terminate an otherwise healthy attach process.
+
+The machine output must distinguish a propagated child exit from a Supervisor-owned exit even when their numeric values coincide.
+
+## Signal and Teardown Contract
+
+Handle SIGINT, SIGTERM, and SIGHUP through the existing child and attach settlement behavior.
 
 Required invariants:
 
-- Partial or readable current state is not proof authority without the required settled lifecycle.
-- Recovery never constructs a second publication candidate.
-- Recovery preserves exact candidate, input, commit, artifact, and run identities.
-- Uncertainty and settlement records remain non-proof process state.
-- Recovery either establishes one valid settled current publication or remains explicitly recovery-required.
-- Unknown, invalid, conflicting, or changing state fails closed.
-- Mutation reporting reflects operations performed by the current process.
-- Operator guidance matches the observed lifecycle and command result.
+1. Install each process-level signal listener at most once per command invocation.
+2. Stop accepting new user input after shutdown begins.
+3. Settle or terminate the child through existing lifecycle functions.
+4. Release the session lease only after child ownership is no longer live or possible.
+5. Exit exactly once.
+6. Remove process listeners, stream listeners, timers, and readline resources.
+7. A startup failure, child spawn failure, terminal close, child signal exit, repeated signal, or controlled exit must not leave a stale lease.
+8. Do not use arbitrary sleep to determine process completion.
 
-## Concurrent Process Acceptance
+## Source-Level Acceptance
 
-Add bounded real-process competition covering:
+Add focused unit and real-process tests covering:
 
-1. Two publishers targeting the same run.
-2. Publication and recovery competing against the same recovery-required run.
+- pure command parsing;
+- help and version;
+- explicit and default manifest selection;
+- missing and ambiguous invocation inputs;
+- exact child argv passthrough;
+- empty, space-containing, Unicode, and option-looking child arguments;
+- child stdout and stderr separation;
+- deterministic JSON line framing and ordering;
+- clean child exit;
+- nonzero child exit propagation;
+- child signal exit;
+- SIGINT, SIGTERM, and SIGHUP handling;
+- repeated signal handling;
+- terminal input closure;
+- child spawn failure;
+- preflight rejection before lease acquisition;
+- clean lease removal after every terminal path;
+- real status command output;
+- real publication and recovery command output through execution, operator guidance, and the stable envelope;
+- unsupported publication capability remaining fail closed.
 
-Required invariants:
+Run the stable command from a subprocess through the repository source execution path. Do not require a globally installed package in this task.
 
-- At most one current publication authority exists.
-- No-replace promotion and exclusive current creation remain effective.
-- A losing or interrupted process cannot project proof authority.
-- Retained candidate directories do not become independent proof truth.
-- Final inspection is deterministic after all competing processes exit.
-- Any unresolved outcome remains mutation-blocked and recovery-required.
-- A subsequent fresh recovery can converge only through the existing recovery contract.
+Use bounded deadlines and deterministic barriers for process tests. Reuse the existing admitted publication fixture and process harness only where they fit without broadening them into a generic framework.
 
-Do not rely on scheduling luck. Use explicit barriers to place processes at meaningful competition boundaries.
+## Deprecation Attribution
 
-## Test Structure
+Run the stable attach real-process tests with Node deprecation tracing enabled.
 
-Keep process fixtures separate from ordinary unit tests while reusing existing publication test builders where appropriate.
+If the FileHandle warning originates from a real stable attach, lease, publication root, or teardown path, fix it and add a focused regression.
 
-Tests must inspect real files and real exit status, but assertions should remain focused on public lifecycle, command result, authority projection, operator guidance, and exact retained identities.
+If it is limited to a test runner or deliberately terminated fixture, record the exact traced source and prove that the stable command exits without an open production handle.
 
-Do not duplicate large candidate builders, manifest builders, or recovery setup already present in focused test support. Extract only narrow shared test support when it clearly reduces duplication.
+Do not finish with an unexplained warning from the stable command path.
+
+## Documentation
+
+Update the existing command and runbook documentation with:
+
+- canonical and convenience invocation;
+- exact default manifest rule;
+- separator and child argument behavior;
+- human and JSON output;
+- stable event envelope;
+- exit statuses;
+- signal handling;
+- child stream behavior;
+- supported publication platform;
+- distinction between process success, command success, durable mutation, and proof authority.
+
+Do not describe package installation or package exports as completed.
 
 ## Scope Control
 
 Do not implement:
 
-- the complete crash-point matrix;
-- long-running stress tests;
-- timing infrastructure changes;
-- FileHandle warning investigation unrelated to this harness;
-- stable command packaging;
+- package bin configuration;
 - package exports;
-- installation testing;
-- database storage;
-- support for additional operating systems.
+- build artifact publication;
+- npm pack;
+- installed-package tests;
+- release dogfood;
+- agent command configuration inside the manifest;
+- additional platform backends;
+- a new attach runtime;
+- a new publication or recovery model;
+- the complete crash or concurrency matrix;
+- broad timing infrastructure changes.
 
-Do not change artifact formats, canonical identities, proof evaluation, ledger construction, lifecycle reasons, authority semantics, platform backend behavior, or operator contract vocabulary unless a real-process test exposes a correctness defect.
-
-Any correctness defect discovered must receive a focused regression and a narrowly scoped fix.
+Only make a narrow runtime correction when a stable command test exposes a real correctness or cleanup defect.
 
 ## Validation
 
@@ -110,13 +222,16 @@ Run:
 - npm run benchmark:cross-domain
 - git diff --check
 
+Also run the focused real-process attach suite with Node deprecation tracing and report its exact command and result.
+
 Review the final diff for:
 
-- recovery depending on inherited process memory;
-- production crash hooks added only for tests;
-- unbounded child waits;
-- unreaped child processes or open streams;
-- timing-based race assumptions;
-- duplicate publication or recovery foundations;
-- partial current state treated as proof authority;
-- new platform or packaging scope.
+- duplicated attach or child lifecycle logic;
+- shell-based child argument reconstruction;
+- unstable text used as machine authority;
+- secrets or internal runtime objects in JSON;
+- stale leases;
+- duplicate process listeners;
+- unclosed streams, timers, readline instances, or file handles;
+- package and installation work entering this task;
+- publication command outcome being confused with proof authority.

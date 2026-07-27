@@ -143,9 +143,10 @@ describe("current Supervisor capability consistency", () => {
       expect(text).toMatch(/Production publication authority is sealed/i);
       expect(text).toContain("/np publish");
       expect(text).toContain("enforcement");
-      expect(text).toContain("stable public entry");
       expect(text).not.toMatch(/proof preview as a terminal result/i);
     }
+    expect(docs.plan).toContain("stable public entry");
+    expect(docs.systemMap).toContain("stable source attach command");
   });
 
   it("distinguishes the shared admission core from implemented Supervisor preview work", async () => {
@@ -185,9 +186,16 @@ describe("current Supervisor capability consistency", () => {
     );
     expect(docs.index).not.toContain("Controlled execution is next");
 
-    for (const text of [docs.readme, docs.systemMap, docs.product, docs.supervisor, docs.plan, docs.runbook]) {
+    for (const text of [docs.product, docs.supervisor, docs.plan]) {
       expect(text).toContain("current internal entry");
       expect(text).toContain("future stable command direction");
+    }
+    for (const text of [docs.readme, docs.systemMap, docs.runbook]) {
+      expect(text).toContain("stable source-level");
+      expect(text).toContain("np attach --manifest");
+      expect(text).not.toContain("stable external entry remain unimplemented");
+    }
+    for (const text of [docs.readme, docs.systemMap, docs.product, docs.supervisor, docs.plan, docs.runbook]) {
       expect(text).toContain("verdict.json");
       expect(text).toContain("ledger.json");
     }

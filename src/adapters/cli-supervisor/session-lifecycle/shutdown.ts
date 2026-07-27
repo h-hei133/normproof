@@ -1,6 +1,6 @@
 import { isProcessDefinitelyAbsent } from "./lease.js";
 
-export type ShutdownReason = "exit" | "input_close" | "dispose" | "SIGINT" | "SIGTERM";
+export type ShutdownReason = "exit" | "input_close" | "dispose" | "SIGINT" | "SIGTERM" | "SIGHUP";
 
 export type ConfirmedSettlementKind = "normal" | "signal" | "forced";
 
@@ -206,18 +206,21 @@ export function createShutdownController(input: {
 }
 
 export function installShutdownSignalHandlers(
-  request: (reason: "SIGINT" | "SIGTERM") => void
+  request: (reason: "SIGINT" | "SIGTERM" | "SIGHUP") => void
 ): () => void {
   const onInterrupt = (): void => request("SIGINT");
   const onTerminate = (): void => request("SIGTERM");
+  const onHangup = (): void => request("SIGHUP");
   process.on("SIGINT", onInterrupt);
   process.on("SIGTERM", onTerminate);
+  process.on("SIGHUP", onHangup);
   let removed = false;
   return () => {
     if (removed) return;
     removed = true;
     process.off("SIGINT", onInterrupt);
     process.off("SIGTERM", onTerminate);
+    process.off("SIGHUP", onHangup);
   };
 }
 

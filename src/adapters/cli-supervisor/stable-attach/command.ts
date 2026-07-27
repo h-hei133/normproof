@@ -1,0 +1,116 @@
+import { stat } from "node:fs/promises";
+import { isAbsolute, resolve } from "node:path";
+
+export const DEFAULT_ATTACH_MANIFEST = ".normproof/task.json";
+
+export type StableManifestSelection =
+  | { kind: "explicit"; path: string }
+  | { kind: "default" };
+
+export type StableCommand =
+  | { kind: "help"; scope: "root" | "attach" }
+  | { kind: "version" }
+  | {
+      kind: "attach";
+      json: boolean;
+      manifest: StableManifestSelection;
+      childCommand: string[];
+    };
+
+export type StableInvocationErrorCode = "invalid_invocation" | "manifest_missing";
+
+export class StableInvocationError extends Error {
+  readonly code: StableInvocationErrorCode;
+
+  constructor(code: StableInvocationErrorCode, message: string) {
+    super(message);
+    this.name = "StableInvocationError";
+    this.code = code;
+  }
+}
+
+function invalid(message: string): never {
+  throw new StableInvocationError("invalid_invocation", message);
+}
+
+export function parseStableCommand(argv: readonly string[]): StableCommand {
+  if (argv.length === 1 && argv[0] === "--help") {
+    return { kind: "help", scope: "root" };
+  }
+  if (argv.length === 1 && argv[0] === "--version") {
+    return { kind: "version" };
+  }
+  if (argv.length === 2 && argv[0] === "attach" && argv[1] === "--help") {
+    return { kind: "help", scope: "attach" };
+  }
+  if (argv[0] !== "attach") {
+    return invalid("expected --help, --version, or attach");
+  }
+
+  const attachArgs = argv.slice(1);
+  const separator = attachArgs.indexOf("--");
+  if (separator < 0) return invalid("attach requires -- before the child command");
+  const childCommand = attachArgs.slice(separator + 1);
+  if (childCommand.length === 0 || childCommand[0]?.length === 0) {
+    return invalid("attach requires a non-empty child command after --");
+  }
+
+  const options = attachArgs.slice(0, separator);
+  let json = false;
+  let manifestPath: string | null = null;
+  for (let index = 0; index < options.length; index += 1) {
+    const option = options[index];
+    if (option === "--json") {
+      if (json) return invalid("--json may be specified only once");
+      json = true;
+      continue;
+    }
+    if (option === "--manifest") {
+      if (manifestPath !== null) return invalid("--manifest may be specified only once");
+      const value = options[index + 1];
+      if (value === undefined || value.length === 0 || value.startsWith("--")) {
+        return invalid("--manifest requires one path value");
+      }
+      manifestPath = value;
+      index += 1;
+      continue;
+    }
+    return invalid(`unknown option or unexpected argument: ${option}`);
+  }
+
+  return {
+    kind: "attach",
+    json,
+    manifest: manifestPath === null
+      ? { kind: "default" }
+      : { kind: "explicit", path: manifestPath },
+    childCommand
+  };
+}
+
+export type ManifestExists = (path: string) => Promise<boolean>;
+
+async function ordinaryFileExists(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+export async function resolveStableAttachManifest(
+  selection: StableManifestSelection,
+  cwd: string,
+  exists: ManifestExists = ordinaryFileExists
+): Promise<string> {
+  const path = selection.kind === "default"
+    ? resolve(cwd, DEFAULT_ATTACH_MANIFEST)
+    : isAbsolute(selection.path)
+      ? resolve(selection.path)
+      : resolve(cwd, selection.path);
+  if (!await exists(path)) {
+    const requested = selection.kind === "default" ? DEFAULT_ATTACH_MANIFEST : selection.path;
+    throw new StableInvocationError("manifest_missing", `manifest file does not exist: ${requested}`);
+  }
+  return path;
+}

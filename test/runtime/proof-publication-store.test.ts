@@ -1982,6 +1982,7 @@ it("orders retained sync, post-sync inspection, authorization, and current creat
         return {
           ...created,
           close: async () => {
+            await created.close();
             throw new Error("close failed");
           }
         };

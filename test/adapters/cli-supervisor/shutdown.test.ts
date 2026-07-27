@@ -56,7 +56,7 @@ function controllerFixture(input: {
   return { controller, signals, outcomes, closeCount: () => closeCount };
 }
 
-async function internalFixture(signal: "SIGINT" | "SIGTERM") {
+async function internalFixture(signal: "SIGINT" | "SIGTERM" | "SIGHUP") {
   const workspace = await mkdtemp(join(tmpdir(), `normproof-shutdown-${signal.toLowerCase()}-`));
   roots.push(workspace);
   await execFileAsync("git", ["init", "-q"], { cwd: workspace });
@@ -259,7 +259,7 @@ describe("controlled supervisor shutdown", () => {
     expect(f.outcomes).toHaveLength(1);
   });
 
-  it.each(["SIGINT", "SIGTERM"] as const)(
+  it.each(["SIGINT", "SIGTERM", "SIGHUP"] as const)(
     "%s uses controlled shutdown and releases the session lease",
     async (signal) => {
       const f = await internalFixture(signal);

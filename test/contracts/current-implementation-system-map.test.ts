@@ -56,11 +56,12 @@ describe("current implementation documentation lock", () => {
     expect(structure).not.toContain("Project-development Metadata And Observed-state Chain");
   });
 
-  it("keeps the current supervisor entry separate from future repair-loop direction", async () => {
+  it("keeps the stable source attach entry separate from packaging work", async () => {
     const map = await text(MAP_PATH);
-    expect(map).toContain("future stable command direction");
+    expect(map).toContain("stable source-level contract is `np attach --manifest");
+    expect(map).toContain("exact `.normproof/task.json` convenience rule");
     expect(map).toContain("tsx src/adapters/cli-supervisor/cli.ts --manifest");
-    expect(map).not.toContain("The stable command shape is `np attach <agent-cli>`");
+    expect(map).toContain("Packaging, installation, package exports, and release dogfood remain separate work.");
     expect(map).not.toContain("repair loop driver");
   });
 

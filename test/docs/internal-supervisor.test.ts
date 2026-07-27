@@ -10,6 +10,8 @@ const DELIVERY_DOGFOOD_PATH =
   "docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md";
 const INVOCATION =
   "tsx src/adapters/cli-supervisor/cli.ts --manifest examples/internal-supervisor/task.json -- agent-command agent-arg";
+const STABLE_SOURCE_INVOCATION =
+  "node --import tsx src/adapters/cli-supervisor/stable-attach/entry.ts attach --manifest examples/internal-supervisor/task.json -- agent-command agent-arg";
 
 async function readText(path: string): Promise<string> {
   return readFile(path, "utf8");
@@ -27,6 +29,31 @@ describe("internal supervisor usage surface", () => {
     expect(runbook).toContain(INVOCATION);
     expect(exampleReadme).toContain(INVOCATION);
     expect(Object.keys(packageJson.scripts).some((name) => name.includes("supervisor"))).toBe(false);
+  });
+
+  it("documents the stable source attach grammar, output, exit, and signal contracts", async () => {
+    const [runbook, readme, packageText] = await Promise.all([
+      readText(RUNBOOK_PATH),
+      readText("README.md"),
+      readText("package.json")
+    ]);
+    const packageJson = JSON.parse(packageText) as { bin?: unknown; exports?: unknown };
+
+    for (const document of [runbook, readme]) {
+      expect(document).toContain("np attach --manifest config/task.json -- agent-command agent-arg");
+      expect(document).toContain(".normproof/task.json");
+      expect(document).toContain("child stdout");
+      expect(document).toContain("child stderr");
+      expect(document).toContain("attach_exit");
+      expect(document).toContain("attach_error");
+      expect(document).toContain("128");
+      expect(document).toContain("SIGHUP");
+    }
+    expect(runbook).toContain(STABLE_SOURCE_INVOCATION);
+    expect(runbook).toContain("normproof.attach.event");
+    expect(runbook).toContain("supported publication platform remains the existing Linux backend");
+    expect(packageJson.bin).toBeUndefined();
+    expect(packageJson.exports).toBeUndefined();
   });
 
   it("provides a supported manifest example", async () => {
@@ -101,7 +128,7 @@ describe("internal supervisor usage surface", () => {
       "The audit independently recomputes result, pointer, rejection, ordering, uniqueness, eligibility, boundary, authority, source-kind, hash, size, path, and canonical-hash invariants.",
       "The compatibility adapter evaluates workflow prerequisites, makes one shared runtime call, and performs DTO conversion.",
       "3 to 63 lowercase hexadecimal characters",
-      "Proof-owned durable publication and exact restoration are implemented without Supervisor integration."
+      "Proof-owned durable publication and exact restoration are integrated through those existing Supervisor controls"
     ]) {
       expect(runbook).toContain(requiredText);
     }

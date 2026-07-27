@@ -1,0 +1,402 @@
+import { readFile } from "node:fs/promises";
+import { PassThrough, Writable } from "node:stream";
+import { describe, expect, it } from "vitest";
+import { createSession, markAgentExited } from "../../../src/adapters/cli-supervisor/session.js";
+import type {
+  AttachSupervisorOptions,
+  AttachedSupervisor
+} from "../../../src/adapters/cli-supervisor/supervisor.js";
+import type { StartInternalAttachResult } from "../../../src/adapters/cli-supervisor/internal-attach/session-start.js";
+import {
+  ATTACH_EXIT_STATUS,
+  runStableCommand
+} from "../../../src/adapters/cli-supervisor/stable-attach/entry.js";
+import { createStableEventWriter } from "../../../src/adapters/cli-supervisor/stable-attach/output.js";
+
+function collect(stream: PassThrough): () => string {
+  let value = "";
+  stream.on("data", (chunk) => {
+    value += chunk.toString();
+  });
+  return () => value;
+}
+
+function exitedAttach(
+  options: AttachSupervisorOptions,
+  exitCode: number,
+  signal: NodeJS.Signals | null = null
+): StartInternalAttachResult {
+  const base = createSession({
+    runId: "stable_attach",
+    agentCommand: options.agentCommand,
+    workspaceRoot: "/workspace",
+    runRoot: "/workspace/.normproof/runs/stable_attach"
+  });
+  const session = markAgentExited(base, {
+    exitCode: signal === null ? exitCode : null,
+    signal,
+    kind: signal === null ? "normal" : "signal"
+  });
+  const attached: AttachedSupervisor = {
+    getSession: () => session,
+    wait: async () => session,
+    writeUserLine: async () => undefined,
+    dispose: () => undefined
+  };
+  return {
+    status: "ok",
+    attached,
+    taskInput: {} as Extract<StartInternalAttachResult, { status: "ok" }>["taskInput"]
+  };
+}
+
+function io() {
+  const input = new PassThrough();
+  const stdout = new PassThrough();
+  const stderr = new PassThrough();
+  return { input, stdout, stderr, stdoutText: collect(stdout), stderrText: collect(stderr) };
+}
+
+describe("stable attach entry", () => {
+  it("keeps one signal owner across startup and final lease settlement", async () => {
+    const streams = io();
+    let requestSignal!: (signal: "SIGINT" | "SIGTERM" | "SIGHUP") => void;
+    let removed = 0;
+    let resolveStart!: (value: StartInternalAttachResult) => void;
+    const startResult = new Promise<StartInternalAttachResult>((resolve) => {
+      resolveStart = resolve;
+    });
+    let startReached!: () => void;
+    const reached = new Promise<void>((resolve) => {
+      startReached = resolve;
+    });
+    let resolveLeaseSettlement!: () => void;
+    const leaseSettlement = new Promise<void>((resolve) => {
+      resolveLeaseSettlement = resolve;
+    });
+    let shutdownRequests = 0;
+    let shutdownRequested = false;
+    const session = exitedAttach({ agentCommand: ["agent"] } as AttachSupervisorOptions, 0);
+    const attached = (session as Extract<StartInternalAttachResult, { status: "ok" }>).attached;
+    const delayedAttached: AttachedSupervisor = {
+      ...attached,
+      wait: async () => {
+        await leaseSettlement;
+        return attached.getSession();
+      },
+      dispose: () => {
+        if (shutdownRequested) return;
+        shutdownRequested = true;
+        shutdownRequests += 1;
+      }
+    };
+
+    const running = runStableCommand({
+      argv: ["attach", "--manifest", "task.json", "--", "agent"],
+      cwd: "/workspace",
+      io: streams,
+      manifestExists: async () => true,
+      installSignalHandlers: (request) => {
+        requestSignal = request;
+        return () => { removed += 1; };
+      },
+      startAttach: async (options) => {
+        expect(options.installProcessSignalHandlers).toBe(false);
+        startReached();
+        return startResult;
+      }
+    });
+
+    await reached;
+    requestSignal("SIGTERM");
+    resolveStart({
+      status: "ok",
+      attached: delayedAttached,
+      taskInput: {} as Extract<StartInternalAttachResult, { status: "ok" }>["taskInput"]
+    });
+    await Promise.resolve();
+    requestSignal("SIGHUP");
+    resolveLeaseSettlement();
+
+    expect(await running).toBe(143);
+    expect(shutdownRequests).toBe(1);
+    expect(removed).toBe(1);
+  });
+
+  it("preserves UTF-8 characters split across machine-output chunks", () => {
+    const output = new PassThrough();
+    const text = collect(output);
+    const writer = createStableEventWriter(output);
+    const encoded = Buffer.from("雪", "utf8");
+
+    for (const event of ["child_stdout", "child_stderr", "supervisor_output"] as const) {
+      const stream = writer.stream(event);
+      stream.write(encoded.subarray(0, 1));
+      stream.write(encoded.subarray(1));
+    }
+
+    const records = text().trimEnd().split("\n").map((line) => JSON.parse(line));
+    for (const event of ["child_stdout", "child_stderr", "supervisor_output"] as const) {
+      expect(records.filter((record) => record.event === event)
+        .map((record) => record.data.text).join(""))
+        .toBe("雪");
+    }
+  });
+
+  it("propagates machine-writer backpressure to framed child streams", async () => {
+    let releaseWrite!: () => void;
+    const output = new Writable({
+      highWaterMark: 1,
+      write(_chunk, _encoding, callback) {
+        releaseWrite = callback;
+      }
+    });
+    const stream = createStableEventWriter(output).stream("child_stdout");
+    let drained = false;
+    stream.once("drain", () => { drained = true; });
+
+    expect(stream.write("output")).toBe(false);
+    expect(drained).toBe(false);
+    releaseWrite();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(drained).toBe(true);
+  });
+
+  it("settles the attach when the JSON destination fails", async () => {
+    const input = new PassThrough();
+    const stderr = new PassThrough();
+    let shutdownRequested = false;
+    let settle!: () => void;
+    const settled = new Promise<void>((resolve) => { settle = resolve; });
+    const base = exitedAttach({ agentCommand: ["agent"] } as AttachSupervisorOptions, 0);
+    const baseAttached = (base as Extract<StartInternalAttachResult, { status: "ok" }>).attached;
+    const attached: AttachedSupervisor = {
+      ...baseAttached,
+      wait: async () => {
+        await settled;
+        return baseAttached.getSession();
+      },
+      dispose: () => {
+        if (shutdownRequested) return;
+        shutdownRequested = true;
+        settle();
+      }
+    };
+    const stdout = new Writable({
+      write(_chunk, _encoding, callback) {
+        callback(new Error("broken JSON destination"));
+      }
+    });
+
+    const status = await runStableCommand({
+      argv: ["attach", "--json", "--manifest", "task.json", "--", "agent"],
+      cwd: "/workspace",
+      io: { input, stdout, stderr },
+      manifestExists: async () => true,
+      startAttach: async () => ({
+        status: "ok",
+        attached,
+        taskInput: {} as Extract<StartInternalAttachResult, { status: "ok" }>["taskInput"]
+      })
+    });
+
+    expect(status).toBe(ATTACH_EXIT_STATUS.supervisorFailure);
+    expect(shutdownRequested).toBe(true);
+  });
+
+  it("projects unsupported publication as fail-closed public guidance", async () => {
+    const streams = io();
+    await runStableCommand({
+      argv: ["attach", "--json", "--manifest", "task.json", "--", "agent"],
+      cwd: "/workspace",
+      io: streams,
+      manifestExists: async () => true,
+      startAttach: async (options) => {
+        const session = createSession({ runId: "unsupported", agentCommand: ["agent"] });
+        options.onCommandResult?.({
+          operation: "publish",
+          output: "completed",
+          result: {
+            operation: "publish",
+            operationOutcome: "blocked",
+            storeStatus: "not_published",
+            storeReason: "platform_capability_unsupported",
+            inspectionStatus: "invalid",
+            mutationRestriction: "none",
+            recoveryRequired: false,
+            message: "platform_capability_unsupported",
+            session,
+            durableMutationPerformed: false
+          }
+        });
+        return exitedAttach(options, 0);
+      }
+    });
+
+    const commandResult = streams.stdoutText().trimEnd().split("\n")
+      .map((line) => JSON.parse(line))
+      .find((record) => record.event === "command_result");
+    expect(commandResult).toMatchObject({
+      reason: "platform_capability_unsupported",
+      data: {
+        operation: "publish",
+        outcome: "blocked",
+        durableMutationPerformed: false,
+        recoveryRequired: false,
+        mutationRestriction: "none",
+        proofAuthorityExists: false,
+        mutationsBlocked: false,
+        operatorAction: "use_supported_platform"
+      }
+    });
+  });
+
+  it("prints root help and reads version from package metadata without starting attach", async () => {
+    const helpIo = io();
+    let starts = 0;
+    expect(await runStableCommand({
+      argv: ["--help"],
+      cwd: "/workspace",
+      io: helpIo,
+      startAttach: async () => {
+        starts += 1;
+        throw new Error("unexpected attach");
+      }
+    })).toBe(0);
+    expect(helpIo.stdoutText()).toContain("np attach");
+    expect(helpIo.stderrText()).toBe("");
+
+    const versionIo = io();
+    const packageMetadata = JSON.parse(await readFile("package.json", "utf8")) as { version: string };
+    expect(await runStableCommand({
+      argv: ["--version"],
+      cwd: "/workspace",
+      io: versionIo,
+      startAttach: async () => {
+        starts += 1;
+        throw new Error("unexpected attach");
+      }
+    })).toBe(0);
+    expect(versionIo.stdoutText()).toBe(`${packageMetadata.version}\n`);
+    expect(starts).toBe(0);
+  });
+
+  it("returns stable invocation and manifest rejection statuses before attach starts", async () => {
+    let starts = 0;
+    const invalidIo = io();
+    expect(await runStableCommand({
+      argv: ["attach", "agent"],
+      cwd: "/workspace",
+      io: invalidIo,
+      startAttach: async () => {
+        starts += 1;
+        throw new Error("unexpected attach");
+      }
+    })).toBe(ATTACH_EXIT_STATUS.invalidInvocation);
+    expect(invalidIo.stderrText()).toContain("[invalid_invocation]");
+
+    const missingIo = io();
+    expect(await runStableCommand({
+      argv: ["attach", "--", "agent"],
+      cwd: "/workspace",
+      io: missingIo,
+      manifestExists: async () => false,
+      startAttach: async () => {
+        starts += 1;
+        throw new Error("unexpected attach");
+      }
+    })).toBe(ATTACH_EXIT_STATUS.preflightRejected);
+    expect(missingIo.stderrText()).toContain("[manifest_missing]");
+    expect(starts).toBe(0);
+  });
+
+  it("keeps child streams separate from supervisor output in human mode", async () => {
+    const streams = io();
+    const status = await runStableCommand({
+      argv: ["attach", "--manifest", "task.json", "--", "agent", "two words"],
+      cwd: "/workspace",
+      io: streams,
+      manifestExists: async () => true,
+      startAttach: async (options) => {
+        options.io.childOutput?.write("child-out");
+        options.io.childErrorOutput?.write("child-error");
+        options.io.output.write("supervisor-status\n");
+        return exitedAttach(options, 7);
+      }
+    });
+
+    expect(status).toBe(7);
+    expect(streams.stdoutText()).toBe("child-out");
+    expect(streams.stderrText()).toBe("child-errorsupervisor-status\n");
+  });
+
+  it("emits deterministic JSON records and identifies child-owned exit status", async () => {
+    const streams = io();
+    const status = await runStableCommand({
+      argv: ["attach", "--json", "--manifest", "task.json", "--", "agent"],
+      cwd: "/workspace",
+      io: streams,
+      manifestExists: async () => true,
+      startAttach: async (options) => {
+        options.io.childOutput?.write("out\n");
+        options.io.childErrorOutput?.write("err\n");
+        options.io.output.write("status\n");
+        options.onCommandResult?.({
+          operation: "status",
+          output: "completed"
+        });
+        return exitedAttach(options, 5);
+      }
+    });
+
+    const records = streams.stdoutText().trimEnd().split("\n").map((line) => JSON.parse(line));
+    expect(status).toBe(5);
+    expect(records.map(({ event }) => event)).toEqual([
+      "attach_started",
+      "child_stdout",
+      "child_stderr",
+      "supervisor_output",
+      "command_result",
+      "child_exit",
+      "attach_exit"
+    ]);
+    expect(records.every(({ schema }) => schema === "normproof.attach.event")).toBe(true);
+    expect(records.at(-1)).toMatchObject({
+      event: "attach_exit",
+      code: "child_exit_propagated",
+      data: { exitStatus: 5, owner: "child" }
+    });
+    expect(streams.stderrText()).toBe("");
+  });
+
+  it("emits JSON attach_error for preflight rejection and maps signals", async () => {
+    const rejectedIo = io();
+    expect(await runStableCommand({
+      argv: ["attach", "--json", "--manifest", "task.json", "--", "agent"],
+      cwd: "/workspace",
+      io: rejectedIo,
+      manifestExists: async () => true,
+      startAttach: async () => ({
+        status: "failed",
+        reason: "invalid_workspace",
+        message: "workspace rejected"
+      })
+    })).toBe(ATTACH_EXIT_STATUS.preflightRejected);
+    const rejectedRecords = rejectedIo.stdoutText().trimEnd().split("\n").map((line) => JSON.parse(line));
+    expect(rejectedRecords.at(-1)).toMatchObject({
+      event: "attach_error",
+      reason: "invalid_workspace",
+      data: { exitStatus: ATTACH_EXIT_STATUS.preflightRejected, owner: "supervisor" }
+    });
+    expect(rejectedIo.stderrText()).toBe("");
+
+    const signalledIo = io();
+    expect(await runStableCommand({
+      argv: ["attach", "--manifest", "task.json", "--", "agent"],
+      cwd: "/workspace",
+      io: signalledIo,
+      manifestExists: async () => true,
+      startAttach: async (options) => exitedAttach(options, 0, "SIGTERM")
+    })).toBe(143);
+  });
+});

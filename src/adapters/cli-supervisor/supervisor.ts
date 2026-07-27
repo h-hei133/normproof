@@ -9,6 +9,7 @@ import type { ActiveRunBinding } from "./session-lifecycle/active-run-binding/in
 import { handleControlCommand, handleControlRejection } from "./command-handler.js";
 import {
   executeControlAction,
+  type ControlActionResult,
   type VerificationConfig
 } from "./control-actions.js";
 import { classifyInputLine } from "./input-classifier.js";
@@ -45,6 +46,10 @@ export type SupervisorIo = {
   input: Readable;
   output: Writable;
   errorOutput?: Writable;
+  /** Stable-command seam: child stdout defaults to output for internal compatibility. */
+  childOutput?: Writable;
+  /** Stable-command seam: child stderr defaults to errorOutput for internal compatibility. */
+  childErrorOutput?: Writable;
 };
 
 export type SpawnAgentFn = (
@@ -89,6 +94,12 @@ export type AttachSupervisorOptions = {
   /** When true, do not spawn a child (proof-published or publication recovery). */
   suppressChildSpawn?: boolean;
   publicationTerminal?: "valid" | "recovery_required";
+  /** Stable-command observation seam; never receives raw session or authority objects. */
+  onCommandResult?: (result: ControlActionResult) => void;
+  /** Stable-command observation seam for the process signal that initiated shutdown. */
+  onShutdownSignal?: (signal: "SIGINT" | "SIGTERM" | "SIGHUP") => void;
+  /** Internal lifecycle seam: the stable command owns signals across lease acquisition and release. */
+  installProcessSignalHandlers?: boolean;
 };
 
 
@@ -103,6 +114,25 @@ export type AttachedSupervisor = {
 function writeLine(stream: Writable, text: string): void {
   const payload = text.endsWith("\n") ? text : `${text}\n`;
   stream.write(payload);
+}
+
+function forwardChildOutput(source: Readable, destination: Writable): () => void {
+  let waitingForDrain = false;
+  const onDrain = (): void => {
+    waitingForDrain = false;
+    if (!source.destroyed) source.resume();
+  };
+  const onData = (chunk: Buffer | string): void => {
+    if (destination.write(chunk) || waitingForDrain) return;
+    waitingForDrain = true;
+    source.pause();
+    destination.once("drain", onDrain);
+  };
+  source.on("data", onData);
+  return () => {
+    source.off("data", onData);
+    if (waitingForDrain) destination.off("drain", onDrain);
+  };
 }
 
 function defaultSpawn(
@@ -269,6 +299,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   child?.stdin.on("error", onChildStdinError);
 
   let removeSignalHandlers = (): void => undefined;
+  let removeChildOutputForwarders = (): void => undefined;
   const shutdown = createShutdownController({
     closeInput: () => {
       childSettlement.abort();
@@ -292,6 +323,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     onOutcome: (outcome) => {
       inputClosed = true;
       removeSignalHandlers();
+      removeChildOutputForwarders();
       removeStdinLifecycleObserver();
       if (outcome.kind === "failed") {
         session = markChildFailed(session, {
@@ -315,18 +347,29 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
       rl?.close();
     }
   });
-  removeSignalHandlers = installShutdownSignalHandlers((signal) => {
-    inputClosed = true;
-    void shutdown.request(signal);
-    rl?.close();
-  });
+  if (options.installProcessSignalHandlers !== false) {
+    removeSignalHandlers = installShutdownSignalHandlers((signal) => {
+      inputClosed = true;
+      options.onShutdownSignal?.(signal);
+      void shutdown.request(signal);
+      rl?.close();
+    });
+  }
 
-  child?.stdout.on("data", (chunk: Buffer | string) => {
-    options.io.output.write(chunk);
-  });
-  child?.stderr.on("data", (chunk: Buffer | string) => {
-    errorOutput.write(chunk);
-  });
+  if (child !== null) {
+    const removeStdoutForwarder = forwardChildOutput(
+      child.stdout,
+      options.io.childOutput ?? options.io.output
+    );
+    const removeStderrForwarder = forwardChildOutput(
+      child.stderr,
+      options.io.childErrorOutput ?? errorOutput
+    );
+    removeChildOutputForwarders = () => {
+      removeStdoutForwarder();
+      removeStderrForwarder();
+    };
+  }
 
   child?.on("error", (error) => {
     childSettlement.abort();
@@ -506,6 +549,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
         for (const message of result.messages) {
           writeLine(options.io.output, message);
         }
+        options.onCommandResult?.(actionResult);
         if (result.shouldStopInput) {
           inputClosed = true;
           void shutdown.request("exit");
