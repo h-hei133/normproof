@@ -39,6 +39,7 @@
     "verify:package-archive": "node --import tsx test/package/package-acceptance.ts --archive-only",
     "verify:package-imports": "node --import tsx test/package/package-acceptance.ts --imports-only",
     "test:package": "node --import tsx test/package/package-acceptance.ts",
+    "test:dogfood": "node --import tsx test/dogfood/installed-workflow-acceptance.ts",
     "prepack": "npm run build"
   },
   "devDependencies": {

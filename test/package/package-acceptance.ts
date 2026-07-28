@@ -16,18 +16,20 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { finished } from "node:stream/promises";
+import { pathToFileURL } from "node:url";
 import { seedAdmittedPublicationCandidate } from "../adapters/cli-supervisor/proof-publication-process-fixture.js";
 import { PublicationProcess } from "../adapters/cli-supervisor/proof-publication-process-harness.js";
 
-const repositoryRoot = process.cwd();
-const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
+export const repositoryRoot = process.cwd();
+export const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
 const deadlineMs = 30_000;
-const externalCommandDeadlineMs = 120_000;
+export const installedProcessDeadlineMs = deadlineMs;
+export const externalCommandDeadlineMs = 120_000;
 const reapDeadlineMs = 5_000;
 
-type ExitStatus = Readonly<{ code: number | null; signal: NodeJS.Signals | null }>;
-type PackFile = Readonly<{ path: string; size: number; mode: number }>;
-type PackRecord = Readonly<{
+export type ExitStatus = Readonly<{ code: number | null; signal: NodeJS.Signals | null }>;
+export type PackFile = Readonly<{ path: string; size: number; mode: number }>;
+export type PackRecord = Readonly<{
   filename: string;
   files: readonly PackFile[];
   entryCount: number;
@@ -82,7 +84,7 @@ async function filesBelow(root: string): Promise<string[]> {
   return result.sort();
 }
 
-function parsePackRecord(stdout: string): PackRecord {
+export function parsePackRecord(stdout: string): PackRecord {
   const cleaned = stdout
     .replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, "")
     .replaceAll("\r", "");
@@ -110,7 +112,7 @@ function parsePackRecord(stdout: string): PackRecord {
   return candidate as PackRecord;
 }
 
-async function createAndInspectArchive(root: string, npmEnvironment: NodeJS.ProcessEnv): Promise<{
+export async function createAndInspectArchive(root: string, npmEnvironment: NodeJS.ProcessEnv): Promise<{
   archivePath: string;
   extractedPackage: string;
   record: PackRecord;
@@ -121,7 +123,7 @@ async function createAndInspectArchive(root: string, npmEnvironment: NodeJS.Proc
   const quotedArchiveRoot = `'${archiveRoot.replaceAll("'", `'"'"'`)}'`;
   const packed = await command("script", [
     "-qefc",
-    `npm pack --json --pack-destination ${quotedArchiveRoot}`,
+    `npm pack --json --ignore-scripts --pack-destination ${quotedArchiveRoot}`,
     "/dev/null"
   ], { cwd: repositoryRoot, env: npmEnvironment, maxBuffer: 32 * 1024 * 1024 });
   const record = parsePackRecord(`${packed.stdout}\n${packed.stderr}`);
@@ -222,7 +224,7 @@ async function createAndInspectArchive(root: string, npmEnvironment: NodeJS.Proc
   return { archivePath, extractedPackage, record };
 }
 
-class InstalledProcess {
+export class InstalledProcess {
   readonly child: ChildProcessWithoutNullStreams;
   #stdout = "";
   #stderr = "";
@@ -387,8 +389,13 @@ class InstalledProcess {
   };
 }
 
-function jsonRecords(text: string): Array<Record<string, unknown>> {
+export function jsonRecords(text: string): Array<Record<string, unknown>> {
   return text.trimEnd().split("\n").filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>);
+}
+
+export function completeJsonRecords(text: string): Array<Record<string, unknown>> {
+  const completeEnd = text.lastIndexOf("\n");
+  return completeEnd < 0 ? [] : jsonRecords(text.slice(0, completeEnd));
 }
 
 async function writeManifest(input: {
@@ -417,7 +424,7 @@ async function writeManifest(input: {
   return manifestPath;
 }
 
-async function installArchive(
+export async function installArchive(
   root: string,
   archivePath: string,
   npmEnvironment: NodeJS.ProcessEnv
@@ -652,7 +659,7 @@ async function verifyInstalledCommands(input: {
   return scenarios;
 }
 
-async function leaseExists(workspace: string, taskId: string): Promise<boolean> {
+export async function leaseExists(workspace: string, taskId: string): Promise<boolean> {
   try {
     await access(join(workspace, ".normproof", "runs", taskId, "session-lease.json"));
     return true;
@@ -885,4 +892,15 @@ async function main(): Promise<void> {
   process.stdout.write(`${JSON.stringify({ archiveEntries, scenarios })}\n`);
 }
 
-await main();
+export {
+  cleanup as cleanupInstalledProcesses,
+  command as runCommand,
+  gitStatus
+};
+
+if (
+  process.argv[1] !== undefined
+  && pathToFileURL(resolve(process.argv[1])).href === import.meta.url
+) {
+  await main();
+}

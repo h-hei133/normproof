@@ -1,241 +1,253 @@
-# Package and Installation Boundary
+# Installed Workflow Dogfood
 
 ## Objective
 
-Turn the stable source attach command into a deterministic local package archive that can be installed and executed outside the repository.
+Prove that one inspected package archive can complete a realistic Supervisor workflow through the installed np executable, survive fresh-process restart, recover recognized publication uncertainty, and remain fail closed for unsafe residual state.
 
-The installed command must preserve the existing command grammar, child process behavior, output contract, exit ownership, signal handling, lease cleanup, publication projection, and recovery behavior.
+The automated dogfood must use the stable installed command as a user would. It must not rely on repository source execution, package deep imports, direct calls to Supervisor internals, or manual edits to normal durable records.
 
-This task establishes build layout, executable packaging, package visibility, archive contents, installed-process acceptance, and remote validation. It does not perform registry publication or full release dogfood.
+Also provide one concise human acceptance checklist for a later hands-on usability pass. Human execution is not required before this implementation is committed.
 
-## Package Boundary
+## Installed Artifact Identity
 
-Retain private package protection in this task. The package archive is for installation acceptance and must not be published to a registry.
+Use one package archive for every automated scenario in this task.
 
-Treat the installed np executable as the only supported public product surface in this task.
+Required behavior:
 
-Configure package exports so package-root imports and undeclared subpath imports are rejected. Do not expose:
+1. Build once through the existing product build.
+2. Create and inspect one archive through the existing package boundary.
+3. Compute and retain its SHA-256 identity.
+4. Install that exact archive into one isolated consumer environment.
+5. Use only the generated node_modules/.bin/np executable.
+6. Do not rebuild, repack, reinstall, or switch executable between the main workflow, restart, recovery, and unsafe-state scenarios.
+7. Record the commit identity, archive identity, Node and npm details, operating system, executable path, and installed package metadata in the dogfood summary.
+8. Keep generated archives, installations, workspaces, logs, and summaries outside the repository and remove them after completion.
 
-- internal attach startup;
-- Supervisor implementation;
-- session or lease implementation;
-- publication stores or writers;
-- sealed publication helpers;
-- platform operations;
-- startup test boundaries;
-- test fixtures;
-- runtime authority objects.
+Reuse the existing package acceptance support. Extract only the smallest shared installed-package helper if direct reuse is impossible. Do not copy archive, installation, process-group, timeout, or cleanup foundations into another large implementation.
 
-Package metadata may be exposed only when required by standard tooling. Do not create a broad programmatic SDK or declare existing internal source barrels to be public contracts.
+## File Placement
 
-Installed deep-import tests must prove that representative internal package specifiers fail with the standard package-path-not-exported behavior.
+Prefer a focused structure such as:
 
-## Build Layout
+- test/dogfood/installed-workflow-acceptance.ts
+- test/dogfood/installed-workflow-agent.ts only when a dedicated deterministic child is necessary
+- docs/dogfood/installed-workflow.md
 
-Add one dedicated product build configuration.
+Add one package script named test:dogfood.
 
-Required properties:
+Keep package preparation support under the existing package test area. Do not create a general end-to-end framework, general agent simulator, or second Supervisor harness.
 
-1. Compile only product TypeScript under src.
-2. Do not compile tests, fixtures, benchmarks, or development scripts into the package output.
-3. Emit native Node ESM JavaScript that does not depend on tsx, Vitest, TypeScript, or another development-only runtime.
-4. Keep a predictable output tree under dist.
-5. Clean stale build output before compiling.
-6. Do not copy source TypeScript into the archive.
-7. Do not create a second implementation of stable attach.
-8. Preserve module-relative access to package metadata and required profile resources after compilation.
-9. Do not assume that the invocation working directory is the package directory.
-10. Avoid source maps unless an existing requirement makes them necessary.
+## Main Installed Workflow
 
-Prefer a dedicated tsconfig.build.json with src as the product source root when that preserves a clean output layout.
+Create a fresh temporary git workspace and a real task manifest whose verification command checks an observable workspace result.
 
-## Executable
+Drive a deterministic child process through installed np attach. The child represents a bounded external agent and may modify only ordinary workspace files and its own structured response files.
 
-Provide one thin executable entry under the existing product source structure.
+The child must not:
 
-The executable must:
+- import NormProof package modules;
+- write under the durable run directory;
+- construct proof, ledger, publication, lease, session, admission, checkpoint, or repair-control records;
+- infer success from command exit alone;
+- receive hidden authority or identities from test-only environment variables.
 
-- use an appropriate Node shebang;
-- delegate to the existing stable command implementation;
-- pass process arguments, working directory, stdin, stdout, and stderr without reinterpretation;
-- assign the returned process status exactly once;
-- contain no attach, signal, child lifecycle, publication, or recovery logic;
-- compile to the package bin target;
-- work through node_modules/.bin/np after local archive installation.
+The workflow must use the existing Supervisor commands and current runtime semantics. Inspect the actual command names and prerequisites before implementation; do not add aliases or new commands for the test.
 
-Preserve the existing source-level entry for development and tests.
+Exercise one continuous workflow containing:
 
-Support after installation:
+1. fresh installed attach;
+2. initial status inspection;
+3. explicit task delivery;
+4. bounded child work producing an intentionally incomplete result;
+5. checkpoint and required verification;
+6. one real failed gate or repair-required state;
+7. repair preparation and explicit repair delivery;
+8. child correction and structured repair result;
+9. repair-result intake and reconciliation;
+10. fresh successful verification;
+11. final candidate observation;
+12. one candidate-bound completion claim produced from information legitimately available to the child or stable command;
+13. completion-claim intake;
+14. evidence admission;
+15. controlled proof preview;
+16. sealed proof publication;
+17. controlled exit.
 
-- np --help
-- np --version
-- np attach --help
-- np attach --manifest path -- child-command child-arguments
-- np attach -- child-command child-arguments
-- the existing json mode
+Use deterministic barriers and stable machine output. Do not use arbitrary sleep to decide when a command or child action has completed.
 
-The installed version command must read the package metadata belonging to the installed archive, not repository state or a duplicated literal.
+The workflow must prove that:
 
-## Required Resources
+- task and repair packets are delivered only through existing Supervisor delivery;
+- the child cannot create proof authority;
+- failed verification does not become completion;
+- repair result and completion claim remain process records;
+- admission does not itself create proof truth;
+- preview is read only;
+- publication authority appears only after the existing sealed publication path succeeds;
+- durable mutation reporting and operator guidance match the actual result;
+- the final session lease is removed;
+- the child and all descendants are reaped.
 
-Inspect the existing profile resource resolution and include exactly the runtime resources required by stable attach.
+## Fresh Restart
 
-The installed command must resolve those resources from the installed package regardless of:
+After successful publication, start a new installed np process against the same workspace and manifest.
 
-- invocation working directory;
-- package installation directory;
-- spaces in paths;
-- Unicode in paths;
-- execution through the generated bin link.
+The new process must:
 
-Do not duplicate profile definitions into generated source modules. Keep one authoritative resource tree and include it through the package contents allowlist.
+- use the same installed executable and archive identity;
+- have a different process identity;
+- restore state only from durable records;
+- suppress ordinary child startup when terminal publication state requires it;
+- report the same publication candidate, input, commit, artifact, run, and authority identities;
+- report valid settled proof authority;
+- expose no recovery requirement;
+- allow controlled status inspection and exit;
+- remove its session lease.
 
-Fail clearly if required package resources are absent or invalid.
+Do not pass in-memory state, handles, maps, callbacks, or objects from the first process to the restarted process.
 
-## Package Metadata and Scripts
+## Recognized Publication Recovery
 
-Add the minimum package metadata needed for deterministic local installation:
+Add one separate bounded recovery scenario using the same installed package.
 
-- bin mapping for np;
-- files allowlist;
-- supported Node engine range based on the runtime currently tested by the project;
-- build script;
-- clean build script;
-- package acceptance script;
-- a prepack step limited to deterministic product build preparation.
+Repository test support may prepare admitted inputs and may create one recognized publication durability interruption at an existing explicit real-file-operation boundary. It must not perform recovery or final inspection for the installed command.
 
-Do not add runtime dependencies unless compiled product code genuinely requires them.
+Required sequence:
 
-Do not remove private package protection, change the package name, or add registry publication configuration.
+1. prepare eligible durable inputs;
+2. enter installed publication;
+3. interrupt at one existing recognized durability boundary;
+4. terminate the publisher after the explicit boundary event;
+5. start a fresh installed np process;
+6. inspect recovery-required status;
+7. invoke the existing publication recovery command;
+8. inspect the resulting settled authority;
+9. exit and verify lease and process cleanup.
 
-The files allowlist should include only:
+Recovery must use the installed Supervisor command and existing recovery implementation. Do not construct current authority, settlement, operator guidance, or recovered publication in the test.
 
-- compiled product output;
-- required profile resources;
-- package metadata;
-- README;
-- the existing license file when present;
-- other files proven necessary for installed execution.
+## Unsafe Residual State
 
-Compiled internal modules required by the executable may remain in the archive, but they must be unreachable through package exports. Source tests and development artifacts must not be included.
+Add one narrow fail-closed scenario for an invalid, conflicting, or changing publication residual already recognized by the existing lifecycle inspection.
 
-## Archive Inspection
+Use existing focused test support where possible.
 
-Create one deterministic archive inspection capability using npm pack with JSON output and a temporary destination outside the repository.
+The installed command must demonstrate:
 
-Verify that the archive:
+- no proof authority;
+- no speculative publication or recovery;
+- mutation blocking when required by the existing lifecycle contract;
+- stable diagnostic reason;
+- operator guidance requiring inspection or isolation;
+- no durable mutation from status inspection;
+- no child startup when the restored state forbids it;
+- controlled exit and lease cleanup.
 
-- contains the installed executable target;
-- contains package metadata;
-- contains every required profile resource;
-- contains no test tree;
-- contains no process fixture;
-- contains no benchmark tree;
-- contains no TypeScript source;
-- contains no temporary log, coverage, cache, local environment, or editor file;
-- contains no generated package archive from an earlier run;
-- contains no development planning material;
-- has no unexpected top-level content;
-- can be extracted without path traversal or duplicate path ambiguity.
+Do not expand this into a complete corruption, crash, or concurrency matrix.
 
-Use an explicit allowlist or similarly strict inspection. Do not rely only on npm ignore defaults.
+## Stable Output and Evidence Summary
 
-Package acceptance must not leave an archive, extracted package, temporary installation, generated metadata change, or tracked-file modification in the repository.
+Drive automation from the installed stable machine output.
 
-## Installed Acceptance
+The runner may read ordinary child-produced response files and final durable artifacts for assertion, but it must not use internal package imports or repository source modules to interpret command results.
 
-Add a focused installed-package acceptance runner.
+Emit one final JSON summary to stdout containing only bounded acceptance evidence, including:
 
-The runner must:
+- archive SHA-256;
+- commit identity;
+- environment details;
+- installed executable identity;
+- completed scenario names;
+- process restart evidence;
+- verification and repair outcome;
+- publication and recovery outcomes;
+- final proof-authority state;
+- lease and process cleanup results;
+- deprecation result;
+- duration and bounded resource observations.
 
-1. build the product;
-2. create the archive in a temporary directory;
-3. inspect its contents;
-4. create a separate empty consumer directory;
-5. install the local archive without network-dependent behavior;
-6. invoke the generated node_modules/.bin/np command;
-7. clean all temporary resources on success and failure.
+The summary is test and release process evidence only. It is not proof evidence, ledger content, verdict authority, or final proof truth.
 
-Run installed commands from directories outside both the repository and installed package.
+Do not commit machine-specific run output.
 
-Cover at least:
+## Resource and Repetition Checks
 
-- help;
-- attach help;
-- package metadata version;
-- explicit manifest;
-- exact default manifest;
-- relative and absolute manifest paths;
-- working directories containing spaces;
-- working directories containing Unicode;
-- exact child argv preservation, including empty and option-looking arguments;
-- child stdout and stderr separation;
-- valid newline-delimited JSON output;
-- normal child exit;
-- nonzero child exit propagation;
-- child signal exit;
-- SIGINT, SIGTERM, and SIGHUP settlement;
-- no stale session lease after every terminal path;
-- invalid invocation;
-- invalid workspace rejection before lease acquisition;
-- missing required resource failure;
-- representative forbidden package imports;
-- absence of development-only runtime dependencies;
-- absence of production FileHandle deprecation warnings.
+Within the same dogfood invocation, perform a small bounded repetition of clean installed attach and controlled exit.
 
-Use bounded deadlines and wait for every child process close event before deleting temporary directories.
+Confirm:
 
-Do not reproduce the full source-level stable attach test suite. Test only the installed boundary and reuse narrow existing fixture support where it is appropriate.
+- no stale session lease;
+- no surviving child or descendant;
+- no duplicate signal owner;
+- no unhandled rejection;
+- no incomplete JSON line;
+- no production FileHandle warning;
+- no unexplained product deprecation warning;
+- no repository working-tree change;
+- no package archive or installation residue.
 
-## Installed Publication Acceptance
+Keep repetition small and deterministic. Do not create a stress or soak framework.
 
-Use existing repository test support only to prepare durable state outside the installed package.
+## Human Acceptance Checklist
 
-The command under test must always be the installed np executable and must not import repository source or package internals.
+Update docs/dogfood/installed-workflow.md with a short hands-on procedure for a user to run after automation passes.
 
-Cover:
+The checklist must cover:
 
-- installed status output;
-- installed proof publication through the stable JSON envelope;
-- fresh installed-process publication recovery from a recognized durability state;
-- exact proof authority projection;
-- durable mutation reporting;
-- operator guidance;
-- session lease removal after completion.
+- creating one local archive and isolated installation;
+- invoking installed np attach with a real agent command;
+- status inspection;
+- task delivery;
+- bounded advancement;
+- final observation;
+- admission;
+- preview;
+- publication;
+- controlled exit;
+- fresh reattach;
+- checking whether output and operator guidance are understandable.
 
-Do not package test fixtures or add production setup commands solely for acceptance.
+The human checklist must ask the user to note:
 
-## Remote Validation
+- confusing command names;
+- unclear next actions;
+- excessive or missing output;
+- ambiguity between child input and Supervisor commands;
+- uncertainty about publication authority;
+- unexpected shutdown behavior;
+- restart state that conflicts with user expectations.
 
-Extend the existing continuous integration workflow rather than adding a duplicate workflow.
+Do not ask the human to inspect hashes, manually edit durable records, or decide proof authority from filesystem presence.
 
-Keep the current typecheck, test, and benchmark checks. Add:
+## Continuous Integration
 
-- product build;
-- archive inspection;
-- installed-package acceptance;
-- forbidden package import acceptance;
-- a final tracked working-tree cleanliness check.
+Extend the existing workflow and add npm run test:dogfood after the package acceptance gates.
 
-Use the currently supported Linux and Node environment. Do not add an operating-system matrix in this task.
+Keep the existing typecheck, tests, build, archive, import, installed-package, benchmark, and clean-tree gates.
 
-The package checks must use the same scripts developers run locally.
+The dogfood command must:
+
+- run on the current Linux and Node environment;
+- use the same local script in CI and developer execution;
+- have bounded deadlines;
+- clean all processes and temporary resources;
+- fail with useful captured output;
+- leave the tracked and untracked repository state clean.
+
+Do not add another workflow.
 
 ## Documentation
 
-Update existing user and Supervisor documentation with:
+Update existing package and Supervisor documentation only where needed to describe:
 
-- local product build;
-- local package archive creation;
-- temporary local installation;
-- installed np invocation;
-- executable-only public surface;
-- package export restrictions;
-- supported Node and operating-system scope;
-- required runtime resources;
-- distinction between source execution and installed execution.
+- the automated installed workflow command;
+- what it proves;
+- the human acceptance procedure;
+- installed artifact identity;
+- restart and publication recovery behavior;
+- known platform and interaction limitations.
 
-Do not claim registry availability, general release readiness, additional platform support, or completed release dogfood.
+Do not claim registry availability, public release readiness, cross-platform support, autonomous proof authority, or completed human acceptance.
 
 ## Scope Control
 
@@ -243,19 +255,20 @@ Do not implement:
 
 - registry publication;
 - removal of private package protection;
-- release dogfood;
-- database storage;
-- a programmatic package SDK;
-- new attach commands;
+- package naming or metadata release changes;
+- a public package SDK;
+- new Supervisor commands;
 - new stable output events;
 - new exit statuses;
+- new agent integration architecture;
+- database storage;
+- self-hosting;
+- additional platform support;
 - publication or recovery redesign;
-- additional platform backends;
-- complete crash or concurrency testing;
-- broad timing changes;
-- dependency bundling unless installed acceptance proves it necessary.
+- proof, ledger, admission, repair-control, or lifecycle semantic changes;
+- complete adversarial, crash, concurrency, stress, or timing coverage.
 
-If installed acceptance exposes a product-layout defect, fix it narrowly and add a focused regression.
+When dogfood reveals a real product correctness or cleanup defect, add one focused regression and apply the smallest correction.
 
 ## Validation
 
@@ -264,29 +277,28 @@ Run:
 - npm run typecheck
 - npm test
 - npm run build
+- npm run verify:package-archive
+- npm run verify:package-imports
 - npm run test:package
+- npm run test:dogfood
 - npm run benchmark:run
 - npm run benchmark:cross-domain
 - git diff --check
 
-Also inspect:
-
-- npm pack JSON output;
-- archive file modes and contents;
-- installed executable shebang and behavior;
-- forbidden package imports;
-- installed process cleanup;
-- deprecation tracing;
-- final git status.
+Confirm the updated remote workflow passes after push.
 
 Review the final diff for:
 
-- tests or TypeScript source entering the archive;
-- installed execution depending on repository layout;
-- installed execution depending on tsx or development dependencies;
-- package metadata or profile resources resolving to dist incorrectly;
-- internal package subpaths becoming importable;
-- duplicated stable attach process setup;
-- archive generation mutating the repository;
-- unreaped installed test processes;
-- release or registry work entering the change.
+- source execution replacing the installed executable;
+- multiple archives or installations used by one dogfood run;
+- package deep imports;
+- direct normal-flow durable record construction;
+- fixtures performing product commands;
+- hidden authority passed to the child;
+- duplicated package or process infrastructure;
+- arbitrary timing waits;
+- proof authority inferred before publication;
+- restart inheriting process memory;
+- stale leases or unreaped descendants;
+- committed machine-specific output;
+- new product behavior added solely to satisfy dogfood.

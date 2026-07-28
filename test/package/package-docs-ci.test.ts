@@ -34,21 +34,56 @@ describe("package documentation and continuous integration", () => {
   });
 
   it("runs every local package gate and checks final tracked cleanliness in the existing workflow", async () => {
-    const workflow = await read(".github/workflows/ci.yml");
+    const [workflow, packageMetadata] = await Promise.all([
+      read(".github/workflows/ci.yml"),
+      read("package.json")
+    ]);
 
     for (const command of [
       "npm run build",
       "npm run verify:package-archive",
       "npm run verify:package-imports",
-      "npm run test:package"
+      "npm run test:package",
+      "npm run test:dogfood"
     ]) {
       expect(workflow).toContain(`run: ${command}`);
     }
+    expect(JSON.parse(packageMetadata)).toMatchObject({
+      scripts: {
+        "test:dogfood": "node --import tsx test/dogfood/installed-workflow-acceptance.ts"
+      }
+    });
+    expect(workflow.indexOf("run: npm run test:dogfood"))
+      .toBeGreaterThan(workflow.indexOf("run: npm run test:package"));
+    expect(workflow.indexOf("run: npm run test:dogfood"))
+      .toBeLessThan(workflow.indexOf("run: npm run benchmark:run"));
     expect(workflow).toContain("name: Restore benchmark-generated artifacts");
     expect(workflow).toContain(
       "git restore -- test/benchmark/report.md test/benchmark/summary.json ':(glob)test/fixtures/*-data-analysis/**' ':(glob)test/fixtures/*-paper-writing/**'"
     );
     expect(workflow).toContain("name: Verify tracked working tree is clean");
     expect(workflow).toContain("git diff --exit-code");
+  });
+
+  it("documents installed workflow automation and a bounded human usability pass", async () => {
+    const document = await read("docs/dogfood/installed-workflow.md");
+
+    for (const required of [
+      "npm run test:dogfood",
+      "one inspected archive",
+      "node_modules/.bin/np",
+      "fresh restart",
+      "publication recovery",
+      "human acceptance has not been completed",
+      "confusing command names",
+      "unclear next actions",
+      "excessive or missing output",
+      "child input and Supervisor commands",
+      "publication authority",
+      "unexpected shutdown behavior",
+      "restart state"
+    ]) {
+      expect(document).toContain(required);
+    }
   });
 });

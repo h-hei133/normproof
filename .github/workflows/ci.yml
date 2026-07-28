@@ -43,6 +43,9 @@ jobs:
       - name: Run installed package acceptance
         run: npm run test:package
 
+      - name: Run installed workflow dogfood
+        run: npm run test:dogfood
+
       - name: Benchmark (software)
         run: npm run benchmark:run
 
