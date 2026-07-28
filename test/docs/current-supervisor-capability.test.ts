@@ -29,7 +29,7 @@ describe("current Supervisor capability consistency", () => {
     expect(runbook).toContain("- `/np publish` — attempts sealed publication only from unrestricted state.");
     expect(runbook).toContain("- `/np recover publication` — performs the bounded action selected below.");
     expect(runbook).toContain(
-      "| unsupported platform capability | no | yes | yes | no | none | `use_supported_platform` | after prerequisites | inspect |"
+      "| unsupported platform capability | no | no | no | no | none | `use_supported_platform` | after prerequisites | inspect |"
     );
     for (const field of [
       "proof authority",

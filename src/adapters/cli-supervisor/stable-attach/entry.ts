@@ -70,18 +70,6 @@ function requestedJson(argv: readonly string[]): boolean {
   return argv.slice(1, separator < 0 ? undefined : separator).includes("--json");
 }
 
-function isPreflightReason(reason: string): boolean {
-  return reason.includes("manifest")
-    || reason.includes("task")
-    || reason.includes("workspace")
-    || reason.includes("preflight")
-    || reason === "profile_resource_root_invalid"
-    || reason === "norm_context_resolution_failed"
-    || reason === "unsupported_manifest_feature"
-    || reason === "invalid_repair_control_policy"
-    || reason === "unsafe_run_root";
-}
-
 function signalExitStatus(signal: NodeJS.Signals): number {
   return 128 + (constants.signals[signal] ?? 0);
 }
@@ -101,6 +89,13 @@ function sessionExit(session: SupervisorSession): {
   owner: "child" | "supervisor";
   code: string;
 } {
+  if (session.ownershipCleanupStatus === "failed") {
+    return {
+      exitStatus: ATTACH_EXIT_STATUS.supervisorFailure,
+      owner: "supervisor",
+      code: "ownership_cleanup_failed"
+    };
+  }
   if (session.agentExitSignal !== null) {
     return {
       exitStatus: signalExitStatus(session.agentExitSignal),
@@ -219,22 +214,51 @@ export async function runStableCommand(input: {
     }
   }
 
+  let shutdownSignal: "SIGINT" | "SIGTERM" | "SIGHUP" | null = null;
+  const startupAbort = new AbortController();
+  const removeSignalHandlers = (input.installSignalHandlers ?? installShutdownSignalHandlers)((signal) => {
+    if (shutdownSignal !== null) return;
+    shutdownSignal = signal;
+    startupAbort.abort();
+    if (started?.status === "ok") started.attached.dispose();
+  });
+  const finishBeforeAttachment = async (failure: {
+    reason: string;
+    message: string;
+    exitStatus: number;
+  }): Promise<number> => {
+    const exitStatus = emitFailure({ writer, io: input.io, ...failure });
+    await writer?.flush();
+    writer?.dispose();
+    removeSignalHandlers();
+    return writerFailure === null ? exitStatus : ATTACH_EXIT_STATUS.supervisorFailure;
+  };
+  const finishStartupSignal = async (): Promise<number> => {
+    const signal = shutdownSignal;
+    if (signal === null) throw new Error("startup signal is unavailable");
+    const exit = requestedSignalExit(signal);
+    return finishBeforeAttachment({
+      reason: exit.code,
+      message: `attach interrupted by ${signal}`,
+      exitStatus: exit.exitStatus
+    });
+  };
+
+  if (shutdownSignal !== null) return finishStartupSignal();
+
   let manifestPath: string;
   try {
     manifestPath = await resolveStableAttachManifest(command.manifest, input.cwd, input.manifestExists);
   } catch (error) {
+    if (shutdownSignal !== null) return finishStartupSignal();
     const reason = error instanceof StableInvocationError ? error.code : "manifest_missing";
-    const exitStatus = emitFailure({
-      writer,
-      io: input.io,
+    return finishBeforeAttachment({
       reason,
       message: error instanceof Error ? error.message : String(error),
       exitStatus: ATTACH_EXIT_STATUS.preflightRejected
     });
-    await writer?.flush();
-    writer?.dispose();
-    return writerFailure === null ? exitStatus : ATTACH_EXIT_STATUS.supervisorFailure;
   }
+  if (shutdownSignal !== null) return finishStartupSignal();
 
   writer?.emit({
     event: "attach_started",
@@ -256,83 +280,55 @@ export async function runStableCommand(input: {
         childErrorOutput: writer.stream("child_stderr")
       };
 
-  let shutdownSignal: "SIGINT" | "SIGTERM" | "SIGHUP" | null = null;
-  const removeSignalHandlers = (input.installSignalHandlers ?? installShutdownSignalHandlers)((signal) => {
-    shutdownSignal ??= signal;
-    if (started?.status === "ok") started.attached.dispose();
-  });
   try {
     started = await (input.startAttach ?? startInternalAttach)({
       manifestPath,
       agentCommand: command.childCommand,
       io: supervisorIo,
       ...(writer === null ? {} : { onCommandResult: writer.commandResult }),
-      installProcessSignalHandlers: false
+      installProcessSignalHandlers: false,
+      abortSignal: startupAbort.signal
     });
   } catch (error) {
     if (shutdownSignal !== null) {
-      const exit = requestedSignalExit(shutdownSignal);
-      const exitStatus = emitFailure({
-        writer,
-        io: input.io,
-        reason: exit.code,
-        message: `attach interrupted by ${shutdownSignal}`,
-        exitStatus: exit.exitStatus
-      });
-      await writer?.flush();
-      writer?.dispose();
-      removeSignalHandlers();
-      return writerFailure === null ? exitStatus : ATTACH_EXIT_STATUS.supervisorFailure;
+      return finishStartupSignal();
     }
-    const exitStatus = emitFailure({
-      writer,
-      io: input.io,
+    return finishBeforeAttachment({
       reason: "supervisor_start_failed",
       message: error instanceof Error ? error.message : String(error),
       exitStatus: ATTACH_EXIT_STATUS.supervisorFailure
     });
-    await writer?.flush();
-    writer?.dispose();
-    removeSignalHandlers();
-    return writerFailure === null ? exitStatus : ATTACH_EXIT_STATUS.supervisorFailure;
   }
   if (writerFailure !== null && started.status === "ok") started.attached.dispose();
   if (shutdownSignal !== null && started.status === "ok") started.attached.dispose();
   if (started.status !== "ok") {
-    if (shutdownSignal !== null) {
-      const exit = requestedSignalExit(shutdownSignal);
-      const exitStatus = emitFailure({
-        writer,
-        io: input.io,
-        reason: exit.code,
-        message: `attach interrupted by ${shutdownSignal}`,
-        exitStatus: exit.exitStatus
+    if (started.ownershipCleanupFailed === true) {
+      return finishBeforeAttachment({
+        reason: started.reason,
+        message: started.message,
+        exitStatus: ATTACH_EXIT_STATUS.supervisorFailure
       });
-      await writer?.flush();
-      writer?.dispose();
-      removeSignalHandlers();
-      return writerFailure === null ? exitStatus : ATTACH_EXIT_STATUS.supervisorFailure;
     }
-    const exitStatus = emitFailure({
-      writer,
-      io: input.io,
+    if (shutdownSignal !== null) {
+      return finishStartupSignal();
+    }
+    return finishBeforeAttachment({
       reason: started.reason,
       message: started.message,
-      exitStatus: isPreflightReason(started.reason)
+      exitStatus: started.owner === "input_rejection"
         ? ATTACH_EXIT_STATUS.preflightRejected
         : ATTACH_EXIT_STATUS.supervisorFailure
     });
-    await writer?.flush();
-    writer?.dispose();
-    removeSignalHandlers();
-    return writerFailure === null ? exitStatus : ATTACH_EXIT_STATUS.supervisorFailure;
   }
 
   try {
     const session = await started.attached.wait();
     await writer?.finishStreams();
     if (writerFailure !== null) return ATTACH_EXIT_STATUS.supervisorFailure;
-    const exit = shutdownSignal === null ? sessionExit(session) : requestedSignalExit(shutdownSignal);
+    const settledExit = sessionExit(session);
+    const exit = session.ownershipCleanupStatus === "failed" || shutdownSignal === null
+      ? settledExit
+      : requestedSignalExit(shutdownSignal);
     if (session.agentExitCode !== null || session.agentExitSignal !== null) {
       writer?.emit({
         event: "child_exit",

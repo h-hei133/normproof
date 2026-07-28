@@ -132,6 +132,164 @@ function pendingAttachedFor(options: AttachSupervisorOptions): {
 }
 
 describe("internal v2 attach entry", () => {
+  it("classifies a task durability write failure as Supervisor-owned", async () => {
+    const { workspace, manifestPath } = await fixture({ taskId: "task_write_failure" });
+    const runRoot = join(workspace, ".normproof", "runs", "task_write_failure");
+    const taskRoot = join(runRoot, "task");
+    let started;
+    try {
+      started = await startInternalAttach({
+        manifestPath,
+        agentCommand: ["fake-agent"],
+        io: { input: new PassThrough(), output: new PassThrough() },
+        onStartupBoundary: async (boundary) => {
+          if (boundary === "before_task_record_initialization") {
+            await mkdir(taskRoot);
+            await chmod(taskRoot, 0o500);
+          }
+        },
+        attachSupervisorFn: attachedFor
+      });
+    } finally {
+      await chmod(taskRoot, 0o700);
+    }
+
+    expect(started).toMatchObject({
+      status: "failed",
+      owner: "supervisor_failure",
+      reason: "task_write_failed"
+    });
+    expect(existsSync(join(runRoot, "session-lease.json"))).toBe(false);
+  });
+
+  it("stops after preflight without acquiring a lease when cancelled", async () => {
+    const { workspace, manifestPath } = await fixture({ taskId: "cancel_before_lease" });
+    const controller = new AbortController();
+    let spawned = false;
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      abortSignal: controller.signal,
+      onStartupBoundary: (boundary) => {
+        if (boundary === "before_lease_acquisition") controller.abort();
+      },
+      attachSupervisorFn: (options) => {
+        spawned = true;
+        return attachedFor(options);
+      }
+    });
+    if (started.status === "ok") await started.attached.wait();
+
+    expect(started).toMatchObject({
+      status: "failed",
+      owner: "supervisor_failure",
+      reason: "startup_cancelled"
+    });
+    expect(spawned).toBe(false);
+    expect(existsSync(join(workspace, ".normproof", "runs", "cancel_before_lease"))).toBe(false);
+  });
+
+  it("releases an acquired lease before stopping cancelled startup", async () => {
+    const { workspace, manifestPath } = await fixture({ taskId: "cancel_after_lease" });
+    const controller = new AbortController();
+    let spawned = false;
+    const leasePath = join(
+      workspace,
+      ".normproof",
+      "runs",
+      "cancel_after_lease",
+      "session-lease.json"
+    );
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      abortSignal: controller.signal,
+      onStartupBoundary: (boundary) => {
+        if (boundary === "after_lease_acquisition") {
+          expect(existsSync(leasePath)).toBe(true);
+          controller.abort();
+        }
+      },
+      attachSupervisorFn: (options) => {
+        spawned = true;
+        return attachedFor(options);
+      }
+    });
+    if (started.status === "ok") await started.attached.wait();
+
+    expect(started).toMatchObject({ status: "failed", reason: "startup_cancelled" });
+    expect(spawned).toBe(false);
+    expect(existsSync(leasePath)).toBe(false);
+  });
+
+  it("clears child possibility without spawning after cancellation", async () => {
+    const { workspace, manifestPath } = await fixture({ taskId: "cancel_before_spawn" });
+    const controller = new AbortController();
+    let spawned = false;
+    const leasePath = join(
+      workspace,
+      ".normproof",
+      "runs",
+      "cancel_before_spawn",
+      "session-lease.json"
+    );
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      abortSignal: controller.signal,
+      onStartupBoundary: (boundary) => {
+        if (boundary === "before_child_spawn") {
+          const lease = JSON.parse(readFileSync(leasePath, "utf8")) as {
+            childProcessMayExist?: boolean;
+            childProcessId?: number;
+          };
+          expect(lease.childProcessMayExist).toBe(true);
+          expect(lease.childProcessId).toBeUndefined();
+          controller.abort();
+        }
+      },
+      attachSupervisorFn: (options) => {
+        spawned = true;
+        return attachedFor(options);
+      }
+    });
+    if (started.status === "ok") await started.attached.wait();
+
+    expect(started).toMatchObject({ status: "failed", reason: "startup_cancelled" });
+    expect(spawned).toBe(false);
+    expect(existsSync(leasePath)).toBe(false);
+  });
+
+  it("stops between task and norm-context durability operations", async () => {
+    const { workspace, manifestPath } = await fixture({ taskId: "cancel_before_context_store" });
+    const controller = new AbortController();
+    let spawned = false;
+    const runRoot = join(workspace, ".normproof", "runs", "cancel_before_context_store");
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      abortSignal: controller.signal,
+      onStartupBoundary: (boundary) => {
+        if (boundary === "before_norm_context_storage") controller.abort();
+      },
+      attachSupervisorFn: (options) => {
+        spawned = true;
+        return attachedFor(options);
+      }
+    });
+    if (started.status === "ok") await started.attached.wait();
+
+    expect(started).toMatchObject({ status: "failed", reason: "startup_cancelled" });
+    expect(existsSync(join(runRoot, "task", "task-packet.json"))).toBe(true);
+    expect(existsSync(join(runRoot, "run-norm-context", "context.json"))).toBe(false);
+    expect(existsSync(join(runRoot, "session-lease.json"))).toBe(false);
+    expect(spawned).toBe(false);
+  });
+
   it("preflights manifest and workspace without creating the run directory", async () => {
     const { workspace, manifestPath } = await fixture();
     const runRoot = join(workspace, ".normproof", "runs", "run_v26_attach");

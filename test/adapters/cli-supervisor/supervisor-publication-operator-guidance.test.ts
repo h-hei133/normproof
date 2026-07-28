@@ -163,7 +163,11 @@ describe("publication operator guidance", () => {
         result: commandResult({
           message: "platform_capability_unsupported",
           operation: "publish",
-          storeReason: "platform_capability_unsupported"
+          storeReason: "platform_capability_unsupported",
+          publicationState: "none",
+          recoveryRequired: false,
+          mutationsBlocked: false,
+          inspectionStatus: "none"
         }),
         condition: "unsupported_platform",
         action: "use_supported_platform"

@@ -1,197 +1,116 @@
-# Stable Attach Contract
+# Stable Attach Closeout
 
 ## Objective
 
-Establish one stable source-level command contract for attaching an agent to the existing Supervisor runtime.
+Close the stable source attach contract by correcting startup termination, failure ownership, operator documentation consistency, and failed-test process cleanup.
 
-The canonical invocation is:
+Keep the stable command as a thin layer over the existing attach lifecycle. Do not enter package building, installation, export boundaries, release validation, publication redesign, or additional platform work.
 
-np attach --manifest config/task.json -- agent-command agent-argument
+## Startup Termination
 
-The convenience invocation is:
+The stable command must own SIGINT, SIGTERM, and SIGHUP from the moment a valid attach invocation has been parsed until final lease settlement completes.
 
-np attach -- agent-command agent-argument
-
-The convenience form is allowed only when the exact default manifest path .normproof/task.json exists under the invocation working directory. Do not scan directories, guess among files, or place the agent command in the manifest.
-
-This task defines command grammar, process behavior, output, signals, exit status, documentation, and source-level acceptance. Package installation, binary publication, package exports, and release dogfood remain separate work.
-
-## Implementation Boundary
-
-Build a thin stable command layer over the existing attach implementation.
-
-Reuse:
-
-- startInternalAttach;
-- internal task preflight and initialization;
-- session ownership and lease handling;
-- child process lifecycle;
-- Supervisor command handling;
-- publication execution and recovery;
-- operator guidance and existing renderers.
-
-Do not duplicate attach, publication, recovery, signal, lease, session, or command-processing foundations.
-
-Keep the current internal entry available where existing tests or development workflows require it. The new stable command must not expose internal test hooks, raw publication writers, sealed-operation injection, or internal runtime objects.
-
-## Command Grammar
-
-Support:
-
-- np --help
-- np --version
-- np attach --help
-- np attach --manifest path -- child-command child-arguments
-- np attach -- child-command child-arguments
-- np attach --json --manifest path -- child-command child-arguments
-- np attach --json -- child-command child-arguments
-
-Required parsing behavior:
-
-1. Arguments before the first separator belong only to NormProof.
-2. Arguments after the separator are passed to the child exactly, without shell parsing, normalization, joining, or reinterpretation.
-3. The separator is mandatory when a child command is supplied.
-4. Reject unknown options, repeated single-value options, missing option values, missing manifest files, missing child commands, and unexpected positional arguments.
-5. Resolve an explicit relative manifest against the invocation working directory.
-6. Use .normproof/task.json only for the convenience form and only when that exact file exists.
-7. Preserve spaces, Unicode, empty child arguments, option-looking child arguments, and argument order.
-8. Help and invocation errors must not start a child or acquire a session lease.
-9. Version output must come from one existing package metadata source rather than a duplicated literal.
-
-Keep parsing pure and separately testable.
-
-## Human Output Contract
-
-In normal terminal mode:
-
-1. Preserve child stdout on stdout and child stderr on stderr.
-2. Send Supervisor-owned status, control, diagnostic, and publication messages to stderr so child stdout remains usable.
-3. Human messages may improve over time and must not be the automation contract.
-4. Every failure must include one stable code or reason already owned by the relevant runtime layer.
-5. Do not infer proof authority from process success or command success.
-
-Do not redesign the existing interactive control namespace.
-
-## Machine Output Contract
-
-The json mode must emit deterministic newline-delimited JSON records to stdout.
-
-Use one narrow envelope containing:
-
-- schema;
-- event;
-- code or reason when applicable;
-- data containing only the event-specific public payload.
-
-Cover at least:
-
-- attach_started;
-- child_stdout;
-- child_stderr;
-- supervisor_output;
-- command_result;
-- child_exit;
-- attach_exit;
-- attach_error.
+Use one narrow abort signal propagated through the existing startup path.
 
 Required behavior:
 
-1. Child output must be represented as framed events so stdout remains valid JSON lines.
-2. Do not serialize raw Supervisor sessions, lease tokens, internal authority objects, file handles, stack traces, or test capabilities.
-3. Publication command events must expose the stable rendered result or a bounded public projection, including operation outcome, recovery requirement, mutation reporting, operator action, and proof authority.
-4. Every line must be complete JSON terminated by one newline.
-5. Record ordering must follow observed execution order.
-6. stderr is reserved for a failure that prevents the JSON writer from being established.
-7. The final attach_exit or attach_error record must make the process exit status explainable without parsing human text.
+1. Install signal handlers after successful attach parsing and before manifest resolution or task preflight.
+2. The first signal determines the final signal status. Repeated signals must not create another shutdown owner or another terminal result.
+3. Once cancellation is observed, do not begin another startup read, durable write, lease transition, child preparation, or child spawn.
+4. An operation already executing when cancellation occurs may finish, but the next boundary must stop startup.
+5. If no lease has been acquired, return the signal-owned terminal result without creating runtime state.
+6. If a lease has been acquired, reuse the existing failed-start cleanup to release it.
+7. If child possibility has been recorded but no child was spawned, release the owned lease without retaining an unidentified-child state.
+8. If an attached child was created before cancellation became observable, use the existing bounded shutdown and lease settlement lifecycle.
+9. Do not add another child controller, signal controller, cancellation framework, or polling loop.
 
-Keep the envelope small. Do not introduce a general logging framework or a second protocol runtime.
+Add cancellation checks at meaningful boundaries, including:
 
-## Exit Status Contract
+- before manifest resolution;
+- after manifest resolution;
+- after task preflight and before lease acquisition;
+- after lease acquisition;
+- before and between initialization durability operations;
+- after session restoration and publication projection refresh;
+- before child-possible mutation;
+- immediately before child spawn.
 
-Define constants and tests for:
+Use an internal AbortSignal or an equivalently narrow mechanism. Keep it out of stable public output and package-facing contracts.
 
-- 0: controlled clean completion;
-- 64: invalid invocation;
-- 65: manifest, task, workspace, or preflight rejection;
-- 70: Supervisor startup or runtime failure;
-- 128 plus the operating-system signal number: signal termination.
+## Failure Ownership
 
-When the child exits normally without a Supervisor failure, propagate the child exit code exactly.
+Remove substring-based exit classification.
 
-A blocked publication command, recovery-required result, failed preview, failed verification, or another interactive command result must not automatically terminate an otherwise healthy attach process.
+The stable command must not determine preflight rejection by searching reason text for words such as manifest, task, workspace, or preflight.
 
-The machine output must distinguish a propagated child exit from a Supervisor-owned exit even when their numeric values coincide.
+Represent startup failure ownership explicitly through the existing internal attach result:
 
-## Signal and Teardown Contract
+- input_rejection for manifest, task, workspace, profile, norm-context, and other pre-child validation rejection;
+- supervisor_failure for lease acquisition, cleanup, restoration, child preparation, spawn, binding, or runtime failure.
 
-Handle SIGINT, SIGTERM, and SIGHUP through the existing child and attach settlement behavior.
+Required mapping:
 
-Required invariants:
+- input_rejection returns exit status 65;
+- supervisor_failure returns exit status 70;
+- ownership cleanup failure always returns supervisor failure;
+- signal termination remains 128 plus the signal number;
+- ordinary child exits remain child-owned.
 
-1. Install each process-level signal listener at most once per command invocation.
-2. Stop accepting new user input after shutdown begins.
-3. Settle or terminate the child through existing lifecycle functions.
-4. Release the session lease only after child ownership is no longer live or possible.
-5. Exit exactly once.
-6. Remove process listeners, stream listeners, timers, and readline resources.
-7. A startup failure, child spawn failure, terminal close, child signal exit, repeated signal, or controlled exit must not leave a stale lease.
-8. Do not use arbitrary sleep to determine process completion.
+Keep the internal classification narrow. Do not introduce a general error hierarchy or change existing stable reason strings.
 
-## Source-Level Acceptance
+Add compile-time or exhaustive tests showing that every failed internal attach result carries explicit ownership and that the stable command no longer contains reason substring classification.
 
-Add focused unit and real-process tests covering:
+## Unsupported Platform Consistency
 
-- pure command parsing;
-- help and version;
-- explicit and default manifest selection;
-- missing and ambiguous invocation inputs;
-- exact child argv passthrough;
-- empty, space-containing, Unicode, and option-looking child arguments;
-- child stdout and stderr separation;
-- deterministic JSON line framing and ordering;
-- clean child exit;
-- nonzero child exit propagation;
-- child signal exit;
-- SIGINT, SIGTERM, and SIGHUP handling;
-- repeated signal handling;
-- terminal input closure;
-- child spawn failure;
-- preflight rejection before lease acquisition;
-- clean lease removal after every terminal path;
-- real status command output;
-- real publication and recovery command output through execution, operator guidance, and the stable envelope;
-- unsupported publication capability remaining fail closed.
+Keep the existing runtime behavior for a clean run on an unsupported publication platform:
 
-Run the stable command from a subprocess through the repository source execution path. Do not require a globally installed package in this task.
+- proof authority does not exist;
+- publication is unavailable;
+- mutations are not globally blocked;
+- publication recovery is not required;
+- prior durable publication mutation is not implied;
+- no publication command is allowed;
+- operator action is use_supported_platform.
 
-Use bounded deadlines and deterministic barriers for process tests. Reuse the existing admitted publication fixture and process harness only where they fit without broadening them into a generic framework.
+Update the existing operator matrix, runbook assertions, and documentation consistency tests to match the runtime and stable JSON projection.
 
-## Deprecation Attribution
+Do not change publication authority, platform capability detection, or operator action vocabulary.
 
-Run the stable attach real-process tests with Node deprecation tracing enabled.
+## Process Test Cleanup
 
-If the FileHandle warning originates from a real stable attach, lease, publication root, or teardown path, fix it and add a focused regression.
+Strengthen stable command process-test cleanup.
 
-If it is limited to a test runner or deliberately terminated fixture, record the exact traced source and prove that the stable command exits without an open production handle.
+When a test leaves a child running or a deadline fails:
 
-Do not finish with an unexplained warning from the stable command path.
+1. send bounded termination;
+2. wait for the child close event;
+3. destroy streams and remove listeners;
+4. only then remove temporary files;
+5. preserve useful stdout and stderr in timeout failures.
 
-## Documentation
+Reuse the existing process-test helper. Do not create a general process framework.
 
-Update the existing command and runbook documentation with:
+## Tests
 
-- canonical and convenience invocation;
-- exact default manifest rule;
-- separator and child argument behavior;
-- human and JSON output;
-- stable event envelope;
-- exit statuses;
-- signal handling;
-- child stream behavior;
-- supported publication platform;
-- distinction between process success, command success, durable mutation, and proof authority.
+Add focused tests covering:
 
-Do not describe package installation or package exports as completed.
+- signal during manifest resolution prevents attach startup;
+- signal after preflight but before lease acquisition prevents lease creation;
+- signal after lease acquisition prevents child spawn and removes the lease;
+- signal after child-possible mutation prevents child spawn and removes the lease;
+- repeated signals produce one shutdown and one terminal event;
+- startup signal JSON output identifies Supervisor ownership and the correct status;
+- no attach_started event is emitted before manifest selection succeeds;
+- explicit input rejection maps to 65;
+- explicit Supervisor failure maps to 70;
+- ownership cleanup failure maps to 70;
+- child exit codes remain unchanged;
+- unsupported-platform documentation matches runtime guidance;
+- failed real-process tests wait for child reaping.
+
+Use deterministic internal boundaries or existing injected seams. Do not depend on arbitrary delays or scheduling luck. Any new test seam must remain narrow, internal, and absent from stable public exports.
+
+Run the real stable command process suite with Node deprecation tracing and confirm that no production FileHandle warning appears.
 
 ## Scope Control
 
@@ -200,17 +119,18 @@ Do not implement:
 - package bin configuration;
 - package exports;
 - build artifact publication;
-- npm pack;
+- package archive inspection;
 - installed-package tests;
+- remote workflow configuration;
 - release dogfood;
-- agent command configuration inside the manifest;
-- additional platform backends;
-- a new attach runtime;
-- a new publication or recovery model;
-- the complete crash or concurrency matrix;
-- broad timing infrastructure changes.
+- new output events;
+- new exit status numbers;
+- publication or recovery changes;
+- additional operating-system support;
+- broad timing changes;
+- complete concurrency or crash testing.
 
-Only make a narrow runtime correction when a stable command test exposes a real correctness or cleanup defect.
+Only make the minimum lifecycle changes needed for the required startup cancellation and explicit failure ownership.
 
 ## Validation
 
@@ -222,16 +142,16 @@ Run:
 - npm run benchmark:cross-domain
 - git diff --check
 
-Also run the focused real-process attach suite with Node deprecation tracing and report its exact command and result.
+Also run the focused stable attach command, entry, shutdown, Supervisor, documentation, and real-process tests with Node deprecation tracing where applicable.
 
 Review the final diff for:
 
-- duplicated attach or child lifecycle logic;
-- shell-based child argument reconstruction;
-- unstable text used as machine authority;
-- secrets or internal runtime objects in JSON;
-- stale leases;
-- duplicate process listeners;
-- unclosed streams, timers, readline instances, or file handles;
-- package and installation work entering this task;
-- publication command outcome being confused with proof authority.
+- startup continuing after cancellation;
+- child spawn after an observed signal;
+- a lease retained after cancelled startup;
+- duplicated signal or shutdown ownership;
+- reason substring exit classification;
+- changed stable reason strings;
+- unsupported-platform documentation contradicting runtime;
+- unreaped test children;
+- package or installation work entering the change.

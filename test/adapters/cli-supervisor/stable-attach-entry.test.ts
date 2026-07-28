@@ -1,12 +1,19 @@
 import { readFile } from "node:fs/promises";
 import { PassThrough, Writable } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { createSession, markAgentExited } from "../../../src/adapters/cli-supervisor/session.js";
+import {
+  createSession,
+  markAgentExited,
+  markOwnershipCleanupFailed
+} from "../../../src/adapters/cli-supervisor/session.js";
 import type {
   AttachSupervisorOptions,
   AttachedSupervisor
 } from "../../../src/adapters/cli-supervisor/supervisor.js";
-import type { StartInternalAttachResult } from "../../../src/adapters/cli-supervisor/internal-attach/session-start.js";
+import type {
+  InternalAttachFailureOwner,
+  StartInternalAttachResult
+} from "../../../src/adapters/cli-supervisor/internal-attach/session-start.js";
 import {
   ATTACH_EXIT_STATUS,
   runStableCommand
@@ -57,7 +64,90 @@ function io() {
   return { input, stdout, stderr, stdoutText: collect(stdout), stderrText: collect(stderr) };
 }
 
+function expectedStartupStatus(owner: InternalAttachFailureOwner): number {
+  switch (owner) {
+    case "input_rejection":
+      return ATTACH_EXIT_STATUS.preflightRejected;
+    case "supervisor_failure":
+      return ATTACH_EXIT_STATUS.supervisorFailure;
+    default: {
+      const exhaustiveOwner: never = owner;
+      return exhaustiveOwner;
+    }
+  }
+}
+
 describe("stable attach entry", () => {
+  it("owns cancellation while manifest selection is still running", async () => {
+    const streams = io();
+    let requestSignal: ((signal: "SIGINT" | "SIGTERM" | "SIGHUP") => void) | undefined;
+    let releaseManifest!: (exists: boolean) => void;
+    const manifestResult = new Promise<boolean>((resolve) => { releaseManifest = resolve; });
+    let observeManifest!: () => void;
+    const manifestObserved = new Promise<void>((resolve) => { observeManifest = resolve; });
+    let starts = 0;
+    const running = runStableCommand({
+      argv: ["attach", "--json", "--manifest", "task.json", "--", "agent"],
+      cwd: "/workspace",
+      io: streams,
+      manifestExists: async () => {
+        observeManifest();
+        return manifestResult;
+      },
+      installSignalHandlers: (request) => {
+        requestSignal = request;
+        return () => undefined;
+      },
+      startAttach: async (options) => {
+        starts += 1;
+        return exitedAttach(options, 0);
+      }
+    });
+
+    await manifestObserved;
+    const signalInstalledBeforeManifestRead = requestSignal !== undefined;
+    requestSignal?.("SIGINT");
+    releaseManifest(true);
+
+    expect(await running).toBe(130);
+    expect(signalInstalledBeforeManifestRead).toBe(true);
+    expect(starts).toBe(0);
+    const records = streams.stdoutText().trimEnd().split("\n").filter(Boolean)
+      .map((line) => JSON.parse(line));
+    expect(records.some(({ event }) => event === "attach_started")).toBe(false);
+    expect(records.at(-1)).toMatchObject({
+      event: "attach_error",
+      reason: "signal_termination",
+      data: { exitStatus: 130, owner: "supervisor" }
+    });
+  });
+
+  it("does not announce attach before manifest selection succeeds", async () => {
+    const streams = io();
+    let releaseManifest!: () => void;
+    const manifestResult = new Promise<boolean>((resolve) => {
+      releaseManifest = () => resolve(true);
+    });
+    let manifestObserved!: () => void;
+    const observed = new Promise<void>((resolve) => { manifestObserved = resolve; });
+    const running = runStableCommand({
+      argv: ["attach", "--json", "--manifest", "task.json", "--", "agent"],
+      cwd: "/workspace",
+      io: streams,
+      manifestExists: async () => {
+        manifestObserved();
+        return manifestResult;
+      },
+      startAttach: async (options) => exitedAttach(options, 0)
+    });
+
+    await observed;
+    expect(streams.stdoutText()).not.toContain("attach_started");
+    releaseManifest();
+    expect(await running).toBe(0);
+    expect(streams.stdoutText()).toContain("attach_started");
+  });
+
   it("keeps one signal owner across startup and final lease settlement", async () => {
     const streams = io();
     let requestSignal!: (signal: "SIGINT" | "SIGTERM" | "SIGHUP") => void;
@@ -369,7 +459,9 @@ describe("stable attach entry", () => {
     expect(streams.stderrText()).toBe("");
   });
 
-  it("emits JSON attach_error for preflight rejection and maps signals", async () => {
+  it("maps explicit startup failure ownership without inspecting reason text", async () => {
+    expect(expectedStartupStatus("input_rejection")).toBe(65);
+    expect(expectedStartupStatus("supervisor_failure")).toBe(70);
     const rejectedIo = io();
     expect(await runStableCommand({
       argv: ["attach", "--json", "--manifest", "task.json", "--", "agent"],
@@ -378,17 +470,119 @@ describe("stable attach entry", () => {
       manifestExists: async () => true,
       startAttach: async () => ({
         status: "failed",
-        reason: "invalid_workspace",
-        message: "workspace rejected"
+        owner: "input_rejection",
+        reason: "rejected_by_policy",
+        message: "input rejected"
       })
     })).toBe(ATTACH_EXIT_STATUS.preflightRejected);
     const rejectedRecords = rejectedIo.stdoutText().trimEnd().split("\n").map((line) => JSON.parse(line));
     expect(rejectedRecords.at(-1)).toMatchObject({
       event: "attach_error",
-      reason: "invalid_workspace",
+      reason: "rejected_by_policy",
       data: { exitStatus: ATTACH_EXIT_STATUS.preflightRejected, owner: "supervisor" }
     });
     expect(rejectedIo.stderrText()).toBe("");
+
+    const failedIo = io();
+    expect(await runStableCommand({
+      argv: ["attach", "--json", "--manifest", "task.json", "--", "agent"],
+      cwd: "/workspace",
+      io: failedIo,
+      manifestExists: async () => true,
+      startAttach: async () => ({
+        status: "failed",
+        owner: "supervisor_failure",
+        reason: "manifest_store_failed",
+        message: "durable startup failed"
+      })
+    })).toBe(ATTACH_EXIT_STATUS.supervisorFailure);
+    expect(failedIo.stdoutText()).toContain('"reason":"manifest_store_failed"');
+
+    const cleanupIo = io();
+    expect(await runStableCommand({
+      argv: ["attach", "--manifest", "task.json", "--", "agent"],
+      cwd: "/workspace",
+      io: cleanupIo,
+      manifestExists: async () => true,
+      startAttach: async () => ({
+        status: "failed",
+        owner: "supervisor_failure",
+        reason: "ownership_cleanup_failed",
+        message: "lease cleanup failed"
+      })
+    })).toBe(ATTACH_EXIT_STATUS.supervisorFailure);
+  });
+
+  it("gives failed-start ownership cleanup precedence over a startup signal", async () => {
+    const streams = io();
+    let requestSignal!: (signal: "SIGINT" | "SIGTERM" | "SIGHUP") => void;
+
+    expect(await runStableCommand({
+      argv: ["attach", "--json", "--manifest", "task.json", "--", "agent"],
+      cwd: "/workspace",
+      io: streams,
+      manifestExists: async () => true,
+      installSignalHandlers: (request) => {
+        requestSignal = request;
+        return () => undefined;
+      },
+      startAttach: async () => {
+        requestSignal("SIGINT");
+        return {
+          status: "failed",
+          owner: "supervisor_failure",
+          ownershipCleanupFailed: true,
+          reason: "ownership_cleanup_failed",
+          message: "lease cleanup failed"
+        };
+      }
+    })).toBe(ATTACH_EXIT_STATUS.supervisorFailure);
+    expect(streams.stdoutText()).toContain('"reason":"ownership_cleanup_failed"');
+  });
+
+  it("gives attached-session ownership cleanup precedence over a signal", async () => {
+    const streams = io();
+    let requestSignal!: (signal: "SIGINT" | "SIGTERM" | "SIGHUP") => void;
+
+    expect(await runStableCommand({
+      argv: ["attach", "--json", "--manifest", "task.json", "--", "agent"],
+      cwd: "/workspace",
+      io: streams,
+      manifestExists: async () => true,
+      installSignalHandlers: (request) => {
+        requestSignal = request;
+        return () => undefined;
+      },
+      startAttach: async (options) => {
+        const base = createSession({
+          runId: "cleanup_failed_after_signal",
+          agentCommand: options.agentCommand,
+          workspaceRoot: "/workspace",
+          runRoot: "/workspace/.normproof/runs/cleanup_failed_after_signal"
+        });
+        const childSignalled = markAgentExited(base, {
+          exitCode: null,
+          signal: "SIGHUP",
+          kind: "signal"
+        });
+        const failed = markOwnershipCleanupFailed(childSignalled, "lease cleanup failed");
+        requestSignal("SIGTERM");
+        return {
+          status: "ok",
+          attached: {
+            getSession: () => failed,
+            wait: async () => failed,
+            writeUserLine: async () => undefined,
+            dispose: () => undefined
+          },
+          taskInput: {} as Extract<StartInternalAttachResult, { status: "ok" }>["taskInput"]
+        };
+      }
+    })).toBe(ATTACH_EXIT_STATUS.supervisorFailure);
+    expect(streams.stdoutText()).toContain('"code":"ownership_cleanup_failed"');
+  });
+
+  it("maps child signals without changing child ownership", async () => {
 
     const signalledIo = io();
     expect(await runStableCommand({
@@ -398,5 +592,14 @@ describe("stable attach entry", () => {
       manifestExists: async () => true,
       startAttach: async (options) => exitedAttach(options, 0, "SIGTERM")
     })).toBe(143);
+  });
+
+  it("contains no reason-substring startup classification", async () => {
+    const source = await readFile(
+      "src/adapters/cli-supervisor/stable-attach/entry.ts",
+      "utf8"
+    );
+    expect(source).not.toContain("isPreflightReason");
+    expect(source).not.toMatch(/reason\.includes\(/);
   });
 });

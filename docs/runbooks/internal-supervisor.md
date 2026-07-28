@@ -138,7 +138,7 @@ neither publication command is safe until the stated inspection or isolation act
 | invalid residual | no | yes | yes | yes | none | `isolate_invalid_residual` | unsafe | isolate |
 | conflicting durability | no | yes | yes | yes | none | `isolate_conflicting_durability` | unsafe | isolate |
 | run-root identity change | no | yes | yes | only if the command reports it | none | `isolate_changed_root` | unsafe | isolate |
-| unsupported platform capability | no | yes | yes | no | none | `use_supported_platform` | after prerequisites | inspect |
+| unsupported platform capability | no | no | no | no | none | `use_supported_platform` | after prerequisites | inspect |
 | incomplete reconstruction inputs | no | yes | yes | only if another lifecycle reason says so | `/np recover publication` | `supply_reconstruction_inputs` | after prerequisites | inspect |
 | child settlement or ownership failure | no | yes | yes | only if the command reports it | `/np recover publication` | `settle_child_and_confirm_ownership` | after prerequisites | inspect |
 | canonical freshness failure | no | yes | yes | yes | none | `isolate_after_freshness_failure` | unsafe | isolate |
@@ -156,6 +156,10 @@ and `run_root_identity_changed`. Command reasons additionally distinguish
 `canonical_state_changed_after_durability`, and `publication_identity_mismatch_after_durability`.
 Unknown or newly introduced recovery reasons fail closed as
 `isolate_unclassified_recovery`; they do not silently inherit a safe retry instruction.
+For a clean run on an unsupported publication platform, publication is unavailable without creating
+proof authority, globally blocking mutations, requiring publication recovery, or implying a prior
+durable publication mutation. No publication command is allowed; the operator action is
+`use_supported_platform`.
 
 Durability recovery uses strict store-owned uncertainty and settlement records. Each record is
 canonical, bounded, stable-read, identity-bound process state with `proofEvidence=false` and

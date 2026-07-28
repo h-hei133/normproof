@@ -24,17 +24,43 @@ import {
 import {
   initializeInternalTaskInput,
   preflightInternalTaskInput,
+  startupCancellationObserved,
+  type InternalAttachStartupControl,
   type InternalTaskInput
 } from "./task-input.js";
 import { resolveInternalProfileResourceRoot } from "./profile-resource-root.js";
 
 export type AttachSupervisorFn = (options: AttachSupervisorOptions) => AttachedSupervisor;
 
+export type InternalAttachFailureOwner = "input_rejection" | "supervisor_failure";
+
 export type StartInternalAttachResult =
   | { status: "ok"; attached: AttachedSupervisor; taskInput: InternalTaskInput }
-  | { status: "failed"; reason: string; message: string };
+  | {
+      status: "failed";
+      owner: InternalAttachFailureOwner;
+      ownershipCleanupFailed?: true;
+      reason: string;
+      message: string;
+    };
 
 type FailedInternalAttach = Extract<StartInternalAttachResult, { status: "failed" }>;
+
+function ownedFailure(
+  owner: InternalAttachFailureOwner,
+  failure: { status: "failed"; reason: string; message: string }
+): FailedInternalAttach {
+  return { ...failure, owner };
+}
+
+function cancelledStart(): FailedInternalAttach {
+  return {
+    status: "failed",
+    owner: "supervisor_failure",
+    reason: "startup_cancelled",
+    message: "attach startup was cancelled"
+  };
+}
 
 async function finishFailedStart(
   failure: FailedInternalAttach,
@@ -45,6 +71,8 @@ async function finishFailedStart(
   const detail = released.status === "failed" ? released.message : released.status;
   return {
     status: "failed",
+    owner: "supervisor_failure",
+    ownershipCleanupFailed: true,
     reason: "ownership_cleanup_failed",
     message: `${failure.reason}:${failure.message}; ownership_cleanup_failed:${detail}`
   };
@@ -114,7 +142,16 @@ export async function startInternalAttach(input: {
   onCommandResult?: AttachSupervisorOptions["onCommandResult"];
   onShutdownSignal?: AttachSupervisorOptions["onShutdownSignal"];
   installProcessSignalHandlers?: AttachSupervisorOptions["installProcessSignalHandlers"];
-}): Promise<StartInternalAttachResult> {
+} & InternalAttachStartupControl): Promise<StartInternalAttachResult> {
+  const startupControl: InternalAttachStartupControl = {
+    ...(input.abortSignal !== undefined ? { abortSignal: input.abortSignal } : {}),
+    ...(input.onStartupBoundary !== undefined
+      ? { onStartupBoundary: input.onStartupBoundary }
+      : {})
+  };
+  if (await startupCancellationObserved(startupControl, "before_profile_resolution")) {
+    return cancelledStart();
+  }
   let profileResourceRoot: string;
   try {
     profileResourceRoot = input.profileResourceRoot
@@ -123,24 +160,40 @@ export async function startInternalAttach(input: {
     void error;
     return {
       status: "failed",
+      owner: "input_rejection",
       reason: "profile_resource_root_invalid",
       message: "profile resource root is unavailable or invalid"
     };
   }
+  if (await startupCancellationObserved(startupControl, "before_task_preflight")) {
+    return cancelledStart();
+  }
   const preflight = await preflightInternalTaskInput(input.manifestPath, {
     profileResourceRoot
   });
-  if (preflight.status !== "ok") return preflight;
+  if (preflight.status !== "ok") return ownedFailure("input_rejection", preflight);
+  if (await startupCancellationObserved(startupControl, "before_lease_acquisition")) {
+    return cancelledStart();
+  }
 
   const acquired = await acquireSessionLease({
     runRoot: preflight.value.runRoot,
     runId: preflight.value.runId
   });
-  if (acquired.status !== "ok") return acquired;
+  if (acquired.status !== "ok") return ownedFailure("supervisor_failure", acquired);
+  if (await startupCancellationObserved(startupControl, "after_lease_acquisition")) {
+    return finishFailedStart(cancelledStart(), acquired.lease);
+  }
 
-  const loaded = await initializeInternalTaskInput(preflight.value);
+  const loaded = await initializeInternalTaskInput(preflight.value, startupControl);
   if (loaded.status !== "ok") {
-    return finishFailedStart(loaded, acquired.lease);
+    return finishFailedStart(
+      ownedFailure(loaded.owner, loaded),
+      acquired.lease
+    );
+  }
+  if (await startupCancellationObserved(startupControl, "after_task_initialization")) {
+    return finishFailedStart(cancelledStart(), acquired.lease);
   }
 
   const restored = await restoreSessionProjection({
@@ -154,7 +207,13 @@ export async function startInternalAttach(input: {
     profileResourceRoot: loaded.value.profileResourceRoot
   });
   if (restored.status !== "ok") {
-    return finishFailedStart(restored, acquired.lease);
+    return finishFailedStart(
+      ownedFailure("supervisor_failure", restored),
+      acquired.lease
+    );
+  }
+  if (await startupCancellationObserved(startupControl, "after_session_restoration")) {
+    return finishFailedStart(cancelledStart(), acquired.lease);
   }
 
   const deliveryOwnership = {
@@ -175,6 +234,9 @@ export async function startInternalAttach(input: {
     processProjection: restored.projection
   });
   publicationSession = await refreshPublicationProjection(publicationSession);
+  if (await startupCancellationObserved(startupControl, "after_publication_refresh")) {
+    return finishFailedStart(cancelledStart(), acquired.lease);
+  }
   const suppressChildSpawn =
     publicationSession.publicationState === "valid"
     || publicationSession.publicationRecoveryRequired;
@@ -230,16 +292,22 @@ export async function startInternalAttach(input: {
   // Control-only / suppress-child startup keeps a session-owned lease without
   // child-possible state. Live-child startup marks possibility, spawns, then binds.
   if (!suppressChildSpawn) {
+    if (await startupCancellationObserved(startupControl, "before_child_preparation")) {
+      return finishFailedStart(cancelledStart(), acquired.lease);
+    }
     const childPossible = await markSessionLeaseChildProcessPossible(acquired.lease);
     if (childPossible.status !== "updated") {
       return finishFailedStart(
-        {
+        ownedFailure("supervisor_failure", {
           status: "failed",
           reason: "session_lease_child_prepare_failed",
           message: childPossible.status === "failed" ? childPossible.message : childPossible.status
-        },
+        }),
         acquired.lease
       );
+    }
+    if (await startupCancellationObserved(startupControl, "before_child_spawn")) {
+      return finishFailedStart(cancelledStart(), acquired.lease);
     }
   }
 
@@ -252,6 +320,7 @@ export async function startInternalAttach(input: {
         const settled = await spawned.wait();
         const failure: FailedInternalAttach = {
           status: "failed",
+          owner: "supervisor_failure",
           reason: "session_lease_bind_failed",
           message: bound.status === "failed" ? bound.message : bound.status
         };
@@ -264,7 +333,12 @@ export async function startInternalAttach(input: {
     return { status: "ok", attached, taskInput: loaded.value };
   } catch (error) {
     return finishFailedStart(
-      { status: "failed", reason: "session_start_failed", message: String(error) },
+      {
+        status: "failed",
+        owner: "supervisor_failure",
+        reason: "session_start_failed",
+        message: String(error)
+      },
       acquired.lease
     );
   }

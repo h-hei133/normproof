@@ -65,7 +65,53 @@ export type PreflightInternalTaskInputResult =
 
 export type InitializeInternalTaskInputResult =
   | { status: "ok"; value: InternalTaskInput }
-  | { status: "failed"; reason: string; message: string };
+  | {
+      status: "failed";
+      owner: "input_rejection" | "supervisor_failure";
+      reason: string;
+      message: string;
+    };
+
+export type InternalAttachStartupBoundary =
+  | "before_profile_resolution"
+  | "before_task_preflight"
+  | "before_lease_acquisition"
+  | "after_lease_acquisition"
+  | "before_manifest_confirmation"
+  | "before_norm_source_confirmation"
+  | "before_task_record_initialization"
+  | "before_norm_source_reconfirmation"
+  | "before_norm_context_storage"
+  | "before_run_root_confirmation"
+  | "after_task_initialization"
+  | "after_session_restoration"
+  | "after_publication_refresh"
+  | "before_child_preparation"
+  | "before_child_spawn";
+
+export type InternalAttachStartupControl = Readonly<{
+  abortSignal?: AbortSignal;
+  onStartupBoundary?: (
+    boundary: InternalAttachStartupBoundary
+  ) => void | Promise<void>;
+}>;
+
+export async function startupCancellationObserved(
+  control: InternalAttachStartupControl | undefined,
+  boundary: InternalAttachStartupBoundary
+): Promise<boolean> {
+  await control?.onStartupBoundary?.(boundary);
+  return control?.abortSignal?.aborted === true;
+}
+
+function cancelledInitialization(): InitializeInternalTaskInputResult {
+  return {
+    status: "failed",
+    owner: "supervisor_failure",
+    reason: "startup_cancelled",
+    message: "attach startup was cancelled"
+  };
+}
 
 function unsupportedManifestFeature(manifest: TaskManifest): string | null {
   if (!manifest.allowsMutation) return "allowsMutation=false is unsupported for an unsandboxed child";
@@ -212,21 +258,34 @@ export async function preflightInternalTaskInput(
 }
 
 export async function initializeInternalTaskInput(
-  preflight: InternalTaskPreflight
+  preflight: InternalTaskPreflight,
+  control?: InternalAttachStartupControl
 ): Promise<InitializeInternalTaskInputResult> {
+  if (await startupCancellationObserved(control, "before_manifest_confirmation")) {
+    return cancelledInitialization();
+  }
   let currentManifestText: string;
   try {
     currentManifestText = await readFile(preflight.manifestPath, "utf8");
   } catch (error) {
-    return { status: "failed", reason: "manifest_read_failed", message: String(error) };
+    return {
+      status: "failed",
+      owner: "supervisor_failure",
+      reason: "manifest_read_failed",
+      message: String(error)
+    };
   }
   const currentManifestHash = createHash("sha256").update(currentManifestText).digest("hex");
   if (currentManifestHash !== preflight.manifestHash) {
     return {
       status: "failed",
+      owner: "input_rejection",
       reason: "manifest_changed",
       message: "manifest bytes changed after session ownership was acquired"
     };
+  }
+  if (await startupCancellationObserved(control, "before_norm_source_confirmation")) {
+    return cancelledInitialization();
   }
   const currentNormSource = await confirmRunNormContextSource({
     rootDir: preflight.profileResourceRoot,
@@ -235,9 +294,13 @@ export async function initializeInternalTaskInput(
   if (currentNormSource.status !== "ok") {
     return {
       status: "failed",
+      owner: "input_rejection",
       reason: currentNormSource.reason,
       message: currentNormSource.message
     };
+  }
+  if (await startupCancellationObserved(control, "before_task_record_initialization")) {
+    return cancelledInitialization();
   }
   const initialized = await initializeStoredTaskRecord({
     runRoot: preflight.runRoot,
@@ -245,7 +308,17 @@ export async function initializeInternalTaskInput(
     manifestHash: preflight.manifestHash
   });
   if (initialized.status !== "ok") {
-    return { status: "failed", reason: initialized.reason, message: initialized.message };
+    return {
+      status: "failed",
+      owner: initialized.reason === "task_write_failed"
+        ? "supervisor_failure"
+        : "input_rejection",
+      reason: initialized.reason,
+      message: initialized.message
+    };
+  }
+  if (await startupCancellationObserved(control, "before_norm_source_reconfirmation")) {
+    return cancelledInitialization();
   }
   const confirmedNormSource = await confirmRunNormContextSource({
     rootDir: preflight.profileResourceRoot,
@@ -254,9 +327,13 @@ export async function initializeInternalTaskInput(
   if (confirmedNormSource.status !== "ok") {
     return {
       status: "failed",
+      owner: "input_rejection",
       reason: confirmedNormSource.reason,
       message: confirmedNormSource.message
     };
+  }
+  if (await startupCancellationObserved(control, "before_norm_context_storage")) {
+    return cancelledInitialization();
   }
   const storedNormContext = await storeRunNormContext({
     runRoot: preflight.runRoot,
@@ -265,6 +342,9 @@ export async function initializeInternalTaskInput(
   if (storedNormContext.status !== "ok") {
     return {
       status: "failed",
+      owner: storedNormContext.reason === "run_norm_context_write_failed"
+        ? "supervisor_failure"
+        : "input_rejection",
       reason: storedNormContext.reason,
       message: storedNormContext.message
     };
@@ -277,14 +357,23 @@ export async function initializeInternalTaskInput(
   ) {
     return {
       status: "failed",
+      owner: "input_rejection",
       reason: "task_norm_context_mismatch",
       message: "stored task record does not match the immutable run norm context"
     };
   }
+  if (await startupCancellationObserved(control, "before_run_root_confirmation")) {
+    return cancelledInitialization();
+  }
   try {
     await assertOrdinaryDirectoryPathContained(preflight.workspaceRoot, preflight.runRoot);
   } catch (error) {
-    return { status: "failed", reason: "unsafe_run_root", message: String(error) };
+    return {
+      status: "failed",
+      owner: "input_rejection",
+      reason: "unsafe_run_root",
+      message: String(error)
+    };
   }
   return {
     status: "ok",

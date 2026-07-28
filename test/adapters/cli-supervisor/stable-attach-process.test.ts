@@ -17,19 +17,53 @@ const roots: string[] = [];
 const children = new Set<ChildProcessWithoutNullStreams>();
 const publicationProcesses = new Set<PublicationProcess>();
 const DEADLINE_MS = 30_000;
+const REAP_GRACE_MS = 5_000;
+const childClose = new WeakMap<
+  ChildProcessWithoutNullStreams,
+  Promise<{ code: number | null; signal: NodeJS.Signals | null }>
+>();
+
+async function closesWithin(
+  close: Promise<{ code: number | null; signal: NodeJS.Signals | null }>,
+  timeoutMs: number
+): Promise<boolean> {
+  let timer!: NodeJS.Timeout;
+  const timeout = new Promise<false>((resolve) => {
+    timer = setTimeout(() => resolve(false), timeoutMs);
+  });
+  const closed = await Promise.race([close.then(() => true, () => true), timeout]);
+  clearTimeout(timer);
+  return closed;
+}
+
+async function reapStableProcess(child: ChildProcessWithoutNullStreams): Promise<void> {
+  const close = childClose.get(child) ?? new Promise((resolve) => {
+    child.once("close", (code, signal) => resolve({ code, signal }));
+  });
+  if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
+  let closed = await closesWithin(close, REAP_GRACE_MS);
+  if (!closed) {
+    child.kill("SIGKILL");
+    closed = await closesWithin(close, REAP_GRACE_MS);
+  }
+  if (!closed) throw new Error("stable attach child close was not observed during cleanup");
+
+  child.stdin.destroy();
+  child.stdout.destroy();
+  child.stderr.destroy();
+  child.stdin.removeAllListeners();
+  child.stdout.removeAllListeners();
+  child.stderr.removeAllListeners();
+  child.removeAllListeners();
+  children.delete(child);
+}
 
 afterEach(async () => {
   await Promise.all([...publicationProcesses].map(async (worker) => {
     publicationProcesses.delete(worker);
     await worker.dispose();
   }));
-  for (const child of children) {
-    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
-    child.stdin.destroy();
-    child.stdout.destroy();
-    child.stderr.destroy();
-  }
-  children.clear();
+  await Promise.all([...children].map(reapStableProcess));
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
@@ -67,7 +101,7 @@ function start(cwd: string, argv: string[]): {
   child: ChildProcessWithoutNullStreams;
   stdout: () => string;
   stderr: () => string;
-  wait: () => Promise<{ code: number | null; signal: NodeJS.Signals | null }>;
+  wait: (deadlineMs?: number) => Promise<{ code: number | null; signal: NodeJS.Signals | null }>;
 } {
   const environment = { ...process.env };
   delete environment.NODE_OPTIONS;
@@ -87,19 +121,34 @@ function start(cwd: string, argv: string[]): {
     child.once("error", reject);
     child.once("close", (code, signal) => resolveExit({ code, signal }));
   });
+  childClose.set(child, exit);
   return {
     child,
     stdout: () => stdout,
     stderr: () => stderr,
-    wait: () => new Promise((resolveWait, reject) => {
-      const timer = setTimeout(() => reject(new Error(
-        `stable attach exceeded ${DEADLINE_MS}ms; stdout=${stdout}; stderr=${stderr}`
-      )), DEADLINE_MS);
+    wait: (deadlineMs = DEADLINE_MS) => new Promise((resolveWait, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        void reapStableProcess(child).then(
+          () => reject(new Error(
+            `stable attach exceeded ${deadlineMs}ms; stdout=${stdout}; stderr=${stderr}`
+          )),
+          (error) => reject(new Error(
+            `stable attach exceeded ${deadlineMs}ms; cleanup=${String(error)}; stdout=${stdout}; stderr=${stderr}`
+          ))
+        );
+      }, deadlineMs);
       exit.then((value) => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
         children.delete(child);
         resolveWait(value);
       }, (error) => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
         reject(error);
       });
@@ -122,6 +171,23 @@ function jsonRecords(text: string): Array<Record<string, unknown>> {
 }
 
 describe("stable attach source process", () => {
+  it("reaps a timed-out process before returning the diagnostic failure", async () => {
+    const { workspace, manifestPath } = await fixture({ taskId: "stable_timeout_cleanup" });
+    const command = start(workspace, [
+      "attach", "--json", "--manifest", manifestPath, "--", process.execPath, "-e",
+      "process.stdout.write('cleanup-ready\\n'); process.stdin.resume(); setInterval(() => {}, 1000)"
+    ]);
+    await waitForText(command.stdout, "cleanup-ready");
+
+    await expect(command.wait(50)).rejects.toThrow(/cleanup-ready/);
+    expect(command.child.exitCode !== null || command.child.signalCode !== null).toBe(true);
+    expect(command.child.stdin.destroyed).toBe(true);
+    expect(command.child.stdout.destroyed).toBe(true);
+    expect(command.child.stderr.destroyed).toBe(true);
+    expect(command.child.listenerCount("close")).toBe(0);
+    expect(children.has(command.child)).toBe(false);
+  }, 10_000);
+
   it("runs help and package metadata version without creating runtime state", async () => {
     const { workspace } = await fixture();
     const help = start(workspace, ["--help"]);
