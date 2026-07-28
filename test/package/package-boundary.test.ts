@@ -31,6 +31,15 @@ describe("package boundary", () => {
     expect(metadata).not.toHaveProperty("dependencies");
   });
 
+  it("excludes nested norm-pack documentation from npm archives", async () => {
+    const exclusions = await Promise.all([
+      "norm-packs/data-analysis-review-v0/.npmignore",
+      "norm-packs/paper-writing-review-v0/.npmignore"
+    ].map((path) => readFile(join(process.cwd(), path), "utf8")));
+
+    expect(exclusions).toEqual(["README.md\n", "README.md\n"]);
+  });
+
   it("compiles only product TypeScript into a clean native ESM tree", async () => {
     const config = await json("tsconfig.build.json");
 
