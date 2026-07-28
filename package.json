@@ -3,6 +3,18 @@
   "version": "0.1.0",
   "type": "module",
   "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "np": "./dist/adapters/cli-supervisor/np.js"
+  },
+  "exports": {},
+  "files": [
+    "dist/",
+    "norm-packs/*/profile.json",
+    "README.md"
+  ],
   "scripts": {
     "dev": "tsx src/adapters/pi-shadow/check/check-run.ts",
     "test": "vitest --run",
@@ -21,7 +33,13 @@
     "benchmark:run": "tsx test/benchmark/runners/runner.ts",
     "benchmark:cross-domain": "tsx test/benchmark/runners/cross-domain-runner.ts",
     "project-development:guarded-loop": "tsx src/adapters/project-development-feedback/guarded-project-development-command-entry/index.ts",
-    "project-development:self-dev": "tsx src/adapters/project-development-feedback/self-development-workflow-command/index.ts"
+    "project-development:self-dev": "tsx src/adapters/project-development-feedback/self-development-workflow-command/index.ts",
+    "clean:build": "node scripts/clean-build.mjs",
+    "build": "npm run clean:build && tsc -p tsconfig.build.json && node scripts/prepare-executable.mjs",
+    "verify:package-archive": "node --import tsx test/package/package-acceptance.ts --archive-only",
+    "verify:package-imports": "node --import tsx test/package/package-acceptance.ts --imports-only",
+    "test:package": "node --import tsx test/package/package-acceptance.ts",
+    "prepack": "npm run build"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

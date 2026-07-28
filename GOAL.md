@@ -1,136 +1,261 @@
-# Stable Attach Closeout
+# Package and Installation Boundary
 
 ## Objective
 
-Close the stable source attach contract by correcting startup termination, failure ownership, operator documentation consistency, and failed-test process cleanup.
+Turn the stable source attach command into a deterministic local package archive that can be installed and executed outside the repository.
 
-Keep the stable command as a thin layer over the existing attach lifecycle. Do not enter package building, installation, export boundaries, release validation, publication redesign, or additional platform work.
+The installed command must preserve the existing command grammar, child process behavior, output contract, exit ownership, signal handling, lease cleanup, publication projection, and recovery behavior.
 
-## Startup Termination
+This task establishes build layout, executable packaging, package visibility, archive contents, installed-process acceptance, and remote validation. It does not perform registry publication or full release dogfood.
 
-The stable command must own SIGINT, SIGTERM, and SIGHUP from the moment a valid attach invocation has been parsed until final lease settlement completes.
+## Package Boundary
 
-Use one narrow abort signal propagated through the existing startup path.
+Retain private package protection in this task. The package archive is for installation acceptance and must not be published to a registry.
 
-Required behavior:
+Treat the installed np executable as the only supported public product surface in this task.
 
-1. Install signal handlers after successful attach parsing and before manifest resolution or task preflight.
-2. The first signal determines the final signal status. Repeated signals must not create another shutdown owner or another terminal result.
-3. Once cancellation is observed, do not begin another startup read, durable write, lease transition, child preparation, or child spawn.
-4. An operation already executing when cancellation occurs may finish, but the next boundary must stop startup.
-5. If no lease has been acquired, return the signal-owned terminal result without creating runtime state.
-6. If a lease has been acquired, reuse the existing failed-start cleanup to release it.
-7. If child possibility has been recorded but no child was spawned, release the owned lease without retaining an unidentified-child state.
-8. If an attached child was created before cancellation became observable, use the existing bounded shutdown and lease settlement lifecycle.
-9. Do not add another child controller, signal controller, cancellation framework, or polling loop.
+Configure package exports so package-root imports and undeclared subpath imports are rejected. Do not expose:
 
-Add cancellation checks at meaningful boundaries, including:
+- internal attach startup;
+- Supervisor implementation;
+- session or lease implementation;
+- publication stores or writers;
+- sealed publication helpers;
+- platform operations;
+- startup test boundaries;
+- test fixtures;
+- runtime authority objects.
 
-- before manifest resolution;
-- after manifest resolution;
-- after task preflight and before lease acquisition;
-- after lease acquisition;
-- before and between initialization durability operations;
-- after session restoration and publication projection refresh;
-- before child-possible mutation;
-- immediately before child spawn.
+Package metadata may be exposed only when required by standard tooling. Do not create a broad programmatic SDK or declare existing internal source barrels to be public contracts.
 
-Use an internal AbortSignal or an equivalently narrow mechanism. Keep it out of stable public output and package-facing contracts.
+Installed deep-import tests must prove that representative internal package specifiers fail with the standard package-path-not-exported behavior.
 
-## Failure Ownership
+## Build Layout
 
-Remove substring-based exit classification.
+Add one dedicated product build configuration.
 
-The stable command must not determine preflight rejection by searching reason text for words such as manifest, task, workspace, or preflight.
+Required properties:
 
-Represent startup failure ownership explicitly through the existing internal attach result:
+1. Compile only product TypeScript under src.
+2. Do not compile tests, fixtures, benchmarks, or development scripts into the package output.
+3. Emit native Node ESM JavaScript that does not depend on tsx, Vitest, TypeScript, or another development-only runtime.
+4. Keep a predictable output tree under dist.
+5. Clean stale build output before compiling.
+6. Do not copy source TypeScript into the archive.
+7. Do not create a second implementation of stable attach.
+8. Preserve module-relative access to package metadata and required profile resources after compilation.
+9. Do not assume that the invocation working directory is the package directory.
+10. Avoid source maps unless an existing requirement makes them necessary.
 
-- input_rejection for manifest, task, workspace, profile, norm-context, and other pre-child validation rejection;
-- supervisor_failure for lease acquisition, cleanup, restoration, child preparation, spawn, binding, or runtime failure.
+Prefer a dedicated tsconfig.build.json with src as the product source root when that preserves a clean output layout.
 
-Required mapping:
+## Executable
 
-- input_rejection returns exit status 65;
-- supervisor_failure returns exit status 70;
-- ownership cleanup failure always returns supervisor failure;
-- signal termination remains 128 plus the signal number;
-- ordinary child exits remain child-owned.
+Provide one thin executable entry under the existing product source structure.
 
-Keep the internal classification narrow. Do not introduce a general error hierarchy or change existing stable reason strings.
+The executable must:
 
-Add compile-time or exhaustive tests showing that every failed internal attach result carries explicit ownership and that the stable command no longer contains reason substring classification.
+- use an appropriate Node shebang;
+- delegate to the existing stable command implementation;
+- pass process arguments, working directory, stdin, stdout, and stderr without reinterpretation;
+- assign the returned process status exactly once;
+- contain no attach, signal, child lifecycle, publication, or recovery logic;
+- compile to the package bin target;
+- work through node_modules/.bin/np after local archive installation.
 
-## Unsupported Platform Consistency
+Preserve the existing source-level entry for development and tests.
 
-Keep the existing runtime behavior for a clean run on an unsupported publication platform:
+Support after installation:
 
-- proof authority does not exist;
-- publication is unavailable;
-- mutations are not globally blocked;
-- publication recovery is not required;
-- prior durable publication mutation is not implied;
-- no publication command is allowed;
-- operator action is use_supported_platform.
+- np --help
+- np --version
+- np attach --help
+- np attach --manifest path -- child-command child-arguments
+- np attach -- child-command child-arguments
+- the existing json mode
 
-Update the existing operator matrix, runbook assertions, and documentation consistency tests to match the runtime and stable JSON projection.
+The installed version command must read the package metadata belonging to the installed archive, not repository state or a duplicated literal.
 
-Do not change publication authority, platform capability detection, or operator action vocabulary.
+## Required Resources
 
-## Process Test Cleanup
+Inspect the existing profile resource resolution and include exactly the runtime resources required by stable attach.
 
-Strengthen stable command process-test cleanup.
+The installed command must resolve those resources from the installed package regardless of:
 
-When a test leaves a child running or a deadline fails:
+- invocation working directory;
+- package installation directory;
+- spaces in paths;
+- Unicode in paths;
+- execution through the generated bin link.
 
-1. send bounded termination;
-2. wait for the child close event;
-3. destroy streams and remove listeners;
-4. only then remove temporary files;
-5. preserve useful stdout and stderr in timeout failures.
+Do not duplicate profile definitions into generated source modules. Keep one authoritative resource tree and include it through the package contents allowlist.
 
-Reuse the existing process-test helper. Do not create a general process framework.
+Fail clearly if required package resources are absent or invalid.
 
-## Tests
+## Package Metadata and Scripts
 
-Add focused tests covering:
+Add the minimum package metadata needed for deterministic local installation:
 
-- signal during manifest resolution prevents attach startup;
-- signal after preflight but before lease acquisition prevents lease creation;
-- signal after lease acquisition prevents child spawn and removes the lease;
-- signal after child-possible mutation prevents child spawn and removes the lease;
-- repeated signals produce one shutdown and one terminal event;
-- startup signal JSON output identifies Supervisor ownership and the correct status;
-- no attach_started event is emitted before manifest selection succeeds;
-- explicit input rejection maps to 65;
-- explicit Supervisor failure maps to 70;
-- ownership cleanup failure maps to 70;
-- child exit codes remain unchanged;
-- unsupported-platform documentation matches runtime guidance;
-- failed real-process tests wait for child reaping.
+- bin mapping for np;
+- files allowlist;
+- supported Node engine range based on the runtime currently tested by the project;
+- build script;
+- clean build script;
+- package acceptance script;
+- a prepack step limited to deterministic product build preparation.
 
-Use deterministic internal boundaries or existing injected seams. Do not depend on arbitrary delays or scheduling luck. Any new test seam must remain narrow, internal, and absent from stable public exports.
+Do not add runtime dependencies unless compiled product code genuinely requires them.
 
-Run the real stable command process suite with Node deprecation tracing and confirm that no production FileHandle warning appears.
+Do not remove private package protection, change the package name, or add registry publication configuration.
+
+The files allowlist should include only:
+
+- compiled product output;
+- required profile resources;
+- package metadata;
+- README;
+- the existing license file when present;
+- other files proven necessary for installed execution.
+
+Compiled internal modules required by the executable may remain in the archive, but they must be unreachable through package exports. Source tests and development artifacts must not be included.
+
+## Archive Inspection
+
+Create one deterministic archive inspection capability using npm pack with JSON output and a temporary destination outside the repository.
+
+Verify that the archive:
+
+- contains the installed executable target;
+- contains package metadata;
+- contains every required profile resource;
+- contains no test tree;
+- contains no process fixture;
+- contains no benchmark tree;
+- contains no TypeScript source;
+- contains no temporary log, coverage, cache, local environment, or editor file;
+- contains no generated package archive from an earlier run;
+- contains no development planning material;
+- has no unexpected top-level content;
+- can be extracted without path traversal or duplicate path ambiguity.
+
+Use an explicit allowlist or similarly strict inspection. Do not rely only on npm ignore defaults.
+
+Package acceptance must not leave an archive, extracted package, temporary installation, generated metadata change, or tracked-file modification in the repository.
+
+## Installed Acceptance
+
+Add a focused installed-package acceptance runner.
+
+The runner must:
+
+1. build the product;
+2. create the archive in a temporary directory;
+3. inspect its contents;
+4. create a separate empty consumer directory;
+5. install the local archive without network-dependent behavior;
+6. invoke the generated node_modules/.bin/np command;
+7. clean all temporary resources on success and failure.
+
+Run installed commands from directories outside both the repository and installed package.
+
+Cover at least:
+
+- help;
+- attach help;
+- package metadata version;
+- explicit manifest;
+- exact default manifest;
+- relative and absolute manifest paths;
+- working directories containing spaces;
+- working directories containing Unicode;
+- exact child argv preservation, including empty and option-looking arguments;
+- child stdout and stderr separation;
+- valid newline-delimited JSON output;
+- normal child exit;
+- nonzero child exit propagation;
+- child signal exit;
+- SIGINT, SIGTERM, and SIGHUP settlement;
+- no stale session lease after every terminal path;
+- invalid invocation;
+- invalid workspace rejection before lease acquisition;
+- missing required resource failure;
+- representative forbidden package imports;
+- absence of development-only runtime dependencies;
+- absence of production FileHandle deprecation warnings.
+
+Use bounded deadlines and wait for every child process close event before deleting temporary directories.
+
+Do not reproduce the full source-level stable attach test suite. Test only the installed boundary and reuse narrow existing fixture support where it is appropriate.
+
+## Installed Publication Acceptance
+
+Use existing repository test support only to prepare durable state outside the installed package.
+
+The command under test must always be the installed np executable and must not import repository source or package internals.
+
+Cover:
+
+- installed status output;
+- installed proof publication through the stable JSON envelope;
+- fresh installed-process publication recovery from a recognized durability state;
+- exact proof authority projection;
+- durable mutation reporting;
+- operator guidance;
+- session lease removal after completion.
+
+Do not package test fixtures or add production setup commands solely for acceptance.
+
+## Remote Validation
+
+Extend the existing continuous integration workflow rather than adding a duplicate workflow.
+
+Keep the current typecheck, test, and benchmark checks. Add:
+
+- product build;
+- archive inspection;
+- installed-package acceptance;
+- forbidden package import acceptance;
+- a final tracked working-tree cleanliness check.
+
+Use the currently supported Linux and Node environment. Do not add an operating-system matrix in this task.
+
+The package checks must use the same scripts developers run locally.
+
+## Documentation
+
+Update existing user and Supervisor documentation with:
+
+- local product build;
+- local package archive creation;
+- temporary local installation;
+- installed np invocation;
+- executable-only public surface;
+- package export restrictions;
+- supported Node and operating-system scope;
+- required runtime resources;
+- distinction between source execution and installed execution.
+
+Do not claim registry availability, general release readiness, additional platform support, or completed release dogfood.
 
 ## Scope Control
 
 Do not implement:
 
-- package bin configuration;
-- package exports;
-- build artifact publication;
-- package archive inspection;
-- installed-package tests;
-- remote workflow configuration;
+- registry publication;
+- removal of private package protection;
 - release dogfood;
-- new output events;
-- new exit status numbers;
-- publication or recovery changes;
-- additional operating-system support;
+- database storage;
+- a programmatic package SDK;
+- new attach commands;
+- new stable output events;
+- new exit statuses;
+- publication or recovery redesign;
+- additional platform backends;
+- complete crash or concurrency testing;
 - broad timing changes;
-- complete concurrency or crash testing.
+- dependency bundling unless installed acceptance proves it necessary.
 
-Only make the minimum lifecycle changes needed for the required startup cancellation and explicit failure ownership.
+If installed acceptance exposes a product-layout defect, fix it narrowly and add a focused regression.
 
 ## Validation
 
@@ -138,20 +263,30 @@ Run:
 
 - npm run typecheck
 - npm test
+- npm run build
+- npm run test:package
 - npm run benchmark:run
 - npm run benchmark:cross-domain
 - git diff --check
 
-Also run the focused stable attach command, entry, shutdown, Supervisor, documentation, and real-process tests with Node deprecation tracing where applicable.
+Also inspect:
+
+- npm pack JSON output;
+- archive file modes and contents;
+- installed executable shebang and behavior;
+- forbidden package imports;
+- installed process cleanup;
+- deprecation tracing;
+- final git status.
 
 Review the final diff for:
 
-- startup continuing after cancellation;
-- child spawn after an observed signal;
-- a lease retained after cancelled startup;
-- duplicated signal or shutdown ownership;
-- reason substring exit classification;
-- changed stable reason strings;
-- unsupported-platform documentation contradicting runtime;
-- unreaped test children;
-- package or installation work entering the change.
+- tests or TypeScript source entering the archive;
+- installed execution depending on repository layout;
+- installed execution depending on tsx or development dependencies;
+- package metadata or profile resources resolving to dist incorrectly;
+- internal package subpaths becoming importable;
+- duplicated stable attach process setup;
+- archive generation mutating the repository;
+- unreaped installed test processes;
+- release or registry work entering the change.

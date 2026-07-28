@@ -31,8 +31,26 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Build product
+        run: npm run build
+
+      - name: Inspect package archive
+        run: npm run verify:package-archive
+
+      - name: Verify package import boundary
+        run: npm run verify:package-imports
+
+      - name: Run installed package acceptance
+        run: npm run test:package
+
       - name: Benchmark (software)
         run: npm run benchmark:run
 
       - name: Benchmark (cross-domain)
         run: npm run benchmark:cross-domain
+
+      - name: Restore benchmark-generated artifacts
+        run: git restore -- test/benchmark/report.md test/benchmark/summary.json ':(glob)test/fixtures/*-data-analysis/**' ':(glob)test/fixtures/*-paper-writing/**'
+
+      - name: Verify tracked working tree is clean
+        run: git diff --exit-code

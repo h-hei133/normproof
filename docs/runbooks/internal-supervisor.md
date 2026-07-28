@@ -1,6 +1,6 @@
 # Internal Supervisor Runbook
 
-This runbook describes the current manifest-driven terminal supervisor and its stable source-level attach command. Package installation, package exports, binary publication, and release dogfood are not part of this command contract.
+This runbook describes the current manifest-driven terminal supervisor and its stable source-level and installed attach command. Local package installation and export restrictions are part of the command boundary; registry publication and release dogfood are not.
 
 ## Start a session
 
@@ -12,11 +12,25 @@ np attach --manifest config/task.json -- agent-command agent-arg
 
 The convenience syntax is `np attach -- agent-command agent-arg`. It is accepted only when the exact path `.normproof/task.json` exists under the invocation working directory. No directory scanning or manifest guessing occurs. An explicit relative manifest is resolved against that same working directory. The first separator is mandatory; everything after it is passed to the child exactly, including empty arguments, spaces, Unicode, option-looking values, and later separators.
 
-Run the contract through the repository source path until packaging work is completed:
+For source execution during repository development, run the contract through the TypeScript entry:
 
 ```bash
 node --import tsx src/adapters/cli-supervisor/stable-attach/entry.ts attach --manifest examples/internal-supervisor/task.json -- agent-command agent-arg
 ```
+
+For installed execution, build and pack from the repository, then install the private archive into an empty temporary consumer:
+
+```bash
+npm run build
+archive_dir="$(mktemp -d)"
+consumer_dir="$(mktemp -d)"
+npm pack --pack-destination "$archive_dir"
+npm install --offline --prefix "$consumer_dir" "$archive_dir"/normproof-*.tgz
+"$consumer_dir"/node_modules/.bin/np --version
+"$consumer_dir"/node_modules/.bin/np attach --manifest /absolute/path/to/task.json -- agent-command agent-arg
+```
+
+Remove both temporary directories after use. The installed boundary supports Node.js 24 on Linux. The `np` bin is the executable-only public surface; package-root and undeclared subpath imports fail with `ERR_PACKAGE_PATH_NOT_EXPORTED`. The archive contains native emitted ESM plus the required JSON profiles under `norm-packs`, and does not require `tsx`, Vitest, or TypeScript at runtime. Installed execution resolves package metadata and profile resources relative to the installed package, not the invocation working directory. Source execution uses repository TypeScript and development tooling; installed execution uses `node_modules/.bin/np`. Use `npm run verify:package-archive`, `npm run verify:package-imports`, and `npm run test:package` to check the local archive boundary without registry access.
 
 The previous internal development entry remains available:
 
@@ -172,7 +186,7 @@ Settlement survives uncertain cleanup with the settled current authoritative. Th
 restart test injects a real current commit sync failure, exits, reattaches through
 `startInternalAttach` without a child, and recovers through the same fresh handle. The current
 commit file remains the sole proof commit point. The stable source attach command delegates to this
-recovery path; package installation and enforcement remain unimplemented.
+recovery path. Local archive installation is accepted; enforcement remains unimplemented.
 
 Recovery that retains a durable uncertainty or settlement record without a current commit now
 reconstructs the exact candidate and commit identities before the staged current writer. The
@@ -407,4 +421,4 @@ Proof-owned durable publication and exact restoration are integrated through tho
 
 The supervisor does not write `verdict.json` or `ledger.json`. `verdict.json` and `ledger.json` remain proof-owned truth artifacts. Task records, session state, leases, checkpoints, observations, verification results, gate results, repair packets, hashes, meta files, agent output, and dogfood records are process records or diagnostics, not proof evidence or proof truth.
 
-The completed internal session is recorded at `docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md`. The explicit delivery session is recorded at `docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md`. The lifecycle settlement exercise is recorded at `docs/dogfood/runs/2026-07-11-delivery-lifecycle-settlement.md`. The repair-result intake and single-reconciliation session is recorded at `docs/dogfood/runs/2026-07-12-repair-result-reconciliation.md`. Runtime advancement acceptance, manual Supervisor advancement, deterministic readiness, controlled intent execution, automatic bounded advancement, completion-claim intake, Supervisor evidence admission, read-only in-memory proof preview, the audited publication candidate, proof-owned atomic storage, internal `/np publish` / `/np recover publication`, and the stable source-level attach command are complete. Enforcement, packaging, installation, exports, and release dogfood remain outside the current capability.
+The completed internal session is recorded at `docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md`. The explicit delivery session is recorded at `docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md`. The lifecycle settlement exercise is recorded at `docs/dogfood/runs/2026-07-11-delivery-lifecycle-settlement.md`. The repair-result intake and single-reconciliation session is recorded at `docs/dogfood/runs/2026-07-12-repair-result-reconciliation.md`. Runtime advancement acceptance, manual Supervisor advancement, deterministic readiness, controlled intent execution, automatic bounded advancement, completion-claim intake, Supervisor evidence admission, read-only in-memory proof preview, the audited publication candidate, proof-owned atomic storage, internal `/np publish` / `/np recover publication`, stable attach, and local installed-package acceptance are complete. Enforcement, registry publication, and release dogfood remain outside the current capability.

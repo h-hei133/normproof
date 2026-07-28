@@ -5,8 +5,9 @@ import { SIDECAR_ARTIFACT_PATHS } from "../src/contracts/sidecar/sidecar-contrac
 import { SIDECAR_RESULT_ARTIFACT_PATHS } from "../src/contracts/sidecar/sidecar-result-contracts.js";
 
 const EXPECTED_SRC_DIRS = ["adapters", "contracts", "core", "engine", "legacy", "manifest", "policy", "runtime", "utils"];
-const EXPECTED_TEST_DIRS = ["adapters", "benchmark", "contracts", "core", "docs", "engine", "fixtures", "guard", "legacy", "manifest", "policy", "runtime", "utils"];
+const EXPECTED_TEST_DIRS = ["adapters", "benchmark", "contracts", "core", "docs", "engine", "fixtures", "guard", "legacy", "manifest", "package", "policy", "runtime", "utils"];
 const FLAT_DIRECTORY_EXCEPTIONS = {
+  "src/adapters/cli-supervisor": 9,
   "src/contracts/proof/project-development-feedback": 9,
   "src/core": 9,
   "src/runtime/agent-delivery": 9,

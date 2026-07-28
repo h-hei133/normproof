@@ -52,8 +52,8 @@ describe("internal supervisor usage surface", () => {
     expect(runbook).toContain(STABLE_SOURCE_INVOCATION);
     expect(runbook).toContain("normproof.attach.event");
     expect(runbook).toContain("supported publication platform remains the existing Linux backend");
-    expect(packageJson.bin).toBeUndefined();
-    expect(packageJson.exports).toBeUndefined();
+    expect(packageJson.bin).toEqual({ np: "./dist/adapters/cli-supervisor/np.js" });
+    expect(packageJson.exports).toEqual({});
   });
 
   it("provides a supported manifest example", async () => {
