@@ -8,6 +8,36 @@ Human display can be short text. Agent payloads should remain structured.
 
 Canonical validated JSON packets are packet truth. The internal supervisor derives deterministic child-facing text projections for explicit delivery; projections are not a second packet format or a proof surface.
 
+## Adapter capability negotiation
+
+In the planned adapter model, Supervisor behavior will depend on declared capabilities, not an agent
+command name or brand. That model names `PipeAgentAdapter` for the existing pipe behavior and adds
+`PtyAgentAdapter`, `CodexAppServerAdapter`, and `AcpAgentAdapter`. Capability negotiation covers:
+
+- line input;
+- raw terminal input;
+- terminal resize;
+- structured task delivery;
+- structured repair delivery;
+- automatic delivery settlement;
+- operator handoff;
+- structured result;
+- resume;
+- interrupt;
+- machine output;
+- foreground process-group settlement.
+
+`AgentSessionTransport` is a narrow planned boundary for transport input, output, resize, signals,
+and capability declaration. `AgentSessionSettlement` is a narrow planned boundary for confirmed
+session completion, cleanup, and foreground process-group settlement. These names document
+architecture roles and future adapter seams only; no runtime contract is introduced here. Existing
+pipe behavior remains intact, and proof evaluation and publication authority are transport-independent.
+
+Machine output will require machine-compatible framing and cannot share native terminal mode.
+Structured delivery will be available only when the adapter declares the corresponding write
+capability. Operator handoff is a separate capability and never upgrades confirmation into agent
+acknowledgement or proof.
+
 ## Core packet types
 
 Initial packet types:

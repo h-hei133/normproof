@@ -37,6 +37,14 @@ The stable command contract is `np attach --manifest <task-manifest> -- <agent-c
 with `np attach -- <agent-cli> [args...]` as the exact-manifest convenience form. The repository TypeScript entry
 and installed package bin delegate to the same attach lifecycle.
 
+The product has two transport families. Pipe transport is implemented for line-oriented,
+machine-friendly children. PTY transport is planned and not implemented for native full-screen
+terminal applications on supported local systems. Native terminal bytes belong to the attached
+application, while Supervisor commands require an independent local control channel. Automatic
+delivery and operator handoff are different capabilities, and operator confirmation is not agent
+acknowledgement. Terminal output is not proof evidence or proof truth; proof evaluation and
+publication authority remain independent of transport.
+
 ## Implemented behavior
 
 The implemented supervisor supports task packet initialization, internal attach, explicit task and repair

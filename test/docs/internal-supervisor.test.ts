@@ -250,10 +250,16 @@ describe("internal supervisor usage surface", () => {
 
   it("locks completed lifecycle hardening and the next capability direction", async () => {
     const runbook = (await readText(RUNBOOK_PATH)).toLowerCase();
+    const normalized = runbook.replace(/\s+/g, " ");
     expect(runbook).toMatch(/not proof evidence or proof truth/);
     expect(runbook).toContain("complete-before-visible");
     expect(runbook).toContain("explicit task and repair packet delivery");
     expect(runbook).toMatch(/termination_unconfirmed|uncertain child termination/);
     expect(runbook).toMatch(/ownership cleanup failure|lease cleanup failure/);
+    expect(normalized).toContain("pipe transport is implemented");
+    expect(normalized).toContain("native terminal mode is unavailable");
+    expect(normalized).toContain("pty transport is planned and not implemented");
+    expect(normalized).toContain("no local control endpoint or operator handoff command is implemented");
+    expect(runbook).not.toMatch(/PTY transport is implemented/i);
   });
 });

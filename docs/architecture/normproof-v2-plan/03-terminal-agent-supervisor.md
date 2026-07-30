@@ -30,6 +30,49 @@ The adapter validates the manifest and physical git workspace before child spawn
 
 Runtime modules construct and validate task, checkpoint, observation, verification, gate, repair, and meta records. They preserve deterministic ordering and cross-record bindings. Adapters collect input and run allowed commands, but they do not decide terminal proof truth.
 
+### Transport families and selection
+
+Pipe transport is implemented. PTY transport is planned and not implemented. The current pipe
+transport remains the default. Terminal mode will be selected explicitly and must not inspect the
+child command name or infer an adapter from an agent brand. The outer input and output must satisfy
+native terminal requirements before PTY selection succeeds. Machine JSON framing is incompatible
+with native terminal mode, and child arguments remain unchanged.
+
+The planned native terminal adapter owns terminal creation, raw mode, resize, signal handling,
+foreground process-group settlement, restoration, and cleanup. Failure to confirm terminal or
+process-group settlement retains ownership and fails closed. This boundary does not claim arbitrary
+containment of descendants that detach from the controlled terminal session. Publication and
+shutdown must eventually consume confirmed session settlement rather than direct-child-only hooks,
+without moving transport ownership into the proof runtime.
+
+### Native terminal data and control planes
+
+Native terminal bytes belong to the attached application. Supervisor control for a native terminal
+session uses an independent local control channel, so application input and Supervisor commands do
+not compete for the same bytes. The planned owner-local operating-system channel may use a Unix
+domain socket; it has no network listener and permits no remote control. It requires restricted
+runtime-directory and descriptor permissions, bounded requests, strict field validation, and one
+command per request. Requests reuse
+the existing command parser and control actions. The attach owner remains the mutation authority;
+the control client does not write durable records directly.
+
+Endpoint descriptors are live coordination records, not proof records or authority objects.
+Endpoint publication occurs only after the terminal session identity and ownership are fully
+established. The endpoint itself is not implemented by this documentation task.
+
+### Operator handoff
+
+Operator handoff is planned and is distinct from automatic delivery. It presents one exact task or
+repair instruction bound to a canonical packet and requires explicit operator confirmation before
+the related control state advances. Operator confirmation is not agent acknowledgement and does not
+prove that the agent received, understood, accepted, or executed the instruction. It does not create
+proof evidence or proof truth. Confirmation remains bound to the current run, session, packet
+identity, checkpoint, and repair round; stale, conflicting, or mismatched confirmation fails closed.
+
+In the planned adapter model, automatic task and repair delivery will be available only when declared
+adapter capabilities include structured child-input writes. Native terminal interaction must not use
+keyboard simulation as a substitute for structured delivery.
+
 The repair-control runtime does not execute intents by itself. Typed Supervisor controls may
 execute one exact intent through `/np execute`. Restoration validates repair-result,
 reconciliation, and completion-claim records as non-proof process state. Each projection builds one
@@ -182,7 +225,11 @@ The lease exists only while a supervisor owns the run. Verification stdout and s
 
 All exit paths use one idempotent sequence: close child stdin, wait for a bounded grace period, send `SIGTERM`, wait again, then send `SIGKILL` if required. `SIGINT` and `SIGTERM` enter the same path. Timers and process handlers are removed in every final path. Ownership cleanup occurs only after a close event or a positive child-absence check confirms settlement. `termination_unconfirmed` returns failure and retains the lease. Ownership cleanup failure also becomes the final failed session and CLI result.
 
-The current interface is line-oriented and pipe-based. It supports children that accept ordinary stdin and emit stdout and stderr. Full terminal control and PTY-dependent full-screen behavior are not promised. Process-tree ownership is limited to the direct child; an authoritative child must not leave detached workspace-mutating descendants.
+The current interface is line-oriented and pipe-based. Pipe transport is implemented for children
+that accept ordinary stdin and emit stdout and stderr. PTY transport is planned and not implemented;
+full-screen terminal interaction, resize, independent local control, and foreground-session
+settlement are unavailable. Current process-tree ownership is limited to the direct child and does
+not claim terminal-session settlement or guaranteed containment of detached descendants.
 
 ## Remaining boundaries
 

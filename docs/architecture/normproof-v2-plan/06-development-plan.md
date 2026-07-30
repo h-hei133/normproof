@@ -25,6 +25,23 @@ document records only the compact development line and current bounded capabilit
 The table is the active product line. The descriptions remain intentionally compact; the
 implementation details belong to the current map, runbook, code, and tests.
 
+## Planned terminal capability sequence
+
+| Capability | Dependency and boundary |
+| --- | --- |
+| PTY interactive foundation | Establish stable terminal creation, raw mode, resize, signals, restoration, cleanup, and foreground-session settlement. |
+| local Supervisor control | Follow the stable terminal lifecycle with an owner-local control channel. |
+| operator handoff and native Codex workflow | Follow stable local control; add exact packet-bound presentation and fail-closed operator confirmation. |
+| installed native workflow acceptance | Exercise only the established native transport, control, and handoff semantics through the installed command. |
+| structured Codex adapter | Add optional structured protocol integration without making it a prerequisite for PTY interaction. |
+
+The dependency order is strict: stable terminal lifecycle comes before local control, and stable
+local control comes before operator handoff. Native workflow acceptance must not introduce new
+transport or handoff semantics. The native interaction path and structured automation path remain
+parallel product paths.
+
+The structured Codex adapter is not a prerequisite for PTY interaction.
+
 ## Established product line
 
 | Capability | Completion signal |
@@ -148,7 +165,10 @@ The remaining product boundaries are:
 - public release readiness and supported upgrade/release procedures;
 - support beyond Node.js 24 on Linux;
 - completed hands-on usability acceptance with a real interactive agent;
-- full PTY behavior and ownership of detached workspace-mutating descendants.
+- planned native PTY behavior; guaranteed containment of detached descendants remains unsupported.
+
+Planned terminal work follows the named capability sequence above. None of those planned capabilities
+changes the implemented pipe default, proof ownership, or current publication semantics.
 
 Multi-command aggregate-only admission also remains intentionally blocked until every required
 target has one canonical file-backed source. These boundaries must remain explicit until their

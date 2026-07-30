@@ -159,6 +159,21 @@ tsx src/adapters/cli-supervisor/cli.ts --manifest examples/internal-supervisor/t
 
 The child starts in the physical git top-level declared by the manifest workspace. The internal flow exclusively owns the run, restores durable status on reattach, supports explicit task and repair packet delivery with `/np send task` and `/np send repair`, creates checkpoints, runs allowlisted verification through full ids or numeric aliases, builds a gate, optionally stores a repair packet, accepts one structured repair result with `/np intake repair`, runs one controlled reconciliation with `/np reconcile repair`, accepts one candidate-bound CompletionClaim with `/np intake completion <claim-file>`, provides `/np start`, `/np next`, `/np approve`, and `/np stop` for manual generation-bound repair-control advancement, provides exact `/np execute` for one fresh exact-bound controlled action, and provides exact `/np run` for one finite bounded invocation. `/np exit` remains the session shutdown command. The current interface is line-oriented and pipe-based; full terminal control is not promised.
 
+Pipe transport is implemented and remains the default for line-oriented, machine-friendly children.
+PTY transport is planned and not implemented. Planned native terminal bytes belong exclusively to the
+attached application, while Supervisor commands use a separate owner-local control channel. Automatic
+delivery and operator handoff are different capabilities: operator confirmation is not agent
+acknowledgement and cannot prove receipt, understanding, execution, or task completion. Terminal output
+is not proof evidence or proof truth, and proof evaluation and publication authority remain independent
+of transport.
+
+Planned native support includes explicit terminal-mode selection, resize, foreground-session
+settlement, independent local Supervisor control, operator task and repair handoff, installed native
+Codex workflow acceptance, and optional structured Codex integration. Automatic structured injection
+into a native terminal, screen-output parsing, a single-terminal command overlay, remote control,
+guaranteed containment of detached descendants, registry distribution, and a public package SDK are
+not supported.
+
 The exact `/np observe final` command consumes `run-norm-context/context.json` and stores at most one `final-candidate-observations/<candidate-identity>.json`. `normProfile` accepts one safe single-segment profile selector; an explicit `enforcementMode` is rejected before ownership and child spawn. The canonical context separates the full command allowlist from required final commands, so optional allowlisted commands are never run automatically. Projection order is the initial bounded fingerprint, one validated context, task and bound process records, pure projection, and final bounded confirmation. `FinalCandidateObservation` reports final verification eligibility only and remains a non-proof process record, not proof evidence or proof truth; it does not grant evidence-admission eligibility or write `verdict.json` or `ledger.json`.
 
 The final checkpoint is implemented: `/np observe final` creates it, runs fresh final verification for every required command exactly once, and stores `FinalCandidateObservation` as verification eligibility only. One frozen active run binding retains the startup run, manifest, norm-context, profile-source, allowed-command, and required-final-command identities. Status refresh, restoration, final observation, and every run-mutation finalization transfer that binding with one explicit canonical profile resource root into the shared durable projector. Neither the binding nor the absolute resource root enters process projection, status output, proof input, or proof truth. The internal `/np admit` command performs bounded Supervisor eligibility and candidate assembly through the shared admission runtime and stores one durable non-proof admission record.

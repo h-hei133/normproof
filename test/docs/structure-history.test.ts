@@ -37,6 +37,8 @@ describe("structure documentation", () => {
     expect(status).toContain("## Active hierarchy");
     expect(status).toContain("Completed task files are historical records");
     for (const entry of ["AGENTS.md", "GOAL.md", "task input only while it describes the current repository task", "Completed task files are historical records, not permanent implementation truth", "README.md", "STRUCTURE.md", "docs/architecture/NER_ARCHITECTURE.md", "docs/architecture/current-implementation-system-map.md", "docs/architecture/normproof-v2-plan/", "docs/runbooks/internal-supervisor.md", "Code and tests are executable truth", "## Compatibility maintenance", "## Archive", "verdict.json", "ledger.json", "process records"]) expect(status).toContain(entry);
+    expect(status).toContain("implemented, planned, and unsupported transport capabilities");
+    expect(status).toContain("operator runbook must describe planned terminal behavior as unavailable");
     const manifestPath = "docs/archive/obsolete-planning-2026-06/norm_proof_detachable_harness_docs";
     const manifest = JSON.parse(await readFile(`${manifestPath}/manifest.json`, "utf8")) as { files?: string[] };
     for (const file of manifest.files ?? []) await expect(access(`${manifestPath}/${file}`)).resolves.toBeUndefined();

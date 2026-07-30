@@ -28,7 +28,10 @@ describe("current implementation documentation lock", () => {
       "process records",
       "Repair result intake",
       "single reconciliation",
-      "line-oriented, pipe-based"
+      "line-oriented, pipe-based",
+      "Pipe transport is implemented",
+      "PTY transport is planned and not implemented",
+      "does not claim terminal-session settlement"
     ]) expect(map).toContain(phrase);
     for (const removedSection of [
       "Project-development Metadata And Observed-state Chain",
@@ -66,6 +69,7 @@ describe("current implementation documentation lock", () => {
     expect(map).toContain("Automated installed workflow dogfood");
     expect(map).toContain("Registry publication, public release readiness, additional platform");
     expect(map).not.toContain("repair loop driver");
+    expect(map).not.toMatch(/PTY transport is implemented/i);
   });
 
   it("keeps the compact product line and current repair boundary", async () => {

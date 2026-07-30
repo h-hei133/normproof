@@ -35,6 +35,34 @@ The implemented internal supervisor supports this sequence:
 The supervisor does not decide proof truth. Final `verdict.json` and `ledger.json` creation remains
 owned by the proof runtime and sealed publication lifecycle.
 
+## Implemented
+
+- Pipe transport is implemented for line-oriented children.
+- Stable pipe-compatible attach and explicit pipe task and repair delivery are implemented.
+- The installed command, private local package, and installed workflow acceptance are implemented.
+- Proof preview, sealed publication, and publication recovery are implemented.
+- The tested support environment is Node.js 24 on Linux.
+
+## Planned
+
+- PTY transport is planned and not implemented.
+- Native terminal interaction, terminal resize, and foreground-session settlement are planned.
+- Independent local Supervisor control is planned.
+- Explicit operator task and repair handoff is planned.
+- Installed native Codex workflow acceptance is planned after the underlying terminal and handoff capabilities.
+- Structured Codex protocol integration is an optional later capability.
+
+## Not supported
+
+- automatic structured injection into a native terminal interface;
+- parsing terminal screen output to advance Supervisor state;
+- a single-terminal Supervisor command overlay;
+- remote Supervisor control;
+- unsupported operating-system PTY behavior;
+- guaranteed containment of every detached descendant;
+- registry distribution;
+- a public package SDK.
+
 ## Initial domains
 
 The v2 line should focus on development work first.

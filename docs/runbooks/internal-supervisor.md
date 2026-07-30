@@ -407,6 +407,10 @@ Each eligible attempt is stored under `delivery/<delivery-id>/attempt.json` befo
 
 The current child interface is line-oriented and pipe-based: `/np` control lines are consumed by the supervisor, while ordinary input lines are forwarded to the child stdin and its stdout and stderr are relayed back. Full terminal control, including PTY-dependent interactive behavior, is not promised. Process-tree ownership covers only the direct child; an authoritative child must not leave detached workspace-mutating descendants.
 
+Pipe transport is implemented. Native terminal mode is unavailable. PTY transport is planned and not
+implemented. No local control endpoint or operator handoff command is implemented. Operators must use
+the documented pipe-compatible child workflow and the implemented `/np` commands above.
+
 ## Current boundaries
 
 Canonical JSON packets remain packet truth. Controlled task and repair delivery is complete with explicit task and repair packet delivery; packets are not sent automatically and are not automatically executed. Repair packet constraints permit explicit delivery but prohibit automatic execution.

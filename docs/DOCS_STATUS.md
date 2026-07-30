@@ -73,6 +73,12 @@ installed dogfood, registry publication, public release readiness, additional pl
 and completed human usability acceptance are separate claims. Implementing an earlier level must
 not be described as implementing a later one.
 
+Transport documentation must keep implemented, planned, and unsupported transport capabilities in
+separate groups. Synchronize data-plane ownership, local control, adapter capabilities, delivery versus
+operator handoff, settlement, and transport-independent proof authority across the active hierarchy.
+The operator runbook must describe planned terminal behavior as unavailable and must not list planned
+controls as usable commands.
+
 Do not mass-update compatibility, research, release, dogfood-run, or archive documents to make them
 sound current. Preserve them as dated records and correct only active documents that claim to
 describe the present implementation.

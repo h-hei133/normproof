@@ -264,4 +264,21 @@ describe("current Supervisor capability consistency", () => {
       expect(text).toContain("final verification eligibility");
     }
   });
+
+  it("keeps current pipe support distinct from planned native terminal support", async () => {
+    const docs = await documents();
+    for (const document of [docs.readme, docs.structure, docs.systemMap, docs.product, docs.supervisor]) {
+      expect(document).toContain("Pipe transport is implemented");
+      expect(document).toContain("PTY transport is planned and not implemented");
+      expect(document).not.toMatch(/PTY transport is implemented/i);
+      expect(document).toContain("proof truth");
+    }
+    expect(docs.systemMap).toContain("direct child and pipe settlement");
+    expect(docs.systemMap).toContain("does not claim terminal-session settlement");
+    expect(docs.structure).toMatch(/planned terminal integration/i);
+    expect(docs.readme.replace(/\s+/g, " ")).toMatch(
+      /automatic delivery and operator handoff are different capabilities/i,
+    );
+    expect(docs.runbook).toContain("Native terminal mode is unavailable");
+  });
 });

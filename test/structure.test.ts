@@ -61,7 +61,7 @@ describe("current source layout", () => {
       readFile("package.json", "utf8")
     ]);
     const packageJson = JSON.parse(packageText) as { scripts: Record<string, string> };
-    const goalCommands = [...goal.matchAll(/^- npm run ([^\s]+)/gm)].map((match) => match[1]);
+    const goalCommands = [...goal.matchAll(/^[*-] npm run ([^\s]+)/gm)].map((match) => match[1]);
 
     expect(goalCommands.length).toBeGreaterThan(0);
     for (const command of goalCommands) expect(packageJson.scripts[command], command).toBeDefined();
