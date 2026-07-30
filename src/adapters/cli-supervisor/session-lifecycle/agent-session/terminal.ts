@@ -9,6 +9,7 @@ import type { AgentSession } from "./session.js";
 
 const require = createRequire(import.meta.url);
 type SpawnTerminal = typeof spawnTerminal;
+type ClosableTerminal = IPty & { destroy?: () => void };
 
 function loadTerminalSpawn(): SpawnTerminal {
   return (require("@lydell/node-pty") as { spawn: SpawnTerminal }).spawn;
@@ -97,7 +98,7 @@ export function createLinuxTerminalAgentSession(input: {
     process.kill(-processGroupId, signal);
     return true;
   });
-  const terminal: IPty = spawnTerminal(input.command, input.args, {
+  const terminal: ClosableTerminal = spawnTerminal(input.command, input.args, {
     ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
     ...(input.env === undefined ? {} : { env: input.env }),
     cols: columns,
@@ -183,6 +184,10 @@ export function createLinuxTerminalAgentSession(input: {
       try {
         for (const disposable of subscriptions) disposable.dispose();
         subscriptions.clear();
+        if (terminal.destroy === undefined) {
+          throw new Error("terminal descriptor closure is unavailable");
+        }
+        terminal.destroy();
         input.dependencies?.cleanup?.();
         cleanupResult = { status: "confirmed" };
       } catch (error) {

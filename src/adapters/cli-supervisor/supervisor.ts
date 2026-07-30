@@ -324,7 +324,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
         command,
         args,
         ...(options.workspaceRoot === undefined ? {} : { cwd: options.workspaceRoot }),
-        env: process.env,
+        env: { ...process.env },
         columns: initialDimensions.columns,
         rows: initialDimensions.rows
       });

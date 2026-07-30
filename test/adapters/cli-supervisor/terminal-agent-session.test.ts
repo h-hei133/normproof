@@ -35,6 +35,42 @@ function waitForOutput(
 }
 
 describe("Linux terminal Agent session", () => {
+  it("closes the PTY before confirming resource cleanup", () => {
+    const destroy = vi.fn();
+    const terminal = {
+      pid: 4312,
+      write: vi.fn(),
+      resize: vi.fn(),
+      pause: vi.fn(),
+      resume: vi.fn(),
+      kill: vi.fn(),
+      destroy,
+      onData: () => ({ dispose: vi.fn() }),
+      onExit: () => ({ dispose: vi.fn() })
+    };
+    const session = createLinuxTerminalAgentSession({
+      command: "/usr/bin/terminal-agent",
+      args: [],
+      columns: 80,
+      rows: 24,
+      dependencies: {
+        spawn: (() => terminal) as never,
+        inspectPresence: () => ({ status: "absent" }),
+        inspectSession: () => ({
+          status: "absent",
+          sessionId: 4312,
+          processGroupIds: [],
+          foregroundProcessGroupId: null
+        })
+      }
+    });
+
+    expect(session.cleanup()).toEqual({ status: "confirmed" });
+    expect(destroy).toHaveBeenCalledOnce();
+    expect(session.cleanup()).toEqual({ status: "confirmed" });
+    expect(destroy).toHaveBeenCalledOnce();
+  });
+
   it("surfaces PTY allocation failure without changing the requested process", () => {
     const spawn = vi.fn(() => {
       throw new Error("PTY allocation denied");

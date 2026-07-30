@@ -19,6 +19,72 @@ async function waitFor(predicate: () => boolean): Promise<void> {
 }
 
 describe("terminal Supervisor attachment", () => {
+  it("passes a distinct inherited environment object to the terminal session", async () => {
+    const input = new PassThrough() as PassThrough & {
+      isTTY: boolean;
+      isRaw: boolean;
+      setRawMode: (enabled: boolean) => typeof input;
+    };
+    input.isTTY = true;
+    input.isRaw = false;
+    input.setRawMode = (enabled) => {
+      input.isRaw = enabled;
+      return input;
+    };
+    const output = new PassThrough() as PassThrough & {
+      isTTY: boolean;
+      columns: number;
+      rows: number;
+    };
+    output.isTTY = true;
+    output.columns = 80;
+    output.rows = 24;
+    const previous = {
+      TMUX: process.env.TMUX,
+      TMUX_PANE: process.env.TMUX_PANE,
+      STY: process.env.STY,
+      COLUMNS: process.env.COLUMNS,
+      LINES: process.env.LINES
+    };
+    Object.assign(process.env, {
+      TMUX: "terminal-environment",
+      TMUX_PANE: "%9",
+      STY: "screen-environment",
+      COLUMNS: "132",
+      LINES: "43"
+    });
+    let receivedEnvironment: NodeJS.ProcessEnv | undefined;
+
+    try {
+      const attached = attachSupervisor({
+        agentCommand: ["terminal-agent"],
+        terminal: true,
+        io: { input, output },
+        installProcessSignalHandlers: false,
+        terminalSessionFactory: (options) => {
+          receivedEnvironment = options.env;
+          throw new Error("stop after environment capture");
+        }
+      });
+
+      await attached.wait();
+
+      expect(receivedEnvironment).not.toBe(process.env);
+      expect(receivedEnvironment).toMatchObject({
+        TMUX: "terminal-environment",
+        TMUX_PANE: "%9",
+        STY: "screen-environment",
+        COLUMNS: "132",
+        LINES: "43"
+      });
+    } finally {
+      for (const [name, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  });
+
   it("rejects terminal input ownership when publication state suppresses child spawn", async () => {
     const input = new PassThrough();
     const output = new PassThrough();
