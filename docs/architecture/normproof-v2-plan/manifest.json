@@ -23,5 +23,5 @@
     "07-boundaries-and-decisions.md"
   ],
   "product_decision": "terminal-first proof sidecar and agent supervisor",
-  "main_entry": "np attach <agent-cli>"
+  "main_entry": "np attach --manifest <task-manifest> -- <agent-cli> [args...]"
 }

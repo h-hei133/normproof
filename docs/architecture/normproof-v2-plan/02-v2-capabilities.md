@@ -2,13 +2,14 @@
 
 ## Current capability boundary
 
-The current internal supervisor supports explicit task and repair packet delivery, repair result
+The current supervisor supports explicit task and repair packet delivery, repair result
 intake, one reconciliation pass, bounded repair control, manual generation-bound advancement, and
 candidate-bound completion-claim intake. It also projects deterministic intent fulfilment and
 execution readiness from canonical durable records without mutation or execution. A shared host-neutral
 evidence admission capability is implemented and integrated through internal `/np admit` for bounded durable non-proof
-process records. Proof evaluation, verdict, ledger, final proof summary, and the public stable entry remain
-outside this compact Supervisor capability.
+process records. Proof preview, sealed proof publication, and internal publication recovery are
+integrated capabilities. The stable attach entry delegates to the same lifecycle without adding
+proof authority.
 
 The implemented internal supervisor supports this sequence:
 
@@ -26,9 +27,13 @@ The implemented internal supervisor supports this sequence:
 12. Reconcile that result once against canonical verification and Gate records.
 13. Advance the bounded repair-control loop by one explicit generation-bound command.
 14. Intake one CompletionClaim bound to a fresh canonical `completion_candidate`.
+15. Create the final checkpoint and fresh required verification records.
+16. Admit bounded canonical file-backed evidence candidates.
+17. Run a read-only proof preview.
+18. Publish or recover the sealed final proof through the proof-owned publication lifecycle.
 
-The supervisor does not run an automatic repair cycle or finalize with `verdict.json` and
-`ledger.json`; those remain proof-owned capabilities outside this flow.
+The supervisor does not decide proof truth. Final `verdict.json` and `ledger.json` creation remains
+owned by the proof runtime and sealed publication lifecycle.
 
 ## Initial domains
 
@@ -83,6 +88,8 @@ Database development should cover:
 
 The current flow demonstrates that validated packets can cross the child-input boundary, return as
 bound repair results, be reconciled once, and produce read-only execution readiness without
-becoming proof. Completion-claim intake is complete with deterministic candidate binding, exact
-canonical reuse, and fail-closed conflict or ambiguity handling. The internal `/np admit` Supervisor admission command is implemented for bounded non-proof process records; proof
-evaluation, verdict, ledger, final proof summary, and the public stable entry remain unimplemented.
+becoming proof. Completion-claim intake, bounded evidence admission, proof preview, sealed
+publication, bounded publication recovery, stable attach, isolated package installation, and
+automated installed workflow dogfood are implemented. Proof truth remains owned by the proof
+runtime. Enforcement, registry publication, public release readiness, additional platform support,
+and completed human acceptance remain outside the current capability.

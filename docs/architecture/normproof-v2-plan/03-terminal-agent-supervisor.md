@@ -2,22 +2,27 @@
 
 ## Goal
 
-The current internal entry supervises an external coding agent while keeping host work, process
-records, and proof truth separate. The future stable command direction is `np attach <agent-cli>`.
+The terminal supervisor supervises an external coding agent while keeping host work, process
+records, and proof truth separate. The stable command contract is
+`np attach --manifest <task-manifest> -- <agent-cli> [args...]`; the convenience form is
+`np attach -- <agent-cli> [args...]` when the invocation directory contains exact
+`.normproof/task.json`.
 
-The current direct entry is:
+The stable repository source invocation is:
 
 ```bash
-tsx src/adapters/cli-supervisor/cli.ts --manifest path/to/task.json -- agent-command agent-arg
+node --import tsx src/adapters/cli-supervisor/stable-attach/entry.ts attach --manifest path/to/task.json -- agent-command agent-arg
 ```
 
 The repeatable repository example is:
 
 ```bash
-tsx src/adapters/cli-supervisor/cli.ts --manifest examples/internal-supervisor/task.json -- agent-command agent-arg
+node --import tsx src/adapters/cli-supervisor/stable-attach/entry.ts attach --manifest examples/internal-supervisor/task.json -- agent-command agent-arg
 ```
 
-This is an internal entry, not a stable external release or package-script alias.
+The installed package bin exposes the same attach contract. The earlier manifest-driven
+`tsx src/adapters/cli-supervisor/cli.ts` entry remains available for focused development and
+compatibility.
 
 ## Ownership and flow
 
@@ -58,7 +63,9 @@ child stdout and stderr
   -> terminal
 ```
 
-Agent output is not strong proof. It remains host output or a claim until admitted by a future proof-owned flow backed by the required evidence authority.
+Agent output is not strong proof. It remains host output or a claim until bounded evidence is
+admitted through the implemented admission flow and evaluated by the proof kernel at the required
+authority.
 
 ## Control command namespace
 
@@ -66,7 +73,7 @@ The exact `/np observe final` command consumes `run-norm-context/context.json` a
 
 The final checkpoint is implemented: `/np observe final` creates it, runs fresh final verification for every required command exactly once, and stores `FinalCandidateObservation` as verification eligibility only. One frozen active run binding retains the startup run, manifest, norm-context, profile-source, allowed-command, and required-final-command identities. Status refresh, restoration, final observation, and every run-mutation finalization transfer that binding with one explicit canonical profile resource root into the shared durable projector. Neither the binding nor the absolute resource root enters process projection, status output, proof input, or proof truth. The internal `/np admit` command performs bounded Supervisor eligibility and candidate assembly through the shared admission runtime and stores one durable non-proof admission record.
 
-The exact internal `/np preview` command is implemented as a read-only in-memory proof preview. It requires current session ownership and one current replay-validated fully admitted Supervisor admission, projects only admitted contained evidence pointers into immutable `RunInputs`, and evaluates baseline and integrated inputs through the shared Proof Kernel and ledger preview builders. It rechecks workspace, admission, and frozen norm context after evaluation, writes no proof artifact, grants no finalization authority, and never treats Supervisor process records as proof evidence. Admissions without one canonical file-backed source per target, including multi-command aggregate-only candidates, fail closed before evaluation. Only canonical durable corruption marks the session invalid; other preview failures leave ordinary session state unchanged. Internal `/np publish` and `/np recover publication` complete sealed final proof publication and bounded recovery; enforcement and the stable external entry remain unimplemented.
+The exact internal `/np preview` command is implemented as a read-only in-memory proof preview. It requires current session ownership and one current replay-validated fully admitted Supervisor admission, projects only admitted contained evidence pointers into immutable `RunInputs`, and evaluates baseline and integrated inputs through the shared Proof Kernel and ledger preview builders. It rechecks workspace, admission, and frozen norm context after evaluation, writes no proof artifact, grants no finalization authority, and never treats Supervisor process records as proof evidence. Admissions without one canonical file-backed source per target, including multi-command aggregate-only candidates, fail closed before evaluation. Only canonical durable corruption marks the session invalid; other preview failures leave ordinary session state unchanged. Internal `/np publish` and `/np recover publication` complete sealed final proof publication and bounded recovery. The stable source-level and installed attach entries delegate to these controls without adding proof authority. Enforcement remains unimplemented.
 
 Stored admissions persist a bounded canonical source and must replay the complete record exactly. Current selection binds source identity to the confirmed workspace revision, replayable older attempts remain history, and candidate targets derive from frozen norm evidence requirements and obligation authority.
 
@@ -80,6 +87,9 @@ Implemented commands:
 - `/np checkpoint`
 - `/np observe final`
 - `/np admit`
+- `/np preview`
+- `/np publish`
+- `/np recover publication`
 - `/np gate`
 - `/np repair`
 - `/np verify <command-id>`
@@ -166,7 +176,7 @@ The implemented process-record layout is:
 
 The lease exists only while a supervisor owns the run. Verification stdout and stderr are bounded pointer files inside their record directories.
 
-`verdict.json` and `ledger.json` remain proof-owned truth artifacts. Session leases, task records, checkpoints, observations, verification results, gate results, repair packets, delivery records, hashes, meta files, agent output, and dogfood records are process records, not proof evidence or proof truth. A sent delivery records only a completed child input write outcome; it is not agent acknowledgement and does not prove receipt, understanding, execution, or repair success. The supervisor flow does not write `verdict.json` or `ledger.json`.
+`verdict.json` and `ledger.json` remain proof-owned truth artifacts. Session leases, task records, checkpoints, observations, verification results, gate results, repair packets, delivery records, hashes, meta files, agent output, and dogfood records are process records, not proof evidence or proof truth. A sent delivery records only a completed child input write outcome; it is not agent acknowledgement and does not prove receipt, understanding, execution, or repair success. Ordinary Supervisor controls do not write `verdict.json` or `ledger.json`; sealed `/np publish` and `/np recover publication` delegate final artifact mutation to the proof-owned publication runtime. Recovery may confirm durability, recreate the current commit point, or publish reconstructed eligible inputs according to lifecycle state.
 
 ## Shutdown and compatibility
 
@@ -174,8 +184,8 @@ All exit paths use one idempotent sequence: close child stdin, wait for a bounde
 
 The current interface is line-oriented and pipe-based. It supports children that accept ordinary stdin and emit stdout and stderr. Full terminal control and PTY-dependent full-screen behavior are not promised. Process-tree ownership is limited to the direct child; an authoritative child must not leave detached workspace-mutating descendants.
 
-## Unimplemented boundaries
+## Remaining boundaries
 
-The internal `/np admit` Supervisor admission command is implemented with bounded candidate assembly, shared output-pair validation, and durable non-proof storage. The exact internal `/np preview` command performs only the in-memory non-proof evaluation described above. Internal `/np publish` and `/np recover publication` complete sealed final proof publication and final proof artifact commit; enforcement and the public stable entry remain outside this capability. Completion-claim intake remains implemented process handling without proof authority.
+The internal `/np admit` Supervisor admission command is implemented with bounded candidate assembly, shared output-pair validation, and durable non-proof storage. The exact internal `/np preview` command performs only the in-memory non-proof evaluation described above. Internal `/np publish` and `/np recover publication` complete sealed final proof publication and final proof artifact commit. Stable source and installed attach are implemented. Completion-claim intake remains process handling without proof authority. Enforcement, registry publication, public release readiness, additional platform support, and completed human acceptance remain outside this capability.
 
 Internal supervisor lifecycle hardening is complete. Safe manual recovery requires positive absence checks for both the owner and child process; elapsed time alone is insufficient. Controlled packet delivery is complete and always user-initiated: every send confirms durable lease ownership including host match, delivery history is rebound to canonical packets, ownership cleanup waits for active control settlement, unknown delivery quarantines the current child to status and exit only, and child stdin has a lifecycle-level error observer that remains active through disposal until final settlement. Its settlement interval is finite and validated. Committed integration tests lock no-write-after-release behavior, and projection fixtures bind through real canonical delivery storage. Explicit task and repair packet delivery remains required. Repair result intake, single reconciliation, and manual generation-bound Supervisor advancement are implemented process-record capabilities. Session state, leases, delivery records, repair-control records, child output, and cleanup results are process records, not proof evidence or proof truth.

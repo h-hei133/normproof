@@ -33,8 +33,9 @@ The agent-facing payload should be JSON-first. A second language model is not re
 
 The terminal supervisor is the main v2 user surface.
 
-The current internal entry is the manifest-driven Supervisor. The future stable command direction
-is `np attach <agent-cli>` and remains outside the current entry.
+The stable command contract is `np attach --manifest <task-manifest> -- <agent-cli> [args...]`,
+with `np attach -- <agent-cli> [args...]` as the exact-manifest convenience form. The repository TypeScript entry
+and installed package bin delegate to the same attach lifecycle.
 
 ## Implemented behavior
 
@@ -51,18 +52,17 @@ confirms durable lease ownership, delivery history is rebound to canonical packe
 deadline may produce an unknown outcome meaning partial child input cannot be ruled out. Canonical
 JSON remains packet truth, deterministic projections are child-facing text only, and delivery
 records state child-input write outcomes without proving receipt, understanding, execution, or
-success. These are process records only, and the supervisor does not write `verdict.json` or
-`ledger.json`.
+success. These are process records only. Ordinary Supervisor controls do not write
+`verdict.json` or `ledger.json`; sealed publication delegates final artifact creation to the
+proof-owned runtime.
 
 The final checkpoint is implemented: `/np observe final` creates it, runs fresh final verification for every required command exactly once, and stores `FinalCandidateObservation` as verification eligibility only. One frozen active run binding retains the startup run, manifest, norm-context, profile-source, allowed-command, and required-final-command identities. Status refresh, restoration, final observation, and every run-mutation finalization transfer that binding with one explicit canonical profile resource root into the shared durable projector. Neither the binding nor the absolute resource root enters process projection, status output, proof input, or proof truth. The internal `/np admit` command performs bounded Supervisor eligibility and candidate assembly through shared admission and stores durable non-proof process records.
 
-The exact internal `/np preview` command is implemented as a read-only in-memory proof preview. It requires current session ownership and one current replay-validated fully admitted Supervisor admission, projects only admitted contained evidence pointers into immutable `RunInputs`, and evaluates baseline and integrated inputs through the shared Proof Kernel and ledger preview builders. It rechecks workspace, admission, and frozen norm context after evaluation, writes no proof artifact, grants no finalization authority, and never treats Supervisor process records as proof evidence. Admissions without one canonical file-backed source per target, including multi-command aggregate-only candidates, fail closed before evaluation. Only canonical durable corruption marks the session invalid; other preview failures leave ordinary session state unchanged. Internal `/np publish` and `/np recover publication` complete sealed final proof publication and bounded recovery; enforcement and the stable external entry remain unimplemented.
+The exact internal `/np preview` command is implemented as a read-only in-memory proof preview. It requires current session ownership and one current replay-validated fully admitted Supervisor admission, projects only admitted contained evidence pointers into immutable `RunInputs`, and evaluates baseline and integrated inputs through the shared Proof Kernel and ledger preview builders. It rechecks workspace, admission, and frozen norm context after evaluation, writes no proof artifact, grants no finalization authority, and never treats Supervisor process records as proof evidence. Admissions without one canonical file-backed source per target, including multi-command aggregate-only candidates, fail closed before evaluation. Only canonical durable corruption marks the session invalid; other preview failures leave ordinary session state unchanged. Internal `/np publish` and `/np recover publication` complete sealed final proof publication and bounded recovery. Enforcement remains unimplemented.
 
-The supervisor does not write `verdict.json` or `ledger.json`; those artifacts remain proof-owned
-truth and cannot be replaced by process records.
-
-The internal supervisor session remains line-oriented and process-record-only; it is not a proof
-finalization flow.
+`verdict.json` and `ledger.json` remain proof-owned truth and cannot be replaced by process records.
+The line-oriented Supervisor prepares, binds, and delegates final publication; it does not acquire
+independent proof authority.
 
 Implemented process-record hardening includes physical path containment, pre-write validation, gate-time workspace freshness, controlled storage failures, a hard byte ceiling, and verification pointer integrity.
 
@@ -100,8 +100,9 @@ failure, recovery requirement, no progress, or the fixed ceiling. Initialization
 intake, completion-claim intake, and session exit remain explicit. Actions and generations retain separate
 durable boundaries. No driver record or enclosing transaction exists. Completion-claim intake is implemented
 through exact `/np intake completion <claim-file>` as non-proof process handling. Internal Supervisor evidence
-admission is implemented as durable non-proof process state; proof evaluation, verdict, ledger, final proof summary,
-and the public stable entry remain unimplemented.
+admission, read-only proof preview, sealed publication, publication recovery, and the stable attach
+entry are implemented. Enforcement, registry publication, public release readiness, additional
+platform support, and completed human acceptance remain outside this capability.
 
 ## Compatibility-only behavior
 
@@ -121,17 +122,25 @@ Session state, checkpoints, observations, verification results, gate results, re
 
 ## Entry point
 
-### Current internal entry
+### Repository development entry
 
 ```bash
 tsx src/adapters/cli-supervisor/cli.ts --manifest <task-manifest> -- <agent-cli> [args...]
 ```
 
-### Future stable command direction
+The earlier internal entry remains available for focused development and compatibility. The stable
+source entry uses the same command contract through `stable-attach/entry.ts`.
+
+### Stable command contract
 
 ```bash
-np attach <agent-cli>
+np attach --manifest <task-manifest> -- <agent-cli> [args...]
+np attach -- <agent-cli> [args...]
 ```
+
+The convenience form requires exactly `.normproof/task.json` under the invocation directory. The
+installed package exposes this contract through `node_modules/.bin/np`; the package remains private
+and is not published to a registry.
 
 The supervisor should:
 

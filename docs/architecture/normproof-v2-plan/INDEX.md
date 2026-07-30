@@ -12,7 +12,8 @@ It should wrap a terminal agent session, preserve the agent's normal interaction
 
 1. `01-product-definition.md` — what NormProof v2 is and is not.
 2. `02-v2-capabilities.md` — the current capability boundary and remaining work.
-3. `03-terminal-agent-supervisor.md` — how `np attach <agent-cli>` should work.
+3. `03-terminal-agent-supervisor.md` — how the implemented
+   `np attach --manifest <task-manifest> -- <agent-cli> [args...]` contract works.
 4. `04-checkpoint-gate.md` — checkpoint, gate, stale detection, and proof-boundary rules.
 5. `05-json-protocol-and-artifacts.md` — agent-facing JSON and stored files.
 6. `06-development-plan.md` — current implementation line and remaining boundary.
@@ -23,7 +24,10 @@ It should wrap a terminal agent session, preserve the agent's normal interaction
 The terminal supervisor implements checkpoint, bounded verification, gate evaluation, repair
 storage, explicit task and repair delivery, repair result intake, single reconciliation, bounded
 repair control, manual generation-bound advancement, deterministic readiness, controlled
-execution, and automatic bounded repair advancement. Controlled execution and automatic bounded
-repair advancement are implemented. A shared host-neutral evidence admission capability is
-implemented outside the Supervisor. The internal `/np admit` Supervisor admission command is implemented for bounded non-proof process records; proof evaluation, verdict,
-ledger, final proof summary, and the public stable entry remain outside the current boundary.
+execution, automatic bounded repair advancement, completion-claim intake, Supervisor evidence
+admission, read-only proof preview, sealed proof publication, and bounded publication recovery.
+The stable source-level and installed `np attach` command delegate to the same lifecycle. Private
+local packaging, isolated installation acceptance, and automated installed workflow dogfood are
+implemented for Node.js 24 on Linux. Enforcement, registry publication, public release readiness,
+additional platform support, and completed human usability acceptance remain outside the current
+boundary.

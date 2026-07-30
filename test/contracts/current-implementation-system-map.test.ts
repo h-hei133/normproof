@@ -56,12 +56,15 @@ describe("current implementation documentation lock", () => {
     expect(structure).not.toContain("Project-development Metadata And Observed-state Chain");
   });
 
-  it("keeps the stable source attach entry separate from packaging work", async () => {
+  it("keeps stable attach and installed packaging boundaries aligned", async () => {
     const map = await text(MAP_PATH);
     expect(map).toContain("stable source-level contract is `np attach --manifest");
     expect(map).toContain("exact `.normproof/task.json` convenience rule");
     expect(map).toContain("tsx src/adapters/cli-supervisor/cli.ts --manifest");
-    expect(map).toContain("Packaging, installation, package exports, and release dogfood remain separate work.");
+    expect(map).toContain("private package bin `np`");
+    expect(map).toContain("isolated installation on Node.js 24 and Linux");
+    expect(map).toContain("Automated installed workflow dogfood");
+    expect(map).toContain("Registry publication, public release readiness, additional platform");
     expect(map).not.toContain("repair loop driver");
   });
 
@@ -92,7 +95,8 @@ describe("current implementation documentation lock", () => {
     expect(plan).toContain("/np intake completion <claim-file>");
     expect(plan).toContain("compact Supervisor capability line includes bounded durable non-proof admission plus read-only in-memory proof evaluation and ledger preview");
     expect(plan).toContain("proof-owned candidate and atomic store are sealed");
-    expect(plan).toContain("Enforcement and the stable public entry remain outside it");
+    expect(plan).toContain("Stable source-level and installed attach are implemented");
+    expect(plan).toContain("registry publication and removal of private-package protection");
     expect(plan).toContain("grants no proof authority");
     expect(plan).toContain("capture operation time internally");
     expect(plan).toContain("Busy requires a proven different-token active holder");

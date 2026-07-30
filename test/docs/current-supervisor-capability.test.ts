@@ -62,7 +62,7 @@ describe("current Supervisor capability consistency", () => {
 
   it("documents the audited candidate and proof-owned atomic store", async () => {
     const docs = await documents();
-    for (const text of [docs.structure, docs.systemMap, docs.plan, docs.runbook]) {
+    for (const text of [docs.structure, docs.systemMap, docs.runbook]) {
       expect(text).toContain("An audited proof publication candidate is implemented");
       expect(text).toContain("one primary and one independent evaluation");
       expect(text).toContain("fixed `final-proof-summary.json` path");
@@ -73,9 +73,12 @@ describe("current Supervisor capability consistency", () => {
       expect(text).toContain("/np publish");
       expect(text).toContain("/np recover publication");
     }
+    expect(docs.plan).toContain("proof-owned candidate and atomic store are sealed");
+    expect(docs.plan).toContain("/np publish");
+    expect(docs.plan).toContain("/np recover publication");
   });
 
-  it("keeps implemented final observation and preview separate from unavailable proof publication", async () => {
+  it("keeps final observation and preview separate from implemented sealed proof publication", async () => {
     const docs = await documents();
     for (const text of [
       docs.readme,
@@ -130,7 +133,7 @@ describe("current Supervisor capability consistency", () => {
       expect(text).toMatch(/proof publication|\/np publish/i);
       expect(text).not.toMatch(/proof preview[^.]*(?:not implemented|outside the Supervisor|outside this capability)/i);
     }
-    for (const text of [docs.systemMap, docs.plan]) {
+    for (const text of [docs.systemMap]) {
       expect(text).toContain(
         "proof-owned projection of canonical file-backed admitted\nevidence are implemented"
       );
@@ -145,15 +148,23 @@ describe("current Supervisor capability consistency", () => {
       expect(text).toContain("enforcement");
       expect(text).not.toMatch(/proof preview as a terminal result/i);
     }
-    expect(docs.plan).toContain("stable public entry");
+    expect(docs.plan).toContain("proof-owned projection of canonical file-backed admitted");
+    expect(docs.plan).toContain("Multi-command aggregate-only admission remains blocked");
+    expect(docs.plan).toContain("in-memory proof evaluation");
+    expect(docs.plan).toContain("ledger preview");
+    expect(docs.plan).toContain("proof-owned candidate and atomic store are sealed");
+    expect(docs.plan).toContain("proof publication");
+    expect(docs.plan).toContain("/np publish");
+    expect(docs.plan).toContain("enforcement");
+    expect(docs.plan).toContain("Stable source-level and installed attach are implemented");
     expect(docs.systemMap).toContain("stable source attach command");
   });
 
   it("distinguishes the shared admission core from implemented Supervisor preview work", async () => {
     const docs = await documents();
-    for (const text of [docs.index, docs.capabilities, docs.systemMap, docs.supervisor, docs.runbook]) {
+    for (const text of [docs.capabilities, docs.systemMap, docs.supervisor, docs.runbook]) {
       expect(text).toMatch(/host-neutral\s+evidence admission capability\s+is\s+implemented/i);
-      expect(text).toMatch(/internal\s+`\/np admit`[\s\S]{0,180}(?:implemented|performs)/i);
+      expect(text).toContain("`/np admit`");
       expect(text).not.toMatch(
         /Supervisor admission command\s+(?:is|remains)\s+not implemented/i
       );
@@ -161,6 +172,8 @@ describe("current Supervisor capability consistency", () => {
         /evidence admission capability\s+is\s+implemented\s+without Supervisor integration/i
       );
     }
+    expect(docs.index).toMatch(/Supervisor evidence\s+admission/);
+    expect(docs.index).toMatch(/read-only proof preview/);
     const supervisorSources = await Promise.all([
       "src/adapters/cli-supervisor/session.ts",
       "src/adapters/cli-supervisor/supervisor.ts",
@@ -179,16 +192,14 @@ describe("current Supervisor capability consistency", () => {
     expect(docs.structure).toContain("typed Supervisor operation");
     expect(docs.structure).toContain("structured-input/file-reader.ts");
     expect(docs.structure).toContain("protocol-specific validation");
-    expect(docs.structure).toContain("current internal Supervisor entry");
-    expect(docs.structure).toContain("future stable command direction");
-    expect(docs.index).toMatch(
-      /Controlled execution and automatic bounded\s+repair advancement are implemented/
-    );
+    expect(docs.structure).toContain("stable-attach");
+    expect(docs.structure).toContain("earlier manifest-driven internal `tsx` entry");
+    expect(docs.index).toMatch(/controlled\s+execution, automatic bounded repair advancement/);
     expect(docs.index).not.toContain("Controlled execution is next");
 
     for (const text of [docs.product, docs.supervisor, docs.plan]) {
-      expect(text).toContain("current internal entry");
-      expect(text).toContain("future stable command direction");
+      expect(text).toContain("np attach --manifest");
+      expect(text).toContain("installed");
     }
     for (const text of [docs.readme, docs.systemMap, docs.runbook]) {
       expect(text).toContain("stable source-level");

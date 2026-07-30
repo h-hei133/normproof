@@ -54,3 +54,25 @@ repository task; otherwise it is historical task input. Current docs describe th
 and code/tests decide executable behavior. `verdict.json` and `ledger.json` remain proof truth;
 checkpoints, observations, verification results, gates, repair packets, session state, hashes, and
 meta files remain process records.
+
+## Current-capability synchronization
+
+When a change moves a capability from planned to implemented, update the active hierarchy in the
+same change. At minimum, check the current user surface, structure ownership, implementation map,
+v2 plan summary, and operator procedure:
+
+- `README.md`
+- `STRUCTURE.md`
+- `docs/architecture/current-implementation-system-map.md`
+- `docs/architecture/normproof-v2-plan/INDEX.md`
+- the affected documents under `docs/architecture/normproof-v2-plan/`
+- `docs/runbooks/internal-supervisor.md`
+
+Keep capability levels distinct. A stable local command, a private installable archive, automated
+installed dogfood, registry publication, public release readiness, additional platform support,
+and completed human usability acceptance are separate claims. Implementing an earlier level must
+not be described as implementing a later one.
+
+Do not mass-update compatibility, research, release, dogfood-run, or archive documents to make them
+sound current. Preserve them as dated records and correct only active documents that claim to
+describe the present implementation.

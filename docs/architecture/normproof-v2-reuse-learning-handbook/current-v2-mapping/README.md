@@ -26,14 +26,18 @@ The current supervisor already supports:
 - one controlled post-repair reconciliation pass;
 - bounded repair-control state and restoration;
 - manual generation-bound Supervisor advancement;
-- deterministic read-only intent fulfilment and execution readiness.
-
-The current supervisor does not yet complete:
-
+- deterministic read-only intent fulfilment and execution readiness;
 - controlled intent execution and automatic bounded repair orchestration;
 - completion claim intake;
 - terminal proof preview;
-- final checkpoint and final proof publication.
+- final checkpoint and sealed proof publication and recovery;
+- stable source-level and installed attach;
+- private local package installation and automated installed workflow dogfood.
+
+The remaining product boundaries include enforcement outside the current Supervisor controls,
+registry publication, public release readiness, support beyond Node.js 24 on Linux, completed
+hands-on acceptance with a real interactive agent, full PTY behavior, and ownership of detached
+workspace-mutating descendants.
 
 The current process records remain non-proof records. `verdict.json` and `ledger.json` remain proof-kernel-owned truth artifacts.
 

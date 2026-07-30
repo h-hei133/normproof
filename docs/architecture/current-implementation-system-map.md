@@ -42,16 +42,16 @@ The implemented terminal supervisor is a terminal-first proof sidecar and agent 
 stable source-level contract is `np attach --manifest <task-manifest> -- <agent-cli> [args...]`,
 with the exact `.normproof/task.json` convenience rule. The previous internal entry remains
 `tsx src/adapters/cli-supervisor/cli.ts --manifest <task-manifest> -- <agent-cli> [args...]`.
-Packaging, installation, package exports, and release dogfood remain separate work.
-The active plan is
-`docs/architecture/normproof-v2-plan/`; the operator procedure is
-`docs/runbooks/internal-supervisor.md`.
-
-Implemented controls include `/np status`, `/np send task`, `/np send repair`, `/np checkpoint`,
-`/np verify <command-id-or-alias>`, `/np gate`, `/np repair`, both explicit intake commands,
-`/np reconcile repair <result-record-id>`, `/np admit`, `/np preview`, `/np start`, `/np next`, `/np approve`, `/np stop`,
-`/np execute`, `/np run`, and `/np exit`. Completion intake is exactly
-`/np intake completion <claim-file>`.
+The same command contract is compiled to the private package bin `np`. The local archive contains
+compiled product JavaScript and required profile resources, exposes no package imports, and passes
+isolated installation on Node.js 24 and Linux. Automated installed workflow dogfood uses one
+inspected archive and installation for repair-to-publication, restart, recognized recovery, unsafe
+residual handling, and cleanup. Registry publication, public release readiness, additional platform
+support, and completed human usability acceptance remain outside the current capability.
+The active plan is `docs/architecture/normproof-v2-plan/`; the operator procedure is `docs/runbooks/internal-supervisor.md`.
+Implemented controls include `/np status`, `/np send task`, `/np send repair`, `/np checkpoint`, `/np verify <command-id-or-alias>`,
+`/np gate`, `/np repair`, both explicit intake commands, `/np reconcile repair <result-record-id>`, `/np admit`, `/np preview`,
+`/np start`, `/np next`, `/np approve`, `/np stop`, `/np execute`, `/np run`, and `/np exit`. Completion intake is exactly `/np intake completion <claim-file>`.
 
 The supervisor owns only the direct child and uses a line-oriented, pipe-based interface. Full
 terminal/PTY behavior and detached workspace-mutating descendants are unsupported.

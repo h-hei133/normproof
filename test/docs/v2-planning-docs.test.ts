@@ -48,7 +48,9 @@ describe("v2 planning docs direction lock", () => {
     expect(manifest.supersedes).toBe(OLD_PACKAGE_DIR);
     expect(manifest.documents).toEqual([...EXPECTED_PACKAGE_DOCUMENTS]);
     expect(manifest.product_decision).toBe("terminal-first proof sidecar and agent supervisor");
-    expect(manifest.main_entry).toBe("np attach <agent-cli>");
+    expect(manifest.main_entry).toBe(
+      "np attach --manifest <task-manifest> -- <agent-cli> [args...]"
+    );
 
     for (const documentName of EXPECTED_PACKAGE_DOCUMENTS) {
       await expectFileExists(join(PACKAGE_DIR, documentName));
@@ -67,8 +69,8 @@ describe("v2 planning docs direction lock", () => {
     expect(productDefinition).toContain(
       "NormProof v2 is a terminal-first proof sidecar and agent supervisor for norm-governed development work."
     );
-    expect(index).toContain("np attach <agent-cli>");
-    expect(productDefinition).toContain("np attach <agent-cli>");
+    expect(index).toContain("np attach --manifest <task-manifest> -- <agent-cli> [args...]");
+    expect(productDefinition).toContain("np attach --manifest <task-manifest> -- <agent-cli> [args...]");
     expect(boundaries).toContain(
       "Planning documents must not describe planned v2 behavior as already implemented."
     );
@@ -79,7 +81,8 @@ describe("v2 planning docs direction lock", () => {
     const productDefinition = await readText(PRODUCT_DEFINITION_PATH);
     const boundaries = await readText(BOUNDARIES_PATH);
 
-    expect(productDefinition).toContain("Future stable command direction");
+    expect(productDefinition).toContain("Stable command contract");
+    expect(productDefinition).toContain("np attach --manifest <task-manifest> -- <agent-cli> [args...]");
     expect(productDefinition).toContain("tsx src/adapters/cli-supervisor/cli.ts --manifest");
     expect(productDefinition).toContain("Manual generation-bound Supervisor advancement is implemented.");
     expect(productDefinition).not.toContain("a repair loop driver");
@@ -108,8 +111,9 @@ describe("v2 planning docs direction lock", () => {
     const developmentPlan = await readText(DEVELOPMENT_PLAN_PATH);
 
     expect(productDefinition).toContain("task packet initialization");
-    expect(productDefinition).toContain("internal supervisor session");
-    expect(productDefinition).toContain("does not write `verdict.json` or `ledger.json`");
+    expect(productDefinition).toContain("internal attach");
+    expect(productDefinition).toContain("Ordinary Supervisor controls do not write");
+    expect(productDefinition).toContain("sealed publication delegates final artifact creation");
     expect(supervisor).toContain("/np send task");
     expect(supervisor).toContain("/np send repair");
     for (const command of ["/np start", "/np next", "/np approve", "/np stop", "/np execute", "/np run"]) {
@@ -117,7 +121,10 @@ describe("v2 planning docs direction lock", () => {
     }
     expect(supervisor).toContain("child input write outcome");
     expect(supervisor).toContain("never creates or executes a repair");
-    expect(supervisor).toContain("tsx src/adapters/cli-supervisor/cli.ts --manifest");
+    expect(supervisor).toContain("tsx src/adapters/cli-supervisor/cli.ts");
+    expect(supervisor).toContain(
+      "node --import tsx src/adapters/cli-supervisor/stable-attach/entry.ts attach --manifest"
+    );
     expect(developmentPlan).toContain("First internal supervisor session");
     expect(developmentPlan).toContain("`/np stop`, `/np execute`, `/np run`, and `/np exit`.");
   });
@@ -174,7 +181,10 @@ describe("v2 planning docs direction lock", () => {
     );
     expect(productDefinition).toMatch(/Automatic bounded repair advancement is implemented\s+through exact `\/np run`/);
     expect(productDefinition).toContain("Completion-claim intake is implemented");
-    expect(productDefinition).toMatch(/Internal Supervisor evidence\s+admission is implemented as durable non-proof process state; proof evaluation, verdict, ledger, final proof summary,\s+and the public stable entry remain unimplemented/);
+    expect(productDefinition).toMatch(/Internal Supervisor evidence\s+admission, read-only proof preview, sealed publication, publication recovery, and the stable attach\s+entry are implemented/);
+    expect(productDefinition).toContain(
+      "Enforcement, registry publication, public release readiness, additional"
+    );
     const supervisor = await readText(SUPERVISOR_PATH);
     for (const path of [
       "repair-result/<result-record-id>.{json,meta.json}",
@@ -204,13 +214,11 @@ describe("v2 planning docs direction lock", () => {
     expect(developmentPlan).toContain(
       "proof-owned candidate and atomic store are sealed. Internal `/np publish` and `/np recover publication` provide Supervisor publication control and bounded recovery"
     );
-    expect(developmentPlan).toContain(
-      "Enforcement and the stable public entry remain outside it"
-    );
+    expect(developmentPlan).toContain("Stable source-level and installed attach are implemented");
+    expect(developmentPlan).toContain("registry publication and removal of private-package protection");
+    expect(developmentPlan).toContain("support beyond Node.js 24 on Linux");
     expect(index).toContain("## Current implementation line");
-    expect(index).toMatch(
-      /Controlled execution and automatic bounded\s+repair advancement are implemented/
-    );
+    expect(index).toMatch(/controlled\s+execution, automatic bounded repair advancement/);
     expect(index).not.toContain("Controlled execution is next");
     expect(developmentPlan).not.toContain("| v1.100 |");
     expect(developmentPlan).not.toContain("v1.0 to v1.100");
