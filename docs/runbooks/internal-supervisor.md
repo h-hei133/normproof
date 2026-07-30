@@ -10,6 +10,15 @@ The canonical syntax is:
 np attach --manifest config/task.json -- agent-command agent-arg
 ```
 
+On Linux x64 or arm64, request native terminal interaction explicitly:
+
+```bash
+np attach --terminal --manifest config/task.json -- agent-command agent-arg
+```
+
+Terminal mode requires TTY stdin, stdout, and stderr and cannot be combined with `--json`. It gives
+all raw input bytes to the child, so `/np` commands are not intercepted in this mode.
+
 The convenience syntax is `np attach -- agent-command agent-arg`. It is accepted only when the exact path `.normproof/task.json` exists under the invocation working directory. No directory scanning or manifest guessing occurs. An explicit relative manifest is resolved against that same working directory. The first separator is mandatory; everything after it is passed to the child exactly, including empty arguments, spaces, Unicode, option-looking values, and later separators.
 
 For source execution during repository development, run the contract through the TypeScript entry:
@@ -24,13 +33,16 @@ For installed execution, build and pack from the repository, then install the pr
 npm run build
 archive_dir="$(mktemp -d)"
 consumer_dir="$(mktemp -d)"
+runtime_dir="$(mktemp -d)"
 npm pack --pack-destination "$archive_dir"
-npm install --offline --prefix "$consumer_dir" "$archive_dir"/normproof-*.tgz
+npm pack ./node_modules/@lydell/node-pty --pack-destination "$runtime_dir"
+npm pack "./node_modules/@lydell/node-pty-linux-$(node -p 'process.arch')" --pack-destination "$runtime_dir"
+npm install --offline --prefix "$consumer_dir" "$runtime_dir"/*.tgz "$archive_dir"/normproof-*.tgz
 "$consumer_dir"/node_modules/.bin/np --version
 "$consumer_dir"/node_modules/.bin/np attach --manifest /absolute/path/to/task.json -- agent-command agent-arg
 ```
 
-Remove both temporary directories after use. The installed boundary supports Node.js 24 on Linux. The `np` bin is the executable-only public surface; package-root and undeclared subpath imports fail with `ERR_PACKAGE_PATH_NOT_EXPORTED`. The archive contains native emitted ESM plus the required JSON profiles under `norm-packs`, and does not require `tsx`, Vitest, or TypeScript at runtime. Installed execution resolves package metadata and profile resources relative to the installed package, not the invocation working directory. Source execution uses repository TypeScript and development tooling; installed execution uses `node_modules/.bin/np`. Use `npm run verify:package-archive`, `npm run verify:package-imports`, and `npm run test:package` to check the local archive boundary without registry access.
+Remove all three directories after use. The installed boundary supports Node.js 24 on Linux, with native terminal mode on x64 and arm64. The `np` bin is the executable-only public surface; package-root and undeclared subpath imports fail with `ERR_PACKAGE_PATH_NOT_EXPORTED`. The archive contains native emitted ESM plus the required JSON profiles under `norm-packs` and declares the exact PTY runtime and Linux platform packages. The acceptance command inspects and packs those already installed exact dependencies, then installs the audited local inputs offline. It does not require `tsx`, Vitest, TypeScript, compiler tools, or install scripts at runtime. Installed execution resolves package metadata and profile resources relative to the installed package, not the invocation working directory. Source execution uses repository TypeScript and development tooling; installed execution uses `node_modules/.bin/np`. Use `npm run verify:package-archive`, `npm run verify:package-imports`, and `npm run test:package` to check the local archive and isolated-install boundary.
 
 The previous internal development entry remains available:
 
@@ -405,11 +417,20 @@ Each eligible attempt is stored under `delivery/<delivery-id>/attempt.json` befo
 
 `/np exit`, input close, supervisor disposal, `SIGINT`, `SIGTERM`, and `SIGHUP` use one idempotent shutdown sequence: close child stdin, wait for a bounded grace period, send `SIGTERM`, then send `SIGKILL` after another bounded wait if needed. Each process signal listener is installed once per invocation and repeated signals reuse the same settlement. Signal handlers and timers are removed when the session settles. The lease is released only after active run-mutating control work and child settlement are confirmed. Unconfirmed operation settlement or termination returns failure and retains ownership; lease cleanup failure also changes the final session and CLI result to failed. Committed integration tests lock that no post-release packet send can write a delivery record.
 
-The current child interface is line-oriented and pipe-based: `/np` control lines are consumed by the supervisor, while ordinary input lines are forwarded to the child stdin and its stdout and stderr are relayed back. Full terminal control, including PTY-dependent interactive behavior, is not promised. Process-tree ownership covers only the direct child; an authoritative child must not leave detached workspace-mutating descendants.
+Pipe mode remains the default: `/np` control lines are consumed by the Supervisor, while ordinary
+input lines are forwarded to child stdin and stdout/stderr are relayed separately. Explicit Linux
+terminal mode creates a controlling PTY, forwards raw bytes, synchronizes initial and later dimensions,
+and restores the outer terminal after normal exit, signals, forced termination, and owned failures.
+Terminal output shares the child terminal stream so Supervisor lifecycle diagnostics do not interleave
+with full-screen drawing during the active raw session.
 
-Pipe transport is implemented. Native terminal mode is unavailable. PTY transport is planned and not
-implemented. No local control endpoint or operator handoff command is implemented. Operators must use
-the documented pipe-compatible child workflow and the implemented `/np` commands above.
+Terminal shutdown observes and targets the controlled foreground process group and retains the controlling
+Linux session identity for abandoned-lease checks. It requires confirmed leader and controlled-session
+absence, descriptor cleanup, listener removal, and outer-terminal restoration before lease
+release. Inspection, signaling, cleanup, or restoration uncertainty retains ownership. Descendants
+that deliberately detach from the controlled session or process group are not contained. No local
+control endpoint, operator handoff command, packet injection, keyboard automation, screen parsing,
+overlay, or remote control is implemented.
 
 ## Current boundaries
 

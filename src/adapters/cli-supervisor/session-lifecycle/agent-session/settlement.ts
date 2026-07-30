@@ -77,9 +77,13 @@ export function settlementFromShutdownOutcome(
   outcome: ShutdownOutcomeLike,
   processAbsent: boolean
 ): SessionSettlement {
-  if (!("exitCode" in outcome)) {
+  if (
+    outcome.kind === "termination_unconfirmed"
+    || outcome.kind === "operation_settlement_unconfirmed"
+  ) {
     return unconfirmedTermination(!processAbsent);
   }
+  if (!processAbsent) return unconfirmedTermination(true);
   if (processAbsent && outcome.exitCode === null && outcome.signal === null) {
     return confirmedProcessAbsence();
   }
@@ -107,4 +111,5 @@ type ShutdownOutcomeLike =
       signal: NodeJS.Signals | null;
       settlementKind: "normal" | "signal" | "forced";
     }
-  | { kind: "termination_unconfirmed" | "operation_settlement_unconfirmed" };
+  | { kind: "termination_unconfirmed" }
+  | { kind: "operation_settlement_unconfirmed" };

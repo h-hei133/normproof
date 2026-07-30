@@ -79,7 +79,7 @@ describe("v2 planning docs direction lock", () => {
 
   });
 
-  it("separates implemented pipe transport from planned native terminal transport", async () => {
+  it("separates default pipe transport from explicit native terminal transport", async () => {
     const [product, capabilities, supervisor, protocol, boundaries] = await Promise.all([
       readText(PRODUCT_DEFINITION_PATH),
       readText(CAPABILITIES_PATH),
@@ -90,26 +90,28 @@ describe("v2 planning docs direction lock", () => {
     const normalizedSupervisor = supervisor.replace(/\s+/g, " ");
     const normalizedBoundaries = boundaries.replace(/\s+/g, " ");
 
+    expect(product).toContain("Explicit `np attach --terminal` selects the implemented Linux PTY");
+    expect(capabilities).toContain("Pipe transport is implemented");
+    expect(capabilities).toContain("Explicit Linux PTY transport");
+    expect(supervisor).toContain("Explicit `--terminal` selects the implemented Linux PTY");
     for (const document of [product, capabilities, supervisor]) {
-      expect(document).toContain("Pipe transport is implemented");
-      expect(document).toContain("PTY transport is planned and not implemented");
-      expect(document).not.toMatch(/PTY transport is implemented/i);
+      expect(document).not.toMatch(/PTY transport is planned and not implemented/i);
     }
     expect(capabilities).toContain("line-oriented supervised child session");
     expect(capabilities).not.toContain("normal terminal session");
-    expect(normalizedSupervisor).toContain("Native terminal bytes belong to the attached application");
-    expect(normalizedSupervisor).toContain("independent local control channel");
-    expect(normalizedSupervisor).toContain("selected explicitly");
-    expect(normalizedSupervisor).toContain("must not inspect the child command name");
-    expect(normalizedSupervisor).toContain("Machine JSON framing is incompatible with native terminal mode");
-    expect(normalizedSupervisor).toContain("child arguments remain unchanged");
-    expect(normalizedSupervisor).toContain("must not use keyboard simulation");
-    expect(protocol).toContain("proof evaluation and publication authority are transport-independent");
+    expect(normalizedSupervisor).toContain("Every ordinary terminal byte belongs to the attached application");
+    expect(normalizedSupervisor).toContain("Independent local control and operator handoff are not part of the implemented terminal boundary");
+    expect(normalizedSupervisor).toContain("Explicit `--terminal` selects the implemented Linux PTY");
+    expect(normalizedSupervisor).toContain("without inspecting the child command, arguments, brand, output, or screen");
+    expect(normalizedSupervisor).toContain("Machine JSON framing is incompatible with terminal mode");
+    expect(normalizedSupervisor).toContain("the executable and child arguments remain unchanged");
+    expect(normalizedSupervisor).toContain("reserve keyboard shortcuts, simulate typing, parse the screen");
+    expect(protocol).toContain("Proof evaluation and publication authority are transport-independent");
     expect(normalizedBoundaries).toContain("Core and engine do not know about PTY");
     expect(normalizedBoundaries).toContain("Runtime does not own PTY backends");
   });
 
-  it("defines capability-driven adapter and session boundaries without implementing them", async () => {
+  it("defines the narrow implemented Agent session boundary without a backend framework", async () => {
     const [protocol, supervisor, boundaries] = await Promise.all([
       readText(PROTOCOL_PATH),
       readText(SUPERVISOR_PATH),
@@ -117,47 +119,33 @@ describe("v2 planning docs direction lock", () => {
     ]);
     const normalizedProtocol = protocol.replace(/\s+/g, " ");
 
-    for (const adapter of ["PipeAgentAdapter", "PtyAgentAdapter", "CodexAppServerAdapter", "AcpAgentAdapter"]) {
-      expect(protocol).toContain(adapter);
-    }
     for (const capability of [
-      "line input", "raw terminal input", "terminal resize", "structured task delivery",
-      "structured repair delivery", "automatic delivery settlement", "operator handoff",
-      "structured result", "resume", "interrupt", "machine output",
-      "foreground process-group settlement"
+      "line input", "raw terminal input", "resize", "signals", "process",
+      "lifecycle observation", "cleanup", "settlement"
     ]) {
       expect(protocol).toContain(capability);
     }
-    expect(protocol).toContain("AgentSessionTransport");
-    expect(protocol).toContain("AgentSessionSettlement");
-    expect(normalizedProtocol).toContain("Supervisor behavior will depend on declared capabilities");
-    expect(normalizedProtocol).toContain("Structured delivery will be available only");
-    expect(normalizedProtocol).toContain("not an agent command name or brand");
-    expect(supervisor).toContain("automatic task and repair delivery will be available only");
-    expect(supervisor).toContain("direct-child-only hooks");
-    expect(boundaries).toMatch(/planned source ownership/i);
-    expect(boundaries.replace(/\s+/g, " ")).toContain("No runtime contract is added by this documentation task");
+    expect(protocol).toContain("implemented `AgentSession` boundary");
+    expect(normalizedProtocol).toContain("without selecting behavior from an agent command name or brand");
+    expect(normalizedProtocol).toContain("Machine JSON framing cannot share terminal mode");
+    expect(supervisor).toContain("Publication and shutdown consume the same common Agent session settlement boundary");
+    expect(boundaries).toContain("## Terminal source ownership");
+    for (const speculativeAdapter of ["CodexAppServerAdapter", "AcpAgentAdapter", "backend registry"]) {
+      expect(protocol).not.toContain(speculativeAdapter);
+    }
   });
 
-  it("keeps native control and operator handoff fail-closed and non-proof", async () => {
+  it("keeps independent control and operator handoff outside the terminal boundary", async () => {
     const supervisor = await readText(SUPERVISOR_PATH);
     const normalizedSupervisor = supervisor.replace(/\s+/g, " ");
 
-    for (const phrase of [
-      "Unix domain socket", "no network listener", "no remote control",
-      "restricted runtime-directory and descriptor permissions", "bounded requests",
-      "strict field validation", "one command per request", "existing command parser",
-      "attach owner remains the mutation authority", "does not write durable records directly",
-      "live coordination records", "not proof records or authority objects"
-    ]) {
-      expect(normalizedSupervisor).toContain(phrase);
-    }
-    expect(normalizedSupervisor).toContain("only after the terminal session identity and ownership are fully established");
-    expect(normalizedSupervisor).toContain("Operator confirmation is not agent acknowledgement");
-    expect(normalizedSupervisor).toContain("does not prove that the agent received, understood, accepted, or executed");
-    expect(normalizedSupervisor).toContain("run, session, packet identity, checkpoint, and repair round");
-    expect(normalizedSupervisor).toContain("stale, conflicting, or mismatched confirmation");
-    expect(normalizedSupervisor).toContain("does not create proof evidence or proof truth");
+    expect(normalizedSupervisor).toContain("Independent local control and operator handoff are not part of the implemented terminal boundary");
+    expect(normalizedSupervisor).toContain("does not recognize `/np` commands");
+    expect(normalizedSupervisor).toContain("inject task or repair packets");
+    expect(normalizedSupervisor).toContain("infer completion from terminal text");
+    expect(normalizedSupervisor).toContain("Agent output is not strong proof");
+    expect(normalizedSupervisor).not.toContain("Unix domain socket");
+    expect(normalizedSupervisor).not.toContain("restricted runtime-directory and descriptor permissions");
   });
 
   it("orders planned terminal capabilities and keeps support groups explicit", async () => {
@@ -198,7 +186,7 @@ describe("v2 planning docs direction lock", () => {
     expect(productDefinition).not.toContain("a repair loop driver");
     expect(boundaries).toContain("## Current source ownership");
     expect(boundaries).toContain("## Current test ownership");
-    expect(boundaries).toContain("## Planned source ownership");
+    expect(boundaries).toContain("## Terminal source ownership");
     expect(boundaries).not.toContain("Planned test ownership");
   });
 

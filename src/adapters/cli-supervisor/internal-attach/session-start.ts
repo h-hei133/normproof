@@ -9,6 +9,7 @@ import {
 import {
   acquireSessionLease,
   bindSessionLeaseChildProcess,
+  confirmSessionLeaseOwnership,
   isProcessDefinitelyAbsent,
   markSessionLeaseChildProcessPossible,
   releaseSessionLease,
@@ -82,6 +83,28 @@ async function finishFailedStart(
   };
 }
 
+async function retainFailedStart(
+  failure: FailedInternalAttach,
+  lease: SessionLeaseHandle
+): Promise<FailedInternalAttach> {
+  const ownership = await confirmSessionLeaseOwnership({
+    runRoot: lease.runRoot,
+    expected: {
+      leaseToken: lease.leaseToken,
+      runId: lease.record.runId,
+      sessionId: lease.record.sessionId
+    }
+  });
+  if (ownership.status === "ok") return failure;
+  return {
+    status: "failed",
+    owner: "supervisor_failure",
+    ownershipCleanupFailed: true,
+    reason: "ownership_cleanup_failed",
+    message: `${failure.reason}:${failure.message}; ownership_cleanup_failed:not_owner:${ownership.reason}`
+  };
+}
+
 function writeLine(options: AttachSupervisorOptions, line: string): void {
   options.io.output.write(line.endsWith("\n") ? line : `${line}\n`);
 }
@@ -136,6 +159,12 @@ function withSessionLease(
   });
   return {
     childProcessId: attached.childProcessId,
+    ...(attached.controlledProcessGroupId === undefined
+      ? {}
+      : { controlledProcessGroupId: attached.controlledProcessGroupId }),
+    ...(attached.controlledSessionId === undefined
+      ? {}
+      : { controlledSessionId: attached.controlledSessionId }),
     getSession: () => finalSession ?? attached.getSession(),
     getSettlement: () => finalSettlement ?? attached.getSettlement?.() ?? null,
     wait: async () => waitPromise,
@@ -151,6 +180,7 @@ export async function startInternalAttach(input: {
   manifestPath: string;
   profileResourceRoot?: string;
   agentCommand: string[];
+  terminal?: boolean;
   io: AttachSupervisorOptions["io"];
   attachSupervisorFn?: AttachSupervisorFn;
   onCommandResult?: AttachSupervisorOptions["onCommandResult"];
@@ -263,6 +293,7 @@ export async function startInternalAttach(input: {
 
   const options: AttachSupervisorOptions = {
     agentCommand: input.agentCommand,
+    ...(input.terminal === true ? { terminal: true } : {}),
     io: input.io,
     sessionId: acquired.lease.record.sessionId,
     processProjection: restored.projection,
@@ -328,7 +359,12 @@ export async function startInternalAttach(input: {
   try {
     const spawned = (input.attachSupervisorFn ?? attachSupervisor)(options);
     if (spawned.childProcessId !== undefined) {
-      const bound = await bindSessionLeaseChildProcess(acquired.lease, spawned.childProcessId);
+      const bound = await bindSessionLeaseChildProcess(
+        acquired.lease,
+        spawned.childProcessId,
+        spawned.controlledProcessGroupId,
+        spawned.controlledSessionId
+      );
       if (bound.status !== "updated") {
         spawned.dispose();
         const settled = await spawned.wait();
@@ -350,7 +386,7 @@ export async function startInternalAttach(input: {
     const attached = withSessionLease(spawned, acquired.lease, options);
     return { status: "ok", attached, taskInput: loaded.value };
   } catch (error) {
-    return finishFailedStart(
+    return retainFailedStart(
       {
         status: "failed",
         owner: "supervisor_failure",

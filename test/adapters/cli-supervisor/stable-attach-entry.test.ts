@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import {
   createSession,
   markAgentExited,
+  markChildFailed,
+  markOwnershipRetained,
   markOwnershipCleanupFailed
 } from "../../../src/adapters/cli-supervisor/session.js";
 import type {
@@ -78,6 +80,72 @@ function expectedStartupStatus(owner: InternalAttachFailureOwner): number {
 }
 
 describe("stable attach entry", () => {
+  it("rejects terminal attachment before spawn when the outer streams are not TTYs", async () => {
+    const streams = io();
+    let starts = 0;
+
+    expect(await runStableCommand({
+      argv: ["attach", "--terminal", "--manifest", "task.json", "--", "agent"],
+      cwd: "/workspace",
+      io: streams,
+      manifestExists: async () => true,
+      startAttach: async (options) => {
+        starts += 1;
+        return exitedAttach(options, 0);
+      }
+    })).toBe(ATTACH_EXIT_STATUS.preflightRejected);
+
+    expect(starts).toBe(0);
+    expect(streams.stderrText()).toContain("terminal_input_not_tty");
+  });
+
+  it("rejects terminal attachment before spawn when diagnostics are not attached to a TTY", async () => {
+    const streams = io();
+    Object.assign(streams.input, {
+      isTTY: true,
+      isRaw: false,
+      setRawMode: () => streams.input
+    });
+    Object.assign(streams.stdout, { isTTY: true, columns: 100, rows: 40 });
+    let starts = 0;
+
+    expect(await runStableCommand({
+      argv: ["attach", "--terminal", "--manifest", "task.json", "--", "agent"],
+      cwd: "/workspace",
+      io: streams,
+      manifestExists: async () => true,
+      startAttach: async (options) => {
+        starts += 1;
+        return exitedAttach(options, 0);
+      }
+    })).toBe(ATTACH_EXIT_STATUS.preflightRejected);
+
+    expect(starts).toBe(0);
+    expect(streams.stderrText()).toContain("terminal_error_not_tty");
+  });
+
+  it("passes explicit terminal ownership to the internal attachment", async () => {
+    const streams = io();
+    Object.assign(streams.input, {
+      isTTY: true,
+      isRaw: false,
+      setRawMode: () => streams.input
+    });
+    Object.assign(streams.stdout, { isTTY: true, columns: 100, rows: 40 });
+    Object.assign(streams.stderr, { isTTY: true });
+
+    expect(await runStableCommand({
+      argv: ["attach", "--terminal", "--manifest", "task.json", "--", "agent", "--terminal"],
+      cwd: "/workspace",
+      io: streams,
+      manifestExists: async () => true,
+      startAttach: async (options) => {
+        expect(options.terminal).toBe(true);
+        return exitedAttach(options, 0);
+      }
+    })).toBe(0);
+  });
+
   it("owns cancellation while manifest selection is still running", async () => {
     const streams = io();
     let requestSignal: ((signal: "SIGINT" | "SIGTERM" | "SIGHUP") => void) | undefined;
@@ -356,6 +424,25 @@ describe("stable attach entry", () => {
     expect(helpIo.stdoutText()).toContain("np attach");
     expect(helpIo.stderrText()).toBe("");
 
+    const attachHelpIo = io();
+    expect(await runStableCommand({
+      argv: ["attach", "--help"],
+      cwd: "/workspace",
+      io: attachHelpIo,
+      startAttach: async () => {
+        starts += 1;
+        throw new Error("unexpected attach");
+      }
+    })).toBe(0);
+    expect(attachHelpIo.stdoutText()).toContain(
+      "np attach --terminal --manifest path -- child-command child-arguments"
+    );
+    expect(attachHelpIo.stdoutText()).toContain("Linux");
+    expect(attachHelpIo.stdoutText()).toContain("stdin, stdout, and stderr must be TTY devices");
+    expect(attachHelpIo.stdoutText()).toContain("cannot be combined with --json");
+    expect(attachHelpIo.stdoutText()).toContain("all terminal input belongs to the child");
+    expect(attachHelpIo.stdoutText()).toContain("slash commands are not intercepted");
+
     const versionIo = io();
     const packageMetadata = JSON.parse(await readFile("package.json", "utf8")) as { version: string };
     expect(await runStableCommand({
@@ -592,6 +679,40 @@ describe("stable attach entry", () => {
       manifestExists: async () => true,
       startAttach: async (options) => exitedAttach(options, 0, "SIGTERM")
     })).toBe(143);
+  });
+
+  it("reports Supervisor failure when terminal cleanup fails after a child signal", async () => {
+    const streams = io();
+
+    expect(await runStableCommand({
+      argv: ["attach", "--manifest", "task.json", "--", "agent"],
+      cwd: "/workspace",
+      io: streams,
+      manifestExists: async () => true,
+      startAttach: async (options) => {
+        const failed = markOwnershipRetained(markChildFailed(createSession({
+          runId: "cleanup_failed_after_child_signal",
+          agentCommand: options.agentCommand,
+          workspaceRoot: "/workspace",
+          runRoot: "/workspace/.normproof/runs/cleanup_failed_after_child_signal"
+        }), {
+          error: "terminal_restoration_failed:restore denied",
+          exitCode: null,
+          signal: "SIGTERM",
+          settlementKind: "signal"
+        }));
+        return {
+          status: "ok",
+          attached: {
+            getSession: () => failed,
+            wait: async () => failed,
+            writeUserLine: async () => undefined,
+            dispose: () => undefined
+          },
+          taskInput: {} as Extract<StartInternalAttachResult, { status: "ok" }>["taskInput"]
+        };
+      }
+    })).toBe(ATTACH_EXIT_STATUS.supervisorFailure);
   });
 
   it("contains no reason-substring startup classification", async () => {

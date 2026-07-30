@@ -17,7 +17,8 @@ describe("pipe Agent session", () => {
         explicitPacketDelivery: true,
         signalRequests: true,
         stdout: true,
-        stderr: true
+        stderr: true,
+        resize: false
       }
     });
     session.sendSignal("SIGKILL");

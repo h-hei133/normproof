@@ -177,6 +177,10 @@ describe("unknown delivery child-input quarantine", () => {
           closeHandler = handler as (code: number | null, signal: NodeJS.Signals | null) => void;
         }
         return fakeChild;
+      },
+      off: (event: string, handler: (...args: unknown[]) => void) => {
+        if (event === "close" && closeHandler === handler) closeHandler = null;
+        return fakeChild;
       }
     };
 

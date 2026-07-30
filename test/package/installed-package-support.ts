@@ -12,7 +12,8 @@ export {
   npmCommand,
   parsePackRecord,
   repositoryRoot,
-  runCommand
+  runCommand,
+  verifyInstalledTerminal
 } from "./package-acceptance.js";
 
 export type { ExitStatus, PackFile, PackRecord } from "./package-acceptance.js";

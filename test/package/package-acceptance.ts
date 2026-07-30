@@ -19,6 +19,7 @@ import { finished } from "node:stream/promises";
 import { pathToFileURL } from "node:url";
 import { seedAdmittedPublicationCandidate } from "../adapters/cli-supervisor/proof-publication-process-fixture.js";
 import { PublicationProcess } from "../adapters/cli-supervisor/proof-publication-process-harness.js";
+import { spawn as spawnPty } from "@lydell/node-pty";
 
 export const repositoryRoot = process.cwd();
 export const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -34,6 +35,8 @@ export type PackRecord = Readonly<{
   files: readonly PackFile[];
   entryCount: number;
 }>;
+
+const ptyRuntimeVersion = "1.2.0-beta.14";
 
 const activeProcesses = new Set<InstalledProcess>();
 const publicationProcesses = new Set<PublicationProcess>();
@@ -116,7 +119,43 @@ export async function createAndInspectArchive(root: string, npmEnvironment: Node
   archivePath: string;
   extractedPackage: string;
   record: PackRecord;
+  runtimeArchivePaths: string[];
 }> {
+  const runtimeArchiveRoot = join(root, "pty runtime archives");
+  await mkdir(runtimeArchiveRoot);
+  const runtimePackages = [
+    {
+      name: "@lydell/node-pty",
+      root: join(repositoryRoot, "node_modules", "@lydell", "node-pty"),
+      requiredPath: "index.js"
+    },
+    {
+      name: `@lydell/node-pty-linux-${process.arch}`,
+      root: join(repositoryRoot, "node_modules", "@lydell", `node-pty-linux-${process.arch}`),
+      requiredPath: `prebuilds/linux-${process.arch}/pty.node`
+    }
+  ];
+  const runtimeArchivePaths: string[] = [];
+  for (const runtimePackage of runtimePackages) {
+    const metadata = JSON.parse(await readFile(join(runtimePackage.root, "package.json"), "utf8")) as {
+      name?: unknown;
+      version?: unknown;
+      scripts?: unknown;
+    };
+    assert.equal(metadata.name, runtimePackage.name);
+    assert.equal(metadata.version, ptyRuntimeVersion);
+    assert.equal(metadata.scripts, undefined);
+    const packed = await command(npmCommand, [
+      "pack",
+      runtimePackage.root,
+      "--json",
+      "--pack-destination",
+      runtimeArchiveRoot
+    ], { cwd: root, env: npmEnvironment });
+    const runtimeRecord = parsePackRecord(packed.stdout);
+    assert.equal(runtimeRecord.files.some(({ path }) => path === runtimePackage.requiredPath), true);
+    runtimeArchivePaths.push(join(runtimeArchiveRoot, runtimeRecord.filename));
+  }
   await command(npmCommand, ["run", "build"], { cwd: repositoryRoot, env: npmEnvironment });
   const archiveRoot = join(root, "archive");
   await mkdir(archiveRoot);
@@ -220,8 +259,10 @@ export async function createAndInspectArchive(root: string, npmEnvironment: Node
   assert.equal(metadata.private, true);
   assert.deepEqual(metadata.exports, {});
   assert.deepEqual(metadata.bin, { np: "./dist/adapters/cli-supervisor/np.js" });
-  assert.equal(metadata.dependencies, undefined);
-  return { archivePath, extractedPackage, record };
+  assert.deepEqual(metadata.dependencies, {
+    "@lydell/node-pty": "1.2.0-beta.14"
+  });
+  return { archivePath, extractedPackage, record, runtimeArchivePaths };
 }
 
 export class InstalledProcess {
@@ -427,7 +468,8 @@ async function writeManifest(input: {
 export async function installArchive(
   root: string,
   archivePath: string,
-  npmEnvironment: NodeJS.ProcessEnv
+  npmEnvironment: NodeJS.ProcessEnv,
+  runtimeArchivePaths: string[]
 ): Promise<{ bin: string; consumerRoot: string; packageRoot: string }> {
   const consumerRoot = join(root, "consumer install 雪");
   await mkdir(consumerRoot);
@@ -442,6 +484,7 @@ export async function installArchive(
     "--no-fund",
     "--package-lock=false",
     "--offline",
+    ...runtimeArchivePaths,
     archivePath
   ], { cwd: consumerRoot, env: npmEnvironment });
   const packageRoot = join(consumerRoot, "node_modules", "normproof");
@@ -450,7 +493,17 @@ export async function installArchive(
   const metadata = JSON.parse(await readFile(join(packageRoot, "package.json"), "utf8")) as {
     dependencies?: unknown;
   };
-  assert.equal(metadata.dependencies, undefined);
+  assert.deepEqual(metadata.dependencies, {
+    "@lydell/node-pty": "1.2.0-beta.14"
+  });
+  await access(join(consumerRoot, "node_modules", "@lydell", "node-pty", "index.js"));
+  await access(join(
+    consumerRoot,
+    "node_modules",
+    "@lydell",
+    `node-pty-linux-${process.arch}`,
+    "package.json"
+  ));
   for (const dependency of ["tsx", "vitest", "typescript", "@types/node"]) {
     await assert.rejects(access(join(consumerRoot, "node_modules", dependency)));
   }
@@ -659,6 +712,89 @@ async function verifyInstalledCommands(input: {
   return scenarios;
 }
 
+export async function verifyInstalledTerminal(input: {
+  root: string;
+  bin: string;
+  environment: NodeJS.ProcessEnv;
+}): Promise<string[]> {
+  const workspace = join(input.root, "installed terminal 雪");
+  await mkdir(workspace);
+  const taskId = "installed_native_terminal";
+  const manifestPath = await writeManifest({ workspace, taskId });
+  const expectedArgs = ["", "two words", "雪", "--child-option"];
+  const program = [
+    "process.stdin.setRawMode(true);",
+    "process.stdout.write('STATE:' + JSON.stringify({",
+    "  stdin: process.stdin.isTTY, stdout: process.stdout.isTTY, stderr: process.stderr.isTTY,",
+    "  argv: process.argv.slice(1), cwd: process.cwd(),",
+    "  columns: process.stdout.columns, rows: process.stdout.rows",
+    "}) + '\\r\\n');",
+    "process.on('SIGWINCH', () => process.stdout.write(`RESIZE:${process.stdout.columns}x${process.stdout.rows}\\r\\n`));",
+    "process.stdin.once('data', data => {",
+    "  process.stdout.write(`RAW:${data.toString('hex')}\\r\\n`);",
+    "  process.exit(19);",
+    "});"
+  ].join("");
+  const terminal = spawnPty(input.bin, [
+    "attach", "--terminal", "--manifest", manifestPath, "--",
+    process.execPath, "-e", program, ...expectedArgs
+  ], {
+    cwd: workspace,
+    env: { ...input.environment },
+    cols: 92,
+    rows: 32,
+    encoding: null
+  });
+  let output = "";
+  terminal.onData((data) => {
+    output += Buffer.isBuffer(data) ? data.toString("utf8") : data;
+  });
+  const exit = new Promise<{ exitCode: number; signal?: number }>((resolveExit) => {
+    terminal.onExit(resolveExit);
+  });
+  const waitFor = async (expected: string): Promise<void> => {
+    const deadline = Date.now() + installedProcessDeadlineMs;
+    while (!output.includes(expected)) {
+      if (Date.now() >= deadline) {
+        throw new Error(`installed terminal did not emit ${expected}; output=${output}`);
+      }
+      await new Promise((resolvePromise) => setImmediate(resolvePromise));
+    }
+  };
+  try {
+    await waitFor("STATE:");
+    const stateLine = output.split(/\r?\n/).find((line) => line.startsWith("STATE:"));
+    assert.ok(stateLine);
+    assert.deepEqual(JSON.parse(stateLine.slice("STATE:".length)), {
+      stdin: true,
+      stdout: true,
+      stderr: true,
+      argv: expectedArgs,
+      cwd: workspace,
+      columns: 92,
+      rows: 32
+    });
+    terminal.resize(104, 43);
+    await waitFor("RESIZE:104x43");
+    const raw = "雪/np exit\u001b[A";
+    terminal.write(raw);
+    const settled = await Promise.race([
+      exit,
+      new Promise<never>((_resolve, reject) => setTimeout(
+        () => reject(new Error(`installed terminal did not exit; output=${output}`)),
+        installedProcessDeadlineMs
+      ))
+    ]);
+    assert.deepEqual(settled, { exitCode: 19, signal: 0 });
+    assert.match(output, new RegExp(`RAW:${Buffer.from(raw).toString("hex")}`));
+    assert.equal(await leaseExists(workspace, taskId), false);
+  } catch (error) {
+    try { terminal.kill("SIGKILL"); } catch { /* already settled */ }
+    throw error;
+  }
+  return ["native_terminal"];
+}
+
 export async function leaseExists(workspace: string, taskId: string): Promise<boolean> {
   try {
     await access(join(workspace, ".normproof", "runs", taskId, "session-lease.json"));
@@ -835,6 +971,11 @@ async function cleanup(): Promise<void> {
 
 async function main(): Promise<void> {
   assert.equal(process.platform, "linux", "installed package acceptance currently requires Linux");
+  assert.equal(
+    process.arch === "x64" || process.arch === "arm64",
+    true,
+    "installed terminal acceptance requires Linux x64 or arm64"
+  );
   const beforeStatus = await gitStatus();
   const root = await mkdtemp(join(tmpdir(), "normproof-package-acceptance-"));
   const npmEnvironment = {
@@ -854,7 +995,12 @@ async function main(): Promise<void> {
     const archive = await createAndInspectArchive(root, npmEnvironment);
     archiveEntries = archive.record.entryCount;
     if (!process.argv.includes("--archive-only")) {
-      const installation = await installArchive(root, archive.archivePath, npmEnvironment);
+      const installation = await installArchive(
+        root,
+        archive.archivePath,
+        npmEnvironment,
+        archive.runtimeArchivePaths
+      );
       await verifyForbiddenImports(installation.consumerRoot);
       scenarios.push("forbidden_imports");
       if (!process.argv.includes("--imports-only")) {
@@ -862,6 +1008,11 @@ async function main(): Promise<void> {
           root,
           bin: installation.bin,
           packageRoot: installation.packageRoot,
+          environment: installedEnvironment
+        }));
+        scenarios = scenarios.concat(await verifyInstalledTerminal({
+          root,
+          bin: installation.bin,
           environment: installedEnvironment
         }));
         scenarios = scenarios.concat(await verifyInstalledPublication({

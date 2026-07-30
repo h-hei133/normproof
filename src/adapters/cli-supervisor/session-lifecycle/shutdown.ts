@@ -1,11 +1,17 @@
-import { inspectProcessPresence, isProcessDefinitelyAbsent } from "./lease.js";
+import {
+  inspectProcessPresence,
+  isProcessDefinitelyAbsent,
+  type ProcessPresenceInspection
+} from "./lease.js";
 import {
   confirmedProcessAbsence,
   processInspectionFailed,
+  recordSettlementCleanup,
   settlementFromShutdownOutcome,
   unconfirmedTermination,
   type SessionSettlement
 } from "./agent-session/settlement.js";
+import type { AgentSessionCleanup } from "./agent-session/session.js";
 
 export type ShutdownReason = "exit" | "input_close" | "dispose" | "SIGINT" | "SIGTERM" | "SIGHUP";
 
@@ -49,6 +55,8 @@ export function createShutdownController(input: {
   closeInput: () => void;
   sendSignal: (signal: "SIGTERM" | "SIGKILL") => boolean;
   isChildDefinitelyAbsent: () => boolean;
+  inspectChildPresence?: () => ProcessPresenceInspection;
+  exitObservationConfirmsAbsence?: boolean;
   settleControlOperation?: () => Promise<boolean>;
   onOutcome: (outcome: ShutdownOutcome, settlement: SessionSettlement) => void;
   graceMs?: number;
@@ -64,7 +72,9 @@ export function createShutdownController(input: {
   let forced = false;
   let inputClosed = false;
   let childError: string | null = null;
-  let childExitObserved = false;
+  let observedExitCode: number | null = null;
+  let observedExitSignal: NodeJS.Signals | null = null;
+  let trustedExitObserved = false;
   let publicationSettlementExpected = false;
   let finishPromise: Promise<void> | null = null;
   let resolveOutcome!: (value: ShutdownOutcome) => void;
@@ -81,10 +91,16 @@ export function createShutdownController(input: {
     if (outcome !== null) return;
     outcome = next;
     clearTimers();
-    input.onOutcome(
-      next,
-      settlementFromShutdownOutcome(next, input.isChildDefinitelyAbsent())
-    );
+    const presence = trustedExitObserved && input.exitObservationConfirmsAbsence !== false
+      ? { status: "absent" as const }
+      : input.inspectChildPresence?.() ?? (
+          input.isChildDefinitelyAbsent()
+            ? { status: "absent" as const }
+            : { status: "present" as const }
+        );
+    input.onOutcome(next, presence.status === "inspection_failed"
+      ? processInspectionFailed()
+      : settlementFromShutdownOutcome(next, presence.status === "absent"));
     resolveOutcome(next);
   };
 
@@ -158,14 +174,26 @@ export function createShutdownController(input: {
             error: "operation_settlement_unconfirmed"
           });
         } else {
-          finishConfirmed("normal", null, null);
+          if (observedExitSignal !== null) {
+            finishConfirmed("signal", null, observedExitSignal);
+          } else {
+            finishConfirmed("normal", observedExitCode, null);
+          }
         }
         return outcomePromise;
       }
-      if (childExitObserved) return outcomePromise;
       if ((await waitForOutcome(graceMs)) !== null) return outcomePromise;
+      if (input.isChildDefinitelyAbsent()) {
+        if (observedExitSignal !== null) finishConfirmed("signal", null, observedExitSignal);
+        else finishConfirmed("normal", observedExitCode, null);
+        return outcomePromise;
+      }
       sendSignal("SIGTERM");
       if ((await waitForOutcome(terminateMs)) !== null) return outcomePromise;
+      if (input.isChildDefinitelyAbsent()) {
+        finishConfirmed("signal", null, "SIGTERM");
+        return outcomePromise;
+      }
       forced = true;
       const forceSignalSent = sendSignal("SIGKILL");
       if ((await waitForOutcome(forceMs)) === null) {
@@ -195,9 +223,18 @@ export function createShutdownController(input: {
   return {
     request,
     notifyChildExit: (code, signal) => {
-      childExitObserved = true;
       // Publication owns the exit observation; do not settle the Supervisor session.
       if (publicationSettlementExpected) return;
+      trustedExitObserved = true;
+      observedExitCode = code;
+      observedExitSignal = signal;
+      if (
+        input.exitObservationConfirmsAbsence === false
+        && !input.isChildDefinitelyAbsent()
+      ) {
+        void request("dispose");
+        return;
+      }
       if (forced) finishConfirmed("forced", null, "SIGKILL");
       else if (signal !== null) finishConfirmed("signal", null, signal);
       else finishConfirmed("normal", code, null);
@@ -244,6 +281,9 @@ export async function settleDirectChildForPublication(input: {
   childProcessId?: number;
   closeInput: () => void;
   sendSignal: (signal: "SIGTERM" | "SIGKILL") => boolean;
+  inspectPresence?: () => ProcessPresenceInspection;
+  exitObservationConfirmsAbsence?: boolean;
+  cleanup?: () => AgentSessionCleanup;
   /**
    * Wait for any *prior* controlled work to finish.
    * Must not await the current /np publish or /np recover publication control
@@ -255,26 +295,40 @@ export async function settleDirectChildForPublication(input: {
     notify: (code: number | null, signal: NodeJS.Signals | null) => void
   ) => () => void;
 }): Promise<DirectChildSettlement> {
+  const inspectPresence = input.inspectPresence ?? (() => input.childProcessId === undefined
+    ? { status: "absent" as const }
+    : inspectProcessPresence(input.childProcessId));
+  const finishCleanup = (settlement: SessionSettlement): SessionSettlement => {
+    try {
+      const cleanup = input.cleanup?.() ?? { status: "confirmed" as const };
+      return cleanup.status === "failed"
+        ? recordSettlementCleanup(settlement, "failed")
+        : settlement;
+    } catch {
+      return recordSettlementCleanup(settlement, "failed");
+    }
+  };
   // Positive absence short-circuits before any control wait.
-  if (input.childProcessId === undefined) return confirmedProcessAbsence();
-  const initialPresence = inspectProcessPresence(input.childProcessId);
-  if (initialPresence.status === "absent") return confirmedProcessAbsence();
-  if (initialPresence.status === "inspection_failed") return processInspectionFailed();
+  const initialPresence = inspectPresence();
+  if (initialPresence.status === "absent") return finishCleanup(confirmedProcessAbsence());
+  if (initialPresence.status === "inspection_failed") return finishCleanup(processInspectionFailed());
 
   if (input.settleControlOperation !== undefined) {
     const operationSettled = await input.settleControlOperation();
-    if (!operationSettled) return unconfirmedTermination();
+    if (!operationSettled) return finishCleanup(unconfirmedTermination());
   }
   // Re-check after control settlement in case the child exited meanwhile.
-  const presenceAfterControl = inspectProcessPresence(input.childProcessId);
-  if (presenceAfterControl.status === "absent") return confirmedProcessAbsence();
-  if (presenceAfterControl.status === "inspection_failed") return processInspectionFailed();
+  const presenceAfterControl = inspectPresence();
+  if (presenceAfterControl.status === "absent") return finishCleanup(confirmedProcessAbsence());
+  if (presenceAfterControl.status === "inspection_failed") return finishCleanup(processInspectionFailed());
 
   let outcome: ShutdownOutcome | null = null;
   const controller = createShutdownController({
     closeInput: input.closeInput,
     sendSignal: input.sendSignal,
-    isChildDefinitelyAbsent: () => isProcessDefinitelyAbsent(input.childProcessId!),
+    isChildDefinitelyAbsent: () => inspectPresence().status === "absent",
+    inspectChildPresence: inspectPresence,
+    exitObservationConfirmsAbsence: input.exitObservationConfirmsAbsence,
     onOutcome: (next) => {
       outcome = next;
     }
@@ -290,14 +344,14 @@ export async function settleDirectChildForPublication(input: {
       || finalOutcome.kind === "operation_settlement_unconfirmed"
       || finalOutcome.kind === "failed"
     ) {
-      return unconfirmedTermination();
+      return finishCleanup(unconfirmedTermination());
     }
-    const finalPresence = inspectProcessPresence(input.childProcessId);
-    if (finalPresence.status === "inspection_failed") return processInspectionFailed();
+    const finalPresence = inspectPresence();
+    if (finalPresence.status === "inspection_failed") return finishCleanup(processInspectionFailed());
     const processAbsent = finalPresence.status === "absent";
-    return settlementFromShutdownOutcome(finalOutcome, processAbsent);
+    return finishCleanup(settlementFromShutdownOutcome(finalOutcome, processAbsent));
   } catch {
-    return unconfirmedTermination();
+    return finishCleanup(unconfirmedTermination());
   } finally {
     detach?.();
     controller.dispose();

@@ -1,4 +1,5 @@
 import { hostname } from "node:os";
+import { spawn } from "node:child_process";
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -130,6 +131,83 @@ describe("supervisor session lease", () => {
       childProcessId: process.pid
     });
     await releaseSessionLease(acquired.lease);
+  });
+
+  it("binds and validates a controlled process group with the child identity", async () => {
+    const root = await runRoot();
+    const acquired = await acquireSessionLease({ runRoot: root, runId: "run_terminal_lease" });
+    expect(acquired.status).toBe("ok");
+    if (acquired.status !== "ok") return;
+
+    expect(await bindSessionLeaseChildProcess(acquired.lease, 4101, 4101)).toMatchObject({
+      status: "updated"
+    });
+    expect(JSON.parse(await readFile(acquired.lease.path, "utf8"))).toMatchObject({
+      childProcessMayExist: true,
+      childProcessId: 4101,
+      controlledProcessGroupId: 4101
+    });
+  });
+
+  it("does not recover an abandoned lease while its controlled process group may remain", async () => {
+    const root = await runRoot();
+    const acquired = await acquireSessionLease({ runRoot: root, runId: "run_terminal_recovery" });
+    expect(acquired.status).toBe("ok");
+    if (acquired.status !== "ok") return;
+    await writeFile(
+      acquired.lease.path,
+      `${JSON.stringify({
+        ...acquired.lease.record,
+        processId: 2_147_483_647,
+        childProcessMayExist: true,
+        childProcessId: 2_147_483_646,
+        controlledProcessGroupId: 4102
+      }, null, 2)}\n`
+    );
+    vi.spyOn(process, "kill").mockImplementation((processId) => {
+      if (processId === -4102) return true;
+      throw Object.assign(new Error("missing"), { code: "ESRCH" });
+    });
+
+    expect(await acquireSessionLease({ runRoot: root, runId: "run_terminal_recovery" }))
+      .toMatchObject({ status: "failed", reason: "run_in_use" });
+    expect(process.kill).toHaveBeenCalledWith(-4102, 0);
+  });
+
+  it("does not recover an abandoned lease while its controlled Linux session remains", async () => {
+    const root = await runRoot();
+    const acquired = await acquireSessionLease({ runRoot: root, runId: "run_terminal_session" });
+    expect(acquired.status).toBe("ok");
+    if (acquired.status !== "ok") return;
+    const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+      detached: true,
+      stdio: "ignore"
+    });
+    await new Promise<void>((resolve, reject) => {
+      child.once("spawn", resolve);
+      child.once("error", reject);
+    });
+    const controlledSessionId = child.pid;
+    expect(controlledSessionId).toBeTypeOf("number");
+
+    try {
+      await writeFile(
+        acquired.lease.path,
+        `${JSON.stringify({
+          ...acquired.lease.record,
+          processId: 2_147_483_647,
+          childProcessMayExist: true,
+          childProcessId: 2_147_483_646,
+          controlledProcessGroupId: 2_147_483_645,
+          controlledSessionId
+        }, null, 2)}\n`
+      );
+
+      expect(await acquireSessionLease({ runRoot: root, runId: "run_terminal_session" }))
+        .toMatchObject({ status: "failed", reason: "run_in_use" });
+    } finally {
+      try { process.kill(-controlledSessionId!, "SIGKILL"); } catch { /* already absent */ }
+    }
   });
 
   it("requires both an abandoned owner and child to be definitely absent", async () => {

@@ -29,10 +29,22 @@ import {
 } from "./session-lifecycle/operation-settlement.js";
 import {
   createPipeAgentSession,
-  type PipeAgentSession
 } from "./session-lifecycle/agent-session/pipe.js";
+import type {
+  AgentSession,
+  AgentSessionCleanup
+} from "./session-lifecycle/agent-session/session.js";
+import { createLinuxTerminalAgentSession } from "./session-lifecycle/agent-session/terminal.js";
+import {
+  createOuterTerminalLifecycle,
+  inspectOuterTerminal,
+  TerminalActivationError,
+  type TerminalRestoration
+} from "./session-lifecycle/agent-session/outer-terminal.js";
 import {
   confirmedProcessAbsence,
+  recordSettlementCleanup,
+  unconfirmedTermination,
   type SessionSettlement
 } from "./session-lifecycle/agent-session/settlement.js";
 import { buildVerificationAliases } from "./verification-control/aliases.js";
@@ -70,10 +82,13 @@ export type { VerificationConfig } from "./control-actions.js";
 
 export type AttachSupervisorOptions = {
   agentCommand: string[];
+  terminal?: boolean;
   io: SupervisorIo;
   sessionId?: string;
   runId?: string;
   spawnAgent?: SpawnAgentFn;
+  /** Internal deterministic seam for Linux PTY startup and cleanup failure coverage. */
+  terminalSessionFactory?: typeof createLinuxTerminalAgentSession;
   /** Workspace used for git revision and observation capture. */
   workspaceRoot?: string;
   /** Optional explicit run root; defaults to workspaceRoot/.normproof/runs/<runId>. */
@@ -113,6 +128,8 @@ export type AttachSupervisorOptions = {
 
 export type AttachedSupervisor = {
   childProcessId?: number;
+  controlledProcessGroupId?: number;
+  controlledSessionId?: number;
   getSession: () => SupervisorSession;
   /** Internal confirmed lifecycle fact; absent only on legacy test doubles. */
   getSettlement?: () => SessionSettlement | null;
@@ -206,7 +223,9 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   const runNormContext = options.runNormContext;
   const profileResourceRoot = options.profileResourceRoot;
 
-  let agentSession: PipeAgentSession | null = null;
+  let agentSession: AgentSession | null = null;
+  let terminalRestoration: TerminalRestoration | null = null;
+  let outerTerminal: ReturnType<typeof createOuterTerminalLifecycle> | null = null;
   let inputClosed = false;
   let settled = false;
   let disposed = false;
@@ -279,19 +298,10 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     };
   }
 
-  if (options.suppressChildSpawn) {
-    session = markAttached(session);
-    writeLine(options.io.output, "normproof supervisor control-only (no child spawn)");
-  } else try {
-    const child = spawnAgent(command, args, {
-      stdio: ["pipe", "pipe", "pipe"],
-      ...(options.workspaceRoot !== undefined ? { cwd: options.workspaceRoot } : {})
-    });
-    agentSession = createPipeAgentSession(child);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+  if (options.terminal === true && options.suppressChildSpawn === true) {
+    const message = "terminal attachment requires a spawned child";
     session = markLaunchFailed(session, message);
-    writeLine(errorOutput, `normproof supervisor launch failed: ${message}`);
+    writeLine(errorOutput, `normproof supervisor configuration failed: ${message}`);
     settle(session);
     return {
       childProcessId: undefined,
@@ -303,14 +313,70 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     };
   }
 
+  if (options.suppressChildSpawn) {
+    session = markAttached(session);
+    writeLine(options.io.output, "normproof supervisor control-only (no child spawn)");
+  } else try {
+    if (options.terminal === true) {
+      const terminalOutput = options.io.childOutput ?? options.io.output;
+      const initialDimensions = inspectOuterTerminal(options.io.input, terminalOutput);
+      agentSession = (options.terminalSessionFactory ?? createLinuxTerminalAgentSession)({
+        command,
+        args,
+        ...(options.workspaceRoot === undefined ? {} : { cwd: options.workspaceRoot }),
+        env: process.env,
+        columns: initialDimensions.columns,
+        rows: initialDimensions.rows
+      });
+    } else {
+      const child = spawnAgent(command, args, {
+        stdio: ["pipe", "pipe", "pipe"],
+        ...(options.workspaceRoot !== undefined ? { cwd: options.workspaceRoot } : {})
+      });
+      agentSession = createPipeAgentSession(child);
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    session = markLaunchFailed(session, message);
+    writeLine(errorOutput, `normproof supervisor launch failed: ${message}`);
+    settle(session);
+    const launchSettlement = options.terminal === true
+      ? unconfirmedTermination(true)
+      : confirmedProcessAbsence();
+    return {
+      childProcessId: undefined,
+      getSession: () => session,
+      getSettlement: () => launchSettlement,
+      wait: async () => session,
+      writeUserLine: async () => undefined,
+      dispose: () => undefined
+    };
+  }
+
   if (!options.suppressChildSpawn) session = markAttached(session);
   const childProcessId = agentSession?.childProcessId;
+  const controlledProcessGroupId = agentSession?.controlledProcessGroupId;
+  const controlledSessionId = agentSession?.controlledSessionId;
 
   // Lifecycle-long stdin error observer (removed only after final settlement cleanup).
-  agentSession?.input.on("error", onChildStdinError);
+  agentSession?.input?.on("error", onChildStdinError);
 
   let removeSignalHandlers = (): void => undefined;
   let removeChildOutputForwarders = (): void => undefined;
+  let removeAgentLifecycleObservers = (): void => undefined;
+  let sessionResourceCleanup: AgentSessionCleanup | null = null;
+  const cleanupSessionResources = (): AgentSessionCleanup => {
+    if (sessionResourceCleanup !== null) return sessionResourceCleanup;
+    removeChildOutputForwarders();
+    removeStdinLifecycleObserver();
+    removeAgentLifecycleObservers();
+    terminalRestoration ??= outerTerminal?.dispose() ?? null;
+    const sessionCleanup = agentSession?.cleanup() ?? { status: "confirmed" as const };
+    sessionResourceCleanup = terminalRestoration?.status === "failed"
+      ? { status: "failed", error: `terminal_restoration_failed:${terminalRestoration.error}` }
+      : sessionCleanup;
+    return sessionResourceCleanup;
+  };
   const shutdown = createShutdownController({
     closeInput: () => {
       childSettlement.abort();
@@ -319,14 +385,35 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     sendSignal: (signal) => agentSession?.sendSignal(signal) ?? false,
     isChildDefinitelyAbsent: () =>
       agentSession?.processDefinitelyAbsent() ?? true,
+    inspectChildPresence: () =>
+      agentSession?.inspectControlledProcesses() ?? { status: "absent" },
+    exitObservationConfirmsAbsence: agentSession?.transport.kind === "pipe",
     settleControlOperation: settleActiveControlOperation,
     onOutcome: (outcome, settlement) => {
-      finalSettlement = settlement;
       inputClosed = true;
       removeSignalHandlers();
-      removeChildOutputForwarders();
-      removeStdinLifecycleObserver();
-      if (settlement.status === "unconfirmed") {
+      const sessionCleanup = cleanupSessionResources();
+      const cleanupError = sessionCleanup.status === "failed"
+        ? sessionCleanup.error.startsWith("terminal_restoration_failed:")
+          ? sessionCleanup.error
+          : `session_cleanup_failed:${sessionCleanup.error}`
+        : null;
+      finalSettlement = cleanupError !== null
+        ? recordSettlementCleanup(settlement, "failed")
+        : settlement;
+      if (cleanupError !== null) {
+        const settlementKind = outcome.kind === "failed"
+          ? outcome.settlementKind
+          : outcome.kind === "signal" || outcome.kind === "forced"
+            ? outcome.kind
+            : "normal";
+        session = markChildFailed(session, {
+          error: cleanupError,
+          exitCode: "exitCode" in outcome ? outcome.exitCode : null,
+          signal: "signal" in outcome ? outcome.signal : null,
+          settlementKind
+        });
+      } else if (finalSettlement.status === "unconfirmed") {
         if (outcome.kind === "operation_settlement_unconfirmed") {
           session = markOperationSettlementUnconfirmed(session);
         } else {
@@ -364,21 +451,60 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   }
 
   if (agentSession !== null) {
-    const removeStdoutForwarder = forwardChildOutput(
-      agentSession.output,
-      options.io.childOutput ?? options.io.output
-    );
-    const removeStderrForwarder = forwardChildOutput(
-      agentSession.errorOutput,
-      options.io.childErrorOutput ?? errorOutput
-    );
-    removeChildOutputForwarders = () => {
-      removeStdoutForwarder();
-      removeStderrForwarder();
-    };
+    if (agentSession.output !== null && agentSession.errorOutput !== null) {
+      const removeStdoutForwarder = forwardChildOutput(
+        agentSession.output,
+        options.io.childOutput ?? options.io.output
+      );
+      const removeStderrForwarder = forwardChildOutput(
+        agentSession.errorOutput,
+        options.io.childErrorOutput ?? errorOutput
+      );
+      removeChildOutputForwarders = () => {
+        removeStdoutForwarder();
+        removeStderrForwarder();
+      };
+    } else {
+      const destination = options.io.childOutput ?? options.io.output;
+      let outputFailed = false;
+      let outputPaused = false;
+      const onOutputFailure = (error: Error): void => {
+        if (outputFailed) return;
+        outputFailed = true;
+        shutdown.notifyChildFailure(`terminal_output_forwarding_failed:${error.message}`);
+        inputClosed = true;
+        void shutdown.request("dispose");
+      };
+      const removeDataForwarder = agentSession.onData((data) => {
+        try {
+          if (!destination.write(data) && !outputPaused) {
+            outputPaused = true;
+            agentSession?.pauseOutput();
+          }
+        } catch (error) {
+          onOutputFailure(error instanceof Error ? error : new Error(String(error)));
+        }
+      });
+      const onDrain = (): void => {
+        if (!outputPaused) return;
+        outputPaused = false;
+        try {
+          agentSession?.resumeOutput();
+        } catch (error) {
+          onOutputFailure(error instanceof Error ? error : new Error(String(error)));
+        }
+      };
+      destination.on("error", onOutputFailure);
+      destination.on("drain", onDrain);
+      removeChildOutputForwarders = () => {
+        removeDataForwarder();
+        destination.off("error", onOutputFailure);
+        destination.off("drain", onDrain);
+      };
+    }
   }
 
-  agentSession?.onFailure((error) => {
+  const removeFailureObserver = agentSession?.onFailure((error) => {
     childSettlement.abort();
     writeLine(errorOutput, `normproof supervisor agent error: ${error.message}`);
     if (childProcessId === undefined) {
@@ -395,9 +521,9 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
       void shutdown.request("dispose");
       rl?.close();
     }
-  });
+  }) ?? (() => undefined);
 
-  agentSession?.onExit((code, signal) => {
+  const removeExitObserver = agentSession?.onExit((code, signal) => {
     childSettlement.abort();
     // When publication settlement is expected, do not close the control input
     // interface or end the attached session — only notify the shutdown controller
@@ -406,7 +532,11 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
       inputClosed = true;
     }
     shutdown.notifyChildExit(code, signal);
-  });
+  }) ?? (() => undefined);
+  removeAgentLifecycleObservers = () => {
+    removeFailureObserver();
+    removeExitObserver();
+  };
 
   const processUserLine = async (line: string): Promise<void> => {
     if (inputClosed || settled) return;
@@ -527,6 +657,10 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
               agentSession?.closeInput();
             },
             sendSignal: (signal) => agentSession?.sendSignal(signal) ?? false,
+            inspectPresence: () =>
+              agentSession?.inspectControlledProcesses() ?? { status: "absent" },
+            exitObservationConfirmsAbsence: agentSession?.transport.kind === "pipe",
+            cleanup: cleanupSessionResources,
             // Do not await settleActiveControlOperation here: the current
             // publish/recover control owns activeControlOperation and would
             // self-deadlock until the control settlement timeout. processUserLine
@@ -584,27 +718,60 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     return task;
   };
 
-  rl = createInterface({
-    input: options.io.input,
-    crlfDelay: Infinity
-  });
+  if (agentSession?.transport.inputOwnership === "terminal_bytes") {
+    try {
+      outerTerminal = createOuterTerminalLifecycle({
+        input: options.io.input,
+        output: options.io.childOutput ?? options.io.output,
+        writeInput: (data) => agentSession?.writeInput(data),
+        resize: (columns, rows) => agentSession?.resize(columns, rows),
+        onFailure: (error) => {
+          shutdown.notifyChildFailure(`terminal_forwarding_failed:${error.message}`);
+          inputClosed = true;
+          void shutdown.request("dispose");
+        }
+      });
+    } catch (error) {
+      if (error instanceof TerminalActivationError) {
+        terminalRestoration = error.restoration;
+      }
+      shutdown.notifyChildFailure(
+        `terminal_activation_failed:${error instanceof Error ? error.message : String(error)}`
+      );
+      inputClosed = true;
+      void shutdown.request("dispose");
+    }
+  } else {
+    rl = createInterface({
+      input: options.io.input,
+      crlfDelay: Infinity
+    });
 
-  rl.on("line", (line) => {
-    void enqueueLine(`${line}\n`);
-  });
+    rl.on("line", (line) => {
+      void enqueueLine(`${line}\n`);
+    });
 
-  rl.on("close", () => {
-    if (settled) return;
-    inputClosed = true;
-    void shutdown.request("input_close");
-  });
+    rl.on("close", () => {
+      if (settled) return;
+      inputClosed = true;
+      void shutdown.request("input_close");
+    });
+  }
 
   return {
     childProcessId,
+    ...(controlledProcessGroupId === undefined ? {} : { controlledProcessGroupId }),
+    ...(controlledSessionId === undefined ? {} : { controlledSessionId }),
     getSession: () => session,
     getSettlement: () => finalSettlement,
     wait: async () => waitPromise,
     writeUserLine: async (line: string) => {
+      if (agentSession?.transport.inputOwnership === "terminal_bytes") {
+        if (!inputClosed && !settled && agentSession.inputAvailable()) {
+          agentSession.writeInput(line);
+        }
+        return;
+      }
       await enqueueLine(line.endsWith("\n") ? line : `${line}\n`);
     },
     dispose: () => {

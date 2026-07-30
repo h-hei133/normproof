@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { spawn as spawnPty, type IPty } from "@lydell/node-pty";
 import { seedAdmittedPublicationCandidate } from "./proof-publication-process-fixture.js";
 import { PublicationProcess } from "./proof-publication-process-harness.js";
 
@@ -16,6 +17,7 @@ const TSX_IMPORT = import.meta.resolve("tsx");
 const roots: string[] = [];
 const children = new Set<ChildProcessWithoutNullStreams>();
 const publicationProcesses = new Set<PublicationProcess>();
+const terminalProcesses = new Set<IPty>();
 const DEADLINE_MS = 30_000;
 const REAP_GRACE_MS = 5_000;
 const childClose = new WeakMap<
@@ -64,6 +66,10 @@ afterEach(async () => {
     await worker.dispose();
   }));
   await Promise.all([...children].map(reapStableProcess));
+  for (const terminal of terminalProcesses) {
+    terminalProcesses.delete(terminal);
+    try { terminal.kill("SIGKILL"); } catch { /* already settled */ }
+  }
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
@@ -156,6 +162,32 @@ function start(cwd: string, argv: string[]): {
   };
 }
 
+function startTerminal(cwd: string, argv: string[], columns: number, rows: number): {
+  terminal: IPty;
+  output: () => string;
+  wait: () => Promise<{ exitCode: number; signal?: number }>;
+} {
+  const environment = { ...process.env };
+  delete environment.NODE_OPTIONS;
+  const terminal = spawnPty(
+    process.execPath,
+    ["--import", TSX_IMPORT, ENTRY, ...argv],
+    { cwd, env: environment, cols: columns, rows, encoding: null }
+  );
+  terminalProcesses.add(terminal);
+  let output = "";
+  terminal.onData((data) => {
+    output += Buffer.isBuffer(data) ? data.toString("utf8") : data;
+  });
+  const exit = new Promise<{ exitCode: number; signal?: number }>((resolveExit) => {
+    terminal.onExit((event) => {
+      terminalProcesses.delete(terminal);
+      resolveExit(event);
+    });
+  });
+  return { terminal, output: () => output, wait: () => exit };
+}
+
 async function waitForText(value: () => string, expected: string): Promise<void> {
   const started = Date.now();
   while (!value().includes(expected)) {
@@ -171,6 +203,61 @@ function jsonRecords(text: string): Array<Record<string, unknown>> {
 }
 
 describe("stable attach source process", () => {
+  it("provides native terminal interaction through the public source command", async () => {
+    const { workspace, manifestPath } = await fixture({ taskId: "stable_native_terminal" });
+    const expectedArgs = ["", "two words", "雪", "--child-option"];
+    const program = [
+      "process.stdin.setRawMode(true);",
+      "const report = () => process.stdout.write('STATE:' + JSON.stringify({",
+      "  stdin: process.stdin.isTTY, stdout: process.stdout.isTTY, stderr: process.stderr.isTTY,",
+      "  argv: process.argv.slice(1), cwd: process.cwd(), marker: process.env.NORMPROOF_TERMINAL_MARKER,",
+      "  columns: process.stdout.columns, rows: process.stdout.rows",
+      "}) + '\\r\\n');",
+      "report();",
+      "process.on('SIGWINCH', () => process.stdout.write(`RESIZE:${process.stdout.columns}x${process.stdout.rows}\\r\\n`));",
+      "process.stdin.once('data', data => {",
+      "  process.stdout.write(`RAW:${data.toString('hex')}\\r\\n`);",
+      "  process.exit(17);",
+      "});"
+    ].join("");
+    const environmentMarker = process.env.NORMPROOF_TERMINAL_MARKER;
+    process.env.NORMPROOF_TERMINAL_MARKER = "public-terminal";
+    const command = startTerminal(workspace, [
+      "attach", "--terminal", "--manifest", manifestPath, "--",
+      process.execPath, "-e", program, ...expectedArgs
+    ], 91, 31);
+    if (environmentMarker === undefined) delete process.env.NORMPROOF_TERMINAL_MARKER;
+    else process.env.NORMPROOF_TERMINAL_MARKER = environmentMarker;
+
+    await waitForText(command.output, "STATE:");
+    const stateLine = command.output().split(/\r?\n/).find((line) => line.startsWith("STATE:"));
+    expect(stateLine).toBeDefined();
+    expect(JSON.parse(stateLine!.slice("STATE:".length))).toEqual({
+      stdin: true,
+      stdout: true,
+      stderr: true,
+      argv: expectedArgs,
+      cwd: workspace,
+      marker: "public-terminal",
+      columns: 91,
+      rows: 31
+    });
+
+    command.terminal.resize(103, 42);
+    await waitForText(command.output, "RESIZE:103x42");
+    const raw = "雪/np exit\u001b[A";
+    command.terminal.write(raw);
+    expect(await command.wait()).toEqual({ exitCode: 17, signal: 0 });
+    expect(command.output()).toContain(`RAW:${Buffer.from(raw).toString("hex")}`);
+    expect(existsSync(join(
+      workspace,
+      ".normproof",
+      "runs",
+      "stable_native_terminal",
+      "session-lease.json"
+    ))).toBe(false);
+  }, 60_000);
+
   it("reaps a timed-out process before returning the diagnostic failure", async () => {
     const { workspace, manifestPath } = await fixture({ taskId: "stable_timeout_cleanup" });
     const command = start(workspace, [
@@ -378,7 +465,7 @@ describe("stable attach source process", () => {
     await waitForText(command.stdout, '"operation":"publish"');
     command.child.stdin.write("/np exit\n");
 
-    expect(await command.wait()).toEqual({ code: 0, signal: null });
+    expect(await command.wait(), command.stdout()).toEqual({ code: 0, signal: null });
     const records = jsonRecords(command.stdout());
     expect(records).toContainEqual(expect.objectContaining({
       event: "command_result",

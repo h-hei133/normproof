@@ -121,7 +121,7 @@ The internal release marker is `docs/releases/v1-internal.md`, and the recurring
 
 ## Supervisor attach command
 
-The terminal-first proof sidecar and agent supervisor has one stable source-level and installed attach command contract. The canonical command is `np attach --manifest config/task.json -- agent-command agent-arg`; the convenience form is `np attach -- agent-command agent-arg` and is valid only when the exact file `.normproof/task.json` exists under the invocation working directory. The first `--` is mandatory, and every later argument is passed to the child unchanged.
+The terminal-first proof sidecar and agent supervisor has one stable source-level and installed attach command contract. Pipe mode remains the default: `np attach --manifest config/task.json -- agent-command agent-arg`. Native terminal interaction on Linux x64 and arm64 is selected explicitly with `np attach --terminal --manifest config/task.json -- agent-command agent-arg`. The convenience form is `np attach -- agent-command agent-arg` and is valid only when the exact file `.normproof/task.json` exists under the invocation working directory. The first `--` is mandatory, and every later argument is passed to the child unchanged.
 
 For source execution during repository development, run the contract through the TypeScript entry:
 
@@ -131,21 +131,24 @@ node --import tsx src/adapters/cli-supervisor/stable-attach/entry.ts attach --ma
 
 ### Local package and installed execution
 
-The local package archive supports Node.js 24 on Linux. The installed `np` command is the executable-only public surface; package-root and undeclared subpath imports are blocked by package exports and fail with `ERR_PACKAGE_PATH_NOT_EXPORTED`. The archive remains private and is not available from a registry.
+The local package archive supports Node.js 24 on Linux; native terminal mode is available on x64 and arm64. The installed `np` command is the executable-only public surface; package-root and undeclared subpath imports are blocked by package exports and fail with `ERR_PACKAGE_PATH_NOT_EXPORTED`. The archive remains private and is not available from a registry.
 
-Build, create an archive outside the repository, install it without registry access into an empty temporary consumer, and invoke the generated bin link:
+Build, create an archive outside the repository, install it with its declared PTY runtime dependency into an empty temporary consumer, and invoke the generated bin link:
 
 ```bash
 npm run build
 archive_dir="$(mktemp -d)"
 consumer_dir="$(mktemp -d)"
+runtime_dir="$(mktemp -d)"
 npm pack --pack-destination "$archive_dir"
-npm install --offline --prefix "$consumer_dir" "$archive_dir"/normproof-*.tgz
+npm pack ./node_modules/@lydell/node-pty --pack-destination "$runtime_dir"
+npm pack "./node_modules/@lydell/node-pty-linux-$(node -p 'process.arch')" --pack-destination "$runtime_dir"
+npm install --offline --prefix "$consumer_dir" "$runtime_dir"/*.tgz "$archive_dir"/normproof-*.tgz
 "$consumer_dir"/node_modules/.bin/np --help
 "$consumer_dir"/node_modules/.bin/np attach --manifest /absolute/path/to/task.json -- agent-command agent-arg
 ```
 
-Remove both temporary directories after use. `npm run verify:package-archive` inspects the allowlisted archive and `npm run test:package` performs isolated installed acceptance. Compiled JavaScript under `dist` and the required JSON profiles under `norm-packs` are included; TypeScript, tests, fixtures, benchmarks, and development runtimes are excluded. Installed execution resolves package metadata and profile resources from the installed package, independent of the invocation working directory. Source execution continues to use `node --import tsx` and repository files; installed execution uses `node_modules/.bin/np` and native emitted ESM without `tsx`, Vitest, or TypeScript at runtime.
+Remove all three directories after use. `npm run verify:package-archive` inspects the allowlisted archive and exact declared PTY runtime archives; `npm run test:package` installs those inputs offline in an isolated consumer. Compiled JavaScript under `dist` and the required JSON profiles under `norm-packs` are included; TypeScript, tests, fixtures, benchmarks, and development runtimes are excluded. Installed execution resolves package metadata and profile resources from the installed package, independent of the invocation working directory. Source execution continues to use `node --import tsx` and repository files; installed execution uses `node_modules/.bin/np` and native emitted ESM without `tsx`, Vitest, or TypeScript at runtime.
 
 `npm run test:dogfood` extends that boundary through one inspected archive and one isolated installation. It exercises the installed repair-to-publication workflow, fresh restart restoration, recognized publication recovery, an unsafe fail-closed residual, and bounded cleanup repetition. The concise later hands-on procedure is in `docs/dogfood/installed-workflow.md`; automated success does not claim completed human acceptance, registry availability, public release readiness, or support beyond Node.js 24 on Linux.
 
@@ -157,22 +160,20 @@ The previous internal development entry remains available:
 tsx src/adapters/cli-supervisor/cli.ts --manifest examples/internal-supervisor/task.json -- agent-command agent-arg
 ```
 
-The child starts in the physical git top-level declared by the manifest workspace. The internal flow exclusively owns the run, restores durable status on reattach, supports explicit task and repair packet delivery with `/np send task` and `/np send repair`, creates checkpoints, runs allowlisted verification through full ids or numeric aliases, builds a gate, optionally stores a repair packet, accepts one structured repair result with `/np intake repair`, runs one controlled reconciliation with `/np reconcile repair`, accepts one candidate-bound CompletionClaim with `/np intake completion <claim-file>`, provides `/np start`, `/np next`, `/np approve`, and `/np stop` for manual generation-bound repair-control advancement, provides exact `/np execute` for one fresh exact-bound controlled action, and provides exact `/np run` for one finite bounded invocation. `/np exit` remains the session shutdown command. The current interface is line-oriented and pipe-based; full terminal control is not promised.
+The child starts in the physical git top-level declared by the manifest workspace. The internal flow exclusively owns the run, restores durable status on reattach, supports explicit task and repair packet delivery with `/np send task` and `/np send repair`, creates checkpoints, runs allowlisted verification through full ids or numeric aliases, builds a gate, optionally stores a repair packet, accepts one structured repair result with `/np intake repair`, runs one controlled reconciliation with `/np reconcile repair`, accepts one candidate-bound CompletionClaim with `/np intake completion <claim-file>`, provides `/np start`, `/np next`, `/np approve`, and `/np stop` for manual generation-bound repair-control advancement, provides exact `/np execute` for one fresh exact-bound controlled action, and provides exact `/np run` for one finite bounded invocation. `/np exit` remains the pipe-session shutdown command.
 
-Pipe transport is implemented and remains the default for line-oriented, machine-friendly children.
-PTY transport is planned and not implemented. Planned native terminal bytes belong exclusively to the
-attached application, while Supervisor commands use a separate owner-local control channel. Automatic
-delivery and operator handoff are different capabilities: operator confirmation is not agent
-acknowledgement and cannot prove receipt, understanding, execution, or task completion. Terminal output
-is not proof evidence or proof truth, and proof evaluation and publication authority remain independent
-of transport.
+Pipe transport remains the default for line-oriented, machine-friendly children. Explicit Linux PTY
+mode (`--terminal`) requires TTY stdin/stdout/stderr, preserves exact child arguments,
+synchronizes dimensions and resize, forwards raw bytes, and restores the outer terminal. It cannot be
+combined with `--json`. Every terminal input byte belongs to the child: `/np` lines are not intercepted,
+packets are not injected, and terminal output is not parsed or treated as proof truth. Shutdown settles
+the observed foreground process group, retains the controlling Linux session identity for recovery,
+and retains the durable lease when process inspection, cleanup,
+or restoration remains uncertain. Deliberately detached descendants are outside that ownership boundary.
 
-Planned native support includes explicit terminal-mode selection, resize, foreground-session
-settlement, independent local Supervisor control, operator task and repair handoff, installed native
-Codex workflow acceptance, and optional structured Codex integration. Automatic structured injection
-into a native terminal, screen-output parsing, a single-terminal command overlay, remote control,
-guaranteed containment of detached descendants, registry distribution, and a public package SDK are
-not supported.
+Terminal mode does not provide independent Supervisor control, operator handoff, keyboard automation,
+screen parsing, an overlay, remote control, macOS or Windows PTY support, or containment of deliberately
+detached descendants. Proof evaluation and publication authority remain independent of transport.
 
 The exact `/np observe final` command consumes `run-norm-context/context.json` and stores at most one `final-candidate-observations/<candidate-identity>.json`. `normProfile` accepts one safe single-segment profile selector; an explicit `enforcementMode` is rejected before ownership and child spawn. The canonical context separates the full command allowlist from required final commands, so optional allowlisted commands are never run automatically. Projection order is the initial bounded fingerprint, one validated context, task and bound process records, pure projection, and final bounded confirmation. `FinalCandidateObservation` reports final verification eligibility only and remains a non-proof process record, not proof evidence or proof truth; it does not grant evidence-admission eligibility or write `verdict.json` or `ledger.json`.
 

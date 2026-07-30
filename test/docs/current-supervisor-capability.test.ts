@@ -265,20 +265,18 @@ describe("current Supervisor capability consistency", () => {
     }
   });
 
-  it("keeps current pipe support distinct from planned native terminal support", async () => {
+  it("keeps default pipe support distinct from explicit Linux terminal support", async () => {
     const docs = await documents();
     for (const document of [docs.readme, docs.structure, docs.systemMap, docs.product, docs.supervisor]) {
-      expect(document).toContain("Pipe transport is implemented");
-      expect(document).toContain("PTY transport is planned and not implemented");
-      expect(document).not.toMatch(/PTY transport is implemented/i);
+      expect(document).toMatch(/Pipe transport (?:remains the default|is implemented)/);
+      expect(document).toMatch(/Linux[^.\n]*PTY|PTY[^.\n]*Linux/);
+      expect(document).not.toContain("PTY transport is planned and not implemented");
       expect(document).toContain("proof truth");
     }
     expect(docs.systemMap).toContain("confirmed Agent session settlement");
-    expect(docs.systemMap).toContain("does not claim terminal-session settlement");
-    expect(docs.structure).toMatch(/planned terminal integration/i);
-    expect(docs.readme.replace(/\s+/g, " ")).toMatch(
-      /automatic delivery and operator handoff are different capabilities/i,
-    );
-    expect(docs.runbook).toContain("Native terminal mode is unavailable");
+    expect(docs.systemMap).toContain("controlled foreground process group");
+    expect(docs.structure).toContain("agent-session/terminal.ts");
+    expect(docs.readme).toContain("Every terminal input byte belongs to the child");
+    expect(docs.runbook).toContain("cannot be combined with `--json`");
   });
 });

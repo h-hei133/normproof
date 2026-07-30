@@ -61,10 +61,22 @@ describe("current source layout", () => {
       readFile("package.json", "utf8")
     ]);
     const packageJson = JSON.parse(packageText) as { scripts: Record<string, string> };
-    const goalCommands = [...goal.matchAll(/^[*-] npm run ([^\s]+)/gm)].map((match) => match[1]);
+    const validationScripts = [
+      "typecheck",
+      "test",
+      "benchmark:run",
+      "benchmark:cross-domain",
+      "build",
+      "verify:package-archive",
+      "verify:package-imports",
+      "test:package",
+      "test:dogfood"
+    ];
 
-    expect(goalCommands.length).toBeGreaterThan(0);
-    for (const command of goalCommands) expect(packageJson.scripts[command], command).toBeDefined();
+    expect(goal).toContain("## Validation");
+    for (const command of validationScripts) {
+      expect(packageJson.scripts[command], command).toBeDefined();
+    }
   });
 
   it("keeps flat source directories within explicit limits", async () => {

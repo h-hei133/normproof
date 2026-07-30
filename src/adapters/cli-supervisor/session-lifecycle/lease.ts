@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { unlink } from "node:fs/promises";
 import { hostname } from "node:os";
+import { readdirSync, readFileSync } from "node:fs";
 import {
   rejectUnknown,
   requireCompactId,
@@ -24,6 +25,8 @@ const LEASE_KEYS = new Set([
   "sessionId",
   "processId",
   "childProcessId",
+  "controlledProcessGroupId",
+  "controlledSessionId",
   "childProcessMayExist",
   "hostName",
   "startedAt",
@@ -37,6 +40,8 @@ export type SessionLeaseRecord = {
   sessionId: string;
   processId: number;
   childProcessId?: number;
+  controlledProcessGroupId?: number;
+  controlledSessionId?: number;
   childProcessMayExist?: true;
   hostName: string;
   startedAt: string;
@@ -83,6 +88,18 @@ function parseSessionLease(value: unknown): SessionLeaseRecord {
   if (childProcessId !== undefined && childProcessId <= 0) {
     throw new Error("session lease.childProcessId must be positive");
   }
+  const controlledProcessGroupId = record.controlledProcessGroupId === undefined
+    ? undefined
+    : requireInt(record.controlledProcessGroupId, "session lease.controlledProcessGroupId");
+  if (controlledProcessGroupId !== undefined && controlledProcessGroupId <= 0) {
+    throw new Error("session lease.controlledProcessGroupId must be positive");
+  }
+  const controlledSessionId = record.controlledSessionId === undefined
+    ? undefined
+    : requireInt(record.controlledSessionId, "session lease.controlledSessionId");
+  if (controlledSessionId !== undefined && controlledSessionId <= 0) {
+    throw new Error("session lease.controlledSessionId must be positive");
+  }
   const childProcessMayExist = record.childProcessMayExist === undefined
     ? undefined
     : requireTrue(record.childProcessMayExist, "session lease.childProcessMayExist");
@@ -93,6 +110,8 @@ function parseSessionLease(value: unknown): SessionLeaseRecord {
     sessionId: requireCompactId(record.sessionId, "session lease.sessionId"),
     processId,
     ...(childProcessId !== undefined ? { childProcessId } : {}),
+    ...(controlledProcessGroupId !== undefined ? { controlledProcessGroupId } : {}),
+    ...(controlledSessionId !== undefined ? { controlledSessionId } : {}),
     ...(childProcessMayExist !== undefined ? { childProcessMayExist } : {}),
     hostName,
     startedAt: requireIsoTimestamp(record.startedAt, "session lease.startedAt"),
@@ -120,6 +139,16 @@ function isMissingFileError(error: unknown): boolean {
   );
 }
 
+function isProcVisibilityError(error: unknown): boolean {
+  return (
+    typeof error === "object"
+    && error !== null
+    && "code" in error
+    && ((error as { code?: unknown }).code === "EACCES"
+      || (error as { code?: unknown }).code === "EPERM")
+  );
+}
+
 export type ProcessPresenceInspection =
   | { status: "present" }
   | { status: "absent" }
@@ -142,6 +171,86 @@ export function inspectProcessPresence(processId: number): ProcessPresenceInspec
 
 export function isProcessDefinitelyAbsent(processId: number): boolean {
   return inspectProcessPresence(processId).status === "absent";
+}
+
+export type ProcessSessionInspection =
+  | {
+      status: "present";
+      processGroupIds: number[];
+      foregroundProcessGroupId: number | null;
+    }
+  | { status: "absent" }
+  | { status: "inspection_failed" };
+
+function parseLinuxProcessStat(value: string): {
+  processGroupId: number;
+  sessionId: number;
+  foregroundProcessGroupId: number;
+} | null {
+  const commandEnd = value.lastIndexOf(")");
+  if (commandEnd < 0) return null;
+  const fields = value.slice(commandEnd + 2).trim().split(/\s+/);
+  const processGroupId = Number(fields[2]);
+  const sessionId = Number(fields[3]);
+  const foregroundProcessGroupId = Number(fields[5]);
+  if (
+    !Number.isSafeInteger(processGroupId)
+    || !Number.isSafeInteger(sessionId)
+    || !Number.isSafeInteger(foregroundProcessGroupId)
+  ) return null;
+  return { processGroupId, sessionId, foregroundProcessGroupId };
+}
+
+export function inspectLinuxProcessSession(sessionId: number): ProcessSessionInspection {
+  if (process.platform !== "linux" || !Number.isSafeInteger(sessionId) || sessionId < 1) {
+    return { status: "inspection_failed" };
+  }
+  let entries: string[];
+  try {
+    entries = readdirSync("/proc");
+  } catch {
+    return { status: "inspection_failed" };
+  }
+  const processGroupIds = new Set<number>();
+  const foregroundProcessGroupIds = new Set<number>();
+  let inspectionFailed = false;
+  for (const entry of entries) {
+    if (!/^\d+$/.test(entry)) continue;
+    let value: string;
+    try {
+      value = readFileSync(`/proc/${entry}/stat`, "utf8");
+    } catch (error) {
+      if (isMissingFileError(error)) continue;
+      // Hardened procfs mounts can hide unrelated processes. The known session
+      // leader remains fail-closed; unreadable non-leader entries cannot be
+      // attributed to the controlled session and must not poison the scan.
+      if (Number(entry) !== sessionId && isProcVisibilityError(error)) continue;
+      inspectionFailed = true;
+      continue;
+    }
+    const stat = parseLinuxProcessStat(value);
+    if (stat === null) {
+      inspectionFailed = true;
+      continue;
+    }
+    if (stat.sessionId !== sessionId) continue;
+    if (stat.processGroupId < 1) {
+      inspectionFailed = true;
+      continue;
+    }
+    processGroupIds.add(stat.processGroupId);
+    if (stat.foregroundProcessGroupId > 0) {
+      foregroundProcessGroupIds.add(stat.foregroundProcessGroupId);
+    }
+  }
+  if (inspectionFailed) return { status: "inspection_failed" };
+  if (processGroupIds.size === 0) return { status: "absent" };
+  if (foregroundProcessGroupIds.size > 1) return { status: "inspection_failed" };
+  return {
+    status: "present",
+    processGroupIds: [...processGroupIds].sort((left, right) => left - right),
+    foregroundProcessGroupId: foregroundProcessGroupIds.values().next().value ?? null
+  };
 }
 
 function newLeaseRecord(runId: string): SessionLeaseRecord {
@@ -178,15 +287,39 @@ export async function releaseSessionLease(input: {
 
 export async function bindSessionLeaseChildProcess(
   input: { runRoot: string; leaseToken: string },
-  childProcessId: number
+  childProcessId: number,
+  controlledProcessGroupId?: number,
+  controlledSessionId?: number
 ): Promise<BindSessionLeaseChildProcessResult> {
   if (!Number.isInteger(childProcessId) || childProcessId <= 0) {
     return { status: "failed", message: "child process id must be a positive integer" };
   }
+  if (
+    controlledProcessGroupId !== undefined
+    && (!Number.isInteger(controlledProcessGroupId) || controlledProcessGroupId <= 0)
+  ) {
+    return { status: "failed", message: "controlled process group id must be a positive integer" };
+  }
+  if (
+    controlledSessionId !== undefined
+    && (!Number.isInteger(controlledSessionId) || controlledSessionId <= 0)
+  ) {
+    return { status: "failed", message: "controlled session id must be a positive integer" };
+  }
   return updateOwnedSessionLease(
     input,
-    (record) => ({ ...record, childProcessMayExist: true, childProcessId }),
-    (record) => record.childProcessMayExist === true && record.childProcessId === childProcessId,
+    (record) => ({
+      ...record,
+      childProcessMayExist: true,
+      childProcessId,
+      ...(controlledProcessGroupId === undefined ? {} : { controlledProcessGroupId }),
+      ...(controlledSessionId === undefined ? {} : { controlledSessionId })
+    }),
+    (record) =>
+      record.childProcessMayExist === true
+      && record.childProcessId === childProcessId
+      && record.controlledProcessGroupId === controlledProcessGroupId
+      && record.controlledSessionId === controlledSessionId,
     "child process binding could not be confirmed"
   );
 }
@@ -423,6 +556,26 @@ export async function acquireSessionLease(input: {
         status: "failed",
         reason: "run_in_use",
         message: "run is owned by a live or uncertain local child process"
+      };
+    }
+    if (
+      stored.value.controlledProcessGroupId !== undefined
+      && !isProcessDefinitelyAbsent(-stored.value.controlledProcessGroupId)
+    ) {
+      return {
+        status: "failed",
+        reason: "run_in_use",
+        message: "run is owned by a live or uncertain local process group"
+      };
+    }
+    if (
+      stored.value.controlledSessionId !== undefined
+      && inspectLinuxProcessSession(stored.value.controlledSessionId).status !== "absent"
+    ) {
+      return {
+        status: "failed",
+        reason: "run_in_use",
+        message: "run is owned by a live or uncertain local process session"
       };
     }
     if (stored.value.childProcessMayExist === true && stored.value.childProcessId === undefined) {

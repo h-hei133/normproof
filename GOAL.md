@@ -1,361 +1,409 @@
-# NormProof v2.20 Agent Session Transport and Settlement Foundation
+# NormProof v2.20.1 — Complete Linux Native Terminal Interaction
 
-## Objective
+## Status and intent
 
-Establish one narrow transport-neutral Agent session and settlement foundation inside the existing command-line Supervisor adapter.
+The existing implementation established the shared Agent session settlement foundation and migrated the current pipe execution path onto it, but the promised Linux native terminal capability is not complete.
 
-Migrate the current pipe child lifecycle onto that foundation without changing public behavior.
+This work must complete the entire missing terminal capability in one coherent delivery. It must not stop after creating only an internal PTY helper, only a command-line flag, or only a test fixture.
 
-This task prepares the lifecycle boundary required by future native terminal work. It does not implement PTY transport, terminal mode, local control, operator handoff, or structured Agent integration.
+The completed result must include:
 
-Also correct the known active-document wording that describes the current pipe child as working in a normal terminal session. Current documentation must describe it as a line-oriented supervised child session or equivalent wording without suggesting that PTY support already exists.
+- a production Linux PTY Agent session;
+- a narrow common Agent session boundary used by pipe and PTY implementations;
+- explicit public terminal attachment;
+- transparent native terminal interaction;
+- terminal resize and restoration;
+- controlled process-group shutdown and settlement;
+- installed-package PTY acceptance;
+- a real Codex TUI smoke check when the local environment provides Codex;
+- preservation of every existing pipe, proof, publication, recovery, package, and command contract outside the explicitly added terminal behavior.
 
-## Current Baseline
+GOAL.md is immutable operator input. Read it as authoritative requirements. Do not edit, regenerate, normalize, or rewrite it. It may be included unchanged in the final commit.
 
-The following capabilities are already implemented and must remain intact:
+## Authority invariant
 
-- stable source-level and installed np attach;
-- line-oriented pipe transport as the default;
-- exact child argv forwarding;
-- explicit task and repair packet delivery;
-- direct-child process ownership and settlement;
-- exclusive session lease;
-- bounded shutdown and signal handling;
-- durable process-record restoration;
-- repair-control;
-- evidence admission;
-- proof preview;
-- sealed proof publication and recovery;
-- private package and isolated installation;
-- installed workflow dogfood;
-- Node.js 24 and Linux support.
+Preserve the project authority boundary:
 
-Pipe transport is implemented.
+- the Agent executes work but cannot prove completion;
+- the Supervisor observes, records, coordinates, and requests lifecycle actions but cannot decide proof truth;
+- only the Proof Kernel determines obligation closure, verdicts, ledger truth, and final proof;
+- PTY output, terminal screen content, process exit, operator interaction, and smoke-test observations are not proof truth;
+- all uncertainty must remain deterministic, attributable, replayable where applicable, and fail closed.
 
-PTY transport, native terminal interaction, local Supervisor control, operator handoff, native Codex acceptance, and structured Codex integration remain planned and unavailable.
+Do not introduce new proof semantics, admission semantics, publication authority, durable proof records, or alternate verdict paths.
 
-## Required Architecture
+## Required investigation before implementation
 
-Keep all transport and host-process ownership inside src/adapters/cli-supervisor.
+Inspect the existing implementation before changing it, including:
 
-Core and engine must remain unaware of child transport, process handles, terminal state, signals, local endpoints, and settlement mechanics.
+- the Agent session and settlement files;
+- pipe session behavior;
+- Supervisor ownership and lifecycle handling;
+- shutdown timing and signal handling;
+- process inspection;
+- lease acquisition, retention, and release;
+- proof publication settlement;
+- command parsing and attach behavior;
+- human and machine output contracts;
+- package archive and isolated-install checks;
+- installed-package acceptance and dogfood;
+- repository boundary guards;
+- active documentation describing supervised child sessions.
 
-Runtime must continue to own deterministic process state, repair-control, admission, and publication semantics. It must not import adapter session implementations or host-process types.
+Use the existing foundations rather than reconstructing lifecycle, process, lease, output, or package systems.
 
-Introduce or extract the smallest coherent internal abstraction needed to represent:
+Keep the dependency direction and repository structure clear. Place production files beside the existing Agent session implementation unless an existing project boundary requires another location. Keep tests beside the closest existing test family or in the repository’s established mirrored test location. Do not create a new top-level subsystem for PTY support.
 
-- the active Agent session transport;
-- declared capabilities required by the current pipe implementation;
-- child or session input ownership;
-- signal and shutdown requests;
-- confirmed session settlement;
-- cleanup confirmation;
-- whether a controlled process may still exist;
-- the final process exit outcome;
-- ownership-retention requirements when settlement cannot be confirmed.
+## Common Agent session boundary
 
-The abstraction may use different names when repository inspection shows a clearer existing naming convention. Responsibilities and dependency direction are mandatory; exact speculative names are not.
+Replace concrete Supervisor dependence on the pipe implementation with the smallest truthful common boundary required by both pipe and PTY sessions.
 
-Do not create a generic framework for hypothetical adapters.
+The common boundary may expose only capabilities that existing consumers genuinely need, such as:
 
-Do not add PTY-only implementation methods, empty extension points, placeholder classes, or unused abstractions merely for future appearance.
+- stable transport identity;
+- process and session identity observations;
+- input and output attachment;
+- lifecycle observation;
+- resize support when available;
+- shutdown requests;
+- settlement observation;
+- idempotent cleanup.
 
-## Existing Logic Reuse
+Do not create a generic plugin framework, backend registry, speculative adapter system, empty future hooks, or broad abstraction layer.
 
-Reuse the existing implementations for:
+Keep transport-specific mechanics inside their implementations.
 
-- child spawning;
-- process identity inspection;
-- signal forwarding;
-- stdin closure;
-- bounded grace periods;
-- SIGTERM and SIGKILL escalation;
-- child absence confirmation;
-- lease update and release;
-- lifecycle error observation;
-- process cleanup;
-- shutdown finalization;
-- publication child-absence checks;
-- stable attach output and exit ownership.
+Pipe behavior must remain semantically unchanged.
 
-There must remain one authoritative implementation of process inspection, timeout, signal, cleanup, and lease behavior.
+Both implementations must converge on the existing shared settlement model. Do not add a second settlement state machine, second process registry, second lease model, or PTY-specific publication settlement path.
 
-Do not copy these foundations into a new session implementation.
+Proof publication must request settlement through the active Agent session boundary rather than branching into separate pipe and PTY publication implementations.
 
-Do not establish:
+## Linux PTY Agent session
 
-- a second lifecycle state machine;
-- a second lease model;
-- a second shutdown transaction;
-- a parallel process registry;
-- a parallel durable store;
-- a second command grammar;
-- a new proof or publication authority.
+Implement a production Linux PTY Agent session under the existing CLI Supervisor Agent session area.
 
-## Pipe Session Migration
+The implementation must provide:
 
-Represent the existing pipe child through the new internal session boundary.
+- PTY master and slave creation;
+- execution of the exact requested executable and argv without shell rewriting;
+- preservation of the existing cwd and environment contract;
+- a controlling terminal for the child;
+- correct child TTY detection;
+- transparent raw-byte input and output forwarding;
+- initial terminal rows and columns;
+- terminal resize synchronization;
+- SIGWINCH delivery where required;
+- controlled session-leader and foreground-process-group identity;
+- existing bounded graceful and forced termination behavior;
+- signal forwarding consistent with current ownership rules;
+- descriptor, listener, and handler cleanup;
+- idempotent disposal;
+- shared settlement production;
+- fail-closed handling of partial startup.
 
-The migrated pipe behavior must remain exactly compatible:
+Do not use the operating-system script command as the production PTY implementation.
 
-- pipe remains the default transport;
-- stdin, stdout, and stderr remain pipe-backed;
-- ordinary user lines continue to reach child stdin;
-- Supervisor command lines continue to use the existing parser;
-- task and repair delivery continue to use existing canonical packets and delivery records;
-- a sent result continues to mean only that the child-input write completed;
-- unknown writes continue to quarantine the current child;
-- child stdout and stderr framing remains unchanged;
-- human and machine output contracts remain unchanged;
-- exact child exit statuses remain unchanged;
-- signal-derived statuses remain unchanged;
-- startup and preflight failure ownership remains unchanged;
-- no packet is sent automatically;
-- attach does not imply delivery;
-- no Agent acknowledgement is invented.
+Prefer a mature, maintained facility over implementing low-level PTY machinery from first principles when it satisfies the project’s package, runtime, determinism, and installation constraints.
 
-Do not add transport selection based on the child command name or Agent brand.
+If a dependency is added, prove that it works with the project’s supported Node.js and Linux environment, is included correctly in the package archive, installs in an isolated consumer, and does not depend on undeclared global tools, source-tree files, hidden downloads, or an unverified consumer build environment.
 
-## Settlement Semantics
+Do not weaken package checks to accommodate a dependency.
 
-Create one shared confirmed settlement result or equivalent internal fact consumed by lifecycle owners.
+If no candidate can satisfy the required package and runtime boundaries, fail clearly and report the concrete blocker rather than introducing an unreliable workaround.
 
-Settlement must distinguish at least:
+## Explicit public terminal attachment
 
-- normal confirmed child exit;
-- confirmed termination after escalation;
-- confirmed process absence;
-- termination not confirmed;
-- cleanup failure;
-- process identity inspection failure when absence cannot be proven;
-- final exit outcome when known;
-- whether ownership may safely be released.
+Add an explicit terminal selection to the existing attach command.
 
-The existing fail-closed rules remain mandatory:
+The intended public form is:
 
-- release the session lease only after settlement and required cleanup are confirmed;
-- retain the lease when termination is unconfirmed;
-- retain ownership when a controlled process may still exist;
-- treat ownership cleanup failure as a failed session and command result;
-- never convert unknown settlement into successful cleanup;
-- do not infer absence only from a signal request or elapsed timeout;
-- do not let one session release another session's ownership;
-- keep shutdown idempotent.
+    np attach --terminal --manifest <path> -- <agent> <args...>
 
-Do not change the durable lease schema unless the current implementation cannot express an already-existing fact. Any schema change requires a demonstrated necessity, focused migration and restoration tests, and no new product semantics.
+Requirements:
 
-Prefer no durable schema change.
+- pipe remains the default behavior;
+- terminal behavior is selected only by the explicit option;
+- do not inspect the executable name, brand, arguments, output, or terminal screen to choose behavior;
+- preserve the exact executable and argv;
+- terminal mode and JSON machine output must be mutually exclusive;
+- perform required TTY preflight checks before spawning;
+- a failed preflight must return a stable owned error and must not silently fall back to pipe;
+- update help, usage, validation, and relevant active documentation;
+- preserve existing command grammar and output outside the new option;
+- do not add hidden command aliases.
 
-## Shutdown and Publication Integration
+Human Supervisor output must not corrupt the child terminal display. Lifecycle and diagnostic output must follow a deliberate terminal-safe policy consistent with existing output ownership.
 
-Ordinary shutdown must consume the shared session settlement boundary rather than maintaining a separate interpretation of child settlement.
+## Terminal input ownership
 
-Existing publication and recovery prerequisites that depend on child absence or settled child ownership must use the same authoritative settlement or absence-confirmation foundation.
+In pipe mode, preserve the existing line-oriented Supervisor command behavior.
 
-Do not change:
+In terminal mode, all ordinary terminal bytes belong to the PTY child.
 
-- publication eligibility;
-- publication candidate identity;
-- publication input identity;
-- final authorization;
-- proof artifact bytes;
-- proof authority;
-- recovery classification;
-- mutation blocking;
-- operator guidance;
-- current-proof-publication semantics.
-
-Publication and recovery must remain proof-owned operations controlled through the existing sealed path.
-
-A session abstraction must not become proof evidence, proof input, verdict data, ledger data, admission data, or publication authority.
-
-## File Placement and Structure
-
-Inspect existing symbols and ownership before choosing file locations.
-
-Prefer extending the existing session-lifecycle and process ownership modules under src/adapters/cli-supervisor.
-
-Add a focused directory only when a stable responsibility genuinely requires multiple files.
-
-Do not:
-
-- create empty directories;
-- add placeholder implementation;
-- split files only to reduce line count;
-- introduce broad wrapper layers;
-- move unrelated code;
-- rename unrelated files;
-- duplicate helpers;
-- let test support define product architecture.
-
-Tests must follow the ownership of the production behavior they protect.
-
-Update STRUCTURE.md only when the implemented ownership boundary needs to be recorded.
-
-Update only active documentation that currently describes this behavior. Do not rewrite research, archive, release, compatibility, or historical dogfood records to make them sound current.
-
-## Naming and Content Restrictions
-
-Except for this requirement statement, unchanged historical or compatibility material, and formal planning headings in GOAL.md, new filenames and newly added or rewritten source, test, and documentation content must not contain:
-
-- route
-- 参考
-- 学习
-- 其他仓库名
-- mvp
-- temporary development version numbers
-- temporary phase, stage, milestone, or iteration labels
-
-Use stable responsibility-based names.
-
-Do not place the formal planning version number in implementation filenames, symbols, test names, comments, diagnostics, durable records, public output, or newly written product documentation.
-
-## Required Tests
-
-Add or strengthen focused tests that prove the shared session boundary without weakening existing tests.
-
-At minimum verify:
-
-- the existing pipe session uses the new settlement boundary;
-- a normal child exit produces confirmed settlement;
-- bounded termination produces confirmed settlement only after actual exit or positive absence confirmation;
-- termination uncertainty retains ownership and returns failure;
-- cleanup failure cannot become a clean session;
-- live or possibly live child state blocks unsafe ownership release;
-- repeated shutdown remains idempotent;
-- signal handling retains existing exit ownership and status;
-- ordinary pipe input and explicit packet delivery remain unchanged;
-- unknown child-input write quarantine remains unchanged;
-- publication child-absence prerequisites retain existing semantics;
-- control-only publication and recovery remain valid where previously valid;
-- core, engine, and runtime do not import the adapter session implementation;
-- PTY behavior is not presented as implemented;
-- the corrected active-document wording no longer claims a normal terminal session for the pipe child.
-
-Reuse existing fixtures and lifecycle test support where possible.
-
-Do not create a second large Agent simulator or end-to-end framework.
-
-## Public Contract Restrictions
-
-Do not add or change:
-
-- public commands;
-- command options;
-- command grammar;
-- stable events;
-- output fields;
-- reason codes;
-- exit statuses;
-- package exports;
-- package dependencies;
-- package scripts;
-- manifest fields;
-- durable packet formats;
-- proof contracts;
-- admission contracts;
-- publication contracts;
-- CI workflow behavior.
+Terminal mode must not:
+
+- intercept slash commands from the PTY data stream;
+- parse escape sequences as Supervisor control;
+- reserve undocumented keyboard shortcuts;
+- inject task or repair packets;
+- simulate keyboard input;
+- scrape or interpret the terminal screen;
+- create an overlay interface;
+- detect a particular Agent product;
+- infer task completion from terminal text.
+
+Independent local Supervisor control and operator handoff are outside this work.
+
+## Outer terminal lifecycle
+
+Manage the outer terminal as a single owned lifecycle.
+
+The implementation must:
+
+- capture the original terminal state;
+- enter the required mode for transparent byte forwarding;
+- capture initial dimensions;
+- install resize handling;
+- synchronize later dimension changes;
+- restore the original state after normal exit;
+- restore it after spawn failure;
+- restore it after graceful shutdown;
+- restore it after forced termination;
+- restore it after forwarding or lifecycle errors;
+- remove resize and signal handlers;
+- close all PTY descriptors and forwarding resources;
+- make cleanup safe when requested repeatedly.
+
+Terminal restoration is part of settlement. A session must not report release_allowed while required terminal restoration or owned cleanup remains failed or uncertain.
+
+Avoid process-global mutation outside the narrow terminal-session lifetime.
+
+## PTY process ownership and settlement
+
+Do not treat PTY leader exit or PTY stream closure as proof that the controlled process group has settled.
+
+A successful PTY settlement must establish all required facts, including:
+
+- the known leader is absent;
+- the known controlled foreground process group is absent;
+- required termination attempts have completed within existing bounds;
+- process inspection completed without unresolved uncertainty;
+- PTY descriptors are closed;
+- forwarding resources and handlers are removed;
+- the outer terminal is restored;
+- the lease can be released under the existing ownership rules.
+
+A leader that exits while a controlled foreground process remains alive must not produce release_allowed.
+
+Inspection failure, partial identity establishment, signal uncertainty, cleanup failure, restoration failure, or surviving controlled processes must retain ownership and fail closed.
+
+Do not claim control over arbitrary descendants that deliberately escape the controlled session or process group. Record the supported boundary accurately.
+
+Do not reuse the current pipe assumption that an absent direct child identifier always proves that no process identity was established. PTY startup may fail after partial process or group creation and must preserve that uncertainty.
+
+Reuse existing shutdown timing, signal policy, process inspection, lease behavior, and settlement primitives wherever they already express the required semantics.
+
+## Deterministic PTY fixture and automated tests
+
+Add a deterministic fixture that exercises terminal behavior without depending on an online service or user account.
+
+Automated coverage must include at least:
+
+- child stdin and stdout are TTY devices;
+- exact executable and argv preservation;
+- cwd and environment preservation;
+- byte-for-byte interactive input and output;
+- terminal-oriented stdout and stderr behavior;
+- initial rows and columns;
+- resize propagation;
+- SIGWINCH observation;
+- normal child exit;
+- graceful signal termination;
+- forced termination after the existing bound;
+- leader exit while a controlled foreground process remains alive;
+- process inspection failure;
+- partial startup after identity may have been created;
+- PTY allocation or spawn failure;
+- descriptor cleanup failure where deterministically injectable;
+- terminal restoration failure where deterministically injectable;
+- repeated shutdown and disposal;
+- listener and handler removal;
+- lease retention on uncertainty;
+- lease release only after confirmed settlement;
+- publication settlement through the common Agent session boundary;
+- no regression in pipe behavior;
+- no regression in existing slash-command handling in pipe mode;
+- rejection of incompatible terminal and JSON options;
+- TTY preflight failure before spawn;
+- terminal-safe diagnostic behavior;
+- package dependency and boundary enforcement.
+
+Tests must assert meaningful behavior and failure semantics rather than only line coverage.
+
+Avoid timing-sensitive sleeps when an explicit synchronization point, fake clock, controlled fixture, or observable lifecycle event can be used.
+
+## Installed-package acceptance
+
+Extend the existing package acceptance rather than creating a separate packaging system.
+
+The same produced package archive must prove:
+
+- all PTY runtime files are included;
+- isolated installation succeeds;
+- public imports remain valid;
+- source-tree deep imports are not required;
+- installed pipe scenarios remain green;
+- the installed executable accepts terminal attachment;
+- an installed deterministic PTY fixture can interact through a real pseudo-terminal;
+- terminal dimensions and resize work in the installed form;
+- shutdown, restoration, settlement, process cleanup, and lease cleanup work in the installed form;
+- no undeclared repository file, global package, or development-only tool is required.
+
+Keep the existing archive, package-import, installed-package, and dogfood checks strict.
+
+## Real Codex TUI smoke check
+
+When a usable local Codex executable and authenticated environment are available, run a real native terminal smoke check through the installed NormProof command.
+
+Confirm and record:
+
+- Codex detects a terminal and starts its interactive interface;
+- keyboard input reaches Codex;
+- terminal drawing remains usable;
+- initial dimensions are correct;
+- resizing remains usable;
+- normal exit works;
+- NormProof restores the outer terminal;
+- controlled processes are gone;
+- the lease is safely removed;
+- the final exit result is clear.
+
+Do not add credentials, account state, network access, or a real Codex invocation to automated CI.
+
+If the local environment cannot perform this smoke check, report the exact unavailable prerequisite and provide the exact manual command and observations still required. Do not weaken or skip deterministic automated PTY acceptance.
+
+A smoke observation is operational evidence only and must not become proof truth.
+
+## Documentation
+
+Update only active documentation required to describe the completed behavior.
+
+Document:
+
+- pipe as the default;
+- explicit terminal selection;
+- Linux-only support boundary;
+- required TTY conditions;
+- terminal and JSON incompatibility;
+- terminal input ownership;
+- lack of slash-command interception in terminal mode;
+- resize, signal, restoration, and shutdown behavior;
+- process-group settlement boundary;
+- installed usage;
+- known unsupported behavior.
+
+Do not add speculative documentation for local sockets, operator handoff, structured Agent protocols, remote operation, or unsupported platforms.
+
+Keep STRUCTURE.md synchronized only when production structure materially changes.
+
+## Naming and content discipline
+
+Except for this requirement statement, unchanged historical or compatibility material, and formal GOAL headings, newly created filenames and newly written or substantially rewritten source, test, fixture, documentation, comments, diagnostics, durable records, and public output must not contain the words route、参考、学习、其他仓库名、mvp, temporary version numbers, or phase, stage, milestone, and iteration labels used as development scaffolding.
+
+Do not place the formal planning version in implementation filenames, directory names, symbols, test names, comments, diagnostics, durable records, package output, or public command output.
+
+Use stable product-domain names that describe actual responsibility.
+
+Keep files focused, names precise, code blocks correctly located, and module boundaries easy to follow. Avoid catch-all utility files, duplicated helpers, parallel abstractions, and files that exist only to move code without improving responsibility boundaries.
+
+## Explicit exclusions
 
 Do not implement:
 
-- PTY creation;
-- raw terminal mode;
-- terminal resize;
-- terminal restoration;
-- foreground process-group support;
-- local sockets;
-- control clients;
-- operator handoff records;
-- automatic prompt injection;
-- terminal screen parsing;
-- structured Codex integration;
-- self-hosting;
-- registry publication;
-- additional platform support.
-
-## Documentation Requirements
-
-Synchronize only the active documentation necessary to describe the implemented internal settlement foundation.
-
-Keep these statements explicit:
-
-- pipe transport is implemented and remains the default;
-- the current interface is line-oriented;
-- PTY transport remains planned and unavailable;
-- the current support claim does not include terminal-session settlement;
-- the current support claim does not guarantee containment of detached descendants;
-- proof evaluation and publication authority remain independent of transport.
-
-Correct the misleading normal terminal session wording without broad documentation rewriting.
-
-Update documentation contract tests when needed to lock the corrected boundary.
+- Unix domain socket control;
+- TCP or remote control;
+- multi-host coordination;
+- a second terminal control client;
+- endpoint descriptors;
+- operator task handoff;
+- repair handoff;
+- handoff confirmation records;
+- task or repair injection into the TUI;
+- Agent-specific structured protocols;
+- keyboard automation;
+- screen scraping;
+- terminal overlays;
+- macOS or Windows PTY support;
+- cgroup containment;
+- subreaper ownership;
+- detached-descendant containment;
+- new proof, admission, verdict, publication, or ledger semantics;
+- a new database or durable store;
+- a public SDK or backend registry;
+- hidden approval or unbounded repair behavior.
 
 ## Validation
 
-Run all of the following:
+Run focused tests during implementation, then run the complete applicable local validation set after the final code changes.
 
-- npm run typecheck
-- npm test
-- npm run benchmark:run
-- npm run benchmark:cross-domain
-- npm run build
-- npm run verify:package-archive
-- npm run verify:package-imports
-- npm run test:package
-- npm run test:dogfood
-- git diff --check
+At minimum run the repository’s existing commands for:
 
-Also perform:
+- type checking;
+- the full automated test suite;
+- benchmarks required by the repository;
+- production build;
+- package archive verification;
+- package import verification;
+- isolated installed-package tests;
+- installed dogfood;
+- PTY-specific installed acceptance;
+- repository boundary and naming guards;
+- git diff whitespace validation.
 
-- focused settlement and lifecycle test review;
-- dependency-direction audit;
-- changed-file scope audit;
-- public command and output audit;
-- package manifest and archive-content audit;
-- final diff review;
-- tracked working-tree cleanliness check.
+All required local commands must complete without test failures or implementation errors.
 
-Restore benchmark-generated tracked artifacts before the final cleanliness check.
+Do not make successful remote CI completion or remote CI status inspection a completion condition. Do not repeatedly poll GitHub. Network failures while pushing or reading remote state are not implementation failures and must be reported separately from local validation.
 
-Do not claim completion when a required command is skipped, replaced, or fails.
+Do not weaken, skip, delete, quarantine, or convert existing checks merely to obtain a green result.
 
-## Git Discipline
+Inspect the final diff for:
 
-GOAL.md is operator-supplied immutable task input.
+- accidental generated files;
+- dependency drift;
+- duplicated lifecycle logic;
+- misplaced files;
+- unclear filenames;
+- temporary scaffolding;
+- public contract drift;
+- proof-authority violations;
+- stale documentation;
+- terminal resources that can escape cleanup.
 
-Do not edit, reinterpret, shorten, regenerate, or replace GOAL.md.
+## Completion and commit
 
-The implementation commit may include the unchanged GOAL.md as the task record.
+Completion requires the Linux PTY implementation, public terminal attachment, lifecycle integration, settlement behavior, deterministic acceptance, installed-package acceptance, documentation, and all applicable local validation to be complete together.
 
-Do not amend, squash, reorder, or rewrite prior commits.
+Do not declare completion after implementing only one portion.
 
-After all required validation succeeds:
+After all required local tests pass without test failures or implementation errors:
 
 - review the complete diff;
-- confirm no forbidden scope entered;
-- confirm GOAL.md content is unchanged;
-- create one coherent commit for this task;
-- push the current branch;
-- inspect the remote CI result when available.
+- confirm GOAL.md was not modified;
+- create a clear git commit containing the completed work;
+- pushing may be attempted when appropriate, but remote connectivity and remote CI inspection are not required for completion;
+- if a push fails because of network instability, preserve the local commit and report the failure accurately without changing verified code.
 
-If remote CI cannot be inspected, report that limitation explicitly rather than claiming it passed.
+The final report must include:
 
-## Completion Report
-
-Report:
-
-- status;
-- commit identity;
-- pushed branch;
-- modified files grouped by responsibility;
-- implemented settlement boundary;
-- reused lifecycle foundations;
-- tests added or strengthened;
-- every validation command and result;
-- remote CI result when available;
-- public compatibility confirmation;
-- package compatibility confirmation;
-- remaining risks;
-- confirmation that PTY, local control, operator handoff, and structured Agent integration were not implemented;
-- confirmation that GOAL.md was not modified.
+- the architectural changes;
+- important file locations;
+- the common Agent session boundary;
+- PTY ownership and settlement behavior;
+- public command behavior;
+- deterministic and installed acceptance performed;
+- the real Codex smoke result or exact unavailable prerequisite;
+- every local validation command and its result;
+- the commit identifier;
+- any push result, clearly separated from implementation status;
+- remaining concrete limitations without claiming unsupported capability.

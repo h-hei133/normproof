@@ -32,7 +32,7 @@ implemented for Node.js 24 on Linux. Enforcement, registry publication, public r
 additional platform support, and completed human usability acceptance remain outside the current
 boundary.
 
-Pipe transport is implemented. PTY transport is planned and not implemented. The plan keeps native
-terminal data separate from an owner-local Supervisor control channel, makes adapter behavior
-capability-driven, distinguishes automatic delivery from operator handoff, and keeps proof truth and
-publication authority independent of transport.
+Pipe transport remains the default. Explicit Linux PTY transport is implemented with raw-byte
+ownership, resize, outer-terminal restoration, and controlled process-group settlement. Terminal
+mode has no independent Supervisor control or operator handoff, and proof truth and publication
+authority remain independent of transport.

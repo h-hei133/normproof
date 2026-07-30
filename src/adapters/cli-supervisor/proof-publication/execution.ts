@@ -22,7 +22,11 @@ import {
   settleDirectChildForPublication,
   type DirectChildSettlement
 } from "../session-lifecycle/shutdown.js";
-import { isProcessDefinitelyAbsent } from "../session-lifecycle/lease.js";
+import {
+  isProcessDefinitelyAbsent,
+  type ProcessPresenceInspection
+} from "../session-lifecycle/lease.js";
+import type { AgentSessionCleanup } from "../session-lifecycle/agent-session/session.js";
 import {
   confirmedProcessAbsence,
   unconfirmedTermination
@@ -51,6 +55,9 @@ export type SupervisorPublicationCommandResult = Readonly<{
 export type DirectChildSettlementHooks = Readonly<{
   closeInput: () => void;
   sendSignal: (signal: "SIGTERM" | "SIGKILL") => boolean;
+  inspectPresence?: () => ProcessPresenceInspection;
+  exitObservationConfirmsAbsence?: boolean;
+  cleanup?: () => AgentSessionCleanup;
   settleControlOperation?: () => Promise<boolean>;
   attachExitObserver?: (
     notify: (code: number | null, signal: NodeJS.Signals | null) => void
@@ -266,6 +273,9 @@ async function settleOwnedChild(input: {
     childProcessId: input.ownership.childProcessId,
     closeInput: input.settlement.closeInput,
     sendSignal: input.settlement.sendSignal,
+    inspectPresence: input.settlement.inspectPresence,
+    exitObservationConfirmsAbsence: input.settlement.exitObservationConfirmsAbsence,
+    cleanup: input.settlement.cleanup,
     settleControlOperation: input.settlement.settleControlOperation,
     attachExitObserver: input.settlement.attachExitObserver
   });

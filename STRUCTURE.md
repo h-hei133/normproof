@@ -20,12 +20,12 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/adapters/cli-supervisor/np.ts`: the thin executable entry used by the installed `np` bin.
 - `src/adapters/cli-supervisor/session-lifecycle/agent-session/pipe.ts`: current line-oriented pipe
   transport capabilities, Supervisor-owned child input, signals, streams, and process-presence access.
+- `src/adapters/cli-supervisor/session-lifecycle/agent-session/session.ts`: the narrow common Agent session transport, input, output, resize, process inspection, shutdown, and cleanup boundary.
+- `src/adapters/cli-supervisor/session-lifecycle/agent-session/terminal.ts`: Linux PTY creation, exact process execution, raw data, resize, controlled process-group inspection, signals, and descriptor cleanup.
+- `src/adapters/cli-supervisor/session-lifecycle/agent-session/outer-terminal.ts`: TTY preflight, raw outer-input ownership, resize forwarding, listener removal, and terminal restoration.
 - `src/adapters/cli-supervisor/session-lifecycle/agent-session/settlement.ts`: confirmed Agent session settlement,
   process-presence uncertainty, cleanup confirmation, final exit outcome, and ownership-retention facts
   shared by shutdown, lease cleanup, and publication prerequisites.
-- Planned terminal integration remains under `src/adapters/cli-supervisor`: terminal ownership covers
-  PTY creation and host terminal state, while local control owns the owner-local endpoint. Those planned
-  areas are not present runtime modules.
 - `src/runtime/proof-publication-store`: proof-owned exact-byte publication storage, the single commit point, read-only inspection, and exact restoration.
 - `src/adapters`: filesystem, CLI, process, workspace, capture, and host glue; adapters never decide proof truth.
 - `src/adapters/cli-supervisor/command/command-model.ts`: exact command recognition, typed Supervisor operation arguments, access classification, and supported-command display data.
@@ -130,9 +130,9 @@ remains available for focused development and compatibility. The internal superv
 operator usage. Historical structure detail is under
 `docs/archive/implementation-history/structure/`.
 
-Pipe transport is implemented. PTY transport is planned and not implemented. Planned terminal
-integration stays inside the command-line Supervisor adapter; core and engine remain transport-neutral,
-runtime does not own terminal backends or local endpoints, and proof truth remains proof-runtime owned.
+Pipe transport remains the default. Explicit Linux terminal transport stays inside the command-line
+Supervisor adapter; core and engine remain transport-neutral, runtime does not own terminal backends,
+and proof truth remains proof-runtime owned.
 
 Each Supervisor projection builds one canonical durable snapshot. It restores repair-control once,
 loads completion records once, and derives readiness and current completion claim from the same

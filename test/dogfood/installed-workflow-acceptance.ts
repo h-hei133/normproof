@@ -28,7 +28,8 @@ import {
   jsonRecords,
   leaseExists,
   repositoryRoot,
-  runCommand
+  runCommand,
+  verifyInstalledTerminal
 } from "../package/installed-package-support.js";
 
 type JsonRecord = Record<string, unknown>;
@@ -730,7 +731,12 @@ async function main(): Promise<void> {
   try {
     const archive = await createAndInspectArchive(root, npmEnvironment);
     const archiveIdentity = sha256(await readFile(archive.archivePath));
-    const installation = await installArchive(root, archive.archivePath, npmEnvironment);
+    const installation = await installArchive(
+      root,
+      archive.archivePath,
+      npmEnvironment,
+      archive.runtimeArchivePaths
+    );
     const executablePath = await realpath(installation.bin);
     const executableIdentity = sha256(await readFile(executablePath));
     const installedMetadata = JSON.parse(await readFile(
@@ -743,6 +749,11 @@ async function main(): Promise<void> {
     const npmVersion = (await runCommand("npm", ["--version"], {
       cwd: repositoryRoot
     })).stdout.trim();
+    await verifyInstalledTerminal({
+      root,
+      bin: installation.bin,
+      environment: installedEnvironment
+    });
 
     const workflow = await runMainWorkflow({
       root,
@@ -795,7 +806,8 @@ async function main(): Promise<void> {
         "fresh_restart",
         "recognized_publication_recovery",
         "unsafe_residual",
-        "clean_attach_repetition"
+        "clean_attach_repetition",
+        "native_terminal"
       ],
       workflow: {
         sequence: [

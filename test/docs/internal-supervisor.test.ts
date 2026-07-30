@@ -101,9 +101,9 @@ describe("internal supervisor usage surface", () => {
       "definitely absent",
       "Durable status restoration",
       "close child stdin, wait for a bounded grace period, send `SIGTERM`, then send `SIGKILL`",
-      "line-oriented and pipe-based",
-      "Full terminal control",
-      "not promised"
+      "Pipe mode remains the default",
+      "Explicit Linux",
+      "terminal mode creates a controlling PTY"
     ]) {
       expect(runbook).toContain(requiredText);
     }
@@ -256,10 +256,12 @@ describe("internal supervisor usage surface", () => {
     expect(runbook).toContain("explicit task and repair packet delivery");
     expect(runbook).toMatch(/termination_unconfirmed|uncertain child termination/);
     expect(runbook).toMatch(/ownership cleanup failure|lease cleanup failure/);
-    expect(normalized).toContain("pipe transport is implemented");
-    expect(normalized).toContain("native terminal mode is unavailable");
-    expect(normalized).toContain("pty transport is planned and not implemented");
-    expect(normalized).toContain("no local control endpoint or operator handoff command is implemented");
-    expect(runbook).not.toMatch(/PTY transport is implemented/i);
+    expect(normalized).toContain("pipe mode remains the default");
+    expect(normalized).toContain("explicit linux terminal mode creates a controlling pty");
+    expect(normalized).toContain("forwards raw bytes");
+    expect(normalized).toContain("restores the outer terminal");
+    expect(normalized).toContain("controlled foreground process group");
+    expect(normalized).toContain("no local control endpoint, operator handoff command");
+    expect(runbook).not.toMatch(/native terminal mode is unavailable|PTY transport is planned and not implemented/i);
   });
 });

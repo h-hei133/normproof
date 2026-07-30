@@ -16,6 +16,10 @@ import {
 import { createStableEventWriter, type StableEventWriter } from "./output.js";
 import type { SupervisorSession } from "../session.js";
 import { installShutdownSignalHandlers } from "../session-lifecycle/shutdown.js";
+import {
+  inspectOuterTerminal,
+  TerminalPreflightError
+} from "../session-lifecycle/agent-session/outer-terminal.js";
 
 export const ATTACH_EXIT_STATUS = Object.freeze({
   clean: 0,
@@ -30,6 +34,7 @@ export const ROOT_HELP = [
   "  np --help",
   "  np --version",
   "  np attach --help",
+  "  np attach --terminal --manifest path -- child-command child-arguments",
   "  np attach --manifest path -- child-command child-arguments",
   "  np attach -- child-command child-arguments"
 ].join("\n");
@@ -39,8 +44,12 @@ export const ATTACH_HELP = [
   "usage:",
   "  np attach [--json] --manifest path -- child-command child-arguments",
   "  np attach [--json] -- child-command child-arguments",
+  "  np attach --terminal --manifest path -- child-command child-arguments",
   "The convenience form requires exactly .normproof/task.json under the invocation directory.",
-  "Arguments after the first -- are passed to the child exactly."
+  "Arguments after the first -- are passed to the child exactly.",
+  "Terminal attachment is supported on Linux x64 and arm64 and cannot be combined with --json.",
+  "In terminal mode, stdin, stdout, and stderr must be TTY devices.",
+  "In terminal mode, all terminal input belongs to the child; slash commands are not intercepted."
 ].join("\n");
 
 type StableIo = {
@@ -94,6 +103,13 @@ function sessionExit(session: SupervisorSession): {
       exitStatus: ATTACH_EXIT_STATUS.supervisorFailure,
       owner: "supervisor",
       code: "ownership_cleanup_failed"
+    };
+  }
+  if (session.status === "failed") {
+    return {
+      exitStatus: ATTACH_EXIT_STATUS.supervisorFailure,
+      owner: "supervisor",
+      code: failedSessionCode(session)
     };
   }
   if (session.agentExitSignal !== null) {
@@ -214,6 +230,23 @@ export async function runStableCommand(input: {
     }
   }
 
+  if (command.terminal) {
+    try {
+      inspectOuterTerminal(input.io.input, input.io.stdout, input.io.stderr);
+    } catch (error) {
+      const reason = error instanceof TerminalPreflightError
+        ? error.code
+        : "terminal_preflight_failed";
+      return emitFailure({
+        writer: null,
+        io: input.io,
+        reason,
+        message: error instanceof Error ? error.message : String(error),
+        exitStatus: ATTACH_EXIT_STATUS.preflightRejected
+      });
+    }
+  }
+
   let shutdownSignal: "SIGINT" | "SIGTERM" | "SIGHUP" | null = null;
   const startupAbort = new AbortController();
   const removeSignalHandlers = (input.installSignalHandlers ?? installShutdownSignalHandlers)((signal) => {
@@ -284,6 +317,7 @@ export async function runStableCommand(input: {
     started = await (input.startAttach ?? startInternalAttach)({
       manifestPath,
       agentCommand: command.childCommand,
+      terminal: command.terminal,
       io: supervisorIo,
       ...(writer === null ? {} : { onCommandResult: writer.commandResult }),
       installProcessSignalHandlers: false,

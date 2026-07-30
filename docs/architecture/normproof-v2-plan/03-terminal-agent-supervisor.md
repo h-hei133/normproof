@@ -32,46 +32,23 @@ Runtime modules construct and validate task, checkpoint, observation, verificati
 
 ### Transport families and selection
 
-Pipe transport is implemented. PTY transport is planned and not implemented. The current pipe
-transport remains the default. Terminal mode will be selected explicitly and must not inspect the
-child command name or infer an adapter from an agent brand. The outer input and output must satisfy
-native terminal requirements before PTY selection succeeds. Machine JSON framing is incompatible
-with native terminal mode, and child arguments remain unchanged.
+Pipe transport remains the default. Explicit `--terminal` selects the implemented Linux PTY
+transport without inspecting the child command, arguments, brand, output, or screen. TTY stdin,
+stdout, and stderr are required before spawn. Machine JSON framing is incompatible with terminal
+mode, and the executable and child arguments remain unchanged.
 
-The planned native terminal adapter owns terminal creation, raw mode, resize, signal handling,
-foreground process-group settlement, restoration, and cleanup. Failure to confirm terminal or
-process-group settlement retains ownership and fails closed. This boundary does not claim arbitrary
-containment of descendants that detach from the controlled terminal session. Publication and
-shutdown must eventually consume confirmed session settlement rather than direct-child-only hooks,
-without moving transport ownership into the proof runtime.
+The terminal adapter owns PTY creation, raw input, output backpressure, dimensions and resize,
+process-group signals and inspection, restoration, and cleanup. Failure to confirm leader and group
+absence, descriptor cleanup, listener removal, or outer-terminal restoration retains ownership and
+fails closed. Publication and shutdown consume the same common Agent session settlement boundary.
 
-### Native terminal data and control planes
+### Terminal input ownership
 
-Native terminal bytes belong to the attached application. Supervisor control for a native terminal
-session uses an independent local control channel, so application input and Supervisor commands do
-not compete for the same bytes. The planned owner-local operating-system channel may use a Unix
-domain socket; it has no network listener and permits no remote control. It requires restricted
-runtime-directory and descriptor permissions, bounded requests, strict field validation, and one
-command per request. Requests reuse
-the existing command parser and control actions. The attach owner remains the mutation authority;
-the control client does not write durable records directly.
-
-Endpoint descriptors are live coordination records, not proof records or authority objects.
-Endpoint publication occurs only after the terminal session identity and ownership are fully
-established. The endpoint itself is not implemented by this documentation task.
-
-### Operator handoff
-
-Operator handoff is planned and is distinct from automatic delivery. It presents one exact task or
-repair instruction bound to a canonical packet and requires explicit operator confirmation before
-the related control state advances. Operator confirmation is not agent acknowledgement and does not
-prove that the agent received, understood, accepted, or executed the instruction. It does not create
-proof evidence or proof truth. Confirmation remains bound to the current run, session, packet
-identity, checkpoint, and repair round; stale, conflicting, or mismatched confirmation fails closed.
-
-In the planned adapter model, automatic task and repair delivery will be available only when declared
-adapter capabilities include structured child-input writes. Native terminal interaction must not use
-keyboard simulation as a substitute for structured delivery.
+Every ordinary terminal byte belongs to the attached application. Terminal mode does not recognize
+`/np` commands, inject task or repair packets, reserve keyboard shortcuts, simulate typing, parse the
+screen, or infer completion from terminal text. Pipe mode retains the existing line-oriented control
+and explicit packet-delivery behavior. Independent local control and operator handoff are not part of
+the implemented terminal boundary.
 
 The repair-control runtime does not execute intents by itself. Typed Supervisor controls may
 execute one exact intent through `/np execute`. Restoration validates repair-result,
@@ -225,11 +202,11 @@ The lease exists only while a supervisor owns the run. Verification stdout and s
 
 All exit paths use one idempotent sequence: close child stdin, wait for a bounded grace period, send `SIGTERM`, wait again, then send `SIGKILL` if required. `SIGINT` and `SIGTERM` enter the same path. Timers and process handlers are removed in every final path. Ownership cleanup occurs only after a close event or a positive child-absence check confirms settlement. `termination_unconfirmed` returns failure and retains the lease. Ownership cleanup failure also becomes the final failed session and CLI result.
 
-The current interface is line-oriented and pipe-based. Pipe transport is implemented for children
-that accept ordinary stdin and emit stdout and stderr. PTY transport is planned and not implemented;
-full-screen terminal interaction, resize, independent local control, and foreground-session
-settlement are unavailable. Current process-tree ownership is limited to the direct child and does
-not claim terminal-session settlement or guaranteed containment of detached descendants.
+Pipe transport remains available for children that accept ordinary stdin and emit stdout and stderr.
+Explicit Linux terminal transport provides full-screen interaction, resize, restoration, and
+controlled foreground process-group settlement. Independent local control is unavailable, and the
+ownership boundary does not contain descendants that deliberately detach from the controlled session
+or process group.
 
 ## Remaining boundaries
 

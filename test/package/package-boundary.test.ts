@@ -28,7 +28,9 @@ describe("package boundary", () => {
       "test:package": "node --import tsx test/package/package-acceptance.ts",
       prepack: "npm run build"
     });
-    expect(metadata).not.toHaveProperty("dependencies");
+    expect(metadata.dependencies).toEqual({
+      "@lydell/node-pty": "1.2.0-beta.14"
+    });
   });
 
   it("excludes nested norm-pack documentation from npm archives", async () => {

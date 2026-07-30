@@ -38,21 +38,19 @@ test/policy/v2-repair/
 
 These are current ownership paths. Only genuinely unimplemented capabilities remain planned.
 
-## Planned source ownership
+## Terminal source ownership
 
-Planned terminal integration stays inside the existing command-line Supervisor adapter:
+Linux terminal integration stays inside the existing command-line Supervisor adapter:
 
-| Planned area | Ownership |
+| Current area | Ownership |
 | --- | --- |
-| `src/adapters/cli-supervisor/terminal/` | PTY creation, raw terminal state, resize, host signals, restoration, cleanup, and foreground process-group settlement. |
-| `src/adapters/cli-supervisor/local-control/` | owner-local endpoint publication, request validation, and delegation to existing control actions. |
-| `src/adapters/cli-supervisor/agent-adapters/` | capability declarations for `PipeAgentAdapter`, `PtyAgentAdapter`, `CodexAppServerAdapter`, and `AcpAgentAdapter`. |
-| `src/adapters/cli-supervisor/session-settlement/` | adapter-facing `AgentSessionTransport` and `AgentSessionSettlement` integration. |
+| `src/adapters/cli-supervisor/session-lifecycle/agent-session/session.ts` | narrow common Agent session capabilities and cleanup contract. |
+| `src/adapters/cli-supervisor/session-lifecycle/agent-session/terminal.ts` | PTY creation, exact child execution, raw bytes, resize, signals, process-group inspection, and descriptor cleanup. |
+| `src/adapters/cli-supervisor/session-lifecycle/agent-session/outer-terminal.ts` | TTY preflight, raw outer input, resize forwarding, listener cleanup, and restoration. |
+| `src/adapters/cli-supervisor/session-lifecycle/agent-session/settlement.ts` | shared confirmed or fail-closed settlement facts. |
 
-These are planned ownership boundaries, not present source directories. No runtime contract is added
-by this documentation task. Core and engine do not know about PTY, terminal state, local sockets, or
-terminal escape sequences. Runtime does not own PTY backends, raw terminal mode, local endpoint
-servers, or host terminal integration. The command-line Supervisor adapter owns those host concerns,
+Core and engine do not know about PTY, terminal state, or terminal escape sequences. Runtime does not
+own PTY backends or raw terminal mode. The command-line Supervisor adapter owns those host concerns,
 while proof truth and publication authority remain owned by the existing proof runtime.
 
 ## Naming decisions
@@ -116,4 +114,5 @@ Implementation documents must clearly distinguish:
 Transport changes must synchronize the product definition, capability summary, Supervisor design,
 adapter capability protocol, development sequence, source ownership, current implementation map,
 user-facing support statement, and operator runbook. The operator runbook may list only implemented
-commands and must label planned native terminal behavior as unavailable.
+commands, must describe implemented terminal behavior accurately, and must keep unsupported local
+control, operator handoff, remote control, and additional-platform behavior explicit.

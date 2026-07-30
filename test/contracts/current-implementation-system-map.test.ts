@@ -28,11 +28,10 @@ describe("current implementation documentation lock", () => {
       "process records",
       "Repair result intake",
       "single reconciliation",
-      "line-oriented, pipe-based",
-      "Pipe transport is implemented",
+      "Pipe transport remains the default",
       "confirmed Agent session settlement",
-      "PTY transport is planned and not implemented",
-      "does not claim terminal-session settlement"
+      "Linux PTY transport is implemented",
+      "controlled foreground process group"
     ]) expect(map).toContain(phrase);
     for (const removedSection of [
       "Project-development Metadata And Observed-state Chain",
@@ -65,14 +64,16 @@ describe("current implementation documentation lock", () => {
   it("keeps stable attach and installed packaging boundaries aligned", async () => {
     const map = await text(MAP_PATH);
     expect(map).toContain("stable source-level contract is `np attach --manifest");
+    expect(map).toContain("`np attach --terminal --manifest");
     expect(map).toContain("exact `.normproof/task.json` convenience rule");
     expect(map).toContain("tsx src/adapters/cli-supervisor/cli.ts --manifest");
     expect(map).toContain("private package bin `np`");
     expect(map).toContain("isolated installation on Node.js 24 and Linux");
     expect(map).toContain("Automated installed workflow dogfood");
+    expect(map).toContain("installed PTY acceptance");
     expect(map).toContain("Registry publication, public release readiness, additional platform");
     expect(map).not.toContain("repair loop driver");
-    expect(map).not.toMatch(/PTY transport is implemented/i);
+    expect(map).toContain("Linux PTY transport is implemented");
   });
 
   it("keeps the compact product line and current repair boundary", async () => {

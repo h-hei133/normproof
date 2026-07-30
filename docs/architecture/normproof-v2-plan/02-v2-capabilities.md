@@ -39,17 +39,17 @@ owned by the proof runtime and sealed publication lifecycle.
 
 - Pipe transport is implemented for line-oriented children.
 - Stable pipe-compatible attach and explicit pipe task and repair delivery are implemented.
+- Explicit Linux PTY transport, raw terminal interaction, resize, restoration, and controlled process-group settlement are implemented.
+- Source-process and isolated installed-package PTY acceptance are implemented.
 - The installed command, private local package, and installed workflow acceptance are implemented.
 - Proof preview, sealed publication, and publication recovery are implemented.
 - The tested support environment is Node.js 24 on Linux.
 
 ## Planned
 
-- PTY transport is planned and not implemented.
-- Native terminal interaction, terminal resize, and foreground-session settlement are planned.
 - Independent local Supervisor control is planned.
 - Explicit operator task and repair handoff is planned.
-- Installed native Codex workflow acceptance is planned after the underlying terminal and handoff capabilities.
+- A real installed Codex TUI smoke is a local operational check when executable, authentication, and controlling-terminal prerequisites are available; it is not automated proof truth.
 - Structured Codex protocol integration is an optional later capability.
 
 ## Not supported

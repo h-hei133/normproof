@@ -31,6 +31,26 @@ describe("stable attach command parsing", () => {
     ])).toEqual({
       kind: "attach",
       json: true,
+      terminal: false,
+      manifest: { kind: "explicit", path: "config/task.json" },
+      childCommand
+    });
+  });
+
+  it("selects terminal transport only through the explicit option", () => {
+    const childCommand = ["agent", "", "two words", "雪", "--terminal", "--"];
+
+    expect(parseStableCommand([
+      "attach",
+      "--terminal",
+      "--manifest",
+      "config/task.json",
+      "--",
+      ...childCommand
+    ])).toEqual({
+      kind: "attach",
+      json: false,
+      terminal: true,
       manifest: { kind: "explicit", path: "config/task.json" },
       childCommand
     });
@@ -40,6 +60,7 @@ describe("stable attach command parsing", () => {
     expect(parseStableCommand(["attach", "--", "agent"])).toEqual({
       kind: "attach",
       json: false,
+      terminal: false,
       manifest: { kind: "default" },
       childCommand: ["agent"]
     });
@@ -53,6 +74,8 @@ describe("stable attach command parsing", () => {
     { argv: ["attach", "--manifest", "--", "agent"] },
     { argv: ["attach", "--manifest", "a", "--manifest", "b", "--", "agent"] },
     { argv: ["attach", "--json", "--json", "--", "agent"] },
+    { argv: ["attach", "--terminal", "--terminal", "--", "agent"] },
+    { argv: ["attach", "--terminal", "--json", "--", "agent"] },
     { argv: ["attach", "--unknown", "--", "agent"] },
     { argv: ["attach", "unexpected", "--", "agent"] },
     { argv: ["attach", "--manifest", "task.json", "--"] },

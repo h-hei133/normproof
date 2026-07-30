@@ -8,35 +8,17 @@ Human display can be short text. Agent payloads should remain structured.
 
 Canonical validated JSON packets are packet truth. The internal supervisor derives deterministic child-facing text projections for explicit delivery; projections are not a second packet format or a proof surface.
 
-## Adapter capability negotiation
+## Agent session boundary
 
-In the planned adapter model, Supervisor behavior will depend on declared capabilities, not an agent
-command name or brand. That model names `PipeAgentAdapter` for the existing pipe behavior and adds
-`PtyAgentAdapter`, `CodexAppServerAdapter`, and `AcpAgentAdapter`. Capability negotiation covers:
+The implemented `AgentSession` boundary declares transport identity and the exact capabilities used
+by current consumers: input ownership, output attachment and backpressure, resize, signals, process
+inspection, lifecycle observation, cleanup, and settlement. Pipe and Linux terminal implementations
+share this boundary without selecting behavior from an agent command name or brand.
 
-- line input;
-- raw terminal input;
-- terminal resize;
-- structured task delivery;
-- structured repair delivery;
-- automatic delivery settlement;
-- operator handoff;
-- structured result;
-- resume;
-- interrupt;
-- machine output;
-- foreground process-group settlement.
-
-`AgentSessionTransport` is a narrow planned boundary for transport input, output, resize, signals,
-and capability declaration. `AgentSessionSettlement` is a narrow planned boundary for confirmed
-session completion, cleanup, and foreground process-group settlement. These names document
-architecture roles and future adapter seams only; no runtime contract is introduced here. Existing
-pipe behavior remains intact, and proof evaluation and publication authority are transport-independent.
-
-Machine output will require machine-compatible framing and cannot share native terminal mode.
-Structured delivery will be available only when the adapter declares the corresponding write
-capability. Operator handoff is a separate capability and never upgrades confirmation into agent
-acknowledgement or proof.
+Pipe mode owns line input, separate stdout/stderr, and explicit structured task and repair delivery.
+Terminal mode owns raw terminal input, one PTY output stream, resize, and foreground process-group
+settlement; it does not declare structured delivery. Machine JSON framing cannot share terminal mode.
+Proof evaluation and publication authority are transport-independent.
 
 ## Core packet types
 

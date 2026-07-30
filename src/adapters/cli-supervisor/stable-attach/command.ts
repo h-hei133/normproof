@@ -13,6 +13,7 @@ export type StableCommand =
   | {
       kind: "attach";
       json: boolean;
+      terminal: boolean;
       manifest: StableManifestSelection;
       childCommand: string[];
     };
@@ -57,12 +58,18 @@ export function parseStableCommand(argv: readonly string[]): StableCommand {
 
   const options = attachArgs.slice(0, separator);
   let json = false;
+  let terminal = false;
   let manifestPath: string | null = null;
   for (let index = 0; index < options.length; index += 1) {
     const option = options[index];
     if (option === "--json") {
       if (json) return invalid("--json may be specified only once");
       json = true;
+      continue;
+    }
+    if (option === "--terminal") {
+      if (terminal) return invalid("--terminal may be specified only once");
+      terminal = true;
       continue;
     }
     if (option === "--manifest") {
@@ -78,9 +85,12 @@ export function parseStableCommand(argv: readonly string[]): StableCommand {
     return invalid(`unknown option or unexpected argument: ${option}`);
   }
 
+  if (terminal && json) return invalid("--terminal and --json cannot be used together");
+
   return {
     kind: "attach",
     json,
+    terminal,
     manifest: manifestPath === null
       ? { kind: "default" }
       : { kind: "explicit", path: manifestPath },

@@ -756,6 +756,29 @@ describe("internal v2 attach entry", () => {
     ).toBe(true);
   });
 
+  it("retains an unbound lease when startup fails after child identity may have been created", async () => {
+    const { workspace, manifestPath } = await fixture({ taskId: "run_partial_start" });
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: () => {
+        throw new Error("startup failed after process creation became possible");
+      }
+    });
+
+    expect(started).toMatchObject({ status: "failed", reason: "session_start_failed" });
+    const lease = JSON.parse(await readFile(join(
+      workspace,
+      ".normproof",
+      "runs",
+      "run_partial_start",
+      "session-lease.json"
+    ), "utf8")) as Record<string, unknown>;
+    expect(lease).toMatchObject({ childProcessMayExist: true });
+    expect(lease.childProcessId).toBeUndefined();
+  });
+
   it("starts the existing supervisor with derived task configuration and summary", async () => {
     const { workspace, manifestPath } = await fixture();
     const input = new PassThrough();

@@ -33,6 +33,7 @@ function controllerFixture(input: {
     notify: (code: number | null, childSignal: NodeJS.Signals | null) => void
   ) => boolean;
   childDefinitelyAbsent?: () => boolean;
+  exitObservationConfirmsAbsence?: boolean;
   settleControlOperation?: () => Promise<boolean>;
 }) {
   let controller!: ReturnType<typeof createShutdownController>;
@@ -50,6 +51,7 @@ function controllerFixture(input: {
       return input.onSignal?.(signal, controller.notifyChildExit) ?? true;
     },
     isChildDefinitelyAbsent: input.childDefinitelyAbsent ?? (() => false),
+    exitObservationConfirmsAbsence: input.exitObservationConfirmsAbsence,
     settleControlOperation: input.settleControlOperation,
     onOutcome: (...args) => {
       const [outcome, settlement] = args as unknown as [ShutdownOutcome, unknown];
@@ -158,6 +160,36 @@ describe("controlled supervisor shutdown", () => {
     });
   });
 
+  it("uses the active session inspection and cleanup boundary for publication", async () => {
+    let present = true;
+    let notifyExit: ((code: number | null, signal: NodeJS.Signals | null) => void) | null = null;
+    await expect(settleDirectChildForPublication({
+      childProcessId: 1234,
+      closeInput: () => undefined,
+      sendSignal: (signal) => {
+        if (signal === "SIGTERM") {
+          present = false;
+          queueMicrotask(() => notifyExit?.(null, "SIGTERM"));
+        }
+        return true;
+      },
+      inspectPresence: () => ({ status: present ? "present" : "absent" }),
+      exitObservationConfirmsAbsence: false,
+      attachExitObserver: (notify) => {
+        notifyExit = notify;
+        return () => { notifyExit = null; };
+      },
+      cleanup: () => ({ status: "failed", error: "PTY cleanup denied" })
+    })).resolves.toEqual({
+      status: "unconfirmed",
+      kind: "cleanup_failed",
+      cleanup: "failed",
+      processMayExist: false,
+      exitOutcome: { exitCode: null, signal: "SIGTERM" },
+      ownership: "retain"
+    });
+  });
+
   it("validates the internal control operation settlement interval", () => {
     expect(validateControlOperationSettlementMs()).toBe(DEFAULT_CONTROL_OPERATION_SETTLEMENT_MS);
     expect(validateControlOperationSettlementMs(25)).toBe(25);
@@ -214,6 +246,30 @@ describe("controlled supervisor shutdown", () => {
     });
     expect(f.signals).toEqual(["SIGTERM", "SIGKILL"]);
     expect(f.controller.pendingTimerCount()).toBe(0);
+  });
+
+  it("does not settle on leader exit while the controlled process group remains live", async () => {
+    let controlledProcessesAbsent = false;
+    const f = controllerFixture({
+      childDefinitelyAbsent: () => controlledProcessesAbsent,
+      exitObservationConfirmsAbsence: false,
+      onSignal: (signal) => {
+        if (signal === "SIGTERM") controlledProcessesAbsent = true;
+        return true;
+      }
+    });
+
+    f.controller.notifyChildExit(0, null);
+    await expect(f.controller.request("exit")).resolves.toMatchObject({
+      kind: "signal",
+      signal: "SIGTERM"
+    });
+    expect(f.signals).toEqual(["SIGTERM"]);
+    expect(f.settlements).toEqual([expect.objectContaining({
+      status: "confirmed",
+      ownership: "release_allowed",
+      processMayExist: false
+    })]);
   });
 
   it("exits immediately without signals when the child is already absent", async () => {
