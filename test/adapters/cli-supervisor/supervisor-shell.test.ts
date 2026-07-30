@@ -264,6 +264,12 @@ describe("cli-supervisor shell", () => {
     expect(session.lastError).toContain("spawn ENOENT");
     expect(collected.text()).toContain("agent error");
     expect(session.proofArtifactsWritten).toBe(false);
+    expect(attached.getSettlement?.()).toMatchObject({
+      status: "confirmed",
+      kind: "process_absent",
+      processMayExist: false,
+      ownership: "release_allowed"
+    });
     expect(spawnedChildren[0]?.stdin.listenerCount("error")).toBe(0);
     attached.dispose();
   });

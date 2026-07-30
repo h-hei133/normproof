@@ -15,7 +15,7 @@ The implemented internal supervisor supports this sequence:
 
 1. Start a supervised agent session.
 2. Send a task packet to the agent.
-3. Let the agent work in its normal terminal session.
+3. Let the agent work in its line-oriented supervised child session.
 4. Create a checkpoint after a work turn or user command.
 5. Capture changed files, diff pointer, workspace revision, and allowed-path status.
 6. Run allowed verification commands.

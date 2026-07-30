@@ -30,6 +30,7 @@ describe("current implementation documentation lock", () => {
       "single reconciliation",
       "line-oriented, pipe-based",
       "Pipe transport is implemented",
+      "confirmed Agent session settlement",
       "PTY transport is planned and not implemented",
       "does not claim terminal-session settlement"
     ]) expect(map).toContain(phrase);
@@ -57,6 +58,8 @@ describe("current implementation documentation lock", () => {
     expect(structure.split("\n").length).toBeLessThan(260);
     expect(structure).not.toContain("v0.77 through v0.99");
     expect(structure).not.toContain("Project-development Metadata And Observed-state Chain");
+    expect(structure).toContain("session-lifecycle/agent-session/pipe.ts");
+    expect(structure).toContain("session-lifecycle/agent-session/settlement.ts");
   });
 
   it("keeps stable attach and installed packaging boundaries aligned", async () => {

@@ -1,4 +1,11 @@
-import { isProcessDefinitelyAbsent } from "./lease.js";
+import { inspectProcessPresence, isProcessDefinitelyAbsent } from "./lease.js";
+import {
+  confirmedProcessAbsence,
+  processInspectionFailed,
+  settlementFromShutdownOutcome,
+  unconfirmedTermination,
+  type SessionSettlement
+} from "./agent-session/settlement.js";
 
 export type ShutdownReason = "exit" | "input_close" | "dispose" | "SIGINT" | "SIGTERM" | "SIGHUP";
 
@@ -43,7 +50,7 @@ export function createShutdownController(input: {
   sendSignal: (signal: "SIGTERM" | "SIGKILL") => boolean;
   isChildDefinitelyAbsent: () => boolean;
   settleControlOperation?: () => Promise<boolean>;
-  onOutcome: (outcome: ShutdownOutcome) => void;
+  onOutcome: (outcome: ShutdownOutcome, settlement: SessionSettlement) => void;
   graceMs?: number;
   terminateMs?: number;
   forceMs?: number;
@@ -74,7 +81,10 @@ export function createShutdownController(input: {
     if (outcome !== null) return;
     outcome = next;
     clearTimers();
-    input.onOutcome(next);
+    input.onOutcome(
+      next,
+      settlementFromShutdownOutcome(next, input.isChildDefinitelyAbsent())
+    );
     resolveOutcome(next);
   };
 
@@ -224,7 +234,7 @@ export function installShutdownSignalHandlers(
   };
 }
 
-export type DirectChildSettlementStatus = "settled" | "already_absent" | "unconfirmed";
+export type DirectChildSettlement = SessionSettlement;
 
 /**
  * Settle the owned direct child before final proof work.
@@ -244,17 +254,21 @@ export async function settleDirectChildForPublication(input: {
   attachExitObserver?: (
     notify: (code: number | null, signal: NodeJS.Signals | null) => void
   ) => () => void;
-}): Promise<DirectChildSettlementStatus> {
+}): Promise<DirectChildSettlement> {
   // Positive absence short-circuits before any control wait.
-  if (input.childProcessId === undefined) return "already_absent";
-  if (isProcessDefinitelyAbsent(input.childProcessId)) return "already_absent";
+  if (input.childProcessId === undefined) return confirmedProcessAbsence();
+  const initialPresence = inspectProcessPresence(input.childProcessId);
+  if (initialPresence.status === "absent") return confirmedProcessAbsence();
+  if (initialPresence.status === "inspection_failed") return processInspectionFailed();
 
   if (input.settleControlOperation !== undefined) {
     const operationSettled = await input.settleControlOperation();
-    if (!operationSettled) return "unconfirmed";
+    if (!operationSettled) return unconfirmedTermination();
   }
   // Re-check after control settlement in case the child exited meanwhile.
-  if (isProcessDefinitelyAbsent(input.childProcessId)) return "already_absent";
+  const presenceAfterControl = inspectProcessPresence(input.childProcessId);
+  if (presenceAfterControl.status === "absent") return confirmedProcessAbsence();
+  if (presenceAfterControl.status === "inspection_failed") return processInspectionFailed();
 
   let outcome: ShutdownOutcome | null = null;
   const controller = createShutdownController({
@@ -274,17 +288,16 @@ export async function settleDirectChildForPublication(input: {
     if (
       finalOutcome.kind === "termination_unconfirmed"
       || finalOutcome.kind === "operation_settlement_unconfirmed"
+      || finalOutcome.kind === "failed"
     ) {
-      return "unconfirmed";
+      return unconfirmedTermination();
     }
-    if (finalOutcome.kind === "failed") return "unconfirmed";
-    return isProcessDefinitelyAbsent(input.childProcessId) || finalOutcome.kind === "normal"
-      || finalOutcome.kind === "signal"
-      || finalOutcome.kind === "forced"
-      ? "settled"
-      : "unconfirmed";
+    const finalPresence = inspectProcessPresence(input.childProcessId);
+    if (finalPresence.status === "inspection_failed") return processInspectionFailed();
+    const processAbsent = finalPresence.status === "absent";
+    return settlementFromShutdownOutcome(finalOutcome, processAbsent);
   } catch {
-    return "unconfirmed";
+    return unconfirmedTermination();
   } finally {
     detach?.();
     controller.dispose();

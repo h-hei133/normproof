@@ -30,6 +30,10 @@ import {
   acquireSessionLease,
   releaseSessionLease
 } from "../../../src/adapters/cli-supervisor/session-lifecycle/lease.js";
+import {
+  confirmedProcessAbsence,
+  unconfirmedTermination
+} from "../../../src/adapters/cli-supervisor/session-lifecycle/agent-session/settlement.js";
 
 const execFileAsync = promisify(execFile);
 const roots: string[] = [];
@@ -123,6 +127,7 @@ function pendingAttachedFor(options: AttachSupervisorOptions): {
   return {
     attached: {
       getSession: () => attachedSession,
+      getSettlement: () => confirmedProcessAbsence(),
       wait: async () => wait,
       writeUserLine: async () => undefined,
       dispose: () => undefined
@@ -619,7 +624,7 @@ describe("internal v2 attach entry", () => {
     await started.attached.wait();
   });
 
-  it("retains ownership when child settlement is unconfirmed after lease binding fails", async () => {
+  it("retains ownership when shared settlement is unconfirmed after lease binding fails", async () => {
     const { workspace, manifestPath } = await fixture({ taskId: "run_bind_unconfirmed" });
     const started = await startInternalAttach({
       manifestPath,
@@ -634,12 +639,13 @@ describe("internal v2 attach entry", () => {
             runRoot: options.runRoot
           }),
           status: "failed",
-          lastError: "termination_unconfirmed",
-          childExitKind: "termination_unconfirmed"
+          lastError: "operation_settlement_unconfirmed",
+          childExitKind: "operation_settlement_unconfirmed"
         };
         return {
           childProcessId: 0,
           getSession: () => session,
+          getSettlement: () => unconfirmedTermination(),
           wait: async () => session,
           writeUserLine: async () => undefined,
           dispose: () => undefined
@@ -1339,6 +1345,12 @@ describe("internal v2 attach entry", () => {
     });
     expect(final.lastError).toContain("ownership_cleanup_failed:not_owner");
     expect(started.attached.getSession()).toEqual(final);
+    expect(started.attached.getSettlement?.()).toMatchObject({
+      status: "unconfirmed",
+      kind: "cleanup_failed",
+      processMayExist: false,
+      ownership: "retain"
+    });
     expect(outputText()).toContain("ownership cleanup failed");
     expect(existsSync(leasePath)).toBe(true);
   });

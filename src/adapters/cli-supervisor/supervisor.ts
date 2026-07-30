@@ -27,6 +27,14 @@ import {
   DEFAULT_CONTROL_OPERATION_SETTLEMENT_MS,
   validateControlOperationSettlementMs
 } from "./session-lifecycle/operation-settlement.js";
+import {
+  createPipeAgentSession,
+  type PipeAgentSession
+} from "./session-lifecycle/agent-session/pipe.js";
+import {
+  confirmedProcessAbsence,
+  type SessionSettlement
+} from "./session-lifecycle/agent-session/settlement.js";
 import { buildVerificationAliases } from "./verification-control/aliases.js";
 import { renderControlError, renderDurableMutationsBlocked } from "./control-output.js";
 import {
@@ -106,6 +114,8 @@ export type AttachSupervisorOptions = {
 export type AttachedSupervisor = {
   childProcessId?: number;
   getSession: () => SupervisorSession;
+  /** Internal confirmed lifecycle fact; absent only on legacy test doubles. */
+  getSettlement?: () => SessionSettlement | null;
   wait: () => Promise<SupervisorSession>;
   writeUserLine: (line: string) => Promise<void>;
   dispose: () => void;
@@ -196,7 +206,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   const runNormContext = options.runNormContext;
   const profileResourceRoot = options.profileResourceRoot;
 
-  let child: ChildProcessWithoutNullStreams | null = null;
+  let agentSession: PipeAgentSession | null = null;
   let inputClosed = false;
   let settled = false;
   let disposed = false;
@@ -207,10 +217,11 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   const childSettlement = new AbortController();
   let publicationSettlementExpected = false;
   let controlOperationSettlementMs = DEFAULT_CONTROL_OPERATION_SETTLEMENT_MS;
+  let finalSettlement: SessionSettlement | null = null;
 
   const removeStdinLifecycleObserver = (): void => {
-    if (child?.stdin) {
-      child?.stdin.off("error", onChildStdinError);
+    if (agentSession?.input) {
+      agentSession.input.off("error", onChildStdinError);
     }
   };
   const onChildStdinError = (error: Error): void => {
@@ -261,6 +272,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     return {
       childProcessId: undefined,
       getSession: () => session,
+      getSettlement: () => confirmedProcessAbsence(),
       wait: async () => session,
       writeUserLine: async () => undefined,
       dispose: () => undefined
@@ -268,14 +280,14 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   }
 
   if (options.suppressChildSpawn) {
-    child = null;
     session = markAttached(session);
     writeLine(options.io.output, "normproof supervisor control-only (no child spawn)");
   } else try {
-    child = spawnAgent(command, args, {
+    const child = spawnAgent(command, args, {
       stdio: ["pipe", "pipe", "pipe"],
       ...(options.workspaceRoot !== undefined ? { cwd: options.workspaceRoot } : {})
     });
+    agentSession = createPipeAgentSession(child);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     session = markLaunchFailed(session, message);
@@ -284,6 +296,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     return {
       childProcessId: undefined,
       getSession: () => session,
+      getSettlement: () => confirmedProcessAbsence(),
       wait: async () => session,
       writeUserLine: async () => undefined,
       dispose: () => undefined
@@ -291,52 +304,46 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   }
 
   if (!options.suppressChildSpawn) session = markAttached(session);
-  const childProcessId = child !== null && Number.isInteger(child.pid) && (child.pid ?? 0) > 0
-    ? (child.pid as number)
-    : undefined;
+  const childProcessId = agentSession?.childProcessId;
 
   // Lifecycle-long stdin error observer (removed only after final settlement cleanup).
-  child?.stdin.on("error", onChildStdinError);
+  agentSession?.input.on("error", onChildStdinError);
 
   let removeSignalHandlers = (): void => undefined;
   let removeChildOutputForwarders = (): void => undefined;
   const shutdown = createShutdownController({
     closeInput: () => {
       childSettlement.abort();
-      try {
-        child?.stdin.end();
-      } catch {
-        // already closed
-      }
+      agentSession?.closeInput();
     },
-    sendSignal: (signal) => {
-      try {
-        return child?.kill(signal) ?? false;
-      } catch {
-        return false;
-      }
-    },
+    sendSignal: (signal) => agentSession?.sendSignal(signal) ?? false,
     isChildDefinitelyAbsent: () =>
-      childProcessId === undefined
-      || isProcessDefinitelyAbsent(childProcessId),
+      agentSession?.processDefinitelyAbsent() ?? true,
     settleControlOperation: settleActiveControlOperation,
-    onOutcome: (outcome) => {
+    onOutcome: (outcome, settlement) => {
+      finalSettlement = settlement;
       inputClosed = true;
       removeSignalHandlers();
       removeChildOutputForwarders();
       removeStdinLifecycleObserver();
-      if (outcome.kind === "failed") {
+      if (settlement.status === "unconfirmed") {
+        if (outcome.kind === "operation_settlement_unconfirmed") {
+          session = markOperationSettlementUnconfirmed(session);
+        } else {
+          const error = "error" in outcome ? outcome.error : settlement.kind;
+          session = markTerminationUnconfirmed(session, error);
+        }
+      } else if (outcome.kind === "failed") {
         session = markChildFailed(session, {
           error: outcome.error,
           exitCode: outcome.exitCode,
           signal: outcome.signal,
           settlementKind: outcome.settlementKind
         });
-      } else if (outcome.kind === "termination_unconfirmed") {
-        session = markTerminationUnconfirmed(session, outcome.error);
-      } else if (outcome.kind === "operation_settlement_unconfirmed") {
-        session = markOperationSettlementUnconfirmed(session);
-      } else if (session.status !== "failed") {
+      } else if (
+        session.status !== "failed"
+        && (outcome.kind === "normal" || outcome.kind === "signal" || outcome.kind === "forced")
+      ) {
         session = markAgentExited(session, {
           exitCode: outcome.exitCode,
           signal: outcome.signal,
@@ -356,13 +363,13 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     });
   }
 
-  if (child !== null) {
+  if (agentSession !== null) {
     const removeStdoutForwarder = forwardChildOutput(
-      child.stdout,
+      agentSession.output,
       options.io.childOutput ?? options.io.output
     );
     const removeStderrForwarder = forwardChildOutput(
-      child.stderr,
+      agentSession.errorOutput,
       options.io.childErrorOutput ?? errorOutput
     );
     removeChildOutputForwarders = () => {
@@ -371,13 +378,14 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     };
   }
 
-  child?.on("error", (error) => {
+  agentSession?.onFailure((error) => {
     childSettlement.abort();
     writeLine(errorOutput, `normproof supervisor agent error: ${error.message}`);
     if (childProcessId === undefined) {
       inputClosed = true;
       removeSignalHandlers();
       removeStdinLifecycleObserver();
+      finalSettlement = confirmedProcessAbsence();
       session = markLaunchFailed(session, error.message);
       settle(session);
       rl?.close();
@@ -389,7 +397,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     }
   });
 
-  child?.on("close", (code, signal) => {
+  agentSession?.onExit((code, signal) => {
     childSettlement.abort();
     // When publication settlement is expected, do not close the control input
     // interface or end the attached session — only notify the shutdown controller
@@ -502,42 +510,35 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
           verificationAliases,
           repairControlPolicy: options.repairControlPolicy,
           deliveryOwnership: options.deliveryOwnership ?? null,
-          childStdin: child?.stdin ?? null,
+          childStdin: agentSession?.input ?? null,
           childSettlementSignal: childSettlement.signal,
           childInputAvailable: Boolean(
-            child &&
+            agentSession &&
             !inputClosed &&
             !settled &&
             !childInputFailed &&
             !session.childInputQuarantined &&
-            child !== null && !child.killed &&
-            !child.stdin.destroyed &&
-            !child.stdin.writableEnded
+            agentSession.inputAvailable()
           ),
           writeDeadlineMs: options.writeDeadlineMs,
           directChildSettlement: {
             closeInput: () => {
               childSettlement.abort();
-              try { child?.stdin.end(); } catch { /* closed */ }
+              agentSession?.closeInput();
             },
-            sendSignal: (signal) => {
-              try { return child?.kill(signal) ?? false; } catch { return false; }
-            },
+            sendSignal: (signal) => agentSession?.sendSignal(signal) ?? false,
             // Do not await settleActiveControlOperation here: the current
             // publish/recover control owns activeControlOperation and would
             // self-deadlock until the control settlement timeout. processUserLine
             // is strictly chained, so no prior run-mutating control is concurrent.
             settleControlOperation: async () => true,
             attachExitObserver: (notify) => {
-              if (child === null) return () => undefined;
+              if (agentSession === null) return () => undefined;
               publicationSettlementExpected = true;
               shutdown.setPublicationSettlementExpected(true);
-              const onClose = (code: number | null, signal: NodeJS.Signals | null) => {
-                notify(code, signal);
-              };
-              child.on("close", onClose);
+              const removeExitObserver = agentSession.onExit(notify);
               return () => {
-                child?.off("close", onClose);
+                removeExitObserver();
                 publicationSettlementExpected = false;
                 shutdown.setPublicationSettlementExpected(false);
               };
@@ -570,11 +571,11 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
       }
       return;
     }
-    if (!child || child.killed || child.stdin.destroyed) {
+    if (!agentSession?.inputAvailable()) {
       return;
     }
     const text = classified.text.endsWith("\n") ? classified.text : `${classified.text}\n`;
-    child.stdin.write(text);
+    agentSession.writeInput(text);
   };
 
   const enqueueLine = (line: string): Promise<void> => {
@@ -601,6 +602,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
   return {
     childProcessId,
     getSession: () => session,
+    getSettlement: () => finalSettlement,
     wait: async () => waitPromise,
     writeUserLine: async (line: string) => {
       await enqueueLine(line.endsWith("\n") ? line : `${line}\n`);

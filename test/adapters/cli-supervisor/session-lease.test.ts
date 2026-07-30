@@ -2,17 +2,19 @@ import { hostname } from "node:os";
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   acquireSessionLease,
   bindSessionLeaseChildProcess,
   confirmLiveSessionOwnership,
+  inspectProcessPresence,
   releaseSessionLease
 } from "../../../src/adapters/cli-supervisor/session-lifecycle/lease.js";
 
 const roots: string[] = [];
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
@@ -25,6 +27,21 @@ async function runRoot(): Promise<string> {
 }
 
 describe("supervisor session lease", () => {
+  it("distinguishes process absence from identity inspection failure", () => {
+    vi.spyOn(process, "kill").mockImplementationOnce(() => {
+      throw Object.assign(new Error("not permitted"), { code: "EPERM" });
+    });
+    expect(inspectProcessPresence(1234)).toEqual({ status: "inspection_failed" });
+
+    vi.mocked(process.kill).mockImplementationOnce(() => {
+      throw Object.assign(new Error("missing"), { code: "ESRCH" });
+    });
+    expect(inspectProcessPresence(1234)).toEqual({ status: "absent" });
+
+    vi.mocked(process.kill).mockImplementationOnce(() => true);
+    expect(inspectProcessPresence(1234)).toEqual({ status: "present" });
+  });
+
   it("acquires one validated non-proof lease and rejects a live second owner", async () => {
     const root = await runRoot();
     const first = await acquireSessionLease({ runRoot: root, runId: "run_lease" });

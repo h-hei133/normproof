@@ -5,9 +5,10 @@ import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createShutdownController,
+  settleDirectChildForPublication,
   type ShutdownOutcome
 } from "../../../src/adapters/cli-supervisor/session-lifecycle/shutdown.js";
 import {
@@ -21,6 +22,7 @@ const execFileAsync = promisify(execFile);
 const roots: string[] = [];
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
@@ -37,6 +39,7 @@ function controllerFixture(input: {
   let closeCount = 0;
   const signals: NodeJS.Signals[] = [];
   const outcomes: ShutdownOutcome[] = [];
+  const settlements: unknown[] = [];
   controller = createShutdownController({
     closeInput: () => {
       closeCount += 1;
@@ -48,12 +51,16 @@ function controllerFixture(input: {
     },
     isChildDefinitelyAbsent: input.childDefinitelyAbsent ?? (() => false),
     settleControlOperation: input.settleControlOperation,
-    onOutcome: (outcome) => outcomes.push(outcome),
+    onOutcome: (...args) => {
+      const [outcome, settlement] = args as unknown as [ShutdownOutcome, unknown];
+      outcomes.push(outcome);
+      settlements.push(settlement);
+    },
     graceMs: 5,
     terminateMs: 5,
     forceMs: 5
   });
-  return { controller, signals, outcomes, closeCount: () => closeCount };
+  return { controller, signals, outcomes, settlements, closeCount: () => closeCount };
 }
 
 async function internalFixture(signal: "SIGINT" | "SIGTERM" | "SIGHUP") {
@@ -103,6 +110,54 @@ async function internalFixture(signal: "SIGINT" | "SIGTERM" | "SIGHUP") {
 }
 
 describe("controlled supervisor shutdown", () => {
+  it("reports confirmed process absence as a releasable shared settlement", async () => {
+    await expect(settleDirectChildForPublication({
+      closeInput: () => undefined,
+      sendSignal: () => false
+    })).resolves.toEqual({
+      status: "confirmed",
+      kind: "process_absent",
+      cleanup: "confirmed",
+      processMayExist: false,
+      exitOutcome: null,
+      ownership: "release_allowed"
+    });
+  });
+
+  it("retains ownership when controlled work prevents termination confirmation", async () => {
+    await expect(settleDirectChildForPublication({
+      childProcessId: process.pid,
+      closeInput: () => undefined,
+      sendSignal: () => false,
+      settleControlOperation: async () => false
+    })).resolves.toEqual({
+      status: "unconfirmed",
+      kind: "termination_unconfirmed",
+      cleanup: "not_confirmed",
+      processMayExist: true,
+      exitOutcome: null,
+      ownership: "retain"
+    });
+  });
+
+  it("retains ownership when process identity inspection cannot prove absence", async () => {
+    vi.spyOn(process, "kill").mockImplementation(() => {
+      throw Object.assign(new Error("not permitted"), { code: "EPERM" });
+    });
+    await expect(settleDirectChildForPublication({
+      childProcessId: 1234,
+      closeInput: () => undefined,
+      sendSignal: () => false
+    })).resolves.toEqual({
+      status: "unconfirmed",
+      kind: "process_inspection_failed",
+      cleanup: "not_confirmed",
+      processMayExist: true,
+      exitOutcome: null,
+      ownership: "retain"
+    });
+  });
+
   it("validates the internal control operation settlement interval", () => {
     expect(validateControlOperationSettlementMs()).toBe(DEFAULT_CONTROL_OPERATION_SETTLEMENT_MS);
     expect(validateControlOperationSettlementMs(25)).toBe(25);
@@ -120,6 +175,14 @@ describe("controlled supervisor shutdown", () => {
       signal: null
     });
     expect(f.signals).toEqual([]);
+    expect(f.settlements).toEqual([{
+      status: "confirmed",
+      kind: "normal_exit",
+      cleanup: "confirmed",
+      processMayExist: false,
+      exitOutcome: { exitCode: 0, signal: null },
+      ownership: "release_allowed"
+    }]);
     expect(f.controller.pendingTimerCount()).toBe(0);
   });
 
@@ -199,6 +262,14 @@ describe("controlled supervisor shutdown", () => {
       error: "child stream failed",
       settlementKind: "signal"
     });
+    expect(f.settlements).toEqual([{
+      status: "confirmed",
+      kind: "terminated",
+      cleanup: "confirmed",
+      processMayExist: false,
+      exitOutcome: { exitCode: null, signal: "SIGTERM" },
+      ownership: "release_allowed"
+    }]);
     expect(f.controller.pendingTimerCount()).toBe(0);
   });
 

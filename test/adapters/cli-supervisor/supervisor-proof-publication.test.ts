@@ -241,7 +241,11 @@ describe("supervisor proof publication commands", () => {
         return () => child.off("close", onClose);
       }
     });
-    expect(["settled", "already_absent"]).toContain(settlement);
+    expect(settlement).toMatchObject({
+      status: "confirmed",
+      processMayExist: false,
+      ownership: "release_allowed"
+    });
     expect(isProcessDefinitelyAbsent(childPid)).toBe(true);
   });
 
@@ -913,7 +917,11 @@ describe("supervisor proof publication commands", () => {
       settleControlOperation: settleActiveControlOperation
     });
     // With no child id, settlement short-circuits before control wait.
-    expect(broken).toBe("already_absent");
+    expect(broken).toMatchObject({
+      status: "confirmed",
+      kind: "process_absent",
+      processMayExist: false
+    });
 
     // Live child + self-awaiting control settlement remains unconfirmed (must not hang forever).
     const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
@@ -932,7 +940,11 @@ describe("supervisor proof publication commands", () => {
         return () => child.off("close", onClose);
       }
     });
-    expect(brokenLive).toBe("unconfirmed");
+    expect(brokenLive).toMatchObject({
+      status: "unconfirmed",
+      processMayExist: true,
+      ownership: "retain"
+    });
     // Clean up orphan child after broken path
     try { child.kill("SIGKILL"); } catch { /* gone */ }
 

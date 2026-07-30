@@ -154,7 +154,12 @@ describe("repository boundaries", () => {
   });
 
   it("keeps runtime, policy, process-record, and supervisor boundaries intact", async () => {
-    for (const file of [...(await trackedTsFiles("src/runtime")), ...(await trackedTsFiles("src/policy"))]) {
+    for (const file of [
+      ...(await trackedTsFiles("src/core")),
+      ...(await trackedTsFiles("src/engine")),
+      ...(await trackedTsFiles("src/runtime")),
+      ...(await trackedTsFiles("src/policy"))
+    ]) {
       expect(await readFile(file, "utf8"), `${file} must not depend on adapters`).not.toMatch(/from\s+["'][^"']*adapters\//);
     }
     const processFiles = [

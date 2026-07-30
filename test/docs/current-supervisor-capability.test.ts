@@ -273,7 +273,7 @@ describe("current Supervisor capability consistency", () => {
       expect(document).not.toMatch(/PTY transport is implemented/i);
       expect(document).toContain("proof truth");
     }
-    expect(docs.systemMap).toContain("direct child and pipe settlement");
+    expect(docs.systemMap).toContain("confirmed Agent session settlement");
     expect(docs.systemMap).toContain("does not claim terminal-session settlement");
     expect(docs.structure).toMatch(/planned terminal integration/i);
     expect(docs.readme.replace(/\s+/g, " ")).toMatch(

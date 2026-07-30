@@ -120,18 +120,28 @@ function isMissingFileError(error: unknown): boolean {
   );
 }
 
-export function isProcessDefinitelyAbsent(processId: number): boolean {
+export type ProcessPresenceInspection =
+  | { status: "present" }
+  | { status: "absent" }
+  | { status: "inspection_failed" };
+
+export function inspectProcessPresence(processId: number): ProcessPresenceInspection {
   try {
     process.kill(processId, 0);
-    return false;
+    return { status: "present" };
   } catch (error) {
-    return (
+    const absent = (
       typeof error === "object" &&
       error !== null &&
       "code" in error &&
       (error as { code?: unknown }).code === "ESRCH"
     );
+    return absent ? { status: "absent" } : { status: "inspection_failed" };
   }
+}
+
+export function isProcessDefinitelyAbsent(processId: number): boolean {
+  return inspectProcessPresence(processId).status === "absent";
 }
 
 function newLeaseRecord(runId: string): SessionLeaseRecord {

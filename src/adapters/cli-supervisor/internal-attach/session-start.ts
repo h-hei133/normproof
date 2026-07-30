@@ -29,6 +29,10 @@ import {
   type InternalTaskInput
 } from "./task-input.js";
 import { resolveInternalProfileResourceRoot } from "./profile-resource-root.js";
+import {
+  recordSettlementCleanup,
+  type SessionSettlement
+} from "../session-lifecycle/agent-session/settlement.js";
 
 export type AttachSupervisorFn = (options: AttachSupervisorOptions) => AttachedSupervisor;
 
@@ -89,6 +93,7 @@ function withSessionLease(
 ): AttachedSupervisor {
   let releasePromise: ReturnType<typeof releaseSessionLease> | null = null;
   let finalSession: SupervisorSession | null = null;
+  let finalSettlement: SessionSettlement | null = null;
   const release = (): ReturnType<typeof releaseSessionLease> => {
     releasePromise ??= releaseSessionLease(lease);
     return releasePromise;
@@ -103,7 +108,9 @@ function withSessionLease(
     }
     return { ...attached.getSession(), status: "failed" as const, lastError: message };
   }).then(async (session) => {
+    finalSettlement = attached.getSettlement?.() ?? null;
     if (
+      finalSettlement?.ownership === "retain" ||
       session.childExitKind === "termination_unconfirmed" ||
       session.childExitKind === "operation_settlement_unconfirmed"
     ) {
@@ -112,11 +119,17 @@ function withSessionLease(
     }
     const released = await release();
     if (released.status === "released" || released.status === "missing") {
+      if (finalSettlement !== null) {
+        finalSettlement = recordSettlementCleanup(finalSettlement, released.status);
+      }
       finalSession = recordOwnershipCleanup(session, released.status);
       return finalSession;
     }
     const detail = released.status === "failed" ? released.message : released.status;
     const error = `ownership_cleanup_failed:${detail}`;
+    if (finalSettlement !== null) {
+      finalSettlement = recordSettlementCleanup(finalSettlement, "failed");
+    }
     writeLine(options, `normproof ownership cleanup failed: ${detail}`);
     finalSession = markOwnershipCleanupFailed(session, error);
     return finalSession;
@@ -124,6 +137,7 @@ function withSessionLease(
   return {
     childProcessId: attached.childProcessId,
     getSession: () => finalSession ?? attached.getSession(),
+    getSettlement: () => finalSettlement ?? attached.getSettlement?.() ?? null,
     wait: async () => waitPromise,
     writeUserLine: attached.writeUserLine,
     dispose: () => {
@@ -324,7 +338,11 @@ export async function startInternalAttach(input: {
           reason: "session_lease_bind_failed",
           message: bound.status === "failed" ? bound.message : bound.status
         };
-        if (settled.childExitKind === "termination_unconfirmed") return failure;
+        if (
+          spawned.getSettlement?.()?.ownership === "retain"
+          || settled.childExitKind === "termination_unconfirmed"
+          || settled.childExitKind === "operation_settlement_unconfirmed"
+        ) return failure;
         return finishFailedStart(failure, acquired.lease);
       }
       deliveryOwnership.childProcessId = spawned.childProcessId;

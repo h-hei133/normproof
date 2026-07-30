@@ -53,7 +53,7 @@ Implemented controls include `/np status`, `/np send task`, `/np send repair`, `
 `/np gate`, `/np repair`, both explicit intake commands, `/np reconcile repair <result-record-id>`, `/np admit`, `/np preview`,
 `/np start`, `/np next`, `/np approve`, `/np stop`, `/np execute`, `/np run`, and `/np exit`. Completion intake is exactly `/np intake completion <claim-file>`.
 
-The supervisor owns only the direct child and uses a line-oriented, pipe-based interface. Pipe transport is implemented through direct child and pipe settlement.
+The supervisor owns only the direct child and uses a line-oriented, pipe-based interface. Pipe transport is implemented and remains the default. The pipe child uses one internal transport boundary and one confirmed Agent session settlement fact shared by ordinary shutdown and publication child-absence checks; proof evaluation and publication authority remain independent of transport.
 PTY transport is planned and not implemented; the current code does not claim terminal-session settlement or guaranteed containment of detached descendants.
 
 The repair-control runtime does not execute intents by itself. Typed Supervisor controls may execute one exact intent through `/np execute`; `/np run` coordinates only the existing bounded operations and generation commits.

@@ -95,6 +95,8 @@ describe("v2 planning docs direction lock", () => {
       expect(document).toContain("PTY transport is planned and not implemented");
       expect(document).not.toMatch(/PTY transport is implemented/i);
     }
+    expect(capabilities).toContain("line-oriented supervised child session");
+    expect(capabilities).not.toContain("normal terminal session");
     expect(normalizedSupervisor).toContain("Native terminal bytes belong to the attached application");
     expect(normalizedSupervisor).toContain("independent local control channel");
     expect(normalizedSupervisor).toContain("selected explicitly");

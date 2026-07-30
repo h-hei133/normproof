@@ -20,9 +20,13 @@ import { applyPublicationProjection } from "../session.js";
 import { confirmSessionOwnership } from "../session-lifecycle/live-ownership.js";
 import {
   settleDirectChildForPublication,
-  type DirectChildSettlementStatus
+  type DirectChildSettlement
 } from "../session-lifecycle/shutdown.js";
 import { isProcessDefinitelyAbsent } from "../session-lifecycle/lease.js";
+import {
+  confirmedProcessAbsence,
+  unconfirmedTermination
+} from "../session-lifecycle/agent-session/settlement.js";
 import {
   resolvePublicationAuthority,
   type SupervisorPublicationProjection
@@ -251,12 +255,12 @@ export async function refreshPublicationProjection(
 async function settleOwnedChild(input: {
   ownership: DeliveryOwnershipState;
   settlement?: DirectChildSettlementHooks;
-}): Promise<DirectChildSettlementStatus> {
+}): Promise<DirectChildSettlement> {
   if (input.settlement === undefined) {
-    if (input.ownership.childProcessId === undefined) return "already_absent";
+    if (input.ownership.childProcessId === undefined) return confirmedProcessAbsence();
     return isProcessDefinitelyAbsent(input.ownership.childProcessId)
-      ? "already_absent"
-      : "unconfirmed";
+      ? confirmedProcessAbsence()
+      : unconfirmedTermination();
   }
   return settleDirectChildForPublication({
     childProcessId: input.ownership.childProcessId,
@@ -280,7 +284,7 @@ async function settlementPreflight(input: {
     ownership: input.ownership,
     settlement: input.settlement
   });
-  if (settlement === "unconfirmed") {
+  if (settlement.status === "unconfirmed") {
     const next = applyProjection(session, {
       publicationState: "recovery_required",
       publicationCandidateIdentity: null,
